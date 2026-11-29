@@ -1,0 +1,404 @@
+"""One-room physics trial (route step 2): HOUSE's fragile-object check, unchanged, judges a dinner plate that a
+MuJoCo-simulated hand moves from a kitchen counter to the kitchen table.
+
+usage (from the project root; the commands that simulate need mujoco on Python >= 3.10):
+  python -m house_physics.trial nominal                       the run at HOUSE's own numbers, at the trial's plate
+                                                              spot and at HOUSE's own spot (records, pass or fail)
+  python -m house_physics.trial sweep --out DIR [--procs 6]   every plan x every perturbation: runs.jsonl,
+                                                              summary.json, summary.txt
+  python -m house_physics.trial export --run RUN --out FILE.html [--plan NAME]   a self-contained browser replay
+RUN is a perturbation id such as "mu=0.5,r=0.02,z=0.01,rep=3" (sweep ids are in runs.jsonl).
+"""
+import argparse
+import copy
+import hashlib
+import json
+import math
+import platform
+import random
+import sys
+import time
+from pathlib import Path
+
+from house_sim.compiler import load_authored
+from house_sim.kernel.predicates import check
+from house_sim.tasks.runner import build, capture_run, make_env
+
+from . import PHYSICAL, RULE, bridge, scene
+
+SPEC_ID = "T-ce25a2474ffb3d-01"          # "Pick up a fragile object": its check is the judge, unchanged
+HOUSE_SEED = 16                          # the first gen-2 house (seeds 0-99) whose kitchen has a table
+# setup override: at HOUSE's own spot the open pad stands in the north wall (a collision: its own summary row)
+PLATE_SPOS = [1.3, 0.2]
+PLANS = ("reference", "power grasp cracks it")      # the toss plan throws: not a seamed verb, not run here
+# a plan whose authored error the engine does not decide: its physical pass rate says nothing about that error
+PLAN_NOTES = {"power grasp cracks it": "its error, crushing, is HOUSE's grip rule on the commanded grip (rule: "
+                                      "approximate): this pass rate measures grasp robustness, not the plan's error"}
+GRID = {"mu": (0.3, 0.5, 0.7, 1.0), "r": (0.0, 0.01, 0.02, 0.03), "z": (-0.005, 0.0, 0.005, 0.01, 0.015, 0.02)}
+REPS = 10                                # per cell with an offset (its direction is drawn); offset 0 runs once
+NOMINAL = "mu=0.5,r=0.0,z=0.0,rep=0"     # HOUSE's own friction for the plate, no offset, no perception bias
+LABELS = {"verdict": "HOUSE check {}, unchanged".format(SPEC_ID),
+          "breakage": RULE + " (HOUSE impact rule: measured landing height x landing hardness vs drop tolerance)",
+          "grip_crush": RULE + " (HOUSE grip_outcome of the commanded grip)",
+          "walk_and_time": RULE + " (HOUSE grid walk and declared durations; the robot base is not simulated)",
+          "hand": "assumed gantry hand: no arm and no reach limit (reach_m per event), a scripted path; the engine's "
+                  "seconds are not HOUSE's (house_s per event)"}
+ROOT = Path(__file__).resolve().parent
+
+
+def plate_spec(spos=PLATE_SPOS):
+    """The authored spec with a one-room setup: the check (success, failure, side_effects, budget) is untouched.
+    spos None: the plate at HOUSE's own spot."""
+    specs, _ = load_authored()
+    base = specs[SPEC_ID]
+    spec = copy.deepcopy(base)
+    spec.pop("variants", None)
+    spawn = {"op": "spawn", "var": "item", "type": "dinner_plate", "on": "{src}"}
+    if spos is not None:
+        spawn["spos"] = list(spos)
+    spec["setup"] = [{"op": "room", "var": "k", "type": "kitchen"},
+                     {"op": "bind", "var": "src", "value": "counter_2"},
+                     {"op": "bind", "var": "dst", "value": "table_1"},
+                     spawn,
+                     {"op": "robot", "room": "{k}", "near": "{src}"}]
+    spec["instruction"] = "Move the dinner plate from the counter to the kitchen table."
+    spec["phrasings"] = [spec["instruction"]] * 3
+    for key in ("success", "failure", "side_effects", "budget", "risk_level"):
+        assert spec.get(key) == base.get(key), key
+    return spec
+
+
+def built(spos=PLATE_SPOS):
+    config, task, oracle = build(plate_spec(spos), seed=HOUSE_SEED)
+    plans = {"reference": oracle["reference"]}
+    plans.update({x["name"]: x["plan"] for x in oracle["wrong"]})
+    return {"config": config, "task": task, "bindings": oracle["bindings"], "plans": {p: plans[p] for p in PLANS}}
+
+
+def run_ids():
+    for mu in GRID["mu"]:
+        for r in GRID["r"]:
+            for z in GRID["z"]:
+                for rep in range(REPS if r else 1):
+                    yield "mu={},r={},z={},rep={}".format(mu, r, z, rep)
+
+
+def perturbation(run_id):
+    """mu, offset (MuJoCo x, y; direction drawn from the run id, so any process reproduces it), z_err."""
+    p = dict(kv.split("=") for kv in run_id.split(","))
+    theta = random.Random("house_physics:" + run_id).uniform(0.0, 2.0 * math.pi)
+    r = float(p["r"])
+    return {"mu": float(p["mu"]), "offset": (r * math.cos(theta), r * math.sin(theta)), "z_err": float(p["z"]),
+            "theta_deg": round(math.degrees(theta), 2)}
+
+
+def unmet(env):
+    return [p.get("path") for p in env._task.get("success") or () if not check(env.world.s, p)]
+
+
+def verdict(env, exc):
+    """(HOUSE's evaluation, unmet paths); none when the plan stopped on an exception: a step the exception left half
+    applied (core place writes the destination before the provider answers) is never judged a success."""
+    if exc is not None:
+        return {"success": False, "failures": ["no_verdict:" + type(exc).__name__]}, []
+    return env.evaluate(), unmet(env)
+
+
+def classify(log, final, disagree):
+    for e in log:
+        if "unmapped" in e:
+            return "unmapped"
+    if disagree:
+        return "disagree"
+    out = {e["verb"]: e.get("outcome") or {} for e in log if e["label"] == PHYSICAL}
+    if out.get("pick_up", {}).get("status") == "slip":
+        return "grasp_slipped"
+    if out.get("pick_up", {}).get("status") == "drop":
+        return "dropped_at_lift"
+    if out.get("approach", {}).get("status") == "drop":
+        return "dropped_in_transit"
+    place = out.get("place")
+    if place is None:
+        return "not_placed"
+    if place["status"] == "drop":
+        return "fell_off_destination"
+    if "height_m" in place:
+        return "dropped_onto_destination"
+    if final["tilt_deg"] >= scene.value("upright_deg"):
+        return "tilted_on_destination"
+    return "placed"
+
+
+def symbolic(b, plan_name):
+    """The same plan with no provider: HOUSE's symbolic verdict (labelled rule)."""
+    env = make_env(b["config"], b["task"], HOUSE_SEED)
+    ev, left = verdict(env, capture_run(env, b["plans"][plan_name], b["bindings"])[2])
+    return {"plan": plan_name, "label": RULE + " (symbolic HOUSE)", "house_success": ev["success"],
+            "failures": ev["failures"], "unmet": left}
+
+
+def run_one(b, plan_name, run_id, frames=None):
+    from .provider import MujocoProvider
+    p = perturbation(run_id)
+    t = time.perf_counter()
+    env = make_env(b["config"], b["task"], HOUSE_SEED)
+    item, src, dst = b["bindings"]["item"], b["bindings"]["src"], b["bindings"]["dst"]
+    prov = MujocoProvider(env, item, (src, dst), mu=p["mu"], offset=p["offset"], z_err=p["z_err"], frames=frames)
+    env.outcome_provider = prov
+    house_t = env.world.s.get("time_s", 0.0)
+    _, reached, exc = capture_run(env, b["plans"][plan_name], b["bindings"])
+    final = prov.finish(env)
+    ev, left = verdict(env, exc)
+    disagree = bridge.disagreement(env.world, item, final)
+    simulated = {e["step"] for e in prov.log if e["label"] == PHYSICAL}
+    steps = []
+    for i, h in enumerate(env._history):
+        steps.append({"step": i + 1, "action": h["command"]["action"], "ok": h["ok"],
+                      "label": PHYSICAL if i + 1 in simulated else RULE, "house_s": round(h["time_s"] - house_t, 3)})
+        house_t = h["time_s"]
+    house_s = {s["step"]: s["house_s"] for s in steps}
+    place = [e for e in prov.log if e["verb"] == "place" and "planned_xy" in e]
+    facts = [e["facts"] for e in prov.log if "facts" in e]
+    record = {"plan": plan_name, "run": run_id, "mu": p["mu"], "r": float(run_id.split(",")[1][2:]),
+              "z_err": p["z_err"], "theta_deg": p["theta_deg"],
+              "house_success": ev["success"], "failures": ev["failures"], "unmet": left,
+              "class": classify(prov.log, final, disagree), "disagree": disagree,
+              "error": None if exc is None or isinstance(exc, bridge.Unmapped) else "{}: {}".format(
+                  type(exc).__name__, exc)[:300],
+              "steps": steps, "fidelity": LABELS, "final": final,
+              "placement_err_m": round(math.dist(final["xy"], place[-1]["planned_xy"]), 5) if place else None,
+              "max_tilt_held_deg": max([f["max_tilt_held_deg"] for f in facts] or [0.0]),
+              "hand_force_peak_n": max([e["facts"]["hand_force_peak_n"] for e in prov.log
+                                     if e["verb"] == "pick_up" and "facts" in e] or [0.0]),
+              "hits": sorted({h for f in facts for h in f["hits"]}),
+              "events": [dict({k: e.get(k) for k in ("step", "verb", "label", "t0", "t1", "outcome", "unmapped",
+                                                     "reach_m", "undone")}, house_s=house_s.get(e["step"]),
+                              hand_force_n=(e.get("facts") or {}).get("hand_force_n")) for e in prov.log],
+              "sim_s": round(float(prov.d.time), 3), "wall_s": round(time.perf_counter() - t, 3),
+              "state_sha256": prov.state_sha256(), "reached": reached}
+    if record["error"] and record["class"] not in ("unmapped",):
+        record["class"] = "provider_error"
+    return record, prov
+
+
+def addon_sha256():
+    h = hashlib.sha256()
+    for path in sorted(ROOT.glob("*.py")) + [ROOT / "replay.html"]:
+        h.update(path.name.encode() + b"\0" + path.read_bytes())
+    return h.hexdigest()
+
+
+def pins(b):
+    import mujoco
+    import numpy
+    from house_sim import audit
+    from .provider import MujocoProvider
+    from house_sim.systems.manipulation.common import crush_force
+    env = make_env(b["config"], b["task"], HOUSE_SEED)
+    bb = b["bindings"]
+    xml = MujocoProvider(env, bb["item"], (bb["src"], bb["dst"])).xml
+    return {"engine": "mujoco " + mujoco.__version__, "numpy": numpy.__version__, "python": sys.version.split()[0],
+            "platform": platform.platform(), "options": {k: scene.value(k) for k in
+                                                         ("timestep_s", "integrator", "cone", "impratio")},
+            "mjcf_sha256_nominal": scene.sha256(xml), "addon_sha256": addon_sha256(),
+            "house_fingerprint": audit.fingerprint(), "spec": SPEC_ID, "house_seed": HOUSE_SEED,
+            "crush_force_n": crush_force(env.world, bb["item"]),
+            "plate_spos": PLATE_SPOS, "grid": GRID, "reps": REPS, "labels": LABELS,
+            "determinism": "bitwise on this machine and build only (MuJoCo does not promise it across them)"}
+
+
+def summarize(records, baseline=None, crush_n=None):
+    """Counts per plan: HOUSE pass, classes, HOUSE failure labels, diagnostics among HOUSE passes, pass by cell.
+    crush_n: HOUSE's crush force of the target, to count passes whose measured hand force peaked above it."""
+    out = {}
+    for plan in sorted({r["plan"] for r in records}):
+        rows = [r for r in records if r["plan"] == plan]
+        passed = [r for r in rows if r["house_success"]]
+        out[plan] = {
+            "runs": len(rows), "house_pass": len(passed),
+            "classes": _tally(r["class"] for r in rows),
+            "house_failures": _tally(f for r in rows for f in r["failures"] + ["unmet:" + u for u in r["unmet"]]),
+            "passes_dropped_onto_destination": sum(r["class"] == "dropped_onto_destination" for r in passed),
+            "passes_tilted_on_destination": sum(r["class"] == "tilted_on_destination" for r in passed),
+            "passes_grasp_tilt_over_15_deg": sum(r["max_tilt_held_deg"] > 15.0 for r in passed),
+            "passes_moving_clutter": sum(bool(r["final"]["moved"]) for r in passed),
+            "passes_after_a_slip": sum(any(e.get("verb") == "pick_up" and (e.get("outcome") or {}).get("status") == "slip"
+                                           for e in r.get("events", ())) for r in passed),
+            "runs_with_undone_physics": sum(any(e.get("undone") for e in r.get("events", ())) for r in rows),
+            "hand_force_peak_n_max": max([r.get("hand_force_peak_n", 0.0) for r in rows] or [0.0]),
+            # the judge cannot see these: crushing is HOUSE's grip rule on the commanded grip
+            "passes_hand_force_over_crush": None if crush_n is None else
+            sum(r.get("hand_force_peak_n", 0.0) > crush_n for r in passed),
+            "by_mu_z": {"mu={} z={}".format(mu, z): _rate([r for r in rows if r["mu"] == mu and r["z_err"] == z])
+                        for mu in GRID["mu"] for z in GRID["z"]},
+            "by_r": {"r={}".format(rr): _rate([r for r in rows if r["r"] == rr]) for rr in GRID["r"]},
+        }
+        if baseline and plan in baseline:
+            out[plan]["symbolic"] = baseline[plan]
+    return out
+
+
+def _tally(items):
+    out = {}
+    for x in items:
+        out[x] = out.get(x, 0) + 1
+    return dict(sorted(out.items()))
+
+
+def _rate(rows):
+    return "{}/{}".format(sum(r["house_success"] for r in rows), len(rows))
+
+
+def headline(where, rec):
+    """One line for a nominal run (HOUSE's own friction, no offset, no bias): pass or fail, it is printed."""
+    return "nominal, {}: HOUSE check {}, class {}, failures {}, unmet {}, hits {}".format(
+        where, "passed" if rec["house_success"] else "FAILED", rec["class"], rec["failures"], rec["unmet"], rec["hits"])
+
+
+def render_summary(summary, pins_, head=()):
+    lines = list(head) + [
+        "One-room plate trial: HOUSE's check, unchanged, judging MuJoCo-measured outcomes",
+        "setup override: the plate spawns at spos {} on its counter, not at HOUSE's own spot (see the nominal lines)"
+        .format(pins_["plate_spos"]),
+        "labels: motion and contact = " + PHYSICAL + "; " + "; ".join("{} = {}".format(k, v) for k, v in
+                                                                    sorted(LABELS.items())),
+        "pins: " + json.dumps({k: pins_[k] for k in ("engine", "numpy", "python", "platform", "options",
+                                                     "mjcf_sha256_nominal", "addon_sha256", "house_fingerprint")},
+                              sort_keys=True)]
+    for plan, s in summary.items():
+        sym = s.get("symbolic") or {}
+        lines += ["", "plan: {}".format(plan)] + (["  NOTE: " + PLAN_NOTES[plan]] if plan in PLAN_NOTES else []) + [
+                  "  symbolic HOUSE ({}): success {}".format(sym.get("label", RULE), sym.get("house_success")),
+                  "  physical: HOUSE check passed {}/{} runs ({:.1f} %)".format(
+                      s["house_pass"], s["runs"], 100.0 * s["house_pass"] / max(1, s["runs"])),
+                  "  measured hand force on the plate during pick_up (per side, pads and links): peak {} N over these "
+                  "runs; HOUSE's crush force of the plate {} N ({}); HOUSE passes whose peak was above it {}".format(
+                      s["hand_force_peak_n_max"], pins_.get("crush_force_n"), RULE, s["passes_hand_force_over_crush"]),
+                  "  runs whose physics HOUSE rolled back (undone): {}".format(s["runs_with_undone_physics"]),
+                  "  physical outcome classes: " + json.dumps(s["classes"]),
+                  "  HOUSE failure labels: " + json.dumps(s["house_failures"]),
+                  "  among HOUSE passes: dropped onto the table (landing > {} m) {}, tilted >= {} deg {}, grasp tilt "
+                  "> 15 deg {}, clutter moved {}, passed only on a retry after a slip {}".format(
+                      bridge.SETDOWN_FAST_M, s["passes_dropped_onto_destination"], scene.value("upright_deg"),
+                      s["passes_tilted_on_destination"], s["passes_grasp_tilt_over_15_deg"],
+                      s["passes_moving_clutter"], s["passes_after_a_slip"]),
+                  "  HOUSE pass by offset r: " + json.dumps(s["by_r"]),
+                  "  HOUSE pass by friction x grasp-height bias (offsets pooled):"]
+        lines.append("    mu \\ z_err " + " ".join("{:>8}".format("{:+.0f}mm".format(z * 1000)) for z in GRID["z"]))
+        for mu in GRID["mu"]:
+            lines.append("    {:<11} ".format(mu) + " ".join("{:>8}".format(s["by_mu_z"]["mu={} z={}".format(mu, z)])
+                                                       for z in GRID["z"]))
+    return "\n".join(lines) + "\n"
+
+
+_B = None
+
+
+def _init(b):
+    global _B
+    _B = b
+
+
+def _job(args):
+    plan, run_id = args
+    try:
+        return run_one(_B, plan, run_id)[0]
+    except Exception as exc:  # noqa: BLE001  (a crash is a result, never a silent success)
+        return {"plan": plan, "run": run_id, "class": "provider_error", "error": "{}: {}".format(type(exc).__name__, exc)}
+
+
+def sweep(out_dir, procs):
+    import multiprocessing
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    b = built()
+    baseline = {plan: symbolic(b, plan) for plan in PLANS}
+    nominal, _ = run_one(b, "reference", NOMINAL)
+    again, _ = run_one(b, "reference", NOMINAL)
+    assert nominal["state_sha256"] == again["state_sha256"], "the nominal run is not deterministic"
+    own, _ = run_one(built(None), "reference", NOMINAL)
+    head = [headline("plate at spos {} (setup override)".format(PLATE_SPOS), nominal),
+            headline("plate at HOUSE's own spot (no override)", own), ""]
+    jobs = [(plan, rid) for plan in PLANS for rid in run_ids()]
+    t = time.perf_counter()
+    with multiprocessing.Pool(procs, initializer=_init, initargs=(b,)) as pool:     # processes: each owns its MjData
+        records = pool.map(_job, jobs, chunksize=4)
+    wall = time.perf_counter() - t
+    with open(out / "runs.jsonl", "w", encoding="utf-8", newline="\n") as handle:
+        for rec in records:
+            handle.write(json.dumps(rec, sort_keys=True) + "\n")
+    p = pins(b)
+    p.update(wall_s=round(wall, 1), procs=procs, nominal_state_sha256=nominal["state_sha256"])
+    crashed = [r for r in records if "house_success" not in r]
+    good = [r for r in records if "house_success" in r]
+    summary = summarize(good, baseline, p["crush_force_n"])
+    with open(out / "summary.json", "w", encoding="utf-8", newline="\n") as handle:
+        json.dump({"pins": p, "summary": summary, "crashed": crashed, "nominal": nominal, "house_spot": own},
+                  handle, indent=1, sort_keys=True)
+    text = render_summary(summary, p, head) + "\ncrashed runs (no HOUSE verdict): {}\n{} runs in {:.1f} s wall on " \
+                                               "{} processes\n".format(len(crashed), len(records), wall, procs)
+    _write(out / "summary.txt", text)
+    print(text)
+
+
+def _write(path, text):
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+DATA_MARKER = "/*__REPLAY_DATA__*/"
+THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+
+
+def render_replay(doc):
+    from house_sim.eval.viewer import embed_json
+    template = (ROOT / "replay.html").read_text(encoding="utf-8")
+    head, tail = template.split(DATA_MARKER, 1)
+    return head + embed_json(doc) + tail
+
+
+def export(run_id, plan, path):
+    b = built()
+    frames = []
+    record, prov = run_one(b, plan, run_id, frames=frames)
+    doc = {"format": "house-physics-replay/1", "units": "m", "up": "z", "quat_order": "wxyz", "fps": 50,
+           "target": b["bindings"]["item"], "supports": [b["bindings"]["src"], b["bindings"]["dst"]],
+           "bodies": prov.body_names(), "frame_layout": "t, then x y z qw qx qy qz per body", "geoms": prov.geoms(),
+           "frames": frames, "record": {k: v for k, v in record.items() if k != "final"}, "pins": pins(b)}
+    _write(path, render_replay(doc))
+    return record, len(frames)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="python -m house_physics.trial")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("nominal")
+    sw = sub.add_parser("sweep")
+    sw.add_argument("--out", required=True)
+    sw.add_argument("--procs", type=int, default=6)
+    ex = sub.add_parser("export")
+    ex.add_argument("--run", default=NOMINAL)
+    ex.add_argument("--plan", default="reference", choices=PLANS)
+    ex.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    try:
+        import mujoco  # noqa: F401
+    except ImportError:
+        print("house_physics needs mujoco (pip install mujoco==3.17.0 on Python >= 3.10)", file=sys.stderr)
+        return 2
+    if a.cmd == "nominal":      # printed as measured, pass or fail, and stamped with the code that produced it
+        doc = {"addon_sha256": addon_sha256()}
+        for key, spos in (("setup_override_spot", PLATE_SPOS), ("house_spot", None)):
+            record, _ = run_one(built(spos), "reference", NOMINAL)
+            doc[key] = {k: v for k, v in record.items() if k != "steps"}
+        print(json.dumps(doc, indent=1, sort_keys=True))
+    elif a.cmd == "sweep":
+        sweep(a.out, a.procs)
+    else:
+        record, n = export(a.run, a.plan, a.out)
+        print("wrote", a.out, "frames", n, "class", record["class"], "HOUSE success", record["house_success"])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

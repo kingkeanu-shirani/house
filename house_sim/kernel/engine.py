@@ -478,6 +478,9 @@ class HouseEnv:
         self._uses_mind = '"mind.' in json.dumps(task or {})     # mind.* paths: evaluate with the Mind's view
         self.realism = None
         self.raw_results = False   # the task runner sets this to also receive untranslated messages
+        # what physically happens to core's pick_up, approach and place (kernel/outcomes.py): None is the symbolic
+        # world; a physics add-on sets its provider here. Never saved: a replay or a loaded episode runs symbolic
+        self.outcome_provider = None
         # tools/fuzz.py sets track_effect: after each successful step, last_step_effect lists the world paths the action
         # and its consequences changed, bookkeeping excepted (EFFECT_BOOKKEEPING; phase-1 red team: actions that
         # "succeeded" without changing anything counted as driven to success). Off by default: it costs a diff

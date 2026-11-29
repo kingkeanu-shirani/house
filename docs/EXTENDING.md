@@ -30,4 +30,6 @@ source command. Use TODO/STUB until the source meaning is actually represented.
 For later Isaac Lab integration, keep this decision/action schema and evaluator
 behind an adapter. Replace symbolic movement/manipulation with measured simulator
 outcomes and sensors. Do not treat successful symbolic folding or pouring as
-physical validation. The adapter and physical assets are not included here.
+physical validation. A MuJoCo adapter for one room is the optional package
+house_physics/ (kernel seam: house_sim/kernel/outcomes.py; trial: python -m
+house_physics.trial). Physical assets beyond HOUSE's box sizes are not included.
