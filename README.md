@@ -154,3 +154,7 @@ house-ai --demo clean
 ```
 
 Running directly from the extracted folder needs neither pip nor setuptools.
+
+## License
+
+Apache License 2.0: see [`LICENSE`](LICENSE).
