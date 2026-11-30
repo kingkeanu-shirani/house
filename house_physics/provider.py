@@ -4,7 +4,9 @@ Core pick_up, approach and place call it once each (house_sim/kernel/outcomes.py
 controller that believes HOUSE's poses (plus a perception bias z_err), measures poses and contacts, and answers with a
 seam outcome (bridge.outcome_for). HOUSE stays the source of truth for the world and the judge; this keeps only the
 engine state, committed or undone with HOUSE's steps (bridge.StepSync). It draws no numbers from HOUSE's RNG.
+Round 2's readers (Reader, house_physics/prereg_round2.json) only read: they never change the simulated physics.
 """
+import collections
 import copy
 import hashlib
 import math
@@ -20,6 +22,7 @@ from . import PHYSICAL, RULE, bridge, scene
 V = scene.value
 G = 9.81
 FPS = 50
+V_EVAL = 0.05       # m/s: a target contact with a non-robot geom approaching faster makes an S1 step (prereg conventions)
 
 
 def cell(w):
@@ -28,8 +31,185 @@ def cell(w):
     return (pos[0] + 0.5) * geometry.CELL, -(pos[1] + 0.5) * geometry.CELL
 
 
+def apply_arm(m, names, tgt, arm):
+    """A pre-registered sensitivity arm (scene.ARMS) on the compiled model; None leaves it as built."""
+    if arm == "dt1":
+        m.opt.timestep = 0.001
+    elif arm in ("tor0025", "tor001"):
+        m.geom_friction[tgt][1] = 0.0025 if arm == "tor0025" else 0.01     # the target's priority sets every contact's
+    elif arm == "solref001":
+        m.geom_solref[:, 0] = 0.01
+    elif arm == "links_off":
+        for name in ("robot_link_l", "robot_link_r"):
+            m.geom_contype[names.index(name)] = m.geom_conaffinity[names.index(name)] = 0
+    elif arm is not None:
+        raise ValueError("unknown sensitivity arm {!r} (scene.ARMS)".format(arm))
+
+
+SUMMED = ("steps", "evaluated_steps", "carry_steps", "link_only_steps")
+FIRST = ("v_first", "v_com_first", "t_first")
+PAIRED = {"h_KE_m": "h_KE_vz_m", "hand_force_scalar_sum_n": "momentum_residual"}   # taken where the key peaked
+
+
+def empty():
+    return {"steps": 0, "evaluated_steps": 0, "h_KE_m": 0.0, "h_KE_vz_m": None, "h_by_geom": {}, "vn_by_geom": {},
+            "identity_mps": 0.0, "v_set": 0.0, "v_first": None, "v_com_first": None, "t_first": None,
+            "theta_carry_deg": 0.0, "carry_steps": 0, "theta_link_only_deg": 0.0, "link_only_steps": 0,
+            "squeeze_across_n": 0.0, "squeeze_across_20ms_n": 0.0, "press_down_n": 0.0, "geom_force_n": {},
+            "hand_force_scalar_sum_n": 0.0, "momentum_residual": None}
+
+
+def merge(into, q):
+    """Fold one step's (or one HOUSE step's) readings into an accumulator: maxima (per geom for dicts), sums, the first
+    destination contact, and each PAIRED value where its key peaked. Keys starting with _ are the accumulator's own."""
+    for k, v in q.items():
+        if k.startswith("_") or k in PAIRED.values():
+            continue
+        if isinstance(v, dict):
+            for name, x in v.items():
+                into[k][name] = max(into[k].get(name, 0.0), x)
+        elif k in SUMMED:
+            into[k] += v
+        elif k in FIRST:
+            if into[k] is None:
+                into[k] = v
+        elif v > into[k]:
+            into[k] = v
+            if k in PAIRED:
+                into[PAIRED[k]] = q[PAIRED[k]]
+    return into
+
+
+class Reader:
+    """Round-2 readers (house_physics/prereg_round2.json) of one free target: read-only MuJoCo calls made after each
+    mj_step, so d.contact, efc_*, xipos and cvel are that step's start (the prereg's measuring point) and qpos/qvel its
+    end. step() folds a step into a per-HOUSE-step accumulator (new()); robot geoms are those named robot_*."""
+
+    def __init__(self, m, target, source, dest):
+        self.m = m
+        self.names = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g) or "" for g in range(m.ngeom)]
+        self.tgt = self.names.index(target)
+        self.body = int(m.geom_bodyid[self.tgt])
+        joint = int(m.body_jntadr[self.body])
+        self.qa, self.va = int(m.jnt_qposadr[joint]), int(m.jnt_dofadr[joint])
+        self.mass = float(m.body_mass[self.body])
+        self.src, self.dst = (self.names.index(n) if n in self.names else -1 for n in (source, dest))
+        self.robot = {g for g, n in enumerate(self.names) if n.startswith("robot_")}
+        self.pads = sorted(g for g, n in enumerate(self.names) if n.startswith("robot_pad_"))
+        self.links = {g for g, n in enumerate(self.names) if n.startswith("robot_link_")}
+        self.side = {g: self.names[g][-1] for g in set(self.pads) | self.links}
+        self.f6, self.res, self.res2 = np.zeros(6), np.zeros(6), np.zeros(6)
+
+    def new(self):
+        return dict(empty(), _win=collections.deque(maxlen=max(1, int(round(0.02 / self.m.opt.timestep)))))
+
+    def tilt(self, d):
+        """provider._tilt of this target: its up axis against world +z, degrees."""
+        qw, qx, qy, qz = (float(v) for v in d.qpos[self.qa + 3:self.qa + 7])
+        return math.degrees(math.acos(max(-1.0, min(1.0, 1 - 2 * (qx * qx + qy * qy)))))
+
+    def contacts(self, d):
+        """(other geom, contact index, force on the target in the world frame, approach speed v_n, normal force) per
+        target contact (prereg conventions: F = s frame.T f6[0:3], v_n = -efc_vel at the contact's first row)."""
+        out = []
+        for i in range(d.ncon):
+            g1, g2 = int(d.contact.geom1[i]), int(d.contact.geom2[i])
+            if self.tgt not in (g1, g2):
+                continue
+            mujoco.mj_contactForce(self.m, d, i, self.f6)
+            force = (1.0 if g2 == self.tgt else -1.0) * (d.contact.frame[i].reshape(3, 3).T @ self.f6[:3])
+            adr = int(d.contact.efc_address[i])
+            out.append((g2 if g1 == self.tgt else g1, i, force, -float(d.efc_vel[adr]) if adr >= 0 else 0.0,
+                        float(self.f6[0])))
+        return out
+
+    def _approach(self, d, i, other, w, v):
+        """v_n rebuilt from the pre-step body velocities (the reader identity's other side): the target's point velocity
+        at the contact minus the other body's (zero for a static geom), along the normal from geom1 to geom2."""
+        pos = d.contact.pos[i]
+        vel = v + np.cross(w, pos - d.xipos[self.body])
+        b = int(self.m.geom_bodyid[other])
+        if b:
+            mujoco.mj_objectVelocity(self.m, d, mujoco.mjtObj.mjOBJ_BODY, b, self.res2, 0)
+            vel = vel - self.res2[3:] - np.cross(self.res2[:3], pos - d.xipos[b])
+        return (1.0 if int(d.contact.geom1[i]) == self.tgt else -1.0) * float(vel @ d.contact.frame[i][:3])
+
+    def step(self, d, acc):
+        m, q = self.m, empty()
+        mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, self.body, self.res, 0)    # world axes, at the COM
+        w, v = self.res[:3].copy(), self.res[3:].copy()
+        cons = self.contacts(d)
+        robot = [c for c in cons if c[0] in self.robot]
+        other = [c for c in cons if c[0] not in self.robot]
+        q["steps"] = 1
+        for g, _, _, vn, _ in other:
+            q["vn_by_geom"][self.names[g]] = max(q["vn_by_geom"].get(self.names[g], 0.0), vn)
+        fast = [c for c in other if c[3] > V_EVAL]
+        if fast:                                    # S1: the energy-equivalent drop height of this step
+            mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, self.body, self.res, 1)   # inertial axes
+            ke = 0.5 * self.mass * float(v @ v) + 0.5 * float(m.body_inertia[self.body] @ (self.res[:3] ** 2))
+            h = ke / (self.mass * G)
+            q.update(h_KE_m=h, h_KE_vz_m=0.5 * float(v[2]) ** 2 / G, evaluated_steps=1,
+                     h_by_geom={self.names[c[0]]: h for c in fast},
+                     identity_mps=max(abs(c[3] - self._approach(d, c[1], c[0], w, v)) for c in other))
+        table = [c[3] for c in other if c[0] == self.dst]
+        if table:
+            q.update(v_set=max(0.0, max(table)), v_first=max(0.0, max(table)), t_first=float(d.time),
+                     v_com_first=-float(d.qvel[self.va + 2]))
+        touched = {c[0] for c in robot}
+        if robot and not other:                     # S2: carried
+            tilt = self.tilt(d)
+            q.update(theta_carry_deg=tilt, carry_steps=1)
+            if touched & self.links and not touched & set(self.pads):
+                q.update(theta_link_only_deg=tilt, link_only_steps=1)
+        squeeze = 0.0
+        if robot:                                   # force columns (reported, never gating)
+            per, finger, scalar = {}, {"l": np.zeros(3), "r": np.zeros(3)}, {"l": 0.0, "r": 0.0}
+            for g, _, f, _, fn in robot:
+                per[g] = per.get(g, 0.0) + f
+                if g in self.side:
+                    finger[self.side[g]] = finger[self.side[g]] + f
+                    scalar[self.side[g]] += fn
+            y = float(d.xipos[self.body][1])
+            inward = [math.copysign(1.0, y - float(d.geom_xpos[p][1])) * float(finger[self.side[p]][1])
+                      for p in self.pads]
+            squeeze = min(inward) if len(inward) == 2 else 0.0
+            forces = [c[2] for c in cons]
+            resid = np.linalg.norm(sum(forces) + self.mass * m.opt.gravity - self.mass * d.qacc[self.va:self.va + 3])
+            q.update(squeeze_across_n=squeeze, press_down_n=-sum(min(0.0, float(c[2][2])) for c in robot),
+                     geom_force_n={self.names[g]: float(np.linalg.norm(f)) for g, f in per.items()},
+                     hand_force_scalar_sum_n=max(scalar.values()),
+                     momentum_residual=float(resid) / max([float(np.linalg.norm(f)) for f in forces] + [1e-9]))
+        acc["_win"].append(squeeze)
+        if len(acc["_win"]) == acc["_win"].maxlen:
+            q["squeeze_across_20ms_n"] = sum(acc["_win"]) / len(acc["_win"])
+        merge(acc, q)
+
+    def at_rest(self, d):
+        """S3's facts in state d: tilt, the destination's share of m g (world +z of its contact forces on the target),
+        and what else touches the target."""
+        cons = self.contacts(d)
+        return {"tilt_deg": self.tilt(d),
+                "table_support_frac": sum(float(c[2][2]) for c in cons if c[0] == self.dst) / (self.mass * G),
+                "side_touches": sorted({self.names[c[0]] for c in cons if c[0] not in self.robot and c[0] != self.dst}),
+                "robot_touches": sorted({self.names[c[0]] for c in cons if c[0] in self.robot})}
+
+    def still_moving(self, d, seconds=1.0):
+        """Diagnostic, never gating: a deep copy of d stepped `seconds` with no applied force and the hand targets as
+        they are (d is untouched): moved > 2 mm, tilt changed > 1 deg or speed at the end >= 0.01 m/s."""
+        c = copy.deepcopy(d)
+        xyz, tilt = c.qpos[self.qa:self.qa + 3].copy(), self.tilt(c)
+        for _ in range(int(round(seconds / self.m.opt.timestep))):
+            mujoco.mj_step(self.m, c)
+        out = {"moved_m": float(np.linalg.norm(c.qpos[self.qa:self.qa + 3] - xyz)),
+               "dtilt_deg": abs(self.tilt(c) - tilt), "speed_end": float(np.linalg.norm(c.qvel[self.va:self.va + 3]))}
+        out["still_moving"] = out["moved_m"] > 0.002 or out["dtilt_deg"] > 1.0 or out["speed_end"] >= 0.01
+        return out
+
+
 class MujocoProvider:
-    def __init__(self, env, target, supports, mu=None, offset=(0.0, 0.0), z_err=0.0, frames=None):
+    def __init__(self, env, target, supports, mu=None, offset=(0.0, 0.0), z_err=0.0, frames=None, h_open=0.0,
+                 arm=None, readers=True):
         w = env.world
         self.target, self.supports, self.z_err = target, tuple(supports), float(z_err)
         self.room = w.s["entities"][supports[0]]["location"]
@@ -38,6 +218,9 @@ class MujocoProvider:
         self.d = mujoco.MjData(self.m)
         self.names = [mujoco.mj_id2name(self.m, mujoco.mjtObj.mjOBJ_GEOM, g) for g in range(self.m.ngeom)]
         self.tgt = self.names.index(target)
+        apply_arm(self.m, self.names, self.tgt, arm)
+        self.h_open = float(h_open)                 # control C1: the pads open this far above the planned set-down
+        self.r2 = Reader(self.m, target, self.supports[0], self.supports[-1]) if readers else None
         self.pads = {self.names.index("robot_pad_l"), self.names.index("robot_pad_r")}
         self.sides = {g: n[-1] for g, n in enumerate(self.names) if n.startswith(("robot_pad_", "robot_link_"))}
         self.robot = {g for g, n in enumerate(self.names) if n.startswith("robot_")}
@@ -85,7 +268,7 @@ class MujocoProvider:
         getattr(self, "_" + verb)(ctx, plan, acc)
         facts = self._facts(acc)
         entry = {"step": step, "verb": verb, "label": PHYSICAL, "t0": round(t0, 4), "t1": round(self.d.time, 4),
-                 "facts": facts}
+                 "facts": facts, "r2": acc["r2"]}
         if aim is not None:                     # no arm: how far the gantry reached from the robot's cell (a rule)
             entry["reach_m"] = round(math.dist(aim, cell(ctx.w)), 3)
         self.log.append(entry)
@@ -110,6 +293,14 @@ class MujocoProvider:
     def state_sha256(self):
         return hashlib.sha256(self.d.qpos.tobytes() + self.d.qvel.tobytes()).hexdigest()
 
+    def round2(self):
+        """Run-level round-2 readings over the HOUSE steps HOUSE kept: an undone step's readings are dropped."""
+        out = empty()
+        for e in self.log:
+            if e.get("r2") and not e.get("undone"):
+                merge(out, e["r2"])
+        return out
+
     # ----- the scripted controller (it believes HOUSE's poses) ------------------------------------------------------
     def _pick_up(self, ctx, plan, acc):
         cap = bridge.pad_force_n(ctx.w, plan["grip"], plan["hands"])
@@ -131,7 +322,7 @@ class MujocoProvider:
 
     def _place(self, ctx, plan, acc):
         x, y, _ = scene.mj_pose(ctx.w, self.target)     # the spot HOUSE's place chose (already written)
-        z1 = geometry.height_m(ctx.w.s, self.target) + V("pad_clear_m") + self.z_err
+        z1 = geometry.height_m(ctx.w.s, self.target) + V("pad_clear_m") + self.z_err + self.h_open
         self._go(acc, x, y, self.travel)
         self._go(acc, x, y, z1)
         self._go(acc, x, y, z1, None, V("hold_s"))
@@ -160,7 +351,8 @@ class MujocoProvider:
     # ----- measuring ------------------------------------------------------------------------------------------------
     def _acc(self):
         return {"touch": set(self._touching()), "landing": {}, "hits": set(), "max_tilt_held": 0.0, "steps": 0,
-                "hand_peak": 0.0, "xy0": {e: self._xy(e) for e in self.start_xy if e != self.target}}
+                "hand_peak": 0.0, "xy0": {e: self._xy(e) for e in self.start_xy if e != self.target},
+                "r2": self.r2.new() if self.r2 else None}
 
     def _hand_force(self):
         """The hand's force on the target (N): the larger side's summed contact normal force of pad and link. Holding
@@ -200,6 +392,8 @@ class MujocoProvider:
         if now & self.sides.keys():
             acc["hand_peak"] = max(acc["hand_peak"], self._hand_force())
         acc["steps"] += 1
+        if self.r2:
+            self.r2.step(self.d, acc["r2"])
         if self.frames is not None and acc["steps"] % int(round(1.0 / FPS / self.m.opt.timestep)) == 0:
             self.frames.append(self.frame())
 

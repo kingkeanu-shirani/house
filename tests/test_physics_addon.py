@@ -2,6 +2,7 @@
 moved by a simulated hand. The first class is standard library and runs everywhere (CI included); the second needs
 mujoco (Python >= 3.10) and skips cleanly without it. The room is house seed 16's kitchen (house_physics/trial.py)."""
 import json
+import math
 import os
 import re
 import tempfile
@@ -249,6 +250,67 @@ class AddonWithoutEngineTests(unittest.TestCase):
         data = re.search(r'<script type="application/json" id="replay-data">(.*?)</script>', page, re.S).group(1)
         self.assertEqual(json.loads(data), doc)
 
+    # ----- round 2 (house_physics/prereg_round2.json), without the engine ---------------------------------------
+    def test_round2_reads_the_frozen_thresholds(self):
+        self.assertEqual(trial.prereg_sha256(), "9fe49ca4b19c064b71ce244b9f177445bb9f66ae7cc66e64183467df04ed421a")
+        self.assertEqual(trial.LIMITS, {"S1": {"h_KE_max_m": 0.0213}, "S2": {"theta_max_deg": 10.0},
+                                        "S3": {"tilt_max_deg": 2.0, "table_support_frac_min": 0.95}})
+
+    def test_round2_judge_passes_and_fails_each_check(self):
+        def judged2(house=True, on_dest=True, rest=None, **q):
+            base = {"h_KE_m": 0.0201, "h_by_geom": {DST: 0.0201}, "theta_carry_deg": 9.9, "carry_steps": 5}
+            base.update(q)
+            got = trial.judge(base, rest or {"tilt_deg": 0.05, "table_support_frac": 0.999}, on_dest, house, SRC, DST)
+            return got["S1"], got["S2"], got["S3"], got["strict"]
+        self.assertEqual(judged2(), (True, True, True, True))
+        self.assertEqual(judged2(house=False), (True, True, True, False))          # HOUSE's verdict comes first
+        self.assertEqual(judged2(h_KE_m=0.0213)[0], True)                          # the thresholds are inclusive
+        self.assertEqual(judged2(h_KE_m=0.0214), (False, True, True, False))
+        self.assertEqual(judged2(theta_carry_deg=10.0)[1], True)
+        self.assertEqual(judged2(theta_carry_deg=10.01), (True, False, True, False))
+        self.assertEqual(judged2(carry_steps=0), (True, None, True, False))         # never carried: not applicable
+        self.assertEqual(judged2(rest={"tilt_deg": 2.01, "table_support_frac": 1.0}), (True, True, False, False))
+        self.assertEqual(judged2(rest={"tilt_deg": 0.0, "table_support_frac": 0.949}), (True, True, False, False))
+        self.assertEqual(judged2(on_dest=False), (True, True, None, False))
+        got = trial.judge({"h_KE_m": 0.03, "h_by_geom": {SRC: 0.03, "napkin_holder_1": 0.025, DST: 0.01},
+                           "theta_carry_deg": 0.0, "carry_steps": 1}, {"tilt_deg": 0, "table_support_frac": 1}, True,
+                          True, SRC, DST)
+        self.assertEqual((got["S1_fails_on"], got["S1_by_surface_m"]),
+                         (["other", "source"], {"table": 0.01, "source": 0.03, "other": 0.025}))
+
+    def test_salt_draws_only_the_offset_direction(self):
+        rid, zero = "mu=0.5,r=0.01,z=0.0,rep=3", "mu=0.5,r=0.0,z=0.0,rep=0"
+        old, new = trial.perturbation(rid), trial.perturbation(rid, "a test salt:")
+        self.assertNotEqual(old["theta_deg"], new["theta_deg"])
+        self.assertAlmostEqual(sum(v * v for v in new["offset"]), 0.01 ** 2, places=12)
+        self.assertEqual({k: v for k, v in old.items() if k not in ("offset", "theta_deg")},
+                         {k: v for k, v in new.items() if k not in ("offset", "theta_deg")})
+        self.assertEqual(trial.perturbation(zero)["offset"], trial.perturbation(zero, trial.SALT_ROUND2)["offset"])
+
+    def test_round2_summary(self):
+        def rec(ok, s1=True, s2=True, s3=True, cls="placed", held=0.0, fails_on=()):
+            r2 = {"S1": s1, "S2": s2, "S3": s3, "strict": bool(ok and s1 and s2 is True and s3 is True),
+                  "S1_fails_on": list(fails_on), "rest": {"tilt_deg": 0.0, "table_support_frac": 1.0},
+                  "still_moving": {"still_moving": False},
+                  "readers": {"identity_mps": 1e-16, "momentum_residual": 2e-4, "squeeze_across_20ms_n": 10.0,
+                              "press_down_n": 3.0, "theta_link_only_deg": 0.0}}
+            return {"plan": "reference", "house_success": ok, "class": cls, "max_tilt_held_deg": held, "mu": 0.5,
+                    "z_err": 0.0, "r": 0.0, "round2": r2}
+        records = [rec(True), rec(True, s1=False, cls="dropped_onto_destination", fails_on=["table"]),
+                   rec(True, s1=False, s3=False, fails_on=["source"]), rec(True, s2=False, held=20.0),
+                   rec(False, s2=None)]
+        s = trial.summarize_round2(records)["reference"]
+        self.assertEqual((s["runs"], s["house_pass"], s["strict_pass"]), (5, 4, 1))
+        self.assertEqual(s["fail_of_house_passes"], {"S1": 2, "S2": 1, "S3": 1})
+        self.assertEqual(s["not_applicable"], {"S1": 0, "S2": 1, "S3": 0})
+        self.assertEqual(s["S1_fail_of_house_passes_by_surface"], {"table": 1, "source": 1, "other": 0})
+        self.assertEqual(s["unique_removals"], {"S1": 1, "S2": 1, "S3": 0})
+        self.assertEqual(s["removed_by_failing_checks"], {"S1": 1, "S1+S3": 1, "S2": 1})
+        self.assertEqual(s["increment_over_round1_flags"], 1)     # the dropped class and the 20 deg tilt were flagged
+        self.assertEqual(s["strict_by_mu_z"]["mu=0.5 z=0.0"], "1/5")
+        text = trial.render_round2(trial.summarize_round2(records))
+        self.assertLess(text.index("HOUSE check passed 4/5"), text.index("strict (HOUSE and S1 and S2 and S3) 1/5"))
+
     @unittest.skipIf(HAVE_MUJOCO, "mujoco is installed")
     def test_without_mujoco_the_trial_says_so(self):
         with mock.patch("sys.stderr"):
@@ -328,6 +390,56 @@ class AddonWithEngineTests(unittest.TestCase):
         self.assertEqual(env.world.s["entities"][ITEM]["location"], "robot")
         self.assertEqual((prov.log[-1]["verb"], prov.log[-1].get("undone")), ("place", True))   # and it says so
 
+    def test_an_undone_step_leaves_no_round2_reading(self):
+        from house_physics.provider import MujocoProvider
+        env = fresh()
+        prov = MujocoProvider(env, ITEM, (SRC, DST))
+        env.outcome_provider = prov
+        self.assertTrue(env.step("pick_up", ITEM, grip="gentle")["ok"])
+        self.assertTrue(env.step("approach", DST)["ok"])
+        self.assertTrue(env.step("crouch")["ok"])
+        prov.finish(env)
+        kept = prov.round2()
+        with mock.patch.object(outcomes, "consequences", side_effect=ActionError("refused after the engine ran")):
+            self.assertFalse(env.step("place", ITEM, DST)["ok"])
+        prov.finish(env)
+        place = prov.log[-1]
+        self.assertTrue(place["undone"])
+        self.assertIsNotNone(place["r2"]["v_first"])          # the readers saw the plate set down on the table
+        self.assertIn(DST, place["r2"]["vn_by_geom"])
+        self.assertIsNone(kept["v_first"])
+        self.assertEqual(prov.round2(), kept)                  # and none of it counts
+
+    def test_round2_beside_house_on_the_nominal_and_a_c1_release(self):
+        rec, _ = trial.run_one(plate(), "reference", trial.NOMINAL)
+        off, _ = trial.run_one(plate(), "reference", trial.NOMINAL, readers=False)
+        self.assertEqual(rec["state_sha256"], off["state_sha256"])        # the readers only read
+        self.assertEqual({k: v for k, v in rec.items() if k not in ("round2", "wall_s")},
+                         {k: v for k, v in off.items() if k != "wall_s"})
+        r2 = rec["round2"]
+        self.assertEqual((r2["S1"], r2["S2"], r2["S3"], r2["strict"]), (True, True, True, True))
+        self.assertLess(r2["readers"]["theta_carry_deg"], 1.0)
+        self.assertLess(r2["readers"]["identity_mps"], 1e-9)
+        self.assertFalse(r2["still_moving"]["still_moving"])
+        high, _ = trial.run_one(plate(), "reference", trial.NOMINAL, h_open=0.05)     # control C1: pads open 5 cm up
+        self.assertEqual((high["round2"]["S1"], high["round2"]["S1_fails_on"]), (False, ["table"]))
+
+    def test_sensitivity_arms_change_only_their_number(self):
+        from house_physics.provider import MujocoProvider
+        base = MujocoProvider(fresh(), ITEM, (SRC, DST))
+        tgt, links = base.tgt, [base.names.index(n) for n in ("robot_link_l", "robot_link_r")]
+        arms = {a: MujocoProvider(fresh(), ITEM, (SRC, DST), arm=a).m for a in scene.ARMS}
+        self.assertEqual((base.m.opt.timestep, arms["dt1"].opt.timestep), (0.002, 0.001))
+        self.assertEqual([arms[a].geom_friction[tgt][1] for a in ("tor0025", "tor001")], [0.0025, 0.01])
+        self.assertEqual(base.m.geom_friction[tgt][1], 0.005)
+        self.assertEqual((set(base.m.geom_solref[:, 0]), set(arms["solref001"].geom_solref[:, 0])), ({0.02}, {0.01}))
+        self.assertEqual(list(arms["solref001"].eq_solref[0]), list(base.m.eq_solref[0]))     # the fingers' 0.004 1
+        self.assertEqual([(arms["links_off"].geom_contype[g], arms["links_off"].geom_conaffinity[g]) for g in links],
+                         [(0, 0), (0, 0)])
+        self.assertEqual(base.m.geom_contype[links[0]], 1)
+        with self.assertRaises(ValueError):
+            MujocoProvider(fresh(), ITEM, (SRC, DST), arm="dt05")
+
     def test_export_writes_a_replay(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "replay.html")
@@ -341,6 +453,107 @@ class AddonWithEngineTests(unittest.TestCase):
         self.assertGreater(n, 500)
         self.assertTrue(all(len(row) == 1 + 7 * len(doc["bodies"]) for row in doc["frames"]))
         self.assertEqual(doc["record"]["fidelity"], trial.LABELS)
+
+
+R, HH, TOP = 0.135, 0.0125, 0.75          # the model plate (scene.build of dinner_plate_4) and the table top
+TABLE = '<geom name="table_1" type="box" pos="0 0 0.375" size="0.6 0.4 0.375"/>'
+
+
+def tiny(geoms, pos, euler=(0.0, 0.0, 0.0)):
+    """A tiny world for round 2's readers: static geoms and one free plate named "plate", made as scene.build makes
+    the target (cylinder, 0.6 kg, mu 0.5, priority 1, condim 4) under scene.ASSUMED's solver options."""
+    from house_physics.provider import Reader
+    xml = ('<mujoco><compiler angle="degree"/><option timestep="0.002" integrator="implicitfast" cone="elliptic" '
+           'impratio="10"/><worldbody>{}<body name="plate" pos="{} {} {}" euler="{} {} {}"><freejoint/><geom '
+           'name="plate" type="cylinder" size="{} {}" mass="0.6" friction="0.5 0.005 0.0001" priority="1" condim="4"/>'
+           '</body></worldbody></mujoco>').format("".join(geoms), *(tuple(pos) + tuple(euler) + (R, HH)))
+    m = mujoco.MjModel.from_xml_string(xml)
+    return m, mujoco.MjData(m), Reader(m, "plate", SRC, DST)
+
+
+def stepped(m, d, reader, seconds):
+    acc = reader.new()
+    for _ in range(int(round(seconds / m.opt.timestep))):
+        mujoco.mj_step(m, d)
+        reader.step(d, acc)
+    return acc
+
+
+def checked(q, reader, d, on_dest=True):
+    return trial.judge(q, reader.at_rest(d), on_dest, True, SRC, DST)
+
+
+@unittest.skipUnless(HAVE_MUJOCO, "needs mujoco (pip install mujoco==3.17.0, Python >= 3.10)")
+class Round2TinyStateTests(unittest.TestCase):
+    """Each round-2 check on tiny MuJoCo states it must pass and must fail (prereg_round2.json checks)."""
+
+    def test_s1_a_flat_drop(self):
+        got = {}
+        for h in (0.01, 0.02, 0.05):
+            m, d, r = tiny([TABLE], (0, 0, TOP + h + HH))
+            q = stepped(m, d, r, 1.5)
+            got[h] = q, checked(q, r, d)
+        q, c = got[0.02]
+        self.assertAlmostEqual(q["h_KE_m"], 0.0201, delta=0.0002)         # the prereg's lone-plate engine test
+        self.assertLess(q["identity_mps"], 1e-9)
+        self.assertGreater(q["evaluated_steps"], 0)
+        self.assertEqual([got[h][1]["S1"] for h in (0.01, 0.02, 0.05)], [True, True, False])
+        self.assertEqual(got[0.05][1]["S1_fails_on"], ["table"])
+        for name, where in ((SRC, "source"), ("napkin_holder_1", "other")):     # every non-robot surface counts
+            m, d, r = tiny([TABLE.replace(DST, name)], (0, 0, TOP + 0.03 + HH))
+            q = stepped(m, d, r, 0.5)
+            self.assertEqual(checked(q, r, d, on_dest=False)["S1_fails_on"], [where], name)
+
+    def test_s2_the_tilt_while_carried(self):
+        def carried(name, tilt, extra=()):
+            a = math.radians(tilt)
+            c = 0.05 + HH - 0.0005                     # resting on a tilted robot box, 0.5 mm in: touching at once
+            box = '<geom name="{}" type="box" size="0.2 0.2 0.05" euler="{} 0 0"/>'.format(name, tilt)
+            m, d, r = tiny([box] + list(extra), (0, -math.sin(a) * c, math.cos(a) * c), (tilt, 0, 0))
+            q = stepped(m, d, r, 0.01)
+            return q, checked(q, r, d, on_dest=False)["S2"]
+        q, s2 = carried("robot_pad_l", 15.0)
+        self.assertEqual((q["carry_steps"], s2, q["link_only_steps"]), (5, False, 0))
+        self.assertAlmostEqual(q["theta_carry_deg"], 15.0, delta=0.2)
+        self.assertLess(q["momentum_residual"], 1e-6)        # the force reader's sign and frame (prereg reader_check)
+        q, s2 = carried("robot_pad_l", 3.0)
+        self.assertEqual((q["carry_steps"], s2), (5, True))
+        q, s2 = carried("robot_link_l", 15.0)                # hanging on a link with no pad: carried, and reported
+        self.assertEqual((q["link_only_steps"], s2), (5, False))
+        self.assertAlmostEqual(q["theta_link_only_deg"], 15.0, delta=0.2)
+        side = '<geom name="napkin_holder_1" type="box" pos="0.1445 0 0.062" size="0.01 0.01 0.01"/>'   # rim touches it
+        q, s2 = carried("robot_pad_l", 0.0, [side])
+        self.assertEqual((q["carry_steps"], s2), (0, None))  # never carried: not applicable
+
+    def test_s3_flat_and_carried_by_the_table(self):
+        def rested(geoms, pos, seconds=1.0):
+            m, d, r = tiny(geoms, pos)
+            q = stepped(m, d, r, seconds)
+            return r.at_rest(d), checked(q, r, d)["S3"]
+        rest, s3 = rested([TABLE], (0, 0, TOP + HH))
+        self.assertTrue(s3)
+        self.assertLess(rest["tilt_deg"], 0.1)
+        self.assertAlmostEqual(rest["table_support_frac"], 1.0, delta=0.01)
+        halves = ['<geom name="table_1" type="box" pos="-0.3 0 0.375" size="0.3 0.4 0.375"/>',
+                  '<geom name="napkin_holder_1" type="box" pos="0.3 0 0.375" size="0.3 0.4 0.375"/>']
+        rest, s3 = rested(halves, (0, 0, TOP + HH))         # flat, but the table carries only part of it
+        self.assertFalse(s3)
+        self.assertLess(rest["tilt_deg"], 2.0)
+        self.assertLess(rest["table_support_frac"], 0.95)
+        self.assertEqual(rest["side_touches"], ["napkin_holder_1"])
+        block = '<geom name="napkin_holder_1" type="box" pos="0.2 0 0.765" size="0.1 0.1 0.015"/>'
+        rest, s3 = rested([TABLE, block], (0, 0, TOP + 0.03 + HH + 0.001), 1.5)     # one rim up on a 3 cm block
+        self.assertFalse(s3)
+        self.assertGreater(rest["tilt_deg"], 2.0)
+
+    def test_still_moving_steps_a_copy(self):
+        m, d, r = tiny([TABLE], (0, 0, TOP + HH))
+        stepped(m, d, r, 0.5)
+        self.assertFalse(r.still_moving(d)["still_moving"])
+        d.qvel[0] = 0.3                                     # sliding along the table
+        before = d.qpos.tolist()
+        self.assertTrue(r.still_moving(d)["still_moving"])
+        self.assertEqual(d.qpos.tolist(), before)          # d itself is untouched
 
 
 if __name__ == "__main__":

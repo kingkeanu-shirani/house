@@ -62,6 +62,12 @@ ASSUMED = {
                 "HOUSE's own rule then applies the landing hardness and the item's drop tolerance"),
 }
 
+# round 2's pre-registered sensitivity arms (prereg_round2.json sensitivity_arm.arms), applied by provider.apply_arm
+ARMS = {"dt1": "timestep 0.001 s", "tor0025": "the target's torsional coefficient 0.0025 m",
+        "tor001": "the target's torsional coefficient 0.01 m",
+        "solref001": "every geom's contact solref time constant 0.02 -> 0.01 s (the fingers' equality unchanged)",
+        "links_off": "robot_link_l/_r non-colliding (contype = conaffinity = 0)"}
+
 
 def value(name):
     return ASSUMED[name][0]

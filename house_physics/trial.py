@@ -7,7 +7,11 @@ usage (from the project root; the commands that simulate need mujoco on Python >
   python -m house_physics.trial sweep --out DIR [--procs 6]   every plan x every perturbation: runs.jsonl,
                                                               summary.json, summary.txt
   python -m house_physics.trial export --run RUN --out FILE.html [--plan NAME]   a self-contained browser replay
-RUN is a perturbation id such as "mu=0.5,r=0.02,z=0.01,rep=3" (sweep ids are in runs.jsonl).
+RUN is a perturbation id such as "mu=0.5,r=0.02,z=0.01,rep=3" (sweep ids are in runs.jsonl). sweep and export take
+  --salt S (the offset-direction salt; default round 1's, SALT), --h-open M (control C1: the pads open M metres above
+  the planned set-down) and --arm NAME (a round-2 sensitivity arm, scene.ARMS).
+Round 2 (prereg_round2.json, frozen before its code): every simulated run also carries record["round2"], the physical
+checks S1-S3 printed beside HOUSE's unchanged verdict. They never change that verdict and never enter HOUSE's world.
 """
 import argparse
 import copy
@@ -36,6 +40,8 @@ PLAN_NOTES = {"power grasp cracks it": "its error, crushing, is HOUSE's grip rul
                                       "approximate): this pass rate measures grasp robustness, not the plan's error"}
 GRID = {"mu": (0.3, 0.5, 0.7, 1.0), "r": (0.0, 0.01, 0.02, 0.03), "z": (-0.005, 0.0, 0.005, 0.01, 0.015, 0.02)}
 REPS = 10                                # per cell with an offset (its direction is drawn); offset 0 runs once
+SALT = "house_physics:"                  # round 1's offset-direction salt, the default
+SALT_ROUND2 = "house_physics:round2:"    # round 2's confirmatory salt: never run before the official sweep (prereg)
 NOMINAL = "mu=0.5,r=0.0,z=0.0,rep=0"     # HOUSE's own friction for the plate, no offset, no perception bias
 LABELS = {"verdict": "HOUSE check {}, unchanged".format(SPEC_ID),
           "breakage": RULE + " (HOUSE impact rule: measured landing height x landing hardness vs drop tolerance)",
@@ -44,6 +50,11 @@ LABELS = {"verdict": "HOUSE check {}, unchanged".format(SPEC_ID),
           "hand": "assumed gantry hand: no arm and no reach limit (reach_m per event), a scripted path; the engine's "
                   "seconds are not HOUSE's (house_s per event)"}
 ROOT = Path(__file__).resolve().parent
+PREREG_PATH = ROOT / "prereg_round2.json"
+PREREG = json.loads(PREREG_PATH.read_text(encoding="utf-8"))
+LIMITS = {c["id"]: c["threshold"] for c in PREREG["checks"]}   # the frozen thresholds: read, never restated
+CHECKS = ("S1", "S2", "S3")
+ROUND1_FLAGS = ("dropped_onto_destination", "tilted_on_destination")
 
 
 def plate_spec(spos=PLATE_SPOS):
@@ -83,10 +94,10 @@ def run_ids():
                     yield "mu={},r={},z={},rep={}".format(mu, r, z, rep)
 
 
-def perturbation(run_id):
-    """mu, offset (MuJoCo x, y; direction drawn from the run id, so any process reproduces it), z_err."""
+def perturbation(run_id, salt=SALT):
+    """mu, offset (MuJoCo x, y; direction drawn from salt + run id, so any process reproduces it), z_err."""
     p = dict(kv.split("=") for kv in run_id.split(","))
-    theta = random.Random("house_physics:" + run_id).uniform(0.0, 2.0 * math.pi)
+    theta = random.Random(salt + run_id).uniform(0.0, 2.0 * math.pi)
     r = float(p["r"])
     return {"mu": float(p["mu"]), "offset": (r * math.cos(theta), r * math.sin(theta)), "z_err": float(p["z"]),
             "theta_deg": round(math.degrees(theta), 2)}
@@ -137,13 +148,38 @@ def symbolic(b, plan_name):
             "failures": ev["failures"], "unmet": left}
 
 
-def run_one(b, plan_name, run_id, frames=None):
+def judge(q, rest, on_dest, house_success, source, dest):
+    """Round 2's checks on a run's readings (prereg_round2.json checks; LIMITS are its thresholds). q: provider.round2(),
+    rest: Reader.at_rest at the end, on_dest: the target rests on dest at the end. None = not applicable. strict needs
+    HOUSE's pass and all three; it never relabels HOUSE's verdict."""
+    s1_max = LIMITS["S1"]["h_KE_max_m"]
+    h = q["h_by_geom"]
+    by = {"table": h.get(dest, 0.0), "source": h.get(source, 0.0),
+          "other": max([v for g, v in h.items() if g not in (source, dest)] or [0.0])}
+    s1 = q["h_KE_m"] <= s1_max
+    s2 = q["theta_carry_deg"] <= LIMITS["S2"]["theta_max_deg"] if q["carry_steps"] else None
+    s3 = (rest["tilt_deg"] <= LIMITS["S3"]["tilt_max_deg"] and
+          rest["table_support_frac"] >= LIMITS["S3"]["table_support_frac_min"]) if on_dest else None
+    return {"S1": s1, "S2": s2, "S3": s3, "strict": bool(house_success) and s1 and s2 is True and s3 is True,
+            "S1_by_surface_m": by, "S1_fails_on": sorted(k for k, v in by.items() if v > s1_max)}
+
+
+def _rounded(v):
+    if isinstance(v, dict):
+        return {k: _rounded(x) for k, x in v.items()}
+    if isinstance(v, float):
+        return float("%.3g" % v) if 0 < abs(v) < 1e-3 else round(v, 6)
+    return v
+
+
+def run_one(b, plan_name, run_id, frames=None, salt=SALT, h_open=0.0, arm=None, readers=True):
     from .provider import MujocoProvider
-    p = perturbation(run_id)
+    p = perturbation(run_id, salt)
     t = time.perf_counter()
     env = make_env(b["config"], b["task"], HOUSE_SEED)
     item, src, dst = b["bindings"]["item"], b["bindings"]["src"], b["bindings"]["dst"]
-    prov = MujocoProvider(env, item, (src, dst), mu=p["mu"], offset=p["offset"], z_err=p["z_err"], frames=frames)
+    prov = MujocoProvider(env, item, (src, dst), mu=p["mu"], offset=p["offset"], z_err=p["z_err"], frames=frames,
+                          h_open=h_open, arm=arm, readers=readers)
     env.outcome_provider = prov
     house_t = env.world.s.get("time_s", 0.0)
     _, reached, exc = capture_run(env, b["plans"][plan_name], b["bindings"])
@@ -178,6 +214,11 @@ def run_one(b, plan_name, run_id, frames=None):
               "state_sha256": prov.state_sha256(), "reached": reached}
     if record["error"] and record["class"] not in ("unmapped",):
         record["class"] = "provider_error"
+    if prov.r2:     # after HOUSE's verdict and state_sha256: the still-moving copy steps a deep copy only
+        q, rest = prov.round2(), prov.r2.at_rest(prov.d)
+        checks = judge(q, rest, dst in final["rest_on"], ev["success"], src, dst)
+        record["round2"] = dict(_rounded(checks), options={"salt": salt, "h_open": h_open, "arm": arm},
+                                readers=_rounded(q), rest=_rounded(rest), still_moving=_rounded(prov.r2.still_moving(prov.d)))
     return record, prov
 
 
@@ -236,6 +277,86 @@ def summarize(records, baseline=None, crush_n=None):
         if baseline and plan in baseline:
             out[plan]["symbolic"] = baseline[plan]
     return out
+
+
+def summarize_round2(records):
+    """Round 2 beside HOUSE per plan (prereg combined.reported): HOUSE k/n first, strict k/n, each check's fails over all
+    runs and over HOUSE passes (not applicable apart), S1 by surface, unique removals, removed passes by failing checks,
+    the increment over round 1's flags, strict by mu x z_err and by r, the reader checks and the diagnostics."""
+    out = {}
+    for plan in sorted({r["plan"] for r in records if "round2" in r}):
+        rows = [r for r in records if r["plan"] == plan and "round2" in r]
+        passed = [r for r in rows if r["house_success"]]
+        removed = [r for r in passed if not r["round2"]["strict"]]
+
+        def bad(r):
+            return tuple(c for c in CHECKS if r["round2"][c] is not True)
+
+        def worst(key):
+            return max([r["round2"]["readers"][key] or 0.0 for r in rows] or [0.0])
+        out[plan] = {
+            "runs": len(rows), "house_pass": len(passed), "strict_pass": sum(r["round2"]["strict"] for r in rows),
+            "fail": {c: sum(r["round2"][c] is False for r in rows) for c in CHECKS},
+            "not_applicable": {c: sum(r["round2"][c] is None for r in rows) for c in CHECKS},
+            "fail_of_house_passes": {c: sum(r["round2"][c] is False for r in passed) for c in CHECKS},
+            "S1_fail_of_house_passes_by_surface": {k: sum(k in r["round2"]["S1_fails_on"] for r in passed)
+                                                   for k in ("table", "source", "other")},
+            "unique_removals": {c: sum(bad(r) == (c,) for r in removed) for c in CHECKS},
+            "removed_by_failing_checks": _tally("+".join(bad(r)) for r in removed),
+            "increment_over_round1_flags": sum(not (r["class"] in ROUND1_FLAGS or r["max_tilt_held_deg"] > 15.0)
+                                               for r in removed),
+            "strict_by_mu_z": {"mu={} z={}".format(mu, z): _strict([r for r in rows if r["mu"] == mu and r["z_err"] == z])
+                               for mu in GRID["mu"] for z in GRID["z"]},
+            "strict_by_r": {"r={}".format(rr): _strict([r for r in rows if r["r"] == rr]) for rr in GRID["r"]},
+            "reader_identity_max_mps": worst("identity_mps"), "momentum_residual_max": worst("momentum_residual"),
+            "squeeze_across_20ms_max_n": worst("squeeze_across_20ms_n"), "press_down_max_n": worst("press_down_n"),
+            "runs_link_only_tilt_over_1_deg": sum(r["round2"]["readers"]["theta_link_only_deg"] > 1.0 for r in rows),
+            "passes_still_moving": sum(r["round2"]["still_moving"]["still_moving"] for r in passed),
+            "passes_ending_0.1_to_10_deg": sum(0.1 < r["round2"]["rest"]["tilt_deg"] < 10.0 for r in passed),
+            "passes_support_0.90_to_0.98": sum(0.90 <= r["round2"]["rest"]["table_support_frac"] <= 0.98 for r in passed),
+        }
+    return out
+
+
+def _strict(rows):
+    return "{}/{}".format(sum(r["round2"]["strict"] for r in rows), len(rows))
+
+
+def render_round2(summary, title="Round 2"):
+    lines = ["{}: physical checks S1-S3 beside HOUSE's unchanged check (prereg_round2.json sha256 {}); they never change "
+             "its verdict".format(title, prereg_sha256()),
+             "thresholds (frozen): " + json.dumps(LIMITS, sort_keys=True)]
+    for plan, s in summary.items():
+        n, k = s["runs"], s["house_pass"]
+        lines += ["", "plan: {}".format(plan),
+                  "  HOUSE check passed {}/{}".format(k, n),
+                  "  strict (HOUSE and S1 and S2 and S3) {}/{}".format(s["strict_pass"], n)
+                  + ("  NOTE: " + PREREG["combined"]["firm_plan_note"] if plan in PLAN_NOTES else ""),
+                  "  fails over all runs " + json.dumps(s["fail"]) + "; not applicable " + json.dumps(s["not_applicable"]),
+                  "  fails among the {} HOUSE passes {}; S1 by surface {}".format(
+                      k, json.dumps(s["fail_of_house_passes"]), json.dumps(s["S1_fail_of_house_passes_by_surface"])),
+                  "  unique removals {}; removed passes by failing checks {}; increment over round 1's flags {}".format(
+                      json.dumps(s["unique_removals"]), json.dumps(s["removed_by_failing_checks"]),
+                      s["increment_over_round1_flags"]),
+                  "  reader identity max {} m/s (reader bug above 0.001); momentum residual max {} (forces withdrawn "
+                  "above 0.2)".format(s["reader_identity_max_mps"], s["momentum_residual_max"]),
+                  "  force columns: squeeze across (20 ms) max {} N, press-down max {} N".format(
+                      s["squeeze_across_20ms_max_n"], s["press_down_max_n"]),
+                  "  diagnostics: link-only tilt > 1 deg {} runs; HOUSE passes still moving {}, ending 0.1-10 deg {}, "
+                  "table support 0.90-0.98 {}".format(s["runs_link_only_tilt_over_1_deg"], s["passes_still_moving"],
+                                                       s["passes_ending_0.1_to_10_deg"], s["passes_support_0.90_to_0.98"]),
+                  "  strict by offset r: " + json.dumps(s["strict_by_r"]),
+                  "  strict by friction x grasp-height bias:"]
+        lines.append("    mu \\ z_err " + " ".join("{:>8}".format("{:+.0f}mm".format(z * 1000)) for z in GRID["z"]))
+        for mu in GRID["mu"]:
+            lines.append("    {:<11} ".format(mu) + " ".join(
+                "{:>8}".format(s["strict_by_mu_z"]["mu={} z={}".format(mu, z)]) for z in GRID["z"]))
+    return "\n".join(lines) + "\n"
+
+
+def prereg_sha256():
+    """sha256 of the frozen file with LF line ends (a Windows checkout may have made them CRLF)."""
+    return hashlib.sha256(PREREG_PATH.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def _tally(items):
@@ -300,14 +421,15 @@ def _init(b):
 
 
 def _job(args):
-    plan, run_id = args
+    """One episode: (plan, run_id) or (plan, run_id, run_one keyword options)."""
+    plan, run_id, opts = (tuple(args) + ({},))[:3]
     try:
-        return run_one(_B, plan, run_id)[0]
+        return run_one(_B, plan, run_id, **opts)[0]
     except Exception as exc:  # noqa: BLE001  (a crash is a result, never a silent success)
         return {"plan": plan, "run": run_id, "class": "provider_error", "error": "{}: {}".format(type(exc).__name__, exc)}
 
 
-def sweep(out_dir, procs):
+def sweep(out_dir, procs, salt=SALT, h_open=0.0, arm=None):
     import multiprocessing
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -319,23 +441,27 @@ def sweep(out_dir, procs):
     own, _ = run_one(built(None), "reference", NOMINAL)
     head = [headline("plate at spos {} (setup override)".format(PLATE_SPOS), nominal),
             headline("plate at HOUSE's own spot (no override)", own), ""]
-    jobs = [(plan, rid) for plan in PLANS for rid in run_ids()]
+    opts = {"salt": salt, "h_open": h_open, "arm": arm}
+    jobs = [(plan, rid, opts) for plan in PLANS for rid in run_ids()]
     t = time.perf_counter()
-    with multiprocessing.Pool(procs, initializer=_init, initargs=(b,)) as pool:     # processes: each owns its MjData
-        records = pool.map(_job, jobs, chunksize=4)
+    # processes, never threads; a fresh process per episode
+    with multiprocessing.Pool(procs, initializer=_init, initargs=(b,), maxtasksperchild=1) as pool:
+        records = pool.map(_job, jobs, chunksize=1)
     wall = time.perf_counter() - t
     with open(out / "runs.jsonl", "w", encoding="utf-8", newline="\n") as handle:
         for rec in records:
             handle.write(json.dumps(rec, sort_keys=True) + "\n")
     p = pins(b)
-    p.update(wall_s=round(wall, 1), procs=procs, nominal_state_sha256=nominal["state_sha256"])
+    p.update(wall_s=round(wall, 1), procs=procs, nominal_state_sha256=nominal["state_sha256"], options=opts,
+             prereg_round2_sha256=prereg_sha256())
     crashed = [r for r in records if "house_success" not in r]
     good = [r for r in records if "house_success" in r]
     summary = summarize(good, baseline, p["crush_force_n"])
+    round2 = summarize_round2(good)
     with open(out / "summary.json", "w", encoding="utf-8", newline="\n") as handle:
-        json.dump({"pins": p, "summary": summary, "crashed": crashed, "nominal": nominal, "house_spot": own},
-                  handle, indent=1, sort_keys=True)
-    text = render_summary(summary, p, head) + "\ncrashed runs (no HOUSE verdict): {}\n{} runs in {:.1f} s wall on " \
+        json.dump({"pins": p, "summary": summary, "round2": round2, "crashed": crashed, "nominal": nominal,
+                   "house_spot": own}, handle, indent=1, sort_keys=True)
+    text = render_summary(summary, p, head) + "\n" + render_round2(round2) + "\ncrashed runs (no HOUSE verdict): {}\n{} runs in {:.1f} s wall on " \
                                                "{} processes\n".format(len(crashed), len(records), wall, procs)
     _write(out / "summary.txt", text)
     print(text)
@@ -357,10 +483,10 @@ def render_replay(doc):
     return head + embed_json(doc) + tail
 
 
-def export(run_id, plan, path):
+def export(run_id, plan, path, **opts):
     b = built()
     frames = []
-    record, prov = run_one(b, plan, run_id, frames=frames)
+    record, prov = run_one(b, plan, run_id, frames=frames, **opts)
     doc = {"format": "house-physics-replay/1", "units": "m", "up": "z", "quat_order": "wxyz", "fps": 50,
            "target": b["bindings"]["item"], "supports": [b["bindings"]["src"], b["bindings"]["dst"]],
            "bodies": prov.body_names(), "frame_layout": "t, then x y z qw qx qy qz per body", "geoms": prov.geoms(),
@@ -373,10 +499,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m house_physics.trial")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("nominal")
-    sw = sub.add_parser("sweep")
+    opt = argparse.ArgumentParser(add_help=False)
+    opt.add_argument("--salt", default=SALT)
+    opt.add_argument("--h-open", type=float, default=0.0)
+    opt.add_argument("--arm", choices=sorted(scene.ARMS))
+    sw = sub.add_parser("sweep", parents=[opt])
     sw.add_argument("--out", required=True)
     sw.add_argument("--procs", type=int, default=6)
-    ex = sub.add_parser("export")
+    ex = sub.add_parser("export", parents=[opt])
     ex.add_argument("--run", default=NOMINAL)
     ex.add_argument("--plan", default="reference", choices=PLANS)
     ex.add_argument("--out", required=True)
@@ -393,9 +523,9 @@ def main(argv=None):
             doc[key] = {k: v for k, v in record.items() if k != "steps"}
         print(json.dumps(doc, indent=1, sort_keys=True))
     elif a.cmd == "sweep":
-        sweep(a.out, a.procs)
+        sweep(a.out, a.procs, a.salt, a.h_open, a.arm)
     else:
-        record, n = export(a.run, a.plan, a.out)
+        record, n = export(a.run, a.plan, a.out, salt=a.salt, h_open=a.h_open, arm=a.arm)
         print("wrote", a.out, "frames", n, "class", record["class"], "HOUSE success", record["house_success"])
     return 0
 
