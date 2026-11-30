@@ -232,8 +232,8 @@ class AddonWithoutEngineTests(unittest.TestCase):
         self.assertEqual(s["house_failures"], {"damage": 1, "unmet:x": 2})
         self.assertEqual((s["runs_with_undone_physics"], s["hand_force_peak_n_max"]), (1, 10.5))
         self.assertEqual(s["passes_hand_force_over_crush"], 2)      # both passes peaked at 10.5 N, over 10 N
-        pins_ = {k: None for k in ("engine", "numpy", "python", "platform", "options", "mjcf_sha256_nominal",
-                                   "addon_sha256", "house_fingerprint")}
+        pins_ = {k: None for k in ("engine", "numpy", "python", "platform", "options", "timestep_s_as_run",
+                                   "round2_options", "mjcf_sha256_nominal", "addon_sha256", "house_fingerprint")}
         pins_.update(plate_spos=trial.PLATE_SPOS, crush_force_n=10.0)
         text = trial.render_summary(full, pins_, [trial.headline("plate at HOUSE's own spot", rec(False, "placed"))])
         self.assertTrue(text.startswith("nominal, plate at HOUSE's own spot: HOUSE check FAILED"))
@@ -288,18 +288,21 @@ class AddonWithoutEngineTests(unittest.TestCase):
         self.assertEqual(trial.perturbation(zero)["offset"], trial.perturbation(zero, trial.SALT_ROUND2)["offset"])
 
     def test_round2_summary(self):
-        def rec(ok, s1=True, s2=True, s3=True, cls="placed", held=0.0, fails_on=()):
+        def rec(run, ok, s1=True, s2=True, s3=True, cls="placed", held=0.0, fails_on=(), vz=0.0, support=1.0):
             r2 = {"S1": s1, "S2": s2, "S3": s3, "strict": bool(ok and s1 and s2 is True and s3 is True),
-                  "S1_fails_on": list(fails_on), "rest": {"tilt_deg": 0.0, "table_support_frac": 1.0},
+                  "S1_fails_on": list(fails_on), "rest": {"tilt_deg": 0.0, "table_support_frac": support},
                   "still_moving": {"still_moving": False},
                   "readers": {"identity_mps": 1e-16, "momentum_residual": 2e-4, "squeeze_across_20ms_n": 10.0,
-                              "press_down_n": 3.0, "theta_link_only_deg": 0.0}}
-            return {"plan": "reference", "house_success": ok, "class": cls, "max_tilt_held_deg": held, "mu": 0.5,
-                    "z_err": 0.0, "r": 0.0, "round2": r2}
-        records = [rec(True), rec(True, s1=False, cls="dropped_onto_destination", fails_on=["table"]),
-                   rec(True, s1=False, s3=False, fails_on=["source"]), rec(True, s2=False, held=20.0),
-                   rec(False, s2=None)]
+                              "press_down_n": 3.0, "theta_link_only_deg": 0.0, "h_KE_vz_m": vz}}
+            return {"plan": "reference", "run": run, "house_success": ok, "class": cls, "max_tilt_held_deg": held,
+                    "mu": 0.5, "z_err": 0.0, "r": 0.0, "round2": r2}
+        records = [rec("a", True), rec("b", True, s1=False, cls="dropped_onto_destination", fails_on=["table"], vz=0.03),
+                   rec("c", True, s1=False, s3=False, fails_on=["source"], vz=0.0213, support=0.9),
+                   rec("d", True, s2=False, held=20.0, support=0.98), rec("e", False, s2=None, support=0.93)]
         s = trial.summarize_round2(records)["reference"]
+        # prereg S1 and S3 measurement_failure_modes: these runs are listed, over all runs (HOUSE fails included)
+        self.assertEqual(s["S1_fails_vz_within_threshold"], ["c"])
+        self.assertEqual(s["support_0.90_to_0.98"], ["c", "d", "e"])
         self.assertEqual((s["runs"], s["house_pass"], s["strict_pass"]), (5, 4, 1))
         self.assertEqual(s["fail_of_house_passes"], {"S1": 2, "S2": 1, "S3": 1})
         self.assertEqual(s["not_applicable"], {"S1": 0, "S2": 1, "S3": 0})
@@ -310,6 +313,7 @@ class AddonWithoutEngineTests(unittest.TestCase):
         self.assertEqual(s["strict_by_mu_z"]["mu=0.5 z=0.0"], "1/5")
         text = trial.render_round2(trial.summarize_round2(records))
         self.assertLess(text.index("HOUSE check passed 4/5"), text.index("strict (HOUSE and S1 and S2 and S3) 1/5"))
+        self.assertIn('is within the threshold ["c"]; table support 0.90-0.98 ["c", "d", "e"]', text)
 
     @unittest.skipIf(HAVE_MUJOCO, "mujoco is installed")
     def test_without_mujoco_the_trial_says_so(self):
@@ -421,8 +425,80 @@ class AddonWithEngineTests(unittest.TestCase):
         self.assertLess(r2["readers"]["theta_carry_deg"], 1.0)
         self.assertLess(r2["readers"]["identity_mps"], 1e-9)
         self.assertFalse(r2["still_moving"]["still_moving"])
+        for k in ("v_set", "v_first", "v_com_first"):          # prereg S1 reported_not_gating: their v^2/2g
+            self.assertAlmostEqual(r2["v2_2g_m"][k], r2["readers"][k] ** 2 / (2 * 9.81), delta=2e-6, msg=k)
         high, _ = trial.run_one(plate(), "reference", trial.NOMINAL, h_open=0.05)     # control C1: pads open 5 cm up
         self.assertEqual((high["round2"]["S1"], high["round2"]["S1_fails_on"]), (False, ["table"]))
+
+    def test_the_reader_identity_at_static_geoms_is_the_prereg_wording(self):
+        # prereg S1 mis_set_if words the identity against the plate's point velocity alone; Reader._approach subtracts
+        # the other body's too. At a static geom that is zero: at every plate contact with one, the two are equal
+        import numpy as np
+        from house_physics import provider
+        diff, orig = {}, provider.Reader.step
+
+        def step(self, d, acc):
+            mujoco.mj_objectVelocity(self.m, d, mujoco.mjtObj.mjOBJ_BODY, self.body, self.res, 0)
+            w, v = self.res[:3].copy(), self.res[3:].copy()
+            for g, i, _, vn, _ in self.contacts(d):
+                if int(self.m.body_weldid[self.m.geom_bodyid[g]]) == 0:     # static: welded to the world
+                    s = 1.0 if int(d.contact.geom1[i]) == self.tgt else -1.0
+                    plate_only = s * float((v + np.cross(w, d.contact.pos[i] - d.xipos[self.body])) @ d.contact.frame[i][:3])
+                    code, efc = diff.setdefault(self.names[g], [0.0, 0.0])
+                    diff[self.names[g]] = [max(code, abs(self._approach(d, i, g, w, v) - plate_only)),
+                                           max(efc, abs(vn - plate_only))]
+            return orig(self, d, acc)
+        with mock.patch.object(provider.Reader, "step", step):
+            _, prov = trial.run_one(plate(), "reference", trial.NOMINAL)
+        self.assertEqual(sorted(diff), [SRC, DST])
+        for name, (code, efc) in diff.items():
+            self.assertLess(code, 1e-12, name)
+            self.assertLess(efc, 1e-9, name)       # and the prereg's literal identity holds there
+        # the two forms can differ only at a moving non-robot geom: the scene's free items
+        r = prov.r2
+        self.assertEqual(sorted(r.names[g] for g in range(prov.m.ngeom) if int(prov.m.body_weldid[prov.m.geom_bodyid[g]])
+                                and g != r.tgt and g not in r.robot),
+                         ["bread_box_1", "fruit_bowl_1", "napkin_holder_1", "pepper_mill_1", "salt_shaker_1"])
+
+    def test_a_sweep_pins_and_tables_what_it_ran(self):
+        # an arm reaches the nominal lines, the determinism assert and their sha pin; round 1's solver pin stays and
+        # round 2's options sit beside it; r = 0 replication rows are kept out of the r > 0 table (prereg combined)
+        class Inline:                                   # multiprocessing.Pool in this process, one job at a time
+            def __init__(self, procs, initializer, initargs, **kw):
+                initializer(*initargs)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def map(self, fn, jobs, chunksize=1):
+                return [fn(j) for j in jobs]
+        ids = [trial.NOMINAL, "mu=0.5,r=0.01,z=0.0,rep=0"]      # round 1's salt: not a confirmatory run
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("multiprocessing.Pool", Inline), \
+                mock.patch.object(trial, "PLANS", ("reference",)), mock.patch.object(trial, "run_ids", lambda: iter(ids)), \
+                mock.patch("sys.stdout"):
+            trial.sweep(tmp, 1, arm="dt1")
+            with open(os.path.join(tmp, "summary.json"), encoding="utf-8") as handle:
+                doc = json.load(handle)
+            with open(os.path.join(tmp, "runs.jsonl"), encoding="utf-8") as handle:
+                runs = {r["run"]: r for r in map(json.loads, handle)}
+            with open(os.path.join(tmp, "summary.txt"), encoding="utf-8") as handle:
+                text = handle.read()
+        pins_ = doc["pins"]
+        self.assertEqual(pins_["options"], {k: scene.value(k) for k in ("timestep_s", "integrator", "cone", "impratio")})
+        self.assertEqual(pins_["round2_options"], {"salt": trial.SALT, "h_open": 0.0, "arm": "dt1"})
+        self.assertEqual(pins_["timestep_s_as_run"], 0.001)
+        self.assertIn('"round2_options": {"arm": "dt1"', text)
+        self.assertEqual(doc["nominal"]["round2"]["options"]["arm"], "dt1")
+        self.assertEqual(pins_["nominal_state_sha256"], runs[trial.NOMINAL]["state_sha256"])     # the same dt1 run
+        self.assertTrue(text.startswith("nominal, plate at spos [1.3, 0.2] (setup override), under arm dt1 and h_open "
+                                        "0.0 m: HOUSE check"), text[:200])
+        self.assertEqual((doc["round2"]["reference"]["runs"], doc["round2_replication"]["reference"]["runs"]), (1, 1))
+        self.assertEqual(doc["round2"]["reference"]["strict_by_r"]["r=0.0"], "0/0")
+        self.assertIn("Round 2, r > 0 runs at salt 'house_physics:' (not the confirmatory set)", text)
+        self.assertIn("Round 2, r = 0 replication rows (never scored)", text)
 
     def test_sensitivity_arms_change_only_their_number(self):
         from house_physics.provider import MujocoProvider
@@ -499,6 +575,12 @@ class Round2TinyStateTests(unittest.TestCase):
         self.assertGreater(q["evaluated_steps"], 0)
         self.assertEqual([got[h][1]["S1"] for h in (0.01, 0.02, 0.05)], [True, True, False])
         self.assertEqual(got[0.05][1]["S1_fails_on"], ["table"])
+        # one rim on the table, the other released: the slap counts the spin, 0.5 w.I.w (probe: 0.0206 m at 9 deg,
+        # 0.0229 m at 10 deg; without the spin term 10 deg reads 0.0183 m and passes, with it doubled 9 deg fails)
+        for tilt, s1 in ((9.0, True), (10.0, False)):
+            a = math.radians(tilt)
+            m, d, r = tiny([TABLE], (0, 0, TOP + R * math.sin(a) + HH * math.cos(a) + 0.0001), (tilt, 0, 0))
+            self.assertEqual(checked(stepped(m, d, r, 0.8), r, d)["S1"], s1, tilt)
         for name, where in ((SRC, "source"), ("napkin_holder_1", "other")):     # every non-robot surface counts
             m, d, r = tiny([TABLE.replace(DST, name)], (0, 0, TOP + 0.03 + HH))
             q = stepped(m, d, r, 0.5)

@@ -173,7 +173,7 @@ def _rounded(v):
 
 
 def run_one(b, plan_name, run_id, frames=None, salt=SALT, h_open=0.0, arm=None, readers=True):
-    from .provider import MujocoProvider
+    from .provider import G, MujocoProvider
     p = perturbation(run_id, salt)
     t = time.perf_counter()
     env = make_env(b["config"], b["task"], HOUSE_SEED)
@@ -218,7 +218,9 @@ def run_one(b, plan_name, run_id, frames=None, salt=SALT, h_open=0.0, arm=None, 
         q, rest = prov.round2(), prov.r2.at_rest(prov.d)
         checks = judge(q, rest, dst in final["rest_on"], ev["success"], src, dst)
         record["round2"] = dict(_rounded(checks), options={"salt": salt, "h_open": h_open, "arm": arm},
-                                readers=_rounded(q), rest=_rounded(rest), still_moving=_rounded(prov.r2.still_moving(prov.d)))
+                                readers=_rounded(q), rest=_rounded(rest), still_moving=_rounded(prov.r2.still_moving(prov.d)),
+                                v2_2g_m=_rounded({k: None if q[k] is None else q[k] ** 2 / (2 * G)     # S1 reported_not_gating
+                                                  for k in ("v_set", "v_first", "v_com_first")}))
     return record, prov
 
 
@@ -229,7 +231,8 @@ def addon_sha256():
     return h.hexdigest()
 
 
-def pins(b):
+def pins(b, arm=None):
+    """options: the solver as built (scene.ASSUMED); timestep_s_as_run: the compiled model's after the arm, if any."""
     import mujoco
     import numpy
     from house_sim import audit
@@ -237,11 +240,12 @@ def pins(b):
     from house_sim.systems.manipulation.common import crush_force
     env = make_env(b["config"], b["task"], HOUSE_SEED)
     bb = b["bindings"]
-    xml = MujocoProvider(env, bb["item"], (bb["src"], bb["dst"])).xml
+    prov = MujocoProvider(env, bb["item"], (bb["src"], bb["dst"]), arm=arm)
     return {"engine": "mujoco " + mujoco.__version__, "numpy": numpy.__version__, "python": sys.version.split()[0],
             "platform": platform.platform(), "options": {k: scene.value(k) for k in
                                                          ("timestep_s", "integrator", "cone", "impratio")},
-            "mjcf_sha256_nominal": scene.sha256(xml), "addon_sha256": addon_sha256(),
+            "timestep_s_as_run": float(prov.m.opt.timestep),
+            "mjcf_sha256_nominal": scene.sha256(prov.xml), "addon_sha256": addon_sha256(),
             "house_fingerprint": audit.fingerprint(), "spec": SPEC_ID, "house_seed": HOUSE_SEED,
             "crush_force_n": crush_force(env.world, bb["item"]),
             "plate_spos": PLATE_SPOS, "grid": GRID, "reps": REPS, "labels": LABELS,
@@ -283,7 +287,7 @@ def summarize_round2(records):
     """Round 2 beside HOUSE per plan (prereg combined.reported): HOUSE k/n first, strict k/n, each check's fails over all
     runs and over HOUSE passes (not applicable apart), S1 by surface, unique removals, removed passes by failing checks,
     the increment over round 1's flags, strict by mu x z_err and by r, the reader checks and the diagnostics."""
-    out = {}
+    out, s1_max = {}, LIMITS["S1"]["h_KE_max_m"]
     for plan in sorted({r["plan"] for r in records if "round2" in r}):
         rows = [r for r in records if r["plan"] == plan and "round2" in r]
         passed = [r for r in rows if r["house_success"]]
@@ -314,6 +318,10 @@ def summarize_round2(records):
             "passes_still_moving": sum(r["round2"]["still_moving"]["still_moving"] for r in passed),
             "passes_ending_0.1_to_10_deg": sum(0.1 < r["round2"]["rest"]["tilt_deg"] < 10.0 for r in passed),
             "passes_support_0.90_to_0.98": sum(0.90 <= r["round2"]["rest"]["table_support_frac"] <= 0.98 for r in passed),
+            # prereg S1 and S3 measurement_failure_modes: listed, over all runs
+            "S1_fails_vz_within_threshold": [r["run"] for r in rows if r["round2"]["S1"] is False and
+                                             r["round2"]["readers"]["h_KE_vz_m"] <= s1_max],
+            "support_0.90_to_0.98": [r["run"] for r in rows if 0.90 <= r["round2"]["rest"]["table_support_frac"] <= 0.98],
         }
     return out
 
@@ -338,13 +346,16 @@ def render_round2(summary, title="Round 2"):
                   "  unique removals {}; removed passes by failing checks {}; increment over round 1's flags {}".format(
                       json.dumps(s["unique_removals"]), json.dumps(s["removed_by_failing_checks"]),
                       s["increment_over_round1_flags"]),
-                  "  reader identity max {} m/s (reader bug above 0.001); momentum residual max {} (forces withdrawn "
-                  "above 0.2)".format(s["reader_identity_max_mps"], s["momentum_residual_max"]),
+                  "  reader identity max {} m/s (reader bug above 0.001; v_n against the plate's point velocity minus the "
+                  "other body's, the prereg's plate-only wording at a static geom); momentum residual max {} (forces "
+                  "withdrawn above 0.2)".format(s["reader_identity_max_mps"], s["momentum_residual_max"]),
                   "  force columns: squeeze across (20 ms) max {} N, press-down max {} N".format(
                       s["squeeze_across_20ms_max_n"], s["press_down_max_n"]),
                   "  diagnostics: link-only tilt > 1 deg {} runs; HOUSE passes still moving {}, ending 0.1-10 deg {}, "
                   "table support 0.90-0.98 {}".format(s["runs_link_only_tilt_over_1_deg"], s["passes_still_moving"],
                                                        s["passes_ending_0.1_to_10_deg"], s["passes_support_0.90_to_0.98"]),
+                  "  listed: S1 fails whose 0.5 v_z^2/g at the h_KE step is within the threshold {}; table support "
+                  "0.90-0.98 {}".format(json.dumps(s["S1_fails_vz_within_threshold"]), json.dumps(s["support_0.90_to_0.98"])),
                   "  strict by offset r: " + json.dumps(s["strict_by_r"]),
                   "  strict by friction x grasp-height bias:"]
         lines.append("    mu \\ z_err " + " ".join("{:>8}".format("{:+.0f}mm".format(z * 1000)) for z in GRID["z"]))
@@ -383,8 +394,9 @@ def render_summary(summary, pins_, head=()):
         .format(pins_["plate_spos"]),
         "labels: motion and contact = " + PHYSICAL + "; " + "; ".join("{} = {}".format(k, v) for k, v in
                                                                     sorted(LABELS.items())),
-        "pins: " + json.dumps({k: pins_[k] for k in ("engine", "numpy", "python", "platform", "options",
-                                                     "mjcf_sha256_nominal", "addon_sha256", "house_fingerprint")},
+        "pins: " + json.dumps({k: pins_[k] for k in ("engine", "numpy", "python", "platform", "options", "timestep_s_as_run",
+                                                     "round2_options", "mjcf_sha256_nominal", "addon_sha256",
+                                                     "house_fingerprint")},
                               sort_keys=True)]
     for plan, s in summary.items():
         sym = s.get("symbolic") or {}
@@ -435,13 +447,15 @@ def sweep(out_dir, procs, salt=SALT, h_open=0.0, arm=None):
     out.mkdir(parents=True, exist_ok=True)
     b = built()
     baseline = {plan: symbolic(b, plan) for plan in PLANS}
-    nominal, _ = run_one(b, "reference", NOMINAL)
-    again, _ = run_one(b, "reference", NOMINAL)
-    assert nominal["state_sha256"] == again["state_sha256"], "the nominal run is not deterministic"
-    own, _ = run_one(built(None), "reference", NOMINAL)
-    head = [headline("plate at spos {} (setup override)".format(PLATE_SPOS), nominal),
-            headline("plate at HOUSE's own spot (no override)", own), ""]
     opts = {"salt": salt, "h_open": h_open, "arm": arm}
+    # the nominal lines, their determinism assert and their sha pin run under the same flags as the jobs
+    under = "" if arm is None and not h_open else ", under arm {} and h_open {} m".format(arm, h_open)
+    nominal, _ = run_one(b, "reference", NOMINAL, **opts)
+    again, _ = run_one(b, "reference", NOMINAL, **opts)
+    assert nominal["state_sha256"] == again["state_sha256"], "the nominal run is not deterministic"
+    own, _ = run_one(built(None), "reference", NOMINAL, **opts)
+    head = [headline("plate at spos {} (setup override){}".format(PLATE_SPOS, under), nominal),
+            headline("plate at HOUSE's own spot (no override){}".format(under), own), ""]
     jobs = [(plan, rid, opts) for plan in PLANS for rid in run_ids()]
     t = time.perf_counter()
     # processes, never threads; a fresh process per episode
@@ -451,18 +465,23 @@ def sweep(out_dir, procs, salt=SALT, h_open=0.0, arm=None):
     with open(out / "runs.jsonl", "w", encoding="utf-8", newline="\n") as handle:
         for rec in records:
             handle.write(json.dumps(rec, sort_keys=True) + "\n")
-    p = pins(b)
-    p.update(wall_s=round(wall, 1), procs=procs, nominal_state_sha256=nominal["state_sha256"], options=opts,
+    p = pins(b, arm)
+    p.update(wall_s=round(wall, 1), procs=procs, nominal_state_sha256=nominal["state_sha256"], round2_options=opts,
              prereg_round2_sha256=prereg_sha256())
     crashed = [r for r in records if "house_success" not in r]
     good = [r for r in records if "house_success" in r]
     summary = summarize(good, baseline, p["crush_force_n"])
-    round2 = summarize_round2(good)
+    # prereg combined.reported: r > 0 runs (the confirmatory set at SALT_ROUND2) apart from the r = 0 replication rows
+    round2 = summarize_round2([r for r in good if r["r"] > 0])
+    replication = summarize_round2([r for r in good if r["r"] == 0])
     with open(out / "summary.json", "w", encoding="utf-8", newline="\n") as handle:
-        json.dump({"pins": p, "summary": summary, "round2": round2, "crashed": crashed, "nominal": nominal,
-                   "house_spot": own}, handle, indent=1, sort_keys=True)
-    text = render_summary(summary, p, head) + "\n" + render_round2(round2) + "\ncrashed runs (no HOUSE verdict): {}\n{} runs in {:.1f} s wall on " \
-                                               "{} processes\n".format(len(crashed), len(records), wall, procs)
+        json.dump({"pins": p, "summary": summary, "round2": round2, "round2_replication": replication,
+                   "crashed": crashed, "nominal": nominal, "house_spot": own}, handle, indent=1, sort_keys=True)
+    title = ("Round 2 confirmatory runs (r > 0, salt {!r})" if salt == SALT_ROUND2 else
+             "Round 2, r > 0 runs at salt {!r} (not the confirmatory set)").format(salt)
+    text = render_summary(summary, p, head) + "\n" + render_round2(round2, title) + "\n" + render_round2(
+        replication, "Round 2, r = 0 replication rows (never scored)") + "\ncrashed runs (no HOUSE verdict): {}\n{} runs " \
+        "in {:.1f} s wall on {} processes\n".format(len(crashed), len(records), wall, procs)
     _write(out / "summary.txt", text)
     print(text)
 
@@ -490,7 +509,7 @@ def export(run_id, plan, path, **opts):
     doc = {"format": "house-physics-replay/1", "units": "m", "up": "z", "quat_order": "wxyz", "fps": 50,
            "target": b["bindings"]["item"], "supports": [b["bindings"]["src"], b["bindings"]["dst"]],
            "bodies": prov.body_names(), "frame_layout": "t, then x y z qw qx qy qz per body", "geoms": prov.geoms(),
-           "frames": frames, "record": {k: v for k, v in record.items() if k != "final"}, "pins": pins(b)}
+           "frames": frames, "record": {k: v for k, v in record.items() if k != "final"}, "pins": pins(b, opts.get("arm"))}
     _write(path, render_replay(doc))
     return record, len(frames)
 
