@@ -326,6 +326,18 @@ def _remove(ctx, eid):
         ents.pop(e, None)
 
 
+def _clear_base(ctx, cab):
+    """Take the stored things (and what is in them) off a sink base's floor shelf: only its plumbing stays there, so a
+    crowded base (seed 41 of T-3b1a4024d46110-01 stores a slow cooker and seven more things there, the hot stop
+    packed behind the cooker) does not turn a joint check into an unpacking job."""
+    ents = _ents(ctx)
+    for eid in sorted(ents):
+        rec = ents.get(eid)
+        if rec and rec.get("location") == cab and rec.get("relation") == "in" and not rec.get("plumb") and \
+                not rec.get("shelf"):
+            _remove(ctx, eid)
+
+
 def _sink_for(ctx, rid, sink_type):
     ents = _ents(ctx)
     sink = next((s for s in ctx.placer.find(sink_type, room=rid) if _reachable(ctx, s)), None)
@@ -371,12 +383,14 @@ def _stops(ctx, sink):
 
 
 @scenario_helper("plumbing_liquids.kitchen_sink")
-def kitchen_sink(ctx, room=None):
+def kitchen_sink(ctx, room=None, clear=False):
     rid = _room(ctx, room, "kitchen")
     if rid is None:
         raise SpecError("House has no kitchen")
     sink = _sink_for(ctx, rid, "kitchen_sink")
     cab, hot, cold = _stops(ctx, sink)
+    if clear and cab:
+        _clear_base(ctx, cab)
     ents = _ents(ctx)
     for valve in (hot, cold):
         if valve:
@@ -397,7 +411,8 @@ def kitchen_sink(ctx, room=None):
 
 
 @scenario_helper("plumbing_liquids.bathroom")
-def bathroom(ctx, room=None, faucet=None, worn=None, reversed=None, nonpotable=None, running=None, tub=False):
+def bathroom(ctx, room=None, faucet=None, worn=None, reversed=None, nonpotable=None, running=None, tub=False,
+             clear=False):
     rid = _room(ctx, room, "bathroom", "half_bath")
     if rid is None:
         raise SpecError("House has no bathroom")
@@ -436,6 +451,8 @@ def bathroom(ctx, room=None, faucet=None, worn=None, reversed=None, nonpotable=N
         else:
             rec["settings"].update(flow=0.6, mix=0.0)
     cab, hot, cold = _stops(ctx, sink)
+    if clear and cab:
+        _clear_base(ctx, cab)
     for valve in (hot, cold):
         if valve:
             ents[valve].pop("_seized", None)

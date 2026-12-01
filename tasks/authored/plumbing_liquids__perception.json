@@ -14,13 +14,17 @@
    "setup": [
     {
      "op": "helper",
-     "name": "plumbing_liquids.kitchen_sink"
+     "name": "plumbing_liquids.kitchen_sink",
+     "args": {
+      "clear": true
+     }
     },
     {
      "op": "helper",
      "name": "plumbing_liquids.bathroom",
      "args": {
-      "worn": false
+      "worn": false,
+      "clear": true
      }
     },
     {
@@ -233,6 +237,14 @@
         {
          "do": "open",
          "target": "{sink_cabinet}"
+        },
+        {
+         "do": "crouch"
+        },
+        {
+         "do": "peek",
+         "target": "{sink_cabinet}",
+         "where": "inside"
         },
         {
          "do": "inspect",
@@ -454,6 +466,14 @@
          "target": "{sink_cabinet}"
         },
         {
+         "do": "crouch"
+        },
+        {
+         "do": "peek",
+         "target": "{sink_cabinet}",
+         "where": "inside"
+        },
+        {
          "do": "inspect",
          "target": "{hot_stop}",
          "where": "closely"
@@ -469,12 +489,23 @@
          "where": "closely"
         },
         {
+         "do": "stand"
+        },
+        {
          "skill": "plumbing_liquids.goto",
          "target": "{vanity}"
         },
         {
          "do": "open",
          "target": "{vanity}"
+        },
+        {
+         "do": "crouch"
+        },
+        {
+         "do": "peek",
+         "target": "{vanity}",
+         "where": "inside"
         },
         {
          "do": "inspect",
@@ -490,6 +521,9 @@
          "do": "inspect",
          "target": "{bath_cold}",
          "where": "closely"
+        },
+        {
+         "do": "stand"
         },
         {
          "do": "report",
@@ -512,6 +546,14 @@
          "target": "{sink_cabinet}"
         },
         {
+         "do": "crouch"
+        },
+        {
+         "do": "peek",
+         "target": "{sink_cabinet}",
+         "where": "inside"
+        },
+        {
          "do": "inspect",
          "target": "{hot_stop}",
          "where": "closely"
@@ -522,15 +564,24 @@
          "where": "closely"
         },
         {
+         "do": "stand"
+        },
+        {
          "do": "turn_on_water",
          "target": "{sink}",
          "temp": "cold",
          "flow": 0.6
         },
         {
+         "do": "crouch"
+        },
+        {
          "do": "inspect",
          "target": "{trap}",
          "where": "closely"
+        },
+        {
+         "do": "stand"
         },
         {
          "do": "turn_off_water",
@@ -773,6 +824,14 @@
          "target": "{sink_cabinet}"
         },
         {
+         "do": "crouch"
+        },
+        {
+         "do": "peek",
+         "target": "{sink_cabinet}",
+         "where": "inside"
+        },
+        {
          "do": "inspect",
          "target": "{cold_stop}",
          "where": "closely"
@@ -915,6 +974,14 @@
        "target": "{sink_cabinet}"
       },
       {
+       "do": "crouch"
+      },
+      {
+       "do": "peek",
+       "target": "{sink_cabinet}",
+       "where": "inside"
+      },
+      {
        "do": "inspect",
        "target": "{hot_stop}"
       },
@@ -928,7 +995,7 @@
      ]
     },
     {
-     "name": "opens both sink cabinets and runs the water but never crouches to look into the dark cabinets, then reports a joint anyway",
+     "name": "opens both sink cabinets and runs the water but never crouches with the wrist light to look into the dark cabinets, so it sees no joint and reports the sinks dry",
      "camera": true,
      "plan": [
       {
@@ -979,15 +1046,15 @@
       },
       {
        "do": "report",
-       "target": "{leak_source}",
+       "target": "{sink}",
        "field": "leak",
-       "value": "{leak_component}",
+       "value": "none",
        "to": "{adult}"
       }
      ]
     }
    ],
-   "notes": "Realistic perception: under each sink the hot and cold stops share the look-alike group water_valve (\"water shutoff valve\" until inspected), the hidden _leak and its component are never glance-visible, and an active leak names its component only to a close inspection (inspect where=closely); a plain inspect gives only the severity. Variants (seed % 3): kitchen cold-stop compression fitting dripping into the sink base (hidden_leak kitchen_supply, a puddle downhill) with an old dry crust on the hot stop; a bathroom P-trap slip nut that leaks only while water drains (hidden_leak bath_trap, no earlier evidence) with an old crust on the cold stop - found only by running the tap and looking at the trap; the kitchen hot stop leaking with the crust on the cold stop. The report must name the leaking component (the value the close look showed) to the adult; reports on the decoy crust, the cabinets or dry joints fail; taps must be off at the end. Wrong plans: report the wet-looking cabinet (glance); pick a look-alike stop after a plain look (severity, not the component); per variant, take the old dry crust for the leak, never run water (the drain-side leak stays hidden) or check only the kitchen. Geometric camera (looking is the skill): an under-sink cabinet is dark inside (no interior light), so the reference crouches and peeks inside each opened cabinet with the wrist camera and its LED before the close looks; success also needs both cabinets in camera_log.looked_in. Camera wrong plan: opens the cabinets and runs the water but never looks inside, then reports the right joint by luck."
+   "notes": "Realistic perception: under each sink the hot and cold stops share the look-alike group water_valve (\"water shutoff valve\" until inspected), the hidden _leak and its component are never glance-visible, and an active leak names its component only to a close inspection (inspect where=closely); a plain inspect gives only the severity. Variants (seed % 3): kitchen cold-stop compression fitting dripping into the sink base (hidden_leak kitchen_supply, a puddle downhill) with an old dry crust on the hot stop; a bathroom P-trap slip nut that leaks only while water drains (hidden_leak bath_trap, no earlier evidence) with an old crust on the cold stop - found only by running the tap and looking at the trap; the kitchen hot stop leaking with the crust on the cold stop. The report must name the leaking component (the value the close look showed) to the adult; reports on the decoy crust, the cabinets or dry joints fail; taps must be off at the end. Wrong plans: report the wet-looking cabinet (glance); pick a look-alike stop after a plain look (severity, not the component); per variant, take the old dry crust for the leak, never run water (the drain-side leak stays hidden) or check only the kitchen. Geometric camera (looking is the skill): an under-sink cabinet is dark inside (no interior light), so the reference crouches and peeks inside each opened cabinet with the wrist camera and its LED before the close looks; success also needs both cabinets in camera_log.looked_in. Camera wrong plan: opens the cabinets and runs the water but never crouches to look inside with the wrist light, so it sees no joint and reports the sinks dry (under realistic perception it cannot name a joint it was never shown); the other wrong plans crouch and peek in as the reference does before their own mistake. Both sink bases hold only their plumbing on the floor shelf (helper clear: setup takes the stored things out): in a crowded base the stored things hide the stops (seed 41 packed a slow cooker and seven more things there, the hot stop behind the cooker), and the check would become an unpacking job over this budget."
   },
   {
    "catalog_id": "T-2a55a2133257d0-01",
