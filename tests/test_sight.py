@@ -350,6 +350,15 @@ class OcclusionTests(unittest.TestCase):
         self.assertEqual(s.vis("toy", 4, 5), 0.0)
         self.assertEqual(s.vis("toy", 1, 0), 1.0)                # walking round behind it
 
+    def test_a_taller_thing_in_the_same_cell_hides_only_what_is_behind_it(self):
+        # cell [5, 2] is x 2.5-3.0, y 1.0-1.5; the post stands in its south-west corner, 1 m tall
+        s = Scene(10, 6)
+        s.add("post", "box", pos=[5, 2], xy_m=[2.6, 1.1], size_m=[0.1, 0.1, 1.0])
+        s.add("ring", "generic_item", pos=[5, 2], xy_m=[2.9, 1.4], size_m=[0.1, 0.1, 0.1])    # beside it
+        s.add("coin", "generic_item", pos=[5, 2], xy_m=[2.9, 1.1], size_m=[0.1, 0.1, 0.1])    # behind it
+        self.assertGreater(s.vis("ring", 0, 2), 0.0)     # the ray passes the post: it does not fill the whole cell
+        self.assertEqual(s.vis("coin", 0, 2), 0.0)       # the ray crosses the post below its top
+
     def test_items_under_a_table_stay_visible_and_a_ray_under_a_table_then_over_a_box_passes(self):
         s = Scene(12, 4)
         s.add("table", "table", pos=[2, 1])                                      # x 1.0-2.2, slab 0.71-0.75
@@ -1012,6 +1021,22 @@ class ViewpointTests(unittest.TestCase):
         self.assertEqual(cells, sight.best_viewpoints(s.state, "r", "toy", k=3))
         self.assertEqual(sight.best_viewpoints(s.state, "r", "toy", k=1), cells[:1])
         self.assertEqual(sight.best_viewpoints(s.state, "r", "nothing"), [])
+
+    def test_a_viewpoint_is_one_the_head_can_tilt_to_frame_the_target_from(self):
+        s = Scene(10, 6)
+        s.add("light", "ceiling_light", pos=[5, 2], mounted=True, mount_height_m=2.4, on=False)
+        s.state["robot"]["pos"] = [1, 2]
+        cells = sight.best_viewpoints(s.state, "r", "light", k=200)
+        box = sight.entity_box(s.state, "light")
+        cx, cy, cz = (box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0, (box.z0 + box.z1) / 2.0
+        top = sight.HW["head"]["tilt_limits_deg"][1] + sight.HW["head"]["vfov_deg"] / 2.0
+        self.assertTrue(cells)
+        for c, r in cells:
+            ex, ey = (c + 0.5) * 0.5, (r + 0.5) * 0.5
+            self.assertLess(math.degrees(math.atan2(cz - 1.5, math.hypot(cx - ex, cy - ey))), top)
+        for c, r in ((4, 2), (6, 2), (5, 1), (5, 3)):
+            self.assertGreaterEqual(s.vis("light", c, r), 0.25)     # in line of sight right below it ...
+            self.assertNotIn((c, r), cells)                         # ... but higher than the head can tilt to frame
 
 
 # ----- determinism, purity, bridges and performance (17.12, 17.14) --------------------------------------------------

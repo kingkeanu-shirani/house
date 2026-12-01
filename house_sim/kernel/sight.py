@@ -20,10 +20,11 @@ stores, per cell, the slope interval each crossed source blocks (one interval pe
 under a table and then over a low box stays visible).
 
 Relation rules (5.4). A sample point is tested against the viewshed with its own entity and its support or container
-skipped. The support is then tested exactly against the ray: the near-edge rule for tops above the eye, the clearance
-rule under furniture and the line over the back edge for things behind it all follow from one exact span test along
-the ray segment that lies between the eye and the point. Items inside containers must enter through the front or top
-opening and pass their neighbours.
+skipped; the occluders of the point's own cell block only where the ray crosses their boxes (a small thing beside a
+taller one in the same 0.5 m cell is seen past it). The support is then tested exactly against the ray: the near-edge
+rule for tops above the eye, the clearance rule under furniture and the line over the back edge for things behind it
+all follow from one exact span test along the ray segment that lies between the eye and the point. Items inside
+containers must enter through the front or top opening and pass their neighbours.
 
 Robot numbers. Eye heights come from body.eye_height_m, the carry geometry of held items from the body profile's
 "carry" block, the carried load from phys.support.held_envelope and resting sizes from phys.support.resting_size
@@ -1944,15 +1945,25 @@ def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
         if porosity < 0.5:
             return 0.0
         t *= porosity
+    ux, uy = dx / d, dy / d
     own = geom.spans[idx]
     if own:
-        d_in = max(1e-3, min(vs.entry[idx], d))
-        for z_lo, z_hi, porosity, src, _ in own:
-            if src not in skip and _blocks(z_lo, z_hi, d_in, d, ez, s):
-                if porosity < 0.5:
-                    return 0.0
-                t *= porosity
-    ux, uy = dx / d, dy / d
+        # the point's own cell: an occluder blocks where the ray crosses its box, not the whole 0.5 m column (a small
+        # thing beside a taller one in the same cell is seen past it, as it is across a cell boundary)
+        entry = max(1e-3, min(vs.entry[idx], d))
+        for z_lo, z_hi, porosity, src, key in own:
+            if src in skip:
+                continue
+            x0, y0, x1, y1 = geom.rects[key]
+            hit = _ray_rect(ex, ey, ux, uy, x0, y0, x1, y1)
+            if hit is None:
+                continue
+            d_in, d_out = max(entry, hit[0]), min(d, hit[1])
+            if d_out < d_in - 1e-9 or not _blocks(z_lo, z_hi, d_in, max(d_in, d_out), ez, s):
+                continue
+            if porosity < 0.5:
+                return 0.0
+            t *= porosity
     if support is not None:
         for x0, y0, x1, y1, spans in support:
             hit = _ray_rect(ex, ey, ux, uy, x0, y0, x1, y1)
@@ -3342,7 +3353,8 @@ def _lidar_ray(geom, ex, ey, ux, uy, height, range_m, agent_cells, openings):
 def best_viewpoints(state, rid, eid, k=3, eye_z=None):
     """Up to k free floor cells of a room, nearest by walking cost from the robot (else from the room's doorways),
     from which an eye at eye_z (default: the robot's standing eye height) sees the entity: visible fraction >= 0.25
-    and at least 24 px across with the head camera (a sure detection in good light)."""
+    and at least 24 px across with the head camera (a sure detection in good light), its centre no steeper above or
+    below the eye than the head can tilt to frame (a ceiling detector is not framed from right under it)."""
     placed = _place(state, eid)
     if placed is None or placed[0].rid != rid:
         return []
@@ -3360,11 +3372,16 @@ def best_viewpoints(state, rid, eid, k=3, eye_z=None):
     cost = _walk_costs(room, blocked, starts)
     size = max(box.x1 - box.x0, box.y1 - box.y0, box.z1 - box.z0)
     tx, ty, tz = (box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0, (box.z0 + box.z1) / 2.0
+    lo, hi = HW["head"]["tilt_limits_deg"]
+    half_v = HW["head"]["vfov_deg"] / 2.0
     out = []
     for c, r in sorted(cost, key=lambda cell: (cost[cell], cell[1], cell[0])):
         ex, ey = (c + 0.5) * CELL, (r + 0.5) * CELL
         dist = math.sqrt((tx - ex) ** 2 + (ty - ey) ** 2 + (tz - eye_z) ** 2)
         if px_on_target(size, dist, HW["head"]["focal_px"]) < PX["detect_sure"]:
+            continue
+        elev = math.degrees(math.atan2(tz - eye_z, max(math.hypot(tx - ex, ty - ey), 1e-6)))
+        if not lo - half_v <= elev <= hi + half_v:
             continue
         eye = Eye(rid, ex, ey, eye_z, ("robot",))
         half = math.degrees(math.atan2(size, max(math.hypot(tx - ex, ty - ey), 1e-6)))
