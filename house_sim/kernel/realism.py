@@ -1012,7 +1012,9 @@ class Realism:
             if cells and room == base["rid"]:
                 dist = min(geometry.chebyshev(base["pos"], c) for c in cells)
             elif room != base["rid"]:
-                dist = 6
+                # another room's: far, except a control beside the doorway the robot can operate from the threshold
+                near = record.get("near_connection") and geometry.reach_problem(state, eid) is None
+                dist = geometry.REACH_CELLS if near else 6
         return {"dist": dist, "light": base["light"], "m": base["m"] + 0.12 * max(0, dist - 1), "key": base["key"]}
 
     # ----- geometric camera: per-target context (TIER1_CAMERA 11.2) -------------------------------------------

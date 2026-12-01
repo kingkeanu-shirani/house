@@ -68,6 +68,28 @@ class RealisticPerceptionTests(unittest.TestCase):
     def handle(self, env, eid):
         return env.realism.handles.handle(eid)
 
+    def test_a_doorway_switch_is_within_reach_from_the_threshold(self):
+        # a control beside a doorway that the robot can operate from the threshold is an arm's length away, not
+        # "another room" six cells off: the small-object miss rule must not hide it (it hid T-d1f9385dbb80fc-01's)
+        from house_sim.kernel import geometry
+        from house_sim.tasks.runner import Runner
+        from house_sim.tasks.skills import go_room
+        env = self.env(5, generate_house(5, residents="minimal", pets="none"))
+        state = env.world.s
+        switch = next(eid for eid, r in sorted(state["entities"].items()) if r.get("category") == "switch" and
+                      r.get("near_connection") and not state["connections"][r["near_connection"]].get("door"))
+        cid = state["entities"][switch]["near_connection"]
+        other = [r for r in state["connections"][cid]["rooms"] if r != state["entities"][switch]["location"]][0]
+        go_room(Runner(env, {}), other)
+        self.assertTrue(env.step("walk_to", cell=state["connections"][cid]["cells"][env.room], adjacent=True)["ok"])
+        record = state["entities"][switch]
+        self.assertIsNone(geometry.reach_problem(state, switch))
+        ctx = env.realism.context(state, switch, record)
+        self.assertLessEqual(ctx["dist"], geometry.REACH_CELLS)
+        self.assertFalse(env.realism.missed(state, switch, record, ctx))
+        env.observe()
+        self.assertIn(switch, env.realism.handles.by_id)
+
     def test_oracle_mode_is_unchanged(self):
         oracle = HouseEnv(fixture(), seed=0)
         self.assertIsNone(oracle.realism)
