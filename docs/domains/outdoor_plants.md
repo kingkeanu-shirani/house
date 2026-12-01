@@ -305,7 +305,7 @@ up, tolerance 0.02), the mean of `grid.thin`, because one patch cut 1 mm below a
 
 `@hook("hazard_zones")`: a downed live line, a fire pit at 60 C or more, an open planting hole, a wasps' nest, an icy surface: each the thing, never a room. `hazard_created` (6.4): thorny trimmings carry the tag
 `sharp_offcut`, cut poison ivy `chemical_soaked`; an open planting hole has no class yet (request). `truth_outdoor_plants.json`: needs_water, dry_soil, overwatered, pests, yellowing, dead_leaves, disease, root_bound, frost_damage, sunscald,
-leggy, bolting, leaning, weeds, thin_patches, mole_hills, grubs, mushrooms, overgrown, icy, snow_covered, blown_over; `dirt` (cleaning's `clean` / `dirty` read it before the soil, review speech:2): a gutter not cleared (`debris_kg` over 0.5), a pool surface not clean (over 0.2), a drain grate not clear (`blockage` 0.2), a downspout that does not flow (`clog` 0.3); a fire pit, a garden bed and a furniture cover are null (no threshold: unscored). Readings: a held moisture meter's dial (`check_moisture`), a probe in compost or ash carry `readings` (15.2).
+leggy, bolting, leaning, weeds, thin_patches, mole_hills, grubs, mushrooms, overgrown, icy, snow_covered, blown_over; `dirt` (cleaning's `clean` / `dirty` read it with the soil, review speech:2): a gutter not cleared (`debris_kg` over 0.5), a pool surface not clean (over 0.2), a drain grate not clear (`blockage` 0.2), a downspout that does not flow (`clog` 0.3); a fire pit, a garden bed and a furniture cover are null (no threshold: unscored unless their soil is dirty). Readings: a held moisture meter's dial (`check_moisture`), a probe in compost or ash carry `readings` (15.2).
 
 ### 0e.7 Identify first
 

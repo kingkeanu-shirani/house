@@ -1158,7 +1158,7 @@ the exact new value; request to WP6).
 
 `truth_tools_vehicles.json`: states `assembled`, `sorted`, `unsorted`, `tight`; issues `dull`, `flat_tire`, `mushroomed`, `rounded`,
 `stripped`, `worn_weatherstrip`, `wobbly`, `loose`, `noisy`, `scratched`, `chipped`, `worn`, `water_damage`, `unsecured`. No record: unknown,
-never false. `dirt` (cleaning's `clean` / `dirty` read it before the soil, review speech:2): a water filter cartridge a
+never false. `dirt` (cleaning's `clean` / `dirty` read it with the soil, review speech:2): a water filter cartridge a
 close look no longer calls clean (`_load` 0.2), a bicycle whose chain is no longer clean (`chain.grime` 0.1), a car
 with soap dried on its paint or water spots (`soap_spots` or `water_spots` 0.05, what C16's wash leaves below 0.05).
 Readings: in realistic perception `check_tire` and a gauged `inflate` answer `{"result": <words>, "reading": {"subject",

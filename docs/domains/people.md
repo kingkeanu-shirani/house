@@ -996,7 +996,7 @@ candle is out" is never scored as somebody's absence), the issue `fever` (`_body
 without a body temperature, never false), and the act `let_in` ("I let the plumber in": the visitor's `admitted`
 written by the robot's `let_in`; lenient, so a subject the parser names by role alone is left unscored). Words a
 person shares with a pet or a plant (`sick`, `injured`, `distressed`) keep the kernel's evidence fallback. `dirt`
-(cleaning's `clean` / `dirty` read it before the soil, review speech:2): glasses are dirty while their `smudge` is 0.05
+(cleaning's `clean` / `dirty` read it with the soil, review speech:2): glasses are dirty while their `smudge` is 0.05
 or more, the level below which soil (fingerprints included) is clean.
 
 **Relays scored by claims** (13.4, `comms._deliver_claims`): a message with `key_claims` (`people.message` takes

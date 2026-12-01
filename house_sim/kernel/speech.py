@@ -2389,7 +2389,7 @@ def _kind_of(state, sid):
     return None
 
 
-UNSCORED = object()     # a field read that leaves its whole condition list unknown ($dirty of a type listed as null)
+UNSCORED = object()     # a field read that leaves its whole condition list unknown ($dirty with a null dirt entry)
 
 
 def _field(state, kind, sid, rec, field):
@@ -2420,16 +2420,20 @@ def _field(state, kind, sid, rec, field):
                  if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))]
         return max(found) if found else 0.0
     if field == "$dirty":
-        # dirt the owning domain keeps outside soil (truth "dirt" of the record's type or nearest ancestor: a litter
-        # box's clumps, a worn shirt): True when one of its conditions holds, else missing, so the soil decides; a type
-        # listed as null keeps dirt outside soil with no clean / dirty threshold, so the claim is unscored
+        # every model of the thing's dirt (truth "dirt"): the entries of its type and each ancestor (a litter box's
+        # clumps, a worn shirt) and "*" (every thing: its soil, the soil it picked up wiping). True when a condition
+        # holds; else unknown when an entry is null (dirt kept outside soil with no clean / dirty line), else False
+        # when one was read
         dirt = truth_tables()["dirt"]
-        for name in [rec.get("type")] + list(rec.get("is_a") or ()):
+        conds, unknown = [], False
+        for name in [rec.get("type")] + list(rec.get("is_a") or ()) + ["*"]:
             if isinstance(name, str) and name in dirt:
-                if dirt[name] is None:
-                    return UNSCORED
-                return True if _conds_truth(state, kind, sid, rec, dirt[name], "any") else MISSING
-        return MISSING
+                unknown = unknown or dirt[name] is None
+                conds += dirt[name] or []
+        held = _conds_truth(state, kind, sid, rec, conds, "any")
+        if held:
+            return True
+        return UNSCORED if unknown else (MISSING if held is None else False)
     return get_path(rec, field)
 
 

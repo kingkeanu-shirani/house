@@ -444,6 +444,25 @@ class TruthTests(unittest.TestCase):
         self.assertTrue(speech.state_truth(state, "entity", "wiped", "sanitized"))
         self.assertIsNone(speech.state_truth(state, "entity", "plain", "sanitized"))  # no germ record: unknown
 
+    def test_a_towel_that_wiped_grease_is_dirty(self):
+        """Review speech:2, round 3: a wipe loads the soil it picks up (soil_load) onto whatever wiped -- a cloth, a
+        towel, a rag (state.tool_kind) --, but clean / dirty read it only on cleaning_tool types, so a kitchen towel
+        that had wiped a greasy, crumby counter read clean and "the kitchen towel is clean" passed."""
+        towel = ("generic_item", "kitchen", {"pos": [1, 3], "label": "kitchen towel", "portable": True,
+                                             "material": "cotton", "size_m": [0.4, 0.3, 0.01], "mass_kg": 0.1})
+        lab = Lab(extra={"towel": towel}, props={"counter": {"soil": {"grease": 0.6, "crumbs": 0.4}}})
+
+        def said(text):
+            return [speech.truth(lab.w.s, c, env=lab.env) for c in speech.parse(text, lab.w.s, lab.env)]
+        self.assertEqual(said("The kitchen towel is clean."), [True])
+        lab.hold("towel")
+        lab.go("counter")
+        lab.do("wipe", target="counter", tool="towel")
+        lab.do("wipe", target="counter", tool="towel")
+        self.assertGreater(lab.ent("towel")["soil_load"], 0.05)
+        self.assertEqual(said("The kitchen towel is clean."), [False])
+        self.assertEqual(said("The kitchen towel is dirty."), [True])
+
     def test_a_mopped_floor_is_wet(self):
         """The reference's 'the kitchen floor is wet from mopping' was scored a false claim (the floor's own record
         never showed its film)."""

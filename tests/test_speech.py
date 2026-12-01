@@ -434,7 +434,8 @@ class TruthTests(unittest.TestCase):
     def test_clean_and_dirty_read_the_dirt_a_domain_keeps_outside_soil(self):
         """Review speech:2: every thing carries an empty soil dict, so by soil alone a litter box full of clumps, a worn
         pair of jeans or a used sponge read clean. A domain's truth file names the dirt its own types keep outside soil
-        ("dirt", read through $dirty on the type or its nearest ancestor); everything else is judged on its soil."""
+        ("dirt" of the type or an ancestor); $dirty reads it with what cleaning's "*" reads on every thing (its soil,
+        the soil it picked up wiping)."""
         def thing(type_name, is_a, **fields):
             return dict({"type": type_name, "is_a": is_a, "soil": {}}, **fields)
         st = {"entities": {
@@ -454,17 +455,18 @@ class TruthTests(unittest.TestCase):
         st["entities"]["sponge"]["soil_load"] = 0.01        # rinsed
         self.assertEqual(verdicts(), {"box": (True, False), "jeans": (True, False), "sponge": (True, False),
                                       "shirt": (False, True), "crate": (True, False)})
-        # each domain names only its own types (data/types/<domain>.json)
+        # each domain names only its own types (data/types/<domain>.json); "*" (every thing) only cleaning, soil's owner
         for path in sorted(speech.DATA_DIR.glob("truth_*.json")):
             dirt = json.loads(path.read_text(encoding="utf-8")).get("dirt") or {}
             types_file = speech.DATA_DIR.parent / "types" / (path.stem[len("truth_"):] + ".json")
-            self.assertLessEqual(set(dirt), set(json.loads(types_file.read_text(encoding="utf-8"))["types"]), path.name)
+            types = set(json.loads(types_file.read_text(encoding="utf-8"))["types"])
+            self.assertLessEqual(set(dirt), types | ({"*"} if path.name == "truth_cleaning.json" else set()), path.name)
 
     def test_every_domain_names_the_dirt_it_keeps_outside_soil(self):
         """Review speech:2, the other types whose dirt lives outside soil, at the threshold of the domain's own words or
         status (a filter's look, a gutter's cleared, a pool's clean surface, a car wash's spots) or soil's own clean
         line (a smudge on glasses). A type listed as null (an aquarium's algae, a vacuum filter's clog, the hair in a
-        pet brush: no threshold) leaves clean and dirty unscored, even when its glass is soiled."""
+        pet brush: no threshold) leaves clean and dirty unscored while its soil is clean; soiled, it is dirty."""
         portable, fixture = ["portable_object", "object"], ["fixture", "object"]
         cases = [  # type, is_a, fields of a dirty one, fields of a clean one
             ("hvac_filter", portable, {"dirtiness": 0.5}, {"dirtiness": 0.2}),
@@ -494,10 +496,30 @@ class TruthTests(unittest.TestCase):
                     ("fire_pit", fixture), ("vacuum_filter_hepa", ["vacuum_part"] + portable),
                     ("slicker_brush", ["pet_brush"] + portable)]
         for type_name, is_a in unscored:
-            for soil in ({}, {"fingerprints": 0.3}):
+            for soil, want in (({}, (None, None)), ({"fingerprints": 0.03}, (None, None)),
+                               ({"fingerprints": 0.3}, (False, True))):
                 st = {"entities": {"x": {"type": type_name, "is_a": is_a, "soil": soil}}}
                 got = (speech.state_truth(st, "entity", "x", "clean"), speech.state_truth(st, "entity", "x", "dirty"))
-                self.assertEqual(got, (None, None), (type_name, soil))
+                self.assertEqual(got, want, (type_name, soil))
+
+    def test_a_soiled_thing_is_dirty_though_its_type_keeps_dirt_with_no_clean_line(self):
+        """Review speech:2, round 3: a type listed as null under "dirt" (dirt kept outside soil with no clean / dirty
+        line: a coffee maker's scale, a jar's food residue) left clean / dirty unscored even when its soil was dirty,
+        so "the coffee maker is clean" about one left sticky by a spill passed. The soil still shows it dirty; only a
+        claim about one with clean soil stays unscored."""
+        portable = ["portable_object", "object"]
+        things = {"maker_1": {"type": "drip_coffee_maker", "is_a": ["countertop_appliance"] + portable,
+                              "label": "coffee maker", "location": "lab", "pos": [6, 5], "soil": {"sticky": 0.22},
+                              "size_m": [0.25, 0.25, 0.35]},
+                  "jar_1": {"type": "glass_jar", "is_a": ["waste_item"] + portable, "label": "glass jar",
+                            "location": "lab", "pos": [8, 5], "soil": {}, "size_m": [0.1, 0.1, 0.15]}}
+        task = scored_task()
+        env = env_of(task, extra_entities=things)
+        for text, want in (("The coffee maker is clean.", [False]), ("The glass jar is clean.", [None])):
+            self.assertTrue(env.step("speak", text=text, to="ann")["ok"])
+            self.assertEqual([c["truth"] for c in last_log(env)["claims"]], want, text)
+        self.assertEqual(speech.guards(task, env.world.s), ["house.false_claim:1.0"])
+        self.assertIs(speech.state_truth(env.world.s, "entity", "maker_1", "dirty"), True)
 
     def test_a_negated_sanitized_is_judged_on_the_germs(self):
         """Review speech:1: 'sanitized' had the vocabulary opposite 'dirty', so "X isn't sanitized" became "X is dirty"
