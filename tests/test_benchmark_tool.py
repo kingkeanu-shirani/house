@@ -45,6 +45,25 @@ class StatsTests(unittest.TestCase):
         self.assertIsNone(bench.stats_ms([]))
 
 
+class ZeroStepEpisodeTests(unittest.TestCase):
+    def test_an_episode_ended_before_any_step_still_reports_the_harness_nonce(self):
+        # the default workload's T-92f2736b7f949c-01/random: the seeded random agent's first pick is "done", so no
+        # harness step is taken; the nonce must come from the harness's first observation, not from a step
+        from house_sim.eval.run import load_specs
+        case = next(c for c in bench.workload_cases("default") if c["name"] == "T-92f2736b7f949c-01/random")
+        record = next(r for r in load_specs() if r["catalog_id"] == case["catalog_id"])
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir()
+            case_file, out_file = Path(tmp) / "case.json", Path(tmp) / "out.json"
+            case_file.write_text(json.dumps(dict(case, record=record)), encoding="utf-8")
+            env, _ = bench.child_env(home)
+            data, error = bench.run_child(case_file, out_file, False, env)
+        self.assertIsNone(error)
+        self.assertEqual((data["steps"], data["timed_steps"]), (0, 0))
+        self.assertEqual(data["nonce"], case["nonce"])
+
+
 class MachineAndEnvironmentTests(unittest.TestCase):
     def test_speed_switches_and_python_variables_are_cleared_unless_kept(self):
         shell = {"HOUSE_SIM_STRICT": "1", "PYTHONTRACEMALLOC": "1", "PYTHONDEVMODE": "1", "HOUSE_AI_SECRET": "x"}
