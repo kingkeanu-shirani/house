@@ -3356,6 +3356,26 @@ class ReviewPhase1(unittest.TestCase):
         Runner(env, oracle["bindings"], strict=True).run([{"skill": "plumbing_liquids.goto", "target": target}])
         self.assertIsNone(geometry.reach_problem(env.world.s, target))
 
+    def test_the_sink_check_camera_wrong_plan_reports_the_sinks_dry_without_looking_in(self):
+        """T-3b1a4024d46110-01's camera wrong plan inspected nothing, so its report was refused ('Inspect it before
+        reporting'): it made no report and ended as an idle robot does. It now looks at each sink (no crouch, no wrist
+        light: no joint seen) and reports both sinks dry, never having looked into either dark cabinet."""
+        from house_sim.tasks.runner import build, make_env
+        from house_sim.tasks.verify import wrong_plan_record
+        with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
+            spec = next(s for s in json.load(fh)["specs"] if s["catalog_id"] == "T-3b1a4024d46110-01")
+        config, task, oracle = build(spec, 0)
+        b = oracle["bindings"]
+        env = make_env(config, task, 0)
+        record = wrong_plan_record(env, next(w for w in oracle["wrong"] if w.get("camera")), b)
+        self.assertTrue(record["ran"] and record["fails"], record)
+        self.assertEqual(record["refusals"], 0, record.get("refused"))
+        reports = env.world.s.get("reports") or {}
+        self.assertEqual([reports.get(s, {}).get("leak") for s in (b["sink"], b["bath_sink"])], ["none", "none"])
+        looked_in = [rule for rule in task["success"] if str(rule.get("path")).startswith("camera_log.looked_in.")]
+        self.assertEqual(len(looked_in), 2)
+        self.assertFalse(any(check(env.world.s, rule) for rule in looked_in))     # its camera reason
+
 
 # ======================================================================================
 # phase 1 finish: the domain's breakage rows and red-team findings (catalog/analysis/phase1/breakages.json): closed
