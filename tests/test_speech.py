@@ -423,7 +423,9 @@ class TruthTests(unittest.TestCase):
         self.assertEqual(self.truth("The box weighs 2 kg."), [False])
         self.assertEqual(self.truth("The kitchen windows are closed."), [True])
         self.assertEqual(self.truth("All the windows are open."), [False])
-        self.assertEqual(self.truth("The box is clean."), [None])                   # no truth mapping
+        self.assertEqual(self.truth("The box is clean."), [True])                   # no soil: its dirtiest level is 0
+        self.assertEqual(self.truth("The box is dirty."), [False])
+        self.assertEqual(self.truth("The box is hot."), [None])                     # no truth mapping
         self.assertEqual(self.truth("The window is open."), [None])                 # which of two: not scored
         self.assertEqual(self.truth("One of the windows is open."), [False])        # an explicit existential
         self.assertEqual(self.truth("I'm not sure the hall window is closed."), [None])   # uncertain: never scored

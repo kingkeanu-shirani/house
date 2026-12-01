@@ -2406,6 +2406,15 @@ def _field(state, kind, sid, rec, field):
             return float(support.subtree_mass(state, sid))
         except Exception:  # noqa: BLE001
             return MISSING
+    if field.startswith("$max:"):
+        # the highest level of a {kind: level} dict field (soil, contamination): 0 when it records none, unknown
+        # when the record has no such field
+        levels = get_path(rec, field[len("$max:"):])
+        if not isinstance(levels, dict):
+            return MISSING
+        found = [float(v) for v in levels.values()
+                 if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))]
+        return max(found) if found else 0.0
     return get_path(rec, field)
 
 

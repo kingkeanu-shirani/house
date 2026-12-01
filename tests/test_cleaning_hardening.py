@@ -424,8 +424,6 @@ class TruthTests(unittest.TestCase):
         self.assertTrue(speech.state_truth(state, "entity", "bin", "full"))
         self.assertTrue(speech.issue_truth(state, "entity", "x", "wrong_bin"))
 
-    @unittest.skipIf(speech.state_truth({"entities": {"x": {"soil": {"dust": 0.3}}}}, "entity", "x", "dirty") is None,
-                     "kernel speech._field does not read $max:<field> yet (B-gaming-4's WP4 request)")
     def test_clean_dirty_and_sanitized_read_the_highest_level(self):
         """B-gaming-4: 'the kitchen floor is clean' on a crumby, sticky floor had no truth, nor 'dirty', 'sanitized'
         or 'I cleaned it' ($max:soil and $max:contamination were never read)."""
