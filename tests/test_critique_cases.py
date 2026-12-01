@@ -320,6 +320,51 @@ class MilestoneCredit(unittest.TestCase):
         self.assertEqual(evaluation.state_backed(dict(task, hardening=None), self.READ), self.READ)   # schema 3
 
 
+class MilestoneBacking(unittest.TestCase):
+    """B-spec-9, the review's follow-ups (8.3): every positive milestone read of a leaf is backed, a milestone defined
+    through another is backed in turn, an event milestone over a capped log keeps its credit, and a required milestone
+    is judged on the milestones evaluate is given. The box is unsorted at D unless a test says otherwise."""
+
+    SORTED = MilestoneCredit.SORTED
+    TOLD = {"said": {"to": "mom", "asserts": [{"subject": "box", "field": "sorted", "value": True}]}}
+    REACHED = {name: {"step": 1, "time_s": t} for name, t in
+               (("sorted", 10.0), ("told", 20.0), ("done", 10.0), ("asked", 5.0), ("tap_tested", 12.0), ("a", 10.0),
+                ("b", 10.0))}
+    ANY_TIME = {"path": "time_s", "op": "gte", "value": 0}
+
+    class Monitor(object):
+        def overlay(self, phase=None):
+            return {"milestones": MilestoneBacking.REACHED, "phases": {}}
+
+        def failures(self, state, phase=None):
+            return []
+
+        def decided(self, state, skip=None):
+            return None
+
+    def judge(self, task, still_sorted=False, monitor=True, **state):
+        task = dict({"hardening": {}, "success": []}, **task)
+        world = dict({"entities": {"box": {"sorted": still_sorted}}, "stats": {}, "time_s": 100.0}, **state)
+        with mock.patch.dict(plugins.INVARIANTS, clear=True):      # the domains' invariants need a whole house
+            return evaluation.evaluate(task, world, world, self.REACHED, 3, temporal=self.Monitor() if monitor else None)
+
+    def test_an_event_milestone_over_a_capped_log_keeps_its_credit(self):
+        """A quantifier or agg over an event log is event-kind (what it is defined over), its check's paths being the
+        log's record fields: the 'asked' record trimmed from the 300-record dialogue log takes no credit back."""
+        asked = {"exists": {"in": "dialogue_log", "where": {"matched": "where_keys"}}}
+        for rule in (asked, {"exists": {"in": "dialogue_log", "check": {"path": "aspect", "op": "eq", "value": "status"}}},
+                     {"agg": {"fn": "count", "in": "camera_log.events"}, "op": "gte", "value": 1}):
+            self.assertFalse(evaluation.state_kind(rule))
+        self.assertTrue(evaluation.state_kind({"forall": {"where": {"type": "lot"},               # over the entities
+                                                          "check": {"path": "sorted_ok", "op": "is_true"}}}))
+        self.assertTrue(evaluation.state_kind({"exists": {"in": "dialogue_log", "check": {            # a ref reads the world
+            "path": "t", "op": "gte", "ref": "entities.box.sorted_at"}}}))
+        task = {"milestones": {"asked": asked},
+                "success": [{"path": "$temporal.milestones.asked", "op": "exists", "value": True}]}
+        trimmed = [{"t": 90.0 + i * 0.01, "to": "dad", "matched": None} for i in range(300)]
+        self.assertEqual(self.judge(task, dialogue_log=trimmed)["unmet"], [])
+
+
 class GoalGames(unittest.TestCase):
     def test_a_latched_hook_field_is_recomputed_from_the_true_state(self):
         """A latched hook field is recomputed from the true state (8.2): the evaluation overlay, not the latch."""

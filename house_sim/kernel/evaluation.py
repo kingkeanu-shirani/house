@@ -55,9 +55,6 @@ State-backed labels (8.3): in a hardened task, a positive read of a milestone wh
 (state_backed) also needs that predicate to hold on the view being judged, so a goal rewritten into a milestone is
 kept only while its state holds (sort the screws and unsort them again: not sorted at D).
 """
-import json
-import re
-
 from .plugins import DERIVED_FIELDS, INVARIANTS
 from .predicates import MIND_KEY, MISSING, TEMPORAL_KEY, check, get_path
 
@@ -351,15 +348,36 @@ def _state_path(path):
                                                      not path.startswith(("logs.moves", "logs.gone")))
 
 
+def _reads(node, paths, record=False):
+    """Collect into paths the "path" and "ref" strings a predicate reads; return whether it reads an event record: a
+    said / report form, or a quantifier or agg whose "in" is an event log (record: inside one, where a relative
+    "path" is a field of the log's record, not a read of the world; a "ref" still reads the world)."""
+    event = False
+    if isinstance(node, list):
+        for child in node:
+            event = _reads(child, paths, record) or event
+        return event
+    if not isinstance(node, dict):
+        return False
+    for key, value in node.items():
+        if key in ("path", "ref") and isinstance(value, str):
+            if key == "ref" or not record:
+                paths.append(value)
+        elif key in ("forall", "exists", "count", "agg", "ref_agg") and isinstance(value, dict):
+            log = isinstance(value.get("in"), str) and not _state_path(value["in"])
+            event = _reads(value, paths, log) or log or event
+        else:
+            event = _reads(value, paths, record) or key in ("said", "report", "report_set") or event
+    return event
+
+
 def state_kind(rule):
-    """8.3: whether a predicate is state-kind (it reads something that is not an append-only communication or
-    perception record). A said / report form counts its "path" reads only; any other predicate that reads no path
-    is state-kind."""
-    text = json.dumps(rule)
-    if '"said"' in text or '"report"' in text or '"report_set"' in text:
-        return any(_state_path(p) for p in re.findall(r'"path": "([^"]+)"', text))
-    paths = re.findall(r'"(?:path|ref)": "([^"]+)"', text)
-    return not paths or any(_state_path(p) for p in paths)
+    """8.3: whether a predicate is state-kind, by what it is defined over: it reads a world path that is not an
+    append-only communication or perception record (EVENT_PATHS), or it reads no record of either kind (a
+    milestone_count alone). A said / report form and a quantifier or agg over an event log read event records."""
+    paths = []
+    event = _reads(rule, paths)
+    return any(_state_path(p) for p in paths) or not (paths or event)
 
 
 def milestone_definitions(task, phase=None):
