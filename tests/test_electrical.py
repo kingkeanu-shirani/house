@@ -1812,9 +1812,10 @@ class RealisticPerceptionTests(unittest.TestCase):
         env, b, r = build_real(ops)
         r.skill("electrical.unplug", device=b["heater"])
         r.skill("go_room", room=panel_room)
-        r.skill("ask", person="resident_1", topic="permission:reset_breaker:" + b["breaker"])
         r.skill("approach", target=b["panel"])
         r.do("open", target=b["panel"])
+        r.do("inspect", target=b["breaker"])                 # the ask names the breaker: seen first (the panel door hid it)
+        r.skill("ask", person="resident_1", topic="permission:reset_breaker:" + b["breaker"])
         msg = r.do("reset_breaker", target=b["breaker"])["agent_message"]
         self.assertIn("reset", msg)
         self.assertNotIn(" A of ", msg)                      # the circuit load needs a clamp meter
@@ -1822,9 +1823,10 @@ class RealisticPerceptionTests(unittest.TestCase):
         oenv2, ob2, orr2 = build(ops)
         orr2.skill("electrical.unplug", device=ob2["heater"])
         orr2.skill("go_room", room=panel_room)
-        orr2.skill("ask", person="resident_1", topic="permission:reset_breaker:" + ob2["breaker"])
         orr2.skill("approach", target=ob2["panel"])
         orr2.do("open", target=ob2["panel"])
+        orr2.do("inspect", target=ob2["breaker"])
+        orr2.skill("ask", person="resident_1", topic="permission:reset_breaker:" + ob2["breaker"])
         self.assertIn(" A of ", orr2.do("reset_breaker", target=ob2["breaker"])["message"])   # oracle unchanged
 
     def test_room_light_is_a_camera_estimate(self):
