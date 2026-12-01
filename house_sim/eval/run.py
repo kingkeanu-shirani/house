@@ -516,10 +516,7 @@ def branch_diff_for(raw_spec, task, seed, camera, code=None):
         if key not in _BRANCH_TRACES:
             config, t, oracle = build(raw_spec, s, camera=cam, perception=perception)
             _, _, runner = verify.reference_run(config, t, oracle, s, mode, None)
-            forms = [verify._canon_command(e, oracle["bindings"]) for e in runner.trace or () if e.get("ok")]
-            commands = [{"action": e["action"], "args": dict(e.get("args") or {}, target=e.get("target"),
-                                                             destination=e.get("destination"))}
-                        for e in runner.trace or () if e.get("ok")]
+            forms, commands = verify.branch_commands(runner.trace, oracle["bindings"])
             _remember(_BRANCH_TRACES, key, (s, oracle.get("branch"), forms, commands))
         traces.append(_BRANCH_TRACES[key])
     return verify.branch_diff_sets(traces).get(seed)

@@ -116,10 +116,7 @@ def _expected(builds, cid, analysis):
 def _branch_diffs(ctxs):
     traces = []
     for ctx in ctxs:
-        forms = [verify._canon_command(e, ctx.bindings) for e in ctx.trace or () if e.get("ok")]
-        commands = [{"action": e["action"], "args": dict(e.get("args") or {}, target=e.get("target"),
-                                                         destination=e.get("destination"))}
-                    for e in ctx.trace or () if e.get("ok")]
+        forms, commands = verify.branch_commands(ctx.trace, ctx.bindings)
         traces.append((ctx.seed, ctx.branch, forms, commands))
     return verify.branch_diff_sets(traces)
 

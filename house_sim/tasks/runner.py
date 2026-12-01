@@ -49,6 +49,13 @@ top-level plan step ({"k", "kind", "first", "last", "t0", "t1", "error"}), Runne
 answer substituted at its source), fixed_waits={ordinal: seconds} replaces those conditioned waits by plain waits
 (B7 timer, B13), snapshot(k, runner) runs before each top-level step (forking, 10.5). capture_run() runs a plan one
 top-level step at a time and hands back the exception that stopped it (14.5: per-plan exception capture).
+
+Under realistic perception the runner also issues commands of its own, before a step that names a thing the robot
+has not been shown (Runner._show: walk, look, inspect, and back). They are in Runner.trace with skill "perceive"
+(runner_made). Whatever counts or compares the plan's own commands leaves them out: a wrong plan's attempted / acted
+(verify.WrongPlanRunner), the branch diff set (verify.branch_commands), the battery's snapshot points and its blind
+families. A replay still runs them. A subclass that keeps per-command records overrides Runner._command, which wraps
+the command itself, not Runner.do, whose perception commands come first.
 """
 import copy
 import json
@@ -79,10 +86,17 @@ SETTLE_DEFAULT_S = 60.0              # 8.1
 HARDENING_SPEC_KEYS = ("envelope", "protections", "absent_ok", "process", "settle_s", "lookahead_s", "track_open",
                        "hold_limits")
 CONDITIONED_WAIT_ARGS = ("until", "interrupt_on")     # a wait command that ends on an observation
+PERCEIVE_SKILL = "perceive"          # the trace's skill of the runner's own commands (Runner._show; no plan skill)
 
 
 class PlanError(RuntimeError):
     pass
+
+
+def runner_made(entry):
+    """Whether a trace record is a command the runner issued itself to bring a thing a step names into view
+    (Runner._show), not one of the plan's own (module docstring)."""
+    return entry.get("skill") == PERCEIVE_SKILL
 
 
 def episode_budget(chosen, phases=None):
@@ -423,6 +437,11 @@ class Runner:
     def state(self):
         return self.env.world.s
 
+    @property
+    def perceiving(self):
+        """True while the runner issues its own commands to bring a thing a step names into view (runner_made)."""
+        return self._skill is not None and self._skill["name"] == PERCEIVE_SKILL
+
     # ----- the agent boundary (realistic perception) -----------------
     def _unperceived(self, realism, value, found):
         """Add to found the true ids of things (not rooms, people or pets) a command's value names, in a parameter
@@ -488,7 +507,7 @@ class Runner:
         if away and not travel:
             return "it is in another room"
         outer = self._skill
-        self._skill = {"name": "perceive", "args": {}, "prov": {}}
+        self._skill = {"name": PERCEIVE_SKILL, "args": {}, "prov": {}}
         try:
             if away:
                 skills.go_room(self, room)
@@ -605,6 +624,11 @@ class Runner:
         if realism is not None:
             for eid in self._unperceived(realism, [target, destination, args], []):
                 self._perceive(eid, action, stay=action == "approach" and eid == target)
+        return self._command(action, expect, target, destination, args)
+
+    def _command(self, action, expect, target, destination, args):
+        """The command itself, once do has brought what it names into view: one env.step and its trace record."""
+        realism = getattr(self.env, "realism", None)
         entry = self._trace_entry(action, target, destination, args) if self.trace is not None else None
         if realism is not None:
             # plans name true ids (privileged authoring); the env only accepts handles, as an agent would use --

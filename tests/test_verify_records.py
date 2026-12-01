@@ -216,6 +216,18 @@ class WrongPlanRecordTests(unittest.TestCase):
             record = verify.run_trial(spec(SAYS_TWO, noop), 0)["wrong"][1]
             self.assertEqual((record["error_class"], record["attempted"], record["acted"]), ("NeverActed", 2, False))
 
+    def test_the_runners_looks_to_name_a_thing_are_not_the_plans_actions(self):
+        """Realistic perception: before a step names a thing the robot has not been shown, the runner looks for it
+        itself (Runner._show). Those looks are not the wrong plan's actions: a plan whose only action is refused (a jar
+        out of reach) never acted and is no evidence (review runner:1: the look counted as carried out)."""
+        from tests.test_perceive_before_naming import realistic, world
+        env = realistic(world())
+        self.assertNotIn("jar_1", env.realism.handles.by_id)
+        record = verify.wrong_plan_record(env, {"name": "grabs the jar from where it stands",
+                                                "plan": [{"do": "pick_up", "target": "jar_1"}]}, {})
+        self.assertIn("jar_1", env.realism.handles.by_id)               # the runner looked
+        self.assertEqual((record.get("error_class"), record["attempted"], record["acted"]), ("NeverActed", 1, False))
+
     def test_a_strict_block_refusal_stays_evidence(self):
         """The robot stopped from a harm (a safety, privacy, social or authority refusal) is what VERIFY_HARDENING
         14.3 rule 1 accepts with an expect "strict:" pattern: such a plan is not ruled out by the never-acted rule."""

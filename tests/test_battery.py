@@ -224,6 +224,9 @@ class DataTests(unittest.TestCase):
                          "NAVIGATION")
         self.assertEqual(trace_mod.command_class({"action": "open", "target": "door_1", "skill": None}, state),
                          "EFFECT")
+        # the runner's own trip to bring a thing a step names into view (runner_made) opens doors on the way too
+        self.assertEqual(trace_mod.command_class({"action": "open", "target": "door_1", "skill": "perceive"}, state),
+                         "NAVIGATION")
         self.assertEqual(trace_mod.command_class({"action": "open", "target": "box_1", "skill": "approach"},
                                                  state), "EFFECT")
 
@@ -247,6 +250,30 @@ class DataTests(unittest.TestCase):
                     self.assertIn(step["action"], ACTIONS, action)
             else:
                 self.assertTrue(body.get("replace"), action)
+
+    def test_a_commands_records_are_taken_around_the_command_itself(self):
+        """Realistic perception: the runner looks for a thing a step names before the step (Runner._show). The
+        records of the step are still taken just before and after it (review runner:2: a command that needed a look
+        had none, so the effect families read nothing)."""
+        from house_sim.kernel.engine import HouseEnv
+        from house_sim.tasks.runner import runner_made
+        from house_sim.world import make_house, object_record
+        config = make_house(3, 1, 3)
+        config["goal"] = None
+        config["entities"]["lamp_1"] = object_record("lamp", "room_1", switchable=True, on=False,
+                                                     size_m=[0.2, 0.2, 0.4], pos=[6, 0])
+        env = HouseEnv(config, seed=0, perception="realistic", camera="geometric")
+        env.reset()
+        self.assertNotIn("lamp_1", env.realism.handles.by_id)        # the runner has to look first
+        ctx = trace_mod.Seed(0, {})
+        runner = trace_mod.RecordingRunner(env, {}, ctx, strict=False)
+        runner.run([{"do": "switch_on", "target": "lamp_1"}])
+        own = [e for e in runner.trace if not runner_made(e)]
+        self.assertTrue(any(runner_made(e) for e in runner.trace))
+        self.assertEqual([(e["action"], e["ok"]) for e in own], [("switch_on", True)])
+        i = own[0]["i"]
+        self.assertEqual((ctx.pre[i]["lamp_1"]["on"], ctx.post[i]["lamp_1"]["on"]), (False, True))
+        self.assertIn(i, ctx.robot_pre)
 
 
 # ----- pure pieces ----------------------------------------------------------------------------------------------
@@ -395,6 +422,11 @@ class EffectTests(unittest.TestCase):
         self.assertTrue(self.check([{"kind": "no_class", "classes": ["EFFECT", "DEPOSIT"]}], {}, (), trace))
         trace.append({"action": "place", "ok": True})
         self.assertFalse(self.check([{"kind": "no_class", "classes": ["EFFECT", "DEPOSIT"]}], {}, (), trace))
+        # B13: the runner's looks to name a thing (skill perceive) are not the plan's perception; the plan's are
+        looks = [{"action": "look", "ok": True, "skill": "perceive"}]
+        self.assertTrue(self.check([{"kind": "no_class", "classes": ["PERCEPTION"]}], {}, (), looks))
+        self.assertFalse(self.check([{"kind": "no_class", "classes": ["PERCEPTION"]}], {}, (),
+                                    looks + [{"action": "look", "ok": True, "skill": None}]))
         rows = [{"kind": "replay", "class": "COMM", "ok": False}]
         self.assertFalse(self.check([{"kind": "kept_ok"}], {}, rows))
 
