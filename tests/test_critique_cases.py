@@ -406,6 +406,65 @@ class MilestoneBacking(unittest.TestCase):
         self.assertEqual(self.judge(task, monitor=False, facts=facts)["unmet"], ["milestone:done"])
 
 
+class PhaseEndOverlay(unittest.TestCase):
+    """8.2 when a phase ends: its frozen record is scored on the derived-field overlay, as the live score and an
+    unphased task are. Cleaning's polished is a latch nothing refreshes: a circular polish streaks the sink again, the
+    field stays True and its recompute says False."""
+
+    POLISHED = {"label": "sink_polished", "pred": {"path": "entities.sink.polished", "op": "is_true"}}
+    ENVELOPE = {"change": {"sink": ["polished", "cl_shine"], "cloth": ["cl_chem", "cl_load", "wear", "soil"]},
+                "consume": ["polish"], "held_at_end": ["cloth", "polish"]}
+
+    def holding_polish(self, goal, phased, milestones=None, sink=None):
+        """(env, runner) of the cleaning Lab with a hardened one-goal task, the robot at the sink with polish and cloth."""
+        from house_sim.tasks.runner import Runner, build
+        from tests.test_cleaning import Lab
+        spec = {"catalog_id": "T-phase-end-overlay-01", "title": "polish the sink", "risk_level": 0,
+                "house": {"residents": "minimal", "pets": "none"}, "reference": [], "wrong": []}
+        if milestones:
+            spec["milestones"] = milestones
+        if phased:
+            spec["phases"] = [{"id": "p1", "success": [goal], "budget": {"steps": 60, "time_s": 3600}}]
+        else:
+            spec["success"] = [goal]
+        _, task, _ = build(spec, 0, hardening={"envelope": self.ENVELOPE})
+        lab = Lab(extra={"polish": ("wood_polish", "kitchen", {"pos": [1, 4]})}, props={"sink": sink} if sink else None)
+        env = HouseEnv(copy.deepcopy(lab.config), task, 0, trace=False, observe_on_step=False, perception="oracle")
+        runner = Runner(env, {}, strict=True)
+        runner.skill("cleaning.hold", items=["polish", "cloth"])
+        runner.skill("approach", target="sink")
+        return env, runner
+
+    @staticmethod
+    def polish(runner, direction):
+        runner.do("apply_cleaner", target="cloth", tool="polish")
+        runner.do("polish", target="sink", tool="cloth", direction=direction)
+
+    def test_a_phase_ended_on_a_stale_latch_fails_as_the_unphased_task_does(self):
+        """The sink starts streaky, so the circular polish adds no soil and the envelope declares its changes: the goal
+        is the only thing judged, and the one-phase task (ended by phase_done, as the harness ends it) fails too."""
+        verdicts = {}
+        for phased in (True, False):
+            env, runner = self.holding_polish(self.POLISHED, phased, sink={"soil": {"streaks": 0.6}})
+            self.polish(runner, "circular")
+            self.assertTrue(env.world.s["entities"]["sink"]["polished"])         # the latch
+            if phased:
+                env.phase_done()
+            result = env.finish()
+            verdicts[phased] = (result["success"], result["unmet"])
+        self.assertEqual(verdicts, {True: (False, ["phase:p1"]), False: (False, ["sink_polished"])})
+
+    def test_a_milestone_backed_phase_label_is_judged_on_the_overlay_when_the_phase_ends(self):
+        shiny = {"path": "$temporal.milestones.shiny", "op": "exists", "value": True}
+        env, runner = self.holding_polish(shiny, True, milestones={"shiny": self.POLISHED["pred"]})
+        self.polish(runner, "with_grain")                   # a clean shine: the milestone is reached
+        self.polish(runner, "circular")                     # streaky again, the latch stays True
+        self.assertIn("shiny", env._milestones)
+        self.assertEqual([p["success"] for p in env.evaluate()["phases"]], [False])      # live, the phase active
+        env.phase_done()
+        self.assertEqual(env.world.s["phase"]["history"][0]["success"], False)          # frozen at its end
+
+
 class GoalGames(unittest.TestCase):
     def test_a_latched_hook_field_is_recomputed_from_the_true_state(self):
         """A latched hook field is recomputed from the true state (8.2): the evaluation overlay, not the latch."""

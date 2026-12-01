@@ -177,7 +177,7 @@ class PhaseController(object):
                   "scored": reason != "superseded"}
         if record["scored"]:
             from .evaluation import evaluation_view, score_phase
-            view = evaluation_view(state, monitor, getattr(env, "mind", None))
+            view = evaluation_view(state, monitor, getattr(env, "mind", None), task=self.task)
             score = score_phase(phase, view, state, env._baseline, monitor, start, now, task=self.task)
             if reason == "budget":
                 score["success"] = False
