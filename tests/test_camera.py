@@ -594,6 +594,22 @@ class ObservationTests(unittest.TestCase):
         finally:
             camera._box_may_be_in_frame = real
 
+    def test_the_frame_cull_keeps_a_box_round_the_nadir_of_a_frame_looking_down(self):
+        """A wrist frame looking down frames all round the nadir (sight.pole_caps), so the cull keeps every box with a
+        point in frame there, whatever its bearing (review tests:3: a pod in a tub, behind the frame's yaw)."""
+        wrist = sight.Viewer("r", 0.0, 0.0, 1.0, 0.0, -90.0, 87.0, 58.0, 1.15, 300.0, "wrist", ("robot",))
+        pod = sight.Box("r", -0.23, -0.02, -0.19, 0.02, 0.55, 0.58, 0.0)        # behind the yaw, 26 off the nadir
+        self.assertTrue(sight.in_frame(wrist, (-0.21, 0.0, 0.565)))
+        self.assertTrue(camera._box_may_be_in_frame(wrist, pod))
+        rng = random.Random(7)
+        for _ in range(400):
+            v = wrist._replace(yaw=rng.uniform(0.0, 360.0), tilt=rng.uniform(-90.0, -55.0))
+            x, y, z, s = rng.uniform(-0.8, 0.8), rng.uniform(-0.8, 0.8), rng.uniform(0.0, 0.9), rng.uniform(0.02, 0.3)
+            box = sight.Box("r", x, y, x + s, y + s, z, z + s, 0.0)
+            points = [(px, py, pz) for px in (x, x + s) for py in (y, y + s) for pz in (z, z + s)]
+            if any(sight.in_frame(v, p) for p in points + [(x + s / 2, y + s / 2, z + s / 2)]):
+                self.assertTrue(camera._box_may_be_in_frame(v, box), (v, box))
+
     def test_the_cached_step_view_equals_a_fresh_one(self):
         env = env_of({"box_1": item("lab", size=(0.4, 0.3, 0.3), pos=[8, 4])}, pos=(3, 4), facing=0.0)
         env.step("look")

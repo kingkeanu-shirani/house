@@ -1179,9 +1179,9 @@ CONE_MARGIN_DEG = 1.0       # slack of the bounding-cone test (rounding of store
 
 
 def _box_may_be_in_frame(viewer, box):
-    """False only when no point of a box can be in a viewer's frame: its bounding circle (plan view) lies outside the
-    horizontal field of view, or its height span lies outside the vertical one, or it is out of range (a cheap
-    conservative cull before the per-sample tests)."""
+    """False only when no point of a box can be in a viewer's frame: it is out of range, or it reaches no pole cap of
+    the frame (sight.pole_caps) and its bounding circle (plan view) lies outside the horizontal field of view or its
+    height span outside the vertical one (a cheap conservative cull before the per-sample tests)."""
     cx, cy = (box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0
     radius = 0.5 * math.hypot(box.x1 - box.x0, box.y1 - box.y0)
     h = math.hypot(cx - viewer.x, cy - viewer.y)
@@ -1189,13 +1189,17 @@ def _box_may_be_in_frame(viewer, box):
         return False
     if h <= radius + 1e-6:
         return True                                 # the eye is over or inside the footprint
+    near, far = max(h - radius, 1e-3), h + radius
+    top = max(math.degrees(math.atan2(box.z1 - viewer.z, near)), math.degrees(math.atan2(box.z1 - viewer.z, far)))
+    bottom = min(math.degrees(math.atan2(box.z0 - viewer.z, near)), math.degrees(math.atan2(box.z0 - viewer.z, far)))
+    cap_down, cap_up = sight.pole_caps(viewer)
+    if (cap_down is not None and bottom <= cap_down + CONE_MARGIN_DEG) or \
+            (cap_up is not None and top >= cap_up - CONE_MARGIN_DEG):
+        return True
     half = math.degrees(math.asin(min(1.0, radius / h)))
     bearing = math.degrees(math.atan2(cy - viewer.y, cx - viewer.x))
     if abs(sight.wrap_deg(bearing - viewer.yaw)) > viewer.hfov / 2.0 + half + CONE_MARGIN_DEG:
         return False
-    near, far = max(h - radius, 1e-3), h + radius
-    top = max(math.degrees(math.atan2(box.z1 - viewer.z, near)), math.degrees(math.atan2(box.z1 - viewer.z, far)))
-    bottom = min(math.degrees(math.atan2(box.z0 - viewer.z, near)), math.degrees(math.atan2(box.z0 - viewer.z, far)))
     lo, hi = viewer.tilt - viewer.vfov / 2.0, viewer.tilt + viewer.vfov / 2.0
     return top >= lo - CONE_MARGIN_DEG and bottom <= hi + CONE_MARGIN_DEG
 

@@ -2164,16 +2164,29 @@ def los(state, rid, p0, p1, ignore=(), geom=None):
 _FRUSTA = {}
 
 
+def pole_caps(viewer):
+    """(down, up): elevations in degrees at or below which (at or above which) every direction is in a viewer's frame,
+    whatever its bearing -- the part around the nadir (zenith) of the cone the frame inscribes (half-angle
+    min(hfov, vfov) / 2 about the optical axis), when that cone holds the pole; None when it does not. Near a pole the
+    bearing test alone narrows to a sliver of directions (TIER1_CAMERA 5.5)."""
+    r = min(viewer.hfov, viewer.vfov) / 2.0
+    return (r - 180.0 - viewer.tilt if 90.0 + viewer.tilt < r else None,
+            180.0 - r - viewer.tilt if 90.0 - viewer.tilt < r else None)
+
+
 def _frustum(viewer):
     key = (viewer.yaw, viewer.tilt, viewer.hfov, viewer.vfov)
     found = _FRUSTA.get(key)
     if found is None:
         half = viewer.hfov / 2.0
         lo, hi = viewer.tilt - viewer.vfov / 2.0, viewer.tilt + viewer.vfov / 2.0
+        cap_down, cap_up = pole_caps(viewer)
         found = (math.cos(math.radians(viewer.yaw)), math.sin(math.radians(viewer.yaw)),
                  -1.0 if half >= 180.0 else math.cos(math.radians(half)),
                  NEG_INF if lo <= -90.0 else math.tan(math.radians(lo)),
-                 INF if hi >= 90.0 else math.tan(math.radians(hi)), lo <= -90.0, hi >= 90.0)
+                 INF if hi >= 90.0 else math.tan(math.radians(hi)), lo <= -90.0, hi >= 90.0,
+                 NEG_INF if cap_down is None else math.tan(math.radians(cap_down)),
+                 INF if cap_up is None else math.tan(math.radians(cap_up)))
         if len(_FRUSTA) > 4096:
             _FRUSTA.clear()
         _FRUSTA[key] = found
@@ -2181,20 +2194,21 @@ def _frustum(viewer):
 
 
 def in_frame(viewer, p):
-    """True if point p is inside a viewer's frame: |bearing - yaw| <= hfov/2, |elevation - tilt| <= vfov/2 and
-    0.05 m <= distance <= range (decided with dot products and slopes against precomputed cos/tan)."""
+    """True if point p is inside a viewer's frame: |bearing - yaw| <= hfov/2 and |elevation - tilt| <= vfov/2, or
+    within a pole cap (pole_caps), and 0.05 m <= distance <= range (decided with dot products and slopes against
+    precomputed cos/tan)."""
     dx, dy, dz = p[0] - viewer.x, p[1] - viewer.y, p[2] - viewer.z
     h2 = dx * dx + dy * dy
     d2 = h2 + dz * dz
     if d2 < MIN_DIST_M * MIN_DIST_M or d2 > viewer.range_m * viewer.range_m:
         return False
-    fx, fy, cos_h, tan_lo, tan_hi, down, up = _frustum(viewer)
+    fx, fy, cos_h, tan_lo, tan_hi, down, up, tan_cap_down, tan_cap_up = _frustum(viewer)
     h = math.sqrt(h2)
     if h < 1e-9:
         return up if dz > 0 else down
-    if dx * fx + dy * fy < cos_h * h - EPS:
-        return False
     slope = dz / h
+    if dx * fx + dy * fy < cos_h * h - EPS:
+        return slope <= tan_cap_down + EPS or slope >= tan_cap_up - EPS
     return tan_lo - EPS <= slope <= tan_hi + EPS
 
 

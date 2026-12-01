@@ -500,9 +500,18 @@ the item visible from everywhere.
 `Viewer(rid, x, y, z, yaw, tilt, hfov, vfov, range_m, focal_px, kind, ignore)` is a namedtuple. A point is in frame
 iff all of these hold:
 
-- `|wrap(bearing - yaw)| <= hfov/2`;
-- `|elev - tilt| <= vfov/2`;
+- `|wrap(bearing - yaw)| <= hfov/2` and `|elev - tilt| <= vfov/2`, or the point is in a pole cap (below);
 - 0.05 <= distance <= range.
+
+**Pole caps** (`sight.pole_caps(viewer)`). Near the nadir or the zenith the bearing test narrows to a sliver of
+directions: a camera looking straight down would frame only a quarter of what lies under it. The frame inscribes a
+cone of half-angle `r = min(hfov, vfov)/2` about its optical axis. When that cone holds a pole, every direction within
+`r - (90 + tilt)` degrees of the nadir (`elev <= r - 180 - tilt`), or within `r - (90 - tilt)` degrees of the zenith
+(`elev >= 180 - r - tilt`), is in frame whatever its bearing. Only a frame tilted more than `90 - r` from level has
+one: the wrist camera (87 x 58 degrees, r = 29) looking down into a top opening (a peek, tilt -90). The head (tilt -60
+to 35, r = 21) never has one. `camera._box_may_be_in_frame` keeps a box that reaches a cap. A single-frame viewshed
+(5.2) computes the cells outside the bearing wedge only within 1.5 m, so a cap counts only within 1.5 m of the eye
+(it reaches further only for a camera about 2.7 m or more above what it looks at).
 
 Factories:
 
@@ -805,6 +814,7 @@ viewshed(geom, eye, wedge=None) -> Viewshed                       # wedge = (yaw
 point_transmission(state, geom, vs, eye, p, rel=None) -> float
 visible_fraction(state, eid, eye, geom=None, vs=None) -> (fraction, best_point)   # heading-independent LOS
 in_frame(viewer, p) -> bool;  bearing_elev(viewer, p) -> (rel_bearing_deg, elev_deg)
+pole_caps(viewer) -> (down_deg | None, up_deg | None)             # 5.5: directions in frame at any bearing
 sees_entity(state, viewer, eid) -> float                          # LOS x FOV x range, visible fraction
 view_cells(state, viewer, z=0.02) -> set
 los(state, rid, p0, p1, ignore=()) -> float                       # transmission

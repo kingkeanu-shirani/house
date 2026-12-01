@@ -618,6 +618,22 @@ class FrameTests(unittest.TestCase):
         self.assertFalse(sight.in_frame(level, (2.4, 0.0, 0.02)))
         self.assertTrue(sight.in_frame(level, (2.5, 0.0, 0.02)))
 
+    def test_a_frame_looking_straight_down_sees_all_round_the_nadir(self):
+        """A wrist camera looking straight down into a tub (87 x 58 degrees) frames every direction within 29 degrees
+        of the nadir, whatever its bearing: the cone its frame inscribes holds the pole, where the pan / tilt test
+        narrows to a sliver of bearings (review tests:3: a pod 18.6 degrees off the axis at bearing -105 was out of
+        frame)."""
+        wrist = head("r", 0.0, 0.0, 1.0, 0.0, -90.0, hfov=87.0, vfov=58.0)
+        self.assertEqual(sight.pole_caps(wrist), (-61.0, None))
+        self.assertEqual(sight.pole_caps(head("r", 0.0, 0.0, 1.5, 0.0, -60.0)), (None, None))    # the head's lowest
+        for bearing in (0.0, 90.0, -105.0, 180.0):
+            b = math.radians(bearing)
+            self.assertTrue(sight.in_frame(wrist, (0.2 * math.cos(b), 0.2 * math.sin(b), 0.6)), bearing)   # 26.6 off
+            self.assertFalse(sight.in_frame(wrist, (0.4 * math.cos(b), 0.4 * math.sin(b), 0.6)), bearing)  # 45 off
+        tilted = wrist._replace(tilt=-70.0)                                  # the nadir 20 off the axis: a 9-degree cap
+        self.assertTrue(sight.in_frame(tilted, (-0.4 * math.tan(math.radians(5.0)), 0.0, 0.6)))     # behind, 5 off
+        self.assertFalse(sight.in_frame(tilted, (-0.4 * math.tan(math.radians(15.0)), 0.0, 0.6)))   # behind, 15 off
+
     def test_bearings_are_relative_and_positive_to_the_right(self):
         v = head("r", 1.0, 1.0, 1.5, 90.0)                                     # facing south
         self.assertEqual(sight.bearing_elev(v, (0.0, 2.0, 1.5)), (45.0, 0.0))    # south-west: right of south
