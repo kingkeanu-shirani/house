@@ -388,7 +388,6 @@ lo = -inf if z_lo <= 0 else (z_lo - ez) / (d_in if z_lo <= ez else d_out)
 
 - Spans with p < 0.5 are solid; their intervals are merged into a sorted list `B(c)`.
 - Porous spans (p >= 0.5) go to `P(c)` as `(lo, hi, p)`.
-- The viewshed also stores `E(c)`, the entry distance into c.
 
 A point p = (x, y, z) in cell c, at horizontal distance d and slope `s = (z - ez) / d`, has:
 

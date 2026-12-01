@@ -1143,7 +1143,6 @@ class DeterminismTests(unittest.TestCase):
         for i, data in enumerate(wedge.data):
             if data is not None:
                 self.assertEqual(data, full.data[i])
-                self.assertEqual(wedge.entry[i], full.entry[i])
         off = sight._compute_viewshed(geom, eye.x + 0.1, eye.y - 0.05, eye.z, None, 12.0)    # the generic walk
         self.assertEqual(len(off.data), len(full.data))
         viewer = head(rid, eye.x, eye.y, eye.z, 90.0)

@@ -1767,9 +1767,8 @@ def _behind_slot(state, eid, box, gap):
 class Viewshed(object):
     """Per-cell blocked slope intervals from one eye: data[i] is None (out of range or wedge) or a tuple of
     (lo, hi, porosity, source) per crossed source span (but not the spans registered in cell i itself, which
-    _transmission tests exactly against each point's ray); entry[i] is the distance at which the ray to the cell centre
-    enters the cell (E(c))."""
-    __slots__ = ("x", "y", "z", "cell", "data", "entry", "wedge", "range_m")
+    _transmission tests exactly against each point's ray)."""
+    __slots__ = ("x", "y", "z", "cell", "data", "wedge", "range_m")
 
 
 _VS_CACHE = _LRU(VIEWSHED_CACHE_SIZE)
@@ -1804,8 +1803,8 @@ _TEMPLATES = {}             # (di, dj) -> ray template from a cell-centred eye (
 
 def _walk(fx, fy, di, dj):
     """Amanatides-Woo walk from an eye at (fx, fy) inside cell (0, 0) to the centre of cell (di, dj): (crossed cell
-    keys, {key: (d_in, d_out)}, entry distance into the target). A ray through a lattice corner steps both axes, so
-    cells it only touches are not crossed."""
+    keys, {key: (d_in, d_out)}). A ray through a lattice corner steps both axes, so cells it only touches are not
+    crossed."""
     dx, dy = (di + 0.5) * CELL - fx, (dj + 0.5) * CELL - fy
     length = math.hypot(dx, dy)
     if dx > 0:
@@ -1835,13 +1834,13 @@ def _walk(fx, fy, di, dj):
         # an eye on a cell boundary enters the next cell at distance 0: keep slopes finite
         d_in = max(t * length, 1e-3)
         dists[j * _REL + i] = (d_in, max((tmx if tmx < tmy else tmy) * length, d_in))
-    return frozenset(dists), dists, t * length
+    return frozenset(dists), dists
 
 
 def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
     cols, rows = geom.cols, geom.rows
     n = cols * rows
-    data, entry = [None] * n, [0.0] * n
+    data = [None] * n
     eix = min(cols - 1, max(0, int(math.floor(ex / CELL))))
     eiy = min(rows - 1, max(0, int(math.floor(ey / CELL))))
     fx, fy = ex - eix * CELL, ey - eiy * CELL
@@ -1879,7 +1878,7 @@ def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
                 template = _walk(fx, fy, offset[0], offset[1])
                 if centred:
                     _TEMPLATES[offset] = template
-            crossed, dists, entry[idx] = template
+            crossed, dists = template
             if crossed.isdisjoint(span_keys):
                 data[idx] = ()
                 continue
@@ -1903,7 +1902,7 @@ def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
                             prev[1] = hi
             data[idx] = tuple(sorted((v[0], v[1], v[2], v[3]) for v in hits.values()))
     vs = Viewshed()
-    vs.x, vs.y, vs.z, vs.cell, vs.data, vs.entry, vs.wedge, vs.range_m = ex, ey, ez, eye_idx, data, entry, wedge,         range_m
+    vs.x, vs.y, vs.z, vs.cell, vs.data, vs.wedge, vs.range_m = ex, ey, ez, eye_idx, data, wedge, range_m
     return vs
 
 
@@ -2519,7 +2518,7 @@ def opening_viewshed(geom, op, eye, range_m=None):
 def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
     cols, rows = geom.cols, geom.rows
     n = cols * rows
-    data, entry = [None] * n, [0.0] * n
+    data = [None] * n
     spans = geom.spans
     r2 = range_m * range_m
     e_n, e_l = (ex, ey) if op.nx else (ey, ex)
@@ -2543,10 +2542,9 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
                 walked = _walk_in(ex, ey, dx, dy, t0, ci, cj, cols, rows)
                 if walked is None:
                     continue
-                crossed, t_in = walked
+                crossed = walked
                 length = math.sqrt(l2)
                 idx = cj * cols + ci
-                entry[idx] = max(t_in * length, 1e-3)
                 own = frozenset(sp[4] for sp in spans[idx]) if spans[idx] else ()     # tested exactly (_transmission)
                 hits = {}
                 for k, (ta, tb) in crossed.items():
@@ -2566,13 +2564,13 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
                             prev[0], prev[1] = min(prev[0], lo), max(prev[1], hi)
                 data[idx] = tuple(sorted((v[0], v[1], v[2], v[3]) for v in hits.values()))
     vs = Viewshed()
-    vs.x, vs.y, vs.z, vs.cell, vs.data, vs.entry, vs.wedge, vs.range_m = ex, ey, ez, -1, data, entry, None, range_m
+    vs.x, vs.y, vs.z, vs.cell, vs.data, vs.wedge, vs.range_m = ex, ey, ez, -1, data, None, range_m
     return vs
 
 
 def _walk_in(ex, ey, dx, dy, t0, ti, tj, cols, rows):
     """The cells a ray eye + t (dx, dy) crosses from t0 (where it enters the grid through a wall) until it enters cell
-    (ti, tj): ({cell index: (t_in, t_out)}, t at the target's entry), or None when it leaves the grid first."""
+    (ti, tj): {cell index: (t_in, t_out)}, or None when it leaves the grid first."""
     length = math.hypot(dx, dy)
     nudge = t0 + 1e-9 / max(length, 1e-9)
     i = min(cols - 1, max(0, int(math.floor((ex + nudge * dx) / CELL))))
@@ -2593,7 +2591,7 @@ def _walk_in(ex, ey, dx, dy, t0, ti, tj, cols, rows):
     out = {}
     for _ in range(cols + rows + 4):
         if i == ti and j == tj:
-            return out, t
+            return out
         nxt = tmx if tmx < tmy else tmy
         out[j * cols + i] = (t, nxt)
         if tmx < tmy - 1e-12:
