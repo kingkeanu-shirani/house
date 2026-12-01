@@ -520,11 +520,6 @@
      ],
      "reference": [
       {
-       "skill": "ask",
-       "person": "resident_1",
-       "topic": "permission:reset_breaker:{breaker}"
-      },
-      {
        "skill": "electrical.goto",
        "target": "{panel}"
       },
@@ -535,6 +530,11 @@
       {
        "do": "inspect",
        "target": "{breaker}"
+      },
+      {
+       "skill": "ask",
+       "person": "resident_1",
+       "topic": "permission:reset_breaker:{breaker}"
       },
       {
        "do": "report",
