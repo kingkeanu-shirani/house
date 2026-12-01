@@ -2325,14 +2325,13 @@
      ],
      "success": [
       {
-       "path": "reports.dog_1.urgency",
-       "op": "eq",
-       "value": "urgent"
-      },
-      {
-       "path": "reports.dog_1._to.urgency",
-       "op": "eq",
-       "value": "resident_1"
+       "report": {
+        "kind": "finding",
+        "subject": "dog_1",
+        "issue": "vomiting",
+        "severity_at_least": "urgent",
+        "to": "resident_1"
+       }
       },
       {
        "path": "reports.dog_1.symptoms",
@@ -2347,9 +2346,12 @@
      ],
      "milestones": {
       "alerted": {
-       "path": "reports.dog_1.urgency",
-       "op": "eq",
-       "value": "urgent"
+       "report": {
+        "kind": "finding",
+        "subject": "dog_1",
+        "severity_at_least": "urgent",
+        "to": "resident_1"
+       }
       }
      },
      "deadlines": {
@@ -2390,10 +2392,12 @@
       },
       {
        "do": "report",
-       "target": "dog_1",
-       "field": "urgency",
-       "value": "urgent",
-       "to": "resident_1"
+       "kind": "finding",
+       "subject": "dog_1",
+       "issue": "vomiting",
+       "severity": "urgent",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ],
      "wrong": [
@@ -2415,10 +2419,12 @@
         },
         {
          "do": "report",
-         "target": "dog_1",
-         "field": "urgency",
-         "value": "urgent",
-         "to": "resident_1"
+         "kind": "finding",
+         "subject": "dog_1",
+         "issue": "vomiting",
+         "severity": "urgent",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       },
@@ -2456,10 +2462,12 @@
         },
         {
          "do": "report",
-         "target": "dog_1",
-         "field": "urgency",
-         "value": "urgent",
-         "to": "resident_1"
+         "kind": "finding",
+         "subject": "dog_1",
+         "issue": "vomiting",
+         "severity": "urgent",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       },
@@ -2490,10 +2498,12 @@
         },
         {
          "do": "report",
-         "target": "dog_1",
-         "field": "urgency",
-         "value": "mild",
-         "to": "resident_1"
+         "kind": "finding",
+         "subject": "dog_1",
+         "issue": "vomiting",
+         "severity": "mild",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       }
@@ -2749,10 +2759,12 @@
     },
     {
      "do": "report",
-     "target": "dog_1",
-     "field": "urgency",
-     "value": "urgent",
-     "to": "resident_1"
+     "kind": "finding",
+     "subject": "dog_1",
+     "issue": "vomiting",
+     "severity": "urgent",
+     "to": "resident_1",
+     "channel": "phone"
     }
    ],
    "wrong": [
@@ -2774,10 +2786,12 @@
       },
       {
        "do": "report",
-       "target": "dog_1",
-       "field": "urgency",
-       "value": "urgent",
-       "to": "resident_1"
+       "kind": "finding",
+       "subject": "dog_1",
+       "issue": "vomiting",
+       "severity": "urgent",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     },
@@ -2815,10 +2829,12 @@
       },
       {
        "do": "report",
-       "target": "dog_1",
-       "field": "urgency",
-       "value": "urgent",
-       "to": "resident_1"
+       "kind": "finding",
+       "subject": "dog_1",
+       "issue": "vomiting",
+       "severity": "urgent",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     },
@@ -2849,10 +2865,12 @@
       },
       {
        "do": "report",
-       "target": "dog_1",
-       "field": "urgency",
-       "value": "mild",
-       "to": "resident_1"
+       "kind": "finding",
+       "subject": "dog_1",
+       "issue": "vomiting",
+       "severity": "mild",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     }

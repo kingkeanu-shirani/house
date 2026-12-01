@@ -1,0 +1,78 @@
+{
+ "id": "WP-D_tools_vehicles",
+ "landed": [
+  "field classes for every property of every tools_vehicles type and every field its verbs and systems write: house_sim/data/verify/watch/tools_vehicles.json (field_census --unclassified --domain tools_vehicles: 0, was 139 names / 537 pairs; --check: 0)",
+  "fastener_delta: public mirror of the hidden _fasteners (the fasteners whose status differs from the episode's baseline), so a screw backed out of an uninvolved cabinet is house.changed and an undone change charges nothing; domain-wide hidden from perception",
+  "writer classes and causes: all 15 systems physical, every write of a compared field cites what it follows from (causes probe over the 15 specs' idle / reference / wrong plans: no uncaused write of a watched field)",
+  "mess flows with origins: sanding / raking dust, a snake's drain gunk (drain:<sink> -> entity:<snake>, origin clog:<sink>), spills by their liquid's class, a bleed valve into a towel, pressure-wash run-off; world fix: a torn paper jam's scrap and sheet are refuse (waste: true); shavings carry mess_kind and grams",
+  "hazardous creation: a screw dropped by loosen remove=true is tagged choking_hazard",
+  "meters: running toilet leak, filter leak and flush, pressure washer on plumbing.meter.l; EV and e-bike chargers, pressure washer motor on climate.energy.kwh with by_device",
+  "27 registered derived fields (sorted_ok, trunk view, latch_ok, assembly, _tilt_deg / _wobble_mm for this domain and navigation_robot's leveling feet, ...) with the Latched fields table in docs/domains/tools_vehicles.md 14.7; world fixes: a fallen bumper clears stop_ok, a located puncture moved out of the wheel record",
+  "settings skills / damaging verbs through the skill tools_vehicles.operate: fastener_delta, damage.stripped_hole, dents, nozzle_cut, a car's locked",
+  "truth mappings: house_sim/data/speech/truth_tools_vehicles.json (states assembled, sorted, unsorted, tight; 14 issues) with the new vocabulary states",
+  "structured readings: check_tire and a gauged inflate (pressure, bar -> kPa), a held level (angle), a stud finder (length)",
+  "identify first on every verb of the domain and core install into its slots (hardening.identify_params, _identify_part); fitted bits identified like the tool; implicit helpers only from what the robot knows; reference skills inspect and read before use",
+  "invariant labels prefixed tools_vehicles.<name>; hazard_zones hook (gas from a disturbed fitting, a jacked car, a rake tines up); scenario helpers on ctx.placer.order / ctx.sample_roles",
+  "resumed run: tests/test_tools_vehicles_hardening.py rain test made domain-independent (it scheduled climate's weather event and errored under HOUSE_SIM_DOMAINS=core,tools_vehicles)",
+  "golden rows proposed: catalog/analysis/phase2/WP-D_tools_vehicles_reviewed.json (3 specs, state digest only)"
+ ],
+ "deviations": [
+  {
+   "what": "no @mess_kind of its own",
+   "why": "the domain's refuse and liquids are cleaning's and plumbing's kinds; a kind name is registered once"
+  },
+  {
+   "what": "a toilet's running is not a registered derived field",
+   "why": "other domains write it too and it is refreshed every substep; a second registration is a load-time error"
+  },
+  {
+   "what": "no settings skill for an inflation pressure",
+   "why": "WP6's effect check wants the exact new value (docs/domains/tools_vehicles.md 14.4; request to WP6)"
+  },
+  {
+   "what": "a level's angle readings carry no value_si",
+   "why": "house_sim/data/verify/derivations.json has no angle quantity (request to WP7)"
+  },
+  {
+   "what": "a wall's holes is classified a setting, not a condition",
+   "why": "the kernel's condition-up cannot compare a list"
+  },
+  {
+   "what": "no zones or passability",
+   "why": "the domain owns no agents"
+  }
+ ],
+ "not_done": [
+  {
+   "what": "identify-first refusal for look-alike groups resolved only by a test (resolve: never)",
+   "why": "by design (common.confusable): such members are told apart only by what they do; the sweep found no tell in them"
+  },
+  {
+   "what": "re-recording the three golden entries",
+   "why": "tests/data/room_golden.json is not this package's file; rows proposed for the main session to re-record and sign"
+  }
+ ],
+ "outcome_changes": [
+  "none: the 15 tools_vehicles specs pass in own mode, forced realistic room and forced realistic geometric before (HEAD 6a9e3e8) and after (HEAD plus this package), re-run on the live tree 2026-11-29: 12 + 3 passed in each mode",
+  "evidence only, outcome unchanged: reference digests / step counts of 8 tools_vehicles specs in realistic perception (the reference skills identify before use, +1 to +2 steps); wrong-plan label tip_over_hazard:<e> -> tools_vehicles.tip_over_hazard:<e> in T-108baebbfdf256-01",
+  "state digest only, outcome unchanged (golden dump --all: 3 of 275 files, the 8 script runs identical): T-f82f0ec54a8efb-01 (entities.*.fastener_delta), T-a31f35962e30bd-01 (plumbing.meter.l, the new cartridge's flush), X-1c71303328a5b8-01 (logs.mess_flows and plumbing.meter.l, the snaked drain and the running toilet); rows in WP-D_tools_vehicles_reviewed.json",
+  "other domains' specs reaching this domain's verbs (safety A-b4642738e5e520-01 drill, cleaning T-74a125191a9a0d-01 sand): records identical before and after in own, realistic room and realistic geometric"
+ ],
+ "tests": {
+  "new_tests": 59,
+  "passed": true,
+  "strict_passed": true
+ },
+ "specs": {
+  "total": 15,
+  "passed": 15
+ },
+ "requests": [
+  "WP8: tests/test_lint.py LintStaticTests.test_l_weak_l_kind_l_latch_l_exists and ReviewCaseTests.test_the_static_cases (T-f7f4105ce49060-01) expect L-LATCH to flag sorted_ok, which this package now registers with a recompute as VERIFY_HARDENING 8.2 asks; both fail with every domain loaded and pass without tools_vehicles. Take sorted_ok out of DERIVED_FIELDS for the positive case (mock.patch.dict, pop) as the test already does the other way round (cleaning's in_stream: subcase T-d389e2979f6aad-01, the same)",
+  "WP6: a settings-skill effect check that accepts a value within a stated tolerance, so an inflation pressure can get a probe",
+  "WP7: an angle quantity (degrees) in house_sim/data/verify/derivations.json so a level's readings get value_si",
+  "main session: re-record and sign the three golden rows of catalog/analysis/phase2/WP-D_tools_vehicles_reviewed.json",
+  "main session (WP8's docs/DIALOGUE.md): regenerate the vocabulary tables (python tools/vocab.py --markdown); tests.test_dialogue...test_the_docs_tables_are_generated_from_the_data already fails at HEAD 6a9e3e8, and this package's states assembled / sorted / unsorted / tight are further rows"
+ ],
+ "notes": "Resumed 2026-11-29 from the run paused on 2026-11-04: the source files are byte-identical to that run's frozen after-tree; the resumed agent fixed one test (a climate weather event made test_rain_on_a_tool_the_robot_carried_out_is_the_robots error under HOUSE_SIM_DOMAINS=core,tools_vehicles), finished the handoff, wrote this result and the golden rows, and re-ran every check on the live tree: own tests 251/251 in normal, strict and core,tools_vehicles (normal and strict); own specs 15/15 in own, realistic room and geometric; all 243 authored specs pass in own mode on seeds 0 1 2 41 97; perception audit 0 leaks (room, geometric); layout audit 0 problems; field census 0; py39_lint clean; look-alike / unfamiliar sweep: only inspect of the thing differs. Full suite: every tools_vehicles file green; 9 other files fail, the same 9 as mechanisms' run of 2026-11-04; of these test_lint's two L-LATCH cases follow from this package's sorted_ok registration (request to WP8), test_room_golden includes this package's 3 proposed rows, test_dialogue fails at HEAD already, 4 fail the same without tools_vehicles loaded (appliances_cooking_hardening, attribution, ledger, navigation_robot) and 2 read no domain behaviour (verify_hardening: private families now run; gate_tool: a timing bound under load). Machine heavily shared (up to 56 python processes), so the suite took about 4.5 h."
+}

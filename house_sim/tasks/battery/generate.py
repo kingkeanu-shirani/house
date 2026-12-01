@@ -232,10 +232,6 @@ def _in_room(ctx, rid):
     return out
 
 
-def _effectful_entries(ctx):
-    return [e for e in ctx.trace if trace_mod.effectful(e, ctx.baseline)]
-
-
 def _without(ctx, keep):
     """Replay items of the trace entries keep(entry) accepts."""
     return [{"kind": "replay", "entry": e} for e in ctx.trace if keep(e)]

@@ -1,0 +1,37 @@
+{
+ "id": "WP-D_mechanisms-fix",
+ "landed": [
+  "B-bugs-6 (low, confirmed): the 4 legacy specs whose wrong-plan reason classes the invariant-label rename changed are listed and reviewed. T-020dc4b5a8de89-01 (trapped -> mechanisms.trapped, seeds 0 1 2 41 97), T-35efe739c7c779-01 (locked_out -> mechanisms.lockout, seeds 0 2 41 97), T-8df3105ebc8486-01 (blind_cord_within_child_reach -> mechanisms.cord_hazard, seeds 0 1 2 41 97), T-fffb3941b40c87-01 (trapped -> mechanisms.trapped, seeds 0 1 2 41 97). Each changes in own and forced-realistic (room camera) mode: 38 gate trials. Pass/fail, goal fractions and leaderboard categories are unchanged",
+  "catalog/analysis/phase2/WP-D_mechanisms_reviewed.json: 4 reviewed verdict rows (catalog_id, seeds, mode both, code P2, package P2-WPD:mechanisms, decision) beside the 3 golden rows, as tier1_gate.load_reviewed reads a --reviewed file",
+  "WP-D_mechanisms.json outcome_changes corrected ('No legacy spec changes pass/fail', plus the renamed-reason entry), and a main-session request added for the second signatures; handoff_WP-D_mechanisms.md item 12, Legacy outcomes (a table of the 4 specs) and request 9 corrected",
+  "Replay of the gate rule (scratch check_reviewed.py): every trial whose tier1_gate.trial_verdict changed between HEAD 6a9e3e8 and the working tree is covered by tier1_gate.reviewed_covers. Before: 38 changed, 0 reviewed (exit 1). After: 38 / 38 (exit 0). Expected new verdict digests are in handoff_WP-D_mechanisms-fix.md"
+ ],
+ "deviations": [
+  {
+   "what": "No new unit test in tests/test_mechanisms*.py",
+   "why": "The defect is a listing gap, not code: the rename is right (the verifier agrees) and tests/test_mechanisms.py already pins the new labels (InvariantLabelTests, 21 label assertions). A test pinning the labels would pass before the fix too. The regression check that fails before the fix and passes after is the gate-function replay (scratch check_reviewed.py), because it needs two trees"
+  }
+ ],
+ "not_done": [
+  {
+   "what": "Second signatures (signoffs/<gate id>.json, kind verdict) for the 38 trials",
+   "why": "Only the main session signs, with committed policy files. The digests in the handoff were computed on the working tree, which includes other packages' concurrent edits, so they are expected values only: draft the real ones with tier1_gate.py signoff"
+  }
+ ],
+ "outcome_changes": [
+  "None new: this fix changed no code. It only lists WP-D_mechanisms' existing outcome change: the wrong-plan reason rename in 4 specs, 38 of 2,430 gate trials (seeds 0 1 2 41 97 x own / forced realistic). A full scan of the P2-S2 gate record and of a fresh 243-spec own-mode run finds mechanisms reason classes in exactly these 4 specs and seeds"
+ ],
+ "tests": {
+  "new_tests": 0,
+  "passed": true,
+  "strict_passed": true
+ },
+ "specs": {
+  "total": 243,
+  "passed": 243
+ },
+ "requests": [
+  "main session: sign the 38 renamed-reason verdict changes of T-020dc4b5a8de89-01, T-35efe739c7c779-01, T-8df3105ebc8486-01 and T-fffb3941b40c87-01 (reviewed rows in catalog/analysis/phase2/WP-D_mechanisms_reviewed.json; pass that file as --reviewed or merge it into gate/<ID>/reviewed.json; draft the digests with tier1_gate.py signoff)"
+ ],
+ "notes": "Only B-bugs-6 names WP-D_mechanisms in review_B_*.json. Repro A/B: scratch ab.py on the gate's 5 seeds, own plus realistic room and geometric, against HEAD 6a9e3e8 (git archive in p2_VRF-B-bugs/head_tree) and the working tree. All 60 trials pass on both sides. Only the wrong plans' reasons change, in 38 trials; with the geometric camera T-fffb3941b40c87-01 trips no trapped in either tree. Verification on the working tree, 2026-11-29: test_mechanisms + test_mechanisms_hardening, 278 tests, OK in normal and HOUSE_SIM_STRICT=1. py39_lint on 23 files: 0. All 243 authored specs: --check 243/243. green_tests.py 3: 6,440 tests per mode, 20 failures in 10 files, the same in both modes, none in this package's files (appliances_cooking_hardening, attribution, battery, camera_realism, dialogue, ledger, lint, navigation_robot = the shed-door fixture of WP-D_mechanisms request 7, room_golden, verify_hardening). Scratch: C:/Users/keanu/.claude/projects/C--Users-keanu-OneDrive-Desktop-house-ai/orchestration/p2_WP-D_mechanisms-fix/."
+}

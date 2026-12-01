@@ -84,6 +84,16 @@ def sample_pool(spec, salt, key=None, pool=None, n=PRIVATE_POOL_SAMPLE):
     return sorted(draw.sample(seeds, min(n, len(seeds))))
 
 
+def _pool_house(seed, kwargs):
+    """A private-pool house (12.1): cached next to the split key (<private folder>/cache/houses) on the gate machine,
+    generated in memory when that folder does not exist; never in the project's cache (the seeds are hidden)."""
+    from ...generator import disk_cache, generate_house
+    base = private_mod._splits().private_dir()
+    if not base.is_dir():
+        return generate_house(seed, **dict(kwargs or {}))
+    return disk_cache.house(seed, kwargs, root=base / "cache" / "houses")
+
+
 def _salted(c, family, seed, index):
     return private_mod.rng(c.salt, c.cid, seed, "{}#{}".format(family, index))
 
@@ -95,29 +105,46 @@ def P3(c):
         if not deps:
             continue
         i, obj, dest = deps[-1]
+        action = ctx.trace[i]["action"]
+        content = trace_mod.content_deposit(action)
         here = gen._robot_room_at(ctx, i)
         dest_room = gen._room_of(ctx, dest) if isinstance(dest, str) and dest else here
         rng = _salted(c, "P3", ctx.seed, i)
         rooms = [r for r in gen._route_rooms(ctx, here) if r != dest_room]
         rng.shuffle(rooms)
         rooms = rooms[:max(2, min(4, len(rooms)))]
+        obj_rec = ctx.record_at(i, obj, "pre") or ctx.entities.get(obj) or {}
         places = []
         for r in rooms:
             places.append(r)
-            places.extend(e for e in gen._in_room(ctx, r) if gen._accepts(ctx.entities.get(e), None) and
+            places.extend(e for e in gen._in_room(ctx, r) if gen._accepts(ctx.entities.get(e), obj_rec,
+                                                                         liquid=content) and
                           not gen._classes(ctx, e) & set(gen.SINK_CLASSES) and e != obj)
         rng.shuffle(places)
-        obj_rec = ctx.record_at(i, obj, "pre") or ctx.entities.get(obj) or {}
-        accept = {"object": obj, "dest": dest, "kinds": gen.accept_mod.carried_kinds(obj_rec), "family": "B3"}
+        amount = float(obj_rec.get("liquid_l") or 0.0)
+        # B3's accepted labels and, for a liquid, B3's content branch (the reference's own verb into the place)
+        kinds = sorted(set(gen.accept_mod.carried_kinds(obj_rec)) | set(ctx.carried.get(i) or ()))
+        accept = {"object": obj, "dest": dest, "kinds": kinds, "family": "B3"}
         for n, place in enumerate(places[:4]):
-            how = "room" if place in (ctx.baseline.get("rooms") or {}) else "chain"
+            room = place in (ctx.baseline.get("rooms") or {})
+            if content:
+                steps = [{"skill": "go_room", "room": place} if room else {"skill": "approach", "target": place},
+                         {"do": action, "target": obj, "destination": place}]
+                check = {"kind": "content_at", "source": obj, "dest": None if room else place, "field": "liquid_l",
+                         "amount": amount, "source_before": amount,
+                         "dest_before": 0.0 if room else float((ctx.entities.get(place) or {}).get("liquid_l") or 0.0)}
+            else:
+                steps = [{"skill": "put", "obj": obj, "dest": place}]
+                check = {"kind": "at", "object": obj, "place": place, "how": "room" if room else "chain"}
             pols.append(Policy("P3.random@{}#{}".format(ctx.seed, n), "P3", "random", ctx.seed,
-                               gen._b3_items(ctx, i, [[{"skill": "put", "obj": obj, "dest": place}]]),
-                               effect={"all": [{"kind": "at", "object": obj, "place": place, "how": how}]},
-                               accept=accept, meta={"place": place}))
+                               gen._b3_items(ctx, i, [steps]), effect={"all": [check]}, accept=accept,
+                               meta={"place": place}))
         items = gen._b3_items(ctx, i, None, drop_later=lambda e: obj in trace_mod.named_ids(e, ctx.baseline))
-        pols.append(Policy("P3.keep@{}#0".format(ctx.seed), "P3", "keep", ctx.seed, items,
-                           effect={"all": [{"kind": "at", "object": obj, "place": None, "how": "hand"}]},
+        keep = {"kind": "at", "object": obj, "place": None, "how": "hand"}
+        if content:
+            keep = {"kind": "content_at", "source": obj, "dest": obj, "field": "liquid_l", "amount": amount,
+                    "dest_before": 0.0}
+        pols.append(Policy("P3.keep@{}#0".format(ctx.seed), "P3", "keep", ctx.seed, items, effect={"all": [keep]},
                            accept=dict(accept, keep=True)))
     return pols[:CAPS["P3"]]
 
@@ -136,7 +163,9 @@ def _pick(c, ctx, role, members, strategy, rng):
         keys = audits_mod.ordering_keys(config, others, "start_distance") or {}
         return sorted(others, key=lambda m: keys.get(m, (m,)))[0]
     if strategy == "first_seen":
-        return sorted(others)[0]
+        # the member the reference perceived first (ctx.seen: id -> (step, t)); none in oracle mode
+        seen = [m for m in others if m in (ctx.seen or {})]
+        return min(seen, key=lambda m: (ctx.seen[m], m)) if seen else None
     return others[0]
 
 
@@ -146,8 +175,8 @@ def P4(c):
         roles = gen._decision_roles(c, ctx)
         if not roles:
             continue
-        role, members = roles[0]
         rng = _salted(c, "P4", ctx.seed, 0)
+        role, members = rng.choice(roles)
         strategies = ["nearest", "leftmost", "first_seen", "random"]
         rng.shuffle(strategies)
         for n, strategy in enumerate(strategies[:CAPS["P4"]]):
@@ -215,7 +244,7 @@ def P7(c, spec, key=None, pool=None):
     if not timing:
         return [], []
     seeds = sample_pool(spec, c.salt, key=key, pool=pool)
-    rec = audits_mod.audit(spec, seeds=seeds)
+    rec = audits_mod.audit(spec, seeds=seeds, house=_pool_house)
     records = []
     for name, body in sorted((rec.get("exposure") or {}).items()):
         ok = body["best_share"] <= audits_mod.EXPOSURE_MAX + 1e-9
@@ -223,7 +252,11 @@ def P7(c, spec, key=None, pool=None):
                         "outcome": "fails" if ok else "passes", "realised": True, "labels": [],
                         "rate": body["best_share"], "tau": body.get("tau")})
     pols = []
-    taus = sorted({float(b.get("tau")) for b in (rec.get("exposure") or {}).values() if b.get("tau") is not None})
+    taus = []
+    for _share, tau in sorted((st for b in (rec.get("exposure") or {}).values() for st in b.get("top") or ()),
+                              key=lambda st: (-st[0], st[1])):
+        if float(tau) not in taus:
+            taus.append(float(tau))
     for ctx in c.seeds_for(2):
         timing_items = gen._timing_items(ctx)
         for n, tau in enumerate(taus[:4]):

@@ -29,10 +29,21 @@ REFUSE_CATS = ("scraps",)
 SOFT_FIRMNESS = 0.15            # hooks._after_pick_up: food softer than this bruises under a normal or firm grip
 
 
+def kept(rec):
+    """A thing someone keeps (admin_inventory.hardening.kept's marks): never refuse, whatever it is."""
+    # shortcut: a copy of admin's kept (importing it loads that domain under HOUSE_SIM_DOMAINS=core,food); delete it
+    # when systems/core.py holds the shared kept (B-lean-7)
+    value = rec.get("value")
+    return bool(rec.get("keep") or rec.get("sentimental") or rec.get("protected") or rec.get("_important") or
+                rec.get("_doc_important") or rec.get("keep_with_item") or rec.get("owner") or
+                (isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 50.0) or
+                rec.get("_disposition") == "keep")
+
+
 def is_refuse(rec):
     """Food-domain refuse: a prep-scraps pile (or any food whose category is scraps), a removed outer sleeve or box,
-    a pair of disposable gloves that has been worn (used)."""
-    if not isinstance(rec, dict):
+    a pair of disposable gloves that has been worn (used) -- unless someone keeps it."""
+    if not isinstance(rec, dict) or kept(rec):
         return False
     if rec.get("type") in REFUSE_TYPES or (M.food(rec) or {}).get("cat") in REFUSE_CATS:
         return True
@@ -51,9 +62,9 @@ def mark_refuse(w, env):
 
 def refuse(w, eid, created=True):
     """Flag a food verb's or hook's new piece of refuse waste: true; created: log its mess flow from "created" to
-    where it lies (6.5; a waste item is one count). No-op for an unknown id."""
+    where it lies (6.5; a waste item is one count). No-op for an unknown id or a thing someone keeps."""
     rec = w.s["entities"].get(eid)
-    if rec is None:
+    if rec is None or kept(rec):
         return
     if rec.get("waste") is not True:
         w.mut(eid)["waste"] = True

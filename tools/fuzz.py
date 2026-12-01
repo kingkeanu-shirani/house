@@ -664,7 +664,8 @@ def _walk(rng, env, focus, budget, recorder, defects=None, repairs=3):
 def _domain_first(rng, focus, domain):
     """Focus actions owned by the spec's domain first (its setup staged that domain's things), then the rest; each
     group shuffled by the walk's own random stream so the specs of one domain try different actions first."""
-    from house_sim.kernel.plugins import OWNERS
+    from house_sim.kernel.plugins import OWNERS, load_domains
+    load_domains()      # a pool worker's first walk runs before any _spec_env: without this OWNERS is empty (P2-S4)
     mine = [a for a in focus if ".systems.{}.".format(domain) in str(OWNERS.get(("action", a), ""))]
     rest = [a for a in focus if a not in mine]
     rng.shuffle(mine)

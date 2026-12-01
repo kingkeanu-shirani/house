@@ -140,7 +140,7 @@
   "get_up": "NAVIGATION",
   "give_pet_medication": "EFFECT",
   "give_treat": "EFFECT",
-  "go_to": "EFFECT",
+  "go_to": "NAVIGATION",
   "grate": "EFFECT",
   "grind": "EFFECT",
   "grind_coffee": "EFFECT",

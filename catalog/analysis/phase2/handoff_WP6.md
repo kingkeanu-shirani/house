@@ -1,5 +1,11 @@
 # Handoff WP6 BATTERY (VERIFY_HARDENING section 25; sections 9.5-9.7, 10, 11, 12.2-12.3, 22)
 
+Run-B review fixes (B-spec-4, B-spec-7, B-spec-8, B-lean-10, B-security-1): `handoff_WP6-fix.md`. In short: P7
+confirms the 4 best tau values (`audits.best_taus`, exposure `top`) and caches the private pool's houses only under
+the private folder (`hidden._pool_house`); P3 pours a liquid with the reference's verb (B3's content branch); P4
+draws its role with the salt and `first_seen` reads the reference's first observation (`Seed.seen` is now
+`{id: (step, t)}`); `go_to` is NAVIGATION; `battery.audit` lost its unused `builds=`.
+
 Files (only WP6's, all new): `house_sim/tasks/battery/__init__.py`, `trace.py`, `mapping.py`, `generate.py`,
 `effects.py`, `accept.py`, `policies.py`, `answers.py`, `audits.py`, `budget.py`, `mustpass.py`, `hidden.py`;
 `house_sim/data/verify/actions.json`, `inverses.json`; `tests/test_battery.py` (66 tests), `tests/test_mustpass.py`
@@ -112,7 +118,7 @@ battery.run(spec, builds, traces, seeds, mode, level, explain=None, families=Non
 battery.mustpass(spec, builds, traces, seeds, mode, level, prechecked=None, root=None)
     # -> {"ran", "runs", "summary": {"applicable", "realised", "passed", "failed_unexempt", "failed",
     #     "unrealised", "capped", "budget"}, "harness_errors", "tier"}
-battery.audit(spec, n=200, builds=None)          # audits.audit, cached per (spec hash, n) in the process
+battery.audit(spec, n=200)                       # audits.audit, cached per (spec hash, n) in the process
 battery.private(spec, references, seeds, mode, level, salt=None, key=None, pool=None)
     # -> {"ran", "results": [{"family", "outcome", "label_class", "met"}], "runs": [{"id", "family", "outcome",
     #     "label_class"}], "mustpass_runs": [...], "details": [full records], "harness_errors", "summary"}
@@ -128,6 +134,7 @@ audits.audit(spec, n=200, informative=None, seeds=None, house=None) -> {"ran", "
     "audit_values", "best_constant_share", "bound", "k", ...}}, "tells", "exposure", "tree", "failures", "ok",
     "lint", "harness_errors", "cpu_s"}
 audits.rate_records(audit) -> [B5.c-share / B7.exposure records]; audits.tell_check(ranks, k, orderings);
+audits.best_taus(times, items, budget_s, tol=60.0, k=4) -> [(share, tau)] best first (exposure bodies' "top", P7);
 audits.tree_check(X, y); audits.exposure(times, items, budget_s, tol=60.0); audits.binom_tail(count, n, p)
 generate.Context(spec, builds, ctxs, mode, level, tier, analysis=None, salt=None); generate.B2 ... B14(context)
     -> (policies, skips); generate.lift(entry) -> skill steps; generate.violates(item, t_trigger, tau, budget_s)

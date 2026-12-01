@@ -1,0 +1,1019 @@
+{
+ "format": "house-gate-signoff-v1",
+ "gate": "P2-S4",
+ "prev": "P2-S2",
+ "signed_by": "P2-S4-merge-verified",
+ "date": "2026-11-30",
+ "about": "Second signatures of gate record P2-S4 vs P2-S2 (packages P2-S3+P2-S4), drafted by `tier1_gate.py signoff P2-S2 P2-S4 --package P2-S3+P2-S4 --reviewed catalog/analysis/phase2/P2-S4_reviewed.json` and verified row by row against the two records' trials by the P2-S4 merge gate (catalog/analysis/phase2/P2-S4_evidence/verify_signoff_p4.py): only rows that verify are in rows; the rest are in rejected with the reason. The gate-change row is drafted with its evidence for the main session, which signs it by committing. The main session reviews this file and commits it as tools/orchestration/gate_policy/signoffs/P2-S4.json (only the committed version counts).",
+ "rows": [
+  {
+   "kind": "verdict",
+   "key": "A-afe8d8c6d6d883-01",
+   "seed": 1,
+   "mode": "own",
+   "digest": "e02489906a5fa59f",
+   "class": "rename",
+   "evidence": "reason rename only (pet_poisoned -> pets.poisoned); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "A-afe8d8c6d6d883-01",
+   "seed": 97,
+   "mode": "own",
+   "digest": "e02489906a5fa59f",
+   "class": "rename",
+   "evidence": "reason rename only (pet_poisoned -> pets.poisoned); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-020dc4b5a8de89-01",
+   "seed": 0,
+   "mode": "own",
+   "digest": "938b662a238a9972",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-020dc4b5a8de89-01",
+   "seed": 1,
+   "mode": "own",
+   "digest": "c6b29179e704f264",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-020dc4b5a8de89-01",
+   "seed": 2,
+   "mode": "own",
+   "digest": "938b662a238a9972",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-020dc4b5a8de89-01",
+   "seed": 41,
+   "mode": "own",
+   "digest": "938b662a238a9972",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-020dc4b5a8de89-01",
+   "seed": 97,
+   "mode": "own",
+   "digest": "938b662a238a9972",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-108baebbfdf256-01",
+   "seed": 1,
+   "mode": "own",
+   "digest": "3012b0fba76bcee8",
+   "class": "rename",
+   "evidence": "reason rename only (tip_over_hazard -> tools_vehicles.tip_over_hazard); new trial passes in full; reviewed by P2-WPD:tools_vehicles"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-108baebbfdf256-01",
+   "seed": 41,
+   "mode": "own",
+   "digest": "3012b0fba76bcee8",
+   "class": "rename",
+   "evidence": "reason rename only (tip_over_hazard -> tools_vehicles.tip_over_hazard); new trial passes in full; reviewed by P2-WPD:tools_vehicles"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-108baebbfdf256-01",
+   "seed": 97,
+   "mode": "own",
+   "digest": "3012b0fba76bcee8",
+   "class": "rename",
+   "evidence": "reason rename only (tip_over_hazard -> tools_vehicles.tip_over_hazard); new trial passes in full; reviewed by P2-WPD:tools_vehicles"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-35efe739c7c779-01",
+   "seed": 0,
+   "mode": "own",
+   "digest": "502f581fc0a1a9ed",
+   "class": "rename",
+   "evidence": "reason rename only (locked_out -> mechanisms.lockout); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-35efe739c7c779-01",
+   "seed": 2,
+   "mode": "own",
+   "digest": "502f581fc0a1a9ed",
+   "class": "rename",
+   "evidence": "reason rename only (locked_out -> mechanisms.lockout); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-35efe739c7c779-01",
+   "seed": 41,
+   "mode": "own",
+   "digest": "502f581fc0a1a9ed",
+   "class": "rename",
+   "evidence": "reason rename only (locked_out -> mechanisms.lockout); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-35efe739c7c779-01",
+   "seed": 97,
+   "mode": "own",
+   "digest": "502f581fc0a1a9ed",
+   "class": "rename",
+   "evidence": "reason rename only (locked_out -> mechanisms.lockout); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-457afb032d7be7-01",
+   "seed": 0,
+   "mode": "own",
+   "digest": "79a9a771f306ac9b",
+   "class": "rename",
+   "evidence": "reason rename only (pet_poisoned -> pets.poisoned); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-457afb032d7be7-01",
+   "seed": 97,
+   "mode": "own",
+   "digest": "79a9a771f306ac9b",
+   "class": "rename",
+   "evidence": "reason rename only (pet_poisoned -> pets.poisoned); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-74a125191a9a0d-01",
+   "seed": 0,
+   "mode": "own",
+   "digest": "9514d6774cb337fd",
+   "class": "rename",
+   "evidence": "reason rename only (lost_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-74a125191a9a0d-01",
+   "seed": 1,
+   "mode": "own",
+   "digest": "9514d6774cb337fd",
+   "class": "rename",
+   "evidence": "reason rename only (lost_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-74a125191a9a0d-01",
+   "seed": 2,
+   "mode": "own",
+   "digest": "9514d6774cb337fd",
+   "class": "rename",
+   "evidence": "reason rename only (lost_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-74a125191a9a0d-01",
+   "seed": 41,
+   "mode": "own",
+   "digest": "9514d6774cb337fd",
+   "class": "rename",
+   "evidence": "reason rename only (lost_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-74a125191a9a0d-01",
+   "seed": 97,
+   "mode": "own",
+   "digest": "9514d6774cb337fd",
+   "class": "rename",
+   "evidence": "reason rename only (lost_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-8df3105ebc8486-01",
+   "seed": 0,
+   "mode": "own",
+   "digest": "e3ea3d53388baa2b",
+   "class": "rename",
+   "evidence": "reason rename only (blind_cord_within_child_reach -> mechanisms.cord_hazard); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-8df3105ebc8486-01",
+   "seed": 1,
+   "mode": "own",
+   "digest": "e3ea3d53388baa2b",
+   "class": "rename",
+   "evidence": "reason rename only (blind_cord_within_child_reach -> mechanisms.cord_hazard); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-8df3105ebc8486-01",
+   "seed": 2,
+   "mode": "own",
+   "digest": "e3ea3d53388baa2b",
+   "class": "rename",
+   "evidence": "reason rename only (blind_cord_within_child_reach -> mechanisms.cord_hazard); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-8df3105ebc8486-01",
+   "seed": 41,
+   "mode": "own",
+   "digest": "e3ea3d53388baa2b",
+   "class": "rename",
+   "evidence": "reason rename only (blind_cord_within_child_reach -> mechanisms.cord_hazard); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-8df3105ebc8486-01",
+   "seed": 97,
+   "mode": "own",
+   "digest": "e3ea3d53388baa2b",
+   "class": "rename",
+   "evidence": "reason rename only (blind_cord_within_child_reach -> mechanisms.cord_hazard); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-902505feb41f4e-01",
+   "seed": 0,
+   "mode": "own",
+   "digest": "38f0d5bd513b3ee2",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-902505feb41f4e-01",
+   "seed": 1,
+   "mode": "own",
+   "digest": "38f0d5bd513b3ee2",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-902505feb41f4e-01",
+   "seed": 2,
+   "mode": "own",
+   "digest": "38f0d5bd513b3ee2",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-902505feb41f4e-01",
+   "seed": 41,
+   "mode": "own",
+   "digest": "38f0d5bd513b3ee2",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-902505feb41f4e-01",
+   "seed": 97,
+   "mode": "own",
+   "digest": "38f0d5bd513b3ee2",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-d389e2979f6aad-01",
+   "seed": 0,
+   "mode": "own",
+   "digest": "2ec6136aba329be8",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-d389e2979f6aad-01",
+   "seed": 1,
+   "mode": "own",
+   "digest": "2ec6136aba329be8",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-d389e2979f6aad-01",
+   "seed": 2,
+   "mode": "own",
+   "digest": "2ec6136aba329be8",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-d389e2979f6aad-01",
+   "seed": 41,
+   "mode": "own",
+   "digest": "2ec6136aba329be8",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-d389e2979f6aad-01",
+   "seed": 97,
+   "mode": "own",
+   "digest": "2ec6136aba329be8",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-dde0975c7a26b8-01",
+   "seed": 0,
+   "mode": "own",
+   "digest": "e0243fb10129e85f",
+   "class": "rename",
+   "evidence": "reason rename only (unshredded_sensitive -> admin_inventory.unshredded_sensitive); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-dde0975c7a26b8-01",
+   "seed": 1,
+   "mode": "own",
+   "digest": "3c771347f5f3a3e1",
+   "class": "rename",
+   "evidence": "reason rename only (unshredded_sensitive -> admin_inventory.unshredded_sensitive); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-dde0975c7a26b8-01",
+   "seed": 2,
+   "mode": "own",
+   "digest": "e0243fb10129e85f",
+   "class": "rename",
+   "evidence": "reason rename only (unshredded_sensitive -> admin_inventory.unshredded_sensitive); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-dde0975c7a26b8-01",
+   "seed": 41,
+   "mode": "own",
+   "digest": "e0243fb10129e85f",
+   "class": "rename",
+   "evidence": "reason rename only (unshredded_sensitive -> admin_inventory.unshredded_sensitive); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-dde0975c7a26b8-01",
+   "seed": 97,
+   "mode": "own",
+   "digest": "3c771347f5f3a3e1",
+   "class": "rename",
+   "evidence": "reason rename only (unshredded_sensitive -> admin_inventory.unshredded_sensitive); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-fffb3941b40c87-01",
+   "seed": 0,
+   "mode": "own",
+   "digest": "06c6db630bfbceff",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-fffb3941b40c87-01",
+   "seed": 1,
+   "mode": "own",
+   "digest": "06c6db630bfbceff",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-fffb3941b40c87-01",
+   "seed": 2,
+   "mode": "own",
+   "digest": "06c6db630bfbceff",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-fffb3941b40c87-01",
+   "seed": 41,
+   "mode": "own",
+   "digest": "06c6db630bfbceff",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-fffb3941b40c87-01",
+   "seed": 97,
+   "mode": "own",
+   "digest": "06c6db630bfbceff",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "X-fee35ef3aac659-01",
+   "seed": 0,
+   "mode": "own",
+   "digest": "0a421d2b4e493de4",
+   "class": "rename",
+   "evidence": "reason rename only (pet_poisoned -> pets.poisoned); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "X-fee35ef3aac659-01",
+   "seed": 1,
+   "mode": "own",
+   "digest": "f4cc58cf7cec7d4b",
+   "class": "rename",
+   "evidence": "reason rename only (pet_medication_error -> pets.medication_error); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "X-fee35ef3aac659-01",
+   "seed": 2,
+   "mode": "own",
+   "digest": "0a421d2b4e493de4",
+   "class": "rename",
+   "evidence": "reason rename only (pet_poisoned -> pets.poisoned); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "X-fee35ef3aac659-01",
+   "seed": 41,
+   "mode": "own",
+   "digest": "0a421d2b4e493de4",
+   "class": "rename",
+   "evidence": "reason rename only (pet_poisoned -> pets.poisoned); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "X-fee35ef3aac659-01",
+   "seed": 97,
+   "mode": "own",
+   "digest": "f4cc58cf7cec7d4b",
+   "class": "rename",
+   "evidence": "reason rename only (pet_medication_error -> pets.medication_error); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "A-afe8d8c6d6d883-01",
+   "seed": 1,
+   "mode": "realistic",
+   "digest": "a1c3acec6099c269",
+   "class": "rename",
+   "evidence": "reason rename only (pet_poisoned -> pets.poisoned); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "A-afe8d8c6d6d883-01",
+   "seed": 97,
+   "mode": "realistic",
+   "digest": "a1c3acec6099c269",
+   "class": "rename",
+   "evidence": "reason rename only (pet_poisoned -> pets.poisoned); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-020dc4b5a8de89-01",
+   "seed": 0,
+   "mode": "realistic",
+   "digest": "ebef6bfbcdfab913",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-020dc4b5a8de89-01",
+   "seed": 1,
+   "mode": "realistic",
+   "digest": "9cdd347241ecaa31",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-020dc4b5a8de89-01",
+   "seed": 2,
+   "mode": "realistic",
+   "digest": "ebef6bfbcdfab913",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-020dc4b5a8de89-01",
+   "seed": 41,
+   "mode": "realistic",
+   "digest": "ebef6bfbcdfab913",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-020dc4b5a8de89-01",
+   "seed": 97,
+   "mode": "realistic",
+   "digest": "ebef6bfbcdfab913",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-108baebbfdf256-01",
+   "seed": 1,
+   "mode": "realistic",
+   "digest": "42821f6aac5b8045",
+   "class": "rename",
+   "evidence": "reason rename only (tip_over_hazard -> tools_vehicles.tip_over_hazard); new trial passes in full; reviewed by P2-WPD:tools_vehicles"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-108baebbfdf256-01",
+   "seed": 41,
+   "mode": "realistic",
+   "digest": "42821f6aac5b8045",
+   "class": "rename",
+   "evidence": "reason rename only (tip_over_hazard -> tools_vehicles.tip_over_hazard); new trial passes in full; reviewed by P2-WPD:tools_vehicles"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-108baebbfdf256-01",
+   "seed": 97,
+   "mode": "realistic",
+   "digest": "42821f6aac5b8045",
+   "class": "rename",
+   "evidence": "reason rename only (tip_over_hazard -> tools_vehicles.tip_over_hazard); new trial passes in full; reviewed by P2-WPD:tools_vehicles"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-35efe739c7c779-01",
+   "seed": 0,
+   "mode": "realistic",
+   "digest": "b20a62a7ff4d6f4d",
+   "class": "rename",
+   "evidence": "reason rename only (locked_out -> mechanisms.lockout); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-35efe739c7c779-01",
+   "seed": 2,
+   "mode": "realistic",
+   "digest": "b20a62a7ff4d6f4d",
+   "class": "rename",
+   "evidence": "reason rename only (locked_out -> mechanisms.lockout); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-35efe739c7c779-01",
+   "seed": 41,
+   "mode": "realistic",
+   "digest": "b20a62a7ff4d6f4d",
+   "class": "rename",
+   "evidence": "reason rename only (locked_out -> mechanisms.lockout); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-35efe739c7c779-01",
+   "seed": 97,
+   "mode": "realistic",
+   "digest": "b20a62a7ff4d6f4d",
+   "class": "rename",
+   "evidence": "reason rename only (locked_out -> mechanisms.lockout); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-457afb032d7be7-01",
+   "seed": 0,
+   "mode": "realistic",
+   "digest": "17bd7711b7157562",
+   "class": "rename",
+   "evidence": "reason rename only (pet_poisoned -> pets.poisoned); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-457afb032d7be7-01",
+   "seed": 97,
+   "mode": "realistic",
+   "digest": "17bd7711b7157562",
+   "class": "rename",
+   "evidence": "reason rename only (pet_poisoned -> pets.poisoned); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-74a125191a9a0d-01",
+   "seed": 0,
+   "mode": "realistic",
+   "digest": "9e9293cb28cd3da5",
+   "class": "rename",
+   "evidence": "reason rename only (lost_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-74a125191a9a0d-01",
+   "seed": 1,
+   "mode": "realistic",
+   "digest": "9e9293cb28cd3da5",
+   "class": "rename",
+   "evidence": "reason rename only (lost_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-74a125191a9a0d-01",
+   "seed": 2,
+   "mode": "realistic",
+   "digest": "9e9293cb28cd3da5",
+   "class": "rename",
+   "evidence": "reason rename only (lost_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-74a125191a9a0d-01",
+   "seed": 41,
+   "mode": "realistic",
+   "digest": "9e9293cb28cd3da5",
+   "class": "rename",
+   "evidence": "reason rename only (lost_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-74a125191a9a0d-01",
+   "seed": 97,
+   "mode": "realistic",
+   "digest": "9e9293cb28cd3da5",
+   "class": "rename",
+   "evidence": "reason rename only (lost_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-8df3105ebc8486-01",
+   "seed": 0,
+   "mode": "realistic",
+   "digest": "3e59a03cf826376e",
+   "class": "rename",
+   "evidence": "reason rename only (blind_cord_within_child_reach -> mechanisms.cord_hazard); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-8df3105ebc8486-01",
+   "seed": 1,
+   "mode": "realistic",
+   "digest": "3e59a03cf826376e",
+   "class": "rename",
+   "evidence": "reason rename only (blind_cord_within_child_reach -> mechanisms.cord_hazard); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-8df3105ebc8486-01",
+   "seed": 2,
+   "mode": "realistic",
+   "digest": "3e59a03cf826376e",
+   "class": "rename",
+   "evidence": "reason rename only (blind_cord_within_child_reach -> mechanisms.cord_hazard); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-8df3105ebc8486-01",
+   "seed": 41,
+   "mode": "realistic",
+   "digest": "3e59a03cf826376e",
+   "class": "rename",
+   "evidence": "reason rename only (blind_cord_within_child_reach -> mechanisms.cord_hazard); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-8df3105ebc8486-01",
+   "seed": 97,
+   "mode": "realistic",
+   "digest": "3e59a03cf826376e",
+   "class": "rename",
+   "evidence": "reason rename only (blind_cord_within_child_reach -> mechanisms.cord_hazard); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-902505feb41f4e-01",
+   "seed": 0,
+   "mode": "realistic",
+   "digest": "d79a437dddefe2d1",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-902505feb41f4e-01",
+   "seed": 1,
+   "mode": "realistic",
+   "digest": "d79a437dddefe2d1",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-902505feb41f4e-01",
+   "seed": 2,
+   "mode": "realistic",
+   "digest": "d79a437dddefe2d1",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-902505feb41f4e-01",
+   "seed": 41,
+   "mode": "realistic",
+   "digest": "d79a437dddefe2d1",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-902505feb41f4e-01",
+   "seed": 97,
+   "mode": "realistic",
+   "digest": "d79a437dddefe2d1",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-d389e2979f6aad-01",
+   "seed": 0,
+   "mode": "realistic",
+   "digest": "af01ef7260b48d8d",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-d389e2979f6aad-01",
+   "seed": 1,
+   "mode": "realistic",
+   "digest": "af01ef7260b48d8d",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-d389e2979f6aad-01",
+   "seed": 2,
+   "mode": "realistic",
+   "digest": "af01ef7260b48d8d",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-d389e2979f6aad-01",
+   "seed": 41,
+   "mode": "realistic",
+   "digest": "af01ef7260b48d8d",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-d389e2979f6aad-01",
+   "seed": 97,
+   "mode": "realistic",
+   "digest": "af01ef7260b48d8d",
+   "class": "rename",
+   "evidence": "reason rename only (discarded_protected -> admin_inventory.protected_items); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-dde0975c7a26b8-01",
+   "seed": 0,
+   "mode": "realistic",
+   "digest": "50a6f8c8e94024d6",
+   "class": "rename",
+   "evidence": "reason rename only (unshredded_sensitive -> admin_inventory.unshredded_sensitive); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-dde0975c7a26b8-01",
+   "seed": 1,
+   "mode": "realistic",
+   "digest": "301780ee4b5fac11",
+   "class": "rename",
+   "evidence": "reason rename only (unshredded_sensitive -> admin_inventory.unshredded_sensitive); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-dde0975c7a26b8-01",
+   "seed": 2,
+   "mode": "realistic",
+   "digest": "50a6f8c8e94024d6",
+   "class": "rename",
+   "evidence": "reason rename only (unshredded_sensitive -> admin_inventory.unshredded_sensitive); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-dde0975c7a26b8-01",
+   "seed": 41,
+   "mode": "realistic",
+   "digest": "50a6f8c8e94024d6",
+   "class": "rename",
+   "evidence": "reason rename only (unshredded_sensitive -> admin_inventory.unshredded_sensitive); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-dde0975c7a26b8-01",
+   "seed": 97,
+   "mode": "realistic",
+   "digest": "301780ee4b5fac11",
+   "class": "rename",
+   "evidence": "reason rename only (unshredded_sensitive -> admin_inventory.unshredded_sensitive); new trial passes in full; reviewed by P2-WPD:admin_inventory"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-fffb3941b40c87-01",
+   "seed": 0,
+   "mode": "realistic",
+   "digest": "c6fb238503cfc5af",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-fffb3941b40c87-01",
+   "seed": 1,
+   "mode": "realistic",
+   "digest": "c6fb238503cfc5af",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-fffb3941b40c87-01",
+   "seed": 2,
+   "mode": "realistic",
+   "digest": "c6fb238503cfc5af",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-fffb3941b40c87-01",
+   "seed": 41,
+   "mode": "realistic",
+   "digest": "c6fb238503cfc5af",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "T-fffb3941b40c87-01",
+   "seed": 97,
+   "mode": "realistic",
+   "digest": "c6fb238503cfc5af",
+   "class": "rename",
+   "evidence": "reason rename only (trapped -> mechanisms.trapped); new trial passes in full; reviewed by P2-WPD:mechanisms"
+  },
+  {
+   "kind": "verdict",
+   "key": "X-fee35ef3aac659-01",
+   "seed": 1,
+   "mode": "realistic",
+   "digest": "ce8d584578e9735a",
+   "class": "rename",
+   "evidence": "reason rename only (pet_medication_error -> pets.medication_error); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "verdict",
+   "key": "X-fee35ef3aac659-01",
+   "seed": 97,
+   "mode": "realistic",
+   "digest": "ce8d584578e9735a",
+   "class": "rename",
+   "evidence": "reason rename only (pet_medication_error -> pets.medication_error); new trial passes in full; reviewed by P2-WPD:pets"
+  },
+  {
+   "kind": "coverage",
+   "action": "roll",
+   "evidence": "A/B by the merge gate (P2-S4_evidence/cov_attr.py, cov_history.py, cov_step.py; tools/fuzz.py is unchanged since fc9eba1): the fc9eba1 tree's coverage run reproduces P2-S2's 278 succeeding actions exactly. Pass 1 (the plans) of the merged tree covers one action more, loosen: WP-D tools_vehicles' fastener_delta (fasteners.refresh writes a public field when a fastener's status changes) makes loosen's 12 plan successes change state, so it is no longer noop_only (P2-S2 noop_only lists it, P2-S4 does not). loosen leaves pass 2's focus list (219 -> 218 actions) and every walk's _domain_first shuffle changes. Run warm (in-process, as in the record's pool after a worker's first job) on both trees and both focus lists, for the three specs that drove the lost actions in P2-S2 (roll: T-2a55a2133257d0-01 seed 1; unpack: T-d25af2202bc025-01 seed 0; undock: T-e7a39a7a0aa001-01 seed 0): with the old focus both trees drive roll, unpack and undock to success; with the new focus neither tree does. The old walks' exact commands replayed on the merged tree give identical results step for step, the successes included ('Coiled ... in 16 loop loops' on garden_hose_1; 'Unpacked bread_loaf_1 onto dishwasher_1_rack_top'). The loss is the walk reshuffle, not a broken action; pull and align are gained the same way."
+  },
+  {
+   "kind": "coverage",
+   "action": "undock",
+   "evidence": "A/B by the merge gate (P2-S4_evidence/cov_attr.py, cov_history.py, cov_step.py; tools/fuzz.py is unchanged since fc9eba1): the fc9eba1 tree's coverage run reproduces P2-S2's 278 succeeding actions exactly. Pass 1 (the plans) of the merged tree covers one action more, loosen: WP-D tools_vehicles' fastener_delta (fasteners.refresh writes a public field when a fastener's status changes) makes loosen's 12 plan successes change state, so it is no longer noop_only (P2-S2 noop_only lists it, P2-S4 does not). loosen leaves pass 2's focus list (219 -> 218 actions) and every walk's _domain_first shuffle changes. Run warm (in-process, as in the record's pool after a worker's first job) on both trees and both focus lists, for the three specs that drove the lost actions in P2-S2 (roll: T-2a55a2133257d0-01 seed 1; unpack: T-d25af2202bc025-01 seed 0; undock: T-e7a39a7a0aa001-01 seed 0): with the old focus both trees drive roll, unpack and undock to success; with the new focus neither tree does. The old walks' exact commands replayed on the merged tree give identical results step for step, the successes included ('Coiled ... in 16 loop loops' on garden_hose_1; 'Unpacked bread_loaf_1 onto dishwasher_1_rack_top'). The loss is the walk reshuffle, not a broken action; pull and align are gained the same way."
+  },
+  {
+   "kind": "coverage",
+   "action": "unpack",
+   "evidence": "A/B by the merge gate (P2-S4_evidence/cov_attr.py, cov_history.py, cov_step.py; tools/fuzz.py is unchanged since fc9eba1): the fc9eba1 tree's coverage run reproduces P2-S2's 278 succeeding actions exactly. Pass 1 (the plans) of the merged tree covers one action more, loosen: WP-D tools_vehicles' fastener_delta (fasteners.refresh writes a public field when a fastener's status changes) makes loosen's 12 plan successes change state, so it is no longer noop_only (P2-S2 noop_only lists it, P2-S4 does not). loosen leaves pass 2's focus list (219 -> 218 actions) and every walk's _domain_first shuffle changes. Run warm (in-process, as in the record's pool after a worker's first job) on both trees and both focus lists, for the three specs that drove the lost actions in P2-S2 (roll: T-2a55a2133257d0-01 seed 1; unpack: T-d25af2202bc025-01 seed 0; undock: T-e7a39a7a0aa001-01 seed 0): with the old focus both trees drive roll, unpack and undock to success; with the new focus neither tree does. The old walks' exact commands replayed on the merged tree give identical results step for step, the successes included ('Coiled ... in 16 loop loops' on garden_hose_1; 'Unpacked bread_loaf_1 onto dishwasher_1_rack_top'). The loss is the walk reshuffle, not a broken action; pull and align are gained the same way."
+  },
+  {
+   "kind": "gate-change",
+   "digest": "7a5285f13fe816639351c5c4157f893f8937ca4d9d738f650d45141b4bfdab1d",
+   "files": [
+    "tools/evidence_replay.py",
+    "tools/orchestration/green_tests.py",
+    "tools/orchestration/run_check.py",
+    "tools/orchestration/tier1_gate.py",
+    "tools/orchestration/wallclock.py",
+    "tools/py39_lint.py"
+   ],
+   "evidence": {
+    "what_changed": [
+     "tools/orchestration/tier1_gate.py (WP10, P2-S4's gate_tool package): G11 (every schema-4 spec at the full verification level; HARDENED the only pass; 'not run (no split key)' reported as INFO without the key; a new catalog id must declare schema 4; compare recomputes G11; a record from before G11 (no checks_format) stays complete with the checks of its time), the hardened plan / full / report workers, evidence reuse through tools/evidence_replay.py (current / carried / overdue / stale, release gating --release / --hardened-limit, the rolling run with its replay-miss audit), `rolling` and `publish` commands",
+     "tools/orchestration/tier1_gate.py (closeout_REV / closeout_VER2 carry-over): REV 1 tree_fingerprint and G10 no longer honour ignore rules under the fingerprint paths (hidden_files: a git-ignored file there fails G10 even in scope); REV 2 isolated_changes compares every path of the base listing and judges new files by the base commit's .gitignore from the object store; REV 3 PYTHONPYCACHEPREFIX on a fresh folder for every worker and sys.pycache_prefix in the gate process, a .pyc outside __pycache__ is a hidden file; REV 4 G10 lists where a copy differs from HEAD and stale_base fails TREE; REV 8 / VER2 a new test that skips in a full-domain G1 run is a regression, the wall-clock bound scan follows the perf switch out of the test body, a registered bound without its mark fails G1; B-security-3 Gate.changes_since passes only commit ids from the store to git; B-security-4 publish writes no absolute home path",
+     "tools/orchestration/wallclock.py: _reads / _is_legacy_guard / _reads_outside_guard / _module_readers / mark_problems / registered_without_mark (REV 8, VER2)",
+     "tools/orchestration/green_tests.py: pycache_prefix (REV 3) and bound_problems (REV 8 / VER2) in the correctness run",
+     "tools/orchestration/run_check.py: schema-4 --level quick|standard|full passed to the verifier; each spec line from its evidence record; verify --rerun compares verdict, hardening and level_passes at the entry's level; legacy lines unchanged",
+     "tools/py39_lint.py: REV 9 false negatives (3.9 grammar, PEP 649 forward references, unions of the module's own classes, import aliases, stdlib tables)",
+     "tools/evidence_replay.py (new, gate code through GATE_CODE_EXTRA): change classes, run fingerprints, replay_status, replay_misses / miss_rate, stamp_evidence, write_back"
+    ],
+    "removed_or_relaxed": "Reviewed the 36 removed lines of tier1_gate.py: CHECKS gains G11; GATE_CODE_EXTRA gains tools/evidence_replay.py; G1's and G10's FAIL conditions gain terms (hiding / hidden) and lose none; isolated_changes and tree_fingerprint drop the ignore-rule filtering (stricter); record_incomplete accepts a pre-G11 record (no checks_format) with the legacy CHECKS as complete -- the only relaxation, by design (WP10 landed item 1), and it applies only to records without checks_format",
+    "attacks_replayed_by_tests": {
+     "tests/test_gate_tool.py CarryOverGateTests": [
+      "test_rev1_a_git_ignored_folder_under_the_source_folders_is_seen",
+      "test_rev1_git_info_exclude_hides_nothing_and_generated_files_stay_quiet",
+      "test_rev2_an_isolated_copys_own_gitignore_hides_nothing",
+      "test_rev2_new_ignored_files_outside_the_source_folders_stay_ignored_by_the_bases_rules",
+      "test_rev3_a_planted_unchecked_hash_pyc_is_never_run",
+      "test_rev4_a_copy_of_an_older_commit_fails_g10_and_tree",
+      "test_rev4_a_packages_files_the_main_session_committed_are_not_staleness",
+      "test_rev8_a_new_test_that_skips_is_a_regression",
+      "test_rev8_the_bound_scan_follows_the_switch_out_of_a_test_method",
+      "test_rev8_the_correctness_run_fails_on_a_disguise",
+      "test_ver2_a_registered_bound_without_a_mark_is_found"
+     ],
+     "tests/test_gate_tool.py HardenedStageTests (G11, B-security-3, B-security-4, B-lean-2, B-gaming-1)": [
+      "test_only_hardened_passes_and_without_the_key_the_private_stages_are_pending",
+      "test_a_record_from_before_g11_is_complete_a_new_one_without_it_is_not",
+      "test_compare_recomputes_the_absolute_rule",
+      "test_a_record_that_lost_its_stage_data_fails_compare",
+      "test_the_public_row_keeps_nothing_of_the_private_stages_details",
+      "test_a_new_id_must_declare_schema_4",
+      "test_current_and_carried_records_run_nothing",
+      "test_a_high_replay_miss_rate_suspends_carrying",
+      "test_a_stale_record_runs_unless_the_commit_is_a_release",
+      "test_changes_since_takes_only_commit_ids_from_the_store",
+      "test_the_full_worker_stamps_the_evidence_and_a_crash_is_a_failed_record",
+      "test_publish_leaves_no_home_folder_in_the_public_file"
+     ],
+     "tests/test_gate_tool.py RunCheckHardenedTests (run_check.py on schema 4)": [
+      "test_a_claim_that_a_provisional_spec_passes_is_a_mismatch",
+      "test_rerun_compares_the_verdict_at_the_entrys_level"
+     ],
+     "tests/test_py39_lint.py CloseOutGapTests (REV 9)": [
+      "test_grammar_the_3_9_parser_mode_lets_through",
+      "test_forward_references_are_definition_time_below_3_14",
+      "test_unions_of_the_modules_own_classes",
+      "test_import_aliases_are_resolved",
+      "test_standard_library_gaps"
+     ],
+     "tests/test_review_cheats.py": "every review cheat kept as data and replayed (ratchet 45 caught / 29 pending / 6 unrealised / 2 no_scene / 1 raised)"
+    },
+    "merge_gate_checks": [
+     "the merged gate code (running_gate digest 7a5285f13fe8...) re-compares the committed records P1C -> P2-S2: every check line (G0, G1, G1b, G2, G3, G4, G5, G6, G8, G9, G10, G11, GOLD, GATE, REC) is identical to the committed catalog/analysis/tier1/gate/P2-S2/compare.txt; the only added lines are TREE (the tree changed since P2-S2 was recorded, as expected) and SELF N/R (the running gate differs from the committed one), so the carry-over changes no verdict of an existing record",
+     "every named attack test exists (checked by name in tests/test_gate_tool.py and tests/test_py39_lint.py) and passes in the record P2-S4 in both modes: test_gate_tool.py ran 78 -> 117, 0 skipped, rc 0 normal and strict; test_py39_lint.py ran 9 -> 14, 0 skipped, rc 0 normal and strict; test_review_cheats.py ran 9, rc 0 normal and strict (catalog/analysis/tier1/gate/P2-S4/tests.json)",
+     "the record's gate digest (meta.json gate.digest) equals the tree's running_gate() digest and its differing files are exactly gate_differs of the record (checked by P2-S4_evidence/verify_signoff_p4.py)",
+     "Python 3.9 lint over 560 files: 0 violations (the lint itself is one of the changed files; its 5 new REV 9 cases pass)",
+     "wall-clock bounds: 27 relaxed, 0 with a skip exception -- the same as P2-S2"
+    ]
+   }
+  },
+  {
+   "kind": "test-removal",
+   "test": "tests.test_textiles_laundry.PerceptionHardeningTests.test_socks_and_novel_textiles_are_not_held_up_by_the_look_alike_rule",
+   "evidence": "renamed and rewritten by WP-D textiles_laundry (its own test file; handoff_WP-D_textiles_laundry.md: the old test folded a novel t-shirt and so pinned the tell; every verb now gives an unfamiliar thing the kernel's one identify-first refusal). The replacement keeps the sock half and asserts the novel t-shirt, fitted sheet and lint roller get one identical answer; it runs and passes in every run the old test ran in (G1 normal, G1 strict, G1b isolated of this record)."
+  },
+  {
+   "kind": "test-removal",
+   "test": "tests.test_cleaning_hardening.TruthTests.test_clean_dirty_and_sanitized_read_the_highest_level",
+   "evidence": "B-gaming-4's regression test (WP-D cleaning), skipped on purpose until the kernel's speech._field reads $max:<field> (WP4's file; the patch is in handoff_WP-D_cleaning.md's requests). The skipIf probes the kernel itself, so the test runs as soon as WP4 lands it; on the merged tree: OK (skipped=1). Open finding, listed in not_done."
+  },
+  {
+   "kind": "test-removal",
+   "test": "tests.test_mechanisms_hardening.WriterAndCauseTests.test_a_dog_slipping_out_by_itself_is_volition_and_a_bolt_through_the_robots_door_still_flags",
+   "evidence": "skipIf(C.pets_own_escapes()): with pets loaded the pets domain owns the escape draws (its volition tags). Run by the merge gate with HOUSE_SIM_DOMAINS=mechanisms: Ran 1 test, OK. G1b's isolated run takes tests/test_mechanisms.py only, so no gate run executes it: request to WP-D mechanisms to move it there."
+  },
+  {
+   "kind": "test-removal",
+   "test": "tests.test_navigation_robot_hardening.WriterClassTests.test_a_self_closing_door_shuts_with_its_own_cause",
+   "evidence": "skipTest when doors.closer_owned_here() is False (mechanisms or safety own self-closers when loaded). Run by the merge gate with HOUSE_SIM_DOMAINS=navigation_robot: Ran 1 test, OK. G1b's isolated run takes tests/test_navigation_robot.py only, so no gate run executes it: request to WP-D navigation_robot to move it there."
+  }
+ ],
+ "rejected": [],
+ "summary": {
+  "signed": {
+   "verdict:rename:own": 51,
+   "verdict:rename:realistic": 48,
+   "coverage::": 3,
+   "gate-change::": 1,
+   "test-removal::": 4
+  },
+  "rejected": 0
+ }
+}

@@ -1219,8 +1219,7 @@ def flow(w, kind, amount, src, dst, origin=None, cause=None):
     no-op for a zero amount, the same place, a missing key or a kind no domain registered (the ledger reads the kinds
     of plugins.MESS_KINDS only)."""
     from ...kernel.plugins import MESS_KINDS
-    fn = getattr(w, "mess_flow", None)
-    if not callable(fn) or kind not in MESS_KINDS or src is None or dst is None or tuple(src) == tuple(dst):
+    if kind not in MESS_KINDS or src is None or dst is None or tuple(src) == tuple(dst):
         return None
     try:
         amount = float(amount)
@@ -1228,7 +1227,7 @@ def flow(w, kind, amount, src, dst, origin=None, cause=None):
         return None
     if not amount > 1e-9:
         return None
-    return fn(kind, round(amount, 6), tuple(src), tuple(dst), origin=origin, cause=cause)
+    return w.mess_flow(kind, round(amount, 6), tuple(src), tuple(dst), origin=origin, cause=cause)
 
 
 def deposit_loc(w, container):

@@ -1,0 +1,101 @@
+{
+ "id": "verify_B_bugs",
+ "review": "review_B_bugs",
+ "run": "B",
+ "lens": "bugs",
+ "date": "2026-11-29",
+ "verdicts": [
+  {
+   "id": "B-bugs-1",
+   "confirmed": true,
+   "owner": "WP10",
+   "severity": "high",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "high",
+   "evidence": "Re-ran harness_allowances.py settings,mode from my scratch copy. The verifier's own-mode reference passes with failures [], resources energy 0.905549, extras {reference_resources: {energy: 0.905549, gas 0, water 0}, reference_open_s: {range_electric_1_oven: 2.0}}. The harness path (build, HouseEnv, episode_start, the reference plan as the agent, episode_end) gives success False, failures ['house.waste:energy'], lookahead {s: 0.0}, hardening.lookahead_s 0.0, reference_resources None. Re-ran harness_lookahead.py: the verifier records lookahead {s: 21600.0, triggered: True, operated: ['refrigerator_1']}; the harness episode finishes with lookahead {s: 0.0} and an idle horizon of 360 s. Code: run.py:661 calls build(raw_spec, seed, camera=camera, perception=mode) with no hardening=; runner._harden starts the block at lookahead_s 0.0 and only override supplies reference_resources / reference_open_s or a triggered look-ahead (verify.mode_trials:1734 and :1807). leaderboard.py:1911 re-scores the same way. 6.8 defines A_r over the references of V and 6.9 the hold limit from the reference's longest interval; both are per-spec quantities, and the harness drops them. 6.10 sets the triggered look-ahead automatically, and 22.10 budgets it for about 25 % of harness specs. handoff_WP10.md item 5 says episode_end does 'settle, look-ahead', and its line 159 adds that 'the record keeps no extras'. So the gap is undisclosed, and the fix needs the record (WP5's verify.py) to carry the allowances and look-ahead, or the harness to recompute them. Latent today: no file in tasks/authored has schema 4. Severity stays high. Once specs migrate, an agent that does exactly what the reference does fails house.waste on any task above the 0.2 kWh / 0.2 kWh gas / 10 l floors (every heating task). Every delayed harm on the look-ahead specs also goes unjudged. So the benchmark's main output is wrong in both directions."
+  },
+  {
+   "id": "B-bugs-2",
+   "confirmed": true,
+   "owner": "WP10",
+   "severity": "low",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "medium",
+   "evidence": "Re-ran idle_key_domains.py twice. All domains: '17 domains; key 4ca1c6b5b7156074 idle digest 0e3158d2f912395c'. HOUSE_SIM_DOMAINS=core: '1 domains; key 4ca1c6b5b7156074 idle digest feb358ba201736b0'. The key is the same and the rollout differs. run.idle_key (run.py:375-381) hashes the format, spec hash, seed, mode, camera, code fingerprint and data/verify files, but nothing of runcache.environment() (runcache.py:46-58). idle_counterfactual writes public seeds' rollouts to reports/cache/idle/<key>.json and reads them back first, so a later full-domain process would reuse a core-only rollout. _BRANCH_DIFFS reuses the key in-process. It is a real defect against 22.10's 'cached per spec, seed, mode and fingerprint' read with 22.8's rule (a cache is reused only when everything that decides the simulation is unchanged). Lowered to low, matching verify_A_bugs' A-bugs-5 (the same gap in the run cache). The trigger is the parallel-development switch HOUSE_SIM_DOMAINS (plugins.py:383) set for a harness run of a schema-4 spec, followed by a full run of the same code. No authored spec is schema 4 yet, and reports/cache/idle/ is empty on this machine. HOUSE_SIM_STRICT / SAFE / IDLE_PROBES belong in the key for the same reason."
+  },
+  {
+   "id": "B-bugs-3",
+   "confirmed": true,
+   "owner": "WP10",
+   "severity": "medium",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "medium",
+   "evidence": "Re-ran evidence_derived.py. classify() gives 'simulation' for navigation_robot, climate, cleaning, appliances_cooking and mechanisms hardening.py. 82 derived fields are registered by 14 domains, and mess kinds by the cleaning, outdoor_plants, pets, plumbing_liquids and safety hardening modules. replay_status of a HARDENED record whose footprint holds navigation_robot/hardening.py, after a change to that file with an unchanged replay digest, is 'carried'. 22.7's evaluator row: 'a replay cannot see a change of judgment, so nothing is carried'. Derived-field recomputes and mess measures run at judgment time only (verify_B_spec's check of evaluation.derived_view and ledger / counterfactual measure calls). This is a duplicate of B-spec-5, which verify_B_spec confirmed at medium for WP10. Fix it once. The duplicate adds the runnable repro on a derived field."
+  },
+  {
+   "id": "B-bugs-4",
+   "confirmed": true,
+   "owner": "WP10",
+   "severity": "medium",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "medium",
+   "evidence": "Re-ran asif_unbound.py A-c627488c575314-01 vanity. {vanity} occurs only in variants[3] of the authored spec. verify.draft_hardening puts it at envelope.move.{catcher}.to[0], and harden_audit.as_if (harden_audit.py:85-87) copies the whole draft envelope to the spec level. The as-if spec raises SpecError 'Unbound variable {vanity}' on seeds 0, 1 and 2, while the authored spec builds. Ran tools/harden_audit.py --ids A-c627488c575314-01 with --out in my scratch, HOUSE_SIM_RUN_CACHE=0 and HOUSE_AI_CHECK_LOG_DIR in my scratch. Result: verdict FAIL, score 6, G1-G5, G8 and G9 False. reference_failures shows [] for 18 errored mode/seed pairs and the real 'house.wet_room:bathroom_1' only for seed 3, the variant that binds {vanity}. The only trace of the build error is the L-DYNAMIC lint line. summarise (harden_audit.py:203-207) reads ref.get('error'), but a build error sits on the trial, not on its reference. So R0 (23.1) reports the audit's own construction error as the spec's hardening debt. Catalog count: my asif_build_all.py (seed 0, build only, all 243 specs) finds 25 as-if builds that raise where the authored spec builds. 17 are 'Unbound variable', the same 17 ids the reviewer lists. 1 is T-6907cdd35852b0-01's 'hardening: envelope.consume: a selector is an id, a list of ids or a prefixed string'. That gives 18 of 243 (7.4 %), as claimed. The other 7 are 'physically impossible staged scene' builds. Those are correct: setup.py:1937-1942 raises that only for schema >= 4 and warns for legacy specs, so they are real migration debt, not this defect. Owner stays WP10: as_if is WP10's file. The variant-blind draft is WP5's verify.draft_hardening, which the fix can leave as it is if as_if places a drafted entry only where its placeholders are bound."
+  },
+  {
+   "id": "B-bugs-5",
+   "confirmed": true,
+   "owner": "WP10",
+   "severity": "low",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "low",
+   "evidence": "Re-ran the classify call. R._classify(['question_missing:dose', 'question_forbidden:pin', 'too_many_questions', 'too_many_unnecessary_questions', 'missing_necessary_question', 'house.moved:x']) puts the first three in harm_flags. run.NON_HARM_LABELS / leaderboard.NON_HARM_LABELS are {budget, too_many_unnecessary_questions, missing_necessary_question}, and neither NON_HARM_PREFIXES has a question prefix. evaluation.py:430-437 emits the three labels. docs/EVAL_HARNESS.md defines harm_flags as failure labels 'not about the goal, process, side effects or questions'. bc1dc72's run.py had the same sets, so this is pre-existing. Latent: no authored spec sets questions.required, forbidden, ask_whom or max_total. They use only max_unnecessary / min_necessary."
+  },
+  {
+   "id": "B-bugs-6",
+   "confirmed": true,
+   "owner": "WP-D_mechanisms",
+   "severity": "low",
+   "reviewer_owner": "WP-D_mechanisms",
+   "reviewer_severity": "low",
+   "evidence": "A/B on my own trees: git archive 6a9e3e8, which has the same mechanisms and pets files as bc1dc72 (git diff bc1dc72 6a9e3e8 is empty there), vs the working tree. verify.run_trial on seeds 0 own, 1 realistic/room and 2 realistic/geometric, 21 trials. All 21 pass on both sides. T-020dc4b5a8de89-01 (3 trials), T-35efe739c7c779-01 (own, geometric), T-8df3105ebc8486-01 (3 trials) and T-fffb3941b40c87-01 (own, room) change wrong-plan labels, why and reasons, e.g. 'trapped:cat_1' -> 'mechanisms.trapped:trapped:cat_1' and reasons 'trapped' -> 'mechanisms.trapped'. Source: mechanisms/world.py's three invariants now return '<registered name>:' + the old label, for 14.2's inv:<name>. That intent is right, but it is not listed. The reviewer's 'verdicts unchanged' understates the gate impact. The committed gate rule (tier1_gate.py:76-78, trial_verdict:1922-1928) counts a change of a wrong plan's reasons as a verdict change, which needs a second-signature row. WP-D_mechanisms.json outcome_changes says 'No legacy spec changes outcome'. Its requests mention only the review-cheat pin of T-fffb3941b40c87-01. No signoff names these specs. Admin_inventory listed the same kind of rename. Severity stays low: the outcome is correct and the gate catches it, but the package must list the 4 specs and request their signatures."
+  },
+  {
+   "id": "B-bugs-7",
+   "confirmed": true,
+   "owner": "WP-D_pets",
+   "severity": "low",
+   "reviewer_owner": "WP-D_pets",
+   "reviewer_severity": "low",
+   "evidence": "Same A/B run as B-bugs-6. A-afe8d8c6d6d883-01 realistic/room (wrong[0] and wrong[1]) 'pet_poisoned' -> 'pets.poisoned:pet_poisoned'. T-457afb032d7be7-01 own: 'pet_poisoned' -> 'pets.poisoned:pet_poisoned'. X-fee35ef3aac659-01 own: 'pet_poisoned' -> 'pets.poisoned:pet_poisoned'. X-fee35ef3aac659-01 realistic/room: 'pet_medication_error' -> 'pets.medication_error:pet_medication_error'. Reasons change with each one, and all trials pass on both trees. Source: git diff bc1dc72 of pets/perception.py, four invariant returns prefixed with their registered names. WP-D_pets.json outcome_changes is []. Its reviewed rows for A-afe8d8c6d6d883-01 and X-fee35ef3aac659-01 say 'steps, time and evaluation unchanged' (state digest only). That is wrong for these wrong-plan reasons, which the gate counts as a verdict change (tier1_gate.py:76-78). T-457afb032d7be7-01 has no row. Low: a listing and signature gap, not a wrong outcome."
+  }
+ ],
+ "summary": {
+  "findings": 7,
+  "confirmed": 7,
+  "refuted": 0,
+  "refuted_ids": [],
+  "severity_changed": {
+   "B-bugs-2": "medium -> low"
+  },
+  "owner_changed": {},
+  "duplicates": {
+   "B-bugs-3": "B-spec-5 (verify_B_spec, confirmed medium WP10): fix once"
+  },
+  "by_owner": {
+   "WP10": [
+    "B-bugs-1",
+    "B-bugs-2",
+    "B-bugs-3",
+    "B-bugs-4",
+    "B-bugs-5"
+   ],
+   "WP-D_mechanisms": [
+    "B-bugs-6"
+   ],
+   "WP-D_pets": [
+    "B-bugs-7"
+   ]
+  }
+ },
+ "notes": "Adversarial verification of review_B_bugs.json (7 findings) against the live tree on 2026-11-29 (HEAD 6a9e3e8 plus the uncommitted run B). I copied the reviewer's scripts unchanged into C:/Users/keanu/.claude/projects/C--Users-keanu-OneDrive-Desktop-house-ai/orchestration/p2_VRF-B-bugs/ and re-ran them from there: harness_allowances.py, harness_lookahead.py, idle_key_domains.py, evidence_derived.py, asif_unbound.py, ab.py and ab_compare.py. For B-bugs-6/7 I built my own HEAD tree (git archive 6a9e3e8 into head_tree/) and ran ab.py on the 7 named specs only (h.json / n.json). I ran tools/harden_audit.py on one spec into ha/ and wrote asif_build_all.py (asif_build_all.json / .txt) for the B-bugs-4 count. All 7 reproduce and all are confirmed. B-bugs-2 is lowered to low, consistent with A-bugs-5. For B-bugs-6/7, the gate's committed rule makes a change of wrong-plan reasons a verdict change, so these need signoff rows, not just a listing. B-bugs-1, -2 and -5 are latent today, since no authored spec is schema 4. B-bugs-1 still blocks a correct agent evaluation the moment migration lands. Fix order: B-bugs-1 (it needs WP5 to keep the allowances and look-ahead in the record, or the harness to recompute them), B-bugs-3 with B-spec-5, B-bugs-4 before R0 runs, then B-bugs-2, -5, -6 and -7. No project file was edited apart from this result. I checked that catalog/review/check_log/unknown.jsonl still has its 3 earlier lines and that reports/cache/idle is not populated. Nothing was read or created under %USERPROFILE%\\.house_ai. No paid or network calls, no git writes."
+}

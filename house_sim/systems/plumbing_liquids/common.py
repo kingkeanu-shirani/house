@@ -520,38 +520,45 @@ def use_water(w, liters, meter=True):
     return liters
 
 
-METER_PATH = ("meter", "l")       # plumbing.meter.l: house_sim/data/verify/resources.json meters.water.path
+def meter_path():
+    """The house water meter's path, split (house_sim/data/verify/resources.json meters.water.path, plumbing.meter.l)."""
+    from ...kernel import ledger
+    return ledger.data("resources")["meters"]["water"]["path"].split(".")
 
 
 def house_meter_l(state):
-    """Litres through the house water meter (VERIFY_HARDENING 6.8, the resource ledger's water meter
-    plumbing.meter.l): everything drawn from the supply in the house -- this domain's taps, fills, flushes, leaks and
-    hoses, and the litres other domains count onto it (cleaning's rinses and washes, state.count_water). Before the
-    first draw of an episode it reads this domain's own total plumbing.meter_l."""
-    sec = (state.get(SECTION) or {})
-    node = sec.get(METER_PATH[0])
-    if isinstance(node, dict) and isinstance(node.get(METER_PATH[1]), (int, float)) and \
-            not isinstance(node.get(METER_PATH[1]), bool):
-        return float(node[METER_PATH[1]])
-    return num(sec.get("meter_l"))
+    """Litres through the house water meter (VERIFY_HARDENING 6.8, the resource ledger's water meter, meter_path):
+    everything drawn from the supply in the house -- this domain's taps, fills, flushes, leaks and hoses, and the
+    litres other domains count onto it (cleaning's rinses and washes, state.count_water). Before the first draw of an
+    episode it reads this domain's own total plumbing.meter_l."""
+    node = state
+    for part in meter_path():
+        node = node.get(part) if isinstance(node, dict) else None
+    if isinstance(node, (int, float)) and not isinstance(node, bool):
+        return float(node)
+    return num((state.get(SECTION) or {}).get("meter_l"))
 
 
 def meter_add(w, liters):
-    """Count litres drawn from the supply on the house water meter plumbing.meter.l (the path resources.json names;
+    """Count litres drawn from the supply on the house water meter (meter_path, the path resources.json names;
     cleaning's count_water adds to the same path). The first count starts from this domain's own total so the
     meter's display does not jump."""
     if liters <= 0:
         return
     sec = psec(w)
-    node = sec.get(METER_PATH[0])
-    if not isinstance(node, dict):
-        if node is not None:
-            return                      # another owner's value sits on the path: leave it alone
-        node = sec[METER_PATH[0]] = {}
-    current = node.get(METER_PATH[1])
+    parts = meter_path()
+    node = w.sec(parts[0])
+    for key in parts[1:-1]:
+        child = node.get(key)
+        if not isinstance(child, dict):
+            if child is not None:
+                return                  # another owner's value sits on the path: leave it alone
+            child = node[key] = {}
+        node = child
+    current = node.get(parts[-1])
     if isinstance(current, bool) or not isinstance(current, (int, float)):
         current = num(sec.get("meter_l")) - float(liters)
-    node[METER_PATH[1]] = rnd(max(0.0, float(current)) + float(liters), 3)
+    node[parts[-1]] = rnd(max(0.0, float(current)) + float(liters), 3)
 
 
 def supply_ok(w):
@@ -629,8 +636,8 @@ def resize(w, spill):
     m["size_m"] = [side, side, 0.002]
 
 
-MESS_KIND = "_mess_kind"       # hidden: the strictest mess kind of what a spill holds (hardening.liquid_kind), when the
-                               # liquid's name alone would say less (bleach water named "water", turbid water)
+MESS_KIND = "_mess_kind"       # hidden: the strictest mess kind of what a spill holds (hardening.liquid_kind), which the
+                               # liquid's name alone may not say (turbid water named "water"); absent for liquid:spill
 
 
 def make_spill(w, location, liquid, liters, cell=None, source=None, surface=None, count=True, unidentified=False, origin=None,
@@ -642,7 +649,8 @@ def make_spill(w, location, liquid, liters, cell=None, source=None, surface=None
     of something it had not identified - the puddle is a plain "spill" whose liquid stays unknown to it. origin:
     the container the liquid came out of (a parcel's origin): recorded as the spill's contents_from (kernel v2.9).
     mess_kind: the parcel's mess kind (hardening.parcel_kind) when stricter than its name says; a spill keeps the
-    strictest kind of what reached it (hidden _mess_kind, read by the ledger's liquid measures)."""
+    strictest kind of what reached it (hidden _mess_kind, read by the ledger's liquid measures and by what soaks it
+    up); a plain liquid:spill records none."""
     liters = float(liters)
     if liters < 0.002:
         return None
@@ -696,11 +704,11 @@ def make_spill(w, location, liquid, liters, cell=None, source=None, surface=None
             m["relation"] = "on" if not w.ent(target).get("container") else "in"
     if unidentified:
         mark_unidentified(w, spill, True)
-    if mess_kind:
-        from . import hardening
-        effective = hardening.stricter(w.ent(spill).get(MESS_KIND), hardening.liquid_kind(liquid))
-        if mess_kind != effective and hardening.stricter(mess_kind, effective) == mess_kind:
-            w.mut(spill)[MESS_KIND] = mess_kind
+    from . import hardening
+    kind = hardening.stricter(mess_kind, hardening.liquid_kind(liquid))
+    held = w.ent(spill).get(MESS_KIND)
+    if kind != hardening.SPILL and hardening.stricter(kind, held) != held:
+        w.mut(spill)[MESS_KIND] = kind      # (recorded by kind, not name: what soaks it up reads it, textiles_laundry)
     if origin:
         from ..core import mark_contents_from
         mark_contents_from(w, spill, origin)

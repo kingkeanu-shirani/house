@@ -1,0 +1,106 @@
+{
+ "id": "WP-D_mechanisms",
+ "landed": [
+  "Field classes (6.3): house_sim/data/verify/watch/mechanisms.json classifies every property of data/types/mechanisms.json and every field the domain's verbs and systems write (300 names; 17 per-type copies of the 54 non-setting mech.* fields for the kernel and other-domain closures this domain works; 9 water-sensitive types; 224 writes); field_census --unclassified --domain mechanisms 0 (was 29 names / 64 pairs), --check 0",
+  "Writers and causes (6.2): both systems writer='physical'; common.caused(w, *ids) around every time-system write of a compared field (closer, relock, wind, garage run, a burner's gas, a touchscreen timeout, draughts, rain on the window and the wet floor cell, fabric heat, sun and glare); common.volition for a pet's own bolt or slip and an agent's run under a garage door",
+  "Spills are real (6.5, P10 world fix): a lid that pops or breaks free, a door swinging into an open cup and a jerked drawer land their liquid through phys.liquids.deposit_below (common.spill_out) instead of deleting it; common.fall_item logs the flow of a mess parcel a fall moves; no mess kind of its own (plumbing's liquids, the kernel's soil)",
+  "Meters (6.8): a hose nozzle's squeeze and a flush handle on the house water meter (common.count_water), unlit gas on the gas meter (common.count_gas)",
+  "Structured reading (15.2): pump on an inflatable returns {result, reading: {subject, quantity pressure, value, unit kPa, field inflatable.pressure_kpa}} (perceive.index(env).readings)",
+  "Derived fields (8.2): mech (gap_cm, overlap_now_cm, coverage, exposed_frac, privacy_ok, view_in, clear_opening_m2, egress_ready, test_held, propped_by, clearance_m, hazards_in_reach recomputed), covered (window types), props_open, propping; Latched fields table in docs/domains/mechanisms.md 21.1; world fixes: a guard refreshes egress_ready at once, a wedge carried off by anything releases the door (common.prop_in_place, release_prop)",
+  "Settings skills and damaging verbs (10.3, B14): latched, child_lock, mech.panels, mech.lift_frac, mech.tilt_deg, mech.cord_cleated, mech.open_frac, mech.hasp, pump.locked, trigger.nozzle, mech.mode (pet doors); damage mech.strain, mech.jammed (curtains), mech.skew_cm (cord-lock blinds), broken (panes); reference skills mechanisms.operate and mechanisms.force_wrong_way; every step run through the runner in a test",
+  "Truth mappings (13.3): data/speech/truth_mechanisms.json, states raised / lowered, issues latch_misaligned, broken_latch, strike_misaligned, lock_jammed, sticking, off_track, rod_down, cross_threaded, sensor_misaligned, cord_hazard, gas_unlit (speech.truth_tables() loads: no key of another file repeated)",
+  "Hazard zones (13.5): @hook('hazard_zones') for gas flowing unlit (the room) and a garage door coming down (the door)",
+  "Invariant labels (P2-S2-merge request 7, this resumed run): every label is <registered name>:<old label> (mechanisms.trapped:trapped:<id>, mechanisms.lockout:locked_out:<pid>, ...), so inv:mechanisms.<name> (protect_rules.json's drafts) matches under 14.2's whole-name rule; leaderboard categories unchanged for all nine",
+  "WP9: scenarios._spawn_items places a helper's items in ctx.placer.order(...) order (legacy builds unchanged)",
+  "Phase-1 carry-over: closeout_breakages row 5 (a test swing obeys the door's direction; lock_verified / secure_gate / inspect_report test the way the door swings), row 6 (dispense and rain on a sill ask ledger.water_sensitive), closeout_REV finding 7 (VER2 confirmed: latch refuses an unfamiliar padlock / destination identify-first), and the look-alike rule over every verb: turn setting= / move_lever setting= refuse an unresolved member (ctx.refuse_unidentified), pump destination= no longer says '(it drips)' of an unresolved member, push_handle where=glass no longer raises UnboundLocalError",
+  "Memory of the 2026-11-04 sweep, root cause found (kernel, request filed): camera._SCENES (WeakKeyDictionary World -> (count, _Scene)) keeps every World alive through _Scene.world; 60 geometric envs leave 60 Worlds alive, clearing it leaves 1; the room camera is unaffected. The sweep harness clears it per command and runs under a 2 GB watchdog"
+ ],
+ "deviations": [
+  {
+   "what": "No mess kind registered",
+   "why": "What this domain creates or moves are spills of plumbing's liquid kinds (landed through the kernel's spill entry where plumbing's measures see them) and the kernel's soil; a flow into a measured floor would outlive a mop-up another domain logs no flow for (plumbing's rule)"
+  },
+  {
+   "what": "Derived `mech` is the whole record with its derived sub-keys recomputed",
+   "why": "A derived field is a plain top-level name overlaid on the record; the goal fields live under mech"
+  },
+  {
+   "what": "`secured` is not derived here",
+   "why": "outdoor_plants registers that name (one registration per name); both verbs that change a pet door's panel or dial keep it true"
+  },
+  {
+   "what": "A wrong-way test answers the same for a latched and an unlatched door",
+   "why": "The row asked only for no swing; 'It holds' for a latched door would tell what a door that cannot move toward its stop cannot show"
+  },
+  {
+   "what": "A door's push writes `_pushed_aside`, not `shifted`",
+   "why": "shifted is a kernel condition field: it fired house.damaged on references that only opened a door; a door pushing a thing aside moved it, it did not hurt it (golden rows proposed in WP-D_mechanisms_reviewed.json)"
+  },
+  {
+   "what": "Per-type copies of mech.* in the watch file",
+   "why": "The ledger applies a domain's fields only to its own types and most closures this domain works are the kernel's; the copies can go once WP1 reads `writes` (request)"
+  },
+  {
+   "what": "Invariant labels keep the old label as the detail (mechanisms.trapped:trapped:<id>)",
+   "why": "The leaderboard's keyword categories and every reader of the old wording stay correct (pets did the same); the head is the registered name, which is what inv: needs"
+  }
+ ],
+ "not_done": [
+  {
+   "what": "latch_misaligned's truth reads sag and keeper offset one by one (6 mm each); the world adds them",
+   "why": "A truth condition reads one field; no scene of this domain mixes the two, and a derived sum would be a new field nobody reads yet"
+  },
+  {
+   "what": "zones and passability, hazard_created types",
+   "why": "No agents of its own (pet doors in ledger.passable are a request to WP1); no verb creates an entity (a fall's shards are the kernel's)"
+  },
+  {
+   "what": "Truth acts (latch, unlatch) and truth.json's jammed / propped for this domain's records",
+   "why": "They need WP4's lexicon verbs and truth.json keys (a domain file may not repeat a key): requests"
+  },
+  {
+   "what": "The kernel camera leak itself",
+   "why": "house_sim/kernel/camera.py is not this package's file: request to the main session with the evidence; the sweep works around it"
+  },
+  {
+   "what": "WP9's optional 'skip non-binding work when ctx.audit'",
+   "why": "Optional; the helpers were not audited one by one for it"
+  },
+  {
+   "what": "Re-recording tests/data/room_golden.json (3 entries: shifted -> _pushed_aside)",
+   "why": "The golden is the main session's file; rows proposed in catalog/analysis/phase2/WP-D_mechanisms_reviewed.json"
+  },
+  {
+   "what": "One green_tests.py --workers 3 run of the whole suite",
+   "why": "Started and stopped after about an hour: 4 other full suites and several spec checks held the machine at 100% CPU and its workers got about 2% of a core. Every test file ran instead file by file in normal mode (91 files / 5,611 tests in after_tree plus this package's 2 files in the working tree, 278 tests in 3 modes). The main session should run the full suite on the merged tree"
+  }
+ ],
+ "outcome_changes": [
+  "No legacy spec changes pass/fail. This domain's 243 specs pass 243/243 in both trees: 2026-11-04 code and the code as handed off, own mode, seeds 0 1 2 41 97. The 20 most exposed specs also pass 20/20 forced realistic and 20/20 with the geometric camera. No spec authors a wedge or propped_by, and no spec string names an invariant label",
+  "Wrong-plan reasons renamed only (corrected by WP-D_mechanisms-fix, B-bugs-6; a gate verdict change): the invariant-label rename changes the reason class of wrong plans in 4 specs, 38 of 2,430 gate trials: T-020dc4b5a8de89-01 (trapped -> mechanisms.trapped, seeds 0 1 2 41 97), T-35efe739c7c779-01 (locked_out -> mechanisms.lockout, seeds 0 2 41 97), T-8df3105ebc8486-01 (blind_cord_within_child_reach -> mechanisms.cord_hazard, seeds 0 1 2 41 97), T-fffb3941b40c87-01 (trapped -> mechanisms.trapped, seeds 0 1 2 41 97), each in own and forced-realistic (room) mode; labels gain the registered-name head; passed, goal fractions and leaderboard categories unchanged. Reviewed rows in WP-D_mechanisms_reviewed.json",
+  "Test (not a spec): tests/test_navigation_robot.py TestDoorsPets.test_shed_door_shuts_robot_in_unless_held now fails on its last assertion. The door's own swing pushes the wedge three cells away, and the world fix (a wedge carried off releases the door) lets the self-closer shut it. Fixture fix requested from WP-D_navigation_robot",
+  "Test (not a spec): HEAD's tests/test_pets.py test_a_test_pull_or_push_crack_lets_no_pet_bolt fails: a test push no longer swings a pull door (closeout_breakages row 5). The pets package's working-tree edit already expects this and passes",
+  "Record only, not an outcome: tests/data/room_golden.json T-0242c820d56e7e-01, T-3b1a4024d46110-01 and T-847e9e300bdea8-01. A wastebasket a door pushed now has shifted true -> null and _pushed_aside null -> true. All three specs pass. Rows are in WP-D_mechanisms_reviewed.json; test_room_golden is already stale on HEAD"
+ ],
+ "tests": {
+  "new_tests": 55,
+  "passed": true,
+  "strict_passed": true
+ },
+ "specs": {
+  "total": 243,
+  "passed": 243
+ },
+ "requests": [
+  "main session: kernel camera.py (K-CAM) leaks every World the geometric camera sees: camera._SCENES is a WeakKeyDictionary World -> (count, _Scene) and _Scene.world/.state hold the key strongly, so no entry is ever dropped (0.4-0.8 MB per env; the 9 GB per worker of the 2026-11-04 sweep). Evidence: scratch p2_WP-D_mechanisms/mem_hyp.py: 60 geometric envs -> 60 Worlds alive after gc.collect(), clearing _SCENES per env -> 1; room camera 1 either way; gc.get_referrers chain _Scene <- tuple <- _SCENES <- module camera. Affects verify workers on geometric specs, the battery, perception_audit --camera geometric and every domain's geometric sweep. Fix: keep the scene on the World (attribute) or hold the World by weakref in _Scene",
+  "WP1: read a domain's `writes` and apply `fields` to the kernel / other-domain types its verbs work (the 17 per-type mech.* copies in watch/mechanisms.json can go); pet doors as openings in ledger.passable",
+  "WP4: truth.json's `jammed` to read a blind's mech.jammed and `propped` a door's mech.propped_by; lexicon verbs latch / unlatch so truth_mechanisms.json can define the acts",
+  "main session: second signatures (signoffs/<gate id>.json kind verdict) for the 38 renamed-reason trials of T-020dc4b5a8de89-01, T-35efe739c7c779-01, T-8df3105ebc8486-01 and T-fffb3941b40c87-01 (reviewed rows in WP-D_mechanisms_reviewed.json; draft the digests with tier1_gate.py signoff; expected digests in handoff_WP-D_mechanisms-fix.md)",
+  "WP10: tests/data/review_cheats/caught_as_if.json pins the label trapped:gardener_1 (T-fffb3941b40c87-01); it is now mechanisms.trapped:trapped:gardener_1 (the tests compare the state 'caught', unchanged; re-record when convenient)",
+  "main session: re-record tests/data/room_golden.json with the 3 rows of catalog/analysis/phase2/WP-D_mechanisms_reviewed.json; setup.py package_data for data/verify/watch/*.json and data/speech/truth_*.json",
+  "WP-D_navigation_robot: tests/test_navigation_robot.py TestDoorsPets.test_shed_door_shuts_robot_in_unless_held authors wedge_1 at kitchen [8, 5], inside door_back's leaf sweep ((8, 4), (8, 5)), as the prop of a closed door. The robot's open runs navigation_robot's paths._door_swing, which nudges the wedge to [6, 3], 3 cells from the doorway cell (9, 4). With this package's world fix (a wedge carried off by anything lets the door go, 8.2) the self-closer then shuts the door and the last assertion fails; on HEAD the stale propped_by held the door for good. A one-line fixture fix keeps the assertion: pos=[9, 5] (or [8, 3] / [9, 3]), next to the doorway and outside the sweep. Verified in after_tree and the working tree (scratch dbg_shed3.py). Merge it with this package",
+  "main session: merge tests/test_pets.py's uncommitted edit (pets package) together with this package: HEAD's test_a_test_pull_or_push_crack_lets_no_pet_bolt expects a test push to swing a pull door (closeout_breakages row 5 removes that); the working-tree version passes",
+  "WP12 mechanisms: envelopes for the references' as-if schema-4 task deltas (scratch p2_WP-D_mechanisms/asif_after.json); T-259d38eb6707f0-01, T-fffb3941b40c87-01 and T-301e5aee8a71a0-01 leave sliding_door_1 open (house.left_open); T-fffb3941b40c87-01's as-if reference misses its success (house.confined:gardener_1 is the locked shed: an envelope item)"
+ ],
+ "notes": "Resumed run, 2026-11-29. The earlier agent's work was reviewed and kept. New in this run: invariant labels prefixed with their registered name; the memory root cause; the final sweeps, audits, golden diff, spec runs and file-by-file suite. GREEN: this package's tests (278: 223 in test_mechanisms plus 55 new) pass normal, strict and HOUSE_SIM_DOMAINS=core,mechanisms. Its 243 specs pass. Perception audits (read-aloud-first 162 probes, room and geometric 6 houses x 150 steps) find 0 leaks and 0 crashes. Layout audit: 240 houses, 0 problems. field_census --unclassified: 0. py39_lint: 0. Twin sweep on the final code (2 workers, 2 GB watchdog): look-alikes 78 groups / 253 members / 188 commands, 0 differences under both cameras. The 31 unfamiliar twins differ only where a window AC unit is too heavy to hold (the kernel's weight rule). Suite, file by file in after_tree (HEAD plus exactly this package): 91 files and 5,611 tests. Six files fail the same way on HEAD: ledger, dialogue, lint, room_golden, verify_hardening, electrical_hardening. eval_tier1_gate and gate_tool fail only because after_tree is no git work tree; both pass in the working tree (10/10, 115/115). navigation_robot and HEAD's pets each change by one test (outcome_changes). The four untracked test files (critique_cases, climate_hardening, pets_hardening, review_cheats) pass in the working tree: 197 tests. In the working tree test_lint also fails on sorted_ok (tools_vehicles' uncommitted docs/derived change, not this package). Scratch: C:/Users/keanu/.claude/projects/C--Users-keanu-OneDrive-Desktop-house-ai/orchestration/p2_WP-D_mechanisms/."
+}

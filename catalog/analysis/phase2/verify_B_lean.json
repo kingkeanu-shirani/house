@@ -1,0 +1,135 @@
+{
+ "id": "verify_B_lean",
+ "review": "review_B_lean",
+ "run": "B",
+ "lens": "lean",
+ "date": "2026-11-29",
+ "verdicts": [
+  {
+   "id": "B-lean-1",
+   "confirmed": true,
+   "owner": "WP10",
+   "severity": "medium",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "high",
+   "evidence": "Re-ran t_idle_mem.py: 'traced memory still held after 2 rollouts: 19.1 MB', 'after clearing _IDLE_CACHE: 16.7 MB -> the cache held 2.5 MB for 2 entries', 'json bytes each [334113, 456660]'. Code: run.py:358 `_IDLE_CACHE = {}` has no bound; it is filled at :398 (a public seed read from disk) and :406 (every fresh rollout, public or private), and nothing clears it. One process therefore holds one entry per (spec, seed, mode, camera) it judges: about 3 GB for 243 specs x 5 seeds x 2 modes. The measure is a lower bound, because the test book spec uses a minimal house and a 240 s budget. Severity lowered to medium. No result is wrong, and the cost is inert until a spec is schema 4 (load_specs: 243 specs, 0 schema 4). The memory is bounded by one process's pass and freed when the process exits. The 34 GB figure needs one process to run the whole 2,720-spec catalogue; running the shards one after another splits it. It is still a must-fix before the migration, and the kernel's _DERIVED_CACHE clear-at-64 pattern fits."
+  },
+  {
+   "id": "B-lean-2",
+   "confirmed": true,
+   "owner": "WP10",
+   "severity": "high",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "high",
+   "evidence": "Re-ran t_replay.py: a record whose evidence.carried_to is the current audit.fingerprint(), with changed=['house_sim/kernel/world.py'] -> {'T-wp5-book-01': {'status': 'replay'}}. The plan worker (tier1_gate.py:1367) never reads carried_to. My own v_replay_twice.py calls replay_status three times on the same code: replays grows ['2026-11-28','2026-11-29'], then [...,'2026-11-29','2026-11-29'], then [...,'2026-11-30'], and 'block differs from stored: True' each time. So run_hardened (tier1_gate.py 3696-3705) re-appends every carried record to _hardened/evidence.jsonl at every gate run. Carried records keep their original gate_commit (`dict(records[cid], evidence=block)`), so changes_since keeps seeing the kernel change until the 14-day rolling run. No code compacts evidence.jsonl. read_store, rolling and publish parse all of it. Re-ran t_record.py: 'level standard: verdict PENDING_GATE, record 50853 bytes', which gives 138 MB per gate run at 2,720 carried specs (a full-level record is larger). This deviates from 22.7, which costs the replay per kernel commit ('a kernel commit replays all 2,720 specs, about 6 CPU-hours') and says carried_to vouches for one code version. WP10's known gap covers only the replay CPU ('no correctness need'), not the store growth. Kept at high: the store is persistent, grows with every gate run and is re-parsed every run, so it breaks the gate within weeks of the wave. Inert today (0 schema-4 specs)."
+  },
+  {
+   "id": "B-lean-3",
+   "confirmed": true,
+   "owner": "WP-D_plumbing_liquids",
+   "severity": "low",
+   "reviewer_owner": "WP-D_plumbing_liquids",
+   "reviewer_severity": "medium",
+   "evidence": "Re-ran t_meter.py. As committed, all nine copies write plumbing {'meter': {'l': 1.0}}. With meters.water.path = 'plumbing.house_meter.l', six follow the path, but mechanisms count_water (through plumbing.use_water), plumbing meter_add (METER_PATH = ('meter', 'l'), common.py:523) and outdoor_plants meter_water still write {'meter': {'l': 1.0}}. Re-ran t_energy.py: {'by_device': {'charger_1': 1.0, 'oven_1': 2.0, 'range_1': 1.0}, 'gas_kwh': 1.0, 'kwh': 3.0}. appliances add_meter books gas kWh into by_device; climate's _book (model.py:1326-1347) keeps by_device for electric draw only. Neither copy updates cost_usd or peak_kwh. The nine copies are real. Severity lowered to low, because no wrong result is reachable today. Every copy writes the same meter until resources.json is edited. by_device has no reader outside its writers (grep). cost_usd is read only by climate/scenarios.py:1368 (a cost baseline), and no authored spec reads cost_usd (0 of 243). Leaving cost_usd out is appliances_cooking's declared deviation ('the resource guard reads kwh and gas_kwh'). mechanisms routes through plumbing.use_water on purpose (a supply draw, which also decrements utilities.water_l). The shared meter_add belongs next to ledger.meter_value (a kernel edit by the main session); plumbing then reduces its copy to a call, so the owner stays."
+  },
+  {
+   "id": "B-lean-4",
+   "confirmed": true,
+   "owner": "WP10",
+   "severity": "low",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "medium",
+   "evidence": "Re-ran t_branch.py (the real branch_diff_for; build, reference_run and coverage stubbed to count calls): 'dev episodes (seeds in V) coverage() 5, build 25, reference_run 25 (distinct seeds needing a reference: 5)' and '5 test-split episodes ... build 30, reference_run 30 (... 10)'. Code: run.py:440 keys _BRANCH_DIFFS on idle_key(spec, seed, ...), and :443-453 re-run the reference on every coverage seed plus the episode seed. Severity lowered to low. The cost is bounded at |V|+1 <= 13 reference runs per realistic episode of a branch spec, about 1 CPU-s each by WP10's estimate. The in-process cache shares it across agents, and it changes no result. Caching each seed's trace is an optimisation."
+  },
+  {
+   "id": "B-lean-5",
+   "confirmed": true,
+   "owner": "WP-D_cleaning",
+   "severity": "low",
+   "reviewer_owner": "WP-D_cleaning",
+   "reviewer_severity": "low",
+   "evidence": "Re-ran t_flow.py. Self-flow floor:kitchen -> floor:kitchen of 1 l: cleaning skipped, navigation_robot, tools_vehicles and textiles LOGGED, plumbing skipped. 1e-6 l: cleaning, navigation_robot and tools_vehicles LOGGED, textiles and plumbing skipped. World.mess_flow (world.py:758-794) already validates the kind, the amount and the keys, and returns None when not tracking. World is the only World class, so the getattr/hasattr guards are dead. They are also the pattern of core.log_mess_move (core.py:402). The self-flow difference is not purely cosmetic. ledger.py:1952 adds a logged self-flow's dst to flow_writer, which disables the 'the idle house has it there too: not the robot's' skip (:1982) for that place. No current scenario was shown to hit it. The shared helper belongs in systems/core.py (main session)."
+  },
+  {
+   "id": "B-lean-6",
+   "confirmed": true,
+   "owner": "WP-D_outdoor_plants",
+   "severity": "low",
+   "reviewer_owner": "WP-D_outdoor_plants",
+   "reviewer_severity": "low",
+   "evidence": "Re-ran t_identify.py (fake ctx). 'list': only outdoor_plants REFUSE. 'any': climate and outdoor_plants REFUSE. 'str': only climate REFUSE. cleaning shows pass for 'entity' because it calls its own state.refuse_unfamiliar (cleaning/state.py:1524, the same NOVEL_OPERATE_MESSAGE re-implemented), not because it misses a real refusal. textiles' `.lstrip('?')` is dead: kernel/actions.py:_parse_param strips the '?' and checks the type against TYPES. This is latent. The reviewer and I found no current verb outside outdoor_plants whose list or any parameter names an entity. The fix is a kernel/engine.py edit (main session); the owner is named for the reference rule."
+  },
+  {
+   "id": "B-lean-7",
+   "confirmed": true,
+   "owner": "WP-D_food",
+   "severity": "low",
+   "reviewer_owner": "WP-D_food",
+   "reviewer_severity": "low",
+   "evidence": "Re-ran t_refuse.py. food prep_scraps and pets pet_waste_bag with keep, sentimental, protected, owner or _disposition give is_refuse True. admin loose_staple gives False for all five. cleaning waste_item gives True for keep and False for the other four. Code: food/hardening.py:32 is_refuse has no kept check, and its mark_refuse sets waste=True. ledger.py:1061 exempts a waste item from house.lost unless is_valuable. _destroyed (:1103) returns [] for waste items always. is_valuable (:462) covers value/flags/personal fields, but not keep or _disposition. This is latent: no authored record hits it. An author can still opt out by setting waste: false, which mark_refuse respects. The shared kept() belongs in systems/core.py (main session)."
+  },
+  {
+   "id": "B-lean-8",
+   "confirmed": true,
+   "owner": "WP-D_plumbing_liquids",
+   "severity": "low",
+   "reviewer_owner": "WP-D_plumbing_liquids",
+   "reviewer_severity": "low",
+   "evidence": "Re-ran t_parcels_big.py: seed 3, 730 entities: 5 measures 3.14 ms against one parcels() 0.57 ms, 18 % of project(). Seed 11, 764 entities: 26 %. Seed 25, 671 entities: 24 %. Re-ran t_parcels.py: digests ['0e3158d2f9', 'd83401d18c', 'df36ee3072'] are the same as committed and with the hook restricted to the asked kind (1.35 s against 1.65-1.88 s). Code: hardening.py:253-256 _measure(kind) returns parcels(state)[kind], and parcels (:219) runs reported_parcels for all five KINDS and scans every entity. This is pure waste and no result changes."
+  },
+  {
+   "id": "B-lean-9",
+   "confirmed": true,
+   "owner": "WP10",
+   "severity": "low",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "low",
+   "evidence": "Re-ran t_fp.py: 'fingerprint() 0.090 s, _ledger_data_digest() 0.002 s, idle_key() 0.092 s per call', '2430 -> 224 s of idle_key alone'. Code: run.py:376-383 `code or fingerprint()`, and grep shows only tests pass code=. A per-process memo is also closer to the truth: the code a process runs is the code it imported, not the files on disk at the moment of the call."
+  },
+  {
+   "id": "B-lean-10",
+   "confirmed": true,
+   "owner": "WP6",
+   "severity": "low",
+   "reviewer_owner": "WP6",
+   "reviewer_severity": "low",
+   "evidence": "battery/__init__.py:633 `def audit(spec, n=200, builds=None)` never reads builds, though :526 passes `audit(spec, builds=builds)`. 9.7 audits 200 extra houses, so V's builds are not meant to be reused and the parameter only misleads. t_dead.py lists generate.py:235 _effectful_entries, policies.py:417 json_safe, trace.py:434 success_ids and trace.py:510 top_of. A grep of the whole repo (py, json, md) finds each name only at its def. heldout_rates is correctly left out: WP6.json and handoff_WP6.md record it as an S7 integration requested from WP5."
+  },
+  {
+   "id": "B-lean-11",
+   "confirmed": true,
+   "owner": "WP10",
+   "severity": "low",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "low",
+   "evidence": "A repo-wide grep finds _answer_kind only at tools/harden_audit.py:63 and in the review files. A nuance for the fix: as_if (:111-114) drafts every answer as kind 'entity', and _answer_kind is the helper that would infer word/number/set from the values. verify's draft (verify.py:3051) exports only answer names, not values, so it cannot be wired without the values. Delete it, as proposed, or wire it with the values; either way the unreferenced function is the defect."
+  },
+  {
+   "id": "B-lean-12",
+   "confirmed": true,
+   "owner": "WP-D_admin_inventory",
+   "severity": "low",
+   "reviewer_owner": "WP-D_admin_inventory",
+   "reviewer_severity": "low",
+   "evidence": "Re-ran t_reading.py. For field '', pets gives {'subject','quantity','value','unit','field': ''} and the other three omit field. They are otherwise identical. Code: pets/hardening.py:391 `if field is not None`, against `if field:` in food:149, admin:173 and outdoor_plants:601. The divergence cannot be reached today: every caller (pets/grooming.py, food/perception.py, food/hardening.py:180-181, admin_inventory/travel.py:63, outdoor_plants/verbs.py:446) passes a non-empty field or None. perceive.py:517 indexes a field only when it is a str. This is a duplication nit. The shared builder belongs in tasks/perceive.py (main session)."
+  }
+ ],
+ "summary": {
+  "findings": 12,
+  "confirmed": 12,
+  "refuted": 0,
+  "refuted_ids": [],
+  "severity_changed": {
+   "B-lean-1": "high -> medium",
+   "B-lean-3": "medium -> low",
+   "B-lean-4": "medium -> low"
+  },
+  "owner_changed": {},
+  "main_session_helpers": "B-lean-3 (kernel/ledger.py meter_add), B-lean-5 (systems/core.py mess_flow), B-lean-6 (kernel/engine.py identify-first over every entity parameter), B-lean-7 (systems/core.py kept), B-lean-12 (tasks/perceive.py reading): the named owner deletes its copy after the main session places the shared helper.",
+  "must_fix_before_migration": [
+   "B-lean-2",
+   "B-lean-1"
+  ]
+ },
+ "notes": "Adversarial verification of review_B_lean (12 findings) against the live tree on 2026-11-29. The reviewer's scripts were copied unchanged into C:/Users/keanu/.claude/projects/C--Users-keanu-OneDrive-Desktop-house-ai/orchestration/p2_VRF-B-lean/ (<vrf>), with t_replay.py's temp folder repointed there, and re-run from the project root: t_idle_mem, t_replay, t_record standard, t_meter, t_energy, t_branch, t_flow, t_identify, t_refuse, t_parcels_big, t_parcels, t_fp, t_dead, t_reading. One script of my own was added: v_replay_twice.py (B-lean-2: replay_status grows `replays` and changes the block on every call on the same code). Every finding reproduces. None was refuted: each is a real duplication, waste or unbounded-growth defect. Four are inert until specs are schema 4 (load_specs: 243 specs, 0 schema 4): B-lean-1, -2, -4 and -9. Five diverge only on inputs no current caller or data produces: B-lean-3 (water), -5, -6, -7 and -12. Severity changes: B-lean-1 high -> medium (memory per process, freed at exit, no wrong result). B-lean-3 medium -> low (all copies write the same meter today, by_device has no reader, cost_usd is a declared appliances deviation that no authored spec reads). B-lean-4 medium -> low (bounded, cached across agents, no result changes). B-lean-2 stays high: evidence.jsonl is persistent, is re-appended for every carried record at every gate run, is never compacted, and is re-parsed by every run. No owner changed. Nothing was written under reports/ (reports/cache does not exist after the runs) or under %USERPROFILE%\\.house_ai. No project file was edited apart from this result. Not checked: memory of an idle rollout for a large-house spec, full-level record size, and whether any current domain emits a self-flow that reaches the ledger's flow_writer skip (B-lean-5)."
+}

@@ -195,7 +195,8 @@ INCOMPATIBLE = [
 
 
 def product_classes(product):
-    info = PRODUCTS.get(product, {})
+    # other domains' things carry product as a dict (garden bags): no cleaning chemistry, never a crash
+    info = PRODUCTS.get(product, {}) if isinstance(product, str) else {}
     classes = dict(info.get("classes", {}))
     if product == "hydrogen_peroxide":
         classes["oxidizer_peroxide"] = 1.0

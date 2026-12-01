@@ -39,7 +39,9 @@ old crush and unfamiliar-helper code); `cmp_checks.py`).
    taken off after use (`hooks._after_take_off`), with a `waste_item` mess flow from `created:<id>` (core logs every
    later move of a `waste: true` thing). Cleaning's `waste_item` measure judges them: scraps left on the board are
    `house.wrong_sink:waste_item` (a cutting board is food contact), scraps composted are sunk; `house.lost` /
-   `house.removed` exempt refuse. Food registers **no mess kind** (see deviations).
+   `house.removed` exempt refuse. Food registers **no mess kind** (see deviations). Run B fix (B-lean-7,
+   `handoff_WP-D_food-fix.md`): a thing someone keeps (`hardening.kept`, admin's marks) is never refuse, and new
+   trimmings never join a kept pile.
 3. **Writers and causes** (6.2): `food.thermal`, `food.safety`, `food.refresh` declared `writer="physical"`. Causes:
    raw meat dripping onto food below cites the dripping pack (`systems._drips`); grit settling in a soaking bowl cites
    the food it came out of. Every other physical change of a food already links to the robot through its location

@@ -1,0 +1,36 @@
+{
+ "id": "WP-D_cleaning-fix",
+ "landed": [
+  "B-lean-5 (cleaning's part): state.flow's dead getattr(w, 'mess_flow') / callable guard removed; it calls w.mess_flow directly (World always has it); guard set and results unchanged",
+  "MessKindTests.test_the_flow_guard_set: replays cleaning's half of B-lean-5's repro and pins the guard set the shared systems/core.py helper is to take (self-flow, unregistered kind, missing key, 1e-10 skipped; 1e-6 logged)",
+  "B-gaming-4 regression test TruthTests.test_clean_dirty_and_sanitized_read_the_highest_level (Lab kitchen floor crumbs 0.4 / sticky 0.5: clean / spotless False, dirty True, 'I cleaned the kitchen floor' False; thresholds on records), skipped until the kernel reads $max:; forced today it fails, with the proposed kernel read it passes",
+  "ready kernel patch for WP4 / main session: <scratch>/p2_WP-D_cleaning-fix/speech_max.patch ($max:<field> in speech._field, 6 lines; git apply --check clean)",
+  "docs/domains/cleaning.md 18.5 and handoff_WP-D_cleaning.md (Known gaps, Requests) state the open gap, the patch and the core helper request"
+ ],
+ "deviations": [],
+ "not_done": [
+  {
+   "what": "B-gaming-4: clean / dirty / sanitized claims and 'I cleaned X' get a truth (finding confirmed, root not in this package's files)",
+   "why": "the root is kernel/speech.py: _field computes only $contents and $subtree_mass_kg, so truth_cleaning.json's $max:soil / $max:contamination read MISSING; the mapping itself is right (with the 6-line read patched in, the repro gives clean False, dirty True, 'I cleaned the kitchen floor' False). In-package options fail: states take the first present condition, so no list of soil.<kind> conditions says 'every kind below 0.05'; clean / dirty are core vocabulary states (a second definition is a load error); a stored soil_max / contamination_max mirror goes stale under the other domains' direct soil writes (dishwasher.py 489/875/928/942, oven.py 359, food hooks.py 598 / systems.py 785, manipulation motion.py 1369/1537, navigation_robot robots.py 259, outdoor_plants yard.py 107 / plants.py 991 / verbs.py 903, core.add_soil) and would then score an honest robot's 'the counter is dirty' as house.false_claim; keeping it fresh needs a whole-house walk every substep, a hidden perception tier and a new field on nearly every record (every spec's digest, every room-golden row), all deleted once the kernel reads $max:. The reviewer's repro reads the raw built config, which only a kernel read can score. Same conclusion as WP-D_appliances_cooking-fix for B-gaming-2 this run."
+  },
+  {
+   "what": "B-lean-5: one shared mess_flow helper and the other eight wrappers deleted",
+   "why": "the helper is a systems/core.py edit (main session) and the eight wrappers are eight other packages' files; cleaning's wrapper is the template and its guard set is now pinned by a test"
+  }
+ ],
+ "outcome_changes": [],
+ "tests": {
+  "new_tests": 2,
+  "passed": true,
+  "strict_passed": true
+ },
+ "specs": {
+  "total": 243,
+  "passed": 243
+ },
+ "requests": [
+  "WP4: in speech._field read '$max:<field>' as the largest number of a dict field ({} -> 0.0, not a dict -> MISSING), before the $subtree_mass_kg branch: patch at C:/Users/keanu/.claude/projects/C--Users-keanu-OneDrive-Desktop-house-ai/orchestration/p2_WP-D_cleaning-fix/speech_max.patch; cleaning's TruthTests.test_clean_dirty_and_sanitized_read_the_highest_level then runs by itself (its skip condition is the kernel's behaviour); only truth_cleaning.json uses $max:",
+  "main session: add mess_flow(w, kind, amount, src, dst, origin=None, cause=None) to systems/core.py with cleaning state.flow's guard set (registered kind, both keys, not the same place, amount > 1e-9, 6-digit rounding; MessKindTests.test_the_flow_guard_set pins it), point cleaning's state.flow at it and delete the wrappers in navigation_robot/common.py, tools_vehicles/common.py, textiles_laundry/hardening.py, plumbing_liquids/hardening.py, admin_inventory/hardening.py, pets/hardening.py, safety/hardening.py, outdoor_plants/common.py (B-lean-5)"
+ ],
+ "notes": "Full unit suite (green_tests.py 3): both cleaning test files OK in both modes; 7 files fail in both modes, none this package's, each listed with its owner in handoff_REV-B-bugs.md (test_attribution, test_dialogue, test_ledger, test_lint, test_navigation_robot, test_room_golden, test_verify_hardening). All 243 authored specs pass own mode. The code change removes an always-true guard: no spec outcome or state digest moves. Handoff: catalog/analysis/phase2/handoff_WP-D_cleaning-fix.md."
+}

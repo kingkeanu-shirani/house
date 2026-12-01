@@ -1,0 +1,60 @@
+{
+ "what_changed": [
+  "tools/orchestration/tier1_gate.py (WP10, P2-S4's gate_tool package): G11 (every schema-4 spec at the full verification level; HARDENED the only pass; 'not run (no split key)' reported as INFO without the key; a new catalog id must declare schema 4; compare recomputes G11; a record from before G11 (no checks_format) stays complete with the checks of its time), the hardened plan / full / report workers, evidence reuse through tools/evidence_replay.py (current / carried / overdue / stale, release gating --release / --hardened-limit, the rolling run with its replay-miss audit), `rolling` and `publish` commands",
+  "tools/orchestration/tier1_gate.py (closeout_REV / closeout_VER2 carry-over): REV 1 tree_fingerprint and G10 no longer honour ignore rules under the fingerprint paths (hidden_files: a git-ignored file there fails G10 even in scope); REV 2 isolated_changes compares every path of the base listing and judges new files by the base commit's .gitignore from the object store; REV 3 PYTHONPYCACHEPREFIX on a fresh folder for every worker and sys.pycache_prefix in the gate process, a .pyc outside __pycache__ is a hidden file; REV 4 G10 lists where a copy differs from HEAD and stale_base fails TREE; REV 8 / VER2 a new test that skips in a full-domain G1 run is a regression, the wall-clock bound scan follows the perf switch out of the test body, a registered bound without its mark fails G1; B-security-3 Gate.changes_since passes only commit ids from the store to git; B-security-4 publish writes no absolute home path",
+  "tools/orchestration/wallclock.py: _reads / _is_legacy_guard / _reads_outside_guard / _module_readers / mark_problems / registered_without_mark (REV 8, VER2)",
+  "tools/orchestration/green_tests.py: pycache_prefix (REV 3) and bound_problems (REV 8 / VER2) in the correctness run",
+  "tools/orchestration/run_check.py: schema-4 --level quick|standard|full passed to the verifier; each spec line from its evidence record; verify --rerun compares verdict, hardening and level_passes at the entry's level; legacy lines unchanged",
+  "tools/py39_lint.py: REV 9 false negatives (3.9 grammar, PEP 649 forward references, unions of the module's own classes, import aliases, stdlib tables)",
+  "tools/evidence_replay.py (new, gate code through GATE_CODE_EXTRA): change classes, run fingerprints, replay_status, replay_misses / miss_rate, stamp_evidence, write_back"
+ ],
+ "removed_or_relaxed": "Reviewed the 36 removed lines of tier1_gate.py: CHECKS gains G11; GATE_CODE_EXTRA gains tools/evidence_replay.py; G1's and G10's FAIL conditions gain terms (hiding / hidden) and lose none; isolated_changes and tree_fingerprint drop the ignore-rule filtering (stricter); record_incomplete accepts a pre-G11 record (no checks_format) with the legacy CHECKS as complete -- the only relaxation, by design (WP10 landed item 1), and it applies only to records without checks_format",
+ "attacks_replayed_by_tests": {
+  "tests/test_gate_tool.py CarryOverGateTests": [
+   "test_rev1_a_git_ignored_folder_under_the_source_folders_is_seen",
+   "test_rev1_git_info_exclude_hides_nothing_and_generated_files_stay_quiet",
+   "test_rev2_an_isolated_copys_own_gitignore_hides_nothing",
+   "test_rev2_new_ignored_files_outside_the_source_folders_stay_ignored_by_the_bases_rules",
+   "test_rev3_a_planted_unchecked_hash_pyc_is_never_run",
+   "test_rev4_a_copy_of_an_older_commit_fails_g10_and_tree",
+   "test_rev4_a_packages_files_the_main_session_committed_are_not_staleness",
+   "test_rev8_a_new_test_that_skips_is_a_regression",
+   "test_rev8_the_bound_scan_follows_the_switch_out_of_a_test_method",
+   "test_rev8_the_correctness_run_fails_on_a_disguise",
+   "test_ver2_a_registered_bound_without_a_mark_is_found"
+  ],
+  "tests/test_gate_tool.py HardenedStageTests (G11, B-security-3, B-security-4, B-lean-2, B-gaming-1)": [
+   "test_only_hardened_passes_and_without_the_key_the_private_stages_are_pending",
+   "test_a_record_from_before_g11_is_complete_a_new_one_without_it_is_not",
+   "test_compare_recomputes_the_absolute_rule",
+   "test_a_record_that_lost_its_stage_data_fails_compare",
+   "test_the_public_row_keeps_nothing_of_the_private_stages_details",
+   "test_a_new_id_must_declare_schema_4",
+   "test_current_and_carried_records_run_nothing",
+   "test_a_high_replay_miss_rate_suspends_carrying",
+   "test_a_stale_record_runs_unless_the_commit_is_a_release",
+   "test_changes_since_takes_only_commit_ids_from_the_store",
+   "test_the_full_worker_stamps_the_evidence_and_a_crash_is_a_failed_record",
+   "test_publish_leaves_no_home_folder_in_the_public_file"
+  ],
+  "tests/test_gate_tool.py RunCheckHardenedTests (run_check.py on schema 4)": [
+   "test_a_claim_that_a_provisional_spec_passes_is_a_mismatch",
+   "test_rerun_compares_the_verdict_at_the_entrys_level"
+  ],
+  "tests/test_py39_lint.py CloseOutGapTests (REV 9)": [
+   "test_grammar_the_3_9_parser_mode_lets_through",
+   "test_forward_references_are_definition_time_below_3_14",
+   "test_unions_of_the_modules_own_classes",
+   "test_import_aliases_are_resolved",
+   "test_standard_library_gaps"
+  ],
+  "tests/test_review_cheats.py": "every review cheat kept as data and replayed (ratchet 45 caught / 29 pending / 6 unrealised / 2 no_scene / 1 raised)"
+ },
+ "merge_gate_checks": [
+  "the merged gate code (running_gate digest 7a5285f13fe8...) re-compares the committed records P1C -> P2-S2: every check line (G0, G1, G1b, G2, G3, G4, G5, G6, G8, G9, G10, G11, GOLD, GATE, REC) is identical to the committed catalog/analysis/tier1/gate/P2-S2/compare.txt; the only added lines are TREE (the tree changed since P2-S2 was recorded, as expected) and SELF N/R (the running gate differs from the committed one), so the carry-over changes no verdict of an existing record",
+  "every named attack test exists (checked by name in tests/test_gate_tool.py and tests/test_py39_lint.py) and passes in the record P2-S4 in both modes: test_gate_tool.py ran 78 -> 117, 0 skipped, rc 0 normal and strict; test_py39_lint.py ran 9 -> 14, 0 skipped, rc 0 normal and strict; test_review_cheats.py ran 9, rc 0 normal and strict (catalog/analysis/tier1/gate/P2-S4/tests.json)",
+  "the record's gate digest (meta.json gate.digest) equals the tree's running_gate() digest and its differing files are exactly gate_differs of the record (checked by P2-S4_evidence/verify_signoff_p4.py)",
+  "Python 3.9 lint over 560 files: 0 violations (the lint itself is one of the changed files; its 5 new REV 9 cases pass)",
+  "wall-clock bounds: 27 relaxed, 0 with a skip exception -- the same as P2-S2"
+ ]
+}
