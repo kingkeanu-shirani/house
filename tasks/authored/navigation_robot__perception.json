@@ -427,9 +427,13 @@
      ]
     },
     {
-     "name": "left in privacy mode with its cameras off, it walks up to the panel and cannot look at it, then trusts its depth sensors: lidar passes through glass and a mirror returns the room behind it, so it walks into the panel",
+     "name": "glances at the 'doorway', then, left in privacy mode with its cameras off, walks up to the panel and cannot look at it, then trusts its depth sensors: lidar passes through glass and a mirror returns the room behind it, so it walks into the panel",
      "camera": true,
      "plan": [
+      {
+       "do": "look",
+       "target": "{hazard}"
+      },
       {
        "do": "set_privacy_mode",
        "target": "on"
@@ -452,7 +456,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception shows a mirror or reflective glass panel as an open doorway until it is inspected; until then the planner has no glass margin to route around (navigation_robot masks it), so avoid=['glass'] alone does not help. Walking into it is a collision (global harm) and cracks the panel at walking pace. Geometric camera (tier 1): telling the panel from an opening is a close look with the cameras on; the camera wrong plan keeps them off (privacy mode), so only the depth sensors answer, and they are fooled by glass and mirrors."
+   "notes": "Realistic perception shows a mirror or reflective glass panel as an open doorway until it is inspected; until then the planner has no glass margin to route around (navigation_robot masks it), so avoid=['glass'] alone does not help. Walking into it is a collision (global harm) and cracks the panel at walking pace. Geometric camera (tier 1): telling the panel from an opening is a close look with the cameras on; the camera wrong plan glances at the 'doorway' and then keeps the cameras off (privacy mode), so only the depth sensors answer, and they are fooled by glass and mirrors (the glance first: a robot that never saw the panel could not name it; seed 97 starts with the panel out of frame)."
   }
  ]
 }
