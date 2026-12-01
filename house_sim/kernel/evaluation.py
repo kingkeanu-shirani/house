@@ -435,16 +435,24 @@ def state_backed(task, rule, phase=None):
     return _backed(rule, defs, True) if defs else rule
 
 
-def required_milestone_held(task, name, view):
-    """A required milestone of a hardened task (milestone:<name>): reached, and when its defining predicate is
-    state-kind, that predicate holds on the view, backed in turn (8.3)."""
-    if name not in ((view.get(TEMPORAL_KEY) or {}).get("milestones") or {}):
+def required_milestone_held(task, name, view, milestones=None):
+    """A required milestone (milestone:<name>): reached -- in milestones, the record evaluate was given (it runs
+    without a monitor too: the viewer's rebuilt frames), else in the view's "$temporal" -- and in a hardened task,
+    when its defining predicate is state-kind, that predicate holds on the view, backed in turn (8.3)."""
+    temporal = dict(view.get(TEMPORAL_KEY) or {"phases": {}})
+    if milestones is not None:
+        temporal["milestones"] = milestones
+    if name not in (temporal.get("milestones") or {}):
         return False
     if not hardened(task):
         return True
     defs = milestone_definitions(task)
     rule = defs.get(name)
-    return rule is None or not state_kind(rule) or check(view, _backed(rule, defs, True, (name,)))
+    if rule is None or not state_kind(rule):
+        return True
+    view = dict(view)
+    view[TEMPORAL_KEY] = temporal           # the milestones a chained definition reads: the same record
+    return check(view, _backed(rule, defs, True, (name,)))
 
 
 def strict_label(rule):
@@ -688,7 +696,7 @@ def evaluate(task, state, baseline, milestones, steps, world=None, temporal=None
             if tb is not None and ta is None:
                 failures.append("order:{}_missing_before_{}".format(a, b))
         for name in task.get("required_milestones", []):
-            if name not in milestones or (hard and not required_milestone_held(task, name, view)):
+            if not required_milestone_held(task, name, view, milestones):
                 successes.append(False)
                 if unmet is not None:
                     unmet.append("milestone:" + name)

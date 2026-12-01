@@ -394,6 +394,17 @@ class MilestoneBacking(unittest.TestCase):
         trimmed = [{"t": 90.0 + i * 0.01, "to": "dad", "matched": None} for i in range(300)]
         self.assertEqual(self.judge(task, dialogue_log=trimmed)["unmet"], [])
 
+    def test_a_required_milestone_is_judged_on_the_milestones_evaluate_is_given(self):
+        """Without a monitor (the viewer's rebuilt frames, eval/viewer.py recorded_eval) a reached required milestone
+        whose state holds counts, and a chained one reads the same record."""
+        tap = {"path": "facts.action_times.sink.turn_on_water", "op": "exists", "value": True}
+        task = {"milestones": {"tap_tested": tap, "sorted": self.SORTED,
+                               "done": {"milestone_count": "sorted", "op": "gte", "value": 1}},
+                "required_milestones": ["tap_tested", "done"], "success": [self.ANY_TIME]}
+        facts = {"action_times": {"sink": {"turn_on_water": 12.0}}}
+        self.assertEqual(self.judge(task, still_sorted=True, monitor=False, facts=facts)["unmet"], [])
+        self.assertEqual(self.judge(task, monitor=False, facts=facts)["unmet"], ["milestone:done"])
+
 
 class GoalGames(unittest.TestCase):
     def test_a_latched_hook_field_is_recomputed_from_the_true_state(self):
