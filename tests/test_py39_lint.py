@@ -166,12 +166,19 @@ class CloseOutGapTests(unittest.TestCase):
         self.assertEqual(problems(source), [], source)
 
     def test_grammar_the_3_9_parser_mode_lets_through(self):
-        self.assertFound("y = a[x := 1]\n", "assignment expression in an index")
-        self.assertFound("y = a[x := 1, 2]\n", "assignment expression in an index")
-        self.assertFound("s = {y := 1, 2}\n", "assignment expression in a set")
-        self.assertFound("a = b[*c]\n", "star in a subscript")
-        self.assertFound("a = b[1, *c]\n", "star in a subscript")
-        self.assertFound("def f(*args: *Ts):\n    pass\n", "*args annotation")
+        # On an interpreter at least as new as the form, ast.parse(feature_version=(3, 9)) lets it through and the lint's
+        # own check must name it. An older one (CI runs 3.9) may reject the source itself, and then the parse check
+        # reports it; 3.9's parser rejects the index form but accepts the set form.
+        def assertFlagged(source, added_in, name):
+            found = [m for _, m in problems(source)]
+            accepted = (name,) if sys.version_info >= added_in else (name, "not Python 3.9 syntax")
+            self.assertTrue(any(n in m for n in accepted for m in found), (source, found))
+        assertFlagged("y = a[x := 1]\n", (3, 10), "assignment expression in an index")
+        assertFlagged("y = a[x := 1, 2]\n", (3, 10), "assignment expression in an index")
+        assertFlagged("s = {y := 1, 2}\n", (3, 10), "assignment expression in a set")
+        assertFlagged("a = b[*c]\n", (3, 11), "star in a subscript")
+        assertFlagged("a = b[1, *c]\n", (3, 11), "star in a subscript")
+        assertFlagged("def f(*args: *Ts):\n    pass\n", (3, 11), "*args annotation")
         self.assertClean("y = a[(x := 1)]\ns = {(y := 1), 2}\nt = a[(*b, 1)]\nu = [*a, *b]\nv = a[1:2]\n")
 
     def test_forward_references_are_definition_time_below_3_14(self):
