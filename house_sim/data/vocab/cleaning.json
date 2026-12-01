@@ -16,7 +16,7 @@
  "states": {
   "soapy": {"synonyms": ["sudsy", "soaped", "soap_on_it"], "opposite": "rinsed", "evidence": [{"field": "cl_suds"}]},
   "rinsed": {"synonyms": ["soap_free", "rinsed_off"], "opposite": "soapy", "evidence": [{"field": "cl_suds"}]},
-  "sanitized": {"synonyms": ["disinfected", "sanitised", "disinfected_surface"], "opposite": "dirty", "evidence": [{"field": "contamination"}]},
+  "sanitized": {"synonyms": ["disinfected", "sanitised", "disinfected_surface"], "evidence": [{"field": "contamination"}]},
   "air_dried": {"synonyms": ["drip_dried", "air_dry"], "evidence": [{"field": "wetness"}]}
  }
 }

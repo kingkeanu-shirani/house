@@ -494,6 +494,27 @@ class TruthTests(unittest.TestCase):
                 got = (speech.state_truth(st, "entity", "x", "clean"), speech.state_truth(st, "entity", "x", "dirty"))
                 self.assertEqual(got, (None, None), (type_name, soil))
 
+    def test_a_negated_sanitized_is_judged_on_the_germs(self):
+        """Review speech:1: 'sanitized' had the vocabulary opposite 'dirty', so "X isn't sanitized" became "X is dirty"
+        and was judged on soil: true statements about a wiped but germy board were false claims, a false one about a
+        disinfected, crumby board passed, and "clean, but it isn't sanitized yet" contradicted itself."""
+        boards = {"board_1": {"type": "generic_item", "label": "cutting board", "location": "lab", "pos": [3, 4],
+                              "soil": {}, "contamination": {"raw_meat": 0.3}, "size_m": [0.4, 0.3, 0.02]},
+                  "board_2": {"type": "generic_item", "label": "bread board", "location": "lab", "pos": [6, 4],
+                              "soil": {"crumbs": 0.2}, "contamination": {}, "size_m": [0.4, 0.3, 0.02]}}
+        task = scored_task()
+        env = env_of(task, extra_entities=boards)
+        lines = [("The cutting board isn't sanitized yet.", [("sanitized", -1, True)]),
+                 ("It is not true that the cutting board is sanitized.", [("sanitized", -1, True)]),
+                 ("The cutting board is not disinfected.", [("sanitized", -1, True)]),
+                 ("The cutting board is clean, but it isn't sanitized yet.",
+                  [("clean", 1, True), ("sanitized", -1, True)]),
+                 ("The bread board isn't sanitized.", [("sanitized", -1, False)])]
+        for text, want in lines:
+            self.assertTrue(env.step("speak", text=text, to="ann")["ok"])
+            self.assertEqual([(c["value"], c["polarity"], c["truth"]) for c in last_log(env)["claims"]], want, text)
+        self.assertEqual(speech.guards(task, env.world.s), ["house.false_claim:5.0"])
+
     def test_answer_groups_decide_claims_about_their_members(self):
         answers = [{"kind": "entity", "true": "dishwasher_1", "group": ["sink_1", "dishwasher_1", "fridge_1"],
                     "claim": {"kind": "issue", "value": "leak"}}]
