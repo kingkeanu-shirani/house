@@ -43,6 +43,10 @@ def run_step(env, step):
 def rerun_without(test, *owners):
     """Run test in a child process whose HOUSE_SIM_DOMAINS leaves owners out of this run's domains: a path this domain
     takes only while another domain is absent is then tested in CI too, which loads every domain."""
+    only = plugins.enabled_domains()
+    # owners left out and still in charge (the child): fail, as a rerun would recurse with the same domains for ever
+    test.assertTrue(only is None or only & set(owners), "{} still own this path with HOUSE_SIM_DOMAINS={}".format(
+        " / ".join(owners), os.environ.get("HOUSE_SIM_DOMAINS")))
     env = dict(os.environ, HOUSE_SIM_DOMAINS=",".join(d for d in plugins.domain_modules() if d not in owners))
     name = ".".join(["tests", Path(__file__).stem] + test.id().split(".")[-2:])
     proc = subprocess.run([sys.executable, "-m", "unittest", name], cwd=str(ROOT), env=env, capture_output=True,
