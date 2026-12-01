@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .catalog import ROOT, read_jsonl, write_jsonl
+from .catalog import ROOT, read_jsonl, write_jsonl, write_text
 from .compiler import compile_specs
 from .kernel.predicates import digest
 from .tasks.verify import SEEDS, spec_hash, verify_many
@@ -90,7 +90,7 @@ def verify(root=ROOT, seeds=SEEDS, emit=print, only=None, workers=None, percepti
     if forced:
         run["forced"] = dict(forced)
         run["evidence"] = evidence_path
-    _write_text(root / run_path, json.dumps(run, indent=2) + "\n")
+    write_text(root / run_path, json.dumps(run, indent=2) + "\n")
     if forced:
         emit("Forced check ({}): {}/{} candidate entries pass; records in {} (the catalog evidence {} and the "
              "coverage reports are unchanged)".format(", ".join("{}={}".format(k, v) for k, v in sorted(forced.items())),
@@ -106,12 +106,6 @@ def _read_json(path):
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-
-
-def _write_text(path, text):
-    """Reports are LF text on every platform (Path.write_text would write CRLF on Windows)."""
-    with open(path, "w", encoding="utf-8", newline="\n") as stream:
-        stream.write(text)
 
 
 def report(root=ROOT):
@@ -155,7 +149,7 @@ def report(root=ROOT):
                "fidelity_done": dict(Counter(r["fidelity"] for r in rows if r["status"] == "DONE")),
                "by_kind": {k: dict(Counter(r["status"] for r in rows if r["kind"] == k)) for k in sorted({r["kind"] for r in rows})},
                "full_catalog_complete": all(r["status"] == "DONE" for r in rows), "implementation_hash": current}
-    _write_text(root / "reports/coverage_summary.json", json.dumps(summary, indent=2) + "\n")
+    write_text(root / "reports/coverage_summary.json", json.dumps(summary, indent=2) + "\n")
     sections = defaultdict(Counter)
     fidelity = defaultdict(Counter)
     for row in rows:
@@ -172,7 +166,7 @@ def report(root=ROOT):
     lines.extend(["", "## STUB and BLOCKED entries", ""])
     lines.extend("- {} — {}: {} ({})".format(r["id"], r["status"], r["text"], r["reason"]) for r in rows if r["status"] in ("STUB", "BLOCKED"))
     lines.extend(["", "TODO entries and reasons are retained in coverage.csv and reports/pending.jsonl."])
-    _write_text(root / "reports/COVERAGE.md", "\n".join(lines) + "\n")
+    write_text(root / "reports/COVERAGE.md", "\n".join(lines) + "\n")
     write_jsonl(root / "reports/pending.jsonl", [r for r in rows if r["status"] != "DONE"])
     return summary
 
@@ -240,6 +234,6 @@ def demo(root=ROOT, emit=print, seed=701):
                           "evaluation": {k: result[k] for k in ("success", "steps", "time_s", "score")}})
     result = {"demonstrated_sections": len(seen), "total_sections": len(sections),
               "missing_sections": [s for s in sections if s not in seen], "failures": failures, "scenarios": scenarios}
-    _write_text(root / "demos/manifest.json", json.dumps(result, indent=2) + "\n")
+    write_text(root / "demos/manifest.json", json.dumps(result, indent=2) + "\n")
     emit("Demonstrated and replay-verified {}/{} sections on held-out seed {}.".format(len(seen), len(sections), seed))
     return result
