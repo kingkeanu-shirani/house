@@ -3358,8 +3358,8 @@ class ReviewPhase1(unittest.TestCase):
 
     def test_the_sink_check_camera_wrong_plan_reports_the_sinks_dry_without_looking_in(self):
         """T-3b1a4024d46110-01's camera wrong plan inspected nothing, so its report was refused ('Inspect it before
-        reporting'): it made no report and ended as an idle robot does. It now looks at each sink (no crouch, no wrist
-        light: no joint seen) and reports both sinks dry, never having looked into either dark cabinet."""
+        reporting'): it made no report and ended as an idle robot does. It now looks at each basin (no crouch, no wrist
+        light, never at a joint) and reports both sinks dry, never having looked into either dark cabinet."""
         from house_sim.tasks.runner import build, make_env
         from house_sim.tasks.verify import wrong_plan_record
         with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
