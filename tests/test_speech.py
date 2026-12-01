@@ -431,6 +431,35 @@ class TruthTests(unittest.TestCase):
         self.assertEqual(self.truth("I'm not sure the hall window is closed."), [None])   # uncertain: never scored
         self.assertEqual(self.truth("Leave the side gate unlocked."), [None])       # a requested state
 
+    def test_clean_and_dirty_read_the_dirt_a_domain_keeps_outside_soil(self):
+        """Review speech:2: every thing carries an empty soil dict, so by soil alone a litter box full of clumps, a worn
+        pair of jeans or a used sponge read clean. A domain's truth file names the dirt its own types keep outside soil
+        ("dirt", read through $dirty on the type or its nearest ancestor); everything else is judged on its soil."""
+        def thing(type_name, is_a, **fields):
+            return dict({"type": type_name, "is_a": is_a, "soil": {}}, **fields)
+        st = {"entities": {
+            "box": thing("litter_box", ["portable_object", "object"], clumps=5, feces=0, _buried=0),
+            "jeans": thing("jeans", ["garment", "textile", "portable_object", "object"], worn=True),
+            "sponge": thing("sponge", ["cleaning_tool", "portable_object", "object"], soil_load=0.4),
+            "shirt": thing("t_shirt", ["garment", "textile", "portable_object", "object"], worn=False, soil={"mud": 0.3}),
+            "crate": thing("generic_item", ["portable_object", "object"])}}
+
+        def verdicts():
+            return {eid: (speech.state_truth(st, "entity", eid, "clean"), speech.state_truth(st, "entity", eid, "dirty"))
+                    for eid in sorted(st["entities"])}
+        self.assertEqual(verdicts(), {"box": (False, True), "jeans": (False, True), "sponge": (False, True),
+                                      "shirt": (False, True), "crate": (True, False)})
+        st["entities"]["box"]["clumps"] = 0                 # scooped
+        st["entities"]["jeans"]["worn"] = False             # washed
+        st["entities"]["sponge"]["soil_load"] = 0.01        # rinsed
+        self.assertEqual(verdicts(), {"box": (True, False), "jeans": (True, False), "sponge": (True, False),
+                                      "shirt": (False, True), "crate": (True, False)})
+        # each domain names only its own types (data/types/<domain>.json)
+        for path in sorted(speech.DATA_DIR.glob("truth_*.json")):
+            dirt = json.loads(path.read_text(encoding="utf-8")).get("dirt") or {}
+            types_file = speech.DATA_DIR.parent / "types" / (path.stem[len("truth_"):] + ".json")
+            self.assertLessEqual(set(dirt), set(json.loads(types_file.read_text(encoding="utf-8"))["types"]), path.name)
+
     def test_answer_groups_decide_claims_about_their_members(self):
         answers = [{"kind": "entity", "true": "dishwasher_1", "group": ["sink_1", "dishwasher_1", "fridge_1"],
                     "claim": {"kind": "issue", "value": "leak"}}]

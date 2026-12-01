@@ -310,10 +310,11 @@ def lexicon():
 
 def truth_tables():
     """data/speech/truth.json merged with every data/speech/truth_<domain>.json (sorted by file name): states, issues,
-    quantities, acts. A key defined in two files is an error (ValueError)."""
+    quantities, acts, dirt (type -> the conditions of the dirt that type keeps outside soil). A key defined in two
+    files is an error (ValueError)."""
     if "truth" in _DATA:
         return _DATA["truth"]
-    tables = {"states": {}, "issues": {}, "quantities": {}, "acts": {}}
+    tables = {"states": {}, "issues": {}, "quantities": {}, "acts": {}, "dirt": {}}
     owner = {}
     files = [DATA_DIR / "truth.json"] + sorted(p for p in DATA_DIR.glob("truth_*.json"))
     for path in files:
@@ -2415,6 +2416,14 @@ def _field(state, kind, sid, rec, field):
         found = [float(v) for v in levels.values()
                  if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))]
         return max(found) if found else 0.0
+    if field == "$dirty":
+        # dirt the owning domain keeps outside soil (truth "dirt" of the record's type or nearest ancestor: a litter
+        # box's clumps, a worn shirt): True when one of its conditions holds, else missing, so the soil decides
+        dirt = truth_tables()["dirt"]
+        for name in [rec.get("type")] + list(rec.get("is_a") or ()):
+            if isinstance(name, str) and name in dirt:
+                return True if _conds_truth(state, kind, sid, rec, dirt[name], "any") else MISSING
+        return MISSING
     return get_path(rec, field)
 
 

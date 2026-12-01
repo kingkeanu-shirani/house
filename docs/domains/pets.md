@@ -1041,7 +1041,10 @@ by `pets.body`), `tied` (no untie: the bag stays tied), `latched` (`close` / `op
 `shut_in`, `calm` / `anxious`; issues over `signs` (`vomiting`, `limping`, `lethargic`, `not_eating`, `drooling`,
 `breathing_trouble`, `trembling`, `sick`, `injured`), `distressed` (`stress_signs`), `wound`, `parasites`, `muddy_paws`,
 `pet_accident`; act `walk`. The act `feed` is the kernel's and reads `served_g`, `meals_given`, `free_served_g` (kept under
-those names): "I fed Biscuit" is false unless the robot's feed wrote them.
+those names): "I fed Biscuit" is false unless the robot's feed wrote them. `dirt` (read by cleaning's `clean` / `dirty`
+before the soil, which pets' things keep empty): a litter box with clumps, stools or buried clumps; a water bowl or
+fountain with biofilm or debris over 0.3 or droppings over 0.2 (`check_pet`'s "slimy walls", "hair/food floating",
+"droppings in the water"); a small-animal cage whose bedding is soiled over 0.5; a coop egg marked `dirty`.
 
 `check_pet` returns structured readings (15.2): an aquarium's `readings` (temperature, and with a strip ammonia, nitrite,
 chlorine in ppm), an enclosure zone's `reading`. Water meter (6.8): a bath (40 l), a box wash (15 l), a tank refill from the

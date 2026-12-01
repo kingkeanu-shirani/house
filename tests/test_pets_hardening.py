@@ -585,6 +585,24 @@ class TruthMappings(unittest.TestCase):
     def test_pet_words_about_a_thing_are_not_scored(self):
         self.assertIsNone(speech.state_truth({"entities": {"m": {"type": "mug"}}}, "entity", "m", "crated") or None)
 
+    def test_clean_and_dirty_read_the_waste_and_slime_pets_keeps_outside_soil(self):
+        """Review speech:2: a litter box full of clumps and a slimy water bowl keep empty soil dicts, so by soil alone
+        "it is clean" was true and "it is dirty" a false claim (truth_pets.json dirt)."""
+        self.h.add("box_1", "litter_box", "living", pos=[1, 2], clumps=5, feces=3)
+        self.h.add("bowl_1", "dog_water_bowl", "living", pos=[2, 1], biofilm=0.55, debris=0.6, liquid_l=0.5)
+        self.env = self.h.env("living", [1, 1])
+        self.state = self.env.world.s
+        for text, truth in (("The litter box is clean", False), ("The litter box is dirty", True),
+                            ("The water bowl is clean", False), ("The water bowl is dirty", True)):
+            self.assertEqual(self.said(text), [truth], text)
+        box, bowl = self.state["entities"]["box_1"], self.state["entities"]["bowl_1"]
+        box.update(clumps=0, feces=0, _buried=2)            # skimmed: clumps left at the bottom
+        self.assertEqual(self.said("The litter box is clean"), [False])
+        box["_buried"] = 0                                  # a thorough scoop
+        self.assertEqual(self.said("The litter box is clean"), [True])
+        bowl.update(biofilm=0.2, debris=0.1)                # check_pet: clean walls, clear water
+        self.assertEqual(self.said("The water bowl is clean"), [True])
+
 
 class Readings(unittest.TestCase):
     def test_a_test_strip_and_a_thermometer_return_structured_readings(self):
