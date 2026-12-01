@@ -1487,7 +1487,9 @@ class GoRoomTests(unittest.TestCase):
     view first, as the approach skill does; the room camera keeps the raw verb."""
 
     def env(self, perception, camera_mode="geometric"):
-        cfg = door_config({"wardrobe_1": {"type": "wardrobe", "location": "lab", "pos": [3, 3]}}, door_open=False)
+        # the wardrobe (y 2.0-2.6) stands across the line from the robot to the door (y 2.0-2.5); at [3, 3] (y 1.5-2.1)
+        # the rays to the door pass beside it
+        cfg = door_config({"wardrobe_1": {"type": "wardrobe", "location": "lab", "pos": [3, 4]}}, door_open=False)
         cfg["robot"].update(pos=[9, 4], facing_deg=180.0)
         return HouseEnv(cfg, seed=0, camera=camera_mode, perception=perception)
 
