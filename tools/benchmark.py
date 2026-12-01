@@ -274,8 +274,9 @@ def clock_tick(clock):
 def usable_cpus():
     """The CPUs this process may run on (its affinity mask), where the platform says. A CPU quota (docker --cpus) is
     not in the mask: see cpu_quota()."""
-    if hasattr(os, "process_cpu_count"):
-        return os.process_cpu_count()
+    process_cpu_count = getattr(os, "process_cpu_count", None)      # 3.13+
+    if process_cpu_count is not None:
+        return process_cpu_count()
     if hasattr(os, "sched_getaffinity"):
         return len(os.sched_getaffinity(0))
     return None
