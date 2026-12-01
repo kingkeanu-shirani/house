@@ -105,8 +105,7 @@ PEAK_MEMORY_MEASURES = (
     "agent's are a plain harness episode.")
 WORKLOADS = {
     "default": {"agents": ["oracle", "random"], "max_steps": None,
-                "specs": ["T-48266979ae98d3-01",      # cleaning (T-442191e0145b6b-01's reference names a thing before
-                                                      # the robot has seen it: replayed, it diverges from step 3)
+                "specs": ["T-442191e0145b6b-01",      # cleaning
                           "T-60511a600e1d8d-01",      # appliances_cooking
                           "A-d66994a566899c-01",      # textiles_laundry (long simulated waits)
                           "T-108baebbfdf256-01",      # tools_vehicles
