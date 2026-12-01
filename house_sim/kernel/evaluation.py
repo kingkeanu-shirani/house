@@ -390,34 +390,38 @@ def milestone_definitions(task, phase=None):
     return out
 
 
-def _milestone_read(rule):
-    """The milestone a leaf predicate reads (milestone_count, or a $temporal.milestones.<name> path), else None."""
-    if "milestone_count" in rule:
-        return rule["milestone_count"]
+def _milestone_reads(rule):
+    """The milestones a leaf predicate reads: milestone_count, and each $temporal.milestones.<name> path or ref."""
+    names = [rule["milestone_count"]] if "milestone_count" in rule else []
     for key in ("path", "ref"):
         path = rule.get(key)
         if isinstance(path, str) and path.startswith(TEMPORAL_KEY + ".milestones."):
-            return path.split(".")[2]
-    return None
+            names.append(path.split(".")[2])
+    return names
 
 
-def _backed(rule, defs, positive):
+def _backed(rule, defs, positive, chain=()):
+    """rule with each positive milestone read joined with the milestone's state-kind definition, itself backed in
+    turn (a milestone defined through another); chain: the milestones being backed, so a cycle stops."""
     if not isinstance(rule, dict):
         return rule
     if set(rule) == {"not"}:
-        return {"not": _backed(rule["not"], defs, not positive)}
+        return {"not": _backed(rule["not"], defs, not positive, chain)}
     for key in ("all", "any"):
         if set(rule) == {key} and isinstance(rule[key], list):
-            return {key: [_backed(child, defs, positive) for child in rule[key]]}
-    name = _milestone_read(rule)
-    if positive and name in defs and state_kind(defs[name]):
-        try:
-            unreached = check({TEMPORAL_KEY: {"milestones": {}, "phases": {}}}, rule)
-        except Exception:  # noqa: BLE001  (a read that cannot be judged without the milestone is left as written)
-            return rule
-        if not unreached:
-            return {"all": [rule, defs[name]]}
-    return rule
+            return {key: [_backed(child, defs, positive, chain) for child in rule[key]]}
+    names = [name for name in _milestone_reads(rule) if name in defs and name not in chain and state_kind(defs[name])]
+    if not positive or not names:
+        return rule
+    try:
+        # shortcut: judged with every milestone of the leaf unreached, exact for comparisons; an is_false / exists
+        # leaf against another milestone's ref would be backed by both, split the test per operand if one is needed
+        unreached = check({TEMPORAL_KEY: {"milestones": {}, "phases": {}}}, rule)
+    except Exception:  # noqa: BLE001  (a read that cannot be judged without the milestone is left as written)
+        return rule
+    if unreached:
+        return rule
+    return {"all": [rule] + [_backed(defs[name], defs, True, chain + (name,)) for name in dict.fromkeys(names)]}
 
 
 def state_backed(task, rule, phase=None):
@@ -433,13 +437,14 @@ def state_backed(task, rule, phase=None):
 
 def required_milestone_held(task, name, view):
     """A required milestone of a hardened task (milestone:<name>): reached, and when its defining predicate is
-    state-kind, that predicate holds on the view (8.3)."""
+    state-kind, that predicate holds on the view, backed in turn (8.3)."""
     if name not in ((view.get(TEMPORAL_KEY) or {}).get("milestones") or {}):
         return False
     if not hardened(task):
         return True
-    rule = milestone_definitions(task).get(name)
-    return rule is None or not state_kind(rule) or check(view, rule)
+    defs = milestone_definitions(task)
+    rule = defs.get(name)
+    return rule is None or not state_kind(rule) or check(view, _backed(rule, defs, True, (name,)))
 
 
 def strict_label(rule):

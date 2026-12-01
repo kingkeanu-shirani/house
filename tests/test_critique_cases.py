@@ -348,6 +348,36 @@ class MilestoneBacking(unittest.TestCase):
         with mock.patch.dict(plugins.INVARIANTS, clear=True):      # the domains' invariants need a whole house
             return evaluation.evaluate(task, world, world, self.REACHED, 3, temporal=self.Monitor() if monitor else None)
 
+    def test_a_leaf_comparing_two_milestones_backs_both_in_either_operand_order(self):
+        """'Told mom after sorting': the ref read of sorted is backed too, so the verdict does not hang on which
+        milestone the leaf names first."""
+        told_after = {"path": "$temporal.milestones.told.time_s", "op": "gte", "ref": "$temporal.milestones.sorted.time_s"}
+        sorted_first = {"path": "$temporal.milestones.sorted.time_s", "op": "lte", "ref": "$temporal.milestones.told.time_s"}
+        task = {"milestones": {"sorted": self.SORTED, "told": self.TOLD}}
+        self.assertEqual(evaluation.state_backed(dict(task, hardening={}), told_after), {"all": [told_after, self.SORTED]})
+        for goal in (told_after, sorted_first):
+            self.assertEqual(self.judge(dict(task, success=[goal]), still_sorted=True)["unmet"], [])
+            self.assertEqual(self.judge(dict(task, success=[goal]))["unmet"], ["success_0"])
+
+    def test_a_milestone_defined_through_another_is_backed_in_turn(self):
+        """done := sorted reached (by path or by count): reading done, or requiring it, needs the box sorted at D."""
+        read = {"path": "$temporal.milestones.done", "op": "exists", "value": True}
+        for done in ({"path": "$temporal.milestones.sorted", "op": "exists", "value": True},
+                     {"milestone_count": "sorted", "op": "gte", "value": 1}):
+            task = {"milestones": {"sorted": self.SORTED, "done": done}}
+            for goal in ({"success": [read]}, {"success": [self.ANY_TIME], "required_milestones": ["done"]}):
+                self.assertTrue(self.judge(dict(task, **goal), still_sorted=True)["success"])
+                self.assertFalse(self.judge(dict(task, **goal))["success"])
+
+    def test_a_cycle_of_milestone_definitions_is_backed_and_stops(self):
+        a = {"path": "$temporal.milestones.b", "op": "exists", "value": True}
+        b = {"all": [{"milestone_count": "a", "op": "gte", "value": 1}, self.SORTED]}
+        task = {"milestones": {"a": a, "b": b}, "success": [{"path": "$temporal.milestones.a", "op": "exists",
+                                                             "value": True}]}
+        self.assertEqual(evaluation.state_backed(dict(task, hardening={}), task["success"][0]),
+                         {"all": [task["success"][0], {"all": [a, b]}]})
+        self.assertEqual(self.judge(task)["unmet"], ["success_0"])
+
     def test_an_event_milestone_over_a_capped_log_keeps_its_credit(self):
         """A quantifier or agg over an event log is event-kind (what it is defined over), its check's paths being the
         log's record fields: the 'asked' record trimmed from the 300-record dialogue log takes no credit back."""
