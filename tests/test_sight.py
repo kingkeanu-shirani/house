@@ -463,11 +463,17 @@ class OcclusionTests(unittest.TestCase):
             vs3 = sight.viewshed(geom3, far)
             self.assertEqual(sight.point_transmission(s.state, geom3, vs3, far, (3.25, 1.75, 1.0)), 1.0)
             self.assertAlmostEqual(sight.point_transmission(s.state, geom3, vs3, far, (3.25, 3.25, 1.0)), 0.6)
+            # inside the layer, in any of its cells: each listed cell is a box of its own, as los counts them
+            for p in ((1.25, 2.25, 1.0), (2.25, 2.25, 1.0), (3.25, 2.25, 1.0), (3.75, 2.25, 1.0)):
+                self.assertAlmostEqual(sight.point_transmission(s.state, geom3, vs3, far, p),
+                                       sight.los(s.state, "r", far[1:4], p, ignore=("robot",)))
             layer["porosity"] = 0.2                                     # dense: solid
             geom4 = sight.room_geom(s.state, "r")
             self.assertNotEqual(geom4.sig, geom3.sig)
-            self.assertEqual(sight.point_transmission(s.state, geom4, sight.viewshed(geom4, far), far,
-                                                      (3.25, 3.25, 1.0)), 0.0)
+            vs4 = sight.viewshed(geom4, far)
+            for p in ((3.25, 3.25, 1.0), (1.25, 2.25, 1.0), (2.25, 2.25, 1.0)):
+                self.assertEqual(sight.point_transmission(s.state, geom4, vs4, far, p), 0.0)
+            self.assertEqual(sight.lidar_ring(s.state, far, 30.0, geom4)[0], 2.5)    # into the layer at y 2.0
 
     def test_an_eye_on_a_cell_boundary_keeps_finite_slopes(self):
         # a device camera can sit exactly on a grid line; the first crossed cell then starts at distance 0

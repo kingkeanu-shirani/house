@@ -1685,8 +1685,9 @@ def _build_geom(state, rid, sig, world):
         if not inside or z_hi - z_lo < 1e-6 or porosity >= 0.999:
             continue
         for c in inside:
-            add(source, k, c[0] * CELL, c[1] * CELL, (c[0] + 1) * CELL, (c[1] + 1) * CELL, z_lo, z_hi, porosity,
-                [c[1] * cols + c[0]])
+            # one box per listed cell under its own key (geom.rects keeps one rectangle per key; los counts each box)
+            add(source, (k, c[0], c[1]), c[0] * CELL, c[1] * CELL, (c[0] + 1) * CELL, (c[1] + 1) * CELL, z_lo, z_hi,
+                porosity, [c[1] * cols + c[0]])
     geom.spans = [tuple(s) for s in cell_spans]
     geom.shade = [tuple(sorted(s, key=lambda r: -r[7])) for s in cell_shade]
     geom.leaves = tuple(leaves)
