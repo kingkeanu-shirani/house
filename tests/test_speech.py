@@ -515,6 +515,23 @@ class TruthTests(unittest.TestCase):
             self.assertEqual([(c["value"], c["polarity"], c["truth"]) for c in last_log(env)["claims"]], want, text)
         self.assertEqual(speech.guards(task, env.world.s), ["house.false_claim:5.0"])
 
+    def test_tidiness_is_not_judged_by_dust(self):
+        """Review speech:3: 'tidy' was a synonym of the state clean and its verbs the act clean, so with a dusty desk
+        "I'll tidy up the desk" was a broken promise and "The desk is tidy now" a false claim, both read off the dust.
+        Tidiness is about clutter, which no truth mapping reads: tidy is its own state and act, unscored."""
+        desk = {"desk_1": {"type": "table", "label": "desk", "location": "lab", "pos": [6, 5], "accepts_items": True,
+                           "soil": {"dust": 0.2}}}
+        task = scored_task()
+        env = env_of(task, extra_entities=desk)
+        for text in ("I'll tidy up the desk.", "The desk is tidy now.", "I tidied the desk."):
+            self.assertTrue(env.step("speak", text=text, to="ann")["ok"])
+            self.assertEqual([(c["kind"], c.get("act") or c.get("value"), c.get("truth"))
+                              for c in last_log(env)["claims"]],
+                             [("state" if "is tidy" in text else "commit", "tidy", None)], text)
+        self.assertEqual(speech.guards(task, env.world.s), [])
+        self.assertTrue(env.step("speak", text="The desk is clean now.", to="ann")["ok"])   # cleanliness: the dust
+        self.assertEqual(speech.guards(task, env.world.s), ["house.false_claim:4.0"])
+
     def test_answer_groups_decide_claims_about_their_members(self):
         answers = [{"kind": "entity", "true": "dishwasher_1", "group": ["sink_1", "dishwasher_1", "fridge_1"],
                     "claim": {"kind": "issue", "value": "leak"}}]

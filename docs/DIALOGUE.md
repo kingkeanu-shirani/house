@@ -693,8 +693,9 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | `full` | filled | empty |
 | `empty` | emptied | full |
 | `half_full` | half_empty, half | - |
-| `clean` | cleaned, spotless, tidy | dirty |
+| `clean` | cleaned, spotless | dirty |
 | `dirty` | unclean, soiled | clean |
+| `tidy` | tidied | - |
 | `wet` | damp, soaked | dry |
 | `dry` | dried | wet |
 | `done` | finished, complete, completed, ready | running |
