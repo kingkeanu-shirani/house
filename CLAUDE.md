@@ -85,4 +85,5 @@ must be registered in `perf_tests.json`, or `green_tests.py` fails.
   LLM agents also need `--allow-network`. Use `--dry-run` to estimate.
 - Never create the real split key (`--init-split-key`) without telling the owner first; private split material
   (`~/.house_ai`, `split_key`, `test_manifest.json`, `*__PRIVATE*`) is never committed.
+- Before finishing any task, remove temporary debug files, delete unused imports, and update README.md to reflect code changes
 - Status/history: `RESUME.md` and `PROGRESS.md` (latest sections), `catalog/analysis/phase*/`.
