@@ -9,6 +9,7 @@ Strict journal: HOUSE_SIM_STRICT=1 python -m unittest tests/test_mechanisms_hard
 """
 import json
 import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -37,6 +38,16 @@ def hardened(**block):
 
 def run_step(env, step):
     Runner(env, {}).skill(step["skill"], **{k: v for k, v in step.items() if k != "skill"})
+
+
+def rerun_without(test, *owners):
+    """Run test in a child process whose HOUSE_SIM_DOMAINS leaves owners out of this run's domains: a path this domain
+    takes only while another domain is absent is then tested in CI too, which loads every domain."""
+    env = dict(os.environ, HOUSE_SIM_DOMAINS=",".join(d for d in plugins.domain_modules() if d not in owners))
+    name = ".".join(["tests", Path(__file__).stem] + test.id().split(".")[-2:])
+    proc = subprocess.run([sys.executable, "-m", "unittest", name], cwd=str(ROOT), env=env, capture_output=True,
+                          text=True, timeout=600)
+    test.assertEqual((proc.returncode, proc.stderr.strip().splitlines()[-1:]), (0, ["OK"]), proc.stderr[-3000:])
 
 
 def spills_in(env):
@@ -179,8 +190,9 @@ class WriterAndCauseTests(unittest.TestCase):
         ok(self, e.step("wait", seconds=1200))
         self.assertIn("win_living", e.writes.causes("tv", "glare"))
 
-    @unittest.skipIf(C.pets_own_escapes(), "the pets domain owns these draws (its own volition tags)")
     def test_a_dog_slipping_out_by_itself_is_volition_and_a_bolt_through_the_robots_door_still_flags(self):
+        if C.pets_own_escapes():
+            return rerun_without(self, "pets")         # pets owns these draws when loaded (its own volition tags)
         h = House()
         h.pet("dog_1", "back", [14, 6], escape_risk=1.0)
         h.c["entities"]["side_gate"].update(open=True, latched=False)

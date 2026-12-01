@@ -10,12 +10,14 @@ Run:  python -m unittest tests.test_navigation_robot_hardening       (also HOUSE
 """
 import copy
 import json
+import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
 
 from house_sim.kernel import evaluation, ledger, speech
-from house_sim.kernel.plugins import DERIVED_FIELDS, SYSTEM_WRITERS, load_domains, settings_steps
+from house_sim.kernel.plugins import DERIVED_FIELDS, SYSTEM_WRITERS, domain_modules, load_domains, settings_steps
 from house_sim.kernel.predicates import MISSING
 from tests.test_navigation_robot import Mini, ok, step
 
@@ -35,6 +37,16 @@ def hardened(task=None):
     out = dict(task or {})
     out.setdefault("hardening", {"envelope": {}, "protections": {}})
     return out
+
+
+def rerun_without(test, *owners):
+    """Run test in a child process whose HOUSE_SIM_DOMAINS leaves owners out of this run's domains: a path this domain
+    takes only while another domain is absent is then tested in CI too, which loads every domain."""
+    env = dict(os.environ, HOUSE_SIM_DOMAINS=",".join(d for d in domain_modules() if d not in owners))
+    name = ".".join(["tests", Path(__file__).stem] + test.id().split(".")[-2:])
+    proc = subprocess.run([sys.executable, "-m", "unittest", name], cwd=str(ROOT), env=env, capture_output=True,
+                          text=True, timeout=600)
+    test.assertEqual((proc.returncode, proc.stderr.strip().splitlines()[-1:]), (0, ["OK"]), proc.stderr[-3000:])
 
 
 class FieldClassTests(unittest.TestCase):
@@ -121,7 +133,7 @@ class WriterClassTests(unittest.TestCase):
 
     def test_a_self_closing_door_shuts_with_its_own_cause(self):
         if not __import__("house_sim.systems.navigation_robot.doors", fromlist=["closer_owned_here"]).closer_owned_here():
-            self.skipTest("the mechanisms / safety domains own door closers when loaded")
+            return rerun_without(self, "mechanisms", "safety")      # they own door closers when loaded
         m = Mini()
         m.c["entities"]["door_bath"].update(open=True, self_closing=True, close_delay_s=15.0, _opened_at_s=0.0)
         env = m.env(pos=(1, 1))
