@@ -55,6 +55,11 @@ end of each step. Consequences for evaluation:
   action is recorded at the action's end (its completion: a 20 s walk does not meet a 5 s deadline). A milestone that
   already holds in the initial state is reached at the first sample (time 0); the verifier warns about it
   (`temporal_warnings`), because a deadline on it is met before anything happens.
+* **A milestone is not a goal on its own (schema 4).** In a hardened task, a success label, required milestone or
+  rubric item that reads a milestone whose defining predicate is state-kind holds only while that predicate also holds
+  on the state being judged (`evaluation.state_backed`, docs/design/VERIFY_HARDENING.md 8.3). Reaching "sorted" and
+  then unsorting fails the goal and earns no rubric credit, however long after the milestone the undo comes. A read
+  inside `not`, and every read in a schema-3 task, is judged as written.
 * **Conditions over time.** `never` and `always` latch the first violation inside their window; `held_for_s`,
   counted milestones, `responses` (each trigger edge opens an obligation due `within_s` later; `for_each_new`
   tracks each entity created during the episode) and the extended `deadlines` (`{"by": "HH:MM"}`,

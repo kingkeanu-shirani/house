@@ -2322,22 +2322,10 @@ def dynamic_facts(spec, seeds, gen, cover, budget, mode_outs, triggered=False):
 
 
 def _state_kind(rule):
-    """8.3: whether a success predicate is state-kind (it reads something that is not an append-only communication or
-    perception record)."""
-    event = ("report_log", "reports", "dialogue_log", "facts.speech_log", "messages", "camera_log", "facts.last_speech",
-             "received")
-    text = json.dumps(rule)
-    if '"said"' in text or '"report"' in text or '"report_set"' in text:
-        paths = re.findall(r'"path": "([^"]+)"', text)
-        return any(not p.startswith(event) and not (p.startswith("logs.") and not p.startswith(("logs.moves",
-                                                                                                "logs.gone")))
-                   for p in paths)
-    paths = re.findall(r'"(?:path|ref)": "([^"]+)"', text)
-    if not paths:
-        return True
-    return any(not p.startswith(event) and not (p.startswith("logs.") and not p.startswith(("logs.moves",
-                                                                                            "logs.gone")))
-               for p in paths)
+    """8.3: whether a success predicate is state-kind (kernel/evaluation.py state_kind, which the evaluation's
+    state-backed rule uses too)."""
+    from ..kernel.evaluation import state_kind
+    return state_kind(rule)
 
 
 def escape_facts(spec, analysis, mode_outs, expected, lookahead_triggered):

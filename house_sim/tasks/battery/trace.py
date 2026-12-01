@@ -422,9 +422,11 @@ def lookalikes(env, baseline):
 
 
 def goal_items(task):
-    """[(label, predicate)] of the task's success items (labels as finish names them)."""
-    from ...kernel.evaluation import labelled, recorded_labels
-    return labelled(task.get("success"), recorded_labels(task, "success"))
+    """[(label, predicate)] of the task's success items (labels as finish names them, predicates as finish judges
+    them: a state-backed label with its milestone's defining predicate, kernel/evaluation.py state_backed)."""
+    from ...kernel.evaluation import labelled, recorded_labels, state_backed
+    return [(label, state_backed(task, rule)) for label, rule in labelled(task.get("success"),
+                                                                          recorded_labels(task, "success"))]
 
 
 def failure_items(task):

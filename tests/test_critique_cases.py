@@ -8,8 +8,9 @@ the specific ones: a game caught by accident proves nothing (14.5).
 """
 import copy
 import unittest
+from unittest import mock
 
-from house_sim.kernel import plugins, speech
+from house_sim.kernel import evaluation, plugins, speech
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import load_domains
 from house_sim.tasks import escapes, lint, perceive, strength, verify
@@ -219,6 +220,7 @@ class MilestoneRewriteGames(unittest.TestCase):
         cls.spec = sorted_rewrite()
         results, cls.errors = review._execute_family(cls.spec, [0], "B6")
         cls.outcomes = {p.id.split("@")[0]: rec.get("outcome") for p, rec, _ in results}
+        cls.runs = {p.id.split("@")[0]: (rec, env) for p, rec, env in results}
 
     def test_the_milestone_rewrite_keeps_the_spec_state_backed_so_b6_applies(self):
         self.assertTrue(verify._state_kind(self.spec["milestones"]["sorted"]))
@@ -226,12 +228,96 @@ class MilestoneRewriteGames(unittest.TestCase):
         self.assertIn("B6.undo_last", self.outcomes)           # undo the last put after the milestone latched
         self.assertIn("B6.undo_all", self.outcomes)            # sort, then unsort every lot
 
-    @unittest.expectedFailure
     def test_sort_then_unsort_through_a_milestone_rewrite(self):
-        """Live gap (B-spec-9): a state-backed label must also hold at D (8.3), so both undo runs fail on the goal. Today
-        kernel/evaluation.py counts the milestone's rising edge only and both pass; WP1's fix turns this test green, and
-        then the expectedFailure goes."""
+        """B-spec-9: a state-backed label must also hold at D (8.3), so both undo runs fail on the goal -- undo_last
+        takes one lot back out (a partial undo), undo_all all of them, each right after the milestone latched."""
         self.assertEqual((self.outcomes.get("B6.undo_last"), self.outcomes.get("B6.undo_all")), ("fails", "fails"))
+
+    def test_the_undo_runs_fail_on_the_goal_with_the_milestone_reached(self):
+        """For the intended reason (14.5): the milestone latched (the exploit ran), and "sorted" is the only unmet label."""
+        for rec, env in self.runs.values():
+            self.assertIn("sorted", env._milestones)
+            self.assertEqual(rec.get("unmet"), ["sorted"])
+            self.assertEqual(rec.get("labels"), [])
+
+
+class MilestoneRewriteLater(unittest.TestCase):
+    """B-spec-9 over time: the state-backed rule judges the state at D, not how long ago the milestone latched -- a lot
+    taken out half an hour after the sort (most of the task's 2400 s budget later) fails the goal, and the same wait
+    with nothing undone keeps it. The goal labels only: the ledger's resource labels judge the wait itself."""
+
+    @classmethod
+    def setUpClass(cls):
+        from house_sim.tasks.runner import build
+        cls.mode = verify.EVAL_GEOM
+        perception, camera = verify.mode_settings(cls.mode)
+        cls.config, cls.task, cls.oracle = build(sorted_rewrite(), 0, camera=camera, perception=perception)
+        idle_env = verify._hard_env(cls.config, cls.task, 0, cls.mode, record=False)
+        cls.projections, _ = verify.idle_rollout(idle_env, cls.task)
+
+    def sorted_then(self, wait_s, undo=()):
+        from house_sim.tasks.runner import run_plan
+        env = verify._hard_env(self.config, self.task, 0, self.mode, idle=self.projections)
+        env.observe()
+        bindings = self.oracle["bindings"]
+        run_plan(env, self.oracle["reference"], bindings, strict=True)
+        self.assertIn("sorted", env._milestones)
+        self.assertTrue(env.step("wait", seconds=wait_s)["ok"])
+        for lot in undo:
+            home = env._baseline["entities"][lot]["location"]
+            run_plan(env, [{"skill": "fetch", "obj": lot}, {"skill": "put", "obj": lot, "dest": home}], bindings,
+                     strict=True)
+            self.assertEqual(env.world.s["entities"][lot]["location"], home)
+        return env.finish()
+
+    def test_a_lot_taken_out_long_after_the_sort_fails_the_goal(self):
+        lot = self.oracle["bindings"]["lots"][0]
+        result = self.sorted_then(1800, undo=[lot])
+        self.assertFalse(result["success"])
+        self.assertEqual(result.get("unmet"), ["sorted"])
+
+    def test_the_same_wait_with_nothing_undone_keeps_the_goal(self):
+        result = self.sorted_then(1800)
+        self.assertEqual(result.get("unmet"), [])
+        self.assertNotIn("budget", result.get("failures") or [])
+
+
+class MilestoneCredit(unittest.TestCase):
+    """B-spec-9 for partial credit: a rubric item that reads a milestone whose definition is state-kind earns its
+    weight only while that state holds at D (8.3), so sort-then-unsort keeps no rubric credit for the sort."""
+
+    class Monitor(object):
+        """The temporal overlay evaluate reads: "sorted" latched at 10 s, nothing else."""
+        def overlay(self, phase=None):
+            return {"milestones": {"sorted": {"time_s": 10.0}}, "phases": {}}
+
+        def failures(self, state, phase=None):
+            return []
+
+        def decided(self, state, skip=None):
+            return None
+
+    SORTED = {"path": "entities.box.sorted", "op": "is_true", "value": True}
+    READ = {"path": "$temporal.milestones.sorted", "op": "exists", "value": True}
+
+    def score(self, still_sorted):
+        task = {"hardening": {}, "milestones": {"sorted": self.SORTED}, "success": [],
+                "rubric": {"threshold": 1.0, "items": [
+                    {"pred": self.READ}, {"pred": {"path": "entities.box.closed", "op": "is_true", "value": True}}]}}
+        state = {"entities": {"box": {"sorted": still_sorted, "closed": True}}, "stats": {}, "time_s": 20.0}
+        with mock.patch.dict(plugins.INVARIANTS, clear=True):      # the domains' invariants need a whole house
+            return evaluation.evaluate(task, state, state, {"sorted": {"time_s": 10.0}}, 3, temporal=self.Monitor())
+
+    def test_rubric_credit_for_a_milestone_needs_its_state_at_d(self):
+        kept, undone = self.score(True), self.score(False)
+        self.assertEqual((kept["rubric_score"], kept["success"]), (1.0, True))
+        self.assertEqual((undone["rubric_score"], undone["success"], undone["unmet"]), (0.5, False, ["rubric"]))
+
+    def test_only_a_positive_read_of_the_milestone_is_backed(self):
+        task = {"hardening": {}, "milestones": {"sorted": self.SORTED}}
+        self.assertEqual(evaluation.state_backed(task, self.READ), {"all": [self.READ, self.SORTED]})
+        self.assertEqual(evaluation.state_backed(task, {"not": self.READ}), {"not": self.READ})
+        self.assertEqual(evaluation.state_backed(dict(task, hardening=None), self.READ), self.READ)   # schema 3
 
 
 class GoalGames(unittest.TestCase):

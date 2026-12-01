@@ -178,7 +178,7 @@ class PhaseController(object):
         if record["scored"]:
             from .evaluation import evaluation_view, score_phase
             view = evaluation_view(state, monitor, getattr(env, "mind", None))
-            score = score_phase(phase, view, state, env._baseline, monitor, start, now)
+            score = score_phase(phase, view, state, env._baseline, monitor, start, now, task=self.task)
             if reason == "budget":
                 score["success"] = False
                 score["failures"] = list(score["failures"]) + ["budget"]
@@ -312,7 +312,7 @@ class PhaseController(object):
                 out.append(dict(done[pid]))
             elif section.get("active") == pid:
                 start = {"t": section.get("started_s", 0.0), "stats": dict(section.get("stats") or {})}
-                score = score_phase(phase, view, state, baseline, monitor, start, None)
+                score = score_phase(phase, view, state, baseline, monitor, start, None, task=self.task)
                 out.append(dict(score, id=pid, started_s=start["t"], ended=False, scored=True, end_reason=None,
                                 steps=state.get("steps", 0) - int(section.get("started_step", 0)),
                                 time_s=round(float(state.get("time_s", 0.0)) - float(start["t"]), 3)))
