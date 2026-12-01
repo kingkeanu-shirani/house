@@ -4,9 +4,10 @@ The task runner used to translate every true id a step named into a handle (Real
 reference plan could act on a thing the robot had never seen; the harness, which issues handles only for what was
 perceived, refused those steps (T-442191e0145b6b-01's oracle diverged from step 3, and 71536f0 swapped the case out
 of tools/benchmark.py's default workload). Runner.do now brings a named thing into view first (Runner._perceive:
-walk to where it can be seen, look, inspect what holds it), and a step naming what no look can show (a thing inside a
-closed container) stops the plan with PlanError. Skills that have another way ask Runner.nameable first (go_room's
-own light for a doorway switch in a dark room, T-22bc2280c7e6be-01). The verifier runs every authored spec's
+walk to where it can be seen, look, inspect what holds it or peek inside it), and a step naming what no look can
+show (a thing inside a closed container) stops the plan with PlanError. Skills that have another way ask
+Runner.nameable first (go_room's own light for a doorway switch in a dark room, T-22bc2280c7e6be-01). The verifier
+runs every authored spec's
 reference and wrong plans through this runner (python -m house_sim --check FILE), so a spec that names an unseen
 thing fails its check; tests/test_benchmark_tool.py runs the restored benchmark case.
 
@@ -155,6 +156,35 @@ class AuthoredPlanTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertTrue(walks, "the plan named no tub it had not seen: this case no longer tests the walk back")
         self.assertFalse(env.evaluate()["success"])
+
+
+class PeekTests(unittest.TestCase):
+    def test_a_thing_in_an_open_tub_on_a_high_shelf_is_shown_by_a_wrist_peek(self):
+        """The head cannot see over the walls of an open tub on a shelving unit's 1.15 m shelf to a pod against its
+        near wall. The runner's last resort is the wrist looking straight down into the tub (inspect where=inside),
+        which frames all round the nadir (sight.pole_caps). Review tests:3: T-28ff695081cd2c-01's laundry shelf."""
+        config = world()
+        ents = config["entities"]
+        ents["shelf_unit_1"] = object_record("shelf_unit", "room_1", pos=[0, 4], rot=90, container=True,
+                                             accepts_items=True, open_shelving=True,
+                                             shelf_heights=[0.05, 0.6, 1.15, 1.7], inner_size_m=[0.95, 0.4, 0.5],
+                                             size_m=[1.0, 0.45, 1.8], blocks_path=True,
+                                             view={"porosity": 0.5})        # the shelving unit type's
+        ents["pod_tub_1"] = object_record("pod_tub", "shelf_unit_1", relation="in", shelf=2, container=True,
+                                          accepts_items=True, openable=True, open=True, portable=True,
+                                          inner_size_m=[0.18, 0.18, 0.15], size_m=[0.2, 0.2, 0.18])
+        ents["pod_1"] = object_record("detergent_pod", "pod_tub_1", relation="in", portable=True,
+                                      size_m=[0.04, 0.04, 0.03])
+        for eid in ("pod_tub_1", "pod_1"):
+            ents[eid].pop("pos", None)
+        env = realistic(config)
+        runner = Runner(env, {})
+        runner.do("approach", target="pod_tub_1")
+        self.assertNotIn("pod_1", env.realism.handles.by_id)
+        self.assertTrue(runner.do("pick_up", target="pod_1")["ok"])
+        peeks = [(e["target"], e["skill"]) for e in runner.trace
+                 if e["action"] == "inspect" and (e.get("args") or {}).get("where") == "inside"]
+        self.assertEqual(peeks, [("pod_tub_1", "perceive")])
 
 
 if __name__ == "__main__":

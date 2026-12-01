@@ -549,7 +549,8 @@ class Runner:
         camera frames it from (skills._to_viewpoint: sight.best_viewpoints, else next to it). Then the head aimed at
         it; still unseen, what holds it inspected (everything in or on an inspected holder is detected: Realism.missed,
         geo_detected) and another look; still unseen from within reach, the nearest viewpoint; still unseen and out of
-        reach, within reach and another look (_show walks back)."""
+        reach, within reach and another look; still unseen in an open holder within reach (geometric camera), the wrist
+        peeks inside it (_show walks back)."""
         issued = self.env.realism.handles.by_id
         state = self.state
         pos = tuple(state["robot"].get("pos") or (0, 0))
@@ -578,6 +579,13 @@ class Runner:
             # the bedroom doorway is backpack_1's best viewpoint, and the look from there missed it)
             skills._to_viewpoint(self, eid, reach=True)
             self._look_toward(eid, spot)
+        if geometric and eid not in issued and holder in issued and \
+                self.state["entities"][eid].get("relation", "on") == "in" and \
+                not self.state["entities"][holder].get("private") and \
+                camera_mod.peek_access(self.state, holder, "inside")[0]:
+            # the head cannot see over the holder's walls (T-28ff695081cd2c-01: a pod in a tub on a shelf); no peek
+            # into a private holder on the runner's own initiative
+            self.do("inspect", target=holder, where="inside")
 
     def _look_toward(self, eid, spot):
         """Look at a thing without naming it: room camera, a plain look; geometric camera, the head aimed at the
