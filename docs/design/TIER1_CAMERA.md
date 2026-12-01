@@ -432,9 +432,10 @@ quarter (half up). `occluded = 1 - visible_fraction`.
 ### 5.4 Relation rules (applied before the viewshed test of each sample)
 
 **a. On a floor or surface.** The support's own spans are skipped when `z >= support top - 0.02`. A top above the
-eye uses the near-edge rule: the point is visible only if `s >= (T - ez) / E(c)`. Example: a wardrobe top at 2.0 m,
-eye 1.35, item 0.3 m back from the front edge hides items shorter than `(T - ez) x g / d_edge`: 0.39 m at 0.5 m from
-the front, 0.065 m at 3 m.
+eye uses the near-edge rule: the point is visible only if `s >= (T - ez) / d_edge`, where `d_edge` is the horizontal
+distance at which the ray enters the support's box (the support is tested exactly along the ray). Example: a wardrobe
+top at 2.0 m, eye 1.35, item 0.3 m back from the front edge hides items shorter than `(T - ez) x g / d_edge`: 0.39 m
+at 0.5 m from the front, 0.065 m at 3 m.
 
 **b. Behind** (relation `behind`, the point sits in the support's back gap g = `behind_gap_m`, support top T_S < ez).
 The point is visible over S iff
