@@ -718,8 +718,6 @@ class RecordingTests(unittest.TestCase):
         env = env_of(scored_task())
         env.world.s["robot"].setdefault("faults", {})
         from house_sim.kernel import body
-        if not hasattr(body, "can_speak"):
-            self.skipTest("no speaker model")
         original = body.can_speak
         body.can_speak = lambda state: False
         try:
@@ -964,8 +962,6 @@ class MessFlowTests(unittest.TestCase):
         result = env.step("place", target="wrapper_1", destination="bin_1")
         self.assertTrue(result["ok"], result["message"])
         flows = [f for f in (env.world.s.get("logs") or {}).get("mess_flows") or () if f.get("op") == "flow"]
-        if not flows:
-            self.skipTest("this world does not track writers in a plain episode")
         self.assertEqual([(f["kind"], f["src"], f["dst"], f["amount"], f["origin"]) for f in flows],
                          [("waste_item", "entity:counter_1", "entity:robot", 1.0, "wrapper_1"),
                           ("waste_item", "entity:robot", "entity:bin_1", 1.0, "wrapper_1")])

@@ -815,8 +815,9 @@ class KernelRound5RedTeamFixTests(unittest.TestCase):
 
     # id-existence oracle ---------------------------------------------------------------------------------------
     def test_free_text_ids_are_neutralised_whether_or_not_they_exist(self):
-        if not (self.reg.known("fabric_softener") and self.reg.known("dishwasher")) or self.reg.known("layer"):
-            self.skipTest("registry types used by this test changed")
+        if not (self.reg.known("fabric_softener") and self.reg.known("dishwasher")):
+            self.skipTest("the fabric softener and the dishwasher are domain types (not loaded)")
+        self.assertFalse(self.reg.known("layer"), "the made-up id layer_2 below names a registry type now")
         hidden = {"type": "fabric_softener", "location": "room_3", "relation": "on", "pos": [1, 1]}
         env = self.env({"fabric_softener_1": hidden})
         text = "Is fabric_softener_1 or fabric_softener_2 or salt_jar_1 near room_1 or dishwasher_1_basket? Try layer_2."

@@ -29,7 +29,6 @@ from house_sim.generator import generate_house
 from house_sim.kernel import camera, sight
 from house_sim.kernel import realism as realism_module
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import ACTIONS
 from house_sim.kernel.predicates import digest
 from house_sim.kernel.registry import default_registry
 from house_sim.kernel.realism import INSPECT, LIGHT5, RECOGNIZE_FIELDS, VIEW_LEVELS
@@ -917,8 +916,6 @@ class HarnessTests(unittest.TestCase):
 
 class SearchAgentTests(unittest.TestCase):
     def test_the_search_agent_fetches_with_the_geometric_camera(self):
-        if "rows" not in ACTIONS["look"].params:
-            self.skipTest("needs look around with rows (CAM-ACTIONS)")
         from house_sim.agent import SearchAgent
         from house_sim.world import make_house
         # test_kernel's fetch houses exactly as its baseline builds them (K-CAM, CAM-RENDER / B3-MERGE not_done): all
@@ -946,8 +943,6 @@ class SearchAgentTests(unittest.TestCase):
         # with the wrist camera. K-CAM: the 10 cm cabinets as they are in both modes (the agent remembers that a small
         # cabinet showed "openable" from close by, and inspects what the wrist sees half hidden inside), and a
         # cabinet of a real size in realistic perception as before
-        if "rows" not in ACTIONS["look"].params or "peek" not in ACTIONS:
-            self.skipTest("needs the camera verbs (CAM-ACTIONS)")
         from house_sim.agent import SearchAgent
         from house_sim.world import make_house
         for mode, size in (("oracle", None), ("realistic", None), ("realistic", 0.4)):

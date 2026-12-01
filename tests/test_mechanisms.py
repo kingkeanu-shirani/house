@@ -1995,8 +1995,7 @@ class SecondarySupportTests(unittest.TestCase):
               label="microfiber cloth", tool_kind="cloth", affordances=["wipe"])
         e = h.env(room="kitchen", pos=(1, 1), hold={"right": "cloth"})
         r = e.step("wipe", "dw", tool="cloth")
-        if not r["ok"]:
-            self.skipTest("cleaning's wipe needs more setup here: " + r["message"])
+        self.assertTrue(r["ok"], r["message"])
         self.assertEqual(1, mech(e, "dw").get("accidental_presses"))
         self.assertEqual("running", ent(e, "dw")["appliance"]["state"])
         h.c["entities"]["dw"]["panel"]["clean_lock"] = True

@@ -472,19 +472,13 @@ class ViewerTests(unittest.TestCase):
         self.assertNotIn("pframes", checked)
 
     def test_real_harness_episode(self):
-        """End to end with the harness (house_sim/eval/run.py) when it is available: its log and saved replay."""
-        try:
-            from house_sim.eval.agents import make_agent
-            from house_sim.eval.run import run_episode
-        except ImportError:
-            self.skipTest("harness not available")
+        """End to end with the harness (house_sim/eval/run.py): its log and saved replay."""
+        from house_sim.eval.agents import make_agent
+        from house_sim.eval.run import run_episode
         chosen, spec, _, _ = self.buildable_spec()
         run = self.tmp / "results" / "run_harness"
         episode = {"catalog_id": chosen, "split": "dev", "seed": 0, "seed_tag": "dev:0", "phrasing": None, "perception": "realistic"}
-        try:
-            record = run_episode(spec, episode, make_agent("random"), caps={"max_steps": 8, "max_wall_s": 600}, out_dir=run)
-        except Exception as exc:  # noqa: BLE001 - the harness is another component, built concurrently
-            self.skipTest("harness run failed: {}: {}".format(type(exc).__name__, exc))
+        record = run_episode(spec, episode, make_agent("random"), caps={"max_steps": 8, "max_wall_s": 600}, out_dir=run)
         self.assertTrue(record.get("log"), record)
         (run / "episodes.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
         out = viewer.export_viewer(run / "episodes.jsonl")

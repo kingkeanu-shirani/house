@@ -95,14 +95,6 @@ def step(env, *args, **kw):
     return result, round(env.world.s["time_s"] - before, 3)
 
 
-def realistic_geometric_available():
-    try:
-        HouseEnv(config(), seed=0, perception="realistic", camera="geometric")
-    except NotImplementedError:
-        return False
-    return True
-
-
 # a 1.6 x 2.0 m bed (x 3.0-4.6, y 2.0-4.0, 25 cm clearance) with one toy near its west edge and one deep under it
 BED_SCENE = {"bed_1": {"type": "bed", "location": "lab", "pos": [6, 4], "accepts_items": True},
              "toy_1": item("bed_1", size=(0.12, 0.08, 0.06), relation="under", spos=[0.3, 0.5], label="toy"),
@@ -710,8 +702,6 @@ class ReadTests(unittest.TestCase):
         """Adoption-round request (people K-READ-LEVEL, safety 4): the geometric read grants only the fields its camera
         made out, which left a read-resolved look-alike unresolved (pick_up then refused 'You cannot tell what this is
         yet'). A read that printed its label now raises the entity's level as the room-mode read does."""
-        if not realistic_geometric_available():
-            self.skipTest("realistic + geometric not available")
         env = env_of(self.pill_scene(), perception="realistic", pos=(5, 4), facing=0.0)
         realism = env.realism
         record = env.world.s["entities"]["pills_1"]
@@ -1196,7 +1186,6 @@ class DeterminismTests(unittest.TestCase):
         w.rollback()
         self.assertEqual(sv.entities["toy_1"]["via"], "wrist")
 
-    @unittest.skipUnless(realistic_geometric_available(), "realistic perception with the geometric camera (CAM-RENDER)")
     def test_realistic_perception_with_the_camera_verbs(self):
         env = env_of(BED_SCENE, perception="realistic", pos=(5, 5))
         handle = env.realism.handles.handle("bed_1")

@@ -251,8 +251,6 @@ class LedgerAgainstIdleTests(unittest.TestCase):
 
     def test_the_writer_log_never_charges_a_scheduled_event(self):
         task, idle, env = self._event_run()
-        if getattr(env, "writes", None) is None:
-            self.skipTest("WP2's writer log is not in this tree")
         self.assertEqual(env.writes[("lamp", "on")][0], "volition")
         self.assertNotIn("house.changed:lamp.on", env.evaluate()["failures"])                 # without any idle
 
@@ -261,7 +259,7 @@ class LedgerAgainstIdleTests(unittest.TestCase):
         task = hardened(protections={"restore": ["category:light"]})
         idle = rollout(HouseEnv(copy.deepcopy(c), task, 3), 600, interval_s=300)
         env = HouseEnv(copy.deepcopy(c), task, 3)
-        self.assertTrue(env.step("go_to", "room_2")["ok"])
+        self.assertTrue(env.step("move", "room_2")["ok"])        # move is core's (go_to is navigation_robot's)
         self.assertTrue(env.step("approach", "lamp")["ok"])
         self.assertTrue(env.step("switch_on", "lamp")["ok"])
         labels = ledger.failures(task, env.world.s, env._baseline, env.world, idle)

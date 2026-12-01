@@ -419,20 +419,24 @@ class EchoExistenceTests(unittest.TestCase):
 
 class ApparentSizeTests(unittest.TestCase):
     """Review M1 / L2: view.px followed the true size, so px x range / focal told unresolved look-alike members of
-    different true sizes apart (bleach 0.30 m, detergent 0.28 m, booster 0.20 m behind one group record)."""
+    different true sizes apart (bleach 0.30 m, detergent 0.28 m, booster 0.20 m behind one group record). The member
+    types now share the laundry_jug group's size_m (registry lint lookalike_size_spreads), so the booster here is given
+    its own 0.20 m, as a task's setup may: the group still shows one size."""
 
     MEMBERS = ("chlorine_bleach_bottle", "oxygen_laundry_booster")
+    OWN_SIZE = {"oxygen_laundry_booster": [0.15, 0.1, 0.2]}
 
     def setUp(self):
         reg = default_registry()
         if not all(reg.known(t) for t in self.MEMBERS):
             self.skipTest("the look-alike member types are domain types (not loaded)")
-        sizes = {max(reg.resolve(t)["size_m"]) for t in self.MEMBERS}
-        if len(sizes) < 2:
-            self.skipTest("the members no longer differ in size")
+        sizes = {max(self.OWN_SIZE.get(t) or reg.resolve(t)["size_m"]) for t in self.MEMBERS}
+        self.assertEqual(len(sizes), 2, "the members must differ in true size, or these tests prove nothing")
 
     def twin(self, type_name, col=4):
         entity = {"type": type_name, "location": "lab", "pos": [col, 1], "mounted": True, "mount_height_m": 1.2}
+        if type_name in self.OWN_SIZE:
+            entity["size_m"] = list(self.OWN_SIZE[type_name])
         return env_of({"probe_1": entity}, camera_mode="geometric")
 
     def test_pixels_imply_the_size_the_record_shows(self):
