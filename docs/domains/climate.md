@@ -1052,7 +1052,9 @@ the meter in `model.py`; data `house_sim/data/verify/watch/climate.json` (genera
 * **Hazard zones (13.5).** A room with a burst pipe; a running heater with something at its grille or scorched (as the heater
   only); a warm-mist humidifier running with a child at home (as the humidifier only).
 * **Truth (13).** `truth_climate.json`: states heating, cooling, spinning; issues blocked_vent, closed_vent, dirty_filter,
-  wrapped_filter, reversed_filter, short_cycling, frozen_coil, condensation, stuffy, too_humid, too_dry, drafty; acts set, fill.
+  wrapped_filter, reversed_filter, short_cycling, frozen_coil, condensation, stuffy, too_humid, too_dry, drafty; acts set, fill;
+  `dirt` (cleaning's `clean` / `dirty` read it before the soil, review speech:2): an HVAC or purifier filter at the
+  dirtiness `dirty_filter` reads (0.35), an evaporative humidifier whose wick looks crusty (`wick_scale` over 0.4).
 * **Settings skills (10.3).** Numeric settings (setpoints, damper, TRV, target RH, heater dial, aim), a remote or pull-chain
   ceiling fan's speed, light and direction, a mini-split's settings by its remote, a filter's wrap; damaging verbs through
   `climate.set_field`: a ceiling fan reversed while its blades coast (`motor_damaged`), a fitted furnace filter refitted backwards

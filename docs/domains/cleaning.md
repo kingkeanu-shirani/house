@@ -952,7 +952,8 @@ pseudo-field `$max:soil` the kernel reads (`speech._field`: the largest level of
 stale under the other domains' direct soil writes, so the read is the kernel's), read after the dirt a domain keeps
 outside soil (`$dirty`: the `dirt` conditions of the subject's type in its domain's truth file, such as a litter box's
 clumps, a worn shirt, or a cleaning tool whose `soil_load` is 0.05 or more; every thing carries an empty soil dict, so
-by soil alone they read clean, review speech:2),
+by soil alone they read clean, review speech:2; a type listed as null, such as a mop bucket or a waste item, keeps dirt
+outside soil with no clean / dirty threshold, so the claim is unscored),
 `full` (fill level 0.9 or more), `soapy`
 / `rinsed` (`cl_suds`), `sanitized` (`$max:contamination`); issues for each soil kind at 0.05 or more (dusty, crumbs,
 sticky, greasy, stained, streaky, water_spots, fingerprints, mildew, rusty), `etched`, `wrong_bin` (`stream_ok`

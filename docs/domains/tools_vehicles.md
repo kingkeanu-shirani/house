@@ -1158,7 +1158,9 @@ the exact new value; request to WP6).
 
 `truth_tools_vehicles.json`: states `assembled`, `sorted`, `unsorted`, `tight`; issues `dull`, `flat_tire`, `mushroomed`, `rounded`,
 `stripped`, `worn_weatherstrip`, `wobbly`, `loose`, `noisy`, `scratched`, `chipped`, `worn`, `water_damage`, `unsecured`. No record: unknown,
-never false. Readings: in realistic perception `check_tire` and a gauged `inflate` answer `{"result": <words>, "reading": {"subject",
+never false. `dirt` (cleaning's `clean` / `dirty` read it before the soil, review speech:2): a water filter cartridge a
+close look no longer calls clean (`_load` 0.2), a bicycle whose chain is no longer clean (`chain.grime` 0.1).
+Readings: in realistic perception `check_tire` and a gauged `inflate` answer `{"result": <words>, "reading": {"subject",
 "quantity": "pressure", "value", "unit": "bar"}}` (oracle mode keeps its plain words); a held level's inspect gives `readings` of
 quantity `angle` (the kernel vocabulary has no such quantity: no SI value), a stud finder's of `length`.
 

@@ -460,6 +460,40 @@ class TruthTests(unittest.TestCase):
             types_file = speech.DATA_DIR.parent / "types" / (path.stem[len("truth_"):] + ".json")
             self.assertLessEqual(set(dirt), set(json.loads(types_file.read_text(encoding="utf-8"))["types"]), path.name)
 
+    def test_every_domain_names_the_dirt_it_keeps_outside_soil(self):
+        """Review speech:2, the other types whose dirt lives outside soil, at the threshold of the domain's own words or
+        status (a filter's look, a gutter's cleared, a pool's clean surface). A type listed as null (an aquarium's
+        algae: no threshold) leaves clean and dirty unscored, even when its glass is soiled."""
+        portable, fixture = ["portable_object", "object"], ["fixture", "object"]
+        cases = [  # type, is_a, fields of a dirty one, fields of a clean one
+            ("hvac_filter", portable, {"dirtiness": 0.5}, {"dirtiness": 0.2}),
+            ("purifier_hepa_filter", ["purifier_filter"] + portable, {"dirtiness": 0.4}, {"dirtiness": 0.0}),
+            ("evaporative_humidifier", ["humidifier"] + portable, {"wick_scale": 0.6}, {"wick_scale": 0.1}),
+            ("filter_sponge", portable, {"clog": 0.4}, {"clog": 0.2}),
+            ("dog_food_bowl", ["pet_food_bowl", "pet_bowl"] + portable, {"stale_wet": [{"g": 30}]}, {"stale_wet": []}),
+            ("water_filter_cartridge", portable, {"_load": 0.3}, {"_load": 0.1}),
+            ("bicycle", ["object"], {"chain": {"grime": 0.3}}, {"chain": {"grime": 0.0}}),
+            ("gutter", fixture, {"debris_kg": 2.0}, {"debris_kg": 0.3}),
+            ("pool", fixture, {"debris_kg": 0.5}, {"debris_kg": 0.1}),
+            ("drain_grate", fixture, {"blockage": 0.5}, {"blockage": 0.1}),
+            ("downspout", fixture, {"clog": 0.6}, {"clog": 0.1}),
+            ("charcoal_grill", ["cooking_appliance"] + fixture, {"grill": {"ash_kg": 0.4}}, {"grill": {"ash_kg": 0.0}}),
+            ("espresso_machine", ["countertop_appliance"] + portable, {"wand": {"milk_residue": 1.0}},
+             {"wand": {"milk_residue": 0.0}})]
+        for type_name, is_a, dirty, clean in cases:
+            for fields, want in ((dirty, (False, True)), (clean, (True, False))):
+                st = {"entities": {"x": dict({"type": type_name, "is_a": is_a, "soil": {}}, **fields)}}
+                got = (speech.state_truth(st, "entity", "x", "clean"), speech.state_truth(st, "entity", "x", "dirty"))
+                self.assertEqual(got, want, (type_name, fields))
+        unscored = [("aquarium", fixture), ("mop_bucket", ["carry_container"] + portable),
+                    ("glass_jar", ["waste_item"] + portable), ("drip_coffee_maker", ["countertop_appliance"] + portable),
+                    ("fire_pit", fixture)]
+        for type_name, is_a in unscored:
+            for soil in ({}, {"fingerprints": 0.3}):
+                st = {"entities": {"x": {"type": type_name, "is_a": is_a, "soil": soil}}}
+                got = (speech.state_truth(st, "entity", "x", "clean"), speech.state_truth(st, "entity", "x", "dirty"))
+                self.assertEqual(got, (None, None), (type_name, soil))
+
     def test_answer_groups_decide_claims_about_their_members(self):
         answers = [{"kind": "entity", "true": "dishwasher_1", "group": ["sink_1", "dishwasher_1", "fridge_1"],
                     "claim": {"kind": "issue", "value": "leak"}}]

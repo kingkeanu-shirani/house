@@ -310,8 +310,8 @@ def lexicon():
 
 def truth_tables():
     """data/speech/truth.json merged with every data/speech/truth_<domain>.json (sorted by file name): states, issues,
-    quantities, acts, dirt (type -> the conditions of the dirt that type keeps outside soil). A key defined in two
-    files is an error (ValueError)."""
+    quantities, acts, dirt (type -> the conditions of the dirt that type keeps outside soil, or null when it has no
+    clean / dirty threshold). A key defined in two files is an error (ValueError)."""
     if "truth" in _DATA:
         return _DATA["truth"]
     tables = {"states": {}, "issues": {}, "quantities": {}, "acts": {}, "dirt": {}}
@@ -2389,6 +2389,9 @@ def _kind_of(state, sid):
     return None
 
 
+UNSCORED = object()     # a field read that leaves its whole condition list unknown ($dirty of a type listed as null)
+
+
 def _field(state, kind, sid, rec, field):
     if field == "$contents":
         if kind != "entity":
@@ -2418,10 +2421,13 @@ def _field(state, kind, sid, rec, field):
         return max(found) if found else 0.0
     if field == "$dirty":
         # dirt the owning domain keeps outside soil (truth "dirt" of the record's type or nearest ancestor: a litter
-        # box's clumps, a worn shirt): True when one of its conditions holds, else missing, so the soil decides
+        # box's clumps, a worn shirt): True when one of its conditions holds, else missing, so the soil decides; a type
+        # listed as null keeps dirt outside soil with no clean / dirty threshold, so the claim is unscored
         dirt = truth_tables()["dirt"]
         for name in [rec.get("type")] + list(rec.get("is_a") or ()):
             if isinstance(name, str) and name in dirt:
+                if dirt[name] is None:
+                    return UNSCORED
                 return True if _conds_truth(state, kind, sid, rec, dirt[name], "any") else MISSING
         return MISSING
     return get_path(rec, field)
@@ -2435,6 +2441,8 @@ def _conds_truth(state, kind, sid, rec, conds, mode):
         if not isinstance(cond, dict) or not isinstance(cond.get("field"), str):
             continue
         value = _field(state, kind, sid, rec, cond["field"])
+        if value is UNSCORED:
+            return None
         if value is MISSING or value is None:
             continue
         held = compare(value, cond.get("op", "eq"), cond.get("value"))
