@@ -447,7 +447,8 @@ class Runner:
         Realism._resolve_handle refuses any other). A plan names true ids, so before a step names a thing the robot
         has not perceived, the runner brings it into view as an agent that knew where to look would
         (_bring_into_view); a thing in another room, from its room. Then the robot comes back to where the plan put it,
-        since the step was written to act from there (an ask by voice, a panel's app; T-ae4fd543d7c772-01's wrong plan
+        facing and looking where it did (_pose_back), since the step was written to act from there (an ask in person,
+        an ask by voice, a panel's app; T-ae4fd543d7c772-01's wrong plan
         reads the dates from across the kitchen, and staying by a tub it walked up to see made that read succeed);
         stay: the step approaches the thing itself, so the walk is its own. What that does not show -- a thing inside a
         closed container, under or behind something -- is the plan's error: the step would act on something no agent
@@ -467,12 +468,12 @@ class Runner:
 
     def _show(self, eid, travel=True, stay=False):
         """_perceive's work: None once eid's handle is issued, else why not. travel: may fetch a thing in another room's
-        view from that room (False: in another room and out of reach is a why). A walk in this room ends back on the
-        cell it started from unless stay."""
+        view from that room (False: in another room and out of reach is a why). Unless stay, the robot ends in the pose
+        it started from (_pose_back)."""
         realism, state = self.env.realism, self.state
         room, cells = geometry.anchor(state, eid)
         here = state["robot"]["room"]
-        start = tuple(state["robot"].get("pos") or (0, 0))
+        pose = self._pose()
         closed = next((h for h in self._holders(eid) if realism.sealed(state["entities"][h])), None)
         if closed is not None:
             return "it is inside the closed " + closed
@@ -489,20 +490,42 @@ class Runner:
             self._bring_into_view(eid, self._spot(eid, cells), cells)
             if away:
                 skills.go_room(self, here)
-            elif not stay:
-                skills._walk_back(self, start)
+            if not stay:
+                self._pose_back(pose)
         finally:
             self._skill = outer
         if eid in realism.handles.by_id:
             return None
         return "walking to where it can be seen, looking at it and inspecting what holds it did not bring it into view"
 
+    def _pose(self):
+        """(cell, body yaw, head pan, head tilt): where the plan put the robot and where its head camera points."""
+        state = self.state
+        view = state["robot"].get("view") or {}
+        return (tuple(state["robot"].get("pos") or (0, 0)), camera_mod.facing(state), view.get("pan_deg") or 0.0,
+                camera_mod.head_tilt(state))
+
+    def _pose_back(self, pose):
+        """Back to a pose _pose took: its cell (skills._walk_back) and, with the geometric camera, the body's yaw and
+        the head's pan and tilt. What the head frames decides who the robot can address in person: a people skill
+        walks up to a person and faces them before it asks (T-c072906a11f55c-01's wrong plan names the hoodie in the
+        question; the look at the hoodie in another room left the person out of frame)."""
+        cell, yaw, pan, tilt = pose
+        skills._walk_back(self, cell)
+        if camera_mod.mode(self.state) != "geometric":
+            return
+        if abs(sight.wrap_deg(yaw - camera_mod.facing(self.state))) > 1e-6:
+            self.do("face", deg=round(yaw, 1))
+        if (self._pose()[2], camera_mod.head_tilt(self.state)) != (pan, tilt):
+            self.do("look", pan=round(pan, 1), tilt=round(tilt, 1))
+
     def _bring_into_view(self, eid, spot, cells):
         """_perceive's walk and looks: room camera, within reach of it (within reach a small thing is not missed:
         skills._to_viewpoint reach); geometric camera, unless it is within reach already, to the nearest cell the head
         camera frames it from (skills._to_viewpoint: sight.best_viewpoints, else next to it). Then the head aimed at
         it; still unseen, what holds it inspected (everything in or on an inspected holder is detected: Realism.missed,
-        geo_detected) and another look; still unseen from within reach, the nearest viewpoint (_show walks back)."""
+        geo_detected) and another look; still unseen from within reach, the nearest viewpoint; still unseen and out of
+        reach, within reach and another look (_show walks back)."""
         issued = self.env.realism.handles.by_id
         state = self.state
         pos = tuple(state["robot"].get("pos") or (0, 0))
@@ -525,6 +548,11 @@ class Runner:
                 self._look_toward(eid, spot)
         if geometric and near and not viewpoint and eid not in issued:
             skills._to_viewpoint(self, eid)
+            self._look_toward(eid, spot)
+        if geometric and eid not in issued and geometry.reach_problem(self.state, eid) is not None:
+            # a far look can miss a small thing that a look from within reach does not (T-d1f9385dbb80fc-01 seed 41:
+            # the bedroom doorway is backpack_1's best viewpoint, and the look from there missed it)
+            skills._to_viewpoint(self, eid, reach=True)
             self._look_toward(eid, spot)
 
     def _look_toward(self, eid, spot):

@@ -2789,9 +2789,19 @@ class Phase1StabiliseTests(unittest.TestCase):
             self.assertTrue(env.evaluate()["success"], cid)
 
     def test_d1f9_reference_passes_on_seed_41_in_both_camera_modes(self):
+        """With a light the robot carries (navigation_robot furnishes its headlamp, and the house has a flashlight),
+        both camera modes pass. Without one (HOUSE_SIM_DOMAINS=people, the gate's G1b run) the geometric head camera
+        cannot see the dark living room's doorway switch, so the plan stops at the doorway: a plan may not name a
+        switch the robot never saw (audit fix Phase 1.1; before it the runner named it anyway)."""
         for camera_mode in ("room", "geometric"):
             env, task, oracle, error = run_spec_plan("people__perception.json", "T-d1f9385dbb80fc-01", 41,
                                                      camera=camera_mode)
+            lights = [eid for eid, rec in env.world.s["entities"].items()
+                      if rec.get("category") == "flashlight" or rec.get("gear_kind") == "headlamp"]
+            if camera_mode == "geometric" and not lights:
+                self.assertRegex(error or "", r"^Destination living_room_1 is dark and has no doorway switch the robot "
+                                              r"can see")
+                continue
             self.assertIsNone(error, camera_mode)
             self.assertTrue(env.evaluate()["success"], camera_mode)
 

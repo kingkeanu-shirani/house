@@ -17,6 +17,7 @@ import os
 import unittest
 from unittest import mock
 
+from house_sim.kernel import camera
 from house_sim.kernel import realism as realism_module
 from house_sim.kernel.engine import HouseEnv
 from house_sim.tasks import skills
@@ -94,6 +95,27 @@ class PerceiveBeforeNamingTests(unittest.TestCase):
         self.assertFalse(Runner(env, {}).nameable("jar_1"))
         self.assertEqual(env.world.s["robot"]["room"], "room_1")
         self.assertNotIn("jar_1", env.realism.handles.by_id)
+
+    def test_after_looking_in_another_room_the_robot_is_back_in_its_pose(self):
+        """T-c072906a11f55c-01 seed 2: people.ask faces the person, then its question names a hoodie in another room.
+        Fetching that view used to bring the robot back to the room's doorway only, the person out of the head's
+        frame, and the ask was refused ("You cannot tell who that is from here"). Now the cell, the body's yaw and
+        the head's pan and tilt are restored."""
+        env = realistic(world(counter_room="room_2"))
+        runner = Runner(env, {})
+        runner.do("face", deg=200)
+        runner.do("look", pan=30, tilt=-10)
+
+        def pose():
+            state = env.world.s
+            robot = state["robot"]
+            return robot["room"], list(robot["pos"]), camera.facing(state), robot["view"].get("pan_deg"), \
+                camera.head_tilt(state)
+
+        before = pose()
+        runner._perceive("jar_1", "inspect")
+        self.assertIn("jar_1", env.realism.handles.by_id)
+        self.assertEqual(pose(), before)
 
 
 class AuthoredPlanTests(unittest.TestCase):
