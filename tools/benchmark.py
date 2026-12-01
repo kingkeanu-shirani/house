@@ -105,7 +105,8 @@ PEAK_MEMORY_MEASURES = (
     "agent's are a plain harness episode.")
 WORKLOADS = {
     "default": {"agents": ["oracle", "random"], "max_steps": None,
-                "specs": ["T-442191e0145b6b-01",      # cleaning
+                "specs": ["T-48266979ae98d3-01",      # cleaning (T-442191e0145b6b-01's reference names a thing before
+                                                      # the robot has seen it: replayed, it diverges from step 3)
                           "T-60511a600e1d8d-01",      # appliances_cooking
                           "A-d66994a566899c-01",      # textiles_laundry (long simulated waits)
                           "T-108baebbfdf256-01",      # tools_vehicles
@@ -184,7 +185,7 @@ def episode_main(case_path, out_path, traced):
         if depth[0] or self.trace or not self.observe_on_step:
             return original(self, *args, **kwargs)
         if not walls:   # the first harness step, before its clock starts: what came before is set aside here
-            first["nonce"] = realism.episode_nonce(self)
+            first.setdefault("nonce", realism.episode_nonce(self))
             if traced:
                 first["peak_traced_before_steps_bytes"] = tracemalloc.get_traced_memory()[1]
                 tracemalloc.reset_peak()
@@ -200,6 +201,16 @@ def episode_main(case_path, out_path, traced):
             depth[0] -= 1
 
     engine.HouseEnv.step = timed_step
+    original_observe = engine.HouseEnv.observe
+
+    def first_observe(self, *args, **kwargs):
+        # the harness observes once before the agent's first act: the nonce is read there too, so an episode the agent
+        # ends before any step (a random agent's first pick is "done") is still checked against the case's nonce
+        if not self.trace and self.observe_on_step:
+            first.setdefault("nonce", realism.episode_nonce(self))
+            engine.HouseEnv.observe = original_observe      # once read, out of the way: steps are timed unwrapped
+        return original_observe(self, *args, **kwargs)
+    engine.HouseEnv.observe = first_observe
     episode = {"catalog_id": case["catalog_id"], "split": "dev", "seed": case["seed"],
                "seed_tag": "dev:{}".format(case["seed"]), "phrasing": None, "perception": "realistic",
                realism.NONCE_KEY: case["nonce"]}
