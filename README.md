@@ -104,6 +104,10 @@ and rewrites `demos/` for every section. The five demos in `demos/replays/` are 
 sample (`demos/manifest.json`). `tasks/specs.jsonl` keeps conservative registration
 statuses from compilation; the coverage report upgrades a candidate only when
 current evidence passes.
+When `--verify` or `tools/report.py` writes `coverage.csv`, its `evidence` column
+marks each row current, code-changed, spec-changed, missing or failing; a schema-4
+spec is DONE only with a HARDENED verdict and PENDING while it waits for the split
+key's private stages or an accepted review.
 
 ## Evaluate an agent
 

@@ -15,7 +15,8 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
   when `python -m house_sim --verify` passes it at the current code fingerprint: its reference plan passes and its
   initial state, idle run and every plausible wrong plan fail on seeds 0, 1, 2, 41 and 97. The outputs
   (`reports/verification.jsonl`, `coverage.csv`, `reports/COVERAGE.md`, `reports/pending.jsonl`) give every entry's
-  status and reason; they are generated and not committed.
+  status and reason; they are generated and not committed. A schema-4 spec is DONE only with a HARDENED verdict and
+  PENDING while it waits for the split key or a review; the `evidence` column of `coverage.csv` marks stale rows.
 * Demonstrations (`python -m house_sim --demo`, `demos/manifest.json`): the repository carries 5 sample demos, each a
   replay-verified reference run on the held-out seed 701. `--demo` after `--verify` rebuilds one per catalog section
   and lists the sections without one and the reference plans that fail on that seed.
