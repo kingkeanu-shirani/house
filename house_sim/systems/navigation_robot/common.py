@@ -20,6 +20,7 @@ Magnitudes (cited where not obvious):
 """
 import copy
 import math
+import sys
 
 from ...kernel import body, geometry
 from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
@@ -560,7 +561,12 @@ def log_mess_move(w, eid, before, after, before_relation=None):
 def liquid_mess(liquid):
     """(mess kind, origin class) of a liquid outside its vessel (6.5): toxic or corrosive liquids are chemical, oils
     grease, dirty, muddy and soapy water dirty water, urine and vomit pet waste class, perishable and staining food
-    liquids food, the rest water (kernel liquids.json columns)."""
+    liquids food, the rest water (kernel liquids.json columns). With plumbing_liquids loaded (it registers the liquid
+    kinds) its measures' class decides, so a spill and its clean-up meet in one kind's balance."""
+    measures = sys.modules.get(__package__.rsplit(".", 1)[0] + ".plumbing_liquids.hardening")
+    if measures is not None:
+        cls = measures.liquid_class(liquid or "water")
+        return measures.KIND_OF_CLASS[cls], cls
     from ...kernel.phys import props
     row = props.liquid_props(liquid or "water")
     name = row.get("name")

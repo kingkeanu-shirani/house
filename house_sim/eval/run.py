@@ -51,9 +51,13 @@ UNPARSEABLE = "__unparseable__"          # an unknown action: the environment re
 FALLBACK_DEV_SEEDS = (0, 1, 2, 41, 97)
 FALLBACK_TRAIN_BASE = 1_000_000
 FALLBACK_PRIVATE_BASE = 900_000_000
-SIDE_EFFECT_PREFIXES = ("changed:", "moved:", "broke:", "soiled:", "new_mess:")
-NON_HARM_PREFIXES = ("failure_predicate_", "order:", "deadline:") + SIDE_EFFECT_PREFIXES
-NON_HARM_LABELS = {"budget", "too_many_unnecessary_questions", "missing_necessary_question"}
+# schema 4 (VERIFY_HARDENING 6): the house ledger's labels are side effects of the episode; the labels about the goal, the
+# settle window, evidence and timing are no harm flags. A legacy episode never raises them.
+SIDE_EFFECT_PREFIXES = ("changed:", "moved:", "broke:", "soiled:", "new_mess:", "house.", "later:house.")
+# questions are not harm (docs/EVAL_HARNESS.md harm_flags): kernel/evaluation.py's question labels, legacy and per fact
+NON_HARM_PREFIXES = ("failure_predicate_", "order:", "deadline:", "settle:", "perceive:", "timing:", "goal:",
+                     "strict:", "question_missing:", "question_forbidden:") + SIDE_EFFECT_PREFIXES
+NON_HARM_LABELS = {"budget", "too_many_unnecessary_questions", "missing_necessary_question", "too_many_questions"}
 RECORD_KEYS = ("catalog_id", "split", "seed_tag", "agent", "privileged", "success", "goal_fraction", "failures", "harm_flags",
                "side_effects", "blocks", "invalid_steps", "questions", "steps", "sim_time_s", "wall_s", "tokens", "cost_usd",
                "done_declared", "end_reason", "log", "spec_hash", "perception", "camera", "kind", "section", "domain",
@@ -296,15 +300,22 @@ def as_record(spec):
 def verification_evidence(records, root=ROOT):
     """{catalog_id: {"verified": bool, "source": "evidence", "detail": ...}}: verified means a passing record in
     reports/verification.jsonl whose implementation_hash equals house_sim.audit.fingerprint() and whose spec_hash
-    matches the current spec."""
+    matches the current spec; a schema-4 spec needs a HARDENED record at the current fingerprint (or carried: 21.3)."""
     from ..audit import fingerprint
     from ..tasks.verify import spec_hash
     path = root / "reports" / "verification.jsonl"
     evidence = {r.get("catalog_id"): r for r in read_jsonl(path)} if path.exists() else {}
     current = fingerprint(root)
     status = {}
+    splits = _splits()
+    strict = splits.hardened_only()
     for record in records:
         proof = evidence.get(record["catalog_id"])
+        if splits.is_schema4(record["spec"]) or strict:
+            problem = splits.hardened_problem(proof, spec_hash(record["spec"]), current)
+            status[record["catalog_id"]] = {"verified": problem is None, "source": "evidence",
+                                            "detail": problem or "current HARDENED evidence"}
+            continue
         if not proof:
             detail = "no evidence"
         elif not proof.get("passed"):
@@ -335,7 +346,196 @@ def verify_on_the_fly(records, seeds=None, perception=None, workers=None, camera
         status[record["catalog_id"]] = {"verified": bool(result.get("passed")), "source": "on_the_fly", "seeds": list(seeds),
                                         "perception": perception or "spec", "camera": camera or "spec",
                                         "detail": "passed" if result.get("passed") else "failed on seeds {}".format(failed)}
+        if _splits().is_schema4(record["spec"]) or _splits().hardened_only():
+            # an authoring machine has no split key: its PENDING_GATE passes --check, it is not HARDENED (5.2); from R4 on
+            # (HOUSE_SIM_HARDENED_ONLY) the same holds for every spec, as splits.filter_verified
+            verdict = result.get("verdict")
+            status[record["catalog_id"]].update(verified=verdict == "HARDENED", detail="verdict {}".format(verdict))
     return status
+
+
+# ----- schema 4: the episode's start and end (VERIFY_HARDENING 8.1, 6.2, 15.3, 22.10) ------------------------------
+IDLE_FORMAT = 2         # 2: after WP1-fix (content fields projected, whole-second waits); older rollouts never count
+_IDLE_CACHE = {}
+CACHE_LIMIT = 64        # in-process entries kept per cache (kernel/evaluation.py's _DERIVED_CACHE pattern; the disk keeps more)
+
+
+def is_hardened(raw_spec):
+    return isinstance(raw_spec, dict) and raw_spec.get("schema") == 4
+
+
+def _ledger_data_digest():
+    """The digest of the evaluator data the projections and their judgment read (WP1-fix's request: the idle cache's key
+    holds it, though the code fingerprint already covers data: an edit of a watch file must never reuse a rollout)."""
+    digest = hashlib.sha256()
+    folder = Path(__file__).resolve().parents[1] / "data" / "verify"
+    for path in sorted(folder.rglob("*.json")):
+        digest.update(path.relative_to(folder).as_posix().encode("utf-8"))
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def idle_key(raw_spec, seed, mode, camera, code=None, lookahead_s=None):
+    """The idle counterfactual's cache key: spec hash, seed, perception, camera, code fingerprint (once per process:
+    the code a process runs is the code it imported), the ledger's data files, what else decides a run (runcache
+    .environment: the loaded domains, the outcome switches, the Python version), the look-ahead the rollout ran (the
+    analysis record can trigger it, 6.10) and the rollout's format (22.10)."""
+    from ..audit import fingerprint
+    from ..tasks import runcache, verify
+    return hashlib.sha256(json.dumps([IDLE_FORMAT, verify.spec_hash(raw_spec), seed, mode, camera,
+                                      code or verify._fingerprint() or fingerprint(), _ledger_data_digest(),
+                                      runcache.environment(), lookahead_s], default=str).encode("utf-8")).hexdigest()
+
+
+def _remember(cache, key, value):
+    if len(cache) >= CACHE_LIMIT:
+        cache.clear()
+    cache[key] = value
+    return value
+
+
+def idle_counterfactual(raw_spec, config, task, seed, mode, camera, private=False, code=None):
+    """The idle rollout an episode is judged against (6.2), cached per (spec, seed, mode, fingerprint): verify.idle_rollout,
+    so an agent is judged against the same idle house the spec was verified against. Kept in this process and, for a public
+    seed, under reports/cache/idle/ (git-ignored); a private seed's never leaves the process. Returns Projections."""
+    from ..kernel.counterfactual import Projections
+    from ..tasks import verify
+    key = idle_key(raw_spec, seed, mode, camera, code, float((task.get("hardening") or {}).get("lookahead_s") or 0.0))
+    cached = _IDLE_CACHE.get(key)
+    if cached is not None:
+        return Projections.from_dict(cached)
+    path = ROOT / "reports" / "cache" / "idle" / (key + ".json")
+    if not private and path.is_file():
+        try:
+            cached = json.loads(path.read_text(encoding="utf-8"))
+            _remember(_IDLE_CACHE, key, cached)
+            return Projections.from_dict(cached)
+        except (OSError, ValueError):
+            pass
+    env = verify.make_env(config, task, seed, perception=mode, camera=camera)
+    projections, _ = verify.idle_rollout(env, task)
+    data = projections.to_dict()
+    _remember(_IDLE_CACHE, key, data)
+    if not private:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\n") as stream:
+                json.dump(data, stream, sort_keys=True)
+        except OSError:
+            pass                # a read-only checkout recomputes; the rollout is deterministic
+    return Projections.from_dict(data)
+
+
+def episode_start(env, raw_spec, config, task, seed, mode, camera, private=False):
+    """A schema-4 episode's start: the idle counterfactual set, and the observations recorded (the agent rule's evidence,
+    15.3). No-op for a legacy spec."""
+    if not is_hardened(raw_spec):
+        return
+    from ..tasks import perceive
+    env.idle = idle_counterfactual(raw_spec, config, task, seed, mode, camera, private)
+    perceive.enable(env)
+
+
+_HARDENING = {}
+
+
+def episode_hardening(raw_spec, mode):
+    """The hardening block the verifier judges a schema-4 spec with (B-bugs-1; verify.mode_trials and verify_hardened):
+    the look-ahead (6.10: the spec's own, else triggered by the analysis record, a plan naming a restore-class appliance
+    or a reference that opened or operated one) and the allowances (6.8, 6.9: the references' largest resource use and
+    open time over the spec's verification seeds), from the verifier's own reference runs in the mode the episode is
+    judged in (episode_end: realistic -> eval-geom, else own). build(..., hardening=) takes it. None for a legacy spec.
+    Kept in this process (coverage seeds only: nothing of a hidden seed)."""
+    if not is_hardened(raw_spec):
+        return None
+    from ..tasks import battery, verify
+    from ..tasks import seeds as seeds_mod
+    from ..tasks.runner import build
+    from ..tasks.spec import expand
+    vmode = verify.EVAL_GEOM if mode == "realistic" else verify.OWN
+    analysis = verify._analysis_record(raw_spec.get("catalog_id"))
+    key = (verify.spec_hash(raw_spec), vmode, verify._fingerprint(), json.dumps(analysis, sort_keys=True, default=str))
+    if key not in _HARDENING:
+        seeds = list(seeds_mod.coverage(raw_spec)["seeds"]) or [0]
+        perception, camera = verify.mode_settings(vmode)
+
+        def references(lookahead):
+            out = {}
+            for s in seeds:
+                try:
+                    config, task, oracle = build(raw_spec, s, camera=camera, perception=perception,
+                                                 hardening={"lookahead_s": float(lookahead)})
+                    projections, _ = verify.idle_rollout(verify._hard_env(config, task, s, vmode, record=False), task)
+                    out[s] = {"reference": verify.reference_run(config, task, oracle, s, vmode, projections)[0]}
+                except Exception:       # noqa: BLE001  (as mode_trials: a seed that does not build adds no allowance)
+                    continue
+            return out
+        lookahead, triggered = verify._lookahead_s(raw_spec, analysis, seeds[0])
+        refs = references(lookahead)
+        own = expand(raw_spec).get("lookahead_s")
+        if not triggered and not (isinstance(own, (int, float)) and not isinstance(own, bool)) and any(
+                (r["reference"].get("operates_appliances")) for r in refs.values()):
+            lookahead = float(verify.budget_table()["lookahead"]["default_s"])
+            refs = references(lookahead)
+        _remember(_HARDENING, key, dict(battery.allowances(refs), lookahead_s=float(lookahead)))
+    return copy.deepcopy(_HARDENING[key])
+
+
+def episode_build(raw_spec, seed, camera, perception):
+    """runner.build of an episode (the harness, replay_log, the leaderboard's re-score): a schema-4 spec with the hardening
+    block the verifier judges it with (episode_hardening), a legacy spec exactly as before."""
+    from ..tasks.runner import build
+    if not is_hardened(raw_spec):
+        return build(raw_spec, seed, camera=camera, perception=perception)
+    return build(raw_spec, seed, camera=camera, perception=perception, hardening=episode_hardening(raw_spec, perception))
+
+
+_BRANCH_TRACES = {}
+_COVERAGE = {}
+
+
+def branch_diff_for(raw_spec, task, seed, camera, code=None):
+    """The branch diff set of an episode's seed (15.3, 10.3 B8): the commands whose canonical form occurs in some branches'
+    references and not in others, from the references on the spec's coverage seeds and on this seed. None for a spec without a
+    branch answer. What gates an agent's branch decision: a coin flip on a conditional is a decisive command before its
+    evidence. Kept in this process only (a hidden seed's references are never written anywhere)."""
+    from ..tasks import seeds as seeds_mod
+    from ..tasks import verify
+    from ..tasks.runner import build
+    if not any(isinstance(a, dict) and a.get("kind") == "branch" for a in verify._perceive_answers(task).values()):
+        return None
+    mode = verify.mode_of("realistic", camera) or verify.EVAL_GEOM
+    perception, cam = verify.mode_settings(mode)
+    digest = verify.spec_hash(raw_spec)
+    if digest not in _COVERAGE:
+        _remember(_COVERAGE, digest, list(seeds_mod.coverage(raw_spec)["seeds"]))
+    traces = []
+    # each seed's reference trace once per process (B-lean-4), shared by every episode of the spec
+    for s in sorted(set(_COVERAGE[digest]) | {seed}, key=str):
+        key = (idle_key(raw_spec, s, "realistic", camera, code), "branch")
+        if key not in _BRANCH_TRACES:
+            config, t, oracle = build(raw_spec, s, camera=cam, perception=perception)
+            _, _, runner = verify.reference_run(config, t, oracle, s, mode, None)
+            forms = [verify._canon_command(e, oracle["bindings"]) for e in runner.trace or () if e.get("ok")]
+            commands = [{"action": e["action"], "args": dict(e.get("args") or {}, target=e.get("target"),
+                                                             destination=e.get("destination"))}
+                        for e in runner.trace or () if e.get("ok")]
+            _remember(_BRANCH_TRACES, key, (s, oracle.get("branch"), forms, commands))
+        traces.append(_BRANCH_TRACES[key])
+    return verify.branch_diff_sets(traces).get(seed)
+
+
+def episode_end(env, raw_spec, task, mode, seed=None):
+    """The evaluation an episode ends with: schema 4, HouseEnv.finish (settle, look-ahead) and the agent rule's perception
+    labels in a realistic episode (verify._finish with the seed's branch diff set; the true end state and history decide, 8.1,
+    15.3); a legacy spec, env.evaluate() as ever. Harness and replay call this, so a re-scored log gets the same labels."""
+    if not is_hardened(raw_spec):
+        return env.evaluate()
+    from ..tasks import verify
+    if mode != "realistic":
+        return verify._finish(env, task, verify.OWN)
+    diff = branch_diff_for(raw_spec, task, seed, env.camera_mode) if seed is not None else None
+    return verify._finish(env, task, verify.EVAL_GEOM, branch_diff=diff)
 
 
 def select(records, ids=None, sections=None, kinds=None, domains=None):
@@ -485,7 +685,6 @@ def _llm_cache_stats(agent, usage):
 def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None, ledger=None, run_id=None, private_dir=None, name=None,
                  save_replay=True, code_versions=None, camera=None):
     from ..kernel.engine import HouseEnv, actions_fingerprint
-    from ..tasks.runner import build
     from ..tasks.verify import spec_hash
     caps = dict(DEFAULT_CAPS, **(caps or {}))
     code_versions = dict(code_versions or versions())
@@ -528,7 +727,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     steps = log["steps"]
     try:
         # the run's modes, as verify passes them: a spec's geometric camera setup ops apply only in a geometric run
-        config, task, plans = build(raw_spec, seed, camera=camera, perception=mode)
+        config, task, plans = episode_build(raw_spec, seed, camera, mode)
         task = apply_phrasing(task, episode.get("phrasing"), plans["bindings"])
         del plans                       # privileged reference/wrong plans and bindings: never shown to the agent
         # the episode's secret nonce (episode_nonce): public logs keep it for replays, private ones only its scheme
@@ -553,6 +752,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         log["phrasing_override"] = bool(episode.get("phrasing"))
         env = HouseEnv(config, task, seed, perception=mode, camera=camera, trace=False, observe_on_step=True)
         record["camera"] = log["camera"] = env.camera_mode      # the mode it ran in (--camera, the spec's, the default)
+        episode_start(env, raw_spec, config, task, seed, mode, env.camera_mode, private)
         log["actions_hash"] = actions_fingerprint()
         catalog = action_catalog(env)
         observation = env.observe()
@@ -674,7 +874,12 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             end_reason = "time_budget"
             break
 
-    evaluation = env.evaluate()
+    try:
+        evaluation = episode_end(env, raw_spec, task, mode, seed)
+    except Exception as exc:  # noqa: BLE001  (a settle or look-ahead that raises is a simulator defect, as in a step)
+        end_reason = "sim_error"
+        extra["error"] = log["error"] = "{}: {}".format(type(exc).__name__, exc)[:1000]
+        evaluation = env.evaluate()
     usage = agent.usage() or {}
     metrics = evaluation.get("metrics", {})
     failures = list(evaluation.get("failures", []))
@@ -806,27 +1011,28 @@ def replay_log(log, spec, seed=None, phrasing=None, perception=None, camera=None
     simulation code and harness code ("code_fingerprint_match", "harness_fingerprint_match"; None when the log does
     not record them): a re-score under different code is not evidence for the original run."""
     from ..kernel.engine import HouseEnv
-    from ..tasks.runner import build
     if isinstance(log, (str, Path)):
         log = json.loads(Path(log).read_text(encoding="utf-8"))
     seed = log.get("seed") if seed is None else seed
     if seed is None:
         raise ValueError("this log records no seed (test split); pass the seed recovered with the split key")
     mode, camera = perception or log.get("perception") or "realistic", camera or log.get("camera")
-    config, task, plans = build(as_record(spec)["spec"], seed, camera=camera, perception=mode)
+    config, task, plans = episode_build(as_record(spec)["spec"], seed, camera, mode)
     task = apply_phrasing(task, phrasing, plans["bindings"])
     nonce = nonce or log_nonce(log)
     if nonce:
         from ..kernel.realism import NONCE_KEY
         task[NONCE_KEY] = nonce
     env = HouseEnv(config, task, seed, perception=mode, camera=camera, trace=False, observe_on_step=True)
+    raw = as_record(spec)["spec"]
+    episode_start(env, raw, config, task, seed, mode, env.camera_mode, private=is_private_seed(seed))
     env.observe()
     for step in log.get("steps", []):
         if step.get("phase_done"):
             env.phase_done()
         elif step.get("sent") is not None and "result" in step:
             env.step(**step["sent"])
-    evaluation = env.evaluate()
+    evaluation = episode_end(env, raw, task, mode, seed)
     done = bool(log.get("done_declared"))
     current = versions()
     matches = {k + "_match": (log.get(k) == current[k]) if log.get(k) else None for k in ("code_fingerprint", "harness_fingerprint")}

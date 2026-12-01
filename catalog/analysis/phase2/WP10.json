@@ -1,0 +1,101 @@
+{
+ "id": "WP10",
+ "package": "P2-WP10 (P2-S4: WP10 plus the phase-1 close-out's gate-tool carry-over)",
+ "handoff": "catalog/analysis/phase2/handoff_WP10.md",
+ "status_note": "resumed 2026-11-29 from the run paused on 2026-11-04 (none of the work was in 6a9e3e8: all uncommitted); kept, finished and re-verified; every figure below measured on 2026-11-29",
+ "files": [
+  "tools/harden_audit.py",
+  "tools/battery_review.py",
+  "tools/evidence_replay.py",
+  "house_sim/data/verify/components.json",
+  "catalog/review/exemptions.jsonl",
+  "catalog/review/review_sessions.jsonl",
+  "catalog/review/check_log/README.md",
+  "docs/REVIEW.md",
+  "tools/orchestration/tier1_gate.py",
+  "tools/orchestration/run_check.py",
+  "tools/orchestration/wallclock.py",
+  "tools/orchestration/green_tests.py",
+  "tools/orchestration/README.md",
+  "tools/py39_lint.py",
+  "house_sim/eval/splits.py",
+  "house_sim/eval/run.py",
+  "house_sim/eval/leaderboard.py",
+  "tests/test_review_tools.py",
+  "tests/test_review_cheats.py",
+  "tests/test_critique_cases.py",
+  "tests/data/review_cheats/",
+  "tests/test_gate_tool.py",
+  "tests/test_py39_lint.py"
+ ],
+ "landed": [
+  "G11 in tools/orchestration/tier1_gate.py: every schema-4 spec at the full level (battery, must-pass, audits, held-out, private with the split key), HARDENED is the only pass, 'not run (no split key)' as INFO without the key, a new id must declare schema 4, compare recomputes it; records from before G11 stay complete",
+  "evidence reuse (tools/evidence_replay.py, components.json): change classes, run fingerprint, current / carried / overdue / stale; a carried record names the code it was carried to (carried_to, checked by splits.hardened_problem); release gating (record --release, --hardened-limit); the rolling run with its replay-miss audit; above 1 % misses over 14 days (evidence_replay.miss_rate over rolling.jsonl) the plan carries nothing; publish, cost and review reports",
+  "tools/battery_review.py: mechanical checks, signing (escapes.sign) and review-session logging, blind review, default-fix rule, review budget, spot-checks; docs/REVIEW.md; catalog/review files",
+  "tools/harden_audit.py: the R0 as-if audit, --cost calibration (no measurement is never 'within the contingency'), --census",
+  "house_sim/eval: schema-4 episode start and end (idle counterfactual cached by spec, seed, mode, camera, fingerprint, the data/verify files and a format tag; perceive.enable; finish with the seed's branch diff set); verified_specs takes HARDENED; the manifest in the evaluation mode with its drop rate; stratified draw; chance-corrected column (HARDENED records only); on-the-fly checks need HARDENED for schema 4 (and for every spec under HOUSE_SIM_HARDENED_ONLY) in run.py and the leaderboard",
+  "run_check.py on schema 4: --level quick|standard|full passed to the verifier; each spec's line from its evidence record (hardening verdict, strength.level_passes, score, gates) with the level in the entry; the claimed-vs-passing mismatch reads the level's gates; verify --rerun re-runs at the entry's level and compares verdict, hardening and level_passes; legacy lines unchanged",
+  "gate-tool carry-over: closeout_REV 1, 2, 3, 4, 8, 9 and VER2's two new findings, each with a test replaying the attack; tests/test_gate_tool.py passes in an isolated copy (merge-gate request 4)",
+  "fixed on resuming, each test red first: the REV 3 test's order dependence (an earlier Gate() set sys.pycache_prefix), carried evidence valid for later code, the replay-miss rule only printed, --cost 'within contingency' with nothing measured, the leaderboard's on-the-fly PENDING_GATE as verified, run.verify_on_the_fly ignoring the R4 switch, the chance correction of non-HARDENED records"
+ ],
+ "interfaces": "handoff_WP10.md 'Interfaces' (new today: evidence_replay.miss_rate(lines, today=None, days=14), replay_status(..., suspended=False), replay_misses -> carry_suspended)",
+ "deviations": [
+  {
+   "what": "Above 1 % replay misses over 14 days the gate carries nothing (every spec a simulation change meets runs full) instead of adding one run per applicable family on the first seed (22.7)",
+   "why": "a replayed family cannot be compared exactly with the record's runs: their allowances come from every seed's reference (the record keeps no extras) and their CPU caps from the run; a full run is the safe answer (costlier while the rate is high; such a commit can become a release)"
+  },
+  {
+   "what": "The run fingerprint and the footprint are computed by the gate after each full run (stamp_evidence), not by verify.py",
+   "why": "verify.py is WP5's file; about 7.8 CPU-s per spec, the footprint a profile hook on one seed (15-30 % over that pass, not 22.7's 2 % on the full run)"
+  },
+  {
+   "what": "test_review_cheats replays the review's cheats as-if schema 4 with a ratchet (caught_as_if.json), not against migrated specs",
+   "why": "WP12 has not run; once a spec is schema 4 it replays against the spec itself"
+  },
+  {
+   "what": "Lens C's plans rewritten from the reports' tables; A-b6bf8052cc5211-01 not replayed (NO_PLAN)",
+   "why": "the original plan files were not kept"
+  },
+  {
+   "what": "G11 runs one worker per spec; stratified thins over-represented strata; world_resolves passes only with a timing item",
+   "why": "decision 4's 6 workers apply across specs; 19.4 states a floor, not a draw size; the monitor records intervals for timing items only"
+  }
+ ],
+ "not_done": [
+  {
+   "what": "phase-1 rows closeout_REV 5-7, the 10 closeout_breakages rows, REV 10, VER2's P1C row, closeout_INT3's requests",
+   "why": "none lies in this package's files: domain rows, the main session's rules and records, WP9's placement"
+  },
+  {
+   "what": "isolate + record --root passing G1 as a whole",
+   "why": "tests/test_eval_tier1_gate.py (K-EVAL's file) fails in a copy (7 errors); test_gate_tool.py now passes there; the shim is requested from the main session (verified in a scratch copy: 10 OK)"
+  }
+ ],
+ "outcome_changes": [],
+ "tests": {
+  "new_tests": 162,
+  "passed": true,
+  "strict_passed": true,
+  "detail": "this package's files, green_tests.py per file, normal and HOUSE_SIM_STRICT=1: test_review_tools 68, test_review_cheats 7, test_critique_cases 45, test_gate_tool 115, test_py39_lint 14 = 249, 0 failures (162 new in this package). Full suite (green_tests.py 3): 100 files, 6,408 tests per mode; 8 files fail in both modes, none imports a file of this package (concurrent WP-D work and WP6's known pin): test_appliances_cooking_hardening, test_attribution, test_dialogue, test_ledger, test_lint, test_navigation_robot, test_room_golden, test_verify_hardening. In an isolate --package P2-S4 copy test_gate_tool 115 OK. py39_lint clean on the 16 Python files."
+ },
+ "specs": {
+  "total": 243,
+  "passed": 243,
+  "detail": "all authored specs, own mode, --check on the combined file, --workers 3: 243 passed, 0 failed"
+ },
+ "cost": "G11 per spec: verify_spec full (decision 4's ~5.3 CPU-min on a short spec) plus stamp_evidence's reference pass (~7.8 CPU-s); a replay ~7.8 CPU-s; nothing runs while no spec is schema 4",
+ "requests": [
+  "main session: give tests/test_eval_tier1_gate.py the isolated-copy shim tests/test_gate_tool.py has (IN_ISOLATED_COPY: in a copy gate.trusted_bytes serves the copy's own policy files for ROOT only), so a record on an isolated copy can pass G1 (tried in a scratch copy: 7 errors -> 10 OK, 1 skipped 'not a git checkout')",
+  "WP1 / WP4 (house_sim/kernel/ledger.py failures, kernel/reports.py guards): ledger.failures raises IndexError on the content guard's label report:contradiction:<n>: `kind = f.guard.split(\".\", 1)[1]` (still at ledger.py:2102) assumes a dotted guard; any schema-4 episode whose reports contradict each other crashes evaluate(). Repro: tests/data/review_cheats/lens_c.json T-70a9e6a7a83f64-01. Fix: split(\".\", 1)[-1], or a house.* label",
+  "WP5 (verify.py): WP6's requests are still open: record['guess'], record['randomisation']['b5a_discordant_failure_share'] and audit_values, best_constant_share (the leaderboard's chance correction and G11's public row read it), battery / mustpass / private harness_errors and lint rows, private_mustpass, protect_live, builds['budget'|'expected'|'cpu_s'], heldout_rates",
+  "WP5 (verify.py): set record['dormant_exemptions'] (escapes.price reads it, nothing writes it): tools/battery_review.exemption_states has the rule",
+  "WP5 (verify.py): optional, write evidence.run_fingerprint, the footprint, the branch diff set and the allowances (extras) into the record; the gate computes the first two after each full run, the harness recomputes the third, and with the fourth a replay could add exact per-family runs (22.7)",
+  "main session (house_sim/audit.py report, house_sim/eval/dataset.py evidence_status): a schema-4 record is DONE and in the dataset only with verdict HARDENED at its fingerprint or carried to it (splits.hardened_problem has the rule); both read implementation_hash today, so a schema-4 record reads as stale",
+  "main session (gate_policy): commit a gate-change signature for this package's record; gate_policy/README.md: one line for the allowlist's new spec mode \"hardened\" and for G11",
+  "main session (setup.py): package_data for house_sim/data/verify/components.json (the data/verify/*.json glob already requested covers it)",
+  "WP8 (docs): document G11, tools/battery_review.py, evidence_replay.py (miss_rate, carried_to), harden_audit.py, eval/run.py's episode_start / episode_end, splits' new functions; EVAL_HARNESS.md still lists WP10's harness part as not landed",
+  "WP12 (migration): tests/data/review_cheats/caught_as_if.json lists the review cheats still passing as-if (state pending): each needs its spec's declaration (said, answers, timing, a destination role)",
+  "WP-D textiles_laundry or WP12: T-ba18cc4b56e89d-01 has no jeans in the dryer on the five gate seeds any more, so the review's cheats there bind nothing (state no_scene): rewrite them with the migration"
+ ],
+ "notes": "Nothing committed, nothing created under %USERPROFILE%\\.house_ai (throwaway keys in tests), no network, no paid call. The run_check smoke used a scratch check log (HOUSE_AI_CHECK_LOG_DIR). Requests addressed to WP10 by P2-S2-merge, WP1, WP1-fix, WP5, WP5-fix, WP6, WP7, WP9 and WP-D people are fulfilled (see the handoff); WP2's history-reader note concerns house_sim/eval/agents.py (not this package's), and eval/run.py adds no finish record a shadow run could replay."
+}

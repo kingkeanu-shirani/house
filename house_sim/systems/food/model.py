@@ -1617,7 +1617,8 @@ def spill(w, near, kind_name, grams, phase="solid", by="robot"):
 
 def add_scraps(w, where, label, grams, stream, source=None):
     """Add inedible trimmings to the scraps pile on a board (or into a scrap bowl/bin). A new pile is refuse from its
-    creation (waste: true, hardening.refuse; VERIFY_HARDENING 6.4-6.5): it belongs in the compost or the trash."""
+    creation (waste: true, hardening.refuse; VERIFY_HARDENING 6.4-6.5): it belongs in the compost or the trash. Trimmings
+    join only a refuse pile, never one someone keeps (hardening.kept: it is no refuse)."""
     state = w.s
     grams = round(float(grams), 2)
     if grams <= 0:
@@ -1625,7 +1626,8 @@ def add_scraps(w, where, label, grams, stream, source=None):
     rel = "in" if state["entities"].get(where, {}).get("container") else "on"
     for other in w.children(where):
         orec = state["entities"][other]
-        if orec.get("type") == "prep_scraps" and orec.get("waste_stream") == stream and orec.get("relation") == rel:
+        if orec.get("type") == "prep_scraps" and orec.get("waste_stream") == stream and orec.get("relation") == rel \
+                and orec.get("waste") is True:
             m = w.mut(other)
             m["food"]["qty_g"] = round(m["food"]["qty_g"] + grams, 2)
             m["food"]["composition"][label] = round(m["food"]["composition"].get(label, 0.0) + grams, 2)

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from house_sim.kernel import evaluation, ledger, plugins
 from house_sim.kernel.engine import HouseEnv
@@ -85,6 +86,15 @@ class GuardCase(unittest.TestCase):
         self.after["logs"]["moves"].append({"time_s": 1.0, "entity": eid, "from": rec["location"], "to": location,
                                             "by": by})
         rec["location"], rec["relation"] = location, relation
+
+    def without_domain_mess_kinds(self):
+        """Judge the synthetic states by the test's own mess kinds only: once any test of this process has loaded the
+        domains, cleaning's real debris and waste_item are registered (process-global); they are set aside here and
+        restored, with their owners, at cleanup."""
+        for registry, clear in ((plugins.MESS_KINDS, True), (plugins.OWNERS, False)):
+            patcher = mock.patch.dict(registry, clear=clear)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
 
 # ----------------------------------------------------------------------
@@ -186,6 +196,10 @@ class LintWatchTests(unittest.TestCase):
 # placement guards
 
 class PlacementTests(GuardCase):
+    def setUp(self):
+        GuardCase.setUp(self)
+        self.without_domain_mess_kinds()
+
     def test_a_robot_move_without_an_envelope_is_moved(self):
         self.move("cup", "hall")
         self.assertEqual(labels(task(), self.before, self.after), ["house.moved:cup"])
@@ -247,6 +261,8 @@ class PlacementTests(GuardCase):
                          ["house.moved:ring"])
 
     def test_waste_at_the_baseline_may_go(self):
+        # the placement guards exempt refuse (no house.removed / house.lost); whether it reached a sink is the mess
+        # balance's (cleaning's waste_item kind: tests/test_cleaning_hardening.py), set aside in this class
         self.before["entities"]["cup"]["waste"] = True
         del self.after["entities"]["cup"]
         self.assertEqual(labels(task(), self.before, self.after), [])
@@ -531,8 +547,8 @@ UNACCOUNTED = ["house.mess_unaccounted:debris", "house.mess_unaccounted:total"]
 class MessTests(GuardCase):
     def setUp(self):
         GuardCase.setUp(self)
+        self.without_domain_mess_kinds()
         plugins.mess_kind("debris", measure=_dirt)
-        self.addCleanup(plugins.MESS_KINDS.pop, "debris", None)
         pile = ent("dirt pile", "kitchen", category="test_dirt", mass_kg=0.078)
         self.before["entities"]["pile"] = copy.deepcopy(pile)
         self.after["entities"]["pile"] = pile

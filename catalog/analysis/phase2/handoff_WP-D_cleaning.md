@@ -173,7 +173,9 @@ This package does not own `tests/data/room_golden.json`: the two rows need the r
 
 ## Known gaps
 
-* `clean` / `dirty` / `sanitized` claims are unscored until the kernel reads `$max:<field>` (WP4 request).
+* `clean` / `dirty` / `sanitized` claims are unscored until the kernel reads `$max:<field>` (WP4 request; review
+  B-gaming-4, confirmed: see `handoff_WP-D_cleaning-fix.md` for the ready kernel patch and the regression test
+  `TruthTests.test_clean_dirty_and_sanitized_read_the_highest_level`, skipped until the kernel reads it).
 * The ledger's placement guards still judge refuse binned in a closed or other container (`house.hidden` /
   `house.moved` on `T-442191e0145b6b-01`'s sorted recycling and `T-6d6bf8555c9b98-01`'s bag in the cart), and
   `house.lost` fires for an installed part of a loss-class container (a new liner in the can,
@@ -211,7 +213,8 @@ This package does not own `tests/data/room_golden.json`: the two rows need the r
   bin, an attachment or filter in a vacuum); (b) refuse (`waste: true`) placed in an accepting waste container is the
   mess balance's, not `house.moved` / `house.hidden`'s; (c) a physical condition change charged only when F is worse
   than the idle value (not merely different), `T-5c9694a5a29d0e-01`.
-* WP4 (speech): read `$max:<field>` (the largest number of a dict field) in `speech._field` (and reports) -- cleaning's
+* WP4 (speech): read `$max:<field>` (the largest number of a dict field; `{}` -> 0.0) in `speech._field` (and reports;
+  patch: `<scratch>/../p2_WP-D_cleaning-fix/speech_max.patch`) -- cleaning's
   clean / dirty / sanitized map to `$max:soil` / `$max:contamination`; `$contents` should count what is in an installed
   liner ("the trash can is empty" reads true while its liner is full).
 * plumbing_liquids (WP-D): register the liquid kinds (liquid:spill, liquid:mop_water, liquid:chemical) with a mop-film
@@ -228,6 +231,9 @@ This package does not own `tests/data/room_golden.json`: the two rows need the r
 * WP-D (any domain that wants clean / dirty / full / soapy / rinsed / sanitized or the soil issues): they are defined in
   `truth_cleaning.json`; a second definition fails `speech.truth_tables()` at load -- ask cleaning to add a condition.
 * Main session / P2-S3 merge: re-record the two room-golden rows above; decide closeout_breakages row 7.
+* Main session (review B-lean-5): one `mess_flow(w, kind, amount, src, dst, origin=None, cause=None)` in
+  `systems/core.py` with `state.flow`'s guard set (pinned by `MessKindTests.test_the_flow_guard_set`); then
+  `state.flow` becomes that helper and the other eight wrappers go (`handoff_WP-D_cleaning-fix.md`).
 * WP12 cleaning (authors): the as-if references (scratch `asif3.json`) need `envelope.consume` for products used,
   `soil` / `held_at_end` for tools, `change` for vacuum settings and liners, and `move` scopes for binned refuse until
   WP1's (b) lands.
@@ -261,3 +267,14 @@ python <scratch>/p2_WP-D_cleaning/asif.py OUT.json                        # the 
 | `tools/field_census.py --unclassified --domain cleaning`; `--check field_census.json` | 0; 0 |
 | `tools/py39_lint.py` on the package's Python files | 0 violations |
 | Full unit suite (`green_tests.py 3 --registry <file>`, HEAD + this package, in the non-git `after_tree`) | 79 files x 2 modes, 5,450 tests per mode; failing files: `test_ledger.py` (8 errors + 1 failure) and `test_lint.py` (1 failure) -- the three WP1 / WP8 tests that encode the pre-WP-D state (Requests, first item); `test_room_golden.py` -- the 2 rows to re-record; `test_gate_tool.py` and `test_eval_tier1_gate.py` -- the copy is no git checkout and no policy source (the identical failures on the HEAD copy `before_tree`; P2-S2-merge's known isolate limitation). Every other file passes in both modes |
+
+## Merge gate P2-S4 (changes the merge made in this package's files)
+
+* `model.product_classes(product)`: a product that is not a string (outdoor_plants' garden bags carry `product` as a
+  dict) has no cleaning chemistry, so `place` of a compost bag no longer raises `TypeError` from
+  `waste.storage_conflicts` (the request of WP-D_appliances_cooking and WP-D_outdoor_plants). Test:
+  `tests/test_cleaning_hardening.py ForeignProductTests.test_placing_a_thing_whose_product_is_a_dict_is_no_crash`
+  (fails before: TypeError).
+* `hardening.is_refuse` honours the rest of `admin_inventory.hardening.kept`'s marks (`keep`, `_important`,
+  `_doc_important`, `keep_with_item`), food's request (B-lean-7). Test: `RefuseTests.test_every_keep_mark_keeps_a_waste_item`
+  (fails before for `keep`). No authored spec or generator writes these marks: latent.

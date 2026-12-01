@@ -1,0 +1,42 @@
+{
+ "id": "WP6-fix",
+ "package": "P2-WP6 BATTERY, run B review fixes (B-spec-4, B-spec-7, B-spec-8, B-lean-10, B-security-1)",
+ "handoff": "catalog/analysis/phase2/handoff_WP6-fix.md",
+ "files": ["house_sim/tasks/battery/hidden.py", "house_sim/tasks/battery/audits.py", "house_sim/tasks/battery/trace.py",
+           "house_sim/tasks/battery/generate.py", "house_sim/tasks/battery/policies.py",
+           "house_sim/tasks/battery/__init__.py", "house_sim/data/verify/actions.json", "tests/test_battery.py",
+           "catalog/analysis/phase2/handoff_WP6.md", "catalog/analysis/phase2/WP6.json"],
+ "landed": [
+  "B-security-1: P7's private-pool audit builds houses through hidden._pool_house: disk_cache.house(root=<private folder>/cache/houses) when the split key's folder exists (12.1), else generate_house in memory; never reports/cache/houses in the project, HOUSE_SIM_HOUSE_CACHE ignored, no folder created (test_p7_keeps_the_private_pool_houses_out_of_the_project)",
+  "B-spec-4: audits.best_taus ranks the 30 s grid by pass share (best first, earlier on a tie, shares above 0); exposure bodies carry top = the 4 best [share, tau]; P7 confirms the 4 best taus on 2 seeds each (8 runs, its cap); audits.exposure returns the same result as before (test_p7_confirms_the_4_best_tau_values)",
+  "B-spec-7: P3 uses B3's content branch for a content deposit (vessels and floors only, go_room / approach + the reference's own verb, content_at effects, content keep check) and B3's accepted mess kinds; P4 draws its decision role with the salted rng; trace.seen_ids returns {id: (step, t)} of each thing's first observation and first_seen picks the member the reference perceived first (none in oracle mode); coverage tests for P4 / P5 / PM (bleach) and P8 (branch)",
+  "B-spec-8: actions.json classes go_to as NAVIGATION (10.1); turn stays EFFECT (a control rotation here)",
+  "B-lean-10: battery.audit(spec, n=200) without the never-read builds=; trace.success_ids, trace.top_of, generate._effectful_entries, policies.json_safe and policies' unused json import deleted (heldout_rates kept: pending S7 integration)"
+ ],
+ "interfaces": {
+  "battery.audit": "audit(spec, n=200) -> audits.audit record (was audit(spec, n=200, builds=None))",
+  "audits.best_taus": "best_taus(times, items, budget_s, tol=60.0, k=4) -> [(share, tau)] best first, shares > 0",
+  "audits.exposure": "exposure(times, items, budget_s, tol=60.0) -> (best share, best tau) (unchanged result)",
+  "audit record": "exposure[name] gains \"top\": [[share, tau], ...] (at most 4)",
+  "trace.seen_ids": "seen_ids(env) -> {id: (step, t)} | None (was a set); Seed.seen holds it",
+  "hidden._pool_house": "_pool_house(seed, kwargs) -> house config (P7's private-pool house source)"
+ },
+ "deviations": [
+  {"what": "Without the private folder (every authoring machine) P7's pool houses are generated in memory, not cached", "why": "12.1 caches the pool under %USERPROFILE%\\.house_ai\\cache\\houses on the gate machine; nothing may create that folder, and the project cache would expose the hidden seeds. Cost off the gate: about 6 CPU-minutes per timing spec (200 x 1.8 s)"},
+  {"what": "P7 confirms only taus with a positive share; ties go to the earlier tau", "why": "a timer that never meets the relation on the pool needs no confirming run (the old code gave tau None in that case too); the tie rule keeps the draw deterministic"},
+  {"what": "first_seen returns no alternative in oracle mode", "why": "nothing is perceived in an order there; the strategy is not applicable and P4 runs the other drawn strategies"}
+ ],
+ "not_done": [],
+ "outcome_changes": [],
+ "tests": {"new_tests": 8, "passed": true, "strict_passed": true},
+ "specs": {"total": 243, "passed": 243},
+ "results": {
+  "own_tests": "test_battery 74, test_audits 12, test_mustpass 12, test_perceive 61, test_critique_cases 47: pass normal and HOUSE_SIM_STRICT=1",
+  "py39_lint": "15 files, 0 violations",
+  "authored_specs": "243 passed, 0 failed (own mode, combined file, --check --workers 3)",
+  "full_suite": "6,442 tests per mode; 18 failures in 9 files in both modes, none WP6's: test_attribution, test_navigation_robot, test_lint (2 static cases), test_ledger, test_room_golden, test_dialogue and test_verify_hardening's pinned private-ran assertion also fail on a copy of the tree with WP6's 8 files at HEAD; test_camera_realism's harness test and test_gate_tool's 3 pass on re-run in the real tree (concurrent eval/run.py edits, a git commit in a temp repo under load)"
+ },
+ "requests": [
+  "WP5: tests/test_verify_hardening.py HeldoutTests.test_private_heldout_seeds_stay_out_of_the_record still pins assertFalse(private ran); replace it as handoff_WP6.md asks (unchanged request)"
+ ]
+}

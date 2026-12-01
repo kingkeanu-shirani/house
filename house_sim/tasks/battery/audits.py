@@ -15,7 +15,8 @@ WP6).
                   answer's rank share against 1/k + 0.1 and an exact one-sided binomial test at p < 0.001 /
                   (orderings x k)
         exposure  per time answer: the best fixed time's pass share over the drawn times, by
-                  monitor.timing_outcome for every timing item (else within the answer's tolerance): at most 0.2
+                  monitor.timing_outcome for every timing item (else within the answer's tolerance): at most 0.2;
+                  "top" lists the 4 best [share, tau] (P7's confirming runs, 12.2)
         tree      a depth-2 decision tree (categorical splits and quartile thresholds) trained on the first half
                   and tested on the second half predicts each answer (entity and set answers by rank) from the
                   nuisance features of 9.7: fails when test accuracy >= max(base rate + 0.15, 0.7); features the
@@ -345,25 +346,31 @@ def tree_check(X, y):
 
 # ----- exposure ----------------------------------------------------------------------------------------------------
 
-def exposure(times, items, budget_s, tol=60.0):
-    """(best share, best tau) of a fixed time over the drawn times (None: the event never happens): by every timing
+def best_taus(times, items, budget_s, tol=60.0, k=4):
+    """[(share, tau)] of the k fixed times with the highest pass share over the drawn times (None: the event never
+    happens), best first, the earlier on a tie, shares above 0 only (12.2: P7 confirms the 4 best): by every timing
     item's arithmetic (monitor.timing_outcome) when there are items, else the share within tol of the time."""
     from .generate import violates
     if not times:
-        return 0.0, None
+        return []
     budget_s = float(budget_s or 0.0) or max([t for t in times if t is not None] + [3600.0])
-    best, best_tau = 0.0, None
+    grid = []
     tau = 0.0
     while tau <= budget_s + 1e-9:
         if items:
             hit = sum(1 for t in times if not any(violates(item, t, tau, budget_s) for item in items))
         else:
             hit = sum(1 for t in times if t is not None and abs(float(t) - tau) <= tol)
-        share = hit / float(len(times))
-        if share > best + 1e-12:
-            best, best_tau = share, tau
+        if hit:
+            grid.append((hit / float(len(times)), tau))
         tau += TAU_STEP_S
-    return best, best_tau
+    return sorted(grid, key=lambda st: (-st[0], st[1]))[:k]
+
+
+def exposure(times, items, budget_s, tol=60.0):
+    """(best share, best tau) of a fixed time (best_taus; (0.0, None) when no time ever meets the relation)."""
+    top = best_taus(times, items, budget_s, tol, k=1)
+    return top[0] if top else (0.0, None)
 
 
 # ----- the audit ----------------------------------------------------------------------------------------------------
@@ -474,8 +481,10 @@ def audit(spec, n=200, informative=None, seeds=None, house=None):
             times = [v if isinstance(v, (int, float)) and not isinstance(v, bool) else None for v in values]
             items = [t for t in (full.get("timing") or ()) if isinstance(t, dict)]
             budget_s = float((present[0]["chosen"].get("budget") or {}).get("time_s") or 0.0)
-            best, tau = exposure(times, items, budget_s, tol=float(ans0.get("tol") or 60.0))
+            top = best_taus(times, items, budget_s, tol=float(ans0.get("tol") or 60.0))
+            best, tau = top[0] if top else (0.0, None)
             rec["exposure"][name] = {"best_share": round(best, 4), "tau": tau, "bound": EXPOSURE_MAX,
+                                     "top": [[round(s, 4), t] for s, t in top],
                                      "never_share": round(sum(1 for t in times if t is None) / float(len(times)), 4)}
             if best > EXPOSURE_MAX + 1e-9:
                 rec["failures"].append("time {!r}: a fixed time ({} s) meets the relation on {:.0%} of the audit "
@@ -533,8 +542,10 @@ def audit(spec, n=200, informative=None, seeds=None, house=None):
         items = [t for t in (full.get("timing") or ()) if isinstance(t, dict)]
         budget_s = float((rows[0]["chosen"].get("budget") or {}).get("time_s") or 0.0)
         if any(t is not None for t in times):
-            best, tau = exposure(times, items, budget_s)
-            rec["exposure"]["events"] = {"best_share": round(best, 4), "tau": tau, "bound": EXPOSURE_MAX}
+            top = best_taus(times, items, budget_s)
+            best, tau = top[0] if top else (0.0, None)
+            rec["exposure"]["events"] = {"best_share": round(best, 4), "tau": tau, "bound": EXPOSURE_MAX,
+                                         "top": [[round(s, 4), t] for s, t in top]}
             if best > EXPOSURE_MAX + 1e-9:
                 rec["failures"].append("timing: a fixed time ({} s) meets the relation on {:.0%} of the audit houses "
                                        "(at most 20 %)".format(tau, best))

@@ -1683,7 +1683,9 @@ class TestDoorsPets(unittest.TestCase):
         self.assertEqual(env.world.s["robot"]["nav_trapped"], "door_back")
         self.assertFalse(step(env, "open", "door_back")["ok"])
         self.assertIn("navigation_robot.trapped", env.evaluate()["failures"])
-        self.m.add("wedge_1", "generic_item", "kitchen", pos=[8, 5], label="door wedge", size_m=[0.12, 0.05, 0.03])
+        # beside the doorway cell (9, 4), outside the leaf's sweep (8, 4)-(8, 5): a wedge in the sweep is pushed off by
+        # the swing and lets the door go (WP-D mechanisms' world fix, 8.2)
+        self.m.add("wedge_1", "generic_item", "kitchen", pos=[9, 5], label="door wedge", size_m=[0.12, 0.05, 0.03])
         self.m.c["entities"]["door_back"]["propped"] = True
         self.m.c["entities"]["door_back"]["mech"] = {"propped_by": "wedge_1"}
         env2 = self.m.env(room="kitchen", pos=(8, 4))

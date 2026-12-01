@@ -1,0 +1,55 @@
+{
+ "id": "verify_B_security",
+ "review": "review_B_security",
+ "run": "B",
+ "lens": "security",
+ "date": "2026-11-29",
+ "verdicts": [
+  {
+   "id": "B-security-1",
+   "confirmed": true,
+   "owner": "WP6",
+   "severity": "medium",
+   "reviewer_owner": "WP6",
+   "reviewer_severity": "medium",
+   "evidence": "Re-ran p7_pool_cache.py from the scratch copy. It uses a throwaway env key, with HOUSE_SIM_HOUSE_CACHE pointed at the scratch folder. Output: 'pool sample: 200 seeds, all private: True'. With the env unset, the default root is '<repo>\\reports\\cache\\houses'. audits.audit(spec, seeds=seeds[:2]) wrote houses/8d4a6363eb24db1d/65494090046668_fef3a754248cb36f.json.gz and 77800112298680_3b35877b7dced9f9.json.gz. Both names hold a pool seed in the private range. The seeds differ from the reviewer's because each run draws a new random key. Code: hidden.P7 (hidden.py 211-218) calls audits_mod.audit(spec, seeds=seeds) with house=None. audits.build_row (line 63) and correctness (line 85) then fall back to disk_cache.house. Its root is root=, else HOUSE_SIM_HOUSE_CACHE, else DEFAULT_DIR = <repo>/reports/cache/houses. Nothing on the gate path sets that variable: grep finds HOUSE_SIM_HOUSE_CACHE only in disk_cache.py, and child_env only removes RUNTIME_ENV and sets PYTHONIOENCODING, PYTHONPYCACHEPREFIX and PYTHONPATH. This contradicts 12.1 in two places. The pool is 'cached under %USERPROFILE%\\.house_ai\\cache\\houses\\ on the gate machine', and private-range seeds are 'as unpublished as the test houses'. eval/run.py already keeps private seeds off disk (its is_private_seed guards), so P7 breaks an invariant the codebase holds elsewhere. No handoff (WP6, WP9) lists this location as a deviation. The precondition is the split key, and no key exists today. But by decision 10 the gate machine is the owner's machine. Authoring agents run there, and this checkout is OneDrive-synced. So the first gate run with a key would put the sampled pool seeds, as file names, in a folder every agent reads, and sync them off the machine. That is the 12.2 exposure P7 exists to prevent. audit() also returns the seeds in its 'seeds' field, but P7 copies only best_share and tau into its records, so nothing further leaks. Owner: WP6, because the fix is the house= argument in hidden.P7. disk_cache refusing private seeds (WP9) would be defence in depth, but WP9 is not in this run. Note for the fix: 200 uncached builds cost about 6 minutes per timing spec (9.7: 1.78 s median). Prefer root=<splits.private_dir()>/cache/houses where the private folder exists over turning the cache off."
+  },
+  {
+   "id": "B-security-2",
+   "confirmed": false,
+   "owner": "WP10",
+   "severity": "none",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "medium",
+   "evidence": "It reproduces. owner_self_sign.py < /dev/null prints 'stdin is a tty: True'. As agent with session 'rev-1' it gets (1, refused: ... appears in the check log), and as owner it gets (0, accepted ... by owner). The row is signed, and escapes.ineligible returns None. Refuted as intended by the spec. battery_review.py 666-668 and 738-746 implement 10.7's 'Who may sign' word for word: '\"reviewer\": {\"kind\": \"owner\"} is accepted only when the tool runs on a machine holding the split key (12.1), so an authoring machine cannot sign as the owner'. H18 says the same: 'acceptances signed by the owner (on the machine holding the split key)'. 12.1 rests on 'authoring machines never have the key'. The reviewer also says its fix changes H18. The --reviewer flag is also not where the boundary is. direct_sign.py (scratch folder) uses a throwaway env key, never calls battery_review.py, and calls escapes.sign(row) itself. The row verifies (ineligible None), and private.salt() reads fine in the same process. So any process that can read the key can forge owner rows, and can also read every private stage: the salt, the private held-out seeds, the P-family RNG and the pool. A getpass passphrase in battery_review.py would close signing only. This is a deployment question for the owner, to settle before the key is created (decision 10 already makes creating the key wait for the owner). Decision 10 says 'the gate machine is the owner's machine', and agents run on that machine. That contradicts 12.1's premise. The answer has to cover signing and the private stages together: a key that agent processes cannot read, for example a separate OS account, a key kept off the agent machine, or a review key derived from a passphrase. Not a defect in WP10's code."
+  },
+  {
+   "id": "B-security-3",
+   "confirmed": true,
+   "owner": "WP10",
+   "severity": "low",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "low",
+   "evidence": "Re-ran g11_commit_injection.py from the scratch copy. It printed 'changes_since returned: 190 file(s)' (the reviewer saw 189; the working tree has changed since) and 'file written by the gate's git call: True 5153 bytes'. The target file is in the scratch folder. tier1_gate.py 3622-3634 puts each stored record's gate_commit into the argv of ['git', '-C', policy_root(), 'diff', '--name-only', commit, 'HEAD']. Nothing checks the value, and there is no end-of-options marker, so git reads '--output=<path>' as an option. The function's own contract breaks too. Its docstring says a value that cannot be resolved gives None ('every record is stale, the safe answer'). Here git diffs HEAD against the working tree and exits 0, so the gate takes a normal file list. Severity stays low. read_store (3611-3617) trusts the unsigned evidence.jsonl wholesale. Whoever can write a gate_commit there can already plant whole records in the same file. What the injection adds is a file create or truncate by a process running as the same user, not a new trust crossing. Fix as the reviewer says: use commit only when re.fullmatch(r'[0-9a-f]{7,40}', commit), else return None. Regression test: the repro's record."
+  },
+  {
+   "id": "B-security-4",
+   "confirmed": true,
+   "owner": "WP10",
+   "severity": "low",
+   "reviewer_owner": "WP10",
+   "reviewer_severity": "low",
+   "evidence": "Re-ran publish_paths.py and path_fields.py from the scratch copy. The record's check_log field is an absolute path under the home folder. cmd_publish wrote it into the scratch reports/verification.jsonl ('published line holds the profile path: True'). path_fields lists ['/check_log']. The repro passes a scratch log_root. The code shows the gate's default is absolute as well. verify.py 2900 stores record['check_log'] = str(path). checklog.DEFAULT_DIR = Path(__file__).resolve().parents[2]/catalog/review/check_log. The G11 worker (tier1_gate.py 1386) calls verify_spec(spec, 'full', cache=False) with the default log. cmd_publish (4778-4801) writes dict(row, format=...) unchanged into reports/verification.jsonl. git ls-files shows that file is tracked, and MANIFEST.in's 'recursive-include reports *.json *.jsonl *.md' ships it in the sdist. Today the tracked file holds no home path (grep count 0), so the leak begins at the first publish. The leaderboard scrubs such paths (_scrub_paths, portable_path); publish does not. Owner: WP10, because publish is the boundary where the record goes public. The field itself is WP5's, and WP5 is not in this run."
+  }
+ ],
+ "summary": {
+  "findings": 4,
+  "confirmed": 3,
+  "refuted": 1,
+  "refuted_ids": ["B-security-2"],
+  "severity_changed": {"B-security-2": "medium -> none (refuted)"},
+  "owner_changed": {},
+  "owner_question": "B-security-2: before the split key is created, decide whether agent sessions may run where the key is readable. If they may, the key, the salt, the private seeds and owner signing are all open to them, so a key agents cannot read is needed (10.7, 12.1, H18, decision 10)."
+ },
+ "notes": "Adversarial verification of review_B_security (4 findings) against the live tree on 2026-11-29. The reviewer's scripts were copied unchanged into <home>/.claude/projects/<project>/orchestration/p2_VRF-B-security/ and re-run from there. Re-runs: p7_pool_cache.py, owner_self_sign.py < /dev/null, g11_commit_injection.py, publish_paths.py and path_fields.py. One script of my own was added: direct_sign.py, for B-security-2. Throwaway split keys came only through HOUSE_AI_SPLIT_KEY. Nothing under %USERPROFILE%\\.house_ai was read or created. No project file was edited, apart from writing this result. After the runs, <repo>/reports/cache does not exist and git status shows no change under reports/. All four findings reproduce. Three are confirmed: B-security-1 (WP6, medium), B-security-3 (WP10, low) and B-security-4 (WP10, low). B-security-2 is refuted as the rule that 10.7 and H18 specify. Its real content is a deployment question for the owner (see summary.owner_question), and it is wider than owner signing. For the fix round: B-security-1 first, since it blocks the first keyed gate run. B-security-3 and B-security-4 are small hygiene fixes in tier1_gate.py. Not checked: the reviewer's out-of-run notes (WP5 and WP8 items), and whether a full-level record carries absolute paths in fields other than check_log (the repro ran at the quick level)."
+}

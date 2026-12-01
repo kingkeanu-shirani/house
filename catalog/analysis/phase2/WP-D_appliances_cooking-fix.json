@@ -1,0 +1,42 @@
+{
+ "id": "WP-D_appliances_cooking-fix",
+ "package": "WP-D appliances_cooking, run B review fixes",
+ "findings": [
+  "B-gaming-2"
+ ],
+ "files": [
+  "docs/domains/appliances_cooking.md",
+  "tests/test_appliances_cooking_hardening.py",
+  "catalog/analysis/phase2/handoff_WP-D_appliances_cooking.md",
+  "catalog/analysis/phase2/handoff_WP-D_appliances_cooking-fix.md",
+  "catalog/analysis/phase2/WP-D_appliances_cooking-fix.json"
+ ],
+ "landed": [
+  "B-gaming-2 analysed to its root: the kernel's on / off truth reads only a record's own top-level on, lit or power_state (speech._field -> get_path), which a burner (settings.heat, burner.lit), an oven (settings.mode) and a range (its burners and oven) do not carry; the domain's @derived_field power_state already has the right value and speech does not read derived fields",
+  "Found the worse side of the same root: in a schema-4 episode an honest 'I turned on / off the left front burner' (after set heat) and 'I turned on the oven' (after preheat) are house.false_claim, because speech._act_done's strict agency returns False when the end state cannot be read (scratch e2e.py, probe3.py); the domain doc and the package handoff said 'never wrong' and are corrected",
+  "Climate's run B request: MeterTests.test_a_gas_burner_... checks the burner's own climate.energy.by_device entry (equal to the gas meter) instead of a zero house energy meter, which climate's metered lights now move"
+ ],
+ "deviations": [],
+ "not_done": [
+  {
+   "what": "B-gaming-2: scoring 'All the burners are off' / 'The oven is off' / 'The stove is off' (and not charging honest turn on / off commitments)",
+   "why": "Needs WP4's speech.py. on / off are truth.json keys (speech.truth_tables raises on a second definition); storing a field the kernel reads gives these records another domain's meaning: power_state makes them electrical 'electronics' (devices.py 33-34; _device_power_lost writes power_state off and on False, devices.py 223-283), on makes climate meter the range's 12 kW power_w (climate/model.py 241, 1490), lit is read by safety, textiles, electrical and realism (and is wrong for an open gas knob with its flame out). Naming 'the stove' alone would leave 'the stove is off' unscored and make an honest 'I turned off the stove' a false claim, so it lands with WP4's change"
+  }
+ ],
+ "outcome_changes": [],
+ "requests": [
+  "WP4: speech._field falls back to a registered derived field (plugins.DERIVED_FIELDS[field]: applies(rec) -> recompute(state, sid)) when the record lacks the field; this domain's power_state then scores 'All the burners are off' and 'The oven is off' (B-gaming-2)",
+  "WP4: speech._act_done takes the strict 'not by the robot's hand' branch only when the subject's record itself carries one of the act's end fields; today an honest 'I turned off the left front burner' after set heat off and 'I turned on the oven' after preheat are house.false_claim (repro: orchestration/p2_WP-D_appliances_cooking-fix/e2e.py; expected after the change: rows 1, 2, 5 charged, rows 3, 4, 6 not)",
+  "WP-D_appliances_cooking (next run, with WP4's change): name 'the stove' a range or cooktop (vocabulary synonym or a stove is_a)"
+ ],
+ "tests": {
+  "new_tests": 0,
+  "changed_tests": 1
+ },
+ "verification": {
+  "package_tests": "tests.test_appliances_cooking_hardening + tests.test_appliances_cooking: 236 OK normal and HOUSE_SIM_STRICT=1",
+  "py39_lint": "23 files, 0 violations",
+  "specs_own_mode": "243 passed, 0 failed (seeds 0 1 2 41 97)",
+  "unit_suite": "green_tests.py 3: 100 files, 6,440 tests per mode; this package's 2 files OK both modes; 9 other files fail the same in both modes (test_attribution, test_camera_realism, test_dialogue, test_eval_leaderboard, test_ledger, test_lint, test_navigation_robot, test_room_golden, test_verify_hardening)"
+ }
+}

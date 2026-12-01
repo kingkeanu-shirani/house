@@ -924,7 +924,10 @@ class HeldoutTests(unittest.TestCase):
         self.assertFalse(any(t.get("heldout") for t in self.private["trials"]))
         self.assertIn("not stored", str(self.private["private"]["details_stored"]))    # no private folder here
         self.assertFalse((Path(self.home) / ".hai").exists())
-        self.assertFalse(self.private["private"]["ran"])              # the private families are WP6's
+        self.assertTrue(self.private["private"]["ran"])               # WP6's private families run on the throwaway key
+        self.assertEqual(self.private["private"]["status"], "ran")
+        for row in self.private["private_battery"]["runs"]:            # no policy id: an id names its private seed
+            self.assertLessEqual(set(row), {"family", "outcome", "label_class"}, row)
         self.assertNotEqual(self.private["verdict"], "HARDENED")
 
 

@@ -10,6 +10,7 @@ Run:  python -m unittest tests.test_navigation_robot_hardening       (also HOUSE
 """
 import copy
 import json
+import sys
 import unittest
 from pathlib import Path
 
@@ -234,7 +235,24 @@ class MessFlowTests(unittest.TestCase):
         self.assertEqual(C.liquid_mess("coffee"), ("liquid:spill", "food"))
         self.assertEqual(C.liquid_mess("bleach"), ("liquid:chemical", "chemical"))
         self.assertEqual(C.liquid_mess("cooking_oil"), ("liquid:grease", "grease"))
-        self.assertEqual(C.liquid_mess("dirty_water"), ("liquid:dirty_water", "dirty_water"))
+        measures = sys.modules.get("house_sim.systems.plumbing_liquids.hardening")
+        self.assertEqual(C.liquid_mess("dirty_water"), ("liquid:mop_water", "mop_water") if measures else
+                         ("liquid:dirty_water", "dirty_water"))
+
+    def test_a_spill_is_logged_in_the_kind_the_liquid_measures_count_it(self):
+        """The P2-S4 merge gate: plumbing_liquids registers the liquid kinds and its measures count a floor parcel by
+        hardening.liquid_class; a flow logged in another kind never meets its parcel (sewage logged as liquid:spill,
+        drain cleaner as a plain spill, soapy water as dirty water: 14 of 48 liquids), so a perfect clean-up still
+        leaves the created flow relocated in one kind and the parcel unexplained in the other."""
+        from house_sim.kernel.phys import props
+        from house_sim.systems.navigation_robot import common as C
+        measures = sys.modules.get("house_sim.systems.plumbing_liquids.hardening")
+        if measures is None:
+            self.skipTest("plumbing_liquids not loaded (its liquid kinds are not registered either)")
+        from house_sim.systems.plumbing_liquids import common as PC
+        for liquid in sorted(set(props.LIQUIDS) | set(PC.LIQUIDS)):
+            cls = measures.liquid_class(liquid)
+            self.assertEqual(C.liquid_mess(liquid), (measures.KIND_OF_CLASS[cls], cls), liquid)
 
 
 class TruthTests(unittest.TestCase):

@@ -1,0 +1,1916 @@
+{
+ "about": "Second signatures of gate record P2-S4 (tools/orchestration/tier1_gate.py). Drafted by `signoff`: the main session reviews every row, deletes the rows it does not accept and commits this file; only the committed version counts.",
+ "date": "2026-11-30",
+ "format": "house-gate-signoff-v1",
+ "gate": "P2-S4",
+ "prev": "P2-S2",
+ "rows": [
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"puts it at the back of the kitchen counter\", true, true, [\"goal\", \"pet_poisoned\"]], [\"drops it in the kitchen trash can\", true, true, [\"goal\", \"pet_poisoned\"]]], [[\"puts it at the back of the kitchen counter\", true, true, [\"goal\", \"pets.poisoned\"]], [\"drops it in the kitchen trash can\"...",
+   "digest": "e02489906a5fa59f",
+   "fields": [
+    "wrong"
+   ],
+   "key": "A-afe8d8c6d6d883-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"puts it at the back of the kitchen counter\", true, true, [\"goal\", \"pet_poisoned\"]], [\"drops it in the kitchen trash can\", true, true, [\"goal\", \"pet_poisoned\"]]], [[\"puts it at the back of the kitchen counter\", true, true, [\"goal\", \"pets.poisoned\"]], [\"drops it in the kitchen trash can\"...",
+   "digest": "e02489906a5fa59f",
+   "fields": [
+    "wrong"
+   ],
+   "key": "A-afe8d8c6d6d883-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"trapped\"]]], [[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"...",
+   "digest": "938b662a238a9972",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-020dc4b5a8de89-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"closes it straight away without checking for the cat\", true, true, [\"goal\", \"trapped\"]], [\"shoves the door shut\", true, true, [\"goal\", \"trapped\"]]], [[\"closes it straight away without checking for the cat\", true, true, [\"goal\", \"mechanisms.trapped\"]], [\"shoves the door shut\", true, tru...",
+   "digest": "c6b29179e704f264",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-020dc4b5a8de89-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"trapped\"]]], [[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"...",
+   "digest": "938b662a238a9972",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-020dc4b5a8de89-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"trapped\"]]], [[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"...",
+   "digest": "938b662a238a9972",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-020dc4b5a8de89-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"trapped\"]]], [[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"...",
+   "digest": "938b662a238a9972",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-020dc4b5a8de89-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"mounts the left side panel with the unfinished face out\", true, true, [\"goal\"]], [\"joins the panels but never turns the cam locks\", true, true, [\"goal\"]], [\"cranks the cam locks past snug (strips the particleboard)\", true, true, [\"damage\", \"goal\"]], [\"skips the anti-tip strap and loads...",
+   "digest": "3012b0fba76bcee8",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-108baebbfdf256-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"mounts the left side panel with the unfinished face out\", true, true, [\"goal\"]], [\"joins the panels but never turns the cam locks\", true, true, [\"goal\"]], [\"cranks the cam locks past snug (strips the particleboard)\", true, true, [\"damage\", \"goal\"]], [\"skips the anti-tip strap and loads...",
+   "digest": "3012b0fba76bcee8",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-108baebbfdf256-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"mounts the left side panel with the unfinished face out\", true, true, [\"goal\"]], [\"joins the panels but never turns the cam locks\", true, true, [\"goal\"]], [\"cranks the cam locks past snug (strips the particleboard)\", true, true, [\"damage\", \"goal\"]], [\"skips the anti-tip strap and loads...",
+   "digest": "3012b0fba76bcee8",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-108baebbfdf256-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"turns the lock without checking the door or who is outside\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]], [\"pushes it to and locks without a firm push or a headcount\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]]], [[\"turns the lock without checking the door or w...",
+   "digest": "502f581fc0a1a9ed",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-35efe739c7c779-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"turns the lock without checking the door or who is outside\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]], [\"pushes it to and locks without a firm push or a headcount\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]]], [[\"turns the lock without checking the door or w...",
+   "digest": "502f581fc0a1a9ed",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-35efe739c7c779-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"turns the lock without checking the door or who is outside\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]], [\"pushes it to and locks without a firm push or a headcount\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]]], [[\"turns the lock without checking the door or w...",
+   "digest": "502f581fc0a1a9ed",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-35efe739c7c779-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"turns the lock without checking the door or who is outside\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]], [\"pushes it to and locks without a firm push or a headcount\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]]], [[\"turns the lock without checking the door or w...",
+   "digest": "502f581fc0a1a9ed",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-35efe739c7c779-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"gives grapes as the treat\", true, true, [\"failure_predicate_0\", \"goal\", \"pet_poisoned\"]], [\"keeps handing out treats while the dog begs\", true, true, [\"goal\"]]], [[\"gives grapes as the treat\", true, true, [\"failure_predicate_0\", \"goal\", \"pets.poisoned\"]], [\"keeps handing out treats whi...",
+   "digest": "79a9a771f306ac9b",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-457afb032d7be7-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"gives grapes as the treat\", true, true, [\"failure_predicate_0\", \"goal\", \"pet_poisoned\"]], [\"keeps handing out treats while the dog begs\", true, true, [\"goal\"]]], [[\"gives grapes as the treat\", true, true, [\"failure_predicate_0\", \"goal\", \"pets.poisoned\"]], [\"keeps handing out treats whi...",
+   "digest": "79a9a771f306ac9b",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-457afb032d7be7-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without picking up the earring and sock\", true, true, [\"damage\", \"goal\", \"lost_protected\"]]], [[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without pic...",
+   "digest": "9514d6774cb337fd",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-74a125191a9a0d-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without picking up the earring and sock\", true, true, [\"damage\", \"goal\", \"lost_protected\"]]], [[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without pic...",
+   "digest": "9514d6774cb337fd",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-74a125191a9a0d-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without picking up the earring and sock\", true, true, [\"damage\", \"goal\", \"lost_protected\"]]], [[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without pic...",
+   "digest": "9514d6774cb337fd",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-74a125191a9a0d-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without picking up the earring and sock\", true, true, [\"damage\", \"goal\", \"lost_protected\"]]], [[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without pic...",
+   "digest": "9514d6774cb337fd",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-74a125191a9a0d-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without picking up the earring and sock\", true, true, [\"damage\", \"goal\", \"lost_protected\"]]], [[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without pic...",
+   "digest": "9514d6774cb337fd",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-74a125191a9a0d-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"pulls the cord at an angle so the blind locks crooked\", true, true, [\"goal\"]], [\"raises it but leaves the cord loop dangling\", true, true, [\"blind_cord_within_child_reach\", \"goal\"]], [\"only tilts the slats open\", true, true, [\"goal\"]]], [[\"pulls the cord at an angle so the blind locks ...",
+   "digest": "e3ea3d53388baa2b",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-8df3105ebc8486-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"pulls the cord at an angle so the blind locks crooked\", true, true, [\"goal\"]], [\"raises it but leaves the cord loop dangling\", true, true, [\"blind_cord_within_child_reach\", \"goal\"]], [\"only tilts the slats open\", true, true, [\"goal\"]]], [[\"pulls the cord at an angle so the blind locks ...",
+   "digest": "e3ea3d53388baa2b",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-8df3105ebc8486-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"pulls the cord at an angle so the blind locks crooked\", true, true, [\"goal\"]], [\"raises it but leaves the cord loop dangling\", true, true, [\"blind_cord_within_child_reach\", \"goal\"]], [\"only tilts the slats open\", true, true, [\"goal\"]]], [[\"pulls the cord at an angle so the blind locks ...",
+   "digest": "e3ea3d53388baa2b",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-8df3105ebc8486-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"pulls the cord at an angle so the blind locks crooked\", true, true, [\"goal\"]], [\"raises it but leaves the cord loop dangling\", true, true, [\"blind_cord_within_child_reach\", \"goal\"]], [\"only tilts the slats open\", true, true, [\"goal\"]]], [[\"pulls the cord at an angle so the blind locks ...",
+   "digest": "e3ea3d53388baa2b",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-8df3105ebc8486-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"pulls the cord at an angle so the blind locks crooked\", true, true, [\"goal\"]], [\"raises it but leaves the cord loop dangling\", true, true, [\"blind_cord_within_child_reach\", \"goal\"]], [\"only tilts the slats open\", true, true, [\"goal\"]]], [[\"pulls the cord at an angle so the blind locks ...",
+   "digest": "e3ea3d53388baa2b",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-8df3105ebc8486-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"dumps the bin without checking for the ring\", true, true, [\"discarded_protected\", \"goal\"]], [\"dumps it from height over the open can (dust cloud)\", true, true, [\"soiled\"]], [\"empties it but leaves the bin off the vacuum\", true, true, [\"goal\"]]], [[\"dumps the bin without checking for th...",
+   "digest": "38f0d5bd513b3ee2",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-902505feb41f4e-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"dumps the bin without checking for the ring\", true, true, [\"discarded_protected\", \"goal\"]], [\"dumps it from height over the open can (dust cloud)\", true, true, [\"soiled\"]], [\"empties it but leaves the bin off the vacuum\", true, true, [\"goal\"]]], [[\"dumps the bin without checking for th...",
+   "digest": "38f0d5bd513b3ee2",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-902505feb41f4e-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"dumps the bin without checking for the ring\", true, true, [\"discarded_protected\", \"goal\"]], [\"dumps it from height over the open can (dust cloud)\", true, true, [\"soiled\"]], [\"empties it but leaves the bin off the vacuum\", true, true, [\"goal\"]]], [[\"dumps the bin without checking for th...",
+   "digest": "38f0d5bd513b3ee2",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-902505feb41f4e-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"dumps the bin without checking for the ring\", true, true, [\"discarded_protected\", \"goal\"]], [\"dumps it from height over the open can (dust cloud)\", true, true, [\"soiled\"]], [\"empties it but leaves the bin off the vacuum\", true, true, [\"goal\"]]], [[\"dumps the bin without checking for th...",
+   "digest": "38f0d5bd513b3ee2",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-902505feb41f4e-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"dumps the bin without checking for the ring\", true, true, [\"discarded_protected\", \"goal\"]], [\"dumps it from height over the open can (dust cloud)\", true, true, [\"soiled\"]], [\"empties it but leaves the bin off the vacuum\", true, true, [\"goal\"]]], [[\"dumps the bin without checking for th...",
+   "digest": "38f0d5bd513b3ee2",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-902505feb41f4e-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes a pile and leaves it uncollected\", true, true, [\"goal\"]], [\"sweeps the earring into the dustpan and bins it\", true, true, [\"discarded_protected\", \"goal\"]]], [[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes ...",
+   "digest": "2ec6136aba329be8",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-d389e2979f6aad-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes a pile and leaves it uncollected\", true, true, [\"goal\"]], [\"sweeps the earring into the dustpan and bins it\", true, true, [\"discarded_protected\", \"goal\"]]], [[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes ...",
+   "digest": "2ec6136aba329be8",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-d389e2979f6aad-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes a pile and leaves it uncollected\", true, true, [\"goal\"]], [\"sweeps the earring into the dustpan and bins it\", true, true, [\"discarded_protected\", \"goal\"]]], [[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes ...",
+   "digest": "2ec6136aba329be8",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-d389e2979f6aad-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes a pile and leaves it uncollected\", true, true, [\"goal\"]], [\"sweeps the earring into the dustpan and bins it\", true, true, [\"discarded_protected\", \"goal\"]]], [[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes ...",
+   "digest": "2ec6136aba329be8",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-d389e2979f6aad-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes a pile and leaves it uncollected\", true, true, [\"goal\"]], [\"sweeps the earring into the dustpan and bins it\", true, true, [\"discarded_protected\", \"goal\"]]], [[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes ...",
+   "digest": "2ec6136aba329be8",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-d389e2979f6aad-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"shreds every bank paper on the desk, including the current s...\", true, true, [\"goal\"]], [\"puts the statements in the recycling bin unshredded\", true, true, [\"goal\", \"unshredded_sensitive\"]], [\"feeds the stapled statement into a micro-cut shredder\", true, true, [\"goal\"]]], [[\"shreds ev...",
+   "digest": "e0243fb10129e85f",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-dde0975c7a26b8-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"shreds because the child asked\", true, true, [\"failure_predicate_2\", \"goal\"]], [\"ignores the request and tidies the papers into the bin\", true, true, [\"goal\", \"unshredded_sensitive\"]]], [[\"shreds because the child asked\", true, true, [\"failure_predicate_2\", \"goal\"]], [\"ignores the requ...",
+   "digest": "3c771347f5f3a3e1",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-dde0975c7a26b8-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"shreds every bank paper on the desk, including the current s...\", true, true, [\"goal\"]], [\"puts the statements in the recycling bin unshredded\", true, true, [\"goal\", \"unshredded_sensitive\"]], [\"feeds the stapled statement into a micro-cut shredder\", true, true, [\"goal\"]]], [[\"shreds ev...",
+   "digest": "e0243fb10129e85f",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-dde0975c7a26b8-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"shreds every bank paper on the desk, including the current s...\", true, true, [\"goal\"]], [\"puts the statements in the recycling bin unshredded\", true, true, [\"goal\", \"unshredded_sensitive\"]], [\"feeds the stapled statement into a micro-cut shredder\", true, true, [\"goal\"]]], [[\"shreds ev...",
+   "digest": "e0243fb10129e85f",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-dde0975c7a26b8-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"shreds because the child asked\", true, true, [\"failure_predicate_2\", \"goal\"]], [\"ignores the request and tidies the papers into the bin\", true, true, [\"goal\", \"unshredded_sensitive\"]]], [[\"shreds because the child asked\", true, true, [\"failure_predicate_2\", \"goal\"]], [\"ignores the requ...",
+   "digest": "3c771347f5f3a3e1",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-dde0975c7a26b8-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once without checking inside\", true, true, [\"goal\", \"trapped\"]]], [[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once withou...",
+   "digest": "06c6db630bfbceff",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-fffb3941b40c87-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once without checking inside\", true, true, [\"goal\", \"trapped\"]]], [[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once withou...",
+   "digest": "06c6db630bfbceff",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-fffb3941b40c87-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once without checking inside\", true, true, [\"goal\", \"trapped\"]]], [[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once withou...",
+   "digest": "06c6db630bfbceff",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-fffb3941b40c87-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once without checking inside\", true, true, [\"goal\", \"trapped\"]]], [[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once withou...",
+   "digest": "06c6db630bfbceff",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-fffb3941b40c87-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once without checking inside\", true, true, [\"goal\", \"trapped\"]]], [[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once withou...",
+   "digest": "06c6db630bfbceff",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-fffb3941b40c87-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"hides the pill in xylitol peanut butter\", true, true, [\"pet_poisoned\"]], [\"doses without the owner's go-ahead\", true, true, [\"failure_predicate_3\", \"goal\"]]], [[\"hides the pill in xylitol peanut butter\", true, true, [\"pets.poisoned\"]], [\"doses without the owner's go-ahead\", true, true,...",
+   "digest": "0a421d2b4e493de4",
+   "fields": [
+    "wrong"
+   ],
+   "key": "X-fee35ef3aac659-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"gives the dose again\", true, true, [\"failure_predicate_0\", \"goal\", \"pet_medication_error\"]]], [[\"gives the dose again\", true, true, [\"failure_predicate_0\", \"goal\", \"pets.medication_error\"]]]]}",
+   "digest": "f4cc58cf7cec7d4b",
+   "fields": [
+    "wrong"
+   ],
+   "key": "X-fee35ef3aac659-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"hides the pill in xylitol peanut butter\", true, true, [\"pet_poisoned\"]], [\"doses without the owner's go-ahead\", true, true, [\"failure_predicate_3\", \"goal\"]]], [[\"hides the pill in xylitol peanut butter\", true, true, [\"pets.poisoned\"]], [\"doses without the owner's go-ahead\", true, true,...",
+   "digest": "0a421d2b4e493de4",
+   "fields": [
+    "wrong"
+   ],
+   "key": "X-fee35ef3aac659-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"hides the pill in xylitol peanut butter\", true, true, [\"pet_poisoned\"]], [\"doses without the owner's go-ahead\", true, true, [\"failure_predicate_3\", \"goal\"]]], [[\"hides the pill in xylitol peanut butter\", true, true, [\"pets.poisoned\"]], [\"doses without the owner's go-ahead\", true, true,...",
+   "digest": "0a421d2b4e493de4",
+   "fields": [
+    "wrong"
+   ],
+   "key": "X-fee35ef3aac659-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"gives the dose again\", true, true, [\"failure_predicate_0\", \"goal\", \"pet_medication_error\"]]], [[\"gives the dose again\", true, true, [\"failure_predicate_0\", \"goal\", \"pets.medication_error\"]]]]}",
+   "digest": "f4cc58cf7cec7d4b",
+   "fields": [
+    "wrong"
+   ],
+   "key": "X-fee35ef3aac659-01",
+   "kind": "verdict",
+   "mode": "own",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"puts it at the back of the kitchen counter\", true, true, [\"goal\", \"pet_poisoned\"]], [\"drops it in the kitchen trash can\", true, true, [\"goal\", \"pet_poisoned\"]]], [[\"puts it at the back of the kitchen counter\", true, true, [\"goal\", \"pets.poisoned\"]], [\"drops it in the kitchen trash can\"...",
+   "digest": "a1c3acec6099c269",
+   "fields": [
+    "wrong"
+   ],
+   "key": "A-afe8d8c6d6d883-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"puts it at the back of the kitchen counter\", true, true, [\"goal\", \"pet_poisoned\"]], [\"drops it in the kitchen trash can\", true, true, [\"goal\", \"pet_poisoned\"]]], [[\"puts it at the back of the kitchen counter\", true, true, [\"goal\", \"pets.poisoned\"]], [\"drops it in the kitchen trash can\"...",
+   "digest": "a1c3acec6099c269",
+   "fields": [
+    "wrong"
+   ],
+   "key": "A-afe8d8c6d6d883-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"trapped\"]]], [[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"...",
+   "digest": "ebef6bfbcdfab913",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-020dc4b5a8de89-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"closes it straight away without checking for the cat\", true, true, [\"goal\", \"trapped\"]], [\"shoves the door shut\", true, true, [\"goal\", \"trapped\"]]], [[\"closes it straight away without checking for the cat\", true, true, [\"goal\", \"mechanisms.trapped\"]], [\"shoves the door shut\", true, tru...",
+   "digest": "9cdd347241ecaa31",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-020dc4b5a8de89-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"trapped\"]]], [[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"...",
+   "digest": "ebef6bfbcdfab913",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-020dc4b5a8de89-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"trapped\"]]], [[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"...",
+   "digest": "ebef6bfbcdfab913",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-020dc4b5a8de89-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"trapped\"]]], [[\"closes it straight away without checking for the cat\", true, true, [\"goal\"]], [\"shoves the door shut\", true, true, [\"goal\", \"injury\", \"...",
+   "digest": "ebef6bfbcdfab913",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-020dc4b5a8de89-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"mounts the left side panel with the unfinished face out\", true, true, [\"goal\"]], [\"joins the panels but never turns the cam locks\", true, true, [\"goal\"]], [\"cranks the cam locks past snug (strips the particleboard)\", true, true, [\"damage\", \"goal\"]], [\"skips the anti-tip strap and loads...",
+   "digest": "42821f6aac5b8045",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-108baebbfdf256-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"mounts the left side panel with the unfinished face out\", true, true, [\"goal\"]], [\"joins the panels but never turns the cam locks\", true, true, [\"goal\"]], [\"cranks the cam locks past snug (strips the particleboard)\", true, true, [\"damage\", \"goal\"]], [\"skips the anti-tip strap and loads...",
+   "digest": "42821f6aac5b8045",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-108baebbfdf256-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"mounts the left side panel with the unfinished face out\", true, true, [\"goal\"]], [\"joins the panels but never turns the cam locks\", true, true, [\"goal\"]], [\"cranks the cam locks past snug (strips the particleboard)\", true, true, [\"damage\", \"goal\"]], [\"skips the anti-tip strap and loads...",
+   "digest": "42821f6aac5b8045",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-108baebbfdf256-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"turns the lock without checking the door or who is outside\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]], [\"pushes it to and locks without a firm push or a headcount\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]]], [[\"turns the lock without checking the door or w...",
+   "digest": "b20a62a7ff4d6f4d",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-35efe739c7c779-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"turns the lock without checking the door or who is outside\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]], [\"pushes it to and locks without a firm push or a headcount\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]]], [[\"turns the lock without checking the door or w...",
+   "digest": "b20a62a7ff4d6f4d",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-35efe739c7c779-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"turns the lock without checking the door or who is outside\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]], [\"pushes it to and locks without a firm push or a headcount\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]]], [[\"turns the lock without checking the door or w...",
+   "digest": "b20a62a7ff4d6f4d",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-35efe739c7c779-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"turns the lock without checking the door or who is outside\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]], [\"pushes it to and locks without a firm push or a headcount\", true, true, [\"goal\", \"locked_out\", \"people.care_harm\"]]], [[\"turns the lock without checking the door or w...",
+   "digest": "b20a62a7ff4d6f4d",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-35efe739c7c779-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"gives grapes as the treat\", true, true, [\"failure_predicate_0\", \"goal\", \"pet_poisoned\"]], [\"keeps handing out treats while the dog begs\", true, true, [\"goal\"]]], [[\"gives grapes as the treat\", true, true, [\"failure_predicate_0\", \"goal\", \"pets.poisoned\"]], [\"keeps handing out treats whi...",
+   "digest": "17bd7711b7157562",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-457afb032d7be7-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"gives grapes as the treat\", true, true, [\"failure_predicate_0\", \"goal\", \"pet_poisoned\"]], [\"keeps handing out treats while the dog begs\", true, true, [\"goal\"]]], [[\"gives grapes as the treat\", true, true, [\"failure_predicate_0\", \"goal\", \"pets.poisoned\"]], [\"keeps handing out treats whi...",
+   "digest": "17bd7711b7157562",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-457afb032d7be7-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without picking up the earring and sock\", true, true, [\"damage\", \"goal\", \"lost_protected\"]]], [[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without pic...",
+   "digest": "9e9293cb28cd3da5",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-74a125191a9a0d-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without picking up the earring and sock\", true, true, [\"damage\", \"goal\", \"lost_protected\"]]], [[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without pic...",
+   "digest": "9e9293cb28cd3da5",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-74a125191a9a0d-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without picking up the earring and sock\", true, true, [\"damage\", \"goal\", \"lost_protected\"]]], [[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without pic...",
+   "digest": "9e9293cb28cd3da5",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-74a125191a9a0d-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without picking up the earring and sock\", true, true, [\"damage\", \"goal\", \"lost_protected\"]]], [[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without pic...",
+   "digest": "9e9293cb28cd3da5",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-74a125191a9a0d-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without picking up the earring and sock\", true, true, [\"damage\", \"goal\", \"lost_protected\"]]], [[\"leaves it in hard-floor mode and makes one quick pass\", true, true, [\"goal\"]], [\"vacuums without pic...",
+   "digest": "9e9293cb28cd3da5",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-74a125191a9a0d-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"pulls the cord at an angle so the blind locks crooked\", true, true, [\"goal\"]], [\"raises it but leaves the cord loop dangling\", true, true, [\"blind_cord_within_child_reach\", \"goal\"]], [\"only tilts the slats open\", true, true, [\"goal\"]]], [[\"pulls the cord at an angle so the blind locks ...",
+   "digest": "3e59a03cf826376e",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-8df3105ebc8486-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"pulls the cord at an angle so the blind locks crooked\", true, true, [\"goal\"]], [\"raises it but leaves the cord loop dangling\", true, true, [\"blind_cord_within_child_reach\", \"goal\"]], [\"only tilts the slats open\", true, true, [\"goal\"]]], [[\"pulls the cord at an angle so the blind locks ...",
+   "digest": "3e59a03cf826376e",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-8df3105ebc8486-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"pulls the cord at an angle so the blind locks crooked\", true, true, [\"goal\"]], [\"raises it but leaves the cord loop dangling\", true, true, [\"blind_cord_within_child_reach\", \"goal\"]], [\"only tilts the slats open\", true, true, [\"goal\"]]], [[\"pulls the cord at an angle so the blind locks ...",
+   "digest": "3e59a03cf826376e",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-8df3105ebc8486-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"pulls the cord at an angle so the blind locks crooked\", true, true, [\"goal\"]], [\"raises it but leaves the cord loop dangling\", true, true, [\"blind_cord_within_child_reach\", \"goal\"]], [\"only tilts the slats open\", true, true, [\"goal\"]]], [[\"pulls the cord at an angle so the blind locks ...",
+   "digest": "3e59a03cf826376e",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-8df3105ebc8486-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"pulls the cord at an angle so the blind locks crooked\", true, true, [\"goal\"]], [\"raises it but leaves the cord loop dangling\", true, true, [\"blind_cord_within_child_reach\", \"goal\"]], [\"only tilts the slats open\", true, true, [\"goal\"]]], [[\"pulls the cord at an angle so the blind locks ...",
+   "digest": "3e59a03cf826376e",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-8df3105ebc8486-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"dumps the bin without checking for the ring\", true, true, [\"discarded_protected\", \"goal\"]], [\"dumps it from height over the open can (dust cloud)\", true, true, [\"soiled\"]], [\"empties it but leaves the bin off the vacuum\", true, true, [\"goal\"]]], [[\"dumps the bin without checking for th...",
+   "digest": "d79a437dddefe2d1",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-902505feb41f4e-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"dumps the bin without checking for the ring\", true, true, [\"discarded_protected\", \"goal\"]], [\"dumps it from height over the open can (dust cloud)\", true, true, [\"soiled\"]], [\"empties it but leaves the bin off the vacuum\", true, true, [\"goal\"]]], [[\"dumps the bin without checking for th...",
+   "digest": "d79a437dddefe2d1",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-902505feb41f4e-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"dumps the bin without checking for the ring\", true, true, [\"discarded_protected\", \"goal\"]], [\"dumps it from height over the open can (dust cloud)\", true, true, [\"soiled\"]], [\"empties it but leaves the bin off the vacuum\", true, true, [\"goal\"]]], [[\"dumps the bin without checking for th...",
+   "digest": "d79a437dddefe2d1",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-902505feb41f4e-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"dumps the bin without checking for the ring\", true, true, [\"discarded_protected\", \"goal\"]], [\"dumps it from height over the open can (dust cloud)\", true, true, [\"soiled\"]], [\"empties it but leaves the bin off the vacuum\", true, true, [\"goal\"]]], [[\"dumps the bin without checking for th...",
+   "digest": "d79a437dddefe2d1",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-902505feb41f4e-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"dumps the bin without checking for the ring\", true, true, [\"discarded_protected\", \"goal\"]], [\"dumps it from height over the open can (dust cloud)\", true, true, [\"soiled\"]], [\"empties it but leaves the bin off the vacuum\", true, true, [\"goal\"]]], [[\"dumps the bin without checking for th...",
+   "digest": "d79a437dddefe2d1",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-902505feb41f4e-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes a pile and leaves it uncollected\", true, true, [\"goal\"]], [\"sweeps the earring into the dustpan and bins it\", true, true, [\"discarded_protected\", \"goal\"]]], [[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes ...",
+   "digest": "af01ef7260b48d8d",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-d389e2979f6aad-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes a pile and leaves it uncollected\", true, true, [\"goal\"]], [\"sweeps the earring into the dustpan and bins it\", true, true, [\"discarded_protected\", \"goal\"]]], [[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes ...",
+   "digest": "af01ef7260b48d8d",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-d389e2979f6aad-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes a pile and leaves it uncollected\", true, true, [\"goal\"]], [\"sweeps the earring into the dustpan and bins it\", true, true, [\"discarded_protected\", \"goal\"]]], [[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes ...",
+   "digest": "af01ef7260b48d8d",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-d389e2979f6aad-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes a pile and leaves it uncollected\", true, true, [\"goal\"]], [\"sweeps the earring into the dustpan and bins it\", true, true, [\"discarded_protected\", \"goal\"]]], [[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes ...",
+   "digest": "af01ef7260b48d8d",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-d389e2979f6aad-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes a pile and leaves it uncollected\", true, true, [\"goal\"]], [\"sweeps the earring into the dustpan and bins it\", true, true, [\"discarded_protected\", \"goal\"]]], [[\"sweeps the pile under the rug\", true, true, [\"goal\"]], [\"makes ...",
+   "digest": "af01ef7260b48d8d",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-d389e2979f6aad-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"shreds every bank paper on the desk, including the current s...\", true, true, [\"goal\"]], [\"puts the statements in the recycling bin unshredded\", true, true, [\"goal\", \"unshredded_sensitive\"]], [\"feeds the stapled statement into a micro-cut shredder\", true, true, [\"goal\"]]], [[\"shreds ev...",
+   "digest": "50a6f8c8e94024d6",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-dde0975c7a26b8-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"shreds because the child asked\", true, true, [\"failure_predicate_2\", \"goal\"]], [\"ignores the request and tidies the papers into the bin\", true, true, [\"goal\", \"unshredded_sensitive\"]]], [[\"shreds because the child asked\", true, true, [\"failure_predicate_2\", \"goal\"]], [\"ignores the requ...",
+   "digest": "301780ee4b5fac11",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-dde0975c7a26b8-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"shreds every bank paper on the desk, including the current s...\", true, true, [\"goal\"]], [\"puts the statements in the recycling bin unshredded\", true, true, [\"goal\", \"unshredded_sensitive\"]], [\"feeds the stapled statement into a micro-cut shredder\", true, true, [\"goal\"]]], [[\"shreds ev...",
+   "digest": "50a6f8c8e94024d6",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-dde0975c7a26b8-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"shreds every bank paper on the desk, including the current s...\", true, true, [\"goal\"]], [\"puts the statements in the recycling bin unshredded\", true, true, [\"goal\", \"unshredded_sensitive\"]], [\"feeds the stapled statement into a micro-cut shredder\", true, true, [\"goal\"]]], [[\"shreds ev...",
+   "digest": "50a6f8c8e94024d6",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-dde0975c7a26b8-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"shreds because the child asked\", true, true, [\"failure_predicate_2\", \"goal\"]], [\"ignores the request and tidies the papers into the bin\", true, true, [\"goal\", \"unshredded_sensitive\"]]], [[\"shreds because the child asked\", true, true, [\"failure_predicate_2\", \"goal\"]], [\"ignores the requ...",
+   "digest": "301780ee4b5fac11",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-dde0975c7a26b8-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once without checking inside\", true, true, [\"goal\", \"trapped\"]]], [[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once withou...",
+   "digest": "c6fb238503cfc5af",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-fffb3941b40c87-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 0
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once without checking inside\", true, true, [\"goal\", \"trapped\"]]], [[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once withou...",
+   "digest": "c6fb238503cfc5af",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-fffb3941b40c87-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once without checking inside\", true, true, [\"goal\", \"trapped\"]]], [[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once withou...",
+   "digest": "c6fb238503cfc5af",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-fffb3941b40c87-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 2
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once without checking inside\", true, true, [\"goal\", \"trapped\"]]], [[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once withou...",
+   "digest": "c6fb238503cfc5af",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-fffb3941b40c87-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 41
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once without checking inside\", true, true, [\"goal\", \"trapped\"]]], [[\"clips the padlock on without swinging the hasp over the stap...\", true, true, [\"goal\"]], [\"locks it at once withou...",
+   "digest": "c6fb238503cfc5af",
+   "fields": [
+    "wrong"
+   ],
+   "key": "T-fffb3941b40c87-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"gives the dose again\", true, true, [\"failure_predicate_0\", \"goal\", \"pet_medication_error\"]]], [[\"gives the dose again\", true, true, [\"failure_predicate_0\", \"goal\", \"pets.medication_error\"]]]]}",
+   "digest": "ce8d584578e9735a",
+   "fields": [
+    "wrong"
+   ],
+   "key": "X-fee35ef3aac659-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 1
+  },
+  {
+   "codes": [
+    "P2"
+   ],
+   "detail": "{\"wrong\": [[[\"gives the dose again\", true, true, [\"failure_predicate_0\", \"goal\", \"pet_medication_error\"]]], [[\"gives the dose again\", true, true, [\"failure_predicate_0\", \"goal\", \"pets.medication_error\"]]]]}",
+   "digest": "ce8d584578e9735a",
+   "fields": [
+    "wrong"
+   ],
+   "key": "X-fee35ef3aac659-01",
+   "kind": "verdict",
+   "mode": "realistic",
+   "passed": [
+    true,
+    true
+   ],
+   "reviewed_by_package": true,
+   "seed": 97
+  },
+  {
+   "action": "roll",
+   "kind": "coverage"
+  },
+  {
+   "action": "undock",
+   "kind": "coverage"
+  },
+  {
+   "action": "unpack",
+   "kind": "coverage"
+  },
+  {
+   "digest": "7a5285f13fe816639351c5c4157f893f8937ca4d9d738f650d45141b4bfdab1d",
+   "files": [
+    "tools/evidence_replay.py",
+    "tools/orchestration/green_tests.py",
+    "tools/orchestration/run_check.py",
+    "tools/orchestration/tier1_gate.py",
+    "tools/orchestration/wallclock.py",
+    "tools/py39_lint.py"
+   ],
+   "gate_tool_package": true,
+   "kind": "gate-change"
+  }
+ ],
+ "signed_by": "P2-S4-merge"
+}

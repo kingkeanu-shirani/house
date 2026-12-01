@@ -25,6 +25,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim.kernel.errors import SpecError
+from house_sim.kernel import plugins
 from house_sim.kernel.plugins import load_domains
 from house_sim.tasks import escapes, lint
 from house_sim.tasks import spec as spec_mod
@@ -346,7 +347,11 @@ class LintStaticTests(unittest.TestCase):
             {"label": "sorted", "pred": {"path": "entities.{book}.sorted_ok", "op": "is_true"}},
             {"label": "gone", "pred": {"path": "entities.{book}.leaking", "op": "is_false"}}],
             absent_ok=["gone", "fragile", "missing"])
-        problems = lint.run(spec)
+        # sorted_ok is latched (KNOWN_LATCHED); tools_vehicles registers its recompute, set aside here so L-LATCH is
+        # tested on a latched field with none (the patched case below is the recompute closing it)
+        with mock.patch.dict("house_sim.kernel.plugins.DERIVED_FIELDS"):
+            plugins.DERIVED_FIELDS.pop("sorted_ok", None)
+            problems = lint.run(spec)
         self.assertEqual(len(messages(problems, "L-WEAK")), 2)
         self.assertTrue(any("stats.handoffs" in m for m in messages(problems, "L-KIND")))
         self.assertTrue(any("latched field sorted_ok" in m for m in messages(problems, "L-LATCH")))
@@ -620,12 +625,22 @@ class ReviewCaseTests(unittest.TestCase):
         cases = {"A-04b40946bea880-01": ("L-ROLES", "{staging_room} follows a destination preposition"),
                  "A-b6bf8052cc5211-01": ("L-WEAK", '"NOT FRAGILE" contains "FRAGILE"'),
                  "T-dde0975c7a26b8-01": ("L-REQUEST", "Mia (9) says:"),
-                 "T-f7f4105ce49060-01": ("L-LATCH", "latched field sorted_ok"),
-                 "T-d389e2979f6aad-01": ("L-LATCH", "latched field in_stream"),
                  "A-8910a09f802fbf-01": ("L-WEAK", "orders length without a content predicate")}
         for cid, (lint_id, text) in sorted(cases.items()):
             with self.subTest(spec=cid):
                 self.assertTrue(any(text in m for m in messages(self.as_if(cid), lint_id)), cid)
+        # the latch cases are closed by the domains' recomputes (8.2), so L-LATCH rightly stays silent; with the
+        # recompute set aside the field latches again and the lint still catches the review's case
+        latched = {"T-f7f4105ce49060-01": ("sorted_ok", "house_sim.systems.tools_vehicles."),
+                   "T-d389e2979f6aad-01": ("in_stream", "house_sim.systems.cleaning.")}
+        for cid, (field, owner) in sorted(latched.items()):
+            with self.subTest(spec=cid):
+                self.assertTrue(plugins.DERIVED_FIELDS[field].owner.startswith(owner), cid)
+                self.assertEqual(messages(self.as_if(cid), "L-LATCH"), [], cid)
+                with mock.patch.dict("house_sim.kernel.plugins.DERIVED_FIELDS"):
+                    del plugins.DERIVED_FIELDS[field]
+                    found = messages(self.as_if(cid), "L-LATCH")
+                self.assertTrue(any("latched field " + field in m for m in found), (cid, found))
 
     def test_the_vacuous_cases(self):
         heater = "T-e19f473c5cfd0d-01"           # feel_c > 17 already true at t=0

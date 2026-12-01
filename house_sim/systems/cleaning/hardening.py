@@ -102,6 +102,8 @@ def is_refuse(rec):
         return False
     if rec.get("_disposition") == "keep" or rec.get("_ambiguous") or rec.get("sentimental") or rec.get("protected"):
         return False
+    if rec.get("keep") or rec.get("_important") or rec.get("_doc_important") or rec.get("keep_with_item"):
+        return False        # the rest of admin_inventory.hardening.kept's marks (B-lean-7)
     if rec.get("owner") or float(rec.get("value", 0.0) or 0.0) >= 50.0:
         return False
     return True

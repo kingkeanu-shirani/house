@@ -24,7 +24,7 @@
  "interfaces": {
   "battery.run": "run(spec, builds, traces, seeds, mode, level, explain=None, families=None, root=None) -> {ran, runs, summary, applicable_families, guess, b5a_discordant_failure_share, protect_live, load_bearing, rates, lint, harness_errors, notes, tier, cpu_s}",
   "battery.mustpass": "mustpass(spec, builds, traces, seeds, mode, level, prechecked=None, root=None) -> {ran, runs, summary: {applicable, realised, passed, failed_unexempt, failed, unrealised, capped, budget}, harness_errors}",
-  "battery.audit": "audit(spec, n=200, builds=None) -> audits.audit record (cached per spec hash and n)",
+  "battery.audit": "audit(spec, n=200) -> audits.audit record (cached per spec hash and n)",
   "battery.private": "private(spec, references, seeds, mode, level, salt=None, key=None, pool=None) -> {ran, results, runs, mustpass_runs, details, harness_errors}",
   "battery.heldout_rates": "heldout_rates(spec, builds, traces, seeds, mode, level) -> run() restricted to B4, B5, B7, B8",
   "battery.allowances": "allowances(traces) -> {reference_resources, reference_open_s}"

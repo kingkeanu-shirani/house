@@ -1,0 +1,21 @@
+{
+  "id": "WP-D_admin_inventory-fix",
+  "landed": [
+    "handoff_WP-D_admin_inventory.md: a Requests entry asking the main session to place the shared reading builder in house_sim/tasks/perceive.py (B-lean-12)",
+    "handoff_WP-D_admin_inventory-fix.md: the B-lean-12 analysis, the helper to place (with `if field:` semantics) and the follow-up steps for this package"
+  ],
+  "deviations": [],
+  "not_done": [
+    {
+      "what": "B-lean-12: delete admin_inventory/hardening.py:169 reading in favour of one shared reading(subject, quantity, value, unit, field=None)",
+      "why": "The finding is right: the reviewer's t_reading.py, re-run on 2026-11-29, still shows that pets keeps field='' and admin, food and outdoor_plants drop it. The root fix is one builder next to the reader in house_sim/tasks/perceive.py, a main-session file outside this package. verify_B_lean.json gives the order: the main session places the helper, then the owner deletes its copy. perceive.py has no such helper yet. The rejected alternatives: importing another domain's copy couples two domains and still leaves 3 copies; inlining the dict at travel.py:63 keeps the schema in admin and means editing that line twice; a test that waits for the helper is scaffolding. Admin's `if field:` is already the right semantics, because perceive.py:517 would otherwise index a field named ''. No current caller passes '', so no verdict depends on the difference."
+    }
+  ],
+  "outcome_changes": [],
+  "tests": {"new_tests": 0, "passed": true, "strict_passed": true},
+  "specs": {"total": 243, "passed": 243},
+  "requests": [
+    "main session: add reading(subject, quantity, value, unit, field=None) to house_sim/tasks/perceive.py next to _walk_readings. It returns {subject, quantity, value, unit} and adds field only when field is truthy (B-lean-12; the code is in handoff_WP-D_admin_inventory-fix.md). After that, WP-D_admin_inventory deletes hardening.reading and imports it in travel.py (:17, :63), and WP-D_food (food/hardening.py:145), WP-D_pets (pets/hardening.py:387) and WP-D_outdoor_plants (outdoor_plants/hardening.py:598 moisture_reading) delete their copies."
+  ],
+  "notes": "No code or test changed. Verification on the live shared tree, 2026-11-29: tests.test_admin_inventory_hardening + tests.test_admin_inventory pass 200/200 normal and 200/200 with HOUSE_SIM_STRICT=1. py39_lint covers 24 files with 0 violations. green_tests.py 3 ran 100 files and 6,449 tests per mode: 186/200 file runs pass. The failing files are test_attribution, test_dialogue, test_ledger, test_lint, test_navigation_robot, test_room_golden and test_verify_hardening, each in both modes. All are other packages' failures that handoff_REV-B-bugs and handoff_WP-D_pets-fix already list, and no code changed in this run. All 243 authored specs pass in own mode on seeds 0,1,2,41,97: 1,215/1,215 (scratch own_all.json, via a copy of pets-fix's ab.py over verify.run_trial). Scratch: C:/Users/keanu/.claude/projects/C--Users-keanu-OneDrive-Desktop-house-ai/orchestration/p2_WP-D_admin_inventory-fix/."
+}

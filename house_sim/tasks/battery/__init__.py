@@ -523,7 +523,7 @@ def run(spec, builds, traces, seeds, mode, level, explain=None, families=None, r
         out["guess"] = rates
         out["b5a_discordant_failure_share"] = _b5a_share(records)
         if level == "full":
-            audit_rec = audit(spec, builds=builds)
+            audit_rec = audit(spec)
             out["harness_errors"].extend(audit_rec.get("harness_errors") or [])
             out["rates"] = audits_mod.rate_records(audit_rec)
             records.extend(out["rates"])
@@ -630,7 +630,7 @@ def mustpass(spec, builds, traces, seeds, mode, level, prechecked=None, root=Non
     return out
 
 
-def audit(spec, n=200, builds=None):
+def audit(spec, n=200):
     """S6's audits over n extra houses (9.7; audits.py), cached per spec hash in this process."""
     key = (verify.spec_hash(spec), int(n))
     if key not in _AUDITS:

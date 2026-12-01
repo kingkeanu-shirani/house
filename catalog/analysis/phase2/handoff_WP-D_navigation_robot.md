@@ -226,3 +226,16 @@ python tools/py39_lint.py house_sim/systems/navigation_robot/*.py tests/test_nav
 Scratch (`p2_WP-D_navigation_robot/`): `probe_six.py` / `p3lib.py` / `novel_wording.py` (REV's probes, restricted to
 this domain; run with `REV_TREE=<tree>`), `heldout_ab.sh` + `mk_mine.sh` (the A/B on HEAD vs HEAD + this package),
 `spec_final.py` (the golden state diff), `before/` (HEAD archive: 20 of the 23 new tests fail there).
+
+## Merge gate P2-S4 (changes the merge made in this package's files)
+
+* `common.liquid_mess(liquid)` defers to `plumbing_liquids.hardening.liquid_class` / `KIND_OF_CLASS` when that domain is
+  loaded (it registers the liquid kinds), so a spill this domain logs and the clean-up plumbing's measures count meet in one
+  kind's balance (before, `dirty_water` was logged as `liquid:dirty_water` while the measure counts it under its own
+  class, which reads as relocated / unaccounted mess). Test: `tests/test_navigation_robot_hardening.py
+  MessFlowTests.test_a_spill_is_logged_in_the_kind_the_liquid_measures_count_it` (every liquid of the kernel and
+  plumbing tables; fails before); `test_liquid_classes_of_spills`' dirty-water pin is per loaded domains.
+* `tests/test_navigation_robot.py TestDoorsPets.test_shed_door_shuts_robot_in_unless_held`: the wedge stands beside the
+  doorway, outside the leaf's sweep (WP-D_mechanisms' world fix: a wedge in the sweep is pushed off by the swing and lets
+  the door go; mechanisms' request). Passes normal, strict and `HOUSE_SIM_DOMAINS=navigation_robot`.
+* Request from the merge gate (no file changed): `tests/test_navigation_robot_hardening.py WriterClassTests.test_a_self_closing_door_shuts_with_its_own_cause` skips whenever mechanisms or safety are loaded, and G1b's isolated run takes only `tests/test_navigation_robot.py`, so no gate run executes it (P2-S4 G1: a new skip; signed by a test-removal row after the merge ran it with `HOUSE_SIM_DOMAINS=navigation_robot`: OK). Move it into `tests/test_navigation_robot.py`.

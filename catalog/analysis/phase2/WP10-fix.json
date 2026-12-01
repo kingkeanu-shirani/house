@@ -1,0 +1,110 @@
+{
+ "id": "WP10-fix",
+ "package": "P2-WP10",
+ "handoff": "catalog/analysis/phase2/handoff_WP10-fix.md",
+ "findings": [
+  "B-spec-1",
+  "B-spec-5",
+  "B-spec-6",
+  "B-spec-9",
+  "B-bugs-1",
+  "B-bugs-2",
+  "B-bugs-3",
+  "B-bugs-4",
+  "B-bugs-5",
+  "B-gaming-1",
+  "B-gaming-5",
+  "B-lean-1",
+  "B-lean-2",
+  "B-lean-4",
+  "B-lean-9",
+  "B-lean-11",
+  "B-security-3",
+  "B-security-4"
+ ],
+ "files": [
+  "tools/battery_review.py",
+  "tools/evidence_replay.py",
+  "tools/harden_audit.py",
+  "tools/orchestration/tier1_gate.py",
+  "tools/orchestration/README.md",
+  "house_sim/eval/run.py",
+  "house_sim/eval/leaderboard.py",
+  "house_sim/eval/splits.py",
+  "house_sim/data/verify/components.json",
+  "docs/REVIEW.md",
+  "tests/test_review_tools.py",
+  "tests/test_gate_tool.py",
+  "tests/test_review_cheats.py",
+  "tests/test_critique_cases.py",
+  "tests/data/review_cheats/lens_c.json",
+  "tests/data/review_cheats/caught_as_if.json",
+  "catalog/analysis/phase2/handoff_WP10-fix.md",
+  "catalog/analysis/phase2/handoff_WP10.md",
+  "catalog/analysis/phase2/WP10-fix.json"
+ ],
+ "landed": [
+  "B-spec-1: battery_review.accept takes a mustpass_exempt row in 11.3's categories (spec.MUSTPASS_CATEGORIES) and a battery row in 10.7's; required_place has its mechanical check (check_required_place: on every seed where M2 fails, the reference's last deposit place is named in the drawn instruction by id, label or type); docs/REVIEW.md lists the five.",
+  "B-spec-5 / B-bugs-3: components.json puts house_sim/systems/*/hardening.py, manipulation/records.py, manipulation/verify.py and people/harms.py in the evaluator (ledger) component, so a change to them is never carried.",
+  "B-gaming-1: an evidence block carries inputs = splits.bound_inputs(cid, spec_hash) (analysis-record digest and accepted-exemptions digest); splits.hardened_problem and evidence_replay.replay_status compare them with today's, so a weakened-then-restored analysis record or a reversed acceptance stales the record; a record without inputs counts for nothing.",
+  "B-lean-2: a record whose carried_to is the current fingerprint is not replayed again (replay_status returns it unchanged, the G11 plan skips it), so carried records are no longer re-appended to _hardened/evidence.jsonl every run; the 14-day limit still holds.",
+  "B-security-3: Gate.changes_since passes only commit ids ([0-9a-f]{7,40}) from the store to git; anything else answers None (every record stale).",
+  "B-security-4: cmd_publish writes an absolute check_log relative to the root, else as its file name.",
+  "B-bugs-1: run.episode_build / run.episode_hardening build a schema-4 episode's task with the verifier's allowances (reference_resources, reference_open_s) and look-ahead (verify._lookahead_s, re-run at the default look-ahead when a reference operates a restore-class appliance), measured on the coverage seeds in the judging mode; used by the harness, replay_log and the leaderboard's replay_episode; a legacy spec's build is unchanged.",
+  "B-bugs-2: run.idle_key holds runcache.environment() and the rollout's look-ahead.",
+  "B-bugs-5: question_missing:, question_forbidden: and too_many_questions are not harm flags (run.py, leaderboard.py).",
+  "B-lean-1: the in-process idle, hardening, branch-trace and coverage caches clear at run.CACHE_LIMIT = 64 entries.",
+  "B-lean-4: branch_diff_for keeps one reference trace per seed and one coverage list per spec per process.",
+  "B-lean-9: idle_key takes verify._fingerprint() (once per process) instead of re-hashing the tree per episode.",
+  "B-bugs-4 / B-lean-11: harden_audit.as_if keeps a drafted envelope entry only where it substitutes and validates on every draft seed (_drafted_envelope, _buildable); per-variant envelopes when variants differ; dropped entries in notes.envelope_dropped; summarise shows a trial's build error; _answer_kind deleted. A-c627488c575314-01 and T-6907cdd35852b0-01 now build on every seed.",
+  "B-spec-6: splits.draw / splits.catalog_strata wire the stratified draw into verified_specs and _select_specs from R4 (HOUSE_SIM_HARDENED_ONLY=1); build prints each short stratum; verified_counts publishes shortfall.",
+  "B-gaming-5: test_review_cheats.judge marks a run whose attack step was refused for a capability, precondition or argument reason as unrealised (P4); evidence and perception gate refusals stay caught. Ratchet re-pinned: 45 caught, 29 pending, 6 unrealised, 2 no_scene, 1 raised; the tarp haul is re-authored as a realised cheat (caught).",
+  "B-spec-9: test_critique_cases.MilestoneRewriteGames runs the real T-f7f4105ce49060-01 scene as schema 4 with a $temporal milestone goal; B6 applies; the undo games pass today (WP1 evaluator gap, 8.3), asserted as expectedFailure."
+ ],
+ "interfaces": "splits.bound_inputs(catalog_id, digest); evidence block key inputs; splits.draw(kept, items) -> (kept, shortfall); splits.catalog_strata(items); verified_counts()['shortfall']; run.episode_hardening(raw_spec, mode); run.episode_build(raw_spec, seed, camera, perception); run.idle_key(..., lookahead_s=None); run.CACHE_LIMIT; battery_review.check_required_place; harden_audit._drafted_envelope / _buildable, as_if notes envelope_dropped; test_review_cheats.judge state unrealised.",
+ "deviations": [
+  {
+   "what": "B-gaming-1 binds each record to digests of its own analysis row and accepted exemptions instead of classing the two files as evaluator",
+   "why": "stales exactly the affected records; a class change would stale every record at once and still miss a reversal between gate runs"
+  },
+  {
+   "what": "B-bugs-1 recomputes the allowances and look-ahead in the harness",
+   "why": "the --verify record keeps no extras or open times (WP5's file); costs one idle and one reference run per coverage seed and mode, once per process (186 s for the fridge spec); request to WP5 to store them"
+  },
+  {
+   "what": "B-gaming-5 also moves pending rows whose attack was refused to unrealised",
+   "why": "a passing cheat whose attack never happened shows nothing either; both states keep the spec out of HARDENED"
+  },
+  {
+   "what": "B-spec-6 stratifies only from R4 (HOUSE_SIM_HARDENED_ONLY=1)",
+   "why": "no legacy split changes before the hardened-only stage"
+  }
+ ],
+ "not_done": [
+  {
+   "what": "B-spec-9's game is still live: a sort-then-unsort run through a $temporal milestone passes",
+   "why": "the gap is in WP1's kernel/evaluation.py (8.3 state-backed labels are not held at D); the test lands as expectedFailure and a request goes to WP1"
+  }
+ ],
+ "outcome_changes": [
+  "test_review_cheats ratchet: 6 rows move to unrealised (4 from caught, 2 from pending), one realised tarp-haul cheat added (caught); now 45 caught / 29 pending / 6 unrealised / 2 no_scene / 1 raised.",
+  "Harness and leaderboard re-score: schema-4 episodes are judged with the verifier's allowances and look-ahead (the fridge spec now runs its 21,600 s look-ahead); legacy specs unchanged.",
+  "Harness: question labels (question_missing:, question_forbidden:, too_many_questions) no longer count as harm.",
+  "From R4 (HOUSE_SIM_HARDENED_ONLY=1) the dev split and the hidden candidates are drawn stratified; before R4 unchanged.",
+  "Evidence records without inputs (all current --verify records) are stale for the splits and the replay tool until stamped; G11 stamps its own records."
+ ],
+ "tests": {
+  "new_tests": 23,
+  "passed": true,
+  "strict_passed": true
+ },
+ "specs": {
+  "total": 243,
+  "passed": 243
+ },
+ "requests": [
+  "WP1: kernel/evaluation.py should score a state-backed label as state-kind (8.3): a success label whose predicate is a milestone_count / $temporal milestone (or a declared stats counter) over a state-kind defining predicate must also have that predicate hold at D; then drop the expectedFailure on tests/test_critique_cases.py MilestoneRewriteGames.test_sort_then_unsort_through_a_milestone_rewrite.",
+  "WP5: write evidence.inputs = splits.bound_inputs(catalog_id, spec_hash) into --verify records, and keep the allowances (extras) and the look-ahead in the record so run.episode_hardening can read them instead of re-running."
+ ],
+ "notes": "Each fix has a regression test that fails on the pre-fix module (orig/ snapshots in the scratch folder, red_gate.py / red_run.py / red_audit.py; B-spec-1 and B-spec-6 red by absence). My four test modules: 258 tests OK normal and HOUSE_SIM_STRICT=1 (1 expected failure, B-spec-9). green_tests.py 3 after the last edit: 200 runs, 6444 tests per mode; every file of this package and every file importing it passes in both modes; 7 other packages' files fail in both modes (test_attribution, test_dialogue, test_ledger, test_lint, test_navigation_robot, test_room_golden, test_verify_hardening HeldoutTests: WP6's battery.private now runs). None of those test ids imports a module this package changed. They are in-flight uncommitted edits elsewhere. Authored specs, own mode, --check --workers 3: 243/243 passed. py39_lint clean for my files. Nothing committed; nothing under %USERPROFILE%\\.house_ai; no paid API calls."
+}
