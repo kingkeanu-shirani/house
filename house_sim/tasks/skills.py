@@ -4,7 +4,8 @@ Skills are used by reference and wrong plans in task specs. Agents being evaluat
 NOT get these; they compose primitives themselves (or use their own planners).
 
   go_room(room, avoid=None)       route through connections, opening doors and
-                                  switching on a dark destination's doorway light
+                                  switching on a dark destination's doorway light (the
+                                  robot's own light when it cannot see that switch)
   approach(target, avoid=None)    go to the target's room and within arm's reach
   reveal(obj)                     open closed containers around obj / inspect under-behind
   fetch(obj, hand=None, grip=None, auto_grip=True)
@@ -197,16 +198,19 @@ def go_room(r, room, avoid=None, speed=None):
         if not r.env.perception.lit(r.state, nxt):
             switch = next((eid for eid, e in sorted(r.state["entities"].items())
                            if e.get("near_connection") == cid and e.get("location") == nxt and e.get("category") == "switch"), None)
-            if switch is None:
-                light = next((eid for eid in r.env.world.held_items() if r.state["entities"][eid].get("category") == "flashlight"), None)
-                if light is None:
-                    raise _plan_error("Destination {} is dark and has no doorway switch; carry a flashlight".format(nxt))
-                if not r.state["entities"][light].get("on"):
-                    r.do("switch_on", target=light)
-                switch = None
             if switch is not None:
                 if geometry.chebyshev(r.state["robot"]["pos"], conn["cells"][here]) > geometry.REACH_CELLS:
                     _approach_door(r, door_id) if door_id else _approach_cell(r, conn["cells"][here])
+                if not _nameable(r, switch):
+                    switch = None       # realistic perception: the switch is in the dark and the robot cannot see it
+            if switch is None:
+                light = _own_light(r)
+                if light is None:
+                    raise _plan_error("Destination {} is dark and has no doorway switch the robot can see; carry a "
+                                      "flashlight".format(nxt))
+                if not r.state["entities"][light].get("on"):
+                    r.do("switch_on", target=light)
+            else:
                 r.do("switch_on", target=switch)
         args = {"target": nxt}
         routed = safe_avoid(r.state, here, r.state["robot"]["pos"], [conn["cells"][here]], avoid, strict=True)
@@ -284,6 +288,23 @@ def _geometric(r):
     return camera.mode(r.state) == "geometric"
 
 
+def _nameable(r, eid):
+    """Whether a plan may name eid now (Runner.nameable: realistic perception names only what the robot was shown);
+    True for a runner without that check."""
+    check = getattr(r, "nameable", None)
+    return check is None or check(eid)
+
+
+def _own_light(r):
+    """The light the robot brings into a dark room: a flashlight in its hand, else the headlamp it wears
+    (navigation_robot furnishes one); None without either."""
+    state = r.state
+    held = next((eid for eid in r.env.world.held_items() if state["entities"][eid].get("category") == "flashlight"),
+                None)
+    return held or next((eid for eid, e in sorted(state["entities"].items())
+                         if e.get("type") == "robot_headlamp" and e.get("location") == "robot"), None)
+
+
 def _approach_door(r, door_id):
     """go_room's approach of a door on the route (the raw verb, as before). With the geometric camera a door out of
     sight from here (a fridge or a wall run between) is walked into view first, as the approach skill does
@@ -298,13 +319,15 @@ def _in_sight(r, target):
     return r.env.perception.visible(r.state, target)
 
 
-def _to_viewpoint(r, target, avoid=None):
+def _to_viewpoint(r, target, avoid=None, reach=False):
     """Geometric camera: when the target is out of sight from here, walk to the nearest viewpoint that sees it
-    (sight.best_viewpoints), else next to it (privileged routing; the wrist may reach what the head cannot see)."""
+    (sight.best_viewpoints), else next to it (privileged routing; the wrist may reach what the head cannot see).
+    reach: next to it, within arm's reach of any of its cells, as core approach walks (the room camera misses nothing
+    small within reach)."""
     state = r.state
     rid = state["robot"]["room"]
     start = tuple(state["robot"].get("pos") or (0, 0))
-    goals = [tuple(c) for c in sight.best_viewpoints(state, rid, target, k=3)]
+    goals = [] if reach else [tuple(c) for c in sight.best_viewpoints(state, rid, target, k=3)]
     if not goals:
         anchor_room, cells = geometry.anchor(state, target)
         if anchor_room != rid or not cells:
@@ -316,6 +339,23 @@ def _to_viewpoint(r, target, avoid=None):
     if not path:
         return
     args = {"cell": list(path[-1])}
+    if kinds:
+        args["avoid"] = kinds
+    r.do("walk_to", **args)
+
+
+def _walk_back(r, cell):
+    """Back onto a cell of this room the robot left (Runner._perceive: the plan's step was written to act from there),
+    by the most cautious hazard list that leaves a route (safe_avoid); stays put when nothing reaches it."""
+    state = r.state
+    rid = state["robot"]["room"]
+    start = tuple(state["robot"].get("pos") or (0, 0))
+    if start == cell:
+        return
+    kinds = safe_avoid(state, rid, start, [cell])
+    if geometry.find_path(state, rid, start, [cell], avoid_kinds=tuple(kinds or ())) is None:
+        return
+    args = {"cell": list(cell)}
     if kinds:
         args["avoid"] = kinds
     r.do("walk_to", **args)

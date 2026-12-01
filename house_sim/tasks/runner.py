@@ -56,10 +56,12 @@ import re
 
 from ..generator import generate_house
 from ..kernel import camera as camera_mod
+from ..kernel import geometry, sight
 from ..kernel.engine import HouseEnv
 from ..kernel.errors import SpecError
 from ..kernel.plugins import ACTIONS, SKILLS, load_domains
 from ..kernel.predicates import MISSING, check, get_path, validate_predicate
+from ..kernel.realism import TOKEN_RE
 from . import skills  # noqa: F401  (registers core reference skills)
 from ..kernel.registry import default_registry
 from .setup import apply_setup
@@ -420,13 +422,160 @@ class Runner:
     def state(self):
         return self.env.world.s
 
+    # ----- the agent boundary (realistic perception) -----------------
+    def _unperceived(self, realism, value, found):
+        """Add to found the true ids of things (not rooms, people or pets) a command's value names, in a parameter
+        or inside its text, that the robot holds no handle for (to_handles would mint one)."""
+        state = self.state
+        if isinstance(value, str):
+            entities, issued = state["entities"], realism.handles.by_id
+            for word in [value] if value in entities else TOKEN_RE.findall(value):
+                if word in entities and word not in issued and word not in found and \
+                        word not in realism._plain_ids(state):
+                    found.append(word)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                self._unperceived(realism, item, found)
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                self._unperceived(realism, key, found)
+                self._unperceived(realism, item, found)
+        return found
+
+    def _perceive(self, eid, action, stay=False):
+        """Realistic perception: a command may name only what the robot has been shown (a handle the episode issued;
+        Realism._resolve_handle refuses any other). A plan names true ids, so before a step names a thing the robot
+        has not perceived, the runner brings it into view as an agent that knew where to look would
+        (_bring_into_view); a thing in another room, from its room. Then the robot comes back to where the plan put it,
+        since the step was written to act from there (an ask by voice, a panel's app; T-ae4fd543d7c772-01's wrong plan
+        reads the dates from across the kitchen, and staying by a tub it walked up to see made that read succeed);
+        stay: the step approaches the thing itself, so the walk is its own. What that does not show -- a thing inside a
+        closed container, under or behind something -- is the plan's error: the step would act on something no agent
+        could name. (Minting the handle instead made reference plans act on unseen things; the harness, which issues
+        handles only for what was perceived, refused them: T-442191e0145b6b-01's oracle diverged from step 3.)"""
+        why = self._show(eid, stay=stay)
+        if why is not None:
+            raise PlanError("{} names {} before the robot has perceived it ({}): an agent cannot name what it has not "
+                            "been shown".format(action, eid, why))
+
+    def nameable(self, eid):
+        """Whether a step may name eid now (for skills that have another way when it may not: go_room's own light for
+        a doorway switch it cannot see in the dark room). Always under oracle perception; under realistic perception
+        once the robot holds its handle, bringing it into view first without leaving the room (_show)."""
+        realism = getattr(self.env, "realism", None)
+        return realism is None or not self._unperceived(realism, eid, []) or self._show(eid, travel=False) is None
+
+    def _show(self, eid, travel=True, stay=False):
+        """_perceive's work: None once eid's handle is issued, else why not. travel: may fetch a thing in another room's
+        view from that room (False: in another room and out of reach is a why). A walk in this room ends back on the
+        cell it started from unless stay."""
+        realism, state = self.env.realism, self.state
+        room, cells = geometry.anchor(state, eid)
+        here = state["robot"]["room"]
+        start = tuple(state["robot"].get("pos") or (0, 0))
+        closed = next((h for h in self._holders(eid) if realism.sealed(state["entities"][h])), None)
+        if closed is not None:
+            return "it is inside the closed " + closed
+        if not cells:
+            return "it has no place to walk to"
+        away = room != here and geometry.reach_problem(state, eid) is not None
+        if away and not travel:
+            return "it is in another room"
+        outer = self._skill
+        self._skill = {"name": "perceive", "args": {}, "prov": {}}
+        try:
+            if away:
+                skills.go_room(self, room)
+            self._bring_into_view(eid, self._spot(eid, cells), cells)
+            if away:
+                skills.go_room(self, here)
+            elif not stay:
+                skills._walk_back(self, start)
+        finally:
+            self._skill = outer
+        if eid in realism.handles.by_id:
+            return None
+        return "walking to where it can be seen, looking at it and inspecting what holds it did not bring it into view"
+
+    def _bring_into_view(self, eid, spot, cells):
+        """_perceive's walk and looks: room camera, within reach of it (within reach a small thing is not missed:
+        skills._to_viewpoint reach); geometric camera, unless it is within reach already, to the nearest cell the head
+        camera frames it from (skills._to_viewpoint: sight.best_viewpoints, else next to it). Then the head aimed at
+        it; still unseen, what holds it inspected (everything in or on an inspected holder is detected: Realism.missed,
+        geo_detected) and another look; still unseen from within reach, the nearest viewpoint (_show walks back)."""
+        issued = self.env.realism.handles.by_id
+        state = self.state
+        pos = tuple(state["robot"].get("pos") or (0, 0))
+        geometric = camera_mod.mode(state) == "geometric"
+        near = geometry.reach_problem(state, eid) is None
+        viewpoint = geometric and pos in sight.best_viewpoints(state, state["robot"]["room"], eid, k=1)
+        if geometric and not (near or viewpoint):
+            skills._to_viewpoint(self, eid)
+        elif not geometric and min(geometry.chebyshev(pos, c) for c in cells) > geometry.REACH_CELLS:
+            # by the miss rule's distance, not arm's reach: a mounted thing is reachable from a cell further away
+            skills._to_viewpoint(self, eid, reach=True)
+        if eid not in issued:
+            self._look_toward(eid, spot)
+        holder = (self._holders(eid) or [None])[0]
+        if eid not in issued and holder in issued:
+            if geometry.reach_problem(self.state, holder) is not None:
+                self.do("approach", target=holder)
+            self.do("inspect", target=holder)
+            if eid not in issued:
+                self._look_toward(eid, spot)
+        if geometric and near and not viewpoint and eid not in issued:
+            skills._to_viewpoint(self, eid)
+            self._look_toward(eid, spot)
+
+    def _look_toward(self, eid, spot):
+        """Look at a thing without naming it: room camera, a plain look; geometric camera, the head aimed at the
+        thing's centre by pan and tilt (a cell target aims at the floor), the body turned to its cell first when the
+        head cannot pan that far."""
+        state = self.state
+        if camera_mod.mode(state) != "geometric":
+            self.do("look")
+            return
+        point = camera_mod._target_point(state, eid)   # its centre; a doorway control, placed through the doorway
+        if point is None:
+            self.do("look", target="[{}, {}]".format(spot[0], spot[1]))
+            return
+        yaw, _, _, _ = camera_mod._aim_pose(state, point, True)
+        if abs(sight.wrap_deg(yaw - camera_mod.facing(state))) > 1e-6:
+            self.do("face", deg=round(yaw, 1))
+        _, pan, tilt, _ = camera_mod._aim_pose(self.state, point, False)
+        self.do("look", pan=round(pan, 1), tilt=round(tilt, 1))
+
+    def _holders(self, eid):
+        """The things eid sits in or on, innermost first."""
+        entities, out = self.state["entities"], []
+        current = entities.get(eid, {}).get("location")
+        while current in entities and current not in out:
+            out.append(current)
+            current = entities[current].get("location")
+        return out
+
+    def _spot(self, eid, cells):
+        """The floor cell a thing is over (its box centre), else the cell of its footprint nearest the robot."""
+        state = self.state
+        box = sight.entity_box(state, eid)
+        if box is not None:
+            cell = (int((box.x0 + box.x1) / 2 / geometry.CELL), int((box.y0 + box.y1) / 2 / geometry.CELL))
+            if geometry.in_grid(state["rooms"][state["robot"]["room"]], cell):
+                return cell
+        pos = tuple(state["robot"].get("pos") or (0, 0))
+        return min((tuple(c) for c in cells), key=lambda c: (geometry.chebyshev(pos, c), c))
+
     def do(self, action, expect=None, **args):
         target = args.pop("target", "")
         destination = args.pop("destination", "")
-        entry = self._trace_entry(action, target, destination, args) if self.trace is not None else None
         realism = getattr(self.env, "realism", None)
         if realism is not None:
-            # plans name true ids (privileged authoring); the env only accepts handles, as an agent would use
+            for eid in self._unperceived(realism, [target, destination, args], []):
+                self._perceive(eid, action, stay=action == "approach" and eid == target)
+        entry = self._trace_entry(action, target, destination, args) if self.trace is not None else None
+        if realism is not None:
+            # plans name true ids (privileged authoring); the env only accepts handles, as an agent would use --
+            # every one of them issued by now (_perceive), so translating mints none
             target, destination = realism.to_handles(target), realism.to_handles(destination)
             args = realism.to_handles(args)
             self.env.raw_results = True
