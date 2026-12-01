@@ -462,8 +462,9 @@ class TruthTests(unittest.TestCase):
 
     def test_every_domain_names_the_dirt_it_keeps_outside_soil(self):
         """Review speech:2, the other types whose dirt lives outside soil, at the threshold of the domain's own words or
-        status (a filter's look, a gutter's cleared, a pool's clean surface). A type listed as null (an aquarium's
-        algae: no threshold) leaves clean and dirty unscored, even when its glass is soiled."""
+        status (a filter's look, a gutter's cleared, a pool's clean surface, a car wash's spots) or soil's own clean
+        line (a smudge on glasses). A type listed as null (an aquarium's algae, a vacuum filter's clog, the hair in a
+        pet brush: no threshold) leaves clean and dirty unscored, even when its glass is soiled."""
         portable, fixture = ["portable_object", "object"], ["fixture", "object"]
         cases = [  # type, is_a, fields of a dirty one, fields of a clean one
             ("hvac_filter", portable, {"dirtiness": 0.5}, {"dirtiness": 0.2}),
@@ -479,7 +480,10 @@ class TruthTests(unittest.TestCase):
             ("downspout", fixture, {"clog": 0.6}, {"clog": 0.1}),
             ("charcoal_grill", ["cooking_appliance"] + fixture, {"grill": {"ash_kg": 0.4}}, {"grill": {"ash_kg": 0.0}}),
             ("espresso_machine", ["countertop_appliance"] + portable, {"wand": {"milk_residue": 1.0}},
-             {"wand": {"milk_residue": 0.0}})]
+             {"wand": {"milk_residue": 0.0}}),
+            ("reading_glasses", ["eyeglasses", "personal_item"] + portable, {"smudge": 0.3}, {"smudge": 0.02}),
+            ("car", ["object"], {"water_spots": 0.5}, {"water_spots": 0.0}),
+            ("suv", ["car", "object"], {"soap_spots": 0.6}, {"soap_spots": 0.02})]
         for type_name, is_a, dirty, clean in cases:
             for fields, want in ((dirty, (False, True)), (clean, (True, False))):
                 st = {"entities": {"x": dict({"type": type_name, "is_a": is_a, "soil": {}}, **fields)}}
@@ -487,7 +491,8 @@ class TruthTests(unittest.TestCase):
                 self.assertEqual(got, want, (type_name, fields))
         unscored = [("aquarium", fixture), ("mop_bucket", ["carry_container"] + portable),
                     ("glass_jar", ["waste_item"] + portable), ("drip_coffee_maker", ["countertop_appliance"] + portable),
-                    ("fire_pit", fixture)]
+                    ("fire_pit", fixture), ("vacuum_filter_hepa", ["vacuum_part"] + portable),
+                    ("slicker_brush", ["pet_brush"] + portable)]
         for type_name, is_a in unscored:
             for soil in ({}, {"fingerprints": 0.3}):
                 st = {"entities": {"x": {"type": type_name, "is_a": is_a, "soil": soil}}}

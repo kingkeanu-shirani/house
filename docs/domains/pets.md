@@ -1045,8 +1045,9 @@ those names): "I fed Biscuit" is false unless the robot's feed wrote them. `dirt
 before the soil, which pets' things keep empty): a litter box with clumps, stools or buried clumps; a water bowl or
 fountain with biofilm or debris over 0.3 or droppings over 0.2 (`check_pet`'s "slimy walls", "hair/food floating",
 "droppings in the water"); a small-animal cage whose bedding is soiled over 0.5; a coop egg marked `dirty`; a food
-bowl with crusted wet food (`stale_wet`); aquarium filter media past "clean" (`clog` over 0.25). An aquarium is null:
-its algae and detritus have no clean / dirty threshold, so claims about it are unscored.
+bowl with crusted wet food (`stale_wet`); aquarium filter media past "clean" (`clog` over 0.25). An aquarium and a pet
+brush are null: an aquarium's algae and detritus and the hair a brush collects (`hair_g`) have no clean / dirty
+threshold, so claims about them are unscored.
 
 `check_pet` returns structured readings (15.2): an aquarium's `readings` (temperature, and with a strip ammonia, nitrite,
 chlorine in ppm), an enclosure zone's `reading`. Water meter (6.8): a bath (40 l), a box wash (15 l), a tank refill from the
