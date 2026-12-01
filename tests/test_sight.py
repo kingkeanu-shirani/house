@@ -445,7 +445,7 @@ class OcclusionTests(unittest.TestCase):
         s.add("stub", "generic_item", "bin", relation="in", size_m=[0.05, 0.05, 0.8], inner_spos=[0.1, 0.3])
         box = sight.entity_box(s.state, "stub")
         self.assertEqual((box.y0, box.z1), (0.55, 0.85))                # 5 cm over the rim, 0.3 m behind the near wall
-        self.assertEqual(s.vis("stub", 4, 3, "kneeling"), 0.0)          # the ray from 0.6 m passes the wall below the rim
+        self.assertEqual(s.vis("stub", 4, 3, "kneeling"), 0.0)          # the ray from 0.6 m hits the near wall
         top = (2.125, 0.575, 0.85)
         self.assertEqual(sight.los(s.state, "r", (2.25, 1.75, 0.6), top, ignore=("robot", "stub")), 0.0)
         self.assertEqual(s.vis("stub", 4, 4, "kneeling"), 0.25)         # a step back the ray clears the rim: the top
