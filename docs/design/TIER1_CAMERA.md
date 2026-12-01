@@ -359,7 +359,8 @@ the robot. They are tested per ray, not cached.
 **Opening containers:** `{eid: (cells, front_deg, opening, inner box, shelf z list, open)}`.
 
 **Derived occluders:** `@hook("view_occluders") fn(state, rid) -> [(cells, z_lo, z_hi, porosity, source)]`, for example
-a smoke layer, steam, a drying rack with laundry, tall grass or an open umbrella.
+a smoke layer, steam, a drying rack with laundry, tall grass or an open umbrella. Each listed cell is a box of its own:
+a porous layer attenuates once per cell a ray crosses, as `los` counts it.
 
 **Caching.**
 
