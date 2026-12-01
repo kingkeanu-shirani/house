@@ -413,6 +413,18 @@ class OcclusionTests(unittest.TestCase):
         self.assertEqual(s.vis("shoe", 6, 8), 0.0)                       # tucked against the near wall
         self.assertEqual(s.vis("sock", 6, 9, "kneeling"), 0.0)          # too shallow from 0.6 m
 
+    def test_a_part_above_the_rim_is_hidden_by_the_near_wall_from_an_eye_below_the_rim(self):
+        s = Scene(10, 10)
+        s.add("bin", "box", pos=[4, 1], open=True, size_m=[0.4, 0.4, 0.8])                     # on the floor: rim 0.8
+        s.add("stub", "generic_item", "bin", relation="in", size_m=[0.05, 0.05, 0.8], inner_spos=[0.1, 0.3])
+        box = sight.entity_box(s.state, "stub")
+        self.assertEqual((box.y0, box.z1), (0.55, 0.85))                # 5 cm over the rim, 0.3 m behind the near wall
+        self.assertEqual(s.vis("stub", 4, 3, "kneeling"), 0.0)          # the ray from 0.6 m passes the wall below the rim
+        top = (2.125, 0.575, 0.85)
+        self.assertEqual(sight.los(s.state, "r", (2.25, 1.75, 0.6), top, ignore=("robot", "stub")), 0.0)
+        self.assertEqual(s.vis("stub", 4, 4, "kneeling"), 0.25)         # a step back the ray clears the rim: the top
+        self.assertEqual(s.vis("stub", 4, 3), 0.75)                      # standing: the eye is above the rim
+
     def test_porous_occluders_people_pets_and_the_robot_attenuate(self):
         s = Scene(12, 4)
         s.add("chair", "chair", pos=[3, 1])                                      # x 1.5-2.0, porous 0.42-0.9 m

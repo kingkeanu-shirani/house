@@ -2040,14 +2040,18 @@ def _sample_transmission(geom, vs, p, rel, agents):
 def _opening_factor(info, ex, ey, ez, p):
     """How much of the view of a point inside a container passes its walls (5.4e): 1 through the opening (front: the
     eye within 75 degrees of the front and the ray crossing the front plane inside the opening, between the point's
-    shelf board and the next; top: the eye above the rim and the ray crossing the rim plane inside it), the container's
-    porosity through its walls when that is >= 0.5 (glass), else 0."""
+    shelf board and the next; top: the eye above the rim and the ray crossing the rim plane inside it, or a point above
+    the rim whose ray does not pass the box below it), the container's porosity through its walls when that is >= 0.5
+    (glass), else 0."""
     through = info.porosity if info.porosity >= 0.5 else 0.0
     if not info.open:
         return through
     if info.opening == "top":
         if p[2] >= info.z1 - 1e-9:
-            return 1.0          # sticks out above the rim
+            # sticks out above the rim: from an eye below the rim the ray can still pass the near wall
+            if ez < info.z1 and _segment_box((ex, ey, ez), p, info.x0, info.y0, info.x1, info.y1, info.z0, info.z1):
+                return through
+            return 1.0
         if ez <= info.z1 + 1e-9:
             return through      # the eye is not above the rim
         t = (ez - info.z1) / (ez - p[2])

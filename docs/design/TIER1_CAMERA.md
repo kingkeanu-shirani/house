@@ -478,6 +478,8 @@ under-bed search needs kneeling plus a light, or a peek.
     visible above `R - (ez - R) x g / d_r`. Example: a 0.3 m deep box on a counter (rim 1.2 m), eye 1.35 at
     d_r = 0.5 m: an item 0.2 m past the rim is visible only if it rises above 1.14 m, so it must be at least 0.22 m
     tall.
+  - A part that sticks out above the rim is seen from an eye below the rim only where its ray clears the near wall
+    (does not pass through the box below the rim); from an eye above the rim it is always clear of the walls.
 
 **f. Held:** always visible. **Hung:** treated as "on" at the hang height. **Part/attached:** treated as the parent
 at its own size, with L0 slot rules.
