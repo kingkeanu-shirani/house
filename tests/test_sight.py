@@ -359,6 +359,32 @@ class OcclusionTests(unittest.TestCase):
         self.assertGreater(s.vis("ring", 0, 2), 0.0)     # the ray passes the post: it does not fill the whole cell
         self.assertEqual(s.vis("coin", 0, 2), 0.0)       # the ray crosses the post below its top
 
+    def test_a_thin_thing_reaching_into_the_cell_hides_what_is_behind_it_from_the_diagonal_too(self):
+        # a solid safety gate (x 1.9-2.8, y 1.36-1.42, 0.76 m) reaches into the toy's cell [3, 2] from cells [4, 2] and
+        # [5, 2]; on the diagonal the ray to the cell's centre passes [4, 2] at a corner, where the toy's rays cross it
+        s = Scene(12, 12)
+        s.add("gate", "safety_gate", xy_m=[1.9, 1.36])
+        s.add("toy", "generic_item", xy_m=[1.88, 1.0], size_m=[0.1, 0.1, 0.1])
+        for c, r in ((9, 8), (6, 5), (11, 11)):
+            self.assertEqual(s.vis("toy", c, r), 0.0)
+        self.assertEqual(s.vis("toy", 9, 8, "kneeling"), 0.0)
+        self.assertEqual(s.vis("toy", 0, 2), 1.0)        # from the west the rays pass the gate's end
+        s.state["entities"]["gate"]["view"] = {"porosity": 0.6}         # a mesh gate: seen through, once
+        eye = s.eye(9, 8)
+        geom = sight.room_geom(s.state, "r")
+        for p in sight.sample_points(s.state, "toy", eye):
+            self.assertAlmostEqual(sight.point_transmission(s.state, geom, sight.viewshed(geom, eye), eye, p, "toy"),
+                                   0.6)
+
+    def test_a_porous_thing_over_two_cells_counts_once_for_a_point_inside_it(self):
+        s = Scene(12, 4)
+        s.add("hedge", "box", pos=[4, 1], xy_m=[2.0, 0.5], size_m=[1.0, 0.5, 1.0], view={"porosity": 0.6})
+        eye = s.eye(0, 1, "kneeling")                                            # (0.25, 0.75, 0.6)
+        geom = sight.room_geom(s.state, "r")
+        p = (2.75, 0.75, 0.3)                                                    # in the hedge's second cell [5, 1]
+        self.assertAlmostEqual(sight.point_transmission(s.state, geom, sight.viewshed(geom, eye), eye, p), 0.6)
+        self.assertAlmostEqual(sight.los(s.state, "r", eye[1:4], p, ignore=("robot",)), 0.6)
+
     def test_items_under_a_table_stay_visible_and_a_ray_under_a_table_then_over_a_box_passes(self):
         s = Scene(12, 4)
         s.add("table", "table", pos=[2, 1])                                      # x 1.0-2.2, slab 0.71-0.75

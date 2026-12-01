@@ -20,11 +20,11 @@ stores, per cell, the slope interval each crossed source blocks (one interval pe
 under a table and then over a low box stays visible).
 
 Relation rules (5.4). A sample point is tested against the viewshed with its own entity and its support or container
-skipped; the occluders of the point's own cell block only where the ray crosses their boxes (a small thing beside a
-taller one in the same 0.5 m cell is seen past it). The support is then tested exactly against the ray: the near-edge
-rule for tops above the eye, the clearance rule under furniture and the line over the back edge for things behind it
-all follow from one exact span test along the ray segment that lies between the eye and the point. Items inside
-containers must enter through the front or top opening and pass their neighbours.
+skipped; the occluders registered in the point's own cell block only where the ray from the eye crosses their boxes (a
+small thing beside a taller one in the same 0.5 m cell is seen past it). The support is then tested exactly against
+the ray: the near-edge rule for tops above the eye, the clearance rule under furniture and the line over the back edge
+for things behind it all follow from one exact span test along the ray segment that lies between the eye and the
+point. Items inside containers must enter through the front or top opening and pass their neighbours.
 
 Robot numbers. Eye heights come from body.eye_height_m, the carry geometry of held items from the body profile's
 "carry" block, the carried load from phys.support.held_envelope and resting sizes from phys.support.resting_size
@@ -1766,7 +1766,8 @@ def _behind_slot(state, eid, box, gap):
 # ----- viewshed ---------------------------------------------------------------------------------------------------------
 class Viewshed(object):
     """Per-cell blocked slope intervals from one eye: data[i] is None (out of range or wedge) or a tuple of
-    (lo, hi, porosity, source) per crossed source span; entry[i] is the distance at which the ray to the cell centre
+    (lo, hi, porosity, source) per crossed source span (but not the spans registered in cell i itself, which
+    _transmission tests exactly against each point's ray); entry[i] is the distance at which the ray to the cell centre
     enters the cell (E(c))."""
     __slots__ = ("x", "y", "z", "cell", "data", "entry", "wedge", "range_m")
 
@@ -1882,10 +1883,14 @@ def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
             if crossed.isdisjoint(span_keys):
                 data[idx] = ()
                 continue
+            own = geom.spans[idx]
+            own = frozenset(sp[4] for sp in own) if own else ()     # tested exactly by _transmission, not here
             hits = {}
             for key in crossed & span_keys:
                 d_in, d_out = dists[key]
                 for z_lo, z_hi, porosity, src, k in spans_at[key]:
+                    if k in own:
+                        continue
                     hi = (z_hi - ez) / (d_out if z_hi <= ez else d_in)
                     lo = NEG_INF if z_lo <= 0.0 else (z_lo - ez) / (d_in if z_lo <= ez else d_out)
                     prev = hits.get(k)
@@ -1949,9 +1954,9 @@ def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
     ux, uy = dx / d, dy / d
     own = geom.spans[idx]
     if own:
-        # the point's own cell: an occluder blocks where the ray crosses its box, not the whole 0.5 m column (a small
-        # thing beside a taller one in the same cell is seen past it, as it is across a cell boundary)
-        entry = max(1e-3, min(vs.entry[idx], d))
+        # an occluder registered in the point's own cell blocks where the ray from the eye crosses its box, not over
+        # the whole 0.5 m column (a small thing beside a taller one in the same cell is seen past it); the viewshed
+        # leaves it out, so a box reaching in from a cell the centre ray skips still blocks and a porous one counts once
         for z_lo, z_hi, porosity, src, key in own:
             if src in skip:
                 continue
@@ -1959,7 +1964,7 @@ def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
             hit = _ray_rect(ex, ey, ux, uy, x0, y0, x1, y1)
             if hit is None:
                 continue
-            d_in, d_out = max(entry, hit[0]), min(d, hit[1])
+            d_in, d_out = max(1e-3, hit[0]), min(d, hit[1])
             if d_out < d_in - 1e-9 or not _blocks(z_lo, z_hi, d_in, max(d_in, d_out), ez, s):
                 continue
             if porosity < 0.5:
@@ -2542,6 +2547,7 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
                 length = math.sqrt(l2)
                 idx = cj * cols + ci
                 entry[idx] = max(t_in * length, 1e-3)
+                own = frozenset(sp[4] for sp in spans[idx]) if spans[idx] else ()     # tested exactly (_transmission)
                 hits = {}
                 for k, (ta, tb) in crossed.items():
                     if not spans[k]:
@@ -2549,6 +2555,8 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
                     d_in = max(ta * length, 1e-3)
                     d_out = max(tb * length, d_in)
                     for z_lo, z_hi, porosity, src, key in spans[k]:
+                        if key in own:
+                            continue
                         hi = (z_hi - ez) / (d_out if z_hi <= ez else d_in)
                         lo = NEG_INF if z_lo <= 0.0 else (z_lo - ez) / (d_in if z_lo <= ez else d_out)
                         prev = hits.get(key)

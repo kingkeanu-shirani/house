@@ -399,8 +399,12 @@ transmission(p) = 0 if s lies inside any interval of B(c) (EPS-inclusive)
 
 - **Dynamic agents.** An agent in a crossed cell blocks `[-inf, (z_top - ez)/d]` with its porosity (a person is 0.3,
   so it attenuates rather than blocks).
-- **Own cell.** Spans in c itself that do not belong to the point's own support or container block with
-  `d_in = E(c)` and `d_out = d`. An entity never occludes itself.
+- **Own cell.** A span registered in c itself that does not belong to the point's own entity, support or container is
+  tested exactly against the point's ray: it blocks (or attenuates) where the ray from the eye crosses the span's box,
+  with `d_in`, `d_out` the ray's entry into and exit from the box clipped to `[0, d]`, not over the whole 0.5 m column
+  (a small thing beside a taller one in the same cell is seen past it). `B(c)` and `P(c)` leave these spans out, so a
+  thin box reaching into c from a cell the centre ray passes at a lattice corner still blocks, and a porous box over
+  several cells counts once. An entity never occludes itself.
 - **Single-frame wedge.** For a single frame, only cells whose centre bearing lies within hfov/2 + 15 degrees of the
   camera yaw are computed (about 5x cheaper). A look-around computes the full viewshed.
 
