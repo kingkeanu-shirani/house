@@ -64,6 +64,21 @@ class PerceiveBeforeNamingTests(unittest.TestCase):
             Runner(self.env, {}).do("inspect", target="tin_1")
         self.assertNotIn("tin_1", self.issued)
 
+    def test_what_stands_on_or_is_part_of_a_closed_container_is_shown(self):
+        """Perception hides only what is IN a closed opaque container (perception.hides), not what stands on it or is
+        part of it. The runner refused both as 'inside the closed cabinet_1' (T-8b457901ef8a04-01: the freezer
+        compartment, part of the closed fridge, stopped the reference)."""
+        config = world()
+        ents = config["entities"]
+        ents["jar_1"].update(location="cabinet_1", relation="on")
+        ents["knob_1"] = object_record("knob", "cabinet_1", size_m=[0.04, 0.04, 0.03], relation="part")
+        ents["knob_1"].pop("pos", None)
+        env = realistic(config)
+        for eid in ("jar_1", "knob_1"):
+            self.assertTrue(Runner(env, {}).do("approach", target=eid)["ok"], eid)
+            self.assertIn(eid, env.realism.handles.by_id)
+        self.assertIs(env.world.s["entities"]["cabinet_1"]["open"], False)
+
     def test_a_thing_in_the_room_is_looked_at_first_and_no_handle_is_minted(self):
         self.assertNotIn("jar_1", self.issued)
         translate = realism_module.Realism.to_handles

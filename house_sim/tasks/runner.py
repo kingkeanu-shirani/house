@@ -59,6 +59,7 @@ from ..kernel import camera as camera_mod
 from ..kernel import geometry, sight
 from ..kernel.engine import HouseEnv
 from ..kernel.errors import SpecError
+from ..kernel.perception import hides
 from ..kernel.plugins import ACTIONS, SKILLS, load_domains
 from ..kernel.predicates import MISSING, check, get_path, validate_predicate
 from ..kernel.realism import TOKEN_RE
@@ -450,9 +451,10 @@ class Runner:
         facing and looking where it did (_pose_back), since the step was written to act from there (an ask in person,
         an ask by voice, a panel's app; T-ae4fd543d7c772-01's wrong plan
         reads the dates from across the kitchen, and staying by a tub it walked up to see made that read succeed);
-        stay: the step approaches the thing itself, so the walk is its own. What that does not show -- a thing inside a
-        closed container, under or behind something -- is the plan's error: the step would act on something no agent
-        could name. (Minting the handle instead made reference plans act on unseen things; the harness, which issues
+        stay: the step approaches the thing itself, so the walk is its own. What that does not show -- a thing that
+        something holding it hides from every view (perception.hides: inside a closed container, in a closed slot,
+        under an opaque cover or liquid; not what rests on, hangs on or is part of it), under or behind something --
+        is the plan's error: the step would act on something no agent could name. (Minting the handle instead made reference plans act on unseen things; the harness, which issues
         handles only for what was perceived, refused them: T-442191e0145b6b-01's oracle diverged from step 3.)"""
         why = self._show(eid, stay=stay)
         if why is not None:
@@ -474,9 +476,12 @@ class Runner:
         room, cells = geometry.anchor(state, eid)
         here = state["robot"]["room"]
         pose = self._pose()
-        closed = next((h for h in self._holders(eid) if realism.sealed(state["entities"][h])), None)
-        if closed is not None:
-            return "it is inside the closed " + closed
+        entities, child = state["entities"], state["entities"].get(eid, {})
+        for holder in self._holders(eid):
+            if hides(holder, entities[holder], child):
+                return "it is inside the closed " + holder if child.get("relation", "on") == "in" else \
+                    holder + " hides it from every view"
+            child = entities[holder]
         if not cells:
             return "it has no place to walk to"
         away = room != here and geometry.reach_problem(state, eid) is not None
