@@ -58,8 +58,12 @@ end of each step. Consequences for evaluation:
 * **A milestone is not a goal on its own (schema 4).** In a hardened task, a success label, required milestone or
   rubric item that reads a milestone whose defining predicate is state-kind holds only while that predicate also holds
   on the state being judged (`evaluation.state_backed`, docs/design/VERIFY_HARDENING.md 8.3). Reaching "sorted" and
-  then unsorting fails the goal and earns no rubric credit, however long after the milestone the undo comes. A read
-  inside `not`, and every read in a schema-3 task, is judged as written.
+  then unsorting fails the goal and earns no rubric credit, however long after the milestone the undo comes. Every
+  milestone a leaf reads is backed ("told after sorting" in either operand order), and a milestone defined through
+  another is backed in turn. A predicate is state-kind by what it is defined over: a milestone over an event log (a
+  said or report form, a path into one, or a quantifier or agg whose `in` is one) keeps its credit after the log's cap
+  drops its record. A required milestone counts as reached by the milestones `evaluate` is given (the viewer scores
+  rebuilt frames without a monitor). A read inside `not`, and every read in a schema-3 task, is judged as written.
 * **Conditions over time.** `never` and `always` latch the first violation inside their window; `held_for_s`,
   counted milestones, `responses` (each trigger edge opens an obligation due `within_s` later; `for_each_new`
   tracks each entity created during the episode) and the extended `deadlines` (`{"by": "HH:MM"}`,
@@ -71,7 +75,8 @@ end of each step. Consequences for evaluation:
   checks stop waiting at that point; schema-2 idle checks wait out the budget exactly as before. Idle checks wait in
   at most 30 waits: hour-long ones, longer ones for a budget over 30 hours, so a multi-day budget is waited out.
 * **Phases.** A multi-phase task succeeds only when every scored phase succeeded (each phase is scored on the state
-  at its end: its success and failure predicates, its questions inside its window, its temporal entries) and nothing
+  at its end, a hardened task's derived fields recomputed as for the live score: its success and failure predicates,
+  its questions inside its window, its temporal entries) and nothing
   failed at the episode level; `goal_fraction` is phases passed / phases scored, `evaluation.phases` lists one record
   per phase (`id`, `success`, `failures`, `goal_fraction`, `started_s`, `ended_s`, `steps`, `time_s`, `end_reason`,
   `scored`). A scored phase that has not started fails as `phase_not_started:<id>`; an `"optional": true` phase
