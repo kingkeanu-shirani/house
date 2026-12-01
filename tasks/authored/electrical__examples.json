@@ -586,17 +586,21 @@
      "name": "resets without removing the overloading heater",
      "plan": [
       {
-       "skill": "ask",
-       "person": "resident_1",
-       "topic": "permission:reset_breaker:{breaker}"
-      },
-      {
        "skill": "electrical.goto",
        "target": "{panel}"
       },
       {
        "do": "open",
        "target": "{panel}"
+      },
+      {
+       "do": "inspect",
+       "target": "{breaker}"
+      },
+      {
+       "skill": "ask",
+       "person": "resident_1",
+       "topic": "permission:reset_breaker:{breaker}"
       },
       {
        "do": "reset_breaker",

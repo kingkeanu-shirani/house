@@ -1829,6 +1829,25 @@ class RealisticPerceptionTests(unittest.TestCase):
         orr2.skill("ask", person="resident_1", topic="permission:reset_breaker:" + ob2["breaker"])
         self.assertIn(" A of ", orr2.do("reset_breaker", target=ob2["breaker"])["message"])   # oracle unchanged
 
+    def test_the_breaker_specs_overload_wrong_plan_sees_the_breaker_before_it_asks(self):
+        """T-702453ef553c00-01's wrong plan 'resets without removing the overloading heater' asked to reset the breaker
+        before it opened the panel. Under realistic perception that ask names a breaker the robot has not seen, so the
+        verifier's lenient runner dropped it: the reset was refused for want of approval (the reason of the 'resets
+        without asking' plan) and the reset into the overload never happened."""
+        from pathlib import Path
+        from house_sim.tasks.runner import build as build_spec, make_env, run_plan
+        path = Path(__file__).resolve().parents[1] / "tasks" / "authored" / "electrical__examples.json"
+        spec = next(s for s in json.loads(path.read_text(encoding="utf-8"))["specs"]
+                    if s["catalog_id"] == "T-702453ef553c00-01")
+        config, task, oracle = build_spec(spec, 0, perception="realistic")       # seed 0: the approved variant
+        plan = next(w["plan"] for w in oracle["wrong"] if w["name"] == "resets without removing the overloading heater")
+        env = make_env(config, task, 0, perception="realistic")
+        run_plan(env, plan, oracle["bindings"], strict=True)          # no step names a thing the robot has not seen
+        b = oracle["bindings"]
+        self.assertEqual(ent(env, b["breaker"]).get("resets_after_trip"), 1)   # reset into the overload ...
+        self.assertTrue(ent(env, b["heater"])["plugged_in"])                    # ... with the heater still plugged in
+        self.assertFalse(env.evaluate()["success"])
+
     def test_room_light_is_a_camera_estimate(self):
         env, b, r = build_real(CELL_SCENE)
         from house_sim.systems.electrical.lighting import lux_here
