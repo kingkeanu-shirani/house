@@ -62,8 +62,10 @@ end of each step. Consequences for evaluation:
   milestone a leaf reads is backed ("told after sorting" in either operand order), and a milestone defined through
   another is backed in turn. A predicate is state-kind by what it is defined over: a milestone over an event log (a
   said or report form, a path into one, or a quantifier or agg whose `in` is one) keeps its credit after the log's cap
-  drops its record. A required milestone counts as reached by the milestones `evaluate` is given (the viewer scores
-  rebuilt frames without a monitor). A read inside `not`, and every read in a schema-3 task, is judged as written.
+  drops its record, while a quantifier over the entities, people or pets is state-kind whatever its record fields are
+  called, beside a said form too (mixed predicates are state-kind). A required milestone counts as reached by the
+  milestones `evaluate` is given (the viewer scores rebuilt frames without a monitor). A read inside `not`, and every
+  read in a schema-3 task, is judged as written.
 * **Conditions over time.** `never` and `always` latch the first violation inside their window; `held_for_s`,
   counted milestones, `responses` (each trigger edge opens an obligation due `within_s` later; `for_each_new`
   tracks each entity created during the episode) and the extended `deadlines` (`{"by": "HH:MM"}`,

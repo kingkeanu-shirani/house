@@ -349,9 +349,10 @@ def _state_path(path):
 
 
 def _reads(node, paths, record=False):
-    """Collect into paths the "path" and "ref" strings a predicate reads; return whether it reads an event record: a
-    said / report form, or a quantifier or agg whose "in" is an event log (record: inside one, where a relative
-    "path" is a field of the log's record, not a read of the world; a "ref" still reads the world)."""
+    """Collect into paths the world paths a predicate reads: "path" and "ref" strings, and the collection a quantifier
+    or agg ranges over (its "in", the entities without one); return whether it has a said / report form. record:
+    inside a quantifier's body, where a "path" and the selector ("where") name fields of the record, not the world (a
+    "ref" still reads the world)."""
     event = False
     if isinstance(node, list):
         for child in node:
@@ -364,17 +365,19 @@ def _reads(node, paths, record=False):
             if key == "ref" or not record:
                 paths.append(value)
         elif key in ("forall", "exists", "count", "agg", "ref_agg") and isinstance(value, dict):
-            log = isinstance(value.get("in"), str) and not _state_path(value["in"])
-            event = _reads(value, paths, log) or log or event
-        else:
+            paths.append(value["in"] if isinstance(value.get("in"), str) else "entities")
+            event = _reads(value, paths, True) or event
+        elif key != "where" or not record:
             event = _reads(value, paths, record) or key in ("said", "report", "report_set") or event
     return event
 
 
 def state_kind(rule):
-    """8.3: whether a predicate is state-kind, by what it is defined over: it reads a world path that is not an
-    append-only communication or perception record (EVENT_PATHS), or it reads no record of either kind (a
-    milestone_count alone). A said / report form and a quantifier or agg over an event log read event records."""
+    """8.3: whether a predicate is state-kind, by what it is defined over: it reads a world path or ranges over a
+    collection that is not an append-only communication or perception record (EVENT_PATHS), or it reads no record
+    of either kind (a milestone_count alone). A said / report form and a quantifier or agg over an event log read
+    event records; a quantifier over the entities, people or pets is state-kind whatever its record fields are
+    called."""
     paths = []
     event = _reads(rule, paths)
     return any(_state_path(p) for p in paths) or not (paths or event)

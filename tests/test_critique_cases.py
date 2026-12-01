@@ -394,6 +394,24 @@ class MilestoneBacking(unittest.TestCase):
         trimmed = [{"t": 90.0 + i * 0.01, "to": "dad", "matched": None} for i in range(300)]
         self.assertEqual(self.judge(task, dialogue_log=trimmed)["unmet"], [])
 
+    def test_a_quantifier_is_classified_by_the_collection_it_ranges_over(self):
+        """A quantifier over the entities, people or pets is state-kind whatever its record fields are called (its
+        selector and check name fields of the record), and an event read beside it does not make it event-kind
+        (mixed predicates are state-kind): 'spoke and the box sorted' keeps its credit only while the box is sorted."""
+        box_sorted = {"exists": {"where": {"ids": ["box"], "sorted": True}}}
+        spoke_and_sorted = {"all": [{"path": "facts.speech_log", "op": "len_gte", "value": 1}, box_sorted]}
+        for rule in (spoke_and_sorted, {"all": [self.TOLD, box_sorted]},
+                     {"forall": {"where": {"type": "parcel"}, "check": {"path": "received", "op": "is_true"}}},
+                     {"exists": {"in": "people", "check": {"path": "messages_read", "op": "gte", "value": 1}}}):
+            self.assertTrue(evaluation.state_kind(rule))
+        self.assertFalse(evaluation.state_kind({"exists": {"in": "dialogue_log",
+                                                           "where": {"count": {"op": "gte", "value": 1}}}}))
+        task = {"milestones": {"done": spoke_and_sorted},
+                "success": [{"path": "$temporal.milestones.done", "op": "exists", "value": True}]}
+        spoke = {"speech_log": [{"t": 9.0, "text": "the box is sorted"}]}
+        self.assertEqual(self.judge(task, still_sorted=True, facts=spoke)["unmet"], [])
+        self.assertEqual(self.judge(task, facts=spoke)["unmet"], ["success_0"])
+
     def test_a_required_milestone_is_judged_on_the_milestones_evaluate_is_given(self):
         """Without a monitor (the viewer's rebuilt frames, eval/viewer.py recorded_eval) a reached required milestone
         whose state holds counts, and a chained one reads the same record."""
