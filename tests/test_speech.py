@@ -1109,6 +1109,20 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertEqual(names.lookup(["right", "sensor"]), ("entity", ["eye_2"]))
         self.assertEqual(names.lookup(["safety", "sensor"]), ("entity", ["eye_1", "eye_2"]))
 
+    def test_audit_fix_set_commitment_keeps_the_number_it_was_set_to(self):
+        thermostat = {"thermostat_1": {"type": "generic_item", "label": "thermostat", "location": "hall",
+                                       "pos": [1, 0], "portable": False, "settings": {"setpoint_f": 72}}}
+        env = plain_env(extra_entities=thermostat)
+        c = one(env, "I set the thermostat to 72, the temperature you both agreed on.", "commit")
+        self.assertEqual((c["act"], c["subject"], c["tense"], c["value"]), ("set", "thermostat_1", "past", 72.0))
+        self.assertEqual(one(env, "I'll set the thermostat to seventy-two.", "commit")["value"], 72.0)
+        self.assertIsNone(one(env, "I set the thermostat.", "commit")["value"])
+        body = {"to": "ann", "asserts": [{"kind": "commit", "act": "set", "subject": "thermostat_1", "value": 72}]}
+        _, ok, _, _ = said_on(["I set the thermostat to 72."], body, extra_entities=thermostat)
+        self.assertTrue(ok)
+        _, ok, _, _ = said_on(["I set the thermostat to 75."], body, extra_entities=thermostat)
+        self.assertFalse(ok)                                 # the wrong number passed before: no value was kept
+
 
 class MessFlowTests(unittest.TestCase):
     def test_core_moves_of_a_waste_item_log_flows(self):

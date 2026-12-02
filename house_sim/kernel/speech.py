@@ -1366,6 +1366,11 @@ class _Parse(object):
                 to = _Mention("person", [self.to], aend, aend + 1)
             if to is not None:
                 c["to"] = to.ids[0]
+            if c["act"] == "set":
+                # "I set the thermostat to 72": the number it was set to, so a confirmation with another one differs
+                k = next((x for x in range(aend, b - 1) if ws[x] == "to" and _number_at(ws, x + 1, b)), None)
+                if k is not None:
+                    c["value"] = float(_number_at(ws, k + 1, b)[0])
             self.add(c, subj)
             self.remember(subj)
             mark(idx, aend)
