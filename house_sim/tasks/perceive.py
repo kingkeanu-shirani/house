@@ -256,7 +256,8 @@ class Index:
     """The time-aware evidence index of one episode (15.2). Built by index(env); read-only.
 
     fields[(id, field)]  [Obs(t, step, level, shown, truth, source)] in time order (source: "obs" an observation
-                         listed it, "grant" a step let the robot learn it, "reading" a structured instrument result)
+                         listed it, "grant" a step let the robot learn it, "reading" a structured instrument result,
+                         "inspect" what an inspect answered beyond the record's fields)
     views[id]            [View(t, step, identified, label)]: every observation that listed the thing
     agents[id]           [(t, step, shown record)]: people and pets observed
     rooms                [(t, step, room id)]: the room of every observation
@@ -389,6 +390,23 @@ def _identified(shown):
     return str(shown.get("label") or "").strip().lower() not in UNIDENTIFIED_LABELS
 
 
+INSPECTION_META = ("object", "label", "type", "contents", "_perceived")
+
+
+def _index_inspection(out, data, t, step, env):
+    """What an inspect answered about a thing beyond its record's fields (an inspector's percept, e.g. a cord's
+    condition) is evidence at the inspect tier. Record fields are left to the step's grants, which carry the truth.
+    shortcut: such a percept has no record field, so no truth for the drift rule (_drift_ok accepts it while the thing
+    lasts); upgrade when the domains keep the percept as a field."""
+    eid = data.get("object") if isinstance(data, dict) else None
+    record = env.world.s.get("entities", {}).get(eid) if isinstance(eid, str) else None
+    if not isinstance(record, dict):
+        return
+    for key, value in sorted(data.items()):
+        if key not in INSPECTION_META and key not in record:
+            out.add(eid, key, Obs(t, step, INSPECT, value, None, "inspect"))
+
+
 def _walk_readings(value, out, depth=0):
     if depth > 5:
         return
@@ -429,6 +447,7 @@ def index(env):
     log = realism.observed
     stamps = getattr(log, "stamps", None) or []
     evidence = getattr(log, "evidence", None) or []
+    verbs = {a.get("step"): a.get("action") for a in getattr(realism, "acts", None) or () if isinstance(a, dict)}
     last = (0.0, 0)
     for i, item in enumerate(log):
         stamp = stamps[i] if i < len(stamps) else None
@@ -444,7 +463,7 @@ def index(env):
         if "visible_entities" in item:
             _index_observation(out, item, snap, t, step, env)
         elif isinstance(item.get("message"), str):
-            _index_message(out, item["message"], t, step)
+            _index_message(out, item["message"], t, step, env, verbs.get(step))
     for grant in getattr(realism, "grants_log", None) or ():
         for field, value in sorted((grant.get("values") or {}).items()):
             out.add(grant["id"], field, Obs(float(grant["t"]), int(grant["step"]), int(grant["level"]), None, value,
@@ -485,7 +504,7 @@ def _index_observation(out, item, snap, t, step, env=None):
                               "claims": _parse_claims(message["text"], env, item.get("room_id"))})
 
 
-def _index_message(out, text, t, step):
+def _index_message(out, text, t, step, env=None, action=None):
     out.messages.append((t, step, text))
     stripped = text.strip()
     if stripped[:1] not in ("{", "["):
@@ -494,6 +513,8 @@ def _index_message(out, text, t, step):
         data = json.loads(stripped)
     except ValueError:
         return
+    if action == "inspect" and env is not None:
+        _index_inspection(out, data, t, step, env)
     found = []
     _walk_readings(data, found)
     from ..kernel import reports
@@ -597,6 +618,10 @@ def _perceived(idx, env, eid, field, need, before_step, act=None):
         target = (act.get("targets") or {}).get(eid) or {}
         if int((target.get("fields") or {}).get(field, -1)) >= need and need > GLANCE:
             return True
+    if eid in idx.agents:
+        # a person or pet: an observation of them that showed the field (who is asking: a child or an adult)
+        return any((before_step is None or s < before_step) and isinstance(shown, dict) and field in shown
+                   for _t, s, shown in idx.agents[eid])
     now = _truth_at(idx, env, eid, field, before_step)
     for o in reversed(idx.entries(eid, field, before_step, need)):
         if _drift_ok(o.truth, now):
@@ -937,8 +962,16 @@ def _legacy_gap(idx, env, state, rule, path, answers, get_path, missing):
     if subject is None:
         return None             # a report about a room, person or the house: recipients and words, not a reading
     if field.split(".")[0] not in state["entities"][subject]:
-        return {"report": name, "reason": "{} is not a field of {}: declare the answer's evidence or derive".format(
-            field, subject)}
+        shown = [o for o in idx.entries(subject, field, step, INSPECT) if o.source == "inspect"]
+        if not shown:
+            return {"report": name, "reason": "{} is not a field of {}: declare the answer's evidence or derive".format(
+                field, subject)}
+        # an inspector's percept (no record field): founded when the words reported are among what it showed
+        want = set(_words(reported))
+        if want and any(want <= set(_words(o.shown)) for o in shown):
+            return None
+        return {"report": name, "reason": "{}.{} = {!r} is not what its inspection showed before the report".format(
+            subject, field, reported)}
     if supports(idx, env, subject, field, reported, step, tol, rule.get("as_of")) is not None:
         return None
     return {"report": name, "reason": "{}.{} = {!r} not perceived at its tier before the report".format(
@@ -1199,11 +1232,17 @@ def _does_what(act, command):
 
 def _branch_decisive(act, branch_diff, agent):
     """Whether an act decides a branch (15.3): without a diff set every EFFECT, DEPOSIT and report command; with one,
-    a successful command of the set (the reference rule: the reference's own branch-specific commands) and, for an
-    agent, any successful command that does what an effectful one of them does (_does_what)."""
+    a successful command of the set other than a look, a move or a wait (the reference rule: the reference's own
+    branch-specific commands) and, for an agent, any successful command that does what an effectful one of them does
+    (_does_what)."""
     if branch_diff is None:
         return _decisive(act)
     if not act.get("ok"):
+        return False
+    # looking, moving and waiting change nothing and gather the evidence: never a branch decision, even when their
+    # arguments differ between the references (a look's pan and tilt differ per house, an approach names its target
+    # by whichever role holds it on that branch)
+    if command_class(str(act.get("action") or "")) in ("PERCEPTION", "NAVIGATION", "WAIT"):
         return False
     commands = [c for c in branch_diff if isinstance(c, dict)]
     if any(_matches(act, c) for c in commands):
