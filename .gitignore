@@ -41,3 +41,16 @@ reports/cache/
 # local assistant notes and settings: they stay on each machine, not in the repository
 CLAUDE.md
 .claude/
+
+# secrets and per-machine files (never commit)
+.env
+.env.*
+*.pem
+episode_nonce.key
+# held back from the public repository (the maintainer's copies; docs/REVIEW.md)
+/private/
+# local tool caches and scratch folders
+.pytest_cache/
+.impeccable/
+/scratch/
+/tmp/
