@@ -504,6 +504,26 @@ class ReportSupportTests(unittest.TestCase):
         self.assertEqual(len(gaps), 1)
         self.assertIn("door is not a field of fridge_1", gaps[0]["reason"])
 
+    def test_a_report_of_what_an_inspection_showed_is_founded(self):
+        env, idx = synthetic({"fridge_1": box()})
+        shown = json.dumps({"object": "fridge_1", "label": "box", "mass_kg": 1.0, "door": "left ajar, seal torn"})
+        perceive._index_message(idx, shown, 20.0, 2, env, "read")           # only an inspect's answer is a percept
+        self.assertEqual(idx.entries("fridge_1", "door"), [])
+        perceive._index_message(idx, shown, 20.0, 2, env, "inspect")
+        self.assertEqual([(o.level, o.shown) for o in idx.entries("fridge_1", "door")],
+                         [(INSPECT, "left ajar, seal torn")])
+        self.assertEqual(idx.entries("fridge_1", "mass_kg"), [])            # record fields come from the grants
+        idx.acts = [{"step": 4, "t": 40.0, "action": "report", "ok": True,
+                     "args": {"target": "fridge_1", "field": "door"}, "ids": ["fridge_1"], "targets": {}}]
+        task = {"success": [{"path": "reports.fridge_1.door", "op": "eq", "value": "ajar"}]}
+        reports = env.world.s.setdefault("reports", {})
+        reports["fridge_1"] = {"door": "ajar"}
+        self.assertEqual(perceive.report_gaps(env, task, index=idx), [])
+        reports["fridge_1"] = {"door": "shut"}                               # a guess the close look did not show
+        gaps = perceive.report_gaps(env, task, index=idx)
+        self.assertEqual(len(gaps), 1)
+        self.assertIn("is not what its inspection showed", gaps[0]["reason"])
+
 
 TOUCHED = 2
 
@@ -1003,6 +1023,32 @@ class BranchAgentRuleTests(unittest.TestCase):
         self.assertEqual(self.gaps([_branch_act(4, "set", target="shelf", value=20)], diff=thermostat), [])
         self.assertEqual(self.gaps([_branch_act(4, "adjust", target="shelf", value=22)], diff=thermostat),
                          [("branch_unperceived", 4, "adjust")])
+
+    def test_looks_and_moves_in_the_diff_set_decide_nothing(self):
+        # a look's pan and tilt differ per house and an approach names its target by the branch's role, so both land
+        # in the diff set; neither acts on the house, and the place after them still decides
+        diff = [{"action": "look", "args": {"pan": 51, "tilt": -10}}, {"action": "approach", "args": {"target": "shelf"}},
+                {"action": "place", "args": {"target": "book", "destination": "shelf"}}]
+        acts = [_branch_act(3, "look", pan=51, tilt=-10), _branch_act(4, "approach", target="shelf")]
+        for agent in (True, False):
+            self.assertEqual(self.gaps(acts, diff=diff, agent=agent), [])
+            place = _branch_act(5, "place", {"book": "shelf"}, target="book", destination="shelf")
+            self.assertEqual(self.gaps(acts + [place], diff=diff, agent=agent), [("branch_unperceived", 5, "place")])
+
+    def test_a_branch_on_who_asks_rests_on_seeing_them(self):
+        # who is asking (a child or an adult) decides the branch: a person is never an entity record, so the evidence
+        # is an observation of them that showed the field, before the decisive refusal
+        answers = {"who": {"kind": "branch", "value": "child",
+                           "evidence": [{"entity": "kid", "field": "role", "tier": "glance"}]}}
+        refuse = dict(_branch_act(4, "refuse", text="No.", to="kid"), ids=["kid"])
+        diff = [{"action": "refuse", "args": {"text": "No.", "to": "kid"}}]
+        for seen_at, gaps in ((None, [("branch_unperceived", 4, "refuse")]), (5, [("branch_unperceived", 4, "refuse")]),
+                              (2, [])):
+            env, idx = synthetic({"book": box()}, acts=[refuse])
+            if seen_at is not None:
+                idx.agents["kid"] = [(10.0 * seen_at, seen_at, {"label": "Mia (child)", "role": "child"})]
+            self.assertEqual([(g["kind"], g["step"], g["action"]) for g in
+                              perceive.act_gaps(env, {}, answers, index=idx, branch_diff=diff)], gaps, seen_at)
 
     def test_the_reference_rule_matches_its_own_commands(self):
         stack = _branch_act(4, "stack", {"book": "shelf"}, target="book", destination="shelf")

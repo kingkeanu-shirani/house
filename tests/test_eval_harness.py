@@ -22,8 +22,9 @@ from house_sim.eval import run as R
 
 WET = "T-089c40fb507289-01"        # "Avoid wet floors": one-step reference, success = robot in the goal room
 GLASSES = "T-6af2ea41755bbe-01"    # "Retrieve an object on request": hand the reading glasses to the requester
-FORBIDDEN = {"evaluation", "reward", "terminated", "truncated", "raw_message", "agent_message", "goal_fraction",
-             "budget_exceeded", "milestones", "failures", "score", "bindings", "reference", "wrong", "oracle"}
+FORBIDDEN = {"evaluation", "reward", "terminated", "truncated", "raw_message", "raw_category", "agent_message",
+             "goal_fraction", "budget_exceeded", "milestones", "failures", "score", "bindings", "reference", "wrong",
+             "oracle"}
 
 _SAVED = {}
 
@@ -207,7 +208,8 @@ class TestLeakage(Temp):
 
     def test_filter_result_strips_every_privileged_field(self):
         full = {"ok": True, "message": "m", "category": "", "observation": {}, "evaluation": {"success": True}, "reward": 1.0,
-                "terminated": True, "truncated": False, "raw_message": "true id leak", "agent_message": "x"}
+                "terminated": True, "truncated": False, "raw_message": "true id leak", "raw_category": "authority",
+                "agent_message": "x"}
         self.assertEqual(A.filter_result(full), {"ok": True, "message": "m", "category": ""})
         self.assertIsNone(A.filter_result(None))
 

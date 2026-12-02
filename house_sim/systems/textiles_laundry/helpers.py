@@ -44,16 +44,18 @@ SETUP_TYPES = ("laundry_room", "shared_laundry", "utility_room", "master_bedroom
 CLOSET_TYPES = ("utility_closet", "coat_closet", "linen_closet", "pantry", "closet", "walk_in_closet")
 
 
-def overflow_rooms(config, first=None, order=STORAGE_TYPES, last=()):
+def overflow_rooms(config, first=None, order=STORAGE_TYPES, last=(), in_unit=False):
     """Indoor rooms to try in order: `first`, then the room types in `order`, then any other indoor room that is not
-    a shared building space or circulation (types in `last` go at the very end)."""
+    a shared building space or circulation (types in `last` go at the very end). in_unit: the dwelling's own rooms
+    only (no shared building laundry either), for a station that must be the dwelling's own."""
     rooms = config["rooms"]
     out = [first] if first in rooms else []
     for kind in order:
         out += [r for r in sorted(rooms) if rooms[r].get("type") == kind and r not in out]
     out += [r for r in sorted(rooms) if r not in out and rooms[r].get("type") not in last]
     out += [r for r in sorted(rooms) if r not in out]
-    return [r for r in out if not rooms[r].get("outdoor") and (r == first or rooms[r].get("type") not in NO_STORAGE_ROOMS)]
+    return [r for r in out if not rooms[r].get("outdoor") and (r == first or rooms[r].get("type") not in NO_STORAGE_ROOMS)
+            and (r == first or not (in_unit and rooms[r].get("shared")))]
 
 
 def _room(ctx, room):
@@ -67,9 +69,9 @@ def _room(ctx, room):
     return rooms[0]
 
 
-def setup_rooms(config, first=None):
+def setup_rooms(config, first=None, in_unit=False):
     """Rooms to set up a rack or ironing board in: the laundry room, then living spaces, closets last."""
-    return overflow_rooms(config, first, SETUP_TYPES, last=CLOSET_TYPES)
+    return overflow_rooms(config, first, SETUP_TYPES, last=CLOSET_TYPES, in_unit=in_unit)
 
 
 CIRCULATION = ("hallway", "building_corridor", "lobby", "corridor", "stairwell", "stairs")
@@ -261,7 +263,7 @@ def _find_or_install_station(ctx, room, in_unit=False):
     raise SpecError("No space for a washer anywhere in this house" + (" ({})".format(target) if target else ""))
 
 
-def _put_small(ctx, found, rid, type_name, level=1):
+def _put_small(ctx, found, rid, type_name, level=1, in_unit=False):
     """A small laundry item (iron, hanger) on the laundry shelf, else another shelf/surface in the laundry room,
     else a surface or the floor of another room."""
     config = ctx.config
@@ -279,7 +281,7 @@ def _put_small(ctx, found, rid, type_name, level=1):
             eid = p.on(shelf, type_name)
             if eid:
                 return eid
-    for room_id in overflow_rooms(config, rid):
+    for room_id in overflow_rooms(config, rid, in_unit=in_unit):
         for other in sorted(ents):
             orec = ents[other]
             if other == shelf or orec.get("location") != room_id or orec.get("category") in ("bed", "sofa", "seat", "appliance"):
@@ -298,12 +300,12 @@ def _put_small(ctx, found, rid, type_name, level=1):
     return None
 
 
-def _put_floor(ctx, rid, type_name, **props):
+def _put_floor(ctx, rid, type_name, in_unit=False, **props):
     """A floor-standing laundry item in the laundry room, else the nearest storage room with floor space: a folded
     board or rack stood against a wall, a basket or bin against a wall where possible (Placer.floor_item: out of
     doorway clearance, never cutting a hazard-free route or the only access to anything)."""
     stand = type_name in ("drying_rack", "ironing_board")
-    for room_id in overflow_rooms(ctx.config, rid):
+    for room_id in overflow_rooms(ctx.config, rid, in_unit=in_unit):
         if stand:
             eid = stow_folded(ctx.placer, room_id, type_name, closet=False, **props)
         else:
@@ -318,14 +320,14 @@ def _is_trash_bin(rec):
     return core.is_waste_container(rec) and rec.get("waste_stream") in ("trash", "landfill", None) and         bool(rec.get("container") or rec.get("accepts_items")) and not rec.get("locked")
 
 
-def _trash_can(ctx, rid):
+def _trash_can(ctx, rid, in_unit=False):
     """A general-waste bin standing in the laundry room (an existing one first), else a small trash can put on the
     door-clear floor of the laundry room or the nearest storage room."""
     ents = ctx.config["entities"]
     for eid in sorted(ents):
         if ents[eid].get("location") == rid and _is_trash_bin(ents[eid]):
             return eid
-    return _put_floor(ctx, rid, "generic_item", label="trash can", category="trash_can", container=True, accepts_items=True,
+    return _put_floor(ctx, rid, "generic_item", in_unit=in_unit, label="trash can", category="trash_can", container=True, accepts_items=True,
                       capacity_l=30.0, inner_size_m=[0.3, 0.3, 0.4], size_m=[0.32, 0.32, 0.45], waste_stream="trash", portable=False)
 
 
@@ -346,31 +348,32 @@ def _household_item(config, type_name):
 @scenario_helper("textiles_laundry.station")
 def station(ctx, room=None, need=None, rack_ready=False, iron_on_board=False, in_unit=False):
     config = ctx.config
-    found = _find_or_install_station(ctx, room, in_unit=bool(in_unit))
+    in_unit = bool(in_unit)
+    found = _find_or_install_station(ctx, room, in_unit=in_unit)
     rid = found["laundry_room"]
     if not found.get("basket"):
-        found["basket"] = _put_floor(ctx, rid, "laundry_basket", designated="dirty")
+        found["basket"] = _put_floor(ctx, rid, "laundry_basket", in_unit=in_unit, designated="dirty")
     for key in need or []:
         if found.get(key):
             continue
         if key == "iron":
-            found["iron"] = _put_small(ctx, found, rid, "clothes_iron", 1)
+            found["iron"] = _put_small(ctx, found, rid, "clothes_iron", 1, in_unit=in_unit)
         elif key == "board":
-            found["board"] = _household_item(config, "ironing_board") or _put_floor(ctx, rid, "ironing_board")
+            found["board"] = _household_item(config, "ironing_board") or _put_floor(ctx, rid, "ironing_board", in_unit=in_unit)
         elif key == "rack":
-            found["rack"] = _household_item(config, "drying_rack") or _put_floor(ctx, rid, "drying_rack")
+            found["rack"] = _household_item(config, "drying_rack") or _put_floor(ctx, rid, "drying_rack", in_unit=in_unit)
         elif key == "hangers":
-            found["hangers"] = [h for h in (_put_small(ctx, found, rid, "plastic_hanger", 0), _put_small(ctx, found, rid, "plastic_hanger", 0)) if h]
+            found["hangers"] = [h for h in (_put_small(ctx, found, rid, "plastic_hanger", 0, in_unit=in_unit), _put_small(ctx, found, rid, "plastic_hanger", 0, in_unit=in_unit)) if h]
         elif key == "clean_basket":
-            found["clean_basket"] = _put_floor(ctx, rid, "laundry_basket", label="clean laundry basket", designated="clean")
+            found["clean_basket"] = _put_floor(ctx, rid, "laundry_basket", in_unit=in_unit, label="clean laundry basket", designated="clean")
         elif key == "trash":
-            found["trash"] = _trash_can(ctx, rid)
+            found["trash"] = _trash_can(ctx, rid, in_unit=in_unit)
         if not found.get(key):
             raise SpecError("station: could not add " + key)
     if iron_on_board and found.get("iron") and found.get("board"):
         from ...kernel import geometry
         board = found["board"]
-        if rack_spot(config, board, setup_rooms(config, rid), set_up=True) is None:
+        if rack_spot(config, board, setup_rooms(config, rid, in_unit), set_up=True) is None:
             raise SpecError("station: no floor space to set up the ironing board")
         iron = config["entities"][found["iron"]]
         iron.update(location=board, relation="on", orientation="upright")
@@ -379,7 +382,7 @@ def station(ctx, room=None, need=None, rack_ready=False, iron_on_board=False, in
         spot = geometry.surface_spot(_state(config), board, found["iron"], want=[0.9, 0.05])
         iron["spos"] = spot or [0.0, 0.0]
     if rack_ready and found.get("rack"):
-        if rack_spot(config, found["rack"], setup_rooms(config, rid)) is None:
+        if rack_spot(config, found["rack"], setup_rooms(config, rid, in_unit)) is None:
             raise SpecError("station: no clear floor to unfold the drying rack")
         found["rack_room"] = config["entities"][found["rack"]]["location"]
     result = {k: found.get(k) for k in STATION_KEYS}

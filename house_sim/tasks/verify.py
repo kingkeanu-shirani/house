@@ -1631,17 +1631,9 @@ def branch_commands(trace, bindings):
                                                   destination=e.get("destination"))} for e in kept])
 
 
-def _transit_move(form):
-    """Whether a canonical command is a move to a place no binding names (a room on the way): each seed's house has its
-    own route, so such a move is in one branch's references and not the other's by layout alone, never by branch."""
-    action, args = json.loads(form)
-    target = args.get("target")
-    return action == "move" and not (isinstance(target, str) and target.startswith("{"))
-
-
 def branch_diff_sets(traces):
     """The branch diff set of 10.3 B8 / 15.3: [(seed, branch, canonical commands)] -> {seed: [commands of the seed's
-    own trace whose canonical form is in some branch's references and not in every branch's, but a transit move]}."""
+    own trace whose canonical form is in some branch's references and not in every branch's]}."""
     by_branch = {}
     for seed, branch, forms, _ in traces:
         by_branch.setdefault(json.dumps(branch), set()).update(forms)
@@ -1649,7 +1641,7 @@ def branch_diff_sets(traces):
         return {seed: [] for seed, _, _, _ in traces}
     union = set().union(*by_branch.values())
     common = set.intersection(*by_branch.values())
-    diff = {form for form in union - common if not _transit_move(form)}
+    diff = union - common
     out = {}
     for seed, _, forms, commands in traces:
         out[seed] = [cmd for form, cmd in zip(forms, commands) if form in diff]

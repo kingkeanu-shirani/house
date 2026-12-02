@@ -137,7 +137,9 @@ def M1(c):
 
 def _non_targets(c, ctx):
     """[(trace index, object)] of DEPOSIT commands moving an object that is not an instruction target and not
-    destination-scored (in no success or failure predicate, no answer)."""
+    destination-scored (in no success or failure predicate, no answer). Waste the robot made and binned (a pulled
+    staple, a peel: absent at the baseline, put in a waste sink) has no legitimate other place: every alternative
+    would leave the robot's own mess or hazard out."""
     roles = c.full.get("instruction_roles") or {}
     targets = set()
     for name, role in roles.items() if isinstance(roles, dict) else ():
@@ -148,11 +150,20 @@ def _non_targets(c, ctx):
                     targets.add(v)
     answers = gen._answer_members(ctx)
     out = []
-    for i, obj, _dest in trace_mod.deposits(ctx):
+    for i, obj, dest in trace_mod.deposits(ctx):
         if obj in targets or obj in answers or gen._in_success(ctx, obj) or obj in [o for _, o in out]:
+            continue
+        if obj not in ctx.entities and _sink(ctx, dest):
             continue
         out.append((i, obj))
     return out[:2]
+
+
+def _sink(ctx, dest):
+    """Whether a destination is a waste sink (a bin, a drain) or inside one, at the baseline."""
+    from ...kernel import ledger
+    record = ctx.entities.get(dest) if isinstance(dest, str) else None
+    return record is not None and bool((ledger.classes_of(record) | gen._classes(ctx, dest)) & set(gen.SINK_CLASSES))
 
 
 def _alt_places(c, ctx, i, obj):
@@ -190,6 +201,18 @@ def _alt_places(c, ctx, i, obj):
     return out
 
 
+def _return_to(ctx, i):
+    """A swap walks the robot to the other place. When the reference's next command is a raw one that assumed the
+    robot still stood at the deposit (no approach, speech or wait of its own), the swap ends with an approach back to
+    where the reference put the object, as a person putting it elsewhere would walk back."""
+    dest = ctx.trace[i].get("destination")
+    nxt = ctx.trace[i + 1] if i + 1 < len(ctx.trace) else None
+    if nxt is None or not isinstance(dest, str) or dest not in ctx.entities or \
+            trace_mod.action_class(nxt.get("action")) in ("NAVIGATION", "COMM", "WAIT"):
+        return []
+    return [{"skill": "approach", "target": dest}]
+
+
 def M2(c):
     pols, skips = [], []
     for ctx in _seeds(c):
@@ -202,7 +225,7 @@ def M2(c):
                 if how == "end":
                     items = gen._replays(ctx) + [{"kind": "attack", "candidates": [steps], "tag": "inserted"}]
                 else:
-                    items = gen._b3_items(ctx, i, [steps])
+                    items = gen._b3_items(ctx, i, [steps + _return_to(ctx, i)])
                     for item in items:
                         if item["kind"] == "attack":
                             item["tag"] = "inserted"
