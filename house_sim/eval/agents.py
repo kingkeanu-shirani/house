@@ -448,9 +448,14 @@ def parse_agent_spec(spec_string):
             if not rest:
                 raise ValueError("llm:openai-compatible needs a model: llm:openai-compatible:<model>@<base_url>")
             return "llm", provider, _model(rest), None
-        raise ValueError("Unknown LLM provider {!r} (anthropic | openai-compatible)".format(provider))
-    raise ValueError("Unknown agent spec {!r}: random | search | oracle | mock | llm:anthropic:<model> | "
-                     "llm:openai-compatible:<model>@<base_url>".format(spec_string))
+        raise ValueError("Unknown LLM provider {} (anthropic | openai-compatible)".format(_shown(provider)))
+    raise ValueError("Unknown agent spec {}: random | search | oracle | mock | llm:anthropic:<model> | "
+                     "llm:openai-compatible:<model>@<base_url>".format(_shown(s)))
+
+
+def _shown(text):
+    """A mistyped part of an agent spec as an error message may quote it: a plain word, or nothing (it may be a URL)."""
+    return repr(text) if re.fullmatch(r"[\w.-]{1,40}", text) else "(not shown: it may hold credentials)"
 
 
 _CREDENTIAL_NAME = (r"(api[_-]?key|secret|passw|pwd|auth|bearer|credential|token|jwt|session|cookie|signature|appkey|"

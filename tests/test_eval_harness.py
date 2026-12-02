@@ -1137,6 +1137,18 @@ class TestAgentsUnit(unittest.TestCase):
             L.UrllibTransport(allow_network=True).post("http://gw.example.invalid/v1?api%2Dkey=NOTREAL5", {}, {}, 1)
         self.assertNotIn("NOTREAL", str(ctx.exception))
 
+    def test_a_mistyped_agent_spec_is_named_only_when_it_is_a_plain_word(self):
+        # regression: the whole mistyped spec, base URL password included, was quoted in the error the CLI prints
+        for spec in ("llm-openai-compatible:m1@https://u:NOTREALT1@gw.example.invalid/v1", "llm:tok@NOTREALT2.example.invalid/v1"):
+            with self.assertRaises(ValueError, msg=spec) as ctx:
+                A.parse_agent_spec(spec)
+            self.assertNotIn("NOTREAL", str(ctx.exception))
+            self.assertIn("not shown", str(ctx.exception))
+        for spec, shown in (("radnom", "'radnom'"), ("llm:other:x", "'other'")):
+            with self.assertRaises(ValueError) as ctx:
+                A.parse_agent_spec(spec)
+            self.assertIn(shown, str(ctx.exception))
+
     def test_common_credential_names_and_bearer_tokens_are_scrubbed(self):
         # regression: camelCase, hyphenated and other common credential keys (accessToken, client-key, pwd, Cookie...)
         # were recorded in run.json and transcripts, a bearer token in an ignored string option was recorded as given,
