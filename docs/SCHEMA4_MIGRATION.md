@@ -49,7 +49,7 @@ closed and what is still open is in docs/KNOWN_LIMITS.md section 1.
   standard level: `--check` exits 0 only from PENDING_REVIEW upwards.
 * In OUT.jsonl, read every `Gnnn:` plan's `ok` and `matched_labels` on each seed and mode it ran on.
 * `--check` the other specs of the file (they must still pass), and run the domain's tests, `test_lint`,
-  `test_review_cheats` and `test_known_exploits` with `py tools/orchestration/green_tests.py 4 <pattern>`.
+  `test_review_cheats` and `test_known_exploits` with `py tools/green_tests.py 4 <pattern>`.
 
 ## Mistakes met in the pilot
 

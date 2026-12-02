@@ -28,7 +28,7 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
 * Evidence is keyed to `house_sim.audit.fingerprint()` (simulation code and data); any simulator change makes it stale
   until `--verify` runs again. Verification checks the authored plans on five seeds; it cannot prove that no
   unintended plan also passes.
-* **Known cheats.** The October 2026 independent review (`docs/reviews/2026-10-22_independent_review/`) wrote 116
+* **Known cheats.** The October 2026 independent review (kept outside the public tree, docs/REVIEW.md) wrote 116
   cheating plans, numbered G001-G116 by the audit fix. On the code before the audit fix's schema-4 pilot (commit
   a233272), 102 of them still passed. The pilot took 20 specs holding 47 of the games, 4 of them already caught (G007,
   G064, G065, G067); docs/SCHEMA4_MIGRATION.md describes the migration.
