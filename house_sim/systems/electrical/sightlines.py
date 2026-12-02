@@ -24,7 +24,7 @@ ids: any creation or removal changes them), re-read for the dynamic fields on ev
 import math
 
 from ...kernel.plugins import HOOKS, hook
-from ...kernel.util import geometric
+from ...kernel.util import geometric  # noqa: F401  (re-exported)
 from . import common as C
 
 POOL_GAIN = 0.3

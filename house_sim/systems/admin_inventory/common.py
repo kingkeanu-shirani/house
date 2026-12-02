@@ -7,7 +7,7 @@ import re
 
 from ...kernel import body, camera, clock, geometry, timeline
 from ...kernel.errors import ActionError, require
-from ...kernel.util import index_reads as reads
+from ...kernel.util import index_reads as reads  # noqa: F401  (re-exported)
 
 SLUG_RE = re.compile(r"[^a-z0-9]+")
 

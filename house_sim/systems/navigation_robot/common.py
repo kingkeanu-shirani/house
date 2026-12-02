@@ -26,7 +26,7 @@ from ...kernel import body, geometry
 from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
 from ...kernel.plugins import ACTIONS, hook
 from ...kernel.predicates import root_room
-from ...kernel.util import geometric, index_reads, num
+from ...kernel.util import geometric, index_reads, num  # noqa: F401  (index_reads re-exported)
 
 CELL = geometry.CELL
 SPEED_MODES = body.SPEED_MODES
