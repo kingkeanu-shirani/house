@@ -863,6 +863,26 @@ class TestOpenAICompatible(Temp):
                                "extra_body": {"stop": ["https://gw.example.invalid/?token=REDACTED", 2],
                                               "metadata": {"url": "https://gw.example.invalid/", "keep": 1}}})
 
+    def test_transcripts_record_the_request_body_sanitized_like_agent_options(self):
+        # regression: run.json agent_options were sanitized at every depth, but every transcript recorded the request
+        # body, extra_body included, verbatim
+        extra = {"api_key": "NOTREALEB1", "metadata": {"token": "NOTREALEB2", "keep": 1},
+                 "callback": "https://u:NOTREALEB3@hook.example.invalid/?sig=NOTREALEB4&x=1"}
+        fake = L.FakeTransport(lambda url, headers, body: {"choices": [{"message": {"content": json.dumps({"action": "done"})},
+                                                                        "finish_reason": "stop"}],
+                                                           "usage": {"prompt_tokens": 10, "completion_tokens": 2}})
+        summary = R.run("llm:openai-compatible:m1@http://127.0.0.1:9/v1", "dev", [record(WET)], self.tmp / "res", verify="none",
+                        seeds=[0], emit=None, transport=fake, use_cache=False, agent_options={"extra_body": extra})
+        self.assertEqual(summary["status"], "complete")
+        self.assertEqual({k: fake.calls[0]["body"][k] for k in extra}, extra)      # what is sent is unchanged
+        self.assertNotIn("NOTREAL", tree_text(self.tmp / "res") + json.dumps(summary))
+        transcript = next((self.tmp / "res" / "transcripts").glob("*.jsonl")).read_text(encoding="utf-8").splitlines()
+        request = [json.loads(line) for line in transcript if '"kind": "call"' in line][0]["request"]
+        self.assertEqual({k: request[k] for k in ("metadata", "callback")},
+                         {"metadata": {"keep": 1}, "callback": "https://hook.example.invalid/?sig=REDACTED&x=1"})
+        self.assertNotIn("api_key", request)
+        self.assertEqual(request["messages"][1], fake.calls[0]["body"]["messages"][1])     # the turn itself is kept
+
 
 class TestRetriesAndRateLimit(unittest.TestCase):
     def agent(self, transport, sleeps):

@@ -49,7 +49,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from .agents import DEFAULT_ANTHROPIC_MODEL, DONE, Agent, BudgetExceeded, redact_url_credentials  # noqa: F401  (BudgetExceeded re-exported)
+from .agents import DEFAULT_ANTHROPIC_MODEL, DONE, Agent, BudgetExceeded, redact_url_credentials, scrub_credentials  # noqa: F401  (BudgetExceeded re-exported)
 
 PRICES_PATH = Path(__file__).with_name("prices.json")
 ANTHROPIC_URL = "https://api.anthropic.com"
@@ -1104,7 +1104,9 @@ class LLMAgent(Agent):
         return response
 
     def _redact(self, body):
-        """Transcript copy of a request: the static system prompt and tool schema replaced by their hashes."""
+        """Transcript copy of a request: the static system prompt and tool schema replaced by their hashes, and scrubbed
+        like run.json agent_options (agents.scrub_credentials: extra_body's credential keys dropped, URL credentials
+        redacted). What is sent is unchanged."""
         out = copy.deepcopy(body)
         if isinstance(out.get("system"), list):
             out["system"] = [{"sha256": hashlib.sha256(b.get("text", "").encode("utf-8")).hexdigest(), "chars": len(b.get("text", "")),
@@ -1115,7 +1117,7 @@ class LLMAgent(Agent):
         if msgs and msgs[0].get("role") == "system":
             text = msgs[0].get("content", "")
             msgs[0] = {"role": "system", "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "chars": len(text)}
-        return out
+        return scrub_credentials(out)
 
     @staticmethod
     def _scrub(text, headers):

@@ -458,6 +458,17 @@ def redact_url_credentials(text):
     return re.sub(r"([?&;])([^=&;#\s]+)=([^&;#]*)", query, text)
 
 
+def scrub_credentials(value):
+    """A JSON-like value (run.json agent_options, a transcript's request body) with credential-named keys dropped and
+    URL credentials redacted in every string (redact_url_credentials), at every depth."""
+    if isinstance(value, dict):
+        return {k: scrub_credentials(v) for k, v in value.items()
+                if not re.search(r"(api[_-]?key|secret|passw|auth|bearer|credential|(^|_)token$|(^|_)key$)", str(k).lower())}
+    if isinstance(value, (list, tuple)):
+        return [scrub_credentials(v) for v in value]
+    return redact_url_credentials(value) if isinstance(value, str) else value
+
+
 def canonical_name(spec_string):
     kind, provider, model, base_url = parse_agent_spec(spec_string)
     if kind == "llm":

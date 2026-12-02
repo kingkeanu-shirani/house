@@ -37,7 +37,7 @@ from pathlib import Path
 
 from ..catalog import ROOT, read_jsonl
 from .agents import (Budget, BudgetExceeded, CostLedger, action_catalog, canonical_name, filter_result, is_done, make_agent,
-                     parse_agent_spec, redact_url_credentials)
+                     parse_agent_spec, redact_url_credentials, scrub_credentials)
 
 HARNESS_VERSION = "3"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
 #                           3: a secret per-episode nonce (episode_nonce: handles and fixed draws; review H8)
@@ -1067,13 +1067,6 @@ def _commitment_root(root=ROOT):
 def _sanitize_options(options):
     """agent_options as run.json records them, at every depth (extra_body included): credential-named keys dropped,
     URL credentials in strings redacted (base_url=https://user:pw@host/?api-key=...), other objects as "<type>"."""
-    def scrub(value):
-        if isinstance(value, dict):
-            return {k: scrub(v) for k, v in value.items()
-                    if not re.search(r"(api[_-]?key|secret|passw|auth|bearer|credential|(^|_)token$|(^|_)key$)", str(k).lower())}
-        if isinstance(value, list):
-            return [scrub(v) for v in value]
-        return redact_url_credentials(value) if isinstance(value, str) else value
     out = {}
     for key, value in (options or {}).items():
         try:
@@ -1081,7 +1074,7 @@ def _sanitize_options(options):
                 else "<{}>".format(type(value).__name__)
         except (TypeError, ValueError):     # e.g. a circular structure
             out[key] = "<{}>".format(type(value).__name__)
-    return scrub(out)
+    return scrub_credentials(out)
 
 
 def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, **filters):
