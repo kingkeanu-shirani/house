@@ -767,6 +767,21 @@ class SignatureMemoTests(unittest.TestCase):
         finally:
             knowledge._memo = None
 
+    def test_observe_and_note_step_raise_if_they_wrote_the_world(self):
+        env = env_of({"mug": wall_item(3, label="blue mug", category="dish")})
+        real = env.realism.apparent_view
+
+        def writing(*args):
+            env.world.stat("test_write")        # a World write inside the call (forbidden)
+            return real(*args)
+        calls = (("observe", env.observe), ("note_step", lambda: env.realism.note_step(camera.step_view(env))))
+        for name, call in calls:
+            with self.subTest(call=name):
+                with mock.patch.object(env.realism, "apparent_view", writing):
+                    with self.assertRaisesRegex(RuntimeError, r"%s\(\) wrote the world" % name):
+                        call()
+                self.assertIsNone(env.realism.knowledge._memo)
+
 
 # ----- tools ----------------------------------------------------------------------------------------------------------
 

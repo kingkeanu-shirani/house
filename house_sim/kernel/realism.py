@@ -627,15 +627,21 @@ class Knowledge:
 
 def _signature_memo(method):
     """Run a Realism method with a fresh Knowledge signature memo (Knowledge._sig) and put the caller's back after.
-    For observe() and note_step(), which never write the world (module docstring)."""
+    For observe() and note_step(), which never write the world (module docstring): a call that wrote it raises
+    RuntimeError."""
     @functools.wraps(method)
     def run(self, *args):
-        knowledge = self.knowledge
-        outer, knowledge._memo = knowledge._memo, (self.env.world, {})
+        knowledge, world = self.knowledge, self.env.world
+        count = world.mutation_count
+        outer, knowledge._memo = knowledge._memo, (world, {})
         try:
-            return method(self, *args)
+            result = method(self, *args)
         finally:
             knowledge._memo = outer
+        if world.mutation_count != count:
+            raise RuntimeError("Realism.%s() wrote the world; it must not (docs/PERCEPTION.md, Signature memo)"
+                               % method.__name__)
+        return result
     return run
 
 

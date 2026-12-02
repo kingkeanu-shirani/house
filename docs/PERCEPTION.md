@@ -343,7 +343,8 @@ object while `World.mutation_count` is unchanged. Every World write call and eve
 is made, so a write call made before a lookup gives that lookup a fresh signature. But `mut()`, `mut_quiet()`, `sec()`
 and the `*_m()` calls add to it when they hand a record out, not when the caller writes to it: if a lookup comes
 between the hand-out and the write, later lookups miss the write until the next World write call. A write past the
-World (forbidden anyway) is missed the same way. Code running inside those calls must do neither. Strict mode
+World (forbidden anyway) is missed the same way. Code running inside those calls must do neither. The rule is
+checked: either call raises `RuntimeError` when it returns if it made a World write call. Strict mode
 (`HOUSE_SIM_STRICT=1`) recomputes every hit and raises on a difference. Outside those two calls nothing is memoized.
 
 **Unfamiliar things are named alike.** An unfamiliar (novel) thing's names in outbound text are those of every type
