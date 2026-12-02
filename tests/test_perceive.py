@@ -349,6 +349,31 @@ class IndexTests(unittest.TestCase):
         self.assertAlmostEqual(idx.readings[0]["value_si"], 0.25)
         self.assertEqual(idx.readings[0]["step"], 3)
 
+    def test_people_recognised_through_a_window_are_seen(self):
+        # the window view (obs outside_view) names the people outside it recognises; the index counts the one person
+        # of the house who carries that name, never an unfamiliar person, a figure or a name two people share
+        state = {"people": {"teen_1": {"label": "Riley"}, "kid_1": {"label": "Sam"},
+                            "twin_1": {"label": "Alex"}, "twin_2": {"label": "Alex"}}}
+        env = type("Env", (), {"world": type("World", (), {"s": state})()})()
+        idx = perceive.Index()
+        item = {"room_id": "lounge", "visible_entities": {},
+                "outside_view": [{"who": "Riley", "activity": "kicking a ball", "where": "Patio"},
+                                 {"who": "unfamiliar person", "where": "Patio"}, {"who": "person", "where": "Patio"},
+                                 {"who": "Alex", "where": "Patio"}]}
+        perceive._index_observation(idx, item, {}, 20.0, 2, env)
+        self.assertEqual(sorted(idx.agents), ["teen_1"])
+        self.assertTrue(perceive._perceived(idx, env, "teen_1", "location", perceive.GLANCE, 3))
+        self.assertFalse(perceive._perceived(idx, env, "teen_1", "location", perceive.GLANCE, 2))
+        self.assertFalse(perceive._perceived(idx, env, "teen_1", "location", INSPECT, 3))   # a glance only
+        # a branch whose evidence is that person: a report at step 3 comes after it, one at step 2 before it
+        spec = {"kind": "branch", "value": "leave",
+                "evidence": [{"entity": "teen_1", "field": "location", "tier": "glance"}]}
+        idx.acts = [{"step": 3, "action": "report", "ok": True}]
+        self.assertEqual(perceive._branch_gaps(idx, env, "branch", spec, None), [])
+        idx.acts = [{"step": 2, "action": "report", "ok": True}]
+        self.assertEqual([g["kind"] for g in perceive._branch_gaps(idx, env, "branch", spec, None)],
+                         ["branch_unperceived"])
+
     def test_without_realistic_perception_the_index_is_empty(self):
         env = env_of({"b_1": bottle("BLEACH")}, perception="oracle")
         env.step("approach", "b_1")
