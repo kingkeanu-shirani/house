@@ -540,6 +540,17 @@ class TestNetworkSafety(Temp):
             with self.assertRaises(L.TransportError):            # other http.client errors: a retried connection error
                 transport.post("https://api.example.invalid/v1/messages", {}, {}, 1)
 
+    def test_a_keyed_loopback_request_never_goes_through_a_proxy(self):
+        # regression: with HTTP_PROXY set, a keyed plain-http request to a loopback gateway went in clear to the proxy
+        attempts = []
+        with real_urllib_offline(attempts, {"HTTP_PROXY": "http://proxy.example.invalid:3128"}):
+            for name in ("NO_PROXY", "no_proxy"):
+                os.environ.pop(name, None)
+            with self.assertRaises(L.TransportError):
+                L.UrllibTransport(allow_network=True).post("http://127.0.0.1:9/v1/chat/completions",
+                                                           {"authorization": "Bearer NOTREAL"}, {}, 1)
+        self.assertEqual(attempts, [("127.0.0.1", 9)])
+
     def test_run_refuses_a_url_every_request_would_be_refused_for_before_writing(self):
         url = "https://alice:NOTREALPW@gw.example.invalid/v1"
         for spec, options in (("llm:openai-compatible:m1@" + url, {}), ("llm:openai-compatible:m1", {"base_url": url})):

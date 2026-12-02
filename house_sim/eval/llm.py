@@ -22,9 +22,9 @@ Safety rails
   * API keys are read from the environment at request time, put only in request headers (never copied to a redirect
     target), and never stored, cached, logged or written to transcripts (the cache key and transcripts contain the URL
     without credentials and the request body only). A key (a key header, or credentials in the URL) goes only over
-    https, or over plain http to a loopback host (a local gateway); UrllibTransport refuses anything else
-    (LLMConfigError, fatal) before any connection, as it refuses every scheme but https and http and any user-info
-    in the URL (urllib never sends it; http.client would quote it in an error). Its other errors are redacted.
+    https, or over plain http to a loopback host (a local gateway, never via a proxy); UrllibTransport refuses
+    anything else (LLMConfigError, fatal) before any connection, as it refuses every scheme but https and http and any
+    user-info in the URL (urllib never sends it; http.client would quote it in an error). Its other errors are redacted.
     make_transport runs the same checks, so run() stops before anything is written.
   * Costs are estimated from token usage and house_sim/eval/prices.json (configurable, "verify current prices before
     use"); a request is made only if the per-episode and per-run caps hold even if it used max_output_tokens. A model
@@ -228,7 +228,8 @@ class DisabledTransport:
 def _check_endpoint(url, headers):
     """Raise LLMConfigError (fatal) for a request UrllibTransport must never make: a scheme other than https and http,
     user-info in the URL (urllib never sends it, and http.client puts it in an error message), or a key (a key header,
-    or a credential parameter in the URL) over plain http to a host that is not loopback."""
+    or a credential parameter in the URL) over plain http to a host that is not loopback. Returns True for a key over
+    plain http (so to a loopback host), which must not go through a proxy."""
     shown = redact_url_credentials(url)
     parts = urllib.parse.urlsplit(str(url))
     if parts.scheme not in ("https", "http"):
@@ -240,6 +241,7 @@ def _check_endpoint(url, headers):
     if parts.scheme == "http" and keyed and not is_loopback_url(url):
         raise LLMConfigError("refusing to send an API key over plain http to {} (not a loopback host): use https, or "
                              "http only for a local gateway on localhost / 127.0.0.1 / ::1".format(shown))
+    return parts.scheme == "http" and keyed
 
 
 class UrllibTransport:
@@ -254,7 +256,9 @@ class UrllibTransport:
         import socket
         import urllib.error
         import urllib.request
-        _check_endpoint(url, headers)
+        open_url = urllib.request.urlopen
+        if _check_endpoint(url, headers):       # a key over plain http to a loopback host: a proxy would see it in clear
+            open_url = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
         if os.environ.get("HOUSE_AI_FORBID_NETWORK") == "1":
             raise NetworkDisabled("HOUSE_AI_FORBID_NETWORK=1 forbids network access")
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -262,7 +266,7 @@ class UrllibTransport:
             request = urllib.request.Request(url, data=data, method="POST")
             for name, value in headers.items():
                 request.add_unredirected_header(name, value)   # never copied to a redirect target, so keys stay with this host
-            with urllib.request.urlopen(request, timeout=timeout) as response:   # noqa: S310 (https/http only, checked above)
+            with open_url(request, timeout=timeout) as response:   # noqa: S310 (https/http only, checked above)
                 raw = response.read()
         except urllib.error.HTTPError as exc:
             try:
