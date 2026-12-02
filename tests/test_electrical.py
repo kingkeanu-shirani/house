@@ -2456,7 +2456,8 @@ class Tier1SweepAdoptionTests(unittest.TestCase):
         note = C.IdleNote("electrical.test_note", (), ignore=lambda rec: () if rec.get("cord") else ("temperature_c",))
         members = {"dev", "cord"}
         recs = {"dev": {"on": True, "slots": {"a": [1, 2]}, "temperature_c": 40.0, "_fridge": {"t": 1}},
-                "cord": {"on": True, "cord": True, "temperature_c": 30.0, "display_time": "07:00"},
+                "cord": {"on": True, "cord": True, "temperature_c": 30.0, "display_time": "07:00", "outlet": ("wall", 1),
+                         "level": float("nan")},
                 "cart": {"location": "kitchen", "relation": "on", "label": "cart"}}
         sigs = {eid: copy.deepcopy(note._sig(eid, rec, members)) for eid, rec in recs.items()}
 
@@ -2478,6 +2479,9 @@ class Tier1SweepAdoptionTests(unittest.TestCase):
         self.assertFalse(matches("dev", lambda r: r["slots"]["a"].append(3)), "a nested value changed in place")
         self.assertTrue(matches("cord", lambda r: r.update(display_time="07:01")))
         self.assertFalse(matches("cord", lambda r: r.update(temperature_c=31.0)), "a cord's temperature is read")
+        # Python equality, not a serialized form: a tuple never equals a list, a NaN matches only the same object
+        self.assertFalse(matches("cord", lambda r: r.update(outlet=["wall", 1])), "a tuple replaced by an equal list")
+        self.assertFalse(matches("cord", lambda r: r.update(level=float("nan"))), "two distinct NaN objects")
         self.assertTrue(matches("cart", lambda r: r.update(label="trolley", open=True)), "an ancestor's other fields")
         self.assertFalse(matches("cart", lambda r: r.update(location="garage")))
         self.assertFalse(matches("cart", lambda r: r.update(relation="in")))
