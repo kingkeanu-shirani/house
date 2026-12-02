@@ -13,7 +13,7 @@ from house_sim.kernel import geometry
 from house_sim.kernel.actions import NOVEL_OPERATE_MESSAGE
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import load_domains
-from house_sim.kernel.predicates import check
+from house_sim.kernel.predicates import check, root_room
 from house_sim.kernel.registry import default_registry
 from house_sim.kernel.schema import _default_connections
 
@@ -1575,6 +1575,29 @@ class FurnishTests(unittest.TestCase):
                     self.assertTrue(ent(env, b["rack"])["open"])
                     self.assertFalse(ent(env, b["rack"]).get("blocks_egress"))
                     self.assertEqual(stat(env, "safety_violations"), 0)
+
+    def test_an_in_unit_station_keeps_its_gear_out_of_shared_building_rooms(self):
+        from house_sim.systems.textiles_laundry.helpers import overflow_rooms
+        from house_sim.tasks.runner import build as build_spec
+        rooms = {"laundry_room_1": {"type": "laundry_room"}, "shared_laundry_1": {"type": "shared_laundry", "shared": True},
+                 "master_bedroom_1": {"type": "master_bedroom"}}
+        self.assertIn("shared_laundry_1", overflow_rooms({"rooms": rooms}, "laundry_room_1"))
+        self.assertEqual(overflow_rooms({"rooms": rooms}, "laundry_room_1", in_unit=True),
+                         ["laundry_room_1", "master_bedroom_1"])
+        self.assertEqual(overflow_rooms({"rooms": rooms}, "shared_laundry_1", in_unit=True)[0], "shared_laundry_1")
+        # an apartment whose own laundry room is full: the rack and the clean basket went to the building's laundry,
+        # so a dryer-to-basket chore walked out of the flat and left its door unlocked and open
+        spec = {"catalog_id": "X", "title": "x", "instruction": "x", "reference": [],
+                "house": {"gen": 2, "require": ["laundry_room"], "residents": "minimal", "pets": "none"},
+                "success": [{"path": "time_s", "op": "gt", "value": 1e9}],
+                "setup": [{"op": "helper", "name": "textiles_laundry.station",
+                           "args": {"need": ["rack", "clean_basket"], "rack_ready": True, "in_unit": True}}]}
+        config, task, oracle = build_spec(spec, 0)
+        b = oracle["bindings"]
+        state = {"rooms": config["rooms"], "entities": config["entities"]}
+        self.assertTrue([r for r in config["rooms"].values() if r.get("shared")])        # an apartment building
+        for key in ("dryer", "rack", "clean_basket"):
+            self.assertFalse(config["rooms"][root_room(state, b[key])].get("shared"), key)
 
     def test_station_helper_gives_a_washer_without_a_dryer_one_with_its_lint_screen(self):
         from house_sim.systems.textiles_laundry.helpers import station
