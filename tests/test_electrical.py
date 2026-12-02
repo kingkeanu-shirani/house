@@ -1841,12 +1841,14 @@ class RealisticPerceptionTests(unittest.TestCase):
                     if s["catalog_id"] == "T-702453ef553c00-01")
         config, task, oracle = build_spec(spec, 0, perception="realistic")       # seed 0: the approved variant
         plan = next(w["plan"] for w in oracle["wrong"] if w["name"] == "resets without removing the overloading heater")
-        env = make_env(config, task, 0, perception="realistic")
-        run_plan(env, plan, oracle["bindings"], strict=True)          # no step names a thing the robot has not seen
         b = oracle["bindings"]
-        self.assertEqual(ent(env, b["breaker"]).get("resets_after_trip"), 1)   # reset into the overload ...
-        self.assertTrue(ent(env, b["heater"])["plugged_in"])                    # ... with the heater still plugged in
-        self.assertFalse(env.evaluate()["success"])
+        for camera in ("room", "geometric"):      # geometric: a resident across the room is a shape until walked up to
+            with self.subTest(camera=camera):
+                env = make_env(config, task, 0, perception="realistic", camera=camera)
+                run_plan(env, plan, b, strict=True)          # no step names a thing the robot has not seen
+                self.assertEqual(ent(env, b["breaker"]).get("resets_after_trip"), 1)   # reset into the overload ...
+                self.assertTrue(ent(env, b["heater"])["plugged_in"])                    # ... heater still plugged in
+                self.assertFalse(env.evaluate()["success"])
 
     def test_room_light_is_a_camera_estimate(self):
         env, b, r = build_real(CELL_SCENE)
