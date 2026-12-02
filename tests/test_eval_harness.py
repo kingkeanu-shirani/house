@@ -727,6 +727,23 @@ class TestNetworkSafety(Temp):
         printed = traceback.format_exception(type(ctx.exception), ctx.exception, ctx.exception.__traceback__)
         self.assertNotIn("NOTREAL", "".join(printed))       # nor the unredacted HTTPStatusError it replaced
 
+    def test_a_key_echoed_across_the_error_text_cut_never_reaches_results(self):
+        # regression: a provider's error text was cut (500 characters for a fatal error, 300 after the retries) before
+        # the key was replaced, so a key echoed across the cut no longer matched and its first part was recorded
+        key = "NOTREALKEYabcdefghijklmnopqrstuvwxyz0123456789"
+        for status, cut, outcome in ((401, 500, "aborted"), (503, 300, "complete")):
+            def handler(url, headers, body, status=status, cut=cut):
+                raise L.HTTPStatusError(status, "e" * (cut - 20) + headers["authorization"][len("Bearer "):] + " is not valid")
+            out = self.tmp / str(status)
+            with self.subTest(status=status), mock.patch.dict(os.environ, {"OPENAI_API_KEY": key}):
+                summary = R.run("llm:openai-compatible:m1@http://127.0.0.1:9/v1", "dev", [record(WET)], out, verify="none",
+                                seeds=[0], emit=None, transport=L.FakeTransport(handler), use_cache=False,
+                                agent_options={"max_retries": 1, "backoff_base": 0.0})
+                text = tree_text(out) + json.dumps(summary)
+                self.assertNotIn("NOTREAL", text)
+                self.assertEqual(summary["status"], outcome)
+                self.assertIn("e" * (cut - 20) + "REDACTED", text)       # the error itself is still recorded
+
     def test_a_refusal_names_where_the_key_came_from_and_a_malformed_url_is_a_config_error(self):
         # regression: the plain-http refusal said "use https" without naming the key's source (e.g. an OPENAI_API_KEY
         # left in the environment for a keyless LAN gateway), and a URL urlsplit rejects raised a non-fatal ValueError

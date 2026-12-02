@@ -1147,14 +1147,15 @@ class LLMAgent(Agent):
                 return self.transport.post(url, headers, body, self.timeout_s), retries
             except LLMFatalError:
                 raise
-            # "from None": a printed traceback must not show the unscrubbed error either
+            # "from None": a printed traceback must not show the unscrubbed error either; scrubbed before it is cut, as a
+            # key echoed across the cut would no longer match
             except HTTPStatusError as exc:
                 if exc.status not in RETRYABLE_STATUS:
                     raise LLMFatalError("HTTP {} from {}: {}".format(exc.status, redact_url_credentials(url),
-                                                                     self._scrub(exc.text[:500], headers))) from None
+                                                                     self._scrub(exc.text, headers)[:500])) from None
                 if retries >= self.max_retries:
                     raise LLMError("HTTP {} after {} retries: {}".format(exc.status, retries,
-                                                                         self._scrub(exc.text[:300], headers))) from None
+                                                                         self._scrub(exc.text, headers)[:300])) from None
                 delay = self._backoff(retries, exc.retry_after)
             except TransportError as exc:
                 if retries >= self.max_retries:
