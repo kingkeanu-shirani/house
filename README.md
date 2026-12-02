@@ -152,7 +152,7 @@ Details: `docs/EVAL_HARNESS.md`, `docs/SPLITS.md`, `docs/DATASET.md`, `docs/VIEW
 | Location | Purpose |
 |---|---|
 | `house_env.py` | Simple launcher and compatible public imports |
-| `house_sim/kernel/` | The world kernel: journaled state, actions, time, geometry, perception, camera, robot body, physics, evaluation and replays (`docs/KERNEL_API.md`) |
+| `house_sim/kernel/` | The world kernel: journaled state, actions, time, geometry, perception, camera, robot body, physics, evaluation and replays; `util.py` holds the small pure helpers several domains share (`docs/KERNEL_API.md`) |
 | `house_sim/systems/` | The 16 mechanics domains (cleaning, food, climate, ...): their object types, actions and systems (`docs/CONVENTIONS.md`, `docs/DOMAINS.md`) |
 | `house_sim/tasks/` | Task specs: expansion, setup, the plan runner and the multi-seed verifier (`docs/TASK_SPEC.md`) |
 | `house_sim/generator/` | Procedural houses and households (`docs/GENERATOR.md`) |
