@@ -26,6 +26,7 @@ from ...kernel import body, geometry
 from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
 from ...kernel.plugins import ACTIONS, hook
 from ...kernel.predicates import root_room
+from ...kernel.util import num
 
 CELL = geometry.CELL
 SPEED_MODES = body.SPEED_MODES
@@ -86,15 +87,6 @@ def speed_mps(state, speed):
 
 # ----------------------------------------------------------------------
 # small utilities
-
-def num(value, default=0.0):
-    try:
-        if value is None or isinstance(value, bool):
-            return float(default)
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
-
 
 def now(state):
     return float(state.get("time_s", 0.0))

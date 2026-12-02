@@ -27,6 +27,7 @@ from ...kernel import camera, geometry, physics, timeline
 from ...kernel.phys import liquids as PL
 from ...kernel.phys import props as PP
 from ...kernel.plugins import SYSTEMS
+from ...kernel.util import num
 
 SECTION = "plumbing"
 COLD_SUPPLY_C = 12.0          # municipal cold water, autumn (seasonal 5-20 C)
@@ -98,15 +99,6 @@ timeline.register_notice_kind("water_spray", "water sprays or hisses out (a burs
                               ("any_sound",), 65.0)
 CONTAMINANTS = ("sewage", "toilet_water", "mop_water", "dirty_water", "condensate", "hose_water", "rainwater", "soapy_water")
 DRINK_VESSEL_CATEGORIES = ("dish",)
-
-
-def num(value, default=0.0):
-    try:
-        if value is None or isinstance(value, bool):
-            return float(default)
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
 
 
 def rnd(value, nd=4):

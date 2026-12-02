@@ -18,6 +18,7 @@ import math
 
 from ...kernel import geometry
 from ...kernel.predicates import root_room
+from ...kernel.util import num
 
 # Push/pull force levels (newtons at the handle) the robot is commanded to apply. A person opens a latched interior
 # door with ~20-40 N; a sticky drawer needs 60-80 N; a yank (200 N commanded) breaks child latches and bends bolts. What
@@ -101,15 +102,6 @@ KIND_DEFAULTS = {
     "blind": {},
     "shutter": {},
 }
-
-
-def num(value, default=0.0):
-    try:
-        if value is None or isinstance(value, bool):
-            return float(default)
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
 
 
 def tags(rec):

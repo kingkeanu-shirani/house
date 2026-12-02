@@ -12,6 +12,7 @@ State the domain keeps outside entities lives in the top-level section "electric
 import math
 
 from ...kernel.predicates import root_room
+from ...kernel.util import num
 
 SEC = "electrical"
 
@@ -45,15 +46,6 @@ KEYED = {"hdmi", "displayport", "usb_a", "micro_usb", "rj45"}
 HIGH_DRAW_W = 1000.0
 DARK = 0.2
 LUX_PER_LEVEL = 500.0
-
-
-def num(value, default=0.0):
-    try:
-        if value is None or isinstance(value, bool):
-            return float(default)
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
 
 
 def region(state):
