@@ -397,15 +397,18 @@ def _remember(cache, key, value):
 def idle_counterfactual(raw_spec, config, task, seed, mode, camera, private=False, code=None):
     """The idle rollout an episode is judged against (6.2), cached per (spec, seed, mode, fingerprint): verify.idle_rollout,
     so an agent is judged against the same idle house the spec was verified against. Kept in this process and, for a public
-    seed, under reports/cache/idle/ (git-ignored); a private seed's never leaves the process. Returns Projections."""
+    seed, under reports/cache/idle/ (git-ignored) unless HOUSE_SIM_RUN_CACHE=0; a private seed's never leaves the process.
+    Returns Projections."""
     from ..kernel.counterfactual import Projections
-    from ..tasks import verify
+    from ..tasks import runcache, verify
     key = idle_key(raw_spec, seed, mode, camera, code, float((task.get("hardening") or {}).get("lookahead_s") or 0.0))
     cached = _IDLE_CACHE.get(key)
     if cached is not None:
         return Projections.from_dict(cached)
     path = ROOT / "reports" / "cache" / "idle" / (key + ".json")
-    if not private and path.is_file():
+    # a run cache like reports/cache/runs: with it off (benchmark, determinism hashes) a warm disk changes no run's steps
+    disk = not private and runcache.enabled()
+    if disk and path.is_file():
         try:
             cached = json.loads(path.read_text(encoding="utf-8"))
             _remember(_IDLE_CACHE, key, cached)
@@ -416,7 +419,7 @@ def idle_counterfactual(raw_spec, config, task, seed, mode, camera, private=Fals
     projections, _ = verify.idle_rollout(env, task)
     data = projections.to_dict()
     _remember(_IDLE_CACHE, key, data)
-    if not private:
+    if disk:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             with open(path, "w", encoding="utf-8", newline="\n") as stream:
