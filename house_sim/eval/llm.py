@@ -230,16 +230,29 @@ class DisabledTransport:
 KEY_HEADERS = {"x-api-key": "ANTHROPIC_API_KEY", "authorization": "OPENAI_API_KEY"}   # key header -> where providers read it
 
 
-def _check_endpoint(url, headers):
-    """Raise LLMConfigError (fatal) for a request UrllibTransport must never make: a URL urlsplit rejects, a scheme
-    other than https and http, user-info in the URL (urllib never sends it, and http.client puts it in an error
-    message), or a key (a key header, or a credential parameter in the URL) over plain http to a host that is not
-    loopback. Returns True for a key over plain http (so to a loopback host), which must not go through a proxy."""
-    shown = redact_url_credentials(url)
+def checked_urlsplit(url):
+    """urlsplit(url), or LLMConfigError (fatal) for a URL it rejects or one with no host, such as user-info written
+    without "//" (http:user:pw@host), which redact_url_credentials cannot find: the message shows only the scheme."""
+    scheme = re.match(r"[A-Za-z][A-Za-z0-9+.-]*(?=:)", str(url))
     try:
         parts = urllib.parse.urlsplit(str(url))
     except ValueError:
-        raise LLMConfigError("refusing {}: not a valid URL".format(shown)) from None
+        parts = None
+    if parts is None or not parts.hostname:
+        raise LLMConfigError("refusing a URL with scheme {!r}: it {} (the URL is not shown: it may hold credentials); write "
+                             "it as scheme://host[:port]/path".format(scheme.group(0).lower() if scheme else "",
+                                                                      "is not valid" if parts is None else "has no host"))
+    return parts
+
+
+def _check_endpoint(url, headers):
+    """Raise LLMConfigError (fatal) for a request UrllibTransport must never make: a URL urlsplit rejects or with no
+    host (checked_urlsplit), a scheme other than https and http, user-info in the URL (urllib never sends it, and
+    http.client puts it in an error message), a header value holding a control character, or a key (a key header, or a
+    credential parameter in the URL) over plain http to a host that is not loopback. Returns True for a key over plain
+    http (so to a loopback host), which must not go through a proxy."""
+    parts = checked_urlsplit(url)
+    shown = redact_url_credentials(url)
     if parts.scheme not in ("https", "http"):
         raise LLMConfigError("refusing {}: only https and http endpoints are supported".format(shown))
     if "@" in parts.netloc:

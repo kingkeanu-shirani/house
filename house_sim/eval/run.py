@@ -1105,10 +1105,12 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     if kind in ("llm", "mock"):
         # checked before any network transport exists and before anything is written: an unpriced model would make
         # every cost cap a no-op (requests estimated at $0) and record $0 against an endpoint that may bill
-        from .llm import agent_price, price_problem
-        price = agent_price(kind, provider, model, base_url, filters.get("agent_options"))
+        from .llm import agent_price, checked_urlsplit, price_problem
         effective_url = None if kind == "mock" else (base_url or (filters.get("agent_options") or {}).get("base_url")
                                                      or (os.environ.get("HOUSE_AI_LLM_BASE_URL") if provider == "openai-compatible" else None))
+        if effective_url:
+            checked_urlsplit(effective_url)     # no host (http:user:pw@host): refused before any message could quote it
+        price = agent_price(kind, provider, model, base_url, filters.get("agent_options"))
         capped = caps.get("max_cost_usd") is not None or caps.get("max_cost_usd_episode") is not None
         problem = price_problem(price, provider if kind == "llm" else "mock", model, effective_url, capped)
         if problem and kind == "mock" and not capped:

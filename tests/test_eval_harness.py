@@ -587,6 +587,40 @@ class TestNetworkSafety(Temp):
                 else:
                     self.assertEqual(summary["status"], "aborted")
 
+    def test_a_url_with_no_host_is_refused_showing_only_its_scheme(self):
+        # regression: user-info written without "//" (WHATWG reads http:user:pw@host as user-info) slips past
+        # redact_url_credentials, so a refusal or the dry run's price warning quoted the password, and a keyless run went
+        # ahead and recorded it in run.json agent_options; a full-width at-sign, which urlsplit rejects, was quoted too
+        forms = ("http:user:NOTREALPW1@gw.example.invalid/v1", "http:/user:NOTREALPW2@gw.example.invalid/v1",
+                 "http:\\\\user:NOTREALPW3@gw.example.invalid\\v1", "ftp:user:NOTREALPW4@gw.example.invalid/",
+                 "https://user:NOTREALPW5\uff20gw.example.invalid/v1")         # a full-width at-sign
+        transport = L.UrllibTransport(allow_network=True)
+        for i, url in enumerate(forms):
+            for env in ({"OPENAI_API_KEY": "NOTREALKEY"}, {}):
+                with self.subTest(form=i, keyed=bool(env), via="post"), mock.patch.dict(os.environ, env):
+                    try:
+                        transport.post(url + "/chat/completions", L.OpenAICompatibleProvider("m1", url).headers(), {}, 1)
+                        raised = "nothing"
+                    except Exception as exc:  # noqa: BLE001
+                        raised = "{}: {}".format(type(exc).__name__, exc)
+                    self.assertNotIn("NOTREAL", raised)
+                    self.assertTrue(raised.startswith("LLMConfigError"), raised)
+                    self.assertIn(repr(url.split(":")[0]), raised)          # the scheme is all it shows
+                for options, mode in (({"price_free": True}, {"allow_network": True}),     # the real transport
+                                      ({"price_free": True}, {"transport": L.FakeTransport(_no_network)}),
+                                      ({}, {"dry_run": True})):             # unpriced: the price warning names the host
+                    out, printed, raised = self.tmp / "r{}{}{}".format(i, len(env), sorted(mode)[0]), io.StringIO(), "nothing"
+                    with self.subTest(form=i, keyed=bool(env), via=sorted(mode)[0]), mock.patch.dict(os.environ, env):
+                        with redirect_stdout(printed), redirect_stderr(printed):
+                            try:
+                                R.run("llm:openai-compatible:m1", "dev", [record(WET)], out, verify="none", seeds=[0], emit=print,
+                                      use_cache=False, agent_options=dict(options, base_url=url), **mode)
+                            except Exception as exc:  # noqa: BLE001
+                                raised = "{}: {}".format(type(exc).__name__, exc)
+                        self.assertNotIn("NOTREAL", raised + printed.getvalue() + tree_text(out))
+                        self.assertTrue(raised.startswith("LLMConfigError"), raised)
+                        self.assertFalse(out.exists())
+
     def test_a_refusal_names_where_the_key_came_from_and_a_malformed_url_is_a_config_error(self):
         # regression: the plain-http refusal said "use https" without naming the key's source (e.g. an OPENAI_API_KEY
         # left in the environment for a keyless LAN gateway), and a URL urlsplit rejects raised a non-fatal ValueError
