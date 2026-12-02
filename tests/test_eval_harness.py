@@ -716,6 +716,18 @@ class TestOpenAICompatible(Temp):
         for secret in ("UNITPW123", "UNITQK456", "alice"):
             self.assertFalse(secret in text, secret + " is written under the results directory")
 
+    def test_agent_options_are_sanitized_at_every_depth(self):
+        # regression: only top-level keys were filtered and only top-level strings redacted (extra_body was kept as is)
+        options = {"base_url": "https://u:NOTREAL1@gw.example.invalid/v1", "secret": "NOTREAL2", "seed": 7,
+                   "extra_body": {"api_key": "NOTREAL3", "stop": ["https://gw.example.invalid/?token=NOTREAL4", 2],
+                                  "metadata": {"url": "https://a:NOTREAL5@gw.example.invalid/", "token": "NOTREAL6", "keep": 1}},
+                   "fallbacks": [{"model": "m", "x-api-key": "NOTREAL7"}]}
+        out = R._sanitize_options(options)
+        self.assertNotIn("NOTREAL", json.dumps(out))
+        self.assertEqual(out, {"base_url": "https://gw.example.invalid/v1", "seed": 7, "fallbacks": [{"model": "m"}],
+                               "extra_body": {"stop": ["https://gw.example.invalid/?token=REDACTED", 2],
+                                              "metadata": {"url": "https://gw.example.invalid/", "keep": 1}}})
+
 
 class TestRetriesAndRateLimit(unittest.TestCase):
     def agent(self, transport, sleeps):

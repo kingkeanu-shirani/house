@@ -174,11 +174,11 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   the run stops). An http base URL without a key (a keyless remote gateway) is still allowed.
 * Credentials in a base URL's user-info (`https://user:password@host/...`) are refused (`LLMConfigError`, fatal):
   urllib never sends them, and `http.client` would quote them in its error message. Credential-looking query
-  parameters (such as `?api-key=...`) are used for the request only. `run.json` `agent_spec`, the string values of
-  `run.json` `agent_options` (so `--agent-opt base_url=...`), the agent name (`canonical_name`), the default run id,
-  fatal HTTP error messages and the transport's own errors (urllib and `http.client` errors become `TransportError`,
-  or `LLMConfigError` for an invalid URL) all go through `agents.redact_url_credentials`. Prefer environment
-  variables for keys anyway.
+  parameters (such as `?api-key=...`) are used for the request only. `run.json` `agent_spec`, the strings in
+  `run.json` `agent_options` at every depth (so `--agent-opt base_url=...` and `extra_body`), the agent name
+  (`canonical_name`), the default run id, fatal HTTP error messages and the transport's own errors (urllib and
+  `http.client` errors become `TransportError`, or `LLMConfigError` for an invalid URL) all go through
+  `agents.redact_url_credentials`. Prefer environment variables for keys anyway.
 * `run()` refuses an `llm:` agent without `allow_network` before it creates any results directory, and a base URL
   the transport would refuse for every request (the checks above) before anything is written.
 * `run()` also refuses, before any transport exists or anything is written, a model **without a usable price**
@@ -378,9 +378,9 @@ Until then no schema-4 spec can be HARDENED (the batteries, WP6, have not landed
   `house_sim/eval`, i.e. the done protocol, `normalize_command`, the LLM prompt, prices.json and the viewer
   template), `actions_hash`, `spec_hashes` (`house_sim.tasks.verify.spec_hash`), `commitment_root`
   (`splits.commitment_root()`), `episode_source` (`splits` or `fallback`), `verification`, `authored_conflicts`,
-  `agent_options` (credential-like keys dropped, URL credentials in string values redacted), `allow_network`,
-  `llm_cache_dir` (null for test runs), `llm_cache_private` (true when a test run's cache lives in the private
-  directory), `llm_transport`, `llm_cache`, `prices` (its `file`, like `llm_cache_dir`, is relative to the run
+  `agent_options` (credential-like keys dropped and URL credentials in strings redacted, at every depth),
+  `allow_network`, `llm_cache_dir` (null for test runs), `llm_cache_private` (true when a test run's cache lives in
+  the private directory), `llm_transport`, `llm_cache`, `prices` (its `file`, like `llm_cache_dir`, is relative to the run
   directory, or just the name when that path would climb through the home folder or cross drives:
   `leaderboard.portable_path`), `sim_safe_mode`, `started`, `ended`, `episodes_planned` / `episodes_run` /
   `episodes_skipped`,

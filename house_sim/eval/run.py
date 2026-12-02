@@ -1065,22 +1065,23 @@ def _commitment_root(root=ROOT):
 
 
 def _sanitize_options(options):
+    """agent_options as run.json records them, at every depth (extra_body included): credential-named keys dropped,
+    URL credentials in strings redacted (base_url=https://user:pw@host/?api-key=...), other objects as "<type>"."""
+    def scrub(value):
+        if isinstance(value, dict):
+            return {k: scrub(v) for k, v in value.items()
+                    if not re.search(r"(api[_-]?key|secret|passw|auth|bearer|credential|(^|_)token$|(^|_)key$)", str(k).lower())}
+        if isinstance(value, list):
+            return [scrub(v) for v in value]
+        return redact_url_credentials(value) if isinstance(value, str) else value
     out = {}
     for key, value in (options or {}).items():
-        if re.search(r"(api[_-]?key|secret|passw|auth|bearer|credential|(^|_)token$|(^|_)key$)", key.lower()):
-            continue                    # never record anything that looks like a credential
-        if isinstance(value, str):
-            out[key] = redact_url_credentials(value)    # base_url=https://user:pw@host/?api-key=... keeps no credentials
-        elif isinstance(value, (int, float, bool)) or value is None:
-            out[key] = value
-        elif isinstance(value, (list, dict)):
-            try:
-                out[key] = _jsonable(value)
-            except (TypeError, ValueError):
-                out[key] = repr(value)[:200]
-        else:
+        try:
+            out[key] = _jsonable(value) if isinstance(value, (str, int, float, bool, list, dict)) or value is None \
+                else "<{}>".format(type(value).__name__)
+        except (TypeError, ValueError):     # e.g. a circular structure
             out[key] = "<{}>".format(type(value).__name__)
-    return out
+    return scrub(out)
 
 
 def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, **filters):
