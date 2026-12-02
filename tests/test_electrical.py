@@ -2446,6 +2446,44 @@ class Tier1SweepAdoptionTests(unittest.TestCase):
         for seed, gen in ((0, 1), (3, 1), (5, 2)):
             self.assertEqual(run(True, seed, gen), run(False, seed, gen), (seed, gen))
 
+    def test_a_note_snapshot_matches_only_while_the_fields_its_system_reads_are_unchanged(self):
+        """IdleNote._matches, the electrical probes' hot path (phase 4 audit fix, item idle): a member keeps matching
+        its snapshot whatever happens to fields no electrical system reads (OTHERS_FIELDS) or its system ignores, and
+        stops matching when a field it reads changes, appears, goes or changes in place; an ancestor matches on its
+        location and relation only."""
+        import copy
+        from house_sim.systems.electrical import common as C
+        note = C.IdleNote("electrical.test_note", (), ignore=lambda rec: () if rec.get("cord") else ("temperature_c",))
+        members = {"dev", "cord"}
+        recs = {"dev": {"on": True, "slots": {"a": [1, 2]}, "temperature_c": 40.0, "_fridge": {"t": 1}},
+                "cord": {"on": True, "cord": True, "temperature_c": 30.0, "display_time": "07:00"},
+                "cart": {"location": "kitchen", "relation": "on", "label": "cart"}}
+        sigs = {eid: copy.deepcopy(note._sig(eid, rec, members)) for eid, rec in recs.items()}
+
+        def matches(eid, *edits):
+            rec = copy.deepcopy(recs[eid])
+            for edit in edits:
+                edit(rec)
+            return note._matches(eid, rec, members, sigs[eid])
+
+        self.assertTrue(matches("dev"))
+        self.assertTrue(matches("dev", lambda r: r["_fridge"].update(t=2), lambda r: r.update(heat_load_w=90.0)),
+                        "fields no electrical system reads")
+        self.assertTrue(matches("dev", lambda r: r.update(temperature_c=95.0)), "a field this system ignores")
+        self.assertTrue(matches("dev", lambda r: r.pop("temperature_c")))
+        self.assertTrue(matches("dev", lambda r: r.update(slots={"a": [1, 2]})), "an equal value in a new object")
+        self.assertFalse(matches("dev", lambda r: r.update(on=False)), "a field it reads changed")
+        self.assertFalse(matches("dev", lambda r: r.update(plugged_in=True)), "a field it reads appeared")
+        self.assertFalse(matches("dev", lambda r: r.pop("on")), "a field it reads went")
+        self.assertFalse(matches("dev", lambda r: r["slots"]["a"].append(3)), "a nested value changed in place")
+        self.assertTrue(matches("cord", lambda r: r.update(display_time="07:01")))
+        self.assertFalse(matches("cord", lambda r: r.update(temperature_c=31.0)), "a cord's temperature is read")
+        self.assertTrue(matches("cart", lambda r: r.update(label="trolley", open=True)), "an ancestor's other fields")
+        self.assertFalse(matches("cart", lambda r: r.update(location="garage")))
+        self.assertFalse(matches("cart", lambda r: r.update(relation="in")))
+        self.assertFalse(note._matches("cart", recs["cart"], members | {"cart"}, sigs["cart"]), "an ancestor became a member")
+        self.assertFalse(note._matches("dev", recs["dev"], {"cord"}, sigs["dev"]), "a member became an ancestor")
+
     def test_manual_clocks_keep_standard_time_at_the_dst_change_and_auto_sync_ones_follow(self):
         config = generate_house(2, residents="minimal", pets="none")
         ops = [{"op": "room", "var": "bed", "type": "master_bedroom", "pick": "first"},

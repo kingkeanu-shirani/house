@@ -645,24 +645,10 @@ class IdleNote(object):
         return {k: v for k, v in rec.items() if k not in skip}
 
     def _matches(self, eid, rec, members, sig):
-        """self._sig(eid, rec, members) == sig, without building the current signature (the same comparison: a field
-        matches when it is the snapshot's value or equals it)."""
-        if eid not in members:
-            return isinstance(sig, tuple) and tuple(rec.get(k) for k in ANCESTOR_FIELDS) == sig
-        if not isinstance(sig, dict):
-            return False
-        skip = self.ignore(rec)
-        count = 0
-        for key, value in rec.items():
-            if key in OTHERS_FIELDS or key in skip:
-                continue
-            if key not in sig:
-                return False
-            kept = sig[key]
-            if kept is not value and kept != value:
-                return False
-            count += 1
-        return count == len(sig)
+        """True while the record still has its snapshot (dict and tuple equality: a field matches when it is the
+        snapshot's value or equals it). Building the signature and comparing in C costs about half of a field-by-field
+        loop that scans the ignore tuple for every field (phase 4 audit fix, item idle)."""
+        return self._sig(eid, rec, members) == sig
 
     def after(self, w, wrote, extra=None):
         """After a run: remember that it changed nothing (with the non-entity inputs `extra` and snapshots of the
