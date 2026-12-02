@@ -618,6 +618,10 @@ def _perceived(idx, env, eid, field, need, before_step, act=None):
         target = (act.get("targets") or {}).get(eid) or {}
         if int((target.get("fields") or {}).get(field, -1)) >= need and need > GLANCE:
             return True
+    if eid in idx.agents:
+        # a person or pet: an observation of them that showed the field (who is asking: a child or an adult)
+        return any((before_step is None or s < before_step) and isinstance(shown, dict) and field in shown
+                   for _t, s, shown in idx.agents[eid])
     now = _truth_at(idx, env, eid, field, before_step)
     for o in reversed(idx.entries(eid, field, before_step, need)):
         if _drift_ok(o.truth, now):
