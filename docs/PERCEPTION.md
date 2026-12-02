@@ -339,9 +339,12 @@ the old rule.
 
 **Signature memo.** While `Realism.observe()` or `Realism.note_step()` runs, `Knowledge._sig` keeps each record's
 placement signature (a look used to compute about 650 for some 18 records). An entry is used only for the same record
-object while `World.mutation_count` is unchanged, so any write through the World gives a fresh signature; code running
-inside those calls must not write a record past the World (forbidden anyway). Strict mode (`HOUSE_SIM_STRICT=1`)
-recomputes every hit and raises on a difference. Outside those two calls nothing is memoized.
+object while `World.mutation_count` is unchanged. Every World write call and every rollback adds to that count when it
+is made, so a write call made before a lookup gives that lookup a fresh signature. But `mut()`, `mut_quiet()`, `sec()`
+and the `*_m()` calls add to it when they hand a record out, not when the caller writes to it: if a lookup comes
+between the hand-out and the write, later lookups miss the write until the next World write call. A write past the
+World (forbidden anyway) is missed the same way. Code running inside those calls must do neither. Strict mode
+(`HOUSE_SIM_STRICT=1`) recomputes every hit and raises on a difference. Outside those two calls nothing is memoized.
 
 **Unfamiliar things are named alike.** An unfamiliar (novel) thing's names in outbound text are those of every type
 it could be (`Realism.unfamiliar_names()`), so a domain's generic wording ("Hold the padlock") reads the same for every
