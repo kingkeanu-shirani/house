@@ -759,10 +759,15 @@ class GitignoreTests(unittest.TestCase):
         if shutil.which("git") is None or not (ROOT / ".git").exists():
             self.skipTest("not a git work tree")
         hidden = ["reports/cache/houses/0123456789abcdef/5_x.json.gz", "reports/cache/runs/x.json", "build/lib/x.py",
-                  "dist/house_ai.whl", "results/run/x.json", "house_sim/__pycache__/x.pyc"]
-        # closeout_REV finding 1: a build/ or dist/ folder inside the source trees is code the gate must see
+                  "dist/house_ai.whl", "results/run/x.json", "house_sim/__pycache__/x.pyc", "coverage.csv",
+                  "reports/verification.jsonl", "reports/coverage_summary.json", "reports/pending.jsonl",
+                  "private/x.md", "archive/x.zip", "catalog/analysis/batches/batch_00.json"]
+        # closeout_REV finding 1: a build/ or dist/ folder inside the source trees is code the gate must see;
+        # generated reports are ignored, files meant to be committed (JSONL inputs, demos, the test commitment) never
         visible = ["house_sim/systems/build/__init__.py", "house_sim/systems/dist/__init__.py", "tests/build/test_x.py",
-                   "tools/dist/x.py", "reports/verification.jsonl", "reports/coverage_summary.json"]
+                   "tools/dist/x.py", "catalog/entries.jsonl", "tasks/specs.jsonl", "datasets/sample/sft.jsonl",
+                   "catalog/records/part_00.jsonl", "catalog/review/check_log/cleaning.jsonl", "reports/README.md",
+                   "reports/test_commitment.json", "demos/manifest.json", "demos/replays/T-x.json"]
         ignored = self.ignored(hidden + visible)
         self.assertEqual(sorted(p for p in hidden if p not in ignored), [])
         self.assertEqual(sorted(p for p in visible if p in ignored), [])

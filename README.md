@@ -7,7 +7,8 @@ It runs entirely on Python's standard library. No GPU, Isaac Lab or API key is u
 
 **This is a partial implementation of the attached large build brief.**
 Every catalog entry is recorded; only the entries with verified executable
-scenarios are marked DONE in `coverage.csv`. Each implemented scenario carries a
+scenarios are marked DONE by `python -m house_sim --verify` (in the generated
+`coverage.csv`). Each implemented scenario carries a
 fidelity label: S (symbolic), G (grid geometry) or P-approx (lumped physical
 approximations). This is not a trained LLM, a physics simulator, or evidence
 that a robot can perform these chores in a real home. See `docs/KNOWN_LIMITS.md`
@@ -82,15 +83,17 @@ py tools/report.py
 py house_env.py --demo
 ```
 
-The full audit takes several minutes and checkpoints every 100 entries. It runs
-reference, idle and wrong-action policies on seeds 0, 1, 2, 41 and 97 for every
-implemented catalog entry. Section demos use a separate seed, 701, and verify
-their replays. Missing section demos are explicitly listed in `demos/manifest.json`.
-
-`coverage.csv` is the authoritative status table. Editing engine/generator code
-invalidates old verification hashes; rerun `--verify` to restore verified status.
-`tasks/specs.jsonl` keeps conservative registration statuses from compilation;
-the coverage report upgrades a candidate only when current evidence passes.
+The full audit (`--verify`) takes several minutes and checkpoints every 100 entries.
+It runs reference, idle and wrong-action policies on seeds 0, 1, 2, 41 and 97 for
+every implemented catalog entry and writes `reports/verification.jsonl`,
+`coverage.csv` (the status table) and the coverage report. These are generated,
+git-ignored files: a fresh clone has none (`reports/README.md`). Editing engine or
+generator code makes the evidence stale; rerun `--verify`. Run `--demo` after
+`--verify`: it replays one DONE entry per catalog section on the held-out seed 701
+and rewrites `demos/` for every section. The five demos in `demos/replays/` are a
+sample (`demos/manifest.json`). `tasks/specs.jsonl` keeps conservative registration
+statuses from compilation; the coverage report upgrades a candidate only when
+current evidence passes.
 
 ## Evaluate an agent
 
@@ -111,10 +114,12 @@ py -m house_sim --viewer results\<random_run_id>\episodes.jsonl#0
   (`reset(instruction, observation, action_catalog)`, `act(observation, last_result)`; see `docs/EVAL_HARNESS.md`).
 * **`--verify-on-the-fly`** checks the selected task specs on the dev seeds before running them. Without it only
   specs with current evidence in `reports/verification.jsonl` run, and that evidence goes stale whenever simulator
-  code changes. `--allow-unverified` runs specs unverified (labelled as such).
+  code changes. A fresh clone has no evidence: pass `--verify-on-the-fly` or run `--verify` first.
+  `--allow-unverified` runs specs unverified (labelled as such).
 * **Results** go to `results/<run_id>/`: `run.json`, `episodes.jsonl`, `logs/` (enough to re-score by replay),
-  `replays/` (1-3 MB per episode; add `--no-replays` for large runs). `--leaderboard` writes `reports/leaderboard.md/.csv/.json/.html` with 95% bootstrap intervals and a
-  failure taxonomy; `--verify-submission` replays every logged command and rejects any score that does not match.
+  `replays/` (1-3 MB per episode; add `--no-replays` for large runs). `--leaderboard` writes
+  `reports/leaderboard.md/.csv/.json/.html` (local, git-ignored) with 95% bootstrap intervals and a failure taxonomy;
+  `--verify-submission` replays every logged command and rejects any score that does not match.
 * **Splits**: `train` (unlimited public seeds), `dev` (seeds 0, 1, 2, 41, 97) and a hidden `test` split:
   `py -m house_sim --init-split-key`, then `py -m house_sim --build-test-manifest --verify` (verifies the hidden
   seeds; writes the private manifest under `%USERPROFILE%\.house_ai` and the public `reports/test_commitment.json`),
@@ -148,7 +153,8 @@ Details: `docs/EVAL_HARNESS.md`, `docs/SPLITS.md`, `docs/DATASET.md`, `docs/VIEW
 | `catalog/entries.jsonl` | Stable IDs, verbatim source text and byte spans |
 | `catalog/records/` | Per-entry analysis records, seed features and field census read by the spec lint and verifier |
 | `tasks/` | Requirement specs, family mapping and executable examples |
-| `reports/` | Coverage tables, verification evidence and pending requirements |
+| `reports/` | Generated coverage, verification and leaderboard output (git-ignored; `reports/README.md`) |
+| `demos/` | Five sample section demos (replays) and their manifest |
 | `docs/` | Architecture, API, task schema, safety, evaluation and extensions |
 
 Optional installation into an existing Python environment with pip/setuptools:

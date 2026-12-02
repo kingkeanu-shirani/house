@@ -10,19 +10,20 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
 
 ## 1. Coverage and evidence
 
-* The catalog has 2,720 entries (`catalog/entries.jsonl`). 242 are DONE: an authored spec whose reference plan
-  passes and whose initial state, idle run and every plausible wrong plan fail on seeds 0, 1, 2, 41 and 97, recorded in
-  `reports/verification.jsonl` for the current code fingerprint (`python -m house_sim --verify`). 2,477 have no
-  spec yet and 1 is BLOCKED (the truncated adaptability entry A-ce36af8e040d38-01, whose original intent is missing).
-  `coverage.csv`, `reports/COVERAGE.md` and `reports/pending.jsonl` give every entry's status and reason.
-* Demonstrations (`python -m house_sim --demo`, `demos/manifest.json`): 67 of the 105 catalog sections have a
-  replay-verified reference run on the held-out seed 701; the manifest lists the other sections and the reference plans
-  that fail on that seed (T-94a0a940224c22-01 closes a gate that seed 701 generates closed).
+* The catalog has 2,720 entries (`catalog/entries.jsonl`). 243 have an authored spec, 2,476 have no spec yet and 1 is
+  BLOCKED (the truncated adaptability entry A-ce36af8e040d38-01, whose original intent is missing). An entry is DONE
+  when `python -m house_sim --verify` passes it at the current code fingerprint: its reference plan passes and its
+  initial state, idle run and every plausible wrong plan fail on seeds 0, 1, 2, 41 and 97. The outputs
+  (`reports/verification.jsonl`, `coverage.csv`, `reports/COVERAGE.md`, `reports/pending.jsonl`) give every entry's
+  status and reason; they are generated and not committed.
+* Demonstrations (`python -m house_sim --demo`, `demos/manifest.json`): the repository carries 5 sample demos, each a
+  replay-verified reference run on the held-out seed 701. `--demo` after `--verify` rebuilds one per catalog section
+  and lists the sections without one and the reference plans that fail on that seed.
 * DONE means verified inside the simulated distribution of the spec: five seeds of procedurally generated houses, the
   spec's own perception mode (oracle for most), its scripted residents and events. Five seeds do not cover every home,
   object or interpretation, and a label match plus a successful script is not evidence of semantic understanding.
 * Under forced realistic perception 226 of the 242 authored specs pass; the other 16 were authored for oracle
-  verification (handoff_TIER1-GATE.md lists them). With realistic perception and the geometric camera, about 178 pass
+  verification. With realistic perception and the geometric camera, about 178 pass
   (stage-B preview); the rest are the D3 triage list (section 4).
 * Evidence is keyed to `house_sim.audit.fingerprint()` (simulation code and data); any simulator change makes it stale
   until `--verify` runs again. Verification checks the authored plans on five seeds; it cannot prove that no

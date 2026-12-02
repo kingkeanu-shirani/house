@@ -1266,8 +1266,8 @@ the plain `house-replay-v2`. `HouseEnv.replay(path)` and the viewer read both; a
 truncation) is refused. Module API: `write(path, data, compact=True, keep_changes=False)`, `read(path)` (the v2-shaped
 dict), `encode(data, keep_changes=False)`, `decode(obj)`, `pack(value)`, `unpack(codec, text, sha256=None)`,
 `is_replay(obj)`, `FORMATS`. `python tools/compact_replays.py PATH... [--drop-changes] [--check]` converts v2 files in
-place, losslessly by default (nothing is re-simulated). The demo replays (`demos/replays/*.json`, about 100 KB each)
-are committed again.
+place, losslessly by default (nothing is re-simulated). Five sample demo replays (`demos/replays/*.json`, about 95 KB
+each) are committed; `--demo` rebuilds the rest after `--verify`.
 
 **Phase ends in histories**: a `phase_done` history record carries `"phase"` (ended), `"next_phase"` and `"waiting"`;
 the harness log's phase-end item carries `"waiting"` too. The leaderboard's `replay_episode` replays phase ends

@@ -50,3 +50,17 @@ episode_nonce.key
 .impeccable/
 /scratch/
 /tmp/
+
+# generated outputs: regenerate, never commit (reports/README.md). Named one by one: a bare *.jsonl would also hide
+# tracked inputs (catalog/entries.jsonl, tasks/specs.jsonl, datasets/sample/*.jsonl, catalog/records/*.jsonl)
+/coverage.csv
+/reports/verification.jsonl
+/reports/verification_run.json
+/reports/verification_forced.jsonl
+/reports/verification_forced_run.json
+/reports/pending.jsonl
+/reports/COVERAGE.md
+/reports/coverage_summary.json
+/reports/leaderboard.*
+/reports/evidence_replay.json
+/reports/harden_audit/

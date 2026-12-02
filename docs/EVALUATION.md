@@ -18,8 +18,10 @@ catalog entries are not independent skills learned by an agent.
 `reports/verification.jsonl` records each trial and hashes its initial world,
 task and final states. Evidence is tied to source and specification hashes.
 `reports/verification_run.json` records elapsed audit time, seeds and failures.
-`coverage.csv` records the verified result. Stale or failed evidence leaves a
-candidate STUB. TODO means no fully grounded scenario, not verified coverage.
+`coverage.csv` records the verified result. These files are generated and
+git-ignored; a fresh clone has none until `--verify` runs. Stale or failed
+evidence leaves a candidate STUB. TODO means no fully grounded scenario, not
+verified coverage.
 
 Regression tests exercise private/hidden objects, copied observations, invalid
 arguments, graph/containment cycles, parent mass, liquid conservation, capacity,
