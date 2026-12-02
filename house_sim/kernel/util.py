@@ -37,3 +37,14 @@ def geometric(state):
     """True in the geometric camera mode (the state carries robot.view). Unlike camera.mode it accepts a state
     without a robot."""
     return isinstance((state.get("robot") or {}).get("view"), dict)
+
+
+def index_reads(*fields):
+    """Declare every record field a static-index predicate can read, on every path (World.static_index reads=).
+    With nothing journaled the World then evaluates the predicate on the plain record instead of a read view. Strict
+    mode checks the declaration whenever the World evaluates through a view: a missing field would let the index go
+    stale."""
+    def deco(fn):
+        fn.reads = tuple(fields)
+        return fn
+    return deco

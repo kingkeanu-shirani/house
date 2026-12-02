@@ -20,7 +20,7 @@ from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
 from ...kernel.phys import environment as kenv
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
-from ...kernel.util import robot_acting
+from ...kernel.util import index_reads, robot_acting
 
 CELL = geometry.CELL
 SLOW_S = 600.0
@@ -189,15 +189,6 @@ TYPE_READS = ("type", "is_a")
 PREBUILT = {}           # index name (without "op:") -> (predicate with .reads, only in houses with an outdoor room)
 PREBUILT_TYPES = []     # type-name tuples of the type_index lookups every episode makes
 _TYPE_PREDICATES = {}   # frozenset of type names -> its predicate (one object per set)
-
-
-def index_reads(*fields):
-    """Declare every record field a static-index predicate reads (World.static_index reads=; strict mode checks the
-    declaration on every evaluation)."""
-    def deco(fn):
-        fn.reads = tuple(fields)
-        return fn
-    return deco
 
 
 def episode_index(name, outdoor=False):

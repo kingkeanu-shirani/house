@@ -17,7 +17,7 @@ from collections.abc import Mapping
 
 from ...kernel import clock
 from ...kernel.plugins import hook
-from ...kernel.util import geometric, robot_acting
+from ...kernel.util import geometric, index_reads, robot_acting
 
 SECTION = "climate"
 
@@ -323,16 +323,6 @@ class RoomIndex:
         for item in chain:
             memo[item] = result
         return result
-
-
-def index_reads(*fields):
-    """Declare every record field a static-index predicate can read, on every path (World.static_index reads=;
-    strict mode checks the declaration whenever the World evaluates the predicate through a read view). With nothing
-    journaled the World then evaluates it on the plain record, about a third of the cost of a read view per entity."""
-    def deco(fn):
-        fn.reads = tuple(fields)
-        return fn
-    return deco
 
 
 # the indexes the climate systems look up on every substep whatever the scene (model.scan / _scan_static, the step

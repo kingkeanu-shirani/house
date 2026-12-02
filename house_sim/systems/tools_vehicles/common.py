@@ -14,7 +14,7 @@ from ...kernel import camera, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import lawbook
 from ...kernel.plugins import hook
-from ...kernel.util import robot_acting, time_s as now
+from ...kernel.util import index_reads, robot_acting, time_s as now
 
 DOMAIN = "tools_vehicles"
 CHILD_REACH_M = 1.4      # standing reach of a 4-6 year old incl. tiptoe/climbing a low step (~1.2-1.5 m)
@@ -242,16 +242,6 @@ def body_torque_nm(w, tool_rec):
     if int(tool_rec.get("lever_hands", 1) or 1) >= 2:
         force += kbody.limit(w.s, "pull_n")
     return force * float(arm)
-
-
-def index_reads(*fields):
-    """Declare every record field a static-index predicate can read (World.static_index reads=; strict mode checks the
-    declaration whenever the World evaluates the predicate through a read view). With nothing journaled the World
-    evaluates a declared predicate on the plain record, about a third of the cost of a read view per entity."""
-    def deco(fn):
-        fn.reads = tuple(fields)
-        return fn
-    return deco
 
 
 # the indexes this domain's systems, idle probes and invariants look up on every substep or step, whatever happens in

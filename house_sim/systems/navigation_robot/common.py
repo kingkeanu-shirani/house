@@ -26,7 +26,7 @@ from ...kernel import body, geometry
 from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
 from ...kernel.plugins import ACTIONS, hook
 from ...kernel.predicates import root_room
-from ...kernel.util import geometric, num
+from ...kernel.util import geometric, index_reads, num
 
 CELL = geometry.CELL
 SPEED_MODES = body.SPEED_MODES
@@ -909,15 +909,6 @@ def ids_with(w, key, pred):
 # the episode starts (prebuild_indexes); every one is looked up in every house (doors, leveling, spare packs, household
 # robots, the low-contrast safety net).
 PREBUILT = {}
-
-
-def index_reads(*fields):
-    """Declare every record field a static-index predicate reads, on every path (World.static_index reads=; the
-    navigation_robot tests check each declaration against a recording view of every registered type)."""
-    def deco(fn):
-        fn.reads = tuple(fields)
-        return fn
-    return deco
 
 
 def per_substep_index(key):

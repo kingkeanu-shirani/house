@@ -17,7 +17,7 @@ from ...kernel import clock, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
-from ...kernel.util import geometric, robot_acting
+from ...kernel.util import geometric, index_reads, robot_acting
 
 SECTION = "pet_care"
 
@@ -56,15 +56,6 @@ def sindex(state, name, predicate):
     if w is not None:
         return [e for e in w.static_index("pets:" + name, predicate, getattr(predicate, "reads", None)) if e in entities]
     return [e for e in sorted(entities) if predicate(entities[e])]
-
-
-def index_reads(*fields):
-    """Declare the fields a static-index predicate reads -- all of them, on every path (World.static_index reads=;
-    tests/test_pets.py checks every pets predicate against a recording view of every registered type)."""
-    def deco(fn):
-        fn.reads = tuple(fields)
-        return fn
-    return deco
 
 
 # Indexes pets' time systems and idle probes look up every substep: name -> (predicate, always). Built when the episode
