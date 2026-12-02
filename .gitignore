@@ -1,7 +1,7 @@
 __pycache__/
 *.pyc
 # packaging output at the project root only: a build/ or dist/ folder inside house_sim/, tests/ or tools/ is
-# source that git and the gate must see (closeout_REV finding 1)
+# source that git must see (closeout_REV finding 1)
 /build/
 /dist/
 *.egg-info/
@@ -27,13 +27,13 @@ private_results/
 /archive/
 # earlier git history, imported into this repository instead
 history.bundle
-# locally generated catalog analysis: batches (tools/make_batches.py), by_domain (tools/split_analysis.py), old gate records
+# locally generated catalog analysis: batches (tools/make_batches.py) and by_domain (tools/split_analysis.py)
 /catalog/analysis/
 
 # generated-house and run caches of the verifier (VERIFY_HARDENING 9.7, 10.5, 22.8; regenerate, never commit)
 reports/cache/
 
-# local assistant notes and settings: they stay on each machine, not in the repository
+# local tool notes and settings: they stay on each machine, not in the repository
 CLAUDE.md
 .claude/
 

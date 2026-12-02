@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Re-run the four offline baselines on the 11-entry dev subset (55 episodes) and rebuild the local, git-ignored
 # reports/leaderboard.* with in-process verification. A throwaway verifier key comes from the environment so nothing
-# is written to ~/.house_ai (the user's rule: never create files there silently). No network, no LLM.
+# is written to ~/.house_ai (nothing is created there silently). No network, no LLM.
 set -u
 # the project root, wherever the checkout lives (this script is tools/regen_leaderboard.sh)
 cd "$(dirname "$0")/.." || exit 1

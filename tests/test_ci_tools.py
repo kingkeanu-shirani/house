@@ -109,8 +109,8 @@ class AllowlistTests(unittest.TestCase):
         self.assertEqual(run_check.committed_json(repo, run_check.KNOWN_FAILING), (None, "no file"))
         path.write_text(json.dumps({"format": run_check.KNOWN_FAILING_FORMAT, "entries": []}), encoding="utf-8")
         data, note = run_check.committed_json(repo, run_check.KNOWN_FAILING)       # before the first commit
-        self.assertEqual((data["entries"], note), ([], "NOT COMMITTED: the working-tree file"))
-        git("add", "-A")
+        self.assertEqual((data, note), (None, "NOT COMMITTED: the working-tree file is ignored until committed"))
+        self.assertEqual(git("add", "-A").returncode, 0)
         self.assertEqual(git("commit", "-q", "-m", "policy").returncode, 0)
         data, note = run_check.committed_json(repo, run_check.KNOWN_FAILING)
         self.assertEqual((data["entries"], note), ([], "committed at HEAD"))
@@ -280,7 +280,15 @@ class GreenTestsTests(unittest.TestCase):
         plain.pop("PYTHONPYCACHEPREFIX", None)
         self.assertEqual(subprocess.run(cmd, cwd=str(tree), env=plain, capture_output=True, text=True).stdout.strip(),
                          "the attack")      # the attack is real
-        env = dict(plain, PYTHONPYCACHEPREFIX=green.pycache_prefix())       # what green_tests.run gives a worker
+        given = {}
+
+        def worker(cmd, **kw):
+            given.update(kw["env"])
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        with mock.patch.object(green.subprocess, "run", worker):
+            green.run(str(source), False, str(tree), work=str(tree))
+        self.assertEqual(given["PYTHONPYCACHEPREFIX"], green.pycache_prefix())      # what green_tests.run gives a worker
+        env = dict(plain, PYTHONPYCACHEPREFIX=given["PYTHONPYCACHEPREFIX"])
         self.assertTrue(Path(green.pycache_prefix()).is_dir())
         self.assertFalse(Path(green.pycache_prefix()).resolve() in tree.resolve().parents)
         self.assertEqual(subprocess.run(cmd, cwd=str(tree), env=env, capture_output=True, text=True).stdout.strip(),
@@ -633,8 +641,8 @@ class ProcessToolTests(unittest.TestCase):
 
     def test_the_ci_workflow_covers_both_pythons_and_both_systems(self):
         text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        for needle in ('"3.9"', '"3.14"', "ubuntu-latest", "windows-latest", "green_tests.py",
-                       "run_check.py run --all", "core.autocrlf false", "HOUSE_AI_FORBID_NETWORK",
+        for needle in ('"3.9"', '"3.14"', "ubuntu-latest", "windows-latest", "python tools/green_tests.py 4",
+                       "python tools/run_check.py run --all", "core.autocrlf false", "HOUSE_AI_FORBID_NETWORK",
                        'HOUSE_SIM_PERF_TESTS: "0"', "continue-on-error: true", "--allowlist",
                        "python tools/py39_lint.py"):
             self.assertIn(needle, text)
@@ -643,7 +651,8 @@ class ProcessToolTests(unittest.TestCase):
         # correctness job filtered by test-name fragments
         tests_job, _, perf_job = text.partition("\n  perf:\n")
         self.assertTrue(perf_job, "no perf job")
-        self.assertIn("green_tests.py --perf --attempts 3", perf_job)
+        self.assertIn("python tools/green_tests.py --perf --attempts 3", perf_job)
+        self.assertNotIn("tools/orchestration", text)
         self.assertIn("continue-on-error: true", perf_job)
         self.assertNotIn("--perf", tests_job)
         self.assertNotIn("-k budget", text)

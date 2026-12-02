@@ -314,8 +314,8 @@ def summary_line(entry, log_path):
 
 def committed_json(root, rel):
     """(data or None, note) of a file as committed at git HEAD of `root`: a working-tree edit does not count until it is
-    committed. Where git or the commit has no such file (an export, before the first commit), the working-tree file,
-    with a note saying so."""
+    committed. Where git or the commit has no such file (an export, before the first commit), None: an uncommitted
+    file is never trusted."""
     root = Path(root)
     try:
         show = subprocess.run(["git", "-C", str(root), "show", "HEAD:" + rel], capture_output=True)
@@ -332,11 +332,9 @@ def committed_json(root, rel):
             return json.loads(show.stdout.decode("utf-8")), note
         except ValueError as exc:
             return None, "unreadable committed file ({})".format(exc)
-    try:
-        with open(root / rel, encoding="utf-8") as stream:
-            return json.load(stream), "NOT COMMITTED: the working-tree file"
-    except (OSError, ValueError):
-        return None, "no file"
+    if (root / rel).exists():
+        return None, "NOT COMMITTED: the working-tree file is ignored until committed"
+    return None, "no file"
 
 
 def _short(value, n):

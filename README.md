@@ -32,7 +32,7 @@ If `py` is unavailable, use `python`. On macOS/Linux use `python3`.
 VS Code is optional. This expanded version needs the whole extracted folder,
 not just its small `house_env.py` launcher.
 
-At the prompt, enter `look`, use an exit such as `move room_2`, or type `help`.
+At the prompt, enter `look`, use an exit it lists (such as `move kitchen_1`), or type `help`.
 IDs identify objects; labels such as “cup” can refer to more than one object.
 
 ## Try it working automatically

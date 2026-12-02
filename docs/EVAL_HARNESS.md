@@ -296,7 +296,7 @@ A catalog id authored in more than one `tasks/authored/*.json` file (while an au
 `load_specs()` with a warning and listed in `run.json` `authored_conflicts`, instead of making every spec unusable
 (`house_sim.eval.common.load_authored`).
 
-## How a spec becomes "verified": the release gate and orchestrator checks
+## How a spec becomes "verified": the CI checks
 
 Verification (`house_sim/tasks/verify.py`) runs on every seed: the initial state and waiting out the budget must not
 satisfy the task, the reference plan must (strictly), and every wrong plan must run fully and fail. A wrong plan that
