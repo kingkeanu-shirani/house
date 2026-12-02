@@ -403,13 +403,9 @@ class ViewerTests(unittest.TestCase):
         from house_sim.eval.common import load_authored
         from house_sim.tasks.runner import build
         specs, _, _ = load_authored()
-        for catalog_id in sorted(specs)[:25]:
-            try:
-                config, task, _ = build(specs[catalog_id], 0)
-            except Exception:  # noqa: BLE001 - another component may be mid-edit; any buildable spec will do
-                continue
-            return catalog_id, specs[catalog_id], config, task
-        self.skipTest("no buildable authored spec")
+        catalog_id = min(specs)
+        config, task, _ = build(specs[catalog_id], 0)
+        return catalog_id, specs[catalog_id], config, task
 
     def test_harness_log_and_episode_record(self):
         """A command log in the harness format (house-harness-log-v1) without a saved replay: rebuilt from the spec."""
