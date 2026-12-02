@@ -79,6 +79,9 @@ Data only; no code from a spec is ever evaluated.
 {"agg": {"fn": "sum"|"min"|"max"|"avg"|"count", "in": ..., "where": SEL, "check": P_rel, "field": "portion_g"},
  "op": OP, "value": V | "ref": path | "ref_agg": {...}}                   aggregates (sum / count of nothing: 0;
                                                                           min / max / avg of nothing: false)
+{"agg": {"fn": "sum", "of": ["entities.{bowl}.food_g.kibble", "pets.{pet}.intake_g.kibble"]}, "op": ..., ...}
+                                                                          the same over listed paths (a missing one is
+                                                                          left out): served = in the bowl + eaten
 {"milestone_count": "chime", "op": "gte", "value": 2}                     rising edges of a counted milestone
 {"report": {...}}, {"report_set": {...}}                                  typed reports (PEOPLE-IO, docs/DIALOGUE.md)
 paths "mind.map", "mind.seen.<id>..."                                     the robot's memory, read-only (PEOPLE-IO)

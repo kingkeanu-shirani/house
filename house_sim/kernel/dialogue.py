@@ -384,6 +384,7 @@ def _calendar_events(state):
 # entity names as a resident understands them
 
 _NAMES_MEMO = {}
+_PAREN_RE = re.compile(r"\(([^()]*)\)")
 
 
 def _registry(env):
@@ -422,7 +423,10 @@ def entity_names(env, record):
     for source in sources:
         if not isinstance(source, str) or source in GENERIC_NAMES:
             continue
-        p = phrase(source)
+        # a parenthetical qualifies the name ("safety sensor (right)", "trash bag (8 gal)"): its words are modifiers,
+        # never the head noun, so "right away" names no right-hand sensor
+        words.update(words_of(" ".join(_PAREN_RE.findall(source))))
+        p = phrase(_PAREN_RE.sub(" ", source))
         if p and p not in GENERIC_NAMES:
             phrases.add(p)
             words.update(p.split("_"))

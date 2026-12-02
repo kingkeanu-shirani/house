@@ -20,6 +20,8 @@ Kernel v3.1 forms (TIER1_SWEEP 5.4, 8.1, 8.4; TIME-EVAL):
     {"agg": {"fn": "sum"|"min"|"max"|"avg"|"count", "in": ..., "where": SEL, "check": P_rel, "field": "portion_g"},
      "op": OP, "value": V | "ref": path | "ref_agg": {agg body}}   sum and count of nothing are 0; min, max and avg of
         nothing are MISSING (the comparison is false)
+    {"agg": {"fn": ..., "of": ["path", ...]}, ...}    the same over the numbers at absolute paths (a missing or
+        non-numeric one is left out): food in a bowl plus what the pet already ate of it
     {"milestone_count": name, "op": OP, "value": N}   rising edges of a counted milestone (1 / 0 for a plain one)
     {"report": {...}}, {"report_set": {...}}          typed reports (kernel/reports.py match / match_set); "after"
         (a milestone name, "phase:<id>" or seconds) and "before_s" (seconds after it, or absolute without it) bound
@@ -155,6 +157,12 @@ def validate_predicate(rule, relative=False):
 def _validate_agg(body):
     if not isinstance(body, dict) or body.get("fn") not in AGG_FNS:
         raise ValueError("agg needs fn: " + "/".join(AGG_FNS))
+    if "of" in body:
+        of = body["of"]
+        if (set(body) - {"fn", "of"} or not isinstance(of, list) or not of
+                or not all(isinstance(p, str) and p for p in of)):
+            raise ValueError("agg of is a non-empty list of paths, with fn only")
+        return
     if set(body) - {"fn", "in", "where", "check", "field"}:
         raise ValueError("agg accepts fn, in, where, check, field")
     if not isinstance(body.get("where", {}), dict):
@@ -363,6 +371,10 @@ def _relative_in(state, where_in, rid, rule):
 
 def _agg_value(world, body):
     """The value of an aggregate body over the world (MISSING for min / max / avg of nothing)."""
+    if "of" in body:
+        values = [get_path(world, path) for path in body["of"]]
+        return _agg_fn(body["fn"], [float(v) for v in values
+                                    if isinstance(v, (int, float)) and not isinstance(v, bool)])
     where_in = body.get("in")
     ids = select_in(world, where_in, body.get("where", {}))
     test = body.get("check")
@@ -377,6 +389,12 @@ def _agg_value(world, body):
         value = get_path(records.get(rid) or {}, body["field"])
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             values.append(float(value))
+    return _agg_fn(fn, values)
+
+
+def _agg_fn(fn, values):
+    if fn == "count":
+        return len(values)
     if fn == "sum":
         return sum(values)
     if not values:

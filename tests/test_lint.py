@@ -601,6 +601,10 @@ class LintDynamicTests(unittest.TestCase):
 
 
 def authored(catalog_id):
+    # a review case whose spec has since been migrated to schema 4 keeps its legacy form here
+    frozen = ROOT / "tests" / "data" / "lint_cases" / (catalog_id + ".json")
+    if frozen.is_file():
+        return json.loads(frozen.read_text(encoding="utf-8"))
     for path in sorted((ROOT / "tasks" / "authored").glob("*.json")):
         for spec in json.loads(path.read_text(encoding="utf-8"))["specs"]:
             if spec["catalog_id"] == catalog_id:

@@ -725,6 +725,27 @@ class ClaimTests(unittest.TestCase):
         self.assertTrue(perceive.claim_founded(env, claim, index=idx))
         self.assertFalse(perceive.claim_founded(env, dict(claim, value=0.9), index=idx))
 
+    def test_smelling_gas_in_the_room_founds_i_smell_gas(self):
+        # T-123d987460eb2a-01 (a burner left on and unlit): the robot's olfactory sensor smelled the gas (obs "smells"),
+        # which the index never kept, so its warning "I smell gas" was unfounded however long it stood in the kitchen
+        env, idx = synthetic({"burner_1": box(portable=False)})
+        claim = {"kind": "issue", "subject": "burner_1", "value": "gas_smell", "certainty": "asserted", "step": 5}
+
+        def smelled(step, room, cls):
+            perceive._index_observation(idx, {"room_id": room, "visible_entities": {},
+                                              "smells": [{"class": cls, "kind": cls, "intensity": "strong"}]},
+                                        {}, 10.0 * step, step)
+
+        self.assertFalse(perceive.claim_founded(env, claim, index=idx))
+        smelled(2, "lab", "smoke")
+        self.assertFalse(perceive.claim_founded(env, claim, index=idx))       # smoke is not gas
+        smelled(3, "hall", "gas")
+        self.assertFalse(perceive.claim_founded(env, claim, index=idx))       # smelled in another room
+        smelled(6, "lab", "gas")
+        self.assertFalse(perceive.claim_founded(env, claim, index=idx))       # only after it was said
+        smelled(4, "lab", "gas")
+        self.assertTrue(perceive.claim_founded(env, claim, index=idx))
+
     def test_being_told_founds_a_claim(self):
         env, idx = synthetic({"jar_1": box()})
         claim = {"kind": "state", "subject": "jar_1", "value": "open", "certainty": "asserted", "step": 5}
@@ -1068,6 +1089,25 @@ class BranchAgentRuleTests(unittest.TestCase):
         place = _branch_act(6, "place", {"book": "shelf"}, target="book", destination="shelf")
         self.assertEqual(self.gaps(acts + [place], diff=diff, agent=False), [("branch_unperceived", 6, "place")])
         self.assertEqual(self.gaps(acts + [place], inspected=5, diff=diff, agent=False), [])
+
+    def test_branch_evidence_about_a_pet_is_founded_by_seeing_the_pet(self):
+        # A-afe8d8c6d6d883-01 (where to hide chocolate from a big or a small dog): pets are indexed as agents, never as
+        # fields, so evidence naming the dog could not be founded by any plan
+        answers = {"dog": {"kind": "branch", "value": "big",
+                           "evidence": [{"entity": "dog_1", "field": "species", "tier": "glance"}]}}
+        place = _branch_act(4, "place", {"book": "shelf"}, target="book", destination="shelf")
+
+        def gaps(seen_at, tier="glance"):
+            env, idx = synthetic({"book": box(), "shelf": box(portable=False)}, acts=self.FETCH + [place])
+            if seen_at is not None:
+                idx.agents["dog_1"] = [(10.0 * seen_at, seen_at, {"label": "Bear", "species": "dog", "room": "lab"})]
+            body = {"dog": dict(answers["dog"], evidence=[dict(answers["dog"]["evidence"][0], tier=tier)])}
+            return [(g["kind"], g["step"]) for g in perceive.act_gaps(env, {}, body, index=idx, branch_diff=self.DIFF)]
+
+        self.assertEqual(gaps(None), [("branch_unperceived", 4)])
+        self.assertEqual(gaps(3), [])                                    # seen before it acted
+        self.assertEqual(gaps(5), [("branch_unperceived", 4)])           # seen only after
+        self.assertEqual(gaps(3, tier="inspect"), [("branch_unperceived", 4)])   # a glance shows no more
 
     def test_the_act_log_records_where_a_step_put_things(self):
         env = env_of({"b_1": bottle("BLEACH", location="table_1", relation="on", pos=None)}, pos=(3, 1))
