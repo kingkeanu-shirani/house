@@ -108,13 +108,18 @@ def _refuse_repo_path(path, what):
 
 
 def _write_private(path, text):
-    """Atomic write with owner-only permissions where the platform supports them."""
+    """Atomic write with owner-only permissions where the platform supports them: the file always, its folder only
+    when this call made it (a folder that exists already, such as a shared --cache-dir, keeps its mode)."""
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        os.chmod(path.parent, 0o700)
-    except OSError:
+        path.parent.mkdir(parents=True)
+    except FileExistsError:
         pass
+    else:
+        try:
+            os.chmod(path.parent, 0o700)
+        except OSError:
+            pass
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="." + path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:

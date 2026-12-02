@@ -305,6 +305,20 @@ class TestEpisodeNonce(Temp):
         self.assertEqual(path.read_text(encoding="ascii"), "ab" * 32)       # the same key, read as before
         self.assertEqual(key, hashlib.sha256(bytes.fromhex("ab" * 32) + b"|anthropic|network").digest())
 
+    def test_a_shared_cache_folder_keeps_its_mode_and_one_house_makes_is_owner_only(self):
+        # owner decision: the folder of the nonce key (or the split key) is set to 0700 only when HOUSE made it; an
+        # existing folder (a shared --cache-dir, "--cache-dir .") keeps its mode; the key file is always 0600
+        made, given = self.tmp / "made", self.tmp / "given"
+        given.mkdir()
+        for folder in (made, given):
+            with self.subTest(folder=folder.name), mock.patch("os.chmod", wraps=os.chmod) as chmod:
+                L.ResponseCache(folder).nonce_key("anthropic|network")
+                calls = [(Path(c.args[0]), c.args[1]) for c in chmod.call_args_list]
+                self.assertIn((folder / L.ResponseCache.NONCE_KEY_FILE, 0o600), calls)
+                self.assertEqual((folder, 0o700) in calls, folder is made)
+                if os.name == "posix":
+                    self.assertEqual(stat.S_IMODE(folder.stat().st_mode) == 0o700, folder is made)
+
 
 class TestDoneProtocol(Temp):
     def test_oracle_succeeds_and_achieve_then_undo_fails(self):
