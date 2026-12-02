@@ -1090,7 +1090,7 @@ class LLMAgent(Agent):
                 hit = response is not None
             if response is None:
                 response, retries = self._send(url, body)
-                if key is not None:
+                if key is not None and self._scrub_response(response) == response:   # one echoing a key is not cached
                     self.cache.put(key, response, {"provider": namespace, "source": source, "model": self.model,
                                                    "transport": transport_kind(self.transport)})
         except BaseException as exc:
@@ -1116,7 +1116,8 @@ class LLMAgent(Agent):
         u["spent_usd"] += 0.0 if hit else cost
         if self.budget is not None:
             self.budget.record(prompt_tokens + usage["output_tokens"], cost, reservation)
-        self._transcript.append({"kind": "call", "step": self.step, "request": self._redact(body), "response": response,
+        self._transcript.append({"kind": "call", "step": self.step, "request": self._redact(body),
+                                 "response": self._scrub_response(response),
                                  "usage": usage, "cost_usd": round(cost, 6), "cache_hit": hit, "retries": retries,
                                  "latency_s": round(time.monotonic() - started, 3), "served_model": (response or {}).get("model")})
         return response
@@ -1136,6 +1137,16 @@ class LLMAgent(Agent):
             text = msgs[0].get("content", "")
             msgs[0] = {"role": "system", "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "chars": len(text)}
         return scrub_credentials(out)
+
+    def _scrub_response(self, value, headers=None):
+        """A response with every string scrubbed as _scrub scrubs error text: a gateway may echo the request (its key
+        headers, its URL) in a normal answer too."""
+        headers = self.provider.headers() if headers is None else headers
+        if isinstance(value, dict):
+            return {k: self._scrub_response(v, headers) for k, v in value.items()}
+        if isinstance(value, list):
+            return [self._scrub_response(v, headers) for v in value]
+        return self._scrub(value, headers) if isinstance(value, str) else value
 
     @staticmethod
     def _scrub(text, headers):

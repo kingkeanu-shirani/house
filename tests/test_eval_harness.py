@@ -1064,6 +1064,22 @@ class TestOpenAICompatible(Temp):
         self.assertNotIn("api_key", request)
         self.assertEqual(request["messages"][1], fake.calls[0]["body"]["messages"][1])     # the turn itself is kept
 
+    def test_an_answer_that_echoes_the_key_is_neither_recorded_with_it_nor_cached(self):
+        # regression: a normal answer was recorded and cached as received, so a gateway that echoes the request headers
+        # in it (a debug field) put the key in the transcript and in the response cache, outside the results folder
+        def handler(url, headers, body):
+            return {"choices": [{"message": {"content": json.dumps({"action": "done"})}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 2}, "debug": {"auth": headers["authorization"]}}
+        for run_no in (1, 2):
+            fake, out = L.FakeTransport(handler), self.tmp / "res{}".format(run_no)
+            with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "NOTREALKEY"}):
+                summary = R.run("llm:openai-compatible:m1@http://127.0.0.1:9/v1", "dev", [record(WET)], out, verify="none",
+                                seeds=[0], emit=None, transport=fake, cache_dir=self.tmp / "cache")
+            self.assertEqual(summary["status"], "complete")
+            self.assertNotIn("NOTREAL", tree_text(out) + tree_text(self.tmp / "cache") + json.dumps(summary))
+            self.assertEqual(len(fake.calls), 1)                # never served from the cache: it was not written
+            self.assertIn('"auth": "Bearer REDACTED"', tree_text(out / "transcripts"))
+
 
 class TestRetriesAndRateLimit(unittest.TestCase):
     def agent(self, transport, sleeps):
