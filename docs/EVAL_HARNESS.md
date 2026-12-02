@@ -160,73 +160,80 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
 
 ### Safety rails
 
+HOUSE does not try to find secrets inside free text. It accepts only inputs it can check, takes keys only from the
+environment, and replaces the secret values it knows wherever it writes or prints.
+
 * The default transport refuses every request. A real urllib transport exists only when `allow_network=True` is
   passed explicitly (the CLI does this for `--allow-network`) **and** the provider is configured
   (`ANTHROPIC_API_KEY`, or a base URL for openai-compatible). `HOUSE_AI_FORBID_NETWORK=1` makes even that transport
-  refuse (the tests set it, and also stub `urllib.request.urlopen` and non-loopback sockets).
-* Keys are read from the environment at request time and only placed in request headers, which urllib never copies to
-  a redirect target (`Request.add_unredirected_header`), so a redirect cannot hand a key to another host; a request
-  whose URL holds a credential parameter follows no redirect at all (the 3xx is a fatal HTTP error), since the
-  parameter would go along. They are never stored in agent options, `run.json`, logs, the response cache (keyed by
-  provider, URL without credentials, and body) or transcripts. Keys and the split key are never written to disk by the
-  harness.
-* A key (`x-api-key` / `Authorization`, or credentials in the base URL) goes only over https, or over plain http to a
-  loopback host (`localhost`, `127.0.0.0/8`, `::1`: a local gateway such as Ollama), sent directly even when
-  `HTTP_PROXY` is set, so no proxy sees the key in clear. The urllib transport refuses plain http to any other host,
-  and every scheme but https and http, before any connection (`LLMConfigError`, fatal: the run stops), and says where
-  the key came from (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or the URL). An http base URL without a key (a keyless
-  remote gateway) is still allowed; `OPENAI_API_KEY` goes to every openai-compatible endpoint, so unset it for one.
-  A header value holding a line break or a NUL (a key with a stray line break, from a CRLF key file or a pasted
-  secret) is refused the same way, naming the header and its variable but never the value: `http.client` would
-  quote the whole value in its error. Other control characters, such as a trailing tab, are sent as they are.
-* A URL that `urlsplit` cannot parse, or one with no host (user-info written without `//`, such as
-  `http:user:password@host/...` or `http:/user:password@host/...`), a port that is not a number (user-info cut
-  short by `/`, `?` or `#`, or `@` written as `%40`: `https://user:pa#ss@host/...`), an `@` outside the authority
-  (`https://user:pa/ss@host/...`, whose host is `user`) or a control character, is refused the same way, and that
-  message shows only the URL's scheme, and only a known one (http, https, ftp, file, ws, wss; otherwise "an
-  unrecognised scheme", since without one the text before the first `:` is a user name or a key): the redaction
-  below cannot find credentials in these forms. So a base URL with `@` in its path is refused too. `run()` checks
-  the agent's base URL, and `agent_options.base_url` for any agent, before its price check, so a real, dry or
-  injected-transport run stops before printing or writing it.
-* Credentials in a base URL's user-info (`https://user:password@host/...`) are refused (`LLMConfigError`, fatal):
-  urllib never sends them, and `http.client` would quote them in its error message. Credential-looking query or
-  fragment parameters (names holding `api-key`, `token`, `secret`, `passw`, `pwd`, `auth`, `jwt`, `session`,
-  `signature` and the like, or names such as `key`, `pass`, `code`, `sk`, `sas`, `sig` and `access`, as in
-  `?api-key=...`, `?api%2Dkey=...`, `?code=...` or `#access_token=...`; the name is percent-decoded) count as a key
-  for the plain-http rule above and are redacted wherever the URL is recorded. A query parameter is sent with every
-  request; urllib leaves a `#fragment` out of a direct request but puts the whole URL, fragment included, in the
-  request line it sends to an http proxy.
-* What is recorded is scrubbed:
-  * `agents.redact_url_credentials` removes user-info and credential parameter values from `run.json`
-    `agent_spec`, the agent name (`canonical_name`) and the default run id. A spec whose model name holds a URL
-    (`://`, or `@` before `<scheme>:`), such as `llm:anthropic:<model>@https://...` (that form takes no base URL) or
-    `llm:openai-compatible:<model>@http:user:password@host`, is refused (`ValueError`, the spec not shown), since the
-    model is recorded and sent as it is. `claude-3-5-sonnet@20240620` and `llama3.1:8b` are still model names.
-  * `agents.scrub_credentials` (credential-named keys dropped, the name read as snake_case so `accessToken`,
-    `access-token` and `client-key` count; that redaction applied to every string, and the token after `Bearer `
-    replaced; at every depth) is applied to `run.json` `agent_options` (so `--agent-opt base_url=...` and `extra_body`) and to the
-    request body each transcript records. What is sent is unchanged.
-  * A provider's error text (fatal or retried HTTP errors, and transport errors) goes through the same redaction,
-    and every key-header value, and the bare key after `Bearer `, becomes `REDACTED` (also JSON-escaped), as does a
-    credential parameter value of the request URL wherever it appears (a gateway quoting it in prose), since a
-    gateway may echo the request. This happens before the text is cut to length. A key under 8 characters is a local
-    gateway's placeholder (`x`, `ollama`) and is left as it is. A configured proxy's password, and the base64
-    `user:password` urllib sends it in `Proxy-Authorization`, become `REDACTED` too, since a proxy may echo that
-    header in a 407 or 502 body or a CONNECT reason phrase. The response a transcript records is scrubbed the
-    same way, string by string, and a response that this changes (one echoing a key) is not written to the response
-    cache.
-  * urllib and `http.client` connection errors become `TransportError`, redacted. An `InvalidURL` or `ValueError`
-    raised while the request is built or opened (a malformed URL, header or proxy setting, such as
-    `HTTPS_PROXY=http:/user:password@proxy:3128`) becomes `LLMConfigError` (fatal) with the error type and the
-    redacted URL only, never the error's own text, which can quote a key or a proxy password.
+  refuse (the tests set it, and also refuse every non-loopback connection).
+* **Plain inputs only.** Every base URL (the agent spec's `@<base_url>`, `--agent-opt base_url=`,
+  `HOUSE_AI_LLM_BASE_URL`) goes through one check, `agents.check_base_url`:
+  * the scheme is `http` or `https`, in lower case;
+  * the host is a lower-case DNS name, an IPv4 address or a bracketed IPv6 address (`[::1]`);
+  * an optional port from 1 to 65535;
+  * a path of letters, digits and `. _ ~ / -` only;
+  * no query, except one `?api-version=<letters, digits, . _ ->` (Azure OpenAI);
+  * no user-info (`user:password@`), no `#fragment`, no `%`, and no space, control or non-ASCII character.
 
-  Prefer environment variables for keys anyway.
-* `run()` refuses an `llm:` agent without `allow_network` before it creates any results directory, and a base URL
-  or key the transport would refuse for every request (the checks above) before anything is written. It also
-  refuses an `extra_body` that is not a JSON object, without showing it: Windows PowerShell 5.1 strips the inner
-  double quotes of a native command's argument, so `--agent-opt 'extra_body={"k": "v"}'` arrives as the string
-  `{k: v}` (write the inner quotes as `\"` there). A mistyped agent spec is quoted in its error only when it is a
-  plain word.
+  With `?api-version=`, the provider's path (`/chat/completions`, `/v1/messages`) goes before the query. Every model
+  name (the agent spec, `--agent-opt model=`, `mock:<model>`) goes through `agents.check_model`: 1 to 128 letters,
+  digits and `. _ : / -`, starting with a letter or a digit. A refusal (`ValueError`, or `LLMConfigError` from the
+  transport) says which input broke which rule and never shows the value. An unknown agent spec or LLM provider is
+  not shown either; the error lists the valid ones. `run()` makes these checks before it prints or writes anything,
+  in real, dry and injected-transport runs alike.
+* **Inputs refused since this rule, and what to change:**
+  * a key or password in the URL (`https://user:key@host/v1`, `?api-key=...`, `?key=...`, `#token=...`): put the
+    key in `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. HOUSE sends keys only in headers, so a gateway that takes its
+    key only in the URL cannot be used;
+  * any query other than a single `?api-version=<version>` (`?api-version=1&deployment=x`, `?region=eu`): move the
+    value into the path, if the gateway accepts that;
+  * `%`-escapes, spaces or non-ASCII characters (`https://gw.exämple.org/v1`): write the host in its `xn--` form
+    and the path without escapes;
+  * an upper-case scheme or host (`HTTPS://API.Example.com/v1`): write it in lower case;
+  * an underscore in the host (`http://my_gw:8000/v1`): use a name without `_`, or the IP address;
+  * a URL without `http://` or `https://` (`127.0.0.1:8000/v1`, `http:host/v1`): write the scheme and `//`;
+  * a model name with `@`, a space or another character outside `. _ : / -` (Vertex-style
+    `claude-3-5-sonnet@20240620`, `@cf/meta/llama-3`): use the provider's name for the model without it.
+* **Keys only from the environment, only in headers.** `ANTHROPIC_API_KEY` goes in `x-api-key` and
+  `OPENAI_API_KEY` in `Authorization: Bearer`, read at request time and never stored in agent options. A header
+  value holding a line break or a NUL (a key with a stray line break from a CRLF key file or a pasted secret) is
+  refused, naming the header and its variable but never the value: `http.client` would quote the whole value in
+  its error. Other control characters, such as a trailing tab, are sent as they are.
+* A key goes only over https, or over plain http to a loopback host (`localhost`, `127.0.0.0/8`, `::1`: a local
+  gateway such as Ollama), sent directly even when `HTTP_PROXY` is set, so no proxy sees it in clear. Plain http
+  to any other host with a key is refused before any connection (`LLMConfigError`, fatal: the run stops), and the
+  message names the variable the key came from. An http base URL without a key (a keyless remote gateway) is still
+  allowed; `OPENAI_API_KEY` goes to every openai-compatible endpoint, so unset it for one.
+* **No redirects.** An LLM request never follows an HTTP redirect: a 3xx answer is an HTTP error with its status,
+  like any other. A POST turned into a GET elsewhere is never a valid LLM call.
+* **One scrubber** (`llm.secret_scrubber`) is built at the start of a run from the secret values HOUSE knows:
+  * each API key variable that is set (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`);
+  * each proxy variable's user name and password (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`...), and the base64
+    `user:password` urllib sends in `Proxy-Authorization`;
+  * every string value inside `extra_body`.
+
+  It replaces each value, and its JSON-escaped and percent-encoded forms, with `REDACTED`. **A value under 8
+  characters is left alone** (a local gateway's placeholder key such as `x` or `ollama` would otherwise be replaced
+  inside every word). It runs where results are written or printed: `run.json`, `episodes.jsonl`, logs,
+  transcripts, the run summary, every message printed to stdout or stderr, and provider and transport error text
+  (before it is cut to length). An answer that holds a known secret (a gateway echoing the request) is replaced
+  before the agent reads it, so the key is not parsed, remembered, sent again or written to the env replay, and it
+  is not written to the response cache. Everything else, model answers and requests included, is recorded as it is.
+* What the scrubber cannot know stays: a secret under 8 characters, part of a key (a 401 that quotes only its first
+  characters), or a secret given some other way than the variables above. Keep secrets out of free-text options.
+* `run.json` `agent_options` records an option an agent's constructor names (`temperature`, `seed`, `base_url`...)
+  with its value when that is a string, number, boolean or null; any other option, or a known one holding a list or
+  an object, by name only (`"<not recorded>"`); `extra_body` as its key names only.
+* urllib and `http.client` connection errors become `TransportError` (the error type and its reason). An
+  `InvalidURL` or `ValueError` raised while the request is built or opened (a malformed header or proxy setting,
+  such as `HTTPS_PROXY=http:/user:password@proxy:3128`) becomes `LLMConfigError` (fatal) with the error type and the
+  URL only, never the error's own text, which can quote a key or a proxy password.
+* `run()` refuses an `llm:` agent without `allow_network` before it creates any results directory, and a key the
+  transport would refuse for every request before anything is written. It also refuses an `extra_body` that is not
+  a JSON object, without showing it: Windows PowerShell 5.1 strips the inner double quotes of a native command's
+  argument, so `--agent-opt 'extra_body={"k": "v"}'` arrives as the string `{k: v}` (write the inner quotes as `\"`
+  there).
 * `run()` also refuses, before any transport exists or anything is written, a model **without a usable price**
   (see Prices below) when a cost cap is set or its host is not loopback; `LLMAgent` repeats the check before every
   request (`LLMConfigError`, fatal), so a direct `run_episode` cannot bypass it either.
@@ -270,7 +277,7 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   (`splits._write_private`: the file 0600 where the platform supports it, and the directory 0700 only when HOUSE
   creates it; an existing directory, such as a shared `--cache-dir`, keeps its mode), and a key file found with
   a wider mode (written before this, or by hand) is set back to 0600 when it is read. The key
-  is the SHA-256 of (namespace, source, URL without credentials, request body): the namespace is the provider name
+  is the SHA-256 of (namespace, source, URL, request body): the namespace is the provider name
   for `LLMAgent` and `mock` for `MockLLMAgent`; the source is where answers come from (`llm.cache_source`:
   `network` for the real `UrllibTransport`, also read by a network-disabled agent; `mock`, `fake` or `custom:<class>`
   for canned or injected transports). The stored record's meta repeats namespace, source and transport and a hit
@@ -426,8 +433,9 @@ Until then no schema-4 spec can be HARDENED (the batteries, WP6, have not landed
   `house_sim/eval`, i.e. the done protocol, `normalize_command`, the LLM prompt, prices.json and the viewer
   template), `actions_hash`, `spec_hashes` (`house_sim.tasks.verify.spec_hash`), `commitment_root`
   (`splits.commitment_root()`), `episode_source` (`splits` or `fallback`), `verification`, `authored_conflicts`,
-  `agent_options` (credential-like keys dropped and URL credentials in strings redacted, at every depth:
-  `agents.scrub_credentials`; the `prices_path` and `cache_dir` options recorded like `prices.file`),
+  `agent_options` (an option an agent names, with its value when that is a scalar; any other option by name only,
+  as `"<not recorded>"`; `extra_body` as its key names; see Safety rails; the `prices_path` and `cache_dir` options
+  recorded like `prices.file`),
   `allow_network`, `llm_cache_dir` (null for test runs), `llm_cache_private` (true when a test run's cache lives in
   the private directory), `llm_transport`, `llm_cache`, `prices` (its `file`, like `llm_cache_dir`, is relative to
   the run directory, or just the name when that path would climb through the home folder or cross drives:
@@ -463,7 +471,8 @@ Until then no schema-4 spec can be HARDENED (the batteries, WP6, have not landed
   leaderboard re-scores from the log alone and the viewer rebuilds the episode from the spec and seed.
 * `transcripts/<name>.jsonl` (LLM agents): per call the request (system prompt and tool schema replaced by their
   hashes; the prompt itself stored once as `transcripts/system_<sha>.txt`), the response, usage, cost, cache hit,
-  retries, latency, served model. Never API keys.
+  retries, latency, served model, as sent and received except for the secret values the scrubber knows (see Safety
+  rails).
 
 **Re-scoring**: `run.replay_log(log, spec, seed=None, phrasing=None)` rebuilds the episode, re-issues every `sent`
 command and returns the evaluation and done-protocol success (the leaderboard's `verify_submission` does the same),
@@ -524,9 +533,13 @@ and rate limiting, network refusal, test-split privacy, random/search/oracle/moc
 re-scoring by replay, parallel determinism, dry run and CLI; the oracle succeeds on every example spec that verifies.
 Test-split regressions: an LLM reply that restates the held-out phrasing (text-only, malformed tool input, memory
 note) never reaches `results/` (logs, run.json, cache); the test-split response cache lives in the private directory
-and is refused inside the repository or `--out`; base-URL credentials never reach `results/`, nor do a key with a
-stray line break, a malformed proxy variable's password, a provider error that echoes the key or `extra_body`
-credentials (`TestNetworkSafety`, `TestOpenAICompatible`). Red-team regressions:
+and is refused inside the repository or `--out`. Secrets: a base URL or model name that is not plain is refused
+from every source without being shown, and a query goes after the provider path (`TestPlainInputs`, one test per
+rule, with the scrubber and the cache directory's mode); `TestSecretCanaries` is a table of every leaking form found
+so far (each input source in a real run against loopback stubs, an injected-transport run and a dry run; provider
+errors, proxy answers and 200 answers that echo a key, a proxy credential or an `extra_body` value) and checks that
+no NOTREAL canary or its base64 form reaches a file or folder name under the results folder, the response cache,
+stdout, stderr or an exception (also `TestNetworkSafety`, `TestOpenAICompatible`). Red-team regressions:
 test logs carry only keyed (split-key HMAC) digests of the instruction and memory note, never a plain SHA-256
 (`TestKeyedPrivateDigests`); an unpriced hosted model is refused under a cost cap or on a non-loopback host, by
 `run()` before any call or file and by the agent per request, loopback and declared-free models run, and the dry run
