@@ -16,11 +16,11 @@ CostLedger; agents that spend tokens call budget.check(...) before a request and
 """
 import copy
 import inspect
+import ipaddress
 import json
 import random
 import re
 import threading
-import urllib.parse
 
 DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5"
 DONE = "done"
@@ -417,88 +417,76 @@ def _accepted(classes, options):
     return {k: v for k, v in options.items() if k in names}
 
 
-OPENAI_SPEC_RE = re.compile(r"^(?P<model>.*?)@(?P<url>https?://\S+)$")
+MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
+_HOST_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*")   # also an IPv4 address
+BASE_URL_FORM = "http(s)://host[:port]/path, with no query but an optional ?api-version=<version>"
+KEY_VARIABLES = "ANTHROPIC_API_KEY or OPENAI_API_KEY"
+_URL_RULES = ((r"[^!-~]|%", "it holds a space, a control or non-ASCII character, or a % (percent-encoding)"),
+              (r"^(?!https?://)", "it does not start with http:// or https:// (in lower case)"),
+              (r"@", "it holds an @ (user:password@ user-info is not accepted); a key goes in " + KEY_VARIABLES),
+              (r"#", "it holds a #fragment"),
+              (r"\?(?!api-version=[A-Za-z0-9._-]+$)", "its query is not a single ?api-version=<version>; a key goes in "
+               + KEY_VARIABLES))
 
 
-def _model(model):
-    """The model part of an agent spec, refused (ValueError, not shown) when it holds a URL ("://", or "@" before
-    "<scheme>:"): llm:anthropic and mock take no @<base_url>, and one written without "//" is never split off, so the
-    URL and its password would reach the agent name, the run id, every record and the request body."""
-    if "://" in model or re.search(r"@[A-Za-z][A-Za-z0-9+.-]*:", model):
-        raise ValueError("refusing the agent spec: its model name holds a URL (not shown: it may hold credentials); give "
-                         "a base URL as llm:openai-compatible:<model>@scheme://host/... or --agent-opt base_url=...")
+def check_model(model, source):
+    """model when it is a plain model name (MODEL_RE: 1 to 128 letters, digits and . _ : / -, starting with a letter or
+    a digit), else ValueError naming the source and the rule, never the value: a model name is sent and recorded as it
+    is, so nothing else (a URL, a password) may ride in it."""
+    if not (isinstance(model, str) and MODEL_RE.fullmatch(model)):
+        raise ValueError("refusing {}: a model name is 1 to 128 letters, digits and . _ : / -, starting with a letter or "
+                         "a digit (the value is not shown)".format(source))
     return model
 
 
+def _ipv6_literal(host):
+    try:
+        return bool(re.fullmatch(r"\[[0-9a-f:.]+\]", host)) and ipaddress.IPv6Address(host[1:-1]) is not None
+    except ValueError:
+        return False
+
+
+def check_base_url(url, source):
+    """url when it is a plain base URL, else ValueError naming the source and the rule it breaks, never the value: http
+    or https; a host that is a lower-case DNS name, an IPv4 address or a bracketed IPv6 address; an optional port 1 to
+    65535; a path of letters, digits and . _ ~ / -; no query but a single ?api-version=<letters, digits, . _ ->. So no
+    user-info, #fragment, percent sign, space, control or non-ASCII character: keys come only from the environment."""
+    text = url if isinstance(url, str) else ""
+    why = next((rule for pattern, rule in _URL_RULES if re.search(pattern, text)), None)
+    if why is None:
+        host, port, path = re.fullmatch(r"https?://(\[[^\]]*\]|[^:/?]*)(?::([^/?]*))?([^?]*)(?:\?.*)?", text).groups()
+        if not (_HOST_RE.fullmatch(host) or _ipv6_literal(host)):
+            why = "its host is not a lower-case DNS name, an IPv4 address or a bracketed IPv6 address"
+        elif port is not None and not (port.isdigit() and 0 < int(port) < 65536):
+            why = "its port is not a number from 1 to 65535"
+        elif not re.fullmatch(r"(/[A-Za-z0-9._~/-]*)?", path):
+            why = "its path holds a character other than letters, digits and . _ ~ / -"
+    if why:
+        raise ValueError("refusing {}: {} (the value is not shown); write it as {}".format(source, why, BASE_URL_FORM))
+    return text
+
+
 def parse_agent_spec(spec_string):
-    """-> (kind, provider, model, base_url). kind: random | search | oracle | mock | llm."""
+    """-> (kind, provider, model, base_url). kind: random | search | oracle | mock | llm. The model and the base URL must
+    be plain (check_model, check_base_url); a refusal never quotes the spec."""
     s = str(spec_string or "").strip()
     if s in ("random", "search", "oracle"):
         return s, None, None, None
     if s == "mock" or s.startswith("mock:"):
-        return "mock", "mock", _model(s.partition(":")[2]) or "mock-model", None
-    if s.startswith("llm:"):
-        provider, _, rest = s[4:].partition(":")
-        if provider == "anthropic":
-            return "llm", provider, _model(rest) or DEFAULT_ANTHROPIC_MODEL, None
-        if provider == "openai-compatible":
-            match = OPENAI_SPEC_RE.match(rest)
-            if match:
-                return "llm", provider, _model(match.group("model")), match.group("url")
-            if not rest:
-                raise ValueError("llm:openai-compatible needs a model: llm:openai-compatible:<model>@<base_url>")
-            return "llm", provider, _model(rest), None
-        raise ValueError("Unknown LLM provider {} (anthropic | openai-compatible)".format(_shown(provider)))
-    raise ValueError("Unknown agent spec {}: random | search | oracle | mock | llm:anthropic:<model> | "
-                     "llm:openai-compatible:<model>@<base_url>".format(_shown(s)))
-
-
-def _shown(text):
-    """A mistyped part of an agent spec as an error message may quote it: a plain word, or nothing (it may be a URL)."""
-    return repr(text) if re.fullmatch(r"[\w.-]{1,40}", text) else "(not shown: it may hold credentials)"
-
-
-_CREDENTIAL_NAME = (r"(api[_-]?key|secret|passw|pwd|auth|bearer|credential|token|jwt|session|cookie|signature|appkey|"
-                    r"(^|[_-])(key|pass|code|sk|sas|sig)$|^access$)")
-
-
-def redact_url_credentials(text):
-    """A string (e.g. an agent spec "llm:openai-compatible:<model>@<base_url>") with URL credentials removed: the
-    user:password@ part (up to the authority's last "@", spaces included, as urllib and urlsplit split it) and the
-    values of credential-looking query or #fragment parameters (?api-key=..., &token=..., #access_token=...; the name
-    percent-decoded, so ?api%2Dkey= too; up to the next & ; or #). In prose this can remove more than a URL's
-    credentials, never less."""
-    text = re.sub(r"//[^/?#]*@", "//", str(text))
-
-    def query(match):
-        name = match.group(2)
-        secret = re.search(_CREDENTIAL_NAME, urllib.parse.unquote(name).lower())
-        return match.group(1) + name + "=REDACTED" if secret else match.group(0)
-    return re.sub(r"([?&;#])([^=&;#\s]+)=([^&;#]*)", query, text)
-
-
-def url_credential_values(url):
-    """The credential parameter values redact_url_credentials removes from url, as written and percent-decoded, so an
-    echo of one in other text (a gateway quoting it in prose) can be replaced too."""
-    values = set()
-    for match in re.finditer(r"[?&;#]([^=&;#\s]+)=([^&;#]*)", str(url)):
-        if re.search(_CREDENTIAL_NAME, urllib.parse.unquote(match.group(1)).lower()):
-            values.update((match.group(2), urllib.parse.unquote(match.group(2))))
-    return sorted((v for v in values if v), key=len, reverse=True)
-
-
-def scrub_credentials(value):
-    """A JSON-like value (run.json agent_options, a transcript's request body) with credential-named keys dropped (the
-    name read as snake_case: accessToken and access-token are access_token) and, in every string, URL credentials
-    redacted (redact_url_credentials) and the token after "Bearer " replaced, at every depth."""
-    if isinstance(value, dict):
-        return {k: scrub_credentials(v) for k, v in value.items() if not re.search(
-            r"(api_?key|secret|passw|pwd|auth|bearer|credential|jwt|session|signature|(^|_)(token|key|cookie)$)",
-            re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(k)).lower().replace("-", "_"))}
-    if isinstance(value, (list, tuple)):
-        return [scrub_credentials(v) for v in value]
-    return re.sub(r"(?i)\b(bearer\s+)[^\s\"',;]+", r"\1REDACTED", redact_url_credentials(value)) if isinstance(value, str) \
-        else value
+        return "mock", "mock", check_model(s[5:] or "mock-model", "the agent spec's model"), None
+    if not s.startswith("llm:"):
+        raise ValueError("unknown agent spec (not shown); use random | search | oracle | mock[:<model>] | "
+                         "llm:anthropic[:<model>] | llm:openai-compatible:<model>[@<base_url>]")
+    provider, _, rest = s[4:].partition(":")
+    if provider == "anthropic":
+        return "llm", provider, check_model(rest or DEFAULT_ANTHROPIC_MODEL, "the agent spec's model"), None
+    if provider != "openai-compatible":
+        raise ValueError("unknown LLM provider (not shown); use llm:anthropic or llm:openai-compatible")
+    if not rest:
+        raise ValueError("llm:openai-compatible needs a model: llm:openai-compatible:<model>[@<base_url>]")
+    model, at, url = rest.partition("@")            # a model name holds no "@"
+    return "llm", provider, check_model(model, "the agent spec's model"), \
+        check_base_url(url, "the agent spec's @<base_url>") if at else None
 
 
 def canonical_name(spec_string):
@@ -506,7 +494,7 @@ def canonical_name(spec_string):
     if kind == "llm":
         name = "llm:{}:{}".format(provider, model)
         if base_url:
-            name += "@" + redact_url_credentials(base_url)   # never keep credentials embedded in a URL
+            name += "@" + base_url
         return name
     if kind == "mock":
         return "mock" if model == "mock-model" else "mock:" + model

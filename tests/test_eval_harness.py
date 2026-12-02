@@ -16,6 +16,7 @@ import tempfile
 import threading
 import traceback
 import unittest
+import urllib.parse
 import urllib.request
 from contextlib import contextmanager, redirect_stdout, redirect_stderr
 from pathlib import Path
@@ -477,9 +478,8 @@ class TestCache(Temp):
         log2 = json.loads((self.tmp / "b" / rec2["log"]).read_text(encoding="utf-8"))
         self.assertEqual([s.get("sent") for s in log1["steps"]], [s.get("sent") for s in log2["steps"]])
 
-    def test_cache_key_ignores_headers_and_credentials_in_urls(self):
+    def test_cache_key_depends_on_the_body(self):
         body = {"model": "m", "messages": []}
-        self.assertEqual(L.ResponseCache.key("p", "https://user:pw@host/v1", body), L.ResponseCache.key("p", "https://host/v1", body))
         self.assertNotEqual(L.ResponseCache.key("p", "https://host/v1", body), L.ResponseCache.key("p", "https://host/v1", {"model": "n"}))
 
 
@@ -503,7 +503,7 @@ class TestNetworkSafety(Temp):
 
     def test_api_key_headers_are_not_carried_across_a_redirect(self):
         # regression: x-api-key / authorization were ordinary urllib headers, which HTTPRedirectHandler copies to a
-        # 301/302/303 target on any host. urlopen is replaced by a capture, so nothing leaves the machine.
+        # 301/302/303 target on any host. The opener is replaced by a capture, so nothing leaves the machine.
         sent = []
 
         class Response(io.BytesIO):
@@ -513,11 +513,11 @@ class TestNetworkSafety(Temp):
             def __exit__(self, *exc):
                 return False
 
-        def capture(request, timeout=None):
+        def capture(opener, request, data=None, timeout=None):
             sent.append(request)
             return Response(b"{}")
         headers = {"x-api-key": "sk-ant-NOTREAL-1", "authorization": "Bearer NOTREAL-2", "content-type": "application/json"}
-        with mock.patch.dict(os.environ, {"HOUSE_AI_FORBID_NETWORK": "0"}), mock.patch.object(urllib.request, "urlopen", capture):
+        with mock.patch.dict(os.environ, {"HOUSE_AI_FORBID_NETWORK": "0"}),                 mock.patch.object(urllib.request.OpenerDirector, "open", capture):
             self.assertEqual(L.UrllibTransport(allow_network=True).post("https://api.example.invalid/v1/messages", headers, {}, 1), {})
         request = sent[0]
         self.assertEqual(dict(request.header_items())["X-api-key"], "sk-ant-NOTREAL-1")     # still sent to the endpoint itself
@@ -548,7 +548,7 @@ class TestNetworkSafety(Temp):
             with self.assertRaises(L.NetworkDisabled, msg=url):
                 transport.post(url, headers, {}, 1)
 
-    def test_url_user_info_and_urllib_errors_never_reach_results(self):
+    def test_a_url_the_transport_refuses_and_urllib_errors_never_reach_results(self):
         # regression: urllib hands "user:password@host" to http.client, whose InvalidURL message holds the password; it
         # was no LLMError, so every episode log and transcript recorded it and the run went on. The real urllib runs here.
         attempts = []
@@ -562,14 +562,9 @@ class TestNetworkSafety(Temp):
                 self.assertNotIn("NOTREAL", str(ctx.exception))
                 printed = traceback.format_exception(type(ctx.exception), ctx.exception, ctx.exception.__traceback__)
                 self.assertNotIn("NOTREAL", "".join(printed))      # nor the unredacted urllib error it replaced
-            summary = R.run("llm:openai-compatible:m1", "dev", [record(WET)], self.tmp / "res", verify="none", seeds=[0],
-                            emit=None, allow_network=True, transport=transport, use_cache=False,
-                            agent_options={"base_url": "https://alice:NOTREALPW@gw.example.invalid/v1", "price_free": True})
         self.assertEqual(attempts, [])
-        self.assertEqual(summary["status"], "aborted")          # fatal: the run stops at its first episode
-        self.assertNotIn("NOTREAL", tree_text(self.tmp / "res") + json.dumps(summary))
-        with mock.patch.dict(os.environ, {"HOUSE_AI_FORBID_NETWORK": "0"}), \
-                mock.patch.object(urllib.request, "urlopen", mock.Mock(side_effect=http.client.BadStatusLine("x"))):
+        with mock.patch.dict(os.environ, {"HOUSE_AI_FORBID_NETWORK": "0"}), mock.patch.object(
+                urllib.request.OpenerDirector, "open", mock.Mock(side_effect=http.client.BadStatusLine("x"))):
             with self.assertRaises(L.TransportError):            # other http.client errors: a retried connection error
                 transport.post("https://api.example.invalid/v1/messages", {}, {}, 1)
 
@@ -603,129 +598,6 @@ class TestNetworkSafety(Temp):
                 else:
                     self.assertEqual(summary["status"], "aborted")
 
-    def test_a_url_with_no_host_is_refused_showing_only_its_scheme(self):
-        # regression: user-info written without "//" (WHATWG reads http:user:pw@host as user-info) slips past
-        # redact_url_credentials, so a refusal or the dry run's price warning quoted the password, and a keyless run went
-        # ahead and recorded it in run.json agent_options; a full-width at-sign, which urlsplit rejects, was quoted too
-        forms = ("http:user:NOTREALPW1@gw.example.invalid/v1", "http:/user:NOTREALPW2@gw.example.invalid/v1",
-                 "http:\\\\user:NOTREALPW3@gw.example.invalid\\v1", "ftp:user:NOTREALPW4@gw.example.invalid/",
-                 "https://user:NOTREALPW5\uff20gw.example.invalid/v1")         # a full-width at-sign
-        transport = L.UrllibTransport(allow_network=True)
-        for i, url in enumerate(forms):
-            for env in ({"OPENAI_API_KEY": "NOTREALKEY"}, {}):
-                with self.subTest(form=i, keyed=bool(env), via="post"), mock.patch.dict(os.environ, env):
-                    try:
-                        transport.post(url + "/chat/completions", L.OpenAICompatibleProvider("m1", url).headers(), {}, 1)
-                        raised = "nothing"
-                    except Exception as exc:  # noqa: BLE001
-                        raised = "{}: {}".format(type(exc).__name__, exc)
-                    self.assertNotIn("NOTREAL", raised)
-                    self.assertTrue(raised.startswith("LLMConfigError"), raised)
-                    self.assertIn(repr(url.split(":")[0]), raised)          # the scheme is all it shows
-                for options, mode in (({"price_free": True}, {"allow_network": True}),     # the real transport
-                                      ({"price_free": True}, {"transport": L.FakeTransport(_no_network)}),
-                                      ({}, {"dry_run": True})):             # unpriced: the price warning names the host
-                    out, printed, raised = self.tmp / "r{}{}{}".format(i, len(env), sorted(mode)[0]), io.StringIO(), "nothing"
-                    with self.subTest(form=i, keyed=bool(env), via=sorted(mode)[0]), mock.patch.dict(os.environ, env):
-                        with redirect_stdout(printed), redirect_stderr(printed):
-                            try:
-                                R.run("llm:openai-compatible:m1", "dev", [record(WET)], out, verify="none", seeds=[0], emit=print,
-                                      use_cache=False, agent_options=dict(options, base_url=url), **mode)
-                            except Exception as exc:  # noqa: BLE001
-                                raised = "{}: {}".format(type(exc).__name__, exc)
-                        self.assertNotIn("NOTREAL", raised + printed.getvalue() + tree_text(out))
-                        self.assertTrue(raised.startswith("LLMConfigError"), raised)
-                        self.assertFalse(out.exists())
-
-    def test_user_info_cut_short_or_a_control_character_is_refused_and_never_reaches_results(self):
-        # regression: urlsplit ends the authority at the first "/", "?" or "#" and deletes tabs and line breaks, so in
-        # https://u:p#w@host the host is "u" and the port "p#w..." is never parsed: nothing refused such a URL, and
-        # redact_url_credentials (which stops at the same characters) found nothing, so the password reached run.json,
-        # the logs, the transcripts, the run id and stdout; https://TOKEN/rest@host connected to a host named TOKEN
-        forms = ("https://u:NOTREALP1/x@gw.example.invalid/v1", "https://u:NOTREALP2#x@gw.example.invalid/v1",
-                 "https://u:NOTREALP3?x@gw.example.invalid/v1", "https://u:NOTREALP4%40gw.example.invalid/v1",
-                 "https://NOTREALP5/tok@gw.example.invalid/v1", "https:/\t/u:NOTREALP6@gw.example.invalid/v1",
-                 "http://127.0.0.1:9/v1?api-\nkey=NOTREALP7")
-        for i, url in enumerate(forms):
-            attempts, raised = [], "nothing"
-            with self.subTest(form=i, via="post"):
-                with real_urllib_offline(attempts):
-                    try:
-                        L.UrllibTransport(allow_network=True).post(url + "/chat/completions", {}, {}, 1)
-                    except Exception as exc:  # noqa: BLE001
-                        raised = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-                self.assertNotIn("NOTREAL", raised)
-                self.assertIn("LLMConfigError", raised)
-                self.assertEqual(attempts, [])
-            for source in ("spec", "option", "env") if i < 5 else ("option", "env"):    # a spec URL has no whitespace
-                for mode in ({"allow_network": True}, {"transport": L.FakeTransport(_no_network)}, {"dry_run": True}):
-                    out, printed, attempts, raised = self.tmp / "r{}{}{}".format(i, source, sorted(mode)[0]), io.StringIO(), [],                         "nothing"
-                    spec = "llm:openai-compatible:m1" + ("@" + url if source == "spec" else "")
-                    options = dict({"max_retries": 0}, **({} if "dry_run" in mode else {"price_free": True}),
-                                   **({"base_url": url} if source == "option" else {}))
-                    env = {"HOUSE_AI_LLM_BASE_URL": url} if source == "env" else {}
-                    with self.subTest(form=i, source=source, via=sorted(mode)[0]):
-                        with real_urllib_offline(attempts, env), redirect_stdout(printed), redirect_stderr(printed):
-                            try:
-                                R.run(spec, "dev", [record(WET)], out, verify="none", seeds=[0], emit=print, use_cache=False,
-                                      agent_options=options, **mode)
-                            except Exception as exc:  # noqa: BLE001
-                                raised = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-                        self.assertNotIn("NOTREAL", raised + printed.getvalue() + tree_text(out))
-                        self.assertIn("LLMConfigError", raised)
-                        self.assertFalse(out.exists())
-                        self.assertEqual(attempts, [])
-            out, raised = self.tmp / "mock{}".format(i), "nothing"
-            with self.subTest(form=i, source="option", agent="mock"):      # run.json records the option for any agent
-                try:
-                    R.run("mock", "dev", [record(WET)], out, verify="none", seeds=[0], emit=None,
-                          agent_options={"base_url": url})
-                except L.LLMConfigError as exc:
-                    raised = str(exc)
-                self.assertNotIn("NOTREAL", raised + tree_text(out))
-                self.assertFalse(out.exists())
-
-    def test_a_url_in_the_model_name_is_refused_and_never_reaches_results(self):
-        # regression: llm:anthropic takes no @<base_url>, and an openai-compatible one written without "//" is never split
-        # off, so the whole URL became the model: its password went into the agent name, the run id (the results folder
-        # name), run.json, the logs, stdout, the response cache, the leaderboard and the request body sent to the provider
-        cases = (("llm:anthropic:claude-opus-5-5@https://u:NOTREALM1@gw.example.invalid", {"ANTHROPIC_API_KEY": "NOTREALKEY"}),
-                 ("llm:openai-compatible:m1@http:user:NOTREALM2@gw.example.invalid/v1",
-                  {"HOUSE_AI_LLM_BASE_URL": "https://gw.example.invalid/v1"}),
-                 ("llm:openai-compatible:m1@user:NOTREALM3@gw.example.invalid/v1",
-                  {"HOUSE_AI_LLM_BASE_URL": "https://gw.example.invalid/v1"}),
-                 ("mock:m1@https://u:NOTREALM4@gw.example.invalid", {}))
-        for i, (spec, env) in enumerate(cases):
-            for mode in ({"allow_network": True}, {"transport": L.FakeTransport(_no_network)}, {"dry_run": True}):
-                out, printed, attempts, raised = self.tmp / "r{}{}".format(i, sorted(mode)[0]), io.StringIO(), [], "nothing"
-                with self.subTest(spec=i, via=sorted(mode)[0]):
-                    with real_urllib_offline(attempts, env), redirect_stdout(printed), redirect_stderr(printed):
-                        try:
-                            R.run(spec, "dev", [record(WET)], out, verify="none", seeds=[0], emit=print, use_cache=False,
-                                  cache_dir=self.tmp / "cache", agent_options={"price_free": True, "max_retries": 0}, **mode)
-                        except Exception as exc:  # noqa: BLE001
-                            raised = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-                    self.assertNotIn("NOTREAL", raised + printed.getvalue() + tree_text(out) + tree_text(self.tmp / "cache"))
-                    self.assertIn("ValueError: refusing the agent spec", raised)
-                    self.assertFalse(out.exists())
-                    self.assertEqual(attempts, [])
-        for spec, model in (("llm:anthropic:claude-3-5-sonnet@20240620", "claude-3-5-sonnet@20240620"),   # Vertex-style
-                            ("llm:openai-compatible:llama3.1:8b@http://127.0.0.1:11434/v1", "llama3.1:8b"),
-                            ("llm:openai-compatible:hf.co/org/model:Q4_K_M", "hf.co/org/model:Q4_K_M"),
-                            ("mock:m-1", "m-1")):
-            self.assertEqual(A.parse_agent_spec(spec)[2], model)
-
-    def test_a_url_refusal_never_shows_a_user_name_or_key_as_its_scheme(self):
-        # regression: with no scheme, the "scheme" the message showed was the start of the user-info (a key or a user name)
-        for url in ("sk-NOTREALKEY1:@gw.example.invalid/v1", "NOTREALUSER:pw@gw.example.invalid/v1"):
-            with self.assertRaises(L.LLMConfigError, msg=url) as ctx:
-                L.checked_urlsplit(url)
-            self.assertNotIn("notreal", str(ctx.exception).lower())
-            self.assertIn("an unrecognised scheme", str(ctx.exception))
-        with self.assertRaises(L.LLMConfigError) as ctx:
-            L.checked_urlsplit("http:user:NOTREALPW@gw.example.invalid/v1")
-        self.assertIn("scheme 'http'", str(ctx.exception))
-
     def test_only_a_line_break_or_nul_in_a_header_is_refused(self):
         # regression: every control character was refused, so a key with a trailing tab (which http.client sends and
         # servers strip) no longer reached a keyed loopback gateway; http.client quotes only a CR or LF value in its error
@@ -739,7 +611,7 @@ class TestNetworkSafety(Temp):
             self.assertNotIn("NOTREAL", str(ctx.exception))
 
     def test_a_provider_error_that_echoes_the_key_never_reaches_results(self):
-        # regression: a gateway's error body that echoes the Authorization header or the request path (?api-key=...) was
+        # regression: a gateway's error body that echoes the Authorization header was
         # recorded verbatim: a fatal 4xx in run.json "aborted", the log, the transcript and the summary; a retried 5xx in
         # the log and the transcript
         def gateway(status):
@@ -750,14 +622,14 @@ class TestNetworkSafety(Temp):
         for status, outcome in ((401, "aborted"), (503, "complete")):
             out = self.tmp / str(status)
             with self.subTest(status=status), mock.patch.dict(os.environ, {"OPENAI_API_KEY": "NOTREALKEY"}):
-                summary = R.run("llm:openai-compatible:m1@http://127.0.0.1:9/v1?api-key=NOTREALQK", "dev", [record(WET)], out,
+                summary = R.run("llm:openai-compatible:m1@http://127.0.0.1:9/v1", "dev", [record(WET)], out,
                                 verify="none", seeds=[0], emit=None, transport=L.FakeTransport(gateway(status)),
                                 use_cache=False, agent_options={"max_retries": 1, "backoff_base": 0.0})
                 text = tree_text(out) + json.dumps(summary)
                 self.assertNotIn("NOTREAL", text)
                 self.assertEqual(summary["status"], outcome)
                 self.assertIn("HTTP {}".format(status), text)          # the error itself is still recorded
-                self.assertIn("bad key Bearer REDACTED for /v1?api-key=REDACTED", text)
+                self.assertIn("bad key Bearer REDACTED for /v1/chat/completions", text)
         agent = L.LLMAgent(provider="openai-compatible", model="m1", base_url="http://127.0.0.1:9/v1",
                            transport=L.FakeTransport(gateway(401)), use_cache=False)
         agent.reset("do it", {}, [])
@@ -783,34 +655,20 @@ class TestNetworkSafety(Temp):
                 self.assertEqual(summary["status"], outcome)
                 self.assertIn("e" * (cut - 20) + "REDACTED", text)       # the error itself is still recorded
 
-    def test_error_text_scrub_finds_json_escaped_keys_and_leaves_placeholder_keys_alone(self):
+    def test_the_scrubber_finds_escaped_keys_and_leaves_short_placeholder_keys_alone(self):
         # regression: a gateway that echoes the key JSON-escaped ("\/" for "/") kept it, and a local gateway's
         # placeholder key ("x", "ollama") was replaced inside every word ("maREDACTED_tokens eREDACTEDceeds")
         key = "NOTREAL/KEY+abc\"def="
-        for echo in (key, json.dumps(key)[1:-1], json.dumps(key)[1:-1].replace("/", "\\/")):
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": key}):
+            scrub = L.secret_scrubber()
+        for echo in (key, json.dumps(key)[1:-1], json.dumps(key)[1:-1].replace("/", "\\/"),
+                     urllib.parse.quote(key), urllib.parse.quote(key, safe=""), urllib.parse.quote_plus(key)):
             with self.subTest(echo=echo):
-                self.assertEqual(L.LLMAgent._scrub('{"error": "bad key ' + echo + '"}', {"authorization": "Bearer " + key}),
-                                 '{"error": "bad key REDACTED"}')
+                self.assertEqual(scrub('{"error": "bad key ' + echo + '"}'), '{"error": "bad key REDACTED"}')
         message = '{"error": "max_tokens exceeds the context window; try ollama pull"}'
-        for placeholder in ("x", "EMPTY", "ollama"):
-            with self.subTest(placeholder=placeholder):
-                self.assertEqual(L.LLMAgent._scrub(message, {"authorization": "Bearer " + placeholder}), message)
-
-    def test_a_gateway_quoting_a_url_key_in_prose_never_reaches_results(self):
-        # regression: a key in a query parameter was scrubbed only where the error text held it as ?api-key=..., so a
-        # gateway that quoted the value in prose ("API key <value> is not valid") was recorded as received
-        def handler(url, headers, body):
-            value = urllib.parse.unquote(url.split("api-key=", 1)[1])
-            raise L.HTTPStatusError(401, json.dumps({"error": "API key {} is not valid".format(value)}))
-        for url in ("http://127.0.0.1:9/v1?api-key=NOTREALQ5", "http://127.0.0.1:9/v1?region=eu&api-key=NOTREAL%2BQ6"):
-            out = self.tmp / url[-2:]
-            with self.subTest(url=url):
-                summary = R.run("llm:openai-compatible:m1@" + url, "dev", [record(WET)], out, verify="none", seeds=[0],
-                                emit=None, transport=L.FakeTransport(handler), use_cache=False)
-                text = tree_text(out) + json.dumps(summary)
-                self.assertNotIn("NOTREAL", text)
-                self.assertEqual(summary["status"], "aborted")
-                self.assertIn("API key REDACTED", text)
+        for placeholder in ("x", "EMPTY", "ollama", "1234567"):         # under 8 characters: left alone
+            with self.subTest(placeholder=placeholder), mock.patch.dict(os.environ, {"OPENAI_API_KEY": placeholder}):
+                self.assertEqual(L.secret_scrubber()(message), message)
 
     def test_a_proxy_that_echoes_its_credentials_never_reaches_results(self):
         # regression: urllib sends "Proxy-Authorization: Basic base64(user:password)" to a proxy with credentials, and a
@@ -839,8 +697,7 @@ class TestNetworkSafety(Temp):
         # left in the environment for a keyless LAN gateway), and a URL urlsplit rejects raised a non-fatal ValueError
         transport = L.UrllibTransport(allow_network=True)
         for url, headers, source in (("http://gw.example.invalid/v1", {"authorization": "Bearer NOTREAL"}, "OPENAI_API_KEY"),
-                                     ("http://gw.example.invalid/v1", {"x-api-key": "NOTREAL"}, "ANTHROPIC_API_KEY"),
-                                     ("http://gw.example.invalid/v1?api-key=NOTREAL", {}, "in the URL")):
+                                     ("http://gw.example.invalid/v1", {"x-api-key": "NOTREAL"}, "ANTHROPIC_API_KEY")):
             with self.assertRaises(L.LLMConfigError, msg=source) as ctx:
                 transport.post(url, headers, {}, 1)
             self.assertIn(source, str(ctx.exception))
@@ -848,9 +705,9 @@ class TestNetworkSafety(Temp):
         with self.assertRaises(L.LLMConfigError):
             transport.post("https://[::1/v1/messages", {}, {}, 1)           # urlsplit: "Invalid IPv6 URL"
 
-    def test_a_key_in_the_url_never_follows_a_redirect(self):
-        # regression: urllib followed a 301/302/303 from a keyed gateway. The key headers stay behind
-        # (add_unredirected_header), but a credential parameter in the URL went along, here to plain http on another host
+    def test_no_llm_request_follows_a_redirect(self):
+        # regression: urllib followed a 301/302/303 from a gateway, with or without a key, here to plain http on another
+        # host; the redirect now ends the request with its status
         class Redirect(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 self.rfile.read(int(self.headers.get("Content-Length") or 0))
@@ -870,16 +727,19 @@ class TestNetworkSafety(Temp):
             if address[0] != "127.0.0.1":
                 raise OSError("offline test: connection refused")
             return _SAVED["create_connection"](address, *rest, **kwargs)
-        url = "http://127.0.0.1:{}/v1/chat/completions?api-key=NOTREAL".format(server.server_address[1])
+        url = "http://127.0.0.1:{}/v1/chat/completions".format(server.server_address[1])
         try:
-            with real_urllib_offline([]), mock.patch.object(socket, "create_connection", loopback_only):
-                with self.assertRaises(L.HTTPStatusError) as ctx:
-                    L.UrllibTransport(allow_network=True).post(url, {"authorization": "Bearer NOTREALKEY"}, {}, 5)
+            for headers in ({}, {"authorization": "Bearer NOTREALKEY"}):
+                del attempts[:]
+                with self.subTest(keyed=bool(headers)), real_urllib_offline([]), \
+                        mock.patch.object(socket, "create_connection", loopback_only):
+                    with self.assertRaises(L.HTTPStatusError) as ctx:
+                        L.UrllibTransport(allow_network=True).post(url, headers, {}, 5)
+                    self.assertEqual(ctx.exception.status, 302)
+                    self.assertEqual(attempts, ["127.0.0.1"])
         finally:
             server.shutdown()
             server.server_close()
-        self.assertEqual(ctx.exception.status, 302)
-        self.assertEqual(attempts, ["127.0.0.1"])
 
     def test_a_keyed_loopback_request_never_goes_through_a_proxy(self):
         # regression: with HTTP_PROXY set, a keyed plain-http request to a loopback gateway went in clear to the proxy
@@ -894,11 +754,13 @@ class TestNetworkSafety(Temp):
 
     def test_run_refuses_a_url_every_request_would_be_refused_for_before_writing(self):
         url = "https://alice:NOTREALPW@gw.example.invalid/v1"
-        for spec, options in (("llm:openai-compatible:m1@" + url, {}), ("llm:openai-compatible:m1", {"base_url": url})):
-            with self.assertRaises(L.LLMConfigError, msg=spec) as ctx:
+        for spec, options, source in (("llm:openai-compatible:m1@" + url, {}, "agent spec"),
+                                      ("llm:openai-compatible:m1", {"base_url": url}, "--agent-opt base_url=")):
+            with self.assertRaises(ValueError, msg=spec) as ctx:
                 R.run(spec, "dev", [record(WET)], self.tmp / "r", verify="none", seeds=[0], emit=None, allow_network=True,
                       agent_options=dict(options, price_free=True))
             self.assertIn("user-info", str(ctx.exception))
+            self.assertIn(source, str(ctx.exception))
             self.assertNotIn("NOTREAL", str(ctx.exception))
             self.assertFalse((self.tmp / "r").exists())
 
@@ -1020,66 +882,19 @@ class TestOpenAICompatible(Temp):
         with self.assertRaises(L.LLMConfigError):
             A.make_agent("llm:openai-compatible:some-model", transport=L.FakeTransport(_no_network))
 
-    def test_results_never_record_credentials_embedded_in_the_base_url(self):
-        # regression: run.json "agent_spec" kept the raw spec (user:password@ in the base URL), and the agent name kept
-        # credential query parameters such as ?api-key=
-        spec = "llm:openai-compatible:m1@https://alice:UNITPW123@gateway.invalid/v1?api-key=UNITQK456&region=eu"
-
-        def handler(url, headers, body):
-            return {"choices": [{"message": {"role": "assistant", "content": json.dumps({"action": "done"})}, "finish_reason": "stop"}],
-                    "usage": {"prompt_tokens": 10, "completion_tokens": 2}}
-        fake = L.FakeTransport(handler)
-        summary = R.run(spec, "dev", [record(WET)], self.tmp / "res", verify="none", seeds=[0], emit=None, transport=fake,
-                        use_cache=False, agent_options={"price_free": True})   # an unlisted hosted model must be declared
-        self.assertEqual(summary["status"], "complete")
-        self.assertEqual(fake.calls[0]["url"], "https://alice:UNITPW123@gateway.invalid/v1?api-key=UNITQK456&region=eu/chat/completions")
-        text = tree_text(self.tmp / "res") + json.dumps(summary)
-        for secret in ("UNITPW123", "UNITQK456", "alice"):
-            self.assertNotIn(secret, text)
-        info = json.loads((self.tmp / "res" / "run.json").read_text(encoding="utf-8"))
-        self.assertEqual(info["agent_spec"], "llm:openai-compatible:m1@https://gateway.invalid/v1?api-key=REDACTED&region=eu")
-        self.assertEqual(info["agent"], info["agent_spec"])
-        self.assertEqual(A.canonical_name("llm:openai-compatible:llama3.1:8b@http://localhost:11434/v1?x=1"),
-                         "llm:openai-compatible:llama3.1:8b@http://localhost:11434/v1?x=1")
-        failing = L.FakeTransport(lambda url, headers, body: (_ for _ in ()).throw(L.HTTPStatusError(401, "unauthorized")))
-        agent = A.make_agent(spec, transport=failing, use_cache=False)
-        rec = R.run_episode(record(WET), episode(WET), agent, out_dir=self.tmp / "err")
-        self.assertEqual(rec["end_reason"], "agent_error")
-        self.assertNotIn("UNITQK456", tree_text(self.tmp / "err"))
-        self.assertNotIn("UNITPW123", tree_text(self.tmp / "err"))
-
-    def test_results_never_record_credentials_in_a_base_url_agent_option(self):
-        # regression: --agent-opt base_url=https://user:password@host/?api-key=... was saved as is in run.json
-        # "agent_options", although docs/EVAL_HARNESS.md says URL credentials are used for the request only (an injected
-        # transport still gets the user-info; the real one refuses it)
-        url = "https://alice:NOTREALPW123@gateway.invalid/v1?api-key=NOTREALQK456&region=eu"
-
-        def handler(url, headers, body):
-            return {"choices": [{"message": {"role": "assistant", "content": json.dumps({"action": "done"})}, "finish_reason": "stop"}],
-                    "usage": {"prompt_tokens": 10, "completion_tokens": 2}}
-        fake = L.FakeTransport(handler)
-        summary = R.run("llm:openai-compatible:m1", "dev", [record(WET)], self.tmp / "res", verify="none", seeds=[0], emit=None,
-                        transport=fake, use_cache=False, agent_options={"base_url": url, "price_free": True})
-        self.assertEqual(summary["status"], "complete")
-        self.assertEqual(fake.calls[0]["url"], url + "/chat/completions")     # the request itself still uses them
-        info = json.loads((self.tmp / "res" / "run.json").read_text(encoding="utf-8"))
-        self.assertEqual(info["agent_options"]["base_url"], "https://gateway.invalid/v1?api-key=REDACTED&region=eu")
-        self.assertTrue(info["agent_options"]["price_free"])
-        text = tree_text(self.tmp / "res") + json.dumps(summary)
-        for secret in ("NOTREALPW123", "NOTREALQK456", "alice"):
-            self.assertFalse(secret in text, secret + " is written under the results directory")
-
-    def test_agent_options_are_sanitized_at_every_depth(self):
-        # regression: only top-level keys were filtered and only top-level strings redacted (extra_body was kept as is)
-        options = {"base_url": "https://u:NOTREAL1@gw.example.invalid/v1", "secret": "NOTREAL2", "seed": 7,
-                   "extra_body": {"api_key": "NOTREAL3", "stop": ["https://gw.example.invalid/?token=NOTREAL4", 2],
-                                  "metadata": {"url": "https://a:NOTREAL5@gw.example.invalid/", "token": "NOTREAL6", "keep": 1}},
+    def test_run_json_records_known_scalar_options_and_only_the_names_of_the_rest(self):
+        # regression: options were filtered by guessing which names and strings held a credential, so a secret under an
+        # unguessed name ("secret", "fallbacks"), or a known option holding a list, was recorded as given
+        options = {"base_url": "https://gw.example.invalid/v1", "model": "m1", "seed": 7, "temperature": 0.2,
+                   "price_free": True, "effort": None, "secret": "NOTREAL2", "max_retries": ["NOTREAL8"],
+                   "extra_body": {"api_key": "NOTREAL3", "stop": ["NOTREAL4", 2], "metadata": {"token": "NOTREAL6"}},
                    "fallbacks": [{"model": "m", "x-api-key": "NOTREAL7"}]}
         out = R._sanitize_options(options)
         self.assertNotIn("NOTREAL", json.dumps(out))
-        self.assertEqual(out, {"base_url": "https://gw.example.invalid/v1", "seed": 7, "fallbacks": [{"model": "m"}],
-                               "extra_body": {"stop": ["https://gw.example.invalid/?token=REDACTED", 2],
-                                              "metadata": {"url": "https://gw.example.invalid/", "keep": 1}}})
+        self.assertEqual(out, {"base_url": "https://gw.example.invalid/v1", "model": "m1", "seed": 7, "temperature": 0.2,
+                               "price_free": True, "effort": None, "secret": "<not recorded>",
+                               "max_retries": "<not recorded>", "extra_body": ["api_key", "metadata", "stop"],
+                               "fallbacks": "<not recorded>"})
 
     def test_an_extra_body_that_is_not_an_object_is_refused_before_writing(self):
         # regression: Windows PowerShell 5.1 strips the inner double quotes of a native argument, so
@@ -1096,9 +911,8 @@ class TestOpenAICompatible(Temp):
                 self.assertIn("extra_body", str(ctx.exception))
                 self.assertFalse(out.exists())
 
-    def test_transcripts_record_the_request_body_sanitized_like_agent_options(self):
-        # regression: run.json agent_options were sanitized at every depth, but every transcript recorded the request
-        # body, extra_body included, verbatim
+    def test_transcripts_record_the_request_with_extra_body_values_replaced(self):
+        # regression: every transcript recorded the request body, extra_body's values included, verbatim
         extra = {"api_key": "NOTREALEB1", "metadata": {"token": "NOTREALEB2", "keep": 1},
                  "callback": "https://u:NOTREALEB3@hook.example.invalid/?sig=NOTREALEB4&x=1"}
         fake = L.FakeTransport(lambda url, headers, body: {"choices": [{"message": {"content": json.dumps({"action": "done"})},
@@ -1111,9 +925,8 @@ class TestOpenAICompatible(Temp):
         self.assertNotIn("NOTREAL", tree_text(self.tmp / "res") + json.dumps(summary))
         transcript = next((self.tmp / "res" / "transcripts").glob("*.jsonl")).read_text(encoding="utf-8").splitlines()
         request = [json.loads(line) for line in transcript if '"kind": "call"' in line][0]["request"]
-        self.assertEqual({k: request[k] for k in ("metadata", "callback")},
-                         {"metadata": {"keep": 1}, "callback": "https://hook.example.invalid/?sig=REDACTED&x=1"})
-        self.assertNotIn("api_key", request)
+        self.assertEqual({k: request[k] for k in extra},
+                         {"api_key": "REDACTED", "metadata": {"token": "REDACTED", "keep": 1}, "callback": "REDACTED"})
         self.assertEqual(request["messages"][1], fake.calls[0]["body"]["messages"][1])     # the turn itself is kept
 
     def test_an_answer_that_echoes_the_key_is_neither_recorded_with_it_nor_cached(self):
@@ -1219,8 +1032,8 @@ class TestAgentsUnit(unittest.TestCase):
         self.assertEqual(A.parse_agent_spec("llm:anthropic:claude-haiku-5-5")[2], "claude-haiku-5-5")
         self.assertEqual(A.parse_agent_spec("llm:openai-compatible:qwen2.5@http://127.0.0.1:8000/v1"),
                          ("llm", "openai-compatible", "qwen2.5", "http://127.0.0.1:8000/v1"))
-        self.assertEqual(A.canonical_name("llm:openai-compatible:m@https://u:p@host/v1"), "llm:openai-compatible:m@https://host/v1")
-        for bad in ("gpt", "llm:other:x"):
+        self.assertEqual(A.canonical_name("llm:openai-compatible:m@https://host/v1"), "llm:openai-compatible:m@https://host/v1")
+        for bad in ("gpt", "llm:other:x", "llm:openai-compatible:m@https://u:p@host/v1"):
             with self.assertRaises(ValueError):
                 A.parse_agent_spec(bad)
         self.assertIsInstance(A.make_agent("random", seed=3, unrelated_option=1), A.RandomValidAgent)
@@ -1228,65 +1041,17 @@ class TestAgentsUnit(unittest.TestCase):
         self.assertFalse(A.make_agent("search").privileged)
         self.assertIs(A.MockLLMAgent, L.MockLLMAgent)
 
-    def test_url_credentials_are_redacted_up_to_the_last_at_sign_and_across_spaces(self):
-        # regression: user-info was cut at its first "@" (urllib and urlsplit split at the last one) and at whitespace
-        cases = {"https://alice:pa@ssNOTREAL@gw.example.invalid/v1": "https://gw.example.invalid/v1",
-                 "https://al ice:pass NOTREAL@gw.example.invalid/v1": "https://gw.example.invalid/v1",
-                 "https://alice:NOTREAL\t@gw.example.invalid/v1": "https://gw.example.invalid/v1",
-                 "llm:openai-compatible:m@https://a:p@NOTREAL@gw.example.invalid/v1?api-key=NOT REAL&region=eu":
-                     "llm:openai-compatible:m@https://gw.example.invalid/v1?api-key=REDACTED&region=eu",
-                 "https://gw.example.invalid/v1/a@b?x=1": "https://gw.example.invalid/v1/a@b?x=1",     # "@" in the path
-                 "see https://gw.example.invalid/ or a@b": "see https://gw.example.invalid/ or a@b"}
-        for raw, redacted in cases.items():
-            self.assertEqual(A.redact_url_credentials(raw), redacted, raw)
-            self.assertNotIn("REAL", A.redact_url_credentials(raw).replace("REDACTED", ""))
-
-    def test_percent_encoded_and_fragment_credential_parameters_are_redacted(self):
-        # regression (round-1 m9): a percent-encoded parameter name (?api%2Dkey=) and a #fragment parameter kept their values
-        cases = {"https://gw.example.invalid/v1?api%2Dkey=NOTREAL1&region=eu": "https://gw.example.invalid/v1?api%2Dkey=REDACTED&region=eu",
-                 "https://gw.example.invalid/v1?pass%77ord=NOTREAL2": "https://gw.example.invalid/v1?pass%77ord=REDACTED",
-                 "https://gw.example.invalid/v1#api-key=NOTREAL3": "https://gw.example.invalid/v1#api-key=REDACTED",
-                 "https://gw.example.invalid/cb#access_token=NOTREAL4&state=s": "https://gw.example.invalid/cb#access_token=REDACTED&state=s",
-                 "https://gw.example.invalid/v1?region%2Did=eu#section=2": "https://gw.example.invalid/v1?region%2Did=eu#section=2"}
-        for i, (raw, redacted) in enumerate(cases.items()):
-            with self.subTest(case=i):
-                self.assertEqual(A.redact_url_credentials(raw), redacted)
-        with self.assertRaises(L.LLMConfigError) as ctx:       # found, it counts as a key: refused over plain http
-            L.UrllibTransport(allow_network=True).post("http://gw.example.invalid/v1?api%2Dkey=NOTREAL5", {}, {}, 1)
-        self.assertNotIn("NOTREAL", str(ctx.exception))
-
-    def test_a_mistyped_agent_spec_is_named_only_when_it_is_a_plain_word(self):
-        # regression: the whole mistyped spec, base URL password included, was quoted in the error the CLI prints
-        for spec in ("llm-openai-compatible:m1@https://u:NOTREALT1@gw.example.invalid/v1", "llm:tok@NOTREALT2.example.invalid/v1"):
-            with self.assertRaises(ValueError, msg=spec) as ctx:
+    def test_a_mistyped_agent_spec_is_never_shown_and_the_valid_ones_are_listed(self):
+        # regression: the whole mistyped spec, base URL password included, was quoted in the error the CLI prints, and a
+        # plain word or provider was quoted as given
+        for spec, listed in (("llm-openai-compatible:m1@https://u:NOTREALT1@gw.example.invalid/v1", "llm:openai-compatible"),
+                             ("llm:tok@NOTREALT2.example.invalid/v1", "llm:openai-compatible"),
+                             ("NOTREALWORD", "random | search | oracle"), ("llm:NOTREALPROVIDER:x", "llm:anthropic")):
+            with self.subTest(spec=spec), self.assertRaises(ValueError) as ctx:
                 A.parse_agent_spec(spec)
             self.assertNotIn("NOTREAL", str(ctx.exception))
             self.assertIn("not shown", str(ctx.exception))
-        for spec, shown in (("radnom", "'radnom'"), ("llm:other:x", "'other'")):
-            with self.assertRaises(ValueError) as ctx:
-                A.parse_agent_spec(spec)
-            self.assertIn(shown, str(ctx.exception))
-
-    def test_common_credential_names_and_bearer_tokens_are_scrubbed(self):
-        # regression: camelCase, hyphenated and other common credential keys (accessToken, client-key, pwd, Cookie...)
-        # were recorded in run.json and transcripts, a bearer token in an ignored string option was recorded as given,
-        # and ?pwd=, ?code=, ?jwt=... were neither redacted nor counted as a key for the plain-http rule
-        options = {"extra_body": {"accessToken": "NOTREAL1", "session-token": "NOTREAL2", "privateKey": "NOTREAL3",
-                                  "client-key": "NOTREAL4", "pwd": "NOTREAL5", "signature": "NOTREAL6", "Cookie": "NOTREAL7",
-                                  "metadata": {"note": "Authorization: Bearer NOTREAL8"}, "max_tokens": 5, "top_k": 3},
-                   "headers": "Authorization: bearer NOTREAL9"}
-        scrubbed = A.scrub_credentials(options)
-        self.assertNotIn("NOTREAL", json.dumps(scrubbed))
-        self.assertEqual(scrubbed, {"extra_body": {"metadata": {"note": "Authorization: Bearer REDACTED"}, "max_tokens": 5,
-                                                   "top_k": 3}, "headers": "Authorization: bearer REDACTED"})
-        for name in ("pwd", "pass", "code", "appkey", "sk", "jwt", "session", "sas", "access"):
-            with self.subTest(name=name):
-                self.assertEqual(A.redact_url_credentials("https://gw.example.invalid/v1?{}=NOTREAL&region=eu".format(name)),
-                                 "https://gw.example.invalid/v1?{}=REDACTED&region=eu".format(name))
-                with self.assertRaises(L.LLMConfigError):           # a key: refused over plain http to a remote host
-                    L.UrllibTransport(allow_network=True).post("http://gw.example.invalid/v1?{}=NOTREAL".format(name), {}, {}, 1)
-        kept = "https://gw.example.invalid/v1?task=a&zipcode=1&bypass=b&api-version=2024&deployment=d"
-        self.assertEqual(A.redact_url_credentials(kept), kept)
+            self.assertIn(listed, str(ctx.exception))
 
     def test_fetch_goal_parser(self):
         self.assertEqual(A.parse_fetch_goal("Take the stemmed glass off the kitchen side table and set it on the marble table next door."),
@@ -1903,6 +1668,142 @@ class TestVersionFingerprints(Temp):
             edited_prices = audit.harness_fingerprint()
         self.assertNotEqual(before, after, "a harness edit (done protocol default) must change the harness fingerprint")
         self.assertNotEqual(after, edited_prices, "prices.json is part of the harness fingerprint")
+
+
+class TestPlainInputs(Temp):
+    """A base URL and a model name are accepted only in a plain form, from any source; a refusal names the source and the
+    rule it breaks, never the value."""
+    URLS = ("https://api.example.invalid/v1", "http://127.0.0.1:8000/v1", "http://localhost:11434", "https://[::1]:8443/v1",
+            "https://gw-1.example.invalid:443/openai/deployments/d_1/v1.2/~x/",
+            "https://res.example.invalid/openai/deployments/d1?api-version=2024-06-01")
+    REFUSED_URLS = (("https://u:NOTREALA1@gw.example.invalid/v1", "user-info"),
+                    ("http:u:NOTREALA2@gw.example.invalid/v1", "does not start with http://"),
+                    ("https://u:pa#NOTREALA3@gw.example.invalid/v1", "user-info"),
+                    ("https://u:pw%40NOTREALA4.example.invalid/v1", "percent-encoding"),
+                    ("https://gw.example.invalid/v1?api-key=NOTREALA5", "?api-version"),
+                    ("https://gw.example.invalid/v1?api-version=1&key=NOTREALA6", "?api-version"),
+                    ("https://gw.example.invalid/v1?password=pa#NOTREALA7", "fragment"),
+                    ("https://gw.example.invalid/v1？api-key=NOTREALA8", "non-ASCII"),
+                    ("https:/\t/u:NOTREALA9@gw.example.invalid/v1", "control"),
+                    ("https://gw.example.invalid/v1 NOTREALA10", "space"),
+                    ("HTTPS://gw.example.invalid/NOTREALA11", "lower case"),
+                    ("https://GW.NOTREALA12.invalid/v1", "host"),
+                    ("https://gw_NOTREALA13.example.invalid/v1", "host"),
+                    ("https://gw.example.invalid:NOTREALA14/v1", "port"),
+                    ("https://gw.example.invalid:0/NOTREALA15", "port"),
+                    ("https://gw.example.invalid/v1;NOTREALA16", "path"),
+                    ("https://[::1/NOTREALA17", "host"),
+                    ("127.0.0.1:8000/v1?api_key=NOTREALA18", "does not start with http://"))
+
+    def test_a_plain_base_url_is_accepted_as_given(self):
+        for url in self.URLS:
+            with self.subTest(url=url):
+                self.assertEqual(A.check_base_url(url, "test"), url)
+                self.assertEqual(A.parse_agent_spec("llm:openai-compatible:m1@" + url)[3], url)
+                self.assertEqual(A.canonical_name("llm:openai-compatible:m1@" + url), "llm:openai-compatible:m1@" + url)
+
+    def test_a_base_url_that_is_not_plain_is_refused_from_every_source_without_showing_it(self):
+        # regression: a base URL was taken as given and its credentials guessed at (user-info, credential-named query
+        # parameters), so every form the guess missed (a # or & in a password, a full-width ?, an unknown parameter
+        # name, a control character) was sent, recorded and printed
+        for url, rule in self.REFUSED_URLS:
+            out = self.tmp / "r"
+            calls = (("the agent spec's @<base_url>", lambda: A.parse_agent_spec("llm:openai-compatible:m1@" + url)),
+                     ("--agent-opt base_url=", lambda: R.run("llm:openai-compatible:m1", "dev", [record(WET)], out,
+                                                             verify="none", seeds=[0], emit=None, dry_run=True,
+                                                             agent_options={"base_url": url})),
+                     ("HOUSE_AI_LLM_BASE_URL", lambda: R.run("llm:openai-compatible:m1", "dev", [record(WET)], out,
+                                                             verify="none", seeds=[0], emit=None, dry_run=True)),
+                     ("refusing base_url", lambda: L.OpenAICompatibleProvider("m1", url)))
+            for source, call in calls:
+                with self.subTest(url=url, source=source), mock.patch.dict(os.environ, {"HOUSE_AI_LLM_BASE_URL": url}):
+                    with self.assertRaises(ValueError) as ctx:
+                        call()
+                    message = str(ctx.exception)
+                    self.assertIn(source, message)
+                    self.assertIn(rule, message)
+                    self.assertIn("the value is not shown", message)
+                    self.assertNotIn("NOTREAL", message)
+                    self.assertFalse(out.exists())
+
+    def test_a_query_goes_after_the_provider_path(self):
+        # regression: /chat/completions (or /v1/messages) was appended after a base URL's query
+        self.assertEqual(L.OpenAICompatibleProvider("m1", self.URLS[-1]).url(),
+                         "https://res.example.invalid/openai/deployments/d1/chat/completions?api-version=2024-06-01")
+        self.assertEqual(L.AnthropicProvider("claude-opus-5-5", "https://gw.example.invalid/anthropic/?api-version=1").url(),
+                         "https://gw.example.invalid/anthropic/v1/messages?api-version=1")
+        fake = L.FakeTransport(lambda url, headers, body: {
+            "choices": [{"message": {"content": json.dumps({"action": "done"})}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 2}})
+        summary = R.run("llm:openai-compatible:m1@" + self.URLS[-1], "dev", [record(WET)], self.tmp / "res", verify="none",
+                        seeds=[0], emit=None, transport=fake, use_cache=False, agent_options={"price_free": True})
+        self.assertEqual(summary["status"], "complete")
+        self.assertEqual(fake.calls[0]["url"],
+                         "https://res.example.invalid/openai/deployments/d1/chat/completions?api-version=2024-06-01")
+
+    def test_a_model_name_that_is_not_plain_is_refused_from_every_source_without_showing_it(self):
+        # regression: a model name was refused only when it looked like a URL, so a scheme-less or IP-literal URL rode
+        # in it (sent in the request body, recorded in the agent name and the results folder name), and mock took its
+        # model from --agent-opt model= unchecked
+        for model in ("claude-opus-5-5", "llama3.1:8b", "hf.co/org/model:Q4_K_M", "accounts/fw/models/llama-v3p1-8b-instruct",
+                      "us.anthropic.claude-3-5-sonnet-20240620-v1:0", "m" * 128):
+            with self.subTest(model=model):
+                self.assertEqual(A.check_model(model, "test"), model)
+                self.assertEqual(A.parse_agent_spec("llm:anthropic:" + model)[2], model)
+        refused = ("m@gw.example.invalid/v1?api-key=NOTREALM1", "m@//u:NOTREALM2@gw", "claude-3-5-sonnet@NOTREALM3",
+                   "-NOTREALM4", "NOTREALM5 x", "NOTREALM6" + "x" * 120, "m?NOTREALM7", "NOTREALéM8", "m#NOTREALM9")
+        for model in refused:
+            out = self.tmp / "r"
+            calls = (("the agent spec's model", lambda: A.parse_agent_spec("llm:anthropic:" + model)),
+                     ("the agent spec's model", lambda: A.parse_agent_spec("mock:" + model)),
+                     ("--agent-opt model=", lambda: R.run("mock", "dev", [record(WET)], out, verify="none", seeds=[0],
+                                                          emit=None, dry_run=True, agent_options={"model": model})),
+                     ("the model name", lambda: L.LLMAgent(provider="anthropic", model=model,
+                                                           transport=L.FakeTransport(_no_network))))
+            for source, call in calls:
+                with self.subTest(model=model, source=source), self.assertRaises(ValueError) as ctx:
+                    call()
+                self.assertIn(source, str(ctx.exception))
+                self.assertIn("the value is not shown", str(ctx.exception))
+                self.assertNotIn("NOTREAL", str(ctx.exception))
+                self.assertFalse(out.exists())
+
+    def test_the_scrubber_replaces_every_known_secret_and_its_encodings(self):
+        # regression: only the key headers were replaced, and only as sent: no proxy user name, no extra_body value, no
+        # percent-encoded form
+        import base64
+        env = {"OPENAI_API_KEY": "NOTREAL/oa+key=1", "ANTHROPIC_API_KEY": "sk-ant-NOTREAL-an1",
+               "HTTPS_PROXY": "http://NOTREALuser:NOTREAL%23pw@proxy.example.invalid:3128"}
+        with mock.patch.dict(os.environ, env):
+            scrub = L.secret_scrubber({"api_key": "NOTREALeb1", "nested": {"list": ["NOTREALeb2", 3]}, "short": "abcdefg"})
+        secrets = ("NOTREAL/oa+key=1", "sk-ant-NOTREAL-an1", "NOTREALuser", "NOTREAL#pw", "NOTREAL%23pw", "NOTREALeb1",
+                   "NOTREALeb2", base64.b64encode(b"NOTREALuser:NOTREAL#pw").decode("ascii"))
+        for secret in secrets:
+            for echo in (secret, json.dumps(secret)[1:-1], json.dumps(secret)[1:-1].replace("/", "\\/"),
+                         urllib.parse.quote(secret), urllib.parse.quote(secret, safe=""), urllib.parse.quote_plus(secret)):
+                with self.subTest(echo=echo):
+                    self.assertEqual(scrub("at " + echo + " end"), "at REDACTED end")
+        for text in ("abcdefg is under 8 characters", "a plain answer with no secret: https://u@h/?code=7"):
+            self.assertEqual(scrub(text), text)
+
+    def test_an_answer_without_a_known_secret_is_recorded_verbatim_and_replayed_from_the_cache(self):
+        # regression: answers and requests were rewritten by a guess at credentials in prose (URL user-info, credential
+        # names), so a keyless run's note changed between the call, its transcript and the cached replay
+        note = "see https://alice@docs.example.invalid/?code=7&password=open // api_key: none, token=public"
+        replies = {"done": {"action": "done", "note": note}}
+
+        def handler(url, headers, body):
+            return {"choices": [{"message": {"content": json.dumps(replies["done"])}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 2}}
+        for run_no in (1, 2):
+            fake, out = L.FakeTransport(handler), self.tmp / "res{}".format(run_no)
+            summary = R.run("llm:openai-compatible:m1@http://127.0.0.1:9/v1", "dev", [record(WET)], out, verify="none",
+                            seeds=[0], emit=None, transport=fake, cache_dir=self.tmp / "cache")
+            self.assertEqual(summary["status"], "complete")
+            self.assertEqual(len(fake.calls), 1 if run_no == 1 else 0)          # the rerun is served from the cache
+            transcript = tree_text(out / "transcripts")
+            self.assertIn(json.dumps(json.dumps(replies["done"]))[1:-1], transcript)
+            self.assertNotIn("REDACTED", transcript)
 
 
 if __name__ == "__main__":
