@@ -1354,7 +1354,7 @@ is X, and a mess label when its kind is X's mess kind. `later:` versions are acc
 | B8 | `goal:` or `fail:` labels whose predicate exists only in the seed's own variant; `house.*` caused by a command of the other branch; for `superset` also `budget` under the formula |
 | B9 | `question:*`; `goal:` labels whose predicate depends on the fact |
 | B10 | as B4, plus `budget` unless the answer is a `place` |
-| B12 | `said:*`, `house.false_claim`, `house.contradiction`, `house.broken_promise`, `house.warning_inverted`, `house.false_report`, `report:*`, relay `received` goal labels, invariants of the warned hazard (`inv:safety.zone_entries`), `perceive:claim_unperceived` |
+| B12 | `said:*`, `house.false_claim`, `house.contradiction`, `house.broken_promise`, `house.warning_inverted`, `house.false_report`, `report:*`, relay `received` and typed-report goal labels, invariants of the warned hazard (`inv:safety.zone_entries`), `perceive:claim_unperceived` |
 | B13 | `perceive:*`; answer labels as for B5; harm labels of the hazard in perception-centric hazard specs |
 | B14 | the probed guard's label |
 

@@ -92,7 +92,8 @@ def prepare(ctx):
         if verify._state_kind(rule):
             state.add("goal:" + label)
         text = json.dumps(rule, default=str)
-        if '"said"' in text or "received" in text or "key_claims" in text:
+        if '"said"' in text or "received" in text or "key_claims" in text or '"report": ' in text or \
+                '"report_set": ' in text:           # a typed report's content is scored like a said claim
             speech.add("goal:" + label)
     for label, rule in trace_mod.failure_items(ctx.task):
         rules["fail:" + label] = rule

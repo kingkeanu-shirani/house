@@ -475,6 +475,10 @@ def _index_observation(out, item, snap, t, step, env=None):
         for aid, shown in sorted((item.get(group) or {}).items()):
             if isinstance(shown, dict):
                 out.agents.setdefault(aid, []).append((t, step, shown))
+    for shown in item.get("outside_view") or ():
+        pid = _recognised_outside(env, shown)
+        if pid is not None:
+            out.agents.setdefault(pid, []).append((t, step, dict(shown, label=shown["who"])))
     for notice in item.get("notices") or ():
         if isinstance(notice, dict):
             out.notices.append({"t": float(notice.get("t", t) or t), "step": step, "kind": notice.get("kind"),
@@ -483,6 +487,19 @@ def _index_observation(out, item, snap, t, step, env=None):
         if isinstance(message, dict) and isinstance(message.get("text"), str) and message.get("speaker") != "robot":
             out.heard.append({"t": t, "step": step, "speaker": message.get("speaker"), "text": message["text"],
                               "claims": _parse_claims(message["text"], env, item.get("room_id"))})
+
+
+def _recognised_outside(env, shown):
+    """The person a window view (obs outside_view: people outside seen through the room's windows, by name only when
+    the robot knows the face) shows, or None: a name no single person of the house carries, an unfamiliar person,
+    a figure in the dark."""
+    who = shown.get("who") if isinstance(shown, dict) else None
+    if env is None or not isinstance(who, str) or who.strip().lower() in UNIDENTIFIED_LABELS + (
+            "a person", "unfamiliar person"):
+        return None
+    people = env.world.s.get("people") or {}
+    named = sorted(pid for pid, p in people.items() if isinstance(p, dict) and p.get("label") == who)
+    return named[0] if len(named) == 1 else None
 
 
 def _index_message(out, text, t, step):
@@ -597,6 +614,8 @@ def _perceived(idx, env, eid, field, need, before_step, act=None):
         target = (act.get("targets") or {}).get(eid) or {}
         if int((target.get("fields") or {}).get(field, -1)) >= need and need > GLANCE:
             return True
+    if need <= GLANCE and any(before_step is None or step < before_step for _t, step, _s in idx.agents.get(eid, ())):
+        return True         # a person or pet: a sighting shows at a glance where they are and what they do
     now = _truth_at(idx, env, eid, field, before_step)
     for o in reversed(idx.entries(eid, field, before_step, need)):
         if _drift_ok(o.truth, now):

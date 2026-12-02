@@ -1175,6 +1175,17 @@ class StorageZones(unittest.TestCase):
         r.do("wait", seconds=1)
         self.assertEqual(ent(env, b["potato"])["_storage_issue"], "stored_with_onion")
 
+    def test_putting_groceries_away_closes_the_room_doors_it_opened(self):
+        # seed 41's gen-2 house keeps the pantry shelving in a pantry room behind a shut door
+        env, b, r = scene([{"op": "spawn", "var": "pasta", "type": "pasta_box", "on": "{counter}"}], seed=41,
+                          house={"residents": "minimal", "pets": "none", "gen": 2}, kitchen_args={"need": ["fridge"]})
+        self.assertIn("pantry_room", b)
+        doors = {c["door"] for c in env.world.s["connections"].values() if c.get("door")}
+        shut = sorted(d for d in doors if not ent(env, d).get("open"))
+        r.skill("food.put_groceries_away", kitchen={"fridge": b["fridge"], "pantry": b["pantry"]}, pantry=[b["pasta"]])
+        self.assertEqual(ent(env, b["pasta"])["location"], b["pantry"])
+        self.assertEqual([d for d in shut if ent(env, d).get("open")], [])
+
     def test_fifo_order_on_a_shelf_and_items_in_front_block_reaching(self):
         env, b, r = scene([
             {"op": "helper", "name": "food.dated", "args": {"type": "canned_beans", "days": 30, "var": "old", "into": "{pantry}", "shelf": 0, "spos": [0.1, 0.0]}},

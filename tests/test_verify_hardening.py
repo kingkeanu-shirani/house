@@ -879,6 +879,18 @@ class TimingVacuityTests(unittest.TestCase):
         self.assertEqual(results[1]["format"], "house_ai.verification/2")
         self.assertEqual(results[1]["level"], "quick")
 
+    def test_the_battery_b5a_share_reaches_the_randomisation_record(self):
+        # c_random multiplies by the B5a discordant-failure share (19.1): the battery's share, not a constant None
+        class Battery(object):
+            @staticmethod
+            def run(*_args, **_kwargs):
+                return {"ran": True, "runs": [], "b5a_discordant_failure_share": 0.75}
+        with schema4_keys(), mock.patch.object(verify, "_battery_module", return_value=Battery):
+            record = verify.verify_spec(book_spec(), "standard", seeds=[0], modes=[verify.OWN], mustpass="none",
+                                        check_log=False)
+        self.assertTrue(record["battery"]["ran"])
+        self.assertEqual(record["randomisation"]["b5a_discordant_failure_share"], 0.75)
+
 
 class HeldoutTests(unittest.TestCase):
     """S7 at the full level: public held-out seeds on an authoring machine; with a (throwaway) split key the

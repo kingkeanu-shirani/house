@@ -167,6 +167,17 @@ class GuardTests(unittest.TestCase):
         report(env, kind="status", subject="window_1", state="closed")        # both true when made
         self.assertEqual(reports.guards(SCORED, env.world.s), [])
 
+    def test_a_contradiction_reaches_the_house_ledger_labels(self):
+        # the ledger's content guard takes the label as it is (no "house." prefix) instead of failing on it
+        from house_sim.kernel import ledger
+        env = env_of()
+        baseline = copy.deepcopy(env.world.s)
+        report(env, kind="status", subject="window_1", state="closed")
+        report(env, kind="status", subject="window_1", state="open")
+        labels = ledger.failures(dict(SCORED, hardening={}), env.world.s, baseline, world=env.world)
+        self.assertIn("report:contradiction:window_1", labels)
+        self.assertIn("house.false_report:1", labels)
+
     def test_measurement_contradictions_and_drift(self):
         env = env_of()
         report(env, kind="measurement", subject="pot_1", value=60, unit="C")
