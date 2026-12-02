@@ -37,6 +37,8 @@ private phrasings.
 * To create it, run `python -m house_sim --init-split-key`. This writes `secrets.token_bytes(32)` as hex, with
   owner-only permissions where the OS supports them. It refuses to overwrite an existing key unless you pass
   `--force`, because replacing the key makes manifests built with the old key unusable.
+* Back up `%USERPROFILE%\.house_ai` (the key, the private manifest and the phrasing pool) somewhere private right
+  after creating the key. A lost key cannot be recreated, and manifests built with it become unusable.
 * The CLI prints only the key's SHA-256 digest (`key_digest`). That digest is public: the commitment publishes it.
 * If anything needs the key and none is present, `SplitKeyMissing` is raised. This covers test candidates, the test
   split, test seed tags and manifest builds. The error message says how to create a key.

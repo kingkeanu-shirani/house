@@ -10,9 +10,8 @@ Every catalog entry is recorded; only the entries with verified executable
 scenarios are marked DONE in `coverage.csv`. Each implemented scenario carries a
 fidelity label: S (symbolic), G (grid geometry) or P-approx (lumped physical
 approximations). This is not a trained LLM, a physics simulator, or evidence
-that a robot can perform these chores in a real home. See `coverage.csv` for
-coverage and `docs/KNOWN_LIMITS.md` for missing capabilities. `FINAL_REPORT.md`
-describes the first prototype (October 2026) and is kept as history.
+that a robot can perform these chores in a real home. See `docs/KNOWN_LIMITS.md`
+for the measured coverage (section 1) and the missing capabilities.
 
 ## Start on Windows
 
