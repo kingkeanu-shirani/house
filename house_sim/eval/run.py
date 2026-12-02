@@ -1095,6 +1095,11 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     if filters.get("camera") not in (None,) + CAMERA_MODES:
         raise ValueError("camera must be room or geometric")
     price_check = None
+    extra_body = (filters.get("agent_options") or {}).get("extra_body")
+    if extra_body is not None and not isinstance(extra_body, dict):     # run.json would record a string as given
+        raise ValueError("extra_body must be a JSON object, not a {} (the value is not shown: it may hold credentials); "
+                         "Windows PowerShell 5.1 strips the inner double quotes of a native command's argument, so write "
+                         "them as \\\"".format(type(extra_body).__name__))
     if (filters.get("agent_options") or {}).get("base_url"):    # run.json records it whatever the agent
         from .llm import checked_urlsplit
         checked_urlsplit(filters["agent_options"]["base_url"])  # in a form the redaction cannot find: refused here

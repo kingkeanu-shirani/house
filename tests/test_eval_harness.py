@@ -994,6 +994,21 @@ class TestOpenAICompatible(Temp):
                                "extra_body": {"stop": ["https://gw.example.invalid/?token=REDACTED", 2],
                                               "metadata": {"url": "https://gw.example.invalid/", "keep": 1}}})
 
+    def test_an_extra_body_that_is_not_an_object_is_refused_before_writing(self):
+        # regression: Windows PowerShell 5.1 strips the inner double quotes of a native argument, so
+        # --agent-opt 'extra_body={"api_key": "..."}' arrived as the string {api_key: ...}; run.json recorded that string
+        # as given (no key to drop), and the run then aborted
+        for spec, mode in (("llm:openai-compatible:m1@http://127.0.0.1:9/v1", {"transport": L.FakeTransport(_no_network)}),
+                           ("llm:openai-compatible:m1@http://127.0.0.1:9/v1", {"dry_run": True}), ("mock", {})):
+            out, printed = self.tmp / "r{}".format(sorted(mode or {"x": 1})[0]), io.StringIO()
+            with self.subTest(spec=spec, mode=sorted(mode)), redirect_stdout(printed):
+                with self.assertRaises(ValueError) as ctx:
+                    R.run(spec, "dev", [record(WET)], out, verify="none", seeds=[0], emit=print, use_cache=False,
+                          agent_options={"extra_body": "{api_key: NOTREALPS}"}, **mode)
+                self.assertNotIn("NOTREAL", str(ctx.exception) + printed.getvalue() + tree_text(out))
+                self.assertIn("extra_body", str(ctx.exception))
+                self.assertFalse(out.exists())
+
     def test_transcripts_record_the_request_body_sanitized_like_agent_options(self):
         # regression: run.json agent_options were sanitized at every depth, but every transcript recorded the request
         # body, extra_body included, verbatim
