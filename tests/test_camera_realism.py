@@ -676,6 +676,87 @@ class DeterminismTests(unittest.TestCase):
         self.assertLess(fresh, 0.010)
 
 
+class SignatureMemoTests(unittest.TestCase):
+    """Knowledge._sig memoizes placement signatures while Realism.observe / note_step run (audit fix Phase 4.1): an
+    entry holds only for the same record object with World.mutation_count unchanged since it was stored."""
+
+    def test_the_memo_changes_no_step_result_or_knowledge(self):
+        K = realism_module.Knowledge
+
+        def run(memo):
+            env = HouseEnv(generate_house(0), seed=0, perception="realistic", camera="geometric", trace=False)
+            rid = env.world.s["robot"]["room"]
+            away = env.world.s["rooms"][rid]["exits"][0]
+            commands = (("look", "around"), ("look", "around"), ("wait",), ("move", away), ("look", "around"),
+                        ("move", rid), ("wait",))
+            computed = [0]
+            real = K.signature
+
+            def counted(record):
+                computed[0] += 1
+                return real(record)
+            out = []
+            # counted computations show the memo is used (strict mode would recompute every hit: off here)
+            with mock.patch.object(K, "signature", staticmethod(counted)), \
+                    mock.patch.object(K, "_sig", K._sig if memo else lambda self, record: self.signature(record)), \
+                    mock.patch.object(realism_module, "STRICT_INDEX", False):
+                for cmd in commands:
+                    out.append((digest(env.step(*cmd)), digest(env.realism.dump())))
+                    self.assertIsNone(env.realism.knowledge._memo)      # on only inside observe / note_step
+            return out, computed[0]
+        with_memo, computed = run(True)
+        without, plain = run(False)
+        self.assertEqual(with_memo, without)
+        self.assertLess(computed * 2, plain)
+
+    def test_every_world_write_path_invalidates_the_memo(self):
+        def recreate(w):
+            record = copy.deepcopy(w.ent("mug"))
+            w.destroy("mug")
+            w.create("mug", dict(record, location="hall", pos=[1, 1]))
+        quiet_spos = lambda w: w.set_quiet("mug", "spos", [0.4, 0.4])
+        # (path, write before the memo is filled, write after it): each moves the mug (a placement field)
+        cases = (("mut", None, lambda w, _: w.mut("mug").__setitem__("pos", [4, 2])),
+                 ("set_path", None, lambda w, _: w.set_path("entities.mug.shelf", 3)),
+                 ("set_quiet", None, lambda w, _: w.set_quiet("mug", "spos", [0.1, 0.2])),
+                 ("mut_quiet", None, lambda w, _: w.mut_quiet("mug").__setitem__("relation", "under")),
+                 ("destroy and create", None, lambda w, _: recreate(w)),
+                 # rollbacks put a quiet field back in place: the same record object, so only the count tells
+                 ("rollback", quiet_spos, lambda w, _: w.rollback()),
+                 ("rollback_to", lambda w: (w.savepoint(), quiet_spos(w))[0], lambda w, sp: w.rollback_to(sp)))
+        for name, before, write in cases:
+            with self.subTest(path=name):
+                env = env_of({"mug": wall_item(3, label="blue mug", category="dish")})
+                w, knowledge = env.world, env.realism.knowledge
+                w.begin()
+                token = before(w) if before else None
+                knowledge._memo = (w, {})
+                try:
+                    old = knowledge._sig(w.s["entities"]["mug"])
+                    count = w.mutation_count
+                    write(w, token)
+                    self.assertGreater(w.mutation_count, count)
+                    record = w.s["entities"]["mug"]
+                    fresh = realism_module.Knowledge.signature(record)
+                    self.assertNotEqual(fresh, old)
+                    self.assertEqual(knowledge._sig(record), fresh)
+                finally:
+                    knowledge._memo = None
+
+    def test_strict_mode_checks_every_memo_hit(self):
+        env = env_of({"mug": wall_item(3, label="blue mug", category="dish")})
+        knowledge, record = env.realism.knowledge, env.world.s["entities"]["mug"]
+        knowledge._memo = (env.world, {})
+        try:
+            knowledge._sig(record)
+            record["pos"] = [5, 2]          # a write past the World (forbidden): only the strict check can see it
+            with mock.patch.object(realism_module, "STRICT_INDEX", True):
+                with self.assertRaises(RuntimeError):
+                    knowledge._sig(record)
+        finally:
+            knowledge._memo = None
+
+
 # ----- tools ----------------------------------------------------------------------------------------------------------
 
 class ToolTests(unittest.TestCase):
