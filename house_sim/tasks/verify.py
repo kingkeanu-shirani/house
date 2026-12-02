@@ -2230,7 +2230,9 @@ def protect_record(spec, analysis, mode_outs):
             bindings = ((out.get("references") or {}).get(trial.get("seed")) or {}).get("bindings") or {}
             for w in trial.get("wrong") or ():
                 if w.get("ok"):
-                    runs.append((bindings, canonical_labels(w.get("failures"), w.get("unmet"))))
+                    # the trial's said labels: an unmet said item reads said:<label>, a protect reference 7.3 allows
+                    runs.append((bindings, canonical_labels(w.get("failures"), w.get("unmet"),
+                                                            trial.get("said_labels"))))
     live, unlive = [], []
     for item in items:
         maps = by_text.get(_normalise_item(item)) or []

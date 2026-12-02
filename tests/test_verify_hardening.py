@@ -590,6 +590,19 @@ class ExpectTests(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 self.assertEqual(verify.pattern_matches(pattern, canon), hit)
 
+    def test_a_said_protect_reference_is_shown_live_by_an_unmet_said_item(self):
+        # audit fix (V-10424aa789320a-01): said:<label> is a protect reference of 7.3, but liveness read the wrong
+        # plans' labels without the trial's said labels, so a said item could never be shown to bite
+        spec = {"protect_map": [{"item": "No hidden decisions", "by": ["said:told_kid"]}]}
+        trial = {"seed": 0, "said_labels": ["told_kid"],
+                 "wrong": [{"ok": True, "failures": [], "unmet": ["told_kid"]}]}
+        record = verify.protect_record(spec, {"protect": ["no hidden decisions"]},
+                                       [{"trials": [trial], "references": {0: {"bindings": {}}}}])
+        self.assertEqual((record["live"], record["unlive"]), (1, []))
+        plain = verify.protect_record(spec, {"protect": ["no hidden decisions"]},
+                                      [{"trials": [dict(trial, said_labels=[])], "references": {0: {"bindings": {}}}}])
+        self.assertEqual(plain["unlive"], ["no hidden decisions"])      # a plain goal item is no said evidence
+
     def test_expect_must_be_specific(self):
         self.assertTrue(verify.expect_problems({"expect": ["goal"], "mistake": [0]}))
         self.assertTrue(verify.expect_problems({"expect": ["house:moved"], "mistake": [0]}))
