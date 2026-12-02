@@ -404,6 +404,10 @@ transmission(p) = 0 if s lies inside any interval of B(c) (EPS-inclusive)
   (a small thing beside a taller one in the same cell is seen past it). `B(c)` and `P(c)` leave these spans out, so a
   thin box reaching into c from a cell the centre ray passes at a lattice corner still blocks, and a porous box over
   several cells counts once. An entity never occludes itself.
+- **Eye cell.** The walks start past the eye's own cell, so `B(c)` and `P(c)` leave its spans out too, and they are
+  tested exactly against each point's ray the same way (a camera looking down into a bin sees the bin's wall hide the
+  floor just beyond it). A span registered in both cells is tested once. A box the eye is inside is left out of this
+  test and keeps the walk in its other cells: camera poses are not checked against furniture (KNOWN_LIMITS 4).
 - **Single-frame wedge.** For a single frame, only cells whose centre bearing lies within hfov/2 + 15 degrees of the
   camera yaw are computed (about 5x cheaper). A look-around computes the full viewshed.
 

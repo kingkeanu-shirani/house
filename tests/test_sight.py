@@ -451,6 +451,24 @@ class OcclusionTests(unittest.TestCase):
         self.assertEqual(s.vis("stub", 4, 4, "kneeling"), 0.25)         # a step back the ray clears the rim: the top
         self.assertEqual(s.vis("stub", 4, 3), 0.75)                      # standing: the eye is above the rim
 
+    def test_a_box_in_the_eyes_own_cell_hides_what_its_wall_stands_before(self):
+        # an eye looking down into a bin (x 2.0-2.4, y 1.0-1.3, 0.5 m) from above it, in the bin's own cell [4, 2]
+        s = Scene(10, 6)
+        s.add("bin", "box", pos=[4, 2], xy_m=[2.0, 1.0], size_m=[0.4, 0.3, 0.5])
+        eye = sight.Eye("r", 2.2, 1.2, 0.7, ("robot",))
+        geom = sight.room_geom(s.state, "r")
+        vs = sight.viewshed(geom, eye)
+        near = (2.2, 0.9, 0.02)         # the ray leaves the bin through its south wall at 0.25 m, below the rim
+        far = (2.2, 0.25, 0.02)         # the ray passes over the rim at 0.56 m
+        self.assertEqual(sight.los(s.state, "r", eye[1:4], near, ignore=("robot",)), 0.0)
+        self.assertEqual(sight.point_transmission(s.state, geom, vs, eye, near), 0.0)
+        self.assertEqual(sight.los(s.state, "r", eye[1:4], far, ignore=("robot",)), 1.0)
+        self.assertEqual(sight.point_transmission(s.state, geom, vs, eye, far), 1.0)
+        # shortcut (sight._eye_cell_spans, docs/KNOWN_LIMITS.md 4): an eye inside the bin's box is not hidden by it
+        inside = sight.Eye("r", 2.2, 1.2, 0.3, ("robot",))
+        self.assertEqual(sight.los(s.state, "r", inside[1:4], near, ignore=("robot",)), 0.0)
+        self.assertEqual(sight.point_transmission(s.state, geom, sight.viewshed(geom, inside), inside, near), 1.0)
+
     def test_porous_occluders_people_pets_and_the_robot_attenuate(self):
         s = Scene(12, 4)
         s.add("chair", "chair", pos=[3, 1])                                      # x 1.5-2.0, porous 0.42-0.9 m

@@ -1767,8 +1767,8 @@ def _behind_slot(state, eid, box, gap):
 class Viewshed(object):
     """Per-cell blocked slope intervals from one eye: data[i] is None (out of range or wedge) or a tuple of
     (lo, hi, porosity, source) per crossed source span (but not the spans registered in cell i itself, which
-    _transmission tests exactly against each point's ray)."""
-    __slots__ = ("x", "y", "z", "cell", "data", "wedge", "range_m")
+    _transmission tests exactly against each point's ray, nor eye_spans, the eye cell's spans it tests too)."""
+    __slots__ = ("x", "y", "z", "cell", "data", "wedge", "range_m", "eye_spans")
 
 
 _VS_CACHE = _LRU(VIEWSHED_CACHE_SIZE)
@@ -1855,6 +1855,8 @@ def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
         wx, wy = math.cos(math.radians(wedge[0])), math.sin(math.radians(wedge[0]))
         near2 = WEDGE_NEAR_M * WEDGE_NEAR_M
     eye_idx = eiy * cols + eix
+    eye_spans = _eye_cell_spans(geom, eye_idx, ex, ey, ez)       # tested exactly by _transmission, not here
+    eye_keys = frozenset(sp[4] for sp in eye_spans)
     for cj in range(rows):
         dy = (cj + 0.5) * CELL - ey
         for ci in range(cols):
@@ -1888,7 +1890,7 @@ def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
             for key in crossed & span_keys:
                 d_in, d_out = dists[key]
                 for z_lo, z_hi, porosity, src, k in spans_at[key]:
-                    if k in own:
+                    if k in own or k in eye_keys:
                         continue
                     hi = (z_hi - ez) / (d_out if z_hi <= ez else d_in)
                     lo = NEG_INF if z_lo <= 0.0 else (z_lo - ez) / (d_in if z_lo <= ez else d_out)
@@ -1903,6 +1905,7 @@ def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
             data[idx] = tuple(sorted((v[0], v[1], v[2], v[3]) for v in hits.values()))
     vs = Viewshed()
     vs.x, vs.y, vs.z, vs.cell, vs.data, vs.wedge, vs.range_m = ex, ey, ez, eye_idx, data, wedge, range_m
+    vs.eye_spans = eye_spans
     return vs
 
 
@@ -1933,6 +1936,20 @@ def _blocks(z_lo, z_hi, d_in, d_out, ez, s):
     return s >= (z_lo - ez) / (d_in if z_lo <= ez else d_out) - EPS
 
 
+def _eye_cell_spans(geom, cell, ex, ey, ez):
+    """The spans of the eye's own cell that _transmission tests exactly (Viewshed.eye_spans), leaving out a box the
+    eye is inside.
+    shortcut: camera poses are not checked against furniture (a wrist eye can sit inside a trash can at a support's
+    edge), so such a box keeps the old treatment (the walk in its other cells) instead of hiding everything; upgrade
+    when the wrist camera gets arm kinematics."""
+    out = []
+    for span in geom.spans[cell]:
+        x0, y0, x1, y1 = geom.rects[span[4]]
+        if not (x0 <= ex <= x1 and y0 <= ey <= y1 and span[0] <= ez <= span[1]):
+            out.append(span)
+    return tuple(out)
+
+
 def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
     idx = geom.cell_index(px, py)
     data = vs.data[idx]
@@ -1952,13 +1969,19 @@ def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
         t *= porosity
     ux, uy = dx / d, dy / d
     own = geom.spans[idx]
+    if vs.cell != idx:
+        own += vs.eye_spans
     if own:
         # an occluder registered in the point's own cell blocks where the ray from the eye crosses its box, not over
         # the whole 0.5 m column (a small thing beside a taller one in the same cell is seen past it); the viewshed
-        # leaves it out, so a box reaching in from a cell the centre ray skips still blocks and a porous one counts once
+        # leaves it out, so a box reaching in from a cell the centre ray skips still blocks and a porous one counts once.
+        # So does one in the eye's own cell, where the viewshed's walks start (the bin a wrist camera looks down into
+        # hides the floor right beside it)
+        done = set()
         for z_lo, z_hi, porosity, src, key in own:
-            if src in skip:
+            if src in skip or key in done:
                 continue
+            done.add(key)
             x0, y0, x1, y1 = geom.rects[key]
             hit = _ray_rect(ex, ey, ux, uy, x0, y0, x1, y1)
             if hit is None:
@@ -2579,6 +2602,7 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
                 data[idx] = tuple(sorted((v[0], v[1], v[2], v[3]) for v in hits.values()))
     vs = Viewshed()
     vs.x, vs.y, vs.z, vs.cell, vs.data, vs.wedge, vs.range_m = ex, ey, ez, -1, data, None, range_m
+    vs.eye_spans = ()
     return vs
 
 
