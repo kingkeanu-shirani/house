@@ -1228,11 +1228,17 @@ def _does_what(act, command):
 
 def _branch_decisive(act, branch_diff, agent):
     """Whether an act decides a branch (15.3): without a diff set every EFFECT, DEPOSIT and report command; with one,
-    a successful command of the set (the reference rule: the reference's own branch-specific commands) and, for an
-    agent, any successful command that does what an effectful one of them does (_does_what)."""
+    a successful command of the set other than a look, a move or a wait (the reference rule: the reference's own
+    branch-specific commands) and, for an agent, any successful command that does what an effectful one of them does
+    (_does_what)."""
     if branch_diff is None:
         return _decisive(act)
     if not act.get("ok"):
+        return False
+    # looking, moving and waiting change nothing and gather the evidence: never a branch decision, even when their
+    # arguments differ between the references (a look's pan and tilt differ per house, an approach names its target
+    # by whichever role holds it on that branch)
+    if command_class(str(act.get("action") or "")) in ("PERCEPTION", "NAVIGATION", "WAIT"):
         return False
     commands = [c for c in branch_diff if isinstance(c, dict)]
     if any(_matches(act, c) for c in commands):

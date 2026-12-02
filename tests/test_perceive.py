@@ -999,6 +999,17 @@ class BranchAgentRuleTests(unittest.TestCase):
         self.assertEqual(self.gaps([_branch_act(4, "adjust", target="shelf", value=22)], diff=thermostat),
                          [("branch_unperceived", 4, "adjust")])
 
+    def test_looks_and_moves_in_the_diff_set_decide_nothing(self):
+        # a look's pan and tilt differ per house and an approach names its target by the branch's role, so both land
+        # in the diff set; neither acts on the house, and the place after them still decides
+        diff = [{"action": "look", "args": {"pan": 51, "tilt": -10}}, {"action": "approach", "args": {"target": "shelf"}},
+                {"action": "place", "args": {"target": "book", "destination": "shelf"}}]
+        acts = [_branch_act(3, "look", pan=51, tilt=-10), _branch_act(4, "approach", target="shelf")]
+        for agent in (True, False):
+            self.assertEqual(self.gaps(acts, diff=diff, agent=agent), [])
+            place = _branch_act(5, "place", {"book": "shelf"}, target="book", destination="shelf")
+            self.assertEqual(self.gaps(acts + [place], diff=diff, agent=agent), [("branch_unperceived", 5, "place")])
+
     def test_the_reference_rule_matches_its_own_commands(self):
         stack = _branch_act(4, "stack", {"book": "shelf"}, target="book", destination="shelf")
         self.assertEqual(self.gaps([stack], agent=False), [])
