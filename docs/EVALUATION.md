@@ -59,7 +59,8 @@ end of each step. Consequences for evaluation:
   rubric item that reads a milestone whose defining predicate is state-kind holds only while that predicate also holds
   on the state being judged (`evaluation.state_backed`, docs/design/VERIFY_HARDENING.md 8.3). Reaching "sorted" and
   then unsorting fails the goal and earns no rubric credit, however long after the milestone the undo comes. Every
-  milestone a leaf reads is backed ("told after sorting" in either operand order), and a milestone defined through
+  milestone a leaf reads is backed ("told after sorting" in either operand order, or as a said or report window's
+  `after` / `before` anchor), and a milestone defined through
   another is backed in turn. A predicate is state-kind by what it is defined over: a milestone over an event log (a
   said or report form, a path into one, or a quantifier or agg whose `in` is one) keeps its credit after the log's cap
   drops its record, while a quantifier over the entities, people or pets is state-kind whatever its record fields are

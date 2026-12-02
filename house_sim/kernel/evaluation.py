@@ -394,12 +394,17 @@ def milestone_definitions(task, phase=None):
 
 
 def _milestone_reads(rule):
-    """The milestones a leaf predicate reads: milestone_count, and each $temporal.milestones.<name> path or ref."""
+    """The milestones a leaf predicate reads: milestone_count, each $temporal.milestones.<name> path or ref, and the
+    after / before anchor of a said, report or report_set window (a name that is no milestone is a phase's)."""
     names = [rule["milestone_count"]] if "milestone_count" in rule else []
     for key in ("path", "ref"):
         path = rule.get(key)
         if isinstance(path, str) and path.startswith(TEMPORAL_KEY + ".milestones."):
             names.append(path.split(".")[2])
+    for form in ("said", "report", "report_set"):
+        body = rule.get(form)
+        if isinstance(body, dict):
+            names += [body[key] for key in ("after", "before") if isinstance(body.get(key), str)]
     return names
 
 

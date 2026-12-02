@@ -412,6 +412,18 @@ class MilestoneBacking(unittest.TestCase):
         self.assertEqual(self.judge(task, still_sorted=True, facts=spoke)["unmet"], [])
         self.assertEqual(self.judge(task, facts=spoke)["unmet"], ["success_0"])
 
+    def test_a_said_or_report_window_anchored_on_a_milestone_is_backed(self):
+        """'Sorted, and no refusal said to mom since' spelled with the said form's after anchor reads sorted as the
+        spelling with a milestone path beside the said form does (review evaluation:0 note): both need the box sorted
+        at D. A report window anchored on it, before or after, is backed alike."""
+        forbid = {"said": {"to": "mom", "forbids": [{"kind": "refusal"}], "after": "sorted"}}
+        reported = {"subject": "box", "field": "sorted", "value": True}
+        task = {"milestones": {"sorted": self.SORTED}, "success": [forbid]}
+        for goal in (forbid, {"report": dict(reported, after="sorted")}, {"report": dict(reported, before="sorted")}):
+            self.assertEqual(evaluation.state_backed(dict(task, hardening={}), goal), {"all": [goal, self.SORTED]})
+        self.assertEqual(self.judge(task, facts={"speech_log": []})["unmet"], ["success_0"])
+        self.assertEqual(self.judge(task, still_sorted=True, facts={"speech_log": []})["unmet"], [])
+
     def test_its_said_milestone_is_a_valid_predicate(self):
         from house_sim.kernel.predicates import validate_predicate
         validate_predicate(self.TOLD)
