@@ -161,6 +161,11 @@ def predicate_fields(rule):
             absolute(sub["ref"])
 
     def selector(body):
+        if isinstance(body.get("of"), list):
+            for path in body["of"]:
+                if isinstance(path, str):
+                    absolute(path)
+            return
         if body.get("in") not in (None, "entities"):
             return
         for key in body.get("where") or {}:
