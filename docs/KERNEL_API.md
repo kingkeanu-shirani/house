@@ -1776,3 +1776,14 @@ raising (the structural check reports it).
 
 Still in progress: the batteries and audits (WP6; S5, S6 audits, S7p are recorded "not run"), the review and gate
 tools (WP10).
+
+## Shared helpers (kernel/util.py)
+
+`house_sim/kernel/util.py` holds small pure helpers that several domains had copied verbatim: `num`, `time_s` (the
+domains' `now(w)`), `robot_acting`, `geometric`, `index_reads` and `subject_entity` (the dialogue routes' `_entity`).
+Only a function that reads nothing but its arguments and builtins goes there, and only when every copy it replaces is
+the same code. A domain binds its own name through an import (`from ...kernel.util import time_s as now`), so
+`C.now(w)` keeps working; new domain code imports these instead of copying them. Same-name helpers whose copies
+behave differently stay in their domains under their own names: the `num` of climate, manipulation, people, pets and
+kernel/phys (NaN, inf and bool handling), plumbing_liquids' `robot_acting`, the `now(state)` of navigation_robot,
+safety and pets, and every domain's `_room`, `notice`, `harm`, `log` and `add_damage`.
