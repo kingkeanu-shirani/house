@@ -1786,4 +1786,13 @@ the same code. A domain binds its own name through an import (`from ...kernel.ut
 `C.now(w)` keeps working; new domain code imports these instead of copying them. Same-name helpers whose copies
 behave differently stay in their domains under their own names: the `num` of climate, manipulation, people, pets and
 kernel/phys (NaN, inf and bool handling), plumbing_liquids' `robot_acting`, the `now(state)` of navigation_robot,
-safety and pets, and every domain's `_room`, `notice`, `harm`, `log` and `add_damage`.
+safety and pets, and every domain's `_room`, `notice`, `harm`, `log` and `add_damage`. So do `room_of` (wrappers of
+`root_room`: some take a state, some a World, some call the imported `root_room`, and some check rooms, people or
+pets first) and `clamp` (the default bounds and the `float()` call differ, and climate's compares instead of calling
+`max` and `min`).
+
+Some groups of identical copies are left for a later pass: `clamp` in mechanisms, outdoor_plants, plumbing_liquids and
+electrical; `rnd` in appliances_cooking, climate and electrical (3 digits) and in cleaning (model.py, state.py),
+plumbing_liquids and tools_vehicles (4 digits, parameter names aside); `room_of` in groups of 3, 3 and 2; the `num`
+of manipulation and kernel/phys (processes.py, support.py); the `now(state)` of navigation_robot and safety; and
+kernel/body_faults.py's `_now`, which is the same code as `time_s`.
