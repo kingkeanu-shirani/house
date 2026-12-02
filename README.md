@@ -145,15 +145,18 @@ py -m house_sim --viewer results\<random_run_id>\episodes.jsonl#0
   stops before it writes anything, with a message that names the input and the rule but never its value:
   * a base URL is `http(s)://host[:port]/path`, in lower case, with no `user:password@`, no `#fragment`, no `%`,
     no space or non-ASCII character, and no query but a single `?api-version=<version>`. A key in the URL
-    (`https://user:key@host/v1`, `?api-key=...`) goes in the key variable instead; a gateway that takes its key
-    only in the URL cannot be used;
+    (`https://user:key@host/v1`, `?api-key=...`) goes in the key variable instead. A plain path or model name is
+    sent and recorded as given (the results folder is named after it), so never type a key there; one that holds
+    the value of a key variable is refused;
   * a model name is 1 to 128 letters, digits and `. _ : / -` (so not `claude-3-5-sonnet@20240620`).
 
-  The key variables, proxy user names and passwords, and the string values of `extra_body` are replaced by
-  `REDACTED` wherever HOUSE writes or prints, as typed, JSON-escaped, percent-encoded and (for a proxy) in
-  base64. A value under 8 characters, or only part of a key, is not replaced. `run.json` records `--agent-opt`
-  values HOUSE knows only when they are plain values, other options by name, and `extra_body` by its keys (see
-  "Safety rails" in `docs/EVAL_HARNESS.md`). Estimate first; this makes no calls:
+  The key variables and proxy user names and passwords are replaced by `REDACTED` wherever HOUSE writes or prints,
+  as typed, JSON-escaped (as Python, Go and .NET write it), percent-encoded and (for a proxy) in base64. A value
+  under 8 characters, or only part of a key, is not replaced. `extra_body` is sent as given and recorded by its
+  keys only; its values are replaced in error text, not in model answers, so keep keys out of it. A command-line
+  error never repeats the arguments it rejects. `run.json` records `--agent-opt` values HOUSE knows only when they
+  are plain values, other options by name (see "Safety rails" in `docs/EVAL_HARNESS.md`). Estimate first; this
+  makes no calls:
   `py -m house_sim --run-agent llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
   The prices in `house_sim/eval/prices.json` must be checked against the provider's current price list.
 

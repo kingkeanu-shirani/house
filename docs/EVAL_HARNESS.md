@@ -150,7 +150,8 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   Thinking is left at the model default (adaptive); `effort=low|medium|high|xhigh|max` sets `output_config.effort`.
   `fallbacks` (server-side refusal fallback, `"default"` or `[{"model": ...}]`) is **off by default** because a
   fallback model would silently answer under another model's name in the results; when enabled, transcripts record
-  `served_model`. Usage: `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`.
+  `served_model`. Any other form, or a fallback model that is not a plain model name, is refused before anything is
+  written. Usage: `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`.
 * **openai-compatible**: `POST {base_url}/chat/completions`, `Authorization: Bearer $OPENAI_API_KEY` when set;
   `model`, `messages` (system + user), `temperature` (0.0 default), `max_tokens` (2000), `seed` when given,
   `response_format: {"type": "json_object"}` unless `json_mode=false`. Usage `prompt_tokens`,
@@ -180,12 +181,22 @@ environment, and replaces the secret values it knows wherever it writes or print
   name (the agent spec, `--agent-opt model=`, `mock:<model>`) goes through `agents.check_model`: 1 to 128 letters,
   digits and `. _ : / -`, starting with a letter or a digit. A refusal (`ValueError`, or `LLMConfigError` from the
   transport) says which input broke which rule and never shows the value. An unknown agent spec or LLM provider is
-  not shown either; the error lists the valid ones. `run()` makes these checks before it prints or writes anything,
-  in real, dry and injected-transport runs alike.
+  not shown either; the error lists the valid ones. `--agent-opt fallbacks=` must be `"default"` or a list of
+  `{"model": <plain model name>}`. `run()` makes these checks before it prints or writes anything, in real, dry and
+  injected-transport runs alike, and it also refuses an agent spec, `--agent-opt model=` or `base_url=`, or
+  `--run-id` that holds the value of a key variable or a proxy credential (a key typed as the model would otherwise
+  name the results folder, cut to a slug the scrubber cannot match).
+* **A plain input is sent and recorded as given.** HOUSE cannot tell a key in a URL path (`/v2/<key>`) or in a model
+  name from any other path or name, so it does not refuse one unless it is the value of a key variable: it is sent,
+  and recorded in `run.json`, logs, `episodes.jsonl` and the results folder name. Do not type a key there.
+* **Command-line errors never show arguments.** argparse quotes what it rejects (a mistyped flag and the value after
+  it, a bad choice or number), so every HOUSE parser cuts the message before the first quoted argument:
+  `error: unrecognized arguments (the arguments are not shown)`. `--run-agent=<spec>` (the `=` form) is dispatched
+  like `--run-agent <spec>`.
 * **Inputs refused since this rule, and what to change:**
   * a key or password in the URL (`https://user:key@host/v1`, `?api-key=...`, `?key=...`, `#token=...`): put the
     key in `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. HOUSE sends keys only in headers, so a gateway that takes its
-    key only in the URL cannot be used;
+    key only in user-info, the query or a fragment cannot be used (one that takes it in the path can, but see above);
   * any query other than a single `?api-version=<version>` (`?api-version=1&deployment=x`, `?region=eu`): move the
     value into the path, if the gateway accepts that;
   * `%`-escapes, spaces or non-ASCII characters (`https://gw.exämple.org/v1`): write the host in its `xn--` form
@@ -201,7 +212,8 @@ environment, and replaces the secret values it knows wherever it writes or print
   refused, naming the header and its variable but never the value: `http.client` would quote the whole value in
   its error. Other control characters, such as a trailing tab, are sent as they are.
 * A key goes only over https, or over plain http to a loopback host (`localhost`, `127.0.0.0/8`, `::1`: a local
-  gateway such as Ollama), sent directly even when `HTTP_PROXY` is set, so no proxy sees it in clear. Plain http
+  gateway such as Ollama). A loopback host is always reached directly, with or without a key, over http or https,
+  even when `HTTP_PROXY` or `HTTPS_PROXY` is set, so no proxy sees the request. Plain http
   to any other host with a key is refused before any connection (`LLMConfigError`, fatal: the run stops), and the
   message names the variable the key came from. An http base URL without a key (a keyless remote gateway) is still
   allowed; `OPENAI_API_KEY` goes to every openai-compatible endpoint, so unset it for one.
@@ -211,17 +223,25 @@ environment, and replaces the secret values it knows wherever it writes or print
   * each API key variable that is set (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`);
   * each proxy variable's user name and password (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`...), and the base64
     `user:password` urllib sends in `Proxy-Authorization`;
-  * every string value inside `extra_body`.
 
-  It replaces each value, and its JSON-escaped and percent-encoded forms, with `REDACTED`. **A value under 8
-  characters is left alone** (a local gateway's placeholder key such as `x` or `ollama` would otherwise be replaced
-  inside every word). It runs where results are written or printed: `run.json`, `episodes.jsonl`, logs,
-  transcripts, the run summary, every message printed to stdout or stderr, and provider and transport error text
-  (before it is cut to length). An answer that holds a known secret (a gateway echoing the request) is replaced
-  before the agent reads it, so the key is not parsed, remembered, sent again or written to the env replay, and it
-  is not written to the response cache. Everything else, model answers and requests included, is recorded as it is.
+  It replaces each value with `REDACTED`, as written and in the forms an echo uses: JSON-escaped as Python, Go
+  (`&`, `<`, `>` as `&`...) and .NET (also `'` and `+`) write it, with `\u` hex in either case, and
+  percent-encoded with hex in either case. **A value under 8 characters is left alone** (a local gateway's
+  placeholder key such as `x` or `ollama` would otherwise be replaced inside every word). It runs where results are
+  written or printed: `run.json`, `episodes.jsonl`, logs, transcripts, the run summary, every message printed to
+  stdout or stderr, and error text (a provider's, the transport's, or any exception an episode records) before it is
+  cut to length. An answer that holds a known secret (a gateway echoing the request) is replaced before the agent
+  reads it, so the key is not parsed, remembered, sent again or written to the env replay, and it is not written to
+  the response cache; an answer whose own command JSON spells one with escapes is dropped (an unusable step) and
+  not cached either. Everything else, model answers and requests included, is recorded as it is.
+* **`extra_body` is sent as given.** It is recorded by its key names only (`run.json` `agent_options`, and
+  `"<not recorded>"` for each of its fields in a transcript's request copy). Its string values (8 characters or
+  more) are also replaced in error text, where a gateway quotes the field it rejects, but not in model answers or
+  anywhere else: an answer naming the provider `extra_body` routes to, or an action name from a schema enum in it,
+  reaches the agent, the cache and the transcript unchanged. Keys belong in the key variables, not in `extra_body`.
 * What the scrubber cannot know stays: a secret under 8 characters, part of a key (a 401 that quotes only its first
-  characters), or a secret given some other way than the variables above. Keep secrets out of free-text options.
+  characters), an `extra_body` value a model repeats in an answer, or a secret given some other way than the
+  variables above. Keep secrets out of free-text options.
 * `run.json` `agent_options` records an option an agent's constructor names (`temperature`, `seed`, `base_url`...)
   with its value when that is a string, number, boolean or null; any other option, or a known one holding a list or
   an object, by name only (`"<not recorded>"`); `extra_body` as its key names only.
@@ -534,12 +554,14 @@ re-scoring by replay, parallel determinism, dry run and CLI; the oracle succeeds
 Test-split regressions: an LLM reply that restates the held-out phrasing (text-only, malformed tool input, memory
 note) never reaches `results/` (logs, run.json, cache); the test-split response cache lives in the private directory
 and is refused inside the repository or `--out`. Secrets: a base URL or model name that is not plain is refused
-from every source without being shown, and a query goes after the provider path (`TestPlainInputs`, one test per
-rule, with the scrubber and the cache directory's mode); `TestSecretCanaries` is a table of every leaking form found
-so far (each input source in a real run against loopback stubs, an injected-transport run and a dry run; provider
-errors, proxy answers and 200 answers that echo a key, a proxy credential or an `extra_body` value) and checks that
-no NOTREAL canary or its base64 form reaches a file or folder name under the results folder, the response cache,
-stdout, stderr or an exception (also `TestNetworkSafety`, `TestOpenAICompatible`). Red-team regressions:
+from every source without being shown, a key typed into a plain input and malformed `fallbacks` are refused, and a
+query goes after the provider path (`TestPlainInputs`, one test per rule, with the scrubber; the cache directory's
+mode in `TestEpisodeNonce`); `TestSecretCanaries` is a table of every leaking form found so far (each input source
+in a real run against loopback stubs, an injected-transport run and a dry run; provider errors, proxy answers and
+200 answers that echo a key, a proxy credential or an `extra_body` value, Go-escaped echoes, an error quoting a key
+past the cut) and checks that no NOTREAL canary or its base64 form reaches a file or folder name under the results
+folder, the response cache, stdout, stderr or an exception, with a command line argparse rejects (also
+`TestNetworkSafety`, `TestOpenAICompatible`: an answer repeating an `extra_body` word is cached and unchanged). Red-team regressions:
 test logs carry only keyed (split-key HMAC) digests of the instruction and memory note, never a plain SHA-256
 (`TestKeyedPrivateDigests`); an unpriced hosted model is refused under a cost cap or on a non-loopback host, by
 `run()` before any call or file and by the agent per request, loopback and declared-free models run, and the dry run
