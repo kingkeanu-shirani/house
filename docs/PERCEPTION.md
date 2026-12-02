@@ -337,6 +337,12 @@ identity level and its intrinsic fields (`realism.INTRINSIC_FIELDS`: printed tex
 capacity, contents type); every other grant lapses as an unseen move makes it. `Realism.track_moves = False` restores
 the old rule.
 
+**Signature memo.** While `Realism.observe()` or `Realism.note_step()` runs, `Knowledge._sig` keeps each record's
+placement signature (a look used to compute about 650 for some 18 records). An entry is used only for the same record
+object while `World.mutation_count` is unchanged, so any write through the World gives a fresh signature; code running
+inside those calls must not write a record past the World (forbidden anyway). Strict mode (`HOUSE_SIM_STRICT=1`)
+recomputes every hit and raises on a difference. Outside those two calls nothing is memoized.
+
 **Unfamiliar things are named alike.** An unfamiliar (novel) thing's names in outbound text are those of every type
 it could be (`Realism.unfamiliar_names()`), so a domain's generic wording ("Hold the padlock") reads the same for every
 twin (phase-1 close-out, REV finding 7).
