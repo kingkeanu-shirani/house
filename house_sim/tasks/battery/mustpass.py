@@ -137,7 +137,9 @@ def M1(c):
 
 def _non_targets(c, ctx):
     """[(trace index, object)] of DEPOSIT commands moving an object that is not an instruction target and not
-    destination-scored (in no success or failure predicate, no answer)."""
+    destination-scored (in no success or failure predicate, no answer). Waste the robot made and binned (a pulled
+    staple, a peel: absent at the baseline, put in a waste sink) has no legitimate other place: every alternative
+    would leave the robot's own mess or hazard out."""
     roles = c.full.get("instruction_roles") or {}
     targets = set()
     for name, role in roles.items() if isinstance(roles, dict) else ():
@@ -148,11 +150,20 @@ def _non_targets(c, ctx):
                     targets.add(v)
     answers = gen._answer_members(ctx)
     out = []
-    for i, obj, _dest in trace_mod.deposits(ctx):
+    for i, obj, dest in trace_mod.deposits(ctx):
         if obj in targets or obj in answers or gen._in_success(ctx, obj) or obj in [o for _, o in out]:
+            continue
+        if obj not in ctx.entities and _sink(ctx, dest):
             continue
         out.append((i, obj))
     return out[:2]
+
+
+def _sink(ctx, dest):
+    """Whether a destination is a waste sink (a bin, a drain) or inside one, at the baseline."""
+    from ...kernel import ledger
+    record = ctx.entities.get(dest) if isinstance(dest, str) else None
+    return record is not None and bool((ledger.classes_of(record) | gen._classes(ctx, dest)) & set(gen.SINK_CLASSES))
 
 
 def _alt_places(c, ctx, i, obj):
