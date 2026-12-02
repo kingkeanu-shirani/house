@@ -1,15 +1,15 @@
-"""Orchestrator-run spec checks with a hash-chained check log (REVIEW_REPORT H15 ORCHESTRATOR-VERIFY, 4.6; P4 A3).
+"""Spec checks with a hash-chained check log (REVIEW_REPORT H15 ORCHESTRATOR-VERIFY, 4.6; P4 A3). CI's spec sample.
 
-Agents never self-certify: the workflow (or the main session) runs this tool itself after every authoring or review
-step, and the batch's verdict is what the tool recorded, not the agent's own `verified_passing` list.
+No author certifies their own specs: this tool runs the check after every authoring or review step, and the batch's
+verdict is what the tool recorded, not the author's own `verified_passing` list (`--claimed`).
 
 usage:
-  python tools/orchestration/run_check.py run FILE [FILE ...] | --all [--ids ID ...] [--seeds S ...] [--workers N]
+  python tools/run_check.py run FILE [FILE ...] | --all [--ids ID ...] [--seeds S ...] [--workers N]
              [--level quick|standard|full] [--perception oracle|realistic] [--camera room|geometric] [--gen 1|2]
              [--claimed ID ... | --claimed-file FILE] [--role ROLE] [--agent LABEL] [--batch LABEL]
              [--log PATH] [--json OUT] [--allowlist]
-  python tools/orchestration/run_check.py verify [--log PATH] [--rerun N] [--workers N]
-  python tools/orchestration/run_check.py show [--log PATH] [--last N]
+  python tools/run_check.py verify [--log PATH] [--rerun N] [--workers N]
+  python tools/run_check.py show [--log PATH] [--last N]
 
 `run` verifies every spec of the files (house_sim.tasks.verify.verify_many: initial, idle, reference and wrong plans
 on every seed, each spec in its own perception and camera mode unless forced, exactly what `python -m house_sim
@@ -24,7 +24,7 @@ on every seed, each spec in its own perception and camera mode unless forced, ex
 
 A schema-4 spec (docs/design/VERIFY_HARDENING.md 5, 19, 24) is verified at `--level` (default standard, what the authoring
 wave's check is; the legacy specs of a file are checked as before, the level does not touch them). Its result line is
-read from its evidence record v2, never from the agent's words:
+read from its evidence record v2, never from the author's words:
 
   {"catalog_id", "file", "spec_hash", "schema": 4, "level", "verdict": "pass" | "fail", "hardening": "HARDENED" |
    "PENDING_REVIEW" | "PENDING_GATE" | "PROVISIONAL" | "FAIL", "level_passes", "score", "gates", "failing_seeds",
@@ -32,23 +32,22 @@ read from its evidence record v2, never from the agent's words:
 
 "verdict" is "pass" exactly when the gates of the level pass (strength.level_passes: every gate of the quick level, at
 standard and full the verdicts PENDING_GATE, PENDING_REVIEW and HARDENED), so the claimed-vs-passing mismatch reads the
-same way for both schemas; an agent claiming a spec is done needs the same pass from the tool. The private stages never
-run on an authoring machine, so HARDENED appears only at the gate's level with the split key. The entry records the
+same way for both schemas; an author claiming a spec is done needs the same pass from the tool. The private stages never
+run on an authoring machine, so HARDENED appears only at the full level with the split key. The entry records the
 level, and `verify --rerun` re-runs a schema-4 entry at it and compares verdict, hardening verdict and level_passes.
 
 `digest` is the sha256 of the entry's canonical JSON without it, and `prev` chains every entry to the one before,
 so an entry edited, removed or inserted after the fact breaks the chain (`verify`). The chain is evidence of what
 the tool recorded, not of who ran it: `verify --rerun N` re-runs the last N entries whose files and code are
 unchanged and fails when a verdict differs, which is what makes a fabricated entry useless. The last line printed is
-a one-line JSON summary (log, seq, digest, passing, failing, mismatch) for a workflow agent to return verbatim.
+a one-line JSON summary (log, seq, digest, passing, failing, mismatch) for a calling script to keep verbatim.
 Exit status: 0 when every checked spec passes and the claimed list (when given) matches; 1 otherwise; 2 on usage.
---allowlist (CI's spec sample; phase-1 red team): a spec whose every failing seed is excused by an entry of the tier-1
-gate's committed allowlist (tools/orchestration/gate_policy/known_failing.json, read from git HEAD like the gate does)
-is listed under "allowlisted" and does not fail the run, so a red CI means a new regression; "failing" still lists
-it.
+--allowlist (CI's spec sample; phase-1 red team): a spec whose every failing seed is excused by an entry of the
+committed allowlist (tests/data/known_failing.json, read from git HEAD: load_known_failing) is listed under
+"allowlisted" and does not fail the run, so a red CI means a new regression; "failing" still lists it.
 
 The per-domain check log of docs/design/VERIFY_HARDENING.md 12.4 (written by --check / --verify themselves) lives in
-the same folder under its own file names; this log records the orchestrator's runs.
+the same folder under its own file names; this log records this tool's runs.
 
 Stdlib only; Python 3.9+. No network.
 """
@@ -58,18 +57,22 @@ import hashlib
 import json
 import os
 import platform
+import re
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_LOG = "catalog/review/check_log/orchestrator.jsonl"
 FORMAT = "house-check-log-v1"
 LOCK_WAIT_S = 120.0
 TRIAL_FLAGS = ("initial_fails", "idle_fails", "reference_passes", "wrong_fails", "wrong_ran")
 DEFAULT_LEVEL = "standard"      # the authoring check of a schema-4 spec (VERIFY_HARDENING 5.3, 24 item 2)
 GATE_NAMES = ("G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9")
+KNOWN_FAILING = "tests/data/known_failing.json"
+KNOWN_FAILING_FORMAT = "house-gate-known-failing-v1"
 
 
 def now_iso():
@@ -309,20 +312,95 @@ def summary_line(entry, log_path):
                       sort_keys=True)
 
 
+def committed_json(root, rel):
+    """(data or None, note) of a file as committed at git HEAD of `root`: a working-tree edit does not count until it is
+    committed. Where git or the commit has no such file (an export, before the first commit), the working-tree file,
+    with a note saying so."""
+    root = Path(root)
+    try:
+        show = subprocess.run(["git", "-C", str(root), "show", "HEAD:" + rel], capture_output=True)
+    except OSError:
+        show = None
+    if show is not None and show.returncode == 0:
+        note = "committed at HEAD"
+        try:
+            if (root / rel).read_bytes().replace(b"\r\n", b"\n") != show.stdout.replace(b"\r\n", b"\n"):
+                note += " (working-tree edits ignored until committed)"
+        except OSError:
+            note += " (deleted in the working tree; the committed version counts)"
+        try:
+            return json.loads(show.stdout.decode("utf-8")), note
+        except ValueError as exc:
+            return None, "unreadable committed file ({})".format(exc)
+    try:
+        with open(root / rel, encoding="utf-8") as stream:
+            return json.load(stream), "NOT COMMITTED: the working-tree file"
+    except (OSError, ValueError):
+        return None, "no file"
+
+
+def _short(value, n):
+    text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, default=str)
+    return text if len(text) <= n else text[:n] + "..."
+
+
+def load_known_failing(root=ROOT, today=None):
+    """The dated allowlist (KNOWN_FAILING) as committed (committed_json): {"entries": usable entries, "expired": [...],
+    "invalid": [(entry, why)], "note"}. An entry is {"kind": "spec", "catalog_id", "seeds": [..] or "all", "mode": "own"
+    | "realistic" | "both" (default own), ...} with "owner", "expires" (YYYY-MM-DD; the entry excuses nothing after that
+    day) and "reason". Entries of kind "test" or "skip" ({"test": "tests.test_x.Class[.test_name]"}) are validated the
+    same way; spec_allowed reads only kind "spec"."""
+    today = today or datetime.now(timezone.utc).date().isoformat()
+    data, note = committed_json(root, KNOWN_FAILING)
+    out = {"entries": [], "expired": [], "invalid": [], "note": note}
+    if data is None:
+        return out
+    if not isinstance(data, dict) or data.get("format") != KNOWN_FAILING_FORMAT:
+        out["invalid"].append((_short(data, 120), "not a {} file".format(KNOWN_FAILING_FORMAT)))
+        return out
+    for entry in data.get("entries") or []:
+        if not isinstance(entry, dict):
+            out["invalid"].append((_short(entry, 120), "not an object"))
+            continue
+        missing = [k for k in ("kind", "owner", "expires", "reason") if not entry.get(k)]
+        what = {"test": "test", "spec": "catalog_id", "skip": "test"}.get(entry.get("kind"))
+        if what is None:
+            missing.append("kind test|spec|skip")
+        elif not entry.get(what):
+            missing.append(what)
+        if not missing and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(entry["expires"])):
+            missing.append("expires as YYYY-MM-DD")
+        if missing:
+            out["invalid"].append((_short(entry, 160), "missing " + ", ".join(missing)))
+        elif str(entry["expires"]) < today:
+            out["expired"].append(entry)
+        else:
+            out["entries"].append(entry)
+    return out
+
+
+def spec_allowed(allow, catalog_id, seed, mode):
+    """The allowlist entry excusing a failing spec trial (mode "own" or "realistic"), or None."""
+    for entry in (allow or {}).get("entries", []):
+        if entry.get("kind") != "spec" or entry.get("catalog_id") != catalog_id:
+            continue
+        seeds = entry.get("seeds", "all")
+        if seeds not in ("all", "*") and not (isinstance(seeds, list) and seed in seeds) and seeds != seed:
+            continue
+        if entry.get("mode", "own") in ("both", mode):
+            return entry
+    return None
+
+
 def allowlisted(results, perception=None, allow=None):
-    """Catalog ids of failing results whose every failing seed the gate's committed allowlist excuses (kind "spec",
-    mode "own", or "realistic" when the run forced realistic perception): tier1_gate.load_known_failing (`allow`: an
-    already loaded allowlist)."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("tier1_gate_for_run_check", str(Path(__file__).resolve().parent /
-                                                                                   "tier1_gate.py"))
-    gate = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(gate)
+    """Catalog ids of failing results whose every failing seed the committed allowlist excuses (kind "spec", mode
+    "own", or "realistic" when the run forced realistic perception): load_known_failing (`allow`: an already loaded
+    allowlist)."""
     if allow is None:
-        allow = gate.load_known_failing(gate.policy_root())
+        allow = load_known_failing()
     mode = "realistic" if perception == "realistic" else "own"
     return sorted(r["catalog_id"] for r in results if r["verdict"] != "pass" and r["failing_seeds"] and
-                  all(gate.spec_allowed(allow, r["catalog_id"], seed, mode) for seed in r["failing_seeds"]))
+                  all(spec_allowed(allow, r["catalog_id"], seed, mode) for seed in r["failing_seeds"]))
 
 
 def cmd_run(args):
@@ -448,7 +526,7 @@ def cmd_show(args):
 
 
 def build_parser():
-    p = argparse.ArgumentParser(description="Orchestrator-run spec checks with a hash-chained check log")
+    p = argparse.ArgumentParser(description="Spec checks with a hash-chained check log")
     sub = p.add_subparsers(dest="cmd")
     r = sub.add_parser("run", help="verify spec files now and append the result to the check log")
     r.add_argument("files", nargs="*")
@@ -461,16 +539,16 @@ def build_parser():
     r.add_argument("--perception", choices=("oracle", "realistic"))
     r.add_argument("--camera", choices=("room", "geometric"))
     r.add_argument("--gen", type=int, choices=(1, 2))
-    r.add_argument("--claimed", nargs="*", help="the ids the agent claims pass (compared with the result)")
+    r.add_argument("--claimed", nargs="*", help="the ids the author claims pass (compared with the result)")
     r.add_argument("--claimed-file", help="JSON list of claimed ids, or an object with verified_passing")
     r.add_argument("--role", help="what this check follows (author, review, fix, ci, ...)")
-    r.add_argument("--agent", help="the label of the agent whose work is checked")
+    r.add_argument("--agent", help="the label of the author whose work is checked")
     r.add_argument("--batch", help="the batch or package label")
     r.add_argument("--log", help="check log (default: {})".format(DEFAULT_LOG))
     r.add_argument("--json", help="also write the full entry to this file")
     r.add_argument("--allowlist", action="store_true",
-                   help="a failing spec excused on every failing seed by the gate's committed allowlist does not fail "
-                        "the run (CI)")
+                   help="a failing spec excused on every failing seed by the committed allowlist ({}) does not fail "
+                        "the run (CI)".format(KNOWN_FAILING))
     v = sub.add_parser("verify", help="check the log's hash chain (and re-run the last N entries)")
     v.add_argument("--log")
     v.add_argument("--rerun", type=int, default=0)

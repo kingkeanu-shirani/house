@@ -1,28 +1,28 @@
 """Run every tests/test_*.py normally and with HOUSE_SIM_STRICT=1 (parallel), summarise results.
 
-usage: python green_tests.py [jobs] [pattern] [--modes normal,strict] [--tests-dir DIR] [--json OUT]
-                             [--registry FILE|committed|none]
-       python green_tests.py --perf [pattern] [--attempts N] [--modes normal,strict] [--tests-dir DIR] [--json OUT]
+usage: python tools/green_tests.py [jobs] [pattern] [--modes normal,strict] [--tests-dir DIR] [--json OUT]
+                                   [--registry FILE|committed|none]
+       python tools/green_tests.py --perf [pattern] [--attempts N] [--modes normal,strict] [--tests-dir DIR]
+                                   [--json OUT]
+       python tools/green_tests.py _unittest OUT TARGET ...      (the worker: one run, outcomes written to OUT)
 
-One process per file and mode (HOUSE_SIM_DOMAINS unset), through the tier-1 gate's `_unittest` worker (the report and
-exit status of `python -m unittest`, plus every test's outcome). The summary goes to stdout and the per-file results
-to tools/orchestration/green_tests.json (or --json OUT; the tier-1 gate reads the default file for its time
-estimates). Exit status: 0 when every run passes, 1 when any fails (CI and the orchestrator read it), 2 when no test
-file matches.
+One process per file and mode (HOUSE_SIM_DOMAINS unset), through this script's `_unittest` worker (the report and exit
+status of `python -m unittest`, plus every test's outcome). The summary goes to stdout and the per-file results to
+results/green_tests.json (git-ignored; or --json OUT). Exit status: 0 when every run passes, 1 when any fails (CI reads
+it), 2 when no test file matches.
 
 Wall-clock bounds are not part of the correctness verdict (phase-1 red team, K-GATE2), but their bodies are part of the
-correctness suite (phase-1 close-out, K-GATE3; tools/orchestration/wallclock.py): the parallel runs set
+correctness suite (phase-1 close-out, K-GATE3; tools/wallclock.py): the parallel runs set
 HOUSE_SIM_PERF_TESTS=0 (an explicit value in the caller's environment is kept) and the worker runs every perf-marked
 test relaxed -- its body runs, its timing cannot fail (a counting clock, or the wall_clock_bound helper recording
 instead of asserting). A run fails when a perf-marked test still skips its body ("wall-clock bound off") without the
 registry's dated exception, and the whole run fails when a test file of the project carries a perf mark the committed
-registry (tools/orchestration/gate_policy/perf_tests.json; --registry) does not list, a perf mark that reads the switch
+registry (tests/data/perf_tests.json; --registry) does not list, a perf mark that reads the switch
 outside its own guard (wallclock.mark_problems), or the committed registry lists a bound without a mark in the tree.
 Workers never read a bytecode file of the tree (PYTHONPYCACHEPREFIX, a fresh folder per run: closeout_REV 3, a planted
 unchecked-hash .pyc replaced the code every check ran). `--perf` is the perf job: the
 bounds alone, one process at a time, HOUSE_SIM_PERF_TESTS=1, each bound passing when one of --attempts runs (default 3)
-meets it -- the tolerance for a machine that is busy for a moment. The tier-1 gate runs the same job in G7, alone after
-its benchmarks.
+meets it -- the tolerance for a machine that is busy for a moment.
 """
 import argparse
 import atexit
@@ -38,7 +38,7 @@ import sys
 import tempfile
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.dirname(os.path.abspath(__file__))
 PERF_ENV = "HOUSE_SIM_PERF_TESTS"
 ATTEMPTS = 3
@@ -46,8 +46,7 @@ _WALLCLOCK = []
 
 
 def wallclock():
-    """tools/orchestration/wallclock.py (perf marks, the registry, the relax plan), loaded once from beside this
-    script."""
+    """tools/wallclock.py (perf marks, the registry, the relax plan), loaded once from beside this script."""
     if not _WALLCLOCK:
         spec = importlib.util.spec_from_file_location("wallclock_for_green_tests", os.path.join(HERE, "wallclock.py"))
         module = importlib.util.module_from_spec(spec)
@@ -79,7 +78,7 @@ def pycache_prefix():
 
 
 def run(path, strict, cwd, plan_path=None, work=None, excused=()):
-    """One correctness run of a test file through the gate's _unittest worker. The row: file, strict, rc, ran,
+    """One correctness run of a test file through the _unittest worker. The row: file, strict, rc, ran,
     skipped, secs, outcomes (the ids of every outcome that is not "ok"), bounds_skipped (perf-marked tests that
     skipped their body without a registry exception: the run fails) and tail."""
     env = dict(os.environ)
@@ -99,7 +98,7 @@ def run(path, strict, cwd, plan_path=None, work=None, excused=()):
     except OSError:
         pass
     t = time.time()
-    p = subprocess.run([sys.executable, os.path.join(HERE, "tier1_gate.py"), "_unittest", out_json,
+    p = subprocess.run([sys.executable, os.path.abspath(__file__), "_unittest", out_json,
                         os.path.relpath(path, cwd)], cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8",
                        errors="replace")
     out = p.stderr + p.stdout
@@ -124,6 +123,89 @@ def run(path, strict, cwd, plan_path=None, work=None, excused=()):
             "bounds_skipped": skipped_bounds, "tail": "" if rc == 0 else out[-3000:]}
 
 
+def worker_unittest(out_path, *targets):
+    """Run test targets exactly as `python -m unittest <target> ...` does (the same report on stderr, exit status 0 /
+    1, and 5 when no test ran) and write every test's outcome to out_path: {"tests": {test id: "ok" | "skip" | "perf"
+    | "xfail" | "xpass" | "fail" | "error"}, "ran"} (FIX2: exit codes alone let a failing test skipped with
+    @unittest.skip, or a deleted test file, pass). "perf" is a test skipped with the wall-clock bound's message
+    (wallclock.SKIP_REASON): it never ran its body. Returns the exit status.
+
+    In a correctness run (HOUSE_SIM_PERF_TESTS=0) every perf-marked test runs relaxed (wallclock.relax: its body runs,
+    its timing cannot fail), following the plan the caller wrote to HOUSE_SIM_PERF_PLAN ({test id: "count" | "helper" |
+    "skip"}); without one, every perf mark of the target files is relaxed (none keeps its skip)."""
+    import unittest
+    sys.path[:] = [p for p in sys.path if p and os.path.realpath(p) != os.path.realpath(HERE)]
+    sys.path.insert(0, os.getcwd())          # like `python -m unittest`: the project (cwd) first, not this folder
+    outcomes = {}
+    plan, undo = {}, {}
+    if os.environ.get(PERF_ENV) == "0":
+        # every perf mark of the target files is relaxed; the caller's plan decides their modes (its "skip" entries:
+        # the registry's exceptions), so a mark the plan does not list (a test folder it did not scan) is relaxed too
+        wc = wallclock()
+        plan = wc.perf_plan(wc.flat_marks(wc.perf_marks(wc.target_files(targets, os.getcwd()))), {})
+        if os.environ.get(wc.PLAN_ENV):
+            plan.update(wc.load_plan(os.environ[wc.PLAN_ENV]))
+
+    def note(test, outcome):
+        tid = test.id() if hasattr(test, "id") else str(test)
+        if outcomes.get(tid) not in ("fail", "error"):
+            outcomes[tid] = outcome
+
+    class Result(unittest.TextTestResult):
+        def startTest(self, test):
+            mode = plan.get(test.id()) if hasattr(test, "id") else None
+            if mode:
+                undo[test.id()] = wallclock().relax(test, mode)
+            super().startTest(test)
+
+        def stopTest(self, test):
+            super().stopTest(test)
+            restore = undo.pop(test.id(), None) if hasattr(test, "id") else None
+            if restore:
+                restore()
+
+        def addSuccess(self, test):
+            super().addSuccess(test)
+            note(test, "ok")
+
+        def addFailure(self, test, err):
+            super().addFailure(test, err)
+            note(test, "fail")
+
+        def addError(self, test, err):
+            super().addError(test, err)
+            note(test, "error")
+
+        def addSkip(self, test, reason):
+            super().addSkip(test, reason)
+            note(test, "perf" if str(reason).startswith(wallclock().SKIP_REASON) else "skip")
+
+        def addExpectedFailure(self, test, err):
+            super().addExpectedFailure(test, err)
+            note(test, "xfail")
+
+        def addUnexpectedSuccess(self, test):
+            super().addUnexpectedSuccess(test)
+            note(test, "xpass")
+
+        def addSubTest(self, test, subtest, err):
+            super().addSubTest(test, subtest, err)
+            if err is not None:
+                note(test, "fail" if issubclass(err[0], test.failureException) else "error")
+
+    class Runner(unittest.TextTestRunner):
+        resultclass = Result
+
+    program = unittest.main(module=None, argv=["python -m unittest"] + list(targets), testRunner=Runner, exit=False)
+    result = program.result
+    with open(out_path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"tests": dict(sorted(outcomes.items())), "ran": result.testsRun}, f, indent=1, sort_keys=True)
+        f.write("\n")
+    if result.testsRun == 0 and not result.skipped:
+        return 5
+    return 0 if result.wasSuccessful() else 1
+
+
 def perf_tests(files):
     """{file name: [test ids]} of the wall-clock bounds of test files: test methods of a TestCase class whose body
     reads HOUSE_SIM_PERF_TESTS (the legacy guard) or calls wallclock.wall_clock_bound. Ids are "<tests folder>.
@@ -133,13 +215,13 @@ def perf_tests(files):
 
 def run_perf(ids_by_file, modes, attempts, cwd, work, base_env=None, timeout=1800):
     """The perf job: every bound of `ids_by_file` ({file name: [test ids]}) alone, one process per file and mode at
-    a time (HOUSE_SIM_PERF_TESTS=1; strict mode with HOUSE_SIM_STRICT=1), through the tier-1 gate's _unittest worker
+    a time (HOUSE_SIM_PERF_TESTS=1; strict mode with HOUSE_SIM_STRICT=1), through the _unittest worker
     (per-test outcomes); the bounds that did not pass are run again, up to `attempts` runs in all. A bound passes when
     one run meets it (ok, or skipped for a reason of its own). Returns one row per file and mode: {"file", "mode",
     "ids", "failed" (every attempt failed), "attempts" {id: runs}, "secs", "tail" (the last failing run's report)}."""
     os.makedirs(work, exist_ok=True)
     rows = []
-    script = os.path.join(HERE, "tier1_gate.py")
+    script = os.path.abspath(__file__)
     for name in sorted(ids_by_file):
         ids = sorted(set(ids_by_file[name]))
         for mode in modes:
@@ -257,13 +339,15 @@ def bound_policy(files, registry, tests_dir):
 
 
 def main(argv):
+    if argv[:1] == ["_unittest"]:
+        return worker_unittest(argv[1], *argv[2:])
     p = argparse.ArgumentParser(description="every test file, normal and strict, in parallel")
     p.add_argument("positional", nargs="*", metavar="[jobs] [pattern]",
                    help="parallel processes (default 6; the perf job runs one at a time) and a file pattern "
                         "(default test_*.py)")
     p.add_argument("--modes", default="normal,strict", help="comma list of normal,strict")
     p.add_argument("--tests-dir", help="folder of the test files (default: <root>/tests); run from its parent")
-    p.add_argument("--json", help="results file (default: tools/orchestration/green_tests.json; --perf: none)")
+    p.add_argument("--json", help="results file (default: results/green_tests.json; --perf: none)")
     p.add_argument("--perf", action="store_true", help="the perf job: only the wall-clock bounds, alone, with retries")
     p.add_argument("--attempts", type=int, default=ATTEMPTS, help="--perf: runs per bound before it fails (default 3)")
     p.add_argument("--registry", help="the wall-clock bound registry: 'committed' (default for the project's tests "
@@ -316,11 +400,12 @@ def main(argv):
               "registry skip exception; assert them alone with --perf (registry: {})".format(
                   PERF_ENV, len(plan), len(excused), note))
     if unregistered:
-        print("UNREGISTERED wall-clock bound(s) (a perf mark the registry {} does not list; the main session registers "
-              "it after review): {}".format(wallclock().REGISTRY, ", ".join(unregistered)))
+        print("UNREGISTERED wall-clock bound(s) (a perf mark the registry {} does not list; register it there, "
+              "reviewed): {}".format(wallclock().REGISTRY, ", ".join(unregistered)))
     for tid, why in sorted(problems.items()):
         print("WALL-CLOCK BOUND PROBLEM {}: {}".format(tid, why))
-    out = args.json or os.path.join(os.path.dirname(os.path.abspath(__file__)), "green_tests.json")
+    out = args.json or os.path.join(ROOT, "results", "green_tests.json")
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(results, f, indent=1)
     for r in bad:

@@ -1,5 +1,5 @@
 {
- "about": "The committed registry of wall-clock bounds (tools/orchestration/wallclock.py; format in gate_policy/README.md): every test method that reads HOUSE_SIM_PERF_TESTS or calls wall_clock_bound. The correctness runs (green_tests.py, the tier-1 gate's G1 / G1b / G8) run each one relaxed -- its body runs, its timing cannot fail -- and fail on a mark not listed here and on a bound that skips its body without an unexpired skip exception naming its exact source. Main session only: the gate reads the committed version and G10 fails any package that edits it.",
+ "about": "The committed registry of wall-clock bounds (tools/wallclock.py): every test method that reads HOUSE_SIM_PERF_TESTS or calls wall_clock_bound. Each entry is {\"test\", \"file\", \"owner\"} and may carry a dated skip exception {\"skip\": {\"source_sha256\", \"expires\": \"YYYY-MM-DD\", \"reason\"}}. The correctness runs (tools/green_tests.py) run each one relaxed -- its body runs, its timing cannot fail -- and fail on a mark not listed here and on a bound that skips its body without an unexpired skip exception naming its exact source; tools/green_tests.py --perf asserts them alone. The runner reads the version committed at git HEAD: add a new bound here in the same reviewed commit as its test.",
  "bounds": [
   {
    "file": "test_body_core.py",

@@ -77,11 +77,18 @@ state and undo history. Reload with `py house_env.py --load-state state.json`.
 ## Tests and coverage
 
 ```console
-py -m unittest discover -s tests -v
+py tools/py39_lint.py
+py tools/green_tests.py 4
+py -m unittest tests.test_clock -v
 py house_env.py --verify
 py tools/report.py
 py house_env.py --demo
 ```
+
+`tools/green_tests.py N` runs every `tests/test_*.py` in its own process, normally and with `HOUSE_SIM_STRICT=1`,
+N at a time, as CI does (about an hour). Run single files while you work. In a fresh clone,
+`mkdir -p tasks/templates house_sim/data/actions` if a test asks for those folders (git does not carry empty
+folders).
 
 The full audit (`--verify`) takes several minutes and checkpoints every 100 entries.
 It runs reference, idle and wrong-action policies on seeds 0, 1, 2, 41 and 97 for
@@ -156,6 +163,7 @@ Details: `docs/EVAL_HARNESS.md`, `docs/SPLITS.md`, `docs/DATASET.md`, `docs/VIEW
 | `reports/` | Generated coverage, verification and leaderboard output (git-ignored; `reports/README.md`) |
 | `demos/` | Five sample section demos (replays) and their manifest |
 | `docs/` | Architecture, API, task schema, safety, evaluation and extensions |
+| `tools/` | Command-line tools, including the CI runners (`green_tests.py`, `run_check.py`) and the Python 3.9 lint |
 
 Optional installation into an existing Python environment with pip/setuptools:
 

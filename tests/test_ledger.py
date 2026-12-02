@@ -1414,13 +1414,10 @@ class CommittedDomainTests(unittest.TestCase):
         finally:
             shutil.rmtree(tmp)
 
-    def test_the_list_matches_the_committed_packages_and_the_gate_rules(self):
+    def test_the_list_matches_the_committed_packages(self):
         on_disk = sorted(p.name for p in (ROOT / "house_sim" / "systems").iterdir()
                          if p.is_dir() and (p / "__init__.py").exists())
         self.assertTrue(set(plugins.DOMAINS) <= set(on_disk))
-        rules = json.loads((ROOT / "tools" / "orchestration" / "gate_policy" / "rules.json").read_text(
-            encoding="utf-8"))
-        self.assertEqual(sorted(plugins.DOMAINS), sorted(rules["domains"]))
         try:
             tracked = subprocess.run(["git", "ls-files", "house_sim/systems"], cwd=str(ROOT), capture_output=True,
                                      text=True, timeout=60)

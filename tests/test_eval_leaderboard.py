@@ -1352,11 +1352,11 @@ class LogFormatTests(unittest.TestCase):
 
 
 class RegenScriptTests(unittest.TestCase):
-    """tools/orchestration/regen_leaderboard.sh runs from the project root wherever the checkout lives (its cd line was
-    a "%PROJECT%" placeholder that failed everywhere). Only the cd line runs here: the script itself re-runs 55
+    """tools/regen_leaderboard.sh runs from the project root wherever the checkout lives (its cd line was a
+    "%PROJECT%" placeholder that failed everywhere). Only the cd line runs here: the script itself re-runs 55
     episodes and rewrites reports/leaderboard.*."""
     PROJECT = Path(__file__).resolve().parents[1]
-    SCRIPT = PROJECT / "tools" / "orchestration" / "regen_leaderboard.sh"
+    SCRIPT = PROJECT / "tools" / "regen_leaderboard.sh"
 
     def cd_line(self):
         lines = [line.strip() for line in self.SCRIPT.read_text(encoding="utf-8").splitlines()
@@ -1367,7 +1367,7 @@ class RegenScriptTests(unittest.TestCase):
     def test_the_cd_line_is_relative_to_the_script(self):
         line = self.cd_line()
         self.assertNotIn("%", line)
-        self.assertIn('"$(dirname "$0")/../.."', line)
+        self.assertIn('"$(dirname "$0")/.."', line)
         self.assertIn("|| exit 1", line)            # never run the baselines from the wrong directory
 
     def test_the_cd_line_reaches_the_project_root_from_anywhere(self):
@@ -1378,7 +1378,7 @@ class RegenScriptTests(unittest.TestCase):
             self.skipTest("no bash (Git Bash or a Unix shell)")
         code = self.cd_line() + ' && "$PY" -c "import os; print(os.getcwd())"'
         with tempfile.TemporaryDirectory() as elsewhere:
-            relative = "tools/orchestration/regen_leaderboard.sh"
+            relative = "tools/regen_leaderboard.sh"
             for cwd, script in ((elsewhere, self.SCRIPT.as_posix()), (str(self.PROJECT), relative),
                                 (str(self.PROJECT / "tests"), "../" + relative)):
                 out = subprocess.run([bash, "-c", code, script], cwd=cwd, env=dict(os.environ, PY=sys.executable),

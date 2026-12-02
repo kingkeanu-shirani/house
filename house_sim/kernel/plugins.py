@@ -67,7 +67,7 @@ MESS_KINDS = {}         # kind -> MessKind (6.5)
 DERIVED_FIELDS = {}     # field name -> DerivedField (8.2)
 SETTINGS_SKILLS = {}    # field name -> [(types or None, fn)] in registration order (10.3)
 
-# The committed domain packages under house_sim/systems (the gate's rules "domains" list). load_domains imports only
+# The committed domain packages under house_sim/systems (tests/test_ledger.py checks them). load_domains imports only
 # these, never whatever else a folder listing finds there.
 DOMAINS = ("admin_inventory", "appliances_cooking", "cleaning", "climate", "electrical", "food", "manipulation",
            "mechanisms", "navigation_robot", "outdoor_plants", "people", "pets", "plumbing_liquids", "safety",

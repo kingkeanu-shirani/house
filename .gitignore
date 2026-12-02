@@ -27,7 +27,6 @@ private_results/
 /archive/
 # earlier git history, imported into this repository instead
 history.bundle
-tools/orchestration/green_tests.json
 # locally generated catalog analysis: batches (tools/make_batches.py), by_domain (tools/split_analysis.py), old gate records
 /catalog/analysis/
 

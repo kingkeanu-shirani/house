@@ -45,8 +45,9 @@ Each furnisher has its own stream, so adding one never changes another's draws. 
 
 Generation 1 is what every verified spec uses. Its output is pinned: `tests/data/gen1_digests.json` holds the digest
 of every default house of seeds 0-19 and of every distinct `house` block of the authored specs on seeds 0, 1, 2, 41
-and 97, and `tests/test_generator_compat.py` (plus gate check G5) keeps them equal. Only a main-session commit that
-names the round and the reason may re-record that file (`tools/orchestration/tier1_gate.py gen1-digests --write`).
+and 97, and `tests/test_generator_compat.py` keeps them equal (`python tools/gen1_digests.py` checks every entry).
+Only a reviewed commit that names the round and the reason may re-record that file
+(`python tools/gen1_digests.py --write --by ID --reason TEXT`).
 
 Generation 2 (`gen=2`; design: `docs/design/TIER1_SWEEP.md` sections 12-14) makes the household realistic:
 
@@ -182,7 +183,7 @@ kernel clock's meteorological seasons.
 ```
 python tools/layout_audit.py 40 [--gen 2] [--verbose] [--json OUT]   problems by kind and furnisher; exit 1 on a problem
 python tools/show_house.py SEED [ROOM ...] [--require garage] [--gen 2]   ASCII room grids (and the household)
-python tools/orchestration/tier1_gate.py gen1-digests               generation-1 digests vs the pinned file
+python tools/gen1_digests.py [--write --by ID --reason TEXT]       generation-1 digests vs the pinned file
 ```
 
 With `--gen 2` the layout audit also covers households with an infant, a toddler, roommates and three generations,

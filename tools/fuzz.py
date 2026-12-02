@@ -48,7 +48,7 @@ rotating by seed, so some packs run flat within a few hundred commands; even see
 sides, severities and latent flags, some cleared later), seeded by the house seed so the replay draws the same ones;
 failed arms drop what they hold, cameras and microphones fail, the network drops, the robot loses its pose. Both
 options are part of every house's replay and default to --perception mixed (the realistic proprioception and the
-sensor gates are rendered too). The tier-1 gate runs `--battery 5 --faults random` from BODY-FAULTS on and
+sensor gates are rendered too). The tier-1 gate ran `--battery 5 --faults random` from BODY-FAULTS on and
 `--coverage` from phase 1 on.
 Exit status 1 if a defect or a nondeterministic replay was found (coverage is reported, never an exit condition).
 """

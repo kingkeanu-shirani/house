@@ -1,12 +1,12 @@
 """Wall-clock bounds: the timing assertions of the unit suite, kept out of its verdict but not out of its coverage.
 
 A wall-clock bound fails under parallel load for reasons that are not regressions (phase-1 red team), so it is asserted
-only in the perf job (`green_tests.py --perf`, the tier-1 gate's G7: alone, best of 3 attempts). Until the phase-1
+only in the perf job (`green_tests.py --perf`: alone, best of 3 attempts). Until the phase-1
 close-out (K-GATE3) the correctness runs (HOUSE_SIM_PERF_TESTS=0) skipped such a test entirely, and a failing
 correctness test disguised as a bound (it skipped with the bound's message) kept CI green. Now:
 
-* **Every bound runs its body in the correctness runs; only the timing is relaxed.** The gate's `_unittest` worker
-  (which the gate's G1 / G1b / G8 and green_tests.py's correctness runs use) runs each perf-marked test with
+* **Every bound runs its body in the correctness runs; only the timing is relaxed.** The `_unittest` worker of
+  tools/green_tests.py (which its correctness runs use) runs each perf-marked test with
   HOUSE_SIM_PERF_TESTS=relaxed, so the legacy guard (`if os.environ.get("HOUSE_SIM_PERF_TESTS", "1") == "0":
   self.skipTest("wall-clock bound off ...")`) lets it through, and, for a test with that guard, under a counting clock
   (`time.perf_counter`, `monotonic`, `process_time`, `time` and their `_ns` forms advance 1 us per call), so every
@@ -14,20 +14,20 @@ correctness test disguised as a bound (it skipped with the bound's message) kept
   `wall_clock_bound(self, elapsed, limit)` below keeps the real clock: the helper asserts the bound in the perf job and
   records it (HOUSE_SIM_PERF_RECORD, JSON lines) otherwise.
 * **Every bound is registered.** A test method that reads HOUSE_SIM_PERF_TESTS or calls `wall_clock_bound` is a
-  perf mark (perf_marks: by AST, with the sha256 of its source); the committed registry
-  tools/orchestration/gate_policy/perf_tests.json (main session only, read as committed) lists every mark, so a new
-  one is visible in review. An unregistered mark fails the correctness run (green_tests.py, the gate's G1).
+  perf mark (perf_marks: by AST, with the sha256 of its source); the committed registry tests/data/perf_tests.json
+  (read as committed) lists every mark, so a new one is visible in review. An unregistered mark fails the correctness
+  run (green_tests.py).
 * **A bound that skips its body is a skip.** A perf-marked test that still skips with the bound's message in a
   correctness run (it never ran its body) fails the run, unless its registry entry carries a dated `skip` exception
   pinned to the exact source of the method (`source_sha256`) -- for a bound a counting clock cannot keep (a relative
-  bound such as "the new step is faster than the old one"); the gate then also requires the perf job to have run it.
+  bound such as "the new step is faster than the old one"); the perf job still asserts it.
 * **The switch is read in one form only** (phase-2 carry-over, closeout_REV 8, closeout_VER2). The mark scan follows a
   module constant holding the switch's name, module-level flags and helpers, helper methods, setUp and decorators; a
   mark that reads the switch outside its own legacy guard (`mark_problems`: a module-level flag that skips it in the
   correctness run, a body that returns early when relaxed) fails the correctness run whatever the registry says, and
   a registered bound without a mark (`registered_without_mark`) fails it too.
 
-Stdlib only; imported by test modules (`from tools.orchestration.wallclock import wall_clock_bound`), so it imports
+Stdlib only; imported by test modules (`from tools.wallclock import wall_clock_bound`), so it imports
 nothing else of the project.
 """
 import ast
@@ -47,11 +47,11 @@ RECORD_ENV = "HOUSE_SIM_PERF_RECORD"              # JSON-lines file the helper a
 RELAXED = "relaxed"
 SKIP_REASON = "wall-clock bound off"              # the skip message of the legacy guard
 HELPER = "wall_clock_bound"
-REGISTRY = "tools/orchestration/gate_policy/perf_tests.json"
+REGISTRY = "tests/data/perf_tests.json"
 REGISTRY_FORMAT = "house-gate-perf-tests-v1"
 CLOCKS = ("perf_counter", "monotonic", "process_time", "time")
 TICK_S = 1e-6
-ROOT = Path(__file__).resolve().parent.parent.parent
+ROOT = Path(__file__).resolve().parent.parent
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -263,7 +263,7 @@ def mark_problems(marks):
 
 def registered_without_mark(marks, bounds):
     """Registered bounds with no perf mark in the tree: a bound whose guard and timing assertions were deleted (it would
-    only have failed tests/test_gate_tool.py's registry pin, which an edit of that test also removes: closeout_VER2)."""
+    only have failed a test's registry pin, which an edit of that test also removes: closeout_VER2)."""
     return sorted(tid for tid in bounds if tid not in marks)
 
 
@@ -322,14 +322,13 @@ def perf_plan(marks, bounds, today=None):
 
 
 def unregistered(marks, bounds):
-    """The perf marks the registry does not list (a new bound: the main session registers it after review)."""
+    """The perf marks the registry does not list (a new bound: it is registered after review)."""
     return sorted(tid for tid in marks if tid not in bounds)
 
 
 def committed_registry(root=None):
     """(data or None, note) of the registry as committed at git HEAD of `root` (default: this project); before the
-    registry is first committed (the close-out's bootstrap), the working-tree file with a note saying so. The tier-1
-    gate reads it through its own trusted policy reader instead (committed only)."""
+    registry is first committed (the close-out's bootstrap), the working-tree file with a note saying so."""
     root = Path(root or ROOT)
     try:
         show = subprocess.run(["git", "-C", str(root), "show", "HEAD:" + REGISTRY], capture_output=True)
@@ -342,7 +341,7 @@ def committed_registry(root=None):
             return None, "unreadable committed registry ({})".format(exc)
     try:
         with open(root / REGISTRY, encoding="utf-8") as f:
-            return json.load(f), "NOT COMMITTED: the working-tree registry (it counts once the main session commits it)"
+            return json.load(f), "NOT COMMITTED: the working-tree registry (it counts once committed)"
     except (OSError, ValueError):
         return None, "no registry"
 
