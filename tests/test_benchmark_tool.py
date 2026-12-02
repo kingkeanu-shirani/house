@@ -194,7 +194,7 @@ class TinyRunTests(unittest.TestCase):
         other["protocol"]["child_env"]["HOUSE_SIM_STRICT"] = "1"
         other["code"]["harness_fingerprint"] = "edited harness"
         other["code"]["changed_during_run"] = ["code_fingerprint"]
-        other["machine"]["python"] = "3.9.0"
+        other["machine"]["python"] = "2.7.18"     # a version no runner has (one CI job runs on 3.9)
         other["cases"][1]["outcome"]["steps"] += 1
         path = Path(self.tmp.name) / "other.json"
         path.write_text(json.dumps(other), encoding="utf-8")
