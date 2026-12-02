@@ -284,7 +284,8 @@ observation channels are re-ordered by handle the same way.
 
 Specs whose skill is perception declare `"perception": "realistic"`. The verifier then runs the reference and wrong
 plans in realistic mode (plans are authored with true ids; the runner translates them to handles, as an agent would
-use) and adds a perceivability check: every value a success predicate compares a report against must have appeared
+use; a step names only what the robot has been shown, so the runner first brings an unseen thing into view and stops
+the plan with PlanError when no look can show it) and adds a perceivability check: every value a success predicate compares a report against must have appeared
 in what the reference actually observed. Each such spec also needs a wrong plan that acts on glance-level belief
 (picks the look-alike, reports a bucket instead of a measured value) and fails.
 
