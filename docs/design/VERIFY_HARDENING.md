@@ -1949,7 +1949,8 @@ are in the house" (`count` over every room seen) and a gram-to-ounce report (`co
   * for an `entity` or `set` answer: an EFFECT or DEPOSIT action, or a report, whose target, destination or subject is
     a member of the answer's group;
   * for a `branch` answer (critique H10): every command in the branch diff set (the commands whose canonical
-    (action, role, arguments) occur in some branches' references and not in others, 10.3 B8);
+    (action, role, arguments) occur in some branches' references and not in others, 10.3 B8), except perception
+    commands (look, face, inspect, read: they gather the evidence, and a geometric look's pan and tilt differ by seed);
   * for speech: every factual claim with a truth mapping (13.3).
 * **Reference rule** (S3): a decisive act before its evidence was perceived at the evidence tier (the answer's
   `evidence`, the branch's `evidence`, or the claim's subject field) fails the reference. The reference may not pick the
