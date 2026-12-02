@@ -19,18 +19,20 @@ Safety rails
   * The default transport refuses every request. A real HTTP transport is created only when allow_network=True is
     passed explicitly (the CLI does that for --allow-network) AND the provider is configured (ANTHROPIC_API_KEY for
     anthropic, a base URL for openai-compatible). HOUSE_AI_FORBID_NETWORK=1 makes even that transport refuse.
-  * Inputs are accepted only in plain forms (agents.check_base_url, agents.check_model): a base URL is
-    http(s)://host[:port]/path with no user-info, no #fragment, no % and no query but ?api-version=..., so it can hold
-    no credential; a refusal names the input, never its value. API keys come only from the environment, are read at
-    request time and put only in request headers; no request follows a redirect (a 3xx is a fatal HTTP error). A key
-    goes only over https, or over plain http to a loopback host (a local gateway, never via a proxy); UrllibTransport
-    refuses anything else (LLMConfigError, fatal) before any connection, as it refuses a header value holding a line
-    break or a NUL (a key with a stray line break, which http.client would quote whole). A malformed header or proxy
-    setting found later is reported by error type and URL only. make_transport runs the same checks, so run() stops
-    before anything is written.
-  * secret_scrubber replaces the secret values HOUSE knows (the key variables, proxy credentials, extra_body's string
-    values) by REDACTED: in a provider's error text before it is cut, in an answer (one that holds one is never cached),
-    and in everything run() writes or prints.
+  * Inputs are accepted only in plain forms (agents.check_base_url, agents.check_model, agents.check_fallbacks): a
+    base URL is http(s)://host[:port]/path with no user-info, no #fragment, no % and no query but ?api-version=...; a
+    refusal names the input, never its value. A plain path or model name is sent and recorded as given, so a key must
+    not be typed there (run() refuses one that holds a key HOUSE knows). API keys come only from the environment, are
+    read at request time and put only in request headers; no request follows a redirect (a 3xx is a fatal HTTP error).
+    A key goes only over https, or over plain http to a loopback host; a loopback host is always reached directly,
+    never via a proxy. UrllibTransport refuses anything else (LLMConfigError, fatal) before any connection, as it
+    refuses a header value holding a line break or a NUL (a key with a stray line break, which http.client would quote
+    whole). A malformed header or proxy setting found later is reported by error type and URL only. make_transport runs
+    the same checks, so run() stops before anything is written.
+  * secret_scrubber replaces the secret values HOUSE knows (the key variables, proxy credentials) by REDACTED: in a
+    provider's error text before it is cut, in an answer (one that holds one is never cached) and in everything run()
+    writes or prints. extra_body is sent as given and recorded by its key names only; its string values are also
+    replaced in a provider's error text, but an answer repeating one (a provider name, an enum value) is kept as is.
   * Costs are estimated from token usage and house_sim/eval/prices.json (configurable, "verify current prices before
     use"); a request is made only if the per-episode and per-run caps hold even if it used max_output_tokens. A model
     with no price at all ("unpriced": an openai-compatible model that is not listed, on a host that is not loopback)
@@ -53,7 +55,7 @@ import urllib.parse
 from pathlib import Path
 
 from .agents import (DEFAULT_ANTHROPIC_MODEL, DONE, Agent, BudgetExceeded,  # noqa: F401  (BudgetExceeded re-exported)
-                     check_base_url, check_model)
+                     check_base_url, check_fallbacks, check_model)
 
 PRICES_PATH = Path(__file__).with_name("prices.json")
 ANTHROPIC_URL = "https://api.anthropic.com"
@@ -243,33 +245,32 @@ def _join(base_url, path):
 def _check_endpoint(url, headers):
     """Raise LLMConfigError (fatal) for a request UrllibTransport must never make: a URL that is not a plain base URL
     (agents.check_base_url), a header value holding a line break or a NUL, or a key header over plain http to a host
-    that is not loopback. Returns True for a key over plain http (so to a loopback host), which must not go through a
-    proxy."""
+    that is not loopback."""
     try:
         check_base_url(url, "the request URL")
     except ValueError as exc:
         raise LLMConfigError(str(exc)) from None
     for name, value in headers.items():      # http.client would quote the whole value (a key) in its error
         if re.search(r"[\r\n\x00]", str(value)):     # what http.client refuses, and NUL; a tab is sent, and stripped
+            source = KEY_HEADERS.get(name.lower())
             raise LLMConfigError("refusing {}: the {} header{} holds a line break or a NUL character (the value is not "
-                                 "shown)".format(url, name.lower(), " from " + KEY_HEADERS[name.lower()]
-                                                 if name.lower() in KEY_HEADERS else ""))
+                                 "shown){}".format(url, name.lower(), " from " + source if source else "",
+                                                   "; remove it from " + source if source else ""))
     sources = ["{} (the {} header)".format(KEY_HEADERS[k.lower()], k.lower()) for k in headers if k.lower() in KEY_HEADERS]
-    plain = url.startswith("http://")
-    if plain and sources and not is_loopback_url(url):
+    if url.startswith("http://") and sources and not is_loopback_url(url):
         raise LLMConfigError("refusing to send an API key over plain http to {} (not a loopback host); the key comes from {}. "
                              "Use https, http only for a local gateway on localhost / 127.0.0.1 / ::1, or leave the key out "
                              "if this gateway needs none".format(url, " and ".join(sources)))
-    return plain and bool(sources)
 
 
 def secret_scrubber(extra_body=None):
     """scrub(text): text with every secret value HOUSE knows replaced by REDACTED: the API key variables
     (ANTHROPIC_API_KEY, OPENAI_API_KEY), each configured proxy's user name and password and the base64 "user:password"
-    urllib sends for it in Proxy-Authorization, and every string value in extra_body; each as written, stripped,
-    JSON-escaped and percent-encoded. Only exact values are known: a value under 8 characters (a local gateway's
-    placeholder key such as "x" or "ollama") is left alone, since replacing it inside every word would mangle the
-    records, and a part of a key (a provider quoting its first characters) is not found."""
+    urllib sends for it in Proxy-Authorization, and every string value in extra_body (LLMAgent uses that one for error
+    text only); each as written, stripped, JSON-escaped (as Python, Go and .NET write it, with \\u hex in either case)
+    and percent-encoded (hex in either case). Only exact values are known: a value under 8 characters (a local
+    gateway's placeholder key such as "x" or "ollama") is left alone, since replacing it inside every word would mangle
+    the records, and a part of a key (a provider quoting its first characters) is not found."""
     import base64
     import urllib.request
     values = [os.environ.get(name) or "" for name in sorted(KEY_HEADERS.values())]
@@ -291,13 +292,18 @@ def secret_scrubber(extra_body=None):
             stack.extend(item)
         elif isinstance(item, str):
             values.append(item)
+    def hex_escape(chars, text):
+        return re.sub("[{}]".format(chars), lambda m: "\\u{:04x}".format(ord(m.group(0))), text)
     forms = set()
     for value in values:
         for v in {value, value.strip(), urllib.parse.unquote(value)}:
             if len(v) >= 8:
                 for escaped in (json.dumps(v)[1:-1], json.dumps(v, ensure_ascii=False)[1:-1]):
-                    forms.update((escaped, escaped.replace("/", "\\/")))
-                forms.update((v, urllib.parse.quote(v), urllib.parse.quote(v, safe=""), urllib.parse.quote_plus(v)))
+                    for form in (escaped, hex_escape("&<>", escaped), hex_escape("&<>'+", escaped)):    # Python, Go, .NET
+                        for f in (form, re.sub(r"\\u[0-9a-f]{4}", lambda m: m.group(0)[:2] + m.group(0)[2:].upper(), form)):
+                            forms.update((f, f.replace("/", "\\/")))
+                for f in (v, urllib.parse.quote(v), urllib.parse.quote(v, safe=""), urllib.parse.quote_plus(v)):
+                    forms.update((f, re.sub("%[0-9A-F]{2}", lambda m: m.group(0).lower(), f)))
     forms = sorted(forms, key=len, reverse=True)
 
     def scrub(text):
@@ -323,7 +329,8 @@ class UrllibTransport:
         no_redirect = urllib.request.HTTPRedirectHandler()
         no_redirect.redirect_request = lambda *args: None      # a 3xx is raised as an HTTPError: no request is replayed
         handlers = [no_redirect]
-        if _check_endpoint(url, headers):       # a key over plain http to a loopback host: a proxy would see it in clear
+        _check_endpoint(url, headers)
+        if is_loopback_url(url):        # a local gateway is reached directly: a proxy would see the request (a key) in clear
             handlers.append(urllib.request.ProxyHandler({}))
         if os.environ.get("HOUSE_AI_FORBID_NETWORK") == "1":
             raise NetworkDisabled("HOUSE_AI_FORBID_NETWORK=1 forbids network access")
@@ -344,8 +351,9 @@ class UrllibTransport:
         # their text can quote a header value (a key) or a proxy URL (a password): never shown, and "from None" so no
         # traceback prints the original
         except (http.client.InvalidURL, ValueError) as exc:
-            raise LLMConfigError("{} for {}: the URL, a header or a proxy setting is malformed (the error's own text is not "
-                                 "shown: it can quote a key or a proxy password)".format(type(exc).__name__, url)) from None
+            raise LLMConfigError("{} for {}: the URL, a header or a proxy setting is malformed; check HTTP_PROXY, "
+                                 "HTTPS_PROXY, ALL_PROXY and the key variables (the error's own text is not shown: it can "
+                                 "quote a key or a proxy password)".format(type(exc).__name__, url)) from None
         except (urllib.error.URLError, socket.timeout, ConnectionError, TimeoutError, http.client.HTTPException) as exc:
             raise TransportError("{}: {}".format(type(exc).__name__, getattr(exc, "reason", exc))) from None
         try:
@@ -797,7 +805,7 @@ class AnthropicProvider:
         self.base_url = check_base_url(base_url or ANTHROPIC_URL, "base_url").rstrip("/")
         self.max_output_tokens = int(max_output_tokens)
         self.effort, self.temperature, self.send_temperature = effort, temperature, bool(send_temperature)
-        self.fallbacks = fallbacks
+        self.fallbacks = check_fallbacks(fallbacks, "the fallbacks option") if fallbacks else None
         self.extra_body = dict(extra_body or {})
         if tool_choice is None:
             tool_choice = "auto" if any(self.model.startswith(m) for m in FORCED_TOOL_CHOICE_REJECTED) else "tool"
@@ -1099,7 +1107,8 @@ class LLMAgent(Agent):
             reservation = self.budget.check(prompt_est + max_out, worst_case_cost(prompt_est, max_out, self.price))
         started = time.monotonic()
         hit, response, error, retries = False, None, None, 0
-        scrub = secret_scrubber(self.provider.extra_body)
+        scrub = secret_scrubber()
+        scrub_error = secret_scrubber(self.provider.extra_body)     # an error can quote the request field it rejects
         try:
             namespace, source = self._cache_ids()
             key = self.cache.key(namespace, url, body, source) if self.cache is not None else None
@@ -1107,15 +1116,19 @@ class LLMAgent(Agent):
                 response = self.cache.get(key, source=source, provider=namespace)
                 hit = response is not None
             if response is None:
-                response, retries = self._send(url, body, scrub)
+                response, retries = self._send(url, body, scrub_error)
                 text = json.dumps(response, ensure_ascii=False)
-                if scrub(text) != text:         # an answer echoing a key: never cached, nor parsed, kept or sent again
+                clean = scrub(text) == text
+                if not clean:                   # an answer echoing a key: never cached, nor parsed, kept or sent again
                     response = json.loads(scrub(text))
-                elif key is not None:
-                    self.cache.put(key, response, {"provider": namespace, "source": source, "model": self.model,
+                parsed = json.dumps(self.provider.parse(response)[:3], ensure_ascii=False, default=str)
+                if scrub(parsed) != parsed:     # a key spelled with escapes in the answer's own JSON: the answer is dropped
+                    clean, response = False, {"usage": response.get("usage")} if isinstance(response, dict) else None
+                if clean and key is not None:
+                    self.cache.put(key, response, {"provider": namespace, "source": source, "model": scrub(self.model),
                                                    "transport": transport_kind(self.transport)})
         except BaseException as exc:
-            error = "{}: {}".format(type(exc).__name__, exc)
+            error = scrub_error("{}: {}".format(type(exc).__name__, exc))      # before it is cut
             if self.budget is not None:
                 self.budget.release(reservation)
             self._transcript.append({"kind": "call", "step": self.step, "request": self._redact(body), "error": error[:1000],
@@ -1143,8 +1156,9 @@ class LLMAgent(Agent):
         return response
 
     def _redact(self, body):
-        """Transcript copy of a request: the static system prompt and tool schema replaced by their hashes, the rest as
-        sent (what is written replaces known secret values: secret_scrubber)."""
+        """Transcript copy of a request: the static system prompt and tool schema replaced by their hashes, extra_body's
+        fields by "<not recorded>" (as in run.json), the rest as sent (what is written replaces known secret values:
+        secret_scrubber)."""
         out = copy.deepcopy(body)
         if isinstance(out.get("system"), list):
             out["system"] = [{"sha256": hashlib.sha256(b.get("text", "").encode("utf-8")).hexdigest(), "chars": len(b.get("text", "")),
@@ -1155,6 +1169,7 @@ class LLMAgent(Agent):
         if msgs and msgs[0].get("role") == "system":
             text = msgs[0].get("content", "")
             msgs[0] = {"role": "system", "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "chars": len(text)}
+        out.update(dict.fromkeys(self.provider.extra_body, "<not recorded>"))
         return out
 
     def _send(self, url, body, scrub):

@@ -439,6 +439,19 @@ def check_model(model, source):
     return model
 
 
+def check_fallbacks(fallbacks, source):
+    """fallbacks (llm:anthropic, sent in the request body) when it is "default" or a list of {"model": <a plain model
+    name>}, else ValueError naming the source, never the value."""
+    if fallbacks == "default":
+        return fallbacks
+    if isinstance(fallbacks, list) and fallbacks and all(isinstance(f, dict) and list(f) == ["model"] for f in fallbacks):
+        for item in fallbacks:
+            check_model(item["model"], "a model in " + source)
+        return fallbacks
+    raise ValueError("refusing {}: fallbacks is \"default\" or a list of {{\"model\": <model name>}} (the value is not "
+                     "shown)".format(source))
+
+
 def _ipv6_literal(host):
     try:
         return bool(re.fullmatch(r"\[[0-9a-f:.]+\]", host)) and ipaddress.IPv6Address(host[1:-1]) is not None

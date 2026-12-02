@@ -70,6 +70,7 @@ from pathlib import Path
 
 from ..catalog import ROOT, read_jsonl
 from ..kernel.evaluation import GLOBAL_FLAGS
+from .cli import hide_arguments
 
 FORMAT = "house-leaderboard-v2"
 VERIFICATION_FORMAT = "house-submission-verification-v2"
@@ -3081,6 +3082,7 @@ def write_reports(summary, out_dir="reports"):
 
 def _parser():
     parser = argparse.ArgumentParser(prog="python -m house_sim", description="Agent leaderboard and submission verification.")
+    hide_arguments(parser)
     parser.add_argument("--leaderboard", nargs="+", metavar="RUN_DIR", help="Aggregate these results/<run_id>/ directories.")
     parser.add_argument("--verify-submission", nargs="+", metavar="RUN_DIR",
                         help="Replay and re-score these runs; writes RUN_DIR/submission_verification.json signed with "

@@ -36,8 +36,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..catalog import ROOT, read_jsonl
-from .agents import (Budget, BudgetExceeded, CostLedger, action_catalog, canonical_name, check_base_url, check_model,
-                     filter_result, is_done, make_agent, parse_agent_spec)
+from .agents import (KEY_VARIABLES, Budget, BudgetExceeded, CostLedger, action_catalog, canonical_name, check_base_url,
+                     check_fallbacks, check_model, filter_result, is_done, make_agent, parse_agent_spec)
+from .cli import hide_arguments
 
 HARNESS_VERSION = "3"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
 #                           3: a secret per-episode nonce (episode_nonce: handles and fixed draws; review H8)
@@ -686,6 +687,11 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
                  save_replay=True, code_versions=None, camera=None, scrub=None):
     from ..kernel.engine import HouseEnv, actions_fingerprint
     from ..tasks.verify import spec_hash
+    from .llm import secret_scrubber
+    scrub = scrub or secret_scrubber()          # run_episode called directly: the scrubber run() would have built
+    # error text is cut to 1000 characters: known secrets are replaced first (and extra_body's values, which a gateway
+    # rejecting a field quotes), as a key cut in two would no longer be found
+    scrub_error = secret_scrubber(getattr(getattr(agent, "provider", None), "extra_body", None))
     caps = dict(DEFAULT_CAPS, **(caps or {}))
     code_versions = dict(code_versions or versions())
     if camera not in (None,) + CAMERA_MODES:
@@ -767,7 +773,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         log["limits"] = {"max_steps": max_steps, "time_budget_s": time_budget}
     except Exception as exc:  # noqa: BLE001  (a spec that cannot be built is a harness problem, not an agent failure)
         record["end_reason"] = "harness_error"
-        extra["error"] = log["error"] = "{}: {}".format(type(exc).__name__, exc)[:1000]
+        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
         record["wall_s"] = round(time.monotonic() - wall0, 3)
         extra["usage"] = {}
         _write_outputs(record, log, None, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub)
@@ -788,7 +794,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         end_reason = exc.reason
     except Exception as exc:  # noqa: BLE001
         end_reason = "agent_error"
-        extra["error"] = log["error"] = "{}: {}".format(type(exc).__name__, exc)[:1000]
+        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
         extra["fatal"] = _is_fatal(exc)
     n = 0
     while end_reason is None:
@@ -815,7 +821,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             break
         except Exception as exc:  # noqa: BLE001
             end_reason = "agent_error"
-            extra["error"] = log["error"] = "{}: {}".format(type(exc).__name__, exc)[:1000]
+            extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
             extra["fatal"] = _is_fatal(exc)
             break
         t_agent = time.monotonic() - t0
@@ -855,7 +861,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             result = env.step(**sent)
         except Exception as exc:  # noqa: BLE001  (simulator defect; run with HOUSE_SIM_SAFE=1 to turn these into refusals)
             end_reason = "sim_error"
-            extra["error"] = log["error"] = "{}: {}".format(type(exc).__name__, exc)[:1000]
+            extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
             steps.append({"i": n + 1, "command": loggable_command(command, private), "sent": sent, "parse": parse, "error": extra["error"]})
             break
         n += 1
@@ -878,7 +884,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         evaluation = episode_end(env, raw_spec, task, mode, seed)
     except Exception as exc:  # noqa: BLE001  (a settle or look-ahead that raises is a simulator defect, as in a step)
         end_reason = "sim_error"
-        extra["error"] = log["error"] = "{}: {}".format(type(exc).__name__, exc)[:1000]
+        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
         evaluation = env.evaluate()
     usage = agent.usage() or {}
     metrics = evaluation.get("metrics", {})
@@ -959,12 +965,9 @@ def _is_fatal(exc):
         return False
 
 
-def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay=True, scrub=None):
+def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub):
     if out_dir is None:
         return
-    if scrub is None:                   # run_episode called directly: the scrubber run() would have built
-        from .llm import secret_scrubber
-        scrub = secret_scrubber(getattr(getattr(agent, "provider", None), "extra_body", None))
     out_dir = Path(out_dir)
     (out_dir / "logs").mkdir(parents=True, exist_ok=True)
     side_dir = out_dir
@@ -1095,10 +1098,18 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     printed goes through one scrubber built here (llm.secret_scrubber)."""
     from .llm import secret_scrubber
     given = filters.get("agent_options") or {}
-    scrub = secret_scrubber(given.get("extra_body"))
+    scrub = secret_scrubber()
     emit = filters.get("emit", print)
     say = (lambda text: emit(scrub(text))) if emit else (lambda text: None)
     caps = dict(DEFAULT_CAPS, **(caps or {}))
+    # a key HOUSE knows, typed into a plain input, would name the results folder (cut to a slug the scrubber cannot
+    # match) and be sent and recorded as given
+    for source, value in (("the agent spec", agent_spec), ("the agent option model (--agent-opt model=)", given.get("model")),
+                          ("the agent option base_url (--agent-opt base_url=)", given.get("base_url")),
+                          ("the run id (--run-id)", filters.get("run_id"))):
+        if isinstance(value, str) and scrub(value) != value:
+            raise ValueError("refusing {}: it holds the value of an API key variable or a proxy credential (the value is "
+                             "not shown); a key goes only in {}".format(source, KEY_VARIABLES))
     kind, provider, model, base_url = parse_agent_spec(agent_spec)
     verify = filters.get("verify", "evidence")
     if verify not in ("evidence", "fly", "none"):
@@ -1116,6 +1127,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         check_model(given["model"], "the agent option model (--agent-opt model=)")
     if given.get("base_url"):
         check_base_url(given["base_url"], "the agent option base_url (--agent-opt base_url=)")
+    if given.get("fallbacks"):
+        check_fallbacks(given["fallbacks"], "the agent option fallbacks (--agent-opt fallbacks=)")
     if kind in ("llm", "mock"):
         # checked before any network transport exists and before anything is written: an unpriced model would make
         # every cost cap a no-op (requests estimated at $0) and record $0 against an endpoint that may bill
@@ -1504,7 +1517,8 @@ def _parse_opt(text):
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="python -m house_sim --run-agent", description="Run an agent on task episodes (docs/EVAL_HARNESS.md).")
+    p = hide_arguments(argparse.ArgumentParser(prog="python -m house_sim --run-agent",
+                                               description="Run an agent on task episodes (docs/EVAL_HARNESS.md)."))
     p.add_argument("--run-agent", dest="agent", required=True, metavar="AGENT_SPEC",
                    help="random | search | oracle | mock | llm:anthropic:<model> | llm:openai-compatible:<model>@<base_url>")
     p.add_argument("--split", choices=["dev", "train", "test"], default="dev")
@@ -1557,7 +1571,7 @@ def main(argv):
     os.environ.setdefault("HOUSE_SIM_SAFE", "1")    # simulator defects become refused steps (if the engine is not yet imported)
     args = build_parser().parse_args(list(argv))
     from .llm import secret_scrubber
-    scrub = secret_scrubber(dict(args.agent_opt).get("extra_body"))
+    scrub = secret_scrubber()
     if args.verify_on_the_fly and args.allow_unverified:
         print("error: --verify-on-the-fly and --allow-unverified are exclusive", file=sys.stderr)
         return 2

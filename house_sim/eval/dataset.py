@@ -51,6 +51,7 @@ from collections import Counter, OrderedDict
 from pathlib import Path
 
 from ..catalog import ROOT, read_jsonl
+from .cli import hide_arguments
 
 FORMATS = ("sft", "pairs_trajectory", "pairs_step", "critique")
 PAIR_FORMATS = ("pairs_trajectory", "pairs_step")
@@ -1847,6 +1848,7 @@ def validate(path_or_dir, deep=True, root=None, allow_static=False):
 # ----- command line -----------------------------------------------------------------------------------------------
 def _parser():
     parser = argparse.ArgumentParser(prog="python -m house_sim", description="Trajectory / preference-pair dataset export and validation (docs/DATASET.md).")
+    hide_arguments(parser)
     parser.add_argument("--export-dataset", metavar="OUT_DIR", help="export the dataset into OUT_DIR")
     parser.add_argument("--validate-dataset", metavar="PATH", help="validate a dataset directory or JSONL file")
     parser.add_argument("--formats", default=",".join(FORMATS), help="comma list of " + ", ".join(FORMATS))
