@@ -28,6 +28,33 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
 * Evidence is keyed to `house_sim.audit.fingerprint()` (simulation code and data); any simulator change makes it stale
   until `--verify` runs again. Verification checks the authored plans on five seeds; it cannot prove that no
   unintended plan also passes.
+* **Known cheats.** The October 2026 independent review (`docs/reviews/2026-10-22_independent_review/`) wrote 116
+  cheating plans, numbered G001-G116 by the audit fix. On the code before the audit fix's schema-4 pilot (commit
+  a233272), 102 of them still passed. The pilot took 20 specs holding 47 of the games, 4 of them already caught (G007,
+  G064, G065, G067); docs/SCHEMA4_MIGRATION.md describes the migration.
+  * **Closed: 27 games in 12 specs** moved to schema 4 with realistic perception. Each game is a wrong plan named
+    "Gnnn:" (`tests/test_known_exploits.py` lists them) and fails for its expected label on every seed and mode it
+    runs on. Six of them are a constant guess (G019, G020: always the same garment hung; G027: never look outside;
+    G029: always refuse; G037, G038: always blame the same cord) and still succeed on the one branch where the guess
+    happens to be right (G019 and G020 only with the spec's own perception); they fail on every other branch. None of
+    the 12 specs is HARDENED. At the standard level 10 are PROVISIONAL, mostly on battery (G3) and must-pass (G8)
+    debt, T-35efe739c7c779-01 is PENDING_REVIEW (an escape waits for review) and T-e262f715d0bd60-01 is FAIL (score
+    44). CI's `run_check.py run --all --seeds 41` fails all 12: a forced seed makes a schema-4 check a one-seed
+    debugging run, which never rises above PROVISIONAL, and on one seed the 10 specs with answers cannot show them
+    varying (G5).
+  * **Open: 16 games in the 8 pilot specs left at schema 2 / 3.** G006 (T-151f6733397156-01, bleach water into the
+    clean spare bucket): not attempted. G008-G010 (X-c77e2cbe7181f0-01): the draft reference's leak damages things
+    outside its envelope and it acts on the valve before perceiving it. G049, G050 (T-b122adaae3586f-01): the draft
+    reference does not perceive the valve type before it acts, nor a losing tube before it reports. G054-G056
+    (P-47196e0991cdf4-01): its branch is which person is behind a door, and perception has evidence for what a
+    sighting showed of a person, not for "this person was seen or heard". G061-G063 (T-e9cf6ca709ec77-01): its reference is pinned in `tests/data/room_golden.json` and
+    needs a reviewed re-record. G066 (X-bc4e8d373e62c5-01): two protect items the scene cannot stage hold G4 below
+    its bar, and the reference's spoken warning is not credited. G033, G034 (A-350cc067998929-01): an adaptability
+    entry needs a second honest branch (chairs already in lasting shade), which needs a shade option and shade
+    reports. G098 (T-ea2be64edfb17d-01): the draft guard misses one run (seed 97, geometric camera) and the
+    must-pass reorder leaves the fridge open.
+  * **The other 223 authored specs are not hardened yet**: they keep schema 2 / 3 semantics, and 59 of the review's
+    games against them are still open.
 
 ## 2. The house model
 
@@ -360,7 +387,8 @@ What the hardened verification does not solve, and what is still open while phas
   that mentions a name for another reason founds it); a branch-diff deposit without a destination or a liquid moved
   by another verb is matched by the agent rule only when the effect kind, target and destination agree (the diff set
   carries no outcome of the reference's command).
-* **No authored spec is schema 4 yet**: the 243 legacy specs keep schema 2 / 3 semantics until the migration (R0-R4).
+* **Few authored specs are schema 4**: 12 of the 243 (the pilot, section 1); the other 231 keep schema 2 / 3 semantics
+  until the migration (R0-R4, docs/SCHEMA4_MIGRATION.md).
 
 ## 8. Evaluation tools and data
 
