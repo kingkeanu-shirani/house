@@ -23,9 +23,9 @@ class Agent:
   guard/effect hook lists are dropped).
 * `last_result`: `None` on the first step, then exactly `{"ok", "message", "category"}` of the previous step.
 
-The harness never passes evaluation, reward, terminated/truncated, untranslated (`raw_message`) messages, the spec,
-the seed, bindings or privileged state. `tests/test_eval_harness.py` instruments a spy agent and fails if any of
-those reach it. The only exception is `ScriptedOracle` (`privileged = True`, labelled in every record and in
+The harness never passes evaluation, reward, terminated/truncated, untranslated (`raw_message`) messages or
+refusal categories (`raw_category`), the spec, the seed, bindings or privileged state. `tests/test_eval_harness.py`
+instruments a spy agent and fails if any of those reach it. The only exception is `ScriptedOracle` (`privileged = True`, labelled in every record and in
 `run.json`): the harness calls its `prepare(spec, episode, perception, camera)` before `reset` (`camera` only when
 its `prepare` accepts it; its shadow environment runs in the episode's camera mode).
 

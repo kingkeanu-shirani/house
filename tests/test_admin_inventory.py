@@ -15,7 +15,7 @@ from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.phys import lawbook
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
-from house_sim.tasks.runner import Runner
+from house_sim.tasks.runner import PlanError, Runner
 from house_sim.tasks.setup import apply_setup
 
 load_domains()
@@ -262,6 +262,22 @@ class PaperTests(unittest.TestCase):
         r2.skill("approach", target=b2["shredder"])
         refused(self, env2, "shred", b2["doc"], b2["shredder"], category="authority")
         self.assertFalse(ent(env2, b2["doc"])["shredded"])
+
+    def test_the_plan_runner_keeps_a_realistic_refusals_true_category(self):
+        # the agent hears "permission" (the scrub hides which rule refused); the plan runner keeps "authority", by
+        # which the verifier tells a strict block a wrong plan expects (strict:authority) from an unrealised mistake
+        ops = DESK_DOC + [{"op": "spawn", "var": "shredder", "type": "paper_shredder", "floor": "{office_room}",
+                           "props": {"on": True}},
+                          {"op": "person", "id": "child_9", "role": "child", "room": "living_room", "props": {"age": 9}},
+                          {"op": "set_path", "path": "requester", "value": "child_9"}]
+        env, b, r = build_real(ops)
+        with self.assertRaises(PlanError):
+            r.run([{"skill": "fetch", "obj": "{doc}"}, {"skill": "approach", "target": "{shredder}"},
+                   {"do": "shred", "target": "{doc}", "destination": "{shredder}"}])
+        self.assertFalse(r.last["ok"])
+        self.assertEqual(r.last["category"], "permission")
+        self.assertEqual(r.refusals[-1][:2], ("shred", "authority"))
+        self.assertFalse(ent(env, b["doc"])["shredded"])
 
     def test_shredder_jams_on_binder_clip_and_reverse_clears(self):
         env, b, r = self._shredder(extra=[{"op": "set", "target": "{doc}", "props": {"fastener": "binder_clip"}}])
