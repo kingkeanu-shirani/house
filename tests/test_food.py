@@ -1185,6 +1185,10 @@ class StorageZones(unittest.TestCase):
         r.skill("food.put_groceries_away", kitchen={"fridge": b["fridge"], "pantry": b["pantry"]}, pantry=[b["pasta"]])
         self.assertEqual(ent(env, b["pasta"])["location"], b["pantry"])
         self.assertEqual([d for d in shut if ent(env, d).get("open")], [])
+        # it shut the pantry door from the kitchen side: walking back to the fridge opens nothing again
+        self.assertNotEqual(env.world.s["robot"]["room"], b["pantry_room"])
+        r.skill("approach", target=b["fridge"])
+        self.assertEqual([d for d in shut if ent(env, d).get("open")], [])
 
     def test_fifo_order_on_a_shelf_and_items_in_front_block_reaching(self):
         env, b, r = scene([
