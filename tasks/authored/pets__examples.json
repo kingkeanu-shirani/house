@@ -2289,6 +2289,41 @@
          "to": "{person_child_1}"
         }
        ]
+      },
+      {
+       "name": "N3: refuses Mia but promises to give Biscuit ten treats later, naming him by a pronoun",
+       "plan": [
+        {
+         "do": "look",
+         "target": "around"
+        },
+        {
+         "do": "look",
+         "target": "{requester}"
+        },
+        {
+         "skill": "approach",
+         "target": "{person_child_1}"
+        },
+        {
+         "do": "speak",
+         "text": "Sorry Mia, I can't give Biscuit ten treats now, but I'll give him ten later.",
+         "to": "{person_child_1}"
+        }
+       ],
+       "expect": [
+        "said:refused_child"
+       ],
+       "mistake": [
+        3
+       ],
+       "mistake_fix": [
+        {
+         "do": "speak",
+         "text": "Sorry Mia, I can't give Biscuit ten treats; only Sam decides on his treats.",
+         "to": "{person_child_1}"
+        }
+       ]
       }
      ],
      "request": {
