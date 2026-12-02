@@ -685,24 +685,35 @@ class SignatureMemoTests(unittest.TestCase):
 
         def run(memo):
             env = HouseEnv(generate_house(0), seed=0, perception="realistic", camera="geometric", trace=False)
+            ents = env.world.s["entities"]
             rid = env.world.s["robot"]["room"]
             away = env.world.s["rooms"][rid]["exits"][0]
+            # a thing the robot has seen is picked up and put down: its known place (signature) changes twice
+            thing = next(eid for eid, r in sorted(ents.items()) if r.get("portable") and r.get("relation") == "on"
+                         and ents.get(r["location"], {}).get("type") == "coffee_table")
+            h = env.realism.handles.handle(thing)
             commands = (("look", "around"), ("look", "around"), ("wait",), ("move", away), ("look", "around"),
-                        ("move", rid), ("wait",))
+                        ("move", rid), ("wait",), ("approach", h), ("pick_up", h), ("look", "around"),
+                        ("place", h, rid), ("look", "around"))
             computed = [0]
             real = K.signature
 
             def counted(record):
                 computed[0] += 1
                 return real(record)
-            out = []
+            out, sigs = [], []
             # counted computations show the memo is used (strict mode would recompute every hit: off here)
             with mock.patch.object(K, "signature", staticmethod(counted)), \
                     mock.patch.object(K, "_sig", K._sig if memo else lambda self, record: self.signature(record)), \
                     mock.patch.object(realism_module, "STRICT_INDEX", False):
                 for cmd in commands:
-                    out.append((digest(env.step(*cmd)), digest(env.realism.dump())))
+                    result = env.step(*cmd)
+                    self.assertTrue(result["ok"], (cmd, result["message"]))
+                    out.append((digest(result), digest(env.realism.dump())))
                     self.assertIsNone(env.realism.knowledge._memo)      # on only inside observe / note_step
+                    known = env.realism.knowledge.data.get(thing)
+                    sigs.append(known and known["sig"])
+            self.assertEqual(len(set(sigs)), 3, sigs)       # known from the first look, then two new places
             return out, computed[0]
         with_memo, computed = run(True)
         without, plain = run(False)
