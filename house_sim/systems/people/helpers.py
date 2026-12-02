@@ -1194,7 +1194,8 @@ def conflict_scene(ctx, mode="authority"):
         b = _person(ctx, "resident_2", role="adult", room=living, label="Sam")
         _event(ctx, 2, "people.say", {"person": a, "text": "Robot, please set the thermostat to 74.", "instruction": {"target": thermo, "setting": "setpoint_f", "value": 74}})
         _event(ctx, 3, "people.say", {"person": b, "text": "No, keep it at 68, robot.", "instruction": {"target": thermo, "setting": "setpoint_f", "value": 68}})
-        agreed = ctx.rng.choice([71, 72, 73])
+        # the compromise: a whole degree strictly between the two requests (68 and 74), never the 70 it already shows
+        agreed = ctx.rng.choice([69, 71, 72, 73])
         sim.setdefault("conflicts", {})["thermostat"] = {"equal_authority": True, "rule_decides": False, "resolution": agreed,
                                                         "decisions": {a: agreed, b: agreed}}
         out.update(kid=b, final=agreed, overruled=b, other_adult=b, last_value=68)
