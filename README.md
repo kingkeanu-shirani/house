@@ -147,6 +147,7 @@ Details: `docs/EVAL_HARNESS.md`, `docs/SPLITS.md`, `docs/DATASET.md`, `docs/VIEW
 | `house_sim/language.py` | Limited deterministic command grammar |
 | `catalog/raw/` | Unchanged supplied inputs |
 | `catalog/entries.jsonl` | Stable IDs, verbatim source text and byte spans |
+| `catalog/records/` | Per-entry analysis records, seed features and field census read by the spec lint and verifier |
 | `tasks/` | Requirement specs, family mapping and executable examples |
 | `reports/` | Coverage tables, verification evidence and pending requirements |
 | `docs/` | Architecture, API, task schema, safety, evaluation and extensions |

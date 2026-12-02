@@ -5,7 +5,7 @@
     heldout_public(spec, spec_hash=None)    the public held-out seeds H_pub(spec) (16.1)
     heldout_stream(spec, spec_hash=None)    every derived public held-out seed in order (replacing infeasible ones)
     audit_seeds(n=200)                      the audit builds' seeds 100000 + i (9.7)
-    feature_seeds(spec, features, ...)      up to 2 house-feature seeds from catalog/analysis/seed_features.json (16.1)
+    feature_seeds(spec, features, ...)      up to 2 house-feature seeds from catalog/records/seed_features.json (16.1)
     answer_values(spec, seed)               {answer: hashable value} of one seed (a setup-only build)
 
 Coverage (9.4): V starts from DEV_SEEDS = (0, 1, 2, 41, 97) and adds seeds from DEV_EXTRA = (3, 8, 13, 24, 55), then
@@ -20,7 +20,7 @@ Public held-out seeds (16.1): 200000 + int(sha256("house_ai.heldout:<catalog_id>
 the 10th, a seed is taken only when its variant is still short. The range [200000, 1000000) is disjoint from the dev
 seeds, the audit seeds (100000-100199), the train range ([1,000,000, 900,000,000)) and the hidden range.
 
-House-feature seeds (16.1): catalog/analysis/seed_features.json (tools/seed_features.py, per generator fingerprint)
+House-feature seeds (16.1): catalog/records/seed_features.json (tools/seed_features.py, per generator fingerprint)
 indexes seeds 200000-200999 per house generation by feature (winder_stairs, multi_floor, no_garage, apartment,
 imperial, pets, gen2_belongings, small_kitchen). feature_seeds picks, for each wanted feature in order, the first
 indexed seed of the spec's generation with that feature that is not already a held-out seed; at most 2.
@@ -48,7 +48,7 @@ FEATURE_SEEDS_MAX = 2
 FEATURES = ("winder_stairs", "multi_floor", "no_garage", "apartment", "imperial", "pets", "gen2_belongings",
             "small_kitchen")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FEATURE_INDEX = os.path.join(ROOT, "catalog", "analysis", "seed_features.json")
+FEATURE_INDEX = os.path.join(ROOT, "catalog", "records", "seed_features.json")
 
 
 def _variants(spec):

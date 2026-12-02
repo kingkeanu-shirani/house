@@ -12,7 +12,7 @@
 
 run() lints a schema-4 spec (or any spec with as_if=True: the R0 audit's as-if pass); a schema 2 / 3 spec gets only
 L-SCHEMA (a catalog id outside catalog/review/legacy_ids.json must declare schema 4), so legacy outcomes never move.
-analysis_record is the entry's analysis record (catalog/analysis/part_*.jsonl; None: the lints that read it are
+analysis_record is the entry's analysis record (catalog/records/part_*.jsonl; None: the lints that read it are
 skipped), entry the catalog entry ({"id", "kind", "text", ...}; None: looked up by catalog id). Every lint runs on each
 variant merged with the base spec; a problem in several variants is reported once, prefixed with the variants.
 
@@ -382,11 +382,11 @@ def roles(scope, dynamic=None):
 
 
 def analysis_record(catalog_id):
-    """The analysis record of a catalog id (catalog/analysis/part_*.jsonl), or None."""
+    """The analysis record of a catalog id (catalog/records/part_*.jsonl), or None."""
     global _ANALYSIS
     if _ANALYSIS is None:
         table = {}
-        for path in sorted((ROOT / "catalog" / "analysis").glob("part_*.jsonl")):
+        for path in sorted((ROOT / "catalog" / "records").glob("part_*.jsonl")):
             for line in path.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     try:
@@ -1798,7 +1798,7 @@ def watch_problems(census=None, domains=None):
         sys.path.insert(0, str(ROOT))
     tool = importlib.import_module("tools.field_census")
     out = []
-    path = census or (ROOT / "catalog" / "analysis" / "phase2" / "field_census.json")
+    path = census or (ROOT / "catalog" / "records" / "field_census.json")
     try:
         missing = tool.check(str(path))
     except (OSError, ValueError) as exc:

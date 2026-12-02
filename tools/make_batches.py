@@ -34,7 +34,7 @@ def main(argv):
     hard_target = int(argv[1]) if len(argv) > 1 else 40
     entries = load_jsonl(ROOT / "catalog/entries.jsonl")
     analysis = {}
-    for path in sorted((ROOT / "catalog/analysis").glob("part_*.jsonl")):
+    for path in sorted((ROOT / "catalog/records").glob("part_*.jsonl")):
         for record in load_jsonl(path):
             analysis[record["id"]] = record
     done = authored_ids()

@@ -311,7 +311,7 @@ class SeedTests(unittest.TestCase):
 
     def test_the_committed_feature_index_has_every_feature(self):
         index = seeds.load_features()
-        self.assertIsNotNone(index, "catalog/analysis/seed_features.json (tools/seed_features.py)")
+        self.assertIsNotNone(index, "catalog/records/seed_features.json (tools/seed_features.py)")
         for gen in ("1", "2"):
             for feature in ("winder_stairs", "multi_floor", "no_garage", "apartment", "imperial", "pets"):
                 self.assertTrue(index["generations"][gen].get(feature), (gen, feature))

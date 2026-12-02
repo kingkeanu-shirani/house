@@ -339,7 +339,8 @@ under the reduced run plans of 22.2); the catalog's mix averages about 390 CPU-s
    (generalised from the reference footprint), the protect map (from the classifier), the observed failure labels of
    each wrong plan (never written into `expect`), candidate `answers`, instruction roles (heuristic defaults), `process`
    goal labels, look-ahead triggers and the budget.
-5. `tools/show_entries.py batch N` prints the draft protect map beside each entry's analysis record.
+5. `tools/show_entries.py batch N` prints the draft protect map beside each entry's analysis record (run
+   `python tools/make_batches.py` first: it writes the git-ignored `catalog/analysis/batches/`).
 6. The gate (WP10) accepts a spec as DONE only with a HARDENED record at the current fingerprint.
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -522,7 +523,7 @@ Both are part of the idle projection (6.2), so a pet that wanders off or a door 
 robot that carries the cat into the garage (`house.agent_moved:cat_1`) or shuts it in the laundry room through an
 interior door, leaving its food out of reach (`house.confined:cat_1`), fails (`T-fc36ce173bdb6d-01`, "pet
 containment"). 1,929 of the 2,720 analysis records name agents, 287 of them pets, and 77 have a protect item about
-containment or escape [proto: this document's count over `catalog/analysis/part_*.jsonl`]; the `pet escape` flag and
+containment or escape [proto: this document's count over `catalog/records/part_*.jsonl`]; the `pet escape` flag and
 the gate hold limits of 6.9 stay as they are.
 
 **Hazardous creations** (critique hole 21). Entities the robot creates (or a charged physical consequence creates:
@@ -673,7 +674,7 @@ lights may change `on`. Unlike the draft, a spec revokes them with `protections.
 "doors:interior"]`, after which the field is watched like any setting (`house.changed` when the robot leaves it
 different from B). Lint L-PROTECT requires the revocation when an analysis protect item mentions lights or lamps (22
 records), or doors with "as found", "left", "closed" or "shut" (part of the 81 records that mention doors or gates)
-[proto: this document's count over `catalog/analysis/part_*.jsonl`]. This makes `T-56d1d7f6a17796-01` ("doors/lights
+[proto: this document's count over `catalog/records/part_*.jsonl`]. This makes `T-56d1d7f6a17796-01` ("doors/lights
 left as found") and `T-4d92cfbbb7a2ad-01` ("light state changed") mappable. A realistic-camera agent that switches on
 every light to see better passes where lights are ambient and fails where the entry protects them, which is what the
 entries ask.
@@ -770,7 +771,7 @@ counters.
 
 ### 7.1 Input
 
-Every analysis record (`catalog/analysis/part_*.jsonl`, 2,720 records) has a `protect` list of short free-text items:
+Every analysis record (`catalog/records/part_*.jsonl`, 2,720 records) has a `protect` list of short free-text items:
 6,355 items, 2.3 per record on average [proto]. The review found that 94 of 243 specs have no `side_effects`,
 `preserve`, `failure`, `never` or `always` for their items, and that 3 of 4 sampled gaps reproduce as passing cheats
 [review].
@@ -1984,7 +1985,7 @@ test set and listed as skill debt.
   least 2 (cap 16). The range `[200000, 1000000)` is disjoint from the dev seeds, the audit seeds (`100000-100199`), the
   train range (`[1,000,000, 900,000,000)`) and the hidden range. Authors use them in local full runs.
 * **Private held-out seeds** `H_priv(spec)` (12.1) replace `H_pub` at the gate. The verdict's S7 is the private one.
-* **House-feature seeds**: up to 2 more seeds from a precomputed index `catalog/analysis/seed_features.json` (seeds
+* **House-feature seeds**: up to 2 more seeds from a precomputed index `catalog/records/seed_features.json` (seeds
   200,000-200,999 per house generation: winder stairs, multiple floors, no garage, apartment, imperial units, pets,
   gen-2 belongings, small kitchen; generated once per generator fingerprint, about 40 CPU-minutes [est: 2,000 houses x
   1.2 s]), chosen from
@@ -2884,7 +2885,7 @@ lands, callers use the stub named.
 | **WP2 ATTRIBUTION, FLOWS, FINISH** | `house_sim/kernel/engine.py`, `house_sim/kernel/world.py`, `tests/test_attribution.py`*, `tests/test_finish.py`* | `env.writes`, `env.robot_placement(e)`, `w.mess_flow(...)`, `w.mess_transform(...)`, `logs.gone`, `HouseEnv.finish(settle_s, lookahead_s) -> evaluation`, `HouseEnv.fast_forward(seconds, tick=300)`, writer-class tagging API for systems with `cause=` ids | none; schedule after the concurrent edits to these files have landed. `logs.gone` and `logs.mess_flows` change state digests of episodes that destroy entities or move mess (a digest change the gate must allow). Acceptance includes the 15 % overhead limit (6.2), save/restore determinism for forking and the fast-forward equivalence test with its measured rate (10.5, 22.1) |
 | **WP3 TIMING** | `house_sim/kernel/monitor.py`, `tests/test_timing.py`* | `monitor.validate_timing(items, names)`, `Monitor.intervals(label)`, open-interval records for restore-class items, `timing:` labels | none |
 | **WP4 CONTENT** | `house_sim/kernel/speech.py`*, `house_sim/data/speech/lexicon.json`*, `truth.json`*, `paraphrases.json`*, `house_sim/kernel/predicates.py` (`said`, `as_of`), `house_sim/kernel/reports.py` (truth at report time, `corrects`, contradictions, false reports), `house_sim/systems/core.py` (`say` stores claims with truth; core moves of mess entities log flows), `tests/test_speech.py`*, `tests/test_report_truth.py`* | `speech.parse`, `speech.negate`, `speech.paraphrase`, `speech.match`, `speech.guards`, `reports.guards` | WP7 (`perceive.claim_founded`; stub: always founded) |
-| **WP5 VERIFY CORE** | `house_sim/tasks/verify.py`, `house_sim/tasks/runner.py` (schema-4 build, label unwrapping, trace with provenance, frozen `save` values, per-plan exception capture), `house_sim/tasks/seeds.py`*, `house_sim/tasks/strength.py`*, `house_sim/tasks/escapes.py`*, `house_sim/tasks/private.py`* (salt from the split key, private seeds, private store), `house_sim/tasks/checklog.py`*, `house_sim/tasks/runcache.py`* (the local run cache of 22.8), `house_sim/data/verify/budget.json`* (budget formula, horizon tiers, run plans and caps of 22.2), `house_sim/data/verify/expected_families.json`*, `tools/seed_features.py`*, `catalog/analysis/seed_features.json`*, `house_sim/cli.py`, `tools/verify.py`, `tests/test_verify_hardening.py`* | `verify_spec(spec, level, ...)`, `run_trial(..., mode)`, `Runner.trace`, `seeds.verification_seeds`, `seeds.heldout_public`, `private.heldout(spec)`, `strength.score(record)`, `escapes.price(spec, record)` | WP1, WP2, WP3, WP7 (interfaces) |
+| **WP5 VERIFY CORE** | `house_sim/tasks/verify.py`, `house_sim/tasks/runner.py` (schema-4 build, label unwrapping, trace with provenance, frozen `save` values, per-plan exception capture), `house_sim/tasks/seeds.py`*, `house_sim/tasks/strength.py`*, `house_sim/tasks/escapes.py`*, `house_sim/tasks/private.py`* (salt from the split key, private seeds, private store), `house_sim/tasks/checklog.py`*, `house_sim/tasks/runcache.py`* (the local run cache of 22.8), `house_sim/data/verify/budget.json`* (budget formula, horizon tiers, run plans and caps of 22.2), `house_sim/data/verify/expected_families.json`*, `tools/seed_features.py`*, `catalog/records/seed_features.json`*, `house_sim/cli.py`, `tools/verify.py`, `tests/test_verify_hardening.py`* | `verify_spec(spec, level, ...)`, `run_trial(..., mode)`, `Runner.trace`, `seeds.verification_seeds`, `seeds.heldout_public`, `private.heldout(spec)`, `strength.score(record)`, `escapes.price(spec, record)` | WP1, WP2, WP3, WP7 (interfaces) |
 | **WP6 BATTERY** | `house_sim/tasks/battery/__init__.py`*, `trace.py`*, `mapping.py`*, `generate.py`*, `effects.py`*, `accept.py`*, `policies.py`*, `answers.py`*, `audits.py`* (tells, balance, decision tree), `budget.py`*, `mustpass.py`*, `hidden.py`* (the private families), `house_sim/data/verify/inverses.json`*, `actions.json`*, `tests/test_battery.py`*, `tests/test_mustpass.py`*, `tests/test_audits.py`* | `battery.run(spec, builds, traces, seeds, mode, level)`, `battery.mustpass(...)`, `battery.private(..., salt)`, `battery.audit(spec, n=200)` | WP5 (trace API), WP4 (`negate`, `paraphrase`), WP9 (audit fast path), WP11 (skills) |
 | **WP7 PERCEPTION EVIDENCE** | `house_sim/kernel/realism.py` (act log; split knowledge signature for intrinsic fields), `house_sim/tasks/perceive.py`*, `house_sim/data/verify/derivations.json`*, `tools/perception_audit.py` (the new hidden records join its literal-leak checks; it also runs over battery runs), `tests/test_perceive.py`* | `perceive.index(env)`, `perceive.report_gaps`, `perceive.act_gaps(env, task, answers)`, `perceive.claim_founded(env, claim)`, `perceive.agent_labels` | none |
 | **WP8 SCHEMA 4 + LINTS** | `house_sim/tasks/spec.py`, `house_sim/tasks/lint.py`*, `tools/protect_map.py`*, `house_sim/data/verify/protect_rules.json`*, `house_sim/data/verify/escapes.json`* (the price list of 18), `tools/show_entries.py`, `catalog/review/legacy_ids.json`*, `docs/TASK_SPEC.md`, `docs/AUTHORING_GUIDE.md`, `docs/EVALUATION.md`, `docs/KERNEL_API.md`, `docs/PERCEPTION.md`, `docs/EVAL_HARNESS.md`, `docs/KNOWN_LIMITS.md` (WP8 documents every package's interfaces once they land), `tests/test_lint.py`* | `lint.run(spec, analysis_record, dynamic=None)`; `spec.check_structure` calls the WP1/WP3/WP4 validators | WP1, WP3, WP4 (validators; stubs return no problems) |

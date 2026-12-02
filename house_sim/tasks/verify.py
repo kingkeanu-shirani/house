@@ -1108,12 +1108,12 @@ def operates_restore_appliance(plan, bindings, config):
 
 
 def _analysis_record(catalog_id):
-    """The analysis record of a catalog id (catalog/analysis/part_*.jsonl), or None."""
+    """The analysis record of a catalog id (catalog/records/part_*.jsonl), or None."""
     global _ANALYSIS
     if _ANALYSIS is None:
         table = {}
         folder = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                              "catalog", "analysis")
+                              "catalog", "records")
         for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
             if not (name.startswith("part_") and name.endswith(".jsonl")):
                 continue

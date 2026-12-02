@@ -165,7 +165,7 @@ class LintWatchTests(unittest.TestCase):
     the type data is classified (a warning until the domains' WP-D packages land)."""
 
     def test_every_census_written_field_has_an_explicit_class(self):
-        path = ROOT / "catalog" / "analysis" / "phase2" / "field_census.json"
+        path = ROOT / "catalog" / "records" / "field_census.json"
         if not path.exists():
             self.skipTest("no field census (python tools/field_census.py --workers 3)")
         sys.path.insert(0, str(ROOT / "tools"))

@@ -987,7 +987,7 @@ def is_schema4(spec):
 
 def bound_inputs(catalog_id, digest):
     """The digests of what decides a schema-4 verdict outside the spec and the code (B-gaming-1): the spec's analysis record
-    (catalog/analysis/part_*.jsonl: protect items, risk, the look-ahead trigger, the expected families) and its accepted
+    (catalog/records/part_*.jsonl: protect items, risk, the look-ahead trigger, the expected families) and its accepted
     exemptions at this spec hash (catalog/review/exemptions.jsonl, priced into the verdict; a reversal returns the spec to
     FAIL, 10.7). evidence_replay.stamp_evidence writes them into the evidence block; hardened_problem compares."""
     from ..tasks import escapes, verify
