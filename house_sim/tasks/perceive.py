@@ -601,7 +601,10 @@ def _perceived(idx, env, eid, field, need, before_step, act=None):
     for o in reversed(idx.entries(eid, field, before_step, need)):
         if _drift_ok(o.truth, now):
             return True
-    return False
+    # a person or a pet is observed as a whole (index.agents, never index.fields): what its record showed is seen at
+    # a glance -- "the dog is a dog" -- so branch evidence about one can be founded at all
+    return need <= GLANCE and any((before_step is None or s < before_step) and isinstance(shown, dict) and
+                                  field in shown for _t, s, shown in idx.agents.get(eid, ()))
 
 
 # ----- derivations ------------------------------------------------------------------------------------------------
