@@ -461,9 +461,10 @@ class ResponseCache:
 
     def nonce_key(self, namespace):
         """A secret (bytes) for the harness's episode nonces of runs served by this cache (run.episode_nonce): a random
-        32-byte key kept in <dir>/episode_nonce.key (created on first use, owner-only where the platform supports it;
-        never part of a response or a log), scoped by the agent's cache namespace. Reruns against the same cache then
-        see the same handles, so they are served from it; a fresh cache, or another namespace, gives other handles."""
+        32-byte key kept in <dir>/episode_nonce.key (created on first use, owner-only where the platform supports it,
+        and set back to owner-only when read with a wider mode; never part of a response or a log), scoped by the
+        agent's cache namespace. Reruns against the same cache then see the same handles, so they are served from it;
+        a fresh cache, or another namespace, gives other handles."""
         path = self.dir / self.NONCE_KEY_FILE
         secret = None
         try:
@@ -471,6 +472,12 @@ class ResponseCache:
             secret = bytes.fromhex(text) if len(text) == 64 else None
         except (OSError, ValueError):
             secret = None
+        if secret is not None:
+            try:
+                if path.stat().st_mode & 0o077:     # a key from before keys were owner-only: tighten it (no-op on Windows)
+                    os.chmod(str(path), 0o600)
+            except OSError:
+                pass                                # not ours to change (e.g. another user's shared cache)
         if secret is None:
             import secrets
             from .splits import _write_private

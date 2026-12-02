@@ -288,6 +288,20 @@ class TestEpisodeNonce(Temp):
         self.assertEqual(key, L.ResponseCache(self.tmp / "cache").nonce_key("anthropic|network"))   # read back as before
         self.assertEqual([p.name for p in path.parent.iterdir()], [path.name])                       # no temp file left
 
+    def test_an_existing_nonce_key_with_a_wider_mode_is_tightened(self):
+        # regression: a key written before keys were owner-only (or by hand) kept its mode, e.g. 0644 on POSIX
+        path = self.tmp / "cache" / L.ResponseCache.NONCE_KEY_FILE
+        path.parent.mkdir()
+        path.write_text("ab" * 32, encoding="ascii")
+        os.chmod(str(path), 0o644)
+        with mock.patch("os.chmod", wraps=os.chmod) as chmod:
+            key = L.ResponseCache(self.tmp / "cache").nonce_key("anthropic|network")
+        self.assertIn((path, 0o600), [(Path(c.args[0]), c.args[1]) for c in chmod.call_args_list])
+        if os.name == "posix":          # Windows keeps no owner-only bits (there chmod 0600 changes nothing)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(path.read_text(encoding="ascii"), "ab" * 32)       # the same key, read as before
+        self.assertEqual(key, hashlib.sha256(bytes.fromhex("ab" * 32) + b"|anthropic|network").digest())
+
 
 class TestDoneProtocol(Temp):
     def test_oracle_succeeds_and_achieve_then_undo_fails(self):

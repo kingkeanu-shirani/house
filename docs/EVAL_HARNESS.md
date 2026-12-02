@@ -224,7 +224,8 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
 * **Response cache**: on disk (`--cache-dir`, `--no-cache`), so a rerun makes no calls (`usage.cache_hits`): the
   cache directory also keeps the secret `episode_nonce.key` from which a rerun's episodes get the same nonces and so
   the same handles (deleting it, or a fresh cache, gives new ones); it is written like the split key
-  (`splits._write_private`: file 0600 and directory 0700 where the platform supports it). The key
+  (`splits._write_private`: file 0600 and directory 0700 where the platform supports it), and a key file found with
+  a wider mode (written before this, or by hand) is set back to 0600 when it is read. The key
   is the SHA-256 of (namespace, source, URL without credentials, request body): the namespace is the provider name
   for `LLMAgent` and `mock` for `MockLLMAgent`; the source is where answers come from (`llm.cache_source`:
   `network` for the real `UrllibTransport`, also read by a network-disabled agent; `mock`, `fake` or `custom:<class>`
