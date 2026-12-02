@@ -442,6 +442,32 @@ class TestNetworkSafety(Temp):
         with self.assertRaises(L.NetworkDisabled):                     # HOUSE_AI_FORBID_NETWORK=1 during tests
             L.UrllibTransport(allow_network=True).post("https://api.anthropic.com/v1/messages", {}, {}, 1)
 
+    def test_api_key_headers_are_not_carried_across_a_redirect(self):
+        # regression: x-api-key / authorization were ordinary urllib headers, which HTTPRedirectHandler copies to a
+        # 301/302/303 target on any host. urlopen is replaced by a capture, so nothing leaves the machine.
+        sent = []
+
+        class Response(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        def capture(request, timeout=None):
+            sent.append(request)
+            return Response(b"{}")
+        headers = {"x-api-key": "sk-ant-NOTREAL-1", "authorization": "Bearer NOTREAL-2", "content-type": "application/json"}
+        with mock.patch.dict(os.environ, {"HOUSE_AI_FORBID_NETWORK": "0"}), mock.patch.object(urllib.request, "urlopen", capture):
+            self.assertEqual(L.UrllibTransport(allow_network=True).post("https://api.example.invalid/v1/messages", headers, {}, 1), {})
+        request = sent[0]
+        self.assertEqual(dict(request.header_items())["X-api-key"], "sk-ant-NOTREAL-1")     # still sent to the endpoint itself
+        self.assertEqual(dict(request.header_items())["Authorization"], "Bearer NOTREAL-2")
+        followed = urllib.request.HTTPRedirectHandler().redirect_request(request, None, 302, "Found", {}, "https://elsewhere.invalid/")
+        names = {name.lower() for name, _ in followed.header_items()}
+        self.assertNotIn("x-api-key", names)
+        self.assertNotIn("authorization", names)
+
     def test_run_refuses_real_llm_without_allow_network(self):
         with self.assertRaises(L.NetworkDisabled):
             R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / "r", verify="none", seeds=[0], emit=None)

@@ -19,9 +19,9 @@ Safety rails
   * The default transport refuses every request. A real HTTP transport is created only when allow_network=True is
     passed explicitly (the CLI does that for --allow-network) AND the provider is configured (ANTHROPIC_API_KEY for
     anthropic, a base URL for openai-compatible). HOUSE_AI_FORBID_NETWORK=1 makes even that transport refuse.
-  * API keys are read from the environment at request time, put only in request headers, and never stored, cached,
-    logged or written to transcripts (the cache key and transcripts contain the URL without credentials and the
-    request body only).
+  * API keys are read from the environment at request time, put only in request headers (never copied to a redirect
+    target), and never stored, cached, logged or written to transcripts (the cache key and transcripts contain the URL
+    without credentials and the request body only).
   * Costs are estimated from token usage and house_sim/eval/prices.json (configurable, "verify current prices before
     use"); a request is made only if the per-episode and per-run caps hold even if it used max_output_tokens. A model
     with no price at all ("unpriced": an openai-compatible model that is not listed, on a host that is not loopback)
@@ -235,7 +235,9 @@ class UrllibTransport:
         import urllib.error
         import urllib.request
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-        request = urllib.request.Request(url, data=data, headers=dict(headers), method="POST")
+        request = urllib.request.Request(url, data=data, method="POST")
+        for name, value in headers.items():
+            request.add_unredirected_header(name, value)   # never copied to a redirect target, so keys stay with this host
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:   # noqa: S310 (https/http endpoints only)
                 raw = response.read()

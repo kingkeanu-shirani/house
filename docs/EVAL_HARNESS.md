@@ -164,9 +164,10 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   passed explicitly (the CLI does this for `--allow-network`) **and** the provider is configured
   (`ANTHROPIC_API_KEY`, or a base URL for openai-compatible). `HOUSE_AI_FORBID_NETWORK=1` makes even that transport
   refuse (the tests set it, and also stub `urllib.request.urlopen` and non-loopback sockets).
-* Keys are read from the environment at request time and only placed in request headers. They are never stored in
-  agent options, `run.json`, logs, the response cache (keyed by provider, URL without credentials, and body) or
-  transcripts. Keys and the split key are never written to disk by the harness.
+* Keys are read from the environment at request time and only placed in request headers, which urllib never copies
+  to a redirect target (`Request.add_unredirected_header`), so a redirect cannot hand a key to another host. They are
+  never stored in agent options, `run.json`, logs, the response cache (keyed by provider, URL without credentials, and
+  body) or transcripts. Keys and the split key are never written to disk by the harness.
 * Credentials embedded in a base URL (`https://user:password@host/...`, or credential-looking query parameters such
   as `?api-key=...`) are used for the request only. `run.json` `agent_spec`, the agent name (`canonical_name`), the
   default run id and fatal HTTP error messages all go through `agents.redact_url_credentials`. Prefer environment
