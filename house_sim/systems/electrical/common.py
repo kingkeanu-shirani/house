@@ -657,7 +657,9 @@ class IdleNote(object):
         nothing each time); the cursor moves to the log's end either way. A snapshot equal to the entity's current
         fields is kept as it is (no copy). A new snapshot of an entity that had one reuses the old snapshot's value of
         each field still equal to it (snapshots are never mutated) and deep-copies the others: writers change nested
-        fields of the live record in place (w.mut(eid)["slots"][...] = ...), so no live container may be kept."""
+        fields of the live record in place (w.mut(eid)["slots"][...] = ...), so no live container may be kept.
+        Snapshots are only compared, by is / == (here and in _matches), so a reused value may differ from a fresh deep
+        copy in type or zero sign (1.0 kept for True, 0.0 for -0.0): never dump or diff a snapshot."""
         import copy
         _, end = w.touched_since(_END, consumer=self.consumer)
         same = self.world is w and self.token is w.phys_scratch
