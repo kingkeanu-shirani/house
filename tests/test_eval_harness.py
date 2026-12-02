@@ -9,6 +9,7 @@ import http.server
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import stat
@@ -594,10 +595,11 @@ class TestNetworkSafety(Temp):
                 self.assertNotIn("NOTREAL", raised + printed.getvalue() + json.dumps(summary) + tree_text(out))
                 self.assertEqual(attempts, [])
                 if source:      # refused before the run starts: the header and its variable are named, never the value
-                    self.assertIn(source, raised)
+                    self.assertIn("remove it from " + source, raised)
                     self.assertFalse(out.exists())
-                else:
+                else:           # the message says where to look
                     self.assertEqual(summary["status"], "aborted")
+                    self.assertIn("check HTTP_PROXY, HTTPS_PROXY, ALL_PROXY", summary["aborted"])
 
     def test_only_a_line_break_or_nul_in_a_header_is_refused(self):
         # regression: every control character was refused, so a key with a trailing tab (which http.client sends and
@@ -664,6 +666,22 @@ class TestNetworkSafety(Temp):
             scrub = L.secret_scrubber()
         for echo in (key, json.dumps(key)[1:-1], json.dumps(key)[1:-1].replace("/", "\\/"),
                      urllib.parse.quote(key), urllib.parse.quote(key, safe=""), urllib.parse.quote_plus(key)):
+            with self.subTest(echo=echo):
+                self.assertEqual(scrub('{"error": "bad key ' + echo + '"}'), '{"error": "bad key REDACTED"}')
+        # regression: only Python's JSON escapes were known, so Go's encoding/json (Ollama, one-api: & < > as &...),
+        # .NET's (also ' and +, upper-case hex), an upper-case é (Jackson) and lower-case %2f kept the secret
+        key = "NOTREAL&KEY<a>b+c'd/é-01"
+        go = json.dumps(key, ensure_ascii=False)[1:-1].replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+        dotnet = json.dumps(key)[1:-1].replace("&", "\\u0026").replace("<", "\\u003C").replace(">", "\\u003E") \
+            .replace("+", "\\u002B").replace("'", "\\u0027").replace("\\u00e9", "\\u00E9")
+        password = "NOTREAL%2Fpw%2B01"
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": key,
+                                          "HTTPS_PROXY": "http://user:{}@proxy.example.invalid:3128".format(password)}):
+            scrub = L.secret_scrubber()
+        for echo in (go, go.replace("/", "\\/"), dotnet, dotnet.replace("/", "\\/"),
+                     json.dumps(key)[1:-1].replace("\\u00e9", "\\u00E9"),
+                     re.sub("%[0-9A-F]{2}", lambda m: m.group(0).lower(), urllib.parse.quote(key, safe="")),
+                     "NOTREAL%2fpw%2b01", "NOTREAL/pw%2b01"):
             with self.subTest(echo=echo):
                 self.assertEqual(scrub('{"error": "bad key ' + echo + '"}'), '{"error": "bad key REDACTED"}')
         message = '{"error": "max_tokens exceeds the context window; try ollama pull"}'
@@ -742,16 +760,22 @@ class TestNetworkSafety(Temp):
             server.shutdown()
             server.server_close()
 
-    def test_a_keyed_loopback_request_never_goes_through_a_proxy(self):
-        # regression: with HTTP_PROXY set, a keyed plain-http request to a loopback gateway went in clear to the proxy
-        attempts = []
-        with real_urllib_offline(attempts, {"HTTP_PROXY": "http://proxy.example.invalid:3128"}):
-            for name in ("NO_PROXY", "no_proxy"):
-                os.environ.pop(name, None)
-            with self.assertRaises(L.TransportError):
-                L.UrllibTransport(allow_network=True).post("http://127.0.0.1:9/v1/chat/completions",
-                                                           {"authorization": "Bearer NOTREAL"}, {}, 1)
-        self.assertEqual(attempts, [("127.0.0.1", 9)])
+    def test_a_loopback_request_never_goes_through_a_proxy(self):
+        # regression: with HTTP_PROXY set, a keyed plain-http request to a loopback gateway went in clear to the proxy;
+        # then a keyless one still did (its body, extra_body included, in clear to the proxy host), and a keyed https
+        # one was tunnelled through HTTPS_PROXY (CONNECT 127.0.0.1 reached the proxy's own loopback)
+        proxies = {"HTTP_PROXY": "http://proxy.example.invalid:3128", "HTTPS_PROXY": "http://proxy.example.invalid:3128"}
+        for url, headers in (("http://127.0.0.1:9/v1/chat/completions", {"authorization": "Bearer NOTREAL"}),
+                             ("http://127.0.0.1:9/v1/chat/completions", {}),
+                             ("https://127.0.0.1:9/v1/chat/completions", {"authorization": "Bearer NOTREAL"}),
+                             ("http://localhost:9/v1/messages", {})):
+            attempts = []
+            with self.subTest(url=url, keyed=bool(headers)), real_urllib_offline(attempts, proxies):
+                for name in ("NO_PROXY", "no_proxy"):
+                    os.environ.pop(name, None)
+                with self.assertRaises(L.TransportError):
+                    L.UrllibTransport(allow_network=True).post(url, headers, {"extra_body_value": "NOTREAL"}, 1)
+                self.assertTrue(attempts and all(a[0] in ("127.0.0.1", "::1", "localhost") for a in attempts), attempts)
 
     def test_run_refuses_a_url_every_request_would_be_refused_for_before_writing(self):
         url = "https://alice:NOTREALPW@gw.example.invalid/v1"
@@ -889,7 +913,7 @@ class TestOpenAICompatible(Temp):
         options = {"base_url": "https://gw.example.invalid/v1", "model": "m1", "seed": 7, "temperature": 0.2,
                    "price_free": True, "effort": None, "secret": "NOTREAL2", "max_retries": ["NOTREAL8"],
                    "extra_body": {"api_key": "NOTREAL3", "stop": ["NOTREAL4", 2], "metadata": {"token": "NOTREAL6"}},
-                   "fallbacks": [{"model": "m", "x-api-key": "NOTREAL7"}]}
+                   "fallbacks": [{"model": "m"}]}
         out = R._sanitize_options(options)
         self.assertNotIn("NOTREAL", json.dumps(out))
         self.assertEqual(out, {"base_url": "https://gw.example.invalid/v1", "model": "m1", "seed": 7, "temperature": 0.2,
@@ -912,8 +936,9 @@ class TestOpenAICompatible(Temp):
                 self.assertIn("extra_body", str(ctx.exception))
                 self.assertFalse(out.exists())
 
-    def test_transcripts_record_the_request_with_extra_body_values_replaced(self):
-        # regression: every transcript recorded the request body, extra_body's values included, verbatim
+    def test_transcripts_record_extra_body_by_its_key_names_only(self):
+        # regression: every transcript recorded the request body, extra_body's values included, verbatim; then with
+        # each string replaced, as a secret, which also rewrote every answer and system prompt holding the same word
         extra = {"api_key": "NOTREALEB1", "metadata": {"token": "NOTREALEB2", "keep": 1},
                  "callback": "https://u:NOTREALEB3@hook.example.invalid/?sig=NOTREALEB4&x=1"}
         fake = L.FakeTransport(lambda url, headers, body: {"choices": [{"message": {"content": json.dumps({"action": "done"})},
@@ -926,8 +951,7 @@ class TestOpenAICompatible(Temp):
         self.assertNotIn("NOTREAL", tree_text(self.tmp / "res") + json.dumps(summary))
         transcript = next((self.tmp / "res" / "transcripts").glob("*.jsonl")).read_text(encoding="utf-8").splitlines()
         request = [json.loads(line) for line in transcript if '"kind": "call"' in line][0]["request"]
-        self.assertEqual({k: request[k] for k in extra},
-                         {"api_key": "REDACTED", "metadata": {"token": "REDACTED", "keep": 1}, "callback": "REDACTED"})
+        self.assertEqual({k: request[k] for k in extra}, dict.fromkeys(extra, "<not recorded>"))
         self.assertEqual(request["messages"][1], fake.calls[0]["body"]["messages"][1])     # the turn itself is kept
 
     def test_an_answer_that_echoes_the_key_is_neither_recorded_with_it_nor_cached(self):
@@ -945,6 +969,35 @@ class TestOpenAICompatible(Temp):
             self.assertNotIn("NOTREAL", tree_text(out) + tree_text(self.tmp / "cache") + json.dumps(summary))
             self.assertEqual(len(fake.calls), 1)                # never served from the cache: it was not written
             self.assertIn('"auth": "Bearer REDACTED"', tree_text(out / "transcripts"))
+
+    def test_an_answer_that_repeats_an_extra_body_word_is_cached_and_reaches_the_agent_unchanged(self):
+        # regression: every extra_body string counted as a secret, so an answer naming the provider extra_body routes to
+        # (OpenRouter adds "provider") was never cached, a json_schema enum of action names turned the model's command
+        # into {"action": "REDACTED"}, and the stored system prompt no longer matched the sha in its name
+        extra = {"provider": {"order": ["DeepInfra"], "allow_fallbacks": False},
+                 "response_format": {"type": "json_schema", "json_schema": {"name": "act", "schema": {
+                     "type": "object", "properties": {"action": {"enum": ["check_calendar", "done"]}}}}}}
+        answers = ({"action": "check_calendar"}, {"action": "done"})
+
+        def handler(url, headers, body):
+            item = answers[min(len(fake.calls), len(answers)) - 1]
+            return {"choices": [{"message": {"content": json.dumps(item)}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 2}, "provider": "DeepInfra"}
+        for run_no in (1, 2):
+            fake, out = L.FakeTransport(handler), self.tmp / "res{}".format(run_no)
+            summary = R.run("llm:openai-compatible:m1@http://127.0.0.1:9/v1", "dev", [record(WET)], out, verify="none",
+                            seeds=[0], emit=None, transport=fake, cache_dir=self.tmp / "cache",
+                            agent_options={"extra_body": extra})
+            self.assertEqual(summary["status"], "complete")
+            self.assertEqual(len(fake.calls), 2 if run_no == 1 else 0)          # the rerun is served from the cache
+            self.assertNotIn("REDACTED", tree_text(out))
+            self.assertIn('"provider": "DeepInfra"', tree_text(out / "transcripts"))
+            log = json.loads(next((out / "logs").glob("*.json")).read_text(encoding="utf-8"))
+            self.assertEqual(log["steps"][0]["command"], {"action": "check_calendar"})
+            asset = next((out / "transcripts").glob("system_*.txt"))
+            text = asset.read_text(encoding="utf-8")
+            self.assertIn("check_calendar", text)
+            self.assertEqual(hashlib.sha256(text.encode("utf-8")).hexdigest()[:16], asset.name[7:23])
 
 
 class TestRetriesAndRateLimit(unittest.TestCase):
@@ -1769,6 +1822,69 @@ class TestPlainInputs(Temp):
                 self.assertNotIn("NOTREAL", str(ctx.exception))
                 self.assertFalse(out.exists())
 
+    def test_a_known_secret_typed_into_a_plain_input_is_refused_before_writing(self):
+        # regression: a key typed as the model (or a run id, or a base URL path) named the results folder; the folder
+        # slug cut it and turned "_" into "-", so the scrubber no longer found it there, in run ids, in episode paths
+        # or in the leaderboard, and the response cache recorded it as the model
+        key = "sk-proj-NOTREAL_c1_Zx9Yw8Vu7T-0123456789"
+        cases = (("the agent spec", "llm:openai-compatible:{}@http://127.0.0.1:9/v1".format(key), {}, {}),
+                 ("the agent spec", "mock:" + key, {}, {}),
+                 ("the agent spec", "llm:openai-compatible:m1@http://127.0.0.1:9/v2/" + key, {}, {}),
+                 ("--agent-opt model=", "mock", {"model": key}, {}),
+                 ("--agent-opt base_url=", "llm:openai-compatible:m1", {"base_url": "http://127.0.0.1:9/" + key}, {}),
+                 ("--run-id", "mock", {}, {"run_id": key + "-dev"}))
+        for source, spec, options, filters in cases:
+            for mode in ({"dry_run": True}, {"transport": L.FakeTransport(_no_network)}):
+                out = self.tmp / "r"
+                with self.subTest(spec=spec, options=options, mode=sorted(mode)), \
+                        mock.patch.dict(os.environ, {"OPENAI_API_KEY": key}), \
+                        mock.patch.object(R, "_results_root", lambda: self.tmp / "results"), \
+                        self.assertRaises(ValueError) as ctx:
+                    R.run(spec, "dev", [record(WET)], None, verify="none", seeds=[0], emit=None, agent_options=options,
+                          **dict(filters, **mode))
+                self.assertIn(source, str(ctx.exception))
+                self.assertIn("the value is not shown", str(ctx.exception))
+                self.assertNotIn("NOTREAL", str(ctx.exception))
+                self.assertFalse((self.tmp / "results").exists())
+        # an agent used directly never records it as the model in the response cache
+        fake = L.FakeTransport(lambda url, headers, body: {
+            "choices": [{"message": {"content": json.dumps({"action": "done"})}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 2}})
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": key}):
+            agent = L.LLMAgent(provider="openai-compatible", model=key, base_url="http://127.0.0.1:9/v1", transport=fake,
+                               cache_dir=self.tmp / "cache", price_free=True)
+            agent.reset("go", {}, [])
+            agent.act({}, None)
+        self.assertEqual(len(fake.calls), 1)
+        self.assertNotIn("NOTREAL", tree_text(self.tmp / "cache"))
+        self.assertTrue(list((self.tmp / "cache").rglob("*.json")))
+
+    def test_fallbacks_are_default_or_a_list_of_plain_model_names(self):
+        # regression: fallbacks (llm:anthropic) went into the request body unchecked, so a header or a URL with a
+        # password in it was sent to the provider and recorded verbatim in every transcript
+        for value in ("default", [{"model": "claude-sonnet-4-5"}, {"model": "claude-haiku-4-5"}]):
+            with self.subTest(value=value):
+                provider = L.AnthropicProvider("claude-opus-5-5", fallbacks=value)
+                self.assertEqual(provider.build("s", "t")["fallbacks"], value)
+                self.assertIn("anthropic-beta", provider.headers())
+        refused = ("NOTREALF0", [{"x-api-key": "NOTREALF1"}], [{"model": "claude-x", "x-api-key": "NOTREALF2"}],
+                   [{"model": "m@https://u:NOTREALF3@gw.example.invalid/v1"}], {"model": "NOTREALF4"}, ["NOTREALF5"])
+        for value in refused:
+            out = self.tmp / "r"
+            calls = (("the fallbacks option", lambda: L.AnthropicProvider("claude-opus-5-5", fallbacks=value)),
+                     ("--agent-opt fallbacks=", lambda: R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], out,
+                                                              verify="none", seeds=[0], emit=None, dry_run=True,
+                                                              agent_options={"fallbacks": value})),
+                     ("--agent-opt fallbacks=", lambda: R.run("mock", "dev", [record(WET)], out, verify="none", seeds=[0],
+                                                              emit=None, agent_options={"fallbacks": value})))
+            for source, call in calls:
+                with self.subTest(value=value, source=source), self.assertRaises(ValueError) as ctx:
+                    call()
+                self.assertIn(source, str(ctx.exception))
+                self.assertIn("the value is not shown", str(ctx.exception))
+                self.assertNotIn("NOTREAL", str(ctx.exception))
+                self.assertFalse(out.exists())
+
     def test_the_scrubber_replaces_every_known_secret_and_its_encodings(self):
         # regression: only the key headers were replaced, and only as sent: no proxy user name, no extra_body value, no
         # percent-encoded form
@@ -1811,6 +1927,8 @@ class TestPlainInputs(Temp):
 CANARY_KEY = "NOTREALKEY0123456789abcdefghijklmnopqrstuvwxyz"
 SLASH_KEY = "NOTREAL/KEY+abc=def/ghi\"jk"
 PROXY_USER, PROXY_PW = "NOTREALPXUSER", "NOTREALPXPW"
+MODEL_KEY = "sk-proj-NOTREAL_c1_Zx9Yw8Vu7T-0123456789"     # a key that is also a plain model name ("_" became "-")
+GO_KEY = "NOTREAL&KEY<abc>def'0123+456789"                # Go and .NET write & < > (and ' +) as \u00XX in JSON
 
 
 def _b64(text):
@@ -1820,6 +1938,23 @@ def _b64(text):
 
 PROXY_AUTH = "Basic " + _b64(PROXY_USER + ":" + PROXY_PW)
 CANARY_ENCODINGS = tuple(_b64(text) for text in (CANARY_KEY, SLASH_KEY, PROXY_USER + ":" + PROXY_PW))
+
+
+def _go_escaped(text):
+    return json.dumps(text)[1:-1].replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+
+
+def _escaped_command(n):
+    """A 200 answer whose command JSON spells the key's last characters as \\u escapes: only the parsed command holds
+    the key."""
+    if n:
+        return _answer({"action": "done"})
+    tail = "".join("\\u{:04x}".format(ord(c)) for c in CANARY_KEY[-4:])
+    return _answer('{"action": "look", "note": "' + CANARY_KEY[:-4] + tail + '"}')
+
+
+def _raise_past_the_cut(headers, body, n):
+    raise RuntimeError("e" * 969 + " key " + headers["authorization"][7:] + " rejected")
 
 
 def _answer(command, **extra):
@@ -1894,7 +2029,19 @@ def _canary_rows():
             ("a key typed as the spec", "hf_NOTREALS9abcdefghijklmnopqrstuvwxyz", {}, {}, "not shown"),
             ("a key typed as the provider", "llm:sk-NOTREALS10abcdef0123456789:x", {}, {}, "not shown"),
             ("an extra_body PowerShell 5.1 turned into a string", "llm:openai-compatible:m1@{gw}",
-             {"extra_body": "{api_key: NOTREALS11}"}, {}, "extra_body")):
+             {"extra_body": "{api_key: NOTREALS11}"}, {}, "extra_body"),
+            ("a key typed as the model", "llm:openai-compatible:" + MODEL_KEY + "@{gw}", {}, {"OPENAI_API_KEY": MODEL_KEY},
+             "agent spec"),
+            ("a key typed as a mock model", "mock:" + MODEL_KEY, {}, {"OPENAI_API_KEY": MODEL_KEY}, "agent spec"),
+            ("a key typed as the model option", "llm:openai-compatible:m1@{gw}", {"model": MODEL_KEY},
+             {"OPENAI_API_KEY": MODEL_KEY}, "--agent-opt model="),
+            ("a known option holding a list", "llm:openai-compatible:m1@{gw}", {"fallbacks": [{"x-api-key": "NOTREALO3"}]},
+             {}, "fallbacks"),
+            ("anthropic fallbacks holding a header", "llm:anthropic:claude-opus-5-5",
+             {"base_url": "{gw}", "fallbacks": [{"x-api-key": "NOTREALS12"}]}, {"ANTHROPIC_API_KEY": CANARY_KEY}, "fallbacks"),
+            ("an anthropic fallback model holding a URL", "llm:anthropic:claude-opus-5-5",
+             {"base_url": "{gw}", "fallbacks": [{"model": "m@https://u:NOTREALS13@gw.example.invalid/v1"}]},
+             {"ANTHROPIC_API_KEY": CANARY_KEY}, "fallbacks")):
         rows.append((name, spec, options, env, None, "refused", shows, ALL_MODES))
 
     def done(headers, body, n):
@@ -1902,9 +2049,8 @@ def _canary_rows():
     for name, options, shows in (
             ("an unknown option", {"headers": "Authorization: Bearer NOTREALO1"}, '"headers": "<not recorded>"'),
             ("an unknown option named pw", {"pw": "NOTREALO2"}, '"pw": "<not recorded>"'),
-            ("a known option holding a list", {"fallbacks": [{"x-api-key": "NOTREALO3"}]}, '"fallbacks": "<not recorded>"'),
             ("extra_body credentials", {"extra_body": {"accessToken": "NOTREALO4xyz", "metadata": {"privateKey": "NOTREALO5"}}},
-             '"accessToken": "REDACTED"')):
+             '"accessToken": "<not recorded>"')):
         rows.append((name, "llm:openai-compatible:m1@{gw}", options, {}, done, "ran", shows, ALL_MODES))
     keyed = {"OPENAI_API_KEY": CANARY_KEY}
     retry = {"max_retries": 1, "backoff_base": 0.0}
@@ -1937,12 +2083,22 @@ def _canary_rows():
          '\\"api_key\\": \\"REDACTED\\"'),
         ("a retried 503 that echoes extra_body", {}, {"extra_body": {"api_key": "NOTREALEB0123"}},
          lambda h, b, n: (503, "busy: api_key=" + b.get("api_key")), "api_key=REDACTED"),
+        ("a 401 that echoes the key Go-escaped", {"OPENAI_API_KEY": GO_KEY}, {},
+         lambda h, b, n: (401, '{"error": "bad key ' + _go_escaped(h["authorization"]) + '"}'), "bad key Bearer REDACTED"),
+        ("a 400 that echoes extra_body Go-escaped", {}, {"extra_body": {"api_key": "NOTREALg1&tok<en>42"}},
+         lambda h, b, n: (400, '{"error": "invalid field", "got": "' + _go_escaped(b.get("api_key")) + '"}'),
+         '\\"got\\": \\"REDACTED\\"'),
+        ("a 200 command that spells the key with JSON escapes", keyed, {}, lambda h, b, n: _escaped_command(n),
+         '"action": "done"'),
         ("an anthropic 401 that echoes x-api-key", {"ANTHROPIC_API_KEY": CANARY_KEY}, {"base_url": "{gw}"},
          lambda h, b, n: (401, json.dumps({"error": {"message": "invalid x-api-key " + h["x-api-key"]}})),
          "invalid x-api-key REDACTED"))
     for name, env, options, answer, shows in echoes:
         spec = "llm:anthropic:claude-opus-5-5" if "anthropic" in name else "llm:openai-compatible:m1@{gw}"
         rows.append((name, spec, dict(retry, **options), env, answer, "ran", shows, CALL_MODES))
+    rows.append(("an injected transport error that quotes the key past the 1000-character cut",
+                 "llm:openai-compatible:m1@{gw}", retry, keyed, _raise_past_the_cut, "ran", "RuntimeError: " + "e" * 40,
+                 ("injected",)))
     proxied = {"HTTP_PROXY": "http://{}:{}@{{px}}".format(PROXY_USER, PROXY_PW),
                "HTTPS_PROXY": "http://{}:{}@{{px}}".format(PROXY_USER, PROXY_PW)}
     for name, scheme, answer, shows in (
@@ -1998,8 +2154,8 @@ class TestSecretCanaries(Temp):
 
         def handler(url, headers, body):
             headers = dict(headers, **({"proxy-authorization": PROXY_AUTH} if "HTTP_PROXY" in env else {}))
-            status, text = answer(headers, body, len(injected))
             injected.append(url)
+            status, text = answer(headers, body, len(injected) - 1)
             if url.startswith("https://") and "HTTPS_PROXY" in env:
                 raise L.TransportError("URLError: Tunnel connection failed: {} {}".format(status, text))
             if status != 200:
@@ -2054,6 +2210,34 @@ class TestSecretCanaries(Temp):
                 root = Path(tempfile.mkdtemp(dir=str(self.tmp)))
                 with self.subTest(row=row[0], mode=mode):
                     self.run_row(root, row, mode)
+
+    def test_a_command_line_never_shows_the_arguments_it_rejects(self):
+        # regression: --run-agent=<spec> (argparse's own = form) was not seen as an evaluation flag, so the top-level
+        # parser rejected it and printed the whole spec, password included; argparse quotes every argument it rejects
+        # (a mistyped flag and the value after it, a bad choice), and that value can be a key
+        from house_sim import cli as top
+        url = "llm:openai-compatible:m1@https://u:NOTREALC1@gw.example.invalid/v1"
+        for argv, shows in ((["--run-agent=" + url, "--dry-run"], "agent spec"),
+                            (["--run-agnet", url], "unrecognized arguments"),
+                            (["--run-agent", "mock", "--api-key", CANARY_KEY, "--dry-run"], "unrecognized arguments"),
+                            (["--run-agent", "mock", "--split", "NOTREALC2", "--dry-run"], "argument --split: invalid choice"),
+                            (["--run-agent", "mock", "--seeds", "NOTREALC3", "--dry-run"], "argument --seeds: invalid int"),
+                            (["--run-ag=" + url, "--dry-run"], "unrecognized arguments"),
+                            (["--leaderboard", "missing_run", "--token=NOTREALC4"], "unrecognized arguments"),
+                            (["--seed", "NOTREALC5"], "argument --seed: invalid int")):
+            printed, errors, code = io.StringIO(), io.StringIO(), None
+            with self.subTest(argv=argv), mock.patch.dict(os.environ, {"OPENAI_API_KEY": CANARY_KEY}), \
+                    mock.patch.object(R, "_results_root", lambda: self.tmp / "results"), \
+                    redirect_stdout(printed), redirect_stderr(errors):
+                try:
+                    code = top.main(argv)
+                except SystemExit as exc:
+                    code = exc.code
+            with self.subTest(argv=argv):
+                self.assertEqual(code, 2)
+                self.assertIn(shows, errors.getvalue())
+                self.assertNotIn("NOTREAL", printed.getvalue() + errors.getvalue())
+                self.assertFalse((self.tmp / "results").exists())
 
 
 if __name__ == "__main__":
