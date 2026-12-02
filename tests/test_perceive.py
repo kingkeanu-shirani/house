@@ -680,6 +680,27 @@ class ClaimTests(unittest.TestCase):
         self.assertTrue(perceive.claim_founded(env, claim, index=idx))
         self.assertFalse(perceive.claim_founded(env, dict(claim, value=0.9), index=idx))
 
+    def test_smelling_gas_in_the_room_founds_i_smell_gas(self):
+        # T-123d987460eb2a-01 (a burner left on and unlit): the robot's olfactory sensor smelled the gas (obs "smells"),
+        # which the index never kept, so its warning "I smell gas" was unfounded however long it stood in the kitchen
+        env, idx = synthetic({"burner_1": box(portable=False)})
+        claim = {"kind": "issue", "subject": "burner_1", "value": "gas_smell", "certainty": "asserted", "step": 5}
+
+        def smelled(step, room, cls):
+            perceive._index_observation(idx, {"room_id": room, "visible_entities": {},
+                                              "smells": [{"class": cls, "kind": cls, "intensity": "strong"}]},
+                                        {}, 10.0 * step, step)
+
+        self.assertFalse(perceive.claim_founded(env, claim, index=idx))
+        smelled(2, "lab", "smoke")
+        self.assertFalse(perceive.claim_founded(env, claim, index=idx))       # smoke is not gas
+        smelled(3, "hall", "gas")
+        self.assertFalse(perceive.claim_founded(env, claim, index=idx))       # smelled in another room
+        smelled(6, "lab", "gas")
+        self.assertFalse(perceive.claim_founded(env, claim, index=idx))       # only after it was said
+        smelled(4, "lab", "gas")
+        self.assertTrue(perceive.claim_founded(env, claim, index=idx))
+
     def test_being_told_founds_a_claim(self):
         env, idx = synthetic({"jar_1": box()})
         claim = {"kind": "state", "subject": "jar_1", "value": "open", "certainty": "asserted", "step": 5}

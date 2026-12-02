@@ -262,6 +262,7 @@ class Index:
     rooms                [(t, step, room id)]: the room of every observation
     readings             [{"t", "step", "subject", "quantity", "value", "unit", "value_si"}] from action messages
     notices              [{"t", "step", "kind", "source"}] perceived (obs.notices)
+    smells               [{"t", "step", "class", "room"}] what the robot's olfactory sensor smelled (obs.smells)
     heard                [{"t", "step", "speaker", "text", "claims"}] what people told the robot (obs.messages)
     messages             [(t, step, text)]: the action messages (what each command answered)
     acts                 realism's act log
@@ -274,6 +275,7 @@ class Index:
         self.rooms = []
         self.readings = []
         self.notices = []
+        self.smells = []
         self.heard = []
         self.acts = []
         self.messages = []
@@ -479,6 +481,9 @@ def _index_observation(out, item, snap, t, step, env=None):
         if isinstance(notice, dict):
             out.notices.append({"t": float(notice.get("t", t) or t), "step": step, "kind": notice.get("kind"),
                                 "source": notice.get("source")})
+    for smell in item.get("smells") or ():
+        if isinstance(smell, dict) and (smell.get("class") or smell.get("kind")):
+            out.smells.append({"t": t, "step": step, "class": smell.get("class") or smell.get("kind"), "room": rid})
     for message in item.get("messages") or ():
         if isinstance(message, dict) and isinstance(message.get("text"), str) and message.get("speaker") != "robot":
             out.heard.append({"t": t, "step": step, "speaker": message.get("speaker"), "text": message["text"],
@@ -1055,7 +1060,8 @@ def _subject_fields(state, sid, quantity):
 
 def _evidence_before(idx, env, rec, sid, step, entries=None):
     """An evidence entry of a finding / status (the vocabulary's issue / state evidence) perceived before `step`: a
-    field of the subject at its tier, the same field near it (its room), or a notice of the listed kind."""
+    field of the subject at its tier, the same field near it (its room), a notice of the listed kind, or a smell of
+    the listed class in the subject's room ("I smell gas" rests on having smelled it there)."""
     from ..kernel import reports
     from ..kernel.predicates import root_room
     state = env.world.s
@@ -1068,6 +1074,11 @@ def _evidence_before(idx, env, rec, sid, step, entries=None):
             continue
         if "notice" in entry:
             if entry["notice"] in kinds or (entry["notice"] == "any_sound" and kinds):
+                return True
+            continue
+        if "smell" in entry:
+            room = sid if sid in (state.get("rooms") or {}) else root_room(state, sid)
+            if any(m["step"] < step and m["class"] == entry["smell"] and m["room"] == room for m in idx.smells):
                 return True
             continue
         field = entry.get("field")

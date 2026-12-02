@@ -586,7 +586,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | safety | `hazard` | dangerous, unsafe, danger | field hazards, field floor_hazard |
 | safety | `sharp` | sharp_edge, blade_exposed, pointy | field sharp_point, field sharpness, field hazards |
 | safety | `exposed_wire` | bare_wire, live_wire, frayed_cord, damaged_cord | field exposed_wire, field frayed, field hazards, field cord_condition |
-| safety | `gas_smell` | gas_leak, smells_of_gas, gas | field gas_valve_open, field odor, notice alarm |
+| safety | `gas_smell` | gas_leak, smells_of_gas, gas | field gas_valve_open, field odor, smell gas, notice alarm |
 | safety | `smoke` | smoking, smoky | field smoking, notice alarm |
 | safety | `fire` | on_fire, flames, burning | field on_fire, notice alarm |
 | safety | `trip_hazard` | tripping_hazard, in_the_way, obstruction | field floor_hazard, field blocks_path |
