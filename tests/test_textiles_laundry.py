@@ -1698,6 +1698,29 @@ class FurnishTests(unittest.TestCase):
 
 
 class FoldingStandTests(unittest.TestCase):
+    def test_a_rack_unfolds_off_a_floor_register(self):
+        # nothing floor-standing may cover a flush floor register: a rack opened over one blocked its airflow
+        from house_sim.kernel.ledger import field_class
+        from house_sim.systems.textiles_laundry.dry import unfold_spot
+        config, p, s = build()
+        env = env_of(config)
+        rack = s["rack"]
+        hold(env, rack)
+        ok(env, "place", rack)
+        ok(env, "approach", rack)
+        w, size = env.world, list(ent(env, rack)["open_size_m"])
+        pos, rot = unfold_spot(w, rack, size)
+        free = sorted(set(geometry.footprint({"size_m": size, "rot": rot, "pos": pos})) -
+                      set(geometry.footprint(ent(env, rack))))
+        self.assertTrue(free)
+        vent = w.spawn("supply_register", ent(env, rack)["location"], pos=list(free[0]), mounted=True,
+                       mount_height_m=0.0, size_m=[0.3, 0.12, 0.02], register_kind="floor", category="vent")
+        self.assertTrue(geometry.floor_vent(ent(env, vent)))
+        ok(env, "open", rack)
+        self.assertNotIn(free[0], geometry.footprint(ent(env, rack)))
+        # which way the set-up rack stands is where it is, not damage (the kernel's rot is decay)
+        self.assertEqual(field_class(ent(env, rack)["type"], "rot"), "placement")
+
     def test_ironing_board_hangs_folded_and_opens_into_an_obstacle_that_takes_a_shirt(self):
         config, p, s = build()
         board = s["board"]
