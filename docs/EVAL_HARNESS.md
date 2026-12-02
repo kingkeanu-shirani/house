@@ -168,6 +168,10 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   to a redirect target (`Request.add_unredirected_header`), so a redirect cannot hand a key to another host. They are
   never stored in agent options, `run.json`, logs, the response cache (keyed by provider, URL without credentials, and
   body) or transcripts. Keys and the split key are never written to disk by the harness.
+* A key (`x-api-key` / `Authorization`, or credentials in the base URL) goes only over https, or over plain http to a
+  loopback host (`localhost`, `127.0.0.0/8`, `::1`: a local gateway such as Ollama). The urllib transport refuses
+  plain http to any other host, and every scheme but https and http, before any connection (`LLMConfigError`, fatal:
+  the run stops). An http base URL without a key (a keyless remote gateway) is still allowed.
 * Credentials embedded in a base URL (`https://user:password@host/...`, or credential-looking query parameters such
   as `?api-key=...`) are used for the request only. `run.json` `agent_spec`, the agent name (`canonical_name`), the
   default run id and fatal HTTP error messages all go through `agents.redact_url_credentials`. Prefer environment

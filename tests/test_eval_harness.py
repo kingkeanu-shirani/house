@@ -468,6 +468,27 @@ class TestNetworkSafety(Temp):
         self.assertNotIn("x-api-key", names)
         self.assertNotIn("authorization", names)
 
+    def test_keys_go_over_https_or_to_a_loopback_host_only(self):
+        # regression: a key was sent to any base URL, plain http to a remote host included. The refusal comes before the
+        # HOUSE_AI_FORBID_NETWORK guard, so the allowed cases below end at that guard (NetworkDisabled), never on the wire.
+        transport = L.UrllibTransport(allow_network=True)
+        refused = [("http://gateway.example.invalid/v1/chat/completions", {"authorization": "Bearer NOTREAL"}),
+                   ("http://10.0.0.5:8080/v1/messages", {"x-api-key": "sk-ant-NOTREAL"}),
+                   ("http://gateway.example.invalid/v1?api-key=NOTREAL/chat/completions", {}),   # a key in the URL
+                   ("file:///etc/passwd", {})]
+        for url, headers in refused:
+            with self.assertRaises(L.LLMConfigError, msg=url) as ctx:
+                transport.post(url, headers, {}, 1)
+            self.assertNotIn("NOTREAL", str(ctx.exception))
+        allowed = [("https://api.example.invalid/v1/messages", {"x-api-key": "sk-ant-NOTREAL"}),
+                   ("http://127.0.0.1:11434/v1/chat/completions", {"authorization": "Bearer NOTREAL"}),
+                   ("http://localhost:8080/v1/messages", {"x-api-key": "sk-ant-NOTREAL"}),
+                   ("http://[::1]:8080/v1/messages", {"x-api-key": "sk-ant-NOTREAL"}),
+                   ("http://gateway.example.invalid/v1/chat/completions", {})]                     # no key attached
+        for url, headers in allowed:
+            with self.assertRaises(L.NetworkDisabled, msg=url):
+                transport.post(url, headers, {}, 1)
+
     def test_run_refuses_real_llm_without_allow_network(self):
         with self.assertRaises(L.NetworkDisabled):
             R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / "r", verify="none", seeds=[0], emit=None)
