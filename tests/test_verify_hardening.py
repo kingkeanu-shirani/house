@@ -590,25 +590,6 @@ class ExpectTests(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 self.assertEqual(verify.pattern_matches(pattern, canon), hit)
 
-    def test_a_placeholder_in_an_expect_pattern_stands_for_the_runs_binding(self):
-        # audit fix (A-afe8d8c6d6d883-01): house:held:{chocolate} was compared as written with house:held:<id>, so a
-        # wrong plan expecting a guard on a bound entity never matched and was never verified
-        item = {"name": "G1: holds it", "expect": ["house:held:{chocolate}", "house:lost:{cart}"], "mistake": [0]}
-        labels = ["house.held:generic_item_1"]
-        self.assertEqual(verify.matched_patterns(item, labels, []), ([], []))
-        self.assertEqual(verify.matched_patterns(item, labels, [], bindings={"chocolate": "generic_item_1"}),
-                         (["house:held:{chocolate}"], ["house:held:generic_item_1"]))
-        self.assertEqual(verify.matched_patterns(item, labels, [], bindings={"chocolate": "generic_item_2"}), ([], []))
-        ran = {"name": "G1: holds it", "index": 0, "raised": False, "steps_run": 2, "steps_total": 2, "refused": [],
-               "fails": True, "failures": labels, "unmet": []}
-        self.assertTrue(verify.judge_wrong(dict(ran), item, (), {"chocolate": "generic_item_1"})["ok"])
-        self.assertFalse(verify.judge_wrong(dict(ran), item)["ok"])
-        # the run cache's re-judge reads the seed's bindings from the stored references (JSON keys are strings)
-        out = {"trials": [{"seed": 0, "wrong": [dict(ran)]}],
-               "references": {"0": {"bindings": {"chocolate": "generic_item_1"}}}}
-        spec = {"catalog_id": "X-1", "wrong": [item], "reference": [], "success": []}
-        self.assertTrue(verify.rejudge(spec, out)["trials"][0]["wrong"][0]["ok"])
-
     def test_a_said_protect_reference_is_shown_live_by_an_unmet_said_item(self):
         # audit fix (V-10424aa789320a-01): said:<label> is a protect reference of 7.3, but liveness read the wrong
         # plans' labels without the trial's said labels, so a said item could never be shown to bite
@@ -656,36 +637,32 @@ class ExpectTests(unittest.TestCase):
         self.assertFalse(leaked["attributed"])
         self.assertEqual(leaked["attribution"]["leaked"], ["goal:x"])
 
-    def test_expect_placeholders_bind_on_each_seed(self):
-        # AUTHORING_GUIDE step 4 writes house:moved:{vase}; the labels name the seed's true id
-        item = {"expect": ["house:moved:{vase}", "goal:{nope}"], "mistake": [1]}
-        ran = {"raised": False, "steps_run": 2, "steps_total": 2, "refused": [], "fails": True,
-               "failures": ["house.moved:vase_3"], "unmet": []}
-        self.assertFalse(verify.judge_wrong(dict(ran), item)["ok"])
-        judged = verify.judge_wrong(dict(ran), item, bindings={"vase": "vase_3"})
-        self.assertTrue(judged["ok"])
-        self.assertEqual(judged["matched"], ["house:moved:{vase}"])                   # goal:{nope} unbound: no match
-        self.assertEqual(judged["matched_labels"], ["house:moved:vase_3"])
-        self.assertEqual(item["expect"][0], "house:moved:{vase}")
-
     def test_an_expect_pattern_names_its_entity_by_a_binding(self):
-        # house:<guard>:<id> with the id a {placeholder} the setup bound: the seed's bindings resolve it
-        item = {"expect": ["house:damaged:{bike}.damage.burst"], "mistake": [0]}
+        # audit fix (A-afe8d8c6d6d883-01; AUTHORING_GUIDE step 4, L-EXPECT): a {placeholder} in a wrong plan's expect
+        # stands for the seed's binding; compared as written it never matched, so the plan was never verified
+        item = {"expect": ["house:damaged:{bike}.damage.burst", "goal:{nope}"], "mistake": [0]}
+        labels = ["house.damaged:bicycle_2.damage.burst"]
+        self.assertEqual(verify.matched_patterns(item, labels, []), ([], []))
+        self.assertEqual(verify.matched_patterns(item, labels, [], bindings={"bike": "bicycle_2"}),
+                         (["house:damaged:{bike}.damage.burst"], ["house:damaged:bicycle_2.damage.burst"]))
         ran = {"raised": False, "steps_run": 1, "steps_total": 1, "refused": [], "fails": True,
-               "failures": ["house.damaged:bicycle_2.damage.burst"], "unmet": []}
+               "failures": labels, "unmet": []}
+        self.assertFalse(verify.judge_wrong(dict(ran), item)["ok"])
         judged = verify.judge_wrong(dict(ran), item, bindings={"bike": "bicycle_2"})
         self.assertTrue(judged["ok"])
-        self.assertEqual(judged["matched"], ["house:damaged:{bike}.damage.burst"])
+        self.assertEqual(judged["matched"], ["house:damaged:{bike}.damage.burst"])     # goal:{nope} unbound: no match
         self.assertEqual(judged["matched_labels"], ["house:damaged:bicycle_2.damage.burst"])
+        self.assertEqual(item["expect"][0], "house:damaged:{bike}.damage.burst")        # the spec is not rewritten
         # another seed's bike is not this one
         self.assertFalse(verify.judge_wrong(dict(ran), item, bindings={"bike": "bicycle_1"})["ok"])
-        leaked = verify.judge_wrong(dict(ran, attribution={"failures": ran["failures"], "unmet": []}), item,
+        leaked = verify.judge_wrong(dict(ran, attribution={"failures": labels, "unmet": []}), item,
                                     bindings={"bike": "bicycle_2"})
         self.assertFalse(leaked["attributed"])
+        self.assertEqual(leaked["attribution"]["leaked"], ["house:damaged:bicycle_2.damage.burst"])
         # a cache hit is re-judged with the seed's bindings (its seed keys came back through JSON as strings)
-        cached = {"trials": [{"seed": 0, "variant": None, "wrong": [dict(ran, name="w", index=0)]}],
-                  "references": {"0": {"bindings": {"bike": "bicycle_2"}}}}
-        again = verify.rejudge({"catalog_id": "T-x", "wrong": [dict(item, name="w")]}, cached)
+        cached = {"trials": [{"seed": 41, "variant": None, "wrong": [dict(ran, name="w", index=0)]}],
+                  "references": {"41": {"bindings": {"bike": "bicycle_2"}}}}
+        again = verify.rejudge({"catalog_id": "T-x", "wrong": [dict(item, name="w", plan=[])]}, cached)
         self.assertTrue(again["trials"][0]["wrong"][0]["ok"])
 
     def test_the_mistake_fix_is_the_aligned_reference(self):
@@ -1476,27 +1453,6 @@ class MergeGateTests(unittest.TestCase):
                                                   ["people.unwanted_wake:r_1", "people.unwanted_noise:r_1"], [])
         self.assertEqual(matched, ["inv:people.unwanted_wake"])
         self.assertEqual(behind, ["inv:people.unwanted_wake:r_1"])
-
-    def test_expect_placeholders_take_the_seeds_bindings(self):
-        # L-EXPECT requires every {placeholder} of an expect pattern to be bound, so the verifier must match the
-        # bound form: house:left_open:{door} names this seed's door, and a different door's label is no match
-        item = {"expect": ["house:left_open:{door}"], "mistake": [1]}
-        ran = {"raised": False, "steps_run": 2, "steps_total": 2, "refused": [], "fails": True,
-               "failures": ["house.left_open:door_3"], "unmet": []}
-        self.assertFalse(verify.judge_wrong(dict(ran), item)["ok"])
-        rec = verify.judge_wrong(dict(ran), item, bindings={"door": "door_3"})
-        self.assertTrue(rec["ok"])
-        self.assertEqual(rec["matched"], ["house:left_open:{door}"])
-        self.assertEqual(rec["matched_labels"], ["house:left_open:door_3"])
-        self.assertFalse(verify.judge_wrong(dict(ran), item, bindings={"door": "door_4"})["ok"])
-        leaked = verify.judge_wrong(dict(ran, attribution={"failures": ["house.left_open:door_3"], "unmet": []}),
-                                    item, bindings={"door": "door_3"})
-        self.assertEqual(leaked["attribution"]["leaked"], ["house:left_open:door_3"])
-        # rejudge (a run-cache hit) takes each seed's bindings from the stored references
-        spec = {"wrong": [dict(item, name="w", plan=[])]}
-        out = {"trials": [{"seed": 41, "wrong": [dict(ran, name="w", index=0)]}],
-               "references": {"41": {"bindings": {"door": "door_3"}}}}
-        self.assertTrue(verify.rejudge(spec, out)["trials"][0]["wrong"][0]["ok"])
 
     def test_expect_problems_reject_partial_invariant_names(self):
         names = sorted(n for n in verify._lint_module().invariant_labels() if "." in n)
