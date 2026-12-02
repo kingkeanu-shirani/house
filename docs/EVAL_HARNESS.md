@@ -198,8 +198,9 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
     depth) is applied to `run.json` `agent_options` (so `--agent-opt base_url=...` and `extra_body`) and to the
     request body each transcript records. What is sent is unchanged.
   * A provider's error text (fatal or retried HTTP errors, and transport errors) goes through the same redaction,
-    and every key-header value, and the bare key after `Bearer `, becomes `REDACTED`, since a gateway may echo the
-    request.
+    and every key-header value, and the bare key after `Bearer `, becomes `REDACTED` (also JSON-escaped), since a
+    gateway may echo the request. This happens before the text is cut to length. A key under 8 characters is a local
+    gateway's placeholder (`x`, `ollama`) and is left as it is.
   * urllib and `http.client` connection errors become `TransportError`, redacted. An `InvalidURL` or `ValueError`
     raised while the request is built or opened (a malformed URL, header or proxy setting, such as
     `HTTPS_PROXY=http:/user:password@proxy:3128`) becomes `LLMConfigError` (fatal) with the error type and the

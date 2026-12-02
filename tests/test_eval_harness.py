@@ -744,6 +744,19 @@ class TestNetworkSafety(Temp):
                 self.assertEqual(summary["status"], outcome)
                 self.assertIn("e" * (cut - 20) + "REDACTED", text)       # the error itself is still recorded
 
+    def test_error_text_scrub_finds_json_escaped_keys_and_leaves_placeholder_keys_alone(self):
+        # regression: a gateway that echoes the key JSON-escaped ("\/" for "/") kept it, and a local gateway's
+        # placeholder key ("x", "ollama") was replaced inside every word ("maREDACTED_tokens eREDACTEDceeds")
+        key = "NOTREAL/KEY+abc\"def="
+        for echo in (key, json.dumps(key)[1:-1], json.dumps(key)[1:-1].replace("/", "\\/")):
+            with self.subTest(echo=echo):
+                self.assertEqual(L.LLMAgent._scrub('{"error": "bad key ' + echo + '"}', {"authorization": "Bearer " + key}),
+                                 '{"error": "bad key REDACTED"}')
+        message = '{"error": "max_tokens exceeds the context window; try ollama pull"}'
+        for placeholder in ("x", "EMPTY", "ollama"):
+            with self.subTest(placeholder=placeholder):
+                self.assertEqual(L.LLMAgent._scrub(message, {"authorization": "Bearer " + placeholder}), message)
+
     def test_a_refusal_names_where_the_key_came_from_and_a_malformed_url_is_a_config_error(self):
         # regression: the plain-http refusal said "use https" without naming the key's source (e.g. an OPENAI_API_KEY
         # left in the environment for a keyless LAN gateway), and a URL urlsplit rejects raised a non-fatal ValueError

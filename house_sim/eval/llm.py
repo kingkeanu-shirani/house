@@ -1130,12 +1130,15 @@ class LLMAgent(Agent):
     @staticmethod
     def _scrub(text, headers):
         """A provider's error text (a gateway may echo the request) with URL credentials and every key-header value,
-        and the bare key after "Bearer ", replaced by REDACTED."""
+        and the bare key after "Bearer ", also JSON-escaped, replaced by REDACTED. A key under 8 characters is a local
+        gateway's placeholder ("x", "ollama"), left alone rather than replaced inside every word."""
         text = redact_url_credentials(text)
         for name, value in headers.items():
             key = re.sub(r"(?i)^bearer\s+", "", str(value)).strip() if name.lower() in KEY_HEADERS else ""
-            if key:
-                text = text.replace(key, "REDACTED")
+            if len(key) >= 8:
+                escaped = json.dumps(key)[1:-1]
+                for form in (key, escaped, escaped.replace("/", "\\/")):    # as sent, and as a JSON encoder may echo it
+                    text = text.replace(form, "REDACTED")
         return text
 
     def _send(self, url, body):
