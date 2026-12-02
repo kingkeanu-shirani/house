@@ -624,6 +624,19 @@ class ExpectTests(unittest.TestCase):
         self.assertFalse(leaked["attributed"])
         self.assertEqual(leaked["attribution"]["leaked"], ["goal:x"])
 
+    def test_expect_placeholders_bind_on_each_seed(self):
+        # AUTHORING_GUIDE step 4 writes house:moved:{vase}; the labels name the seed's true id
+        item = {"expect": ["house:moved:{vase}", "goal:{nope}"], "mistake": [1]}
+        ran = {"raised": False, "steps_run": 2, "steps_total": 2, "refused": [], "fails": True,
+               "failures": ["house.moved:vase_3"], "unmet": []}
+        self.assertFalse(verify.judge_wrong(dict(ran), item)["ok"])
+        bound = verify.bound_expect(item, {"vase": "vase_3"})
+        self.assertEqual(bound["expect"], ["house:moved:vase_3", "goal:{nope}"])      # unbound: left as written
+        self.assertEqual(item["expect"][0], "house:moved:{vase}")
+        judged = verify.judge_wrong(dict(ran), bound)
+        self.assertTrue(judged["ok"])
+        self.assertEqual(judged["matched_labels"], ["house:moved:vase_3"])
+
     def test_the_mistake_fix_is_the_aligned_reference(self):
         reference = [{"skill": "fetch", "obj": "{a}"}, {"skill": "open", "target": "{lid}"},
                      {"skill": "put", "obj": "{a}", "dest": "{box}"}, {"skill": "close", "target": "{lid}"}]

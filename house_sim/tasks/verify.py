@@ -854,6 +854,21 @@ def expect_problems(item):
     return problems
 
 
+def bound_expect(item, bindings):
+    """The wrong plan with the placeholders of its expect patterns bound on this seed (house:moved:{vase}: labels
+    name true ids); a pattern with an unbound name stays as written (it then matches nothing)."""
+    expect = item.get("expect")
+    if not isinstance(expect, list) or not bindings:
+        return item
+    out = []
+    for pattern in expect:
+        try:
+            out.append(substitute(pattern, bindings) if isinstance(pattern, str) else pattern)
+        except SpecError:
+            out.append(pattern)
+    return dict(item, expect=out)
+
+
 def matched_patterns(item, failures, unmet, said=()):
     """(matched patterns, the labels behind them) of a wrong plan's expect on one run."""
     canon = canonical_labels(failures, unmet, said)
@@ -1722,7 +1737,8 @@ def rejudge(spec, out):
             same = isinstance(index, int) and 0 <= index < len(items) and isinstance(items[index], dict) and \
                 items[index].get("name", "wrong") == rec.get("name")
             if same:
-                judge_wrong(rec, items[index], said)
+                bindings = ((out.get("references") or {}).get(trial.get("seed")) or {}).get("bindings") or {}
+                judge_wrong(rec, bound_expect(items[index], bindings), said)
         _trial_verdict(trial)
     return out
 
@@ -1840,7 +1856,7 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
                                       "plan_digest": again.get("plan_digest")}
                 if again.get("harness_error"):
                     rec["attribution"]["harness_error"] = True
-            wrongs.append(judge_wrong(rec, item, said))
+            wrongs.append(judge_wrong(rec, bound_expect(item, oracle["bindings"]), said))
         trial["wrong"] = wrongs
         trial["said_labels"] = sorted(said)
         ref = trial["reference"]
