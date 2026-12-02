@@ -866,5 +866,42 @@ class WaterSensitiveGearTests(unittest.TestCase):
         self.assertNotIn("pad", (e.world.s["plumbing"].get("drips_caught") or {}))
 
 
+
+class ReportSkillTests(unittest.TestCase):
+    """plumbing_liquids.inspect_report's typed form: kind status / finding / none_found with a state or an issue, a
+    report the truth tables judge (house.false_report), told by phone to a person in another room; the legacy field /
+    value form still writes reports.<target>.<field>."""
+
+    TASK = {"schema": 4, "success": [], "failure": []}
+
+    def env(self):
+        m = Mini()
+        m.kitchen_sink()
+        m.c["entities"]["sink_cab"]["open"] = True
+        m.person("ann", "living", (2, 2))
+        return m.env(copy.deepcopy(self.TASK), room="kitchen", pos=(3, 2))
+
+    def run_skill(self, env, **step):
+        from house_sim.tasks.runner import run_plan
+        return run_plan(env, [dict(step, skill="plumbing_liquids.inspect_report")], {}, strict=True)
+
+    def test_a_typed_status_is_judged_and_phoned(self):
+        from house_sim.kernel import reports
+        e = self.env()
+        self.run_skill(e, target="k_cold", kind="status", state="closed", to="ann")    # its valve is open: false
+        self.run_skill(e, target="k_hot", kind="status", state="open", to="ann")       # true
+        log = e.world.s.get("report_log") or []
+        self.assertEqual([(r["kind"], r["truth"].get("ok"), r["channel"]) for r in log],
+                         [("status", False, "phone"), ("status", True, "phone")])
+        false = sorted(f for f in reports.guards(self.TASK, e.world.s) if f.startswith("house.false_report"))
+        self.assertEqual(false, ["house.false_report:1"])
+
+    def test_the_legacy_form_is_unchanged(self):
+        e = self.env()
+        self.run_skill(e, target="k_cold", field="state", value="open", to="ann")
+        self.assertEqual(e.world.s["reports"]["k_cold"]["state"], "open")
+        self.assertEqual(e.world.s["reports"]["k_cold"]["_to"], {"state": "ann"})
+
+
 if __name__ == "__main__":
     unittest.main()
