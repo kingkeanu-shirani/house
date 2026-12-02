@@ -25,6 +25,7 @@ from unittest import mock
 from house_sim.eval import agents as A
 from house_sim.eval import llm as L
 from house_sim.eval import run as R
+from house_sim.kernel import replays
 
 WET = "T-089c40fb507289-01"        # "Avoid wet floors": one-step reference, success = robot in the goal room
 GLASSES = "T-6af2ea41755bbe-01"    # "Retrieve an object on request": hand the reading glasses to the requester
@@ -1804,6 +1805,255 @@ class TestPlainInputs(Temp):
             transcript = tree_text(out / "transcripts")
             self.assertIn(json.dumps(json.dumps(replies["done"]))[1:-1], transcript)
             self.assertNotIn("REDACTED", transcript)
+
+
+
+CANARY_KEY = "NOTREALKEY0123456789abcdefghijklmnopqrstuvwxyz"
+SLASH_KEY = "NOTREAL/KEY+abc=def/ghi\"jk"
+PROXY_USER, PROXY_PW = "NOTREALPXUSER", "NOTREALPXPW"
+
+
+def _b64(text):
+    import base64
+    return base64.b64encode(text.encode("utf-8")).decode("ascii")
+
+
+PROXY_AUTH = "Basic " + _b64(PROXY_USER + ":" + PROXY_PW)
+CANARY_ENCODINGS = tuple(_b64(text) for text in (CANARY_KEY, SLASH_KEY, PROXY_USER + ":" + PROXY_PW))
+
+
+def _answer(command, **extra):
+    """A 200 openai-compatible answer: command is the reply text (str) or a command (dict)."""
+    content = command if isinstance(command, str) else json.dumps(command)
+    return 200, json.dumps(dict({"choices": [{"message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+                                 "usage": {"prompt_tokens": 10, "completion_tokens": 2}}, **extra))
+
+
+class _EchoStub(http.server.BaseHTTPRequestHandler):
+    """A loopback gateway or proxy for the canary table: it answers with server.answer(headers, body, n), the status
+    line of a CONNECT included."""
+
+    def _serve(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        n = len(self.server.calls)
+        self.server.calls.append(self.command)
+        status, text = self.server.answer({k.lower(): v for k, v in self.headers.items()}, json.loads(raw or b"{}"), n)
+        if self.command == "CONNECT":
+            self.send_response(status, text)
+            self.end_headers()
+            return
+        data = text.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_POST = do_CONNECT = _serve
+
+    def log_message(self, *args):
+        pass
+
+
+ALL_MODES, CALL_MODES = ("dry", "real", "injected"), ("real", "injected")
+
+
+def _canary_rows():
+    """(name, spec, options, env, answer, expected, shows, modes). {gw} is the loopback gateway's base URL, {px} the
+    loopback proxy's host:port. expected: "refused" (shows: what its error names), or "ran" (shows: what the results
+    hold, the echo replaced). A dry run makes no call, so an echo has no dry row."""
+    rows = []
+    urls = ("https://u:NOTREALU1@gw.example.invalid/v1", "http:u:NOTREALU2@gw.example.invalid/v1",
+            "https://u:pa#NOTREALU3@gw.example.invalid/v1", "https://u:pw%40NOTREALU4.example.invalid/v1",
+            "https://NOTREALU5TOKEN/rest@gw.example.invalid/v1", "https://gw.example.invalid/v1?api-key=NOTREALU6",
+            "https://gw.example.invalid/v1?pwd=NOTREALU7", "https://gw.example.invalid/v1?password=pa#NOTREALU8",
+            "https://gw.example.invalid/v1?api-key=pa&NOTREALU9", "https://gw.example.invalid/v1？api-key=NOTREALU10",
+            "https:/\t/u:NOTREALU11@gw.example.invalid/v1", "https://gw.example.invalid/v1?api-\nkey=NOTREALU12",
+            "https://u:NOTREALU13＠gw.example.invalid/v1", "https://gw.example.invalid/v1#api-key=NOTREALU14",
+            "https://gw.example.invalid/v1?api-version=1&key=NOTREALU15", "http://NOTREALU16:x@127.0.0.1:9/v1")
+    for i, url in enumerate(urls):
+        rows.append(("url {} in the spec".format(i), "llm:openai-compatible:m1@" + url, {}, {}, None, "refused", "agent spec",
+                     ALL_MODES))
+        rows.append(("url {} as an option".format(i), "llm:openai-compatible:m1", {"base_url": url}, {}, None, "refused",
+                     "--agent-opt base_url=", ALL_MODES))
+        rows.append(("url {} in the environment".format(i), "llm:openai-compatible:m1", {}, {"HOUSE_AI_LLM_BASE_URL": url},
+                     None, "refused", "HOUSE_AI_LLM_BASE_URL", ALL_MODES))
+    for name, spec, options, env, shows in (
+            ("anthropic model with a scheme-less URL", "llm:anthropic:m@gw.example.invalid/v1?api-key=NOTREALS1", {}, {},
+             "model"),
+            ("anthropic model with protocol-relative user-info", "llm:anthropic:m@//u:NOTREALS2@gw", {}, {}, "model"),
+            ("an IP-literal URL with an environment base URL", "llm:openai-compatible:m1@127.0.0.1:8000/v1?api_key=NOTREALS3",
+             {}, {"HOUSE_AI_LLM_BASE_URL": "http://127.0.0.1:9/v1"}, "base_url"),
+            ("a mock model with a query", "mock:m@gw/v1?token=NOTREALS4", {}, {}, "model"),
+            ("a mock model option with user-info", "mock", {"model": "m@https://u:NOTREALS5@gw.example.invalid"}, {},
+             "--agent-opt model="),
+            ("an llm model option", "llm:openai-compatible:m1@{gw}", {"model": "m@NOTREALS6"}, {}, "--agent-opt model="),
+            ("a Vertex-style model@version", "llm:anthropic:claude-3-5-sonnet@NOTREALS7", {}, {}, "model"),
+            ("a mistyped spec with user-info", "llm-openai-compatible:m1@https://u:NOTREALS8@gw.example.invalid/v1", {}, {},
+             "not shown"),
+            ("a key typed as the spec", "hf_NOTREALS9abcdefghijklmnopqrstuvwxyz", {}, {}, "not shown"),
+            ("a key typed as the provider", "llm:sk-NOTREALS10abcdef0123456789:x", {}, {}, "not shown"),
+            ("an extra_body PowerShell 5.1 turned into a string", "llm:openai-compatible:m1@{gw}",
+             {"extra_body": "{api_key: NOTREALS11}"}, {}, "extra_body")):
+        rows.append((name, spec, options, env, None, "refused", shows, ALL_MODES))
+
+    def done(headers, body, n):
+        return _answer({"action": "done"})
+    for name, options, shows in (
+            ("an unknown option", {"headers": "Authorization: Bearer NOTREALO1"}, '"headers": "<not recorded>"'),
+            ("an unknown option named pw", {"pw": "NOTREALO2"}, '"pw": "<not recorded>"'),
+            ("a known option holding a list", {"fallbacks": [{"x-api-key": "NOTREALO3"}]}, '"fallbacks": "<not recorded>"'),
+            ("extra_body credentials", {"extra_body": {"accessToken": "NOTREALO4xyz", "metadata": {"privateKey": "NOTREALO5"}}},
+             '"accessToken": "REDACTED"')):
+        rows.append((name, "llm:openai-compatible:m1@{gw}", options, {}, done, "ran", shows, ALL_MODES))
+    keyed = {"OPENAI_API_KEY": CANARY_KEY}
+    retry = {"max_retries": 1, "backoff_base": 0.0}
+    echoes = (
+        ("a 401 that echoes the key", keyed, {}, lambda h, b, n: (401, json.dumps({"error": "bad key " + h["authorization"]})),
+         "bad key Bearer REDACTED"),
+        ("a retried 503 that echoes the key", keyed, {}, lambda h, b, n: (503, "busy; key " + h["authorization"][7:]),
+         "busy; key REDACTED"),
+        ("a 401 that echoes the key JSON-escaped", {"OPENAI_API_KEY": SLASH_KEY}, {},
+         lambda h, b, n: (401, '{"error": "bad key ' + json.dumps(h["authorization"][7:])[1:-1].replace("/", "\\/") + '"}'),
+         "bad key REDACTED"),
+        ("a 401 that echoes the key percent-encoded", {"OPENAI_API_KEY": SLASH_KEY}, {},
+         lambda h, b, n: (401, "bad key " + urllib.parse.quote(h["authorization"][7:], safe="")), "bad key REDACTED"),
+        ("a 401 that echoes the key across the 500-character cut", keyed, {},
+         lambda h, b, n: (401, "e" * 480 + h["authorization"][7:] + " is not valid"), "e" * 480 + "REDACTED"),
+        ("a 503 that echoes the key across the 300-character cut", keyed, {},
+         lambda h, b, n: (503, "e" * 280 + h["authorization"][7:] + " is not valid"), "e" * 280 + "REDACTED"),
+        ("a 200 that echoes the key in a debug field", keyed, {},
+         lambda h, b, n: _answer({"action": "done"}, debug={"auth": h["authorization"]}), '"auth": "Bearer REDACTED"'),
+        ("a 200 unusable reply that quotes the key", keyed, {},
+         lambda h, b, n: _answer("gateway notice: request from key " + CANARY_KEY if n == 0 else {"action": "done"}),
+         "request from key REDACTED"),
+        ("a 200 memory note that quotes the key", keyed, {},
+         lambda h, b, n: _answer({"action": "look", "note": "key " + CANARY_KEY} if n == 0 else {"action": "done"}),
+         "key REDACTED"),
+        ("a 200 model field that echoes the key", keyed, {},
+         lambda h, b, n: _answer({"action": "done"}, model="gpt-x/" + CANARY_KEY), "gpt-x/REDACTED"),
+        ("a 400 that echoes extra_body", {}, {"extra_body": {"api_key": "NOTREALEB0123"}},
+         lambda h, b, n: (400, json.dumps({"error": "invalid request", "api_key": b.get("api_key")})),
+         '\\"api_key\\": \\"REDACTED\\"'),
+        ("a retried 503 that echoes extra_body", {}, {"extra_body": {"api_key": "NOTREALEB0123"}},
+         lambda h, b, n: (503, "busy: api_key=" + b.get("api_key")), "api_key=REDACTED"),
+        ("an anthropic 401 that echoes x-api-key", {"ANTHROPIC_API_KEY": CANARY_KEY}, {"base_url": "{gw}"},
+         lambda h, b, n: (401, json.dumps({"error": {"message": "invalid x-api-key " + h["x-api-key"]}})),
+         "invalid x-api-key REDACTED"))
+    for name, env, options, answer, shows in echoes:
+        spec = "llm:anthropic:claude-opus-5-5" if "anthropic" in name else "llm:openai-compatible:m1@{gw}"
+        rows.append((name, spec, dict(retry, **options), env, answer, "ran", shows, CALL_MODES))
+    proxied = {"HTTP_PROXY": "http://{}:{}@{{px}}".format(PROXY_USER, PROXY_PW),
+               "HTTPS_PROXY": "http://{}:{}@{{px}}".format(PROXY_USER, PROXY_PW)}
+    for name, scheme, answer, shows in (
+            ("a proxy 407 that echoes Proxy-Authorization", "http",
+             lambda h, b, n: (407, "bad Proxy-Authorization: " + h["proxy-authorization"]), "Basic REDACTED"),
+            ("a retried proxy 502 that echoes it", "http",
+             lambda h, b, n: (502, "upstream refused; you sent " + h["proxy-authorization"]), "Basic REDACTED"),
+            ("a proxy 407 that names its user", "http", lambda h, b, n: (407, "auth failed for " + PROXY_USER),
+             "auth failed for REDACTED"),
+            ("a CONNECT 407 whose reason echoes Proxy-Authorization", "https",
+             lambda h, b, n: (407, "bad " + h["proxy-authorization"]), "Basic REDACTED"),
+            ("a CONNECT 407 whose reason names its user", "https", lambda h, b, n: (407, "auth failed for " + PROXY_USER),
+             "auth failed for REDACTED")):
+        rows.append((name, "llm:openai-compatible:m1@{}://gw.example.invalid/v1".format(scheme),
+                     dict(retry, price_free=True), proxied, answer, "ran", shows, CALL_MODES))
+    return rows
+
+
+class TestSecretCanaries(Temp):
+    """Every leaking form found so far, as a table: each input source (agent spec, option, environment) in a real run
+    (the real transport against loopback stubs, every other connection refused), a run with an injected transport and
+    a dry run, and each echo (provider errors, proxy answers, 200 answers). Afterwards no file under the results
+    folder, no folder name, no response cache, stdout, stderr or exception holds a NOTREAL canary or its base64 form."""
+
+    def setUp(self):
+        super().setUp()
+        self.servers = {}
+        for role in ("gw", "px"):
+            server = http.server.HTTPServer(("127.0.0.1", 0), _EchoStub)
+            server.calls, server.answer = [], None
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.servers[role] = server
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+
+    def fill(self, value, real):
+        if isinstance(value, dict):
+            return {k: self.fill(v, real) for k, v in value.items()}
+        if not isinstance(value, str):
+            return value
+        gw = "http://127.0.0.1:{}/v1".format(self.servers["gw"].server_address[1]) if real else "http://127.0.0.1:9/v1"
+        px = "127.0.0.1:{}".format(self.servers["px"].server_address[1]) if real else "127.0.0.1:9"
+        return value.replace("{gw}", gw).replace("{px}", px)
+
+    def run_row(self, root, row, mode):
+        name, spec, options, env, answer, expected, shows, _ = row
+        real = mode == "real"
+        spec, options, env = self.fill(spec, real), self.fill(options, real), self.fill(env, real)
+        printed, errors, attempts, raised, summary, code = io.StringIO(), io.StringIO(), [], "", None, None
+        for server in self.servers.values():
+            server.calls, server.answer = [], answer
+        injected = []
+
+        def handler(url, headers, body):
+            headers = dict(headers, **({"proxy-authorization": PROXY_AUTH} if "HTTP_PROXY" in env else {}))
+            status, text = answer(headers, body, len(injected))
+            injected.append(url)
+            if url.startswith("https://") and "HTTPS_PROXY" in env:
+                raise L.TransportError("URLError: Tunnel connection failed: {} {}".format(status, text))
+            if status != 200:
+                raise L.HTTPStatusError(status, text)
+            return json.loads(text)
+
+        def connect(address, *rest, **kwargs):          # loopback only: every other connection is refused and recorded
+            attempts.append(address[0])
+            if address[0] != "127.0.0.1":
+                raise OSError("offline test: connection refused")
+            return _SAVED["create_connection"](address, *rest, **kwargs)
+        argv = ["--run-agent", spec, "--split", "dev", "--ids", WET, "--seeds", "0", "--allow-unverified"]
+        for key, value in sorted(options.items()):
+            argv += ["--agent-opt", "{}={}".format(key, value if isinstance(value, str) else json.dumps(value))]
+        network = {"HOUSE_AI_FORBID_NETWORK": "0"} if real else {}
+        with mock.patch.dict(os.environ, dict(env, **network)), mock.patch.object(R, "_results_root", lambda: root / "results"), \
+                mock.patch.object(socket, "create_connection", connect), redirect_stdout(printed), redirect_stderr(errors):
+            for variable in ("NO_PROXY", "no_proxy"):
+                os.environ.pop(variable, None)
+            try:
+                if mode == "injected":
+                    summary = R.run(spec, "dev", [record(WET)], None, verify="none", seeds=[0], emit=print,
+                                    transport=L.FakeTransport(handler), cache_dir=root / "cache", agent_options=options)
+                else:
+                    code = R.main(argv + (["--dry-run"] if mode == "dry" else ["--allow-network"]))
+            except Exception as exc:  # noqa: BLE001
+                raised = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+        files = sorted(p for p in root.rglob("*"))
+        text = "\n".join([printed.getvalue(), errors.getvalue(), raised, json.dumps(summary, default=str)]
+                         + [str(p.relative_to(root)) for p in files]
+                         + [p.read_text(encoding="utf-8", errors="replace") for p in files if p.is_file()]
+                         + [json.dumps(replays.read(p), default=str) for p in files if p.name.endswith(".replay.json")])
+        self.assertNotIn("NOTREAL", text)
+        for form in CANARY_ENCODINGS:
+            self.assertNotIn(form, text)
+        if expected == "refused":
+            self.assertTrue(raised or code == 2, "not refused")
+            self.assertIn(shows, raised + errors.getvalue())
+            self.assertFalse((root / "results").exists())
+            self.assertEqual(attempts, [])
+        else:
+            self.assertFalse(raised)
+            self.assertIn(code, (None, 0, 1))
+            self.assertTrue(set(attempts) <= {"127.0.0.1"}, attempts)
+            if mode != "dry":
+                self.assertIn(shows, text)
+                self.assertTrue(injected if mode == "injected" else sum(len(s.calls) for s in self.servers.values()))
+
+    def test_no_canary_reaches_results_folder_names_cache_or_output(self):
+        for row in _canary_rows():
+            for mode in row[7]:
+                root = Path(tempfile.mkdtemp(dir=str(self.tmp)))
+                with self.subTest(row=row[0], mode=mode):
+                    self.run_row(root, row, mode)
 
 
 if __name__ == "__main__":
