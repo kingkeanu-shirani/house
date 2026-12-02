@@ -125,6 +125,9 @@ py -m house_sim --viewer results\<random_run_id>\episodes.jsonl#0
 * **Dataset**: `py -m house_sim --export-dataset OUT_DIR --verify-now --seeds-per-entry 1` exports SFT
   trajectories, preference pairs and critiques from verified specs (train seeds only, test seeds refused);
   `py -m house_sim --validate-dataset datasets\sample` checks one (schema, leaks, duplicates).
+* **Training**: `house_sim/eval/gym_env.py` is a Gymnasium-style environment (train seeds only, rewards from the
+  specs' own checks) for reinforcement learning; `docs/TRAINING.md` covers fine-tuning on the export, RL against the
+  environment and evaluating a locally served model, with example trainers in `training/`.
 * **LLM agents** cost money and are never called unless you pass `--allow-network` with the provider's key in the
   environment. Estimate first; this makes no calls:
   `py -m house_sim --run-agent llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
