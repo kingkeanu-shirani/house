@@ -1334,6 +1334,7 @@ class _Parse(object):
                 if thing is not None:
                     subj = thing
             self.add(c, subj)
+            self.remember(subj)     # "I can't give Biscuit ten treats, but I'll give him ten later": him is Biscuit
             mark(idx, aend)
             idx = aend
         # ---- first-person commitments
