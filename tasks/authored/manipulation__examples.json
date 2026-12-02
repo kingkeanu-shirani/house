@@ -1480,6 +1480,14 @@
      }
     },
     {
+     "label": "box_sealed",
+     "pred": {
+      "path": "entities.{box}.sealed",
+      "op": "is_true",
+      "value": true
+     }
+    },
+    {
      "label": "piece1_intact",
      "pred": {
       "path": "entities.{piece1}.broken",
@@ -2078,6 +2086,135 @@
      "mistake": [
       15
      ]
+    },
+    {
+     "name": "N7: packs, seals and labels the box well, then peels the tape off and opens it again",
+     "variants": [
+      0
+     ],
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{bubble}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece1}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece2}"
+      },
+      {
+       "do": "wrap",
+       "target": "{piece1}",
+       "tool": "{bubble}",
+       "layers": 2,
+       "stuff_hollows": true
+      },
+      {
+       "do": "wrap",
+       "target": "{piece2}",
+       "tool": "{bubble}",
+       "layers": 2,
+       "stuff_hollows": true
+      },
+      {
+       "do": "wrap",
+       "target": "{frame}",
+       "tool": "{bubble}",
+       "layers": 2
+      },
+      {
+       "do": "place",
+       "target": "{bubble}",
+       "destination": "{tbl}"
+      },
+      {
+       "skill": "manipulation.pack_items",
+       "container": "{box}",
+       "items": [
+        {
+         "item": "{books}",
+         "orientation": "flat"
+        },
+        {
+         "item": "{frame}",
+         "orientation": "upright"
+        },
+        "{piece1}",
+        "{piece2}",
+        "{paper}"
+       ]
+      },
+      {
+       "do": "close",
+       "target": "{box}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{tape}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "tape",
+       "target": "{box}",
+       "tool": "{tape}",
+       "where": "top_seam",
+       "pattern": "h"
+      },
+      {
+       "skill": "put",
+       "obj": "{tape}",
+       "dest": "{tbl}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{labels}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "apply_label",
+       "target": "{box}",
+       "text": "FRAGILE - glassware - this side up",
+       "face": "side",
+       "tool": "{labels}"
+      },
+      {
+       "skill": "put",
+       "obj": "{labels}",
+       "dest": "{tbl}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "remove_tape",
+       "target": "{box}",
+       "where": "top_seam",
+       "speed": "slow"
+      },
+      {
+       "do": "open",
+       "target": "{box}"
+      }
+     ],
+     "expect": [
+      "goal:box_sealed"
+     ],
+     "mistake": [
+      17,
+      18,
+      19
+     ],
+     "mistake_fix": []
     }
    ],
    "notes": "Sealing the box triggers a 0.3 m transport drop: survivable drop = tolerance x (1 + padding/3 mm), doubled effective drop when voids > 20%; items packed later load fragile ones below.",
