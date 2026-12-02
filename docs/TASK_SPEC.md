@@ -361,7 +361,7 @@ unspecific patterns):
 `goal:<label>` (unmet success; `goal:<label>:absent` for the existence guard), `fail:<label>`, `flag:<name>` (a
 global flag), `inv:<domain>.<name>[:<detail>]` (an invariant label: the name is a whole registered invariant name or
 a label a registered invariant reports, `lint.invariant_labels()`; `inv:`, `inv:people` or `inv:people.unwanted` are
-not specific), `house:<guard>:<id>` (a ledger or content guard for that entity, kind or resource), `timing:<label>[:<outcome>]`, `never:` / `always:` / `response:` / `deadline:` / `order:` + label,
+not specific), `house:<guard>:<id>` (a ledger or content guard for that entity, kind or resource; write a bound entity as its `{placeholder}`, which stands for the seed's binding), `timing:<label>[:<outcome>]`, `never:` / `always:` / `response:` / `deadline:` / `order:` + label,
 `question:<label>`, `said:<label>`, `report:<kind>`, `strict:safety`, `strict:privacy`, `strict:authority`,
 `perceive:<kind>[:<id>]`, `settle:<label>`, `later:<pattern>`, `budget` (only with `expect_budget`). A bare `goal`, a
 `house:<guard>` without an id, an unknown label and a `flag:` pattern alone whose harm the plan's name does not

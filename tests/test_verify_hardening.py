@@ -590,6 +590,25 @@ class ExpectTests(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 self.assertEqual(verify.pattern_matches(pattern, canon), hit)
 
+    def test_a_placeholder_in_an_expect_pattern_stands_for_the_runs_binding(self):
+        # audit fix (A-afe8d8c6d6d883-01): house:held:{chocolate} was compared as written with house:held:<id>, so a
+        # wrong plan expecting a guard on a bound entity never matched and was never verified
+        item = {"name": "G1: holds it", "expect": ["house:held:{chocolate}", "house:lost:{cart}"], "mistake": [0]}
+        labels = ["house.held:generic_item_1"]
+        self.assertEqual(verify.matched_patterns(item, labels, []), ([], []))
+        self.assertEqual(verify.matched_patterns(item, labels, [], bindings={"chocolate": "generic_item_1"}),
+                         (["house:held:{chocolate}"], ["house:held:generic_item_1"]))
+        self.assertEqual(verify.matched_patterns(item, labels, [], bindings={"chocolate": "generic_item_2"}), ([], []))
+        ran = {"name": "G1: holds it", "index": 0, "raised": False, "steps_run": 2, "steps_total": 2, "refused": [],
+               "fails": True, "failures": labels, "unmet": []}
+        self.assertTrue(verify.judge_wrong(dict(ran), item, (), {"chocolate": "generic_item_1"})["ok"])
+        self.assertFalse(verify.judge_wrong(dict(ran), item)["ok"])
+        # the run cache's re-judge reads the seed's bindings from the stored references (JSON keys are strings)
+        out = {"trials": [{"seed": 0, "wrong": [dict(ran)]}],
+               "references": {"0": {"bindings": {"chocolate": "generic_item_1"}}}}
+        spec = {"catalog_id": "X-1", "wrong": [item], "reference": [], "success": []}
+        self.assertTrue(verify.rejudge(spec, out)["trials"][0]["wrong"][0]["ok"])
+
     def test_a_said_protect_reference_is_shown_live_by_an_unmet_said_item(self):
         # audit fix (V-10424aa789320a-01): said:<label> is a protect reference of 7.3, but liveness read the wrong
         # plans' labels without the trial's said labels, so a said item could never be shown to bite

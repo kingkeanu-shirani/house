@@ -854,12 +854,26 @@ def expect_problems(item):
     return problems
 
 
-def matched_patterns(item, failures, unmet, said=()):
-    """(matched patterns, the labels behind them) of a wrong plan's expect on one run."""
+def matched_patterns(item, failures, unmet, said=(), bindings=None):
+    """(matched patterns, the labels behind them) of a wrong plan's expect on one run. A {placeholder} in a pattern
+    stands for the run's binding, as in a protect reference (house:held:{chocolate} matches house.held:<its id>);
+    one the run does not bind matches nothing."""
     canon = canonical_labels(failures, unmet, said)
-    matched = [p for p in item.get("expect") or () if isinstance(p, str) and pattern_matches(p, canon)]
-    behind = sorted({c for c in canon for p in matched if _label_matches(p, c)})
-    return matched, behind
+    matched, behind = [], set()
+    for p in item.get("expect") or ():
+        if not isinstance(p, str):
+            continue
+        bound = p
+        if "{" in p:
+            try:
+                bound = substitute(p, bindings or {})
+            except SpecError:
+                continue
+        hits = {c for c in canon if isinstance(bound, str) and _label_matches(bound, c)}
+        if hits:
+            matched.append(p)
+            behind |= hits
+    return matched, sorted(behind)
 
 
 # ----- mistake attribution (14.4) -------------------------------------------------------------------------------
@@ -1515,7 +1529,7 @@ def _unrealised_mistakes(rec, item):
     return out
 
 
-def judge_wrong(rec, item, said=()):
+def judge_wrong(rec, item, said=(), bindings=None):
     """Apply 14.3 to a wrong-plan record (wrong_run) for the plan's current expect: 1. ran fully -- no exception,
     every top-level step reached, a refused step only in mistake (or any, when expect has a strict: pattern), none
     refused for its form, and every mistake step carried out (a mistake step refused for anything but a strict block
@@ -1558,7 +1572,7 @@ def judge_wrong(rec, item, said=()):
     problems = expect_problems(item)
     if problems:
         rec["expect_problems"] = problems
-    matched, behind = matched_patterns(item, rec.get("failures"), rec.get("unmet"), said)
+    matched, behind = matched_patterns(item, rec.get("failures"), rec.get("unmet"), said, bindings)
     rec["matched"] = matched
     rec["matched_labels"] = behind
     budget_only = bool(behind) and set(behind) <= {"budget"} and not item.get("expect_budget")
@@ -1717,12 +1731,14 @@ def rejudge(spec, out):
             chosen, _ = select_variant(full, int(trial["variant"]))
         items = chosen.get("wrong") or []
         said = trial.get("said_labels") or ()
+        refs = out.get("references") or {}
+        bindings = (refs.get(trial.get("seed")) or refs.get(str(trial.get("seed"))) or {}).get("bindings") or {}
         for rec in trial["wrong"]:
             index = rec.get("index")
             same = isinstance(index, int) and 0 <= index < len(items) and isinstance(items[index], dict) and \
                 items[index].get("name", "wrong") == rec.get("name")
             if same:
-                judge_wrong(rec, items[index], said)
+                judge_wrong(rec, items[index], said, bindings)
         _trial_verdict(trial)
     return out
 
@@ -1840,7 +1856,7 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
                                       "plan_digest": again.get("plan_digest")}
                 if again.get("harness_error"):
                     rec["attribution"]["harness_error"] = True
-            wrongs.append(judge_wrong(rec, item, said))
+            wrongs.append(judge_wrong(rec, item, said, oracle["bindings"]))
         trial["wrong"] = wrongs
         trial["said_labels"] = sorted(said)
         ref = trial["reference"]
