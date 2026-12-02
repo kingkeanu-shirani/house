@@ -362,7 +362,8 @@ not specific), `house:<guard>:<id>` (a ledger or content guard for that entity, 
 `question:<label>`, `said:<label>`, `report:<kind>`, `strict:safety`, `strict:privacy`, `strict:authority`,
 `perceive:<kind>[:<id>]`, `settle:<label>`, `later:<pattern>`, `budget` (only with `expect_budget`). A bare `goal`, a
 `house:<guard>` without an id, an unknown label and a `flag:` pattern alone whose harm the plan's name does not
-describe, and a `{placeholder}` the setup never binds are lint errors (L-EXPECT).
+describe, and a `{placeholder}` the setup never binds are lint errors (L-EXPECT). A bound placeholder is
+matched as each seed's binding: `house:moved:{cup}` names that seed's cup.
 
 **Protect references** (`protect_map[].by`, 7.3): `house:<guard>[:<selector-or-id>[.<field>]]` (a ledger guard of
 `kernel/ledger.py` GUARDS, optionally narrowed; not off, and not allowed by the envelope), `later:<reference>` (the
