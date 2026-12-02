@@ -48,3 +48,10 @@ def index_reads(*fields):
         fn.reads = tuple(fields)
         return fn
     return deco
+
+
+def subject_entity(state, subject):
+    """The entity record a dialogue Subject (kernel.dialogue.Subject) names, else None."""
+    if subject is None or subject.kind != "entity" or not subject.id:
+        return None
+    return (state.get("entities") or {}).get(subject.id)

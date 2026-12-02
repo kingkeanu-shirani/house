@@ -26,6 +26,7 @@ necessary / unnecessary question statistics as before.
     when / amount, guest words                                                             laundry:guests
 """
 from ...kernel import dialogue
+from ...kernel.util import subject_entity as _entity
 from . import model as M
 
 FOLD_WORDS = {"fold", "folding", "folded", "folds"}
@@ -42,12 +43,6 @@ DRYER_WORDS = {"dryer", "tumble", "tumbled", "heat", "dry", "drying"}
 DONATE_WORDS = {"donate", "donation", "charity", "give", "giveaway", "outgrown"}
 KEEPSAKE_WORDS = {"sentimental", "memory", "keepsake", "heirloom", "special"}
 GUEST_WORDS = {"guest", "guests", "visitor", "visitors", "company", "staying"}
-
-
-def _entity(state, subject):
-    if subject is None or subject.kind != "entity" or not subject.id:
-        return None
-    return (state.get("entities") or {}).get(subject.id)
 
 
 def _words(subject):
