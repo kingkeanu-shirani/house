@@ -222,7 +222,11 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
 
   Prefer environment variables for keys anyway.
 * `run()` refuses an `llm:` agent without `allow_network` before it creates any results directory, and a base URL
-  or key the transport would refuse for every request (the checks above) before anything is written.
+  or key the transport would refuse for every request (the checks above) before anything is written. It also
+  refuses an `extra_body` that is not a JSON object, without showing it: Windows PowerShell 5.1 strips the inner
+  double quotes of a native command's argument, so `--agent-opt 'extra_body={"k": "v"}'` arrives as the string
+  `{k: v}` (write the inner quotes as `\"` there). A mistyped agent spec is quoted in its error only when it is a
+  plain word.
 * `run()` also refuses, before any transport exists or anything is written, a model **without a usable price**
   (see Prices below) when a cost cap is set or its host is not loopback; `LLMAgent` repeats the check before every
   request (`LLMConfigError`, fatal), so a direct `run_episode` cannot bypass it either.

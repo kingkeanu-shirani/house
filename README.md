@@ -140,7 +140,9 @@ py -m house_sim --viewer results\<random_run_id>\episodes.jsonl#0
   trajectories, preference pairs and critiques from verified specs (train seeds only, test seeds refused);
   `py -m house_sim --validate-dataset datasets\sample` checks one (schema, leaks, duplicates).
 * **LLM agents** cost money and are never called unless you pass `--allow-network` with the provider's key in the
-  environment; keys go only over https, or plain http to a loopback gateway. Estimate first; this makes no calls:
+  environment; keys go only over https, or plain http to a loopback gateway. Keep keys and passwords out of base
+  URLs, agent specs and `--agent-opt`: forms the results could not be scrubbed of are refused (see "Safety rails"
+  in `docs/EVAL_HARNESS.md`). Estimate first; this makes no calls:
   `py -m house_sim --run-agent llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
   The prices in `house_sim/eval/prices.json` must be checked against the provider's current price list.
 
