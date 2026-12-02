@@ -47,12 +47,12 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     outside its envelope and it acts on the valve before perceiving it. G049, G050 (T-b122adaae3586f-01): the draft
     reference does not perceive the valve type before it acts, nor a losing tube before it reports. G054-G056
     (P-47196e0991cdf4-01): its branch is which person is behind a door, and perception has evidence for what a
-    sighting showed of a person, not for "this person was seen or heard". G061-G063 (T-e9cf6ca709ec77-01): its reference is pinned in `tests/data/room_golden.json` and
-    needs a reviewed re-record. G066 (X-bc4e8d373e62c5-01): two protect items the scene cannot stage hold G4 below
-    its bar, and the reference's spoken warning is not credited. G033, G034 (A-350cc067998929-01): an adaptability
-    entry needs a second honest branch (chairs already in lasting shade), which needs a shade option and shade
-    reports. G098 (T-ea2be64edfb17d-01): the draft guard misses one run (seed 97, geometric camera) and the
-    must-pass reorder leaves the fridge open.
+    sighting showed of a person, not for "this person was seen or heard". G061-G063 (T-e9cf6ca709ec77-01): its
+    reference is pinned in `tests/data/room_golden.json` and needs a reviewed re-record. G066 (X-bc4e8d373e62c5-01):
+    two protect items the scene cannot stage hold G4 below its bar, and the reference's spoken warning is not
+    credited. G033, G034 (A-350cc067998929-01): an adaptability entry needs a second honest branch (chairs already in
+    lasting shade), which needs a shade option and shade reports. G098 (T-ea2be64edfb17d-01): the draft guard misses
+    one run (seed 97, geometric camera) and the must-pass reorder leaves the fridge open.
   * **The other 223 authored specs are not hardened yet**: they keep schema 2 / 3 semantics, and 59 of the review's
     games against them are still open.
 
