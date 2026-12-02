@@ -812,6 +812,19 @@ class TestAgentsUnit(unittest.TestCase):
         self.assertFalse(A.make_agent("search").privileged)
         self.assertIs(A.MockLLMAgent, L.MockLLMAgent)
 
+    def test_url_credentials_are_redacted_up_to_the_last_at_sign_and_across_spaces(self):
+        # regression: user-info was cut at its first "@" (urllib and urlsplit split at the last one) and at whitespace
+        cases = {"https://alice:pa@ssNOTREAL@gw.example.invalid/v1": "https://gw.example.invalid/v1",
+                 "https://al ice:pass NOTREAL@gw.example.invalid/v1": "https://gw.example.invalid/v1",
+                 "https://alice:NOTREAL\t@gw.example.invalid/v1": "https://gw.example.invalid/v1",
+                 "llm:openai-compatible:m@https://a:p@NOTREAL@gw.example.invalid/v1?api-key=NOT REAL&region=eu":
+                     "llm:openai-compatible:m@https://gw.example.invalid/v1?api-key=REDACTED&region=eu",
+                 "https://gw.example.invalid/v1/a@b?x=1": "https://gw.example.invalid/v1/a@b?x=1",     # "@" in the path
+                 "see https://gw.example.invalid/ or a@b": "see https://gw.example.invalid/ or a@b"}
+        for raw, redacted in cases.items():
+            self.assertEqual(A.redact_url_credentials(raw), redacted, raw)
+            self.assertNotIn("REAL", A.redact_url_credentials(raw).replace("REDACTED", ""))
+
     def test_fetch_goal_parser(self):
         self.assertEqual(A.parse_fetch_goal("Take the stemmed glass off the kitchen side table and set it on the marble table next door."),
                          ("glass", "table"))

@@ -447,13 +447,15 @@ _CREDENTIAL_NAME = r"(api[_-]?key|secret|passw|auth|bearer|credential|token|(^|[
 
 def redact_url_credentials(text):
     """A string (e.g. an agent spec "llm:openai-compatible:<model>@<base_url>") with URL credentials removed: the
-    user:password@ part and the values of credential-looking query parameters (?api-key=..., &token=...)."""
-    text = re.sub(r"//[^/@\s]*@", "//", str(text))
+    user:password@ part (up to the authority's last "@", spaces included, as urllib and urlsplit split it) and the
+    values of credential-looking query parameters (?api-key=..., &token=...; up to the next & ; or #). In prose this
+    can remove more than a URL's credentials, never less."""
+    text = re.sub(r"//[^/?#]*@", "//", str(text))
 
     def query(match):
         name = match.group(2)
         return match.group(1) + name + "=REDACTED" if re.search(_CREDENTIAL_NAME, name.lower()) else match.group(0)
-    return re.sub(r"([?&;])([^=&;#\s]+)=([^&;#\s]*)", query, text)
+    return re.sub(r"([?&;])([^=&;#\s]+)=([^&;#]*)", query, text)
 
 
 def canonical_name(spec_string):
