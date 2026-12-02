@@ -15,7 +15,7 @@ class Build(build_py):
         shutil.copy2(root/'coverage.csv',out/'coverage.csv')
 
 
-setup(name='house-ai-symbolic',version='2.0.0',python_requires='>=3.9',
+setup(name='house-ai-symbolic',version='2.0.0',python_requires='>=3.9',license='Apache-2.0',
       description='Dependency-free symbolic household decision environment',
       packages=find_packages(),package_data={'house_sim':['data/*.json','data/types/*.json','data/physics/*.json','data/robot/*.json',
                                                   'data/calendar/*.json','data/vocab/*.json','data/generator/*.json',

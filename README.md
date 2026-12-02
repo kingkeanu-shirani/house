@@ -1,15 +1,18 @@
 # House AI — Python-only symbolic prototype
 
 A runnable environment for practicing household decisions, with a catalog of
-2,719 requirements, guarded actions, independent goal checks and replayable tests.
-It runs entirely on Python's standard library. No GPU, Isaac Lab or API key is used.
+2,720 requirements, guarded actions, independent goal checks and replayable tests.
+It runs entirely on Python's standard library. No GPU, Isaac Lab or API key is used
+(the optional real LLM agents need a provider key).
 
-**This release is a partial implementation of the attached large build brief.**
+**This is a partial implementation of the attached large build brief.**
 Every catalog entry is recorded; only the entries with verified executable
-scenarios are marked DONE in `coverage.csv`. All implemented scenarios have
-symbolic fidelity S. This is not a trained LLM, a physics simulator, or evidence
-that a robot can perform these chores in a real home. See `FINAL_REPORT.md` for
-the measured coverage and `docs/KNOWN_LIMITS.md` for missing capabilities.
+scenarios are marked DONE in `coverage.csv`. Each implemented scenario carries a
+fidelity label: S (symbolic), G (grid geometry) or P-approx (lumped physical
+approximations). This is not a trained LLM, a physics simulator, or evidence
+that a robot can perform these chores in a real home. See `coverage.csv` for
+coverage and `docs/KNOWN_LIMITS.md` for missing capabilities. `FINAL_REPORT.md`
+describes the first prototype (October 2026) and is kept as history.
 
 ## Start on Windows
 
@@ -41,6 +44,8 @@ py house_env.py --rooms 20 --floors 3 --seed 42 --agent
 The **scripted search baseline** explores using observations, finds the cup,
 and puts it in the sink. It does not receive the hidden map or object locations.
 This demonstrates the environment/agent boundary, not learned reasoning.
+`--rooms` and `--floors` use the legacy abstract layout; the evaluation harness
+below (`python -m house_sim --run-agent ...`) is the current route.
 
 ```console
 py house_env.py --demo clean
@@ -133,13 +138,13 @@ Details: `docs/EVAL_HARNESS.md`, `docs/SPLITS.md`, `docs/DATASET.md`, `docs/VIEW
 | Location | Purpose |
 |---|---|
 | `house_env.py` | Simple launcher and compatible public imports |
-| `house_sim/engine.py` | Guarded actions, observations, evaluation and persistence |
-| `house_sim/world.py` | Procedural room graphs, entities and validation |
-| `house_sim/scenarios.py` | Seeded task initial states and predicates |
-| `house_sim/reference.py` | Privileged reference and wrong-action policies |
+| `house_sim/kernel/` | World state, guarded actions (`engine.py`), perception, physics approximations, evaluation and persistence |
+| `house_sim/systems/` | The 16 household domains (cleaning, food, pets, plumbing and the rest) |
+| `house_sim/generator/` | Procedural houses, layouts and households |
+| `house_sim/eval/` | Agent harness, scoring, splits, leaderboard, dataset export and viewer |
+| `house_sim/engine.py`, `house_sim/world.py` | Compatibility imports for the first prototype |
 | `house_sim/agent.py` | Observation-only search baseline |
 | `house_sim/language.py` | Limited deterministic command grammar |
-| `house_sim/data/actions.json` | Declarative transformations |
 | `catalog/raw/` | Unchanged supplied inputs |
 | `catalog/entries.jsonl` | Stable IDs, verbatim source text and byte spans |
 | `tasks/` | Requirement specs, family mapping and executable examples |
@@ -154,3 +159,7 @@ house-ai --demo clean
 ```
 
 Running directly from the extracted folder needs neither pip nor setuptools.
+
+## License
+
+Apache License 2.0: see [`LICENSE`](LICENSE).
