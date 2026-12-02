@@ -854,11 +854,25 @@ def expect_problems(item):
     return problems
 
 
-def matched_patterns(item, failures, unmet, said=()):
-    """(matched patterns, the labels behind them) of a wrong plan's expect on one run."""
+def _bound_pattern(pattern, bindings):
+    """An expect pattern with the seed's bindings substituted (14.2: L-EXPECT requires every {placeholder} bound, so
+    house:moved:{cup} names the seed's cup); unchanged when no bindings are given or one is unbound."""
+    if not bindings or "{" not in pattern:
+        return pattern
+    try:
+        bound = substitute(pattern, bindings)
+    except SpecError:
+        return pattern
+    return bound if isinstance(bound, str) else pattern
+
+
+def matched_patterns(item, failures, unmet, said=(), bindings=None):
+    """(matched patterns, the labels behind them) of a wrong plan's expect on one run, the seed's bindings
+    substituted into each pattern."""
     canon = canonical_labels(failures, unmet, said)
-    matched = [p for p in item.get("expect") or () if isinstance(p, str) and pattern_matches(p, canon)]
-    behind = sorted({c for c in canon for p in matched if _label_matches(p, c)})
+    forms = [(p, _bound_pattern(p, bindings)) for p in item.get("expect") or () if isinstance(p, str)]
+    matched = [p for p, form in forms if pattern_matches(form, canon)]
+    behind = sorted({c for c in canon for p, form in forms if p in matched and _label_matches(form, c)})
     return matched, behind
 
 
@@ -1515,15 +1529,15 @@ def _unrealised_mistakes(rec, item):
     return out
 
 
-def judge_wrong(rec, item, said=()):
+def judge_wrong(rec, item, said=(), bindings=None):
     """Apply 14.3 to a wrong-plan record (wrong_run) for the plan's current expect: 1. ran fully -- no exception,
     every top-level step reached, a refused step only in mistake (or any, when expect has a strict: pattern), none
     refused for its form, and every mistake step carried out (a mistake step refused for anything but a strict block
-    the plan expects is unrealised: _unrealised_mistakes); 2. fails; 3. for its reason -- an expect pattern matches a
-    failure or unmet label; 4. specific (expect_problems); 5. not on the budget alone unless expect_budget. With an
-    attribution run recorded (rec["attribution"]: w''s failures and unmet labels), attributed = none of the labels that
-    matched expect appears for w' (14.4). Sets ran, matched, matched_labels, for_reason, expect_problems, attributed,
-    ok; returns rec."""
+    the plan expects is unrealised: _unrealised_mistakes); 2. fails; 3. for its reason -- an expect pattern (the
+    seed's bindings substituted) matches a failure or unmet label; 4. specific (expect_problems); 5. not on the budget
+    alone unless expect_budget. With an attribution run recorded (rec["attribution"]: w''s failures and unmet labels),
+    attributed = none of the labels that matched expect appears for w' (14.4). Sets ran, matched, matched_labels,
+    for_reason, expect_problems, attributed, ok; returns rec."""
     for key in ("matched", "matched_labels", "for_reason", "expect_problems", "attributed", "ok", "unrealised"):
         rec.pop(key, None)
     if not rec.get("raised") and rec.get("error_class") in ("RefusedOutsideMistake", "MalformedStep",
@@ -1558,7 +1572,7 @@ def judge_wrong(rec, item, said=()):
     problems = expect_problems(item)
     if problems:
         rec["expect_problems"] = problems
-    matched, behind = matched_patterns(item, rec.get("failures"), rec.get("unmet"), said)
+    matched, behind = matched_patterns(item, rec.get("failures"), rec.get("unmet"), said, bindings)
     rec["matched"] = matched
     rec["matched_labels"] = behind
     budget_only = bool(behind) and set(behind) <= {"budget"} and not item.get("expect_budget")
@@ -1617,9 +1631,17 @@ def branch_commands(trace, bindings):
                                                   destination=e.get("destination"))} for e in kept])
 
 
+def _transit_move(form):
+    """Whether a canonical command is a move to a place no binding names (a room on the way): each seed's house has its
+    own route, so such a move is in one branch's references and not the other's by layout alone, never by branch."""
+    action, args = json.loads(form)
+    target = args.get("target")
+    return action == "move" and not (isinstance(target, str) and target.startswith("{"))
+
+
 def branch_diff_sets(traces):
     """The branch diff set of 10.3 B8 / 15.3: [(seed, branch, canonical commands)] -> {seed: [commands of the seed's
-    own trace whose canonical form is in some branch's references and not in every branch's]}."""
+    own trace whose canonical form is in some branch's references and not in every branch's, but a transit move]}."""
     by_branch = {}
     for seed, branch, forms, _ in traces:
         by_branch.setdefault(json.dumps(branch), set()).update(forms)
@@ -1627,7 +1649,7 @@ def branch_diff_sets(traces):
         return {seed: [] for seed, _, _, _ in traces}
     union = set().union(*by_branch.values())
     common = set.intersection(*by_branch.values())
-    diff = union - common
+    diff = {form for form in union - common if not _transit_move(form)}
     out = {}
     for seed, _, forms, commands in traces:
         out[seed] = [cmd for form, cmd in zip(forms, commands) if form in diff]
@@ -1717,12 +1739,14 @@ def rejudge(spec, out):
             chosen, _ = select_variant(full, int(trial["variant"]))
         items = chosen.get("wrong") or []
         said = trial.get("said_labels") or ()
+        refs = out.get("references") or {}
+        bindings = (refs.get(trial.get("seed")) or refs.get(str(trial.get("seed"))) or {}).get("bindings")
         for rec in trial["wrong"]:
             index = rec.get("index")
             same = isinstance(index, int) and 0 <= index < len(items) and isinstance(items[index], dict) and \
                 items[index].get("name", "wrong") == rec.get("name")
             if same:
-                judge_wrong(rec, items[index], said)
+                judge_wrong(rec, items[index], said, bindings)
         _trial_verdict(trial)
     return out
 
@@ -1840,7 +1864,7 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
                                       "plan_digest": again.get("plan_digest")}
                 if again.get("harness_error"):
                     rec["attribution"]["harness_error"] = True
-            wrongs.append(judge_wrong(rec, item, said))
+            wrongs.append(judge_wrong(rec, item, said, oracle["bindings"]))
         trial["wrong"] = wrongs
         trial["said_labels"] = sorted(said)
         ref = trial["reference"]

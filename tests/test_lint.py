@@ -608,6 +608,18 @@ def authored(catalog_id):
     raise KeyError(catalog_id)
 
 
+LEGACY_CASES = ROOT / "tests" / "data" / "review_cheats" / "legacy_specs.json"
+
+
+def reviewed(catalog_id):
+    """The spec as the review gamed it: the authored one while it is schema 2 / 3; once it is migrated to schema 4 (its
+    own declarations close the case), the schema 3 text kept in tests/data/review_cheats/legacy_specs.json."""
+    spec = authored(catalog_id)
+    if spec_mod.schema_of(spec_mod.expand(spec)) < spec_mod.HARDENED_SCHEMA:
+        return spec
+    return json.loads(LEGACY_CASES.read_text(encoding="utf-8"))["specs"][catalog_id]
+
+
 class ReviewCaseTests(unittest.TestCase):
     """The independent review's gaming cases the lints close (VERIFY_HARDENING 2), linted as if schema 4 (the R0
     audit); as legacy specs they are untouched."""
@@ -617,7 +629,7 @@ class ReviewCaseTests(unittest.TestCase):
         load_domains()
 
     def as_if(self, catalog_id, dynamic=None):
-        spec = authored(catalog_id)
+        spec = reviewed(catalog_id)
         self.assertEqual(lint.run(spec, lint.analysis_record(catalog_id)), [])
         return lint.run(spec, lint.analysis_record(catalog_id), dynamic=dynamic, as_if=True)
 
