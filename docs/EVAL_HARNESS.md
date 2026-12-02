@@ -190,7 +190,10 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   percent-decoded) stay in the request URL and are redacted wherever it is recorded.
 * What is recorded is scrubbed:
   * `agents.redact_url_credentials` removes user-info and credential parameter values from `run.json`
-    `agent_spec`, the agent name (`canonical_name`) and the default run id.
+    `agent_spec`, the agent name (`canonical_name`) and the default run id. A spec whose model name holds a URL
+    (`://`, or `@` before `<scheme>:`), such as `llm:anthropic:<model>@https://...` (that form takes no base URL) or
+    `llm:openai-compatible:<model>@http:user:password@host`, is refused (`ValueError`, the spec not shown), since the
+    model is recorded and sent as it is. `claude-3-5-sonnet@20240620` and `llama3.1:8b` are still model names.
   * `agents.scrub_credentials` (credential-named keys dropped, that redaction applied to every string, at every
     depth) is applied to `run.json` `agent_options` (so `--agent-opt base_url=...` and `extra_body`) and to the
     request body each transcript records. What is sent is unchanged.

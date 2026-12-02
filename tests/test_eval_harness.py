@@ -669,6 +669,36 @@ class TestNetworkSafety(Temp):
                 self.assertNotIn("NOTREAL", raised + tree_text(out))
                 self.assertFalse(out.exists())
 
+    def test_a_url_in_the_model_name_is_refused_and_never_reaches_results(self):
+        # regression: llm:anthropic takes no @<base_url>, and an openai-compatible one written without "//" is never split
+        # off, so the whole URL became the model: its password went into the agent name, the run id (the results folder
+        # name), run.json, the logs, stdout, the response cache, the leaderboard and the request body sent to the provider
+        cases = (("llm:anthropic:claude-opus-5-5@https://u:NOTREALM1@gw.example.invalid", {"ANTHROPIC_API_KEY": "NOTREALKEY"}),
+                 ("llm:openai-compatible:m1@http:user:NOTREALM2@gw.example.invalid/v1",
+                  {"HOUSE_AI_LLM_BASE_URL": "https://gw.example.invalid/v1"}),
+                 ("llm:openai-compatible:m1@user:NOTREALM3@gw.example.invalid/v1",
+                  {"HOUSE_AI_LLM_BASE_URL": "https://gw.example.invalid/v1"}),
+                 ("mock:m1@https://u:NOTREALM4@gw.example.invalid", {}))
+        for i, (spec, env) in enumerate(cases):
+            for mode in ({"allow_network": True}, {"transport": L.FakeTransport(_no_network)}, {"dry_run": True}):
+                out, printed, attempts, raised = self.tmp / "r{}{}".format(i, sorted(mode)[0]), io.StringIO(), [], "nothing"
+                with self.subTest(spec=i, via=sorted(mode)[0]):
+                    with real_urllib_offline(attempts, env), redirect_stdout(printed), redirect_stderr(printed):
+                        try:
+                            R.run(spec, "dev", [record(WET)], out, verify="none", seeds=[0], emit=print, use_cache=False,
+                                  cache_dir=self.tmp / "cache", agent_options={"price_free": True, "max_retries": 0}, **mode)
+                        except Exception as exc:  # noqa: BLE001
+                            raised = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+                    self.assertNotIn("NOTREAL", raised + printed.getvalue() + tree_text(out) + tree_text(self.tmp / "cache"))
+                    self.assertIn("ValueError: refusing the agent spec", raised)
+                    self.assertFalse(out.exists())
+                    self.assertEqual(attempts, [])
+        for spec, model in (("llm:anthropic:claude-3-5-sonnet@20240620", "claude-3-5-sonnet@20240620"),   # Vertex-style
+                            ("llm:openai-compatible:llama3.1:8b@http://127.0.0.1:11434/v1", "llama3.1:8b"),
+                            ("llm:openai-compatible:hf.co/org/model:Q4_K_M", "hf.co/org/model:Q4_K_M"),
+                            ("mock:m-1", "m-1")):
+            self.assertEqual(A.parse_agent_spec(spec)[2], model)
+
     def test_a_provider_error_that_echoes_the_key_never_reaches_results(self):
         # regression: a gateway's error body that echoes the Authorization header or the request path (?api-key=...) was
         # recorded verbatim: a fatal 4xx in run.json "aborted", the log, the transcript and the summary; a retried 5xx in

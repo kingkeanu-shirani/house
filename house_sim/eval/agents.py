@@ -420,24 +420,34 @@ def _accepted(classes, options):
 OPENAI_SPEC_RE = re.compile(r"^(?P<model>.*?)@(?P<url>https?://\S+)$")
 
 
+def _model(model):
+    """The model part of an agent spec, refused (ValueError, not shown) when it holds a URL ("://", or "@" before
+    "<scheme>:"): llm:anthropic and mock take no @<base_url>, and one written without "//" is never split off, so the
+    URL and its password would reach the agent name, the run id, every record and the request body."""
+    if "://" in model or re.search(r"@[A-Za-z][A-Za-z0-9+.-]*:", model):
+        raise ValueError("refusing the agent spec: its model name holds a URL (not shown: it may hold credentials); give "
+                         "a base URL as llm:openai-compatible:<model>@scheme://host/... or --agent-opt base_url=...")
+    return model
+
+
 def parse_agent_spec(spec_string):
     """-> (kind, provider, model, base_url). kind: random | search | oracle | mock | llm."""
     s = str(spec_string or "").strip()
     if s in ("random", "search", "oracle"):
         return s, None, None, None
     if s == "mock" or s.startswith("mock:"):
-        return "mock", "mock", s.partition(":")[2] or "mock-model", None
+        return "mock", "mock", _model(s.partition(":")[2]) or "mock-model", None
     if s.startswith("llm:"):
         provider, _, rest = s[4:].partition(":")
         if provider == "anthropic":
-            return "llm", provider, rest or DEFAULT_ANTHROPIC_MODEL, None
+            return "llm", provider, _model(rest) or DEFAULT_ANTHROPIC_MODEL, None
         if provider == "openai-compatible":
             match = OPENAI_SPEC_RE.match(rest)
             if match:
-                return "llm", provider, match.group("model"), match.group("url")
+                return "llm", provider, _model(match.group("model")), match.group("url")
             if not rest:
                 raise ValueError("llm:openai-compatible needs a model: llm:openai-compatible:<model>@<base_url>")
-            return "llm", provider, rest, None
+            return "llm", provider, _model(rest), None
         raise ValueError("Unknown LLM provider {!r} (anthropic | openai-compatible)".format(provider))
     raise ValueError("Unknown agent spec {!r}: random | search | oracle | mock | llm:anthropic:<model> | "
                      "llm:openai-compatible:<model>@<base_url>".format(spec_string))
