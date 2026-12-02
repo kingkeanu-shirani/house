@@ -20,16 +20,17 @@ Safety rails
     passed explicitly (the CLI does that for --allow-network) AND the provider is configured (ANTHROPIC_API_KEY for
     anthropic, a base URL for openai-compatible). HOUSE_AI_FORBID_NETWORK=1 makes even that transport refuse.
   * API keys are read from the environment at request time, put only in request headers (never copied to a redirect
-    target), and never stored, cached, logged or written to transcripts (the cache key holds the URL without
-    credentials and the request body; a transcript holds the request body scrubbed like run.json agent_options; a
-    provider's error text is redacted and the key replaced by REDACTED). A key (a key header, or credentials in the
-    URL) goes only over https, or over plain http to a loopback host (a local gateway, never via a proxy);
-    UrllibTransport refuses anything else (LLMConfigError, fatal) before any connection, as it refuses a URL with no
-    host or in another form the redaction cannot read (checked_urlsplit; shown by its scheme only), every scheme but
-    https and http, any user-info in the URL (urllib never sends it; http.client would quote it in an error) and a
-    header value holding a line break or a NUL (a key with a stray line break, which http.client would quote whole).
-    A malformed URL, header or proxy setting found later is reported by error type and redacted URL only; other
-    transport errors are redacted. make_transport runs the same checks, so run() stops before anything is written.
+    target; a URL holding a credential parameter follows no redirect), and never stored, cached, logged or written to
+    transcripts (the cache key holds the URL without credentials and the request body; a transcript holds the request
+    body scrubbed like run.json agent_options; a provider's error text is redacted and the key replaced by REDACTED). A
+    key (a key header, or credentials in the URL) goes only over https, or over plain http to a loopback host (a local
+    gateway, never via a proxy); UrllibTransport refuses anything else (LLMConfigError, fatal) before any connection, as
+    it refuses a URL with no host or in another form the redaction cannot read (checked_urlsplit; shown by its scheme
+    only), every scheme but https and http, any user-info in the URL (urllib never sends it; http.client would quote it
+    in an error) and a header value holding a line break or a NUL (a key with a stray line break, which http.client
+    would quote whole). A malformed URL, header or proxy setting found later is reported by error type and redacted URL
+    only; other transport errors are redacted. make_transport runs the same checks, so run() stops before anything is
+    written.
   * Costs are estimated from token usage and house_sim/eval/prices.json (configurable, "verify current prices before
     use"); a request is made only if the per-episode and per-run caps hold even if it used max_output_tokens. A model
     with no price at all ("unpriced": an openai-compatible model that is not listed, on a host that is not loopback)
@@ -297,9 +298,14 @@ class UrllibTransport:
         import socket
         import urllib.error
         import urllib.request
-        open_url = urllib.request.urlopen
+        handlers = []
         if _check_endpoint(url, headers):       # a key over plain http to a loopback host: a proxy would see it in clear
-            open_url = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+            handlers.append(urllib.request.ProxyHandler({}))
+        if redact_url_credentials(url) != str(url):     # a key in the URL would go along with a redirect, to any URL
+            no_redirect = urllib.request.HTTPRedirectHandler()
+            no_redirect.redirect_request = lambda *args: None      # the 3xx is raised as an HTTPError instead
+            handlers.append(no_redirect)
+        open_url = urllib.request.build_opener(*handlers).open if handlers else urllib.request.urlopen
         if os.environ.get("HOUSE_AI_FORBID_NETWORK") == "1":
             raise NetworkDisabled("HOUSE_AI_FORBID_NETWORK=1 forbids network access")
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")

@@ -5,6 +5,7 @@ user's real ~/.house_ai is never read or written."""
 import copy
 import hashlib
 import http.client
+import http.server
 import io
 import json
 import os
@@ -12,6 +13,7 @@ import shutil
 import socket
 import stat
 import tempfile
+import threading
 import traceback
 import unittest
 import urllib.request
@@ -793,6 +795,39 @@ class TestNetworkSafety(Temp):
             self.assertNotIn("NOTREAL", str(ctx.exception))
         with self.assertRaises(L.LLMConfigError):
             transport.post("https://[::1/v1/messages", {}, {}, 1)           # urlsplit: "Invalid IPv6 URL"
+
+    def test_a_key_in_the_url_never_follows_a_redirect(self):
+        # regression: urllib followed a 301/302/303 from a keyed gateway. The key headers stay behind
+        # (add_unredirected_header), but a credential parameter in the URL went along, here to plain http on another host
+        class Redirect(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(302)
+                self.send_header("Location", "http://gw.example.invalid" + self.path)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+        server = http.server.HTTPServer(("127.0.0.1", 0), Redirect)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        attempts = []
+
+        def loopback_only(address, *rest, **kwargs):        # every other connect is refused and recorded
+            attempts.append(address[0])
+            if address[0] != "127.0.0.1":
+                raise OSError("offline test: connection refused")
+            return _SAVED["create_connection"](address, *rest, **kwargs)
+        url = "http://127.0.0.1:{}/v1/chat/completions?api-key=NOTREAL".format(server.server_address[1])
+        try:
+            with real_urllib_offline([]), mock.patch.object(socket, "create_connection", loopback_only):
+                with self.assertRaises(L.HTTPStatusError) as ctx:
+                    L.UrllibTransport(allow_network=True).post(url, {"authorization": "Bearer NOTREALKEY"}, {}, 5)
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(ctx.exception.status, 302)
+        self.assertEqual(attempts, ["127.0.0.1"])
 
     def test_a_keyed_loopback_request_never_goes_through_a_proxy(self):
         # regression: with HTTP_PROXY set, a keyed plain-http request to a loopback gateway went in clear to the proxy

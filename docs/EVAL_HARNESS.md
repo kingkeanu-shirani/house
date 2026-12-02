@@ -164,10 +164,12 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   passed explicitly (the CLI does this for `--allow-network`) **and** the provider is configured
   (`ANTHROPIC_API_KEY`, or a base URL for openai-compatible). `HOUSE_AI_FORBID_NETWORK=1` makes even that transport
   refuse (the tests set it, and also stub `urllib.request.urlopen` and non-loopback sockets).
-* Keys are read from the environment at request time and only placed in request headers, which urllib never copies
-  to a redirect target (`Request.add_unredirected_header`), so a redirect cannot hand a key to another host. They are
-  never stored in agent options, `run.json`, logs, the response cache (keyed by provider, URL without credentials, and
-  body) or transcripts. Keys and the split key are never written to disk by the harness.
+* Keys are read from the environment at request time and only placed in request headers, which urllib never copies to
+  a redirect target (`Request.add_unredirected_header`), so a redirect cannot hand a key to another host; a request
+  whose URL holds a credential parameter follows no redirect at all (the 3xx is a fatal HTTP error), since the
+  parameter would go along. They are never stored in agent options, `run.json`, logs, the response cache (keyed by
+  provider, URL without credentials, and body) or transcripts. Keys and the split key are never written to disk by the
+  harness.
 * A key (`x-api-key` / `Authorization`, or credentials in the base URL) goes only over https, or over plain http to a
   loopback host (`localhost`, `127.0.0.0/8`, `::1`: a local gateway such as Ollama), sent directly even when
   `HTTP_PROXY` is set, so no proxy sees the key in clear. The urllib transport refuses plain http to any other host,
