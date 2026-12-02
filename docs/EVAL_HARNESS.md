@@ -207,7 +207,8 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
     replaced; at every depth) is applied to `run.json` `agent_options` (so `--agent-opt base_url=...` and `extra_body`) and to the
     request body each transcript records. What is sent is unchanged.
   * A provider's error text (fatal or retried HTTP errors, and transport errors) goes through the same redaction,
-    and every key-header value, and the bare key after `Bearer `, becomes `REDACTED` (also JSON-escaped), since a
+    and every key-header value, and the bare key after `Bearer `, becomes `REDACTED` (also JSON-escaped), as does a
+    credential parameter value of the request URL wherever it appears (a gateway quoting it in prose), since a
     gateway may echo the request. This happens before the text is cut to length. A key under 8 characters is a local
     gateway's placeholder (`x`, `ollama`) and is left as it is. A configured proxy's password, and the base64
     `user:password` urllib sends it in `Proxy-Authorization`, become `REDACTED` too, since a proxy may echo that

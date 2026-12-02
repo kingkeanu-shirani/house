@@ -782,6 +782,22 @@ class TestNetworkSafety(Temp):
             with self.subTest(placeholder=placeholder):
                 self.assertEqual(L.LLMAgent._scrub(message, {"authorization": "Bearer " + placeholder}), message)
 
+    def test_a_gateway_quoting_a_url_key_in_prose_never_reaches_results(self):
+        # regression: a key in a query parameter was scrubbed only where the error text held it as ?api-key=..., so a
+        # gateway that quoted the value in prose ("API key <value> is not valid") was recorded as received
+        def handler(url, headers, body):
+            value = urllib.parse.unquote(url.split("api-key=", 1)[1])
+            raise L.HTTPStatusError(401, json.dumps({"error": "API key {} is not valid".format(value)}))
+        for url in ("http://127.0.0.1:9/v1?api-key=NOTREALQ5", "http://127.0.0.1:9/v1?region=eu&api-key=NOTREAL%2BQ6"):
+            out = self.tmp / url[-2:]
+            with self.subTest(url=url):
+                summary = R.run("llm:openai-compatible:m1@" + url, "dev", [record(WET)], out, verify="none", seeds=[0],
+                                emit=None, transport=L.FakeTransport(handler), use_cache=False)
+                text = tree_text(out) + json.dumps(summary)
+                self.assertNotIn("NOTREAL", text)
+                self.assertEqual(summary["status"], "aborted")
+                self.assertIn("API key REDACTED", text)
+
     def test_a_proxy_that_echoes_its_credentials_never_reaches_results(self):
         # regression: urllib sends "Proxy-Authorization: Basic base64(user:password)" to a proxy with credentials, and a
         # proxy that echoed it (a 407 or 502 body, a CONNECT reason phrase) was recorded as received: base64 is no scrub

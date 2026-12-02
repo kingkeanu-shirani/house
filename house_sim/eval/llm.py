@@ -52,7 +52,8 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from .agents import DEFAULT_ANTHROPIC_MODEL, DONE, Agent, BudgetExceeded, redact_url_credentials, scrub_credentials  # noqa: F401  (BudgetExceeded re-exported)
+from .agents import (DEFAULT_ANTHROPIC_MODEL, DONE, Agent, BudgetExceeded, redact_url_credentials,  # noqa: F401  (BudgetExceeded re-exported)
+                     scrub_credentials, url_credential_values)
 
 PRICES_PATH = Path(__file__).with_name("prices.json")
 ANTHROPIC_URL = "https://api.anthropic.com"
@@ -1164,13 +1165,14 @@ class LLMAgent(Agent):
             return {k: self._scrub_response(v, headers) for k, v in value.items()}
         if isinstance(value, list):
             return [self._scrub_response(v, headers) for v in value]
-        return self._scrub(value, headers) if isinstance(value, str) else value
+        return self._scrub(value, headers, self.provider.url()) if isinstance(value, str) else value
 
     @staticmethod
-    def _scrub(text, headers):
-        """A provider's error text (a gateway may echo the request) with URL credentials and every key-header value,
-        and the bare key after "Bearer ", also JSON-escaped, replaced by REDACTED. A key under 8 characters is a local
-        gateway's placeholder ("x", "ollama"), left alone rather than replaced inside every word."""
+    def _scrub(text, headers, url=""):
+        """A provider's error text (a gateway may echo the request) with URL credentials, every key-header value and
+        the bare key after "Bearer " (also JSON-escaped), the request URL's credential parameter values wherever they
+        appear, and the proxy credentials (_proxy_secrets) replaced by REDACTED. A key or value under 8 characters is a
+        local gateway's placeholder ("x", "ollama"), left alone rather than replaced inside every word."""
         text = redact_url_credentials(text)
         for name, value in headers.items():
             key = re.sub(r"(?i)^bearer\s+", "", str(value)).strip() if name.lower() in KEY_HEADERS else ""
@@ -1178,7 +1180,7 @@ class LLMAgent(Agent):
                 escaped = json.dumps(key)[1:-1]
                 for form in (key, escaped, escaped.replace("/", "\\/")):    # as sent, and as a JSON encoder may echo it
                     text = text.replace(form, "REDACTED")
-        for secret in _proxy_secrets():
+        for secret in _proxy_secrets() + [v for v in url_credential_values(url) if len(v) >= 8]:
             text = text.replace(secret, "REDACTED")
         return text
 
@@ -1196,14 +1198,14 @@ class LLMAgent(Agent):
             except HTTPStatusError as exc:
                 if exc.status not in RETRYABLE_STATUS:
                     raise LLMFatalError("HTTP {} from {}: {}".format(exc.status, redact_url_credentials(url),
-                                                                     self._scrub(exc.text, headers)[:500])) from None
+                                                                     self._scrub(exc.text, headers, url)[:500])) from None
                 if retries >= self.max_retries:
                     raise LLMError("HTTP {} after {} retries: {}".format(exc.status, retries,
-                                                                         self._scrub(exc.text, headers)[:300])) from None
+                                                                         self._scrub(exc.text, headers, url)[:300])) from None
                 delay = self._backoff(retries, exc.retry_after)
             except TransportError as exc:
                 if retries >= self.max_retries:
-                    raise LLMError("transport error after {} retries: {}".format(retries, self._scrub(exc, headers))) from None
+                    raise LLMError("transport error after {} retries: {}".format(retries, self._scrub(exc, headers, url))) from None
                 delay = self._backoff(retries, None)
             retries += 1
             self.sleep(delay)

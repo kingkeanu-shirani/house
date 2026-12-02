@@ -477,6 +477,16 @@ def redact_url_credentials(text):
     return re.sub(r"([?&;#])([^=&;#\s]+)=([^&;#]*)", query, text)
 
 
+def url_credential_values(url):
+    """The credential parameter values redact_url_credentials removes from url, as written and percent-decoded, so an
+    echo of one in other text (a gateway quoting it in prose) can be replaced too."""
+    values = set()
+    for match in re.finditer(r"[?&;#]([^=&;#\s]+)=([^&;#]*)", str(url)):
+        if re.search(_CREDENTIAL_NAME, urllib.parse.unquote(match.group(1)).lower()):
+            values.update((match.group(2), urllib.parse.unquote(match.group(2))))
+    return sorted((v for v in values if v), key=len, reverse=True)
+
+
 def scrub_credentials(value):
     """A JSON-like value (run.json agent_options, a transcript's request body) with credential-named keys dropped (the
     name read as snake_case: accessToken and access-token are access_token) and, in every string, URL credentials
