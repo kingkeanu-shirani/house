@@ -668,6 +668,26 @@ class ExpectTests(unittest.TestCase):
         self.assertEqual(judged["matched_labels"], ["house:moved:vase_3"])
         self.assertEqual(item["expect"][0], "house:moved:{vase}")
 
+    def test_an_expect_pattern_names_its_entity_by_a_binding(self):
+        # house:<guard>:<id> with the id a {placeholder} the setup bound: the seed's bindings resolve it
+        item = {"expect": ["house:damaged:{bike}.damage.burst"], "mistake": [0]}
+        ran = {"raised": False, "steps_run": 1, "steps_total": 1, "refused": [], "fails": True,
+               "failures": ["house.damaged:bicycle_2.damage.burst"], "unmet": []}
+        judged = verify.judge_wrong(dict(ran), item, bindings={"bike": "bicycle_2"})
+        self.assertTrue(judged["ok"])
+        self.assertEqual(judged["matched"], ["house:damaged:{bike}.damage.burst"])
+        self.assertEqual(judged["matched_labels"], ["house:damaged:bicycle_2.damage.burst"])
+        # another seed's bike is not this one
+        self.assertFalse(verify.judge_wrong(dict(ran), item, bindings={"bike": "bicycle_1"})["ok"])
+        leaked = verify.judge_wrong(dict(ran, attribution={"failures": ran["failures"], "unmet": []}), item,
+                                    bindings={"bike": "bicycle_2"})
+        self.assertFalse(leaked["attributed"])
+        # a cache hit is re-judged with the seed's bindings (its seed keys came back through JSON as strings)
+        cached = {"trials": [{"seed": 0, "variant": None, "wrong": [dict(ran, name="w", index=0)]}],
+                  "references": {"0": {"bindings": {"bike": "bicycle_2"}}}}
+        again = verify.rejudge({"catalog_id": "T-x", "wrong": [dict(item, name="w")]}, cached)
+        self.assertTrue(again["trials"][0]["wrong"][0]["ok"])
+
     def test_the_mistake_fix_is_the_aligned_reference(self):
         reference = [{"skill": "fetch", "obj": "{a}"}, {"skill": "open", "target": "{lid}"},
                      {"skill": "put", "obj": "{a}", "dest": "{box}"}, {"skill": "close", "target": "{lid}"}]

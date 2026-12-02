@@ -2433,6 +2433,12 @@ def _field(state, kind, sid, rec, field):
             return float(support.subtree_mass(state, sid))
         except Exception:  # noqa: BLE001
             return MISSING
+    if field == "$valve_open":
+        # open / closed of a thing that does not open like a door but carries a valve (a shutoff valve, whose generic
+        # open is always false): its valve's state; unknown for anything else
+        if not rec.get("openable") and isinstance(rec.get("valve_open"), bool):
+            return rec["valve_open"]
+        return MISSING
     if field.startswith("$max:"):
         # the highest level of a {kind: level} dict field (soil, contamination): 0 when it records none, unknown
         # when the record has no such field

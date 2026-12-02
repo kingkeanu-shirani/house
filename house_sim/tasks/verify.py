@@ -1732,6 +1732,7 @@ def rejudge(spec, out):
         items = chosen.get("wrong") or []
         said = trial.get("said_labels") or ()
         refs = out.get("references") or {}
+        # a cached job comes back through JSON, its seed keys strings
         bindings = (refs.get(trial.get("seed")) or refs.get(str(trial.get("seed"))) or {}).get("bindings")
         for rec in trial["wrong"]:
             index = rec.get("index")

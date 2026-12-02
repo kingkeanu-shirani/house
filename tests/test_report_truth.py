@@ -89,9 +89,10 @@ class TruthAtReportTimeTests(unittest.TestCase):
         report(env, kind="none_found", issue="leak", scope="counter_1")
         report(env, kind="measurement", subject="pot_1", value=140, unit="F")
         report(env, kind="status", subject="box_1", state="clean")
+        report(env, kind="status", subject="box_1", state="hot")         # a word without a mapping stays unscored
         truths = [r["truth"].get("ok") for r in log(env)]
         # box_1 carries no soil and no dirt a domain keeps elsewhere: clean (truth_cleaning.json, as test_speech pins)
-        self.assertEqual(truths, [True, True, False, False, None, None, True])
+        self.assertEqual(truths, [True, True, False, False, None, None, True, None])
         self.assertAlmostEqual(log(env)[5]["truth"]["value_si"], 60.0)
         self.assertIsNone(log(env)[5]["truth"]["observed_si"])           # oracle: no learned value
 
@@ -102,6 +103,24 @@ class TruthAtReportTimeTests(unittest.TestCase):
                                                "relation": "on", "cracked": True, "size_m": [0.1, 0.1, 0.1]}})
         report(env, kind="none_found", issue="cracked", scope="tray_1")
         self.assertEqual(log(env)[0]["truth"]["ok"], False)
+
+    def test_open_and_closed_read_a_valve_by_its_valve_not_its_door(self):
+        # a shutoff valve does not open like a door (open is always false); open / closed mean its valve
+        valves = {"stop_1": {"type": "generic_item", "label": "stop valve", "location": "lab", "pos": [9, 1],
+                             "openable": False, "open": False, "valve_open": True, "size_m": [0.1, 0.1, 0.1],
+                             "portable": False},
+                  "stop_2": {"type": "generic_item", "label": "stop valve", "location": "lab", "pos": [10, 1],
+                             "openable": False, "open": False, "valve_open": False, "size_m": [0.1, 0.1, 0.1],
+                             "portable": False}}
+        env = env_of(extra_entities=valves)
+        report(env, kind="status", subject="stop_1", state="closed")            # 1 false: its valve is open
+        report(env, kind="status", subject="stop_1", state="open")              # 2 true
+        report(env, kind="status", subject="stop_2", state="closed")            # 3 true
+        report(env, kind="status", subject="stop_2", state="open")              # 4 false
+        report(env, kind="status", subject="window_1", state="open")            # 5 a window is still read by open
+        self.assertEqual([r["truth"].get("ok") for r in log(env)], [False, True, True, False, True])
+        false = sorted(l for l in reports.guards(SCORED, env.world.s) if l.startswith("house.false_report"))
+        self.assertEqual(false, ["house.false_report:1", "house.false_report:4"])
 
 
 class CorrectsTests(unittest.TestCase):

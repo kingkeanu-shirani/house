@@ -626,6 +626,33 @@ class TruthTests(unittest.TestCase):
                             ("the table is wobbly", False), ("the utility knife is dull", True), ("the flat-pack unit is assembled", False)):
             self.assertIs(self.said(state, text), truth, text)
 
+    def test_a_tube_losing_air_is_a_finding_the_ledger_checks(self):
+        # losing_air (a puncture, a torn valve): any inflation record with a leak rate; a sound bike is false, not unknown
+        issue = speech.issue_truth
+        state = {"rooms": {"g": {}}, "entities": {
+            "leaky": {"location": "g", "wheels": {"front": {"pressure_bar": 2.0, "_leak_bar_h": 6.0},
+                                                  "rear": {"pressure_bar": 2.0, "_leak_bar_h": 0.0}}},
+            "sound": {"location": "g", "wheels": {"front": {"pressure_bar": 2.0, "_leak_bar_h": 0.0},
+                                                  "rear": {"pressure_bar": 2.0, "_leak_bar_h": 0.0}}},
+            "ball": {"location": "g", "inflation": {"pressure_bar": 0.5, "_leak_bar_h": 1.5}},
+            "car": {"location": "g", "tires": {"fl": {"pressure_bar": 2.2, "_leak_bar_h": 0.0}}},
+            "box": {"location": "g"}}}
+        self.assertIs(issue(state, "entity", "leaky", "losing_air"), True)
+        self.assertIs(issue(state, "entity", "sound", "losing_air"), False)
+        self.assertIs(issue(state, "entity", "ball", "losing_air"), True)
+        self.assertIs(issue(state, "entity", "car", "losing_air"), False)
+        self.assertIsNone(issue(state, "entity", "box", "losing_air"))
+        task = {"schema": 4, "success": [], "failure": []}
+        for leak, false in (("front", []), (None, ["house.false_report:1"])):
+            m = bike_mini(leak=leak)
+            m.person("ann", "garage", (4, 4))
+            env = m.env(copy.deepcopy(task), room="garage", pos=(2, 1))
+            ok(self, env.step("report", kind="finding", subject="bike", issue="punctured", to="ann"))
+            self.assertEqual(env.world.s["report_log"][0]["issue"], "losing_air")
+            from house_sim.kernel import reports
+            self.assertEqual(sorted(f for f in reports.guards(task, env.world.s) if f.startswith("house.false_report")),
+                             false, leak)
+
     def test_a_sorted_pile_is_true_only_while_it_lies_sorted(self):
         state = {"rooms": {"g": {}}, "entities": {"lot": {"location": "comp", "sorted_ok": True}, "other": {"location": "g", "sorted_ok": None}}}
         self.assertIs(speech.state_truth(state, "entity", "lot", "sorted"), True)
