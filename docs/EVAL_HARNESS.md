@@ -174,16 +174,18 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   and every scheme but https and http, before any connection (`LLMConfigError`, fatal: the run stops), and says where
   the key came from (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or the URL). An http base URL without a key (a keyless
   remote gateway) is still allowed; `OPENAI_API_KEY` goes to every openai-compatible endpoint, so unset it for one.
-  A header value holding a control character (a key with a stray line break, from a CRLF key file or a pasted
+  A header value holding a line break or a NUL (a key with a stray line break, from a CRLF key file or a pasted
   secret) is refused the same way, naming the header and its variable but never the value: `http.client` would
-  quote the whole value in its error.
+  quote the whole value in its error. Other control characters, such as a trailing tab, are sent as they are.
 * A URL that `urlsplit` cannot parse, or one with no host (user-info written without `//`, such as
   `http:user:password@host/...` or `http:/user:password@host/...`), a port that is not a number (user-info cut
   short by `/`, `?` or `#`, or `@` written as `%40`: `https://user:pa#ss@host/...`), an `@` outside the authority
   (`https://user:pa/ss@host/...`, whose host is `user`) or a control character, is refused the same way, and that
-  message shows only the URL's scheme: the redaction below cannot find credentials in these forms. So a base URL
-  with `@` in its path is refused too. `run()` checks the agent's base URL, and `agent_options.base_url` for any
-  agent, before its price check, so a real, dry or injected-transport run stops before printing or writing it.
+  message shows only the URL's scheme, and only a known one (http, https, ftp, file, ws, wss; otherwise "an
+  unrecognised scheme", since without one the text before the first `:` is a user name or a key): the redaction
+  below cannot find credentials in these forms. So a base URL with `@` in its path is refused too. `run()` checks
+  the agent's base URL, and `agent_options.base_url` for any agent, before its price check, so a real, dry or
+  injected-transport run stops before printing or writing it.
 * Credentials in a base URL's user-info (`https://user:password@host/...`) are refused (`LLMConfigError`, fatal):
   urllib never sends them, and `http.client` would quote them in its error message. Credential-looking query or
   fragment parameters (such as `?api-key=...`, `?api%2Dkey=...` or `#access_token=...`; the name is

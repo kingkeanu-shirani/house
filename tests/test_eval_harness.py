@@ -699,6 +699,29 @@ class TestNetworkSafety(Temp):
                             ("mock:m-1", "m-1")):
             self.assertEqual(A.parse_agent_spec(spec)[2], model)
 
+    def test_a_url_refusal_never_shows_a_user_name_or_key_as_its_scheme(self):
+        # regression: with no scheme, the "scheme" the message showed was the start of the user-info (a key or a user name)
+        for url in ("sk-NOTREALKEY1:@gw.example.invalid/v1", "NOTREALUSER:pw@gw.example.invalid/v1"):
+            with self.assertRaises(L.LLMConfigError, msg=url) as ctx:
+                L.checked_urlsplit(url)
+            self.assertNotIn("notreal", str(ctx.exception).lower())
+            self.assertIn("an unrecognised scheme", str(ctx.exception))
+        with self.assertRaises(L.LLMConfigError) as ctx:
+            L.checked_urlsplit("http:user:NOTREALPW@gw.example.invalid/v1")
+        self.assertIn("scheme 'http'", str(ctx.exception))
+
+    def test_only_a_line_break_or_nul_in_a_header_is_refused(self):
+        # regression: every control character was refused, so a key with a trailing tab (which http.client sends and
+        # servers strip) no longer reached a keyed loopback gateway; http.client quotes only a CR or LF value in its error
+        transport = L.UrllibTransport(allow_network=True)
+        for key in ("NOTREALKEY\t", "NOTREAL\x01KEY"):
+            with self.subTest(key=key), self.assertRaises(L.NetworkDisabled):        # the HOUSE_AI_FORBID_NETWORK guard
+                transport.post("http://127.0.0.1:9/v1/chat/completions", {"authorization": "Bearer " + key}, {}, 1)
+        for key in ("NOTREALKEY\r", "NOTREAL\nKEY", "NOTREAL\x00KEY"):
+            with self.subTest(key=key), self.assertRaises(L.LLMConfigError) as ctx:
+                transport.post("http://127.0.0.1:9/v1/chat/completions", {"authorization": "Bearer " + key}, {}, 1)
+            self.assertNotIn("NOTREAL", str(ctx.exception))
+
     def test_a_provider_error_that_echoes_the_key_never_reaches_results(self):
         # regression: a gateway's error body that echoes the Authorization header or the request path (?api-key=...) was
         # recorded verbatim: a fatal 4xx in run.json "aborted", the log, the transcript and the summary; a retried 5xx in

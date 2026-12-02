@@ -27,7 +27,7 @@ Safety rails
     UrllibTransport refuses anything else (LLMConfigError, fatal) before any connection, as it refuses a URL with no
     host or in another form the redaction cannot read (checked_urlsplit; shown by its scheme only), every scheme but
     https and http, any user-info in the URL (urllib never sends it; http.client would quote it in an error) and a
-    header value holding a control character (a key with a stray line break, which http.client would quote whole).
+    header value holding a line break or a NUL (a key with a stray line break, which http.client would quote whole).
     A malformed URL, header or proxy setting found later is reported by error type and redacted URL only; other
     transport errors are redacted. make_transport runs the same checks, so run() stops before anything is written.
   * Costs are estimated from token usage and house_sim/eval/prices.json (configurable, "verify current prices before
@@ -230,6 +230,7 @@ class DisabledTransport:
 
 
 KEY_HEADERS = {"x-api-key": "ANTHROPIC_API_KEY", "authorization": "OPENAI_API_KEY"}   # key header -> where providers read it
+KNOWN_SCHEMES = ("http", "https", "ftp", "file", "ws", "wss")       # the only schemes a URL refusal names
 
 
 def checked_urlsplit(url):
@@ -237,9 +238,11 @@ def checked_urlsplit(url):
     one urlsplit rejects, one with no host (user-info written without "//": http:user:pw@host), a port that is not a
     number (user-info cut short by "/", "?" or "#", or "@" written as "%40": https://u:p#w@host), an "@" outside the
     authority (https://u:p/w@host, where the host is "u") or a control character (urlsplit deletes tabs and line
-    breaks). The message shows only the scheme."""
+    breaks). The message shows only the scheme, and only a known one: with no scheme, the text before the first ":"
+    is a user name or a key."""
     text = str(url)
     scheme = re.match(r"[A-Za-z][A-Za-z0-9+.-]*(?=:)", text)
+    scheme = scheme.group(0).lower() if scheme else ""
     try:
         parts = urllib.parse.urlsplit(text)
         parts.port                          # ValueError for a port that is not a number in range
@@ -248,15 +251,16 @@ def checked_urlsplit(url):
     problem = "is not valid" if parts is None or re.search(r"[\x00-\x1f\x7f]", text) else \
         "has no host" if not parts.hostname else "is not valid" if "@" in text.replace(parts.netloc, "", 1) else None
     if problem:
-        raise LLMConfigError("refusing a URL with scheme {!r}: it {} (the URL is not shown: it may hold credentials); write "
-                             "it as scheme://host[:port]/path".format(scheme.group(0).lower() if scheme else "", problem))
+        raise LLMConfigError("refusing a URL with {}: it {} (the URL is not shown: it may hold credentials); write it as "
+                             "scheme://host[:port]/path".format("scheme {!r}".format(scheme) if scheme in KNOWN_SCHEMES
+                                                                else "an unrecognised scheme", problem))
     return parts
 
 
 def _check_endpoint(url, headers):
     """Raise LLMConfigError (fatal) for a request UrllibTransport must never make: a URL urlsplit rejects or with no
     host (checked_urlsplit), a scheme other than https and http, user-info in the URL (urllib never sends it, and
-    http.client puts it in an error message), a header value holding a control character, or a key (a key header, or a
+    http.client puts it in an error message), a header value holding a line break or a NUL, or a key (a key header, or a
     credential parameter in the URL) over plain http to a host that is not loopback. Returns True for a key over plain
     http (so to a loopback host), which must not go through a proxy."""
     parts = checked_urlsplit(url)
@@ -267,9 +271,9 @@ def _check_endpoint(url, headers):
         raise LLMConfigError("refusing {}: credentials in the URL's user-info are not supported (urllib never sends them); "
                              "give the key in the environment".format(shown))
     for name, value in headers.items():      # http.client would quote the whole value (a key) in its error
-        if re.search(r"[\x00-\x1f\x7f]", str(value)):
-            raise LLMConfigError("refusing {}: the {} header{} holds a control character, such as a stray line break (the "
-                                 "value is not shown)".format(shown, name.lower(), " from " + KEY_HEADERS[name.lower()]
+        if re.search(r"[\r\n\x00]", str(value)):     # what http.client refuses, and NUL; a tab is sent, and stripped
+            raise LLMConfigError("refusing {}: the {} header{} holds a line break or a NUL character (the value is not "
+                                 "shown)".format(shown, name.lower(), " from " + KEY_HEADERS[name.lower()]
                                                               if name.lower() in KEY_HEADERS else ""))
     sources = ["{} (the {} header)".format(KEY_HEADERS[k.lower()], k.lower()) for k in headers if k.lower() in KEY_HEADERS]
     if shown != str(url):
