@@ -412,6 +412,12 @@ class MilestoneBacking(unittest.TestCase):
         self.assertEqual(self.judge(task, still_sorted=True, facts=spoke)["unmet"], [])
         self.assertEqual(self.judge(task, facts=spoke)["unmet"], ["success_0"])
 
+    def test_a_leafs_value_is_a_literal_not_a_read(self):
+        """A comparison's value is data: a dict there whose keys look like a quantifier ranges over nothing, so a leaf
+        on an event log stays event-kind."""
+        for value in ({"count": {"in": "entities"}}, {"path": "entities.box.sorted"}):
+            self.assertFalse(evaluation.state_kind({"path": "facts.speech_log", "op": "eq", "value": value}))
+
     def test_a_required_milestone_is_judged_on_the_milestones_evaluate_is_given(self):
         """Without a monitor (the viewer's rebuilt frames, eval/viewer.py recorded_eval) a reached required milestone
         whose state holds counts, and a chained one reads the same record."""

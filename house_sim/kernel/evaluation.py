@@ -350,9 +350,9 @@ def _state_path(path):
 
 def _reads(node, paths, record=False):
     """Collect into paths the world paths a predicate reads: "path" and "ref" strings, and the collection a quantifier
-    or agg ranges over (its "in", the entities without one); return whether it has a said / report form. record:
-    inside a quantifier's body, where a "path" and the selector ("where") name fields of the record, not the world (a
-    "ref" still reads the world)."""
+    or agg ranges over (its "in", the entities without one); return whether it has a said / report form. A "value" is
+    a literal and reads nothing. record: inside a quantifier's body, where a "path" and the selector ("where") name
+    fields of the record, not the world (a "ref" still reads the world)."""
     event = False
     if isinstance(node, list):
         for child in node:
@@ -367,7 +367,7 @@ def _reads(node, paths, record=False):
         elif key in ("forall", "exists", "count", "agg", "ref_agg") and isinstance(value, dict):
             paths.append(value["in"] if isinstance(value.get("in"), str) else "entities")
             event = _reads(value, paths, True) or event
-        elif key != "where" or not record:
+        elif key != "value" and (key != "where" or not record):
             event = _reads(value, paths, record) or key in ("said", "report", "report_set") or event
     return event
 
