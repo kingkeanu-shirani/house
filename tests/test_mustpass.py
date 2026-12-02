@@ -191,6 +191,22 @@ class GenerationTests(unittest.TestCase):
             full = {}
         self.assertEqual(mustpass._non_targets(Check(), Ctx()), [(1, "remover_1"), (5, "paper_1")])
 
+    def test_a_swap_walks_back_when_the_next_command_assumed_the_robot_stood_there(self):
+        # the reference put the remover back on the desk and picked the staple up off it with no approach: M2 puts the
+        # remover on another surface, so it walks back to the desk before that raw pick-up is replayed
+        class Ctx(object):
+            entities = {"remover_1": {"type": "staple_remover"}, "desk_1": {"type": "desk"},
+                        "bin_1": {"type": "wastebasket"}}
+            trace = [{"i": 0, "action": "place", "target": "remover_1", "destination": "desk_1", "ok": True},
+                     {"i": 1, "action": "pick_up", "target": "loose_staple_1", "ok": True},
+                     {"i": 2, "action": "approach", "target": "bin_1", "ok": True},
+                     {"i": 3, "action": "place", "target": "loose_staple_1", "destination": "bin_1", "ok": True}]
+        ctx = Ctx()
+        self.assertEqual(mustpass._return_to(ctx, 0), [{"skill": "approach", "target": "desk_1"}])
+        self.assertEqual(mustpass._return_to(ctx, 3), [])           # nothing after it
+        ctx.trace = [ctx.trace[0], ctx.trace[2]]                     # the next command brings its own approach
+        self.assertEqual(mustpass._return_to(ctx, 0), [])
+
     def test_typed_measurements_change_units(self):
         out = mustpass._convert_report({"do": "report", "kind": "measurement", "value": 250, "unit": "g"})
         self.assertEqual(out["unit"], "oz")

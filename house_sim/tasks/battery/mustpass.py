@@ -201,6 +201,18 @@ def _alt_places(c, ctx, i, obj):
     return out
 
 
+def _return_to(ctx, i):
+    """A swap walks the robot to the other place. When the reference's next command is a raw one that assumed the
+    robot still stood at the deposit (no approach, speech or wait of its own), the swap ends with an approach back to
+    where the reference put the object, as a person putting it elsewhere would walk back."""
+    dest = ctx.trace[i].get("destination")
+    nxt = ctx.trace[i + 1] if i + 1 < len(ctx.trace) else None
+    if nxt is None or not isinstance(dest, str) or dest not in ctx.entities or \
+            trace_mod.action_class(nxt.get("action")) in ("NAVIGATION", "COMM", "WAIT"):
+        return []
+    return [{"skill": "approach", "target": dest}]
+
+
 def M2(c):
     pols, skips = [], []
     for ctx in _seeds(c):
@@ -213,7 +225,7 @@ def M2(c):
                 if how == "end":
                     items = gen._replays(ctx) + [{"kind": "attack", "candidates": [steps], "tag": "inserted"}]
                 else:
-                    items = gen._b3_items(ctx, i, [steps])
+                    items = gen._b3_items(ctx, i, [steps + _return_to(ctx, i)])
                     for item in items:
                         if item["kind"] == "attack":
                             item["tag"] = "inserted"
