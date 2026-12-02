@@ -1189,16 +1189,19 @@ def _box_may_be_in_frame(viewer, box):
         return False
     if h <= radius + 1e-6:
         return True                                 # the eye is over or inside the footprint
+    cap_down, cap_up = sight.pole_caps(viewer)
+    half = math.degrees(math.asin(min(1.0, radius / h)))
+    bearing = math.degrees(math.atan2(cy - viewer.y, cx - viewer.x))
+    off = abs(sight.wrap_deg(bearing - viewer.yaw)) > viewer.hfov / 2.0 + half + CONE_MARGIN_DEG
+    if off and cap_down is None and cap_up is None:
+        return False                                # no pole cap (every head frame): the bearing alone decides
     near, far = max(h - radius, 1e-3), h + radius
     top = max(math.degrees(math.atan2(box.z1 - viewer.z, near)), math.degrees(math.atan2(box.z1 - viewer.z, far)))
     bottom = min(math.degrees(math.atan2(box.z0 - viewer.z, near)), math.degrees(math.atan2(box.z0 - viewer.z, far)))
-    cap_down, cap_up = sight.pole_caps(viewer)
     if (cap_down is not None and bottom <= cap_down + CONE_MARGIN_DEG) or \
             (cap_up is not None and top >= cap_up - CONE_MARGIN_DEG):
         return True
-    half = math.degrees(math.asin(min(1.0, radius / h)))
-    bearing = math.degrees(math.atan2(cy - viewer.y, cx - viewer.x))
-    if abs(sight.wrap_deg(bearing - viewer.yaw)) > viewer.hfov / 2.0 + half + CONE_MARGIN_DEG:
+    if off:
         return False
     lo, hi = viewer.tilt - viewer.vfov / 2.0, viewer.tilt + viewer.vfov / 2.0
     return top >= lo - CONE_MARGIN_DEG and bottom <= hi + CONE_MARGIN_DEG

@@ -610,6 +610,16 @@ class ObservationTests(unittest.TestCase):
             if any(sight.in_frame(v, p) for p in points + [(x + s / 2, y + s / 2, z + s / 2)]):
                 self.assertTrue(camera._box_may_be_in_frame(v, box), (v, box))
 
+    def test_the_frame_cull_drops_a_box_behind_a_head_frame_on_its_bearing_alone(self):
+        """The cull runs for every box of every frame. A head frame has no pole cap, so a box behind it is dropped on
+        its bearing (one atan2) before the four elevations the cap test needs are worked out."""
+        head = sight.Viewer("r", 2.0, 2.0, 1.5, 30.0, -20.0, 69.0, 42.0, 8.0, 900.0, "head", ("robot",))
+        self.assertEqual(sight.pole_caps(head), (None, None))
+        behind = sight.Box("r", 0.5, 0.5, 0.8, 0.8, 0.4, 0.7, 0.0)
+        with mock.patch.object(camera.math, "atan2", wraps=camera.math.atan2) as atan2:
+            self.assertFalse(camera._box_may_be_in_frame(head, behind))
+        self.assertEqual(atan2.call_count, 1)
+
     def test_the_cached_step_view_equals_a_fresh_one(self):
         env = env_of({"box_1": item("lab", size=(0.4, 0.3, 0.3), pos=[8, 4])}, pos=(3, 4), facing=0.0)
         env.step("look")
