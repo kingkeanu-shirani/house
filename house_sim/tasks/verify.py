@@ -2721,6 +2721,9 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
             runs = battery_mod.run(spec, builds, geo.get("references"), V, EVAL_GEOM, level)
             record["battery"] = runs if isinstance(runs, dict) else {"ran": True, "runs": list(runs or ())}
             record["battery"].setdefault("ran", True)
+            # c_random's factor (19.1): the battery's B5a discordant-failure share, None when B5a did not run
+            record["randomisation"]["b5a_discordant_failure_share"] = record["battery"].get(
+                "b5a_discordant_failure_share")
             if mustpass != "none" and callable(getattr(battery_mod, "mustpass", None)):
                 mp = battery_mod.mustpass(spec, builds, geo.get("references"), V, EVAL_GEOM, level)
                 record["mustpass"] = mp if isinstance(mp, dict) else {"ran": True, "runs": list(mp or ())}
