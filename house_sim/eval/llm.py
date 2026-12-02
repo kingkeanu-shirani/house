@@ -430,9 +430,9 @@ class ResponseCache:
 
     def nonce_key(self, namespace):
         """A secret (bytes) for the harness's episode nonces of runs served by this cache (run.episode_nonce): a random
-        32-byte key kept in <dir>/episode_nonce.key (created on first use; never part of a response or a log), scoped
-        by the agent's cache namespace. Reruns against the same cache then see the same handles, so they are served
-        from it; a fresh cache, or another namespace, gives other handles."""
+        32-byte key kept in <dir>/episode_nonce.key (created on first use, owner-only where the platform supports it;
+        never part of a response or a log), scoped by the agent's cache namespace. Reruns against the same cache then
+        see the same handles, so they are served from it; a fresh cache, or another namespace, gives other handles."""
         path = self.dir / self.NONCE_KEY_FILE
         secret = None
         try:
@@ -442,13 +442,11 @@ class ResponseCache:
             secret = None
         if secret is None:
             import secrets
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_name(path.name + ".{}.tmp".format(threading.get_ident()))
-            tmp.write_text(secrets.token_hex(32), encoding="ascii")
+            from .splits import _write_private
             try:
-                os.replace(str(tmp), str(path))
+                _write_private(path, secrets.token_hex(32))     # atomic, owner-only where supported (like the split key)
             except OSError:
-                pass
+                pass                                            # another thread's key won the replace: read that one
             secret = bytes.fromhex(path.read_text(encoding="ascii").strip())
         return hashlib.sha256(secret + b"|" + str(namespace).encode("utf-8")).digest()
 

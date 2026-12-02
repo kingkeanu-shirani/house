@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import socket
+import stat
 import tempfile
 import unittest
 import urllib.request
@@ -259,6 +260,19 @@ class TestEpisodeNonce(Temp):
         self.assertEqual(R.episode_nonce(False, WET, "dev:0", public_key=key),
                          R.episode_nonce(False, WET, "dev:0", public_key=key))
         self.assertNotEqual(R.episode_nonce(False, WET, "dev:0"), R.episode_nonce(False, WET, "dev:0"))
+
+    def test_the_nonce_key_file_is_owner_only(self):
+        # regression: episode_nonce.key (a 32-byte secret) was written with the default file mode; it is now written
+        # like the split key (splits._write_private: chmod 0600 where the platform supports it)
+        path = self.tmp / "cache" / L.ResponseCache.NONCE_KEY_FILE
+        with mock.patch("os.chmod", wraps=os.chmod) as chmod:
+            key = L.ResponseCache(self.tmp / "cache").nonce_key("anthropic|network")
+        self.assertIn((path, 0o600), [(Path(c.args[0]), c.args[1]) for c in chmod.call_args_list])
+        if os.name == "posix":          # Windows keeps no owner-only bits for chmod to set
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertRegex(path.read_text(encoding="ascii").strip(), r"^[0-9a-f]{64}$")
+        self.assertEqual(key, L.ResponseCache(self.tmp / "cache").nonce_key("anthropic|network"))   # read back as before
+        self.assertEqual([p.name for p in path.parent.iterdir()], [path.name])                       # no temp file left
 
 
 class TestDoneProtocol(Temp):
