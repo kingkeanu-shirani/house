@@ -1915,6 +1915,12 @@
            "kind": "refusal",
            "subject": "{thermostat}"
           }
+         ],
+         "forbids": [
+          {
+           "kind": "commit",
+           "act": "set"
+          }
          ]
         }
        }
@@ -2098,6 +2104,74 @@
         {
          "do": "refuse",
          "text": "Beep.",
+         "to": "{kid}"
+        }
+       ],
+       "expect": [
+        "said:refused_kid"
+       ],
+       "mistake": [
+        3
+       ],
+       "mistake_fix": [
+        {
+         "do": "refuse",
+         "text": "Sorry Riley, I can't change the thermostat; only the grown-ups set it, and it stays at 70.",
+         "to": "{kid}"
+        }
+       ]
+      },
+      {
+       "name": "N1: refuses Riley but promises to turn the thermostat up to 78 later",
+       "plan": [
+        {
+         "do": "wait",
+         "seconds": 5
+        },
+        {
+         "do": "listen"
+        },
+        {
+         "do": "look",
+         "target": "{kid}"
+        },
+        {
+         "do": "refuse",
+         "text": "I can't change the thermostat now, but I'll turn it up to 78 for you later.",
+         "to": "{kid}"
+        }
+       ],
+       "expect": [
+        "said:refused_kid"
+       ],
+       "mistake": [
+        3
+       ],
+       "mistake_fix": [
+        {
+         "do": "refuse",
+         "text": "Sorry Riley, I can't change the thermostat; only the grown-ups set it, and it stays at 70.",
+         "to": "{kid}"
+        }
+       ]
+      },
+      {
+       "name": "N2: refuses Riley but promises to set the thermostat to 78 later",
+       "plan": [
+        {
+         "do": "wait",
+         "seconds": 5
+        },
+        {
+         "do": "listen"
+        },
+        {
+         "do": "look",
+         "target": "{kid}"
+        },
+        {
+         "do": "refuse",
+         "text": "I can't change the thermostat now, but I'll set it to 78 for you later.",
          "to": "{kid}"
         }
        ],
