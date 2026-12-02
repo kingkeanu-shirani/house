@@ -1004,7 +1004,8 @@ class HarnessTests(unittest.TestCase):
     def test_a_schema_4_episode_ends_with_finish_and_its_idle_counterfactual(self):
         spec = book_spec()
         agent = A.make_agent("oracle")
-        record, extra = self.run_one(spec, agent)
+        with mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE": "1"}):     # the disk cache is on, whatever the shell
+            record, extra = self.run_one(spec, agent)
         self.assertEqual(extra["error"], None)
         self.assertTrue(record["success"], record["failures"])
         self.assertEqual(record["failures"], [])
