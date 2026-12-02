@@ -316,9 +316,15 @@ CI stands between an edit and a spec counted as verified; it trusts no author's 
   on one seed (`tools/run_check.py run --all --seeds 41 --allowlist`, which records the verdicts itself in a
   hash-chained log), on Python 3.9 and 3.14, Windows and Linux, offline (`HOUSE_AI_FORBID_NETWORK=1`), no secrets. A
   spec that an unexpired entry of the committed, dated allowlist `tests/data/known_failing.json` excuses on its
-  failing seeds does not fail the spec step. The unit suite runs every wall-clock bound relaxed (its body and
-  functional assertions run; `tools/wallclock.py`) and fails on a bound missing from the registry
-  `tests/data/perf_tests.json` or one that skips its body; the bounds' timing is asserted in a separate,
+  failing seeds does not fail the spec step. A schema-4 spec is held to the same bar there as a legacy one: on seed
+  41 gates G1 and G2 must hold (the reference passes in every mode the spec runs; the initial state, idle and every
+  wrong plan, each encoded cheat included, fail, each wrong plan for a label its `expect` names and attributed). A
+  forced seed makes the hardened run a debugging run that never rises above PROVISIONAL, so the step records its
+  hardening verdict and `level_passes` as information (`"judged_on": ["G1", "G2"]` in the log line) and does not
+  judge on them. The full grade (many seeds, the split key, reviews) stays a local run, and a schema-4 spec counts
+  as verified (DONE) only with a HARDENED record, never because CI passed it. The unit suite runs every wall-clock
+  bound relaxed (its body and functional assertions run; `tools/wallclock.py`) and fails on a bound missing from the
+  registry `tests/data/perf_tests.json` or one that skips its body; the bounds' timing is asserted in a separate,
   informational `perf` job (`tools/green_tests.py --perf`: alone, best of 3), so a slow shared runner never turns CI
   red.
 
@@ -352,7 +358,8 @@ same idle house the spec was verified against). Not landed yet (WP10): `run.py` 
 the cached idle rollout, `splits.verified_specs()` selecting `verdict == "HARDENED"` records at the current
 fingerprint (evidence v2 in `reports/verification.jsonl`), the hidden test manifest built in the evaluation mode, and
 the leaderboard's chance-corrected column (agent success rate minus the best constant policy's pass share, 19.4).
-12 authored specs are schema 4 (the pilot batch, docs/SCHEMA4_MIGRATION.md); none of them is HARDENED yet.
+12 authored specs are schema 4 (the pilot batch, docs/SCHEMA4_MIGRATION.md); none of them is HARDENED yet, so none
+counts as verified, although CI's spec step checks each on seed 41 (G1 and G2, above).
 
 ## Results (`results/<run_id>/`)
 

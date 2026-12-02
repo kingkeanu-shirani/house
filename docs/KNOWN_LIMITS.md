@@ -17,6 +17,11 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
   (`reports/verification.jsonl`, `coverage.csv`, `reports/COVERAGE.md`, `reports/pending.jsonl`) give every entry's
   status and reason; they are generated and not committed. A schema-4 spec is DONE only with a HARDENED verdict and
   PENDING while it waits for the split key or a review; the `evidence` column of `coverage.csv` marks stale rows.
+* **231 of the 243 authored specs count as DONE, not 243.** The 12 schema-4 pilot specs (below) were counted as
+  verified legacy specs; at schema 4 they count only when HARDENED, which needs many seeds, the split key and
+  reviews, and none of them is yet. CI checks them on seed 41 for the same thing it checks a legacy spec for (the
+  reference passes in every mode the spec runs; idle and every wrong plan, each encoded cheat included, fail for
+  their expected label: gates G1 and G2), which is not the full grade and does not make them DONE.
 * Demonstrations (`python -m house_sim --demo`, `demos/manifest.json`): the repository carries 5 sample demos, each a
   replay-verified reference run on the held-out seed 701. `--demo` after `--verify` rebuilds one per catalog section
   and lists the sections without one and the reference plans that fail on that seed.
@@ -40,9 +45,9 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     happens to be right (G019 and G020 only with the spec's own perception); they fail on every other branch. None of
     the 12 specs is HARDENED. At the standard level 10 are PROVISIONAL, mostly on battery (G3) and must-pass (G8)
     debt, T-35efe739c7c779-01 is PENDING_REVIEW (an escape waits for review) and T-e262f715d0bd60-01 is FAIL (score
-    44). CI's `run_check.py run --all --seeds 41` fails all 12: a forced seed makes a schema-4 check a one-seed
-    debugging run, which never rises above PROVISIONAL, and on one seed the 10 specs with answers cannot show them
-    varying (G5).
+    44). CI's `run_check.py run --all --seeds 41` passes all 12 on G1 and G2 there. A forced seed makes a schema-4
+    check a one-seed debugging run, which never rises above PROVISIONAL (and on one seed the 10 specs with answers
+    cannot show them varying, G5), so CI records that verdict as information and does not judge on it.
   * **Open: 16 games in the 8 pilot specs left at schema 2 / 3.** G006 (T-151f6733397156-01, bleach water into the
     clean spare bucket): not attempted. G008-G010 (X-c77e2cbe7181f0-01): the draft reference's leak damages things
     outside its envelope and it acts on the valve before perceiving it. G049, G050 (T-b122adaae3586f-01): the draft
