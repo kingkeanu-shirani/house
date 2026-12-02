@@ -540,6 +540,20 @@ class TestNetworkSafety(Temp):
             with self.assertRaises(L.TransportError):            # other http.client errors: a retried connection error
                 transport.post("https://api.example.invalid/v1/messages", {}, {}, 1)
 
+    def test_a_refusal_names_where_the_key_came_from_and_a_malformed_url_is_a_config_error(self):
+        # regression: the plain-http refusal said "use https" without naming the key's source (e.g. an OPENAI_API_KEY
+        # left in the environment for a keyless LAN gateway), and a URL urlsplit rejects raised a non-fatal ValueError
+        transport = L.UrllibTransport(allow_network=True)
+        for url, headers, source in (("http://gw.example.invalid/v1", {"authorization": "Bearer NOTREAL"}, "OPENAI_API_KEY"),
+                                     ("http://gw.example.invalid/v1", {"x-api-key": "NOTREAL"}, "ANTHROPIC_API_KEY"),
+                                     ("http://gw.example.invalid/v1?api-key=NOTREAL", {}, "in the URL")):
+            with self.assertRaises(L.LLMConfigError, msg=source) as ctx:
+                transport.post(url, headers, {}, 1)
+            self.assertIn(source, str(ctx.exception))
+            self.assertNotIn("NOTREAL", str(ctx.exception))
+        with self.assertRaises(L.LLMConfigError):
+            transport.post("https://[::1/v1/messages", {}, {}, 1)           # urlsplit: "Invalid IPv6 URL"
+
     def test_a_keyed_loopback_request_never_goes_through_a_proxy(self):
         # regression: with HTTP_PROXY set, a keyed plain-http request to a loopback gateway went in clear to the proxy
         attempts = []

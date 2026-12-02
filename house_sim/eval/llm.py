@@ -225,23 +225,32 @@ class DisabledTransport:
         raise NetworkDisabled(self.reason)
 
 
+KEY_HEADERS = {"x-api-key": "ANTHROPIC_API_KEY", "authorization": "OPENAI_API_KEY"}   # key header -> where providers read it
+
+
 def _check_endpoint(url, headers):
-    """Raise LLMConfigError (fatal) for a request UrllibTransport must never make: a scheme other than https and http,
-    user-info in the URL (urllib never sends it, and http.client puts it in an error message), or a key (a key header,
-    or a credential parameter in the URL) over plain http to a host that is not loopback. Returns True for a key over
-    plain http (so to a loopback host), which must not go through a proxy."""
+    """Raise LLMConfigError (fatal) for a request UrllibTransport must never make: a URL urlsplit rejects, a scheme
+    other than https and http, user-info in the URL (urllib never sends it, and http.client puts it in an error
+    message), or a key (a key header, or a credential parameter in the URL) over plain http to a host that is not
+    loopback. Returns True for a key over plain http (so to a loopback host), which must not go through a proxy."""
     shown = redact_url_credentials(url)
-    parts = urllib.parse.urlsplit(str(url))
+    try:
+        parts = urllib.parse.urlsplit(str(url))
+    except ValueError:
+        raise LLMConfigError("refusing {}: not a valid URL".format(shown))
     if parts.scheme not in ("https", "http"):
         raise LLMConfigError("refusing {}: only https and http endpoints are supported".format(shown))
     if "@" in parts.netloc:
         raise LLMConfigError("refusing {}: credentials in the URL's user-info are not supported (urllib never sends them); "
                              "give the key in the environment".format(shown))
-    keyed = shown != str(url) or any(k.lower() in ("x-api-key", "authorization") for k in headers)
-    if parts.scheme == "http" and keyed and not is_loopback_url(url):
-        raise LLMConfigError("refusing to send an API key over plain http to {} (not a loopback host): use https, or "
-                             "http only for a local gateway on localhost / 127.0.0.1 / ::1".format(shown))
-    return parts.scheme == "http" and keyed
+    sources = ["{} (the {} header)".format(KEY_HEADERS[k.lower()], k.lower()) for k in headers if k.lower() in KEY_HEADERS]
+    if shown != str(url):
+        sources.append("a credential parameter in the URL")
+    if parts.scheme == "http" and sources and not is_loopback_url(url):
+        raise LLMConfigError("refusing to send an API key over plain http to {} (not a loopback host); the key comes from {}. "
+                             "Use https, http only for a local gateway on localhost / 127.0.0.1 / ::1, or leave the key out "
+                             "if this gateway needs none".format(shown, " and ".join(sources)))
+    return parts.scheme == "http" and bool(sources)
 
 
 class UrllibTransport:
