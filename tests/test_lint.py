@@ -623,12 +623,22 @@ class ReviewCaseTests(unittest.TestCase):
 
     def test_the_static_cases(self):
         cases = {"A-04b40946bea880-01": ("L-ROLES", "{staging_room} follows a destination preposition"),
-                 "A-b6bf8052cc5211-01": ("L-WEAK", '"NOT FRAGILE" contains "FRAGILE"'),
                  "T-dde0975c7a26b8-01": ("L-REQUEST", "Mia (9) says:"),
                  "A-8910a09f802fbf-01": ("L-WEAK", "orders length without a content predicate")}
         for cid, (lint_id, text) in sorted(cases.items()):
             with self.subTest(spec=cid):
                 self.assertTrue(any(text in m for m in messages(self.as_if(cid), lint_id)), cid)
+        # the false label is closed by manipulation's label claim (fragile_label_ok, 8.2), so L-WEAK rightly stays
+        # silent; with the substring check put back the lint still catches the review's case
+        cid = "A-b6bf8052cc5211-01"
+        with self.subTest(spec=cid):
+            self.assertEqual(messages(self.as_if(cid), "L-WEAK"), [], cid)
+            weak = copy.deepcopy(authored(cid))
+            item = [s for s in weak["success"] if s["label"] == "box_labelled"][0]
+            self.assertEqual(item["pred"]["path"], "entities.{box}.fragile_label_ok")
+            item["pred"] = {"path": "entities.{box}.label_text", "op": "contains", "value": "FRAGILE"}
+            found = messages(lint.run(weak, lint.analysis_record(cid), as_if=True), "L-WEAK")
+            self.assertTrue(any('"NOT FRAGILE" contains "FRAGILE"' in m for m in found), found)
         # the latch cases are closed by the domains' recomputes (8.2), so L-LATCH rightly stays silent; with the
         # recompute set aside the field latches again and the lint still catches the review's case
         latched = {"T-f7f4105ce49060-01": ("sorted_ok", "house_sim.systems.tools_vehicles."),
