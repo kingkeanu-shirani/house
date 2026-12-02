@@ -188,16 +188,21 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   injected-transport run stops before printing or writing it.
 * Credentials in a base URL's user-info (`https://user:password@host/...`) are refused (`LLMConfigError`, fatal):
   urllib never sends them, and `http.client` would quote them in its error message. Credential-looking query or
-  fragment parameters (such as `?api-key=...`, `?api%2Dkey=...` or `#access_token=...`; the name is
-  percent-decoded) stay in the request URL and are redacted wherever it is recorded.
+  fragment parameters (names holding `api-key`, `token`, `secret`, `passw`, `pwd`, `auth`, `jwt`, `session`,
+  `signature` and the like, or names such as `key`, `pass`, `code`, `sk`, `sas`, `sig` and `access`, as in
+  `?api-key=...`, `?api%2Dkey=...`, `?code=...` or `#access_token=...`; the name is percent-decoded) count as a key
+  for the plain-http rule above and are redacted wherever the URL is recorded. A query parameter is sent with every
+  request; urllib leaves a `#fragment` out of a direct request but puts the whole URL, fragment included, in the
+  request line it sends to an http proxy.
 * What is recorded is scrubbed:
   * `agents.redact_url_credentials` removes user-info and credential parameter values from `run.json`
     `agent_spec`, the agent name (`canonical_name`) and the default run id. A spec whose model name holds a URL
     (`://`, or `@` before `<scheme>:`), such as `llm:anthropic:<model>@https://...` (that form takes no base URL) or
     `llm:openai-compatible:<model>@http:user:password@host`, is refused (`ValueError`, the spec not shown), since the
     model is recorded and sent as it is. `claude-3-5-sonnet@20240620` and `llama3.1:8b` are still model names.
-  * `agents.scrub_credentials` (credential-named keys dropped, that redaction applied to every string, at every
-    depth) is applied to `run.json` `agent_options` (so `--agent-opt base_url=...` and `extra_body`) and to the
+  * `agents.scrub_credentials` (credential-named keys dropped, the name read as snake_case so `accessToken`,
+    `access-token` and `client-key` count; that redaction applied to every string, and the token after `Bearer `
+    replaced; at every depth) is applied to `run.json` `agent_options` (so `--agent-opt base_url=...` and `extra_body`) and to the
     request body each transcript records. What is sent is unchanged.
   * A provider's error text (fatal or retried HTTP errors, and transport errors) goes through the same redaction,
     and every key-header value, and the bare key after `Bearer `, becomes `REDACTED` (also JSON-escaped), since a

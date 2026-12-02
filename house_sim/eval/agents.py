@@ -453,7 +453,8 @@ def parse_agent_spec(spec_string):
                      "llm:openai-compatible:<model>@<base_url>".format(spec_string))
 
 
-_CREDENTIAL_NAME = r"(api[_-]?key|secret|passw|auth|bearer|credential|token|(^|[_-])key$|^key$|sig$|signature)"
+_CREDENTIAL_NAME = (r"(api[_-]?key|secret|passw|pwd|auth|bearer|credential|token|jwt|session|cookie|signature|appkey|"
+                    r"(^|[_-])(key|pass|code|sk|sas|sig)$|^access$)")
 
 
 def redact_url_credentials(text):
@@ -472,14 +473,17 @@ def redact_url_credentials(text):
 
 
 def scrub_credentials(value):
-    """A JSON-like value (run.json agent_options, a transcript's request body) with credential-named keys dropped and
-    URL credentials redacted in every string (redact_url_credentials), at every depth."""
+    """A JSON-like value (run.json agent_options, a transcript's request body) with credential-named keys dropped (the
+    name read as snake_case: accessToken and access-token are access_token) and, in every string, URL credentials
+    redacted (redact_url_credentials) and the token after "Bearer " replaced, at every depth."""
     if isinstance(value, dict):
-        return {k: scrub_credentials(v) for k, v in value.items()
-                if not re.search(r"(api[_-]?key|secret|passw|auth|bearer|credential|(^|_)token$|(^|_)key$)", str(k).lower())}
+        return {k: scrub_credentials(v) for k, v in value.items() if not re.search(
+            r"(api_?key|secret|passw|pwd|auth|bearer|credential|jwt|session|signature|(^|_)(token|key|cookie)$)",
+            re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(k)).lower().replace("-", "_"))}
     if isinstance(value, (list, tuple)):
         return [scrub_credentials(v) for v in value]
-    return redact_url_credentials(value) if isinstance(value, str) else value
+    return re.sub(r"(?i)\b(bearer\s+)[^\s\"',;]+", r"\1REDACTED", redact_url_credentials(value)) if isinstance(value, str) \
+        else value
 
 
 def canonical_name(spec_string):

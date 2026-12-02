@@ -1137,6 +1137,27 @@ class TestAgentsUnit(unittest.TestCase):
             L.UrllibTransport(allow_network=True).post("http://gw.example.invalid/v1?api%2Dkey=NOTREAL5", {}, {}, 1)
         self.assertNotIn("NOTREAL", str(ctx.exception))
 
+    def test_common_credential_names_and_bearer_tokens_are_scrubbed(self):
+        # regression: camelCase, hyphenated and other common credential keys (accessToken, client-key, pwd, Cookie...)
+        # were recorded in run.json and transcripts, a bearer token in an ignored string option was recorded as given,
+        # and ?pwd=, ?code=, ?jwt=... were neither redacted nor counted as a key for the plain-http rule
+        options = {"extra_body": {"accessToken": "NOTREAL1", "session-token": "NOTREAL2", "privateKey": "NOTREAL3",
+                                  "client-key": "NOTREAL4", "pwd": "NOTREAL5", "signature": "NOTREAL6", "Cookie": "NOTREAL7",
+                                  "metadata": {"note": "Authorization: Bearer NOTREAL8"}, "max_tokens": 5, "top_k": 3},
+                   "headers": "Authorization: bearer NOTREAL9"}
+        scrubbed = A.scrub_credentials(options)
+        self.assertNotIn("NOTREAL", json.dumps(scrubbed))
+        self.assertEqual(scrubbed, {"extra_body": {"metadata": {"note": "Authorization: Bearer REDACTED"}, "max_tokens": 5,
+                                                   "top_k": 3}, "headers": "Authorization: bearer REDACTED"})
+        for name in ("pwd", "pass", "code", "appkey", "sk", "jwt", "session", "sas", "access"):
+            with self.subTest(name=name):
+                self.assertEqual(A.redact_url_credentials("https://gw.example.invalid/v1?{}=NOTREAL&region=eu".format(name)),
+                                 "https://gw.example.invalid/v1?{}=REDACTED&region=eu".format(name))
+                with self.assertRaises(L.LLMConfigError):           # a key: refused over plain http to a remote host
+                    L.UrllibTransport(allow_network=True).post("http://gw.example.invalid/v1?{}=NOTREAL".format(name), {}, {}, 1)
+        kept = "https://gw.example.invalid/v1?task=a&zipcode=1&bypass=b&api-version=2024&deployment=d"
+        self.assertEqual(A.redact_url_credentials(kept), kept)
+
     def test_fetch_goal_parser(self):
         self.assertEqual(A.parse_fetch_goal("Take the stemmed glass off the kitchen side table and set it on the marble table next door."),
                          ("glass", "table"))
