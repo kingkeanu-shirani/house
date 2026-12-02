@@ -1069,7 +1069,9 @@ def _sanitize_options(options):
     for key, value in (options or {}).items():
         if re.search(r"(api[_-]?key|secret|passw|auth|bearer|credential|(^|_)token$|(^|_)key$)", key.lower()):
             continue                    # never record anything that looks like a credential
-        if isinstance(value, (str, int, float, bool)) or value is None:
+        if isinstance(value, str):
+            out[key] = redact_url_credentials(value)    # base_url=https://user:pw@host/?api-key=... keeps no credentials
+        elif isinstance(value, (int, float, bool)) or value is None:
             out[key] = value
         elif isinstance(value, (list, dict)):
             try:

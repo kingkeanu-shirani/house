@@ -635,6 +635,26 @@ class TestOpenAICompatible(Temp):
         self.assertNotIn("UNITQK456", tree_text(self.tmp / "err"))
         self.assertNotIn("UNITPW123", tree_text(self.tmp / "err"))
 
+    def test_results_never_record_credentials_in_a_base_url_agent_option(self):
+        # regression: --agent-opt base_url=https://user:password@host/?api-key=... was saved as is in run.json
+        # "agent_options", although docs/EVAL_HARNESS.md says URL credentials are used for the request only
+        url = "https://alice:UNITPW123@gateway.invalid/v1?api-key=UNITQK456&region=eu"
+
+        def handler(url, headers, body):
+            return {"choices": [{"message": {"role": "assistant", "content": json.dumps({"action": "done"})}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 2}}
+        fake = L.FakeTransport(handler)
+        summary = R.run("llm:openai-compatible:m1", "dev", [record(WET)], self.tmp / "res", verify="none", seeds=[0], emit=None,
+                        transport=fake, use_cache=False, agent_options={"base_url": url, "price_free": True})
+        self.assertEqual(summary["status"], "complete")
+        self.assertEqual(fake.calls[0]["url"], url + "/chat/completions")     # the request itself still uses them
+        info = json.loads((self.tmp / "res" / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual(info["agent_options"]["base_url"], "https://gateway.invalid/v1?api-key=REDACTED&region=eu")
+        self.assertTrue(info["agent_options"]["price_free"])
+        text = tree_text(self.tmp / "res") + json.dumps(summary)
+        for secret in ("UNITPW123", "UNITQK456", "alice"):
+            self.assertFalse(secret in text, secret + " is written under the results directory")
+
 
 class TestRetriesAndRateLimit(unittest.TestCase):
     def agent(self, transport, sleeps):

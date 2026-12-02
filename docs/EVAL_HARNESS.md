@@ -173,9 +173,9 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   plain http to any other host, and every scheme but https and http, before any connection (`LLMConfigError`, fatal:
   the run stops). An http base URL without a key (a keyless remote gateway) is still allowed.
 * Credentials embedded in a base URL (`https://user:password@host/...`, or credential-looking query parameters such
-  as `?api-key=...`) are used for the request only. `run.json` `agent_spec`, the agent name (`canonical_name`), the
-  default run id and fatal HTTP error messages all go through `agents.redact_url_credentials`. Prefer environment
-  variables for keys anyway.
+  as `?api-key=...`) are used for the request only. `run.json` `agent_spec`, the string values of `run.json`
+  `agent_options` (so `--agent-opt base_url=...`), the agent name (`canonical_name`), the default run id and fatal
+  HTTP error messages all go through `agents.redact_url_credentials`. Prefer environment variables for keys anyway.
 * `run()` refuses an `llm:` agent without `allow_network` before it creates any results directory.
 * `run()` also refuses, before any transport exists or anything is written, a model **without a usable price**
   (see Prices below) when a cost cap is set or its host is not loopback; `LLMAgent` repeats the check before every
@@ -373,8 +373,9 @@ Until then no schema-4 spec can be HARDENED (the batteries, WP6, have not landed
   `house_sim/eval`, i.e. the done protocol, `normalize_command`, the LLM prompt, prices.json and the viewer
   template), `actions_hash`, `spec_hashes` (`house_sim.tasks.verify.spec_hash`), `commitment_root`
   (`splits.commitment_root()`), `episode_source` (`splits` or `fallback`), `verification`, `authored_conflicts`,
-  `agent_options` (credential-like keys dropped), `allow_network`, `llm_cache_dir` (null for test runs),
-  `llm_cache_private` (true when a test run's cache lives in the private directory), `llm_transport`, `llm_cache`,
+  `agent_options` (credential-like keys dropped, URL credentials in string values redacted), `allow_network`,
+  `llm_cache_dir` (null for test runs), `llm_cache_private` (true when a test run's cache lives in the private
+  directory), `llm_transport`, `llm_cache`,
   `prices`, `sim_safe_mode`, `started`, `ended`, `episodes_planned` / `episodes_run` / `episodes_skipped`,
   `planned_episodes` (the exact `[catalog_id, seed_tag]` list the run was asked to execute, public tags only) and
   `planned_episodes_sha256` (so deleted, duplicated or added episodes are detectable), `ledger`,
