@@ -2364,6 +2364,10 @@
    "fungible": [
     "treat_jar"
    ],
+   "instruction_roles": {
+    "treat_jar": "target",
+    "spare_jar": "target"
+   },
    "answers": {
     "_branch": {
      "bind": "_branch",
