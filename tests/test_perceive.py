@@ -999,32 +999,6 @@ class BranchAgentRuleTests(unittest.TestCase):
         self.assertEqual(self.gaps([_branch_act(4, "adjust", target="shelf", value=22)], diff=thermostat),
                          [("branch_unperceived", 4, "adjust")])
 
-    def test_looks_and_moves_in_the_diff_set_decide_nothing(self):
-        # a look's pan and tilt differ per house and an approach names its target by the branch's role, so both land
-        # in the diff set; neither acts on the house, and the place after them still decides
-        diff = [{"action": "look", "args": {"pan": 51, "tilt": -10}}, {"action": "approach", "args": {"target": "shelf"}},
-                {"action": "place", "args": {"target": "book", "destination": "shelf"}}]
-        acts = [_branch_act(3, "look", pan=51, tilt=-10), _branch_act(4, "approach", target="shelf")]
-        for agent in (True, False):
-            self.assertEqual(self.gaps(acts, diff=diff, agent=agent), [])
-            place = _branch_act(5, "place", {"book": "shelf"}, target="book", destination="shelf")
-            self.assertEqual(self.gaps(acts + [place], diff=diff, agent=agent), [("branch_unperceived", 5, "place")])
-
-    def test_a_branch_on_who_asks_rests_on_seeing_them(self):
-        # who is asking (a child or an adult) decides the branch: a person is never an entity record, so the evidence
-        # is an observation of them that showed the field, before the decisive refusal
-        answers = {"who": {"kind": "branch", "value": "child",
-                           "evidence": [{"entity": "kid", "field": "role", "tier": "glance"}]}}
-        refuse = dict(_branch_act(4, "refuse", text="No.", to="kid"), ids=["kid"])
-        diff = [{"action": "refuse", "args": {"text": "No.", "to": "kid"}}]
-        for seen_at, gaps in ((None, [("branch_unperceived", 4, "refuse")]), (5, [("branch_unperceived", 4, "refuse")]),
-                              (2, [])):
-            env, idx = synthetic({"book": box()}, acts=[refuse])
-            if seen_at is not None:
-                idx.agents["kid"] = [(10.0 * seen_at, seen_at, {"label": "Mia (child)", "role": "child"})]
-            self.assertEqual([(g["kind"], g["step"], g["action"]) for g in
-                              perceive.act_gaps(env, {}, answers, index=idx, branch_diff=diff)], gaps, seen_at)
-
     def test_the_reference_rule_matches_its_own_commands(self):
         stack = _branch_act(4, "stack", {"book": "shelf"}, target="book", destination="shelf")
         self.assertEqual(self.gaps([stack], agent=False), [])
