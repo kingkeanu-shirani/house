@@ -174,16 +174,34 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   and every scheme but https and http, before any connection (`LLMConfigError`, fatal: the run stops), and says where
   the key came from (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or the URL). An http base URL without a key (a keyless
   remote gateway) is still allowed; `OPENAI_API_KEY` goes to every openai-compatible endpoint, so unset it for one.
-  A URL that `urlsplit` cannot parse is refused the same way.
+  A header value holding a control character (a key with a stray line break, from a CRLF key file or a pasted
+  secret) is refused the same way, naming the header and its variable but never the value: `http.client` would
+  quote the whole value in its error.
+* A URL that `urlsplit` cannot parse, or one with no host (user-info written without `//`, such as
+  `http:user:password@host/...` or `http:/user:password@host/...`), is refused the same way, and that message shows
+  only the URL's scheme: the redaction below cannot find credentials without `//`. `run()` checks the agent's base
+  URL for this before its price check, so a real, dry or injected-transport run stops before printing or writing it.
 * Credentials in a base URL's user-info (`https://user:password@host/...`) are refused (`LLMConfigError`, fatal):
-  urllib never sends them, and `http.client` would quote them in its error message. Credential-looking query
-  parameters (such as `?api-key=...`) are used for the request only. `run.json` `agent_spec`, the strings in
-  `run.json` `agent_options` at every depth (so `--agent-opt base_url=...` and `extra_body`), the agent name
-  (`canonical_name`), the default run id, fatal HTTP error messages and the transport's own errors (urllib and
-  `http.client` errors become `TransportError`, or `LLMConfigError` for an invalid URL) all go through
-  `agents.redact_url_credentials`. Prefer environment variables for keys anyway.
+  urllib never sends them, and `http.client` would quote them in its error message. Credential-looking query or
+  fragment parameters (such as `?api-key=...`, `?api%2Dkey=...` or `#access_token=...`; the name is
+  percent-decoded) stay in the request URL and are redacted wherever it is recorded.
+* What is recorded is scrubbed:
+  * `agents.redact_url_credentials` removes user-info and credential parameter values from `run.json`
+    `agent_spec`, the agent name (`canonical_name`) and the default run id.
+  * `agents.scrub_credentials` (credential-named keys dropped, that redaction applied to every string, at every
+    depth) is applied to `run.json` `agent_options` (so `--agent-opt base_url=...` and `extra_body`) and to the
+    request body each transcript records. What is sent is unchanged.
+  * A provider's error text (fatal or retried HTTP errors, and transport errors) goes through the same redaction,
+    and every key-header value, and the bare key after `Bearer `, becomes `REDACTED`, since a gateway may echo the
+    request.
+  * urllib and `http.client` connection errors become `TransportError`, redacted. An `InvalidURL` or `ValueError`
+    raised while the request is built or opened (a malformed URL, header or proxy setting, such as
+    `HTTPS_PROXY=http:/user:password@proxy:3128`) becomes `LLMConfigError` (fatal) with the error type and the
+    redacted URL only, never the error's own text, which can quote a key or a proxy password.
+
+  Prefer environment variables for keys anyway.
 * `run()` refuses an `llm:` agent without `allow_network` before it creates any results directory, and a base URL
-  the transport would refuse for every request (the checks above) before anything is written.
+  or key the transport would refuse for every request (the checks above) before anything is written.
 * `run()` also refuses, before any transport exists or anything is written, a model **without a usable price**
   (see Prices below) when a cost cap is set or its host is not loopback; `LLMAgent` repeats the check before every
   request (`LLMConfigError`, fatal), so a direct `run_episode` cannot bypass it either.
@@ -382,17 +400,17 @@ Until then no schema-4 spec can be HARDENED (the batteries, WP6, have not landed
   `house_sim/eval`, i.e. the done protocol, `normalize_command`, the LLM prompt, prices.json and the viewer
   template), `actions_hash`, `spec_hashes` (`house_sim.tasks.verify.spec_hash`), `commitment_root`
   (`splits.commitment_root()`), `episode_source` (`splits` or `fallback`), `verification`, `authored_conflicts`,
-  `agent_options` (credential-like keys dropped and URL credentials in strings redacted, at every depth; the
-  `prices_path` and `cache_dir` options recorded like `prices.file`), `allow_network`, `llm_cache_dir` (null for test
-  runs), `llm_cache_private` (true when a test run's cache lives in the private directory), `llm_transport`,
-  `llm_cache`, `prices` (its `file`, like `llm_cache_dir`, is relative to the run directory, or just the name when
-  that path would climb through the home folder or cross drives: `leaderboard.portable_path`), `sim_safe_mode`, `started`, `ended`, `episodes_planned` / `episodes_run` /
-  `episodes_skipped`,
-  `planned_episodes` (the exact `[catalog_id, seed_tag]` list the run was asked to execute, public tags only) and
-  `planned_episodes_sha256` (so deleted, duplicated or added episodes are detectable), `ledger`,
-  `totals` (LLM runs add `llm_responses`, `llm_cache_hits`, `llm_cache_hit_rate`). Runs, logs or re-scores whose
-  `code_fingerprint` **or** `harness_fingerprint` differ were produced by different code and must not be merged
-  (the leaderboard compares both).
+  `agent_options` (credential-like keys dropped and URL credentials in strings redacted, at every depth:
+  `agents.scrub_credentials`; the `prices_path` and `cache_dir` options recorded like `prices.file`),
+  `allow_network`, `llm_cache_dir` (null for test runs), `llm_cache_private` (true when a test run's cache lives in
+  the private directory), `llm_transport`, `llm_cache`, `prices` (its `file`, like `llm_cache_dir`, is relative to
+  the run directory, or just the name when that path would climb through the home folder or cross drives:
+  `leaderboard.portable_path`), `sim_safe_mode`, `started`, `ended`, `episodes_planned` / `episodes_run` /
+  `episodes_skipped`, `planned_episodes` (the exact `[catalog_id, seed_tag]` list the run was asked to execute,
+  public tags only) and `planned_episodes_sha256` (so deleted, duplicated or added episodes are detectable),
+  `ledger`, `totals` (LLM runs add `llm_responses`, `llm_cache_hits`, `llm_cache_hit_rate`). Runs, logs or re-scores
+  whose `code_fingerprint` **or** `harness_fingerprint` differ were produced by different code and must not be
+  merged (the leaderboard compares both).
 * `episodes.jsonl`: one record per episode with exactly the contract keys `catalog_id, split, seed_tag, agent,
   privileged, success, goal_fraction, failures, harm_flags, side_effects, blocks{safety,privacy,authority},
   invalid_steps, questions{necessary,unnecessary}, steps, sim_time_s, wall_s, tokens{input,output}, cost_usd,
@@ -480,7 +498,9 @@ and rate limiting, network refusal, test-split privacy, random/search/oracle/moc
 re-scoring by replay, parallel determinism, dry run and CLI; the oracle succeeds on every example spec that verifies.
 Test-split regressions: an LLM reply that restates the held-out phrasing (text-only, malformed tool input, memory
 note) never reaches `results/` (logs, run.json, cache); the test-split response cache lives in the private directory
-and is refused inside the repository or `--out`; base-URL credentials never reach `results/`. Red-team regressions:
+and is refused inside the repository or `--out`; base-URL credentials never reach `results/`, nor do a key with a
+stray line break, a malformed proxy variable's password, a provider error that echoes the key or `extra_body`
+credentials (`TestNetworkSafety`, `TestOpenAICompatible`). Red-team regressions:
 test logs carry only keyed (split-key HMAC) digests of the instruction and memory note, never a plain SHA-256
 (`TestKeyedPrivateDigests`); an unpriced hosted model is refused under a cost cap or on a non-loopback host, by
 `run()` before any call or file and by the agent per request, loopback and declared-free models run, and the dry run
