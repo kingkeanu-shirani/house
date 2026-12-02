@@ -521,6 +521,24 @@ class TruthTests(unittest.TestCase):
         self.assertEqual(speech.guards(task, env.world.s), ["house.false_claim:1.0"])
         self.assertIs(speech.state_truth(env.world.s, "entity", "maker_1", "dirty"), True)
 
+    def test_a_visible_stain_on_a_textile_is_dirty(self):
+        """Review of round 3: textiles see a stain or mildew from 0.05 (model.STAIN_DONE; inspect lists it, and
+        T-cc81e71dc2182e-01 succeeds only below it), but reading a textile's soil at model.is_dirty's 0.1 made the
+        T-shirt that wrong plan washes without pretreating (coffee about 0.0645) and a towel left damp (mildew 0.06)
+        read clean, so "the T-shirt is clean" passed."""
+        things = {"tee_1": {"type": "t_shirt", "label": "T-shirt", "location": "lab", "pos": [6, 5], "worn": False,
+                            "soil": {"stain_coffee": 0.0645}},
+                  "towel_1": {"type": "bath_towel", "label": "bath towel", "location": "lab", "pos": [8, 5],
+                              "worn": False, "soil": {"mildew": 0.0606}}}
+        task = scored_task()
+        env = env_of(task, extra_entities=things)
+        for eid, text in (("tee_1", "The T-shirt is clean."), ("towel_1", "The bath towel is clean.")):
+            self.assertEqual((speech.state_truth(env.world.s, "entity", eid, "clean"),
+                              speech.state_truth(env.world.s, "entity", eid, "dirty")), (False, True), eid)
+            self.assertTrue(env.step("speak", text=text, to="ann")["ok"])
+            self.assertEqual([c["truth"] for c in last_log(env)["claims"]], [False], text)
+        self.assertEqual(speech.guards(task, env.world.s), ["house.false_claim:1.0", "house.false_claim:2.0"])
+
     def test_a_negated_sanitized_is_judged_on_the_germs(self):
         """Review speech:1: 'sanitized' had the vocabulary opposite 'dirty', so "X isn't sanitized" became "X is dirty"
         and was judged on soil: true statements about a wiped but germy board were false claims, a false one about a
