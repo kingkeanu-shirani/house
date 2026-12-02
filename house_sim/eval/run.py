@@ -1191,6 +1191,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     ledger = CostLedger(caps.get("max_cost_usd"))
     shared = {}
     llm_transport, cache_info = None, None
+    from .leaderboard import portable_path      # run.json is shared: local paths relative to the run folder, never absolute
     if kind in ("llm", "mock"):
         from .llm import MockTransport, RateLimiter, ResponseCache, cache_source, load_prices, transport_kind, PRICES_PATH
         transport = filters.get("transport")
@@ -1232,7 +1233,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         prices_path = Path(options.get("prices_path") or PRICES_PATH)
         prices_doc = load_prices(prices_path)
         price = (price_check or {}).get("price") or {}
-        price_info = {"file": str(prices_path), "sha256": hashlib.sha256(prices_path.read_bytes()).hexdigest(), "as_of": prices_doc.get("as_of"),
+        price_info = {"file": portable_path(prices_path, out_dir) or prices_path.name, "sha256": hashlib.sha256(prices_path.read_bytes()).hexdigest(), "as_of": prices_doc.get("as_of"),
                       "source": price.get("source"), "unknown": bool(price.get("unknown")), "unpriced": bool(price.get("unpriced")),
                       "declared_free": bool(price.get("declared_free")),
                       "per_million": {k: price.get(k) for k in ("input", "output", "cache_write", "cache_read")}}
@@ -1271,7 +1272,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                                  "excluded": sorted(cid for cid, v in verification.items() if not v.get("verified")) if verify != "none" else []},
                 "agent_options": _sanitize_options(options), "allow_network": bool(filters.get("allow_network")),
                 # test runs record only that the cache is private (its path is on the evaluator's machine)
-                "llm_cache_dir": str(shared["cache"].dir) if shared.get("cache") is not None and split != "test" else None,
+                "llm_cache_dir": (portable_path(shared["cache"].dir, out_dir) or shared["cache"].dir.name)
+                if shared.get("cache") is not None and split != "test" else None,
                 "llm_cache_private": shared.get("cache") is not None and split == "test", "prices": price_info,
                 # where the agent's answers come from ("network" = real HTTP; "mock" / "fake" / "custom:..." = canned or
                 # injected) and the response-cache provenance; totals add llm_responses / llm_cache_hits

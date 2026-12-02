@@ -1243,6 +1243,18 @@ class TestCacheProvenance(Temp):
         mock_info = json.loads((self.tmp / "mock" / "run.json").read_text(encoding="utf-8"))
         self.assertEqual((mock_info["llm_transport"], mock_info["llm_cache"]["namespace"]), ("mock", "mock"))
 
+    def test_run_json_records_local_paths_relative_to_the_run_folder(self):
+        # regression: run.json "prices.file" and "llm_cache_dir" held absolute local paths (with the user's home folder)
+        prices = self.tmp / "prices.json"
+        shutil.copyfile(str(L.PRICES_PATH), str(prices))
+        run_dir = self.tmp / "run"
+        R.run("mock", "dev", [record(WET)], run_dir, verify="none", seeds=[0], emit=None, cache_dir=self.tmp / "cache",
+              agent_options={"prices_path": str(prices), "responses": [{"action": "done"}]})
+        info = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+        for value, target in ((info["prices"]["file"], prices), (info["llm_cache_dir"], self.tmp / "cache")):
+            self.assertFalse(os.path.isabs(value), value)
+            self.assertEqual((run_dir / value).resolve(), target.resolve())    # still a path, read from the run folder
+
     def test_identical_bodies_get_different_cache_keys(self):
         catalog = [{"name": "look", "category": "", "doc": "Look around.", "params": {}, "duration_s": 1}]
         mocked = L.MockLLMAgent(model="claude-opus-5-5", tool_choice="auto")

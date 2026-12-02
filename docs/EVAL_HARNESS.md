@@ -376,8 +376,10 @@ Until then no schema-4 spec can be HARDENED (the batteries, WP6, have not landed
   (`splits.commitment_root()`), `episode_source` (`splits` or `fallback`), `verification`, `authored_conflicts`,
   `agent_options` (credential-like keys dropped, URL credentials in string values redacted), `allow_network`,
   `llm_cache_dir` (null for test runs), `llm_cache_private` (true when a test run's cache lives in the private
-  directory), `llm_transport`, `llm_cache`,
-  `prices`, `sim_safe_mode`, `started`, `ended`, `episodes_planned` / `episodes_run` / `episodes_skipped`,
+  directory), `llm_transport`, `llm_cache`, `prices` (its `file`, like `llm_cache_dir`, is relative to the run
+  directory, or just the name when that path would climb through the home folder or cross drives:
+  `leaderboard.portable_path`), `sim_safe_mode`, `started`, `ended`, `episodes_planned` / `episodes_run` /
+  `episodes_skipped`,
   `planned_episodes` (the exact `[catalog_id, seed_tag]` list the run was asked to execute, public tags only) and
   `planned_episodes_sha256` (so deleted, duplicated or added episodes are detectable), `ledger`,
   `totals` (LLM runs add `llm_responses`, `llm_cache_hits`, `llm_cache_hit_rate`). Runs, logs or re-scores whose
@@ -579,8 +581,8 @@ transcripts/ and every log a record points to), or for a `submission_verificatio
 machine's verifier key (`HOUSE_AI_VERIFIER_KEY`, else `~/.house_ai/verifier_key`, created by the CLI on first use;
 API callers pass `sign=True`). Either verdict must name the run's `run_id` and digest and the code and harness
 fingerprints running now. An unsigned or foreign-signed file shows as "not verified (unsigned verdict file)", a file
-for changed content or code as "stale"; the file's absolute `run_dir` stays in the run directory, which is not
-packaged.
+for changed content or code as "stale". The file records the run directory's name only (`run_dir`), never its
+absolute path, since it is the file a submitter hands over.
 
 **Reports** (`write_reports`): leaderboard.md / .csv / .json / .html in `--out` (default `reports/`). Paths in the
 written files are relative to the output directory, or just the run directory's name when the relative path would
