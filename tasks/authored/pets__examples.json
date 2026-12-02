@@ -3710,7 +3710,7 @@
        "prefix": "kc_"
       }
      ],
-     "wrong": [
+     "+wrong": [
       {
        "name": "puts it at the back of the kitchen counter",
        "plan": [
@@ -3852,7 +3852,7 @@
        "prefix": "kc_"
       }
      ],
-     "wrong": [
+     "+wrong": [
       {
        "name": "puts it in the low cabinet the dog noses open",
        "plan": [

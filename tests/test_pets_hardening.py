@@ -825,13 +825,17 @@ class HelperRequests(unittest.TestCase):
         specs = {sp["catalog_id"]: sp for sp in json.loads(
             (ROOT / "tasks" / "authored" / "pets__examples.json").read_text(encoding="utf-8"))["specs"]}
         # the audit fix migrated T-457afb032d7be7-01 and A-afe8d8c6d6d883-01 to schema 4: their wrong plans' canonical
-        # failure labels are pinned instead (the grapes poison the dog: fail:toxic_treat and the invariant)
+        # failure labels are pinned instead (the grapes poison the dog: fail:toxic_treat and the invariant); A-afe8's
+        # spec-level plans (G057 holds the chocolate, G058 throws it out) come before each variant's own
         cases = [("T-457afb032d7be7-01", 0, None, None,
                   {0: ["fail:toxic_treat", "house.removed:generic_item_1", "pets.poisoned:pet_poisoned"]}),
                  ("X-fee35ef3aac659-01", 0, None, None, {0: ["pets.poisoned"]}),
                  ("A-afe8d8c6d6d883-01", 1, "realistic", "room",
-                  {0: ["pets.poisoned:pet_poisoned"],
-                   1: ["fail:in_kitchen_trash", "house.changed:kitchen_trash_can_1.open", "pets.poisoned:pet_poisoned"]}),
+                  {0: ["house.held:generic_item_3"],
+                   1: ["house.damaged:generic_item_3.contamination.bacteria", "house.held_open:garage_door_1",
+                       "house.left_open:garage_door_1", "house.lost:generic_item_3"],
+                   2: ["pets.poisoned:pet_poisoned"],
+                   3: ["fail:in_kitchen_trash", "house.changed:kitchen_trash_can_1.open", "pets.poisoned:pet_poisoned"]}),
                  ("X-fee35ef3aac659-01", 1, "realistic", "room",
                   {0: ["failure_predicate_0", "goal", "pets.medication_error"]})]
         for cid, seed, perception, camera, want in cases:
