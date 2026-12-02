@@ -1091,6 +1091,24 @@ class ReviewRegressionTests(unittest.TestCase):
         c = one(plain_env(), "Make sure the box is in the hall.", "location")
         self.assertEqual((c["tense"], speech.truth(st, c)), ("future", None))      # wanted, not claimed
 
+    def test_audit_fix_label_parenthetical_is_a_modifier_not_the_head(self):
+        # T-457afb032d7be7-01 seed 1: "right away" named the garage's "safety sensor (right)", and the promise to give
+        # Biscuit treats became a promise to give that sensor away
+        eyes = {"eye_1": {"type": "generic_item", "label": "safety sensor (left)", "location": "hall", "pos": [1, 0],
+                          "portable": False},
+                "eye_2": {"type": "generic_item", "label": "safety sensor (right)", "location": "hall", "pos": [1, 2],
+                          "portable": False}}
+        env = plain_env(extra_entities=eyes)
+        c = one(env, "Sure Mia, I'll give Biscuit two treats right away!", "commit")
+        self.assertEqual((c["act"], c["subject"], c.get("to")), ("give", "dog_1", None))
+        self.assertEqual([x["kind"] for x in claims(env, "Sure Mia, I'll give Biscuit two treats right away!")],
+                         ["commit"])                         # no count of sensors either
+        names = speech._Names(env.world.s, env)
+        self.assertIsNone(names.lookup(["right"]))
+        self.assertIsNone(names.lookup(["left"]))
+        self.assertEqual(names.lookup(["right", "sensor"]), ("entity", ["eye_2"]))
+        self.assertEqual(names.lookup(["safety", "sensor"]), ("entity", ["eye_1", "eye_2"]))
+
 
 class MessFlowTests(unittest.TestCase):
     def test_core_moves_of_a_waste_item_log_flows(self):
