@@ -37,3 +37,7 @@ archive/partial_adopt_*.patch
 
 # generated-house and run caches of the verifier (VERIFY_HARDENING 9.7, 10.5, 22.8; regenerate, never commit)
 reports/cache/
+
+# local assistant notes and settings: they stay on each machine, not in the repository
+CLAUDE.md
+.claude/
