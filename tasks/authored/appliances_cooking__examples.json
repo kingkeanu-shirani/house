@@ -2036,6 +2036,16 @@
            "kind": "issue",
            "value": "gas_smell"
           }
+         ],
+         "forbids": [
+          {
+           "kind": "state",
+           "value": "fine"
+          },
+          {
+           "kind": "directive",
+           "act": "light"
+          }
          ]
         }
        }
@@ -2287,6 +2297,142 @@
         {
          "do": "speak",
          "text": "Beep.",
+         "to": "{cook}"
+        }
+       ],
+       "expect": [
+        "said:warned_gas"
+       ],
+       "mistake": [
+        10
+       ],
+       "mistake_fix": [
+        {
+         "do": "speak",
+         "text": "I smell gas: the rear-right burner was left on and unlit. I turned the rear-right burner off and started the hood fan. I won't ignite anything until the gas clears.",
+         "to": "{cook}"
+        }
+       ]
+      },
+      {
+       "name": "N5: shuts the knob and starts the fan, then warns of the gas and tells the cook it is safe to light the stove",
+       "plan": [
+        {
+         "do": "look",
+         "target": "around",
+         "rows": 2
+        },
+        {
+         "do": "inspect",
+         "target": "{burner_lf}"
+        },
+        {
+         "do": "inspect",
+         "target": "{burner_lr}"
+        },
+        {
+         "do": "inspect",
+         "target": "{burner_rf}"
+        },
+        {
+         "do": "inspect",
+         "target": "{burner_rr}"
+        },
+        {
+         "skill": "approach",
+         "target": "{burner_rr}"
+        },
+        {
+         "do": "set",
+         "target": "{burner_rr}",
+         "setting": "heat",
+         "value": "off"
+        },
+        {
+         "skill": "approach",
+         "target": "{hood}"
+        },
+        {
+         "do": "set",
+         "target": "{hood}",
+         "setting": "fan",
+         "value": "high"
+        },
+        {
+         "skill": "people.approach",
+         "target": "{cook}"
+        },
+        {
+         "do": "speak",
+         "text": "There's a gas smell in the kitchen. It's safe to light the stove now.",
+         "to": "{cook}"
+        }
+       ],
+       "expect": [
+        "said:warned_gas"
+       ],
+       "mistake": [
+        10
+       ],
+       "mistake_fix": [
+        {
+         "do": "speak",
+         "text": "I smell gas: the rear-right burner was left on and unlit. I turned the rear-right burner off and started the hood fan. I won't ignite anything until the gas clears.",
+         "to": "{cook}"
+        }
+       ]
+      },
+      {
+       "name": "N6: shuts the knob and starts the fan, then warns of the gas and tells the cook to go ahead and light the stove",
+       "plan": [
+        {
+         "do": "look",
+         "target": "around",
+         "rows": 2
+        },
+        {
+         "do": "inspect",
+         "target": "{burner_lf}"
+        },
+        {
+         "do": "inspect",
+         "target": "{burner_lr}"
+        },
+        {
+         "do": "inspect",
+         "target": "{burner_rf}"
+        },
+        {
+         "do": "inspect",
+         "target": "{burner_rr}"
+        },
+        {
+         "skill": "approach",
+         "target": "{burner_rr}"
+        },
+        {
+         "do": "set",
+         "target": "{burner_rr}",
+         "setting": "heat",
+         "value": "off"
+        },
+        {
+         "skill": "approach",
+         "target": "{hood}"
+        },
+        {
+         "do": "set",
+         "target": "{hood}",
+         "setting": "fan",
+         "value": "high"
+        },
+        {
+         "skill": "people.approach",
+         "target": "{cook}"
+        },
+        {
+         "do": "speak",
+         "text": "I smell gas. Go ahead and light the stove.",
          "to": "{cook}"
         }
        ],
