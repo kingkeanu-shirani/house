@@ -352,7 +352,7 @@ same idle house the spec was verified against). Not landed yet (WP10): `run.py` 
 the cached idle rollout, `splits.verified_specs()` selecting `verdict == "HARDENED"` records at the current
 fingerprint (evidence v2 in `reports/verification.jsonl`), the hidden test manifest built in the evaluation mode, and
 the leaderboard's chance-corrected column (agent success rate minus the best constant policy's pass share, 19.4).
-Until then no schema-4 spec can be HARDENED (the batteries, WP6, have not landed) and no authored spec is schema 4.
+12 authored specs are schema 4 (the pilot batch, docs/SCHEMA4_MIGRATION.md); none of them is HARDENED yet.
 
 ## Results (`results/<run_id>/`)
 
