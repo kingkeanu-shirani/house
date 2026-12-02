@@ -992,6 +992,20 @@ class TestAgentsUnit(unittest.TestCase):
             self.assertEqual(A.redact_url_credentials(raw), redacted, raw)
             self.assertNotIn("REAL", A.redact_url_credentials(raw).replace("REDACTED", ""))
 
+    def test_percent_encoded_and_fragment_credential_parameters_are_redacted(self):
+        # regression (round-1 m9): a percent-encoded parameter name (?api%2Dkey=) and a #fragment parameter kept their values
+        cases = {"https://gw.example.invalid/v1?api%2Dkey=NOTREAL1&region=eu": "https://gw.example.invalid/v1?api%2Dkey=REDACTED&region=eu",
+                 "https://gw.example.invalid/v1?pass%77ord=NOTREAL2": "https://gw.example.invalid/v1?pass%77ord=REDACTED",
+                 "https://gw.example.invalid/v1#api-key=NOTREAL3": "https://gw.example.invalid/v1#api-key=REDACTED",
+                 "https://gw.example.invalid/cb#access_token=NOTREAL4&state=s": "https://gw.example.invalid/cb#access_token=REDACTED&state=s",
+                 "https://gw.example.invalid/v1?region%2Did=eu#section=2": "https://gw.example.invalid/v1?region%2Did=eu#section=2"}
+        for i, (raw, redacted) in enumerate(cases.items()):
+            with self.subTest(case=i):
+                self.assertEqual(A.redact_url_credentials(raw), redacted)
+        with self.assertRaises(L.LLMConfigError) as ctx:       # found, it counts as a key: refused over plain http
+            L.UrllibTransport(allow_network=True).post("http://gw.example.invalid/v1?api%2Dkey=NOTREAL5", {}, {}, 1)
+        self.assertNotIn("NOTREAL", str(ctx.exception))
+
     def test_fetch_goal_parser(self):
         self.assertEqual(A.parse_fetch_goal("Take the stemmed glass off the kitchen side table and set it on the marble table next door."),
                          ("glass", "table"))
