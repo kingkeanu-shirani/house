@@ -13,9 +13,11 @@ empty HOME, no HOUSE_SIM_* or PYTHON* variable of the calling shell):
 * verifier: tools/evidence_replay.run_fingerprint(spec, seeds): the reference plan in the verifier's own mode. Hashed:
   the spec hash, the idle projection and every seed's build, task, trace, steps, observations, refusals and final
   state; not the record's build_generator, a hash of the source that any code edit changes.
-* world: a generated house (seed) run for 48 simulated hours in 1 h waits, every system ticking; after each hour the
-  wait's result, the world-state digest and a realistic-perception geometric-camera `look` are hashed. This is the
-  path idle-system skipping, copy reduction and signature caching touch most.
+* world: a generated house (seed) run for 48 simulated hours in 1 h waits, every system ticking, with realistic
+  perception and the geometric camera. After each hour three things are hashed: the wait's result, the world-state
+  digest and a `look`'s result. Each step's result carries the observation an agent gets (observe_on_step), so the
+  hashes follow what the robot sees. This is the path idle-system skipping, copy reduction and signature caching
+  touch most.
 """
 import concurrent.futures as cf
 import hashlib
@@ -88,8 +90,7 @@ def world(seed, hours):
     from house_sim.generator import generate_house
     from house_sim.kernel.engine import HouseEnv
     from house_sim.tasks.verify import digest
-    env = HouseEnv(generate_house(seed), seed=seed, trace=False, observe_on_step=False, camera="geometric",
-                   perception="realistic")
+    env = HouseEnv(generate_house(seed), seed=seed, trace=False, camera="geometric", perception="realistic")
     waits, states, looks = hashlib.sha256(), hashlib.sha256(), hashlib.sha256()
     for _ in range(hours):
         waits.update(canon(env.step("wait", seconds=3600)).encode())

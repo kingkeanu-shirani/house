@@ -1,5 +1,5 @@
-"""tools/determinism_hashes.py: --compare names exactly the differing cases, and a world case hashes the same in two
-processes with different hash seeds."""
+"""tools/determinism_hashes.py: --compare names exactly the differing cases, a world case hashes the same in two
+processes with different hash seeds, and its looks hash what the robot sees (two houses give two hashes)."""
 import json
 import os
 import subprocess
@@ -31,14 +31,18 @@ class DeterminismHashToolTests(unittest.TestCase):
             self.assertIn("cases 2 differing 1", p.stdout)
             self.assertEqual(run_tool(["--compare", a, a]).returncode, 0)
 
+    def world_case(self, seed, hash_seed="0"):
+        p = run_tool(["--one", "world", seed, "1"], hash_seed)
+        lines = [x for x in p.stdout.splitlines() if x.startswith("@@")]
+        self.assertTrue(lines, p.stderr[-800:])
+        return json.loads(lines[-1][2:])
+
     def test_a_world_case_hashes_the_same_in_two_processes(self):
-        out = []
-        for hash_seed in ("0", "1"):
-            p = run_tool(["--one", "world", "0", "1"], hash_seed)
-            lines = [x for x in p.stdout.splitlines() if x.startswith("@@")]
-            self.assertTrue(lines, p.stderr[-800:])
-            out.append(json.loads(lines[-1][2:]))
-        self.assertEqual(out[0], out[1])
+        self.assertEqual(self.world_case("0", "0"), self.world_case("0", "1"))
+
+    def test_a_world_case_hashes_what_the_robot_sees(self):
+        # a look's message is the same in every house: only its observation can tell seed 0 from seed 1
+        self.assertNotEqual(self.world_case("0")["looks"], self.world_case("1")["looks"])
 
 
 if __name__ == "__main__":
