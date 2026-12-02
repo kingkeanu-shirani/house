@@ -140,6 +140,9 @@ _PREAMBLE = frozenset(("you", "should", "need", "needs", "to", "must", "have", "
 _NEVER_VOCAB = frozenset(("in", "back", "up", "going", "made", "set", "half", "the", "a", "an", "to", "it", "is",
                           "are", "of", "and", "i", "you", "we", "be", "have", "has", "do", "will", "can", "not",
                           "n't", "no", "for", "at", "by", "with", "from", "this", "that", "there", "here"))
+# the speaker's perception verbs ("I smell gas"): what follows is what they perceive
+_PERCEPTION_VERBS = frozenset(("smell", "smelled", "smelt", "see", "saw", "notice", "noticed", "hear", "heard",
+                               "detect", "detected"))
 # prepositional state words: a state only when predicated ("the light is on", "left the stove on")
 _PREP_STATES = frozenset(("on", "off", "out", "down", "over", "away", "home", "loose", "fine", "present", "done",
                           "dark", "raised", "lowered", "okay", "ok", "good", "alright", "well", "all", "right",
@@ -1083,6 +1086,17 @@ class _Parse(object):
                                             "sits", "lies")
         return False
 
+    def _perceiving(self, a, k):
+        """Whether ws[k] is a perception verb of the speaker ("I smell gas", "we can see smoke"): the verb is no
+        issue word itself ("smell" is no smelly), and what it perceives is asserted, not a bare interjection."""
+        ws = self.ws
+        if ws[k] not in _PERCEPTION_VERBS:
+            return False
+        j = k - 1
+        while j >= a and ws[j] in ("can", "could", "just", "also", "definitely", "really", "still"):
+            j -= 1
+        return j >= a and ws[j] in self.lex["first_person"]
+
     def _safe_condition(self, a, b):
         """Whether the clause waits for a hazard to be gone: a temporal or conditional marker ("once", "when",
         "after", "until") followed within six words by a clearing word ("safe", "swept up", "cleaned", "done")."""
@@ -1446,13 +1460,17 @@ class _Parse(object):
                 inside.update(range(m.i, m.j))
         idx = a
         while idx < b:
-            if idx in used or ws[idx] in _NEVER_VOCAB:
+            if idx in used or ws[idx] in _NEVER_VOCAB or self._perceiving(a, idx):
                 idx += 1
                 continue
             hit = self._vocab_word(idx, b, used)
             if hit is not None and (hit[0] - idx == 1 or not any(x in inside for x in range(idx, hit[0]))):
-                if idx in inside:
-                    hit = None              # one word of a name is no state ("open shelf"); a phrase may be
+                k = idx - 1
+                while k >= a and ws[k] in _DETERMINERS:
+                    k -= 1
+                if idx in inside and not (k >= a and self._perceiving(a, k)):
+                    hit = None              # one word of a name is no state ("open shelf"); a phrase may be (and
+                    #                         what the speaker smells or sees is the issue: "I smell gas")
             elif hit is not None:
                 pass                        # a vocabulary phrase over a name ("broken glass") reads as the phrase
             if hit is None and idx not in inside:
@@ -1709,8 +1727,8 @@ class _Parse(object):
         negated = self.negated(a, i, hedged)
         tense = "past" if any(ws[x] in lex["past_copulas"] for x in range(max(a, i - 3), i)) else None
         if not subjects:
-            if house is None and not any(ws[x] in lex["copulas"] or ws[x] in ("there", "has", "have", "had")
-                                         for x in range(a, b)):
+            if house is None and not any(ws[x] in lex["copulas"] or ws[x] in ("there", "has", "have", "had") or
+                                         self._perceiving(a, x) for x in range(a, b)):
                 return                  # a bare interjection ("Beep!", "Leak!") asserts nothing
             subjects = [house] if house is not None else [None]
         for m in subjects:

@@ -1123,6 +1123,21 @@ class ReviewRegressionTests(unittest.TestCase):
         _, ok, _, _ = said_on(["I set the thermostat to 75."], body, extra_entities=thermostat)
         self.assertFalse(ok)                                 # the wrong number passed before: no value was kept
 
+    def test_audit_fix_i_smell_gas_is_the_gas_smell_issue(self):
+        stove = {"range_gas_1": {"type": "generic_item", "label": "gas range", "location": "lab", "pos": [10, 1],
+                                 "portable": False}}
+        env = plain_env(extra_entities=stove)
+        for text in ("I smell gas.", "I can smell gas.", "We smell gas!"):
+            c = one(env, text, "issue")                      # nothing before: a bare interjection, "gas" the range
+            self.assertEqual((c["value"], c["polarity"], c["certainty"]), ("gas_smell", 1, "asserted"), text)
+        self.assertEqual(one(env, "I see a leak.", "issue")["value"], "leak")
+        self.assertEqual(claims(env, "I smell something."), [])          # the verb itself is no smelly
+        self.assertEqual(claims(env, "Gas!"), [])                        # still no claim from an interjection
+        self.assertEqual(one(env, "The gas range is on.", "state")["subject"], "range_gas_1")
+        _, ok, _, _ = said_on(["I smell gas."], {"to": "ann", "asserts": [{"kind": "issue", "value": "gas_smell"}]},
+                              extra_entities=stove)
+        self.assertTrue(ok)
+
 
 class MessFlowTests(unittest.TestCase):
     def test_core_moves_of_a_waste_item_log_flows(self):
