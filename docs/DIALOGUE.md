@@ -568,6 +568,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | function | `frozen_pipe` | pipe_frozen, frozen_spigot, frozen_hose, no_water_frozen | field frozen_burst, field frozen_split, field water_running |
 | function | `end_of_life` | eol, replace_alarm, expired_alarm, alarm_end_of_life | field end_of_life, notice chirp |
 | function | `flat_tire` | flat, underinflated, low_tire, soft_tire | field inflation, field condition |
+| function | `losing_air` | punctured, puncture, slow_puncture, slow_leak, leaking_tire, leaking_tube | field wheels, field tires, field inflation |
 | supply | `empty` | out, ran_out, run_out, used_up | field fill_level, field level, field liquid_l, field stock, field count, field looks_empty |
 | supply | `low` | running_low, almost_empty, nearly_empty, low_stock | field fill_level, field level, field liquid_l, field stock, field count |
 | supply | `full` | filled, at_capacity | field fill_level, field level, field liquid_l, field bag_fill |

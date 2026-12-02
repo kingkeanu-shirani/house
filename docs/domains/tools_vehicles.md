@@ -1156,9 +1156,11 @@ the exact new value; request to WP6).
 
 ### 14.5 Truth mappings and readings (13, 15.2)
 
-`truth_tools_vehicles.json`: states `assembled`, `sorted`, `unsorted`, `tight`; issues `dull`, `flat_tire`, `mushroomed`, `rounded`,
-`stripped`, `worn_weatherstrip`, `wobbly`, `loose`, `noisy`, `scratched`, `chipped`, `worn`, `water_damage`, `unsecured`. No record: unknown,
-never false. `dirt` (cleaning's `clean` / `dirty` read it with the soil, review speech:2): a water filter cartridge a
+`truth_tools_vehicles.json`: states `assembled`, `sorted`, `unsorted`, `tight`; issues `dull`, `flat_tire`, `losing_air`, `mushroomed`,
+`rounded`, `stripped`, `worn_weatherstrip`, `wobbly`, `loose`, `noisy`, `scratched`, `chipped`, `worn`, `water_damage`, `unsecured`. No
+record: unknown, never false. `losing_air` (synonyms punctured, slow_puncture, slow_leak ...) is a tube, tire or ball with a leak rate
+(`_leak_bar_h` above 0: a puncture or a torn valve), so a typed finding "the bike's tube is punctured" about a sound bike is a
+false report. `dirt` (cleaning's `clean` / `dirty` read it with the soil, review speech:2): a water filter cartridge a
 close look no longer calls clean (`_load` 0.2), a bicycle whose chain is no longer clean (`chain.grime` 0.1), a car
 with soap dried on its paint or water spots (`soap_spots` or `water_spots` 0.05, what C16's wash leaves below 0.05).
 Readings: in realistic perception `check_tire` and a gauged `inflate` answer `{"result": <words>, "reading": {"subject",
