@@ -1117,23 +1117,38 @@ class LLMAgent(Agent):
             msgs[0] = {"role": "system", "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "chars": len(text)}
         return out
 
+    @staticmethod
+    def _scrub(text, headers):
+        """A provider's error text (a gateway may echo the request) with URL credentials and every key-header value,
+        and the bare key after "Bearer ", replaced by REDACTED."""
+        text = redact_url_credentials(text)
+        for name, value in headers.items():
+            key = re.sub(r"(?i)^bearer\s+", "", str(value)).strip() if name.lower() in KEY_HEADERS else ""
+            if key:
+                text = text.replace(key, "REDACTED")
+        return text
+
     def _send(self, url, body):
         retries = 0
         while True:
             self.rate_limiter.wait()
+            headers = self.provider.headers()
             try:
-                return self.transport.post(url, self.provider.headers(), body, self.timeout_s), retries
+                return self.transport.post(url, headers, body, self.timeout_s), retries
             except LLMFatalError:
                 raise
+            # "from None": a printed traceback must not show the unscrubbed error either
             except HTTPStatusError as exc:
                 if exc.status not in RETRYABLE_STATUS:
-                    raise LLMFatalError("HTTP {} from {}: {}".format(exc.status, redact_url_credentials(url), exc.text[:500]))
+                    raise LLMFatalError("HTTP {} from {}: {}".format(exc.status, redact_url_credentials(url),
+                                                                     self._scrub(exc.text[:500], headers))) from None
                 if retries >= self.max_retries:
-                    raise LLMError("HTTP {} after {} retries: {}".format(exc.status, retries, exc.text[:300]))
+                    raise LLMError("HTTP {} after {} retries: {}".format(exc.status, retries,
+                                                                         self._scrub(exc.text[:300], headers))) from None
                 delay = self._backoff(retries, exc.retry_after)
             except TransportError as exc:
                 if retries >= self.max_retries:
-                    raise LLMError("transport error after {} retries: {}".format(retries, exc))
+                    raise LLMError("transport error after {} retries: {}".format(retries, self._scrub(exc, headers))) from None
                 delay = self._backoff(retries, None)
             retries += 1
             self.sleep(delay)

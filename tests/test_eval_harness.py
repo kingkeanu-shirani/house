@@ -621,6 +621,34 @@ class TestNetworkSafety(Temp):
                         self.assertTrue(raised.startswith("LLMConfigError"), raised)
                         self.assertFalse(out.exists())
 
+    def test_a_provider_error_that_echoes_the_key_never_reaches_results(self):
+        # regression: a gateway's error body that echoes the Authorization header or the request path (?api-key=...) was
+        # recorded verbatim: a fatal 4xx in run.json "aborted", the log, the transcript and the summary; a retried 5xx in
+        # the log and the transcript
+        def gateway(status):
+            def handler(url, headers, body):
+                raise L.HTTPStatusError(status, json.dumps({"error": "bad key {} for {}".format(
+                    headers.get("authorization"), url.split("127.0.0.1:9", 1)[1])}))
+            return handler
+        for status, outcome in ((401, "aborted"), (503, "complete")):
+            out = self.tmp / str(status)
+            with self.subTest(status=status), mock.patch.dict(os.environ, {"OPENAI_API_KEY": "NOTREALKEY"}):
+                summary = R.run("llm:openai-compatible:m1@http://127.0.0.1:9/v1?api-key=NOTREALQK", "dev", [record(WET)], out,
+                                verify="none", seeds=[0], emit=None, transport=L.FakeTransport(gateway(status)),
+                                use_cache=False, agent_options={"max_retries": 1, "backoff_base": 0.0})
+                text = tree_text(out) + json.dumps(summary)
+                self.assertNotIn("NOTREAL", text)
+                self.assertEqual(summary["status"], outcome)
+                self.assertIn("HTTP {}".format(status), text)          # the error itself is still recorded
+                self.assertIn("bad key Bearer REDACTED for /v1?api-key=REDACTED", text)
+        agent = L.LLMAgent(provider="openai-compatible", model="m1", base_url="http://127.0.0.1:9/v1",
+                           transport=L.FakeTransport(gateway(401)), use_cache=False)
+        agent.reset("do it", {}, [])
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "NOTREALKEY"}), self.assertRaises(L.LLMFatalError) as ctx:
+            agent.act({}, None)
+        printed = traceback.format_exception(type(ctx.exception), ctx.exception, ctx.exception.__traceback__)
+        self.assertNotIn("NOTREAL", "".join(printed))       # nor the unredacted HTTPStatusError it replaced
+
     def test_a_refusal_names_where_the_key_came_from_and_a_malformed_url_is_a_config_error(self):
         # regression: the plain-http refusal said "use https" without naming the key's source (e.g. an OPENAI_API_KEY
         # left in the environment for a keyless LAN gateway), and a URL urlsplit rejects raised a non-fatal ValueError
