@@ -31,3 +31,9 @@ def robot_acting(w):
     whatever happens now is the robot's doing. Systems and scripted events run in substeps, never in it.
     plumbing_liquids' robot_acting differs: it is also False inside that domain's own time systems."""
     return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
+
+
+def geometric(state):
+    """True in the geometric camera mode (the state carries robot.view). Unlike camera.mode it accepts a state
+    without a robot."""
+    return isinstance((state.get("robot") or {}).get("view"), dict)

@@ -17,7 +17,7 @@ from ...kernel import clock, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
-from ...kernel.util import robot_acting
+from ...kernel.util import geometric, robot_acting
 
 SECTION = "pet_care"
 
@@ -460,11 +460,6 @@ def sync_hidden(w, pid):
 
 # ----------------------------------------------------------------------
 # tier 1: geometric camera, notices (kernel v3.0 camera, v3.1 notice bus)
-
-def geometric(state):
-    """True with the geometric camera (camera.mode: the state carries robot.view)."""
-    return isinstance((state.get("robot") or {}).get("view"), dict)
-
 
 # Height (m) of the top of a pet standing or sitting up, by species and size (AKC breed standards for the withers plus
 # the head above them: toy breeds 15-23 cm at the withers, small 30-40, medium 45-55, large 55-65; domestic cats 23-25

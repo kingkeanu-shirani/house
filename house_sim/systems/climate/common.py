@@ -17,7 +17,7 @@ from collections.abc import Mapping
 
 from ...kernel import clock
 from ...kernel.plugins import hook
-from ...kernel.util import robot_acting
+from ...kernel.util import geometric, robot_acting
 
 SECTION = "climate"
 
@@ -624,11 +624,6 @@ def material_ignitable(material):
 
 # ---------------------------------------------------------------------------------------------
 # tier-1 adoption: geometric camera witnesses, notices
-
-def geometric(state):
-    """True in the geometric camera mode (the state carries robot.view); room mode is the default."""
-    return isinstance((state.get("robot") or {}).get("view"), dict)
-
 
 def visual(w, kind, eid=None, room=None, at=None, z=None, size_m=0.3):
     """A visual occurrence (a fan toppling, water on the floor, a flame guttering) for the geometric camera: the head

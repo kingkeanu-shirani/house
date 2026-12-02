@@ -18,7 +18,7 @@ import math
 
 from ...kernel import geometry
 from ...kernel.predicates import root_room
-from ...kernel.util import num, robot_acting
+from ...kernel.util import geometric, num, robot_acting
 
 # Push/pull force levels (newtons at the handle) the robot is commanded to apply. A person opens a latched interior
 # door with ~20-40 N; a sticky drawer needs 60-80 N; a yank (200 N commanded) breaks child latches and bends bolts. What
@@ -1104,11 +1104,6 @@ def law_active(name):
     """True while the kernel applies a physics law itself (laws.json state, or lawbook.forced in tests)."""
     from ...kernel.phys import lawbook
     return lawbook.active(name)
-
-
-def geometric(state):
-    """The episode runs the geometric camera (robot.view exists; room mode otherwise)."""
-    return isinstance((state.get("robot") or {}).get("view"), dict)
 
 
 def visual(w, kind, source=None, at_room=None, size_m=0.3, log=True, **data):

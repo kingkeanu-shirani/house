@@ -24,6 +24,7 @@ ids: any creation or removal changes them), re-read for the dynamic fields on ev
 import math
 
 from ...kernel.plugins import HOOKS, hook
+from ...kernel.util import geometric
 from . import common as C
 
 POOL_GAIN = 0.3
@@ -202,10 +203,6 @@ def bright_sources(state, rid):
                     "radius_m": round(max(box.x1 - box.x0, box.y1 - box.y0) / 2.0, 3),
                     "level": level, "kind": "screen", "id": eid})
     return out
-
-
-def geometric(state):
-    return isinstance((state.get("robot") or {}).get("view"), dict)
 
 
 def geometric_lux(state):

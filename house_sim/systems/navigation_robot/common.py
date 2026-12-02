@@ -26,7 +26,7 @@ from ...kernel import body, geometry
 from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
 from ...kernel.plugins import ACTIONS, hook
 from ...kernel.predicates import root_room
-from ...kernel.util import num
+from ...kernel.util import geometric, num
 
 CELL = geometry.CELL
 SPEED_MODES = body.SPEED_MODES
@@ -241,11 +241,6 @@ def known_value(ctx, eid, field, value):
     if not identified(ctx.env, ctx.w.s, eid):
         return None
     return ctx.percept_value(eid, field, value, "glance")
-
-
-def geometric(state):
-    """The run uses the posed geometric camera (kernel v3.0: robot.view exists; camera.mode)."""
-    return isinstance((state.get("robot") or {}).get("view"), dict)
 
 
 def camera_sees(env, state, eid):
