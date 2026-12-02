@@ -1200,10 +1200,12 @@ def _does_what(act, command):
 def _branch_decisive(act, branch_diff, agent):
     """Whether an act decides a branch (15.3): without a diff set every EFFECT, DEPOSIT and report command; with one,
     a successful command of the set (the reference rule: the reference's own branch-specific commands) and, for an
-    agent, any successful command that does what an effectful one of them does (_does_what)."""
+    agent, any successful command that does what an effectful one of them does (_does_what). A perception command
+    (look, face, inspect, read) decides nothing: it gathers the evidence, and a geometric look's pan and tilt are
+    numbers of one seed's pose, which put the detour that brings the evidence into view in the diff set."""
     if branch_diff is None:
         return _decisive(act)
-    if not act.get("ok"):
+    if not act.get("ok") or command_class(str(act.get("action") or "")) == "PERCEPTION":
         return False
     commands = [c for c in branch_diff if isinstance(c, dict)]
     if any(_matches(act, c) for c in commands):

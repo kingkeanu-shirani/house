@@ -985,6 +985,19 @@ class BranchAgentRuleTests(unittest.TestCase):
         place = _branch_act(4, "place", {"book": "shelf"}, target="book", destination="shelf")
         self.assertEqual(self.gaps([place], agent=False), [("branch_unperceived", 4, "place")])
 
+    def test_looking_never_decides_a_branch(self):
+        """A geometric look's pan and tilt (and a face's heading) are numbers of one seed's pose, so the perception
+        detour that brings the evidence into view lands in the branch diff set; looking is how the evidence is
+        gathered and decides nothing, for the reference rule as for an agent."""
+        diff = self.DIFF + [{"action": "face", "args": {"deg": 90.0}},
+                            {"action": "look", "args": {"pan": 12.5, "tilt": -30.0}}]
+        acts = [_branch_act(3, "face", deg=90.0), _branch_act(4, "look", pan=12.5, tilt=-30.0)]
+        for agent in (False, True):
+            self.assertEqual(self.gaps(acts, diff=diff, agent=agent), [], agent)
+        place = _branch_act(6, "place", {"book": "shelf"}, target="book", destination="shelf")
+        self.assertEqual(self.gaps(acts + [place], diff=diff, agent=False), [("branch_unperceived", 6, "place")])
+        self.assertEqual(self.gaps(acts + [place], inspected=5, diff=diff, agent=False), [])
+
     def test_the_act_log_records_where_a_step_put_things(self):
         env = env_of({"b_1": bottle("BLEACH", location="table_1", relation="on", pos=None)}, pos=(3, 1))
         hb = h(env, "b_1")
