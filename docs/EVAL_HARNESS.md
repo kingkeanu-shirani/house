@@ -378,11 +378,11 @@ Until then no schema-4 spec can be HARDENED (the batteries, WP6, have not landed
   `house_sim/eval`, i.e. the done protocol, `normalize_command`, the LLM prompt, prices.json and the viewer
   template), `actions_hash`, `spec_hashes` (`house_sim.tasks.verify.spec_hash`), `commitment_root`
   (`splits.commitment_root()`), `episode_source` (`splits` or `fallback`), `verification`, `authored_conflicts`,
-  `agent_options` (credential-like keys dropped and URL credentials in strings redacted, at every depth),
-  `allow_network`, `llm_cache_dir` (null for test runs), `llm_cache_private` (true when a test run's cache lives in
-  the private directory), `llm_transport`, `llm_cache`, `prices` (its `file`, like `llm_cache_dir`, is relative to the run
-  directory, or just the name when that path would climb through the home folder or cross drives:
-  `leaderboard.portable_path`), `sim_safe_mode`, `started`, `ended`, `episodes_planned` / `episodes_run` /
+  `agent_options` (credential-like keys dropped and URL credentials in strings redacted, at every depth; the
+  `prices_path` and `cache_dir` options recorded like `prices.file`), `allow_network`, `llm_cache_dir` (null for test
+  runs), `llm_cache_private` (true when a test run's cache lives in the private directory), `llm_transport`,
+  `llm_cache`, `prices` (its `file`, like `llm_cache_dir`, is relative to the run directory, or just the name when
+  that path would climb through the home folder or cross drives: `leaderboard.portable_path`), `sim_safe_mode`, `started`, `ended`, `episodes_planned` / `episodes_run` /
   `episodes_skipped`,
   `planned_episodes` (the exact `[catalog_id, seed_tag]` list the run was asked to execute, public tags only) and
   `planned_episodes_sha256` (so deleted, duplicated or added episodes are detectable), `ledger`,

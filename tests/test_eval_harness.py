@@ -1327,6 +1327,20 @@ class TestCacheProvenance(Temp):
             self.assertFalse(os.path.isabs(value), value)
             self.assertEqual((run_dir / value).resolve(), target.resolve())    # still a path, read from the run folder
 
+    def test_path_agent_options_are_recorded_relative_to_the_run_folder(self):
+        # regression: --agent-opt prices_path=FILE / cache_dir=DIR were recorded in run.json agent_options as typed
+        prices = self.tmp / "prices.json"
+        shutil.copyfile(str(L.PRICES_PATH), str(prices))
+        run_dir = self.tmp / "run"
+        R.run("mock", "dev", [record(WET)], run_dir, verify="none", seeds=[0], emit=None,
+              agent_options={"prices_path": str(prices), "cache_dir": str(self.tmp / "cache"), "responses": [{"action": "done"}]})
+        text = (run_dir / "run.json").read_text(encoding="utf-8")
+        options = json.loads(text)["agent_options"]
+        for value, target in ((options["prices_path"], prices), (options["cache_dir"], self.tmp / "cache")):
+            self.assertFalse(os.path.isabs(value), value)
+            self.assertEqual((run_dir / value).resolve(), target.resolve())
+        self.assertNotIn(self.tmp.name, text)
+
     def test_identical_bodies_get_different_cache_keys(self):
         catalog = [{"name": "look", "category": "", "doc": "Look around.", "params": {}, "duration_s": 1}]
         mocked = L.MockLLMAgent(model="claude-opus-5-5", tool_choice="auto")

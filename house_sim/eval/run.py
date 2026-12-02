@@ -1250,6 +1250,10 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         used[base] = used.get(base, 0) + 1
         names.append(base if used[base] == 1 else "{}__{}".format(base, used[base]))
     code_versions = versions()
+    recorded_options = dict(options)
+    for name in ("prices_path", "cache_dir"):       # local paths, recorded like prices.file
+        if isinstance(recorded_options.get(name), (str, os.PathLike)) and recorded_options[name]:
+            recorded_options[name] = portable_path(recorded_options[name], out_dir) or Path(recorded_options[name]).name
     perception_modes = sorted({episode_perception(e, filters.get("perception")) for e in episodes})
     run_info = {"format": "house-harness-run-v1", "harness_version": HARNESS_VERSION, "run_id": run_id, "status": "running",
                 "agent": canonical_name(agent_spec), "agent_spec": redact_url_credentials(agent_spec), "privileged": kind == "oracle", "split": split,
@@ -1271,7 +1275,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                                  "seeds": list(filters.get("verify_seeds") or []) if verify == "fly" else None,
                                  "per_spec": _jsonable(verification),
                                  "excluded": sorted(cid for cid, v in verification.items() if not v.get("verified")) if verify != "none" else []},
-                "agent_options": _sanitize_options(options), "allow_network": bool(filters.get("allow_network")),
+                "agent_options": _sanitize_options(recorded_options), "allow_network": bool(filters.get("allow_network")),
                 # test runs record only that the cache is private (its path is on the evaluator's machine)
                 "llm_cache_dir": (portable_path(shared["cache"].dir, out_dir) or shared["cache"].dir.name)
                 if shared.get("cache") is not None and split != "test" else None,
