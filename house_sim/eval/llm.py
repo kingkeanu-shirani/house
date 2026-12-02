@@ -23,8 +23,10 @@ Safety rails
     target), and never stored, cached, logged or written to transcripts (the cache key and transcripts contain the URL
     without credentials and the request body only). A key (a key header, or credentials in the URL) goes only over
     https, or over plain http to a loopback host (a local gateway, never via a proxy); UrllibTransport refuses
-    anything else (LLMConfigError, fatal) before any connection, as it refuses every scheme but https and http and any
-    user-info in the URL (urllib never sends it; http.client would quote it in an error). Its other errors are redacted.
+    anything else (LLMConfigError, fatal) before any connection, as it refuses every scheme but https and http, any
+    user-info in the URL (urllib never sends it; http.client would quote it in an error) and a header value holding a
+    control character (a key with a stray line break, which http.client would quote whole). A malformed URL, header or
+    proxy setting found later is reported by error type and redacted URL only; other transport errors are redacted.
     make_transport runs the same checks, so run() stops before anything is written.
   * Costs are estimated from token usage and house_sim/eval/prices.json (configurable, "verify current prices before
     use"); a request is made only if the per-episode and per-run caps hold even if it used max_output_tokens. A model
@@ -243,6 +245,11 @@ def _check_endpoint(url, headers):
     if "@" in parts.netloc:
         raise LLMConfigError("refusing {}: credentials in the URL's user-info are not supported (urllib never sends them); "
                              "give the key in the environment".format(shown))
+    for name, value in headers.items():      # http.client would quote the whole value (a key) in its error
+        if re.search(r"[\x00-\x1f\x7f]", str(value)):
+            raise LLMConfigError("refusing {}: the {} header{} holds a control character, such as a stray line break (the "
+                                 "value is not shown)".format(shown, name.lower(), " from " + KEY_HEADERS[name.lower()]
+                                                              if name.lower() in KEY_HEADERS else ""))
     sources = ["{} (the {} header)".format(KEY_HEADERS[k.lower()], k.lower()) for k in headers if k.lower() in KEY_HEADERS]
     if shown != str(url):
         sources.append("a credential parameter in the URL")
@@ -283,10 +290,12 @@ class UrllibTransport:
             except Exception:  # noqa: BLE001
                 text = ""
             raise HTTPStatusError(exc.code, text, exc.headers.get("retry-after") if exc.headers else None)
-        # their messages may quote the URL: redacted, and "from None" so no traceback prints the original
+        # their text can quote a header value (a key) or a proxy URL (a password): never shown, and "from None" so no
+        # traceback prints the original
         except (http.client.InvalidURL, ValueError) as exc:
-            raise LLMConfigError("{} for {}: {}".format(type(exc).__name__, redact_url_credentials(url),
-                                                        redact_url_credentials(exc))) from None
+            raise LLMConfigError("{} for {}: the URL, a header or a proxy setting is malformed (the error's own text is not "
+                                 "shown: it can quote a key or a proxy password)".format(type(exc).__name__,
+                                                                                         redact_url_credentials(url))) from None
         except (urllib.error.URLError, socket.timeout, ConnectionError, TimeoutError, http.client.HTTPException) as exc:
             raise TransportError("{}: {}".format(type(exc).__name__, redact_url_credentials(getattr(exc, "reason", exc)))) from None
         try:

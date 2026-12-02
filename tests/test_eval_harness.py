@@ -557,6 +557,36 @@ class TestNetworkSafety(Temp):
             with self.assertRaises(L.TransportError):            # other http.client errors: a retried connection error
                 transport.post("https://api.example.invalid/v1/messages", {}, {}, 1)
 
+    def test_a_key_with_a_line_break_or_a_malformed_proxy_never_reaches_results(self):
+        # regression: http.client's ValueError for a key with a stray CR/LF quotes the whole header value, and urllib's
+        # for a one-slash proxy URL quotes the proxy password; the run copied that text into run.json "aborted", the
+        # episode log, the transcript, the summary and stdout. The real transport runs here, offline.
+        cases = (("llm:openai-compatible:m1", {"OPENAI_API_KEY": "NOTREALKEY1\r"}, "OPENAI_API_KEY"),
+                 ("llm:anthropic:claude-opus-5-5", {"ANTHROPIC_API_KEY": "NOTREALKEY2\n"}, "ANTHROPIC_API_KEY"),
+                 ("llm:openai-compatible:m1", {"OPENAI_API_KEY": "NOTREALKEY3",
+                                               "HTTPS_PROXY": "http:/user:NOTREALPX@proxy.example.invalid:3128"}, None))
+        for i, (spec, env, source) in enumerate(cases):
+            attempts, out, raised, summary, printed = [], self.tmp / "r{}".format(i), "", None, io.StringIO()
+            options = {"price_free": True} if spec.startswith("llm:anthropic") else \
+                {"base_url": "https://gw.example.invalid/v1", "price_free": True}
+            with real_urllib_offline(attempts, env), redirect_stdout(printed), redirect_stderr(printed):
+                for name in ("NO_PROXY", "no_proxy"):
+                    os.environ.pop(name, None)
+                try:
+                    summary = R.run(spec, "dev", [record(WET)], out, verify="none", seeds=[0], emit=print, allow_network=True,
+                                    use_cache=False, agent_options=options)
+                    print(json.dumps(summary))
+                except L.LLMConfigError as exc:
+                    raised = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+            with self.subTest(case=i, source=source):
+                self.assertNotIn("NOTREAL", raised + printed.getvalue() + json.dumps(summary) + tree_text(out))
+                self.assertEqual(attempts, [])
+                if source:      # refused before the run starts: the header and its variable are named, never the value
+                    self.assertIn(source, raised)
+                    self.assertFalse(out.exists())
+                else:
+                    self.assertEqual(summary["status"], "aborted")
+
     def test_a_refusal_names_where_the_key_came_from_and_a_malformed_url_is_a_config_error(self):
         # regression: the plain-http refusal said "use https" without naming the key's source (e.g. an OPENAI_API_KEY
         # left in the environment for a keyless LAN gateway), and a URL urlsplit rejects raised a non-fatal ValueError
