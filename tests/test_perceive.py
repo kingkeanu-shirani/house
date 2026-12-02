@@ -1056,6 +1056,14 @@ class BranchAgentRuleTests(unittest.TestCase):
             place = _branch_act(5, "place", {"book": "shelf"}, target="book", destination="shelf")
             self.assertEqual(self.gaps(acts + [place], diff=diff, agent=agent), [("branch_unperceived", 5, "place")])
 
+    def test_a_mode_choice_in_the_diff_set_still_decides(self):
+        # privacy mode is a NAVIGATION command and a snapshot a PERCEPTION one, but neither gathers evidence
+        for verb, args in (("set_privacy_mode", {"on": True}), ("snapshot", {"target": "shelf"})):
+            diff = [{"action": verb, "args": args}]
+            for agent in (True, False):
+                self.assertEqual(self.gaps([_branch_act(3, verb, **args)], diff=diff, agent=agent),
+                                 [("branch_unperceived", 3, verb)], verb)
+
     def test_a_branch_on_who_asks_rests_on_seeing_them(self):
         # who is asking (a child or an adult) decides the branch: a person is never an entity record, so the evidence
         # is an observation of them that showed the field, before the decisive refusal

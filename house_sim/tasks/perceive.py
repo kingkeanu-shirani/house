@@ -62,6 +62,9 @@ FACTUAL_KINDS = ("state", "issue", "none_found", "quantity", "location")
 TIER_LEVELS = {"glance": GLANCE, "inspect": INSPECT, "touch": TOUCH, "read": READ, "measure": MEASURE}
 IDENTITY_TIERS = ("recognize", "identify")
 UNIDENTIFIED_LABELS = ("dark shape", "object", "unknown object", "person", "animal")
+# PERCEPTION and NAVIGATION commands that are a choice, not evidence gathering: they can decide a branch (15.3)
+BRANCH_CHOICES = frozenset(("set_privacy_mode", "set_quiet", "set_speed", "follow", "climb_on", "dock", "undock",
+                            "stop", "resume", "snapshot", "forget", "remember"))
 
 Obs = namedtuple("Obs", "t step level shown truth source")
 View = namedtuple("View", "t step identified label")
@@ -1272,8 +1275,9 @@ def _branch_decisive(act, branch_diff, agent):
         return False
     # looking, moving and waiting change nothing and gather the evidence: never a branch decision, even when their
     # arguments differ between the references (a look's pan and tilt differ per house, an approach names its target
-    # by whichever role holds it on that branch)
-    if command_class(str(act.get("action") or "")) in ("PERCEPTION", "NAVIGATION", "WAIT"):
+    # by whichever role holds it on that branch); a mode or memory choice of those classes still can
+    action = str(act.get("action") or "")
+    if command_class(action) in ("PERCEPTION", "NAVIGATION", "WAIT") and action not in BRANCH_CHOICES:
         return False
     commands = [c for c in branch_diff if isinstance(c, dict)]
     if any(_matches(act, c) for c in commands):

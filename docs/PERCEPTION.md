@@ -354,7 +354,9 @@ twin (phase-1 close-out, REV finding 7).
   naming a member needs the answer's `evidence` perceived first (for an entity answer: every other member's, by
   elimination); a branch answer's evidence must precede the first command of the branch diff set that is not a
   look, a move or a wait (perception, navigation and wait commands change nothing and gather the evidence; a geometric
-  look's pan and tilt, a route's rooms and an approach's target differ by seed or branch).
+  look's pan and tilt, a route's rooms and an approach's target differ by seed or branch). The mode and memory choices
+  among them (`perceive.BRANCH_CHOICES`: privacy mode, quiet, speed, follow, climb on, dock, undock, stop, resume,
+  snapshot, forget, remember) still decide a branch.
 * Claims (`perceive.claim_founded`): state and issue claims need their evidence perceived; quantities a measure-tier
   observation or reading; `none_found` every thing in scope seen; location claims ("the box is in the hall") where the
   robot last perceived the subject -- an observation listing its location in or on the place, its own placement there

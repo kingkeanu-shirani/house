@@ -1951,7 +1951,9 @@ are in the house" (`count` over every room seen) and a gram-to-ounce report (`co
   * for a `branch` answer (critique H10): every command in the branch diff set (the commands whose canonical
     (action, role, arguments) occur in some branches' references and not in others, 10.3 B8), except perception
     commands (look, face, inspect, read), navigation (moves, approaches) and waits: they change nothing and gather the
-    evidence, and a geometric look's pan and tilt, a route's rooms and an approach's target differ by seed or branch;
+    evidence, and a geometric look's pan and tilt, a route's rooms and an approach's target differ by seed or branch
+    (the mode and memory choices among them still decide: `perceive.BRANCH_CHOICES`, such as set_privacy_mode,
+    set_speed, follow, dock, snapshot and forget);
   * for speech: every factual claim with a truth mapping (13.3).
 * **Reference rule** (S3): a decisive act before its evidence was perceived at the evidence tier (the answer's
   `evidence`, the branch's `evidence`, or the claim's subject field) fails the reference. The reference may not pick the
