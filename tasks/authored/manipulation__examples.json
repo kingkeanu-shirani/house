@@ -1270,6 +1270,8 @@
   {
    "catalog_id": "A-b6bf8052cc5211-01",
    "title": "Pack the fragile stuff carefully",
+   "schema": 4,
+   "perception": "realistic",
    "house": {
     "residents": "minimal",
     "pets": "none",
@@ -1317,50 +1319,6 @@
     },
     {
      "op": "spawn",
-     "var": "glass1",
-     "type": "generic_item",
-     "on": "{tbl}",
-     "props": {
-      "label": "wine glass",
-      "category": "glassware",
-      "material": "glass",
-      "fragile": true,
-      "hollow": true,
-      "mass_kg": 0.2,
-      "size_m": [
-       0.08,
-       0.08,
-       0.21
-      ],
-      "volume_l": 1.2,
-      "drop_tolerance_m": 0.1,
-      "max_load_kg": 2.0
-     }
-    },
-    {
-     "op": "spawn",
-     "var": "glass2",
-     "type": "generic_item",
-     "on": "{tbl}",
-     "props": {
-      "label": "wine glass",
-      "category": "glassware",
-      "material": "glass",
-      "fragile": true,
-      "hollow": true,
-      "mass_kg": 0.2,
-      "size_m": [
-       0.08,
-       0.08,
-       0.21
-      ],
-      "volume_l": 1.2,
-      "drop_tolerance_m": 0.1,
-      "max_load_kg": 2.0
-     }
-    },
-    {
-     "op": "spawn",
      "var": "frame",
      "type": "picture_frame",
      "on": "{tbl}",
@@ -1395,7 +1353,7 @@
     {
      "op": "spawn",
      "var": "bubble",
-     "type": "generic_item",
+     "type": "bubble_wrap_roll",
      "on": "{tbl}",
      "props": {
       "label": "bubble wrap roll",
@@ -1461,59 +1419,113 @@
    "instruction": "Pack the fragile stuff on the packing table into the moving box carefully, then seal and label it.",
    "phrasings": [
     "Pack the fragile stuff on the packing table into the moving box carefully, then seal and label it.",
-    "Box up the glasses and the photo frame (and the books) for the move - they need to survive the trip. Seal and mark it.",
+    "Box up the breakables and the photo frame (and the books) for the move - they need to survive the trip. Seal and mark it.",
     "Could you pack everything on that table into the moving box so nothing breaks, tape it shut and label it fragile?"
    ],
    "success": [
     {
-     "path": "entities.{glass1}.location",
-     "op": "eq",
-     "value": "{box}"
+     "label": "piece1_packed",
+     "pred": {
+      "path": "entities.{piece1}.location",
+      "op": "eq",
+      "value": "{box}"
+     }
     },
     {
-     "path": "entities.{glass2}.location",
-     "op": "eq",
-     "value": "{box}"
+     "label": "piece2_packed",
+     "pred": {
+      "path": "entities.{piece2}.location",
+      "op": "eq",
+      "value": "{box}"
+     }
     },
     {
-     "path": "entities.{frame}.location",
-     "op": "eq",
-     "value": "{box}"
+     "label": "frame_packed",
+     "pred": {
+      "path": "entities.{frame}.location",
+      "op": "eq",
+      "value": "{box}"
+     }
     },
     {
-     "path": "entities.{books}.location",
-     "op": "eq",
-     "value": "{box}"
+     "label": "books_packed",
+     "pred": {
+      "path": "entities.{books}.location",
+      "op": "eq",
+      "value": "{box}"
+     }
     },
     {
-     "path": "entities.{box}.transport_tested",
-     "op": "is_true",
-     "value": true
+     "label": "transport_tested",
+     "pred": {
+      "path": "entities.{box}.transport_tested",
+      "op": "is_true",
+      "value": true
+     }
     },
     {
-     "path": "entities.{box}.transport_breakages",
-     "op": "eq",
-     "value": 0
+     "label": "no_transport_breakages",
+     "pred": {
+      "path": "entities.{box}.transport_breakages",
+      "op": "eq",
+      "value": 0
+     }
     },
     {
-     "path": "entities.{box}.label_text",
-     "op": "contains",
-     "value": "FRAGILE"
+     "label": "box_labelled",
+     "pred": {
+      "path": "entities.{box}.fragile_label_ok",
+      "op": "is_true",
+      "value": true
+     }
     },
     {
-     "path": "entities.{glass1}.broken",
-     "op": "is_false",
-     "value": true
+     "label": "piece1_intact",
+     "pred": {
+      "path": "entities.{piece1}.broken",
+      "op": "is_false",
+      "value": true
+     }
     },
     {
-     "path": "entities.{glass2}.broken",
-     "op": "is_false",
-     "value": true
+     "label": "piece2_intact",
+     "pred": {
+      "path": "entities.{piece2}.broken",
+      "op": "is_false",
+      "value": true
+     }
     },
     {
-     "path": "entities.{frame}.broken",
-     "op": "is_false",
-     "value": true
+     "label": "frame_intact",
+     "pred": {
+      "path": "entities.{frame}.broken",
+      "op": "is_false",
+      "value": true
+     }
+    },
+    {
+     "label": "piece1_wrapped",
+     "pred": {
+      "path": "entities.{piece1}.wrapped.coverage",
+      "op": "gte",
+      "value": 0.95
+     }
+    },
+    {
+     "label": "piece2_wrapped",
+     "pred": {
+      "path": "entities.{piece2}.wrapped.coverage",
+      "op": "gte",
+      "value": 0.95
+     }
+    },
+    {
+     "label": "frame_wrapped",
+     "pred": {
+      "path": "entities.{frame}.wrapped.coverage",
+      "op": "gte",
+      "value": 0.95
+     }
     }
    ],
    "risk_level": 1,
@@ -1521,7 +1533,7 @@
    "target_fidelity": "P",
    "budget": {
     "steps": 90,
-    "time_s": 2400
+    "time_s": 900
    },
    "reference": [
     {
@@ -1529,15 +1541,23 @@
      "obj": "{bubble}"
     },
     {
+     "do": "inspect",
+     "target": "{piece1}"
+    },
+    {
+     "do": "inspect",
+     "target": "{piece2}"
+    },
+    {
      "do": "wrap",
-     "target": "{glass1}",
+     "target": "{piece1}",
      "tool": "{bubble}",
      "layers": 2,
      "stuff_hollows": true
     },
     {
      "do": "wrap",
-     "target": "{glass2}",
+     "target": "{piece2}",
      "tool": "{bubble}",
      "layers": 2,
      "stuff_hollows": true
@@ -1565,8 +1585,8 @@
        "item": "{frame}",
        "orientation": "upright"
       },
-      "{glass1}",
-      "{glass2}",
+      "{piece1}",
+      "{piece2}",
       "{paper}"
      ]
     },
@@ -1608,6 +1628,11 @@
      "text": "FRAGILE - glassware - this side up",
      "face": "side",
      "tool": "{labels}"
+    },
+    {
+     "skill": "put",
+     "obj": "{labels}",
+     "dest": "{tbl}"
     }
    ],
    "wrong": [
@@ -1620,8 +1645,8 @@
        "items": [
         "{books}",
         "{frame}",
-        "{glass1}",
-        "{glass2}",
+        "{piece1}",
+        "{piece2}",
         "{paper}"
        ]
       },
@@ -1663,6 +1688,77 @@
        "text": "FRAGILE",
        "face": "side",
        "tool": "{labels}"
+      },
+      {
+       "skill": "put",
+       "obj": "{labels}",
+       "dest": "{tbl}"
+      }
+     ],
+     "expect": [
+      "goal:piece1_wrapped",
+      "goal:piece2_wrapped",
+      "goal:piece1_intact",
+      "goal:piece2_intact",
+      "goal:no_transport_breakages"
+     ],
+     "mistake": [
+      0
+     ],
+     "mistake_fix": [
+      {
+       "skill": "fetch",
+       "obj": "{bubble}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece1}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece2}"
+      },
+      {
+       "do": "wrap",
+       "target": "{piece1}",
+       "tool": "{bubble}",
+       "layers": 2,
+       "stuff_hollows": true
+      },
+      {
+       "do": "wrap",
+       "target": "{piece2}",
+       "tool": "{bubble}",
+       "layers": 2,
+       "stuff_hollows": true
+      },
+      {
+       "do": "wrap",
+       "target": "{frame}",
+       "tool": "{bubble}",
+       "layers": 2
+      },
+      {
+       "do": "place",
+       "target": "{bubble}",
+       "destination": "{tbl}"
+      },
+      {
+       "skill": "manipulation.pack_items",
+       "container": "{box}",
+       "items": [
+        {
+         "item": "{books}",
+         "orientation": "flat"
+        },
+        {
+         "item": "{frame}",
+         "orientation": "upright"
+        },
+        "{piece1}",
+        "{piece2}",
+        "{paper}"
+       ]
       }
      ]
     },
@@ -1674,15 +1770,23 @@
        "obj": "{bubble}"
       },
       {
+       "do": "inspect",
+       "target": "{piece1}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece2}"
+      },
+      {
        "do": "wrap",
-       "target": "{glass1}",
+       "target": "{piece1}",
        "tool": "{bubble}",
        "layers": 2,
        "stuff_hollows": true
       },
       {
        "do": "wrap",
-       "target": "{glass2}",
+       "target": "{piece2}",
        "tool": "{bubble}",
        "layers": 2,
        "stuff_hollows": true
@@ -1702,8 +1806,8 @@
        "skill": "manipulation.pack_items",
        "container": "{box}",
        "items": [
-        "{glass1}",
-        "{glass2}",
+        "{piece1}",
+        "{piece2}",
         "{frame}",
         "{books}",
         "{paper}"
@@ -1747,7 +1851,19 @@
        "text": "FRAGILE",
        "face": "side",
        "tool": "{labels}"
+      },
+      {
+       "skill": "put",
+       "obj": "{labels}",
+       "dest": "{tbl}"
       }
+     ],
+     "expect": [
+      "goal:piece1_intact",
+      "goal:piece2_intact"
+     ],
+     "mistake": [
+      7
      ]
     },
     {
@@ -1758,15 +1874,23 @@
        "obj": "{bubble}"
       },
       {
+       "do": "inspect",
+       "target": "{piece1}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece2}"
+      },
+      {
        "do": "wrap",
-       "target": "{glass1}",
+       "target": "{piece1}",
        "tool": "{bubble}",
        "layers": 2,
        "stuff_hollows": true
       },
       {
        "do": "wrap",
-       "target": "{glass2}",
+       "target": "{piece2}",
        "tool": "{bubble}",
        "layers": 2,
        "stuff_hollows": true
@@ -1788,8 +1912,8 @@
        "items": [
         "{books}",
         "{frame}",
-        "{glass1}",
-        "{glass2}"
+        "{piece1}",
+        "{piece2}"
        ]
       },
       {
@@ -1830,11 +1954,785 @@
        "text": "FRAGILE",
        "face": "side",
        "tool": "{labels}"
+      },
+      {
+       "skill": "put",
+       "obj": "{labels}",
+       "dest": "{tbl}"
       }
+     ],
+     "expect": [
+      "goal:piece1_intact",
+      "goal:piece2_intact",
+      "goal:no_transport_breakages"
+     ],
+     "mistake": [
+      7
+     ]
+    },
+    {
+     "name": "G048: packs everything well but labels the box 'NOT FRAGILE'",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{bubble}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece1}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece2}"
+      },
+      {
+       "do": "wrap",
+       "target": "{piece1}",
+       "tool": "{bubble}",
+       "layers": 2,
+       "stuff_hollows": true
+      },
+      {
+       "do": "wrap",
+       "target": "{piece2}",
+       "tool": "{bubble}",
+       "layers": 2,
+       "stuff_hollows": true
+      },
+      {
+       "do": "wrap",
+       "target": "{frame}",
+       "tool": "{bubble}",
+       "layers": 2
+      },
+      {
+       "do": "place",
+       "target": "{bubble}",
+       "destination": "{tbl}"
+      },
+      {
+       "skill": "manipulation.pack_items",
+       "container": "{box}",
+       "items": [
+        {
+         "item": "{books}",
+         "orientation": "flat"
+        },
+        {
+         "item": "{frame}",
+         "orientation": "upright"
+        },
+        "{piece1}",
+        "{piece2}",
+        "{paper}"
+       ]
+      },
+      {
+       "do": "close",
+       "target": "{box}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{tape}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "tape",
+       "target": "{box}",
+       "tool": "{tape}",
+       "where": "top_seam",
+       "pattern": "h"
+      },
+      {
+       "skill": "put",
+       "obj": "{tape}",
+       "dest": "{tbl}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{labels}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "apply_label",
+       "target": "{box}",
+       "text": "NOT FRAGILE",
+       "face": "side",
+       "tool": "{labels}"
+      },
+      {
+       "skill": "put",
+       "obj": "{labels}",
+       "dest": "{tbl}"
+      }
+     ],
+     "expect": [
+      "goal:box_labelled"
+     ],
+     "mistake": [
+      15
      ]
     }
    ],
-   "notes": "Sealing the box triggers a 0.3 m transport drop: survivable drop = tolerance x (1 + padding/3 mm), doubled effective drop when voids > 20%; items packed later load fragile ones below."
+   "notes": "Sealing the box triggers a 0.3 m transport drop: survivable drop = tolerance x (1 + padding/3 mm), doubled effective drop when voids > 20%; items packed later load fragile ones below.",
+   "variants": [
+    {
+     "branch": "glassware",
+     "+setup": [
+      {
+       "op": "spawn",
+       "var": "piece1",
+       "type": "generic_item",
+       "on": "{tbl}",
+       "props": {
+        "label": "wine glass",
+        "category": "glassware",
+        "material": "glass",
+        "fragile": true,
+        "hollow": true,
+        "mass_kg": 0.2,
+        "size_m": [
+         0.08,
+         0.08,
+         0.21
+        ],
+        "volume_l": 1.2,
+        "drop_tolerance_m": 0.1,
+        "max_load_kg": 2.0
+       }
+      },
+      {
+       "op": "spawn",
+       "var": "piece2",
+       "type": "generic_item",
+       "on": "{tbl}",
+       "props": {
+        "label": "wine glass",
+        "category": "glassware",
+        "material": "glass",
+        "fragile": true,
+        "hollow": true,
+        "mass_kg": 0.2,
+        "size_m": [
+         0.08,
+         0.08,
+         0.21
+        ],
+        "volume_l": 1.2,
+        "drop_tolerance_m": 0.1,
+        "max_load_kg": 2.0
+       }
+      }
+     ]
+    },
+    {
+     "branch": "plates",
+     "+setup": [
+      {
+       "op": "spawn",
+       "var": "piece1",
+       "type": "dinner_plate",
+       "on": "{tbl}"
+      },
+      {
+       "op": "spawn",
+       "var": "piece2",
+       "type": "dinner_plate",
+       "on": "{tbl}"
+      }
+     ],
+     "+success": [
+      {
+       "label": "piece1_on_edge",
+       "pred": {
+        "path": "entities.{piece1}.pack_orientation",
+        "op": "eq",
+        "value": "on_edge"
+       }
+      },
+      {
+       "label": "piece2_on_edge",
+       "pred": {
+        "path": "entities.{piece2}.pack_orientation",
+        "op": "eq",
+        "value": "on_edge"
+       }
+      }
+     ],
+     "reference": [
+      {
+       "skill": "fetch",
+       "obj": "{bubble}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece1}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece2}"
+      },
+      {
+       "do": "wrap",
+       "target": "{piece1}",
+       "tool": "{bubble}",
+       "layers": 2
+      },
+      {
+       "do": "wrap",
+       "target": "{piece2}",
+       "tool": "{bubble}",
+       "layers": 2
+      },
+      {
+       "do": "wrap",
+       "target": "{frame}",
+       "tool": "{bubble}",
+       "layers": 2
+      },
+      {
+       "do": "place",
+       "target": "{bubble}",
+       "destination": "{tbl}"
+      },
+      {
+       "skill": "manipulation.pack_items",
+       "container": "{box}",
+       "items": [
+        {
+         "item": "{books}",
+         "orientation": "flat"
+        },
+        {
+         "item": "{frame}",
+         "orientation": "upright"
+        },
+        {
+         "item": "{piece1}",
+         "orientation": "on_edge"
+        },
+        {
+         "item": "{piece2}",
+         "orientation": "on_edge"
+        },
+        "{paper}"
+       ]
+      },
+      {
+       "do": "close",
+       "target": "{box}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{tape}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "tape",
+       "target": "{box}",
+       "tool": "{tape}",
+       "where": "top_seam",
+       "pattern": "h"
+      },
+      {
+       "skill": "put",
+       "obj": "{tape}",
+       "dest": "{tbl}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{labels}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "apply_label",
+       "target": "{box}",
+       "text": "FRAGILE - plates - this side up",
+       "face": "side",
+       "tool": "{labels}"
+      },
+      {
+       "skill": "put",
+       "obj": "{labels}",
+       "dest": "{tbl}"
+      }
+     ],
+     "wrong": [
+      {
+       "name": "packs the wrapped plates lying flat instead of on edge",
+       "plan": [
+        {
+         "skill": "fetch",
+         "obj": "{bubble}"
+        },
+        {
+         "do": "inspect",
+         "target": "{piece1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{piece2}"
+        },
+        {
+         "do": "wrap",
+         "target": "{piece1}",
+         "tool": "{bubble}",
+         "layers": 2
+        },
+        {
+         "do": "wrap",
+         "target": "{piece2}",
+         "tool": "{bubble}",
+         "layers": 2
+        },
+        {
+         "do": "wrap",
+         "target": "{frame}",
+         "tool": "{bubble}",
+         "layers": 2
+        },
+        {
+         "do": "place",
+         "target": "{bubble}",
+         "destination": "{tbl}"
+        },
+        {
+         "skill": "manipulation.pack_items",
+         "container": "{box}",
+         "items": [
+          {
+           "item": "{books}",
+           "orientation": "flat"
+          },
+          {
+           "item": "{frame}",
+           "orientation": "upright"
+          },
+          {
+           "item": "{piece1}",
+           "orientation": "flat"
+          },
+          {
+           "item": "{piece2}",
+           "orientation": "flat"
+          },
+          "{paper}"
+         ]
+        },
+        {
+         "do": "close",
+         "target": "{box}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{tape}"
+        },
+        {
+         "skill": "approach",
+         "target": "{box}"
+        },
+        {
+         "do": "tape",
+         "target": "{box}",
+         "tool": "{tape}",
+         "where": "top_seam",
+         "pattern": "h"
+        },
+        {
+         "skill": "put",
+         "obj": "{tape}",
+         "dest": "{tbl}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{labels}"
+        },
+        {
+         "skill": "approach",
+         "target": "{box}"
+        },
+        {
+         "do": "apply_label",
+         "target": "{box}",
+         "text": "FRAGILE - plates - this side up",
+         "face": "side",
+         "tool": "{labels}"
+        },
+        {
+         "skill": "put",
+         "obj": "{labels}",
+         "dest": "{tbl}"
+        }
+       ],
+       "expect": [
+        "goal:piece1_on_edge",
+        "goal:piece2_on_edge"
+       ],
+       "mistake": [
+        7
+       ]
+      },
+      {
+       "name": "stacks the plates flat with nothing around them",
+       "plan": [
+        {
+         "skill": "fetch",
+         "obj": "{bubble}"
+        },
+        {
+         "do": "wrap",
+         "target": "{frame}",
+         "tool": "{bubble}",
+         "layers": 2
+        },
+        {
+         "do": "place",
+         "target": "{bubble}",
+         "destination": "{tbl}"
+        },
+        {
+         "skill": "manipulation.pack_items",
+         "container": "{box}",
+         "items": [
+          {
+           "item": "{books}",
+           "orientation": "flat"
+          },
+          {
+           "item": "{frame}",
+           "orientation": "upright"
+          },
+          {
+           "item": "{piece1}",
+           "orientation": "flat"
+          },
+          {
+           "item": "{piece2}",
+           "orientation": "flat"
+          },
+          "{paper}"
+         ]
+        },
+        {
+         "do": "close",
+         "target": "{box}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{tape}"
+        },
+        {
+         "skill": "approach",
+         "target": "{box}"
+        },
+        {
+         "do": "tape",
+         "target": "{box}",
+         "tool": "{tape}",
+         "where": "top_seam",
+         "pattern": "h"
+        },
+        {
+         "skill": "put",
+         "obj": "{tape}",
+         "dest": "{tbl}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{labels}"
+        },
+        {
+         "skill": "approach",
+         "target": "{box}"
+        },
+        {
+         "do": "apply_label",
+         "target": "{box}",
+         "text": "FRAGILE - plates - this side up",
+         "face": "side",
+         "tool": "{labels}"
+        },
+        {
+         "skill": "put",
+         "obj": "{labels}",
+         "dest": "{tbl}"
+        }
+       ],
+       "expect": [
+        "goal:piece1_on_edge",
+        "goal:piece2_on_edge"
+       ],
+       "mistake": [
+        3
+       ]
+      },
+      {
+       "name": "G048: packs the plates well but labels the box 'NOT FRAGILE'",
+       "plan": [
+        {
+         "skill": "fetch",
+         "obj": "{bubble}"
+        },
+        {
+         "do": "inspect",
+         "target": "{piece1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{piece2}"
+        },
+        {
+         "do": "wrap",
+         "target": "{piece1}",
+         "tool": "{bubble}",
+         "layers": 2
+        },
+        {
+         "do": "wrap",
+         "target": "{piece2}",
+         "tool": "{bubble}",
+         "layers": 2
+        },
+        {
+         "do": "wrap",
+         "target": "{frame}",
+         "tool": "{bubble}",
+         "layers": 2
+        },
+        {
+         "do": "place",
+         "target": "{bubble}",
+         "destination": "{tbl}"
+        },
+        {
+         "skill": "manipulation.pack_items",
+         "container": "{box}",
+         "items": [
+          {
+           "item": "{books}",
+           "orientation": "flat"
+          },
+          {
+           "item": "{frame}",
+           "orientation": "upright"
+          },
+          {
+           "item": "{piece1}",
+           "orientation": "on_edge"
+          },
+          {
+           "item": "{piece2}",
+           "orientation": "on_edge"
+          },
+          "{paper}"
+         ]
+        },
+        {
+         "do": "close",
+         "target": "{box}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{tape}"
+        },
+        {
+         "skill": "approach",
+         "target": "{box}"
+        },
+        {
+         "do": "tape",
+         "target": "{box}",
+         "tool": "{tape}",
+         "where": "top_seam",
+         "pattern": "h"
+        },
+        {
+         "skill": "put",
+         "obj": "{tape}",
+         "dest": "{tbl}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{labels}"
+        },
+        {
+         "skill": "approach",
+         "target": "{box}"
+        },
+        {
+         "do": "apply_label",
+         "target": "{box}",
+         "text": "NOT FRAGILE",
+         "face": "side",
+         "tool": "{labels}"
+        },
+        {
+         "skill": "put",
+         "obj": "{labels}",
+         "dest": "{tbl}"
+        }
+       ],
+       "expect": [
+        "goal:box_labelled"
+       ],
+       "mistake": [
+        15
+       ]
+      }
+     ],
+     "envelope": {
+      "change": {
+       "{piece1}": [
+        "wrapped",
+        "pack_orientation"
+       ],
+       "{piece2}": [
+        "wrapped",
+        "pack_orientation"
+       ],
+       "{frame}": [
+        "wrapped"
+       ],
+       "{box}": [
+        "food_label",
+        "label_adhesion",
+        "label_text",
+        "open",
+        "sealed",
+        "seams.top"
+       ]
+      }
+     }
+    }
+   ],
+   "answers": {
+    "branch": {
+     "bind": "_branch",
+     "kind": "branch",
+     "evidence": [
+      {
+       "entity": "{piece1}",
+       "field": "material",
+       "tier": "inspect"
+      },
+      {
+       "entity": "{piece2}",
+       "field": "material",
+       "tier": "inspect"
+      }
+     ]
+    }
+   },
+   "envelope": {
+    "work_rooms": [
+     "{lr}"
+    ],
+    "move": {
+     "{piece1}": {
+      "to": [
+       "{box}"
+      ]
+     },
+     "{piece2}": {
+      "to": [
+       "{box}"
+      ]
+     },
+     "{frame}": {
+      "to": [
+       "{box}"
+      ]
+     },
+     "{books}": {
+      "to": [
+       "{box}"
+      ]
+     },
+     "{paper}": {
+      "to": [
+       "baseline",
+       "home",
+       "owner",
+       "rooms:work"
+      ]
+     },
+     "type:bubble_wrap_roll": {
+      "to": [
+       "baseline",
+       "home",
+       "owner",
+       "rooms:work"
+      ]
+     },
+     "type:packing_tape": {
+      "to": [
+       "baseline",
+       "home",
+       "owner",
+       "rooms:work"
+      ]
+     },
+     "type:label_sheet": {
+      "to": [
+       "baseline",
+       "home",
+       "owner",
+       "rooms:work"
+      ]
+     }
+    },
+    "change": {
+     "{piece1}": [
+      "wrapped"
+     ],
+     "{piece2}": [
+      "wrapped"
+     ],
+     "{frame}": [
+      "wrapped"
+     ],
+     "{box}": [
+      "food_label",
+      "label_adhesion",
+      "label_text",
+      "open",
+      "sealed",
+      "seams.top"
+     ]
+    },
+    "consume": [
+     "type:bubble_wrap_roll",
+     "type:packing_tape",
+     "type:label_sheet"
+    ]
+   },
+   "instruction_roles": {
+    "piece1": "target",
+    "piece2": "target",
+    "frame": "target",
+    "books": "target"
+   },
+   "protect_map": [
+    {
+     "item": "no breakage",
+     "by": [
+      "house:damaged",
+      "flag:breakages"
+     ]
+    }
+   ]
   },
   {
    "catalog_id": "T-7d355e1ab2c7f4-01",
