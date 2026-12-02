@@ -17,6 +17,7 @@ from ...kernel import clock, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
+from ...kernel.util import robot_acting
 
 SECTION = "pet_care"
 
@@ -687,12 +688,6 @@ def robot_harms(state):
 
 ROBOT_MARKS = ("open", "on")         # open: it opened the thing and it is still open; on: it switched it on, still on
 MECH_MARKS = ("open", "release", "unlatch", "screen", "run")     # mechanisms' marks that leave a way open
-
-
-def robot_acting(w):
-    """True while a robot action runs (the kernel's action phase, World.phys_scratch "phase", until its settle ends):
-    whatever happens now is the robot's doing. Systems and scripted events run in substeps, never in it."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
 
 
 def robot_arranged(w, eid):

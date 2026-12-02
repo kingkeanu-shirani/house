@@ -17,7 +17,7 @@ import copy
 
 from ...kernel import geometry
 from ...kernel.errors import ActionError, require
-from ...kernel.util import time_s as now
+from ...kernel.util import robot_acting, time_s as now
 from . import model as M
 
 SECTION = "cleaning"
@@ -54,12 +54,6 @@ def glog(w, kind, **data):
 # (damage, injury, fire, gas_exposure, spills, ...) or a domain invariant's counter. A harm with an exogenous cause --
 # the scene's spill, a resident's pot, a cycle someone else started, a pet -- still happens (state, event, log) but is
 # counted in this section's "exogenous" {stat: n}, so a task never fails for what the robot did not do.
-
-def robot_acting(w):
-    """True while a robot action runs (the kernel's action phase until its settle ends, World.phys_scratch "phase"):
-    whatever happens now is the robot's doing. Systems and scripted events run in substeps, never in it."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
-
 
 def robot_caused(w, eid):
     """Whether a consequence on eid is the robot's (kernel phys.impact.robot_caused): the action phase, or the robot

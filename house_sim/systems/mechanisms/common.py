@@ -18,7 +18,7 @@ import math
 
 from ...kernel import geometry
 from ...kernel.predicates import root_room
-from ...kernel.util import num
+from ...kernel.util import num, robot_acting
 
 # Push/pull force levels (newtons at the handle) the robot is commanded to apply. A person opens a latched interior
 # door with ~20-40 N; a sticky drawer needs 60-80 N; a yank (200 N commanded) breaks child latches and bends bolts. What
@@ -371,12 +371,6 @@ def harm(w, kind, robot=None, **data):
 # preventing it says so explicitly (VERIFY_HARDENING_DECISIONS 3).
 
 ROBOT_MARKS = ("open", "release", "unlatch", "run", "gas", "screen", "covering")
-
-
-def robot_acting(w):
-    """True while a robot action runs (the kernel's action phase, World.phys_scratch "phase", until its settle ends):
-    whatever happens now is the robot's doing. Systems and scripted events run in substeps, never in it."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
 
 
 def robot_caused(w, eid):

@@ -14,7 +14,7 @@ from ...kernel import camera, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import lawbook
 from ...kernel.plugins import hook
-from ...kernel.util import time_s as now
+from ...kernel.util import robot_acting, time_s as now
 
 DOMAIN = "tools_vehicles"
 CHILD_REACH_M = 1.4      # standing reach of a 4-6 year old incl. tiptoe/climbing a low step (~1.2-1.5 m)
@@ -119,11 +119,6 @@ def law(name):
 LOCOMOTION = frozenset(("move", "approach", "go_to", "walk_to", "follow", "climb_on", "climb_off", "dock", "undock",
                         "crouch", "stand", "kneel", "sit", "lie_down", "turn_around", "back_up", "step_aside", "face",
                         "look", "turn"))
-
-
-def robot_acting(w):
-    """True during the robot's action phase (the action and its settle): the kernel's attribution window."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
 
 
 def robot_acted_on(state, ids, world=None):

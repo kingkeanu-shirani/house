@@ -20,6 +20,7 @@ from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
 from ...kernel.phys import environment as kenv
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
+from ...kernel.util import robot_acting
 
 CELL = geometry.CELL
 SLOW_S = 600.0
@@ -735,12 +736,6 @@ def each_caused(w, ids):
 # state["outdoor_plants"]["exogenous_harms"] {flag: n}; a spec about preventing it says so with its own predicates.
 
 ROBOT_MARK = "_op_robot"        # hidden list of the causes a robot action set up on a thing (never observed)
-
-
-def robot_acting(w):
-    """True while a robot action runs (the kernel's action phase until its settle ends); systems and scripted events
-    run in substeps, never in it."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
 
 
 def mark_robot(w, eid, *marks):

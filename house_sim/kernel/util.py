@@ -24,3 +24,10 @@ def time_s(w):
     """The World's simulated time in seconds (the domains' now(w)). Not kernel.clock.now(state), the calendar
     datetime, nor pets' now(state), which reads time_s through pets' own num."""
     return float(w.s.get("time_s", 0.0))
+
+
+def robot_acting(w):
+    """True while a robot action runs (the kernel's action phase until its settle ends, World.phys_scratch "phase"):
+    whatever happens now is the robot's doing. Systems and scripted events run in substeps, never in it.
+    plumbing_liquids' robot_acting differs: it is also False inside that domain's own time systems."""
+    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"

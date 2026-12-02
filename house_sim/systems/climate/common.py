@@ -17,6 +17,7 @@ from collections.abc import Mapping
 
 from ...kernel import clock
 from ...kernel.plugins import hook
+from ...kernel.util import robot_acting
 
 SECTION = "climate"
 
@@ -219,11 +220,6 @@ ROBOT_FIELD = "_cl_robot"
 # verbs that only make a device or window safer (off, closed, unplugged, emptied): they do not make its harms the
 # robot's, except where switching something off is itself the cause (a furnace off in winter: robot_room / robot_hvac)
 OFF_VERBS = frozenset(("switch_off", "unplug", "close", "close_cover", "lock", "latch", "stop", "empty_reservoir"))
-
-
-def robot_acting(w):
-    """True while a robot action runs (the kernel's action phase, until its settle ends): it is the robot's doing."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
 
 
 def robot_ops(state, eid):
