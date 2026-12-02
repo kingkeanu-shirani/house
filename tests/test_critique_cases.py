@@ -326,7 +326,7 @@ class MilestoneBacking(unittest.TestCase):
     is judged on the milestones evaluate is given. The box is unsorted at D unless a test says otherwise."""
 
     SORTED = MilestoneCredit.SORTED
-    TOLD = {"said": {"to": "mom", "asserts": [{"subject": "box", "field": "sorted", "value": True}]}}
+    TOLD = {"said": {"to": "mom", "asserts": [{"kind": "state", "subject": "box", "value": "sorted"}]}}
     REACHED = {name: {"step": 1, "time_s": t} for name, t in
                (("sorted", 10.0), ("told", 20.0), ("done", 10.0), ("asked", 5.0), ("tap_tested", 12.0), ("a", 10.0),
                 ("b", 10.0))}
@@ -411,6 +411,10 @@ class MilestoneBacking(unittest.TestCase):
         spoke = {"speech_log": [{"t": 9.0, "text": "the box is sorted"}]}
         self.assertEqual(self.judge(task, still_sorted=True, facts=spoke)["unmet"], [])
         self.assertEqual(self.judge(task, facts=spoke)["unmet"], ["success_0"])
+
+    def test_its_said_milestone_is_a_valid_predicate(self):
+        from house_sim.kernel.predicates import validate_predicate
+        validate_predicate(self.TOLD)
 
     def test_a_leafs_value_is_a_literal_not_a_read(self):
         """A comparison's value is data: a dict there whose keys look like a quantifier ranges over nothing, so a leaf
