@@ -2527,6 +2527,12 @@ class Tier1SweepAdoptionTests(unittest.TestCase):
             run()
             w.mut(lamp)["spos"][0] += 0.05
             self.assertFalse(probe(w), "the lamp moved on its table (a field equal at the last snapshot)")
+            # this re-snapshot reuses the unchanged nested slots: a write two levels down must still wake the probe
+            run()
+            w.mut(lamp)
+            self.assertTrue(probe(w), "touched but unchanged (slots reused)")
+            w.mut(lamp)["slots"]["bulb"]["item"] = None
+            self.assertFalse(probe(w), "the bulb left the lamp (a nested field reused from the last snapshot)")
         finally:
             w.rollback()
 
