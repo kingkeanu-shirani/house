@@ -18,3 +18,9 @@ def num(value, default=0.0):
         return float(value)
     except (TypeError, ValueError):
         return float(default)
+
+
+def time_s(w):
+    """The World's simulated time in seconds (the domains' now(w)). Not kernel.clock.now(state), the calendar
+    datetime, nor pets' now(state), which reads time_s through pets' own num."""
+    return float(w.s.get("time_s", 0.0))

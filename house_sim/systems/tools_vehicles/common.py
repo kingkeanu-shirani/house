@@ -14,6 +14,7 @@ from ...kernel import camera, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import lawbook
 from ...kernel.plugins import hook
+from ...kernel.util import time_s as now
 
 DOMAIN = "tools_vehicles"
 CHILD_REACH_M = 1.4      # standing reach of a 4-6 year old incl. tiptoe/climbing a low step (~1.2-1.5 m)
@@ -24,10 +25,6 @@ CELL = geometry.CELL
 
 # ---------------------------------------------------------------------------------------------
 # basics
-
-def now(w):
-    return float(w.s.get("time_s", 0.0))
-
 
 class StateView:
     """The World's read helpers over a bare state: what a registered derived field's recompute hands to the functions the

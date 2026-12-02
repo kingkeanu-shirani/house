@@ -17,6 +17,7 @@ import copy
 
 from ...kernel import geometry
 from ...kernel.errors import ActionError, require
+from ...kernel.util import time_s as now
 from . import model as M
 
 SECTION = "cleaning"
@@ -26,10 +27,6 @@ COUNTERS = ("gas_events", "pollution", "zone_violations", "slips", "ingested", "
 
 # ----------------------------------------------------------------------
 # basics
-
-def now(w):
-    return float(w.s.get("time_s", 0.0))
-
 
 def gsec(w):
     sec = w.sec(SECTION)
