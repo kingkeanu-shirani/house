@@ -90,6 +90,19 @@ class RealisticPerceptionTests(unittest.TestCase):
         env.observe()
         self.assertIn(switch, env.realism.handles.by_id)
 
+    def test_group_of_reads_looks_like_without_building_tier_tables(self):
+        """Audit fix Phase 4.4 (oracle memory): group_member_types asks group_of about every registry type, and
+        group_of built each type's full tier table only to read its "_looks_like" (~60 MB in the oracle's shadow env).
+        It reads the type chain instead (Realism._looks_like_of), with the same answer for every type."""
+        env = self.env()
+        r, reg = env.realism, env.registry
+        built = len(r._tiers)
+        for type_name in sorted(reg.types):
+            r.group_of({"type": type_name})
+        self.assertEqual(len(r._tiers), built, "group_of built tier tables")
+        for type_name in sorted(reg.types) + ["?"]:
+            self.assertEqual(r._looks_like_of(type_name), r.tiers({"type": type_name}).get("_looks_like"), type_name)
+
     def test_oracle_mode_is_unchanged(self):
         oracle = HouseEnv(fixture(), seed=0)
         self.assertIsNone(oracle.realism)

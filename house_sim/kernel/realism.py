@@ -695,6 +695,7 @@ class Realism:
         self.handles.entities = lambda: self.env.world.s["entities"].keys()
         self.knowledge = Knowledge()
         self._tiers = {}
+        self._looks_like = {}      # type -> its tier table's "_looks_like" (group_of needs no table)
         self._groups = None
         self.pending = []          # grants of the step in progress (applied only if it succeeds)
         self._room_ctx = None
@@ -784,9 +785,9 @@ class Realism:
             key, found = None, MISSING
         if found is MISSING:
             found = None
-            perc = self.tiers(record)
-            if perc.get("_looks_like") in groups:
-                found = perc["_looks_like"]
+            looks = self._looks_like_of(record.get("type") or "?")
+            if looks in groups:
+                found = looks
             else:
                 keys = [record.get("type")] + list(is_a) + [record.get("category")]
                 for name, spec in groups.items():
@@ -799,6 +800,21 @@ class Realism:
             if key is not None:
                 self._group_cache[key] = found
         return (found, groups[found]) if found is not None else (None, None)
+
+    def _looks_like_of(self, type_name):
+        """tiers({"type": type_name})["_looks_like"] (None when absent) by the same chain walk, without building the
+        tier table: group_member_types asks group_of about every registry type (~2,000 tables, ~60 MB)."""
+        found = self._looks_like.get(type_name, MISSING)
+        if found is MISSING:
+            found = None
+            reg = self.env.registry
+            if type_name in getattr(reg, "types", {}):
+                for name in reversed([type_name] + reg.ancestors(type_name)):
+                    spec = getattr(reg, "perception", {}).get(name) or {}
+                    if spec.get("looks_like"):
+                        found = spec["looks_like"]
+            self._looks_like[type_name] = found
+        return found
 
     def _group_types(self, name):
         """Registry types realistic perception puts in group `name` (registry.lookalike_types)."""
