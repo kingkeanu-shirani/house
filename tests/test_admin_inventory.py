@@ -141,6 +141,13 @@ class PaperTests(unittest.TestCase):
         env2, b2, _ = self._desk([{"op": "set", "target": "{doc}", "props": {"fastener": "staple"}}])
         out = msg(ok(self, env2, "unstaple", b2["doc"]))
         self.assertTrue(out["torn"])
+        # the reference skill returns the staple, which a plan saves and puts in a bin
+        env3, b3, r3 = self._desk([{"op": "set", "target": "{doc}", "props": {"fastener": "staple"}},
+                                   {"op": "spawn", "var": "remover", "type": "staple_remover", "on": "{desk}"}])
+        r3.run([{"skill": "fetch", "obj": "{remover}"},
+                {"skill": "admin_inventory.unstaple", "document": "{doc}", "tool": "{remover}", "save": "staple"}])
+        self.assertEqual(ent(env3, r3.bindings["staple"])["type"], "loose_staple")
+        self.assertIsNone(ent(env3, b3["doc"])["fastener"])
 
     def test_punch_pattern_and_originals_are_ruined(self):
         env, b, _ = self._desk([{"op": "spawn", "var": "punch", "type": "hole_punch", "on": "{desk}"}])
