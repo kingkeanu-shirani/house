@@ -737,8 +737,9 @@ class TestOpenAICompatible(Temp):
 
     def test_results_never_record_credentials_in_a_base_url_agent_option(self):
         # regression: --agent-opt base_url=https://user:password@host/?api-key=... was saved as is in run.json
-        # "agent_options", although docs/EVAL_HARNESS.md says URL credentials are used for the request only
-        url = "https://alice:UNITPW123@gateway.invalid/v1?api-key=UNITQK456&region=eu"
+        # "agent_options", although docs/EVAL_HARNESS.md says URL credentials are used for the request only (an injected
+        # transport still gets the user-info; the real one refuses it)
+        url = "https://alice:NOTREALPW123@gateway.invalid/v1?api-key=NOTREALQK456&region=eu"
 
         def handler(url, headers, body):
             return {"choices": [{"message": {"role": "assistant", "content": json.dumps({"action": "done"})}, "finish_reason": "stop"}],
@@ -752,7 +753,7 @@ class TestOpenAICompatible(Temp):
         self.assertEqual(info["agent_options"]["base_url"], "https://gateway.invalid/v1?api-key=REDACTED&region=eu")
         self.assertTrue(info["agent_options"]["price_free"])
         text = tree_text(self.tmp / "res") + json.dumps(summary)
-        for secret in ("UNITPW123", "UNITQK456", "alice"):
+        for secret in ("NOTREALPW123", "NOTREALQK456", "alice"):
             self.assertFalse(secret in text, secret + " is written under the results directory")
 
     def test_agent_options_are_sanitized_at_every_depth(self):
