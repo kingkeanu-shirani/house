@@ -9,7 +9,6 @@ Strict journal: HOUSE_SIM_STRICT=1 python -m unittest tests/test_mechanisms_hard
 """
 import json
 import os
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -21,6 +20,7 @@ from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
 from house_sim.systems.mechanisms import common as C
 from house_sim.tasks.runner import Runner
+from tests.domain_rerun import rerun_without
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_mechanisms import House, H, ent, mech, no, ok, stat  # noqa: E402
@@ -38,20 +38,6 @@ def hardened(**block):
 
 def run_step(env, step):
     Runner(env, {}).skill(step["skill"], **{k: v for k, v in step.items() if k != "skill"})
-
-
-def rerun_without(test, *owners):
-    """Run test in a child process whose HOUSE_SIM_DOMAINS leaves owners out of this run's domains: a path this domain
-    takes only while another domain is absent is then tested in CI too, which loads every domain."""
-    only = plugins.enabled_domains()
-    # owners left out and still in charge (the child): fail, as a rerun would recurse with the same domains for ever
-    test.assertTrue(only is None or only & set(owners), "{} still own this path with HOUSE_SIM_DOMAINS={}".format(
-        " / ".join(owners), os.environ.get("HOUSE_SIM_DOMAINS")))
-    env = dict(os.environ, HOUSE_SIM_DOMAINS=",".join(d for d in plugins.domain_modules() if d not in owners))
-    name = ".".join(["tests", Path(__file__).stem] + test.id().split(".")[-2:])
-    proc = subprocess.run([sys.executable, "-m", "unittest", name], cwd=str(ROOT), env=env, capture_output=True,
-                          text=True, timeout=600)
-    test.assertEqual((proc.returncode, proc.stderr.strip().splitlines()[-1:]), (0, ["OK"]), proc.stderr[-3000:])
 
 
 def spills_in(env):

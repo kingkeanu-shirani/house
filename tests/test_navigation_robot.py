@@ -16,6 +16,7 @@ from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import ACTIONS, INVARIANTS, SCENARIO_HELPERS, SKILLS, load_domains, run_hooks
 from house_sim.kernel.predicates import check, digest
 from house_sim.kernel.registry import default_registry
+from tests.domain_rerun import rerun_without
 
 load_domains()
 
@@ -767,9 +768,10 @@ class TestPassages(unittest.TestCase):
         # standalone the robot's open is a controlled swing: an adult in the leaf's path is touched (annoyed), not
         # harmed; a flung (fast) swing or a toddler there is a real collision. With mechanisms loaded its model decides.
         if "latch" in ACTIONS:
-            self.skipTest("mechanisms owns door leaves meeting people")
+            return rerun_without(self, "mechanisms")      # mechanisms owns door leaves meeting people when loaded
+        # hold_position: the people domain (when loaded) otherwise settles idle people out of the leaf's path at reset
         self.m.c["entities"]["door_bath"]["open"] = False
-        self.m.person("ann", "bath", [1, 1])
+        self.m.person("ann", "bath", [1, 1], hold_position=True)
         env = self.m.env(room="hall", pos=(2, 2))
         ok(self, step(env, "open", "door_bath"))
         self.assertEqual(stat(env, "collisions"), 0)
@@ -779,7 +781,7 @@ class TestPassages(unittest.TestCase):
         self.assertGreaterEqual(stat(env2, "collisions"), 1)
         m2 = Mini()
         m2.c["entities"]["door_bath"]["open"] = False
-        m2.person("tot", "bath", [1, 2], role="toddler")
+        m2.person("tot", "bath", [1, 2], role="toddler", hold_position=True)
         env3 = m2.env(room="hall", pos=(2, 2))
         ok(self, step(env3, "open", "door_bath"))
         self.assertGreaterEqual(stat(env3, "injury"), 1)

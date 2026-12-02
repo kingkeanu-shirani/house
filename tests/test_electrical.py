@@ -15,6 +15,7 @@ from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
 from house_sim.tasks.runner import Runner
 from house_sim.tasks.setup import apply_setup
+from tests.domain_rerun import rerun_without
 
 load_domains()
 
@@ -999,7 +1000,7 @@ class DetectorTests(unittest.TestCase):
 
     def test_low_battery_chirp_is_intermittent(self):
         if safety_owns_alarms():
-            self.skipTest("alarm sensing and alarm sounds belong to the safety domain when it is loaded")
+            return rerun_without(self, "safety")       # safety owns alarm sensing and sounds when loaded
         env, b, r = build(self._hall(charge=0.18))
         self.assertTrue(ent(env, b["det"])["chirping"])
         heard = []
@@ -1011,7 +1012,7 @@ class DetectorTests(unittest.TestCase):
 
     def test_chirp_is_heard_from_the_next_room_only_as_a_direction(self):
         if safety_owns_alarms():
-            self.skipTest("alarm sensing and alarm sounds belong to the safety domain when it is loaded")
+            return rerun_without(self, "safety")       # safety owns alarm sensing and sounds when loaded
         env, b, r = build(self._hall(charge=0.18))
         other = env.world.s["rooms"][b["hall"]]["exits"][0]
         r.skill("go_room", room=other)
@@ -1049,7 +1050,7 @@ class DetectorTests(unittest.TestCase):
 
     def test_co_alarm_follows_the_dose_curve(self):
         if safety_owns_alarms():
-            self.skipTest("alarm sensing and alarm sounds belong to the safety domain when it is loaded")
+            return rerun_without(self, "safety")       # safety owns alarm sensing and sounds when loaded
         ops = self._hall([{"op": "set", "target": "{hall}", "props": {"co_ppm": 150}}], type="co_alarm", height=1.5)
         env, b, r = build(ops)
         ok(self, env, "wait", seconds=900)
@@ -1073,7 +1074,7 @@ class DetectorTests(unittest.TestCase):
 
     def test_smoke_and_hush(self):
         if safety_owns_alarms():
-            self.skipTest("alarm sensing and alarm sounds belong to the safety domain when it is loaded")
+            return rerun_without(self, "safety")       # safety owns alarm sensing and sounds when loaded
         env, b, r = build(self._hall([{"op": "set", "target": "{hall}", "props": {"smoke": 0.15}}]))
         ok(self, env, "wait", seconds=30)
         self.assertEqual(ent(env, b["det"])["alarm_state"], "alarm")
