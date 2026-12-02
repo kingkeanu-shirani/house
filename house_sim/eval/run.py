@@ -1095,6 +1095,9 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     if filters.get("camera") not in (None,) + CAMERA_MODES:
         raise ValueError("camera must be room or geometric")
     price_check = None
+    if (filters.get("agent_options") or {}).get("base_url"):    # run.json records it whatever the agent
+        from .llm import checked_urlsplit
+        checked_urlsplit(filters["agent_options"]["base_url"])  # in a form the redaction cannot find: refused here
     if kind in ("llm", "mock"):
         # checked before any network transport exists and before anything is written: an unpriced model would make
         # every cost cap a no-op (requests estimated at $0) and record $0 against an endpoint that may bill

@@ -621,6 +621,54 @@ class TestNetworkSafety(Temp):
                         self.assertTrue(raised.startswith("LLMConfigError"), raised)
                         self.assertFalse(out.exists())
 
+    def test_user_info_cut_short_or_a_control_character_is_refused_and_never_reaches_results(self):
+        # regression: urlsplit ends the authority at the first "/", "?" or "#" and deletes tabs and line breaks, so in
+        # https://u:p#w@host the host is "u" and the port "p#w..." is never parsed: nothing refused such a URL, and
+        # redact_url_credentials (which stops at the same characters) found nothing, so the password reached run.json,
+        # the logs, the transcripts, the run id and stdout; https://TOKEN/rest@host connected to a host named TOKEN
+        forms = ("https://u:NOTREALP1/x@gw.example.invalid/v1", "https://u:NOTREALP2#x@gw.example.invalid/v1",
+                 "https://u:NOTREALP3?x@gw.example.invalid/v1", "https://u:NOTREALP4%40gw.example.invalid/v1",
+                 "https://NOTREALP5/tok@gw.example.invalid/v1", "https:/\t/u:NOTREALP6@gw.example.invalid/v1",
+                 "http://127.0.0.1:9/v1?api-\nkey=NOTREALP7")
+        for i, url in enumerate(forms):
+            attempts, raised = [], "nothing"
+            with self.subTest(form=i, via="post"):
+                with real_urllib_offline(attempts):
+                    try:
+                        L.UrllibTransport(allow_network=True).post(url + "/chat/completions", {}, {}, 1)
+                    except Exception as exc:  # noqa: BLE001
+                        raised = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+                self.assertNotIn("NOTREAL", raised)
+                self.assertIn("LLMConfigError", raised)
+                self.assertEqual(attempts, [])
+            for source in ("spec", "option", "env") if i < 5 else ("option", "env"):    # a spec URL has no whitespace
+                for mode in ({"allow_network": True}, {"transport": L.FakeTransport(_no_network)}, {"dry_run": True}):
+                    out, printed, attempts, raised = self.tmp / "r{}{}{}".format(i, source, sorted(mode)[0]), io.StringIO(), [],                         "nothing"
+                    spec = "llm:openai-compatible:m1" + ("@" + url if source == "spec" else "")
+                    options = dict({"max_retries": 0}, **({} if "dry_run" in mode else {"price_free": True}),
+                                   **({"base_url": url} if source == "option" else {}))
+                    env = {"HOUSE_AI_LLM_BASE_URL": url} if source == "env" else {}
+                    with self.subTest(form=i, source=source, via=sorted(mode)[0]):
+                        with real_urllib_offline(attempts, env), redirect_stdout(printed), redirect_stderr(printed):
+                            try:
+                                R.run(spec, "dev", [record(WET)], out, verify="none", seeds=[0], emit=print, use_cache=False,
+                                      agent_options=options, **mode)
+                            except Exception as exc:  # noqa: BLE001
+                                raised = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+                        self.assertNotIn("NOTREAL", raised + printed.getvalue() + tree_text(out))
+                        self.assertIn("LLMConfigError", raised)
+                        self.assertFalse(out.exists())
+                        self.assertEqual(attempts, [])
+            out, raised = self.tmp / "mock{}".format(i), "nothing"
+            with self.subTest(form=i, source="option", agent="mock"):      # run.json records the option for any agent
+                try:
+                    R.run("mock", "dev", [record(WET)], out, verify="none", seeds=[0], emit=None,
+                          agent_options={"base_url": url})
+                except L.LLMConfigError as exc:
+                    raised = str(exc)
+                self.assertNotIn("NOTREAL", raised + tree_text(out))
+                self.assertFalse(out.exists())
+
     def test_a_provider_error_that_echoes_the_key_never_reaches_results(self):
         # regression: a gateway's error body that echoes the Authorization header or the request path (?api-key=...) was
         # recorded verbatim: a fatal 4xx in run.json "aborted", the log, the transcript and the summary; a retried 5xx in

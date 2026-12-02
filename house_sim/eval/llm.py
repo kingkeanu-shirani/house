@@ -25,11 +25,11 @@ Safety rails
     provider's error text is redacted and the key replaced by REDACTED). A key (a key header, or credentials in the
     URL) goes only over https, or over plain http to a loopback host (a local gateway, never via a proxy);
     UrllibTransport refuses anything else (LLMConfigError, fatal) before any connection, as it refuses a URL with no
-    host (shown by its scheme only), every scheme but https and http, any user-info in the URL (urllib never sends it;
-    http.client would quote it in an error) and a header value holding a control character (a key with a stray line
-    break, which http.client would quote whole). A malformed URL, header or proxy setting found later is reported by
-    error type and redacted URL only; other transport errors are redacted. make_transport runs the same checks, so
-    run() stops before anything is written.
+    host or in another form the redaction cannot read (checked_urlsplit; shown by its scheme only), every scheme but
+    https and http, any user-info in the URL (urllib never sends it; http.client would quote it in an error) and a
+    header value holding a control character (a key with a stray line break, which http.client would quote whole).
+    A malformed URL, header or proxy setting found later is reported by error type and redacted URL only; other
+    transport errors are redacted. make_transport runs the same checks, so run() stops before anything is written.
   * Costs are estimated from token usage and house_sim/eval/prices.json (configurable, "verify current prices before
     use"); a request is made only if the per-episode and per-run caps hold even if it used max_output_tokens. A model
     with no price at all ("unpriced": an openai-compatible model that is not listed, on a host that is not loopback)
@@ -233,17 +233,23 @@ KEY_HEADERS = {"x-api-key": "ANTHROPIC_API_KEY", "authorization": "OPENAI_API_KE
 
 
 def checked_urlsplit(url):
-    """urlsplit(url), or LLMConfigError (fatal) for a URL it rejects or one with no host, such as user-info written
-    without "//" (http:user:pw@host), which redact_url_credentials cannot find: the message shows only the scheme."""
-    scheme = re.match(r"[A-Za-z][A-Za-z0-9+.-]*(?=:)", str(url))
+    """urlsplit(url), or LLMConfigError (fatal) for a URL in a form redact_url_credentials cannot find credentials in:
+    one urlsplit rejects, one with no host (user-info written without "//": http:user:pw@host), a port that is not a
+    number (user-info cut short by "/", "?" or "#", or "@" written as "%40": https://u:p#w@host), an "@" outside the
+    authority (https://u:p/w@host, where the host is "u") or a control character (urlsplit deletes tabs and line
+    breaks). The message shows only the scheme."""
+    text = str(url)
+    scheme = re.match(r"[A-Za-z][A-Za-z0-9+.-]*(?=:)", text)
     try:
-        parts = urllib.parse.urlsplit(str(url))
+        parts = urllib.parse.urlsplit(text)
+        parts.port                          # ValueError for a port that is not a number in range
     except ValueError:
         parts = None
-    if parts is None or not parts.hostname:
+    problem = "is not valid" if parts is None or re.search(r"[\x00-\x1f\x7f]", text) else \
+        "has no host" if not parts.hostname else "is not valid" if "@" in text.replace(parts.netloc, "", 1) else None
+    if problem:
         raise LLMConfigError("refusing a URL with scheme {!r}: it {} (the URL is not shown: it may hold credentials); write "
-                             "it as scheme://host[:port]/path".format(scheme.group(0).lower() if scheme else "",
-                                                                      "is not valid" if parts is None else "has no host"))
+                             "it as scheme://host[:port]/path".format(scheme.group(0).lower() if scheme else "", problem))
     return parts
 
 

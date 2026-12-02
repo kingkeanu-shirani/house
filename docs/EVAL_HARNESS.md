@@ -178,9 +178,12 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   secret) is refused the same way, naming the header and its variable but never the value: `http.client` would
   quote the whole value in its error.
 * A URL that `urlsplit` cannot parse, or one with no host (user-info written without `//`, such as
-  `http:user:password@host/...` or `http:/user:password@host/...`), is refused the same way, and that message shows
-  only the URL's scheme: the redaction below cannot find credentials without `//`. `run()` checks the agent's base
-  URL for this before its price check, so a real, dry or injected-transport run stops before printing or writing it.
+  `http:user:password@host/...` or `http:/user:password@host/...`), a port that is not a number (user-info cut
+  short by `/`, `?` or `#`, or `@` written as `%40`: `https://user:pa#ss@host/...`), an `@` outside the authority
+  (`https://user:pa/ss@host/...`, whose host is `user`) or a control character, is refused the same way, and that
+  message shows only the URL's scheme: the redaction below cannot find credentials in these forms. So a base URL
+  with `@` in its path is refused too. `run()` checks the agent's base URL, and `agent_options.base_url` for any
+  agent, before its price check, so a real, dry or injected-transport run stops before printing or writing it.
 * Credentials in a base URL's user-info (`https://user:password@host/...`) are refused (`LLMConfigError`, fatal):
   urllib never sends them, and `http.client` would quote them in its error message. Credential-looking query or
   fragment parameters (such as `?api-key=...`, `?api%2Dkey=...` or `#access_token=...`; the name is
