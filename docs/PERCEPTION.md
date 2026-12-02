@@ -353,7 +353,8 @@ twin (phase-1 close-out, REV finding 7).
 * Acts (`perceive.act_gaps`): for an entity or set answer with a group, every successful effect, deposit or report
   naming a member needs the answer's `evidence` perceived first (for an entity answer: every other member's, by
   elimination); a branch answer's evidence must precede the first command of the branch diff set that is not a
-  perception command (look, face, inspect and read gather the evidence and decide nothing).
+  perception command (look, face, inspect and read gather the evidence and decide nothing) or a move to a room no
+  binding names (a room on the way: each seed's house has its own route).
 * Claims (`perceive.claim_founded`): state and issue claims need their evidence perceived; quantities a measure-tier
   observation or reading; `none_found` every thing in scope seen; location claims ("the box is in the hall") where the
   robot last perceived the subject -- an observation listing its location in or on the place, its own placement there

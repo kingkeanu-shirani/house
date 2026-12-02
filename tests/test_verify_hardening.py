@@ -1422,6 +1422,21 @@ class MergeGateTests(unittest.TestCase):
                "references": {"41": {"bindings": {"door": "door_3"}}}}
         self.assertTrue(verify.rejudge(spec, out)["trials"][0]["wrong"][0]["ok"])
 
+    def test_a_move_through_an_unbound_room_is_in_no_branch_diff_set(self):
+        # each seed's house has its own route: a room on the way is in one branch's references by layout alone
+        def form(action, target):
+            return verify._canon_command({"action": action, "target": target}, {"room": "hall_1", "bin": "bin_1"})
+
+        def trace(seed, branch, steps):
+            forms = [form(a, t) for a, t in steps]
+            return seed, branch, forms, [{"action": a, "args": {"target": t}} for a, t in steps]
+
+        loose = trace(0, "loose", [("move", "entry_1"), ("move", "hall_1"), ("put", "bin_1")])
+        padded = trace(1, "padded", [("move", "hall_1"), ("move", "bin_1")])
+        diffs = verify.branch_diff_sets([loose, padded])
+        self.assertEqual(diffs[0], [{"action": "put", "args": {"target": "bin_1"}}])
+        self.assertEqual(diffs[1], [{"action": "move", "args": {"target": "bin_1"}}])     # a bound place still decides
+
     def test_expect_problems_reject_partial_invariant_names(self):
         names = sorted(n for n in verify._lint_module().invariant_labels() if "." in n)
         if not names:
