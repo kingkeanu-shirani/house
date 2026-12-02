@@ -209,7 +209,9 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   * A provider's error text (fatal or retried HTTP errors, and transport errors) goes through the same redaction,
     and every key-header value, and the bare key after `Bearer `, becomes `REDACTED` (also JSON-escaped), since a
     gateway may echo the request. This happens before the text is cut to length. A key under 8 characters is a local
-    gateway's placeholder (`x`, `ollama`) and is left as it is. The response a transcript records is scrubbed the
+    gateway's placeholder (`x`, `ollama`) and is left as it is. A configured proxy's password, and the base64
+    `user:password` urllib sends it in `Proxy-Authorization`, become `REDACTED` too, since a proxy may echo that
+    header in a 407 or 502 body or a CONNECT reason phrase. The response a transcript records is scrubbed the
     same way, string by string, and a response that this changes (one echoing a key) is not written to the response
     cache.
   * urllib and `http.client` connection errors become `TransportError`, redacted. An `InvalidURL` or `ValueError`

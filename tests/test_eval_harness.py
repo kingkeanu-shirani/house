@@ -782,6 +782,28 @@ class TestNetworkSafety(Temp):
             with self.subTest(placeholder=placeholder):
                 self.assertEqual(L.LLMAgent._scrub(message, {"authorization": "Bearer " + placeholder}), message)
 
+    def test_a_proxy_that_echoes_its_credentials_never_reaches_results(self):
+        # regression: urllib sends "Proxy-Authorization: Basic base64(user:password)" to a proxy with credentials, and a
+        # proxy that echoed it (a 407 or 502 body, a CONNECT reason phrase) was recorded as received: base64 is no scrub
+        import base64
+        creds = base64.b64encode(b"user:NOTREALPXPW").decode("ascii")
+        for status, error in ((407, L.HTTPStatusError(407, "bad Proxy-Authorization: Basic " + creds)),
+                              (502, L.HTTPStatusError(502, "upstream refused; you sent Basic " + creds)),
+                              ("connect", L.TransportError("URLError: Tunnel connection failed: 407 bad Basic " + creds))):
+            def handler(url, headers, body, error=error):
+                raise error
+            out = self.tmp / str(status)
+            with self.subTest(status=status), mock.patch.dict(os.environ, {
+                    "HTTP_PROXY": "http://user:NOTREALPXPW@proxy.example.invalid:3128",
+                    "HTTPS_PROXY": "http://user:NOTREALPXPW@proxy.example.invalid:3128"}):
+                summary = R.run("llm:openai-compatible:m1@https://gw.example.invalid/v1", "dev", [record(WET)], out,
+                                verify="none", seeds=[0], emit=None, transport=L.FakeTransport(handler), use_cache=False,
+                                agent_options={"max_retries": 1, "backoff_base": 0.0, "price_free": True})
+                text = tree_text(out) + json.dumps(summary)
+                self.assertNotIn(creds, text)
+                self.assertNotIn("NOTREAL", text)
+                self.assertIn("Basic REDACTED", text)
+
     def test_a_refusal_names_where_the_key_came_from_and_a_malformed_url_is_a_config_error(self):
         # regression: the plain-http refusal said "use https" without naming the key's source (e.g. an OPENAI_API_KEY
         # left in the environment for a keyless LAN gateway), and a URL urlsplit rejects raised a non-fatal ValueError

@@ -286,6 +286,24 @@ def _check_endpoint(url, headers):
     return parts.scheme == "http" and bool(sources)
 
 
+def _proxy_secrets():
+    """Each configured proxy's password (8 characters or more) and the base64 "user:password" urllib sends for it in
+    Proxy-Authorization, which a proxy may echo in an error."""
+    import base64
+    import urllib.request
+    out = []
+    for proxy in sorted(urllib.request.getproxies().values()):
+        try:
+            user, password = urllib.request._parse_proxy(proxy)[1:3]   # how ProxyHandler reads it (private, 2.x to 3.14)
+        except ValueError:
+            continue
+        if password is not None:
+            plain = "{}:{}".format(urllib.parse.unquote(user), urllib.parse.unquote(password))
+            out.append(base64.b64encode(plain.encode()).decode("ascii"))
+            out.extend(p for p in (password, urllib.parse.unquote(password)) if len(p) >= 8)
+    return out
+
+
 class UrllibTransport:
     """Real HTTP POST with urllib. Constructed only with allow_network=True."""
 
@@ -1160,6 +1178,8 @@ class LLMAgent(Agent):
                 escaped = json.dumps(key)[1:-1]
                 for form in (key, escaped, escaped.replace("/", "\\/")):    # as sent, and as a JSON encoder may echo it
                     text = text.replace(form, "REDACTED")
+        for secret in _proxy_secrets():
+            text = text.replace(secret, "REDACTED")
         return text
 
     def _send(self, url, body):
