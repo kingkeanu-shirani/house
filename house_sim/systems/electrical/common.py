@@ -655,7 +655,9 @@ class IdleNote(object):
         entities touched while it was not idle), or that it wrote (the probe answers False until a run writes nothing;
         the snapshots are kept for that run to refresh, so a system whose own writes come and go is not re-warmed from
         nothing each time); the cursor moves to the log's end either way. A snapshot equal to the entity's current
-        fields is kept as it is (no copy)."""
+        fields is kept as it is (no copy). A new snapshot of an entity that had one reuses the old snapshot's value of
+        each field still equal to it (snapshots are never mutated) and deep-copies the others: writers change nested
+        fields of the live record in place (w.mut(eid)["slots"][...] = ...), so no live container may be kept."""
         import copy
         _, end = w.touched_since(_END, consumer=self.consumer)
         same = self.world is w and self.token is w.phys_scratch
@@ -676,7 +678,14 @@ class IdleNote(object):
                 continue
             prev = old.get(eid)
             if prev is None or not self._matches(eid, rec, members, prev):
-                prev = copy.deepcopy(self._sig(eid, rec, members))
+                fresh = self._sig(eid, rec, members)
+                if isinstance(prev, dict) and isinstance(fresh, dict):
+                    for key, value in fresh.items():
+                        kept = prev.get(key, _MISSING)
+                        fresh[key] = kept if kept is value or kept == value else copy.deepcopy(value)
+                    prev = fresh
+                else:
+                    prev = copy.deepcopy(fresh)
             sigs[eid] = prev
         self.sigs, self.hot = sigs, set()
         self.world, self.token, self.cursor, self.extra = w, w.phys_scratch, end, extra

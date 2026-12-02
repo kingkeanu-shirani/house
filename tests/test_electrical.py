@@ -2484,6 +2484,48 @@ class Tier1SweepAdoptionTests(unittest.TestCase):
         self.assertFalse(note._matches("cart", recs["cart"], members | {"cart"}, sigs["cart"]), "an ancestor became a member")
         self.assertFalse(note._matches("dev", recs["dev"], {"cord"}, sigs["dev"]), "a member became an ancestor")
 
+    def test_idle_snapshots_share_no_container_with_the_live_record(self):
+        """IdleNote.after's snapshots are copies: a write into a nested field of the live record, made in place as core
+        uninstall makes it (w.mut(eid)["slots"][slot]["item"] = ...), wakes the probe, after a first snapshot and after
+        a new one that reused the old snapshot's unchanged fields."""
+        from house_sim.kernel import plugins
+        from house_sim.kernel.engine import Tick
+        from house_sim.systems.electrical import lighting
+        env, b, r = build(LAMP_SCENE)
+        w, lamp = env.world, b["lamp"]
+        bulb = ent(env, lamp)["slots"]["bulb"]["item"]
+        probe = plugins.SYSTEM_IDLE["electrical.lights"]
+
+        def run():
+            """Runs of electrical.lights until one writes nothing: that run snapshots the touched lamp."""
+            for i in range(3):
+                before = w.mutation_count
+                lighting.lights_system(w, 1.0, Tick(env, i))
+                if w.mutation_count == before:
+                    return
+            self.fail("the lights never settle")
+
+        w.begin()
+        try:
+            run()
+            w.mut(lamp)
+            self.assertFalse(probe(w), "a touched member without a snapshot")
+            run()
+            w.mut(lamp)
+            self.assertTrue(probe(w), "touched but unchanged")
+            w.mut(lamp)["slots"]["bulb"]["item"] = None
+            self.assertFalse(probe(w), "the bulb left the lamp")
+            run()
+            w.mut(lamp)
+            self.assertTrue(probe(w))
+            w.mut(lamp)["slots"]["bulb"]["item"] = bulb
+            self.assertFalse(probe(w), "the bulb is back")
+            run()
+            w.mut(lamp)["spos"][0] += 0.05
+            self.assertFalse(probe(w), "the lamp moved on its table (a field equal at the last snapshot)")
+        finally:
+            w.rollback()
+
     def test_manual_clocks_keep_standard_time_at_the_dst_change_and_auto_sync_ones_follow(self):
         config = generate_house(2, residents="minimal", pets="none")
         ops = [{"op": "room", "var": "bed", "type": "master_bedroom", "pick": "first"},
