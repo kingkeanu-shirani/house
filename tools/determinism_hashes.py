@@ -1,0 +1,159 @@
+"""Determinism hash set: run it before and after a change that must not change behaviour; every hash must be equal.
+
+usage (cwd = the tree to measure):
+  python tools/determinism_hashes.py OUT.json [--workers N] [--seeds N] [--specs ID,ID] [--paths harness,verifier,world]
+  python tools/determinism_hashes.py --compare A.json B.json
+
+Three paths, each case in its own process (PYTHONHASHSEED=0, HOUSE_SIM_RUN_CACHE=0, HOUSE_SIM_HOUSE_CACHE=off, a fresh
+empty HOME, no HOUSE_SIM_* or PYTHON* variable of the calling shell):
+* harness: house_sim.eval.run.run_episode as tools/benchmark.py runs it (realistic perception, the spec's own camera,
+  a fixed nonce per case) for spec x seed x agent (oracle; random capped at 60 steps). Per episode: steps, end reason,
+  success, sim time, a sha256 over every harness step's returned result, one over the world-state digest after every
+  step, and the final state digest.
+* verifier: tools/evidence_replay.run_fingerprint(spec, seeds): the reference plan in the verifier's own mode. Hashed:
+  the spec hash, the idle projection and every seed's build, task, trace, steps, observations, refusals and final
+  state; not the record's build_generator, a hash of the source that any code edit changes.
+* world: a generated house (seed) run for 48 simulated hours in 1 h waits, every system ticking; after each hour the
+  wait's result, the world-state digest and a realistic-perception geometric-camera `look` are hashed. This is the
+  path idle-system skipping, copy reduction and signature caching touch most.
+"""
+import concurrent.futures as cf
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+SPECS = ["T-442191e0145b6b-01", "T-48266979ae98d3-01", "T-60511a600e1d8d-01", "A-d66994a566899c-01",
+         "T-108baebbfdf256-01", "X-bc4e8d373e62c5-01", "T-92f2736b7f949c-01", "T-6907cdd35852b0-01",
+         "A-04b40946bea880-01"]
+RANDOM_CAP = 60
+WORLD_SEEDS = 5
+WORLD_HOURS = 48
+
+
+def canon(x):
+    return json.dumps(x, sort_keys=True, separators=(",", ":"),
+                      default=lambda o: sorted(o, key=repr) if isinstance(o, (set, frozenset)) else repr(o))
+
+
+def episode(cid, seed, agent_name):
+    from house_sim.eval.agents import make_agent
+    from house_sim.eval.run import load_specs, run_episode
+    from house_sim.kernel import engine, realism
+    from house_sim.tasks.verify import digest
+    results, states, env_ref = hashlib.sha256(), hashlib.sha256(), []
+    original = engine.HouseEnv.step
+    depth = [0]
+
+    def step(self, *a, **k):
+        if depth[0] or self.trace or not self.observe_on_step:      # only the harness env's top-level steps
+            return original(self, *a, **k)
+        depth[0] += 1
+        try:
+            out = original(self, *a, **k)
+        finally:
+            depth[0] -= 1
+        env_ref[:] = [self]
+        results.update(canon(out).encode())
+        states.update(digest(self.world.s).encode())
+        return out
+
+    engine.HouseEnv.step = step
+    record = next(r for r in load_specs() if r["catalog_id"] == cid)
+    nonce = hashlib.sha256("determinism:{}:{}".format(cid, seed).encode()).hexdigest()[:32]
+    ep = {"catalog_id": cid, "split": "dev", "seed": seed, "seed_tag": "dev:{}".format(seed), "phrasing": None,
+          "perception": "realistic", realism.NONCE_KEY: nonce}
+    caps = {"max_steps": RANDOM_CAP if agent_name == "random" else None}
+    rec = run_episode(record, ep, make_agent(agent_name, seed=seed), caps=caps)
+    return {"steps": rec["steps"], "end": rec["end_reason"], "success": rec["success"], "sim_time_s": rec["sim_time_s"],
+            "results": results.hexdigest(), "states": states.hexdigest(),
+            "final": digest(env_ref[0].world.s) if env_ref else None}
+
+
+def verifier(cid, nseeds):
+    sys.path.insert(0, os.path.join(os.getcwd(), "tools"))
+    from house_sim.eval.run import load_specs
+    import evidence_replay
+    spec = next(r for r in load_specs() if r["catalog_id"] == cid)["spec"]
+    fp = evidence_replay.run_fingerprint(spec, seeds=list(range(nseeds)))
+    # not fp["digest"]: it also hashes build_generator, the source of every house_sim file, which any code edit moves
+    behaviour = {k: fp.get(k) for k in ("spec_hash", "mode", "seeds", "idle")}
+    return {"digest": hashlib.sha256(canon(behaviour).encode()).hexdigest(),
+            "seeds": {s: row.get("final") or row.get("error") for s, row in fp["seeds"].items()}}
+
+
+def world(seed, hours):
+    from house_sim.generator import generate_house
+    from house_sim.kernel.engine import HouseEnv
+    from house_sim.tasks.verify import digest
+    env = HouseEnv(generate_house(seed), seed=seed, trace=False, observe_on_step=False, camera="geometric",
+                   perception="realistic")
+    waits, states, looks = hashlib.sha256(), hashlib.sha256(), hashlib.sha256()
+    for _ in range(hours):
+        waits.update(canon(env.step("wait", seconds=3600)).encode())
+        states.update(digest(env.world.s).encode())
+        looks.update(canon(env.step("look")).encode())
+    return {"waits": waits.hexdigest(), "states": states.hexdigest(), "looks": looks.hexdigest(),
+            "final": digest(env.world.s)}
+
+
+def one(argv):
+    sys.path.insert(0, os.getcwd())
+    kind, a, b = argv
+    if kind == "verifier":
+        return verifier(a, int(b))
+    if kind == "world":
+        return world(int(a), int(b))
+    return episode(a, int(b), kind)
+
+
+def main(argv):
+    if argv[:1] == ["--one"]:
+        print("@@" + json.dumps(one(argv[1:4])))
+        return 0
+    if argv[:1] == ["--compare"]:
+        a, b = (json.load(open(p, encoding="utf-8")) for p in argv[1:3])
+        diff = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+        for k in diff[:40]:
+            print("DIFF", k, "\n  A", a.get(k), "\n  B", b.get(k))
+        print("cases", len(set(a) | set(b)), "differing", len(diff))
+        return 1 if diff else 0
+    out_path = argv[0]
+    opts = dict(zip(argv[1::2], argv[2::2]))
+    workers, nseeds = int(opts.get("--workers", 4)), int(opts.get("--seeds", 10))
+    specs = opts["--specs"].split(",") if "--specs" in opts else SPECS
+    paths = opts.get("--paths", "harness,verifier,world").split(",")
+    home = tempfile.mkdtemp(prefix="house_det_home_")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("HOUSE_AI_", "HOUSE_SIM_", "PYTHON"))}
+    env.update(PYTHONHASHSEED="0", HOUSE_SIM_RUN_CACHE="0", HOUSE_SIM_HOUSE_CACHE="off", PYTHONIOENCODING="utf-8",
+               HOME=home, USERPROFILE=home)
+    cases = []
+    if "harness" in paths:
+        cases += [(a, c, s) for c in specs for s in range(nseeds) for a in ("oracle", "random")]
+    if "verifier" in paths:
+        cases += [("verifier", c, nseeds) for c in specs]
+    if "world" in paths:
+        cases += [("world", s, WORLD_HOURS) for s in range(WORLD_SEEDS)]
+
+    def run(case):
+        p = subprocess.run([sys.executable, os.path.abspath(__file__), "--one"] + [str(x) for x in case], env=env,
+                           cwd=os.getcwd(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+        line = [x for x in p.stdout.splitlines() if x.startswith("@@")]
+        key = "{1}/{2}/{0}".format(*case)
+        return key, json.loads(line[-1][2:]) if line else {"error": p.stderr[-800:]}
+
+    with cf.ThreadPoolExecutor(workers) as ex:          # threads only wait on the child processes
+        out = dict(ex.map(run, cases))
+    bad = {k: v for k, v in out.items() if "error" in v}
+    with open(out_path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(out, f, indent=1, sort_keys=True)
+    print("cases", len(out), "errors", len(bad), "digest", hashlib.sha256(canon(out).encode()).hexdigest())
+    for k, v in list(bad.items())[:3]:
+        print(k, v["error"])
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
