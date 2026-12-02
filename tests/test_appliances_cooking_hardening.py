@@ -100,7 +100,7 @@ class FieldClassTests(unittest.TestCase):
         import sys
         sys.path.insert(0, os.path.join(ROOT, "tools"))
         import field_census
-        self.assertEqual(field_census.check(os.path.join(ROOT, "catalog", "analysis", "phase2", "field_census.json")), [])
+        self.assertEqual(field_census.check(os.path.join(ROOT, "catalog", "records", "field_census.json")), [])
 
 
 class CauseTests(unittest.TestCase):

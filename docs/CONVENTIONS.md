@@ -121,6 +121,8 @@ wear, take_off.
   the setup rng for randomness; never `random.random()` at module level, never wall-clock time.
 * Systems run every 30 s of simulated time (days of waiting are common); keep each tick O(relevant entities).
 * Generated houses hold a few hundred entities; furnish realistically but do not flood rooms with filler objects.
+* A test that reads `HOUSE_SIM_PERF_TESTS` or calls `wall_clock_bound` (`tools/wallclock.py`) must be registered in
+  `tests/data/perf_tests.json`; `tools/green_tests.py` fails otherwise.
 
 ## 5. Integration-round amendments
 

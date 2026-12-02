@@ -4,7 +4,99 @@ import math
 import random
 import re
 
-from .legacy import make_house as make_legacy_house, validate as validate_legacy
+
+# The original abstract room graph (catalog/raw/house_env_v2.py) that --rooms, --agent and make_house build on.
+def make_legacy_house(room_count=5, floors=1, seed=0):
+    """Reproducible connected layouts, not a model of real architecture."""
+    if room_count < 1 or not 1 <= floors <= room_count:
+        raise ValueError('Require rooms >= 1 and 1 <= floors <= rooms.')
+    rng = random.Random(seed)
+    kinds = ['kitchen', 'bedroom', 'bathroom', 'living_room', 'hallway']
+    rooms, entities = {}, {}
+    for i in range(room_count):
+        rid = f'room_{i + 1}'
+        kind = kinds[i % len(kinds)]
+        floor = i * floors // room_count
+        rooms[rid] = {'label': f'{kind.replace("_", " ").title()} {i + 1}',
+                      'type': kind, 'floor': floor,
+                      'area_m2': rng.randint(8, 35), 'exits': []}
+        if i:
+            # Adjacent floors connect through an abstract stair passage.
+            same = [r for r, d in rooms.items() if r != rid and d['floor'] == floor]
+            parent = rng.choice(same) if same else f'room_{i}'
+            rooms[rid]['exits'].append(parent)
+            rooms[parent]['exits'].append(rid)
+        surface = f'table_{i + 1}'
+        cabinet = f'cabinet_{i + 1}'
+        entities[surface] = {'label': 'table', 'location': rid, 'accepts_items': True}
+        entities[cabinet] = {'label': 'cabinet', 'location': rid,
+                             'accepts_items': True, 'openable': True, 'open': False}
+        entities[f'book_{i + 1}'] = {'label': 'book', 'location': cabinet, 'portable': True}
+    source_room = rng.choice(list(rooms))
+    entities['cup'] = {'label': 'cup', 'location': source_room, 'portable': True}
+    entities['sink'] = {'label': 'sink', 'location': 'room_1', 'accepts_items': True}
+    return {'schema_version': 1, 'name': f'Generated {room_count}-room home',
+            'metadata': {'country': 'unspecified', 'dwelling_type': 'custom'},
+            'start_room': 'room_1', 'rooms': rooms, 'entities': entities,
+            'goal': {'object': 'cup', 'destination': 'sink'}}
+
+
+def validate_legacy(config):
+    """Reject broken references and cycles before starting a household."""
+    def require(condition, message):
+        if not condition:
+            raise ValueError(message)
+    require(isinstance(config, dict), 'House must be a JSON object.')
+    require(config.get('schema_version') == 1, 'Expected schema_version: 1.')
+    rooms, entities = config.get('rooms'), config.get('entities')
+    require(isinstance(rooms, dict) and bool(rooms), 'rooms must be a nonempty object.')
+    require(isinstance(entities, dict), 'entities must be an object.')
+    require(not set(rooms) & set(entities), 'Room and entity IDs must be distinct.')
+    for key in list(rooms) + list(entities):
+        require(isinstance(key, str) and re.fullmatch(r'[a-z][a-z0-9_]*', key),
+                'IDs must use lowercase letters, numbers and underscores.')
+        require(key != 'hand', 'hand is a reserved ID.')
+    require(isinstance(config.get('start_room'), str) and config['start_room'] in rooms,
+            'start_room must refer to a room.')
+    for rid, room in rooms.items():
+        require(isinstance(room, dict), f'{rid} must be an object.')
+        exits = room.get('exits')
+        require(isinstance(exits, list) and all(isinstance(x, str) for x in exits),
+                f'{rid}.exits must be a list of room IDs.')
+        require(len(exits) == len(set(exits)), f'{rid} has duplicate exits.')
+        for other in exits:
+            require(other in rooms and other != rid, f'Invalid exit from {rid}.')
+    for rid, room in rooms.items():
+        for other in room['exits']:
+            require(rid in rooms[other]['exits'], f'Connections must be two-way: {rid}, {other}.')
+    for eid, entity in entities.items():
+        require(isinstance(entity, dict), f'{eid} must be an object.')
+        loc = entity.get('location')
+        require(isinstance(loc, str) and (loc in rooms or loc in entities),
+                f'Invalid location for {eid}.')
+        for flag in ['portable', 'accepts_items', 'openable', 'open']:
+            require(flag not in entity or isinstance(entity[flag], bool), f'{eid}.{flag} must be boolean.')
+        require(not entity.get('openable') or entity.get('accepts_items'),
+                f'Openable entity {eid} must accept items.')
+    for eid in entities:
+        seen = {eid}
+        loc = entities[eid]['location']
+        while loc in entities:
+            require(loc not in seen, f'Containment cycle involving {eid}.')
+            seen.add(loc)
+            require(entities[loc].get('accepts_items'), f'{loc} cannot contain objects.')
+            loc = entities[loc]['location']
+    goal = config.get('goal')
+    if goal is not None:
+        require(isinstance(goal, dict), 'goal must be an object.')
+        obj, dest = goal.get('object'), goal.get('destination')
+        require(isinstance(obj, str) and obj in entities and entities[obj].get('portable'),
+                'Goal object must be portable.')
+        require(isinstance(dest, str) and (dest in rooms or
+                (dest in entities and entities[dest].get('accepts_items'))),
+                'Goal destination must be a room or storage/surface.')
+        require(obj != dest, 'Object cannot be its own destination.')
+
 
 DEFAULT_OBJECT = {
     "category": "object", "material": "plastic", "mass_kg": 0.4,

@@ -11,8 +11,8 @@ class Build(build_py):
         root=Path(__file__).resolve().parent
         out=Path(self.build_lib)/'house_sim/resources'
         for folder in ('catalog','tasks','reports','demos'):
-            shutil.copytree(root/folder,out/folder,dirs_exist_ok=True,ignore=shutil.ignore_patterns('split_key','test_manifest.json','test_phrasings.json','*.key'))
-        shutil.copy2(root/'coverage.csv',out/'coverage.csv')
+            shutil.copytree(root/folder,out/folder,dirs_exist_ok=True,ignore=shutil.ignore_patterns('split_key','test_manifest.json','test_phrasings.json','*.key',
+                'analysis','cache','verifier_key','episode_nonce.key','*__PRIVATE*','private_results'))
 
 
 setup(name='house-ai-symbolic',version='2.0.0',python_requires='>=3.9',license='Apache-2.0',

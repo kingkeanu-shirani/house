@@ -1266,8 +1266,8 @@ the plain `house-replay-v2`. `HouseEnv.replay(path)` and the viewer read both; a
 truncation) is refused. Module API: `write(path, data, compact=True, keep_changes=False)`, `read(path)` (the v2-shaped
 dict), `encode(data, keep_changes=False)`, `decode(obj)`, `pack(value)`, `unpack(codec, text, sha256=None)`,
 `is_replay(obj)`, `FORMATS`. `python tools/compact_replays.py PATH... [--drop-changes] [--check]` converts v2 files in
-place, losslessly by default (nothing is re-simulated). The demo replays (`demos/replays/*.json`, about 100 KB each)
-are committed again.
+place, losslessly by default (nothing is re-simulated). Five sample demo replays (`demos/replays/*.json`, about 95 KB
+each) are committed; `--demo` rebuilds the rest after `--verify`.
 
 **Phase ends in histories**: a `phase_done` history record carries `"phase"` (ended), `"next_phase"` and `"waiting"`;
 the harness log's phase-end item carries `"waiting"` too. The leaderboard's `replay_episode` replays phase ends
@@ -1288,9 +1288,7 @@ leaderboard trust. Reports are written with LF line endings.
 
 **Tools**: `tools/body_audit.py` takes the hands from `forces.lift_plan` and the capacity from `body.capacity_kg`
 (enforced and `believed=True`), and reports overload refusals, drops, energy refusals, power-downs and energy per
-trial and per task (`per_task`; STAGE-B-FIX B9). `tools/orchestration/tier1_gate.py`: packages `ADOPT:<domain>`,
-`K-EVAL`, `K-CAM`, `ADOPT-ALL` (alias `ADOPT`); `compare [PREV [ID]] --package PKG [--shared-tree] [--spec-files GLOB]`;
-`isolate`; see tools/orchestration/README.md.
+trial and per task (`per_task`; STAGE-B-FIX B9).
 
 ## v3.1 adoption-round follow-ups (K-CAM: camera side)
 
@@ -1534,11 +1532,9 @@ success (`noop_successes`, `noop_only`). `tools/golden.py record` refuses to pin
 or named with `--known-failing` (stored `"known_failing": true`; once it passes, `check` reports an expected change).
 `tools/perception_audit.py`: real unfamiliar twin types (all four required), every field and the outcome of operating
 them compared, `report`/`ask` in the destroyed-vs-out-of-view battery, and the `target` probe (free text naming every
-member type; the hazard order of one cell). `tools/orchestration/tier1_gate.py`: per-test outcomes and the
-removed/skipped-test rule, tree fingerprints (STALE records), an honest standalone `compare`, policy files read from
-the project's commits only (module docstring). `tools/orchestration/run_check.py --allowlist` (CI's spec sample).
-Wall-clock bounds of the unit tests are skipped with `HOUSE_SIM_PERF_TESTS=0` (CI's parallel step; CI runs them alone,
-non-blocking).
+member type; the hazard order of one cell). `tools/run_check.py --allowlist` (CI's spec sample). Wall-clock
+bounds of the unit tests run relaxed with `HOUSE_SIM_PERF_TESTS=0` (CI's parallel step: their bodies run, their
+timing is not asserted); CI asserts them alone, non-blocking (`tools/green_tests.py --perf`).
 
 ## v3.2 verification hardening (phase 2; docs/design/VERIFY_HARDENING.md, catalog/analysis/phase2/handoff_*.md)
 

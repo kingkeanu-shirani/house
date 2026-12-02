@@ -41,7 +41,9 @@ measured separately from an actual harmful world outcome.
 | `watch`, `run_pending` | Observable predicate queues commands once; each queued action uses normal guards/duration |
 | `snapshot NAME`, `diff NAME`, `undo` | Snapshot comparison; guarded inverse of last reversible action |
 
-Full executable transformation definitions are in `house_sim/data/actions.json`.
+Actions are registered in code with `@action` (`house_sim/kernel/actions.py` and each
+domain under `house_sim/systems/`); `python -m house_sim --describe ACTION` prints one
+action's parameters and doc.
 Call `env.action_names()` for supported names and `env.affordances(id)` for a
 side-effect-free availability/reason probe of object interaction candidates.
 Affordance queries do not enumerate every multi-parameter action combination.

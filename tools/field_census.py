@@ -13,7 +13,7 @@ without it the census tells robot-window steps from waits: a field changed in an
 "physical?" -- a physical or volition write --, one changed in an action step "robot?"). It proposes a class for
 every field without an explicit one: written only by physical writers in idle -> process; written by robot actions
 -> setting (or condition / content by name); and prints the fields it saw written that have no explicit class (the
-error part of L-WATCH). --out writes the census JSON (default catalog/analysis/phase2/field_census.json).
+error part of L-WATCH). --out writes the census JSON (default catalog/records/field_census.json).
 
 --unclassified: every property name of the type data (house_sim/data/types/<domain>.json) that is classified neither
 explicitly (the domain's house_sim/data/verify/watch/<domain>.json, per type or per field) nor by a kernel name or
@@ -33,7 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-DEFAULT_OUT = ROOT / "catalog" / "analysis" / "phase2" / "field_census.json"
+DEFAULT_OUT = ROOT / "catalog" / "records" / "field_census.json"
 WAIT_ACTIONS = ("wait", "run_pending")
 
 

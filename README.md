@@ -7,12 +7,12 @@ It runs entirely on Python's standard library. No GPU, Isaac Lab or API key is u
 
 **This is a partial implementation of the attached large build brief.**
 Every catalog entry is recorded; only the entries with verified executable
-scenarios are marked DONE in `coverage.csv`. Each implemented scenario carries a
+scenarios are marked DONE by `python -m house_sim --verify` (in the generated
+`coverage.csv`). Each implemented scenario carries a
 fidelity label: S (symbolic), G (grid geometry) or P-approx (lumped physical
 approximations). This is not a trained LLM, a physics simulator, or evidence
-that a robot can perform these chores in a real home. See `coverage.csv` for
-coverage and `docs/KNOWN_LIMITS.md` for missing capabilities. `FINAL_REPORT.md`
-describes the first prototype (October 2026) and is kept as history.
+that a robot can perform these chores in a real home. See `docs/KNOWN_LIMITS.md`
+for the measured coverage (section 1) and the missing capabilities.
 
 ## Start on Windows
 
@@ -32,7 +32,7 @@ If `py` is unavailable, use `python`. On macOS/Linux use `python3`.
 VS Code is optional. This expanded version needs the whole extracted folder,
 not just its small `house_env.py` launcher.
 
-At the prompt, enter `look`, use an exit such as `move room_2`, or type `help`.
+At the prompt, enter `look`, use an exit it lists (such as `move kitchen_1`), or type `help`.
 IDs identify objects; labels such as “cup” can refer to more than one object.
 
 ## Try it working automatically
@@ -48,16 +48,18 @@ This demonstrates the environment/agent boundary, not learned reasoning.
 below (`python -m house_sim --run-agent ...`) is the current route.
 
 ```console
-py house_env.py --demo clean
-py house_env.py --demo clarify
-py house_env.py --demo rain_watch
-py house_env.py --demo laundry_watch
+py house_env.py --demo T-ce25a2474ffb3d-01
+py house_env.py --demo A-8910a09f802fbf-01
+py house_env.py --demo X-d734ea3e299b16-01
 py house_env.py --list-tasks
 ```
 
-`--demo` uses a **privileged scripted reference policy** to verify a task family.
-It is deliberately separate from the observation-only search agent. `--task clean`
-opens that scenario for you to solve manually. A catalog ID also works with `--task`.
+`--demo ID` runs a catalog entry's **privileged scripted reference plan** and prints
+its evaluation. The three above carry a fragile cup to another table, keep a standing
+order to close the windows once it starts raining, and smother a stovetop grease fire.
+This is deliberately separate from the observation-only search agent. `--task ID`
+opens the same scenario for you to solve manually; both also take an entry's exact
+title. `--list-tasks` counts the entries per authoring status and section.
 
 ## Layouts, saves and replays
 
@@ -65,8 +67,8 @@ opens that scenario for you to solve manually. A catalog ID also works with `--t
 py house_env.py --rooms 20 --floors 3 --seed 42
 py house_env.py --rooms 8 --outdoors --export my_house.json
 py house_env.py --house my_house.json
-py house_env.py --demo clean --replay-out clean_replay.json
-py house_env.py --replay clean_replay.json
+py house_env.py --demo T-ce25a2474ffb3d-01 --replay-out cup_replay.json
+py house_env.py --replay cup_replay.json
 ```
 
 `--export` refuses to overwrite a file. A layout export is an initial world;
@@ -77,21 +79,31 @@ state and undo history. Reload with `py house_env.py --load-state state.json`.
 ## Tests and coverage
 
 ```console
-py -m unittest discover -s tests -v
+py tools/py39_lint.py
+py tools/green_tests.py 4
+py -m unittest tests.test_clock -v
 py house_env.py --verify
 py tools/report.py
 py house_env.py --demo
 ```
 
-The full audit takes several minutes and checkpoints every 100 entries. It runs
-reference, idle and wrong-action policies on seeds 0, 1, 2, 41 and 97 for every
-implemented catalog entry. Section demos use a separate seed, 701, and verify
-their replays. Missing section demos are explicitly listed in `demos/manifest.json`.
+`tools/green_tests.py N` runs every `tests/test_*.py` in its own process, normally
+and with `HOUSE_SIM_STRICT=1`, N at a time, as CI does (about an hour). Run single
+files while you work, as in the last line above.
 
-`coverage.csv` is the authoritative status table. Editing engine/generator code
-invalidates old verification hashes; rerun `--verify` to restore verified status.
-`tasks/specs.jsonl` keeps conservative registration statuses from compilation;
-the coverage report upgrades a candidate only when current evidence passes.
+The full audit (`--verify`) takes a quarter of an hour or more (17 minutes on a busy
+machine) and checkpoints every 100 entries. It runs reference, idle and wrong-action
+policies on seeds 0, 1, 2, 41 and 97 for every implemented catalog entry and writes
+`reports/verification.jsonl`, `coverage.csv` (the status table) and the coverage
+report; `tools/report.py` rebuilds `coverage.csv`, `reports/COVERAGE.md` and
+`reports/coverage_summary.json` from the evidence already there. These are generated,
+git-ignored files: a fresh clone has none (`reports/README.md`). Editing engine or
+generator code makes the evidence stale; rerun `--verify`. Run `--demo` after
+`--verify`: it replays one DONE entry per catalog section on the held-out seed 701
+and rewrites `demos/` for every section. The five demos in `demos/replays/` are a
+sample (`demos/manifest.json`). `tasks/specs.jsonl` keeps conservative registration
+statuses from compilation; the coverage report upgrades a candidate only when
+current evidence passes.
 
 ## Evaluate an agent
 
@@ -112,10 +124,12 @@ py -m house_sim --viewer results\<random_run_id>\episodes.jsonl#0
   (`reset(instruction, observation, action_catalog)`, `act(observation, last_result)`; see `docs/EVAL_HARNESS.md`).
 * **`--verify-on-the-fly`** checks the selected task specs on the dev seeds before running them. Without it only
   specs with current evidence in `reports/verification.jsonl` run, and that evidence goes stale whenever simulator
-  code changes. `--allow-unverified` runs specs unverified (labelled as such).
+  code changes. A fresh clone has no evidence: pass `--verify-on-the-fly` or run `--verify` first.
+  `--allow-unverified` runs specs unverified (labelled as such).
 * **Results** go to `results/<run_id>/`: `run.json`, `episodes.jsonl`, `logs/` (enough to re-score by replay),
-  `replays/` (1-3 MB per episode; add `--no-replays` for large runs). `--leaderboard` writes `reports/leaderboard.md/.csv/.json/.html` with 95% bootstrap intervals and a
-  failure taxonomy; `--verify-submission` replays every logged command and rejects any score that does not match.
+  `replays/` (1-3 MB per episode; add `--no-replays` for large runs). `--leaderboard` writes
+  `reports/leaderboard.md/.csv/.json/.html` (local, git-ignored) with 95% bootstrap intervals and a failure taxonomy;
+  `--verify-submission` replays every logged command and rejects any score that does not match.
 * **Splits**: `train` (unlimited public seeds), `dev` (seeds 0, 1, 2, 41, 97) and a hidden `test` split:
   `py -m house_sim --init-split-key`, then `py -m house_sim --build-test-manifest --verify` (verifies the hidden
   seeds; writes the private manifest under `%USERPROFILE%\.house_ai` and the public `reports/test_commitment.json`),
@@ -138,24 +152,31 @@ Details: `docs/EVAL_HARNESS.md`, `docs/SPLITS.md`, `docs/DATASET.md`, `docs/VIEW
 | Location | Purpose |
 |---|---|
 | `house_env.py` | Simple launcher and compatible public imports |
-| `house_sim/kernel/` | World state, guarded actions (`engine.py`), perception, physics approximations, evaluation and persistence |
-| `house_sim/systems/` | The 16 household domains (cleaning, food, pets, plumbing and the rest) |
-| `house_sim/generator/` | Procedural houses, layouts and households |
-| `house_sim/eval/` | Agent harness, scoring, splits, leaderboard, dataset export and viewer |
-| `house_sim/engine.py`, `house_sim/world.py` | Compatibility imports for the first prototype |
-| `house_sim/agent.py` | Observation-only search baseline |
-| `house_sim/language.py` | Limited deterministic command grammar |
+| `house_sim/kernel/` | The world kernel: journaled state, actions, time, geometry, perception, camera, robot body, physics, evaluation and replays (`docs/KERNEL_API.md`) |
+| `house_sim/systems/` | The 16 mechanics domains (cleaning, food, climate, ...): their object types, actions and systems (`docs/CONVENTIONS.md`, `docs/DOMAINS.md`) |
+| `house_sim/tasks/` | Task specs: expansion, setup, the plan runner and the multi-seed verifier (`docs/TASK_SPEC.md`) |
+| `house_sim/generator/` | Procedural houses and households (`docs/GENERATOR.md`) |
+| `house_sim/eval/` | Agent evaluation: runs, scoring, leaderboards, splits, dataset export and the viewer (`docs/EVAL_HARNESS.md`) |
+| `house_sim/data/` | Declarative data: object types, physics laws, generator tables, vocabulary, speech and verification settings |
+| `house_sim/cli.py`, `audit.py` | Command line; the `--verify` audit, coverage report and section demos |
+| `house_sim/world.py`, `agent.py`, `language.py` | Abstract `--rooms` layouts, the observation-only search baseline and the small command grammar |
 | `catalog/raw/` | Unchanged supplied inputs |
 | `catalog/entries.jsonl` | Stable IDs, verbatim source text and byte spans |
-| `tasks/` | Requirement specs, family mapping and executable examples |
-| `reports/` | Coverage tables, verification evidence and pending requirements |
+| `catalog/records/` | Per-entry analysis records, seed features and field census read by the spec lint and verifier |
+| `catalog/review/` | Review sessions, exemptions and the notes on the check logs |
+| `tasks/` | Authored task specs (`tasks/authored/`), the compiled `specs.jsonl`, family mapping and examples |
+| `reports/` | Generated coverage, verification and leaderboard output (git-ignored; `reports/README.md`) |
+| `demos/` | Five sample section demos (replays) and their manifest |
+| `datasets/sample/` | A small exported dataset (a test fixture; `docs/DATASET.md`) |
+| `tests/` | The unit tests; `tests/data/` holds pinned digests and goldens, the perf registry and the allowlist |
 | `docs/` | Architecture, API, task schema, safety, evaluation and extensions |
+| `tools/` | Command-line tools, including the CI runners (`green_tests.py`, `run_check.py`) and the Python 3.9 lint |
 
 Optional installation into an existing Python environment with pip/setuptools:
 
 ```console
 python -m pip install . --no-deps --no-build-isolation
-house-ai --demo clean
+house-ai --demo T-ce25a2474ffb3d-01
 ```
 
 Running directly from the extracted folder needs neither pip nor setuptools.

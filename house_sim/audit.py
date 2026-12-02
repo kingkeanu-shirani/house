@@ -18,7 +18,7 @@ FIDELITY_NOTE = {"S": "Symbolic state and predicates", "G": "Geometric grid/box 
 def fingerprint(root=ROOT):
     source = Path(__file__).resolve().parent
     # simulation code and data only: evaluation tooling (house_sim/eval) does not change outcomes
-    paths = sorted(p for p in source.rglob("*.py") if "legacy_v1" not in p.parts and "__pycache__" not in p.parts
+    paths = sorted(p for p in source.rglob("*.py") if "__pycache__" not in p.parts
                    and "eval" not in p.relative_to(source).parts)
     paths += sorted(p for p in (source / "data").rglob("*.json"))
     templates = root / "tasks" / "templates"
@@ -201,8 +201,14 @@ def demo(root=ROOT, emit=print, seed=701):
     """Held-out seed demo for one DONE entry per section, saved as replays and replay-verified."""
     from .kernel.engine import HouseEnv
     from .tasks.runner import build, run_plan
-    with (root / "coverage.csv").open(encoding="utf-8") as stream:
-        done = {r["id"] for r in csv.DictReader(stream) if r["status"] == "DONE"}
+    path = root / "coverage.csv"
+    done = set()
+    if path.is_file():
+        with path.open(encoding="utf-8") as stream:
+            done = {r["id"] for r in csv.DictReader(stream) if r["status"] == "DONE"}
+    if not done:
+        raise ValueError("no DONE entry in {}: run `python -m house_sim --verify` first "
+                         "(--demo rewrites demos/manifest.json)".format(path))
     records = read_jsonl(root / "tasks/specs.jsonl")
     sections = []
     seen, scenarios, failures = set(), [], []

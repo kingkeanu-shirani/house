@@ -317,7 +317,8 @@ where triggered, the existence guard on protective success predicates, verificat
 (realistic perception) with evidence gating, the formula budgets and the batteries. The declarations below are what
 the lints ask for. `python -m house_sim --draft-hardening FILE --ids ID` prints suggestions for them (it writes
 nothing into the spec); `python tools/protect_map.py ID` drafts the protect map; `python tools/show_entries.py batch
-N` prints the draft protect map beside each entry's analysis record.
+N` prints the draft protect map beside each entry's analysis record (run `python tools/make_batches.py` first: it
+writes the git-ignored `catalog/analysis/batches/`).
 
 | key | where | meaning |
 |---|---|---|

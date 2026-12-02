@@ -30,8 +30,8 @@ The project is developed on Python 3.14 and supported from 3.9; a 3.10+ feature 
   `fromisoformat("...Z")`. `str.removeprefix` and friends are 3.9.
 
 Default paths: house_sim/, tools/ and tests/ under --root (default: this project) and the top-level *.py files. Prints
-`path:line: message` per violation and a total; exit status 1 when there is any (CI and the tier-1 gate's G1 run it),
-0 otherwise. --json writes {"files", "violations": [{"path", "line", "message"}]}.
+`path:line: message` per violation and a total; exit status 1 when there is any (CI runs it), 0
+otherwise. --json writes {"files", "violations": [{"path", "line", "message"}]}.
 """
 import argparse
 import ast

@@ -29,7 +29,7 @@ def load():
             e = json.loads(line)
             entries[e["id"]] = e
     analysis = {}
-    for path in sorted((ROOT / "catalog/analysis").glob("part_*.jsonl")):
+    for path in sorted((ROOT / "catalog/records").glob("part_*.jsonl")):
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 r = json.loads(line)

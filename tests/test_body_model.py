@@ -1529,8 +1529,6 @@ class BodyAudit(PhysicsFakes):
         self.assertEqual(written, ["baseline.json", "baseline_partial.json"])
         self.assertTrue(record["partial"])
         self.assertEqual(len(runs), 2)
-        gate = Path(ROOT) / "tools" / "orchestration" / "tier1_gate.py"
-        self.assertIn('"--baseline", "--out"', gate.read_text(encoding="utf-8"))   # G9 writes into the gate folder
 
 
 # ----------------------------------------------------------------------

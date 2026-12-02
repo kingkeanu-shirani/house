@@ -5,7 +5,7 @@ usage:
   python tools/protect_map.py T-d990c58b123a5e-01 --json     # the draft as JSON (lint.draft_protect_map)
   python tools/protect_map.py --coverage                     # the rule table's coverage over every analysis record
 
-Each analysis protect item (catalog/analysis/part_*.jsonl) is mapped to candidate guard references by the
+Each analysis protect item (catalog/records/part_*.jsonl) is mapped to candidate guard references by the
 deterministic rule table house_sim/data/verify/protect_rules.json (regular expressions to references of the 7.3
 grammar, and the protections.restore revocations lights and doors need). Candidates are drafts: the author confirms,
 narrows ({binding} / .field) or replaces each one, waives an item with a reason, and lint L-PROTECT checks the result.

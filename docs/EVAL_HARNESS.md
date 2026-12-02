@@ -296,7 +296,7 @@ A catalog id authored in more than one `tasks/authored/*.json` file (while an au
 `load_specs()` with a warning and listed in `run.json` `authored_conflicts`, instead of making every spec unusable
 (`house_sim.eval.common.load_authored`).
 
-## How a spec becomes "verified": the release gate and orchestrator checks
+## How a spec becomes "verified": the CI checks
 
 Verification (`house_sim/tasks/verify.py`) runs on every seed: the initial state and waiting out the budget must not
 satisfy the task, the reference plan must (strictly), and every wrong plan must run fully and fail. A wrong plan that
@@ -309,30 +309,17 @@ that stopped a harm -- safety, privacy, social, authority -- and a plan declarin
 full rule). Each wrong plan's record keeps its failure labels, their classes (`reasons`), its goal fraction, the
 actions it attempted and whether it acted.
 
-Three tools stand between an edit and a spec counted as verified; none of them trusts an agent's own report:
+CI stands between an edit and a spec counted as verified; it trusts no author's own report:
 
-* **The tier-1 gate** (`tools/orchestration/tier1_gate.py`, `tools/orchestration/README.md`): every package records
-  the whole check list before hand-over. Absolute rules: every authored spec passes in its own mode on every seed
-  (G2-ABS) and every test passes, except unexpired entries of the main session's dated allowlist. Every verdict
-  change and every edited spec needs the package's reviewed row (bound to the spec files the package owns) and the
-  main session's committed signature. Audits fail on any leak, crash, defect or nondeterministic replay; a check that
-  should have run and did not counts as a failure; the fuzzer reports per-action success coverage (a physical action
-  that "succeeds" without changing the world is no success). A record is a hand-over only when it ran every check on
-  one tree (this project or an isolated copy of one of its commits), on all verification seeds with the package's
-  extras, and was compared with the package's hand-over base. The gate's rules (package scopes, allowed changes,
-  budgets, sub-stages) are committed policy (`tools/orchestration/gate_policy/rules.json`), and a record made by gate
-  code that differs from the committed one is no hand-over. Wall-clock bounds are no correctness verdict but stay
-  correctness coverage: the unit runs run every bound with its timing relaxed (its body and functional assertions run;
-  `tools/orchestration/wallclock.py`), every bound is registered (`gate_policy/perf_tests.json`), and G7 asserts them
-  alone, each passing when one of 3 attempts meets it. G1 also runs the Python 3.9 lint (`tools/py39_lint.py`).
-* **Orchestrator checks** (`tools/orchestration/run_check.py`): the authoring workflow re-runs `--check` itself
-  after every author and review step and appends the verdicts to a hash-chained log
-  (`catalog/review/check_log/orchestrator.jsonl`); the batch's result is the tool's passing set.
-* **CI** (`.github/workflows/ci.yml`): the Python 3.9 lint, the unit suite and every spec on one seed, on Python 3.9
-  and 3.14, Windows and Linux, offline (`HOUSE_AI_FORBID_NETWORK=1`), no secrets; a spec the gate's committed allowlist
-  excuses on its failing seed does not fail the spec step. The unit suite runs every wall-clock bound relaxed and fails
-  on an unregistered bound or one that skips its body; the bounds' timing is asserted in a separate, informational
-  `perf` job (`tools/orchestration/green_tests.py --perf`: alone, best of 3), so a slow shared runner never turns CI
+* **CI** (`.github/workflows/ci.yml`): the Python 3.9 lint (`tools/py39_lint.py`), the unit suite
+  (`tools/green_tests.py`: every test file in its own process, normally and with `HOUSE_SIM_STRICT=1`) and every spec
+  on one seed (`tools/run_check.py run --all --seeds 41 --allowlist`, which records the verdicts itself in a
+  hash-chained log), on Python 3.9 and 3.14, Windows and Linux, offline (`HOUSE_AI_FORBID_NETWORK=1`), no secrets. A
+  spec that an unexpired entry of the committed, dated allowlist `tests/data/known_failing.json` excuses on its
+  failing seeds does not fail the spec step. The unit suite runs every wall-clock bound relaxed (its body and
+  functional assertions run; `tools/wallclock.py`) and fails on a bound missing from the registry
+  `tests/data/perf_tests.json` or one that skips its body; the bounds' timing is asserted in a separate,
+  informational `perf` job (`tools/green_tests.py --perf`: alone, best of 3), so a slow shared runner never turns CI
   red.
 
 ### Schema-4 specs (VERIFY_HARDENING; docs/EVALUATION.md "Verification hardening")

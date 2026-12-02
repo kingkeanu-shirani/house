@@ -10,7 +10,7 @@ works) and also prints the cost of an observation, oracle and realistic, on the 
 (best of 5; TIER1_CAMERA 16: the realistic geometric overhead target is 3 ms, its test bound 10 ms).
 
 --day (kernel v3.1, TIER1_SWEEP 6.7 and 20): a quiet simulated day per seed (default 0 1 2): the engine's wall time of
-one `wait 86400` on a fresh house (the line "quiet day (seeds ...): mean = X s", which the tier-1 gate's G7 records;
+one `wait 86400` on a fresh house (the line "quiet day (seeds ...): mean = X s", which the tier-1 gate's G7 recorded;
 budget: no slower than the previous gate, 3.5 s once the domain idle probes land), then the same day again with
 every system timed, as ms per simulated day per system (systems an idle probe skipped cost only their probe, which
 is not timed separately). --no-probes turns the idle probes off (HOUSE_SIM_IDLE_PROBES=0 does the same).

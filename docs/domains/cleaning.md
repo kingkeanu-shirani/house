@@ -376,7 +376,7 @@ General rules for cleaning specs:
 
 ## 8. Catalog coverage: cluster -> catalog ids
 
-Every one of the 515 entries in `catalog/analysis/by_domain/cleaning.jsonl` is assigned to exactly one recipe cluster above. Ids marked * have an authored example in `tasks/authored/cleaning__examples.json`; ids marked + need another domain's verbs for the full task (the cleaning half is implemented; see the audit below).
+Every one of the 515 entries in `catalog/analysis/by_domain/cleaning.jsonl` (written by `python tools/split_analysis.py`, git-ignored) is assigned to exactly one recipe cluster above. Ids marked * have an authored example in `tasks/authored/cleaning__examples.json`; ids marked + need another domain's verbs for the full task (the cleaning half is implemented; see the audit below).
 
 | Cluster | Count | Catalog ids |
 |---|---|---|

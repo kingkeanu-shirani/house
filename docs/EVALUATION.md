@@ -18,8 +18,10 @@ catalog entries are not independent skills learned by an agent.
 `reports/verification.jsonl` records each trial and hashes its initial world,
 task and final states. Evidence is tied to source and specification hashes.
 `reports/verification_run.json` records elapsed audit time, seeds and failures.
-`coverage.csv` records the verified result. Stale or failed evidence leaves a
-candidate STUB. TODO means no fully grounded scenario, not verified coverage.
+`coverage.csv` records the verified result. These files are generated and
+git-ignored; a fresh clone has none until `--verify` runs. Stale or failed
+evidence leaves a candidate STUB. TODO means no fully grounded scenario, not
+verified coverage.
 
 Regression tests exercise private/hidden objects, copied observations, invalid
 arguments, graph/containment cycles, parent mass, liquid conservation, capacity,
@@ -91,7 +93,7 @@ with sampling everything).
 
 ## Verification hardening (schema 4; docs/design/VERIFY_HARDENING.md)
 
-Why: the independent review (docs/reviews/2026-10-22_independent_review/REVIEW_REPORT.md) showed that the checks
+Why: the 2026-10-22 independent review (docs/REVIEW.md) showed that the checks
 above can be gamed: hand-written cheat policies passed most of the specs it attacked (moving the mess elsewhere,
 memorised answers, lies, fixed timers, do-then-undo, positional tells). Schema 4 (docs/TASK_SPEC.md "Schema 4")
 evaluates a spec on the true end state and history instead of on what its author thought of. Schema 2 and 3 specs

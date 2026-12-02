@@ -1,7 +1,7 @@
 __pycache__/
 *.pyc
 # packaging output at the project root only: a build/ or dist/ folder inside house_sim/, tests/ or tools/ is
-# source that git and the gate must see (closeout_REV finding 1)
+# source that git must see (closeout_REV finding 1)
 /build/
 /dist/
 *.egg-info/
@@ -23,21 +23,43 @@ private_results/
 *__PRIVATE.*
 *__PRIVATE/
 
-# stale generated files moved aside (contain local paths; regenerate instead)
-archive/stale_*/
+# local archives, snapshots and partial patches (kept on disk, never in git; some contain local paths)
+/archive/
 # earlier git history, imported into this repository instead
 history.bundle
-# local snapshot archives (kept on disk, not in git)
-archive/*.zip
-tools/orchestration/green_tests.json
-# tier-1 gate records (local working data, large and machine-specific; regenerate with tools/orchestration/tier1_gate.py)
-catalog/analysis/tier1/gate/
-# partial work of interrupted agents (backups for resuming)
-archive/partial_adopt_*.patch
+# locally generated catalog analysis: batches (tools/make_batches.py) and by_domain (tools/split_analysis.py)
+/catalog/analysis/
 
 # generated-house and run caches of the verifier (VERIFY_HARDENING 9.7, 10.5, 22.8; regenerate, never commit)
 reports/cache/
 
-# local assistant notes and settings: they stay on each machine, not in the repository
+# local tool notes and settings: they stay on each machine, not in the repository
 CLAUDE.md
 .claude/
+
+# secrets and per-machine files (never commit)
+.env
+.env.*
+*.pem
+episode_nonce.key
+# held back from the public repository (the maintainer's copies; docs/REVIEW.md)
+/private/
+# local tool caches and scratch folders
+.pytest_cache/
+.impeccable/
+/scratch/
+/tmp/
+
+# generated outputs: regenerate, never commit (reports/README.md). Named one by one: a bare *.jsonl would also hide
+# tracked inputs (catalog/entries.jsonl, tasks/specs.jsonl, datasets/sample/*.jsonl, catalog/records/*.jsonl)
+/coverage.csv
+/reports/verification.jsonl
+/reports/verification_run.json
+/reports/verification_forced.jsonl
+/reports/verification_forced_run.json
+/reports/pending.jsonl
+/reports/COVERAGE.md
+/reports/coverage_summary.json
+/reports/leaderboard.*
+/reports/evidence_replay.json
+/reports/harden_audit/

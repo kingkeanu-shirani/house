@@ -4,8 +4,8 @@ tests/data/gen1_digests.json was recorded before any generator work (tier-1 A0) 
 (ADOPT: domain type data changed record fields, never a placement): the digest of generate_house(seed, **house) for
 seeds 0-19 with default options and for every distinct generation-1 `house` block of the authored specs on seeds 0, 1,
 2, 41 and 97 (a block with gen 2 is a generation-2 house: not pinned here). This file checks every default entry and
-one entry per distinct house block; HOUSE_SIM_GEN1_ALL=1 checks all of them (tools/orchestration/tier1_gate.py G5 does
-that on every gate).
+one entry per distinct house block; HOUSE_SIM_GEN1_ALL=1 checks all of them, as does `python tools/gen1_digests.py`
+(which also re-records the file: --write).
 
 Run: python -m unittest tests/test_generator_compat.py   (also with HOUSE_SIM_STRICT=1)
 """

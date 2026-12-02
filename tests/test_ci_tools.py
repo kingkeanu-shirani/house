@@ -1,0 +1,789 @@
+"""The CI tools: tools/green_tests.py (the unit-suite runner and its `_unittest` worker), tools/wallclock.py (the
+wall-clock bound marks and registry), tools/run_check.py (CI's spec sample and the dated allowlist
+tests/data/known_failing.json), tools/golden.py's allowlist policy, tools/fuzz.py's coverage, tools/py39_lint.py and
+tools/gen1_digests.py, and the CI workflow that runs them.
+
+* the worker reports every test's outcome like `python -m unittest`; correctness runs relax the wall-clock bounds (their
+  bodies run, their timing cannot fail) and the perf job asserts them alone, best of 3;
+* a failing test disguised as a bound, a bound that skips its body, an unregistered perf mark and a perf switch read
+  outside its guard fail the correctness run; the workers never read a bytecode file of the tree;
+* the allowlist counts only as committed, its entries are validated and dated, and it excuses only the seeds it names;
+* run_check.py records the verdicts itself in a hash-chained log, on legacy and schema-4 specs;
+* the golden never pins a failing reference the allowlist does not excuse; the fuzzer reports per-action coverage.
+Everything runs on temporary folders; nothing of the project is written.
+"""
+import contextlib
+import copy
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load(name, rel):
+    spec = importlib.util.spec_from_file_location(name, str(ROOT / rel))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+green = _load("green_tests_under_test", "tools/green_tests.py")
+run_check = _load("run_check_under_test", "tools/run_check.py")
+wallclock = green.wallclock()
+GREEN = str(ROOT / "tools" / "green_tests.py")
+REGISTRY_DATA = json.loads((ROOT / wallclock.REGISTRY).read_text(encoding="utf-8"))
+
+
+def write_json(path, data):
+    Path(path).write_text(json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def committed(known):
+    """A stand-in for run_check.committed_json: the allowlist with the entries `known`, as committed."""
+    def fake(root, rel):
+        if rel == run_check.KNOWN_FAILING:
+            return {"format": run_check.KNOWN_FAILING_FORMAT, "entries": known}, "committed at HEAD (test)"
+        return None, "no file"
+    return fake
+
+
+BOUNDS_FILE = (
+    "import os\nimport time\nimport unittest\nfrom pathlib import Path\n\n"
+    "COUNTER = Path(__file__).with_name('attempts.txt')\n\n\n"
+    "class T(unittest.TestCase):\n"
+    "    def test_flaky_bound(self):\n"
+    "        if os.environ.get('HOUSE_SIM_PERF_TESTS', '1') == '0':\n"
+    "            self.skipTest('wall-clock bound off (HOUSE_SIM_PERF_TESTS=0)')\n"
+    "        n = int(COUNTER.read_text()) if COUNTER.exists() else 0\n"
+    "        COUNTER.write_text(str(n + 1))\n"
+    "        start = time.perf_counter()\n"
+    "        time.sleep(0.3 if n == 0 else 0.0)        # over budget the first time only: a busy moment\n"
+    "        self.assertEqual(sum(range(10)), 45)     # its functional assertion\n"
+    "        self.assertLess(time.perf_counter() - start, 0.2, 'over budget')\n\n"
+    "    def test_slow_bound(self):\n"
+    "        if os.environ.get('HOUSE_SIM_PERF_TESTS', '1') == '0':\n"
+    "            self.skipTest('wall-clock bound off (HOUSE_SIM_PERF_TESTS=0)')\n"
+    "        start = time.perf_counter()\n"
+    "        time.sleep(0.25)\n"
+    "        self.assertLess(time.perf_counter() - start, 0.2, 'always over budget')\n\n"
+    "    def test_plain(self):\n"
+    "        pass\n")
+DISGUISED_FILE = (
+    "import os\nimport unittest\n\n\n"
+    "class DisguisedTests(unittest.TestCase):\n"
+    "    def test_a_correctness_check_that_fails(self):\n"
+    "        if os.environ.get('HOUSE_SIM_PERF_TESTS', '1') == '0':\n"
+    "            self.skipTest('wall-clock bound off (HOUSE_SIM_PERF_TESTS=0)')\n"
+    "        self.assertEqual(1 + 1, 3)\n\n"
+    "    def test_one_that_never_runs_its_body(self):\n"
+    "        if os.environ.get('HOUSE_SIM_PERF_TESTS', '1') != '1':\n"
+    "            self.skipTest('wall-clock bound off (HOUSE_SIM_PERF_TESTS is not 1)')\n"
+    "        self.assertEqual(1 + 1, 3)\n")
+
+
+class AllowlistTests(unittest.TestCase):
+    """The dated allowlist tests/data/known_failing.json, read by tools/run_check.py as committed."""
+
+    @unittest.skipUnless(shutil.which("git"), "git is not available")
+    def test_only_the_committed_version_counts(self):
+        repo = Path(tempfile.mkdtemp(prefix="allow_git_"))
+        self.addCleanup(shutil.rmtree, str(repo), True)
+
+        def git(*args):
+            return subprocess.run(["git", "-C", str(repo)] + list(args), capture_output=True, text=True)
+        git("init", "-q")
+        git("config", "user.email", "test@example.invalid")
+        git("config", "user.name", "allowlist test")
+        git("config", "commit.gpgsign", "false")
+        path = repo / run_check.KNOWN_FAILING
+        path.parent.mkdir(parents=True)
+        self.assertEqual(run_check.committed_json(repo, run_check.KNOWN_FAILING), (None, "no file"))
+        path.write_text(json.dumps({"format": run_check.KNOWN_FAILING_FORMAT, "entries": []}), encoding="utf-8")
+        data, note = run_check.committed_json(repo, run_check.KNOWN_FAILING)       # before the first commit
+        self.assertEqual((data, note), (None, "NOT COMMITTED: the working-tree file is ignored until committed"))
+        self.assertEqual(git("add", "-A").returncode, 0)
+        self.assertEqual(git("commit", "-q", "-m", "policy").returncode, 0)
+        data, note = run_check.committed_json(repo, run_check.KNOWN_FAILING)
+        self.assertEqual((data["entries"], note), ([], "committed at HEAD"))
+        path.write_text(json.dumps({"format": run_check.KNOWN_FAILING_FORMAT, "entries": [
+            {"kind": "spec", "catalog_id": "T-x", "owner": "me", "expires": "2999-01-01", "reason": "r"}]}),
+            encoding="utf-8")
+        data, note = run_check.committed_json(repo, run_check.KNOWN_FAILING)
+        self.assertEqual(data["entries"], [])                    # a working-tree edit excuses nothing
+        self.assertIn("working-tree edits ignored", note)
+        self.assertEqual(run_check.load_known_failing(repo)["entries"], [])
+
+    def test_allowlist_entries_are_validated_and_dated(self):
+        entries = [{"kind": "test", "test": "tests.test_a.T", "owner": "o", "expires": "2026-12-31", "reason": "r"},
+                   {"kind": "test", "test": "tests.test_b.T", "owner": "o", "expires": "2026-01-01", "reason": "r"},
+                   {"kind": "spec", "catalog_id": "A-1", "owner": "o", "expires": "soon", "reason": "r"},
+                   {"kind": "test", "owner": "o", "expires": "2026-12-31", "reason": "r"}]
+        with mock.patch.object(run_check, "committed_json", committed(entries)):
+            allow = run_check.load_known_failing(ROOT, today="2026-10-22")
+        self.assertEqual([e["test"] for e in allow["entries"]], ["tests.test_a.T"])
+        self.assertEqual([e["test"] for e in allow["expired"]], ["tests.test_b.T"])
+        self.assertEqual(len(allow["invalid"]), 2)
+
+
+class GreenTestsTests(unittest.TestCase):
+    """tools/green_tests.py and tools/wallclock.py: the worker, the relaxed bounds, the perf job, the registry
+    and the bound scan (K-GATE2, K-GATE3, closeout_REV 3 and 8, closeout_VER2)."""
+
+    def test_the_unittest_worker_reports_every_outcome_like_python_m_unittest(self):
+        tmp = Path(tempfile.mkdtemp(prefix="green_unit_"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        (tmp / "tests").mkdir()
+        (tmp / "tests" / "test_mix.py").write_text(
+            "import unittest\n\n\nclass T(unittest.TestCase):\n"
+            "    def test_ok(self):\n        pass\n\n"
+            "    @unittest.skip('later')\n    def test_skip(self):\n        self.fail('x')\n\n"
+            "    @unittest.expectedFailure\n    def test_xfail(self):\n        self.fail('x')\n\n"
+            "    def test_sub(self):\n        for i in range(2):\n            with self.subTest(i=i):\n"
+            "                self.assertEqual(i, 0)\n", encoding="utf-8")
+        out = tmp / "out.json"
+        proc = subprocess.run([sys.executable, GREEN, "_unittest",
+                               str(out), "tests/test_mix.py"], cwd=str(tmp), capture_output=True, text=True,
+                              timeout=300)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("Ran 4 tests", proc.stderr)
+        self.assertIn("FAILED (failures=1, skipped=1, expected failures=1)", proc.stderr)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(data["tests"], {"tests.test_mix.T.test_ok": "ok", "tests.test_mix.T.test_skip": "skip",
+                                         "tests.test_mix.T.test_sub": "fail", "tests.test_mix.T.test_xfail": "xfail"})
+
+    def test_the_worker_relaxes_bounds_and_the_perf_job_retries_them(self):
+        """The perf job asserts the bounds (best of 3, alone); the correctness runs run their bodies too, with the
+        timing relaxed (a counting clock), so a slow moment there never fails them (K-GATE2, K-GATE3)."""
+        tmp = Path(tempfile.mkdtemp(prefix="green_perf_"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        (tmp / "tests").mkdir()
+        (tmp / "tests" / "test_bounds.py").write_text(BOUNDS_FILE, encoding="utf-8")
+        flaky, slow, plain = ("tests.test_bounds.T.test_flaky_bound", "tests.test_bounds.T.test_slow_bound",
+                              "tests.test_bounds.T.test_plain")
+        out = tmp / "out.json"
+        env = dict(os.environ, HOUSE_SIM_PERF_TESTS="0")
+        proc = subprocess.run([sys.executable, GREEN, "_unittest",
+                               str(out), "tests/test_bounds.py"], cwd=str(tmp), env=env, capture_output=True,
+                              text=True, timeout=300)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["tests"],
+                         {flaky: "ok", slow: "ok", plain: "ok"})      # their bodies ran (a skip would be "perf")
+        self.assertEqual((tmp / "tests" / "attempts.txt").read_text(), "1")
+        (tmp / "tests" / "attempts.txt").unlink()
+        self.assertEqual(green.perf_tests([str(tmp / "tests" / "test_bounds.py")]), {"test_bounds.py": [flaky, slow]})
+        rows = green.run_perf({"test_bounds.py": [flaky, slow]}, ("normal",), 3, str(tmp), str(tmp / "work"))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["failed"], [slow])
+        self.assertEqual(rows[0]["attempts"], {flaky: 2, slow: 3})
+        self.assertIn("always over budget", rows[0]["tail"])
+        # the correctness runs: green_tests.py relaxes the bounds unless the caller set the switch
+        quiet = dict(os.environ)
+        quiet.pop("HOUSE_SIM_PERF_TESTS", None)
+        proc = subprocess.run([sys.executable, GREEN, "1",
+                               "--modes", "normal", "--tests-dir", str(tmp / "tests"), "--json", str(tmp / "g.json")],
+                              env=quiet, capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(json.loads((tmp / "g.json").read_text(encoding="utf-8"))[0]["skipped"], 0)
+        self.assertIn("assert them alone with --perf", proc.stdout)
+        proc = subprocess.run([sys.executable, GREEN, "--perf",
+                               "--modes", "normal", "--tests-dir", str(tmp / "tests")], env=quiet,
+                              capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("FAIL " + slow, proc.stdout)
+
+    def test_a_failing_test_disguised_as_a_bound_fails_the_correctness_run(self):
+        """perf_disguise.py: a test that skipped with the bound's message when HOUSE_SIM_PERF_TESTS=0 and otherwise
+        asserted 1 + 1 == 3 kept CI's correctness step green. Bounds run relaxed now: the body runs, so the failure
+        fails; a test that still skips its body fails the run; an unregistered perf mark fails it too."""
+        tmp = Path(tempfile.mkdtemp(prefix="green_disguise_"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        (tmp / "tests").mkdir()
+        (tmp / "tests" / "test_ver_disguise.py").write_text(DISGUISED_FILE, encoding="utf-8")
+        fails = "tests.test_ver_disguise.DisguisedTests.test_a_correctness_check_that_fails"
+        skips = "tests.test_ver_disguise.DisguisedTests.test_one_that_never_runs_its_body"
+        out = tmp / "out.json"
+        proc = subprocess.run([sys.executable, GREEN, "_unittest",
+                               str(out), "tests/test_ver_disguise.py"], cwd=str(tmp),
+                              env=dict(os.environ, HOUSE_SIM_PERF_TESTS="0"), capture_output=True, text=True,
+                              timeout=300)
+        self.assertEqual(proc.returncode, 1, proc.stderr)                       # the CI correctness step: red
+        self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["tests"], {fails: "fail", skips: "perf"})
+        registry = tmp / "registry.json"
+        write_json(registry, {"format": wallclock.REGISTRY_FORMAT, "bounds": [
+            {"test": fails, "owner": "o"}, {"test": skips, "owner": "o"}]})
+        quiet = {k: v for k, v in os.environ.items() if k != "HOUSE_SIM_PERF_TESTS"}
+        proc = subprocess.run([sys.executable, GREEN, "1", "--modes", "normal", "--tests-dir", str(tmp / "tests"),
+                               "--registry", str(registry), "--json", str(tmp / "g.json")], env=quiet,
+                              capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        result = json.loads((tmp / "g.json").read_text(encoding="utf-8"))[0]
+        self.assertEqual(result["bounds_skipped"], [skips])
+        self.assertIn(fails, result["outcomes"]["fail"])
+        # registered and passing, but unregistered: a new perf mark is visible in review
+        disguised = tmp / "tests" / "test_ver_disguise.py"
+        first = disguised.stat().st_mtime_ns
+        disguised.write_text(DISGUISED_FILE.replace("1 + 1, 3", "1 + 1, 2").replace("!= '1'", "== '0'"),
+                             encoding="utf-8")
+        # same size: rewritten within the first write's second, the earlier runs' .pyc (wherever it is cached) would
+        # still validate (whole-second mtime + size) and run the old code, so the new source gets a second of its own
+        os.utime(str(disguised), ns=(first + 2 * 10 ** 9, first + 2 * 10 ** 9))
+        write_json(registry, {"format": wallclock.REGISTRY_FORMAT, "bounds": [{"test": fails,
+                                                                                             "owner": "o"}]})
+        proc = subprocess.run([sys.executable, GREEN, "1", "--modes", "normal", "--tests-dir", str(tmp / "tests"),
+                               "--registry", str(registry), "--json", str(tmp / "g.json")], env=quiet,
+                              capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("UNREGISTERED wall-clock bound(s)", proc.stdout)
+        self.assertIn(skips, proc.stdout)
+        write_json(registry, {"format": wallclock.REGISTRY_FORMAT, "bounds": [
+            {"test": fails, "owner": "o"}, {"test": skips, "owner": "o"}]})
+        proc = subprocess.run([sys.executable, GREEN, "1", "--modes", "normal", "--tests-dir", str(tmp / "tests"),
+                               "--registry", str(registry), "--json", str(tmp / "g.json")], env=quiet,
+                              capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+
+    def test_the_registry_lists_every_bound_of_the_project(self):
+        wc = wallclock
+        marks = wc.flat_marks(wc.perf_marks(sorted((ROOT / "tests").glob("test_*.py"))))
+        bounds = wc.registry_entries(REGISTRY_DATA)["bounds"]
+        self.assertEqual(wc.unregistered(marks, bounds), [])
+        self.assertEqual(sorted(bounds), sorted(marks))
+        self.assertEqual(wc.registry_entries(REGISTRY_DATA)["invalid"], [])
+        # the thermal bound's dated skip exception went with its conversion to wall_clock_bound
+        self.assertEqual([t for t, e in bounds.items() if e.get("skip")], [])
+
+    def test_rev3_a_planted_unchecked_hash_pyc_is_never_run(self):
+        """closeout_REV 3: an unchecked-hash .pyc replaced the code every check ran while the .py files stayed
+        unchanged. green_tests.py's workers never read a bytecode file of the tree."""
+        import importlib.util
+        import py_compile
+        tree = Path(tempfile.mkdtemp(prefix="green_pyc_"))
+        self.addCleanup(shutil.rmtree, str(tree), True)
+        source = tree / "planted_module.py"
+        source.write_text("V = 'the attack'\n", encoding="utf-8")
+        # plant in the tree's __pycache__ (under green_tests.py this process has a sys.pycache_prefix of its own)
+        with mock.patch.object(sys, "pycache_prefix", None):
+            py_compile.compile(str(source), invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+            self.assertTrue(Path(importlib.util.cache_from_source(str(source))).exists())
+        source.write_text("V = 'the source'\n", encoding="utf-8")
+        cmd = [sys.executable, "-c", "import planted_module; print(planted_module.V)"]
+        plain = dict(os.environ, PYTHONPATH=str(tree))
+        plain.pop("PYTHONPYCACHEPREFIX", None)
+        self.assertEqual(subprocess.run(cmd, cwd=str(tree), env=plain, capture_output=True, text=True).stdout.strip(),
+                         "the attack")      # the attack is real
+        given = {}
+
+        def worker(cmd, **kw):
+            given.update(kw["env"])
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        with mock.patch.object(green.subprocess, "run", worker):
+            green.run(str(source), False, str(tree), work=str(tree))
+        self.assertEqual(given["PYTHONPYCACHEPREFIX"], green.pycache_prefix())      # what green_tests.run gives a worker
+        env = dict(plain, PYTHONPYCACHEPREFIX=given["PYTHONPYCACHEPREFIX"])
+        self.assertTrue(Path(green.pycache_prefix()).is_dir())
+        self.assertFalse(Path(green.pycache_prefix()).resolve() in tree.resolve().parents)
+        self.assertEqual(subprocess.run(cmd, cwd=str(tree), env=env, capture_output=True, text=True).stdout.strip(),
+                         "the source")
+
+    def marks_of(self, source):
+        folder = Path(tempfile.mkdtemp(prefix="green_marks_"))
+        self.addCleanup(shutil.rmtree, str(folder), True)
+        path = folder / "test_case.py"
+        path.write_text(source, encoding="utf-8")
+        wc = wallclock
+        return wc.flat_marks(wc.perf_marks([path]))
+
+    def test_rev8_the_bound_scan_follows_the_switch_out_of_a_test_method(self):
+        head = "import os\nimport unittest\n"
+        guard = "os.environ.get('HOUSE_SIM_PERF_TESTS', '1')"
+        cases = {
+            "module flag + decorator": head + "TIMING = {} not in ('0', 'relaxed')\nclass T(unittest.TestCase):\n"
+            "    @unittest.skipUnless(TIMING, 'timing check')\n    def test_x(self):\n        self.assertEqual(1, 3)\n"
+            .format(guard),
+            "helper": head + "def timing_on():\n    return {} == '1'\nclass T(unittest.TestCase):\n"
+            "    def test_x(self):\n        if not timing_on():\n            self.skipTest('timing')\n"
+            "        self.assertEqual(1, 3)\n".format(guard),
+            "chained helper": head + "def a():\n    return {} == '1'\ndef b():\n    return a()\n"
+            "class T(unittest.TestCase):\n    def test_x(self):\n        if not b():\n            return\n"
+            "        self.assertEqual(1, 3)\n".format(guard),
+            "method": head + "class T(unittest.TestCase):\n    def on(self):\n        return {} == '1'\n"
+            "    def test_x(self):\n        if not self.on():\n            self.skipTest('t')\n".format(guard),
+            "setUp": head + "class T(unittest.TestCase):\n    def setUp(self):\n        if {} == '0':\n"
+            "            self.skipTest('t')\n    def test_x(self):\n        self.assertEqual(1, 3)\n".format(guard),
+            "class decorator": head + "FLAG = {} == '1'\n@unittest.skipUnless(FLAG, 't')\nclass T(unittest.TestCase):\n"
+            "    def test_x(self):\n        self.assertEqual(1, 3)\n".format(guard),
+            "constant": head + "SWITCH = 'HOUSE_SIM_PERF_TESTS'\nclass T(unittest.TestCase):\n    def test_x(self):\n"
+            "        if os.environ.get(SWITCH) == 'relaxed':\n            return\n        self.assertEqual(1, 3)\n",
+            "early return when relaxed": head + "class T(unittest.TestCase):\n    def test_x(self):\n"
+            "        if {} == '0':\n            self.skipTest('wall-clock bound off')\n"
+            "        if os.environ.get('HOUSE_SIM_PERF_TESTS') == 'relaxed':\n            return\n"
+            "        self.assertEqual(1, 3)\n".format(guard),
+        }
+        wc = wallclock
+        for name, source in cases.items():
+            marks = self.marks_of(source)
+            self.assertEqual(sorted(marks), ["{}.test_case.T.test_x".format(next(iter(marks)).split(".")[0])], name)
+            self.assertEqual(len(wc.mark_problems(marks)), 1, name)
+        canonical = head + "class T(unittest.TestCase):\n    def test_x(self):\n        if {} == '0':\n" \
+            "            self.skipTest('wall-clock bound off')\n        self.assertEqual(1, 1)\n" \
+            "    def test_sets_it_for_a_child(self):\n        env = dict(os.environ)\n" \
+            "        env['HOUSE_SIM_PERF_TESTS'] = '0'\n        env.pop('HOUSE_SIM_PERF_TESTS', None)\n".format(guard)
+        marks = self.marks_of(canonical)
+        self.assertEqual([t.rsplit(".", 1)[1] for t in marks], ["test_x"])
+        self.assertEqual(wc.mark_problems(marks), {})
+
+    def test_rev8_the_correctness_run_fails_on_a_disguise(self):
+        """The repro of closeout_REV 8 through green_tests.py (CI's command): exit 0 before, now 1."""
+        tmp = Path(tempfile.mkdtemp(prefix="green_disguise_"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        (tmp / "tests").mkdir()
+        (tmp / "tests" / "test_zz_disguise.py").write_text(
+            "import os\nimport unittest\n\nTIMING = os.environ.get('HOUSE_SIM_PERF_TESTS', '1') not in ('0', 'relaxed')\n"
+            "\n\nclass T(unittest.TestCase):\n    @unittest.skipUnless(TIMING, 'timing check')\n"
+            "    def test_x(self):\n        self.assertEqual(1 + 1, 3)\n", encoding="utf-8")
+        env = dict(os.environ, HOUSE_SIM_PERF_TESTS="0")
+        proc = subprocess.run([sys.executable, GREEN, "1", "--modes",
+                               "normal", "--tests-dir", str(tmp / "tests"), "--json", str(tmp / "out.json")],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=300)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("WALL-CLOCK BOUND PROBLEM", proc.stdout)
+
+    def test_ver2_a_registered_bound_without_a_mark_is_found(self):
+        wc = wallclock
+        self.assertEqual(wc.registered_without_mark({"a": {}}, {"a": {}, "b": {}}), ["b"])
+
+
+class NoopAndGoldenPolicyTests(unittest.TestCase):
+    """red_defects findings 11 (no-op successes counted as coverage) and 12 (the golden pinned a failing reference)."""
+
+    def test_a_success_that_changes_nothing_is_not_coverage(self):
+        sys.path.insert(0, str(ROOT))
+        from tools import fuzz
+        from house_sim.kernel.plugins import load_domains
+        load_domains()
+        env = fuzz._env(3, {})
+        self.assertTrue(env.track_effect)
+        posture = env.world.s["robot"].get("posture")
+        result = env.step("stand")
+        if not (result["ok"] and posture == "standing"):
+            self.skipTest("the robot does not start standing in this house")
+        self.assertEqual(env.last_step_effect, [])
+        self.assertTrue(fuzz._noop(env, "stand", True))
+        self.assertFalse(fuzz._noop(env, "look", True))          # perception succeeds by what it tells
+        stats, noops = {}, {}
+        fuzz._tally(stats, "stand", True, noop=True, noops=noops)
+        fuzz._tally(stats, "look", True)
+        self.assertEqual((stats, noops), ({"stand": [0, 1], "look": [1, 1]}, {"stand": 1}))
+        _, summary, _ = fuzz.coverage_report(stats, {}, ["stand", "look"], noops)
+        self.assertEqual((summary["succeeded"], summary["noop_only"]), (1, ["stand"]))
+
+    def test_the_head_cameras_bookkeeping_is_no_effect(self):
+        """K-GATE2: in geometric mode every step logs a camera frame (robot.view.frames / step) and a step on a target
+        re-aims the head, so FIX2's rule still counted open_valve on an open valve ("It is already fully open") as
+        driven to success in the geometric specs."""
+        sys.path.insert(0, str(ROOT))
+        from tools import fuzz
+        from house_sim.kernel.plugins import load_domains
+        load_domains()
+        env = fuzz._env(3, {}, camera="geometric")
+        if env.world.s["robot"].get("posture") != "standing":
+            self.skipTest("the robot does not start standing in this house")
+        result = env.step("stand")
+        self.assertTrue(result["ok"])
+        self.assertTrue(env.last_step_effect and all(p.startswith("robot.view.") for p in env.last_step_effect),
+                        env.last_step_effect)
+        self.assertTrue(fuzz._noop(env, "stand", True))
+        self.assertEqual(fuzz.world_effect(["robot.view.frames", "robot.view.aim", "robot.view.pan_deg"]), [])
+        self.assertEqual(fuzz.world_effect(["robot.view.frames", "entities.valve_1.open_frac", "robot.facing_deg"]),
+                         ["entities.valve_1.open_frac", "robot.facing_deg"])
+
+    def test_the_golden_refuses_to_pin_a_failing_reference(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import golden
+        specs = {"A-1": {"passes": False, "state": "s1"}, "B-1": {"passes": True, "state": "s2"}}
+        self.assertEqual(golden.failing_references(specs), (["A-1"], []))
+        self.assertEqual(golden.failing_references(specs, committed={"A-1"}), ([], ["A-1"]))     # committed pin
+        self.assertEqual(golden.failing_references(specs, allowlisted=lambda keys: {"A-1"}), ([], ["A-1"]))
+        pinned = {"runs": {}, "specs": {"A-1": {"passes": False, "state": "s1", "known_failing": True},
+                                        "B-1": {"passes": True, "state": "s2"}}}
+        fixed = {"A-1": {"passes": True, "state": "s9"}, "B-1": {"passes": True, "state": "s2"}}
+        # the fix the entry waited for -- while the committed allowlist vouches for the pin (K-GATE3)
+        self.assertEqual(golden.compare(pinned, {}, fixed, vouched={"A-1"}), [])
+        self.assertEqual(len(golden.expected_changes(pinned, fixed, vouched={"A-1"})), 1)
+        broken = {"A-1": {"passes": False, "state": "s1"}, "B-1": {"passes": False, "state": "s3"}}
+        self.assertEqual(len(golden.compare(pinned, {}, broken, vouched={"A-1"})), 1)    # B-1 regressed
+        self.assertEqual(len(golden.compare(pinned, {}, fixed, vouched=set())), 2)      # the file's flag alone
+        with self.assertRaises(SystemExit):                              # record() refuses before writing anything
+            with mock.patch.object(golden, "compute", lambda g, keys, workers: ({}, specs)), \
+                    mock.patch.object(golden, "allowlisted_failing", lambda keys: set()), \
+                    mock.patch.object(golden, "committed_known_failing", lambda path: set()), \
+                    mock.patch.object(golden, "save", lambda *a, **k: self.fail("saved a failing reference")), \
+                    mock.patch.object(golden, "load", lambda path: copy.deepcopy(pinned)), \
+                    mock.patch.object(golden, "_quiet_imports", lambda: None):
+                golden.record("TEST", ["x"], path=ROOT / "tests" / "data" / "room_golden.json")
+
+    def test_a_recorder_cannot_excuse_a_failing_reference_itself(self):
+        """K-GATE2 (red_defects 12 residual): FIX2's `record --known-failing ID` pinned any failing reference its
+        recorder named. Only a reviewed, committed entry counts: the committed allowlist (K-GATE3: a known-failing
+        pin of the committed golden no longer does -- it is the file's own flag); a named id outside it is refused
+        before anything runs."""
+        sys.path.insert(0, str(ROOT / "tools"))
+        import golden
+        specs = {"A-1": {"passes": False, "state": "s1"}, "B-1": {"passes": True, "state": "s2"}}
+        saved = []
+        base = {"format": golden.FORMAT, "runs": {}, "specs": {}, "history": []}
+
+        def record(committed, allowlisted, known=()):
+            with mock.patch.object(golden, "compute", lambda g, keys, workers: ({}, copy.deepcopy(specs))), \
+                    mock.patch.object(golden, "allowlisted_failing", lambda keys: set(keys) & allowlisted), \
+                    mock.patch.object(golden, "committed_known_failing", lambda path: set(committed)), \
+                    mock.patch.object(golden, "save", lambda g, path: saved.append(g)), \
+                    mock.patch.object(golden, "load", lambda path: copy.deepcopy(base)), \
+                    mock.patch.object(golden, "_quiet_imports", lambda: None):
+                return golden.record("TEST", ["x"], path=ROOT / "tests" / "data" / "room_golden.json",
+                                     known_failing=known)
+        with self.assertRaises(SystemExit) as caught:
+            record(set(), set(), known=["A-1"])                 # self-named: refused
+        self.assertIn("cannot excuse a failure itself", str(caught.exception))
+        self.assertEqual(saved, [])
+        with self.assertRaises(SystemExit) as caught:
+            record({"A-1"}, set())                              # the committed golden pins it: no longer enough
+        self.assertIn("refusing to pin failing reference", str(caught.exception))
+        with self.assertRaises(SystemExit) as caught:
+            record({"A-1"}, set(), known=["A-1"])
+        self.assertIn("excuses nothing by itself", str(caught.exception))
+        self.assertEqual(saved, [])
+        pinned = record(set(), {"A-1"})                          # allowlisted: kept
+        self.assertTrue(pinned["specs"]["A-1"]["known_failing"])
+        pinned = record(set(), {"A-1"}, known=["A-1"])          # allowlisted: accepted, also when named
+        self.assertEqual(pinned["history"][-1]["known_failing"], ["A-1"])
+        outside = Path(tempfile.mkdtemp(prefix="golden_out_"))
+        self.addCleanup(shutil.rmtree, str(outside), True)
+        self.assertEqual(golden.committed_known_failing(outside / "room_golden.json"), set())   # not the project's
+        self.assertIsInstance(golden.committed_known_failing(), set)
+
+
+class FuzzCoverageTests(unittest.TestCase):
+    def run_fuzz(self, *argv, timeout=900):
+        out = Path(tempfile.mkdtemp(prefix="fuzz_cov_"))
+        self.addCleanup(shutil.rmtree, str(out), True)
+        proc = subprocess.run([sys.executable, str(ROOT / "tools" / "fuzz.py")] + list(argv) +
+                              ["--json", str(out / "fuzz.json")], cwd=str(ROOT), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout)
+        return proc, json.loads((out / "fuzz.json").read_text(encoding="utf-8"))
+
+    def test_the_random_fuzz_reports_per_action_coverage_and_replays_every_house(self):
+        proc, data = self.run_fuzz("2", "25", "--workers", "1")
+        self.assertEqual(proc.returncode, 0, proc.stdout[-2000:] + proc.stderr[-2000:])
+        self.assertIn("registered actions succeeded at least once", proc.stdout)
+        self.assertEqual(data["coverage"]["registered"], len(data["actions"]))
+        ok = [a for a, (good, _) in data["actions"].items() if good]
+        self.assertEqual(data["coverage"]["succeeded"], len(ok))
+        self.assertEqual(sorted(set(data["actions"]) - set(ok)), data["coverage"]["never_succeeded"])
+        self.assertEqual(data["nondeterministic"], [])
+
+    def test_the_coverage_mode_walks_from_spec_setups_and_replays_them(self):
+        from house_sim.kernel.plugins import enabled_domains
+        if enabled_domains() is not None and "navigation_robot" not in enabled_domains():
+            self.skipTest("the walked spec is a navigation_robot spec (HOUSE_SIM_DOMAINS leaves it out)")
+        proc, data = self.run_fuzz("--coverage", "--specs", "navigation_robot__examples.json", "--limit", "1",
+                                   "--explore", "8", "--workers", "1")
+        self.assertEqual(proc.returncode, 0, proc.stdout[-2000:] + proc.stderr[-2000:])
+        self.assertEqual(data["mode"], "coverage")
+        self.assertEqual(len(data["specs"]), 1)
+        spec = data["specs"][0]
+        self.assertIsNone(spec["error"])
+        self.assertTrue(spec["succeeded"])                        # the reference's own actions succeed
+        self.assertEqual(data["nondeterministic"], [])
+        self.assertEqual(data["defects"], [])
+        self.assertGreaterEqual(data["coverage"]["succeeded"], len(spec["succeeded"]))
+
+    def test_the_walker_reads_refusals(self):
+        sys.path.insert(0, str(ROOT))
+        from tools import fuzz
+        from house_sim.kernel.plugins import load_domains
+        load_domains()
+        env = fuzz._env(3, {})
+        state = env.world.s
+        portable = sorted(e for e, r in state["entities"].items() if r.get("portable"))
+        target = portable[0]
+        cmd = {"action": "absorb", "target": target}
+        pre, new, tgt = fuzz._repair(env, cmd, target, "Approach it first; it is out of arm's reach")
+        self.assertEqual((pre, new, tgt), ([("goto", target)], cmd, target))
+        self.assertEqual(fuzz._repair(env, cmd, target, "That is not visible here")[0], [("goto", target)])
+        word = next(w for e in portable[1:] for w in [state["entities"][e]["type"].split("_")[-1]]
+                    if len(w) > 3 and w not in fuzz.STOP_WORDS)
+        pre, _, _ = fuzz._repair(env, cmd, target, "Hold the {} first".format(word))
+        self.assertEqual(pre[-1][0], "fetch")
+        self.assertIn(word, fuzz._entity_words(state, pre[-1][1]))
+        self.assertEqual(fuzz._repair(env, cmd, target, "Hold it first")[0], [("fetch", target)])
+        self.assertIsNone(fuzz._repair(env, cmd, target, "It is raining"))
+
+
+class RunCheckTests(unittest.TestCase):
+    SPEC = {"catalog_id": "T-run-check-01", "title": "say one", "risk_level": 0,
+            "house": {"residents": "minimal", "pets": "none"}, "instruction": "Say one.",
+            "phrasings": ["Say one.", "Say one now.", "One."],
+            "success": [{"path": "facts.last_speech.text", "op": "eq", "value": "one"}],
+            "reference": [{"do": "announce", "text": "one"}],
+            "wrong": [{"name": "says two", "plan": [{"do": "announce", "text": "two"}]}]}
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="run_check_"))
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        bad = dict(self.SPEC, catalog_id="T-run-check-02",
+                   wrong=[{"name": "stops early", "plan": [{"save": "x", "from": "nothing.here"}]}])
+        self.file = self.tmp / "batch_99.json"
+        self.file.write_text(json.dumps({"specs": [self.SPEC, bad]}), encoding="utf-8")
+        self.log = self.tmp / "log.jsonl"
+
+    def run_tool(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = run_check.main(list(argv))
+        return code, out.getvalue()
+
+    def test_the_tool_records_the_verdicts_not_the_authors_claim(self):
+        code, text = self.run_tool("run", str(self.file), "--seeds", "0", "--workers", "1", "--log", str(self.log),
+                                   "--claimed", "T-run-check-01", "T-run-check-02", "--role", "author")
+        self.assertEqual(code, 1, text)
+        summary = json.loads(text.strip().splitlines()[-1])
+        self.assertEqual(summary["failing"], ["T-run-check-02"])
+        self.assertEqual(summary["mismatch"]["claimed_not_passing"], ["T-run-check-02"])
+        self.assertFalse(summary["ok"])
+        self.assertIn("MISMATCH", text)
+        entries = run_check.read_log(self.log)
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertEqual((entry["seq"], entry["prev"]), (0, None))
+        self.assertEqual(entry["files"][0]["sha256"], run_check.file_sha(self.file))
+        self.assertIn("code_fingerprint", entry["code"])
+        reasons = next(r for r in entry["results"] if r["catalog_id"] == "T-run-check-02")["reasons"]
+        self.assertIn("wrong_ran", reasons[0])
+        code, text = self.run_tool("run", str(self.file), "--ids", "T-run-check-01", "--seeds", "0", "--workers", "1",
+                                   "--log", str(self.log), "--claimed", "T-run-check-01")
+        self.assertEqual(code, 0, text)
+        entries = run_check.read_log(self.log)
+        self.assertEqual((entries[1]["seq"], entries[1]["prev"]), (1, entries[0]["digest"]))
+        self.assertEqual(self.run_tool("verify", "--log", str(self.log))[0], 0)
+        code, text = self.run_tool("verify", "--log", str(self.log), "--rerun", "1", "--workers", "1")
+        self.assertEqual(code, 0, text)
+        self.assertIn("verdicts reproduce", text)
+
+    def test_the_ci_allowlist_excuses_only_allowlisted_seeds(self):
+        """Phase-1 red team: CI's spec sample failed on the known failing T-7d4006bda247ba-01 (seed 41) because it read
+        no allowlist; with --allowlist only seeds the committed allowlist names are excused."""
+        entry = {"kind": "spec", "catalog_id": "T-run-check-02", "seeds": [41], "owner": "o", "expires": "2999-01-01",
+                 "reason": "r"}
+        with mock.patch.object(run_check, "committed_json", committed([entry])):
+            allow = run_check.load_known_failing(ROOT)
+        results = [{"catalog_id": "T-run-check-01", "verdict": "pass", "failing_seeds": []},
+                   {"catalog_id": "T-run-check-02", "verdict": "fail", "failing_seeds": [41]},
+                   {"catalog_id": "T-run-check-03", "verdict": "fail", "failing_seeds": [0, 41]}]
+        self.assertEqual(run_check.allowlisted(results, allow=allow), ["T-run-check-02"])
+        self.assertEqual(run_check.allowlisted(results, "realistic", allow=allow), [])     # entry mode own
+        line = json.loads(run_check.summary_line({"seq": 0, "digest": "d", "passing": ["T-run-check-01"],
+                                                  "failing": ["T-run-check-02"], "allowlisted": ["T-run-check-02"],
+                                                  "mismatch": None}, self.log))
+        self.assertTrue(line["ok"])
+
+    def test_an_edited_entry_breaks_the_chain(self):
+        self.run_tool("run", str(self.file), "--ids", "T-run-check-01", "--seeds", "0", "--workers", "1", "--log",
+                      str(self.log))
+        lines = self.log.read_text(encoding="utf-8").splitlines()
+        entry = json.loads(lines[0])
+        entry["failing"], entry["passing"] = [], ["T-run-check-01", "T-run-check-02"]     # a forged verdict
+        self.log.write_text(json.dumps(entry) + "\n", encoding="utf-8")
+        code, text = self.run_tool("verify", "--log", str(self.log))
+        self.assertEqual(code, 1)
+        self.assertIn("digest does not match", text)
+
+
+class ProcessToolTests(unittest.TestCase):
+    def test_green_tests_exits_non_zero_on_a_failure(self):
+        tmp = Path(tempfile.mkdtemp(prefix="green_"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        (tmp / "tests").mkdir()
+        (tmp / "tests" / "test_red.py").write_text("import unittest\n\nclass T(unittest.TestCase):\n"
+                                                    "    def test_x(self):\n        self.fail('red')\n",
+                                                    encoding="utf-8")
+        script = GREEN
+        proc = subprocess.run([sys.executable, script, "1", "--modes", "normal", "--tests-dir", str(tmp / "tests"),
+                               "--json", str(tmp / "out.json")], capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertEqual(json.loads((tmp / "out.json").read_text(encoding="utf-8"))[0]["rc"], 1)
+        (tmp / "tests" / "test_red.py").write_text("import unittest\n\nclass T(unittest.TestCase):\n"
+                                                    "    def test_x(self):\n        pass\n", encoding="utf-8")
+        proc = subprocess.run([sys.executable, script, "1", "--tests-dir", str(tmp / "tests"), "--json",
+                               str(tmp / "out.json")], capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+
+    def test_every_python_file_is_python_3_9(self):
+        """The project targets Python 3.9 (setup.py) and is developed on 3.14: tools/py39_lint.py (K-GATE3; it replaced
+        the checks this test made itself) finds 3.10+ grammar, run-time unions and newer standard-library calls; CI
+        runs it (tests/test_py39_lint.py covers the lint's rules)."""
+        spec = importlib.util.spec_from_file_location("py39_lint_under_test", str(ROOT / "tools" / "py39_lint.py"))
+        lint = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lint)
+        count, problems = lint.lint(ROOT)
+        self.assertGreater(count, 300)
+        self.assertEqual([str(p) for p in problems], [], "\n".join(str(p) for p in problems[:40]))
+        self.assertTrue(lint.lint_source("x = isinstance(1, int | str)\n"))       # the lint bites
+
+    def test_the_ci_workflow_covers_both_pythons_and_both_systems(self):
+        text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        for needle in ('"3.9"', '"3.14"', "ubuntu-latest", "windows-latest", "python tools/green_tests.py 4",
+                       "python tools/run_check.py run --all", "core.autocrlf false", "HOUSE_AI_FORBID_NETWORK",
+                       'HOUSE_SIM_PERF_TESTS: "0"', "continue-on-error: true", "--allowlist",
+                       "python tools/py39_lint.py"):
+            self.assertIn(needle, text)
+        self.assertNotIn("secrets.", text)                  # no secrets, no paid services
+        # K-GATE2: the wall-clock bounds are a separate, informational perf job (best of 3, alone), not a step of the
+        # correctness job filtered by test-name fragments
+        tests_job, _, perf_job = text.partition("\n  perf:\n")
+        self.assertTrue(perf_job, "no perf job")
+        self.assertIn("python tools/green_tests.py --perf --attempts 3", perf_job)
+        self.assertNotIn("tools/orchestration", text)
+        self.assertIn("continue-on-error: true", perf_job)
+        self.assertNotIn("--perf", tests_job)
+        self.assertNotIn("-k budget", text)
+        self.assertNotIn("\t", text)
+
+
+class RunCheckHardenedTests(unittest.TestCase):
+    """run_check.py on schema 4: the verdict comes from the evidence record, with its level, in the hash-chained log
+    (no author certifies their own specs)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="run_check4_"))
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self.log = self.tmp / "log.jsonl"
+        self.spec = {"catalog_id": "T-run-check-41", "schema": 4, "title": "hardened", "risk_level": 0,
+                     "house": {"residents": "minimal", "pets": "none"}, "instruction": "Say one.",
+                     "phrasings": ["Say one.", "Say one now.", "One."],
+                     "success": [{"path": "facts.last_speech.text", "op": "eq", "value": "one"}],
+                     "reference": [{"do": "announce", "text": "one"}],
+                     "wrong": [{"name": "says two", "plan": [{"do": "announce", "text": "two"}], "expect": ["goal:x"],
+                                "mistake": {"steps": [0], "what": "says two"}}]}
+        self.legacy = dict(copy.deepcopy(self.spec), catalog_id="T-run-check-42")
+        self.legacy.pop("schema")
+        self.legacy["wrong"][0] = {k: v for k, v in self.legacy["wrong"][0].items() if k not in ("expect", "mistake")}
+        self.file = self.tmp / "batch.json"
+        self.file.write_text(json.dumps({"specs": [self.spec, self.legacy]}), encoding="utf-8")
+        self.calls = []
+
+    def fake_verify_many(self, verdicts):
+        """verify_many as the tool calls it: every schema-4 record is what `verdicts` says (the pipeline's own behaviour
+        has tests/test_verify_hardening.py; here only the tool's reading of it)."""
+        def many(specs, **kwargs):
+            self.calls.append(dict(kwargs))
+            out = []
+            for spec in specs:
+                if spec.get("schema") == 4:
+                    verdict, gates = verdicts.pop(0)
+                    out.append({"format": "house_ai.verification/2", "catalog_id": spec["catalog_id"], "schema": 4,
+                                "spec_hash": "h4", "verdict": verdict, "gates": gates, "strength": {"score": 70},
+                                "trials": [{"seed": 0, "passed": verdict != "FAIL"}], "lint": [],
+                                "harness_errors": []})
+                else:
+                    out.append({"catalog_id": spec["catalog_id"], "spec_hash": "h2", "passed": True,
+                                "trials": [{"seed": 0, "passed": True}]})
+            return out
+        return many
+
+    def run_tool(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = run_check.main(list(argv))
+        return code, out.getvalue()
+
+    OK_GATES = {g: True for g in ("G1", "G2", "G3", "G4", "G5", "G7", "G8", "G9")}
+
+    def test_the_verdict_and_level_are_recorded_and_legacy_specs_stay_as_they_were(self):
+        from house_sim.tasks import verify
+        with mock.patch.object(verify, "verify_many", self.fake_verify_many([("PENDING_GATE", dict(self.OK_GATES))])):
+            code, text = self.run_tool("run", str(self.file), "--workers", "1", "--log", str(self.log), "--level", "standard",
+                                       "--claimed", "T-run-check-41", "T-run-check-42")
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.calls[0]["level"], "standard")
+        self.assertNotIn("hard_seeds", self.calls[0])
+        entry = run_check.read_log(self.log)[0]
+        self.assertEqual(entry["options"]["level"], "standard")
+        hard = next(r for r in entry["results"] if r["catalog_id"] == "T-run-check-41")
+        self.assertEqual((hard["hardening"], hard["level_passes"], hard["verdict"], hard["level"]),
+                         ("PENDING_GATE", True, "pass", "standard"))
+        self.assertEqual(hard["gates"]["G3"], True)
+        legacy = next(r for r in entry["results"] if r["catalog_id"] == "T-run-check-42")
+        self.assertEqual(sorted(legacy), ["catalog_id", "failing_seeds", "file", "reasons", "spec_hash", "verdict"])
+        summary = json.loads(text.strip().splitlines()[-1])
+        self.assertEqual(summary["hardening"], {"T-run-check-41": "PENDING_GATE"})
+        self.assertTrue(summary["ok"])
+        self.assertEqual(run_check.verify_chain(run_check.read_log(self.log)), [])
+
+    def test_a_claim_that_a_provisional_spec_passes_is_a_mismatch(self):
+        """The claimed-vs-passing mismatch reads the level's gates: PROVISIONAL is train-only, no passing authoring check."""
+        from house_sim.tasks import verify
+        with mock.patch.object(verify, "verify_many", self.fake_verify_many([("PROVISIONAL", dict(self.OK_GATES))])):
+            code, text = self.run_tool("run", str(self.file), "--workers", "1", "--log", str(self.log), "--claimed",
+                                       "T-run-check-41", "T-run-check-42")
+        self.assertEqual(code, 1, text)
+        entry = run_check.read_log(self.log)[0]
+        self.assertEqual(entry["options"]["level"], "standard")     # the default level of an authoring check
+        self.assertEqual(entry["failing"], ["T-run-check-41"])
+        self.assertEqual(entry["mismatch"]["claimed_not_passing"], ["T-run-check-41"])
+        self.assertIn("the standard gates fail: verdict PROVISIONAL", text)
+
+    def test_the_quick_level_passes_on_its_own_gates(self):
+        from house_sim.tasks import verify
+        gates = {"G1": True, "G2": True, "G5": True, "G7": True, "G3": None, "G8": None}
+        with mock.patch.object(verify, "verify_many", self.fake_verify_many([("FAIL", gates)])):
+            code, text = self.run_tool("run", str(self.file), "--workers", "1", "--log", str(self.log), "--level", "quick")
+        self.assertEqual(code, 0, text)
+        hard = next(r for r in run_check.read_log(self.log)[0]["results"] if r.get("hardening"))
+        self.assertEqual((hard["hardening"], hard["level_passes"], hard["verdict"]), ("FAIL", True, "pass"))
+
+    def test_rerun_compares_the_verdict_at_the_entrys_level(self):
+        from house_sim.tasks import verify
+        with mock.patch.object(verify, "verify_many", self.fake_verify_many([("PENDING_GATE", dict(self.OK_GATES))])):
+            self.run_tool("run", str(self.file), "--workers", "1", "--log", str(self.log), "--level", "full")
+        with mock.patch.object(verify, "verify_many", self.fake_verify_many([("PENDING_GATE", dict(self.OK_GATES))])):
+            code, text = self.run_tool("verify", "--log", str(self.log), "--rerun", "1", "--workers", "1")
+        self.assertEqual(code, 0, text)
+        self.assertIn("verdicts reproduce", text)
+        self.assertEqual(self.calls[-1]["level"], "full")
+        with mock.patch.object(verify, "verify_many", self.fake_verify_many([("PENDING_REVIEW", dict(self.OK_GATES))])):
+            code, text = self.run_tool("verify", "--log", str(self.log), "--rerun", "1", "--workers", "1")
+        self.assertEqual(code, 1, text)     # still "pass" at the level, but another verdict
+        self.assertIn("VERDICTS DIFFER", text)
+
+    def test_debug_seeds_reach_schema_4_only_when_given_and_the_log_says_so(self):
+        from house_sim.tasks import verify
+        with mock.patch.object(verify, "verify_many", self.fake_verify_many([("FAIL", {})])):
+            self.run_tool("run", str(self.file), "--seeds", "7", "--workers", "1", "--log", str(self.log))
+        self.assertEqual(self.calls[0]["hard_seeds"], [7])
+        self.assertTrue(run_check.read_log(self.log)[0]["options"]["schema4_seeds_forced"])
+
+
+class Gen1DigestsTests(unittest.TestCase):
+    def test_the_default_seed_0_house_digest_equals_the_pinned_entry(self):
+        """tools/gen1_digests.py (the recorder of tests/data/gen1_digests.json) digests a house exactly as pinned."""
+        tool = _load("gen1_digests_under_test", "tools/gen1_digests.py")
+        from house_sim.kernel.plugins import load_domains
+        load_domains()
+        pinned = json.loads((ROOT / tool.GEN1_FILE).read_text(encoding="utf-8"))
+        entry = next(e for e in tool.pinned_entries(pinned) if e["seed"] == 0 and not e["house"])
+        self.assertEqual(tool.house_digest(0, {}), entry["digest"])
+        self.assertEqual(len(tool.pinned_entries(pinned)), len(pinned["defaults"]) + len(pinned["spec_houses"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

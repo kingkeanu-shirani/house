@@ -61,8 +61,7 @@ jobs:
         run: python -VV
 
       # every .py file of house_sim/, tools/, tests/ and the top level is Python 3.9: grammar, runtime unions, 3.10+
-      # standard-library calls (tools/py39_lint.py; the tier-1 gate's G1 runs it too). On 3.14 it catches what only
-      # fails on 3.9 when that line runs
+      # standard-library calls (tools/py39_lint.py). On 3.14 it catches what only fails on 3.9 when that line runs
       - name: Python 3.9 lint
         run: python tools/py39_lint.py
 
@@ -71,20 +70,20 @@ jobs:
       # and functional assertions run, their timing is not asserted -- under four parallel processes on a shared
       # runner it fails for reasons that are not regressions, phase-1 red team) and are asserted in the separate perf
       # job below. A perf-marked test that skips its body, or one missing from the committed registry
-      # tools/orchestration/gate_policy/perf_tests.json, fails this step (tools/orchestration/wallclock.py)
+      # tests/data/perf_tests.json, fails this step (tools/wallclock.py)
       - name: unit suite
         env:
           HOUSE_SIM_PERF_TESTS: "0"
-        run: python tools/orchestration/green_tests.py 4 --json "$RUNNER_TEMP/green_tests.json"
+        run: python tools/green_tests.py 4 --json "$RUNNER_TEMP/green_tests.json"
 
       # every authored spec on one seed (41), each in its own perception and camera mode, verified by the tool itself
-      # (initial, idle, reference and every wrong plan); the hash-chained log is kept as an artifact. A spec the tier-1
-      # gate's committed allowlist excuses on its failing seeds does not fail the step (--allowlist), so a red step
-      # means a new regression
+      # (initial, idle, reference and every wrong plan); the hash-chained log is kept as an artifact. A spec the
+      # committed allowlist tests/data/known_failing.json excuses on its failing seeds does not fail the step
+      # (--allowlist), so a red step means a new regression
       - name: spec sample
         if: always()
         run: >
-          python tools/orchestration/run_check.py run --all --seeds 41 --workers 2 --role ci --allowlist
+          python tools/run_check.py run --all --seeds 41 --workers 2 --role ci --allowlist
           --batch "${{ matrix.os }}-py${{ matrix.python }}" --log "$RUNNER_TEMP/check_log.jsonl"
           --json "$RUNNER_TEMP/check_entry.json"
 
@@ -102,8 +101,8 @@ jobs:
   # the wall-clock bounds (every registered perf mark: a test that reads HOUSE_SIM_PERF_TESTS or calls
   # wall_clock_bound), asserted alone, one process at a time, normal and strict;
   # each bound passes when one of 3 attempts meets it (the tolerance for a runner busy for a moment). Informational:
-  # shared runners are not the reference machine, so a slow runner never turns CI red; the tier-1 gate runs the same
-  # job in G7 on a quiet machine, where a bound failing every attempt fails the gate (tools/orchestration/README.md)
+  # shared runners are not the reference machine, so a slow runner never turns CI red; the same command on a quiet
+  # machine is where a bound failing every attempt counts
   perf:
     name: wall-clock bounds alone (${{ matrix.os }}, informational)
     runs-on: ${{ matrix.os }}
@@ -143,7 +142,7 @@ jobs:
         run: mkdir -p tasks/templates house_sim/data/actions
 
       - name: wall-clock bounds (best of 3, alone)
-        run: python tools/orchestration/green_tests.py --perf --attempts 3 --json "$RUNNER_TEMP/perf_tests.json"
+        run: python tools/green_tests.py --perf --attempts 3 --json "$RUNNER_TEMP/perf_tests.json"
 
       - name: keep the results
         if: always()

@@ -10,4 +10,4 @@ from house_sim.engine import HouseEnv
 HouseEnv().observe()
 print('Ready. No dependencies, GPU, or API key required.')
 print('Run: py house_env.py')
-print('Demo: py house_env.py --demo clean')
+print('Demo: py house_env.py --demo T-ce25a2474ffb3d-01')

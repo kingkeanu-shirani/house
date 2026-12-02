@@ -7,7 +7,7 @@ usage:
   python tools/golden.py dump --out DIR [--all] [--workers N] [--file F]
   python tools/golden.py diff BEFORE AFTER [--limit N] [--examples N]
 
-What tests/data/room_golden.json pins (tests/test_room_golden.py checks it; G8 of the tier-1 gate runs that test):
+What tests/data/room_golden.json pins (tests/test_room_golden.py checks it):
 
 * runs: seeds 0-3, oracle and realistic perception, camera "room" passed explicitly whenever HouseEnv takes a camera
   argument (from CAM-RUNTIME on), so the default flip of D3 cannot change it. For each run the state and observation
@@ -26,20 +26,18 @@ What tests/data/room_golden.json pins (tests/test_room_golden.py checks it; G8 o
 
 `record` re-runs everything and rewrites the digests (a new file also chooses the scripts and the fixed specs) and
 appends {"by", "classes", "date"} to `history`. It refuses to pin a reference plan that fails (phase-1 red team: the
-golden pinned T-7d4006bda247ba-01's scorch as the expected outcome) unless the main session accepted it: the spec is on
-the gate's committed allowlist (tools/orchestration/gate_policy/known_failing.json, kind "spec", covering seed 0 in its
+golden pinned T-7d4006bda247ba-01's scorch as the expected outcome) unless a reviewed commit accepted it: the spec is on
+the committed allowlist (tests/data/known_failing.json, kind "spec", covering seed 0 in its
 own mode). A recorder cannot excuse a failure itself (K-GATE2: FIX2's --known-failing pinned any failing reference its
 recorder named); --known-failing is an acknowledgement checked against the allowlist and refused otherwise. Such an
 entry is stored with "known_failing": true (the history entry lists them), and once its reference passes, `check`
 reports it as an expected change (to re-record), not as a difference -- but only while the committed allowlist still
 excuses it: the file's own flag excuses nothing (phase-1 close-out, K-GATE3: a hand edit marking an entry known-failing
 made compare accept any digest for it, and the committed golden's own pin was the same flag, committed wholesale), so
-`compare` treats an unexcused pin as a plain one and reports it. The tier-1 gate's G8 also lists every entry that
-differs from the base (the previous record's entries, or the base commit's file) as a re-record needing the package's
-reviewed row and the main session's signed row (kind "golden"). A package records only when every changed path belongs to its
-reviewed classes (3.5): `dump` before the first edit, `dump` again before hand-over, then `diff BEFORE AFTER` prints the
-leaf differences grouped by path pattern (entity, room, person and handle ids and list indexes become `*`, so a
-pattern reads like `entities.*._robot_moved` or `obs.visible_entities.*.state`).
+`compare` treats an unexcused pin as a plain one and reports it. A change records only when every changed path belongs
+to its reviewed classes (3.5): `dump` before the first edit, `dump` again before hand-over, then `diff BEFORE AFTER`
+prints the leaf differences grouped by path pattern (entity, room, person and handle ids and list indexes become
+`*`, so a pattern reads like `entities.*._robot_moved` or `obs.visible_entities.*.state`).
 
 Stdlib only; deterministic (the digests are house_sim.kernel.predicates.digest of states and observations).
 """
@@ -290,7 +288,7 @@ def run_script(seed, perception, script, keep=False):
 
 
 def collect_specs():
-    """[(key, file, spec)] for every tasks/authored/*.json spec in file order (the tier-1 gate's keys)."""
+    """[(key, file, spec)] for every tasks/authored/*.json spec in file order."""
     out, seen = [], defaultdict(int)
     for path in sorted(glob.glob(str(ROOT / "tasks" / "authored" / "*.json"))):
         with open(path, encoding="utf-8") as handle:
@@ -399,20 +397,19 @@ def _strip(result):
 
 
 def allowlisted_failing(keys):
-    """The catalog ids among `keys` that the tier-1 gate's committed allowlist excuses on the golden's seed in their
-    own mode (tier1_gate.load_known_failing, read from the project's commits)."""
+    """The catalog ids among `keys` that the committed allowlist excuses on the golden's seed in their own mode
+    (run_check.load_known_failing, read from the project's commits)."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location("tier1_gate_for_golden", str(ROOT / "tools" / "orchestration" /
-                                                                               "tier1_gate.py"))
-    gate = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(gate)
-    allow = gate.load_known_failing(gate.policy_root())
-    return {k for k in keys if gate.spec_allowed(allow, str(k).split("#")[0], SPEC_SEED, "own")}
+    spec = importlib.util.spec_from_file_location("run_check_for_golden", str(ROOT / "tools" / "run_check.py"))
+    run_check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(run_check)
+    allow = run_check.load_known_failing(ROOT)
+    return {k for k in keys if run_check.spec_allowed(allow, str(k).split("#")[0], SPEC_SEED, "own")}
 
 
 def committed_known_failing(path=GOLDEN_FILE):
     """The spec keys the committed golden file (git HEAD of the project) pins with "known_failing": failing
-    references the main session accepted by committing them (K-GATE2). Empty when the file is outside the project,
+    references accepted by committing them (K-GATE2). Empty when the file is outside the project,
     not committed or git is unavailable."""
     import subprocess
     try:
@@ -433,8 +430,8 @@ def committed_known_failing(path=GOLDEN_FILE):
 
 
 def failing_references(specs, allowlisted=None, committed=()):
-    """(refused, known) keys of specs whose reference fails: refused unless the main session accepted the failure --
-    allowlisted (the gate's committed allowlist) or pinned known-failing in the committed golden (`committed`)."""
+    """(refused, known) keys of specs whose reference fails: refused unless a commit accepted the failure --
+    allowlisted (the committed allowlist) or pinned known-failing in the committed golden (`committed`)."""
     failing = sorted(k for k, v in specs.items() if not v.get("passes"))
     excused = set(committed) | set(allowlisted(failing) if allowlisted is not None and failing else ())
     return [k for k in failing if k not in excused and k.split("#")[0] not in excused], \
@@ -443,7 +440,7 @@ def failing_references(specs, allowlisted=None, committed=()):
 
 def record(by, classes, new=False, workers=1, path=GOLDEN_FILE, known_failing=()):
     """Re-run everything and rewrite the digests; a new file (or --new) also chooses the scripts and fixed specs. A
-    failing reference is refused (SystemExit) unless the gate's committed allowlist excuses it; known_failing
+    failing reference is refused (SystemExit) unless the committed allowlist excuses it; known_failing
     (--known-failing) names are checked against it and refused otherwise. Accepted failing references are stored with
     "known_failing": true. K-GATE3: a known-failing pin of the committed golden no longer excuses a failure by itself
     (it is the file's own flag; compare honours a pin only while the allowlist excuses it)."""
@@ -459,15 +456,16 @@ def record(by, classes, new=False, workers=1, path=GOLDEN_FILE, known_failing=()
     named = [k for k in known_failing if not allowlisted_failing([k])]
     if named:
         pinned = committed_known_failing(path)
-        raise SystemExit("golden: --known-failing {} is not on the gate's committed allowlist{}; a recorder cannot "
-                         "excuse a failure itself (ask the main session for a dated allowlist entry)".format(
+        raise SystemExit("golden: --known-failing {} is not on the committed allowlist{}; a recorder cannot "
+                         "excuse a failure itself (it needs a reviewed, dated entry in "
+                         "tests/data/known_failing.json)".format(
                              ", ".join(named), " (a known-failing pin of the committed golden excuses nothing by "
                              "itself)" if any(k in pinned for k in named) else ""))
     runs, specs = compute(golden, None, workers)
     refused, known = failing_references(specs, allowlisted_failing)
     if refused:
         raise SystemExit("golden: refusing to pin failing reference plan(s) as the expected outcome: {} (fix them, or "
-                         "ask the main session for a dated entry on the gate's committed allowlist)".format(
+                         "add a reviewed, dated entry to tests/data/known_failing.json)".format(
                              ", ".join(refused)))
     golden["runs"] = {key: _strip(value) for key, value in sorted(runs.items())}
     golden["specs"] = {key: dict(_strip(value), **({"known_failing": True} if key in known else {}))
@@ -481,7 +479,7 @@ def record(by, classes, new=False, workers=1, path=GOLDEN_FILE, known_failing=()
 
 
 def vouched_known_failing(golden, keys=None):
-    """The spec keys whose known-failing pin (an entry {"known_failing": true, "passes": false}) the gate's committed
+    """The spec keys whose known-failing pin (an entry {"known_failing": true, "passes": false}) the committed
     allowlist excuses (allowlisted_failing: seed 0 in the spec's own mode). The golden file's own flag excuses nothing
     (phase-1 close-out, K-GATE3: a hand edit marking any entry known-failing made compare accept any digest for it)."""
     pinned = [k for k in (keys if keys is not None else (golden.get("specs") or {}))
@@ -491,7 +489,7 @@ def vouched_known_failing(golden, keys=None):
 
 def compare(golden, runs, specs, vouched=None):
     """Human-readable differences between the file and fresh results ([] when equal), plus room-mode problems. A
-    known-failing reference that passes now is an expected change (not a difference) only when the gate's committed
+    known-failing reference that passes now is an expected change (not a difference) only when the committed
     allowlist vouches for the pin (vouched: the keys it excuses; default vouched_known_failing); any other pin is
     compared like every entry, and a pin the allowlist does not excuse is reported even while it still fails."""
     if vouched is None:
@@ -526,7 +524,7 @@ def compare(golden, runs, specs, vouched=None):
         pinned = bool(want.get("known_failing"))
         excused = pinned and (key in vouched or key.split("#")[0] in vouched)
         if pinned and not excused:
-            out.append("spec {}: pinned known-failing without the gate's committed allowlist excusing it (the golden "
+            out.append("spec {}: pinned known-failing without the committed allowlist excusing it (the golden "
                        "file's own flag excuses nothing; compared as a plain pin)".format(key))
         if excused and not want.get("passes") and got.get("passes"):
             continue        # a vouched known-failing reference now passes: an expected change (expected_changes)
@@ -663,7 +661,7 @@ def main(argv=None):
     rec.add_argument("--new", action="store_true", help="choose the scripts and the fixed specs again")
     rec.add_argument("--known-failing", default="",
                      help="comma-separated catalog ids whose failing reference you expect to pin; each must be on "
-                          "the gate's committed allowlist")
+                          "the committed allowlist")
     chk = sub.add_parser("check", help="compare fresh results with the file")
     chk.add_argument("--all", action="store_true", help="every spec, not only the fixed ones")
     dmp = sub.add_parser("dump", help="write full checkpoint states and observations")

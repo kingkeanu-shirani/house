@@ -14,9 +14,9 @@ reports/cache/houses/ in the project (git-ignored), or root= per call. One subdi
 two processes building the same house write the same bytes.
 
 Fingerprint: sha256 over the cache format, the Python version (major.minor), the domains load_domains imports
-(HOUSE_SIM_DOMAINS changes them) and every source and data file of house_sim/ except eval/ and legacy_v1/ (path and
-content): the generator, the kernel, every domain's furnishers and type data, and the task modules domains import. A
-change to any of them starts a new directory; prune() removes old ones.
+(HOUSE_SIM_DOMAINS changes them) and every source and data file of house_sim/ except eval/ (path and content): the
+generator, the kernel, every domain's furnishers and type data, and the task modules domains import. A change to any
+of them starts a new directory; prune() removes old ones.
 
 Correctness audit (22.5 (7)): the first cache hit per process and fingerprint is compared with a fresh build of that
 house (verify="once", the default; "always" compares every hit, "never" none); a difference raises CacheError, so a
@@ -39,7 +39,7 @@ PACKAGE = Path(__file__).resolve().parents[1]                # house_sim/
 PROJECT = PACKAGE.parent
 DEFAULT_DIR = PROJECT / "reports" / "cache" / "houses"
 SOURCE_SUFFIXES = (".py", ".json", ".jsonl", ".csv", ".tsv", ".txt", ".yaml", ".yml", ".toml", ".ini", ".cfg")
-SKIP_DIRS = ("__pycache__", "eval", "legacy_v1")             # top-level house_sim/ folders generation never reads
+SKIP_DIRS = ("__pycache__", "eval")                          # top-level house_sim/ folders generation never reads
 VERIFY_MODES = ("once", "always", "never")
 GZIP_LEVEL = 1
 OUTPUTS = ("registry", "report", "trace")                    # generate_house arguments that are objects, not inputs

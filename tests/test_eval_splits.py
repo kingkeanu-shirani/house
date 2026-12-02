@@ -770,7 +770,7 @@ class PackagingTests(Isolated):
                      "reports/T-x__test-abc__PRIVATE.html", "reports/T-x__test-abc__PRIVATE.json"):
             self.assertTrue(gitignored(path, rules), path)
         # the demo replays are committed again: compact house-replay-v3 files of about 100 KB (kernel/replays.py)
-        for path in ("reports/leaderboard.html", "reports/test_commitment.json", "demos/manifest.json",
+        for path in ("reports/test_commitment.json", "demos/manifest.json",
                      "demos/replays/T-x.json", "house_sim/eval/splits.py", "house_sim/eval/viewer_template.html",
                      "docs/SPLITS.md"):
             self.assertFalse(gitignored(path, rules), path)

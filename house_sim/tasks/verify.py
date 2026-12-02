@@ -45,8 +45,8 @@ fails ("wrong_ran" false, "wrong_not_run" lists the messages). A wrong plan that
 nothing about that mistake. Every wrong-plan record keeps its failure labels in full ("labels", sorted), their
 classes ("reasons": the label before the first ":", plus "goal" when a success predicate is unmet) and the
 "goal_fraction"; "why" (the first five labels, or "goal_fraction=...") is kept for the tools and tests that read it.
-run_trial(..., capture={}) also hands back the reference, idle and wrong-plan environments (the tier-1 gate digests
-them).
+run_trial(..., capture={}) also hands back the reference, idle and wrong-plan environments (for a caller that
+inspects them).
 
 Schema 4 (docs/design/VERIFY_HARDENING.md 5, 8, 9.3-9.5, 14-17, 19, 21.3; WP5). A spec declaring "schema": 4 is
 verified by the hardened pipeline instead (verify_spec(spec, level) -> verify_hardened; the legacy path above is
@@ -317,7 +317,7 @@ def run_trial(spec, seed, perception=None, camera=None, gen=None, capture=None, 
     camera: None -> each spec's own camera ("camera" field, default room); "room" | "geometric" forces it.
     gen: None -> the spec's house generation; 1 | 2 forces it (CLI --gen).
     capture: a dict that receives the run's environments ("idle", "reference", "wrong": [one per wrong plan]) for a
-    caller that digests them (tools/orchestration/tier1_gate.py); None keeps nothing.
+    caller that inspects them (tests/test_kernel_integration.py); None keeps nothing.
     mode: a verification mode of VERIFY_HARDENING 15.1 ("own", "eval" / "eval-geom", "eval-room") instead of
     perception / camera. A schema-4 spec runs the hardened core trial of that mode (mode_trials on this one seed: the
     allowances measured on this seed alone); any other spec the legacy trial below, unchanged."""
@@ -1108,12 +1108,12 @@ def operates_restore_appliance(plan, bindings, config):
 
 
 def _analysis_record(catalog_id):
-    """The analysis record of a catalog id (catalog/analysis/part_*.jsonl), or None."""
+    """The analysis record of a catalog id (catalog/records/part_*.jsonl), or None."""
     global _ANALYSIS
     if _ANALYSIS is None:
         table = {}
         folder = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                              "catalog", "analysis")
+                              "catalog", "records")
         for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
             if not (name.startswith("part_") and name.endswith(".jsonl")):
                 continue

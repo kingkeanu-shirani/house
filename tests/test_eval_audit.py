@@ -108,5 +108,23 @@ class VerifyTests(unittest.TestCase):
                          (None, "geometric", "realistic", {"T-aaaaaaaaaaaaaa-01"}))
 
 
+class DemoGuardTests(unittest.TestCase):
+    """--demo rewrites demos/manifest.json for every section, so without a DONE entry in coverage.csv (a fresh clone
+    has none; --report without current evidence marks every entry STUB) it refuses before writing anything."""
+    def test_demo_without_a_done_entry_raises_and_writes_nothing(self):
+        root = Path(tempfile.mkdtemp(prefix="house_audit_demo_"))
+        self.addCleanup(shutil.rmtree, root, True)
+        manifest = root / "demos" / "manifest.json"
+        manifest.parent.mkdir()
+        manifest.write_bytes(b'{"scenarios": []}\n')
+        with self.assertRaisesRegex(ValueError, "--verify"):                         # no coverage.csv
+            audit.demo(root=root, emit=lambda *a, **k: None)
+        (root / "coverage.csv").write_text("id,status\nT-aaaaaaaaaaaaaa-01,STUB\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "--verify"):                         # no DONE row
+            audit.demo(root=root, emit=lambda *a, **k: None)
+        self.assertEqual(manifest.read_bytes(), b'{"scenarios": []}\n')
+        self.assertFalse((root / "demos" / "replays").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

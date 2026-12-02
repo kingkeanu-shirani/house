@@ -539,8 +539,8 @@ class ThermalStepTests(PhysTest):
         for tick in range(120):
             physics.thermal_system(settled, 120.0, tick)
         # a relative bound: asserted in the perf job, recorded in the correctness runs (whose real clock it reads;
-        # tools/orchestration/wallclock.py, phase-1 close-out: the body runs there too)
-        from tools.orchestration.wallclock import wall_clock_bound
+        # tools/wallclock.py, phase-1 close-out: the body runs there too)
+        from tools.wallclock import wall_clock_bound
 
         def best(fn):
             times = []
