@@ -12,6 +12,7 @@ import shutil
 import socket
 import stat
 import tempfile
+import traceback
 import unittest
 import urllib.request
 from contextlib import contextmanager, redirect_stdout, redirect_stderr
@@ -543,6 +544,8 @@ class TestNetworkSafety(Temp):
                 with self.assertRaises(L.LLMConfigError, msg=url) as ctx:
                     transport.post(url, {}, {}, 1)
                 self.assertNotIn("NOTREAL", str(ctx.exception))
+                printed = traceback.format_exception(type(ctx.exception), ctx.exception, ctx.exception.__traceback__)
+                self.assertNotIn("NOTREAL", "".join(printed))      # nor the unredacted urllib error it replaced
             summary = R.run("llm:openai-compatible:m1", "dev", [record(WET)], self.tmp / "res", verify="none", seeds=[0],
                             emit=None, allow_network=True, transport=transport, use_cache=False,
                             agent_options={"base_url": "https://alice:NOTREALPW@gw.example.invalid/v1", "price_free": True})

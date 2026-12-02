@@ -237,7 +237,7 @@ def _check_endpoint(url, headers):
     try:
         parts = urllib.parse.urlsplit(str(url))
     except ValueError:
-        raise LLMConfigError("refusing {}: not a valid URL".format(shown))
+        raise LLMConfigError("refusing {}: not a valid URL".format(shown)) from None
     if parts.scheme not in ("https", "http"):
         raise LLMConfigError("refusing {}: only https and http endpoints are supported".format(shown))
     if "@" in parts.netloc:
@@ -283,10 +283,12 @@ class UrllibTransport:
             except Exception:  # noqa: BLE001
                 text = ""
             raise HTTPStatusError(exc.code, text, exc.headers.get("retry-after") if exc.headers else None)
-        except (http.client.InvalidURL, ValueError) as exc:     # their messages may quote the URL: redacted, and fatal
-            raise LLMConfigError("{} for {}: {}".format(type(exc).__name__, redact_url_credentials(url), redact_url_credentials(exc)))
+        # their messages may quote the URL: redacted, and "from None" so no traceback prints the original
+        except (http.client.InvalidURL, ValueError) as exc:
+            raise LLMConfigError("{} for {}: {}".format(type(exc).__name__, redact_url_credentials(url),
+                                                        redact_url_credentials(exc))) from None
         except (urllib.error.URLError, socket.timeout, ConnectionError, TimeoutError, http.client.HTTPException) as exc:
-            raise TransportError("{}: {}".format(type(exc).__name__, redact_url_credentials(getattr(exc, "reason", exc))))
+            raise TransportError("{}: {}".format(type(exc).__name__, redact_url_credentials(getattr(exc, "reason", exc)))) from None
         try:
             return json.loads(raw.decode("utf-8"))
         except ValueError as exc:
