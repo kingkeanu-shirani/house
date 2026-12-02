@@ -172,11 +172,15 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   loopback host (`localhost`, `127.0.0.0/8`, `::1`: a local gateway such as Ollama). The urllib transport refuses
   plain http to any other host, and every scheme but https and http, before any connection (`LLMConfigError`, fatal:
   the run stops). An http base URL without a key (a keyless remote gateway) is still allowed.
-* Credentials embedded in a base URL (`https://user:password@host/...`, or credential-looking query parameters such
-  as `?api-key=...`) are used for the request only. `run.json` `agent_spec`, the string values of `run.json`
-  `agent_options` (so `--agent-opt base_url=...`), the agent name (`canonical_name`), the default run id and fatal
-  HTTP error messages all go through `agents.redact_url_credentials`. Prefer environment variables for keys anyway.
-* `run()` refuses an `llm:` agent without `allow_network` before it creates any results directory.
+* Credentials in a base URL's user-info (`https://user:password@host/...`) are refused (`LLMConfigError`, fatal):
+  urllib never sends them, and `http.client` would quote them in its error message. Credential-looking query
+  parameters (such as `?api-key=...`) are used for the request only. `run.json` `agent_spec`, the string values of
+  `run.json` `agent_options` (so `--agent-opt base_url=...`), the agent name (`canonical_name`), the default run id,
+  fatal HTTP error messages and the transport's own errors (urllib and `http.client` errors become `TransportError`,
+  or `LLMConfigError` for an invalid URL) all go through `agents.redact_url_credentials`. Prefer environment
+  variables for keys anyway.
+* `run()` refuses an `llm:` agent without `allow_network` before it creates any results directory, and a base URL
+  the transport would refuse for every request (the checks above) before anything is written.
 * `run()` also refuses, before any transport exists or anything is written, a model **without a usable price**
   (see Prices below) when a cost cap is set or its host is not loopback; `LLMAgent` repeats the check before every
   request (`LLMConfigError`, fatal), so a direct `run_episode` cannot bypass it either.

@@ -1122,7 +1122,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         if not filters.get("allow_network"):
             raise NetworkDisabled("real LLM runs require --allow-network (and the provider's API key in the environment); "
                                   "use --dry-run to estimate cost without any calls")
-        filters["transport"] = make_transport(provider, True, base_url or os.environ.get("HOUSE_AI_LLM_BASE_URL"))
+        filters["transport"] = make_transport(provider, True, effective_url)     # the agent's URL: refused ones stop here
     records = [as_record(s) for s in specs] if specs is not None else load_specs()
     conflicts = dict(LAST_CONFLICTS) if specs is None else {}
     if conflicts:

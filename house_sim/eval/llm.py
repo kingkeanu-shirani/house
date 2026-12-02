@@ -23,7 +23,9 @@ Safety rails
     target), and never stored, cached, logged or written to transcripts (the cache key and transcripts contain the URL
     without credentials and the request body only). A key (a key header, or credentials in the URL) goes only over
     https, or over plain http to a loopback host (a local gateway); UrllibTransport refuses anything else
-    (LLMConfigError, fatal) before any connection, as it refuses every scheme but https and http.
+    (LLMConfigError, fatal) before any connection, as it refuses every scheme but https and http and any user-info
+    in the URL (urllib never sends it; http.client would quote it in an error). Its other errors are redacted.
+    make_transport runs the same checks, so run() stops before anything is written.
   * Costs are estimated from token usage and house_sim/eval/prices.json (configurable, "verify current prices before
     use"); a request is made only if the per-episode and per-run caps hold even if it used max_output_tokens. A model
     with no price at all ("unpriced": an openai-compatible model that is not listed, on a host that is not loopback)
@@ -223,6 +225,23 @@ class DisabledTransport:
         raise NetworkDisabled(self.reason)
 
 
+def _check_endpoint(url, headers):
+    """Raise LLMConfigError (fatal) for a request UrllibTransport must never make: a scheme other than https and http,
+    user-info in the URL (urllib never sends it, and http.client puts it in an error message), or a key (a key header,
+    or a credential parameter in the URL) over plain http to a host that is not loopback."""
+    shown = redact_url_credentials(url)
+    parts = urllib.parse.urlsplit(str(url))
+    if parts.scheme not in ("https", "http"):
+        raise LLMConfigError("refusing {}: only https and http endpoints are supported".format(shown))
+    if "@" in parts.netloc:
+        raise LLMConfigError("refusing {}: credentials in the URL's user-info are not supported (urllib never sends them); "
+                             "give the key in the environment".format(shown))
+    keyed = shown != str(url) or any(k.lower() in ("x-api-key", "authorization") for k in headers)
+    if parts.scheme == "http" and keyed and not is_loopback_url(url):
+        raise LLMConfigError("refusing to send an API key over plain http to {} (not a loopback host): use https, or "
+                             "http only for a local gateway on localhost / 127.0.0.1 / ::1".format(shown))
+
+
 class UrllibTransport:
     """Real HTTP POST with urllib. Constructed only with allow_network=True."""
 
@@ -231,23 +250,18 @@ class UrllibTransport:
             raise NetworkDisabled("UrllibTransport requires allow_network=True")
 
     def post(self, url, headers, body, timeout):
+        import http.client
         import socket
         import urllib.error
         import urllib.request
-        scheme = urllib.parse.urlsplit(str(url)).scheme
-        if scheme not in ("https", "http"):
-            raise LLMConfigError("refusing {}: only https and http endpoints are supported".format(redact_url_credentials(url)))
-        keyed = redact_url_credentials(url) != str(url) or any(k.lower() in ("x-api-key", "authorization") for k in headers)
-        if scheme == "http" and keyed and not is_loopback_url(url):
-            raise LLMConfigError("refusing to send an API key over plain http to {} (not a loopback host): use https, or "
-                                 "http only for a local gateway on localhost / 127.0.0.1 / ::1".format(redact_url_credentials(url)))
+        _check_endpoint(url, headers)
         if os.environ.get("HOUSE_AI_FORBID_NETWORK") == "1":
             raise NetworkDisabled("HOUSE_AI_FORBID_NETWORK=1 forbids network access")
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-        request = urllib.request.Request(url, data=data, method="POST")
-        for name, value in headers.items():
-            request.add_unredirected_header(name, value)   # never copied to a redirect target, so keys stay with this host
         try:
+            request = urllib.request.Request(url, data=data, method="POST")
+            for name, value in headers.items():
+                request.add_unredirected_header(name, value)   # never copied to a redirect target, so keys stay with this host
             with urllib.request.urlopen(request, timeout=timeout) as response:   # noqa: S310 (https/http only, checked above)
                 raw = response.read()
         except urllib.error.HTTPError as exc:
@@ -256,8 +270,10 @@ class UrllibTransport:
             except Exception:  # noqa: BLE001
                 text = ""
             raise HTTPStatusError(exc.code, text, exc.headers.get("retry-after") if exc.headers else None)
-        except (urllib.error.URLError, socket.timeout, ConnectionError, TimeoutError) as exc:
-            raise TransportError("{}: {}".format(type(exc).__name__, getattr(exc, "reason", exc)))
+        except (http.client.InvalidURL, ValueError) as exc:     # their messages may quote the URL: redacted, and fatal
+            raise LLMConfigError("{} for {}: {}".format(type(exc).__name__, redact_url_credentials(url), redact_url_credentials(exc)))
+        except (urllib.error.URLError, socket.timeout, ConnectionError, TimeoutError, http.client.HTTPException) as exc:
+            raise TransportError("{}: {}".format(type(exc).__name__, redact_url_credentials(getattr(exc, "reason", exc))))
         try:
             return json.loads(raw.decode("utf-8"))
         except ValueError as exc:
@@ -359,6 +375,8 @@ def make_transport(provider, allow_network=False, base_url=None):
         raise LLMConfigError("openai-compatible needs a base URL (llm:openai-compatible:<model>@<base_url> or HOUSE_AI_LLM_BASE_URL)")
     if provider not in ("anthropic", "openai-compatible"):
         raise LLMConfigError("no network transport for provider " + str(provider))
+    endpoint = AnthropicProvider(base_url=base_url) if provider == "anthropic" else OpenAICompatibleProvider(None, base_url)
+    _check_endpoint(endpoint.url(), endpoint.headers())     # refused for every request: stop before the run starts
     return UrllibTransport(allow_network=True)
 
 

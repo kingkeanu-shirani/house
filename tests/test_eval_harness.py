@@ -4,6 +4,7 @@ runs with a temporary HOME/USERPROFILE and no HOUSE_AI_SPLIT_KEY (tests that nee
 user's real ~/.house_ai is never read or written."""
 import copy
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -13,7 +14,7 @@ import stat
 import tempfile
 import unittest
 import urllib.request
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import contextmanager, redirect_stdout, redirect_stderr
 from pathlib import Path
 from unittest import mock
 
@@ -85,6 +86,19 @@ class NetworkStandIn(L.UrllibTransport):
 
     def post(self, url, headers, body, timeout):
         return self.inner.post(url, headers, body, timeout)
+
+
+@contextmanager
+def real_urllib_offline(attempts, env=None):
+    """The real urlopen (urllib's and http.client's own URL handling and errors run) with every connection refused and
+    recorded in attempts, so nothing leaves the machine. The default opener is rebuilt, so proxy variables in env apply."""
+    def refuse(address, *rest, **kwargs):
+        attempts.append(address)
+        raise OSError("offline test: connection refused")
+    with mock.patch.dict(os.environ, dict({"HOUSE_AI_FORBID_NETWORK": "0"}, **(env or {}))), \
+            mock.patch.object(urllib.request, "urlopen", _SAVED["urlopen"]), mock.patch.object(urllib.request, "_opener", None), \
+            mock.patch.object(socket, "create_connection", refuse):
+        yield
 
 
 _RECORDS = {}
@@ -502,6 +516,39 @@ class TestNetworkSafety(Temp):
         for url, headers in allowed:
             with self.assertRaises(L.NetworkDisabled, msg=url):
                 transport.post(url, headers, {}, 1)
+
+    def test_url_user_info_and_urllib_errors_never_reach_results(self):
+        # regression: urllib hands "user:password@host" to http.client, whose InvalidURL message holds the password; it
+        # was no LLMError, so every episode log and transcript recorded it and the run went on. The real urllib runs here.
+        attempts = []
+        transport = L.UrllibTransport(allow_network=True)
+        with real_urllib_offline(attempts):
+            for url in ("https://alice:NOTREALPW@gw.example.invalid/v1/chat/completions",
+                        "http://alice:NOTREALPW@127.0.0.1:9/v1/chat/completions",
+                        "http://127.0.0.1:9/v1?api-key=NOTREALQK x/chat/completions"):    # http.client: no space in a URL
+                with self.assertRaises(L.LLMConfigError, msg=url) as ctx:
+                    transport.post(url, {}, {}, 1)
+                self.assertNotIn("NOTREAL", str(ctx.exception))
+            summary = R.run("llm:openai-compatible:m1", "dev", [record(WET)], self.tmp / "res", verify="none", seeds=[0],
+                            emit=None, allow_network=True, transport=transport, use_cache=False,
+                            agent_options={"base_url": "https://alice:NOTREALPW@gw.example.invalid/v1", "price_free": True})
+        self.assertEqual(attempts, [])
+        self.assertEqual(summary["status"], "aborted")          # fatal: the run stops at its first episode
+        self.assertNotIn("NOTREAL", tree_text(self.tmp / "res") + json.dumps(summary))
+        with mock.patch.dict(os.environ, {"HOUSE_AI_FORBID_NETWORK": "0"}), \
+                mock.patch.object(urllib.request, "urlopen", mock.Mock(side_effect=http.client.BadStatusLine("x"))):
+            with self.assertRaises(L.TransportError):            # other http.client errors: a retried connection error
+                transport.post("https://api.example.invalid/v1/messages", {}, {}, 1)
+
+    def test_run_refuses_a_url_every_request_would_be_refused_for_before_writing(self):
+        url = "https://alice:NOTREALPW@gw.example.invalid/v1"
+        for spec, options in (("llm:openai-compatible:m1@" + url, {}), ("llm:openai-compatible:m1", {"base_url": url})):
+            with self.assertRaises(L.LLMConfigError, msg=spec) as ctx:
+                R.run(spec, "dev", [record(WET)], self.tmp / "r", verify="none", seeds=[0], emit=None, allow_network=True,
+                      agent_options=dict(options, price_free=True))
+            self.assertIn("user-info", str(ctx.exception))
+            self.assertNotIn("NOTREAL", str(ctx.exception))
+            self.assertFalse((self.tmp / "r").exists())
 
     def test_run_refuses_real_llm_without_allow_network(self):
         with self.assertRaises(L.NetworkDisabled):
