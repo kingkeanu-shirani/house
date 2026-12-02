@@ -23,17 +23,13 @@ private_results/
 *__PRIVATE.*
 *__PRIVATE/
 
-# stale generated files moved aside (contain local paths; regenerate instead)
-archive/stale_*/
+# local archives, snapshots and partial patches (kept on disk, never in git; some contain local paths)
+/archive/
 # earlier git history, imported into this repository instead
 history.bundle
-# local snapshot archives (kept on disk, not in git)
-archive/*.zip
 tools/orchestration/green_tests.json
 # locally generated catalog analysis: batches (tools/make_batches.py), by_domain (tools/split_analysis.py), old gate records
 /catalog/analysis/
-# partial work of interrupted agents (backups for resuming)
-archive/partial_adopt_*.patch
 
 # generated-house and run caches of the verifier (VERIFY_HARDENING 9.7, 10.5, 22.8; regenerate, never commit)
 reports/cache/
