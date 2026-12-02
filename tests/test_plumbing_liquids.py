@@ -3358,8 +3358,8 @@ class ReviewPhase1(unittest.TestCase):
 
     def test_the_sink_check_camera_wrong_plan_reports_the_sinks_dry_without_looking_in(self):
         """T-3b1a4024d46110-01's camera wrong plan inspected nothing, so its report was refused ('Inspect it before
-        reporting'): it made no report and ended as an idle robot does. It now looks at each basin (no crouch, no wrist
-        light, never at a joint) and reports both sinks dry, never having looked into either dark cabinet."""
+        reporting'): it made no report and ended as an idle robot does. It now looks at each basin (no crouch, no peek,
+        never closely at a joint) and reports both sinks dry, never having looked into either dark cabinet."""
         from house_sim.tasks.runner import build, make_env
         from house_sim.tasks.verify import wrong_plan_record
         with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
@@ -3375,6 +3375,27 @@ class ReviewPhase1(unittest.TestCase):
         looked_in = [rule for rule in task["success"] if str(rule.get("path")).startswith("camera_log.looked_in.")]
         self.assertEqual(len(looked_in), 2)
         self.assertFalse(any(check(env.world.s, rule) for rule in looked_in))     # its camera reason
+
+    def test_the_sink_check_camera_wrong_plan_says_what_the_house_shows_it(self):
+        """The camera wrong plan's name said it 'sees no joint' and the notes said a standing close look reads the leak
+        'without the wrist light'. Standing at the opened base, the robot is shown the joints, and its close look there
+        is made with the wrist camera (and its LED): what the plan skips is the crouch and the peek."""
+        from house_sim.kernel import camera
+        from house_sim.tasks.runner import Runner, build, make_env
+        with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
+            spec = next(s for s in json.load(fh)["specs"] if s["catalog_id"] == "T-3b1a4024d46110-01")
+        config, task, oracle = build(spec, 2)          # seed 2: the kitchen cold stop leaks
+        b = oracle["bindings"]
+        wrong = next(w for w in oracle["wrong"] if w.get("camera"))
+        env = make_env(config, task, 2)
+        Runner(env, b, strict=True).run(wrong["plan"][:2])        # goto and open the sink cabinet, standing
+        self.assertEqual(env.world.s["robot"].get("posture", "standing"), "standing")
+        shown = json.dumps(env.observe())
+        for joint in ("hot_stop", "cold_stop", "trap"):
+            self.assertIn(env.realism.handles.handle(b[joint]), shown, joint)
+        self.assertEqual(camera.inspect_check(env.world.s, b["leak_source"]), (True, None, "wrist"))
+        self.assertNotIn("sees no joint", wrong["name"])
+        self.assertNotIn("without the wrist light", spec["notes"])
 
 
 # ======================================================================================
