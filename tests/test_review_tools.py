@@ -788,7 +788,8 @@ class AuditTests(unittest.TestCase):
 
     def test_no_measurement_is_never_within_the_contingency(self):
         # 22.6: the authoring wave waits for R0's *measured* projection; the plan alone proves nothing
-        out = audit.cost_report(records=[])
+        with tempfile.TemporaryDirectory() as empty:      # not the checkout's check log, which may hold rows
+            out = audit.cost_report(records=[], folder=empty)
         self.assertIsNone(out["projection"]["within_contingency"])
         self.assertIn("no tier measured", audit.render_cost(out))
 
