@@ -4,6 +4,9 @@ This is the reviewer's guide for schema-4 specs (`docs/design/VERIFY_HARDENING.m
 spec's exemptions and escapes are proposals; the verifier counts one only when `catalog/review/exemptions.jsonl` holds an
 accepted row from an eligible reviewer (gate G9). `tools/battery_review.py` writes those rows. Nothing else should.
 
+The 2026-10-22 independent review, cited in docs and code comments as `REVIEW_REPORT` and by its finding ids, is kept
+by the maintainer outside the public tree.
+
 ## Who may review
 
 | Reviewer | Allowed when |
