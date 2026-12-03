@@ -1645,6 +1645,7 @@ class Robustness(unittest.TestCase):
     def test_strict_mode_journals_every_food_change(self):
         import importlib
         from house_sim.kernel import engine
+        saved = os.environ.get("HOUSE_SIM_STRICT")
         os.environ["HOUSE_SIM_STRICT"] = "1"
         try:
             importlib.reload(engine)
@@ -1674,7 +1675,10 @@ class Robustness(unittest.TestCase):
             r.do("wait", seconds=4000)
             self.assertFalse(step(env, "dice", b["milk"])["ok"])
         finally:
-            os.environ.pop("HOUSE_SIM_STRICT", None)
+            if saved is None:      # the caller's value first, so the reload below keeps a strict run strict
+                os.environ.pop("HOUSE_SIM_STRICT", None)
+            else:
+                os.environ["HOUSE_SIM_STRICT"] = saved
             importlib.reload(engine)
 
 

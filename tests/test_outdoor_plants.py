@@ -823,6 +823,7 @@ class SafetyAndStrictTests(unittest.TestCase):
         self.assertIn("garden_chemical_within_reach", env.evaluate()["failures"])
 
     def test_strict_mode_sequence_journals_everything(self):
+        saved = os.environ.get("HOUSE_SIM_STRICT")
         os.environ["HOUSE_SIM_STRICT"] = "1"
         try:
             import importlib
@@ -838,7 +839,10 @@ class SafetyAndStrictTests(unittest.TestCase):
             runner = Runner(env, oracle["bindings"], strict=False)
             runner.run([{"skill": "approach", "target": "{p1}"}, {"do": "water_plant", "target": "{p1}", "until": "drainage"}, {"do": "wait", "seconds": 7200}])
         finally:
-            os.environ.pop("HOUSE_SIM_STRICT", None)
+            if saved is None:      # the caller's value first, so the reload below keeps a strict run strict
+                os.environ.pop("HOUSE_SIM_STRICT", None)
+            else:
+                os.environ["HOUSE_SIM_STRICT"] = saved
             import importlib
             from house_sim.kernel import engine
             importlib.reload(engine)
