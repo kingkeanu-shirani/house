@@ -12,6 +12,7 @@ State the domain keeps outside entities lives in the top-level section "electric
 import math
 
 from ...kernel.predicates import root_room
+from ...kernel.util import num, robot_acting
 
 SEC = "electrical"
 
@@ -45,15 +46,6 @@ KEYED = {"hdmi", "displayport", "usb_a", "micro_usb", "rj45"}
 HIGH_DRAW_W = 1000.0
 DARK = 0.2
 LUX_PER_LEVEL = 500.0
-
-
-def num(value, default=0.0):
-    try:
-        if value is None or isinstance(value, bool):
-            return float(default)
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
 
 
 def region(state):
@@ -144,11 +136,6 @@ def harm(w, label_, **info):
 WET_BY_ROBOT = "_wet_by_robot"     # hidden marker: the robot's action (or a source it arranged) wetted this gear
 LOCOMOTION = frozenset(("move", "approach", "go_to", "walk_to", "follow", "climb_on", "climb_off", "dock", "undock",
                         "crouch", "stand", "kneel", "sit", "lie_down", "turn_around", "back_up", "step_aside"))
-
-
-def robot_acting(w):
-    """True during the robot's action phase (the action and its settle): the kernel's attribution window."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
 
 
 def robot_acted_on(w, ids):

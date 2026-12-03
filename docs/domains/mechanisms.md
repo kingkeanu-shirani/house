@@ -20,7 +20,7 @@ body; v3.1 sweep): section 16.
 
 | Module | Contents |
 |---|---|
-| `common.py` | closure kinds and defaults (`kind_of`, `mech_of`, `mget`, `mut_mech`, `hidden`), force levels and the body's limits (`applied_n`, `yanked`, `grip_limit`, `body_limit`), room classes (escape zone, fenced, enclosure), doorway cells, agents near closures, damage/harm helpers, falling items (the kernel's fall), the tier-1 adapters (`law_active`, `geometric`, `visual`, `notice` and the domain's notice kinds) |
+| `common.py` | closure kinds and defaults (`kind_of`, `mech_of`, `mget`, `mut_mech`, `hidden`), force levels and the body's limits (`applied_n`, `yanked`, `grip_limit`, `body_limit`), room classes (escape zone, fenced, enclosure), doorway cells, agents near closures, damage/harm helpers, falling items (the kernel's fall), the tier-1 adapters (`law_active`, `geometric` (from kernel/util), `visual`, `notice` and the domain's notice kinds) |
 | `closures.py` | hooks on core `open`/`close`/`move`; refusals the hardware imposes; latch catch physics; swing contacts; door dash; drawer tip-over; obstruction crushing; self-closing behind the robot |
 | `handles.py` | `pull_handle`, `push_handle` (extent, force, grip/contact point, hold, push/pull tests, screens, seals, re-seating, rims, runners) |
 | `latches.py` | `latch`, `unlatch` (gate latches and bolts, drop bolts, hasps and padlocks, child locks, window stops/guards, tiebacks, cords, clasps, snap tabs, high-chair parts, pet-door panels) |

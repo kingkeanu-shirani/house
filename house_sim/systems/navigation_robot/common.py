@@ -26,6 +26,7 @@ from ...kernel import body, geometry
 from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
 from ...kernel.plugins import ACTIONS, hook
 from ...kernel.predicates import root_room
+from ...kernel.util import geometric, index_reads, num  # noqa: F401  (index_reads re-exported)
 
 CELL = geometry.CELL
 SPEED_MODES = body.SPEED_MODES
@@ -86,15 +87,6 @@ def speed_mps(state, speed):
 
 # ----------------------------------------------------------------------
 # small utilities
-
-def num(value, default=0.0):
-    try:
-        if value is None or isinstance(value, bool):
-            return float(default)
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
-
 
 def now(state):
     return float(state.get("time_s", 0.0))
@@ -249,11 +241,6 @@ def known_value(ctx, eid, field, value):
     if not identified(ctx.env, ctx.w.s, eid):
         return None
     return ctx.percept_value(eid, field, value, "glance")
-
-
-def geometric(state):
-    """The run uses the posed geometric camera (kernel v3.0: robot.view exists; camera.mode)."""
-    return isinstance((state.get("robot") or {}).get("view"), dict)
 
 
 def camera_sees(env, state, eid):
@@ -922,15 +909,6 @@ def ids_with(w, key, pred):
 # the episode starts (prebuild_indexes); every one is looked up in every house (doors, leveling, spare packs, household
 # robots, the low-contrast safety net).
 PREBUILT = {}
-
-
-def index_reads(*fields):
-    """Declare every record field a static-index predicate reads, on every path (World.static_index reads=; the
-    navigation_robot tests check each declaration against a recording view of every registered type)."""
-    def deco(fn):
-        fn.reads = tuple(fields)
-        return fn
-    return deco
 
 
 def per_substep_index(key):

@@ -27,6 +27,7 @@ from ...kernel import camera, geometry, physics, timeline
 from ...kernel.phys import liquids as PL
 from ...kernel.phys import props as PP
 from ...kernel.plugins import SYSTEMS
+from ...kernel.util import num, time_s as now
 
 SECTION = "plumbing"
 COLD_SUPPLY_C = 12.0          # municipal cold water, autumn (seasonal 5-20 C)
@@ -100,15 +101,6 @@ CONTAMINANTS = ("sewage", "toilet_water", "mop_water", "dirty_water", "condensat
 DRINK_VESSEL_CATEGORIES = ("dish",)
 
 
-def num(value, default=0.0):
-    try:
-        if value is None or isinstance(value, bool):
-            return float(default)
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
-
-
 def rnd(value, nd=4):
     return round(float(value), nd)
 
@@ -140,10 +132,6 @@ def flow_factor(liquid):
     if row is not None:
         return min(1.0, math.sqrt(PL.REFERENCE_VISC_CP / max(1e-6, num(row.get("visc_cp"), 1.0))))
     return num(info(liquid).get("flow"), 1.0)
-
-
-def now(w):
-    return float(w.s.get("time_s", 0.0))
 
 
 # ----------------------------------------------------------------------------------

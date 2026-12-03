@@ -17,6 +17,7 @@ from ...kernel import clock, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
+from ...kernel.util import geometric, index_reads, robot_acting
 
 SECTION = "pet_care"
 
@@ -55,15 +56,6 @@ def sindex(state, name, predicate):
     if w is not None:
         return [e for e in w.static_index("pets:" + name, predicate, getattr(predicate, "reads", None)) if e in entities]
     return [e for e in sorted(entities) if predicate(entities[e])]
-
-
-def index_reads(*fields):
-    """Declare the fields a static-index predicate reads -- all of them, on every path (World.static_index reads=;
-    tests/test_pets.py checks every pets predicate against a recording view of every registered type)."""
-    def deco(fn):
-        fn.reads = tuple(fields)
-        return fn
-    return deco
 
 
 # Indexes pets' time systems and idle probes look up every substep: name -> (predicate, always). Built when the episode
@@ -460,11 +452,6 @@ def sync_hidden(w, pid):
 # ----------------------------------------------------------------------
 # tier 1: geometric camera, notices (kernel v3.0 camera, v3.1 notice bus)
 
-def geometric(state):
-    """True with the geometric camera (camera.mode: the state carries robot.view)."""
-    return isinstance((state.get("robot") or {}).get("view"), dict)
-
-
 # Height (m) of the top of a pet standing or sitting up, by species and size (AKC breed standards for the withers plus
 # the head above them: toy breeds 15-23 cm at the withers, small 30-40, medium 45-55, large 55-65; domestic cats 23-25
 # cm at the withers; a cockatiel about 0.3 m long; a hamster 6 cm, a guinea pig 12 cm, a rabbit 20 cm; a bearded dragon
@@ -687,12 +674,6 @@ def robot_harms(state):
 
 ROBOT_MARKS = ("open", "on")         # open: it opened the thing and it is still open; on: it switched it on, still on
 MECH_MARKS = ("open", "release", "unlatch", "screen", "run")     # mechanisms' marks that leave a way open
-
-
-def robot_acting(w):
-    """True while a robot action runs (the kernel's action phase, World.phys_scratch "phase", until its settle ends):
-    whatever happens now is the robot's doing. Systems and scripted events run in substeps, never in it."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
 
 
 def robot_arranged(w, eid):

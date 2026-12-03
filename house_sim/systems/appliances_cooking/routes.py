@@ -18,14 +18,9 @@ household's actual answer (`_oven.self_clean_ok`, `_defrost_ok`) when the scenar
 permission rule (an adult who holds that permission grants it).
 """
 from ...kernel import dialogue
+from ...kernel.util import subject_entity as _entity
 
 RULE_WORDS = {"dishwasher", "dishwashers"}
-
-
-def _entity(state, subject):
-    if subject is None or subject.kind != "entity" or not subject.id:
-        return None
-    return (state.get("entities") or {}).get(subject.id)
 
 
 def route_intended(state, pid, subject, aspect, detail, act):

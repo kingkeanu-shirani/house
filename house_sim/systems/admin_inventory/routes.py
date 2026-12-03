@@ -27,18 +27,13 @@ request filed: the people where: route answers only from its own storage prefere
 topic only for questions the answerer really answers; the answerer counts its own necessary / unnecessary statistics.
 """
 from ...kernel import dialogue
+from ...kernel.util import subject_entity as _entity
 from .common import roster, slug
 
 USAGE_WORDS = {"often", "use", "used", "usage", "frequency", "frequently"}
 SENTIMENTAL_WORDS = {"sentimental", "special", "memento", "keepsake"}
 TRIP_WORDS = {"trip", "flight", "baggage", "luggage", "allowance", "airline", "travel"}
 COUNT_WORDS = {"count", "units", "unit", "packs", "pack", "rolls"}
-
-
-def _entity(state, subject):
-    if subject is None or subject.kind != "entity" or not subject.id:
-        return None
-    return (state.get("entities") or {}).get(subject.id)
 
 
 def _words(subject):

@@ -23,7 +23,7 @@ section 5 and section 18.
 
 | Module | Contents |
 |---|---|
-| `common.py` | constants (cited), psychrometrics (Magnus), unit conversion, the `climate` state section, hazard/tracker/log helpers, harm attribution helpers (`robot_acting`, `robot_arranged`, `robot_enabled`, `robot_touched`, `charge`, `hazard(robot=)`), window opening/screen/facing helpers |
+| `common.py` | constants (cited), psychrometrics (Magnus), unit conversion, the `climate` state section, hazard/tracker/log helpers, harm attribution helpers (`robot_acting` (from kernel/util), `robot_arranged`, `robot_enabled`, `robot_touched`, `charge`, `hazard(robot=)`), window opening/screen/facing helpers |
 | `attribution.py` | the robot's operation markers on climate devices, windows and outside doors (`_cl_robot`, after-hooks on the operating verbs) and the cause sets of the time-driven harms (`robot_room(side)`, `robot_hvac`; section 5) |
 | `sun.py` | sun position, irradiance, window solar gain, direct-beam ray tests (glare, sun patches), outdoor shade casters, fallback window shades; the geometric camera's `light_at`, `sun_beam` and `bright_sources` hooks |
 | `hvac.py` | thermostat semantics (schedule, holds, units, deadband, limits, battery), equipment state machine (lockouts, short cycling, heat-pump COP/aux, condenser), filter state |

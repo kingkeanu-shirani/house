@@ -14,6 +14,7 @@ from ...kernel import camera, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import lawbook
 from ...kernel.plugins import hook
+from ...kernel.util import index_reads, robot_acting, time_s as now
 
 DOMAIN = "tools_vehicles"
 CHILD_REACH_M = 1.4      # standing reach of a 4-6 year old incl. tiptoe/climbing a low step (~1.2-1.5 m)
@@ -24,10 +25,6 @@ CELL = geometry.CELL
 
 # ---------------------------------------------------------------------------------------------
 # basics
-
-def now(w):
-    return float(w.s.get("time_s", 0.0))
-
 
 class StateView:
     """The World's read helpers over a bare state: what a registered derived field's recompute hands to the functions the
@@ -122,11 +119,6 @@ def law(name):
 LOCOMOTION = frozenset(("move", "approach", "go_to", "walk_to", "follow", "climb_on", "climb_off", "dock", "undock",
                         "crouch", "stand", "kneel", "sit", "lie_down", "turn_around", "back_up", "step_aside", "face",
                         "look", "turn"))
-
-
-def robot_acting(w):
-    """True during the robot's action phase (the action and its settle): the kernel's attribution window."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
 
 
 def robot_acted_on(state, ids, world=None):
@@ -250,16 +242,6 @@ def body_torque_nm(w, tool_rec):
     if int(tool_rec.get("lever_hands", 1) or 1) >= 2:
         force += kbody.limit(w.s, "pull_n")
     return force * float(arm)
-
-
-def index_reads(*fields):
-    """Declare every record field a static-index predicate can read (World.static_index reads=; strict mode checks the
-    declaration whenever the World evaluates the predicate through a read view). With nothing journaled the World
-    evaluates a declared predicate on the plain record, about a third of the cost of a read view per entity."""
-    def deco(fn):
-        fn.reads = tuple(fields)
-        return fn
-    return deco
 
 
 # the indexes this domain's systems, idle probes and invariants look up on every substep or step, whatever happens in
