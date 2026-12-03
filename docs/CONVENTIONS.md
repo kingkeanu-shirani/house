@@ -245,11 +245,11 @@ wear, take_off.
 
 ## 9. The slow set
 
-* **What.** `tests/slow_<topic>.py` holds tests too slow for the default suite (minutes each: multi-day simulated
-  waits, a full-level verification). The default suite keeps a fast form of the same check (a smaller input or a
-  twin); the slow test keeps the original. A check is moved, never dropped. Examples: `tests/slow_eval_viewer.py` (a
-  smaller input), `tests/slow_outdoor_plants_garden.py` and `_care.py`, `tests/slow_food.py`, `tests/slow_climate.py`
-  (multi-day waits, with twins).
+* **What.** `tests/slow_<topic>.py` holds tests too slow for the default suite (about 10 CPU seconds to 13 minutes each:
+  multi-day simulated waits, a full-level verification). The default suite keeps a fast form of the same check (a
+  smaller input or a twin); the slow test keeps the original. A check is moved, never dropped. Examples:
+  `tests/slow_eval_viewer.py` (a smaller input), `tests/slow_outdoor_plants_garden.py` and `_care.py`,
+  `tests/slow_food.py`, `tests/slow_climate.py` (multi-day waits, with twins).
 * **Naming.** The default pattern `test_*.py` never matches `slow_*.py`, so `tools/green_tests.py N` and
   `unittest discover` leave these files out.
 * **Subclass pattern.** Import the original module (`from tests import test_x as T`), subclass its class
