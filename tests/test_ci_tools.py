@@ -798,12 +798,14 @@ class ProcessToolTests(unittest.TestCase):
         for main_step in (step(tests_job, "unit suite"), step(slow_job, "slow set"), perf_step):
             self.assertNotIn("if:", main_step)
         # K-GATE2: the wall-clock bounds are a separate perf job (best of 3, alone), not a step of the correctness job
-        # filtered by test-name fragments. Audit fix, Phase 2.3: it fails the build, with every limit doubled for
-        # shared runners: HOUSE_SIM_PERF_HEADROOM "2" in the perf job's own env, in no other job, not workflow-wide
+        # filtered by test-name fragments. Audit fix, Phase 2.3: it fails the build, on both systems (dropping a leg
+        # would turn it green unseen), with every limit doubled for shared runners: HOUSE_SIM_PERF_HEADROOM "2" in
+        # effect for its step (job env, then step env), in no other job, not workflow-wide
         self.assertIn("run: python tools/green_tests.py --perf --attempts 3 --json", perf_step)
         self.assertNotIn("tools/orchestration", text)
-        perf_env = re.search(r"^    env:\n((?: {6}.*\n)+)", perf_job, flags=re.M)
-        self.assertEqual(ci_env(perf_env.group(1) if perf_env else "").get("HOUSE_SIM_PERF_HEADROOM"), "2")
+        for needle in ("os: [ubuntu-24.04, windows-latest]", 'python-version: "3.14"', "fail-fast: false"):
+            self.assertIn(needle, perf_job)
+        self.assertEqual([env.get("HOUSE_SIM_PERF_HEADROOM") for _, env in ci_checks(perf_job)], ["2"])
         header = re.sub(r"^ *#.*\n", "", text.split("\njobs:\n", 1)[0], flags=re.M)
         for elsewhere in (tests_job, slow_job, header):
             self.assertNotIn("HOUSE_SIM_PERF_HEADROOM", elsewhere)
