@@ -1,10 +1,10 @@
 """The CI tools: tools/green_tests.py (the unit-suite runner and its `_unittest` worker), tools/wallclock.py (the
 wall-clock bound marks and registry), tools/run_check.py (CI's spec sample and the dated allowlist
 tests/data/known_failing.json), tools/golden.py's allowlist policy, tools/fuzz.py's coverage, tools/py39_lint.py and
-tools/gen1_digests.py, and the CI workflow that runs them.
+tools/gen1_digests.py, the CI workflow that runs them and tools/run_ci_local.py, which runs its steps locally.
 
 * the worker reports every test's outcome like `python -m unittest`; correctness runs relax the wall-clock bounds (their
-  bodies run, their timing cannot fail) and the perf job asserts them alone, best of 3;
+  bodies run, their timing cannot fail) and the perf job asserts them alone, best of 3, with CI's headroom only there;
 * a failing test disguised as a bound, a bound that skips its body, an unregistered perf mark and a perf switch read
   outside its guard fail the correctness run; the workers never read a bytecode file of the tree;
 * the allowlist counts only as committed, its entries are validated and dated, and it excuses only the seeds it names;
@@ -120,6 +120,22 @@ def ci_jobs():
 def ci_env(block):
     """{name: value} of a ci.yml `env:` block's lines (`NAME: "value"` or `NAME: value`)."""
     return dict(re.findall(r'^ *(\w+): "?([^"\n]*)"?$', block, flags=re.M))
+
+
+def ci_checks(job):
+    """[(command, env)] of a ci.yml job's `python tools/...` steps: the command as the shell gets it (a folded
+    `run: >` block joined by spaces) and the env it runs with (the job's, then the step's)."""
+    job_env = re.search(r"^    env:\n((?: {6}.*\n)+)", job, flags=re.M)
+    out = []
+    for step in re.split(r"^      - ", job, flags=re.M)[1:]:
+        run = re.search(r"^ {8}run: (?:>\n((?: {10}.*\n)+)|(.*))", step, flags=re.M)
+        command = (" ".join(line.strip() for line in run.group(1).splitlines()) if run.group(1) else
+                   run.group(2).strip()) if run else ""
+        if command.startswith("python tools/"):
+            step_env = re.search(r"^ {8}env:\n((?: {10}.*\n)+)", step, flags=re.M)
+            out.append((command, dict(ci_env(job_env.group(1) if job_env else ""),
+                                      **ci_env(step_env.group(1) if step_env else ""))))
+    return out
 
 
 class AllowlistTests(unittest.TestCase):
@@ -793,6 +809,29 @@ class ProcessToolTests(unittest.TestCase):
         self.assertNotIn("--perf", tests_job)
         self.assertNotIn("-k budget", text)
         self.assertNotIn("\t", text)
+
+    def test_run_ci_local_runs_cis_own_lines(self):
+        """tools/run_ci_local.py runs on this machine every `python tools/...` step of ci.yml's tests, slow and perf
+        jobs: each command as ci.yml has it, with that job's and step's env (the perf job's headroom 2 included), the
+        unit suite once per matrix mode, after the empty folders every job makes. A ci.yml change without the same
+        change there fails here."""
+        _, jobs = ci_jobs()
+        local = _load("run_ci_local_under_test", "tools/run_ci_local.py")
+        ci = {(cmd, tuple(sorted(env.items()))) for name in ("tests", "slow", "perf") for cmd, env in ci_checks(jobs[name])}
+        mine = {(cmd, tuple(sorted(dict(local.ENV, **env).items()))) for _, env, cmd, _ in local.STEPS}
+        self.assertEqual(len(ci), 5)                        # lint, unit suite, spec sample, slow set, perf
+        self.assertEqual(mine, ci)
+        modes = re.search(r"^ +mode: \[(.*)\]$", jobs["tests"], flags=re.M).group(1).split(", ")
+        self.assertEqual(sorted(m for _, _, cmd, m in local.STEPS if "${{ matrix.mode }}" in cmd), sorted(modes))
+        for name in ("tests", "slow", "perf"):
+            self.assertIn("run: mkdir -p " + " ".join(local.FOLDERS) + "\n", jobs[name])
+        # a command as the process gets it: this interpreter, the matrix values, the results folder, --jobs
+        self.assertEqual(local.argv(local.UNIT, "strict", "/r", 2), [sys.executable, "tools/green_tests.py", "2",
+                                                                     "--modes", "strict", "--json", "/r/green_tests.json"])
+        sample = local.argv(local.STEPS[3][2], None, "/r", 2)
+        self.assertEqual(sample[sample.index("--batch"):sample.index("--batch") + 2],
+                         ["--batch", "local-py{}.{}".format(*sys.version_info[:2])])
+        self.assertIn("4", sample)                          # --workers 4: run_check's, not green_tests'
 
 
 class RunCheckHardenedTests(unittest.TestCase):

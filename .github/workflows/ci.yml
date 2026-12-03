@@ -3,6 +3,8 @@
 # one (3.14), on Windows and Linux.
 # Stdlib only: nothing is installed, no secrets are used, no paid service is called, and the network-touching agent
 # transports refuse to run (HOUSE_AI_FORBID_NETWORK=1). Tests run with a throwaway HOME / USERPROFILE.
+# `python tools/run_ci_local.py` runs the same `python tools/...` steps on a developer machine; tests/test_ci_tools.py
+# fails when a step here and there differ (its command or env).
 name: ci
 
 on:
