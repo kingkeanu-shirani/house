@@ -15,6 +15,7 @@ from ...kernel.actions import lookalike_group
 from ...kernel.errors import ActionError
 from ...kernel.predicates import root_room
 from ...kernel.realism import WORD_BUCKETS
+from ...kernel.util import time_s as now  # noqa: F401  (re-exported)
 
 DRY = 0.05          # wetness below which a textile counts as dry (fold/store OK)
 DAMP = 0.15         # above this, bunched/enclosed textiles start to sour
@@ -615,10 +616,6 @@ def held_known(ctx):
 
 # ---------------------------------------------------------------------------
 # structure helpers
-
-def now(w):
-    return float(w.s.get("time_s", 0.0))
-
 
 def season(w):
     return clock.season(w.s)

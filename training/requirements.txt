@@ -1,0 +1,8 @@
+# Only for the example trainers in this folder (docs/TRAINING.md). The simulator, the environment
+# (house_sim/eval/gym_env.py) and training/house_training.py need nothing beyond the Python standard library.
+# Install into a separate virtual environment on a machine with a GPU:  pip install -r training/requirements.txt
+torch>=2.4
+transformers>=4.46
+trl>=0.19
+datasets>=3.0
+accelerate>=1.0

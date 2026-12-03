@@ -70,6 +70,7 @@ from pathlib import Path
 
 from ..catalog import ROOT, read_jsonl
 from ..kernel.evaluation import GLOBAL_FLAGS
+from .cli import hide_arguments
 
 FORMAT = "house-leaderboard-v2"
 VERIFICATION_FORMAT = "house-submission-verification-v2"
@@ -2325,7 +2326,8 @@ def verify_submission(run_dir, allow_mixed=False, write=True, workers=1, progres
     run_perception = str(meta.get("perception") or "realistic")
     completeness = run["completeness"]
     result = OrderedDict([
-        ("format", VERIFICATION_FORMAT), ("run_id", run["run_id"]), ("run_dir", str(run_dir.resolve())),
+        # the directory's name only (portable_path's fallback): the file is handed over, an absolute path names the user
+        ("format", VERIFICATION_FORMAT), ("run_id", run["run_id"]), ("run_dir", run_dir.resolve().name),
         ("run_digest", run["run_digest"]), ("run_json_sha256", run["run_json_sha256"]),
         ("episodes_sha256", run["episodes_sha256"]), ("split", split), ("agent", run["agent_declared"] or run["agent"]),
         ("privileged", run["privileged"]), ("perception", run["perception"]), ("require_done", run["require_done"]),
@@ -2604,8 +2606,7 @@ def portable_path(target, base):
 
 def _scrub_paths(summary, out_dir):
     """Paths written to leaderboard.json: relative to the output directory when portable, else the run directory's
-    name; absolute paths (and with them the user name) stay only in the in-memory summary and in the non-packaged
-    RUN_DIR/submission_verification.json."""
+    name; absolute paths (and with them the user name) stay only in the in-memory summary."""
     for run in summary.get("runs", []):
         path = run.get("path") or ""
         run["path"] = portable_path(path, out_dir) or Path(path).name
@@ -3081,6 +3082,7 @@ def write_reports(summary, out_dir="reports"):
 
 def _parser():
     parser = argparse.ArgumentParser(prog="python -m house_sim", description="Agent leaderboard and submission verification.")
+    hide_arguments(parser)
     parser.add_argument("--leaderboard", nargs="+", metavar="RUN_DIR", help="Aggregate these results/<run_id>/ directories.")
     parser.add_argument("--verify-submission", nargs="+", metavar="RUN_DIR",
                         help="Replay and re-score these runs; writes RUN_DIR/submission_verification.json signed with "

@@ -24,6 +24,7 @@ import weakref
 from ...kernel import geometry, timeline
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
+from ...kernel.util import index_reads
 
 CELL = geometry.CELL
 LEDGER = "safety"
@@ -272,16 +273,6 @@ STRICT = os.environ.get("HOUSE_SIM_STRICT") == "1"
 # safety's indexes its systems read every substep: name -> predicate (filled by per_substep_index; built at episode
 # start by _prebuild_indexes)
 PREBUILT = {}
-
-
-def index_reads(*fields):
-    """Declare every record field a static-index predicate can read (World.static_index reads=; strict mode checks the
-    declaration on every evaluation). With nothing journaled the World then evaluates the predicate on the plain record
-    instead of a read view."""
-    def deco(fn):
-        fn.reads = tuple(fields)
-        return fn
-    return deco
 
 
 def per_substep_index(name):

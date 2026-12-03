@@ -63,6 +63,8 @@ import re
 import sys
 from pathlib import Path
 
+from .cli import hide_arguments
+
 FORMAT = "house-viewer-v1"
 REPLAY_FORMATS = ("house-replay-v2", "house-replay-v3")      # kernel/replays.py FORMATS (v3: the compact default)
 TEMPLATE_PATH = Path(__file__).with_name("viewer_template.html")
@@ -1991,6 +1993,7 @@ def export_viewer(source, out_path=None, view="both", private=False, verify_spec
 def main(argv):
     parser = argparse.ArgumentParser(prog="python -m house_sim",
                                      description="Export a self-contained offline HTML replay viewer for one episode.")
+    hide_arguments(parser)
     parser.add_argument("--viewer", required=True, metavar="SOURCE",
                         help="replay json, harness log json, or episodes.jsonl[#INDEX|#CATALOG_ID[__SEED_TAG]]")
     parser.add_argument("--out", metavar="PATH", help="output html path (default: next to the source)")

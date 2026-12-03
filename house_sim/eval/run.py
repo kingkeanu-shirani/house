@@ -36,8 +36,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..catalog import ROOT, read_jsonl
-from .agents import (Budget, BudgetExceeded, CostLedger, action_catalog, canonical_name, filter_result, is_done, make_agent,
-                     parse_agent_spec, redact_url_credentials)
+from .agents import (KEY_VARIABLES, Budget, BudgetExceeded, CostLedger, action_catalog, canonical_name, check_base_url,
+                     check_fallbacks, check_model, filter_result, is_done, make_agent, parse_agent_spec)
+from .cli import hide_arguments
 
 HARNESS_VERSION = "3"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
 #                           3: a secret per-episode nonce (episode_nonce: handles and fixed draws; review H8)
@@ -683,9 +684,14 @@ def _llm_cache_stats(agent, usage):
 
 
 def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None, ledger=None, run_id=None, private_dir=None, name=None,
-                 save_replay=True, code_versions=None, camera=None):
+                 save_replay=True, code_versions=None, camera=None, scrub=None):
     from ..kernel.engine import HouseEnv, actions_fingerprint
     from ..tasks.verify import spec_hash
+    from .llm import secret_scrubber
+    scrub = scrub or secret_scrubber()          # run_episode called directly: the scrubber run() would have built
+    # error text is cut to 1000 characters: known secrets are replaced first (and extra_body's values, which a gateway
+    # rejecting a field quotes), as a key cut in two would no longer be found
+    scrub_error = secret_scrubber(getattr(getattr(agent, "provider", None), "extra_body", None))
     caps = dict(DEFAULT_CAPS, **(caps or {}))
     code_versions = dict(code_versions or versions())
     if camera not in (None,) + CAMERA_MODES:
@@ -767,10 +773,10 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         log["limits"] = {"max_steps": max_steps, "time_budget_s": time_budget}
     except Exception as exc:  # noqa: BLE001  (a spec that cannot be built is a harness problem, not an agent failure)
         record["end_reason"] = "harness_error"
-        extra["error"] = log["error"] = "{}: {}".format(type(exc).__name__, exc)[:1000]
+        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
         record["wall_s"] = round(time.monotonic() - wall0, 3)
         extra["usage"] = {}
-        _write_outputs(record, log, None, agent, out_dir, name, private, private_dir, run_id, save_replay)
+        _write_outputs(record, log, None, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub)
         return record, extra
 
     end_reason, done, last = None, False, None
@@ -788,7 +794,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         end_reason = exc.reason
     except Exception as exc:  # noqa: BLE001
         end_reason = "agent_error"
-        extra["error"] = log["error"] = "{}: {}".format(type(exc).__name__, exc)[:1000]
+        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
         extra["fatal"] = _is_fatal(exc)
     n = 0
     while end_reason is None:
@@ -815,7 +821,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             break
         except Exception as exc:  # noqa: BLE001
             end_reason = "agent_error"
-            extra["error"] = log["error"] = "{}: {}".format(type(exc).__name__, exc)[:1000]
+            extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
             extra["fatal"] = _is_fatal(exc)
             break
         t_agent = time.monotonic() - t0
@@ -855,7 +861,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             result = env.step(**sent)
         except Exception as exc:  # noqa: BLE001  (simulator defect; run with HOUSE_SIM_SAFE=1 to turn these into refusals)
             end_reason = "sim_error"
-            extra["error"] = log["error"] = "{}: {}".format(type(exc).__name__, exc)[:1000]
+            extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
             steps.append({"i": n + 1, "command": loggable_command(command, private), "sent": sent, "parse": parse, "error": extra["error"]})
             break
         n += 1
@@ -878,7 +884,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         evaluation = episode_end(env, raw_spec, task, mode, seed)
     except Exception as exc:  # noqa: BLE001  (a settle or look-ahead that raises is a simulator defect, as in a step)
         end_reason = "sim_error"
-        extra["error"] = log["error"] = "{}: {}".format(type(exc).__name__, exc)[:1000]
+        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
         evaluation = env.evaluate()
     usage = agent.usage() or {}
     metrics = evaluation.get("metrics", {})
@@ -909,7 +915,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     if cache_stats is not None:
         log["llm_cache"] = cache_stats
     extra["usage"] = dict(usage)
-    _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay)
+    _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub)
     return record, extra
 
 
@@ -959,7 +965,7 @@ def _is_fatal(exc):
         return False
 
 
-def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay=True):
+def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub):
     if out_dir is None:
         return
     out_dir = Path(out_dir)
@@ -989,16 +995,16 @@ def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir,
             if entry.get("kind") == "asset":
                 asset = tdir / re.sub(r"[^A-Za-z0-9._-]", "-", entry["name"])
                 if not asset.exists():
-                    asset.write_text(entry.get("text", ""), encoding="utf-8")
+                    asset.write_text(scrub(entry.get("text", "")), encoding="utf-8")
                 lines.append(json.dumps({"kind": "asset_ref", "name": asset.name}, ensure_ascii=False))
             else:
-                lines.append(json.dumps(entry, ensure_ascii=False, default=str))
+                lines.append(scrub(json.dumps(entry, ensure_ascii=False, default=str)))
         tpath = tdir / (name + ".jsonl")
         tpath.write_text("\n".join(lines) + "\n", encoding="utf-8")
         log["transcript"] = None if private else tpath.relative_to(out_dir).as_posix()
         log["transcript_private"] = bool(private)
     path = out_dir / "logs" / (name + ".json")
-    path.write_text(json.dumps(log, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    path.write_text(scrub(json.dumps(log, ensure_ascii=False, indent=1, default=str)), encoding="utf-8")
     record["log"] = path.relative_to(out_dir).as_posix()
 
 
@@ -1065,19 +1071,19 @@ def _commitment_root(root=ROOT):
 
 
 def _sanitize_options(options):
+    """agent_options as run.json records them: an option an agent's constructor names, with its value when that is a
+    scalar; extra_body's keys only (sorted); any other option by name only ("<not recorded>")."""
+    from .agents import RandomValidAgent, ScriptedOracle, SearchAgentAdapter, _accepted
+    from .llm import LLMAgent, MockLLMAgent
+    known = _accepted([LLMAgent, MockLLMAgent, RandomValidAgent, SearchAgentAdapter, ScriptedOracle], options or {})
     out = {}
     for key, value in (options or {}).items():
-        if re.search(r"(api[_-]?key|secret|passw|auth|bearer|credential|(^|_)token$|(^|_)key$)", key.lower()):
-            continue                    # never record anything that looks like a credential
-        if isinstance(value, (str, int, float, bool)) or value is None:
+        if key == "extra_body" and isinstance(value, dict):
+            out[key] = sorted(str(k) for k in value)
+        elif key in known and (isinstance(value, (str, int, float, bool)) or value is None):
             out[key] = value
-        elif isinstance(value, (list, dict)):
-            try:
-                out[key] = _jsonable(value)
-            except (TypeError, ValueError):
-                out[key] = repr(value)[:200]
         else:
-            out[key] = "<{}>".format(type(value).__name__)
+            out[key] = "<not recorded>"
     return out
 
 
@@ -1088,10 +1094,22 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     agent_options, allow_network, transport, cache_dir, use_cache, rpm, run_id,
     private_dir, save_replays (default True), emit (print-like or None). Returns the run summary (also written to run.json).
     For the test split the LLM response cache defaults to private_dir/cache, and a cache_dir or private_dir inside the
-    repository, the results root or out_dir is refused (ValueError) before anything is written."""
+    repository, the results root or out_dir is refused (ValueError) before anything is written. Everything written or
+    printed goes through one scrubber built here (llm.secret_scrubber)."""
+    from .llm import secret_scrubber
+    given = filters.get("agent_options") or {}
+    scrub = secret_scrubber()
     emit = filters.get("emit", print)
-    say = (lambda *a: emit(*a)) if emit else (lambda *a: None)
+    say = (lambda text: emit(scrub(text))) if emit else (lambda text: None)
     caps = dict(DEFAULT_CAPS, **(caps or {}))
+    # a key HOUSE knows, typed into a plain input, would name the results folder (cut to a slug the scrubber cannot
+    # match) and be sent and recorded as given
+    for source, value in (("the agent spec", agent_spec), ("the agent option model (--agent-opt model=)", given.get("model")),
+                          ("the agent option base_url (--agent-opt base_url=)", given.get("base_url")),
+                          ("the run id (--run-id)", filters.get("run_id"))):
+        if isinstance(value, str) and scrub(value) != value:
+            raise ValueError("refusing {}: it holds the value of an API key variable or a proxy credential (the value is "
+                             "not shown); a key goes only in {}".format(source, KEY_VARIABLES))
     kind, provider, model, base_url = parse_agent_spec(agent_spec)
     verify = filters.get("verify", "evidence")
     if verify not in ("evidence", "fly", "none"):
@@ -1099,13 +1117,26 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     if filters.get("camera") not in (None,) + CAMERA_MODES:
         raise ValueError("camera must be room or geometric")
     price_check = None
+    extra_body = given.get("extra_body")
+    if extra_body is not None and not isinstance(extra_body, dict):     # its values would be recorded as an option
+        raise ValueError("extra_body must be a JSON object, not a {} (the value is not shown: it may hold credentials); "
+                         "Windows PowerShell 5.1 strips the inner double quotes of a native command's argument, so write "
+                         "them as \\\"".format(type(extra_body).__name__))
+    # run.json records these whatever the agent, so they are checked before anything is written or printed
+    if given.get("model") is not None:
+        check_model(given["model"], "the agent option model (--agent-opt model=)")
+    if given.get("base_url"):
+        check_base_url(given["base_url"], "the agent option base_url (--agent-opt base_url=)")
+    if given.get("fallbacks"):
+        check_fallbacks(given["fallbacks"], "the agent option fallbacks (--agent-opt fallbacks=)")
     if kind in ("llm", "mock"):
         # checked before any network transport exists and before anything is written: an unpriced model would make
         # every cost cap a no-op (requests estimated at $0) and record $0 against an endpoint that may bill
         from .llm import agent_price, price_problem
+        effective_url = None if kind == "mock" else (base_url or given.get("base_url"))
+        if kind == "llm" and provider == "openai-compatible" and not effective_url and os.environ.get("HOUSE_AI_LLM_BASE_URL"):
+            effective_url = check_base_url(os.environ["HOUSE_AI_LLM_BASE_URL"], "HOUSE_AI_LLM_BASE_URL")
         price = agent_price(kind, provider, model, base_url, filters.get("agent_options"))
-        effective_url = None if kind == "mock" else (base_url or (filters.get("agent_options") or {}).get("base_url")
-                                                     or (os.environ.get("HOUSE_AI_LLM_BASE_URL") if provider == "openai-compatible" else None))
         capped = caps.get("max_cost_usd") is not None or caps.get("max_cost_usd_episode") is not None
         problem = price_problem(price, provider if kind == "llm" else "mock", model, effective_url, capped)
         if problem and kind == "mock" and not capped:
@@ -1120,7 +1151,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         if not filters.get("allow_network"):
             raise NetworkDisabled("real LLM runs require --allow-network (and the provider's API key in the environment); "
                                   "use --dry-run to estimate cost without any calls")
-        filters["transport"] = make_transport(provider, True, base_url or os.environ.get("HOUSE_AI_LLM_BASE_URL"))
+        filters["transport"] = make_transport(provider, True, effective_url)     # the agent's URL: refused ones stop here
     records = [as_record(s) for s in specs] if specs is not None else load_specs()
     conflicts = dict(LAST_CONFLICTS) if specs is None else {}
     if conflicts:
@@ -1170,7 +1201,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     elif verify == "none":
         verification = {r["catalog_id"]: {"verified": False, "source": "none", "detail": "run without verification (--allow-unverified)"} for r in needed}
     if dry_run:
-        return dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verification, verify, emit, price_check)
+        return dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verification, verify, say, price_check)
     if not episodes:
         raise ValueError("no episodes to run (every selected spec failed verification?)")
 
@@ -1189,6 +1220,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     ledger = CostLedger(caps.get("max_cost_usd"))
     shared = {}
     llm_transport, cache_info = None, None
+    from .leaderboard import portable_path      # run.json is shared: local paths relative to the run folder, never absolute
     if kind in ("llm", "mock"):
         from .llm import MockTransport, RateLimiter, ResponseCache, cache_source, load_prices, transport_kind, PRICES_PATH
         transport = filters.get("transport")
@@ -1230,7 +1262,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         prices_path = Path(options.get("prices_path") or PRICES_PATH)
         prices_doc = load_prices(prices_path)
         price = (price_check or {}).get("price") or {}
-        price_info = {"file": str(prices_path), "sha256": hashlib.sha256(prices_path.read_bytes()).hexdigest(), "as_of": prices_doc.get("as_of"),
+        price_info = {"file": portable_path(prices_path, out_dir) or prices_path.name, "sha256": hashlib.sha256(prices_path.read_bytes()).hexdigest(), "as_of": prices_doc.get("as_of"),
                       "source": price.get("source"), "unknown": bool(price.get("unknown")), "unpriced": bool(price.get("unpriced")),
                       "declared_free": bool(price.get("declared_free")),
                       "per_million": {k: price.get(k) for k in ("input", "output", "cache_write", "cache_read")}}
@@ -1246,9 +1278,13 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         used[base] = used.get(base, 0) + 1
         names.append(base if used[base] == 1 else "{}__{}".format(base, used[base]))
     code_versions = versions()
+    recorded_options = dict(options)
+    for name in ("prices_path", "cache_dir"):       # local paths, recorded like prices.file
+        if isinstance(recorded_options.get(name), (str, os.PathLike)) and recorded_options[name]:
+            recorded_options[name] = portable_path(recorded_options[name], out_dir) or Path(recorded_options[name]).name
     perception_modes = sorted({episode_perception(e, filters.get("perception")) for e in episodes})
     run_info = {"format": "house-harness-run-v1", "harness_version": HARNESS_VERSION, "run_id": run_id, "status": "running",
-                "agent": canonical_name(agent_spec), "agent_spec": redact_url_credentials(agent_spec), "privileged": kind == "oracle", "split": split,
+                "agent": canonical_name(agent_spec), "agent_spec": agent_spec, "privileged": kind == "oracle", "split": split,
                 "filters": _jsonable({k: filters.get(k) for k in ("ids", "sections", "kinds", "domains", "limit", "seeds_per_entry")}),
                 "seeds": list(filters.get("seeds") or []) if split != "test" else None,
                 "caps": _jsonable(caps), "workers": int(workers or 1), "perception": "realistic" if split == "test" else (filters.get("perception") or "realistic"),
@@ -1267,9 +1303,10 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                                  "seeds": list(filters.get("verify_seeds") or []) if verify == "fly" else None,
                                  "per_spec": _jsonable(verification),
                                  "excluded": sorted(cid for cid, v in verification.items() if not v.get("verified")) if verify != "none" else []},
-                "agent_options": _sanitize_options(options), "allow_network": bool(filters.get("allow_network")),
+                "agent_options": _sanitize_options(recorded_options), "allow_network": bool(filters.get("allow_network")),
                 # test runs record only that the cache is private (its path is on the evaluator's machine)
-                "llm_cache_dir": str(shared["cache"].dir) if shared.get("cache") is not None and split != "test" else None,
+                "llm_cache_dir": (portable_path(shared["cache"].dir, out_dir) or shared["cache"].dir.name)
+                if shared.get("cache") is not None and split != "test" else None,
                 "llm_cache_private": shared.get("cache") is not None and split == "test", "prices": price_info,
                 # where the agent's answers come from ("network" = real HTTP; "mock" / "fake" / "custom:..." = canned or
                 # injected) and the response-cache provenance; totals add llm_responses / llm_cache_hits
@@ -1280,7 +1317,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                 # added episodes are detectable against episodes.jsonl and the logs
                 "planned_episodes": plan,
                 "planned_episodes_sha256": hashlib.sha256(json.dumps(plan, separators=(",", ":")).encode("utf-8")).hexdigest()}
-    (out_dir / "run.json").write_text(json.dumps(run_info, indent=1, ensure_ascii=False), encoding="utf-8")
+    (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
     from ..kernel.plugins import load_domains
     load_domains()                      # import every domain once before any worker thread starts
 
@@ -1301,21 +1338,21 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
             agent = make_agent(agent_spec, **dict(options, **shared))
             record, extra = _run_episode(by_id[episode["catalog_id"]], episode, agent, caps, out_dir, filters.get("perception"),
                                          ledger, run_id, private_dir, names[index], save_replay=filters.get("save_replays", True),
-                                         code_versions=code_versions, camera=filters.get("camera"))
+                                         code_versions=code_versions, camera=filters.get("camera"), scrub=scrub)
         except Exception as exc:  # noqa: BLE001  (harness-level failure, e.g. a refused test seed): stop the run cleanly
             with lock:
                 if not state["aborted"]:
                     state["aborted"] = "harness error on {} {}: {}: {}".format(episode["catalog_id"], episode.get("seed_tag"),
-                                                                            type(exc).__name__, str(exc)[:300])
+                                                                            type(exc).__name__, scrub(exc)[:300])
             return None
         with lock:
             results[index] = record
             usages[index] = extra.get("usage") or {}
-            stream.write(json.dumps(record, ensure_ascii=False, sort_keys=False) + "\n")
+            stream.write(scrub(json.dumps(record, ensure_ascii=False, sort_keys=False)) + "\n")
             stream.flush()
             state["done"] += 1
             if extra.get("fatal") and not state["aborted"]:
-                state["aborted"] = "fatal provider error: " + str(extra.get("error"))[:300]
+                state["aborted"] = "fatal provider error: " + scrub(extra.get("error"))[:300]
             say("[{}/{}] {} {} success={} steps={} end={} cost=${:.4f}".format(state["done"], len(episodes), record["catalog_id"],
                                                                              record["seed_tag"], record["success"], record["steps"],
                                                                              record["end_reason"], record["cost_usd"]))
@@ -1333,7 +1370,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     done = [r for r in results if r is not None]
     with (out_dir / "episodes.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
         for r in done:
-            handle.write(json.dumps(r, ensure_ascii=False) + "\n")
+            handle.write(scrub(json.dumps(r, ensure_ascii=False)) + "\n")
     skipped = len(episodes) - len(done)
     totals = {"episodes": len(done), "successes": sum(1 for r in done if r["success"]),
               "success_rate": round(sum(1 for r in done if r["success"]) / len(done), 4) if done else 0.0,
@@ -1352,7 +1389,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                     aborted=state["aborted"], episodes_run=len(done), episodes_skipped=skipped,
                     skipped_reason=("run cost cap reached" if ledger.exhausted() else state["aborted"]) if skipped else None,
                     ledger=ledger.snapshot(), totals=totals)
-    (out_dir / "run.json").write_text(json.dumps(run_info, indent=1, ensure_ascii=False), encoding="utf-8")
+    (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
     summary = {"run_id": run_id, "out_dir": str(out_dir), "status": run_info["status"], "aborted": state["aborted"]}
     summary.update(totals)
     return summary
@@ -1480,7 +1517,8 @@ def _parse_opt(text):
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="python -m house_sim --run-agent", description="Run an agent on task episodes (docs/EVAL_HARNESS.md).")
+    p = hide_arguments(argparse.ArgumentParser(prog="python -m house_sim --run-agent",
+                                               description="Run an agent on task episodes (docs/EVAL_HARNESS.md)."))
     p.add_argument("--run-agent", dest="agent", required=True, metavar="AGENT_SPEC",
                    help="random | search | oracle | mock | llm:anthropic:<model> | llm:openai-compatible:<model>@<base_url>")
     p.add_argument("--split", choices=["dev", "train", "test"], default="dev")
@@ -1532,6 +1570,8 @@ def build_parser():
 def main(argv):
     os.environ.setdefault("HOUSE_SIM_SAFE", "1")    # simulator defects become refused steps (if the engine is not yet imported)
     args = build_parser().parse_args(list(argv))
+    from .llm import secret_scrubber
+    scrub = secret_scrubber()
     if args.verify_on_the_fly and args.allow_unverified:
         print("error: --verify-on-the-fly and --allow-unverified are exclusive", file=sys.stderr)
         return 2
@@ -1551,9 +1591,9 @@ def main(argv):
         from .llm import LLMError
         if not isinstance(exc, (ValueError, RuntimeError, KeyError, OSError, LLMError)):
             raise
-        print("error: {}".format(exc), file=sys.stderr)
+        print("error: {}".format(scrub(exc)), file=sys.stderr)
         return 2
     if args.dry_run:
         return 0
-    print(json.dumps(summary, indent=1))
+    print(scrub(json.dumps(summary, indent=1)))
     return 1 if summary.get("aborted") else 0

@@ -17,8 +17,9 @@ for the measured coverage (section 1) and the missing capabilities.
 ## Start on Windows
 
 1. Install Python 3.9 or newer, enabling **Add Python to PATH**.
-2. Extract the complete ZIP. Open the `house_ai` folder containing `house_env.py`.
-   Keep `house_sim`, `catalog`, `tasks` and the other folders beside that file.
+2. Get the code: clone the repository, or download its ZIP and extract all of it.
+   Open the folder that contains `house_env.py`; keep `house_sim`, `catalog`,
+   `tasks` and the other folders beside that file.
 3. Click File Explorer's address bar, type `cmd`, and press Enter.
 4. Run:
 
@@ -146,8 +147,27 @@ py -m house_sim --viewer results\<random_run_id>\episodes.jsonl#0
 * **Dataset**: `py -m house_sim --export-dataset OUT_DIR --verify-now --seeds-per-entry 1` exports SFT
   trajectories, preference pairs and critiques from verified specs (train seeds only, test seeds refused);
   `py -m house_sim --validate-dataset datasets\sample` checks one (schema, leaks, duplicates).
+* **Training**: `house_sim/eval/gym_env.py` is a Gymnasium-style environment (train seeds only, rewards from the
+  specs' own checks) for reinforcement learning; `docs/TRAINING.md` covers fine-tuning on the export, RL against the
+  environment and evaluating a locally served model, with example trainers in `training/`.
 * **LLM agents** cost money and are never called unless you pass `--allow-network` with the provider's key in the
-  environment. Estimate first; this makes no calls:
+  environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`); keys go only in headers, only over https or plain http to
+  a loopback gateway, and no LLM request follows a redirect. Base URLs and model names must be plain, or the run
+  stops before it writes anything, with a message that names the input and the rule but never its value:
+  * a base URL is `http(s)://host[:port]/path`, in lower case, with no `user:password@`, no `#fragment`, no `%`,
+    no space or non-ASCII character, and no query but a single `?api-version=<version>`. A key in the URL
+    (`https://user:key@host/v1`, `?api-key=...`) goes in the key variable instead. A plain path or model name is
+    sent and recorded as given (the results folder is named after it), so never type a key there; one that holds
+    the value of a key variable is refused;
+  * a model name is 1 to 128 letters, digits and `. _ : / -` (so not `claude-3-5-sonnet@20240620`).
+
+  The key variables and proxy user names and passwords are replaced by `REDACTED` wherever HOUSE writes or prints,
+  as typed, JSON-escaped (as Python, Go and .NET write it), percent-encoded and (for a proxy) in base64. A value
+  under 8 characters, or only part of a key, is not replaced. `extra_body` is sent as given and recorded by its
+  keys only; its values are replaced in error text, not in model answers, so keep keys out of it. A command-line
+  error never repeats the arguments it rejects. `run.json` records `--agent-opt` values HOUSE knows only when they
+  are plain values, other options by name (see "Safety rails" in `docs/EVAL_HARNESS.md`). Estimate first; this
+  makes no calls:
   `py -m house_sim --run-agent llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
   The prices in `house_sim/eval/prices.json` must be checked against the provider's current price list.
 
@@ -159,24 +179,25 @@ Details: `docs/EVAL_HARNESS.md`, `docs/SPLITS.md`, `docs/DATASET.md`, `docs/VIEW
 | Location | Purpose |
 |---|---|
 | `house_env.py` | Simple launcher and compatible public imports |
-| `house_sim/kernel/` | The world kernel: journaled state, actions, time, geometry, perception, camera, robot body, physics, evaluation and replays (`docs/KERNEL_API.md`) |
+| `house_sim/kernel/` | The world kernel: journaled state, actions, time, geometry, perception, camera, robot body, physics, evaluation and replays; `util.py` holds the small pure helpers several domains share (`docs/KERNEL_API.md`) |
 | `house_sim/systems/` | The 16 mechanics domains (cleaning, food, climate, ...): their object types, actions and systems (`docs/CONVENTIONS.md`, `docs/DOMAINS.md`) |
 | `house_sim/tasks/` | Task specs: expansion, setup, the plan runner and the multi-seed verifier (`docs/TASK_SPEC.md`) |
 | `house_sim/generator/` | Procedural houses and households (`docs/GENERATOR.md`) |
 | `house_sim/eval/` | Agent evaluation: runs, scoring, leaderboards, splits, dataset export and the viewer (`docs/EVAL_HARNESS.md`) |
 | `house_sim/data/` | Declarative data: object types, physics laws, generator tables, vocabulary, speech and verification settings |
-| `house_sim/cli.py`, `audit.py` | Command line; the `--verify` audit, coverage report and section demos |
+| `house_sim/cli.py`, `audit.py`, `compiler.py`, `catalog.py` | Command line; the `--verify` audit, coverage report and section demos; merging the specs into `tasks/specs.jsonl`; parsing the catalog |
+| `house_sim/engine.py`, `predicates.py` | Old import paths for the kernel's `HouseEnv` and predicate language |
 | `house_sim/world.py`, `agent.py`, `language.py` | Abstract `--rooms` layouts, the observation-only search baseline and the small command grammar |
 | `catalog/raw/` | Unchanged supplied inputs |
 | `catalog/entries.jsonl` | Stable IDs, verbatim source text and byte spans |
 | `catalog/records/` | Per-entry analysis records, seed features and field census read by the spec lint and verifier |
 | `catalog/review/` | Review sessions, exemptions and the notes on the check logs |
-| `tasks/` | Authored task specs (`tasks/authored/`), the compiled `specs.jsonl`, family mapping and examples |
+| `tasks/` | Authored task specs (`tasks/authored/`), the compiled `specs.jsonl`, family mapping and first-prototype example bundles, kept as history (the current loader rejects them) |
 | `reports/` | Generated coverage, verification and leaderboard output (git-ignored; `reports/README.md`) |
 | `demos/` | Five sample section demos (replays) and their manifest |
 | `datasets/sample/` | A small exported dataset (a test fixture; `docs/DATASET.md`) |
 | `tests/` | The unit tests; `tests/data/` holds pinned digests and goldens, the perf registry and the allowlist |
-| `docs/` | Architecture, API, task schema, safety, evaluation and extensions |
+| `docs/` | Kernel API and conventions (read before changing mechanics), task schema and authoring, perception, physics, safety, evaluation, known limits; `ARCHITECTURE.md` and `EXTENDING.md` describe the first prototype |
 | `tools/` | Command-line tools, including the CI runners (`green_tests.py`, `run_check.py`) and the Python 3.9 lint |
 
 Optional installation into an existing Python environment with pip/setuptools:

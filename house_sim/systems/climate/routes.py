@@ -22,6 +22,7 @@ is its `which:` route, `when` about anything is its `schedule:` route, and an `o
 permission route.
 """
 from ...kernel import dialogue
+from ...kernel.util import subject_entity as _entity
 from . import common as C
 
 TEMP_WORDS = {"temperature", "temp", "warm", "warmth", "cold", "hot", "heat", "heating", "chilly", "chill", "cool",
@@ -42,12 +43,6 @@ def _words(state, subject):
         record = (state.get("entities") or {}).get(subject.id) or {}
         words |= set(dialogue.words_of(record.get("type"))) | set(dialogue.words_of(record.get("label")))
     return {dialogue.singular(w) for w in words} | words
-
-
-def _entity(state, subject):
-    if subject is None or subject.kind != "entity" or not subject.id:
-        return None
-    return (state.get("entities") or {}).get(subject.id)
 
 
 def _detail_phrase(detail):

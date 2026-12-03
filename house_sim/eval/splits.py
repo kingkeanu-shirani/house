@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..catalog import ROOT
+from .cli import hide_arguments
 
 DEV_SEEDS = (0, 1, 2, 41, 97)            # the public verification seeds (house_sim.tasks.verify.SEEDS)
 DEV_EXTRA = (3, 8, 13, 24, 55)           # small published extra dev set (fixed; mixes parities and residues mod 3)
@@ -108,13 +109,18 @@ def _refuse_repo_path(path, what):
 
 
 def _write_private(path, text):
-    """Atomic write with owner-only permissions where the platform supports them."""
+    """Atomic write with owner-only permissions where the platform supports them: the file always, its folder only
+    when this call made it (a folder that exists already, such as a shared --cache-dir, keeps its mode)."""
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        os.chmod(path.parent, 0o700)
-    except OSError:
+        path.parent.mkdir(parents=True)
+    except FileExistsError:
         pass
+    else:
+        try:
+            os.chmod(path.parent, 0o700)
+        except OSError:
+            pass
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="." + path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
@@ -1528,6 +1534,7 @@ def _load_spec_files(paths):
 def _parser():
     parser = argparse.ArgumentParser(prog="python -m house_sim", description="Splits and the hidden test set "
                                      "(docs/SPLITS.md). Nothing here touches the network.")
+    hide_arguments(parser)
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--init-split-key", action="store_true", help="create %%USERPROFILE%%/.house_ai/split_key")
     action.add_argument("--build-test-manifest", action="store_true", help="verify hidden candidates, write the private "

@@ -155,7 +155,8 @@ def main(argv=None):
     from .eval import cli as eval_cli
     if eval_cli.wants(argv if argv is not None else sys.argv[1:]):
         return eval_cli.main(argv if argv is not None else sys.argv[1:])
-    parser = argparse.ArgumentParser(description="Simulated household environment for robot decision-making. Python only; no GPU or API key.")
+    parser = eval_cli.hide_arguments(argparse.ArgumentParser(
+        description="Simulated household environment for robot decision-making. Python only; no GPU or API key."))
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--dwelling", choices=["house", "apartment", "townhouse"])
     parser.add_argument("--features", nargs="*", default=[], help="Required house features, e.g. garage pool basement")
@@ -345,7 +346,7 @@ def main(argv=None):
             env.save_replay(args.replay_out)
         return 0 if not (args.agent or args.demo) or env.task_complete() else 1
     except (OSError, ValueError, KeyError, RuntimeError) as exc:
-        parser.error(str(exc))
+        argparse.ArgumentParser.error(parser, str(exc))     # HOUSE's own message, shown whole
 
 
 HINTS = {"G1": "core trials: the reference, the initial state or the idle run (fix the spec or report the perception "

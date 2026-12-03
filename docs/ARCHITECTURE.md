@@ -1,5 +1,8 @@
 # Architecture
 
+> **First prototype (v1, October 2026), kept as history: this file does not describe the current code.**
+> Read `docs/KERNEL_API.md`, `docs/CONVENTIONS.md`, `docs/TASK_SPEC.md` and `docs/AUTHORING_GUIDE.md` instead.
+
 The world is a connected room graph plus a containment tree. Entity locations
 are room IDs, other entity IDs, or the single robot hand. Carrying a container
 carries its descendants. Closed containers hide their contents. Observations

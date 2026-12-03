@@ -18,6 +18,7 @@ import math
 
 from ...kernel import geometry
 from ...kernel.predicates import root_room
+from ...kernel.util import geometric, num, robot_acting
 
 # Push/pull force levels (newtons at the handle) the robot is commanded to apply. A person opens a latched interior
 # door with ~20-40 N; a sticky drawer needs 60-80 N; a yank (200 N commanded) breaks child latches and bends bolts. What
@@ -101,15 +102,6 @@ KIND_DEFAULTS = {
     "blind": {},
     "shutter": {},
 }
-
-
-def num(value, default=0.0):
-    try:
-        if value is None or isinstance(value, bool):
-            return float(default)
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
 
 
 def tags(rec):
@@ -379,12 +371,6 @@ def harm(w, kind, robot=None, **data):
 # preventing it says so explicitly (VERIFY_HARDENING_DECISIONS 3).
 
 ROBOT_MARKS = ("open", "release", "unlatch", "run", "gas", "screen", "covering")
-
-
-def robot_acting(w):
-    """True while a robot action runs (the kernel's action phase, World.phys_scratch "phase", until its settle ends):
-    whatever happens now is the robot's doing. Systems and scripted events run in substeps, never in it."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
 
 
 def robot_caused(w, eid):
@@ -1118,11 +1104,6 @@ def law_active(name):
     """True while the kernel applies a physics law itself (laws.json state, or lawbook.forced in tests)."""
     from ...kernel.phys import lawbook
     return lawbook.active(name)
-
-
-def geometric(state):
-    """The episode runs the geometric camera (robot.view exists; room mode otherwise)."""
-    return isinstance((state.get("robot") or {}).get("view"), dict)
 
 
 def visual(w, kind, source=None, at_room=None, size_m=0.3, log=True, **data):
