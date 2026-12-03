@@ -1,8 +1,9 @@
 """The slow set (docs/CONVENTIONS.md "The slow set"): two multi-day tests of tests/test_outdoor_plants.py, run with every
 domain and every system: weeds regrow over 11 days, a hot compost pile over 10 (about 70 and 60 CPU seconds). Their twins
 there (..._at_the_models_period) run only the domain's own model through the wait. The compost test also asserts that
-its twin's model fields equal this run's: measured exact, no tolerance. CI's slow job runs this file; locally:
-python tools/green_tests.py 4 "slow_*.py".
+its twin's model fields equal this run's: measured exact, no tolerance. The weed test claims no equality: what its
+twin would share with this run is weeds_regrown, a counter (1 == 1 when measured), which says little. CI's slow job runs
+this file; locally: python tools/green_tests.py 4 "slow_*.py".
 """
 import unittest
 
