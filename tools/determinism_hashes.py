@@ -4,12 +4,14 @@ usage (cwd = the tree to measure):
   python tools/determinism_hashes.py OUT.json [--workers N] [--seeds N] [--specs ID,ID] [--paths harness,verifier,world]
   python tools/determinism_hashes.py --compare A.json B.json
 
-Three paths, each case in its own process (PYTHONHASHSEED=0, HOUSE_SIM_RUN_CACHE=0, HOUSE_SIM_HOUSE_CACHE=off, a fresh
-empty HOME, no HOUSE_SIM_* or PYTHON* variable of the calling shell):
+Three paths, each case in its own process (PYTHONHASHSEED=0, PYTHONDONTWRITEBYTECODE=1, HOUSE_SIM_RUN_CACHE=0,
+HOUSE_SIM_HOUSE_CACHE=off, a fresh empty HOME, no HOUSE_SIM_* or PYTHON* variable of the calling shell):
 * harness: house_sim.eval.run.run_episode as tools/benchmark.py runs it (realistic perception, the spec's own camera,
   a fixed nonce per case) for spec x seed x agent (oracle; random capped at 60 steps). Per episode: steps, end reason,
-  success, sim time, a sha256 over every harness step's returned result, one over the world-state digest after every
-  step, and the final state digest.
+  success, sim time, a sha256 over the returned result of every top-level step of the agent's env (the one
+  run_episode passes to episode_start), one over that env's world-state digest after each of those steps, and that
+  env's final state digest. Only the agent's env is hashed: the houses the harness builds and steps beside it (a
+  schema-4 spec's idle counterfactual, its branch-diff references, a privileged agent's shadow) are not.
 * verifier: tools/evidence_replay.run_fingerprint(spec, seeds): the reference plan in the verifier's own mode. Hashed:
   the spec hash, the idle projection and every seed's build, task, trace, steps, observations, refusals and final
   state; not the record's build_generator, a hash of the source that any code edit changes.
@@ -41,37 +43,46 @@ def canon(x):
 
 
 def episode(cid, seed, agent_name):
+    from house_sim.eval import run as harness
     from house_sim.eval.agents import make_agent
     from house_sim.eval.run import load_specs, run_episode
     from house_sim.kernel import engine, realism
     from house_sim.tasks.verify import digest
-    results, states, env_ref = hashlib.sha256(), hashlib.sha256(), []
-    original = engine.HouseEnv.step
+    results, states, agent_env = hashlib.sha256(), hashlib.sha256(), [None]
+    original, original_start = engine.HouseEnv.step, harness.episode_start
     depth = [0]
 
+    def start(env, *a, **k):        # run_episode passes the agent's env here, before any helper rollout
+        agent_env[0] = env
+        return original_start(env, *a, **k)
+
     def step(self, *a, **k):
-        if depth[0] or self.trace or not self.observe_on_step:      # only the harness env's top-level steps
+        if depth[0] or self is not agent_env[0]:      # only the agent env's top-level steps
             return original(self, *a, **k)
         depth[0] += 1
         try:
             out = original(self, *a, **k)
         finally:
             depth[0] -= 1
-        env_ref[:] = [self]
         results.update(canon(out).encode())
         states.update(digest(self.world.s).encode())
         return out
 
-    engine.HouseEnv.step = step
-    record = next(r for r in load_specs() if r["catalog_id"] == cid)
-    nonce = hashlib.sha256("determinism:{}:{}".format(cid, seed).encode()).hexdigest()[:32]
-    ep = {"catalog_id": cid, "split": "dev", "seed": seed, "seed_tag": "dev:{}".format(seed), "phrasing": None,
-          "perception": "realistic", realism.NONCE_KEY: nonce}
-    caps = {"max_steps": RANDOM_CAP if agent_name == "random" else None}
-    rec = run_episode(record, ep, make_agent(agent_name, seed=seed), caps=caps)
+    engine.HouseEnv.step, harness.episode_start = step, start
+    try:
+        record = next(r for r in load_specs() if r["catalog_id"] == cid)
+        nonce = hashlib.sha256("determinism:{}:{}".format(cid, seed).encode()).hexdigest()[:32]
+        ep = {"catalog_id": cid, "split": "dev", "seed": seed, "seed_tag": "dev:{}".format(seed), "phrasing": None,
+              "perception": "realistic", realism.NONCE_KEY: nonce}
+        caps = {"max_steps": RANDOM_CAP if agent_name == "random" else None}
+        rec = run_episode(record, ep, make_agent(agent_name, seed=seed), caps=caps)
+    finally:
+        engine.HouseEnv.step, harness.episode_start = original, original_start
+    if agent_env[0] is None:
+        raise RuntimeError("run_episode never reached episode_start: {} seed {} ({})".format(
+            cid, seed, rec.get("end_reason")))
     return {"steps": rec["steps"], "end": rec["end_reason"], "success": rec["success"], "sim_time_s": rec["sim_time_s"],
-            "results": results.hexdigest(), "states": states.hexdigest(),
-            "final": digest(env_ref[0].world.s) if env_ref else None}
+            "results": results.hexdigest(), "states": states.hexdigest(), "final": digest(agent_env[0].world.s)}
 
 
 def verifier(cid, nseeds):
@@ -129,7 +140,7 @@ def main(argv):
     home = tempfile.mkdtemp(prefix="house_det_home_")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("HOUSE_AI_", "HOUSE_SIM_", "PYTHON"))}
     env.update(PYTHONHASHSEED="0", HOUSE_SIM_RUN_CACHE="0", HOUSE_SIM_HOUSE_CACHE="off", PYTHONIOENCODING="utf-8",
-               HOME=home, USERPROFILE=home)
+               PYTHONDONTWRITEBYTECODE="1", HOME=home, USERPROFILE=home)
     cases = []
     if "harness" in paths:
         cases += [(a, c, s) for c in specs for s in range(nseeds) for a in ("oracle", "random")]
