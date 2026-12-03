@@ -679,6 +679,15 @@ class ProcessToolTests(unittest.TestCase):
             self.assertIn(needle, slow_job)
         for needle in ("continue-on-error", "--modes", "--perf"):
             self.assertNotIn(needle, slow_job)
+        # nothing turns either job or its main step off: no condition on the job or on that step, no matrix leg dropped
+        # or added, the unit suite not informational (the "keep the results" steps carry their own `if: always()`)
+        for job in (tests_job, slow_job):
+            self.assertIsNone(re.search(r"^    if:", job, flags=re.M))
+            self.assertNotIn("exclude:", job)
+            self.assertNotIn("include:", job)
+        self.assertNotIn("if:", step(tests_job, "unit suite"))
+        self.assertNotIn("if:", step(slow_job, "slow set"))
+        self.assertNotIn("continue-on-error", tests_job)
         # K-GATE2: the wall-clock bounds are a separate, informational perf job (best of 3, alone), not a step of the
         # correctness job filtered by test-name fragments
         self.assertIn("python tools/green_tests.py --perf --attempts 3", perf_job)
