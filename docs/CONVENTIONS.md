@@ -265,7 +265,8 @@ wear, take_off.
   ends with that equality, with no tolerance: the compost pile, the pests and the root rot today. Where they differ
   (the dry-out, the damp cushion) or the equality says little (the weed timer, the avocado, the water tank), there is
   no equality check, and the file's docstring says why. `only_systems` cuts `plugins.SYSTEMS` in place and restores it
-  in a `finally`.
+  in a `finally`. It first fills outdoor_plants' once-per-process answer to "is cleaning.drying registered" from
+  the whole list, so a cut never leaves its own answer to later tests.
 * **CI.** The `slow` job of `.github/workflows/ci.yml` runs `python tools/green_tests.py 4 "slow_*.py"` on every push
   and pull request: every domain, normal and strict, Python 3.9 and 3.14, Linux and Windows, fail-fast off. It is not
   informational (no `continue-on-error`): a red leg turns CI red, as the unit suite does. `tests/test_ci_tools.py`

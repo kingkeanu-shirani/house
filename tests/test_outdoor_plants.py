@@ -907,6 +907,17 @@ class OnlySystemsTests(unittest.TestCase):
         self.assertIs(engine.SYSTEMS, systems)
         self.assertEqual(plugins.SYSTEMS, before)
 
+    def test_a_cut_leaves_no_drying_answer_to_later_tests(self):
+        """outdoor_plants' weather keeps "is cleaning.drying registered" for the rest of the process: a cut that asks
+        first must not leave "no" behind while cleaning.drying runs again."""
+        from house_sim.kernel import plugins
+        from house_sim.systems.outdoor_plants import weather
+        self.addCleanup(weather._GENERIC.__setitem__, slice(None), list(weather._GENERIC))
+        weather._GENERIC[:] = []
+        with only_systems("outdoor_plants.*"):
+            weather.generic_drying_present()
+        self.assertEqual(weather.generic_drying_present(), any(s[1] == "cleaning.drying" for s in plugins.SYSTEMS))
+
 
 class GroundAndGardenExtraTests(unittest.TestCase):
     def test_in_ground_shrub_deep_watering_vs_overwatering(self):
