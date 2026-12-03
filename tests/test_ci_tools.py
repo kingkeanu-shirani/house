@@ -645,7 +645,7 @@ class ProcessToolTests(unittest.TestCase):
 
     def test_the_ci_workflow_covers_both_pythons_and_both_systems(self):
         text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        for needle in ('"3.9"', '"3.14"', "ubuntu-latest", "windows-latest", "python tools/green_tests.py 4",
+        for needle in ('"3.9"', '"3.14"', "ubuntu-24.04", "windows-latest", "python tools/green_tests.py 4",
                        "python tools/run_check.py run --all", "core.autocrlf false", "HOUSE_AI_FORBID_NETWORK",
                        'HOUSE_SIM_PERF_TESTS: "0"', "continue-on-error: true", "--allowlist",
                        "python tools/py39_lint.py"):
@@ -657,9 +657,25 @@ class ProcessToolTests(unittest.TestCase):
         tests_job, slow_job, perf_job = (jobs.get(name, "") for name in ("tests", "slow", "perf"))
         self.assertTrue(slow_job, "no slow job")
         self.assertTrue(perf_job, "no perf job")
-        # the unit step runs every tests/test_*.py (no file pattern) and the slow set is not part of it
-        self.assertIn("python tools/green_tests.py 4 --", tests_job)
+
+        def step(job, name):  # a step's own lines (its body is indented 8 spaces)
+            found = re.search(r"^      - name: {}\n((?: {{8}}.*\n)+)".format(re.escape(name)), job, flags=re.M)
+            return found.group(1) if found else ""
+        # the tests job: both Pythons, both systems and one leg per mode; the unit step runs every tests/test_*.py (no
+        # file pattern) in its leg's mode, and the slow set is not part of it
+        for needle in ('os: [ubuntu-24.04, windows-latest]', 'python: ["3.9", "3.14"]', "mode: [normal, strict]",
+                       "fail-fast: false", "timeout-minutes: 180"):
+            self.assertIn(needle, tests_job)
+        self.assertIn('run: python tools/green_tests.py 4 --modes ${{ matrix.mode }} --json',
+                      step(tests_job, "unit suite"))
         self.assertNotIn("slow_", tests_job)
+        # the spec sample runs once per configuration: in the normal leg, with 4 workers; each leg keeps its results
+        # under its own name (upload-artifact refuses a name that exists)
+        sample = step(tests_job, "spec sample")
+        self.assertIn("if: always() && matrix.mode == 'normal'", sample)
+        self.assertIn("python tools/run_check.py run --all --seeds 41 --workers 4 --role ci --allowlist", sample)
+        self.assertIn("name: results-${{ matrix.os }}-py${{ matrix.python }}-${{ matrix.mode }}",
+                      step(tests_job, "keep the results"))
         # the slow set: not informational (no continue-on-error), both Pythons and both systems, both modes, every leg
         # runs to the end (fail-fast off) within the unit suite's time limit
         for needle in ('python tools/green_tests.py 4 "slow_*.py" --json', "fail-fast: false", "timeout-minutes: 180",
