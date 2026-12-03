@@ -2446,6 +2446,96 @@ class Tier1SweepAdoptionTests(unittest.TestCase):
         for seed, gen in ((0, 1), (3, 1), (5, 2)):
             self.assertEqual(run(True, seed, gen), run(False, seed, gen), (seed, gen))
 
+    def test_a_note_snapshot_matches_only_while_the_fields_its_system_reads_are_unchanged(self):
+        """IdleNote._matches, the electrical probes' hot path (phase 4 audit fix, item idle): a member keeps matching
+        its snapshot whatever happens to fields no electrical system reads (OTHERS_FIELDS) or its system ignores, and
+        stops matching when a field it reads changes, appears, goes or changes in place; an ancestor matches on its
+        location and relation only."""
+        import copy
+        from house_sim.systems.electrical import common as C
+        note = C.IdleNote("electrical.test_note", (), ignore=lambda rec: () if rec.get("cord") else ("temperature_c",))
+        members = {"dev", "cord"}
+        recs = {"dev": {"on": True, "slots": {"a": [1, 2]}, "temperature_c": 40.0, "_fridge": {"t": 1}},
+                "cord": {"on": True, "cord": True, "temperature_c": 30.0, "display_time": "07:00", "outlet": ("wall", 1),
+                         "level": float("nan")},
+                "cart": {"location": "kitchen", "relation": "on", "label": "cart"}}
+        sigs = {eid: copy.deepcopy(note._sig(eid, rec, members)) for eid, rec in recs.items()}
+
+        def matches(eid, *edits):
+            rec = copy.deepcopy(recs[eid])
+            for edit in edits:
+                edit(rec)
+            return note._matches(eid, rec, members, sigs[eid])
+
+        self.assertTrue(matches("dev"))
+        self.assertTrue(matches("dev", lambda r: r["_fridge"].update(t=2), lambda r: r.update(heat_load_w=90.0)),
+                        "fields no electrical system reads")
+        self.assertTrue(matches("dev", lambda r: r.update(temperature_c=95.0)), "a field this system ignores")
+        self.assertTrue(matches("dev", lambda r: r.pop("temperature_c")))
+        self.assertTrue(matches("dev", lambda r: r.update(slots={"a": [1, 2]})), "an equal value in a new object")
+        self.assertFalse(matches("dev", lambda r: r.update(on=False)), "a field it reads changed")
+        self.assertFalse(matches("dev", lambda r: r.update(plugged_in=True)), "a field it reads appeared")
+        self.assertFalse(matches("dev", lambda r: r.pop("on")), "a field it reads went")
+        self.assertFalse(matches("dev", lambda r: r["slots"]["a"].append(3)), "a nested value changed in place")
+        self.assertTrue(matches("cord", lambda r: r.update(display_time="07:01")))
+        self.assertFalse(matches("cord", lambda r: r.update(temperature_c=31.0)), "a cord's temperature is read")
+        # Python equality, not a serialized form: a tuple never equals a list, a NaN matches only the same object
+        self.assertFalse(matches("cord", lambda r: r.update(outlet=["wall", 1])), "a tuple replaced by an equal list")
+        self.assertFalse(matches("cord", lambda r: r.update(level=float("nan"))), "two distinct NaN objects")
+        self.assertTrue(matches("cart", lambda r: r.update(label="trolley", open=True)), "an ancestor's other fields")
+        self.assertFalse(matches("cart", lambda r: r.update(location="garage")))
+        self.assertFalse(matches("cart", lambda r: r.update(relation="in")))
+        self.assertFalse(note._matches("cart", recs["cart"], members | {"cart"}, sigs["cart"]), "an ancestor became a member")
+        self.assertFalse(note._matches("dev", recs["dev"], {"cord"}, sigs["dev"]), "a member became an ancestor")
+
+    def test_idle_snapshots_share_no_container_with_the_live_record(self):
+        """IdleNote.after's snapshots are copies: a write into a nested field of the live record, made in place as core
+        uninstall makes it (w.mut(eid)["slots"][slot]["item"] = ...), wakes the probe, after a first snapshot and after
+        a new one that reused the old snapshot's unchanged fields."""
+        from house_sim.kernel import plugins
+        from house_sim.kernel.engine import Tick
+        from house_sim.systems.electrical import lighting
+        env, b, r = build(LAMP_SCENE)
+        w, lamp = env.world, b["lamp"]
+        bulb = ent(env, lamp)["slots"]["bulb"]["item"]
+        probe = plugins.SYSTEM_IDLE["electrical.lights"]
+
+        def run():
+            """Runs of electrical.lights until one writes nothing: that run snapshots the touched lamp."""
+            for i in range(3):
+                before = w.mutation_count
+                lighting.lights_system(w, 1.0, Tick(env, i))
+                if w.mutation_count == before:
+                    return
+            self.fail("the lights never settle")
+
+        w.begin()
+        try:
+            run()
+            w.mut(lamp)
+            self.assertFalse(probe(w), "a touched member without a snapshot")
+            run()
+            w.mut(lamp)
+            self.assertTrue(probe(w), "touched but unchanged")
+            w.mut(lamp)["slots"]["bulb"]["item"] = None
+            self.assertFalse(probe(w), "the bulb left the lamp")
+            run()
+            w.mut(lamp)
+            self.assertTrue(probe(w))
+            w.mut(lamp)["slots"]["bulb"]["item"] = bulb
+            self.assertFalse(probe(w), "the bulb is back")
+            run()
+            w.mut(lamp)["spos"][0] += 0.05
+            self.assertFalse(probe(w), "the lamp moved on its table (a field equal at the last snapshot)")
+            # this re-snapshot reuses the unchanged nested slots: a write two levels down must still wake the probe
+            run()
+            w.mut(lamp)
+            self.assertTrue(probe(w), "touched but unchanged (slots reused)")
+            w.mut(lamp)["slots"]["bulb"]["item"] = None
+            self.assertFalse(probe(w), "the bulb left the lamp (a nested field reused from the last snapshot)")
+        finally:
+            w.rollback()
+
     def test_manual_clocks_keep_standard_time_at_the_dst_change_and_auto_sync_ones_follow(self):
         config = generate_house(2, residents="minimal", pets="none")
         ops = [{"op": "room", "var": "bed", "type": "master_bedroom", "pick": "first"},

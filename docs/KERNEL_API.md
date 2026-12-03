@@ -768,7 +768,7 @@ standing-order rule, moved from `systems/core.py` at tier-1 A0; `core.py` re-exp
 | `w.mut_quiet(eid)`, `w.set_quiet(eid, field, value)` | journaled writes that are no touch; `set_quiet` journals one field without copying the record (kernel thermal) |
 | `w.journal_before(kind, name)` | a journaled key's value at step start (MISSING: created this step; None: unchanged) |
 | `w.phys_scratch` | the settle pass's dict (signatures, ledger, phase, cursor); cleared by `begin()` / `rollback()` |
-| `w.mutation_count` | +1 per journaled write call and per rollback; never decreases |
+| `w.mutation_count` | +1 per journaled write call and per rollback; never decreases; the knowledge signature memo keys on it (docs/PERCEPTION.md "Signature memo") |
 | `w._power_down_step` | None; the body stamps the step it powered down in (BODY-ENGINE) |
 
 **Engine** (order in TIER1_INTEGRATION 1.9): `step` starts the action phase (`settle.begin_action`), and after the
