@@ -654,7 +654,9 @@ class ProcessToolTests(unittest.TestCase):
         # each job's checks read only that job's own lines, comments left out
         parts = re.split(r"^  (\w+):\n", re.sub(r"^ *#.*\n", "", text.split("\njobs:\n", 1)[1], flags=re.M), flags=re.M)
         jobs = dict(zip(parts[1::2], parts[2::2]))
-        tests_job, slow_job, perf_job = jobs["tests"], jobs["slow"], jobs["perf"]
+        tests_job, slow_job, perf_job = (jobs.get(name, "") for name in ("tests", "slow", "perf"))
+        self.assertTrue(slow_job, "no slow job")
+        self.assertTrue(perf_job, "no perf job")
         # the unit step runs every tests/test_*.py (no file pattern) and the slow set is not part of it
         self.assertIn("python tools/green_tests.py 4 --", tests_job)
         self.assertNotIn("slow_", tests_job)
