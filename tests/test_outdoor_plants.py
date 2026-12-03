@@ -18,6 +18,7 @@ load_domains()
 
 from house_sim.systems.outdoor_plants import common as C  # noqa: E402
 from house_sim.systems.outdoor_plants import plants as P  # noqa: E402
+from tests.only_systems import only_systems  # noqa: E402
 
 CAN = {"label": "watering can", "liquid_container": True, "liquid": "water", "liquid_l": 8.0, "capacity_l": 9.0, "mass_kg": 0.6, "size_m": [0.2, 0.45, 0.3], "volume_l": 9.0}
 
@@ -846,6 +847,20 @@ class SafetyAndStrictTests(unittest.TestCase):
             import importlib
             from house_sim.kernel import engine
             importlib.reload(engine)
+
+
+class OnlySystemsTests(unittest.TestCase):
+    def test_a_body_that_raises_still_gets_every_system_back_in_place(self):
+        from house_sim.kernel import engine, plugins
+        systems, before = plugins.SYSTEMS, list(plugins.SYSTEMS)
+        with self.assertRaises(ZeroDivisionError):
+            with only_systems("outdoor_plants.compost", "outdoor_plants.weather_*"):
+                self.assertEqual([s[1] for s in engine.SYSTEMS],
+                                 ["outdoor_plants.weather_process", "outdoor_plants.weather_slow", "outdoor_plants.compost"])
+                1 / 0
+        self.assertIs(plugins.SYSTEMS, systems)         # in place: the engine iterates this very list
+        self.assertIs(engine.SYSTEMS, systems)
+        self.assertEqual(plugins.SYSTEMS, before)
 
 
 class GroundAndGardenExtraTests(unittest.TestCase):
