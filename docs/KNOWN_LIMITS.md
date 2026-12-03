@@ -35,9 +35,10 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
   until `--verify` runs again. Verification checks the authored plans on five seeds; it cannot prove that no
   unintended plan also passes.
 * **Known cheats.** The October 2026 independent review (kept outside the public tree, docs/REVIEW.md) wrote 116
-  cheating plans, numbered G001-G116 by the audit fix. On the code before the audit fix's schema-4 pilot (commit
-  a233272), 102 of them still passed. The pilot took 20 specs holding 47 of the games, 4 of them already caught (G007,
-  G064, G065, G067); docs/SCHEMA4_MIGRATION.md describes the migration.
+  cheating plans, numbered G001-G116 by the audit fix. On the code before the audit fix's schema-4 pilot (the
+  audit fix's Phase 1 work, measured before its final rebase), 102 of them still passed. The pilot took 20 specs
+  holding 47 of the games, 4 of them already caught (G007, G064, G065, G067); docs/SCHEMA4_MIGRATION.md describes the
+  migration.
   * **Closed: 27 games in 12 specs** moved to schema 4 with realistic perception. Each game is a wrong plan named
     "Gnnn:" (`tests/test_known_exploits.py` lists them) and fails for its expected label on every seed and mode it
     runs on. Six of them are a constant guess (G019, G020: always the same garment hung; G027: never look outside;
