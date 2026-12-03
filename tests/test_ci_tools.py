@@ -835,6 +835,36 @@ class ProcessToolTests(unittest.TestCase):
                          ["--batch", "local-py{}.{}".format(*sys.version_info[:2])])
         self.assertIn("4", sample)                          # --workers 4: run_check's, not green_tests'
 
+    def test_run_ci_local_gives_every_step_cis_env_and_reports_a_failure(self):
+        """run_ci_local.main() as the processes see it: each step runs from the project folder with a throwaway HOME /
+        USERPROFILE in the printed results folder, CI's env plus its own (headroom 2 for perf only) and none of the
+        caller's HOUSE_SIM_*, HOUSE_AI_* or PYTHON* variables; a failed step does not stop the next, and the run exits
+        1."""
+        local = _load("run_ci_local_main_under_test", "tools/run_ci_local.py")
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append((cmd, kw))
+            return subprocess.CompletedProcess(cmd, 1 if "tools/py39_lint.py" in cmd else 0)
+        planted = {"HOUSE_SIM_STRICT": "1", "HOUSE_AI_X": "1", "PYTHONHASHSEED": "0", "PYTHONOPTIMIZE": "1"}
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, planted), mock.patch.object(local.subprocess, "run", fake_run), \
+                mock.patch.object(local, "FOLDERS", ()), contextlib.redirect_stdout(out):
+            status = local.main(["--only", "lint", "--only", "perf"])
+        results = re.search(r"^results: (.*)$", out.getvalue(), flags=re.M).group(1)
+        self.addCleanup(shutil.rmtree, results, True)
+        self.assertEqual(status, 1, out.getvalue())
+        self.assertIn("FAILED: lint", out.getvalue())
+        steps = [(cmd, kw) for cmd, kw in calls if cmd[0] == sys.executable]
+        self.assertEqual([cmd[1] for cmd, _ in steps], ["tools/py39_lint.py", "tools/green_tests.py"])
+        for _, kw in steps:
+            env = kw["env"]
+            self.assertEqual(kw["cwd"], local.ROOT)
+            self.assertEqual((env["HOME"], env["USERPROFILE"]), (os.path.join(results, "home"),) * 2)
+            self.assertEqual(set(planted) & set(env), set())
+            self.assertEqual({k: env[k] for k in local.ENV}, local.ENV)
+        self.assertEqual([kw["env"].get("HOUSE_SIM_PERF_HEADROOM") for _, kw in steps], [None, "2"])
+
 
 class RunCheckHardenedTests(unittest.TestCase):
     """run_check.py on schema 4: the verdict comes from the evidence record, with its level, in the hash-chained log

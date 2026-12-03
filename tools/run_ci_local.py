@@ -4,15 +4,17 @@ usage: python tools/run_ci_local.py [--only STEP] [--skip STEP] [--jobs N]
 
 The steps, in CI's order, are ci.yml's own `run:` lines (tests/test_ci_tools.py pins each one, with its env, against
 ci.yml): lint (the Python 3.9 lint), unit-normal and unit-strict (the unit suite, one per matrix mode), spec-sample (the
-normal leg's spec sample), slow (the slow set) and perf (the wall-clock bounds alone, best of 3, headroom 2). --only and
---skip take a step name and repeat; --jobs N replaces green_tests.py's parallel process count (CI: 4).
+normal leg's spec sample), slow (the slow set) and perf (the wall-clock bounds alone, best of 3, headroom 2 as in CI:
+`python tools/green_tests.py --perf` without HOUSE_SIM_PERF_HEADROOM asserts every bound as written). --only and --skip
+take a step name and repeat; --jobs N replaces green_tests.py's parallel process count (CI: 4).
 
 As in CI: no network (HOUSE_AI_FORBID_NETWORK=1), utf-8 output, a throwaway HOME / USERPROFILE whose git config keeps
-line endings as committed (yours and ~/.house_ai are never read), no inherited HOUSE_SIM_* or HOUSE_AI_* variable, the
-two empty folders git does not carry, and every step runs even when one before it failed. It uses the interpreter that
-runs it (CI runs Python 3.9 and 3.14). Each step's results (CI's $RUNNER_TEMP files) and the spec sample's check logs go
-to a temporary folder, printed at the end, not into the tree. One PASS / FAIL line per step with its time; exit status 1
-when any step failed. The whole run takes hours (the unit suite in two modes, the slow set, every spec on one seed).
+line endings as committed (yours and ~/.house_ai are never read), no inherited HOUSE_SIM_*, HOUSE_AI_* or PYTHON*
+variable (ci.yml sets only PYTHONIOENCODING and PYTHONUTF8), the two empty folders git does not carry, and every step
+runs even when one before it failed. It uses the interpreter that runs it (CI runs Python 3.9 and 3.14; its perf job
+3.14 only). Each step's results (CI's $RUNNER_TEMP files) and the spec sample's check logs go to a temporary folder,
+printed at the end, not into the tree. One PASS / FAIL line per step with its time; exit status 1 when any step failed.
+The whole run takes hours (the unit suite in two modes, the slow set, every spec on one seed).
 """
 import argparse
 import os
@@ -63,7 +65,8 @@ def main(arguments=None):
     out = tempfile.mkdtemp(prefix="house_ci_")
     home = os.path.join(out, "home")
     os.makedirs(home)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("HOUSE_SIM_", "HOUSE_AI_"))}
+    # PYTHONHASHSEED, PYTHONOPTIMIZE & co. would change what a test sees; CI sets none of them
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("HOUSE_SIM_", "HOUSE_AI_", "PYTHON"))}
     # CI's checkout starts with no check log and is thrown away: the spec sample's log goes to the results folder
     env.update(ENV, HOME=home, USERPROFILE=home, HOUSE_AI_CHECK_LOG_DIR=os.path.join(out, "check_log"))
     subprocess.run(["git", "config", "--file", os.path.join(home, ".gitconfig"), "core.autocrlf", "false"], check=True)
@@ -81,6 +84,9 @@ def main(arguments=None):
         start = time.time()
         rc = subprocess.run(cmd, cwd=ROOT, env=dict(env, **step_env)).returncode
         print("{} {} ({:.0f} s)".format("PASS" if rc == 0 else "FAIL", name, time.time() - start), flush=True)
+        if "HOUSE_SIM_PERF_HEADROOM" in step_env:
+            print("  headroom {} as in CI; `python tools/green_tests.py --perf` without HOUSE_SIM_PERF_HEADROOM "
+                  "asserts every bound as written".format(step_env["HOUSE_SIM_PERF_HEADROOM"]), flush=True)
         if rc:
             failed.append(name)
     print("results:", out)
