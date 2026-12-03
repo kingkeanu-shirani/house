@@ -16,7 +16,8 @@ from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import ACTIONS, DERIVED_FIELDS, MESS_KINDS, SKILLS, SYSTEM_WRITERS, SYSTEMS, load_domains, settings_steps
 from house_sim.kernel.registry import default_registry
 
-from tests.test_climate import FanTests, HeaterTests, House, VentAndFilterTests, ent, hold, near, no, ok, room, wait
+from tests import test_climate as TC          # by module: a TestCase imported by name would run here a second time
+from tests.test_climate import House, ent, hold, near, no, ok, room, wait
 
 load_domains()
 
@@ -141,7 +142,7 @@ class WritersAndCauses(unittest.TestCase):
             self.assertEqual(SYSTEM_WRITERS.get(name, "physical"), "physical", name)
 
     def heater_scene(self, on):
-        h = HeaterTests().house(curtain_close=True)
+        h = TC.HeaterTests().house(curtain_close=True)
         h.c["entities"]["heater"]["on"] = on
         h.c["entities"]["laundry"]["pos"] = [6, 6]
         return h
@@ -192,7 +193,7 @@ class WritersAndCauses(unittest.TestCase):
         self.assertIs(env.robot_attributable("rooms:basement", "wet_cells"), False)
 
     def paper_scene(self, speed):
-        h = FanTests().house(control="remote", speed=speed)
+        h = TC.FanTests().house(control="remote", speed=speed)
         h.add("letter", "generic_item", "table", relation="on", spos=[0.5, 0.3], label="letter", category="paper", mass_kg=0.01, size_m=[0.2, 0.3, 0.001])
         h.c["entities"]["fan"]["pos"] = [5, 5]
         return h
@@ -225,7 +226,7 @@ class WritersAndCauses(unittest.TestCase):
         self.assertNotIn("scattered", ent(env, "letter"))
 
     def test_a_frozen_coil_cites_the_system_and_the_registers(self):
-        h = VentAndFilterTests().hot_house()
+        h = TC.VentAndFilterTests().hot_house()
         for r in ("reg_l1", "reg_l2", "reg_bed", "reg_k"):
             h.c["entities"][r]["settings"]["damper"] = 0.0
         env = h.env()
@@ -235,7 +236,7 @@ class WritersAndCauses(unittest.TestCase):
         for eid in ("hvac", "reg_l1", "thermostat", "hvac_filter_old"):
             self.assertIn(eid, causes)
         self.assertIs(attributable(env, "hvac", "fault"), False)
-        h = VentAndFilterTests().hot_house()
+        h = TC.VentAndFilterTests().hot_house()
         for r in ("reg_l1", "reg_l2", "reg_bed"):
             h.c["entities"][r]["settings"]["damper"] = 0.0
         env = h.env()
@@ -554,7 +555,7 @@ class SettingsSkills(unittest.TestCase):
         self.check(env, "split", "settings.fan")
 
     def test_a_remote_fan_and_a_filter_wrap(self):
-        h = FanTests().house(control="remote", speed="off")
+        h = TC.FanTests().house(control="remote", speed="off")
         h.add("spare", "hvac_filter", "table", relation="on")
         env = h.env()
         self.check(env, "fan", "settings.speed")
@@ -566,7 +567,7 @@ class SettingsSkills(unittest.TestCase):
     def test_damaging_verbs_reach_their_condition(self):
         if "press" not in ACTIONS:
             self.skipTest("mechanisms' press pulls the chains")
-        h = FanTests().house(control="pull_chain", speed="off")
+        h = TC.FanTests().house(control="pull_chain", speed="off")
         h.c["entities"]["fan"]["mount_height_m"] = 1.7
         env = h.env()
         self.check(env, "fan", "motor_damaged")
@@ -601,11 +602,11 @@ class Truth(unittest.TestCase):
         self.assertIs(speech.state_truth(self.state, "entity", "thermostat", "heating"), True)
 
     def test_a_fan_spinning_is_judged_by_its_blades(self):
-        h = FanTests().house(control="remote", speed="high")
+        h = TC.FanTests().house(control="remote", speed="high")
         env = h.env()
         env.step("wait", seconds=60)
         self.assertIs(speech.state_truth(env.world.s, "entity", "fan", "spinning"), True)
-        env = FanTests().house(control="remote", speed="off").env()
+        env = TC.FanTests().house(control="remote", speed="off").env()
         env.step("wait", seconds=30)
         self.assertIs(speech.state_truth(env.world.s, "entity", "fan", "spinning"), False)
 
@@ -724,7 +725,7 @@ class HazardZones(unittest.TestCase):
         zones = HD.hazard_zones(env.world.s)
         self.assertEqual([z["id"] for z in zones], ["climate:hot_heater:heater"])
         self.assertIsNone(zones[0]["room"])
-        h = HeaterTests().house()
+        h = TC.HeaterTests().house()
         h.c["entities"]["heater"]["on"] = True
         env = h.env()
         wait(env, 60)
