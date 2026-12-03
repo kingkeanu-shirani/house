@@ -413,19 +413,23 @@ CI stands between an edit and a spec counted as verified; it trusts no author's 
   a shared runner, where a bound fails for reasons that are not regressions; it fails on a bound missing from the
   registry `tests/data/perf_tests.json` or one that skips its body. The bounds' timing is asserted in a separate `perf`
   job (`tools/green_tests.py --perf`: alone, normal and strict, Ubuntu and Windows, Python 3.14) that fails the build
-  when a bound fails all 3 attempts. Best of 3 does not hide a regression: a busy moment only ever adds time, so one
-  clean attempt measures the code, and code that got slower is slow in every attempt. Shared runners are slower than the
-  developer machine the bounds were set on (20 CI runs to December 2026: the worst bound at 1.45 times its limit), so
-  the job sets `HOUSE_SIM_PERF_HEADROOM: "2"`: only `--perf` reads it (a number from 1 to 4, anything else is refused),
-  prints it and records it in its `--json` rows, and its worker runs every clock twice slow, so each absolute or
-  difference limit is in effect doubled without editing a test (`tools/wallclock.py`; a ratio of two timings is
-  unchanged, as a slower runner slows both sides). A regression that stays under twice a limit passes CI; `python
+  when a bound fails all 3 attempts. Best of 3 does not hide a regression of an absolute bound: a busy moment only adds
+  time to it, so one clean attempt measures the code, and code that got slower is slow in every attempt. A difference or
+  ratio bound (four and two of the registered bounds) can pass an attempt whose baseline a busy moment slowed. Shared
+  runners are slower than the developer machine the bounds were set on (20 CI runs to December 2026: the worst failure
+  reported was 1.48 times its limit; a report stops at a test's first failing assertion, so the true worst may be
+  higher), so the job sets `HOUSE_SIM_PERF_HEADROOM: "2"`: only `--perf` reads it (a number from 1 to 4, anything else
+  is refused), prints it and records it in its `--json` rows, and its worker runs every clock twice slow, so each
+  absolute or difference limit is in effect doubled without editing a test (`tools/wallclock.py`; a ratio of two timings
+  is unchanged, as a slower runner slows both sides). A regression that stays under twice a limit passes CI, and most
+  limits are already about 3 times their design budget, so for those CI asserts about 6 times the budget; `python
   tools/green_tests.py --perf` on a quiet machine, without the variable, asserts every bound as written.
 * **Locally** `python tools/run_ci_local.py` runs CI's steps on this machine, in CI's order and with CI's env (a
-  throwaway home, no network, headroom 2 for the perf step): `lint`, `unit-normal`, `unit-strict`, `spec-sample`,
-  `slow`, `perf`, each with a PASS / FAIL line and its time, exit status 1 when any failed (`--only STEP`, `--skip
-  STEP`, `--jobs N`; the whole run takes hours). `tests/test_ci_tools.py` fails when its commands or env and ci.yml's
-  differ.
+  throwaway home, no network, no inherited `HOUSE_SIM_*`, `HOUSE_AI_*` or `PYTHON*` variable, headroom 2 for the perf
+  step, as in CI, so it does not assert the bounds as written either): `lint`, `unit-normal`, `unit-strict`,
+  `spec-sample`, `slow`, `perf`, each with a PASS / FAIL line and its time, exit status 1 when any failed (`--only
+  STEP`, `--skip STEP`, `--jobs N`; the whole run takes hours). `tests/test_ci_tools.py` fails when its commands or
+  env and ci.yml's differ, or when a step does not get that env.
 
 ### Schema-4 specs (VERIFY_HARDENING; docs/EVALUATION.md "Verification hardening")
 

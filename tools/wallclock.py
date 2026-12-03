@@ -28,7 +28,8 @@ correctness test disguised as a bound (it skipped with the bound's message) kept
   a registered bound without a mark (`registered_without_mark`) fails it too.
 * **Headroom for a slower machine** (audit fix, Phase 2.3). The bounds were set on a quiet developer machine, where
   `green_tests.py --perf` asserts them as written. CI's shared runners are slower (20 runs to December 2026: the worst
-  bound at 1.45 times its limit), so CI's perf job sets HOUSE_SIM_PERF_HEADROOM=2 (`headroom`: a number from 1 to 4).
+  failure reported was 1.48 times its limit; a report stops at a test's first failing assertion, so the true worst may
+  be higher), so CI's perf job sets HOUSE_SIM_PERF_HEADROOM=2 (`headroom`: a number from 1 to 4).
   Only `green_tests.py --perf` reads it: its worker runs every clock in CLOCKS (and the `_ns` forms) that many times
   slow (`slow_clocks`), so every interval a test measures is its real length / h and every absolute or difference
   limit is in effect h times its value, without editing a test. A ratio of two timings (`best[2] / best[1] <= 1.6`,

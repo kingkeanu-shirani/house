@@ -164,13 +164,14 @@ jobs:
 
   # the wall-clock bounds (every registered perf mark: a test that reads HOUSE_SIM_PERF_TESTS or calls
   # wall_clock_bound), asserted alone, one process at a time, normal and strict; a bound failing all 3 attempts fails
-  # the build. Best of 3: a busy moment on a shared runner only ever adds time, so one clean attempt measures the code;
-  # a regression slows every attempt and still fails all 3. Headroom 2 (HOUSE_SIM_PERF_HEADROOM, read only by
-  # green_tests.py --perf: its worker runs the clocks twice slow, so every absolute or difference limit is in effect
-  # doubled; a ratio of two timings is unchanged): the bounds were
-  # set on a quiet developer machine, and shared runners are slower (20 runs to December 2026: the worst bound at 1.45
-  # times its limit). A regression that stays under twice a limit passes here; the same command without the variable
-  # on a quiet machine asserts every bound as written
+  # the build. Best of 3: for an absolute bound a busy moment on a shared runner only ever adds time, so one clean
+  # attempt measures the code and a regression slows every attempt (a difference or ratio bound can pass an attempt
+  # whose baseline a busy moment slowed). Headroom 2 (HOUSE_SIM_PERF_HEADROOM, read only by green_tests.py --perf: its
+  # worker runs the clocks twice slow, so every absolute or difference limit is in effect doubled; a ratio of two
+  # timings is unchanged): the bounds were set on a quiet developer machine, and shared runners are slower (20 runs to
+  # December 2026: the worst failure reported was 1.48 times its limit; a report stops at a test's first failing
+  # assertion, so the true worst may be higher). A regression that stays under twice a limit passes here; the same
+  # command without the variable on a quiet machine asserts every bound as written
   perf:
     name: wall-clock bounds (${{ matrix.os }}, headroom 2)
     runs-on: ${{ matrix.os }}
