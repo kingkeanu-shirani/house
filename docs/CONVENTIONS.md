@@ -247,14 +247,25 @@ wear, take_off.
 
 * **What.** `tests/slow_<topic>.py` holds tests too slow for the default suite (minutes each: multi-day simulated
   waits, a full-level verification). The default suite keeps a fast form of the same check (a smaller input or a
-  twin); the slow test keeps the original. A check is moved, never dropped. Example: `tests/slow_eval_viewer.py`.
+  twin); the slow test keeps the original. A check is moved, never dropped. Examples: `tests/slow_eval_viewer.py` (a
+  smaller input), `tests/slow_outdoor_plants_garden.py` and `_care.py`, `tests/slow_food.py`, `tests/slow_climate.py`
+  (multi-day waits, with twins).
 * **Naming.** The default pattern `test_*.py` never matches `slow_*.py`, so `tools/green_tests.py N` and
   `unittest discover` leave these files out.
 * **Subclass pattern.** Import the original module (`from tests import test_x as T`), subclass its class
   (`class XTests(T.XTests)`), put the moved method (or the slow input) there and remove it from the original file,
   and keep only the moved tests with `def load_tests(loader, tests, pattern): return
   unittest.TestSuite(XTests(name) for name in KEPT)`. Never import a TestCase class by name into a test module: unittest
-  would collect it twice.
+  would collect it twice. Helper functions may be imported by name (`from tests.test_x import make, wait`), so the
+  moved body stays as it was.
+* **Twins.** A multi-day test leaves a twin in its old file, named `<old name>_at_the_models_period`: the same scene
+  and actions, with the long wait inside `only_systems(...)` (`tests/only_systems.py`), so only the domain's own model
+  runs, at its period. The twin keeps the original predicates. Where the twin was measured exactly equal to the
+  every-system run on fields the model computes (not a counter, a constant or a closed form in time), the slow test
+  ends with that equality, with no tolerance: the compost pile, the pests and the root rot today. Where they differ
+  (the dry-out, the damp cushion) or the equality says little (the weed timer, the avocado, the water tank), there is
+  no equality check, and the file's docstring says why. `only_systems` cuts `plugins.SYSTEMS` in place and restores it
+  in a `finally`.
 * **CI.** The `slow` job of `.github/workflows/ci.yml` runs `python tools/green_tests.py 4 "slow_*.py"` on every push
   and pull request: every domain, normal and strict, Python 3.9 and 3.14, Linux and Windows, fail-fast off. It is not
   informational (no `continue-on-error`): a red leg turns CI red, as the unit suite does. `tests/test_ci_tools.py`

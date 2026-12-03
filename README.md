@@ -92,8 +92,8 @@ py house_env.py --demo
 `tools/green_tests.py N` runs every `tests/test_*.py` in its own process, normally
 and with `HOUSE_SIM_STRICT=1`, N at a time, as CI does (about an hour). The
 `"slow_*.py"` line runs the slow set (`tests/slow_*.py`: tests too slow for that run,
-such as a full-level verification), which CI runs in a job of its own
-(`docs/CONVENTIONS.md` section 9).
+such as a full-level verification or a multi-day wait), which CI runs in a job of
+its own (`docs/CONVENTIONS.md` section 9).
 Each run writes `results/green_tests.json` and replaces the last one; add
 `--json FILE` to keep both. Run single files while you work, as in the `unittest`
 line above.
