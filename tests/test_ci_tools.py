@@ -631,16 +631,11 @@ class ProcessToolTests(unittest.TestCase):
                                str(tmp / "out.json")], capture_output=True, text=True, timeout=300)
         self.assertEqual(proc.returncode, 0, proc.stdout)
 
-    def test_every_python_file_is_python_3_9(self):
+    def test_the_py39_lint_bites(self):
         """The project targets Python 3.9 (setup.py) and is developed on 3.14: tools/py39_lint.py (K-GATE3; it replaced
         the checks this test made itself) finds 3.10+ grammar, run-time unions and newer standard-library calls; CI
-        runs it (tests/test_py39_lint.py covers the lint's rules)."""
-        spec = importlib.util.spec_from_file_location("py39_lint_under_test", str(ROOT / "tools" / "py39_lint.py"))
-        lint = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(lint)
-        count, problems = lint.lint(ROOT)
-        self.assertGreater(count, 300)
-        self.assertEqual([str(p) for p in problems], [], "\n".join(str(p) for p in problems[:40]))
+        runs it, and tests/test_py39_lint.py covers the lint's rules and lints the whole project (ProjectTests)."""
+        lint = _load("py39_lint_under_test", "tools/py39_lint.py")
         self.assertTrue(lint.lint_source("x = isinstance(1, int | str)\n"))       # the lint bites
 
     def test_the_ci_workflow_covers_both_pythons_and_both_systems(self):
