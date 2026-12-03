@@ -81,7 +81,8 @@ BOUNDS_FILE = (
     "    def test_plain(self):\n"
     "        pass\n")
 HEADROOM_FILE = (
-    "import os\nimport sys\nimport time\nimport unittest\n\n"
+    "import os\nimport sys\nimport time\nimport unittest\n"
+    "from time import perf_counter as bound_clock\n\n"     # bound at import: the worker slows the clocks before that
     "sys.path.insert(0, {root!r})\n"
     "from tools.wallclock import wall_clock_bound\n\n\n"
     "class T(unittest.TestCase):\n"
@@ -92,9 +93,9 @@ HEADROOM_FILE = (
     "        time.sleep(0.25)\n"
     "        self.assertLess(time.perf_counter() - start, 0.2, 'plain bound')\n\n"
     "    def test_helper(self):\n"
-    "        start = time.perf_counter()\n"
+    "        start = bound_clock()\n"
     "        time.sleep(0.25)\n"
-    "        wall_clock_bound(self, time.perf_counter() - start, 0.2, 'helper bound')\n\n"
+    "        wall_clock_bound(self, bound_clock() - start, 0.2, 'helper bound')\n\n"
     "    def test_not_inherited(self):\n"
     "        self.assertNotIn('HOUSE_SIM_PERF_HEADROOM', os.environ)\n")
 DISGUISED_FILE = (
@@ -251,10 +252,11 @@ class GreenTestsTests(unittest.TestCase):
 
     def test_headroom_widens_every_bound_in_the_perf_job_only(self):
         """Audit fix, Phase 2.3: CI's perf job fails the build, with HOUSE_SIM_PERF_HEADROOM=2 for shared runners.
-        Only `--perf` reads it: its worker runs every clock h times slow, so a 0.25 s sleep passes a 0.2 s bound at 2
-        (a plain perf_counter bound and one through wall_clock_bound) and fails it at 1.2. A value outside 1..4 is
-        refused; the helper, run_perf's caller environment and the correctness runs ignore it, and no worker's test
-        inherits it."""
+        Only `--perf` reads it: its worker runs every clock h times slow, from the moment it slows them and before it
+        imports a test, so a 0.25 s sleep passes a 0.2 s bound at 2 and at 1.5 (a plain perf_counter bound, and one
+        through wall_clock_bound timed with a `from time import perf_counter` name) and fails it at 1.2. A value
+        outside 1..4 is refused; the helper, run_perf's caller environment and the correctness runs ignore it, and no
+        worker's test inherits it."""
         tmp = Path(tempfile.mkdtemp(prefix="green_headroom_"))
         self.addCleanup(shutil.rmtree, str(tmp), True)
         (tmp / "tests").mkdir()
@@ -274,6 +276,9 @@ class GreenTestsTests(unittest.TestCase):
         # headroom 1.2 is not enough for 0.25 s against 0.2 s; the worker's tests never see the variable
         rows = green.run_perf(ids, ("normal",), 3, str(tmp), str(tmp / "w12"), base_env=quiet, headroom=1.2)
         self.assertEqual(rows[0]["failed"], [helper, plain])
+        # a fraction is not rounded: at 1.5 the 0.25 s read 0.167 s, under 0.2 s
+        rows = green.run_perf(ids, ("normal",), 3, str(tmp), str(tmp / "w15"), base_env=quiet, headroom=1.5)
+        self.assertEqual(rows[0]["failed"], [])
         # run_perf takes the headroom from its caller's argument, never from the environment it passes on
         rows = green.run_perf(ids, ("normal",), 1, str(tmp), str(tmp / "w_env"),
                               base_env=dict(quiet, HOUSE_SIM_PERF_HEADROOM="2"))
@@ -308,8 +313,10 @@ class GreenTestsTests(unittest.TestCase):
         with mock.patch.multiple(time, **fakes):
             wallclock.slow_clocks(4)
             start = {a: getattr(time, a)() for a in names}
+            self.assertEqual(start, {a: fakes[a]() for a in names})        # anchored at the call: now still reads now
             now[0] += 8.0
             for a in names:
+                self.assertIsInstance(getattr(time, a)(), int if a.endswith("_ns") else float, a)
                 self.assertAlmostEqual((getattr(time, a)() - start[a]) / (1e9 if a.endswith("_ns") else 1.0), 2.0,
                                        places=6, msg=a)
 
