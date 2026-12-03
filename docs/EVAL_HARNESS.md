@@ -397,7 +397,8 @@ actions it attempted and whether it acted.
 CI stands between an edit and a spec counted as verified; it trusts no author's own report:
 
 * **CI** (`.github/workflows/ci.yml`): the Python 3.9 lint (`tools/py39_lint.py`), the unit suite
-  (`tools/green_tests.py`: every test file in its own process, normally and with `HOUSE_SIM_STRICT=1`) and every spec
+  (`tools/green_tests.py`: every test file in its own process, normally and with `HOUSE_SIM_STRICT=1`), the slow set
+  in a job of its own (`tools/green_tests.py 4 "slow_*.py"`; docs/CONVENTIONS.md section 9) and every spec
   on one seed (`tools/run_check.py run --all --seeds 41 --allowlist`, which records the verdicts itself in a
   hash-chained log), on Python 3.9 and 3.14, Windows and Linux, offline (`HOUSE_AI_FORBID_NETWORK=1`), no secrets. A
   spec that an unexpired entry of the committed, dated allowlist `tests/data/known_failing.json` excuses on its

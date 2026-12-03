@@ -242,3 +242,25 @@ wear, take_off.
   memories a helper seeds go through the `memory` / `prior_knowledge` setup ops.
 * **Speech to the robot** is marked `to: "robot"` (or `addressed_robot`) so privacy-mode hearing and the `addressed`
   notice kind find it; requests and amendments carry a `request` id.
+
+## 9. The slow set
+
+* **What.** `tests/slow_<topic>.py` holds tests too slow for the default suite (minutes each: multi-day simulated
+  waits, a full-level verification). The default suite keeps a fast form of the same check (a smaller input or a
+  twin); the slow test keeps the original. A check is moved, never dropped. Example: `tests/slow_eval_viewer.py`.
+* **Naming.** The default pattern `test_*.py` never matches `slow_*.py`, so `tools/green_tests.py N` and
+  `unittest discover` leave these files out.
+* **Subclass pattern.** Import the original module (`from tests import test_x as T`), subclass its class
+  (`class XTests(T.XTests)`), put the moved method (or the slow input) there and remove it from the original file,
+  and keep only the moved tests with `def load_tests(loader, tests, pattern): return
+  unittest.TestSuite(XTests(name) for name in KEPT)`. Never import a TestCase class by name into a test module: unittest
+  would collect it twice.
+* **CI.** The `slow` job of `.github/workflows/ci.yml` runs `python tools/green_tests.py 4 "slow_*.py"` on every push
+  and pull request: every domain, normal and strict, Python 3.9 and 3.14, Linux and Windows, fail-fast off. It is not
+  informational (no `continue-on-error`): a red leg turns CI red, as the unit suite does. `tests/test_ci_tools.py`
+  pins it.
+* **No perf marks.** A slow file never reads `HOUSE_SIM_PERF_TESTS` or calls `wall_clock_bound`: the perf registry
+  and the perf job read only `tests/test_*.py`. `tests/test_ci_tools.py` asserts it.
+* **Run it.** `python tools/green_tests.py 4 "slow_*.py"` (both modes), or one file with
+  `python -m unittest tests.slow_eval_viewer`. Every `green_tests.py` run writes `results/green_tests.json` and replaces
+  the last one; add `--json FILE` to keep both.

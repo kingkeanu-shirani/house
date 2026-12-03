@@ -82,6 +82,7 @@ state and undo history. Reload with `py house_env.py --load-state state.json`.
 ```console
 py tools/py39_lint.py
 py tools/green_tests.py 4
+py tools/green_tests.py 4 "slow_*.py"
 py -m unittest tests.test_clock -v
 py house_env.py --verify
 py tools/report.py
@@ -89,8 +90,13 @@ py house_env.py --demo
 ```
 
 `tools/green_tests.py N` runs every `tests/test_*.py` in its own process, normally
-and with `HOUSE_SIM_STRICT=1`, N at a time, as CI does (about an hour). Run single
-files while you work, as in the last line above.
+and with `HOUSE_SIM_STRICT=1`, N at a time, as CI does (about an hour). The
+`"slow_*.py"` line runs the slow set (`tests/slow_*.py`: tests too slow for that run,
+such as a full-level verification), which CI runs in a job of its own
+(`docs/CONVENTIONS.md` section 9).
+Each run writes `results/green_tests.json` and replaces the last one; add
+`--json FILE` to keep both. Run single files while you work, as in the `unittest`
+line above.
 
 The full audit (`--verify`) takes a quarter of an hour or more (17 minutes on a busy
 machine) and checkpoints every 100 entries. It runs reference, idle and wrong-action
