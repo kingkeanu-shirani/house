@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -79,6 +80,23 @@ BOUNDS_FILE = (
     "        self.assertLess(time.perf_counter() - start, 0.2, 'always over budget')\n\n"
     "    def test_plain(self):\n"
     "        pass\n")
+HEADROOM_FILE = (
+    "import os\nimport sys\nimport time\nimport unittest\n\n"
+    "sys.path.insert(0, {root!r})\n"
+    "from tools.wallclock import wall_clock_bound\n\n\n"
+    "class T(unittest.TestCase):\n"
+    "    def test_plain(self):\n"
+    "        if os.environ.get('HOUSE_SIM_PERF_TESTS', '1') == '0':\n"
+    "            self.skipTest('wall-clock bound off (HOUSE_SIM_PERF_TESTS=0)')\n"
+    "        start = time.perf_counter()\n"
+    "        time.sleep(0.25)\n"
+    "        self.assertLess(time.perf_counter() - start, 0.2, 'plain bound')\n\n"
+    "    def test_helper(self):\n"
+    "        start = time.perf_counter()\n"
+    "        time.sleep(0.25)\n"
+    "        wall_clock_bound(self, time.perf_counter() - start, 0.2, 'helper bound')\n\n"
+    "    def test_not_inherited(self):\n"
+    "        self.assertNotIn('HOUSE_SIM_PERF_HEADROOM', os.environ)\n")
 DISGUISED_FILE = (
     "import os\nimport unittest\n\n\n"
     "class DisguisedTests(unittest.TestCase):\n"
@@ -190,6 +208,7 @@ class GreenTestsTests(unittest.TestCase):
         # the correctness runs: green_tests.py relaxes the bounds unless the caller set the switch
         quiet = dict(os.environ)
         quiet.pop("HOUSE_SIM_PERF_TESTS", None)
+        quiet.pop(wallclock.HEADROOM_ENV, None)
         proc = subprocess.run([sys.executable, GREEN, "1",
                                "--modes", "normal", "--tests-dir", str(tmp / "tests"), "--json", str(tmp / "g.json")],
                               env=quiet, capture_output=True, text=True, timeout=300)
@@ -201,6 +220,69 @@ class GreenTestsTests(unittest.TestCase):
                               capture_output=True, text=True, timeout=300)
         self.assertEqual(proc.returncode, 1, proc.stdout)
         self.assertIn("FAIL " + slow, proc.stdout)
+
+    def test_headroom_widens_every_bound_in_the_perf_job_only(self):
+        """Audit fix, Phase 2.3: CI's perf job fails the build, with HOUSE_SIM_PERF_HEADROOM=2 for shared runners. Only
+        `--perf` reads it: its worker runs every clock h times slow, so a 0.25 s sleep passes a 0.2 s bound at 2 (a plain
+        perf_counter bound and one through wall_clock_bound) and fails it at 1.2. A value outside 1..4 is refused; the
+        helper, run_perf's caller environment and the correctness runs ignore it, and no worker's test inherits it."""
+        tmp = Path(tempfile.mkdtemp(prefix="green_headroom_"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        (tmp / "tests").mkdir()
+        (tmp / "tests" / "test_h.py").write_text(HEADROOM_FILE.format(root=str(ROOT)), encoding="utf-8")
+        plain, helper, env_test = ("tests.test_h.T.test_plain", "tests.test_h.T.test_helper",
+                                   "tests.test_h.T.test_not_inherited")
+        ids = {"test_h.py": [plain, helper, env_test]}
+        quiet = {k: v for k, v in os.environ.items() if not k.startswith("HOUSE_SIM_")}
+        # the perf job with headroom 2: both bounds pass; the value is printed and recorded
+        proc = subprocess.run([sys.executable, GREEN, "--perf", "--modes", "normal", "--tests-dir", str(tmp / "tests"),
+                               "--json", str(tmp / "perf.json")], env=dict(quiet, HOUSE_SIM_PERF_HEADROOM="2"),
+                              capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("headroom 2 (HOUSE_SIM_PERF_HEADROOM): every limit in effect x2", proc.stdout)
+        rows = json.loads((tmp / "perf.json").read_text(encoding="utf-8"))
+        self.assertEqual([(r["ids"], r["failed"], r["headroom"]) for r in rows], [([helper, plain], [], 2.0)])
+        # headroom 1.2 is not enough for 0.25 s against 0.2 s; the worker's tests never see the variable
+        rows = green.run_perf(ids, ("normal",), 3, str(tmp), str(tmp / "w12"), base_env=quiet, headroom=1.2)
+        self.assertEqual(rows[0]["failed"], [helper, plain])
+        # run_perf takes the headroom from its caller's argument, never from the environment it passes on
+        rows = green.run_perf(ids, ("normal",), 1, str(tmp), str(tmp / "w_env"),
+                              base_env=dict(quiet, HOUSE_SIM_PERF_HEADROOM="2"))
+        self.assertEqual(rows[0]["failed"], [helper, plain])
+        # outside --perf: the correctness runs ignore it and do not pass it on (test_not_inherited passes there)
+        proc = subprocess.run([sys.executable, GREEN, "1", "--modes", "normal", "--tests-dir", str(tmp / "tests"),
+                               "--json", str(tmp / "g.json")], env=dict(quiet, HOUSE_SIM_PERF_HEADROOM="2"),
+                              capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("HOUSE_SIM_PERF_HEADROOM ignored", proc.stdout)
+        with mock.patch.dict(os.environ, {"HOUSE_SIM_PERF_TESTS": "1", wallclock.HEADROOM_ENV: "4"}):
+            self.assertRaises(AssertionError, wallclock.wall_clock_bound, self, 0.25, 0.2)
+        # the value: a number from 1 to 4, nothing else, and --perf refuses a bad one before it runs anything
+        for bad in ("0.5", "5", "x", "", "nan", "inf"):
+            with mock.patch.dict(os.environ, {wallclock.HEADROOM_ENV: bad}):
+                self.assertRaisesRegex(ValueError, "HOUSE_SIM_PERF_HEADROOM must be a number from 1 to 4",
+                                       wallclock.headroom)
+        for good, value in (("1", 1.0), ("2", 2.0), (" 4 ", 4.0)):
+            with mock.patch.dict(os.environ, {wallclock.HEADROOM_ENV: good}):
+                self.assertEqual(wallclock.headroom(), value)
+        with mock.patch.dict(os.environ):
+            os.environ.pop(wallclock.HEADROOM_ENV, None)
+            self.assertEqual(wallclock.headroom(), 1.0)
+        proc = subprocess.run([sys.executable, GREEN, "--perf", "--tests-dir", str(tmp / "tests")],
+                              env=dict(quiet, HOUSE_SIM_PERF_HEADROOM="5"), capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 2, proc.stdout)
+        self.assertIn("must be a number from 1 to 4", proc.stdout)
+        # every clock a bound may read (CLOCKS and their _ns forms) runs slow: 8 s of the real clock read as 2 s at 4
+        now = [1000.0]
+        names = [a for n in wallclock.CLOCKS for a in (n, n + "_ns")]
+        fakes = {a: (lambda ns=a.endswith("_ns"): int(now[0] * 1e9) if ns else now[0]) for a in names}
+        with mock.patch.multiple(time, **fakes):
+            wallclock.slow_clocks(4)
+            start = {a: getattr(time, a)() for a in names}
+            now[0] += 8.0
+            for a in names:
+                self.assertAlmostEqual((getattr(time, a)() - start[a]) / (1e9 if a.endswith("_ns") else 1.0), 2.0,
+                                       places=6, msg=a)
 
     def test_a_failing_test_disguised_as_a_bound_fails_the_correctness_run(self):
         """perf_disguise.py: a test that skipped with the bound's message when HOUSE_SIM_PERF_TESTS=0 and otherwise

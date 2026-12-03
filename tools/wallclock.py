@@ -26,6 +26,13 @@ correctness test disguised as a bound (it skipped with the bound's message) kept
   mark that reads the switch outside its own legacy guard (`mark_problems`: a module-level flag that skips it in the
   correctness run, a body that returns early when relaxed) fails the correctness run whatever the registry says, and
   a registered bound without a mark (`registered_without_mark`) fails it too.
+* **Headroom for a slower machine** (audit fix, Phase 2.3). The bounds were set on a quiet developer machine, where
+  `green_tests.py --perf` asserts them as written. CI's shared runners are slower (20 runs to December 2026: the worst
+  bound at 1.45 times its limit), so CI's perf job sets HOUSE_SIM_PERF_HEADROOM=2 (`headroom`: a number from 1 to 4).
+  Only `green_tests.py --perf` reads it: its worker runs every clock in CLOCKS (and the `_ns` forms) that many times
+  slow (`slow_clocks`), so every interval a test measures is its real length / h and every absolute or difference
+  limit is in effect h times its value, without editing a test. A ratio of two timings (`best[2] / best[1] <= 1.6`,
+  `step_ms <= legacy_ms`) is unchanged, as it should be: a slower runner slows both sides.
 
 Stdlib only; imported by test modules (`from tools.wallclock import wall_clock_bound`), so it imports
 nothing else of the project.
@@ -44,6 +51,8 @@ from pathlib import Path
 PERF_ENV = "HOUSE_SIM_PERF_TESTS"                 # unset or "1": the perf job; "0": correctness; "relaxed": see above
 PLAN_ENV = "HOUSE_SIM_PERF_PLAN"                  # JSON file {test id: "count" | "helper" | "skip"} for the worker
 RECORD_ENV = "HOUSE_SIM_PERF_RECORD"              # JSON-lines file the helper appends its relaxed measurements to
+HEADROOM_ENV = "HOUSE_SIM_PERF_HEADROOM"          # green_tests.py --perf only: every limit in effect x this
+HEADROOM_MAX = 4.0
 RELAXED = "relaxed"
 SKIP_REASON = "wall-clock bound off"              # the skip message of the legacy guard
 HELPER = "wall_clock_bound"
@@ -60,6 +69,35 @@ ROOT = Path(__file__).resolve().parent.parent
 def enforced():
     """True in the perf job (HOUSE_SIM_PERF_TESTS unset or "1"): the bound is asserted."""
     return os.environ.get(PERF_ENV, "1") not in ("0", RELAXED)
+
+
+def headroom():
+    """HOUSE_SIM_PERF_HEADROOM as a number from 1 to HEADROOM_MAX (1.0 when unset); anything else raises ValueError."""
+    raw = os.environ.get(HEADROOM_ENV)
+    if raw is None:
+        return 1.0
+    try:
+        value = float(raw)
+    except ValueError:
+        value = float("nan")
+    if not 1.0 <= value <= HEADROOM_MAX:                                  # NaN fails too
+        raise ValueError("{} must be a number from 1 to {:g} (every wall-clock limit in effect times it; CI's perf "
+                         "job: 2), not {!r}".format(HEADROOM_ENV, HEADROOM_MAX, raw))
+    return value
+
+
+def slow_clocks(factor):
+    """From now on time.perf_counter & co. (CLOCKS and their _ns forms) run `factor` times slow: every interval measured
+    is its real length / factor. For the rest of the process: the perf worker calls it before it imports a test module,
+    so `from time import perf_counter` gets the slow clock too."""
+    def slow(real, ns):
+        zero = real()
+        if ns:
+            return lambda: zero + int((real() - zero) / factor)
+        return lambda: zero + (real() - zero) / factor
+    for name in CLOCKS:
+        for attr in (name, name + "_ns"):
+            setattr(time, attr, slow(getattr(time, attr), attr.endswith("_ns")))
 
 
 def wall_clock_bound(test, elapsed, limit, what="wall-clock bound"):
