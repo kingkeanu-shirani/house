@@ -361,7 +361,9 @@ class GardenTests(unittest.TestCase):
         run(env, b, [{"do": "mulch", "target": "{bed}", "source": "{barrow}", "depth_cm": 10, "clearance_cm": 0}], strict=True)
         self.assertTrue(status(env, b["plants"][0]).get("mulch_against_stem"))
 
-    def test_weed_roots_need_tool_in_moist_soil_and_desired_plants_count(self):
+    def test_weed_roots_need_tool_in_moist_soil_and_desired_plants_count_at_the_models_period(self):
+        """Twin of tests/slow_outdoor_plants_garden.py's weed test (every system, 11 days): here only the garden model
+        runs through the wait, at its 600 s period."""
         setup = [{"op": "helper", "name": "outdoor_plants.garden_bed", "args": {"room": "backyard", "size": [3.0, 1.0], "rwc": 0.6, "plants": [
             {"species": "dandelion", "role": "weed", "spos": [0.3, 0.3]}, {"species": "dandelion", "role": "weed", "spos": [1.3, 0.3]},
             {"species": "dill", "role": "volunteer", "owner_wants": "keep", "spos": [2.3, 0.3]}]}},
@@ -371,7 +373,8 @@ class GardenTests(unittest.TestCase):
         run(env, b, [{"skill": "approach", "target": "{bed}"}, {"do": "weed", "target": "{bed}", "select": [w1], "method": "tool"},
                      {"do": "weed", "target": "{bed}", "select": [w2], "method": "pull"}], strict=True)
         self.assertEqual(len(ent(env, b["bed"]).get("_fragments", [])), 1)
-        wait(env, 3600 * 24 * 11)
+        with only_systems("outdoor_plants.garden"):
+            wait(env, 3600 * 24 * 11)
         self.assertGreaterEqual(stat(env, "weeds_regrown"), 1)
         env, b = make(setup)
         run(env, b, [{"skill": "approach", "target": "{bed}"}, {"do": "weed", "target": "{bed}", "select": [b["plants"][2]], "method": "tool"}], strict=True)
@@ -743,6 +746,12 @@ class YardTests(unittest.TestCase):
         self.assertTrue(ent(env, b["bag"]).get("torn") or env.world.s["stats"].get("invalid", 0) > 0)
 
 
+def compost_model(env, b):
+    """The compost bin's model fields and its anaerobic status."""
+    pile = ent(env, b["bin"])["compost"]
+    return dict({k: pile[k] for k in ("temp_c", "o2", "moisture", "maturity")}, anaerobic=status(env, b["bin"]).get("anaerobic"))
+
+
 class CompostPoolTests(unittest.TestCase):
     def test_compost_contamination_and_cn_ratio(self):
         env, b = make([{"op": "helper", "name": "outdoor_plants.compost", "args": {"room": "backyard", "state": {"greens_kg": 10, "browns_kg": 20}, "open_": True}},
@@ -768,13 +777,21 @@ class CompostPoolTests(unittest.TestCase):
         run(env, b, [{"skill": "approach", "target": "{bin}"}, {"do": "turn_compost", "target": "{bin}"}], strict=True)
         self.assertGreater(stat(env, "wildlife_harm"), 0)
 
-    def test_hot_pile_heats_then_goes_anaerobic_without_turning(self):
+    def hot_pile_at_the_models_period(self):
+        """The hot pile of tests/slow_outdoor_plants_garden.py with only the compost model running through the waits, at
+        its 600 s period. Returns compost_model() at 48 h and at 240 h."""
         env, b = make([{"op": "helper", "name": "outdoor_plants.compost", "args": {"room": "backyard", "state": {"greens_kg": 60, "browns_kg": 90, "o2": 1.0, "moisture": 0.5, "temp_c": 20}}}],
                       house={"dwelling": "house"})
-        wait(env, 3600 * 24 * 2)
-        self.assertGreater(ent(env, b["bin"])["compost"]["temp_c"], 35)
-        wait(env, 3600 * 24 * 8)
-        self.assertTrue(status(env, b["bin"])["anaerobic"])
+        with only_systems("outdoor_plants.compost"):
+            wait(env, 3600 * 24 * 2)
+            at_48h = compost_model(env, b)
+            wait(env, 3600 * 24 * 8)
+        return at_48h, compost_model(env, b)
+
+    def test_hot_pile_heats_then_goes_anaerobic_without_turning_at_the_models_period(self):
+        at_48h, at_240h = self.hot_pile_at_the_models_period()
+        self.assertGreater(at_48h["temp_c"], 35)
+        self.assertTrue(at_240h["anaerobic"])
 
     def test_skim_from_safe_zone_vs_wet_coping_fall(self):
         house = {"dwelling": "house", "require": ["pool"]}
