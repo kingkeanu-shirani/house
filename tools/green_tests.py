@@ -22,9 +22,9 @@ outside its own guard (wallclock.mark_problems), or the committed registry lists
 Workers never read a bytecode file of the tree (PYTHONPYCACHEPREFIX, a fresh folder per run: closeout_REV 3, a planted
 unchecked-hash .pyc replaced the code every check ran). `--perf` is the perf job: the
 bounds alone, one process at a time, HOUSE_SIM_PERF_TESTS=1, each bound passing when one of --attempts runs (default 3)
-meets it -- the tolerance for a machine that is busy for a moment. On a slower machine HOUSE_SIM_PERF_HEADROOM=h (1 to 4;
-CI's perf job: 2) puts every limit in effect at h times its value (wallclock.slow_clocks); only --perf reads it, prints
-it and records it in its --json rows, and no other run passes it on to a worker.
+meets it -- the tolerance for a machine that is busy for a moment. On a slower machine HOUSE_SIM_PERF_HEADROOM=h (1 to
+4; CI's perf job: 2) puts every limit in effect at h times its value (wallclock.slow_clocks); only --perf reads it,
+prints it and records it in its --json rows, and no other run passes it on to a worker.
 """
 import argparse
 import atexit

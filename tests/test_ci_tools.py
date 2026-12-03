@@ -250,10 +250,11 @@ class GreenTestsTests(unittest.TestCase):
         self.assertIn("FAIL " + slow, proc.stdout)
 
     def test_headroom_widens_every_bound_in_the_perf_job_only(self):
-        """Audit fix, Phase 2.3: CI's perf job fails the build, with HOUSE_SIM_PERF_HEADROOM=2 for shared runners. Only
-        `--perf` reads it: its worker runs every clock h times slow, so a 0.25 s sleep passes a 0.2 s bound at 2 (a plain
-        perf_counter bound and one through wall_clock_bound) and fails it at 1.2. A value outside 1..4 is refused; the
-        helper, run_perf's caller environment and the correctness runs ignore it, and no worker's test inherits it."""
+        """Audit fix, Phase 2.3: CI's perf job fails the build, with HOUSE_SIM_PERF_HEADROOM=2 for shared runners.
+        Only `--perf` reads it: its worker runs every clock h times slow, so a 0.25 s sleep passes a 0.2 s bound at 2
+        (a plain perf_counter bound and one through wall_clock_bound) and fails it at 1.2. A value outside 1..4 is
+        refused; the helper, run_perf's caller environment and the correctness runs ignore it, and no worker's test
+        inherits it."""
         tmp = Path(tempfile.mkdtemp(prefix="green_headroom_"))
         self.addCleanup(shutil.rmtree, str(tmp), True)
         (tmp / "tests").mkdir()
@@ -817,7 +818,8 @@ class ProcessToolTests(unittest.TestCase):
         change there fails here."""
         _, jobs = ci_jobs()
         local = _load("run_ci_local_under_test", "tools/run_ci_local.py")
-        ci = {(cmd, tuple(sorted(env.items()))) for name in ("tests", "slow", "perf") for cmd, env in ci_checks(jobs[name])}
+        ci = {(cmd, tuple(sorted(env.items()))) for name in ("tests", "slow", "perf")
+              for cmd, env in ci_checks(jobs[name])}
         mine = {(cmd, tuple(sorted(dict(local.ENV, **env).items()))) for _, env, cmd, _ in local.STEPS}
         self.assertEqual(len(ci), 5)                        # lint, unit suite, spec sample, slow set, perf
         self.assertEqual(mine, ci)
@@ -826,8 +828,8 @@ class ProcessToolTests(unittest.TestCase):
         for name in ("tests", "slow", "perf"):
             self.assertIn("run: mkdir -p " + " ".join(local.FOLDERS) + "\n", jobs[name])
         # a command as the process gets it: this interpreter, the matrix values, the results folder, --jobs
-        self.assertEqual(local.argv(local.UNIT, "strict", "/r", 2), [sys.executable, "tools/green_tests.py", "2",
-                                                                     "--modes", "strict", "--json", "/r/green_tests.json"])
+        unit = [sys.executable, "tools/green_tests.py", "2", "--modes", "strict", "--json", "/r/green_tests.json"]
+        self.assertEqual(local.argv(local.UNIT, "strict", "/r", 2), unit)
         sample = local.argv(local.STEPS[3][2], None, "/r", 2)
         self.assertEqual(sample[sample.index("--batch"):sample.index("--batch") + 2],
                          ["--batch", "local-py{}.{}".format(*sys.version_info[:2])])
