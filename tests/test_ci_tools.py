@@ -110,6 +110,18 @@ DISGUISED_FILE = (
     "        self.assertEqual(1 + 1, 3)\n")
 
 
+def ci_jobs():
+    """(ci.yml's text, {job name: that job's own lines, comments left out})."""
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    parts = re.split(r"^  (\w+):\n", re.sub(r"^ *#.*\n", "", text.split("\njobs:\n", 1)[1], flags=re.M), flags=re.M)
+    return text, dict(zip(parts[1::2], parts[2::2]))
+
+
+def ci_env(block):
+    """{name: value} of a ci.yml `env:` block's lines (`NAME: "value"` or `NAME: value`)."""
+    return dict(re.findall(r'^ *(\w+): "?([^"\n]*)"?$', block, flags=re.M))
+
+
 class AllowlistTests(unittest.TestCase):
     """The dated allowlist tests/data/known_failing.json, read by tools/run_check.py as committed."""
 
@@ -721,16 +733,13 @@ class ProcessToolTests(unittest.TestCase):
         self.assertTrue(lint.lint_source("x = isinstance(1, int | str)\n"))       # the lint bites
 
     def test_the_ci_workflow_covers_both_pythons_and_both_systems(self):
-        text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        text, jobs = ci_jobs()
         for needle in ('"3.9"', '"3.14"', "ubuntu-24.04", "windows-latest", "python tools/green_tests.py 4",
                        "python tools/run_check.py run --all", "core.autocrlf false", "HOUSE_AI_FORBID_NETWORK",
-                       'HOUSE_SIM_PERF_TESTS: "0"', "continue-on-error: true", "--allowlist",
-                       "python tools/py39_lint.py"):
+                       'HOUSE_SIM_PERF_TESTS: "0"', "--allowlist", "python tools/py39_lint.py"):
             self.assertIn(needle, text)
         self.assertNotIn("secrets.", text)                  # no secrets, no paid services
-        # each job's checks read only that job's own lines, comments left out
-        parts = re.split(r"^  (\w+):\n", re.sub(r"^ *#.*\n", "", text.split("\njobs:\n", 1)[1], flags=re.M), flags=re.M)
-        jobs = dict(zip(parts[1::2], parts[2::2]))
+        # each job's checks read only that job's own lines, comments left out (ci_jobs)
         tests_job, slow_job, perf_job = (jobs.get(name, "") for name in ("tests", "slow", "perf"))
         self.assertTrue(slow_job, "no slow job")
         self.assertTrue(perf_job, "no perf job")
@@ -761,20 +770,26 @@ class ProcessToolTests(unittest.TestCase):
             self.assertIn(needle, slow_job)
         for needle in ("continue-on-error", "--modes", "--perf"):
             self.assertNotIn(needle, slow_job)
-        # nothing turns either job or its main step off: no condition on the job or on that step, no matrix leg dropped
-        # or added, the unit suite not informational (the "keep the results" steps carry their own `if: always()`)
-        for job in (tests_job, slow_job):
+        # nothing turns a job or its main step off: no condition on the job or on that step, no matrix leg dropped or
+        # added, no job informational (the "keep the results" steps carry their own `if: always()`)
+        perf_step = step(perf_job, "wall-clock bounds (best of 3, alone, headroom 2)")
+        for job in (tests_job, slow_job, perf_job):
             self.assertIsNone(re.search(r"^    if:", job, flags=re.M))
             self.assertNotIn("exclude:", job)
             self.assertNotIn("include:", job)
-        self.assertNotIn("if:", step(tests_job, "unit suite"))
-        self.assertNotIn("if:", step(slow_job, "slow set"))
-        self.assertNotIn("continue-on-error", tests_job)
-        # K-GATE2: the wall-clock bounds are a separate, informational perf job (best of 3, alone), not a step of the
-        # correctness job filtered by test-name fragments
-        self.assertIn("python tools/green_tests.py --perf --attempts 3", perf_job)
+            self.assertNotIn("continue-on-error", job)
+        for main_step in (step(tests_job, "unit suite"), step(slow_job, "slow set"), perf_step):
+            self.assertNotIn("if:", main_step)
+        # K-GATE2: the wall-clock bounds are a separate perf job (best of 3, alone), not a step of the correctness job
+        # filtered by test-name fragments. Audit fix, Phase 2.3: it fails the build, with every limit doubled for
+        # shared runners: HOUSE_SIM_PERF_HEADROOM "2" in the perf job's own env, in no other job, not workflow-wide
+        self.assertIn("run: python tools/green_tests.py --perf --attempts 3 --json", perf_step)
         self.assertNotIn("tools/orchestration", text)
-        self.assertIn("continue-on-error: true", perf_job)
+        perf_env = re.search(r"^    env:\n((?: {6}.*\n)+)", perf_job, flags=re.M)
+        self.assertEqual(ci_env(perf_env.group(1) if perf_env else "").get("HOUSE_SIM_PERF_HEADROOM"), "2")
+        header = re.sub(r"^ *#.*\n", "", text.split("\njobs:\n", 1)[0], flags=re.M)
+        for elsewhere in (tests_job, slow_job, header):
+            self.assertNotIn("HOUSE_SIM_PERF_HEADROOM", elsewhere)
         self.assertNotIn("--perf", tests_job)
         self.assertNotIn("-k budget", text)
         self.assertNotIn("\t", text)

@@ -71,10 +71,11 @@ jobs:
 
       # every tests/test_*.py in this leg's mode (normal, or HOUSE_SIM_STRICT=1), one process per file; exit 1 on any
       # failure. This is the correctness suite: the wall-clock bounds run relaxed here (HOUSE_SIM_PERF_TESTS=0: their
-      # bodies and functional assertions run, their timing is not asserted -- under four parallel processes on a
-      # shared runner it fails for reasons that are not regressions, phase-1 red team) and are asserted in the separate
-      # perf job below. A perf-marked test that skips its body, or one missing from the committed registry
-      # tests/data/perf_tests.json, fails this step (tools/wallclock.py)
+      # bodies and functional assertions run, their timing is not asserted). Their timing is not asserted here because
+      # this step runs four test processes at once on a shared runner, where a bound fails for reasons that are not
+      # regressions (phase-1 red team); the perf job below asserts every one of them alone and fails the build. A
+      # perf-marked test that skips its body, or one missing from the committed registry tests/data/perf_tests.json,
+      # fails this step (tools/wallclock.py)
       - name: unit suite
         env:
           HOUSE_SIM_PERF_TESTS: "0"
@@ -160,15 +161,17 @@ jobs:
           if-no-files-found: ignore
 
   # the wall-clock bounds (every registered perf mark: a test that reads HOUSE_SIM_PERF_TESTS or calls
-  # wall_clock_bound), asserted alone, one process at a time, normal and strict;
-  # each bound passes when one of 3 attempts meets it (the tolerance for a runner busy for a moment). Informational:
-  # shared runners are not the reference machine, so a slow runner never turns CI red; the same command on a quiet
-  # machine is where a bound failing every attempt counts
+  # wall_clock_bound), asserted alone, one process at a time, normal and strict; a bound failing all 3 attempts fails
+  # the build. Best of 3: a busy moment on a shared runner only ever adds time, so one clean attempt measures the code;
+  # a regression slows every attempt and still fails all 3. Headroom 2 (HOUSE_SIM_PERF_HEADROOM, read only by
+  # green_tests.py --perf: its worker runs the clocks twice slow, so every limit is in effect doubled): the bounds were
+  # set on a quiet developer machine, and shared runners are slower (20 runs to December 2026: the worst bound at 1.45
+  # times its limit). A regression that stays under twice a limit passes here; the same command without the variable
+  # on a quiet machine asserts every bound as written
   perf:
-    name: wall-clock bounds alone (${{ matrix.os }}, informational)
+    name: wall-clock bounds (${{ matrix.os }}, headroom 2)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -177,6 +180,7 @@ jobs:
       HOUSE_AI_FORBID_NETWORK: "1"
       PYTHONIOENCODING: utf-8
       PYTHONUTF8: "1"
+      HOUSE_SIM_PERF_HEADROOM: "2"
     defaults:
       run:
         shell: bash
@@ -202,7 +206,7 @@ jobs:
       - name: empty folders git does not carry
         run: mkdir -p tasks/templates house_sim/data/actions
 
-      - name: wall-clock bounds (best of 3, alone)
+      - name: wall-clock bounds (best of 3, alone, headroom 2)
         run: python tools/green_tests.py --perf --attempts 3 --json "$RUNNER_TEMP/perf_tests.json"
 
       - name: keep the results
