@@ -100,7 +100,8 @@ def parse_catalog(path):
 def write_catalog(root=ROOT):
     entries, manifest = parse_catalog(root / "catalog/raw/household_catalog.txt")
     write_jsonl(root / "catalog/entries.jsonl", entries)
-    (root / "catalog/manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with (root / "catalog/manifest.json").open("w", encoding="utf-8", newline="\n") as stream:    # LF everywhere, as committed
+        stream.write(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     return entries, manifest
 
 
