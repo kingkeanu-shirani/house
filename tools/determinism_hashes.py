@@ -10,8 +10,10 @@ HOUSE_SIM_HOUSE_CACHE=off, a fresh empty HOME, no HOUSE_SIM_* or PYTHON* variabl
   a fixed nonce per case) for spec x seed x agent (oracle; random capped at 60 steps). Per episode: steps, end reason,
   success, sim time, a sha256 over the returned result of every top-level step of the agent's env (the one
   run_episode passes to episode_start), one over that env's world-state digest after each of those steps, and that
-  env's final state digest. Only the agent's env is hashed: the houses the harness builds and steps beside it (a
-  schema-4 spec's idle counterfactual, its branch-diff references, a privileged agent's shadow) are not.
+  env's state digest once run_episode returns (after a schema-4 spec's settle and look-ahead; an episode with no step
+  gives its start state). Only the agent's env is hashed: the houses the harness builds and steps beside it (a
+  schema-4 spec's hardening references, idle counterfactual and branch-diff references, a privileged agent's
+  shadow) are not.
 * verifier: tools/evidence_replay.run_fingerprint(spec, seeds): the reference plan in the verifier's own mode. Hashed:
   the spec hash, the idle projection and every seed's build, task, trace, steps, observations, refusals and final
   state; not the record's build_generator, a hash of the source that any code edit changes.
@@ -25,6 +27,7 @@ import concurrent.futures as cf
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -52,7 +55,7 @@ def episode(cid, seed, agent_name):
     original, original_start = engine.HouseEnv.step, harness.episode_start
     depth = [0]
 
-    def start(env, *a, **k):        # run_episode passes the agent's env here, before any helper rollout
+    def start(env, *a, **k):        # the agent's env; a house built or stepped before it is never hashed
         agent_env[0] = env
         return original_start(env, *a, **k)
 
@@ -156,8 +159,11 @@ def main(argv):
         key = "{1}/{2}/{0}".format(*case)
         return key, json.loads(line[-1][2:]) if line else {"error": p.stderr[-800:]}
 
-    with cf.ThreadPoolExecutor(workers) as ex:          # threads only wait on the child processes
-        out = dict(ex.map(run, cases))
+    try:
+        with cf.ThreadPoolExecutor(workers) as ex:      # threads only wait on the child processes
+            out = dict(ex.map(run, cases))
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
     bad = {k: v for k, v in out.items() if "error" in v}
     with open(out_path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, indent=1, sort_keys=True)
