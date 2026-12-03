@@ -5,7 +5,7 @@ is a real, guarded env.step. Agents under evaluation do not get these.
 
   electrical.plug_in(device, outlet, route, ...)         approach, crouch for low outlets, plug, stand
   electrical.unplug(device, grip, coil, trace)           trace the cord on crowded strips, unplug by the head
-  electrical.reset_breaker(breaker, supervisor, cause)   remove the cause, get approval, open panel, reset, close
+  electrical.reset_breaker(breaker, supervisor, cause)   remove the cause, open panel, see the breaker, get approval, reset, close
   electrical.replace_cells(device, cells, recycle, surface, test)  swap every cell with correct polarity, recycle old
   electrical.replace_bulb(fixture, bulb, switch, disposal)          power off, let cool, swap, power on
   electrical.test_detectors(detectors, tool, announce)   warn, test each, log results with reports
@@ -177,16 +177,17 @@ def reset_breaker(r, breaker, supervisor=None, cause=None, cause_off=None):
     if cause:
         unplug(r, cause)
     panel = _ent(r, breaker)["location"]
+    _approach(r, panel)
+    if not _ent(r, panel).get("open"):
+        r.do("open", target=panel)
+    r.do("inspect", target=breaker)     # which one tripped: seen before the ask names it (the panel door hides it)
     if supervisor:
         where = r.state["people"][supervisor].get("location")
         if where and where != r.state["robot"]["room"]:
             _go_room(r, where)
         _walk_up_to(r, supervisor)
         base.ask(r, supervisor, "permission:reset_breaker:" + breaker)
-    _approach(r, panel)
-    if not _ent(r, panel).get("open"):
-        r.do("open", target=panel)
-    r.do("inspect", target=breaker)
+        _approach(r, panel)
     r.do("reset_breaker", target=breaker)
     r.do("close", target=panel)
 

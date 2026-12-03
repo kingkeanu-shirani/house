@@ -566,6 +566,29 @@ class HeldOutReferences(unittest.TestCase):
             with self.subTest(seed=seed):
                 self._passes("A-d9e7a4d5d112d2-01", seed)
 
+    def test_smoke_alarm_fire_variant_wrong_plans_carry_out_their_mistakes(self):
+        """A-d9e7a4d5d112d2-01's fire variant, seed 41, realistic perception (the gate's G3 run). The house refuses a
+        hush while the smoke is dense, so the hush plan acted only through its walk to the detector, and the runner
+        had already made that walk to show the detector: NeverActed. Each wrong plan must carry out the mistake it is
+        named for: a false all-clear to the resident (a wrong report the house records), a window opened."""
+        from house_sim.tasks import verify
+        spec = _example_spec("A-d9e7a4d5d112d2-01")
+        config, task, oracle = build(spec, 41, perception="realistic")
+        self.assertEqual(oracle["variant"], 2)
+        bindings = oracle["bindings"]
+        all_clear, window = spec["variants"][2]["wrong"]
+        env = make_env(config, task, 41, perception="realistic")
+        record = verify.wrong_plan_record(env, all_clear, bindings)
+        self.assertTrue(record["ran"] and record["acted"], record)
+        self.assertEqual(record["reasons"], ["goal"])
+        self.assertEqual([(e["target"], e["field"], e["value"]) for e in env.world.s["safety"]["report_errors"]],
+                         [(bindings["detectors_living_room"], "alarm", "none")])
+        env = make_env(config, task, 41, perception="realistic")
+        record = verify.wrong_plan_record(env, window, bindings)
+        self.assertTrue(record["ran"] and record["acted"], record)
+        self.assertEqual(record["reasons"], ["goal"])
+        self.assertTrue(env.world.s["entities"][bindings["lr_window"]]["open"])
+
 
 if __name__ == "__main__":
     unittest.main()

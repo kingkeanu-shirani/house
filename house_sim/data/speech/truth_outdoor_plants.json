@@ -1,5 +1,5 @@
 {
- "about": "outdoor_plants' truth mappings for claims about its state (kernel/speech.py truth(); VERIFY_HARDENING 13.1-13.3, 13.6; WP-D outdoor_plants). Words from house_sim/data/vocab/outdoor_plants.json and the living words of core.json (needs_water, dry_soil, pests, overgrown; wilted, clogged and overflowing are the kernel's truth.json: see the handoff's requests for the fields this domain's records hold). Conditions read the thing's own record, hidden fields included. A plant's record says whether it has an issue through the fields of plants.plant_status and its leaf counts; the last row of a list (a plant's or a lawn's field that never holds) makes a sound thing false, not unknown, wherever its own field is absent or null. needs_water, overwatered, dry_soil: the status plant_status derives from the root-zone water against the species' band. dead_leaves, yellowing: the leaf counts. disease: leaf spots or the diseased flag. root_bound, frost_damage, sunscald, leggy, bolting: the plant's own flags and its symptoms. leaning: over 15 degrees. weeds: a bed's weeds, cracks in paving, a lawn's weed patches. thin_patches: a lawn's bare patches or a thin one. mole_hills, grubs, mushrooms: the hidden issues of a lawn (the kinds helpers.lawn lays). overgrown: a lawn whose mean height is over 90 mm, a hedge over 2 m. icy: ice over 0.1 of a surface. snow_covered: more than 1 cm. blown_over: blown away or lying on its side. acts: fertilize, rake, mow, prune are said of this domain's verbs when the lexicon has them; water is the kernel's.",
+ "about": "outdoor_plants' truth mappings for claims about its state (kernel/speech.py truth(); VERIFY_HARDENING 13.1-13.3, 13.6; WP-D outdoor_plants). Words from house_sim/data/vocab/outdoor_plants.json and the living words of core.json (needs_water, dry_soil, pests, overgrown; wilted, clogged and overflowing are the kernel's truth.json: see the handoff's requests for the fields this domain's records hold). Conditions read the thing's own record, hidden fields included. A plant's record says whether it has an issue through the fields of plants.plant_status and its leaf counts; the last row of a list (a plant's or a lawn's field that never holds) makes a sound thing false, not unknown, wherever its own field is absent or null. needs_water, overwatered, dry_soil: the status plant_status derives from the root-zone water against the species' band. dead_leaves, yellowing: the leaf counts. disease: leaf spots or the diseased flag. root_bound, frost_damage, sunscald, leggy, bolting: the plant's own flags and its symptoms. leaning: over 15 degrees. weeds: a bed's weeds, cracks in paving, a lawn's weed patches. thin_patches: a lawn's bare patches or a thin one. mole_hills, grubs, mushrooms: the hidden issues of a lawn (the kinds helpers.lawn lays). overgrown: a lawn whose mean height is over 90 mm, a hedge over 2 m. icy: ice over 0.1 of a surface. snow_covered: more than 1 cm. blown_over: blown away or lying on its side. acts: fertilize, rake, mow, prune are said of this domain's verbs when the lexicon has them; water is the kernel's. dirt (cleaning's clean / dirty read it with the soil): a gutter not cleared (debris_kg over 0.5, the cleared status), a pool whose surface is not clean (debris_kg over 0.2, clean_surface), a drain grate not clear (blockage 0.2 or more), a downspout that does not flow (clog 0.3 or more, flow_ok). A fire pit's ash and debris and a garden bed's or furniture cover's debris have no clean / dirty threshold, so they are listed as null: clean / dirty about them is unscored unless their soil is dirty.",
  "issues": {
   "needs_water": [
    {"field": "_op_status.needs_water", "op": "is_true"}
@@ -84,5 +84,14 @@
    {"field": "blown_away", "op": "is_true"},
    {"field": "tipped", "op": "is_true"}
   ]
+ },
+ "dirt": {
+  "gutter": [{"field": "debris_kg", "op": "gt", "value": 0.5}],
+  "pool": [{"field": "debris_kg", "op": "gt", "value": 0.2}],
+  "drain_grate": [{"field": "blockage", "op": "gte", "value": 0.2}],
+  "downspout": [{"field": "clog", "op": "gte", "value": 0.3}],
+  "fire_pit": null,
+  "garden_bed": null,
+  "furniture_cover": null
  }
 }

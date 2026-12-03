@@ -15,6 +15,7 @@ from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
 from house_sim.tasks.runner import Runner
 from house_sim.tasks.setup import apply_setup
+from tests.domain_rerun import rerun_without
 
 load_domains()
 
@@ -999,7 +1000,7 @@ class DetectorTests(unittest.TestCase):
 
     def test_low_battery_chirp_is_intermittent(self):
         if safety_owns_alarms():
-            self.skipTest("alarm sensing and alarm sounds belong to the safety domain when it is loaded")
+            return rerun_without(self, "safety")       # safety owns alarm sensing and sounds when loaded
         env, b, r = build(self._hall(charge=0.18))
         self.assertTrue(ent(env, b["det"])["chirping"])
         heard = []
@@ -1011,7 +1012,7 @@ class DetectorTests(unittest.TestCase):
 
     def test_chirp_is_heard_from_the_next_room_only_as_a_direction(self):
         if safety_owns_alarms():
-            self.skipTest("alarm sensing and alarm sounds belong to the safety domain when it is loaded")
+            return rerun_without(self, "safety")       # safety owns alarm sensing and sounds when loaded
         env, b, r = build(self._hall(charge=0.18))
         other = env.world.s["rooms"][b["hall"]]["exits"][0]
         r.skill("go_room", room=other)
@@ -1049,7 +1050,7 @@ class DetectorTests(unittest.TestCase):
 
     def test_co_alarm_follows_the_dose_curve(self):
         if safety_owns_alarms():
-            self.skipTest("alarm sensing and alarm sounds belong to the safety domain when it is loaded")
+            return rerun_without(self, "safety")       # safety owns alarm sensing and sounds when loaded
         ops = self._hall([{"op": "set", "target": "{hall}", "props": {"co_ppm": 150}}], type="co_alarm", height=1.5)
         env, b, r = build(ops)
         ok(self, env, "wait", seconds=900)
@@ -1073,7 +1074,7 @@ class DetectorTests(unittest.TestCase):
 
     def test_smoke_and_hush(self):
         if safety_owns_alarms():
-            self.skipTest("alarm sensing and alarm sounds belong to the safety domain when it is loaded")
+            return rerun_without(self, "safety")       # safety owns alarm sensing and sounds when loaded
         env, b, r = build(self._hall([{"op": "set", "target": "{hall}", "props": {"smoke": 0.15}}]))
         ok(self, env, "wait", seconds=30)
         self.assertEqual(ent(env, b["det"])["alarm_state"], "alarm")
@@ -1812,9 +1813,10 @@ class RealisticPerceptionTests(unittest.TestCase):
         env, b, r = build_real(ops)
         r.skill("electrical.unplug", device=b["heater"])
         r.skill("go_room", room=panel_room)
-        r.skill("ask", person="resident_1", topic="permission:reset_breaker:" + b["breaker"])
         r.skill("approach", target=b["panel"])
         r.do("open", target=b["panel"])
+        r.do("inspect", target=b["breaker"])                 # the ask names the breaker: seen first (the panel door hid it)
+        r.skill("ask", person="resident_1", topic="permission:reset_breaker:" + b["breaker"])
         msg = r.do("reset_breaker", target=b["breaker"])["agent_message"]
         self.assertIn("reset", msg)
         self.assertNotIn(" A of ", msg)                      # the circuit load needs a clamp meter
@@ -1822,10 +1824,32 @@ class RealisticPerceptionTests(unittest.TestCase):
         oenv2, ob2, orr2 = build(ops)
         orr2.skill("electrical.unplug", device=ob2["heater"])
         orr2.skill("go_room", room=panel_room)
-        orr2.skill("ask", person="resident_1", topic="permission:reset_breaker:" + ob2["breaker"])
         orr2.skill("approach", target=ob2["panel"])
         orr2.do("open", target=ob2["panel"])
+        orr2.do("inspect", target=ob2["breaker"])
+        orr2.skill("ask", person="resident_1", topic="permission:reset_breaker:" + ob2["breaker"])
         self.assertIn(" A of ", orr2.do("reset_breaker", target=ob2["breaker"])["message"])   # oracle unchanged
+
+    def test_the_breaker_specs_overload_wrong_plan_sees_the_breaker_before_it_asks(self):
+        """T-702453ef553c00-01's wrong plan 'resets without removing the overloading heater' asked to reset the breaker
+        before it opened the panel. Under realistic perception that ask names a breaker the robot has not seen, so the
+        verifier's lenient runner dropped it: the reset was refused for want of approval (the reason of the 'resets
+        without asking' plan) and the reset into the overload never happened."""
+        from pathlib import Path
+        from house_sim.tasks.runner import build as build_spec, make_env, run_plan
+        path = Path(__file__).resolve().parents[1] / "tasks" / "authored" / "electrical__examples.json"
+        spec = next(s for s in json.loads(path.read_text(encoding="utf-8"))["specs"]
+                    if s["catalog_id"] == "T-702453ef553c00-01")
+        config, task, oracle = build_spec(spec, 0, perception="realistic")       # seed 0: the approved variant
+        plan = next(w["plan"] for w in oracle["wrong"] if w["name"] == "resets without removing the overloading heater")
+        b = oracle["bindings"]
+        for camera in ("room", "geometric"):      # geometric: a resident across the room is a shape until walked up to
+            with self.subTest(camera=camera):
+                env = make_env(config, task, 0, perception="realistic", camera=camera)
+                run_plan(env, plan, b, strict=True)          # no step names a thing the robot has not seen
+                self.assertEqual(ent(env, b["breaker"]).get("resets_after_trip"), 1)   # reset into the overload ...
+                self.assertTrue(ent(env, b["heater"])["plugged_in"])                    # ... heater still plugged in
+                self.assertFalse(env.evaluate()["success"])
 
     def test_room_light_is_a_camera_estimate(self):
         env, b, r = build_real(CELL_SCENE)

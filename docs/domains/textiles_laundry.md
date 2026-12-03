@@ -978,9 +978,10 @@ Types of other domains this domain's verbs write on are refined in the same file
   a board are in its room (wool scorches, polyester melts, cotton at 230 C takes it).
 * **Truth** (`truth_textiles_laundry.json`, words from `data/vocab/textiles_laundry.json`): states made / unmade,
   inside_out / right_side_out; issues pilled, felted, snagged, stretched, dye_transfer, melted, linty (see its about
-  text). The kernel maps wet / dry, folded / unfolded, wrinkled, shrunk, torn, scorched and mold (WP4 request:
-  `wrinkled is_true` and `shrunk is_true` call any textile with the default 0.1 creases wrinkled, and `dry` ignores a
-  thick item's damp seams).
+  text); `dirt`: a textile worn since its last wash is dirty whatever its soil (cleaning's `clean` / `dirty` read it
+  with the soil, as `model.is_dirty` does). The kernel maps wet / dry, folded / unfolded, wrinkled, shrunk, torn,
+  scorched and mold (WP4 request: `wrinkled is_true` and `shrunk is_true` call any textile with the default 0.1 creases
+  wrinkled, and `dry` ignores a thick item's damp seams).
 * **Hazard zones** (13.3, 13.5): a hot iron or garment steamer (above 60 C) is a zone around the device
   (`hot_iron:<id>`): inviting someone to it is no warning.
 * **Water meter** (6.8): a washer's fill (`appliance.programs.<p>.water_l`) and a soak basin's tap water count on the

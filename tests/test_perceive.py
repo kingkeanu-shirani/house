@@ -1014,10 +1014,7 @@ class BranchAgentRuleTests(unittest.TestCase):
             runner, _reached, exc = capture_run(env, oracle["reference"], oracle["bindings"])
             self.assertIsNone(exc)
             self.assertTrue(env.evaluate()["success"], seed)
-            trace = [e for e in runner.trace or () if e.get("ok")]
-            traces.append((seed, oracle["branch"], [verify._canon_command(e, oracle["bindings"]) for e in trace],
-                           [{"action": e["action"], "args": dict(e.get("args") or {}, target=e.get("target"),
-                                                                 destination=e.get("destination"))} for e in trace]))
+            traces.append((seed, oracle["branch"]) + verify.branch_commands(runner.trace, oracle["bindings"]))
             built[seed] = (config, task, oracle, env)
             if len(built) == 2:
                 break

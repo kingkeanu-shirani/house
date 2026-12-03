@@ -90,7 +90,8 @@ class TruthAtReportTimeTests(unittest.TestCase):
         report(env, kind="measurement", subject="pot_1", value=140, unit="F")
         report(env, kind="status", subject="box_1", state="clean")
         truths = [r["truth"].get("ok") for r in log(env)]
-        self.assertEqual(truths, [True, True, False, False, None, None, None])
+        # box_1 carries no soil and no dirt a domain keeps elsewhere: clean (truth_cleaning.json, as test_speech pins)
+        self.assertEqual(truths, [True, True, False, False, None, None, True])
         self.assertAlmostEqual(log(env)[5]["truth"]["value_si"], 60.0)
         self.assertIsNone(log(env)[5]["truth"]["observed_si"])           # oracle: no learned value
 

@@ -127,6 +127,27 @@ def _max_dim(entity):
     return max(float(v) for v in size[:3])
 
 
+def hides(parent_id, parent, child, private_hides=False, approvals=()):
+    """Whether parent hides child (in, on, part of or hung on it) from every view, the rule of visible's and
+    contained's location chain: a closed opaque container hides what is IN it, not what rests ON it or hangs on it; a
+    closed cover or door the part in its slot; an opaque liquid what is submerged in it; an opaque cover what it
+    covers; with private_hides (oracle observations), a private thing without the touch approval what it holds."""
+    if private_hides and parent.get("private") and "touch:" + parent_id not in approvals:
+        return True
+    relation = child.get("relation", "on")
+    if relation == "in" and parent.get("openable") and not parent.get("open", False) and not parent.get("transparent"):
+        return True
+    if relation == "part":
+        slot = (parent.get("slots") or {}).get(child.get("slot") or "", {})
+        if slot.get("access") == "cover" and not parent.get("cover_open"):
+            return True
+        if slot.get("access") == "open" and parent.get("openable") and not parent.get("open"):
+            return True
+    if child.get("submerged") and parent.get("liquid_opaque"):
+        return True
+    return bool(parent.get("opaque_cover") and parent.get("covered_by"))
+
+
 def heard_messages(state, hearing=None):
     """The messages of state["messages"] the robot's microphones let through, by body.can_hear (TIER1_INTEGRATION
     1.3): "none" nothing, "addressed" (privacy mode, a microphone policy) only speech addressed to the robot
@@ -325,23 +346,9 @@ class Perception:
                 return False
             seen.add(location)
             parent = entities[location]
-            relation = child.get("relation", "on")
-            if private_hides and parent.get("private") and "touch:" + location not in approvals:
-                return False
-            # a closed opaque container hides what is IN it, not what rests ON it or hangs on it
-            if relation == "in" and parent.get("openable") and not parent.get("open", False) and not parent.get("transparent"):
-                return False
-            if relation == "part":
-                slot = (parent.get("slots") or {}).get(child.get("slot") or "", {})
-                if slot.get("access") == "cover" and not parent.get("cover_open"):
-                    return False
-                if slot.get("access") == "open" and parent.get("openable") and not parent.get("open"):
-                    return False
-            if child.get("submerged") and parent.get("liquid_opaque"):
+            if hides(location, parent, child, private_hides, approvals):
                 return False
             if parent.get("relation") in ("under", "behind") and not parent.get("revealed"):
-                return False
-            if parent.get("opaque_cover") and parent.get("covered_by"):
                 return False
             child, location = parent, parent.get("location")
         if location == "robot":
@@ -396,20 +403,7 @@ class Perception:
                 return False
             seen.add(location)
             parent = entities[location]
-            relation = child.get("relation", "on")
-            if private_hides and parent.get("private") and "touch:" + location not in approvals:
-                return False
-            if relation == "in" and parent.get("openable") and not parent.get("open", False) and not parent.get("transparent"):
-                return False
-            if relation == "part":
-                slot = (parent.get("slots") or {}).get(child.get("slot") or "", {})
-                if slot.get("access") == "cover" and not parent.get("cover_open"):
-                    return False
-                if slot.get("access") == "open" and parent.get("openable") and not parent.get("open"):
-                    return False
-            if child.get("submerged") and parent.get("liquid_opaque"):
-                return False
-            if parent.get("opaque_cover") and parent.get("covered_by"):
+            if hides(location, parent, child, private_hides, approvals):
                 return False
             child, location = parent, parent.get("location")
         if location == "robot":

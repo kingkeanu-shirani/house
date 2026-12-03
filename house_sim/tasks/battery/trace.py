@@ -29,6 +29,7 @@ import time
 from ...kernel.errors import SpecError
 from ...kernel.predicates import digest
 from .. import verify
+from ..runner import runner_made
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "verify")
 ACTIONS_PATH = os.path.join(DATA, "actions.json")
@@ -77,7 +78,8 @@ def _is_door(state, eid):
 
 def command_class(entry, state=None):
     """10.1's class of a trace record: actions.json, except that open / close of a door or gate issued by a route
-    skill (approach, go_room, goto) on the way is NAVIGATION, and phase_done is WAIT."""
+    skill (approach, go_room, goto, and the runner's own trip to name a thing: route_skills) on the way is
+    NAVIGATION, and phase_done is WAIT."""
     action = str(entry.get("action") or "")
     if action == "phase_done":
         return "WAIT"
@@ -219,24 +221,24 @@ class Seed(object):
 
 class RecordingRunner(verify.Runner):
     """The reference runner of the battery's re-run: the records of every thing a command names (and the robot's
-    hands) before and after each command."""
+    hands) just before and after the command itself, keyed by its trace index (after the runner's own commands that
+    brought what it names into view, which have records of their own)."""
 
     def __init__(self, env, bindings, seed_ctx, **kwargs):
         verify.Runner.__init__(self, env, bindings, **kwargs)
         self._ctx = seed_ctx
 
-    def do(self, action, expect=None, **args):
+    def _command(self, action, expect, target, destination, args):
         i = len(self.trace) if self.trace is not None else None
-        probe = {"action": action, "target": args.get("target", ""), "destination": args.get("destination", ""),
-                 "args": {k: v for k, v in args.items() if k not in ("target", "destination")}}
+        probe = {"action": action, "target": target, "destination": destination, "args": args}
         state = self.state
         ids = named_ids(probe, state)
         before = {eid: copy.deepcopy((state.get("entities") or {}).get(eid)) for eid in ids
                   if eid in (state.get("entities") or {})}
         robot = _robot_view(state)
-        carried = carried_kinds(state, probe["target"]) if action_class(action) == "DEPOSIT" else None
+        carried = carried_kinds(state, target) if action_class(action) == "DEPOSIT" else None
         try:
-            return verify.Runner.do(self, action, expect=expect, **args)
+            return verify.Runner._command(self, action, expect, target, destination, args)
         finally:
             if i is not None and self.trace is not None and len(self.trace) == i + 1:
                 after_state = self.state
@@ -314,8 +316,9 @@ def build_seed(spec, seed, ref, mode, extras=None, snapshots=False, root=None):
     t_begin = float(env.world.s.get("time_s", 0.0) or 0.0)
 
     def pays(runner):
-        # counted, never timed: which runs fork (their records, sim_s, the audits) must not depend on the machine
-        return len(runner.trace or ()) >= FORK_MIN_COMMANDS or \
+        # counted, never timed: which runs fork (their records, sim_s, the audits) must not depend on the machine;
+        # the plan's own commands, not the runner's looks to name a thing (runner_made)
+        return sum(1 for e in runner.trace or () if not runner_made(e)) >= FORK_MIN_COMMANDS or \
             float(runner.env.world.s.get("time_s", 0.0) or 0.0) - t_begin >= FORK_MIN_SIM_S
 
     def snap(k, runner):
@@ -422,9 +425,11 @@ def lookalikes(env, baseline):
 
 
 def goal_items(task):
-    """[(label, predicate)] of the task's success items (labels as finish names them)."""
-    from ...kernel.evaluation import labelled, recorded_labels
-    return labelled(task.get("success"), recorded_labels(task, "success"))
+    """[(label, predicate)] of the task's success items (labels as finish names them, predicates as finish judges
+    them: a state-backed label with its milestone's defining predicate, kernel/evaluation.py state_backed)."""
+    from ...kernel.evaluation import labelled, recorded_labels, state_backed
+    return [(label, state_backed(task, rule)) for label, rule in labelled(task.get("success"),
+                                                                          recorded_labels(task, "success"))]
 
 
 def failure_items(task):

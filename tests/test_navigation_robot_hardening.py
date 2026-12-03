@@ -17,6 +17,7 @@ from pathlib import Path
 from house_sim.kernel import evaluation, ledger, speech
 from house_sim.kernel.plugins import DERIVED_FIELDS, SYSTEM_WRITERS, load_domains, settings_steps
 from house_sim.kernel.predicates import MISSING
+from tests.domain_rerun import rerun_without
 from tests.test_navigation_robot import Mini, ok, step
 
 load_domains()
@@ -121,7 +122,7 @@ class WriterClassTests(unittest.TestCase):
 
     def test_a_self_closing_door_shuts_with_its_own_cause(self):
         if not __import__("house_sim.systems.navigation_robot.doors", fromlist=["closer_owned_here"]).closer_owned_here():
-            self.skipTest("the mechanisms / safety domains own door closers when loaded")
+            return rerun_without(self, "mechanisms", "safety")      # they own door closers when loaded
         m = Mini()
         m.c["entities"]["door_bath"].update(open=True, self_closing=True, close_delay_s=15.0, _opened_at_s=0.0)
         env = m.env(pos=(1, 1))

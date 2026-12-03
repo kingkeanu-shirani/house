@@ -693,8 +693,9 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | `full` | filled | empty |
 | `empty` | emptied | full |
 | `half_full` | half_empty, half | - |
-| `clean` | cleaned, spotless, tidy | dirty |
+| `clean` | cleaned, spotless | dirty |
 | `dirty` | unclean, soiled | clean |
+| `tidy` | tidied | - |
 | `wet` | damp, soaked | dry |
 | `dry` | dried | wet |
 | `done` | finished, complete, completed, ready | running |
@@ -745,7 +746,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | `self_cleaning` | self_clean, cleaning_cycle, self_clean_cycle | - |
 | `soapy` | sudsy, soaped, soap_on_it | rinsed |
 | `rinsed` | soap_free, rinsed_off | soapy |
-| `sanitized` | disinfected, sanitised, disinfected_surface | dirty |
+| `sanitized` | disinfected, sanitised, disinfected_surface | - |
 | `air_dried` | drip_dried, air_dry | - |
 | `heating` | heat_on, warming_up, calling_for_heat | - |
 | `cooling` | ac_on, air_conditioning, cooling_down | - |

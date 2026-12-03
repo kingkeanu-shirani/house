@@ -947,16 +947,13 @@ class RealRunTests(unittest.TestCase):
             spec = specs.get(cid)
             if not spec or not spec.get("wrong"):
                 continue
-            try:
-                good = cls._episode(spec, 0, "reference")
-                bad = cls._episode(spec, 1, "wrong")
-            except Exception:  # noqa: BLE001  (a spec under concurrent edit or beyond its budgets: try the next one)
-                continue
+            good = cls._episode(spec, 0, "reference")
+            bad = cls._episode(spec, 1, "wrong")
             if good[0]["success"] and not bad[0]["success"]:
                 cls.spec, cls.episodes = spec, [good, bad]
                 break
         if cls.spec is None:
-            raise unittest.SkipTest("no authored spec with a passing reference and failing wrong plan on seeds 0/1")
+            raise AssertionError("no authored spec with a passing reference and failing wrong plan on seeds 0/1")
         cls.cid = cls.spec["catalog_id"]
         cls.run_dir = cls._write(cls.tmp / "real_run", cls.episodes)
 

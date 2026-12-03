@@ -18,7 +18,6 @@ loaded and with HOUSE_SIM_DOMAINS=core,textiles_laundry (the checks that need an
 import copy
 import json
 import os
-import sys
 import unittest
 
 from house_sim.kernel import ledger, speech
@@ -237,8 +236,7 @@ class AbsorbedLiquidTests(unittest.TestCase):
         hold(env, towel)
         ok(env, "approach", spill)
         result = env.step("absorb", spill, "", tool=towel)
-        if not result["ok"]:
-            self.skipTest("absorb refused in this scene: " + result["message"])
+        self.assertTrue(result["ok"], result["message"])
         held = H.held_spill(env.world.s, towel)
         self.assertTrue(held, "the towel recorded nothing")
         self.assertEqual(sorted(held), ["liquid:spill|"])
@@ -275,9 +273,6 @@ class AbsorbedLiquidMeasureTests(unittest.TestCase):
         return env, towel, spill
 
     def test_the_towel_holds_what_left_the_floor_and_an_envelope_can_allow_it(self):
-        measures = sys.modules.get("house_sim.systems.plumbing_liquids.hardening")
-        if not hasattr(measures, "reported_parcels"):
-            self.skipTest("plumbing_liquids' measures do not call the mess_parcels hook")
         env, towel, spill = self._soak()
         state = env.world.s
         parcels = dict((row[0], row[2]) for row in MESS_KINDS["liquid:spill"].measure(state))

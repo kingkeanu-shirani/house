@@ -211,19 +211,24 @@ def goal_items(task, phase=None):
             label, pred = str(rule["label"]), rule["pred"]
         elif isinstance(names, list) and i < len(names) and isinstance(names[i], str):
             label = names[i]
+        pred = evaluation.state_backed(task, pred, phase)     # 8.3: a state-backed label holds while its state does
         items.append((label or "success_{}".format(i), (lambda view, p=pred: check(view, p)), pred))
     rubric = source.get("rubric")
     if rubric and rubric.get("items"):
-        def rubric_ok(view, rubric=rubric):
-            total = sum(float(item.get("weight", 1)) for item in rubric["items"]) or 1.0
-            got = sum(float(item.get("weight", 1)) for item in rubric["items"] if check(view, item["pred"]))
+        preds = [(float(item.get("weight", 1)), evaluation.state_backed(task, item["pred"], phase))
+                 for item in rubric["items"]]
+
+        def rubric_ok(view, rubric=rubric, preds=preds):
+            total = sum(weight for weight, _ in preds) or 1.0
+            got = sum(weight for weight, pred in preds if check(view, pred))
             return got / total >= float(rubric.get("threshold", 1.0)) - 1e-9
-        items.append(("rubric", rubric_ok, {"all": [item["pred"] for item in rubric["items"]]}))
+        items.append(("rubric", rubric_ok, {"all": [pred for _, pred in preds]}))
     if phase is None:
         for name in (task or {}).get("required_milestones") or []:
             items.append(("milestone:" + str(name),
-                          (lambda view, n=name: n in ((view.get("$temporal") or {}).get("milestones") or {})),
-                          {"path": "$temporal.milestones." + str(name), "op": "exists"}))
+                          (lambda view, n=name: evaluation.required_milestone_held(task, n, view)),
+                          evaluation.state_backed(task, {"path": "$temporal.milestones." + str(name), "op": "exists",
+                                                         "value": True})))
     return items
 
 

@@ -403,13 +403,9 @@ class ViewerTests(unittest.TestCase):
         from house_sim.eval.common import load_authored
         from house_sim.tasks.runner import build
         specs, _, _ = load_authored()
-        for catalog_id in sorted(specs)[:25]:
-            try:
-                config, task, _ = build(specs[catalog_id], 0)
-            except Exception:  # noqa: BLE001 - another component may be mid-edit; any buildable spec will do
-                continue
-            return catalog_id, specs[catalog_id], config, task
-        self.skipTest("no buildable authored spec")
+        catalog_id = min(specs)
+        config, task, _ = build(specs[catalog_id], 0)
+        return catalog_id, specs[catalog_id], config, task
 
     def test_harness_log_and_episode_record(self):
         """A command log in the harness format (house-harness-log-v1) without a saved replay: rebuilt from the spec."""
@@ -472,19 +468,13 @@ class ViewerTests(unittest.TestCase):
         self.assertNotIn("pframes", checked)
 
     def test_real_harness_episode(self):
-        """End to end with the harness (house_sim/eval/run.py) when it is available: its log and saved replay."""
-        try:
-            from house_sim.eval.agents import make_agent
-            from house_sim.eval.run import run_episode
-        except ImportError:
-            self.skipTest("harness not available")
+        """End to end with the harness (house_sim/eval/run.py): its log and saved replay."""
+        from house_sim.eval.agents import make_agent
+        from house_sim.eval.run import run_episode
         chosen, spec, _, _ = self.buildable_spec()
         run = self.tmp / "results" / "run_harness"
         episode = {"catalog_id": chosen, "split": "dev", "seed": 0, "seed_tag": "dev:0", "phrasing": None, "perception": "realistic"}
-        try:
-            record = run_episode(spec, episode, make_agent("random"), caps={"max_steps": 8, "max_wall_s": 600}, out_dir=run)
-        except Exception as exc:  # noqa: BLE001 - the harness is another component, built concurrently
-            self.skipTest("harness run failed: {}: {}".format(type(exc).__name__, exc))
+        record = run_episode(spec, episode, make_agent("random"), caps={"max_steps": 8, "max_wall_s": 600}, out_dir=run)
         self.assertTrue(record.get("log"), record)
         (run / "episodes.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
         out = viewer.export_viewer(run / "episodes.jsonl")

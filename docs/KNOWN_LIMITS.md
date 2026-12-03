@@ -171,7 +171,9 @@ read only its own record.
     disguises, confidence) is the people domain's, which gates on it in its adoption; sound direction is out of
     scope;
   * the wrist camera has no arm kinematics (it looks from the support's reachable edge); head and body turn at fixed
-    rates.
+    rates. Its eye is not checked against furniture, so it can sit inside an occluder's box (a trash can in front of
+    a sink base); the occlusion test then leaves that box out for that eye, instead of hiding everything
+    (`sight._eye_cell_spans`; the exact `sight.los` blocks).
 * Camera approximations:
   * an open hinged door is a 4 cm leaf standing at 90 degrees at its hinge jamb (no partly open doors);
   * things in a container are packed in rows from the opening back; an overfull shelf keeps its extra rows at the back,

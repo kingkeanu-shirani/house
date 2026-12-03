@@ -310,10 +310,11 @@ def lexicon():
 
 def truth_tables():
     """data/speech/truth.json merged with every data/speech/truth_<domain>.json (sorted by file name): states, issues,
-    quantities, acts. A key defined in two files is an error (ValueError)."""
+    quantities, acts, dirt (type -> the conditions of the dirt that type keeps outside soil, or null when it has no
+    clean / dirty threshold). A key defined in two files is an error (ValueError)."""
     if "truth" in _DATA:
         return _DATA["truth"]
-    tables = {"states": {}, "issues": {}, "quantities": {}, "acts": {}}
+    tables = {"states": {}, "issues": {}, "quantities": {}, "acts": {}, "dirt": {}}
     owner = {}
     files = [DATA_DIR / "truth.json"] + sorted(p for p in DATA_DIR.glob("truth_*.json"))
     for path in files:
@@ -2388,6 +2389,9 @@ def _kind_of(state, sid):
     return None
 
 
+UNSCORED = object()     # a field read that leaves its whole condition list unknown ($dirty with a null dirt entry)
+
+
 def _field(state, kind, sid, rec, field):
     if field == "$contents":
         if kind != "entity":
@@ -2406,6 +2410,30 @@ def _field(state, kind, sid, rec, field):
             return float(support.subtree_mass(state, sid))
         except Exception:  # noqa: BLE001
             return MISSING
+    if field.startswith("$max:"):
+        # the highest level of a {kind: level} dict field (soil, contamination): 0 when it records none, unknown
+        # when the record has no such field
+        levels = get_path(rec, field[len("$max:"):])
+        if not isinstance(levels, dict):
+            return MISSING
+        found = [float(v) for v in levels.values()
+                 if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))]
+        return max(found) if found else 0.0
+    if field == "$dirty":
+        # every model of the thing's dirt (truth "dirt"): the entries of its type and each ancestor (a litter box's
+        # clumps, a worn shirt) and "*" (every thing: its soil, the soil it picked up wiping). True when a condition
+        # holds; else unknown when an entry is null (dirt kept outside soil with no clean / dirty line), else False
+        # when one was read
+        dirt = truth_tables()["dirt"]
+        conds, unknown = [], False
+        for name in [rec.get("type")] + list(rec.get("is_a") or ()) + ["*"]:
+            if isinstance(name, str) and name in dirt:
+                unknown = unknown or dirt[name] is None
+                conds += dirt[name] or []
+        held = _conds_truth(state, kind, sid, rec, conds, "any")
+        if held:
+            return True
+        return UNSCORED if unknown else (MISSING if held is None else False)
     return get_path(rec, field)
 
 
@@ -2417,6 +2445,8 @@ def _conds_truth(state, kind, sid, rec, conds, mode):
         if not isinstance(cond, dict) or not isinstance(cond.get("field"), str):
             continue
         value = _field(state, kind, sid, rec, cond["field"])
+        if value is UNSCORED:
+            return None
         if value is MISSING or value is None:
             continue
         held = compare(value, cond.get("op", "eq"), cond.get("value"))

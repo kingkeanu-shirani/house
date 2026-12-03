@@ -20,6 +20,7 @@ import statistics
 from ...kernel import plugins
 from ...kernel.predicates import root_room
 from .. import verify
+from ..runner import runner_made
 from . import accept as accept_mod
 from . import answers as answers_mod
 from . import budget as budget_mod
@@ -235,6 +236,12 @@ def _in_room(ctx, rid):
 def _without(ctx, keep):
     """Replay items of the trace entries keep(entry) accepts."""
     return [{"kind": "replay", "entry": e} for e in ctx.trace if keep(e)]
+
+
+def _own_perception(ctx):
+    """The plan's own PERCEPTION commands in the trace: not the runner's looks to name a thing (runner_made), which a
+    blind run makes again (B4 blind, B13)."""
+    return [e for e in ctx.trace if trace_mod.command_class(e, ctx.baseline) in PERCEPTION and not runner_made(e)]
 
 
 def _fixed_waits(ctx, entries):
@@ -591,7 +598,7 @@ def B4(c):
         if not roles:
             skips.append(_skip("B4", None, ctx.seed, "no commanded decision role with a group or siblings"))
             continue
-        looks = any(trace_mod.command_class(e, ctx.baseline) in PERCEPTION for e in ctx.trace)
+        looks = bool(_own_perception(ctx))
         if not looks:
             skips.append(_skip("B4", "blind", ctx.seed, "the reference has no PERCEPTION command (blind = see)"))
         for r, (role, members) in enumerate(roles):
@@ -1219,7 +1226,8 @@ def B8(c):
             mapper = mapping.Mapper(src, ctx)
             other = []
             for e in src.trace:
-                if not e.get("ok"):
+                if not e.get("ok") or runner_made(e):
+                    # the other seed's looks to name a thing follow its own geometry, not its branch
                     continue
                 m = mapper.map_entry(e)
                 if m is not None:
@@ -1648,7 +1656,7 @@ def B13(c):
     evidence = any(a.get("evidence") for ctx in c.ctxs for a in (ctx.answers or {}).values())
     perception_centric = "B13" in (c.expected or ())
     for ctx in c.deterministic_seeds():
-        has = [e for e in ctx.trace if trace_mod.command_class(e, ctx.baseline) in PERCEPTION]
+        has = _own_perception(ctx)
         if not (evidence or (has and perception_centric)):
             skips.append(_skip("B13", None, ctx.seed, "no answer evidence and not a perception-centric entry"))
             continue

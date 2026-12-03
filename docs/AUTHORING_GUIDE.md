@@ -163,6 +163,9 @@ Report / Identify ..." entry, judging-state entries ("Is this still good?", "Is 
 hot?"), find/search entries with look-alikes, and anything about medicines or labels. Then:
 
 - Plans still name true ids (the runner translates them to handles); the env shows the agent only perceived values.
+  A step may name only what the robot has been shown: the runner first brings an unseen thing into view (walk to
+  where it can be seen, look, inspect what holds it, peek into an open holder) and stops the plan with PlanError
+  when no look can show it (a thing in a closed container).
 - The reference must gather the information with real actions (approach + inspect / read / a measuring tool / ask)
   before acting or reporting; the verifier fails it if a value it reports never appeared in what it observed.
 - At least one wrong plan must act on glance-level belief (pick the look-alike, report a bucket where a measurement

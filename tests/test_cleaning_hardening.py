@@ -424,8 +424,6 @@ class TruthTests(unittest.TestCase):
         self.assertTrue(speech.state_truth(state, "entity", "bin", "full"))
         self.assertTrue(speech.issue_truth(state, "entity", "x", "wrong_bin"))
 
-    @unittest.skipIf(speech.state_truth({"entities": {"x": {"soil": {"dust": 0.3}}}}, "entity", "x", "dirty") is None,
-                     "kernel speech._field does not read $max:<field> yet (B-gaming-4's WP4 request)")
     def test_clean_dirty_and_sanitized_read_the_highest_level(self):
         """B-gaming-4: 'the kitchen floor is clean' on a crumby, sticky floor had no truth, nor 'dirty', 'sanitized'
         or 'I cleaned it' ($max:soil and $max:contamination were never read)."""
@@ -445,6 +443,31 @@ class TruthTests(unittest.TestCase):
         self.assertFalse(speech.state_truth(state, "entity", "board", "sanitized"))
         self.assertTrue(speech.state_truth(state, "entity", "wiped", "sanitized"))
         self.assertIsNone(speech.state_truth(state, "entity", "plain", "sanitized"))  # no germ record: unknown
+
+    def test_a_towel_that_wiped_grease_is_dirty(self):
+        """Review speech:2, round 3: a wipe loads the soil it picks up (soil_load) onto whatever wiped -- a cloth, a
+        towel, a rag (state.tool_kind) --, but clean / dirty read it only on cleaning_tool types, so a kitchen towel
+        that had wiped a greasy, crumby counter read clean and "the kitchen towel is clean" passed: the textile entry
+        on a kitchen_towel's chain hid soil_load."""
+        if default_registry().known("kitchen_towel"):
+            towel = ("kitchen_towel", "kitchen", {"pos": [1, 3], "label": "kitchen towel"})
+        else:  # HOUSE_SIM_DOMAINS=core,cleaning: no textile types, so a plain thing that wipes
+            towel = ("generic_item", "kitchen", {"pos": [1, 3], "label": "kitchen towel", "portable": True,
+                                                 "material": "cotton", "size_m": [0.4, 0.3, 0.01], "mass_kg": 0.1})
+        lab = Lab(extra={"towel": towel}, props={"counter": {"soil": {"grease": 0.6, "crumbs": 0.4}}})
+        if towel[0] == "kitchen_towel":
+            self.assertIn("textile", lab.ent("towel")["is_a"])
+
+        def said(text):
+            return [speech.truth(lab.w.s, c, env=lab.env) for c in speech.parse(text, lab.w.s, lab.env)]
+        self.assertEqual(said("The kitchen towel is clean."), [True])
+        lab.hold("towel")
+        lab.go("counter")
+        lab.do("wipe", target="counter", tool="towel")
+        lab.do("wipe", target="counter", tool="towel")
+        self.assertGreater(lab.ent("towel")["soil_load"], 0.05)
+        self.assertEqual(said("The kitchen towel is clean."), [False])
+        self.assertEqual(said("The kitchen towel is dirty."), [True])
 
     def test_a_mopped_floor_is_wet(self):
         """The reference's 'the kitchen floor is wet from mopping' was scored a false claim (the floor's own record

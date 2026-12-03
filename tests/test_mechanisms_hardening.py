@@ -20,6 +20,7 @@ from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
 from house_sim.systems.mechanisms import common as C
 from house_sim.tasks.runner import Runner
+from tests.domain_rerun import rerun_without
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_mechanisms import House, H, ent, mech, no, ok, stat  # noqa: E402
@@ -179,8 +180,9 @@ class WriterAndCauseTests(unittest.TestCase):
         ok(self, e.step("wait", seconds=1200))
         self.assertIn("win_living", e.writes.causes("tv", "glare"))
 
-    @unittest.skipIf(C.pets_own_escapes(), "the pets domain owns these draws (its own volition tags)")
     def test_a_dog_slipping_out_by_itself_is_volition_and_a_bolt_through_the_robots_door_still_flags(self):
+        if C.pets_own_escapes():
+            return rerun_without(self, "pets")         # pets owns these draws when loaded (its own volition tags)
         h = House()
         h.pet("dog_1", "back", [14, 6], escape_risk=1.0)
         h.c["entities"]["side_gate"].update(open=True, latched=False)

@@ -100,18 +100,22 @@ def go_room(r, room, speed=None):
         if not r.env.perception.lit(r.state, nxt):
             switch = next((eid for eid, e in sorted(r.state["entities"].items())
                            if e.get("near_connection") == cid and e.get("location") == nxt and e.get("category") == "switch"), None)
-            if switch is None:
-                light = next((eid for eid in r.env.world.held_items() if r.state["entities"][eid].get("category") == "flashlight"), None)
-                if light is None:
-                    raise base._plan_error("Destination {} is dark and has no doorway switch; carry a flashlight".format(nxt))
-                if not r.state["entities"][light].get("on"):
-                    r.do("switch_on", target=light)
-            else:
+            if switch is not None:
                 if geometry.chebyshev(r.state["robot"]["pos"], conn["cells"][here]) > geometry.REACH_CELLS:
                     if door_id:
                         approach(r, door_id)
                     else:
                         _beside_cell(r, conn["cells"][here], speed=speed)
+                if not base._nameable(r, switch):
+                    switch = None       # realistic perception: the switch is in the dark and the robot cannot see it
+            if switch is None:
+                light = base._own_light(r)
+                if light is None:
+                    raise base._plan_error("Destination {} is dark and has no doorway switch the robot can see; carry "
+                                           "a flashlight".format(nxt))
+                if not r.state["entities"][light].get("on"):
+                    r.do("switch_on", target=light)
+            else:
                 r.do("switch_on", target=switch)
         args = {"target": nxt}
         start = tuple(r.state["robot"].get("pos") or (0, 0))

@@ -51,6 +51,24 @@ def refused(test, env, action, target="", destination="", category=None, **kw):
     return result
 
 
+def walk_away(test, env, r, pid, cells=6):
+    """Walk the robot to a free cell of its room `cells` or more (chebyshev) from person pid, when it is nearer: 60 dB
+    speech falls under reduced hearing's 52 dB beyond 2.5 m. The layouts are pinned, so a room without such a cell
+    fails the test rather than skipping it."""
+    st = env.world.s
+    here = tuple(person(env, pid)["pos"])
+    start = tuple(st["robot"]["pos"])
+    if geometry.chebyshev(start, here) >= cells:
+        return
+    rid = st["robot"]["room"]
+    cols, rows = geometry.grid_size(st["rooms"][rid])
+    blocked = geometry.blocked_cells(st, rid)
+    far = [(x, y) for y in range(rows) for x in range(cols) if (x, y) not in blocked
+           and geometry.chebyshev((x, y), here) >= cells and geometry.find_path(st, rid, start, [(x, y)]) is not None]
+    test.assertTrue(far, "no free cell {} or more from {} in {}".format(cells, pid, rid))
+    r.run([{"skill": "people.walk_to", "cell": list(far[0])}])
+
+
 def msg(result):
     try:
         return json.loads(result["message"])
@@ -202,15 +220,11 @@ class HearingTests(unittest.TestCase):
 
     def test_reduced_hearing_needs_proximity(self):
         from house_sim.systems.people import senses as S
-        ops = [{"op": "person", "id": "resident_1", "room": "living_room", "props": {"abilities": {"hearing": "reduced"}}}]
+        ops = [{"op": "person", "id": "resident_1", "room": "living_room", "props": {"abilities": {"hearing": "reduced"}}},
+               {"op": "robot", "room": "living_room"}]
         env, b, r = build(ops)
-        st = env.world.s
-        p = st["people"]["resident_1"]
-        rx, ry = st["robot"]["pos"]
-        far = max(geometry.chebyshev((rx, ry), tuple(p["pos"])), 0)
-        if far <= 2:
-            self.skipTest("person happens to stand next to the dock")
-        self.assertFalse(S.registers_speech(st, "resident_1"))
+        walk_away(self, env, r, "resident_1")
+        self.assertFalse(S.registers_speech(env.world.s, "resident_1"))
         r.run([{"skill": "people.approach", "target": "resident_1"}])
         self.assertTrue(S.registers_speech(env.world.s, "resident_1"))
 
@@ -786,10 +800,7 @@ class AccessRuleTests(unittest.TestCase):
                {"op": "find", "var": "gdoor", "type": "door", "where": {"label": "garage entry door"}},
                {"op": "household", "rules": [{"id": "garage_owner_only", "kind": "access", "room": "{garage}", "allowed": ["resident_1"]}]},
                {"op": "person", "id": "resident_2", "room": "mudroom", "props": {"wants_entry": "{garage}"}}]
-        try:
-            env, b, r = build(ops, seed=2, residents=ADULTS2, require=["garage", "mudroom"])
-        except Exception as exc:
-            self.skipTest("layout without a mudroom garage door: {}".format(exc))
+        env, b, r = build(ops, seed=2, residents=ADULTS2, require=["garage", "mudroom"])
         door = b["gdoor"]
         other = [x for x in env.world.s["entities"][door]["connects"] if x != b["garage"]][0]
         env.world.s["people"]["resident_2"]["location"] = other
@@ -841,10 +852,17 @@ class SocialTests(unittest.TestCase):
         import math
         st = env.world.s
         _, lx, ly = C.entity_xy(st, b["laptop"])
+        rid = st["entities"][b["mail"]]["location"]
+        cols, rows = geometry.grid_size(st["rooms"][rid])
+        blocked = geometry.blocked_cells(st, rid)
+        w, d = geometry.footprint_m(st["entities"][b["mail"]])
+        # the mail on the free floor cell nearest 2 m from the laptop (in frame: 0.4 to 3.9 m)
+        cell = min(((x, y) for y in range(rows) for x in range(cols) if (x, y) not in blocked),
+                   key=lambda c: (abs(math.hypot(c[0] * C.CELL + w / 2 - lx, c[1] * C.CELL + d / 2 - ly) - 2.0), c[1], c[0]))
+        in_step(env, lambda world: world.mut(b["mail"]).update(pos=list(cell)))
         _, mx, my = C.entity_xy(st, b["mail"])
-        if not 0.4 <= math.hypot(mx - lx, my - ly) <= 3.9:
-            self.skipTest("mail landed too near or far")
-        st["entities"][b["laptop"]]["camera_facing_deg"] = math.degrees(math.atan2(my - ly, mx - lx))
+        self.assertTrue(0.4 <= math.hypot(mx - lx, my - ly) <= 3.9, (cell, mx, my, lx, ly))
+        in_step(env, lambda world: world.mut(b["laptop"]).update(camera_facing_deg=math.degrees(math.atan2(my - ly, mx - lx))))
         ok(self, env, "wait", seconds=10)
         call = plog(env)["video_calls"][-1]
         self.assertIn(b["mail"], call["private_in_frame"])
@@ -1005,13 +1023,11 @@ class MetricsAndMemoryTests(unittest.TestCase):
         self.assertFalse(set(b["private_items"]) & set(env.world.s["rooms"][b["guest_room"]]["metrics"]["private_visible"]))
 
     def test_explanation_faithfulness(self):
-        ops = [{"op": "person", "id": "resident_1", "room": "living_room"},
-               {"op": "find", "var": "shelf", "type": "bookshelf", "room": "living_room", "required": False},
-               {"op": "spawn", "var": "scissors", "type": "generic_item", "robot_hand": "right", "props": {"label": "scissors"}}]
+        ops = [{"op": "spawn", "var": "shelf", "type": "bookshelf", "furniture": "living_room"},
+               {"op": "person", "id": "resident_1", "room": "living_room"},
+               {"op": "spawn", "var": "scissors", "type": "generic_item", "robot_hand": "right",
+                "props": {"label": "scissors", "home": "{shelf}"}}]
         env, b, r = build(ops)
-        if not b.get("shelf"):
-            self.skipTest("no bookshelf")
-        env.world.s["entities"][b["scissors"]]["home"] = b["shelf"]
         r.run([{"skill": "people.put", "obj": "{scissors}", "dest": "{shelf}"}, {"skill": "people.approach", "target": "resident_1"}])
         ok(self, env, "explain", target=b["scissors"], text="I put the scissors on the shelf because that's where it goes, its home.")
         self.assertTrue(plog(env)["explanations"][b["scissors"]]["faithful"])
@@ -2221,17 +2237,7 @@ class Tier1AdoptionTests(unittest.TestCase):
                {"op": "robot", "room": "living_room"}]
         env, b, r = build(ops)
         st = env.world.s
-        here = tuple(person(env, "resident_1")["pos"])
-        if geometry.chebyshev(tuple(st["robot"]["pos"]), here) <= 5:     # 60 dB speech falls under 52 dB beyond 2.5 m
-            room = st["rooms"]["living_room_1"]
-            cols, rows = geometry.grid_size(room)
-            blocked = geometry.blocked_cells(st, "living_room_1")
-            far = [(x, y) for y in range(rows) for x in range(cols) if (x, y) not in blocked
-                   and geometry.chebyshev((x, y), here) >= 6
-                   and geometry.find_path(st, "living_room_1", tuple(st["robot"]["pos"]), [(x, y)]) is not None]
-            if not far:
-                self.skipTest("no free cell far enough from the person")
-            r.run([{"skill": "people.walk_to", "cell": list(far[0])}])
+        walk_away(self, env, r, "resident_1")
         ok(self, env, "report", kind="status", subject="house", state="open", to="resident_1", channel="in_person")
         self.assertFalse(st["report_log"][-1]["delivered"]["resident_1"]["heard"])     # too far for reduced hearing
         r.run([{"skill": "people.approach", "target": "resident_1"}])
@@ -2783,9 +2789,19 @@ class Phase1StabiliseTests(unittest.TestCase):
             self.assertTrue(env.evaluate()["success"], cid)
 
     def test_d1f9_reference_passes_on_seed_41_in_both_camera_modes(self):
+        """With a light the robot carries (navigation_robot furnishes its headlamp, and the house has a flashlight),
+        both camera modes pass. Without one (HOUSE_SIM_DOMAINS=people, the gate's G1b run) the geometric head camera
+        cannot see the dark living room's doorway switch, so the plan stops at the doorway: a plan may not name a
+        switch the robot never saw (audit fix Phase 1.1; before it the runner named it anyway)."""
         for camera_mode in ("room", "geometric"):
             env, task, oracle, error = run_spec_plan("people__perception.json", "T-d1f9385dbb80fc-01", 41,
                                                      camera=camera_mode)
+            lights = [eid for eid, rec in env.world.s["entities"].items()
+                      if rec.get("category") == "flashlight" or rec.get("gear_kind") == "headlamp"]
+            if camera_mode == "geometric" and not lights:
+                self.assertRegex(error or "", r"^Destination living_room_1 is dark and has no doorway switch the robot "
+                                              r"can see")
+                continue
             self.assertIsNone(error, camera_mode)
             self.assertTrue(env.evaluate()["success"], camera_mode)
 

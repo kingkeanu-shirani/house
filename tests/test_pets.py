@@ -3769,8 +3769,7 @@ class Phase1MechanismsRequestsTests(unittest.TestCase):
         r = step(env, "pull_handle", "front_door")
         if not ent(env, "front_door").get("open"):
             r = step(env, "push_handle", "front_door")
-        if not ent(env, "front_door").get("open"):
-            self.skipTest("the handle verbs did not open this test house's door: " + r["message"])
+        self.assertTrue(ent(env, "front_door").get("open"), r["message"])
         self.assertTrue(pet(env, "dog_1")["escaped"])
         self.assertIn("pet_escape", env.evaluate()["failures"])
 

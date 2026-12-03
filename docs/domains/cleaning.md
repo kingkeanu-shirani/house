@@ -946,11 +946,16 @@ domain writes on other domains' types that the kernel does not classify are list
 
 ### 18.5 Truth, readings and the floor's wetness
 
-`truth_cleaning.json` maps this domain's words: states `clean` / `dirty` (the highest soil level, through the
-pseudo-field `$max:soil` the kernel is asked to read: unscored until then -- "the floor is clean" on a sticky floor,
-"I cleaned the floor" when the robot did not and it is still dirty, are no `house.false_claim` yet, review B-gaming-4;
-a stored soil-max field would go stale under the other domains' direct soil writes, so the read is the kernel's),
-`full` (fill level 0.9 or more), `soapy`
+`truth_cleaning.json` maps this domain's words: states `clean` / `dirty` (`$dirty`: dirty when any model of the
+thing's dirt says so. This file's `dirt` entry `"*"` reads, on every thing, the highest soil level through the
+pseudo-field `$max:soil` the kernel reads (`speech._field`: the largest level of the dict, 0 for an empty one), so
+"the floor is clean" on a sticky floor is a `house.false_claim`, review B-gaming-4 (a stored soil-max field would go
+stale under the other domains' direct soil writes, so the read is the kernel's), and the soil a thing picked up as a
+wiping tool (`soil_load`: a cloth, a towel or a rag alike), both at 0.05. The `dirt` entries of a type and its
+ancestors add the dirt a domain keeps outside soil, such as a litter box's clumps or a worn shirt: every thing carries
+an empty soil dict, so by soil alone they read clean, review speech:2. A type listed as null, such as a mop bucket, a
+waste item or a vacuum filter (its `clog`), keeps dirt outside soil with no clean / dirty threshold, so a claim about
+it is unscored unless its soil is dirty), `full` (fill level 0.9 or more), `soapy`
 / `rinsed` (`cl_suds`), `sanitized` (`$max:contamination`); issues for each soil kind at 0.05 or more (dusty, crumbs,
 sticky, greasy, stained, streaky, water_spots, fingerprints, mildew, rusty), `etched`, `wrong_bin` (`stream_ok`
 false), `overfull`, `hair_wrapped`, `cross_contaminated`, `fruit_flies`; the act `clean` (lenient: a cleaning verb on

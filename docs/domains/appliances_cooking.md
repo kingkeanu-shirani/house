@@ -1086,7 +1086,11 @@ taken out), and the `_vessel`, `_cook` and `_kettle` peaks and counts are histor
   warps, racks through a self-clean) need a longer setting; a wrong plan shows those guards live (7.6).
 * Truth (13.3): states preheated, preheating (the panel reads PREHEATING), boiling (a simmer or a rolling boil),
   simmering, keeping_warm, self_cleaning; issues frost_buildup (6 mm), door_not_sealing, too_warm (the temperature
-  alarm), boil_over, burnt_food, door_alarm, flare_up. State claims in the kernel's own words about this domain's
+  alarm), boil_over, burnt_food, door_alarm, flare_up; `dirt` (cleaning's `clean` / `dirty` read it with the soil,
+  review speech:2): a charcoal grill with ash in the bowl (`grill.ash_kg` over 0.05), an espresso machine with milk
+  dried on its wand (`wand.milk_residue`); a drip coffee maker's limescale is null (no threshold: unscored unless its
+  soil is dirty). State
+  claims in the kernel's own words about this domain's
   things stay unscored until the kernel reads what these records carry (requests to WP4, review B-gaming-2): "all the
   burners are off" or "the oven is off" (`power_state`), "the burner is lit" (`burner.lit`, `grill.lit`), a liquid's or a
   food's temperature (`liquid_temp_c`, `temperature_c`); "the stove" names nothing yet (it is to name the range in the

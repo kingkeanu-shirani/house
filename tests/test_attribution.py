@@ -686,10 +686,7 @@ class ForkAndReplayTests(unittest.TestCase):
             for mode in ("oracle", "realistic"):
                 for camera in ("room", "geometric"):
                     with self.subTest(cid=cid, mode=mode, camera=camera):
-                        try:
-                            self.run_case(cid, mode, camera)
-                        except KeyError:
-                            self.skipTest("spec {} not authored".format(cid))
+                        self.run_case(cid, mode, camera)
 
     def test_a_snapshot_keeps_the_idle_counterfactuals_digest_and_a_fork_must_attach_it(self):
         """A-spec-9: env.save dropped env.idle, so a fork of a hardened run judged against no counterfactual (every

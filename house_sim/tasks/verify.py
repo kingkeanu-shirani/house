@@ -105,7 +105,7 @@ from ..kernel.errors import SpecError
 from ..kernel.plugins import load_domains
 from ..kernel.predicates import digest
 from ..kernel.predicates import check
-from .runner import PlanError, Runner, build, make_env, run_plan
+from .runner import PlanError, Runner, build, make_env, run_plan, runner_made
 from .spec import VAR, expand, schema_of, substitute
 
 SEEDS = (0, 1, 2, 41, 97)
@@ -135,20 +135,23 @@ class WrongPlanRunner(Runner):
     first one carried out -- not refused and, for a physical action, one that changed the world (HouseEnv.track_effect
     with the head camera's pose and per-step logs, robot.view, as bookkeeping: the coverage fuzz's rule). Perception,
     communication, cognitive and control actions are carried out by succeeding. What a step changed is computed only
-    for physical steps until the plan has acted (it costs a diff of the step's journal)."""
+    for physical steps until the plan has acted (it costs a diff of the step's journal). The runner's own commands to
+    bring a thing a step names into view (runner_made) are not the plan's actions: they count in neither."""
 
     def __init__(self, env, bindings):
         super().__init__(env, bindings, strict=False)
         self.attempted = 0
         self.acted = False
 
-    def do(self, action, expect=None, **args):
+    def _command(self, action, expect, target, destination, args):
+        if self.perceiving:
+            return super()._command(action, expect, target, destination, args)
         from ..kernel.plugins import ACTIONS
         spec = ACTIONS.get(str(action).strip().lower())
         physical = spec is not None and spec.category == "physical"
         self.env.track_effect = physical and not self.acted         # last_step_effect; no state is touched
         try:
-            result = super().do(action, expect=expect, **args)
+            result = super()._command(action, expect, target, destination, args)
         finally:
             self.env.track_effect = False
         if spec is None or not spec.idle:
@@ -1604,6 +1607,16 @@ def _canon_command(entry, bindings):
     return json.dumps([entry.get("action"), canon(args)], sort_keys=True)
 
 
+def branch_commands(trace, bindings):
+    """(canonical forms, commands {"action", "args"}) of a reference trace for branch_diff_sets: its succeeded
+    commands, the plan's own. The runner's looks to name a thing (runner_made) follow the seed's geometry, not its
+    branch."""
+    kept = [e for e in trace or () if e.get("ok") and not runner_made(e)]
+    return ([_canon_command(e, bindings) for e in kept],
+            [{"action": e["action"], "args": dict(e.get("args") or {}, target=e.get("target"),
+                                                  destination=e.get("destination"))} for e in kept])
+
+
 def branch_diff_sets(traces):
     """The branch diff set of 10.3 B8 / 15.3: [(seed, branch, canonical commands)] -> {seed: [commands of the seed's
     own trace whose canonical form is in some branch's references and not in every branch's]}."""
@@ -1781,10 +1794,7 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
     out["extras"] = extras
     traces = []
     for seed, (config, task, oracle, projections, ref_env, runner) in built.items():
-        forms = [_canon_command(e, oracle["bindings"]) for e in runner.trace or () if e.get("ok")]
-        commands = [{"action": e["action"], "args": dict(e.get("args") or {}, target=e.get("target"),
-                                                         destination=e.get("destination"))}
-                    for e in runner.trace or () if e.get("ok")]
+        forms, commands = branch_commands(runner.trace, oracle["bindings"])
         traces.append((seed, oracle.get("branch"), forms, commands))
     diffs = branch_diff_sets(traces)
     for trial in out["trials"]:
@@ -2322,22 +2332,10 @@ def dynamic_facts(spec, seeds, gen, cover, budget, mode_outs, triggered=False):
 
 
 def _state_kind(rule):
-    """8.3: whether a success predicate is state-kind (it reads something that is not an append-only communication or
-    perception record)."""
-    event = ("report_log", "reports", "dialogue_log", "facts.speech_log", "messages", "camera_log", "facts.last_speech",
-             "received")
-    text = json.dumps(rule)
-    if '"said"' in text or '"report"' in text or '"report_set"' in text:
-        paths = re.findall(r'"path": "([^"]+)"', text)
-        return any(not p.startswith(event) and not (p.startswith("logs.") and not p.startswith(("logs.moves",
-                                                                                                "logs.gone")))
-                   for p in paths)
-    paths = re.findall(r'"(?:path|ref)": "([^"]+)"', text)
-    if not paths:
-        return True
-    return any(not p.startswith(event) and not (p.startswith("logs.") and not p.startswith(("logs.moves",
-                                                                                            "logs.gone")))
-               for p in paths)
+    """8.3: whether a success predicate is state-kind (kernel/evaluation.py state_kind, which the evaluation's
+    state-backed rule uses too)."""
+    from ..kernel.evaluation import state_kind
+    return state_kind(rule)
 
 
 def escape_facts(spec, analysis, mode_outs, expected, lookahead_triggered):

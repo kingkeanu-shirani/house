@@ -359,7 +359,8 @@ the robot. They are tested per ray, not cached.
 **Opening containers:** `{eid: (cells, front_deg, opening, inner box, shelf z list, open)}`.
 
 **Derived occluders:** `@hook("view_occluders") fn(state, rid) -> [(cells, z_lo, z_hi, porosity, source)]`, for example
-a smoke layer, steam, a drying rack with laundry, tall grass or an open umbrella.
+a smoke layer, steam, a drying rack with laundry, tall grass or an open umbrella. Each listed cell is a box of its own:
+a porous layer attenuates once per cell a ray crosses, as `los` counts it.
 
 **Caching.**
 
@@ -387,7 +388,6 @@ lo = -inf if z_lo <= 0 else (z_lo - ez) / (d_in if z_lo <= ez else d_out)
 
 - Spans with p < 0.5 are solid; their intervals are merged into a sorted list `B(c)`.
 - Porous spans (p >= 0.5) go to `P(c)` as `(lo, hi, p)`.
-- The viewshed also stores `E(c)`, the entry distance into c.
 
 A point p = (x, y, z) in cell c, at horizontal distance d and slope `s = (z - ez) / d`, has:
 
@@ -398,8 +398,16 @@ transmission(p) = 0 if s lies inside any interval of B(c) (EPS-inclusive)
 
 - **Dynamic agents.** An agent in a crossed cell blocks `[-inf, (z_top - ez)/d]` with its porosity (a person is 0.3,
   so it attenuates rather than blocks).
-- **Own cell.** Spans in c itself that do not belong to the point's own support or container block with
-  `d_in = E(c)` and `d_out = d`. An entity never occludes itself.
+- **Own cell.** A span registered in c itself that does not belong to the point's own entity, support or container is
+  tested exactly against the point's ray: it blocks (or attenuates) where the ray from the eye crosses the span's box,
+  with `d_in`, `d_out` the ray's entry into and exit from the box clipped to `[0, d]`, not over the whole 0.5 m column
+  (a small thing beside a taller one in the same cell is seen past it). `B(c)` and `P(c)` leave these spans out, so a
+  thin box reaching into c from a cell the centre ray passes at a lattice corner still blocks, and a porous box over
+  several cells counts once. An entity never occludes itself.
+- **Eye cell.** The walks start past the eye's own cell, so `B(c)` and `P(c)` leave its spans out too, and they are
+  tested exactly against each point's ray the same way (a camera looking down into a bin sees the bin's wall hide the
+  floor just beyond it). A span registered in both cells is tested once. A box the eye is inside is left out of this
+  test and keeps the walk in its other cells: camera poses are not checked against furniture (KNOWN_LIMITS 4).
 - **Single-frame wedge.** For a single frame, only cells whose centre bearing lies within hfov/2 + 15 degrees of the
   camera yaw are computed (about 5x cheaper). A look-around computes the full viewshed.
 
@@ -428,9 +436,10 @@ quarter (half up). `occluded = 1 - visible_fraction`.
 ### 5.4 Relation rules (applied before the viewshed test of each sample)
 
 **a. On a floor or surface.** The support's own spans are skipped when `z >= support top - 0.02`. A top above the
-eye uses the near-edge rule: the point is visible only if `s >= (T - ez) / E(c)`. Example: a wardrobe top at 2.0 m,
-eye 1.35, item 0.3 m back from the front edge hides items shorter than `(T - ez) x g / d_edge`: 0.39 m at 0.5 m from
-the front, 0.065 m at 3 m.
+eye uses the near-edge rule: the point is visible only if `s >= (T - ez) / d_edge`, where `d_edge` is the horizontal
+distance at which the ray enters the support's box (the support is tested exactly along the ray). Example: a wardrobe
+top at 2.0 m, eye 1.35, item 0.3 m back from the front edge hides items shorter than `(T - ez) x g / d_edge`: 0.39 m
+at 0.5 m from the front, 0.065 m at 3 m.
 
 **b. Behind** (relation `behind`, the point sits in the support's back gap g = `behind_gap_m`, support top T_S < ez).
 The point is visible over S iff
@@ -478,6 +487,8 @@ under-bed search needs kneeling plus a light, or a peek.
     visible above `R - (ez - R) x g / d_r`. Example: a 0.3 m deep box on a counter (rim 1.2 m), eye 1.35 at
     d_r = 0.5 m: an item 0.2 m past the rim is visible only if it rises above 1.14 m, so it must be at least 0.22 m
     tall.
+  - A part that sticks out above the rim is seen from an eye below the rim only where its ray clears the near wall
+    (does not pass through the box below the rim); from an eye above the rim it is always clear of the walls.
 
 **f. Held:** always visible. **Hung:** treated as "on" at the hang height. **Part/attached:** treated as the parent
 at its own size, with L0 slot rules.
@@ -493,9 +504,18 @@ the item visible from everywhere.
 `Viewer(rid, x, y, z, yaw, tilt, hfov, vfov, range_m, focal_px, kind, ignore)` is a namedtuple. A point is in frame
 iff all of these hold:
 
-- `|wrap(bearing - yaw)| <= hfov/2`;
-- `|elev - tilt| <= vfov/2`;
+- `|wrap(bearing - yaw)| <= hfov/2` and `|elev - tilt| <= vfov/2`, or the point is in a pole cap (below);
 - 0.05 <= distance <= range.
+
+**Pole caps** (`sight.pole_caps(viewer)`). Near the nadir or the zenith the bearing test narrows to a sliver of
+directions: a camera looking straight down would frame only a quarter of what lies under it. The frame inscribes a
+cone of half-angle `r = min(hfov, vfov)/2` about its optical axis. When that cone holds a pole, every direction within
+`r - (90 + tilt)` degrees of the nadir (`elev <= r - 180 - tilt`), or within `r - (90 - tilt)` degrees of the zenith
+(`elev >= 180 - r - tilt`), is in frame whatever its bearing. Only a frame tilted more than `90 - r` from level has
+one: the wrist camera (87 x 58 degrees, r = 29) looking down into a top opening (a peek, tilt -90). The head (tilt -60
+to 35, r = 21) never has one. `camera._box_may_be_in_frame` keeps a box that reaches a cap. A single-frame viewshed
+(5.2) computes the cells outside the bearing wedge only within 1.5 m, so a cap counts only within 1.5 m of the eye
+(it reaches further only for a camera about 2.7 m or more above what it looks at).
 
 Factories:
 
@@ -798,6 +818,7 @@ viewshed(geom, eye, wedge=None) -> Viewshed                       # wedge = (yaw
 point_transmission(state, geom, vs, eye, p, rel=None) -> float
 visible_fraction(state, eid, eye, geom=None, vs=None) -> (fraction, best_point)   # heading-independent LOS
 in_frame(viewer, p) -> bool;  bearing_elev(viewer, p) -> (rel_bearing_deg, elev_deg)
+pole_caps(viewer) -> (down_deg | None, up_deg | None)             # 5.5: directions in frame at any bearing
 sees_entity(state, viewer, eid) -> float                          # LOS x FOV x range, visible fraction
 view_cells(state, viewer, z=0.02) -> set
 los(state, rid, p0, p1, ignore=()) -> float                       # transmission

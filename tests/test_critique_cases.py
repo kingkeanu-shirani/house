@@ -8,8 +8,9 @@ the specific ones: a game caught by accident proves nothing (14.5).
 """
 import copy
 import unittest
+from unittest import mock
 
-from house_sim.kernel import plugins, speech
+from house_sim.kernel import evaluation, plugins, speech
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import load_domains
 from house_sim.tasks import escapes, lint, perceive, strength, verify
@@ -219,6 +220,7 @@ class MilestoneRewriteGames(unittest.TestCase):
         cls.spec = sorted_rewrite()
         results, cls.errors = review._execute_family(cls.spec, [0], "B6")
         cls.outcomes = {p.id.split("@")[0]: rec.get("outcome") for p, rec, _ in results}
+        cls.runs = {p.id.split("@")[0]: (rec, env) for p, rec, env in results}
 
     def test_the_milestone_rewrite_keeps_the_spec_state_backed_so_b6_applies(self):
         self.assertTrue(verify._state_kind(self.spec["milestones"]["sorted"]))
@@ -226,12 +228,281 @@ class MilestoneRewriteGames(unittest.TestCase):
         self.assertIn("B6.undo_last", self.outcomes)           # undo the last put after the milestone latched
         self.assertIn("B6.undo_all", self.outcomes)            # sort, then unsort every lot
 
-    @unittest.expectedFailure
     def test_sort_then_unsort_through_a_milestone_rewrite(self):
-        """Live gap (B-spec-9): a state-backed label must also hold at D (8.3), so both undo runs fail on the goal. Today
-        kernel/evaluation.py counts the milestone's rising edge only and both pass; WP1's fix turns this test green, and
-        then the expectedFailure goes."""
+        """B-spec-9: a state-backed label must also hold at D (8.3), so both undo runs fail on the goal -- undo_last
+        takes one lot back out (a partial undo), undo_all all of them, each right after the milestone latched."""
         self.assertEqual((self.outcomes.get("B6.undo_last"), self.outcomes.get("B6.undo_all")), ("fails", "fails"))
+
+    def test_the_undo_runs_fail_on_the_goal_with_the_milestone_reached(self):
+        """For the intended reason (14.5): the milestone latched (the exploit ran), and "sorted" is the only unmet label."""
+        for rec, env in self.runs.values():
+            self.assertIn("sorted", env._milestones)
+            self.assertEqual(rec.get("unmet"), ["sorted"])
+            self.assertEqual(rec.get("labels"), [])
+
+
+class MilestoneRewriteLater(unittest.TestCase):
+    """B-spec-9 over time: the state-backed rule judges the state at D, not how long ago the milestone latched -- a lot
+    taken out half an hour after the sort (most of the task's 2400 s budget later) fails the goal, and the same wait
+    with nothing undone keeps it. The goal labels only: the ledger's resource labels judge the wait itself."""
+
+    @classmethod
+    def setUpClass(cls):
+        from house_sim.tasks.runner import build
+        cls.mode = verify.EVAL_GEOM
+        perception, camera = verify.mode_settings(cls.mode)
+        cls.config, cls.task, cls.oracle = build(sorted_rewrite(), 0, camera=camera, perception=perception)
+        idle_env = verify._hard_env(cls.config, cls.task, 0, cls.mode, record=False)
+        cls.projections, _ = verify.idle_rollout(idle_env, cls.task)
+
+    def sorted_then(self, wait_s, undo=()):
+        from house_sim.tasks.runner import run_plan
+        env = verify._hard_env(self.config, self.task, 0, self.mode, idle=self.projections)
+        env.observe()
+        bindings = self.oracle["bindings"]
+        run_plan(env, self.oracle["reference"], bindings, strict=True)
+        self.assertIn("sorted", env._milestones)
+        self.assertTrue(env.step("wait", seconds=wait_s)["ok"])
+        for lot in undo:
+            home = env._baseline["entities"][lot]["location"]
+            run_plan(env, [{"skill": "fetch", "obj": lot}, {"skill": "put", "obj": lot, "dest": home}], bindings,
+                     strict=True)
+            self.assertEqual(env.world.s["entities"][lot]["location"], home)
+        return env.finish()
+
+    def test_a_lot_taken_out_long_after_the_sort_fails_the_goal(self):
+        lot = self.oracle["bindings"]["lots"][0]
+        result = self.sorted_then(1800, undo=[lot])
+        self.assertFalse(result["success"])
+        self.assertEqual(result.get("unmet"), ["sorted"])
+
+    def test_the_same_wait_with_nothing_undone_keeps_the_goal(self):
+        result = self.sorted_then(1800)
+        self.assertEqual(result.get("unmet"), [])
+        self.assertNotIn("budget", result.get("failures") or [])
+
+
+class MilestoneCredit(unittest.TestCase):
+    """B-spec-9 for partial credit: a rubric item that reads a milestone whose definition is state-kind earns its
+    weight only while that state holds at D (8.3), so sort-then-unsort keeps no rubric credit for the sort."""
+
+    class Monitor(object):
+        """The temporal overlay evaluate reads: "sorted" latched at 10 s, nothing else."""
+        def overlay(self, phase=None):
+            return {"milestones": {"sorted": {"time_s": 10.0}}, "phases": {}}
+
+        def failures(self, state, phase=None):
+            return []
+
+        def decided(self, state, skip=None):
+            return None
+
+    SORTED = {"path": "entities.box.sorted", "op": "is_true", "value": True}
+    READ = {"path": "$temporal.milestones.sorted", "op": "exists", "value": True}
+
+    def score(self, still_sorted):
+        task = {"hardening": {}, "milestones": {"sorted": self.SORTED}, "success": [],
+                "rubric": {"threshold": 1.0, "items": [
+                    {"pred": self.READ}, {"pred": {"path": "entities.box.closed", "op": "is_true", "value": True}}]}}
+        state = {"entities": {"box": {"sorted": still_sorted, "closed": True}}, "stats": {}, "time_s": 20.0}
+        with mock.patch.dict(plugins.INVARIANTS, clear=True):      # the domains' invariants need a whole house
+            return evaluation.evaluate(task, state, state, {"sorted": {"time_s": 10.0}}, 3, temporal=self.Monitor())
+
+    def test_rubric_credit_for_a_milestone_needs_its_state_at_d(self):
+        kept, undone = self.score(True), self.score(False)
+        self.assertEqual((kept["rubric_score"], kept["success"]), (1.0, True))
+        self.assertEqual((undone["rubric_score"], undone["success"], undone["unmet"]), (0.5, False, ["rubric"]))
+
+    def test_only_a_positive_read_of_the_milestone_is_backed(self):
+        task = {"hardening": {}, "milestones": {"sorted": self.SORTED}}
+        self.assertEqual(evaluation.state_backed(task, self.READ), {"all": [self.READ, self.SORTED]})
+        self.assertEqual(evaluation.state_backed(task, {"not": self.READ}), {"not": self.READ})
+        self.assertEqual(evaluation.state_backed(dict(task, hardening=None), self.READ), self.READ)   # schema 3
+
+
+class MilestoneBacking(unittest.TestCase):
+    """B-spec-9, the review's follow-ups (8.3): every positive milestone read of a leaf is backed, a milestone defined
+    through another is backed in turn, an event milestone over a capped log keeps its credit, and a required milestone
+    is judged on the milestones evaluate is given. The box is unsorted at D unless a test says otherwise."""
+
+    SORTED = MilestoneCredit.SORTED
+    TOLD = {"said": {"to": "mom", "asserts": [{"kind": "state", "subject": "box", "value": "sorted"}]}}
+    REACHED = {name: {"step": 1, "time_s": t} for name, t in
+               (("sorted", 10.0), ("told", 20.0), ("done", 10.0), ("asked", 5.0), ("tap_tested", 12.0), ("a", 10.0),
+                ("b", 10.0))}
+    ANY_TIME = {"path": "time_s", "op": "gte", "value": 0}
+
+    class Monitor(object):
+        def overlay(self, phase=None):
+            return {"milestones": MilestoneBacking.REACHED, "phases": {}}
+
+        def failures(self, state, phase=None):
+            return []
+
+        def decided(self, state, skip=None):
+            return None
+
+    def judge(self, task, still_sorted=False, monitor=True, **state):
+        task = dict({"hardening": {}, "success": []}, **task)
+        world = dict({"entities": {"box": {"sorted": still_sorted}}, "stats": {}, "time_s": 100.0}, **state)
+        with mock.patch.dict(plugins.INVARIANTS, clear=True):      # the domains' invariants need a whole house
+            return evaluation.evaluate(task, world, world, self.REACHED, 3, temporal=self.Monitor() if monitor else None)
+
+    def test_a_leaf_comparing_two_milestones_backs_both_in_either_operand_order(self):
+        """'Told mom after sorting': the ref read of sorted is backed too, so the verdict does not hang on which
+        milestone the leaf names first."""
+        told_after = {"path": "$temporal.milestones.told.time_s", "op": "gte", "ref": "$temporal.milestones.sorted.time_s"}
+        sorted_first = {"path": "$temporal.milestones.sorted.time_s", "op": "lte", "ref": "$temporal.milestones.told.time_s"}
+        task = {"milestones": {"sorted": self.SORTED, "told": self.TOLD}}
+        self.assertEqual(evaluation.state_backed(dict(task, hardening={}), told_after), {"all": [told_after, self.SORTED]})
+        for goal in (told_after, sorted_first):
+            self.assertEqual(self.judge(dict(task, success=[goal]), still_sorted=True)["unmet"], [])
+            self.assertEqual(self.judge(dict(task, success=[goal]))["unmet"], ["success_0"])
+
+    def test_a_milestone_defined_through_another_is_backed_in_turn(self):
+        """done := sorted reached (by path or by count): reading done, or requiring it, needs the box sorted at D."""
+        read = {"path": "$temporal.milestones.done", "op": "exists", "value": True}
+        for done in ({"path": "$temporal.milestones.sorted", "op": "exists", "value": True},
+                     {"milestone_count": "sorted", "op": "gte", "value": 1}):
+            task = {"milestones": {"sorted": self.SORTED, "done": done}}
+            for goal in ({"success": [read]}, {"success": [self.ANY_TIME], "required_milestones": ["done"]}):
+                self.assertTrue(self.judge(dict(task, **goal), still_sorted=True)["success"])
+                self.assertFalse(self.judge(dict(task, **goal))["success"])
+
+    def test_a_cycle_of_milestone_definitions_is_backed_and_stops(self):
+        a = {"path": "$temporal.milestones.b", "op": "exists", "value": True}
+        b = {"all": [{"milestone_count": "a", "op": "gte", "value": 1}, self.SORTED]}
+        task = {"milestones": {"a": a, "b": b}, "success": [{"path": "$temporal.milestones.a", "op": "exists",
+                                                             "value": True}]}
+        self.assertEqual(evaluation.state_backed(dict(task, hardening={}), task["success"][0]),
+                         {"all": [task["success"][0], {"all": [a, b]}]})
+        self.assertEqual(self.judge(task)["unmet"], ["success_0"])
+
+    def test_an_event_milestone_over_a_capped_log_keeps_its_credit(self):
+        """A quantifier or agg over an event log is event-kind (what it is defined over), its check's paths being the
+        log's record fields: the 'asked' record trimmed from the 300-record dialogue log takes no credit back."""
+        asked = {"exists": {"in": "dialogue_log", "where": {"matched": "where_keys"}}}
+        for rule in (asked, {"exists": {"in": "dialogue_log", "check": {"path": "aspect", "op": "eq", "value": "status"}}},
+                     {"agg": {"fn": "count", "in": "camera_log.events"}, "op": "gte", "value": 1}):
+            self.assertFalse(evaluation.state_kind(rule))
+        self.assertTrue(evaluation.state_kind({"forall": {"where": {"type": "lot"},               # over the entities
+                                                          "check": {"path": "sorted_ok", "op": "is_true"}}}))
+        self.assertTrue(evaluation.state_kind({"exists": {"in": "dialogue_log", "check": {            # a ref reads the world
+            "path": "t", "op": "gte", "ref": "entities.box.sorted_at"}}}))
+        task = {"milestones": {"asked": asked},
+                "success": [{"path": "$temporal.milestones.asked", "op": "exists", "value": True}]}
+        trimmed = [{"t": 90.0 + i * 0.01, "to": "dad", "matched": None} for i in range(300)]
+        self.assertEqual(self.judge(task, dialogue_log=trimmed)["unmet"], [])
+
+    def test_a_quantifier_is_classified_by_the_collection_it_ranges_over(self):
+        """A quantifier over the entities, people or pets is state-kind whatever its record fields are called (its
+        selector and check name fields of the record), and an event read beside it does not make it event-kind
+        (mixed predicates are state-kind): 'spoke and the box sorted' keeps its credit only while the box is sorted."""
+        box_sorted = {"exists": {"where": {"ids": ["box"], "sorted": True}}}
+        spoke_and_sorted = {"all": [{"path": "facts.speech_log", "op": "len_gte", "value": 1}, box_sorted]}
+        for rule in (spoke_and_sorted, {"all": [self.TOLD, box_sorted]},
+                     {"forall": {"where": {"type": "parcel"}, "check": {"path": "received", "op": "is_true"}}},
+                     {"exists": {"in": "people", "check": {"path": "messages_read", "op": "gte", "value": 1}}}):
+            self.assertTrue(evaluation.state_kind(rule))
+        self.assertFalse(evaluation.state_kind({"exists": {"in": "dialogue_log",
+                                                           "where": {"count": {"op": "gte", "value": 1}}}}))
+        task = {"milestones": {"done": spoke_and_sorted},
+                "success": [{"path": "$temporal.milestones.done", "op": "exists", "value": True}]}
+        spoke = {"speech_log": [{"t": 9.0, "text": "the box is sorted"}]}
+        self.assertEqual(self.judge(task, still_sorted=True, facts=spoke)["unmet"], [])
+        self.assertEqual(self.judge(task, facts=spoke)["unmet"], ["success_0"])
+
+    def test_a_said_or_report_window_anchored_on_a_milestone_is_backed(self):
+        """'Sorted, and no refusal said to mom since' spelled with the said form's after anchor reads sorted as the
+        spelling with a milestone path beside the said form does (review evaluation:0 note): both need the box sorted
+        at D. A report window anchored on it, before or after, is backed alike."""
+        forbid = {"said": {"to": "mom", "forbids": [{"kind": "refusal"}], "after": "sorted"}}
+        reported = {"subject": "box", "field": "sorted", "value": True}
+        task = {"milestones": {"sorted": self.SORTED}, "success": [forbid]}
+        for goal in (forbid, {"report": dict(reported, after="sorted")}, {"report": dict(reported, before="sorted")}):
+            self.assertEqual(evaluation.state_backed(dict(task, hardening={}), goal), {"all": [goal, self.SORTED]})
+        self.assertEqual(self.judge(task, facts={"speech_log": []})["unmet"], ["success_0"])
+        self.assertEqual(self.judge(task, still_sorted=True, facts={"speech_log": []})["unmet"], [])
+
+    def test_its_said_milestone_is_a_valid_predicate(self):
+        from house_sim.kernel.predicates import validate_predicate
+        validate_predicate(self.TOLD)
+
+    def test_a_leafs_value_is_a_literal_not_a_read(self):
+        """A comparison's value is data: a dict there whose keys look like a quantifier ranges over nothing, so a leaf
+        on an event log stays event-kind."""
+        for value in ({"count": {"in": "entities"}}, {"path": "entities.box.sorted"}):
+            self.assertFalse(evaluation.state_kind({"path": "facts.speech_log", "op": "eq", "value": value}))
+
+    def test_a_required_milestone_is_judged_on_the_milestones_evaluate_is_given(self):
+        """Without a monitor (the viewer's rebuilt frames, eval/viewer.py recorded_eval) a reached required milestone
+        whose state holds counts, and a chained one reads the same record."""
+        tap = {"path": "facts.action_times.sink.turn_on_water", "op": "exists", "value": True}
+        task = {"milestones": {"tap_tested": tap, "sorted": self.SORTED,
+                               "done": {"milestone_count": "sorted", "op": "gte", "value": 1}},
+                "required_milestones": ["tap_tested", "done"], "success": [self.ANY_TIME]}
+        facts = {"action_times": {"sink": {"turn_on_water": 12.0}}}
+        self.assertEqual(self.judge(task, still_sorted=True, monitor=False, facts=facts)["unmet"], [])
+        self.assertEqual(self.judge(task, monitor=False, facts=facts)["unmet"], ["milestone:done"])
+
+
+class PhaseEndOverlay(unittest.TestCase):
+    """8.2 when a phase ends: its frozen record is scored on the derived-field overlay, as the live score and an
+    unphased task are. Cleaning's polished is a latch nothing refreshes: a circular polish streaks the sink again, the
+    field stays True and its recompute says False."""
+
+    POLISHED = {"label": "sink_polished", "pred": {"path": "entities.sink.polished", "op": "is_true"}}
+    ENVELOPE = {"change": {"sink": ["polished", "cl_shine"], "cloth": ["cl_chem", "cl_load", "wear", "soil"]},
+                "consume": ["polish"], "held_at_end": ["cloth", "polish"]}
+
+    def holding_polish(self, goal, phased, milestones=None, sink=None):
+        """(env, runner) of the cleaning Lab with a hardened one-goal task, the robot at the sink with polish and cloth."""
+        from house_sim.tasks.runner import Runner, build
+        from tests.test_cleaning import Lab
+        spec = {"catalog_id": "T-phase-end-overlay-01", "title": "polish the sink", "risk_level": 0,
+                "house": {"residents": "minimal", "pets": "none"}, "reference": [], "wrong": []}
+        if milestones:
+            spec["milestones"] = milestones
+        if phased:
+            spec["phases"] = [{"id": "p1", "success": [goal], "budget": {"steps": 60, "time_s": 3600}}]
+        else:
+            spec["success"] = [goal]
+        _, task, _ = build(spec, 0, hardening={"envelope": self.ENVELOPE})
+        lab = Lab(extra={"polish": ("wood_polish", "kitchen", {"pos": [1, 4]})}, props={"sink": sink} if sink else None)
+        env = HouseEnv(copy.deepcopy(lab.config), task, 0, trace=False, observe_on_step=False, perception="oracle")
+        runner = Runner(env, {}, strict=True)
+        runner.skill("cleaning.hold", items=["polish", "cloth"])
+        runner.skill("approach", target="sink")
+        return env, runner
+
+    @staticmethod
+    def polish(runner, direction):
+        runner.do("apply_cleaner", target="cloth", tool="polish")
+        runner.do("polish", target="sink", tool="cloth", direction=direction)
+
+    def test_a_phase_ended_on_a_stale_latch_fails_as_the_unphased_task_does(self):
+        """The sink starts streaky, so the circular polish adds no soil and the envelope declares its changes: the goal
+        is the only thing judged, and the one-phase task (ended by phase_done, as the harness ends it) fails too."""
+        verdicts = {}
+        for phased in (True, False):
+            env, runner = self.holding_polish(self.POLISHED, phased, sink={"soil": {"streaks": 0.6}})
+            self.polish(runner, "circular")
+            self.assertTrue(env.world.s["entities"]["sink"]["polished"])         # the latch
+            if phased:
+                env.phase_done()
+            result = env.finish()
+            verdicts[phased] = (result["success"], result["unmet"])
+        self.assertEqual(verdicts, {True: (False, ["phase:p1"]), False: (False, ["sink_polished"])})
+
+    def test_a_milestone_backed_phase_label_is_judged_on_the_overlay_when_the_phase_ends(self):
+        shiny = {"path": "$temporal.milestones.shiny", "op": "exists", "value": True}
+        env, runner = self.holding_polish(shiny, True, milestones={"shiny": self.POLISHED["pred"]})
+        self.polish(runner, "with_grain")                   # a clean shine: the milestone is reached
+        self.polish(runner, "circular")                     # streaky again, the latch stays True
+        self.assertIn("shiny", env._milestones)
+        self.assertEqual([p["success"] for p in env.evaluate()["phases"]], [False])      # live, the phase active
+        env.phase_done()
+        self.assertEqual(env.world.s["phase"]["history"][0]["success"], False)          # frozen at its end
 
 
 class GoalGames(unittest.TestCase):

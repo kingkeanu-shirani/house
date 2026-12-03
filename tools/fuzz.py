@@ -954,16 +954,18 @@ def main(argv):
     if "--no-determinism" not in argv:
         # every house (the review found only the first 4 replayed, T9), in parallel fresh processes
         wanted = results if replay_n == "all" else results[:int(replay_n)]
+        # outside the tree: a file written there makes it dirty for whatever runs beside this (tools/benchmark.py's
+        # changed_during_run read it as a code change)
+        replay_dir = Path(tempfile.mkdtemp(prefix="house_fuzz_replay_"))
 
         def replay_one(r):
             env = dict(os.environ, PYTHONHASHSEED=str(12345 + r["seed"]))
             code = ("import json,sys; sys.path.insert(0, {root!r}); sys.argv=['x']; from tools.fuzz import replay; "
                     "d=json.load(open({f!r})); print(replay(d['seed'], d['opts'], d['log'], d.get('camera'), "
                     "d.get('perception'), d.get('battery'), d.get('faults')))")
-            # per process and variant: the gate runs the room, geometric and battery fuzz at the same time
             body_variant = r.get("battery") is not None or r.get("faults")
             variant = "{}{}".format(r.get("camera") or "env", "_body" if body_variant else "")
-            tmp = ROOT / "tools" / ".fuzz_replay_{}_{}_{}.json".format(r["seed"], variant, os.getpid())
+            tmp = replay_dir / "{}_{}.json".format(r["seed"], variant)
             tmp.write_text(json.dumps({"seed": r["seed"], "opts": r["opts"], "log": r["log"], "camera": r.get("camera"),
                                        "perception": r.get("perception"), "battery": r.get("battery"),
                                        "faults": r.get("faults")}), encoding="utf-8")
@@ -974,8 +976,11 @@ def main(argv):
             finally:
                 tmp.unlink()
         todo = [r for r in wanted if r["digest"] is not None and not r["defects"]]
-        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-            others = list(pool.map(replay_one, todo))
+        try:
+            with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+                others = list(pool.map(replay_one, todo))
+        finally:
+            shutil.rmtree(str(replay_dir), ignore_errors=True)
         for r, other in zip(todo, others):
             if other != r["digest"]:
                 nondet.append({"seed": r["seed"], "opts": r["opts"], "camera": r.get("camera"), "perception": r.get("perception"),

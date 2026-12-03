@@ -190,8 +190,6 @@ TWO_PHASES = {
 class PhaseTests(unittest.TestCase):
     def test_the_active_phases_request_and_memory_across_phases(self):
         from house_sim.tasks import runner
-        if not hasattr(HouseEnv, "phase_done"):
-            self.skipTest("phases are TIME-EVAL's")
         for mode in ("oracle", "realistic"):
             config_, task, _ = runner.build(copy.deepcopy(TWO_PHASES), 0)
             env = HouseEnv(config_, task, 0, perception=mode, trace=False)
@@ -207,9 +205,7 @@ class PhaseTests(unittest.TestCase):
             self.assertEqual(perception.current_request(env.world.s)["phase"], "p2")
 
     def test_a_schema_3_episode_shows_what_the_robot_heard(self):
-        from house_sim.tasks import runner, spec as spec_mod
-        if "schema" not in getattr(spec_mod, "ALLOWED", ()):
-            self.skipTest("the schema-3 spec key and the notice bus are TIME-EVAL's")
+        from house_sim.tasks import runner
         spec = {"catalog_id": "T-requests-notices-01", "title": "t", "schema": 3, "instruction": "Wait",
                 "house": {"residents": "minimal", "pets": "none"}, "setup": [],
                 "success": [{"path": "time_s", "op": "gte", "value": 0}], "reference": [{"do": "wait", "seconds": 1}]}
@@ -340,21 +336,15 @@ class PhaseTests(unittest.TestCase):
 
 class RunnerTests(unittest.TestCase):
     def test_a_schema_3_request_reaches_the_observation(self):
-        from house_sim.tasks import runner, spec as spec_mod
-        if "schema" not in getattr(spec_mod, "ALLOWED", ()):
-            self.skipTest("the schema-3 spec key is TIME-EVAL's")
+        from house_sim.tasks import runner
         spec = {"catalog_id": "T-test-requests", "title": "t", "schema": 3, "instruction": "Water the fern",
                 "house": {"seed_offset": 0, "residents": "minimal", "pets": "none"},
                 "setup": [], "success": [{"path": "time_s", "op": "gte", "value": 0}],
                 "reference": [{"do": "wait", "seconds": 1}]}
-        try:
-            config_, task, _ = runner.build(spec, seed=0)
-            env = runner.make_env(config_, task, 0, fast=False)
-        except Exception as exc:  # noqa: BLE001 -- a spec the runner rejects for another reason is not this test's
-            self.skipTest("runner.build: {}".format(exc))
+        config_, task, _ = runner.build(spec, seed=0)
+        env = runner.make_env(config_, task, 0, fast=False)
         obs = env.observe()
-        if "request" not in obs:
-            self.skipTest("the runner wrote no request")
+        self.assertIn("request", obs)
         self.assertEqual(obs["request"]["text"], obs["instruction"])
         self.assertIn(obs["request"]["channel"], ("in_person", "app"))
 
