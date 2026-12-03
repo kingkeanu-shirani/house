@@ -19,6 +19,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -261,6 +262,8 @@ class GreenTestsTests(unittest.TestCase):
         self.assertEqual(wc.registry_entries(REGISTRY_DATA)["invalid"], [])
         # the thermal bound's dated skip exception went with its conversion to wall_clock_bound
         self.assertEqual([t for t, e in bounds.items() if e.get("skip")], [])
+        # the slow set holds no wall-clock bound: the registry and the perf job read only tests/test_*.py
+        self.assertEqual(wc.perf_marks(sorted((ROOT / "tests").glob("slow_*.py"))), {})
 
     def test_rev3_a_planted_unchecked_hash_pyc_is_never_run(self):
         """closeout_REV 3: an unchecked-hash .pyc replaced the code every check ran while the .py files stayed
@@ -648,10 +651,23 @@ class ProcessToolTests(unittest.TestCase):
                        "python tools/py39_lint.py"):
             self.assertIn(needle, text)
         self.assertNotIn("secrets.", text)                  # no secrets, no paid services
+        # each job's checks read only that job's own lines, comments left out
+        parts = re.split(r"^  (\w+):\n", re.sub(r"^ *#.*\n", "", text.split("\njobs:\n", 1)[1], flags=re.M), flags=re.M)
+        jobs = dict(zip(parts[1::2], parts[2::2]))
+        tests_job, slow_job, perf_job = jobs["tests"], jobs["slow"], jobs["perf"]
+        # the unit step runs every tests/test_*.py (no file pattern) and the slow set is not part of it
+        self.assertIn("python tools/green_tests.py 4 --", tests_job)
+        self.assertNotIn("slow_", tests_job)
+        # the slow set: not informational (no continue-on-error), both Pythons and both systems, both modes, every leg
+        # runs to the end (fail-fast off) within the unit suite's time limit
+        for needle in ('python tools/green_tests.py 4 "slow_*.py" --json', "fail-fast: false", "timeout-minutes: 180",
+                       '"3.9"', '"3.14"', "ubuntu-24.04", "windows-latest", "core.autocrlf false",
+                       'USERPROFILE=$RUNNER_TEMP/home', 'HOUSE_AI_FORBID_NETWORK: "1"', 'HOUSE_SIM_PERF_TESTS: "0"'):
+            self.assertIn(needle, slow_job)
+        for needle in ("continue-on-error", "--modes", "--perf"):
+            self.assertNotIn(needle, slow_job)
         # K-GATE2: the wall-clock bounds are a separate, informational perf job (best of 3, alone), not a step of the
         # correctness job filtered by test-name fragments
-        tests_job, _, perf_job = text.partition("\n  perf:\n")
-        self.assertTrue(perf_job, "no perf job")
         self.assertIn("python tools/green_tests.py --perf --attempts 3", perf_job)
         self.assertNotIn("tools/orchestration", text)
         self.assertIn("continue-on-error: true", perf_job)

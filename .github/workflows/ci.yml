@@ -1,5 +1,6 @@
-# house_ai continuous integration (REVIEW_REPORT M7 / top-10 item 3): the unit suite and a sample of every authored
-# spec on the oldest supported Python (3.9, setup.py) and the development one (3.14), on Windows and Linux.
+# house_ai continuous integration (REVIEW_REPORT M7 / top-10 item 3): the unit suite, the slow set and a sample of
+# every authored spec on the oldest supported Python (3.9, setup.py) and the development one (3.14), on Windows and
+# Linux.
 # Stdlib only: nothing is installed, no secrets are used, no paid service is called, and the network-touching agent
 # transports refuse to run (HOUSE_AI_FORBID_NETWORK=1). Tests run with a throwaway HOME / USERPROFILE.
 name: ci
@@ -96,6 +97,62 @@ jobs:
             ${{ runner.temp }}/green_tests.json
             ${{ runner.temp }}/check_log.jsonl
             ${{ runner.temp }}/check_entry.json
+          if-no-files-found: ignore
+
+  # the slow set: every tests/slow_*.py (tests too slow for the default suite: multi-day waits, the viewer's schema-4
+  # verification; docs/CONVENTIONS.md "The slow set"), every domain, normal and HOUSE_SIM_STRICT=1, one process per
+  # file and mode, on every push and pull request. Not informational (no continue-on-error): a red leg turns CI red,
+  # as the unit suite does
+  slow:
+    name: slow set (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        python: ["3.9", "3.14"]
+    env:
+      HOUSE_AI_FORBID_NETWORK: "1"
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: throwaway home (the user's ~/.house_ai is never involved)
+        run: |
+          mkdir -p "$RUNNER_TEMP/home"
+          echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
+          echo "USERPROFILE=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
+          git config --file "$RUNNER_TEMP/home/.gitconfig" core.autocrlf false
+
+      - name: empty folders git does not carry
+        run: mkdir -p tasks/templates house_sim/data/actions
+
+      - name: interpreter
+        run: python -VV
+
+      - name: slow set
+        env:
+          HOUSE_SIM_PERF_TESTS: "0"
+        run: python tools/green_tests.py 4 "slow_*.py" --json "$RUNNER_TEMP/slow_tests.json"
+
+      - name: keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slow-${{ matrix.os }}-py${{ matrix.python }}
+          path: ${{ runner.temp }}/slow_tests.json
           if-no-files-found: ignore
 
   # the wall-clock bounds (every registered perf mark: a test that reads HOUSE_SIM_PERF_TESTS or calls
