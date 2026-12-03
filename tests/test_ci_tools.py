@@ -270,7 +270,8 @@ class GreenTestsTests(unittest.TestCase):
                                "--json", str(tmp / "perf.json")], env=dict(quiet, HOUSE_SIM_PERF_HEADROOM="2"),
                               capture_output=True, text=True, timeout=300)
         self.assertEqual(proc.returncode, 0, proc.stdout)
-        self.assertIn("headroom 2 (HOUSE_SIM_PERF_HEADROOM): every limit in effect x2", proc.stdout)
+        self.assertIn("headroom 2 (HOUSE_SIM_PERF_HEADROOM): every absolute or difference limit in effect x2 (a ratio "
+                      "of two timings is unchanged)", proc.stdout)
         rows = json.loads((tmp / "perf.json").read_text(encoding="utf-8"))
         self.assertEqual([(r["ids"], r["failed"], r["headroom"]) for r in rows], [([helper, plain], [], 2.0)])
         # headroom 1.2 is not enough for 0.25 s against 0.2 s; the worker's tests never see the variable
@@ -806,7 +807,7 @@ class ProcessToolTests(unittest.TestCase):
             self.assertNotIn("if:", main_step)
         # K-GATE2: the wall-clock bounds are a separate perf job (best of 3, alone), not a step of the correctness job
         # filtered by test-name fragments. Audit fix, Phase 2.3: it fails the build, on both systems (dropping a leg
-        # would turn it green unseen), with every limit doubled for shared runners: HOUSE_SIM_PERF_HEADROOM "2" in
+        # would turn it green unseen), with its limits doubled for shared runners: HOUSE_SIM_PERF_HEADROOM "2" in
         # effect for its step (job env, then step env), in no other job, not workflow-wide
         self.assertIn("run: python tools/green_tests.py --perf --attempts 3 --json", perf_step)
         self.assertNotIn("tools/orchestration", text)

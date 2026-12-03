@@ -51,7 +51,7 @@ from pathlib import Path
 PERF_ENV = "HOUSE_SIM_PERF_TESTS"                 # unset or "1": the perf job; "0": correctness; "relaxed": see above
 PLAN_ENV = "HOUSE_SIM_PERF_PLAN"                  # JSON file {test id: "count" | "helper" | "skip"} for the worker
 RECORD_ENV = "HOUSE_SIM_PERF_RECORD"              # JSON-lines file the helper appends its relaxed measurements to
-HEADROOM_ENV = "HOUSE_SIM_PERF_HEADROOM"          # green_tests.py --perf only: every limit in effect x this
+HEADROOM_ENV = "HOUSE_SIM_PERF_HEADROOM"          # green_tests.py --perf only: absolute/difference limits x this
 HEADROOM_MAX = 4.0
 RELAXED = "relaxed"
 SKIP_REASON = "wall-clock bound off"              # the skip message of the legacy guard

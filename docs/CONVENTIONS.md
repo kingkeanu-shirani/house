@@ -123,10 +123,10 @@ wear, take_off.
 * Generated houses hold a few hundred entities; furnish realistically but do not flood rooms with filler objects.
 * A test that reads `HOUSE_SIM_PERF_TESTS` or calls `wall_clock_bound` (`tools/wallclock.py`) must be registered in
   `tests/data/perf_tests.json`; `tools/green_tests.py` fails otherwise. The unit suite runs it relaxed; CI's `perf` job
-  asserts it alone (`tools/green_tests.py --perf`, best of 3) and fails the build, with every limit in effect doubled
-  for shared runners (`HOUSE_SIM_PERF_HEADROOM: "2"`, read only by `--perf`). Without the variable, `--perf` asserts
-  every bound as written: run it on a quiet machine before you tighten or add a bound. `python tools/run_ci_local.py`
-  runs every CI step locally (docs/EVAL_HARNESS.md).
+  asserts it alone (`tools/green_tests.py --perf`, best of 3) and fails the build, with every absolute or difference
+  limit in effect doubled for shared runners (`HOUSE_SIM_PERF_HEADROOM: "2"`, read only by `--perf`; a ratio of two
+  timings is unchanged). Without the variable, `--perf` asserts every bound as written: run it on a quiet machine
+  before you tighten or add a bound. `python tools/run_ci_local.py` runs every CI step locally (docs/EVAL_HARNESS.md).
 
 ## 5. Integration-round amendments
 

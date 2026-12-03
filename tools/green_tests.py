@@ -23,8 +23,9 @@ Workers never read a bytecode file of the tree (PYTHONPYCACHEPREFIX, a fresh fol
 unchecked-hash .pyc replaced the code every check ran). `--perf` is the perf job: the
 bounds alone, one process at a time, HOUSE_SIM_PERF_TESTS=1, each bound passing when one of --attempts runs (default 3)
 meets it -- the tolerance for a machine that is busy for a moment. On a slower machine HOUSE_SIM_PERF_HEADROOM=h (1 to
-4; CI's perf job: 2) puts every limit in effect at h times its value (wallclock.slow_clocks); only --perf reads it,
-prints it and records it in its --json rows, and no other run passes it on to a worker.
+4; CI's perf job: 2) puts every absolute or difference limit in effect at h times its value (wallclock.slow_clocks; a
+ratio of two timings is unchanged); only --perf reads it, prints it and records it in its --json rows, and no other run
+passes it on to a worker.
 """
 import argparse
 import atexit
@@ -226,10 +227,10 @@ def run_perf(ids_by_file, modes, attempts, cwd, work, base_env=None, timeout=180
     """The perf job: every bound of `ids_by_file` ({file name: [test ids]}) alone, one process per file and mode at
     a time (HOUSE_SIM_PERF_TESTS=1; strict mode with HOUSE_SIM_STRICT=1), through the _unittest worker
     (per-test outcomes); the bounds that did not pass are run again, up to `attempts` runs in all. A bound passes when
-    one run meets it (ok, or skipped for a reason of its own). `headroom` above 1 puts every limit in effect at that
-    many times its value (the worker's slow clocks; the caller's HOUSE_SIM_PERF_HEADROOM is never passed on). Returns
-    one row per file and mode: {"file", "mode", "ids", "failed" (every attempt failed), "attempts" {id: runs}, "secs",
-    "tail" (the last failing run's report)}."""
+    one run meets it (ok, or skipped for a reason of its own). `headroom` above 1 puts every absolute or difference
+    limit in effect at that many times its value (the worker's slow clocks; a ratio of two timings is unchanged; the
+    caller's HOUSE_SIM_PERF_HEADROOM is never passed on). Returns one row per file and mode: {"file", "mode", "ids",
+    "failed" (every attempt failed), "attempts" {id: runs}, "secs", "tail" (the last failing run's report)}."""
     os.makedirs(work, exist_ok=True)
     rows = []
     script = os.path.abspath(__file__)
@@ -285,8 +286,9 @@ def main_perf(args, files, modes, cwd):
         return 2
     headroom_note = "headroom 1: every limit as written"
     if factor > 1.0:
-        headroom_note = "headroom {0:g} ({1}): every limit in effect x{0:g}; a time in a failure below is the " \
-                        "measured time / {0:g}".format(factor, wallclock().HEADROOM_ENV)
+        headroom_note = "headroom {0:g} ({1}): every absolute or difference limit in effect x{0:g} (a ratio of two " \
+                        "timings is unchanged); a time in a failure below is the measured time / {0:g}".format(
+                            factor, wallclock().HEADROOM_ENV)
     print(headroom_note)
     bounds = perf_tests(files)
     if not bounds:
