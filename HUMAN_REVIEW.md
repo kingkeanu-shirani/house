@@ -396,9 +396,8 @@ Merged into main with merge commits: [#7] ([dedcb05]), [#17] ([1992740]), [#18] 
 Open PRs, in the order to merge them. "Green" is CI as read at 15:27 UTC: every unit-suite, slow-set, spec-sample
 and blocking perf leg passed; the informational "wall-clock bounds alone" jobs do not count.
 
-1. Outside the [#16], [#22], [#23] stack, in any order relative to it. They still conflict with it: [#20] conflicts in
-   README.md with [#21] and with [#16] (so also with [#22] and [#23], which contain [#16]); [#24] conflicts with [#16]
-   (and so [#22] and [#23]) in `house_sim/catalog.py`.
+1. Outside the [#16], [#22], [#23] stack, in any order relative to it. [#20] conflicts in README.md with [#21] and
+   with [#16] (so also with [#22] and [#23], which contain [#16]); the README is combined when they merge.
    - [#19] (lawbook test fix): green.
    - [#20] (README rewrite): green.
    - [#21] (harness worker processes): green on [fe1b70a]. A script that runs harness episodes with `workers` must do it
@@ -411,9 +410,8 @@ and blocking perf leg passed; the informational "wall-clock bounds alone" jobs d
      behind `tasks/authored/` on main; until [#24] merges, `--task ID` and `--demo ID` run older versions of those 6
      specs. [#24] rebuilds it, adds `tests/test_compiled_index.py`, which fails whenever the index drifts, and stops
      `--compile` rewriting `catalog/manifest.json` with CRLF on Windows ([26224ed], [9b42c5c]). [#16]'s branch got the
-     same rebuild for its 18 rows ([cffab0f]). [#16] already had its own LF fix for the manifest ([31a4ad5]), so [#24]
-     and [#16] change the same line of `house_sim/catalog.py` in two ways: whichever merges second has a one-line
-     conflict to resolve.
+     same rebuild for its 18 rows ([cffab0f]). [#16] already had its own LF fix for the manifest ([31a4ad5]); [#24]
+     now carries that exact code ([858865e]), so the two merge cleanly in either order.
 2. [#16] (Phase 5), then [#22] (Phase 3) right after it: [#16] alone makes two of CI's four configurations hit GitHub's
    3-hour limit, and [#22] fixes that. [#16]: not green yet (no completed run; the runs on [cffab0f] were queued or
    running). [#22]: green.
@@ -479,3 +477,4 @@ After the merges: `tests/test_eval_viewer.py` writes 200 cached houses and 4 idl
 [9b42c5c]: https://github.com/kingkeanu-shirani/house/commit/9b42c5c528a83f58e8be96cc2b35833ac1c73321
 [cffab0f]: https://github.com/kingkeanu-shirani/house/commit/cffab0f13d6cbb3bccf0ccee7b5ffec31f2bbab4
 [31a4ad5]: https://github.com/kingkeanu-shirani/house/commit/31a4ad50e55e9dd766aae11750a4b58180ecb3a1
+[858865e]: https://github.com/kingkeanu-shirani/house/commit/858865e5186a850ef050e9f41f723887bf593508

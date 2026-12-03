@@ -240,8 +240,7 @@ Fixed (open):
   `tests/test_compiled_index.py`, which fails whenever the committed index differs from what the compiler builds from
   `tasks/authored/`, and stops `--compile` rewriting `catalog/manifest.json` with CRLF on Windows ([26224ed],
   [9b42c5c]). #16's branch got the same rebuild for its 18 rows ([cffab0f]). #16 already had its own LF fix for the
-  manifest ([31a4ad5]), so #24 and #16 change the same line of `house_sim/catalog.py` in two ways: whichever merges
-  second has a one-line conflict.
+  manifest ([31a4ad5]); #24 now carries that exact code ([858865e]), so the two merge cleanly in either order.
 
 Still open:
 
@@ -485,13 +484,10 @@ Each item points to a section of `HUMAN_REVIEW.md`.
 
 1. **Merges** ("Merge state", Phase 3). [#19], [#20], [#21] and [#24] can merge in any order relative to the stack.
    Merge [#16] and then [#22] right after it: #16 alone takes two CI configurations past GitHub's 3-hour job limit,
-   and #22 brings them back under it. Then [#23] (retargeted to main), and this report's PR last. Two conflicts need
-   resolving by hand:
-   - #24 and #16 change one line of `house_sim/catalog.py` (section 2, "Found during the work"), so #24 also
-     conflicts with #22 and #23;
-   - [#20] rewrites the README and conflicts there with #21 and with #16 (so also #22 and #23). #16, #21 and #22 also
-     change the README, and #23 will update its "Tests and CI" lines after #20, so the README needs combining when
-     they merge.
+   and #22 brings them back under it. Then [#23] (retargeted to main), and this report's PR last. One conflict needs
+   resolving by hand: [#20] rewrites the README and conflicts there with #21 and with #16 (so also #22 and #23). #16,
+   #21 and #22 also change the README, and #23 will update its "Tests and CI" lines after #20, so the README needs
+   combining when they merge.
 2. **Branch deletions** (2.2). The `git push origin --delete` commands are listed, including those for the open PRs'
    branches once they merge, and `wip/harness-threads` once [#21] lands.
 3. **Required checks** (2.3). Set them once #22 and #23 merge, using the new job names.
@@ -622,3 +618,4 @@ Each item points to a section of `HUMAN_REVIEW.md`.
 [f387a3a]: https://github.com/kingkeanu-shirani/house/commit/f387a3aa05f3062a32978ae638a465bf5ca2fe90
 [918d1a7]: https://github.com/kingkeanu-shirani/house/commit/918d1a7f1f8724708cf44fb8c16a829d24404b0a
 [ffeaa3c]: https://github.com/kingkeanu-shirani/house/commit/ffeaa3c443188499edb2dd73757724f50a742a66
+[858865e]: https://github.com/kingkeanu-shirani/house/commit/858865e5186a850ef050e9f41f723887bf593508
