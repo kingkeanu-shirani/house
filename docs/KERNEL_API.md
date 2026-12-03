@@ -1792,7 +1792,8 @@ pets first) and `clamp` (the default bounds and the `float()` call differ, and c
 `max` and `min`).
 
 Some groups of identical copies are left for a later pass: `clamp` in mechanisms, outdoor_plants, plumbing_liquids and
-electrical; `rnd` in appliances_cooking, climate and electrical (3 digits) and in cleaning (model.py, state.py),
-plumbing_liquids and tools_vehicles (4 digits, parameter names aside); `room_of` in groups of 3, 3 and 2; the `num`
-of manipulation and kernel/phys (processes.py, support.py); the `now(state)` of navigation_robot and safety; and
-kernel/body_faults.py's `_now`, which is the same code as `time_s`.
+electrical (parameter names aside: electrical's is `x`, the others' `value`); `rnd` in appliances_cooking, climate and
+electrical (3 digits) and in cleaning (model.py, state.py), plumbing_liquids and tools_vehicles (4 digits, parameter
+names aside); `room_of` in groups of 3, 3 and 2; the `num` of manipulation and kernel/phys (processes.py,
+support.py); the `now(state)` of navigation_robot and safety; and kernel/body_faults.py's `_now`, which is the same
+code as `time_s`.
