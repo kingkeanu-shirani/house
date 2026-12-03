@@ -14,6 +14,8 @@ import re
 import shutil
 import socket
 import stat
+import subprocess
+import sys
 import tempfile
 import threading
 import traceback
@@ -474,6 +476,23 @@ class TestCaps(Temp):
             self.assertEqual(budget.exceeded(), "run_cost_cap")
             self.assertEqual(budget.ledger.snapshot()["spent_usd"], 1.0)
             self.assertEqual(manager.RateLimiter(None).wait(), 0.0)
+
+
+class TestParallelStart(Temp):
+    def test_a_script_without_the_main_guard_fails_fast(self):
+        """Each spawned worker imports the main script again. A script that calls run(workers=N) at module level gets
+        a clear error before anything is written, instead of a parent waiting for a worker that died (the timeout is
+        only a safety net for that hang)."""
+        script = self.tmp / "unguarded.py"
+        script.write_text("import sys\nsys.path.insert(0, {!r})\nfrom house_sim.eval import run as R\n"
+                          "R.run('random', 'dev', None, {!r}, workers=2, verify='none', seeds=[0], limit=2, emit=None)\n"
+                          .format(str(Path(__file__).resolve().parents[1]), str(self.tmp / "out")), encoding="utf-8")
+        proc = subprocess.run([sys.executable, str(script)], cwd=str(self.tmp), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=600)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn('could not start a worker process', proc.stderr)
+        self.assertIn('if __name__ == "__main__":', proc.stderr)
+        self.assertFalse((self.tmp / "out").exists())
 
 
 def anthropic_handler(script):

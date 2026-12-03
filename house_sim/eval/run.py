@@ -32,6 +32,7 @@ import re
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from datetime import datetime, timezone
 from multiprocessing.managers import BaseManager
 from pathlib import Path
@@ -1104,6 +1105,20 @@ def _worker_init(safe):
     engine.SAFE = safe
 
 
+def _check_workers_start(context):
+    """Raise RuntimeError, before anything is read or written, when a worker process cannot start. A spawned worker
+    imports the caller's main script again: a script that reaches run(workers=N) without the
+    `if __name__ == "__main__":` guard (or whose import fails) kills it, and the manager's start would then wait for it
+    forever (on Windows the parent never sees it go)."""
+    try:
+        with ProcessPoolExecutor(max_workers=1, mp_context=context) as pool:
+            pool.submit(int).result()
+    except BrokenProcessPool as exc:
+        raise RuntimeError('run(workers=N) could not start a worker process: each worker imports the main script again, '
+                           'so a script that runs parallel episodes must call run() under if __name__ == "__main__": '
+                           '(and the script must import without errors)') from exc
+
+
 def _play(agent_spec, agent_options, spec, episode, name, ledger, arguments):
     """One episode of a run with a fresh agent: (record, extra), or None when the run's cost cap is already reached."""
     if ledger.exhausted():
@@ -1115,7 +1130,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     """Run agent_spec on every selected episode of a split. specs: records or spec dicts (None = all authored).
     workers: episodes at once, each in its own worker process (the simulator keeps per-episode state in its modules, so
     episodes must not share a process); capped at MAX_WORKERS. With 2 or more, agent_options and an injected transport
-    must pickle, and each worker gets its own copy of them.
+    must pickle, and each worker gets its own copy of them; a calling script must call run() under
+    `if __name__ == "__main__":`, as each worker imports the main script again (RuntimeError before anything runs).
     filters: ids, sections, kinds, domains, limit, seeds, seeds_per_entry, verify ("evidence" | "fly" | "none"),
     verify_seeds, perception, camera ("room" | "geometric": every episode in that camera mode; None: each spec's own),
     agent_options, allow_network, transport, cache_dir, use_cache, rpm, run_id,
@@ -1123,6 +1139,9 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     For the test split the LLM response cache defaults to private_dir/cache, and a cache_dir or private_dir inside the
     repository, the results root or out_dir is refused (ValueError) before anything is written. Everything written or
     printed goes through one scrubber built here (llm.secret_scrubber)."""
+    context = multiprocessing.get_context("spawn")  # workers start clean on every platform (no forked state or locks)
+    if int(workers or 1) > 1 and not dry_run:
+        _check_workers_start(context)
     from .llm import secret_scrubber
     given = filters.get("agent_options") or {}
     scrub = secret_scrubber()
@@ -1244,11 +1263,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                 if requested:
                     _refuse_public_location(requested, out_dir, "the test-split LLM response cache (--cache-dir / cache_dir)")
     out_dir.mkdir(parents=True, exist_ok=True)
-    context = multiprocessing.get_context("spawn")  # workers start clean on every platform (no forked state or locks)
-    manager = _RunState(ctx=context) if int(workers or 1) > 1 else None
-    if manager:
-        manager.start()     # shut down at the end of the run, or when garbage collected if the run stops on an exception
-    ledger = (manager.CostLedger if manager else CostLedger)(caps.get("max_cost_usd"))
+    ledger = CostLedger(caps.get("max_cost_usd"))
     shared = {}
     llm_transport, cache_info = None, None
     from .leaderboard import portable_path      # run.json is shared: local paths relative to the run folder, never absolute
@@ -1287,7 +1302,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                       "namespace": "mock" if kind == "mock" else provider,
                       "explicit": bool(requested_cache or options.get("cache_dir") or options.get("cache")),
                       "private": shared.get("cache") is not None and split == "test"}
-        shared["rate_limiter"] = (manager.RateLimiter if manager else RateLimiter)(filters.get("rpm") or options.get("rpm"))
+        shared["rate_limiter"] = RateLimiter(filters.get("rpm") or options.get("rpm"))
         if caps.get("max_steps"):
             options.setdefault("max_steps", caps["max_steps"])
         prices_path = Path(options.get("prices_path") or PRICES_PATH)
@@ -1384,8 +1399,9 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                                                                          record["seed_tag"], record["success"], record["steps"],
                                                                          record["end_reason"], record["cost_usd"]))
 
+    ledger_end = None
     try:
-        if manager is None:
+        if int(workers or 1) <= 1:
             for i, episode in enumerate(episodes):
                 if state["aborted"]:
                     break
@@ -1396,23 +1412,35 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                     outcome = exc
                 collect(i, outcome)
         else:
-            with ProcessPoolExecutor(max_workers=min(int(workers), MAX_WORKERS, len(episodes)), mp_context=context,
-                                     initializer=_worker_init, initargs=(bool(engine.SAFE),)) as pool:
+            with _RunState(ctx=context) as manager, ProcessPoolExecutor(
+                    max_workers=min(int(workers), MAX_WORKERS, len(episodes)), mp_context=context, initializer=_worker_init,
+                    initargs=(bool(engine.SAFE),)) as pool:
+                # one cost ledger and rate limiter for every worker, in the manager process (shut down with this block)
+                ledger = manager.CostLedger(caps.get("max_cost_usd"))
+                if "rate_limiter" in agent_options:
+                    agent_options["rate_limiter"] = manager.RateLimiter(filters.get("rpm") or options.get("rpm"))
                 futures = {pool.submit(_play, agent_spec, agent_options, by_id[e["catalog_id"]], e, names[i], ledger, arguments): i
                            for i, e in enumerate(episodes)}
-                for future in as_completed(futures):
-                    if future.cancelled():
-                        continue
-                    try:
-                        outcome = future.result()
-                    except Exception as exc:  # noqa: BLE001  (also a worker process that died: BrokenProcessPool)
-                        outcome = exc
-                    collect(futures[future], outcome)
-                    if state["aborted"]:
-                        for pending in futures:
-                            pending.cancel()
+                try:
+                    for future in as_completed(futures):
+                        if future.cancelled():
+                            continue
+                        try:
+                            outcome = future.result()
+                        except Exception as exc:  # noqa: BLE001  (also a worker process that died: BrokenProcessPool)
+                            outcome = exc
+                        collect(futures[future], outcome)
+                        if state["aborted"]:
+                            for pending in futures:
+                                pending.cancel()
+                except BaseException:
+                    for pending in futures:     # an exception or Ctrl-C: the pool's exit waits only for running episodes
+                        pending.cancel()
+                    raise
+                ledger_end = ledger.exhausted(), ledger.snapshot()      # read while the manager still runs
     finally:
         stream.close()
+    cap_reached, ledger_state = ledger_end or (ledger.exhausted(), ledger.snapshot())
     done = [r for r in results if r is not None]
     with (out_dir / "episodes.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
         for r in done:
@@ -1433,11 +1461,9 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     run_info["camera_modes"] = sorted({r.get("camera") for r in done if r.get("camera")})
     run_info.update(status="aborted" if state["aborted"] else ("incomplete" if skipped else "complete"), ended=_now(),
                     aborted=state["aborted"], episodes_run=len(done), episodes_skipped=skipped,
-                    skipped_reason=("run cost cap reached" if ledger.exhausted() else state["aborted"]) if skipped else None,
-                    ledger=ledger.snapshot(), totals=totals)
+                    skipped_reason=("run cost cap reached" if cap_reached else state["aborted"]) if skipped else None,
+                    ledger=ledger_state, totals=totals)
     (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
-    if manager:
-        manager.shutdown()
     summary = {"run_id": run_id, "out_dir": str(out_dir), "status": run_info["status"], "aborted": state["aborted"]}
     summary.update(totals)
     return summary

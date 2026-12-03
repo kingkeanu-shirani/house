@@ -327,7 +327,7 @@ environment, and replaces the secret values it knows wherever it writes or print
   nonce is fresh on every run, so an agent whose choices depend on handles (`random`) gives different records on
   any two runs. The run's cost ledger and rate limiter live in a manager process the workers reach by proxy. From
   Python, `run(workers=N)` needs `agent_options` and an injected transport that pickle; each worker gets its own
-  copy of them.
+  copy of them, and a calling script needs the `if __name__ == "__main__":` guard (Python API below).
 
 ## Command line
 
@@ -544,7 +544,10 @@ verify_perception, verify_workers, perception, camera ("room" | "geometric" | No
 allow_network, transport (inject a fake;
 it never uses the default cache), cache_dir, use_cache, rpm, run_id, private_dir, emit`. caps: `max_steps, max_sim_s,
 max_wall_s, max_tokens, max_cost_usd_episode, max_cost_usd, require_done, max_consecutive_invalid`. LLM agent
-options include `prices_path`, `price_provider` and `price_free` (declare an unlisted model free).
+options include `prices_path`, `price_provider` and `price_free` (declare an unlisted model free). With `workers`
+above 1, call `run()` under `if __name__ == "__main__":`: each worker process is spawned and imports the main script
+again, so a script without the guard would start runs in its workers. `run()` first tries one worker and raises
+`RuntimeError` naming the guard, before anything is read or written, when a worker cannot start.
 
 ## Tests
 
