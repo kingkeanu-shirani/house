@@ -122,7 +122,11 @@ wear, take_off.
 * Systems run every 30 s of simulated time (days of waiting are common); keep each tick O(relevant entities).
 * Generated houses hold a few hundred entities; furnish realistically but do not flood rooms with filler objects.
 * A test that reads `HOUSE_SIM_PERF_TESTS` or calls `wall_clock_bound` (`tools/wallclock.py`) must be registered in
-  `tests/data/perf_tests.json`; `tools/green_tests.py` fails otherwise.
+  `tests/data/perf_tests.json`; `tools/green_tests.py` fails otherwise. The unit suite runs it relaxed; CI's `perf` job
+  asserts it alone (`tools/green_tests.py --perf`, best of 3) and fails the build, with every limit in effect doubled
+  for shared runners (`HOUSE_SIM_PERF_HEADROOM: "2"`, read only by `--perf`). Without the variable, `--perf` asserts
+  every bound as written: run it on a quiet machine before you tighten or add a bound. `python tools/run_ci_local.py`
+  runs every CI step locally (docs/EVAL_HARNESS.md).
 
 ## 5. Integration-round amendments
 
@@ -269,8 +273,8 @@ wear, take_off.
   the whole list, so a cut never leaves its own answer to later tests.
 * **CI.** The `slow` job of `.github/workflows/ci.yml` runs `python tools/green_tests.py 4 "slow_*.py"` on every push
   and pull request: every domain, normal and strict, Python 3.9 and 3.14, Linux and Windows, fail-fast off. It is not
-  informational (no `continue-on-error`): a red leg turns CI red, as the unit suite does. `tests/test_ci_tools.py`
-  pins it.
+  informational (no `continue-on-error`): a red leg turns CI red, as the unit suite and the perf job do.
+  `tests/test_ci_tools.py` pins it.
 * **No perf marks.** A slow file never reads `HOUSE_SIM_PERF_TESTS` or calls `wall_clock_bound`: the perf registry
   and the perf job read only `tests/test_*.py`. `tests/test_ci_tools.py` asserts it.
 * **Run it.** `python tools/green_tests.py 4 "slow_*.py"` (both modes), or one file with
