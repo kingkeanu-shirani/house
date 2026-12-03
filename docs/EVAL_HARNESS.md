@@ -286,8 +286,8 @@ environment, and replaces the secret values it knows wherever it writes or print
   network or the cache, so caps trip at the same step on reruns; `spent_usd` in the log's usage counts network
   responses only.
 * **Caps**: before each request the agent checks the per-episode token cap (`--max-tokens`), per-episode cost cap
-  (`--max-episode-cost-usd`) and the per-run cost cap (`--max-cost-usd`, a thread-safe ledger shared by all
-  episodes, with reservations so parallel workers cannot overshoot together) against a worst case (prompt estimated
+  (`--max-episode-cost-usd`) and the per-run cost cap (`--max-cost-usd`, one ledger shared by all episodes and
+  worker processes, with reservations so parallel workers cannot overshoot together) against a worst case (prompt estimated
   at 3 characters per token at the higher of the input and cache-write prices, plus `max_output_tokens` of output).
   After each step the harness also checks the recorded totals. When the run ledger is exhausted, remaining episodes
   are skipped (`run.json`: `episodes_skipped`, `skipped_reason`).
@@ -319,8 +319,15 @@ environment, and replaces the secret values it knows wherever it writes or print
   (`backoff_base` 1 s doubling, jitter, `backoff_max` 30 s; `retry-after` honoured). Other 4xx are fatal: the episode
   ends with `agent_error` and the run stops scheduling new episodes (`status: aborted`).
 * **Rate limit**: `--rpm N` request starts per minute shared by all workers.
-* **Parallel episodes**: `--workers N` threads (cap 64), one fresh agent per episode; `episodes.jsonl` is written in
-  episode order. The simulator is CPU-bound, so threads mostly help LLM runs.
+* **Parallel episodes**: `--workers N` runs N episodes at once, each worker a separate process (spawned, cap 61),
+  with one fresh agent per episode; `episodes.jsonl` is written in episode order. The simulator keeps per-episode
+  working state in its modules, so episodes never share a process (threads did, and corrupted each other: errors and
+  scores no single episode gives). Given the same episode nonces, the records equal those of `--workers 1` except
+  `wall_s`; a live model's answers, the run cost cap and the wall-clock cap can still differ. A public episode's
+  nonce is fresh on every run, so an agent whose choices depend on handles (`random`) gives different records on
+  any two runs. The run's cost ledger and rate limiter live in a manager process the workers reach by proxy. From
+  Python, `run(workers=N)` needs `agent_options` and an injected transport that pickle; each worker gets its own
+  copy of them.
 
 ## Command line
 

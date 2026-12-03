@@ -26,19 +26,21 @@ import copy
 import hashlib
 import hmac
 import json
+import multiprocessing
 import os
 import re
 import sys
-import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime, timezone
+from multiprocessing.managers import BaseManager
 from pathlib import Path
 
 from ..catalog import ROOT, read_jsonl
 from .agents import (KEY_VARIABLES, Budget, BudgetExceeded, CostLedger, action_catalog, canonical_name, check_base_url,
                      check_fallbacks, check_model, filter_result, is_done, make_agent, parse_agent_spec)
 from .cli import hide_arguments
+from .llm import RateLimiter
 
 HARNESS_VERSION = "3"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
 #                           3: a secret per-episode nonce (episode_nonce: handles and fixed draws; review H8)
@@ -64,6 +66,7 @@ RECORD_KEYS = ("catalog_id", "split", "seed_tag", "agent", "privileged", "succes
                "done_declared", "end_reason", "log", "spec_hash", "perception", "camera", "kind", "section", "domain",
                "risk_level", "fidelity", "phases")
 CAMERA_MODES = ("room", "geometric")
+MAX_WORKERS = 61                         # the largest process pool concurrent.futures allows on Windows
 
 
 def _now():
@@ -1084,8 +1087,35 @@ def _sanitize_options(options):
     return out
 
 
+class _RunState(BaseManager):
+    """Serves a parallel run's cost ledger and rate limiter to its worker processes (proxies forward method calls)."""
+
+
+_RunState.register("CostLedger", CostLedger)
+_RunState.register("RateLimiter", RateLimiter)
+
+
+def _worker_init(safe):
+    """A worker process loads every domain once and takes the parent's safe mode, which run.json records (the parent's
+    engine may have been imported before HOUSE_SIM_SAFE was set, or a caller may have switched it)."""
+    from ..kernel import engine
+    from ..tasks.verify import _worker_init as verify_worker_init
+    verify_worker_init()
+    engine.SAFE = safe
+
+
+def _play(agent_spec, agent_options, spec, episode, name, ledger, arguments):
+    """One episode of a run with a fresh agent: (record, extra), or None when the run's cost cap is already reached."""
+    if ledger.exhausted():
+        return None
+    return _run_episode(spec, episode, make_agent(agent_spec, **agent_options), ledger=ledger, name=name, **arguments)
+
+
 def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, **filters):
     """Run agent_spec on every selected episode of a split. specs: records or spec dicts (None = all authored).
+    workers: episodes at once, each in its own worker process (the simulator keeps per-episode state in its modules, so
+    episodes must not share a process); capped at MAX_WORKERS. With 2 or more, agent_options and an injected transport
+    must pickle, and each worker gets its own copy of them.
     filters: ids, sections, kinds, domains, limit, seeds, seeds_per_entry, verify ("evidence" | "fly" | "none"),
     verify_seeds, perception, camera ("room" | "geometric": every episode in that camera mode; None: each spec's own),
     agent_options, allow_network, transport, cache_dir, use_cache, rpm, run_id,
@@ -1214,12 +1244,16 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                 if requested:
                     _refuse_public_location(requested, out_dir, "the test-split LLM response cache (--cache-dir / cache_dir)")
     out_dir.mkdir(parents=True, exist_ok=True)
-    ledger = CostLedger(caps.get("max_cost_usd"))
+    context = multiprocessing.get_context("spawn")  # workers start clean on every platform (no forked state or locks)
+    manager = _RunState(ctx=context) if int(workers or 1) > 1 else None
+    if manager:
+        manager.start()     # shut down at the end of the run, or when garbage collected if the run stops on an exception
+    ledger = (manager.CostLedger if manager else CostLedger)(caps.get("max_cost_usd"))
     shared = {}
     llm_transport, cache_info = None, None
     from .leaderboard import portable_path      # run.json is shared: local paths relative to the run folder, never absolute
     if kind in ("llm", "mock"):
-        from .llm import MockTransport, RateLimiter, ResponseCache, cache_source, load_prices, transport_kind, PRICES_PATH
+        from .llm import MockTransport, ResponseCache, cache_source, load_prices, transport_kind, PRICES_PATH
         transport = filters.get("transport")
         if transport is not None:
             shared["transport"] = transport
@@ -1253,7 +1287,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                       "namespace": "mock" if kind == "mock" else provider,
                       "explicit": bool(requested_cache or options.get("cache_dir") or options.get("cache")),
                       "private": shared.get("cache") is not None and split == "test"}
-        shared["rate_limiter"] = RateLimiter(filters.get("rpm") or options.get("rpm"))
+        shared["rate_limiter"] = (manager.RateLimiter if manager else RateLimiter)(filters.get("rpm") or options.get("rpm"))
         if caps.get("max_steps"):
             options.setdefault("max_steps", caps["max_steps"])
         prices_path = Path(options.get("prices_path") or PRICES_PATH)
@@ -1316,52 +1350,67 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                 "planned_episodes_sha256": hashlib.sha256(json.dumps(plan, separators=(",", ":")).encode("utf-8")).hexdigest()}
     (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
     from ..kernel.plugins import load_domains
-    load_domains()                      # import every domain once before any worker thread starts
+    load_domains()                      # import every domain once before any episode starts
 
     results = [None] * len(episodes)
     usages = [None] * len(episodes)
-    lock = threading.Lock()
     state = {"aborted": None, "done": 0}
     stream = (out_dir / "episodes.jsonl").open("w", encoding="utf-8", newline="\n")
+    agent_options = dict(options, **shared)
+    arguments = {"caps": caps, "out_dir": out_dir, "perception": filters.get("perception"), "run_id": run_id,
+                 "private_dir": private_dir, "save_replay": filters.get("save_replays", True), "code_versions": code_versions,
+                 "camera": filters.get("camera")}
 
-    def job(index):
+    def collect(index, outcome):
+        """Book one episode: outcome is (record, extra), None (the cost cap was reached first) or the exception that
+        stopped it (a harness-level failure, e.g. a refused test seed, or a lost worker), which stops the run cleanly."""
         episode = episodes[index]
-        with lock:
-            if state["aborted"]:
-                return None
-        if ledger.exhausted():
-            return None
-        try:
-            agent = make_agent(agent_spec, **dict(options, **shared))
-            record, extra = _run_episode(by_id[episode["catalog_id"]], episode, agent, caps, out_dir, filters.get("perception"),
-                                         ledger, run_id, private_dir, names[index], save_replay=filters.get("save_replays", True),
-                                         code_versions=code_versions, camera=filters.get("camera"), scrub=scrub)
-        except Exception as exc:  # noqa: BLE001  (harness-level failure, e.g. a refused test seed): stop the run cleanly
-            with lock:
-                if not state["aborted"]:
-                    state["aborted"] = "harness error on {} {}: {}: {}".format(episode["catalog_id"], episode.get("seed_tag"),
-                                                                            type(exc).__name__, scrub(exc)[:300])
-            return None
-        with lock:
-            results[index] = record
-            usages[index] = extra.get("usage") or {}
-            stream.write(scrub(json.dumps(record, ensure_ascii=False, sort_keys=False)) + "\n")
-            stream.flush()
-            state["done"] += 1
-            if extra.get("fatal") and not state["aborted"]:
-                state["aborted"] = "fatal provider error: " + scrub(extra.get("error"))[:300]
-            say("[{}/{}] {} {} success={} steps={} end={} cost=${:.4f}".format(state["done"], len(episodes), record["catalog_id"],
-                                                                             record["seed_tag"], record["success"], record["steps"],
-                                                                             record["end_reason"], record["cost_usd"]))
-        return record
+        if isinstance(outcome, Exception):
+            if not state["aborted"]:
+                state["aborted"] = "harness error on {} {}: {}: {}".format(episode["catalog_id"], episode.get("seed_tag"),
+                                                                        type(outcome).__name__, scrub(outcome)[:300])
+            return
+        if outcome is None:
+            return
+        record, extra = outcome
+        results[index] = record
+        usages[index] = extra.get("usage") or {}
+        stream.write(scrub(json.dumps(record, ensure_ascii=False, sort_keys=False)) + "\n")
+        stream.flush()
+        state["done"] += 1
+        if extra.get("fatal") and not state["aborted"]:
+            state["aborted"] = "fatal provider error: " + scrub(extra.get("error"))[:300]
+        say("[{}/{}] {} {} success={} steps={} end={} cost=${:.4f}".format(state["done"], len(episodes), record["catalog_id"],
+                                                                         record["seed_tag"], record["success"], record["steps"],
+                                                                         record["end_reason"], record["cost_usd"]))
 
     try:
-        if int(workers or 1) <= 1:
-            for i in range(len(episodes)):
-                job(i)
+        if manager is None:
+            for i, episode in enumerate(episodes):
+                if state["aborted"]:
+                    break
+                try:
+                    outcome = _play(agent_spec, agent_options, by_id[episode["catalog_id"]], episode, names[i], ledger,
+                                    dict(arguments, scrub=scrub))
+                except Exception as exc:  # noqa: BLE001
+                    outcome = exc
+                collect(i, outcome)
         else:
-            with ThreadPoolExecutor(max_workers=max(1, min(int(workers), 64))) as pool:
-                list(pool.map(job, range(len(episodes))))
+            with ProcessPoolExecutor(max_workers=min(int(workers), MAX_WORKERS, len(episodes)), mp_context=context,
+                                     initializer=_worker_init, initargs=(bool(engine.SAFE),)) as pool:
+                futures = {pool.submit(_play, agent_spec, agent_options, by_id[e["catalog_id"]], e, names[i], ledger, arguments): i
+                           for i, e in enumerate(episodes)}
+                for future in as_completed(futures):
+                    if future.cancelled():
+                        continue
+                    try:
+                        outcome = future.result()
+                    except Exception as exc:  # noqa: BLE001  (also a worker process that died: BrokenProcessPool)
+                        outcome = exc
+                    collect(futures[future], outcome)
+                    if state["aborted"]:
+                        for pending in futures:
+                            pending.cancel()
     finally:
         stream.close()
     done = [r for r in results if r is not None]
@@ -1387,6 +1436,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                     skipped_reason=("run cost cap reached" if ledger.exhausted() else state["aborted"]) if skipped else None,
                     ledger=ledger.snapshot(), totals=totals)
     (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
+    if manager:
+        manager.shutdown()
     summary = {"run_id": run_id, "out_dir": str(out_dir), "status": run_info["status"], "aborted": state["aborted"]}
     summary.update(totals)
     return summary
@@ -1526,7 +1577,8 @@ def build_parser():
     p.add_argument("--limit", type=int, help="Run at most N episodes.")
     p.add_argument("--seeds", nargs="+", type=int, help="dev/train only.")
     p.add_argument("--seeds-per-entry", type=int)
-    p.add_argument("--workers", type=int, default=1, help="Parallel episodes (threads).")
+    p.add_argument("--workers", type=int, default=1,
+                   help="Parallel episodes, each worker a separate process (cap {}).".format(MAX_WORKERS))
     p.add_argument("--out", help="Results directory (default results/<run_id>/).")
     p.add_argument("--run-id")
     p.add_argument("--dry-run", action="store_true", help="Print the episode list with estimated tokens and cost; no calls.")
