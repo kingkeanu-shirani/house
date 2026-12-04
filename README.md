@@ -332,7 +332,9 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
   and reviews), so none of them counts as DONE. By the counts in section 1 of [KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md),
   75 of the 116 cheating plans from an independent review still pass, and 7 of the 15 found by a review of the pilot.
 - **Physics**: lumped and rule-based. No rigid-body dynamics, collision geometry, fluid flow or deformables; liquids
-  are scalar volumes; fire, gas, flooding and power faults are rule models.
+  are scalar volumes; fire, gas, flooding and power faults are rule models. The optional `house_physics/` add-on
+  simulates one task in MuJoCo (a plate moved from a counter to a table in one kitchen, by a gantry hand), judged by
+  HOUSE's unchanged check with physical checks beside it; it is a one-room trial, not physical validation of the rest.
 - **Perception gap**: episodes use realistic perception while most specs verify under oracle perception, so even the
   privileged oracle does not reach 100% on the whole dev split.
 - **Not claimed**: no learned policy or LLM training, no sim-to-real transfer, no recognition from sensor data, no
@@ -354,6 +356,7 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 | [tasks/](tasks) | `authored/` specs, compiled `specs.jsonl`, `id_to_family.jsonl`, `examples/` (19 first-prototype bundles kept as history; the current loader refuses them) |
 | [tests/](tests) | Unit tests (`test_*.py`) and the slow set (`slow_*.py`); `tests/data/` holds pinned digests and goldens, the perf registry and the CI allowlist |
 | [tools/](tools) | CI runners (`green_tests.py`, `run_check.py`), `run_ci_local.py` (CI's steps on your machine), the Python 3.9 lint, benchmarks, audits, `show_house.py` |
+| [house_physics/](house_physics) | Optional MuJoCo add-on (needs `mujoco`, Python 3.10+; left out of the wheel): an outcome provider for the kernel seam `house_sim/kernel/outcomes.py` and the one-room trial `python -m house_physics.trial` |
 | [training/](training) | Example trainers and their `requirements.txt` (optional, not part of the simulator) |
 | [demos/](demos), [datasets/sample/](datasets/sample), [reports/](reports) | `demos/`: the five sample replays and their manifest. `datasets/sample/`: a small exported dataset (a test fixture). `reports/`: generated output, git-ignored ([reports/README.md](reports/README.md)) |
 | [setup.py](setup.py) | Optional pip packaging; [setup_project.py](setup_project.py) is the offline health check |

@@ -21,7 +21,7 @@ dynamics. Training on it teaches **decision-making and judgement**: which object
 measuring before acting, safety, privacy and the residents' authority, asking instead of guessing, reporting, recovering
 from refusals, staying within step, time and battery budgets, all under realistic perception (opaque handles, noisy
 and bucketed values; docs/PERCEPTION.md). It does **not** teach motor skills. Motor skills need real physics: the
-planned, separate `house_physics` add-on (MuJoCo first, Isaac Lab later), where HOUSE stays the task-setter and judge.
+separate `house_physics` add-on (one MuJoCo room so far, Isaac Lab later), where HOUSE stays the task-setter and judge.
 Expect a trained policy to do better on HOUSE's own evaluation; nothing here shows it transfers to a real robot.
 
 ## Ground rules
