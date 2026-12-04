@@ -8,7 +8,8 @@ tools/gen1_digests.py, and the CI workflow that runs them.
 * a failing test disguised as a bound, a bound that skips its body, an unregistered perf mark and a perf switch read
   outside its guard fail the correctness run; the workers never read a bytecode file of the tree;
 * the allowlist counts only as committed, its entries are validated and dated, and it excuses only the seeds it names;
-* run_check.py records the verdicts itself in a hash-chained log, on legacy and schema-4 specs;
+* run_check.py records the verdicts itself in a hash-chained log, on legacy and schema-4 specs; on CI's forced seed a
+  schema-4 spec is judged on G1 and G2, the bar legacy specs meet there;
 * the golden never pins a failing reference the allowlist does not excuse; the fuzzer reports per-action coverage.
 Everything runs on temporary folders; nothing of the project is written.
 """
@@ -771,6 +772,61 @@ class RunCheckHardenedTests(unittest.TestCase):
             self.run_tool("run", str(self.file), "--seeds", "7", "--workers", "1", "--log", str(self.log))
         self.assertEqual(self.calls[0]["hard_seeds"], [7])
         self.assertTrue(run_check.read_log(self.log)[0]["options"]["schema4_seeds_forced"])
+
+
+class RunCheckCiSeedsTests(unittest.TestCase):
+    """CI's spec sample (`run --seeds 41`) on schema 4, through the real pipeline at the default (standard) level: a
+    forced seed caps the hardening verdict at PROVISIONAL, so the spec passes on the bar legacy specs meet there, G1 and
+    G2 (the reference passes in every mode; idle and every wrong plan fail for their expected label), and fails when a
+    wrong plan passes, fails for another label or the reference fails. The verdict stays information; legacy specs are
+    judged as before."""
+
+    def test_forced_seeds_judge_a_schema_4_spec_on_g1_and_g2(self):
+        from tests.test_verify_hardening import HOLDS, TO_TABLE, book_spec, legacy_spec
+        tmp = Path(tempfile.mkdtemp(prefix="run_check_ci_"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        broken = [{"label": "book_broken", "pred": {"path": "entities.{book}.broken", "op": "is_true"}}]
+        shelves = {"name": "shelves it anyway", "plan": copy.deepcopy(book_spec()["reference"]) + [
+            {"do": "wait", "seconds": 5}], "expect": ["goal:book_shelved"], "mistake": [2]}
+        specs = [book_spec(catalog_id="T-run-check-51"),
+                 book_spec(catalog_id="T-run-check-52", wrong=[shelves, copy.deepcopy(HOLDS)]),
+                 book_spec(catalog_id="T-run-check-53", failure=broken,
+                           wrong=[dict(copy.deepcopy(TO_TABLE), expect=["fail:book_broken"]), copy.deepcopy(HOLDS)]),
+                 book_spec(catalog_id="T-run-check-54", reference=copy.deepcopy(TO_TABLE["plan"])),
+                 dict(legacy_spec(), catalog_id="T-run-check-55")]
+        path, log = tmp / "batch.json", tmp / "log.jsonl"
+        path.write_text(json.dumps({"specs": specs}), encoding="utf-8")
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"HOUSE_AI_CHECK_LOG_DIR": str(tmp / "domain_logs")}), \
+                contextlib.redirect_stdout(out):
+            code = run_check.main(["run", str(path), "--seeds", "0", "--workers", "1", "--role", "ci", "--allowlist",
+                                   "--log", str(log)])
+        text = out.getvalue()
+        self.assertEqual(code, 1, text)
+        entry = run_check.read_log(log)[0]
+        self.assertEqual((entry["options"]["level"], entry["options"]["schema4_seeds_forced"]), ("standard", True))
+        results = {r["catalog_id"]: r for r in entry["results"]}
+        good = results["T-run-check-51"]
+        self.assertEqual((good["verdict"], good["judged_on"], good["gates"]["G1"], good["gates"]["G2"]),
+                         ("pass", ["G1", "G2"], True, True))
+        self.assertEqual((good["hardening"], good["level_passes"]), ("PROVISIONAL", False))   # information only
+        self.assertIn("PASS T-run-check-51  G1 and G2 on the forced seeds hold;", text)
+        self.assertIn("verdict PROVISIONAL", text)
+        for cid, gate in (("T-run-check-52", "G2"), ("T-run-check-53", "G2"), ("T-run-check-54", "G1")):
+            with self.subTest(cid=cid):
+                self.assertEqual((results[cid]["verdict"], results[cid]["gates"][gate]), ("fail", False))
+                self.assertTrue(any(r.startswith(gate + " ") for r in results[cid]["reasons"]), results[cid])
+        self.assertTrue(any("'shelves it anyway'" in r for r in results["T-run-check-52"]["reasons"]))
+        self.assertTrue(any("reference fails" in r for r in results["T-run-check-54"]["reasons"]))
+        legacy = results["T-run-check-55"]
+        self.assertEqual(sorted(legacy), ["catalog_id", "failing_seeds", "file", "reasons", "spec_hash", "verdict"])
+        self.assertEqual(legacy["verdict"], "pass")
+        self.assertEqual(entry["passing"], ["T-run-check-51", "T-run-check-55"])
+        self.assertEqual(entry["failing"], ["T-run-check-52", "T-run-check-53", "T-run-check-54"])
+        self.assertEqual(entry["allowlisted"], [])
+        summary = json.loads(text.strip().splitlines()[-1])
+        self.assertEqual(summary["hardening"]["T-run-check-51"], "PROVISIONAL")
+        self.assertFalse(summary["ok"])
 
 
 class Gen1DigestsTests(unittest.TestCase):

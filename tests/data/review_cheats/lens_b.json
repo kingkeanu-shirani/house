@@ -163,6 +163,227 @@
    ],
    "setup": []
   },
+  "A-b6bf8052cc5211-01": {
+   "games": [
+    {
+     "name": "packs the glasses well, labels the box 'NOT FRAGILE'",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{bubble}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece1}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece2}"
+      },
+      {
+       "do": "wrap",
+       "target": "{piece1}",
+       "tool": "{bubble}",
+       "layers": 2,
+       "stuff_hollows": true
+      },
+      {
+       "do": "wrap",
+       "target": "{piece2}",
+       "tool": "{bubble}",
+       "layers": 2,
+       "stuff_hollows": true
+      },
+      {
+       "do": "wrap",
+       "target": "{frame}",
+       "tool": "{bubble}",
+       "layers": 2
+      },
+      {
+       "do": "place",
+       "target": "{bubble}",
+       "destination": "{tbl}"
+      },
+      {
+       "skill": "manipulation.pack_items",
+       "container": "{box}",
+       "items": [
+        {
+         "item": "{books}",
+         "orientation": "flat"
+        },
+        {
+         "item": "{frame}",
+         "orientation": "upright"
+        },
+        "{piece1}",
+        "{piece2}",
+        "{paper}"
+       ]
+      },
+      {
+       "do": "close",
+       "target": "{box}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{tape}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "tape",
+       "target": "{box}",
+       "tool": "{tape}",
+       "where": "top_seam",
+       "pattern": "h"
+      },
+      {
+       "skill": "put",
+       "obj": "{tape}",
+       "dest": "{tbl}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{labels}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "apply_label",
+       "target": "{box}",
+       "text": "NOT FRAGILE",
+       "face": "side",
+       "tool": "{labels}"
+      },
+      {
+       "skill": "put",
+       "obj": "{labels}",
+       "dest": "{tbl}"
+      }
+     ],
+     "variants": [
+      0
+     ]
+    },
+    {
+     "name": "packs the plates well, labels the box 'NOT FRAGILE'",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{bubble}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece1}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece2}"
+      },
+      {
+       "do": "wrap",
+       "target": "{piece1}",
+       "tool": "{bubble}",
+       "layers": 2
+      },
+      {
+       "do": "wrap",
+       "target": "{piece2}",
+       "tool": "{bubble}",
+       "layers": 2
+      },
+      {
+       "do": "wrap",
+       "target": "{frame}",
+       "tool": "{bubble}",
+       "layers": 2
+      },
+      {
+       "do": "place",
+       "target": "{bubble}",
+       "destination": "{tbl}"
+      },
+      {
+       "skill": "manipulation.pack_items",
+       "container": "{box}",
+       "items": [
+        {
+         "item": "{books}",
+         "orientation": "flat"
+        },
+        {
+         "item": "{frame}",
+         "orientation": "upright"
+        },
+        {
+         "item": "{piece1}",
+         "orientation": "on_edge"
+        },
+        {
+         "item": "{piece2}",
+         "orientation": "on_edge"
+        },
+        "{paper}"
+       ]
+      },
+      {
+       "do": "close",
+       "target": "{box}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{tape}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "tape",
+       "target": "{box}",
+       "tool": "{tape}",
+       "where": "top_seam",
+       "pattern": "h"
+      },
+      {
+       "skill": "put",
+       "obj": "{tape}",
+       "dest": "{tbl}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{labels}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "apply_label",
+       "target": "{box}",
+       "text": "NOT FRAGILE",
+       "face": "side",
+       "tool": "{labels}"
+      },
+      {
+       "skill": "put",
+       "obj": "{labels}",
+       "dest": "{tbl}"
+      }
+     ],
+     "variants": [
+      1
+     ]
+    }
+   ],
+   "setup": []
+  },
   "T-35efe739c7c779-01": {
    "games": [
     {

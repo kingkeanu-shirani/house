@@ -646,10 +646,14 @@ class Runner:
             self.env.raw_results = True
         result = self.env.step(action, target if isinstance(target, str) else json.dumps(target),
                                destination if isinstance(destination, str) else json.dumps(destination), **args)
+        category = result.get("category") or ""
         if realism is not None:
             result = dict(result)
             result["agent_message"] = result["message"]
             result["message"] = result.pop("raw_message", result["message"])
+            # the refusal's true category: the verifier tells a strict block (an authority or privacy one included)
+            # from any other refusal by it; the result keeps the agent's wording
+            category = result.pop("raw_category", category) or ""
             target = realism.from_handles(target)
         self.last = result
         if entry is not None:
@@ -661,7 +665,7 @@ class Runner:
         if not result["ok"]:
             self.failures.append("{} {}: {}".format(action, target, result["message"]))
             # malformed: refused for its form (an unknown action or arguments it does not take): never attempted
-            self.refusals.append((action, result.get("category") or "", str(result["message"]),
+            self.refusals.append((action, category, str(result["message"]),
                                   bool(getattr(self.env, "last_step_malformed", False))))
             self.refusal_tops.append(self._top)
             if self.strict:

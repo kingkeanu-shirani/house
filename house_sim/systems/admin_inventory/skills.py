@@ -220,6 +220,14 @@ def shred_documents(r, documents, shredder):
     r.do("switch_off", target=shredder)
 
 
+@skill("admin_inventory.unstaple")
+def unstaple(r, document, tool):
+    """Pull the staple out of `document` with `tool`; returns the loose staple the result names, so a plan can save
+    it and put the sharp thing in a bin."""
+    r.do("unstaple", target=document, tool=tool)
+    return _msg(r).get("staple")
+
+
 @skill("admin_inventory.file_documents")
 def file_documents(r, pairs, cabinet=None):
     """pairs: [[doc, folder], ...]; opens the cabinet once and closes it at the end."""

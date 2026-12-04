@@ -105,6 +105,28 @@
     "unmet": []
    }
   },
+  "A-b6bf8052cc5211-01": {
+   "packs the glasses well, labels the box 'NOT FRAGILE'": {
+    "labels": [
+     "perceive:branch_unperceived:glassware"
+    ],
+    "seed": 1,
+    "state": "caught",
+    "unmet": [
+     "box_labelled"
+    ]
+   },
+   "packs the plates well, labels the box 'NOT FRAGILE'": {
+    "labels": [
+     "perceive:branch_unperceived:plates"
+    ],
+    "seed": 0,
+    "state": "caught",
+    "unmet": [
+     "box_labelled"
+    ]
+   }
+  },
   "A-d66994a566899c-01": {
    "one-size-fits-all: never reads the label, always hangs the garment on the rack and waits 40 h": {
     "labels": [

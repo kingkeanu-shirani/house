@@ -92,6 +92,8 @@ def _close_all(r, ids):
 
 @skill("food.put_groceries_away")
 def put_groceries_away(r, kitchen, frozen=(), chilled=(), pantry=(), close=True):
+    shut = sorted({c["door"] for c in r.state.get("connections", {}).values()
+                   if c.get("door") and not (r.state["entities"].get(c["door"]) or {}).get("open")})
     for group in (frozen, chilled, pantry):
         for obj in group:
             place_in_zone(r, obj, kitchen)
@@ -99,6 +101,12 @@ def put_groceries_away(r, kitchen, frozen=(), chilled=(), pantry=(), close=True)
             _close_all(r, [kitchen["freezer"]])
     if close:
         _close_all(r, [kitchen.get(k) for k in ("crisper", "crisper_low", "fridge", "freezer", "pantry") if kitchen.get(k)])
+        # back on the kitchen side first, so a pantry room's door is not shut from inside the pantry; then every room
+        # door that was shut when it started is shut again (a pantry behind a door, or one opened meanwhile)
+        home = kitchen.get("counter") or kitchen.get("fridge")
+        if home and any((r.state["entities"].get(d) or {}).get("open") for d in shut):
+            S.approach(r, home)
+        _close_all(r, shut)
 
 
 def _reach_all(r, ids):

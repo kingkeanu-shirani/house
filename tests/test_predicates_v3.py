@@ -83,6 +83,35 @@ class AggregateTests(unittest.TestCase):
         self.assertFalse(check(s, {"agg": {"fn": "sum", "where": {"type": "bowl"}, "field": "portion_g"},
                                    "op": "eq", "ref": "no.such"}))
 
+    def test_an_aggregate_over_listed_paths(self):
+        """A bowl's food plus what the pet already ate of it: a serving whose pet starts eating at once (a missing or
+        non-numeric path is left out); the footprint and the lint's path list see every listed path."""
+        from house_sim.kernel import engine, monitor as monitor_mod
+        from house_sim.tasks import lint
+        s = state()
+        s["pets"]["rex"]["intake_g"] = {"kibble": 30.0}
+        s["entities"]["bowl_1"]["food_g"] = {"kibble": 45.0}
+        of = ["entities.bowl_1.food_g.kibble", "pets.rex.intake_g.kibble"]
+        rule = {"agg": {"fn": "sum", "of": of}, "op": "approx", "value": [75.0, 1.0]}
+        validate_predicate(rule)
+        self.assertTrue(check(s, rule))
+        s["entities"]["bowl_1"]["food_g"] = {}              # eaten up: the bowl's entry is gone
+        s["pets"]["rex"]["intake_g"]["kibble"] = 75.0
+        self.assertTrue(check(s, rule))
+        s["pets"]["rex"]["intake_g"]["kibble"] = 20.0       # served short
+        self.assertFalse(check(s, rule))
+        self.assertTrue(check(s, {"agg": {"fn": "count", "of": of + ["entities.bowl_1.type"]}, "op": "eq", "value": 1}))
+        self.assertFalse(check(s, {"agg": {"fn": "max", "of": ["no.such"]}, "op": "lt", "value": 1e9}))
+        fp = monitor_mod.footprint(rule)
+        self.assertTrue(fp.meets("bowl_1", "food_g") and "pets" in fp.sections)
+        self.assertFalse(fp.meets("bowl_2", "food_g"))
+        self.assertEqual(engine.predicate_fields(rule)[0], {"bowl_1": {"food_g"}})
+        self.assertEqual(lint._paths(rule), of)
+        for body in ({"fn": "sum", "of": []}, {"fn": "sum", "of": "pets.rex.x"}, {"fn": "sum", "of": [3]},
+                     {"fn": "sum", "of": of, "field": "x"}):
+            with self.assertRaises(ValueError):
+                validate_predicate({"agg": body, "op": "eq", "value": 1})
+
     def test_malformed_aggregates(self):
         for rule in ({"agg": {"fn": "median", "field": "x"}, "op": "eq", "value": 1},
                      {"agg": {"fn": "sum"}, "op": "eq", "value": 1},

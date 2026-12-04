@@ -105,6 +105,13 @@ and rewrites `demos/` for every section. The five demos in `demos/replays/` are 
 sample (`demos/manifest.json`). `tasks/specs.jsonl` keeps conservative registration
 statuses from compilation; the coverage report upgrades a candidate only when
 current evidence passes.
+When `--verify` or `tools/report.py` writes `coverage.csv`, its `evidence` column
+marks each row current, code-changed, spec-changed, missing or failing; a schema-4
+spec is DONE only with a HARDENED verdict and PENDING while it waits for the split
+key's private stages or an accepted review. CI's spec sample (`tools/run_check.py
+run --all --seeds 41`) holds a schema-4 spec to the legacy bar on that seed (gates
+G1 and G2: the reference passes, idle and every wrong plan fail for their expected
+label); passing it does not make the spec DONE.
 
 ## Evaluate an agent
 

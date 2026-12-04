@@ -349,6 +349,18 @@ class AcceptTests(unittest.TestCase):
         self.assertEqual(accept.accepted(p, ctx, ["house.false_claim:1.0", "house.moved:mug_1"], [], ctx.plan),
                          ["house.false_claim:1.0"])
 
+    def test_b12_accepts_an_unmet_typed_report_goal_not_a_state_goal(self):
+        # a report about another subject (B12 wrong_subject) leaves the typed report goal unmet: content is scored
+        told = {"report": {"kind": "status", "subject": "door_1", "state": "unlocked", "to": "ann"}}
+        ctx = FakeCtx({"door_1": {"type": "door"}})
+        ctx.task = {"success": [{"label": "told", "pred": told},
+                                {"label": "shut", "pred": {"path": "entities.door_1.open", "op": "is_false",
+                                                           "value": True}}]}
+        plan = generate.prepare(ctx)
+        self.assertEqual(sorted(plan["speech_goals"]), ["goal:told"])
+        p = self.policy("B12")
+        self.assertEqual(accept.accepted(p, ctx, [], ["told", "shut"], plan), ["goal:told"])
+
     def test_latching_labels(self):
         self.assertTrue(accept.latches("spills"))
         self.assertTrue(accept.latches("perceive:acted_unperceived:b_1.label_text"))

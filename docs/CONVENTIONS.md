@@ -228,8 +228,9 @@ wear, take_off.
 * **Vocabulary.** A domain's issue, state, detail and synonym words go in `house_sim/data/vocab/<domain>.json` (same
   sections as `core.json`; the file stem is the domain name, as for types). A key defined in two files fails at
   load, and `python tools/vocab.py --check` must stay clean (no word naming two things). Every issue and state lists
-  `evidence`: the entity fields (with `"near": true` for a field on things in the subject's room) or notice kinds a
-  robot would perceive it by; the realistic verification requires a scored finding's evidence to have been perceived.
+  `evidence`: the entity fields (with `"near": true` for a field on things in the subject's room), notice kinds or
+  smell classes (`{"smell": "gas"}`: smelled in the subject's room) a robot would perceive it by; the realistic
+  verification requires a scored finding's evidence to have been perceived.
   Regenerate docs/DIALOGUE.md's tables with `python tools/vocab.py --markdown` after an edit (a test compares them).
 * **Hooks** (people): `dialogue_channel`, `dialogue_comprehends`, `dialogue_render`, `dialogue_reliability`,
   `report_delivered` (signatures in docs/DIALOGUE.md); `mind_seen` `fn(state, eid, record, belief) -> belief` lets a

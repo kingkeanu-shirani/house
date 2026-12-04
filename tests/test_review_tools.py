@@ -788,7 +788,8 @@ class AuditTests(unittest.TestCase):
 
     def test_no_measurement_is_never_within_the_contingency(self):
         # 22.6: the authoring wave waits for R0's *measured* projection; the plan alone proves nothing
-        out = audit.cost_report(records=[])
+        with tempfile.TemporaryDirectory() as empty:      # not the checkout's check log, which may hold rows
+            out = audit.cost_report(records=[], folder=empty)
         self.assertIsNone(out["projection"]["within_contingency"])
         self.assertIn("no tier measured", audit.render_cost(out))
 
@@ -1004,7 +1005,8 @@ class HarnessTests(unittest.TestCase):
     def test_a_schema_4_episode_ends_with_finish_and_its_idle_counterfactual(self):
         spec = book_spec()
         agent = A.make_agent("oracle")
-        record, extra = self.run_one(spec, agent)
+        with mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE": "1"}):     # the disk cache is on, whatever the shell
+            record, extra = self.run_one(spec, agent)
         self.assertEqual(extra["error"], None)
         self.assertTrue(record["success"], record["failures"])
         self.assertEqual(record["failures"], [])
@@ -1049,6 +1051,31 @@ class HarnessTests(unittest.TestCase):
             two = R.idle_counterfactual(spec, config, task, 0, "realistic", "room", private=True, code="c")
         self.assertEqual(len(calls), 1)
         self.assertEqual(one.digest(), two.digest())
+
+    def test_with_the_run_cache_off_the_disk_rollout_is_neither_read_nor_written(self):
+        """HOUSE_SIM_RUN_CACHE=0 (benchmark, determinism hashes): a warm reports/cache/idle must not skip the rollout."""
+        from house_sim.tasks.runner import build
+        spec = book_spec()
+        config, task, _ = build(spec, 0, perception="realistic")
+        calls = []
+        real = verify.idle_rollout
+
+        def counting(env, t, horizon_s=None):
+            calls.append(1)
+            return real(env, t, horizon_s)
+        with mock.patch.object(R, "ROOT", self.tmp), mock.patch.object(verify, "idle_rollout", counting):
+            with mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE": "1"}):
+                R.idle_counterfactual(spec, config, task, 0, "realistic", "room", code="c")
+            warm = list(self.tmp.rglob("*.json"))
+            self.assertEqual(len(warm), 1)
+            with mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE": "0"}):
+                R._IDLE_CACHE.clear()
+                R.idle_counterfactual(spec, config, task, 0, "realistic", "room", code="c")     # not read
+                warm[0].unlink()
+                R._IDLE_CACHE.clear()
+                R.idle_counterfactual(spec, config, task, 0, "realistic", "room", code="c")     # not written
+            self.assertEqual(list(self.tmp.rglob("*.json")), [])
+        self.assertEqual(len(calls), 3)
 
     def test_an_agents_branch_decision_is_gated_with_the_seeds_diff_set(self):
         """A coin flip on a conditional fails in the harness too: the seed's branch diff set reaches the agent rule."""

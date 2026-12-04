@@ -207,7 +207,7 @@
   "hazard": {"class": "safety", "synonyms": ["dangerous", "unsafe", "danger"], "evidence": [{"field": "hazards"}, {"field": "floor_hazard"}]},
   "sharp": {"class": "safety", "synonyms": ["sharp_edge", "blade_exposed", "pointy"], "evidence": [{"field": "sharp_point"}, {"field": "sharpness"}, {"field": "hazards"}]},
   "exposed_wire": {"class": "safety", "synonyms": ["bare_wire", "live_wire", "frayed_cord", "damaged_cord"], "evidence": [{"field": "exposed_wire"}, {"field": "frayed"}, {"field": "hazards"}, {"field": "cord_condition"}]},
-  "gas_smell": {"class": "safety", "synonyms": ["gas_leak", "smells_of_gas", "gas"], "evidence": [{"field": "gas_valve_open"}, {"field": "odor"}, {"notice": "alarm"}]},
+  "gas_smell": {"class": "safety", "synonyms": ["gas_leak", "smells_of_gas", "gas"], "evidence": [{"field": "gas_valve_open"}, {"field": "odor"}, {"smell": "gas"}, {"notice": "alarm"}]},
   "smoke": {"class": "safety", "synonyms": ["smoking", "smoky"], "evidence": [{"field": "smoking"}, {"notice": "alarm"}]},
   "fire": {"class": "safety", "synonyms": ["on_fire", "flames", "burning"], "evidence": [{"field": "on_fire"}, {"notice": "alarm"}]},
   "trip_hazard": {"class": "safety", "synonyms": ["tripping_hazard", "in_the_way", "obstruction"], "evidence": [{"field": "floor_hazard"}, {"field": "blocks_path"}]},

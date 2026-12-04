@@ -35,6 +35,11 @@ standard and full the verdicts PENDING_GATE, PENDING_REVIEW and HARDENED), so th
 same way for both schemas; an author claiming a spec is done needs the same pass from the tool. The private stages never
 run on an authoring machine, so HARDENED appears only at the full level with the split key. The entry records the
 level, and `verify --rerun` re-runs a schema-4 entry at it and compares verdict, hardening verdict and level_passes.
+With --seeds (CI's sample, --seeds 41) a schema-4 run is a debugging run that never rises above PROVISIONAL, so there
+"verdict" is the bar legacy specs meet on those seeds: gates G1 and G2 hold (the reference passes in every mode the
+spec runs; initial, idle and every wrong plan fail, each wrong plan for an expected label and attributed). The line
+then has "judged_on": ["G1", "G2"], and its hardening verdict and level_passes are information. A schema-4 spec is
+DONE only with a HARDENED record (house_sim.audit); passing CI does not make it DONE.
 
 `digest` is the sha256 of the entry's canonical JSON without it, and `prev` chains every entry to the one before,
 so an entry edited, removed or inserted after the fact breaks the chain (`verify`). The chain is evidence of what
@@ -71,6 +76,7 @@ LOCK_WAIT_S = 120.0
 TRIAL_FLAGS = ("initial_fails", "idle_fails", "reference_passes", "wrong_fails", "wrong_ran")
 DEFAULT_LEVEL = "standard"      # the authoring check of a schema-4 spec (VERIFY_HARDENING 5.3, 24 item 2)
 GATE_NAMES = ("G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9")
+CI_GATES = ("G1", "G2")         # a schema-4 spec's verdict on forced seeds: the legacy bar (core, wrong plans)
 KNOWN_FAILING = "tests/data/known_failing.json"
 KNOWN_FAILING_FORMAT = "house-gate-known-failing-v1"
 
@@ -226,11 +232,16 @@ def code_fingerprints():
     return out
 
 
-def hardened_result(record, name, level):
-    """The log line of a schema-4 spec, from its evidence record v2 (the verdict and whether the level's gates pass)."""
+def hardened_result(record, name, level, forced=False):
+    """The log line of a schema-4 spec, from its evidence record v2 (the verdict and whether the level's gates pass).
+    On forced seeds (CI's sample) the verdict is CI's bar, the one legacy specs meet there: G1 and G2 hold on those
+    seeds (the reference passes in every mode it ran; initial, idle and every wrong plan fail, each wrong plan for an
+    expected label and attributed). A forced run is never above PROVISIONAL, so its hardening verdict and level_passes
+    are recorded as information only; DONE still needs a HARDENED record."""
     from house_sim.tasks import strength
     gates = record.get("gates") or {}
     passes = strength.level_passes(record, level)
+    ok = all(gates.get(g) is True for g in CI_GATES) if forced else passes
     hardening = record.get("verdict") or "FAIL"
     trials = record.get("trials") or []
     failing = sorted({t.get("seed") for t in trials if isinstance(t, dict) and not t.get("passed", True)},
@@ -240,21 +251,28 @@ def hardened_result(record, name, level):
                    if isinstance(r, dict) and r.get("outcome") in ("passes", "fails_other", "unrealised", "void"))
     reasons = []
     failed_gates = [g for g in GATE_NAMES if gates.get(g) is False]
-    if not passes or hardening == "FAIL":
+    if not ok or hardening == "FAIL":
         reasons.append("{}: gates failing {}".format(hardening, ",".join(failed_gates) or "none"))
+    if forced and not ok:
+        reasons += ["G1 seed {} {}: {}".format(f.get("seed"), f.get("mode"), "; ".join(f.get("why") or ()))[:300]
+                    for f in (record.get("core") or {}).get("failing") or ()][:3]
+        reasons += ["G2 " + str(w)[:300] for w in (record.get("wrong_summary") or {}).get("why") or ()][:3]
     reasons += ["{} {}".format(p.get("id"), str(p.get("message"))[:160]) for p in lint[:3]]
     reasons += ["harness: {}".format(str(e)[:160]) for e in (record.get("harness_errors") or [])[:2]]
-    return {"catalog_id": record.get("catalog_id"), "file": name, "spec_hash": record.get("spec_hash"),
-            "schema": record.get("schema"), "level": level, "verdict": "pass" if passes else "fail",
-            "hardening": hardening, "level_passes": bool(passes), "score": (record.get("strength") or {}).get("score"),
-            "gates": {g: gates.get(g) for g in GATE_NAMES}, "failing_seeds": failing, "unmet": unmet[:40],
-            "reasons": reasons[:6], "debug": record.get("debug")}
+    out = {"catalog_id": record.get("catalog_id"), "file": name, "spec_hash": record.get("spec_hash"),
+           "schema": record.get("schema"), "level": level, "verdict": "pass" if ok else "fail",
+           "hardening": hardening, "level_passes": bool(passes), "score": (record.get("strength") or {}).get("score"),
+           "gates": {g: gates.get(g) for g in GATE_NAMES}, "failing_seeds": failing, "unmet": unmet[:40],
+           "reasons": reasons[:6], "debug": record.get("debug")}
+    if forced:
+        out["judged_on"] = list(CI_GATES)
+    return out
 
 
 def check(paths, seeds=None, workers=None, perception=None, camera=None, gen=None, ids=None, level=None):
     """Verify the specs of `paths` now. Returns (files, results, options): per-spec verdicts in file order. Legacy specs
     run on `seeds` as before; schema-4 specs at `level` (default standard), with `seeds` only when given (a debugging
-    run the record marks, never above PROVISIONAL)."""
+    run the record marks, never above PROVISIONAL, judged on G1 and G2 there: hardened_result)."""
     sys.path.insert(0, str(ROOT))
     from house_sim.tasks.verify import SEEDS, is_hardened, verify_many
     files = load_files(paths)
@@ -277,7 +295,7 @@ def check(paths, seeds=None, workers=None, perception=None, camera=None, gen=Non
     results = []
     for (spec, name), record in zip(specs, records):
         if is_hardened(spec):
-            results.append(hardened_result(record, name, level))
+            results.append(hardened_result(record, name, level, forced=bool(forced)))
             continue
         failing = [t.get("seed") for t in record.get("trials", []) if not t.get("passed")]
         results.append({"catalog_id": record.get("catalog_id"), "file": name, "spec_hash": record.get("spec_hash"),
@@ -436,12 +454,16 @@ def cmd_run(args):
     log_path = Path(args.log) if args.log else ROOT / DEFAULT_LOG
     entry = append_entry(log_path, entry)
     for r in results:
-        print("{} {}{}{}{}".format("PASS" if r["verdict"] == "pass" else "FAIL", r["catalog_id"],
-                                   "  the {} gates {}: verdict {}, score {}".format(
-                                       r["level"], "hold" if r.get("level_passes") else "fail", r["hardening"], r.get("score"))
-                                   if r.get("hardening") else "",
-                                   "" if r["verdict"] == "pass" else "  " + "; ".join(r["reasons"][:2]),
-                                   " (allowlisted)" if r["catalog_id"] in (entry.get("allowlisted") or ()) else ""))
+        print("{} {}{}{}{}{}".format("PASS" if r["verdict"] == "pass" else "FAIL", r["catalog_id"],
+                                     "  {} on the forced seeds {};".format(
+                                         " and ".join(r["judged_on"]), "hold" if r["verdict"] == "pass" else "fail")
+                                     if r.get("judged_on") else "",
+                                     "  the {} gates {}: verdict {}, score {}{}".format(
+                                         r["level"], "hold" if r.get("level_passes") else "fail", r["hardening"],
+                                         r.get("score"), " (information)" if r.get("judged_on") else "")
+                                     if r.get("hardening") else "",
+                                     "" if r["verdict"] == "pass" else "  " + "; ".join(r["reasons"][:2]),
+                                     " (allowlisted)" if r["catalog_id"] in (entry.get("allowlisted") or ()) else ""))
     mismatch = entry["mismatch"]
     if mismatch and (mismatch["claimed_not_passing"] or mismatch["passing_not_claimed"]):
         print("MISMATCH with the claimed list: claimed but not passing {}; passing but not claimed {}".format(

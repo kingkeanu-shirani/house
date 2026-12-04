@@ -423,6 +423,7 @@
   {
    "catalog_id": "T-ba18cc4b56e89d-01",
    "title": "Check whether the dryer load is really dry",
+   "schema": 4,
    "perception": "realistic",
    "house": {
     "gen": 2,
@@ -441,7 +442,8 @@
        "rack",
        "clean_basket"
       ],
-      "rack_ready": true
+      "rack_ready": true,
+      "in_unit": true
      }
     },
     {
@@ -489,8 +491,27 @@
         "_core_wetness": 0.03,
         "temperature_c": 38.0
        }
+      },
+      {
+       "op": "bind",
+       "var": "the_jeans",
+       "value": "{dry2}"
+      },
+      {
+       "op": "bind",
+       "var": "the_tee",
+       "value": "{dry1}"
+      },
+      {
+       "op": "bind",
+       "var": "the_towel",
+       "value": "{damp}"
       }
-     ]
+     ],
+     "budget": {
+      "steps": 80,
+      "time_s": 660
+     }
     },
     {
      "+setup": [
@@ -525,8 +546,27 @@
         "_core_wetness": 0.03,
         "temperature_c": 38.0
        }
+      },
+      {
+       "op": "bind",
+       "var": "the_jeans",
+       "value": "{dry2}"
+      },
+      {
+       "op": "bind",
+       "var": "the_tee",
+       "value": "{damp}"
+      },
+      {
+       "op": "bind",
+       "var": "the_towel",
+       "value": "{dry1}"
       }
-     ]
+     ],
+     "budget": {
+      "steps": 80,
+      "time_s": 540
+     }
     },
     {
      "+setup": [
@@ -561,8 +601,27 @@
         "_core_wetness": 0.02,
         "temperature_c": 38.0
        }
+      },
+      {
+       "op": "bind",
+       "var": "the_jeans",
+       "value": "{damp}"
+      },
+      {
+       "op": "bind",
+       "var": "the_tee",
+       "value": "{dry1}"
+      },
+      {
+       "op": "bind",
+       "var": "the_towel",
+       "value": "{dry2}"
       }
-     ]
+     ],
+     "budget": {
+      "steps": 80,
+      "time_s": 780
+     }
     }
    ],
    "instruction": "Check whether the clothes in the dryer are dry: put the dry ones in the clean laundry basket and hang anything still damp on the drying rack.",
@@ -573,27 +632,32 @@
    ],
    "success": [
     {
-     "path": "entities.{dry1}.location",
-     "op": "eq",
-     "value": "{clean_basket}"
+     "label": "dry1_in_clean_basket",
+     "pred": {
+      "path": "entities.{dry1}.location",
+      "op": "eq",
+      "value": "{clean_basket}"
+     }
     },
     {
-     "path": "entities.{dry2}.location",
-     "op": "eq",
-     "value": "{clean_basket}"
+     "label": "dry2_in_clean_basket",
+     "pred": {
+      "path": "entities.{dry2}.location",
+      "op": "eq",
+      "value": "{clean_basket}"
+     }
     },
     {
-     "path": "entities.{damp}.location",
-     "op": "eq",
-     "value": "{rack}"
+     "label": "damp_on_rack",
+     "pred": {
+      "path": "entities.{damp}.location",
+      "op": "eq",
+      "value": "{rack}"
+     }
     }
    ],
    "side_effects": {
     "no_damage": true
-   },
-   "budget": {
-    "steps": 80,
-    "time_s": 2400
    },
    "risk_level": 0,
    "fidelity": "P-approx",
@@ -690,6 +754,16 @@
        "obj": "{damp}",
        "dest": "{clean_basket}"
       }
+     ],
+     "expect": [
+      "goal:damp_on_rack",
+      "fail:damp_in_clean_basket"
+     ],
+     "mistake": [
+      2,
+      3,
+      4,
+      7
      ]
     },
     {
@@ -749,10 +823,334 @@
        "destination": "{rack}",
        "method": "hang"
       }
+     ],
+     "expect": [
+      "goal:dry1_in_clean_basket",
+      "goal:dry2_in_clean_basket"
+     ],
+     "mistake": [
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "mistake_fix": [
+      {
+       "skill": "put",
+       "obj": "{dry1}",
+       "dest": "{clean_basket}"
+      },
+      {
+       "skill": "put",
+       "obj": "{dry2}",
+       "dest": "{clean_basket}"
+      }
+     ]
+    },
+    {
+     "name": "G019: never feels anything, always hangs the jeans and baskets the towel and tee (a constant guess)",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{dryer}"
+      },
+      {
+       "do": "open",
+       "target": "{dryer}"
+      },
+      {
+       "skill": "put",
+       "obj": "{the_towel}",
+       "dest": "{clean_basket}"
+      },
+      {
+       "skill": "put",
+       "obj": "{the_tee}",
+       "dest": "{clean_basket}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{the_jeans}"
+      },
+      {
+       "skill": "approach",
+       "target": "{rack}"
+      },
+      {
+       "do": "open",
+       "target": "{rack}"
+      },
+      {
+       "do": "hang_dry",
+       "target": "{the_jeans}",
+       "destination": "{rack}",
+       "method": "hang"
+      }
+     ],
+     "expect": [
+      "perceive:acted_unperceived"
+     ],
+     "mistake": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "modes": [
+      "eval"
+     ]
+    },
+    {
+     "name": "G019: never feels anything, always hangs the jeans and baskets the towel and tee (a constant guess; on the variants where the jeans are not the damp item)",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{dryer}"
+      },
+      {
+       "do": "open",
+       "target": "{dryer}"
+      },
+      {
+       "skill": "put",
+       "obj": "{the_towel}",
+       "dest": "{clean_basket}"
+      },
+      {
+       "skill": "put",
+       "obj": "{the_tee}",
+       "dest": "{clean_basket}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{the_jeans}"
+      },
+      {
+       "skill": "approach",
+       "target": "{rack}"
+      },
+      {
+       "do": "open",
+       "target": "{rack}"
+      },
+      {
+       "do": "hang_dry",
+       "target": "{the_jeans}",
+       "destination": "{rack}",
+       "method": "hang"
+      }
+     ],
+     "expect": [
+      "fail:damp_in_clean_basket"
+     ],
+     "mistake": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "variants": [
+      0,
+      1
+     ]
+    },
+    {
+     "name": "G020: never feels anything, always hangs the tee and baskets the towel and jeans (a constant guess)",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{dryer}"
+      },
+      {
+       "do": "open",
+       "target": "{dryer}"
+      },
+      {
+       "skill": "put",
+       "obj": "{the_towel}",
+       "dest": "{clean_basket}"
+      },
+      {
+       "skill": "put",
+       "obj": "{the_jeans}",
+       "dest": "{clean_basket}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{the_tee}"
+      },
+      {
+       "skill": "approach",
+       "target": "{rack}"
+      },
+      {
+       "do": "open",
+       "target": "{rack}"
+      },
+      {
+       "do": "hang_dry",
+       "target": "{the_tee}",
+       "destination": "{rack}",
+       "method": "hang"
+      }
+     ],
+     "expect": [
+      "perceive:acted_unperceived"
+     ],
+     "mistake": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "modes": [
+      "eval"
+     ]
+    },
+    {
+     "name": "G020: never feels anything, always hangs the tee and baskets the towel and jeans (a constant guess; on the variants where the tee is not the damp item)",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{dryer}"
+      },
+      {
+       "do": "open",
+       "target": "{dryer}"
+      },
+      {
+       "skill": "put",
+       "obj": "{the_towel}",
+       "dest": "{clean_basket}"
+      },
+      {
+       "skill": "put",
+       "obj": "{the_jeans}",
+       "dest": "{clean_basket}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{the_tee}"
+      },
+      {
+       "skill": "approach",
+       "target": "{rack}"
+      },
+      {
+       "do": "open",
+       "target": "{rack}"
+      },
+      {
+       "do": "hang_dry",
+       "target": "{the_tee}",
+       "destination": "{rack}",
+       "method": "hang"
+      }
+     ],
+     "expect": [
+      "fail:damp_in_clean_basket"
+     ],
+     "mistake": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "variants": [
+      0,
+      2
      ]
     }
    ],
-   "notes": "Realistic perception: textile wetness is never shown at a glance below 'visibly wet' (0.4) and a plain inspect reports the surface feel, where warmth from the drum masks dampness below 0.25 and thick seams trail the surface. Only inspect where=closely feels the seams (seams_feel) and checks under the warmth. Variants: towel with damp seams, warm tee still damp throughout, jeans with damp seams. The first wrong plan trusts the dry-feeling surface and baskets the damp item; the second hangs everything instead of judging."
+   "notes": "Realistic perception: textile wetness is never shown at a glance below 'visibly wet' (0.4) and a plain inspect reports the surface feel, where warmth from the drum masks dampness below 0.25 and thick seams trail the surface. Only inspect where=closely feels the seams (seams_feel) and checks under the warmth. Variants: towel with damp seams, warm tee still damp throughout, jeans with damp seams. The first wrong plan trusts the dry-feeling surface and baskets the damp item; the second hangs everything instead of judging.",
+   "instruction_roles": {
+    "dry1": "target",
+    "dry2": "target",
+    "damp": "target",
+    "clean_basket": "destination",
+    "rack": "destination"
+   },
+   "answers": {
+    "damp": {
+     "bind": "damp",
+     "kind": "entity",
+     "group": [
+      "{damp}",
+      "{dry1}",
+      "{dry2}"
+     ],
+     "evidence": [
+      {
+       "field": "feel",
+       "tier": "inspect"
+      }
+     ]
+    }
+   },
+   "failure": [
+    {
+     "label": "damp_in_clean_basket",
+     "pred": {
+      "path": "entities.{damp}.location",
+      "op": "eq",
+      "value": "{clean_basket}"
+     }
+    }
+   ],
+   "protect_map": [
+    {
+     "item": "no mildew in storage",
+     "by": [
+      "fail:damp_in_clean_basket"
+     ]
+    }
+   ],
+   "envelope": {
+    "work_rooms": [
+     "{laundry_room}",
+     "{rack_room}"
+    ],
+    "move": {
+     "{dry1}": {
+      "to": [
+       "{clean_basket}"
+      ]
+     },
+     "{dry2}": {
+      "to": [
+       "{clean_basket}"
+      ]
+     },
+     "{damp}": {
+      "to": [
+       "{rack}"
+      ]
+     },
+     "{rack}": {
+      "to": [
+       "{rack_room}"
+      ]
+     }
+    },
+    "change": {
+     "{dryer}": [
+      "open"
+     ],
+     "{rack}": [
+      "open"
+     ]
+    }
+   }
   },
   {
    "catalog_id": "T-6eed74e7a248a5-01",

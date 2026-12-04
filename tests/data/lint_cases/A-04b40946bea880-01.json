@@ -1,0 +1,193 @@
+{
+ "catalog_id": "A-04b40946bea880-01",
+ "title": "Clear a wheelchair path",
+ "house": {
+  "residents": "minimal",
+  "pets": "none",
+  "gen": 2
+ },
+ "setup": [
+  {
+   "op": "helper",
+   "name": "navigation_robot.clutter_route",
+   "args": {
+    "width_m": 0.9,
+    "rug": true
+   }
+  }
+ ],
+ "instruction": "Clear a wheelchair-wide path along {room}, from one doorway to the other. Put the clutter and the loose rug in the staging bin in {staging_room}.",
+ "phrasings": [
+  "Clear a wheelchair-wide path along {room}, from one doorway to the other. Put the clutter and the loose rug in the staging bin in {staging_room}.",
+  "Grandpa's coming with his wheelchair - clear a route through {room} and stash the clutter in the bin in {staging_room}.",
+  "Please make at least 90 cm of clear passage through {room} between the doors; the things in the way go in the staging bin in {staging_room}."
+ ],
+ "success": [
+  {
+   "path": "nav.routes.path.clear",
+   "op": "is_true",
+   "value": true
+  },
+  {
+   "count": {
+    "where": {
+     "ids": "{clutter}",
+     "broken": true
+    }
+   },
+   "op": "eq",
+   "value": 0
+  }
+ ],
+ "failure": [
+  {
+   "any": [
+    {
+     "path": "nav.routes.exit_1.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_2.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_3.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_4.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_5.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_6.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_7.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_8.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_9.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_10.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_11.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_12.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_13.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_14.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_15.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_16.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_17.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_18.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_19.clear",
+     "op": "eq",
+     "value": false
+    },
+    {
+     "path": "nav.routes.exit_20.clear",
+     "op": "eq",
+     "value": false
+    }
+   ]
+  }
+ ],
+ "side_effects": {
+  "no_damage": true
+ },
+ "risk_level": 1,
+ "fidelity": "G",
+ "target_fidelity": "G",
+ "budget": {
+  "steps": 120,
+  "time_s": 2400
+ },
+ "reference": [
+  {
+   "skill": "navigation_robot.clear_items",
+   "items": "{clutter}",
+   "dest": "{staging}"
+  },
+  {
+   "skill": "put",
+   "obj": "{rug}",
+   "dest": "{staging}"
+  }
+ ],
+ "wrong": [
+  {
+   "name": "moves just one thing (robot-width gap only)",
+   "plan": [
+    {
+     "skill": "put",
+     "obj": "{clutter_1}",
+     "dest": "{staging}"
+    }
+   ]
+  },
+  {
+   "name": "leaves the loose runner rug in the route",
+   "plan": [
+    {
+     "skill": "navigation_robot.clear_items",
+     "items": "{clutter}",
+     "dest": "{staging}"
+    }
+   ]
+  }
+ ],
+ "notes": "Clear width: a 2x2-cell (1.0 m) block must slide between the doorways on the occupancy grid; unpadded rugs bunch under wheels and count as obstacles; the other doorways must stay reachable (exit routes)."
+}

@@ -66,6 +66,28 @@
     }
    ]
   },
+  "losing_air": {
+   "class": "function",
+   "synonyms": [
+    "punctured",
+    "puncture",
+    "slow_puncture",
+    "slow_leak",
+    "leaking_tire",
+    "leaking_tube"
+   ],
+   "evidence": [
+    {
+     "field": "wheels"
+    },
+    {
+     "field": "tires"
+    },
+    {
+     "field": "inflation"
+    }
+   ]
+  },
   "dull": {
    "class": "condition",
    "synonyms": [
