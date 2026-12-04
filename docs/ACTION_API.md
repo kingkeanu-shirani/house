@@ -51,11 +51,12 @@ Affordance queries do not enumerate every multi-parameter action combination.
 Named arguments use JSON in the CLI:
 
 ```json
-{"action":"water_plant","target":"target_1","destination":"watering_can","amount_l":0.25}
+{"action":"water_plant","target":"houseplant_1","amount_l":0.25}
 ```
 
 For headless evaluation, put one action object per line in a file and run
-`py house_env.py --task water --headless actions.jsonl`.
+`python house_env.py --task T-d8d0ca913007d4-01 --headless actions.jsonl` (`--task` takes a catalog id, title or
+exact catalog text; this one is the houseplant watering task).
 
 Undo uses inverse actions and current preconditions. It cannot restore elapsed
 time, replenish consumed water, reverse washing, move a hidden object, or cross

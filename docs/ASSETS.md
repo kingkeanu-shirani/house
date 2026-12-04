@@ -10,4 +10,4 @@ today's file is that file plus one added entry, with the same CRLF bytes.
 The added implementation, tests and documents were created for this project.
 There are no downloaded third-party models, images, meshes, sounds, datasets or
 code snippets. Runtime imports use Python's standard library. Optional package
-building uses the installed setuptools tooling; it is not bundled in this ZIP.
+building uses the installed setuptools tooling; it is not part of this repository.

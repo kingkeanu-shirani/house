@@ -31,7 +31,7 @@ from house_sim.kernel import realism as realism_module
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import digest
 from house_sim.kernel.registry import default_registry
-from house_sim.kernel.realism import INSPECT, LIGHT5, RECOGNIZE_FIELDS, VIEW_LEVELS
+from house_sim.kernel.realism import INSPECT, LIGHT5
 
 ROOT = Path(__file__).resolve().parent.parent
 COLS, ROWS = 12, 10
