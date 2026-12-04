@@ -131,6 +131,8 @@ py -m house_sim --viewer results\<random_run_id>\episodes.jsonl#0
   `replays/` (1-3 MB per episode; add `--no-replays` for large runs). `--leaderboard` writes
   `reports/leaderboard.md/.csv/.json/.html` (local, git-ignored) with 95% bootstrap intervals and a failure taxonomy;
   `--verify-submission` replays every logged command and rejects any score that does not match.
+* **Parallel runs**: `--workers N` runs N episodes at once, each in its own process (cap 61). Given the same episode
+  nonces the records match a one-worker run except `wall_s` (`docs/EVAL_HARNESS.md`).
 * **Splits**: `train` (unlimited public seeds), `dev` (seeds 0, 1, 2, 41, 97) and a hidden `test` split:
   `py -m house_sim --init-split-key`, then `py -m house_sim --build-test-manifest --verify` (verifies the hidden
   seeds; writes the private manifest under `%USERPROFILE%\.house_ai` and the public `reports/test_commitment.json`),

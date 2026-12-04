@@ -8,11 +8,14 @@ import http.client
 import http.server
 import io
 import json
+import multiprocessing
 import os
 import re
 import shutil
 import socket
 import stat
+import subprocess
+import sys
 import tempfile
 import threading
 import traceback
@@ -48,8 +51,9 @@ def setUpModule():
     socket.create_connection = _no_network
 
     def guarded_connect(self, address, *rest):
+        # internet sockets only: a parallel run's manager process is reached over a local AF_UNIX socket on POSIX
         host = address[0] if isinstance(address, tuple) else address
-        if host not in ("127.0.0.1", "::1", "localhost"):
+        if self.family in (socket.AF_INET, socket.AF_INET6) and host not in ("127.0.0.1", "::1", "localhost"):
             raise AssertionError("network access attempted in an offline test: {}".format(address))
         return _SAVED["connect"](self, address, *rest)
     socket.socket.connect = guarded_connect
@@ -120,6 +124,18 @@ def record(cid):
 def episode(cid, seed=0, split="dev", tag=None):
     return {"catalog_id": cid, "split": split, "seed": seed, "seed_tag": tag or "{}:{}".format(split, seed), "phrasing": None,
             "perception": "realistic"}
+
+
+def pinned_nonce(private, catalog_id, tag, key=None, public_key=None):
+    """One nonce per episode in every run (a public episode's is otherwise fresh), so two runs see the same handles."""
+    return hashlib.sha256("parallel:{}:{}".format(catalog_id, tag).encode("utf-8")).hexdigest()[:32]
+
+
+def pinned_worker_init(*args):
+    """A run's worker initializer that also pins the nonce: a spawned worker imports run afresh, so this calls run's
+    own initializer and patches only the worker's copy."""
+    R._worker_init(*args)
+    R.episode_nonce = pinned_nonce
 
 
 def keys_anywhere(value, keys=FORBIDDEN):
@@ -445,6 +461,38 @@ class TestCaps(Temp):
         with self.assertRaises(A.BudgetExceeded) as ctx:
             other.check(0, 0.8)
         self.assertEqual(ctx.exception.reason, "run_cost_cap")
+
+    def test_run_ledger_and_rate_limiter_through_a_worker_proxy(self):
+        """Worker processes (run(workers=N)) reach the run's ledger and rate limiter through manager proxies, which
+        forward method calls only."""
+        with R._RunState(ctx=multiprocessing.get_context("spawn")) as manager:
+            budget = A.Budget(ledger=manager.CostLedger(1.0))
+            budget.record(0, 0.6, budget.check(0, 0.6))
+            with self.assertRaises(A.BudgetExceeded) as ctx:
+                budget.check(0, 0.5)
+            self.assertEqual(ctx.exception.reason, "run_cost_cap")
+            self.assertIsNone(budget.exceeded())
+            budget.record(0, 0.4, budget.check(0, 0.4))
+            self.assertEqual(budget.exceeded(), "run_cost_cap")
+            self.assertEqual(budget.ledger.snapshot()["spent_usd"], 1.0)
+            self.assertEqual(manager.RateLimiter(None).wait(), 0.0)
+
+
+class TestParallelStart(Temp):
+    def test_a_script_without_the_main_guard_fails_fast(self):
+        """Each spawned worker imports the main script again. A script that calls run(workers=N) at module level gets
+        a clear error before anything is written, instead of a parent waiting for a worker that died (the timeout is
+        only a safety net for that hang)."""
+        script = self.tmp / "unguarded.py"
+        script.write_text("import sys\nsys.path.insert(0, {!r})\nfrom house_sim.eval import run as R\n"
+                          "R.run('random', 'dev', None, {!r}, workers=2, verify='none', seeds=[0], limit=2, emit=None)\n"
+                          .format(str(Path(__file__).resolve().parents[1]), str(self.tmp / "out")), encoding="utf-8")
+        proc = subprocess.run([sys.executable, str(script)], cwd=str(self.tmp), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=600)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn('could not start a worker process', proc.stderr)
+        self.assertIn('if __name__ == "__main__":', proc.stderr)
+        self.assertFalse((self.tmp / "out").exists())
 
 
 def anthropic_handler(script):
@@ -1357,12 +1405,17 @@ class TestEndToEnd(Temp):
                 self.assertGreater(summary["tokens"]["input"], 0)
 
     def test_parallel_workers_give_the_same_records(self):
-        one = R.run("oracle", "dev", self.specs, self.tmp / "w1", verify="none", seeds=[0], emit=None, workers=1)
-        two = R.run("oracle", "dev", self.specs, self.tmp / "w2", verify="none", seeds=[0], emit=None, workers=2)
+        """Episodes in worker processes give the records of one worker, given the same nonces; each worker runs two
+        episodes, so state one episode leaves in a worker's modules would show."""
         strip = lambda path: [{k: v for k, v in json.loads(l).items() if k != "wall_s"}
                               for l in (path / "episodes.jsonl").read_text(encoding="utf-8").splitlines()]
-        self.assertEqual(strip(self.tmp / "w1"), strip(self.tmp / "w2"))
-        self.assertEqual(one["successes"], two["successes"])
+        with mock.patch.object(R, "episode_nonce", pinned_nonce), mock.patch.object(R, "_worker_init", pinned_worker_init):
+            for agent in ("oracle", "random"):
+                runs = [R.run(agent, "dev", self.specs, self.tmp / "{}{}".format(agent, n), verify="none", seeds=[0, 1],
+                              emit=None, workers=n, caps={"max_steps": 30}, agent_options={"seed": 1}) for n in (1, 2)]
+                self.assertEqual([r["status"] for r in runs], ["complete", "complete"], agent)
+                self.assertEqual(runs[0]["episodes"], 4)
+                self.assertEqual(strip(self.tmp / (agent + "1")), strip(self.tmp / (agent + "2")), agent)
 
     def test_dry_run_estimates_without_calls_or_files(self):
         out = io.StringIO()
