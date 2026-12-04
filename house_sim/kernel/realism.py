@@ -64,7 +64,6 @@ import functools
 import hashlib
 import json
 import math
-import random
 import re
 
 from . import body, geometry, sight

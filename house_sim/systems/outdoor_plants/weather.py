@@ -1127,15 +1127,11 @@ def own_drying(record):
     return record.get("type") in _OWN_DRYING or not _OWN_DRYING.isdisjoint(record.get("is_a") or ())
 
 
-_GENERIC = []
-
-
 def generic_drying_present():
-    """True when another loaded domain runs a generic evaporation system (cleaning.drying)."""
-    if not _GENERIC:
-        from ...kernel.plugins import SYSTEMS
-        _GENERIC.append(any(s[1] == "cleaning.drying" for s in SYSTEMS))
-    return _GENERIC[0]
+    """True when another loaded domain runs a generic evaporation system (cleaning.drying), read from plugins.SYSTEMS
+    as it is now: never cached, since a test may cut the list (tests/only_systems.py) or load domains later."""
+    from ...kernel.plugins import SYSTEMS
+    return any(s[1] == "cleaning.drying" for s in SYSTEMS)
 
 
 def _surface_like(record):

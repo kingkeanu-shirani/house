@@ -2,8 +2,9 @@
 
 No network access anywhere: episodes are produced locally with the simulator and exported to temp files. The whole
 module runs with a temporary HOME/USERPROFILE, a throwaway split key (HOUSE_AI_SPLIT_KEY), a redirected commitment
-file and a redirected check log, so the user's real ~/.house_ai (key, private manifest, phrasings) is never read and
-the checkout's catalog/review/check_log/ is never written.
+file, a redirected check log, a temporary house cache and the run cache off, so the user's real ~/.house_ai (key,
+private manifest, phrasings) is never read and the checkout's catalog/review/check_log/ and reports/cache/ are never
+written.
 """
 import contextlib
 import copy
@@ -100,7 +101,10 @@ class ViewerTests(unittest.TestCase):
                                                 "HOUSE_AI_SPLIT_KEY": THROWAWAY_KEY_HEX,
                                                 "HOUSE_AI_COMMITMENT_FILE": str(cls.tmp / "reports" / "test_commitment.json"),
                                                 # verify_spec=True on a schema-4 spec appends a check-log row
-                                                "HOUSE_AI_CHECK_LOG_DIR": str(cls.tmp / "check_log")})
+                                                "HOUSE_AI_CHECK_LOG_DIR": str(cls.tmp / "check_log"),
+                                                # else the house and idle caches fill the checkout's reports/cache/
+                                                "HOUSE_SIM_HOUSE_CACHE": str(cls.tmp / "house_cache"),
+                                                "HOUSE_SIM_RUN_CACHE": "0"})
         cls._env.start()
         cls.clear_split_caches()
         if Path.home().resolve() != cls.home.resolve():   # never run against the real profile

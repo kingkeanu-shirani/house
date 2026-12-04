@@ -28,9 +28,10 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
 * DONE means verified inside the simulated distribution of the spec: five seeds of procedurally generated houses, the
   spec's own perception mode (oracle for most), its scripted residents and events. Five seeds do not cover every home,
   object or interpretation, and a label match plus a successful script is not evidence of semantic understanding.
-* Under forced realistic perception 226 of the 242 authored specs pass; the other 16 were authored for oracle
-  verification. With realistic perception and the geometric camera, about 178 pass
-  (stage-B preview); the rest are the D3 triage list (section 4).
+* Under forced realistic perception, 242 of the 243 authored specs passed at the last recorded measurement (the
+  Phase 1 close-out gate, 2026-10-28); T-dda4e199f3f5b0-01 failed on seed 1. The simulator has changed since, so
+  re-run before quoting it. With realistic perception and the geometric camera, about 178 of the then 242 passed in
+  the earlier stage-B preview; the rest are the D3 triage list (section 4).
 * Evidence is keyed to `house_sim.audit.fingerprint()` (simulation code and data); any simulator change makes it stale
   until `--verify` runs again. Verification checks the authored plans on five seeds; it cannot prove that no
   unintended plan also passes.
