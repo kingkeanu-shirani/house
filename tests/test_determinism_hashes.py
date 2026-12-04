@@ -67,6 +67,14 @@ class DeterminismHashToolTests(unittest.TestCase):
             self.assertIn("cases 2 differing 1", p.stdout)
             self.assertEqual(self.run_tool(["--compare", a, a]).returncode, 0)
 
+    def test_help_prints_usage_and_starts_no_run(self):
+        for args, code in ((["--help"], 0), (["-h"], 0), ([], 2)):
+            p = self.run_tool(args)
+            self.assertEqual(p.returncode, code, p.stdout + p.stderr)
+            self.assertIn("usage", p.stdout)
+            self.assertNotIn("cases", p.stdout)                # the summary line a run prints
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "--help")))
+
     def world_case(self, seed, hash_seed="0"):
         p = self.run_tool(["--one", "world", seed, "1"], hash_seed)
         lines = [x for x in p.stdout.splitlines() if x.startswith("@@")]

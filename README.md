@@ -1,223 +1,395 @@
-# House AI — Python-only symbolic prototype
+# House AI
 
-A runnable environment for practicing household decisions, with a catalog of
-2,720 requirements, guarded actions, independent goal checks and replayable tests.
-It runs entirely on Python's standard library. No GPU, Isaac Lab or API key is used
-(the optional real LLM agents need a provider key).
+A symbolic household simulator for testing and training the decision-making of household robot agents.
 
-**This is a partial implementation of the attached large build brief.**
-Every catalog entry is recorded; only the entries with verified executable
-scenarios are marked DONE by `python -m house_sim --verify` (in the generated
-`coverage.csv`). Each implemented scenario carries a
-fidelity label: S (symbolic), G (grid geometry) or P-approx (lumped physical
-approximations). This is not a trained LLM, a physics simulator, or evidence
-that a robot can perform these chores in a real home. See `docs/KNOWN_LIMITS.md`
-for the measured coverage (section 1) and the missing capabilities.
+[![CI](https://github.com/kingkeanu-shirani/house/actions/workflows/ci.yml/badge.svg)](https://github.com/kingkeanu-shirani/house/actions/workflows/ci.yml)
+![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
 
-## Start on Windows
+House AI generates homes (rooms, furniture, residents, pets, weather and a clock) and lets an agent act in them
+through guarded actions. Agents see only observations and action results; independent checks score the outcome,
+side effects and safety included. It is standard-library Python: no packages, no GPU, and no API key unless you run a
+hosted LLM agent. A catalog of 2,720 household requirements drives it; 243 of them have an authored task spec so far.
 
-1. Install Python 3.9 or newer, enabling **Add Python to PATH**.
-2. Get the code: clone the repository, or download its ZIP and extract all of it.
-   Open the folder that contains `house_env.py`; keep `house_sim`, `catalog`,
-   `tasks` and the other folders beside that file.
-3. Click File Explorer's address bar, type `cmd`, and press Enter.
-4. Run:
+It is for people who build, compare or train agents for household robots (scripted, RL or LLM), and for people who
+write the tasks. Every scenario carries a fidelity label: **S** (symbolic rules), **G** (grid geometry) or
+**P-approx** (lumped physics). What is not modelled is written down, not faked: this is not a physics engine and not
+evidence that a real robot can do these chores. Measured status and limits: [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md).
 
-```console
-py setup_project.py
-py house_env.py
+## Quick start
+
+```bash
+git clone https://github.com/kingkeanu-shirani/house.git
+cd house
+python3 setup_project.py   # offline health check; nothing to install
+python3 house_env.py       # interactive prompt: try look, move kitchen_1, help, quit
 ```
 
-Setup is an offline health check; there are no runtime packages to install.
-If `py` is unavailable, use `python`. On macOS/Linux use `python3`.
-VS Code is optional. This expanded version needs the whole extracted folder,
-not just its small `house_env.py` launcher.
+> [!TIP]
+> **Windows:** type `py` where this page says `python3` (or `python` if `py` is missing). Install Python 3.9 or
+> newer with *Add Python to PATH*; type `cmd` in File Explorer's address bar to open a terminal in a folder. A ZIP
+> download works too: extract all of it and run from the folder with `house_env.py`, `house_sim/`, `catalog/` and `tasks/`.
 
-At the prompt, enter `look`, use an exit it lists (such as `move kitchen_1`), or type `help`.
-IDs identify objects; labels such as “cup” can refer to more than one object.
+At the prompt, commands take object IDs from the observation (`book_3`); a label such as "book" can match several.
+Optional, with setuptools installed: `python3 -m pip install . --no-deps --no-build-isolation` adds a `house-ai`
+command (same options).
 
-## Try it working automatically
+## Try it
 
-```console
-py house_env.py --rooms 20 --floors 3 --seed 42 --agent
+```bash
+python3 house_env.py --demo T-ce25a2474ffb3d-01   # carry a porcelain cup to the marble table
+python3 house_env.py --demo A-8910a09f802fbf-01   # close the windows if it starts raining
+python3 house_env.py --demo X-d734ea3e299b16-01   # oil burning in a frying pan: put it out
+python3 house_env.py --task T-ce25a2474ffb3d-01   # open the cup task and solve it yourself
+python3 house_env.py --list-tasks                 # entries per authoring status and section
+
+# replay one of the five sample demos and re-score it
+python3 house_env.py --replay demos/replays/A-8910a09f802fbf-01.json
 ```
 
-The **scripted search baseline** explores using observations, finds the cup,
-and puts it in the sink. It does not receive the hidden map or object locations.
-This demonstrates the environment/agent boundary, not learned reasoning.
-`--rooms` and `--floors` use the legacy abstract layout; the evaluation harness
-below (`python -m house_sim --run-agent ...`) is the current route.
+`--demo ID` runs the entry's privileged reference plan and prints the evaluation (success, score, steps, fidelity).
+`--demo` and `--task` also take an entry's exact title or catalog text.
 
-```console
-py house_env.py --demo T-ce25a2474ffb3d-01
-py house_env.py --demo A-8910a09f802fbf-01
-py house_env.py --demo X-d734ea3e299b16-01
-py house_env.py --list-tasks
+<details>
+<summary><b>Layouts, saves, replays and inspection tools</b></summary>
+
+```bash
+python3 house_env.py --rooms 20 --floors 3 --seed 42 --agent     # the search baseline
+python3 house_env.py --rooms 8 --outdoors --export my_house.json  # export a layout (no overwrite)
+python3 house_env.py --house my_house.json                        # play that layout
+python3 house_env.py --demo T-ce25a2474ffb3d-01 --replay-out cup_replay.json
+python3 house_env.py --replay cup_replay.json                     # re-run and re-score a replay
+python3 house_env.py --load-state state.json                      # resume after `save state.json`
+python3 tools/show_house.py 0                                     # ASCII room grids of seed 0
+python3 -m house_sim --describe look                              # an action's parameters and doc
 ```
 
-`--demo ID` runs a catalog entry's **privileged scripted reference plan** and prints
-its evaluation. The three above carry a fragile cup to another table, keep a standing
-order to close the windows once it starts raining, and smother a stovetop grease fire.
-This is deliberately separate from the observation-only search agent. `--task ID`
-opens the same scenario for you to solve manually; both also take an entry's exact
-title. `--list-tasks` counts the entries per authoring status and section.
+- The search baseline finds the cup without the hidden map: it shows the agent boundary, not learned reasoning.
+  `--rooms` builds the legacy abstract layout; the harness below is the current route.
+- A layout export is the initial world; `save FILE` at the prompt also keeps memories, event state and undo history.
+- `--save-state FILE` and `--replay-out FILE` also work with `--headless JSONL` (an actions file, or `-` for stdin).
 
-## Layouts, saves and replays
+</details>
 
-```console
-py house_env.py --rooms 20 --floors 3 --seed 42
-py house_env.py --rooms 8 --outdoors --export my_house.json
-py house_env.py --house my_house.json
-py house_env.py --demo T-ce25a2474ffb3d-01 --replay-out cup_replay.json
-py house_env.py --replay cup_replay.json
+## At a glance
+
+| | Count | What it counts |
+|---|---:|---|
+| Catalog entries | 2,720 | household requirements in 105 sections ([catalog/entries.jsonl](catalog/entries.jsonl)) |
+| Authored task specs | 243 | in 32 files under [tasks/authored/](tasks/authored); fidelity S 84, G 78, P-approx 81; 12 at schema 4 |
+| Entries without a spec | 2,477 | 2,476 still to author, 1 blocked (its source text is truncated) |
+| Mechanics domains | 16 | plus `core`, in [house_sim/systems/](house_sim/systems) |
+| Actions | 427 | registered once every domain is loaded |
+| Object types | 2,043 | from 17 type files (core and the 16 domains) |
+| Verification seeds | 5 | 0, 1, 2, 41, 97 per spec, plus a schema-4 spec's coverage seeds; CI checks every spec on seed 41 |
+| Unit tests | ~6,500 | test methods in 107 `tests/test_*.py` files, plus 10 in the 5 `tests/slow_*.py` files (the slow set); each file runs normally and in strict mode |
+| Sample demos | 5 | replays on the held-out seed 701 ([demos/](demos)) |
+
+Counted from the repository (December 2026). DONE (fully verified) status is generated, not committed: see [status](#project-status-and-limits).
+
+## Recent changes
+
+- **Schema-4 pilot**: 12 legacy specs moved to schema 4, known cheats against them added as wrong plans
+  ([#16](https://github.com/kingkeanu-shirani/house/pull/16)).
+- **CI**: a leg per test mode, a slow set job ([#22](https://github.com/kingkeanu-shirani/house/pull/22)), a perf job
+  that fails the build and `tools/run_ci_local.py` ([#23](https://github.com/kingkeanu-shirani/house/pull/23)).
+- **Harness**: `--workers N` runs episodes in processes; in threads they corrupted each other's results
+  ([#21](https://github.com/kingkeanu-shirani/house/pull/21)).
+- **Spec index**: the committed `tasks/specs.jsonl` is rebuilt, and a test fails when it falls behind the authored
+  specs ([#24](https://github.com/kingkeanu-shirani/house/pull/24)).
+- **Audit fixes**: live integrity gaps closed ([#15](https://github.com/kingkeanu-shirani/house/pull/15)), a
+  determinism hash set for before/after checks ([#7](https://github.com/kingkeanu-shirani/house/pull/7)), fewer
+  copies and less memory per step ([#17](https://github.com/kingkeanu-shirani/house/pull/17)), shared kernel helpers
+  and refreshed docs ([#18](https://github.com/kingkeanu-shirani/house/pull/18)).
+- **Keys out of results**: API keys and proxy passwords are kept out of results and logs
+  ([#14](https://github.com/kingkeanu-shirani/house/pull/14)).
+- **Training**: a Gymnasium-style environment and a [training guide](docs/TRAINING.md)
+  ([#13](https://github.com/kingkeanu-shirani/house/pull/13)).
+- **Public release**: Apache-2.0 licence ([#11](https://github.com/kingkeanu-shirani/house/pull/11)); generated
+  reports are no longer committed, five sample demos stay in [demos/](demos)
+  ([#12](https://github.com/kingkeanu-shirani/house/pull/12)).
+
+## How it works
+
+```mermaid
+flowchart TB
+    subgraph sim["Simulator (privileged side)"]
+        kernel["Kernel<br/>World + journal, time,<br/>geometry, perception, physics"]
+        domains["16 domains<br/>house_sim/systems"]
+        specs["Task specs<br/>tasks/authored"]
+        runner["Setup, runner, verifier<br/>house_sim/tasks"]
+        kernel --> domains --> specs --> runner
+    end
+    runner --> harness["Eval harness<br/>house_sim/eval"]
+    runner --> gym["Gym-style env<br/>house_sim/eval/gym_env.py"]
+    oracle["oracle agent<br/>(privileged, labelled)"] -.-> harness
+    subgraph boundary["Agent boundary"]
+        agent(["Your agent"])
+    end
+    harness -- "observations,<br/>action results" --> agent
+    gym -- "observations,<br/>rewards" --> agent
+    agent -- "actions" --> harness
+    agent -- "actions" --> gym
 ```
 
-`--export` refuses to overwrite a file. A layout export is an initial world;
-`save state.json` inside the prompt saves the current household, memories, event
-state and undo history. Reload with `py house_env.py --load-state state.json`.
-`--save-state FILE` and `--replay-out FILE` also work with headless execution.
-
-## Tests and coverage
-
-```console
-py tools/py39_lint.py
-py tools/green_tests.py 4
-py tools/green_tests.py 4 "slow_*.py"
-py -m unittest tests.test_clock -v
-py house_env.py --verify
-py tools/report.py
-py house_env.py --demo
-```
-
-`tools/green_tests.py N` runs every `tests/test_*.py` in its own process, normally
-and with `HOUSE_SIM_STRICT=1`, N at a time. `--modes normal` (or
-`--modes strict`) runs one mode, as each of CI's unit-suite legs does. The
-`"slow_*.py"` line runs the slow set (`tests/slow_*.py`: tests too slow for that run,
-such as a full-level verification or a multi-day wait), which CI runs in a job of
-its own (`docs/CONVENTIONS.md` section 9).
-Each run writes `results/green_tests.json` and replaces the last one; add
-`--json FILE` to keep both. Run single files while you work, as in the `unittest`
-line above.
-
-The full audit (`--verify`) takes a quarter of an hour or more (17 minutes on a busy
-machine) and checkpoints every 100 entries. It runs reference, idle and wrong-action
-policies on seeds 0, 1, 2, 41 and 97 for every implemented catalog entry and writes
-`reports/verification.jsonl`, `coverage.csv` (the status table) and the coverage
-report; `tools/report.py` rebuilds `coverage.csv`, `reports/COVERAGE.md` and
-`reports/coverage_summary.json` from the evidence already there. These are generated,
-git-ignored files: a fresh clone has none (`reports/README.md`). Editing engine or
-generator code makes the evidence stale; rerun `--verify`. Run `--demo` after
-`--verify`: it replays one DONE entry per catalog section on the held-out seed 701
-and rewrites `demos/` for every section. The five demos in `demos/replays/` are a
-sample (`demos/manifest.json`). `tasks/specs.jsonl` keeps conservative registration
-statuses from compilation; the coverage report upgrades a candidate only when
-current evidence passes.
-When `--verify` or `tools/report.py` writes `coverage.csv`, its `evidence` column
-marks each row current, code-changed, spec-changed, missing or failing; a schema-4
-spec is DONE only with a HARDENED verdict and PENDING while it waits for the split
-key's private stages or an accepted review. CI's spec sample (`tools/run_check.py
-run --all --seeds 41`) holds a schema-4 spec to the legacy bar on that seed (gates
-G1 and G2: the reference passes, idle and every wrong plan fail for their expected
-label); passing it does not make the spec DONE.
+- **Kernel**: `World` holds all state and every change goes through its journal, so a refused action rolls back
+  exactly. It also owns time, geometry, perception, the camera, the robot body, physics, evaluation and replays.
+- **Domains**: 16 mechanics domains (cleaning, food, climate, pets, ...), each owning its object types and actions.
+- **Task specs**: one data-only spec per authored entry: setup, variants, success and failure checks, side effects,
+  a reference plan, plausible wrong plans (usually 1-3) and budgets.
+- **Verifier**: a spec passes when, on every seed, the reference plan passes and the initial state, an idle run and
+  every wrong plan fail. An entry is DONE when `--verify` passes it at the current code fingerprint (schema 4:
+  HARDENED).
+- **Perception**: *oracle* gives exact records; *realistic* gives opaque handles and noisy, bucketed values, so the
+  agent must inspect, read and measure ([docs/PERCEPTION.md](docs/PERCEPTION.md)). Harness episodes use realistic.
+- **Agent boundary**: agents get observations and action results only. `--demo` and the `oracle` agent see true state
+  and are labelled privileged. Replays and verification are bit-for-bit deterministic across processes.
 
 ## Evaluate an agent
 
-The evaluation tools (`house_sim/eval/`) run agents on catalog tasks in **realistic perception** (opaque handles,
-inspect/read/measure; `docs/PERCEPTION.md`), score them, rank them and export data. Everything below is offline.
+The harness ([house_sim/eval/](house_sim/eval)) runs agents on catalog tasks, scores and ranks them, offline:
 
-```console
-py -m house_sim --run-agent oracle --split dev --ids T-089c40fb507289-01 T-6af2ea41755bbe-01 --verify-on-the-fly
-py -m house_sim --run-agent random --split dev --ids T-089c40fb507289-01 T-6af2ea41755bbe-01 --verify-on-the-fly --agent-opt seed=7
-py -m house_sim --leaderboard results\<oracle_run_id> results\<random_run_id>
-py -m house_sim --verify-submission results\<random_run_id>
-py -m house_sim --viewer results\<random_run_id>\episodes.jsonl#0
+```bash
+python3 -m house_sim --run-agent oracle --ids T-089c40fb507289-01 --verify-on-the-fly
+python3 -m house_sim --run-agent random --ids T-089c40fb507289-01 --verify-on-the-fly
+python3 -m house_sim --leaderboard results/<oracle_run_id> results/<random_run_id>
+python3 -m house_sim --viewer results/<random_run_id>/episodes.jsonl#0
+
+# replays every logged command and re-scores it; first use creates ~/.house_ai/verifier_key
+python3 -m house_sim --verify-submission results/<random_run_id>
 ```
 
-* **Agents**: `random`, `search` (toy fetch baseline), `oracle` (privileged: replays the spec's reference plan;
-  labelled in every result), `mock` (canned LLM responses, for tests), `llm:anthropic:<model>` and
-  `llm:openai-compatible:<model>@<base_url>`. Your own agent subclasses `house_sim.eval.agents.Agent`
-  (`reset(instruction, observation, action_catalog)`, `act(observation, last_result)`; see `docs/EVAL_HARNESS.md`).
-* **`--verify-on-the-fly`** checks the selected task specs on the dev seeds before running them. Without it only
-  specs with current evidence in `reports/verification.jsonl` run, and that evidence goes stale whenever simulator
-  code changes. A fresh clone has no evidence: pass `--verify-on-the-fly` or run `--verify` first.
-  `--allow-unverified` runs specs unverified (labelled as such).
-* **Results** go to `results/<run_id>/`: `run.json`, `episodes.jsonl`, `logs/` (enough to re-score by replay),
-  `replays/` (1-3 MB per episode; add `--no-replays` for large runs). `--leaderboard` writes
-  `reports/leaderboard.md/.csv/.json/.html` (local, git-ignored) with 95% bootstrap intervals and a failure taxonomy;
-  `--verify-submission` replays every logged command and rejects any score that does not match.
-* **Parallel runs**: `--workers N` runs N episodes at once, each in its own process (cap 61). Given the same episode
-  nonces the records match a one-worker run except `wall_s` (`docs/EVAL_HARNESS.md`).
-* **Splits**: `train` (unlimited public seeds), `dev` (seeds 0, 1, 2, 41, 97) and a hidden `test` split:
-  `py -m house_sim --init-split-key`, then `py -m house_sim --build-test-manifest --verify` (verifies the hidden
-  seeds; writes the private manifest under `%USERPROFILE%\.house_ai` and the public `reports/test_commitment.json`),
-  `py -m house_sim --verify-commitment`, then `--run-agent ... --split test`. Test results never contain raw seeds.
-* **Viewer**: `--viewer` writes one self-contained offline HTML page per episode (floor plan, room view, timeline,
-  oracle and perceived views).
-* **Dataset**: `py -m house_sim --export-dataset OUT_DIR --verify-now --seeds-per-entry 1` exports SFT
-  trajectories, preference pairs and critiques from verified specs (train seeds only, test seeds refused);
-  `py -m house_sim --validate-dataset datasets\sample` checks one (schema, leaks, duplicates).
-* **Training**: `house_sim/eval/gym_env.py` is a Gymnasium-style environment (train seeds only, rewards from the
-  specs' own checks) for reinforcement learning; `docs/TRAINING.md` covers fine-tuning on the export, RL against the
-  environment and evaluating a locally served model, with example trainers in `training/`.
-* **LLM agents** cost money and are never called unless you pass `--allow-network` with the provider's key in the
-  environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`); keys go only in headers, only over https or plain http to
-  a loopback gateway, and no LLM request follows a redirect. Base URLs and model names must be plain, or the run
-  stops before it writes anything, with a message that names the input and the rule but never its value:
-  * a base URL is `http(s)://host[:port]/path`, in lower case, with no `user:password@`, no `#fragment`, no `%`,
-    no space or non-ASCII character, and no query but a single `?api-version=<version>`. A key in the URL
-    (`https://user:key@host/v1`, `?api-key=...`) goes in the key variable instead. A plain path or model name is
-    sent and recorded as given (the results folder is named after it), so never type a key there; one that holds
-    the value of a key variable is refused;
-  * a model name is 1 to 128 letters, digits and `. _ : / -` (so not `claude-3-5-sonnet@20240620`).
+Each run prints its `run_id` (`oracle-dev-<UTC time>`) and writes `results/<run_id>/`; the default split, `dev`, runs
+each task on its five seeds. `--help` lists only simulator options: see [docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md).
 
-  The key variables and proxy user names and passwords are replaced by `REDACTED` wherever HOUSE writes or prints,
-  as typed, JSON-escaped (as Python, Go and .NET write it), percent-encoded and (for a proxy) in base64. A value
-  under 8 characters, or only part of a key, is not replaced. `extra_body` is sent as given and recorded by its
-  keys only; its values are replaced in error text, not in model answers, so keep keys out of it. A command-line
-  error never repeats the arguments it rejects. `run.json` records `--agent-opt` values HOUSE knows only when they
-  are plain values, other options by name (see "Safety rails" in `docs/EVAL_HARNESS.md`). Estimate first; this
-  makes no calls:
-  `py -m house_sim --run-agent llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
-  The prices in `house_sim/eval/prices.json` must be checked against the provider's current price list.
-
-Details: `docs/EVAL_HARNESS.md`, `docs/SPLITS.md`, `docs/DATASET.md`, `docs/VIEWER.md` and the interfaces in
-`docs/EVAL_CONTRACTS.md`.
-
-## Code and data
-
-| Location | Purpose |
+| Agent | What it is |
 |---|---|
-| `house_env.py` | Simple launcher and compatible public imports |
-| `house_sim/kernel/` | The world kernel: journaled state, actions, time, geometry, perception, camera, robot body, physics, evaluation and replays; `util.py` holds the small pure helpers several domains share (`docs/KERNEL_API.md`) |
-| `house_sim/systems/` | The 16 mechanics domains (cleaning, food, climate, ...): their object types, actions and systems (`docs/CONVENTIONS.md`, `docs/DOMAINS.md`) |
-| `house_sim/tasks/` | Task specs: expansion, setup, the plan runner and the multi-seed verifier (`docs/TASK_SPEC.md`) |
-| `house_sim/generator/` | Procedural houses and households (`docs/GENERATOR.md`) |
-| `house_sim/eval/` | Agent evaluation: runs, scoring, leaderboards, splits, dataset export and the viewer (`docs/EVAL_HARNESS.md`) |
-| `house_sim/data/` | Declarative data: object types, physics laws, generator tables, vocabulary, speech and verification settings |
-| `house_sim/cli.py`, `audit.py`, `compiler.py`, `catalog.py` | Command line; the `--verify` audit, coverage report and section demos; merging the specs into `tasks/specs.jsonl`; parsing the catalog |
-| `house_sim/engine.py`, `predicates.py` | Old import paths for the kernel's `HouseEnv` and predicate language |
-| `house_sim/world.py`, `agent.py`, `language.py` | Abstract `--rooms` layouts, the observation-only search baseline and the small command grammar |
-| `catalog/raw/` | Unchanged supplied inputs |
-| `catalog/entries.jsonl` | Stable IDs, verbatim source text and byte spans |
-| `catalog/records/` | Per-entry analysis records, seed features and field census read by the spec lint and verifier |
-| `catalog/review/` | Review sessions, exemptions and the notes on the check logs |
-| `tasks/` | Authored task specs (`tasks/authored/`), the compiled `specs.jsonl`, family mapping and first-prototype example bundles, kept as history (the current loader rejects them) |
-| `reports/` | Generated coverage, verification and leaderboard output (git-ignored; `reports/README.md`) |
-| `demos/` | Five sample section demos (replays) and their manifest |
-| `datasets/sample/` | A small exported dataset (a test fixture; `docs/DATASET.md`) |
-| `tests/` | The unit tests; `tests/data/` holds pinned digests and goldens, the perf registry and the allowlist |
-| `docs/` | Kernel API and conventions (read before changing mechanics), task schema and authoring, perception, physics, safety, evaluation, known limits; `ARCHITECTURE.md` and `EXTENDING.md` describe the first prototype |
-| `tools/` | Command-line tools, including the CI runners (`green_tests.py`, `run_check.py`) and the Python 3.9 lint |
+| `random` | random valid actions, a reference baseline |
+| `search` | the legacy toy fetch baseline; it rarely succeeds on catalog tasks |
+| `oracle` | **privileged**: replays the spec's reference plan; labelled in every result |
+| `mock` | canned LLM responses, for offline tests |
+| `llm:anthropic:<model>` | a hosted model; needs `ANTHROPIC_API_KEY` and `--allow-network` |
+| `llm:openai-compatible:<model>@<base_url>` | any OpenAI-compatible server; a local loopback server needs no key |
+| your own | subclass `house_sim.eval.agents.Agent` (`reset`, `act`) and run it with `run.run_episode`: see "Python API" in [docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md). `--run-agent` takes only the names above |
 
-Optional installation into an existing Python environment with pip/setuptools:
+- **Verification first**: episodes run in realistic perception. `--verify-on-the-fly` verifies the chosen specs on the
+  dev seeds first; without it only specs with current evidence in `reports/verification.jsonl` run (a fresh clone has
+  none). `--allow-unverified` runs them anyway, labelled unverified.
+- **Results** (git-ignored; `--out DIR` to choose): `run.json`, `episodes.jsonl`, `logs/` and `replays/` (about
+  70-100 KB per episode; `--no-replays` skips them).
+- **Parallel runs**: `--workers N` runs N episodes at once, each in its own process (cap 61). With the same episode
+  nonces the records equal a one-worker run's except `wall_s`, but a public episode's nonce is new on every run
+  ([docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md)). A Python script calling `run(workers=N)` needs the
+  `if __name__ == "__main__":` guard; without it the run stops before it starts and names the guard.
+- **Leaderboard**: `reports/leaderboard.{md,csv,json,html}` with 95% bootstrap intervals and the top failure
+  categories. **Viewer**: one offline HTML page per episode: floor plan, room view, timeline, oracle and perceived views.
+- **Splits**: `train` (seeds 1,000,000 to 899,999,999), `dev` (0, 1, 2, 41, 97, plus published extras 3, 8, 13, 24,
+  55) and a hidden `test` split. `python3 -m house_sim --split-info` shows the ranges and whether a key exists.
 
-```console
-python -m pip install . --no-deps --no-build-isolation
-house-ai --demo T-ce25a2474ffb3d-01
+<details>
+<summary><b>LLM agents: cost, keys and safety rails</b></summary>
+
+Hosted LLM agents cost money. They are never called without `--allow-network`, and `HOUSE_AI_FORBID_NETWORK=1` blocks
+them as well. Estimate first; a dry run makes no calls:
+
+```bash
+python3 -m house_sim --run-agent llm:anthropic:<model> --ids T-089c40fb507289-01 --dry-run
 ```
 
-Running directly from the extracted folder needs neither pip nor setuptools.
+- An unlisted hosted model is priced at a conservative default; a local loopback model counts as free. Check
+  [house_sim/eval/prices.json](house_sim/eval/prices.json) against the provider's current price list.
+- Keys come only from the environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) and go only in headers, over https or
+  plain http to a loopback server. No LLM request follows a redirect.
+- A base URL must be plain `http(s)://host[:port]/path` (no user name or password in it; the only query allowed is one
+  `?api-version=`). A model name is 1 to 128 letters, digits and `. _ : / -`. Bad input stops the run before anything
+  is written, with a message that names the input and the rule, never its value. Beyond that, a model name or URL
+  path is sent and recorded as given (it also names the results folder): never put a key in it.
+- Known secrets are replaced by `REDACTED` wherever HOUSE writes or prints. A value under 8 characters, or part of a
+  key, is not caught; keep keys out of `extra_body`. Local servers need a context window for a ~25k-token prompt.
+  Details: "Safety rails" in [docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md).
+
+</details>
+
+<details>
+<summary><b>The hidden test split</b></summary>
+
+Read this first: right after creating the key, back up `~/.house_ai` (`%USERPROFILE%\.house_ai` on Windows)
+somewhere private, because a lost key cannot be recreated. Never commit it. Test results never contain raw seeds.
+Run the test split once, on a final model. See [docs/SPLITS.md](docs/SPLITS.md).
+
+```bash
+python3 -m house_sim --init-split-key                 # creates ~/.house_ai/split_key
+python3 -m house_sim --build-test-manifest --verify   # also writes reports/test_commitment.json
+python3 -m house_sim --verify-commitment
+python3 -m house_sim --run-agent <agent> --split test
+```
+
+</details>
+
+## Train an agent
+
+```python
+from house_sim.eval.gym_env import HouseTaskEnv
+
+env = HouseTaskEnv("T-089c40fb507289-01")   # one task spec, train split
+obs, info = env.reset(seed=0)               # seed: an index into the entry's train seeds
+obs, reward, terminated, truncated, info = env.step({"action": "look"})
+```
+
+- `HouseTaskEnv` follows the Gymnasium API without importing gymnasium (`ProcessVectorEnv` runs several in separate
+  processes). The policy sees only what an evaluated agent sees; the reward comes only from the evaluator's own checks
+  (`REWARD_WEIGHTS`: success, harm, side effects, safety/privacy/authority blocks, process; progress off by default).
+- **Train split only.** `HouseTaskEnv(split="test")` and private seeds raise `ValueError("test seed refused")`; dev
+  seeds are for evaluation and model selection.
+- [docs/TRAINING.md](docs/TRAINING.md) covers fine-tuning (SFT/DPO), RL and evaluating a locally served model. The
+  example trainers in [training/](training) need torch, transformers, TRL and a GPU, and are untested so far. This
+  trains decisions and judgement, not motor skills.
+- **Datasets** of SFT trajectories, preference pairs and critiques come from verified specs (train seeds by default,
+  dev with `--split dev`, test refused). The export below takes about 20 s; without `--catalog-ids` it covers every
+  authored spec (many minutes, about 100 MB). The sample predates the code: expect stale-fingerprint warnings.
+
+```bash
+python3 -m house_sim --export-dataset my_dataset --verify-now --catalog-ids T-089c40fb507289-01
+python3 -m house_sim --validate-dataset datasets/sample   # schema, leaks and duplicates
+```
+
+## Write a task spec
+
+Specs live in `tasks/authored/<domain>__examples.json` and `<domain>__perception.json`. Read [AUTHORING_GUIDE.md](docs/AUTHORING_GUIDE.md)
+and [TASK_SPEC.md](docs/TASK_SPEC.md) first, and copy the patterns of a passing spec in the same domain.
+
+```bash
+python3 -m house_sim --check tasks/authored/cleaning__examples.json --ids T-48266979ae98d3-01
+python3 -m house_sim --compile  # rebuild tasks/specs.jsonl after editing a spec, and commit it
+python3 -m house_sim --verify   # every authored spec on the five seeds (slow): the DONE evidence
+python3 tools/report.py         # rebuild coverage.csv and the reports/ summaries from that evidence
+```
+
+- `--check` verifies one file's specs on the five seeds (about 20 s here; `--seeds 0` for one) and prints the
+  details without writing evidence. CI checks every authored spec on seed 41.
+- `--task ID` and `--demo ID` read the compiled `tasks/specs.jsonl` and `tasks/id_to_family.jsonl`, so commit them
+  after `--compile`; `tests/test_compiled_index.py` fails while they are behind the authored specs.
+- New specs declare `"schema": 4` (stricter, hardened verification); 12 legacy specs have moved so far
+  ([docs/SCHEMA4_MIGRATION.md](docs/SCHEMA4_MIGRATION.md)). Such a spec is DONE only with a HARDENED verdict; CI's
+  seed-41 check holds it to the legacy bar (gates G1 and G2), which does not make it DONE.
+- `--verify` evidence goes stale with any simulator change (`coverage.csv`'s `evidence` column marks such rows).
+  Plain `house_env.py --demo` (no ID), run after `--verify`, rebuilds the section demos and rewrites the tracked
+  `demos/`.
+- Under realistic perception a plan step may name only what the robot has been shown: the runner walks to a viewpoint
+  and looks first, and a thing no look can show (inside a closed box) is a plan error.
+
+## Tests and CI
+
+```bash
+python3 tools/py39_lint.py                                # Python 3.9 grammar and stdlib (~15 s)
+python3 -m unittest tests.test_clock -v                   # one test file (23 tests, about a second)
+HOUSE_SIM_STRICT=1 python3 -m unittest tests.test_clock   # the same file in strict mode
+python3 tools/green_tests.py 4                            # the default suite, normal and strict (slow)
+python3 tools/green_tests.py 4 "slow_*.py"                # the slow set, tests/slow_*.py (slow)
+python3 tools/run_ci_local.py                             # every CI step on this machine (slow)
+```
+
+Strict mode fails on any state change made outside the journal. On Windows set the variable first and clear it
+after: in cmd `set HOUSE_SIM_STRICT=1` and `set HOUSE_SIM_STRICT=`, in PowerShell `$env:HOUSE_SIM_STRICT="1"` and
+`Remove-Item Env:HOUSE_SIM_STRICT`. Plain `python3 -m unittest` finds no tests (`tests/` is not a package).
+
+`green_tests.py N` runs every `tests/test_*.py` in its own process, N at a time, normal and strict; `--modes normal`
+(or `strict`) runs one mode, as each CI leg does. The slow set holds tests too slow for that run, such as multi-day
+waits ([docs/CONVENTIONS.md](docs/CONVENTIONS.md) section 9). Every run except `--perf` overwrites
+`results/green_tests.json`; `--json FILE` writes elsewhere.
+
+`run_ci_local.py` runs CI's steps in order with CI's environment (a throwaway home, `HOUSE_AI_FORBID_NETWORK=1`, no
+inherited `HOUSE_SIM_*`, `HOUSE_AI_*` or `PYTHON*` variable; perf with headroom 2). `--only STEP` and `--skip STEP`
+pick steps (lint, unit-normal, unit-strict, spec-sample, slow, perf); it exits 1 if any failed and prints where the
+results are.
+
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and pull request, offline
+(`HOUSE_AI_FORBID_NETWORK=1`), with a throwaway home and no secrets. Its allowlist of known spec failures,
+[tests/data/known_failing.json](tests/data/known_failing.json), is empty.
+
+- **tests** on Ubuntu 24.04 and Windows, Python 3.9 and 3.14, one leg per mode (normal, strict), in order:
+  1. `tools/py39_lint.py`;
+  2. `tools/green_tests.py 4 --modes <mode>`: every `tests/test_*.py` in its own process, wall-clock bounds relaxed;
+  3. in the normal leg only, `tools/run_check.py run --all --seeds 41 --workers 4 --allowlist`: every authored spec
+     (initial state, idle, reference and wrong plans).
+- **slow** on the same systems and Pythons: `tools/green_tests.py 4 "slow_*.py"`, normal and strict. It fails the
+  build like the unit suite.
+- **perf** on Ubuntu 24.04 and Windows, Python 3.14: `tools/green_tests.py --perf --attempts 3`, each wall-clock bound
+  alone, normal and strict, best of 3; failing all 3 fails the build. Runners are slower than the machine the bounds
+  were set on (the worst reported failure was 1.48 times its limit; the true worst may be higher), so the job doubles
+  every absolute or difference limit (`HOUSE_SIM_PERF_HEADROOM=2`): such a test passes under twice its limit.
+  Without it, `--perf` asserts the bounds as written.
+
+## Project status and limits
+
+House AI is a partial implementation of a large household-robot requirements catalog. The full list, with measured
+numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
+
+- **Coverage**: 243 of 2,720 entries have an authored spec; 2,476 have none yet and 1 is blocked. The DONE evidence
+  from `--verify` is git-ignored, so a fresh clone has no DONE count. 12 specs use schema 4 (hardened verification,
+  [docs/SCHEMA4_MIGRATION.md](docs/SCHEMA4_MIGRATION.md)); none is HARDENED yet (that needs many seeds, the split key
+  and reviews), so none of them counts as DONE. By the counts in section 1 of [KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md),
+  75 of the 116 cheating plans from an independent review still pass, and 7 of the 15 found by a review of the pilot.
+- **Physics**: lumped and rule-based. No rigid-body dynamics, collision geometry, fluid flow or deformables; liquids
+  are scalar volumes; fire, gas, flooding and power faults are rule models.
+- **Perception gap**: episodes use realistic perception while most specs verify under oracle perception, so even the
+  privileged oracle does not reach 100% on the whole dev split.
+- **Not claimed**: no learned policy or LLM training, no sim-to-real transfer, no recognition from sensor data, no
+  open-ended language understanding. Five seeds of generated houses do not cover every home.
+
+## Repository map
+
+| Path | What it holds |
+|---|---|
+| [house_env.py](house_env.py) | Launcher and public imports (`HouseEnv`, `make_house`, ...) |
+| [house_sim/kernel/](house_sim/kernel) | World state and journal, actions, time, geometry, perception, camera, robot body, physics (`phys/`), evaluation, replays; `util.py` holds shared helpers |
+| [house_sim/systems/](house_sim/systems) | `core.py` and the 16 mechanics domains |
+| [house_sim/tasks/](house_sim/tasks) | Spec expansion, setup, plan runner, skills, multi-seed verifier, schema-4 hardening (`battery/`, `lint.py`, `escapes.py`, `checklog.py`) |
+| [house_sim/generator/](house_sim/generator) | Procedural houses and households |
+| [house_sim/eval/](house_sim/eval) | Harness, agents, LLM transport, leaderboard, splits, dataset export, viewer, Gym-style env |
+| [house_sim/data/](house_sim/data) | Declarative data: object types, physics laws and materials, robot profiles, calendar, generator tables, vocabulary, speech, verification settings |
+| `house_sim/*.py` | `cli.py` the command line, with `language.py` its small command grammar; `audit.py` the `--verify` audit, coverage report and section demos; `compiler.py` compiles specs into `tasks/specs.jsonl`; `catalog.py` parses the catalog; `world.py` and `agent.py` the legacy `--rooms` layouts and search baseline; `engine.py` and `predicates.py` old import paths |
+| [catalog/](catalog) | `raw/` supplied inputs (byte spans pinned: never edit), `entries.jsonl`, `records/`, `review/` |
+| [tasks/](tasks) | `authored/` specs, compiled `specs.jsonl`, `id_to_family.jsonl`, `examples/` (19 first-prototype bundles kept as history; the current loader refuses them) |
+| [tests/](tests) | Unit tests (`test_*.py`) and the slow set (`slow_*.py`); `tests/data/` holds pinned digests and goldens, the perf registry and the CI allowlist |
+| [tools/](tools) | CI runners (`green_tests.py`, `run_check.py`), `run_ci_local.py` (CI's steps on your machine), the Python 3.9 lint, benchmarks, audits, `show_house.py` |
+| [training/](training) | Example trainers and their `requirements.txt` (optional, not part of the simulator) |
+| [demos/](demos), [datasets/sample/](datasets/sample), [reports/](reports) | `demos/`: the five sample replays and their manifest. `datasets/sample/`: a small exported dataset (a test fixture). `reports/`: generated output, git-ignored ([reports/README.md](reports/README.md)) |
+| [setup.py](setup.py) | Optional pip packaging; [setup_project.py](setup_project.py) is the offline health check |
+
+## Documentation
+
+| If you are | Read |
+|---|---|
+| New here | [KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md): measured coverage, approximations and what is unbuilt |
+| Changing mechanics | [KERNEL_API.md](docs/KERNEL_API.md) (kernel contract) and [CONVENTIONS.md](docs/CONVENTIONS.md) (cross-domain rules, ownership, determinism) first; [DOMAINS.md](docs/DOMAINS.md) and [domains/](docs/domains) (one page per domain, with its fidelity limits); [GENERATOR.md](docs/GENERATOR.md) (house generator, generations 1 and 2); [PERCEPTION.md](docs/PERCEPTION.md) (oracle and realistic perception, the camera); [PHYSICS.md](docs/PHYSICS.md) (lumped physics); [DIALOGUE.md](docs/DIALOGUE.md) (asking, reporting, the robot's memory); [SAFETY_AND_PRIVACY.md](docs/SAFETY_AND_PRIVACY.md); [ACTION_API.md](docs/ACTION_API.md) (`HouseEnv.step` and the action table) |
+| Writing tasks | [AUTHORING_GUIDE.md](docs/AUTHORING_GUIDE.md) (how to write a spec); [TASK_SPEC.md](docs/TASK_SPEC.md) (the format, schemas 2, 3 and 4); [SCHEMA4_MIGRATION.md](docs/SCHEMA4_MIGRATION.md) (moving a legacy spec to schema 4); [EVALUATION.md](docs/EVALUATION.md) (what DONE means); [REVIEW.md](docs/REVIEW.md) (reviewing schema-4 exemptions, escapes and new specs) |
+| Evaluating or training agents | [EVAL_HARNESS.md](docs/EVAL_HARNESS.md) (harness, agents, LLM providers, safety rails, results, leaderboard); [EVAL_CONTRACTS.md](docs/EVAL_CONTRACTS.md) (the eval interfaces); [SPLITS.md](docs/SPLITS.md) (splits and the hidden test set); [DATASET.md](docs/DATASET.md) (dataset export); [VIEWER.md](docs/VIEWER.md) (episode viewer); [TRAINING.md](docs/TRAINING.md) |
+| Looking for background | [ASSETS.md](docs/ASSETS.md) (provenance and licence of the supplied inputs); [design/](docs/design) (design notes for the tier-1 work and verification hardening, written before the code; their status lines may be out of date); [ARCHITECTURE.md](docs/ARCHITECTURE.md) and [EXTENDING.md](docs/EXTENDING.md) (history: the first prototype, v1) |
+
+## Ground rules for contributors
+
+- **Determinism**: iterate `sorted(...)` over sets; take randomness only from `ctx.rng`, `tick.rng(name)` or the setup
+  rng; never module-level `random` or wall-clock time.
+- **Journal-only mutation**: change state only through `World` (`w.mut`, `w.spawn`, `w.set_path`, ...); never edit
+  dicts from `w.ent()` or `w.room()` or keep them across steps. Strict mode (`HOUSE_SIM_STRICT=1`) catches it.
+  Perception code (`Realism.observe()`, `note_step()`) must not write to the World at all: it raises `RuntimeError`.
+- **Ownership and tests**: each object type and action has one owning domain (a duplicate fails at import); every new
+  mechanic needs unit tests that show it can fail; every `.py` file in `house_sim/`, `tools/`, `tests/` and the top
+  level must pass `tools/py39_lint.py`.
+- **Pinned data**: files are LF (`core.autocrlf false`) and `catalog/raw/` is never edited. Layouts pinned by
+  `tests/data/gen1_digests.json` and `room_golden.json` move only with a reviewed re-record. `known_failing.json`
+  stays empty; perf tests are registered in `tests/data/perf_tests.json`.
+- **No network, no paid calls**: tests and CI run offline. Ask the project owner, with a cost estimate, before any paid
+  LLM run or sending data off the machine.
+- **Behaviour checks**: around a change that must keep behaviour, run `tools/determinism_hashes.py before.json` before
+  it and `... after.json` after it (add `--paths world` for just the five 48-hour world runs; all 194 cases take many
+  minutes), then `tools/determinism_hashes.py --compare before.json after.json`, which exits 1 with `DIFF` lines on
+  any difference. `tools/determinism_hashes.py --help` prints the options.
+- **Split key**: tell the owner before creating the real split key. Private split material (`~/.house_ai`,
+  `split_key`, `test_manifest.json`, `*__PRIVATE*`) is never committed.
 
 ## License
 
-Apache License 2.0: see [`LICENSE`](LICENSE).
+Apache License 2.0: see [LICENSE](LICENSE).

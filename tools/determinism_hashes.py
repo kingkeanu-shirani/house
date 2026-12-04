@@ -125,6 +125,9 @@ def one(argv):
 
 
 def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):        # never taken as an output file name
+        print(__doc__.strip())
+        return 0 if argv else 2
     if argv[:1] == ["--one"]:
         print("@@" + json.dumps(one(argv[1:4])))
         return 0
