@@ -41,7 +41,7 @@ import json
 import math
 import re
 
-from ..kernel import body, camera, dialogue, geometry, physics, reports, speech
+from ..kernel import body, camera, dialogue, geometry, outcomes, physics, reports, speech
 from ..kernel import mind as mind_mod
 from ..kernel.actions import action, owner_asks, require_access
 from ..kernel.phys import contain, impact, lawbook, liquids, support
@@ -1042,7 +1042,10 @@ def approach(ctx):
                               hazard_filter=ctx.route_filter)
     require(path is not None, "No clear path to it")
     walked = ctx.motion(path, start, extra_s=APPROACH_SETTLE_S)
+    out = outcomes.measured(ctx, "approach", ctx.data["motion"])
     w.robot_m()["pos"] = list(walked[-1]) if walked else list(start)
+    if out is not None:
+        outcomes.consequences(ctx, out)
     if ctx.data["motion"]["cut"] is not None:
         return body.BATTERY_CUT_TEXT.format(ctx.data["motion"]["meters"])
     return "Approached " + target
@@ -1179,6 +1182,10 @@ def pick_up(ctx):
     plan = ctx.lift_plan(target, hands="both" if ctx.args.get("grip") == "two_hand" else ctx.args.get("hand"))
     hands, grip = take_hold(ctx, target, plan, LIFT_NO_HAND, ctx.args.get("grip"))
     check_handling(ctx, target)
+    out = outcomes.measured(ctx, "pick_up", {"target": target, "hands": hands, "grip": grip})
+    if out is not None and out["status"] == "slip":
+        outcomes.consequences(ctx, out, target)
+        return "The grasp slipped; {} was not lifted".format(target)     # time and energy spent, nothing taken
     m = w.mut(target)
     before = m.get("location")
     before_relation = m.get("relation")
@@ -1195,6 +1202,8 @@ def pick_up(ctx):
     log_mess_move(w, target, before, "robot", before_relation)
     from ..kernel.realism import TOUCH_FIELDS
     ctx.grant(target, "touch", TOUCH_FIELDS)
+    if out is not None:
+        outcomes.consequences(ctx, out, target)
     return "Picked up " + target
 
 
@@ -1337,6 +1346,7 @@ def place(ctx):
     release_from_hands(w, target)
     dest = place_item(ctx, target, ctx.args.get("destination"), ctx.args.get("relation"), ctx.args.get("spos"),
                       ctx.args.get("cell"), ctx.args.get("shelf"), ctx.args.get("orientation"))
+    out = outcomes.measured(ctx, "place", {"target": target, "destination": dest})
     w.log_move(target, before, dest)
     log_mess_move(w, target, before, dest, "held")
     if lawbook.active("setdown") and w.ent(target).get("relation", "on") in ("on", "in"):
@@ -1346,6 +1356,10 @@ def place(ctx):
         # an open container set down on its side or upside down pours out what it cannot hold (the kernel's open-spill
         # rule; core place's orientation is no domain's, so it applies whatever the open_spill law's state)
         liquids.orientation_spill(w, target, by="robot")
+    if out is not None:
+        outcomes.consequences(ctx, out, target)
+        if out["status"] == "drop":
+            return "{} fell as it was set down".format(target)
     return "Placed {} {} {}".format(target, w.ent(target).get("relation", "on"), dest)
 
 

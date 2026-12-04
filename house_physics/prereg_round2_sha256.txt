@@ -1,0 +1,9 @@
+Round-2 physics pre-registration, frozen 2026-11-30T04:41Z, committed here before any round-2 check code or result.
+
+prereg_round2.json is a byte-identical copy of the orchestrator's orchestration/physics/round2/prereg.json
+(it held no absolute path, so nothing was stripped). prereg.json is authoritative; prereg.txt is rendered from it.
+
+sha256
+9fe49ca4b19c064b71ce244b9f177445bb9f66ae7cc66e64183467df04ed421a  prereg_round2.json (= round2/prereg.json)
+35783a8fffc8cc76bb7b137b1bee948ba1bd2ce54ea6c01c2e2e9cbacc9f605a  round2/prereg.txt (not copied; rendered from the json)
+157517bfbe4de22c614baf179360983286effd4a1732a2fde8d940aa76a40105  round2/freeze_probe/render_txt.py

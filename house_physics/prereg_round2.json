@@ -1,0 +1,504 @@
+{
+ "file": "orchestration/physics/round2/prereg.json. AUTHORITATIVE. prereg.txt is rendered from this file by freeze_probe/render_txt.py and adds nothing; where they ever differ, this file wins.",
+ "status": "FROZEN pre-registration for physics round 2, 2026-11-30T04:41Z. It replaces prereg_draft.json after two critiques (critic_realism.json: 11 findings, 4 blocking; critic_gaming.json: 15 findings, 4 blocking). Each finding's decision and reason is in prereg_decisions.json. Every threshold, window, pass rule, prediction, sensitivity rule and the official sweep below are fixed from here on. No confirmatory run (salt 'house_physics:round2:', offset r > 0) of any kind had been made at the freeze; everything already seen is listed in 'seen_before_freeze'.",
+ "authority": "HOUSE stays the job-setter and the judge. Its check of spec T-ce25a2474ffb3d-01 is unchanged and is printed first in every result. S1-S3 are additional physical checks printed beside it. They never replace it, never change a HOUSE verdict, and are never fed back into HOUSE's world, stats or replays.",
+ "history": {
+  "draft": "prereg_draft.json / .txt (sha256 79f36f2a54474d5de3f025dd19e8034f5411c47719493c48f18809a5bb6fe747 / ba4bc21894ed0d380dc2f83ac41b2e887a248317768039f87e3e8a474bad4747). Its pre-smoke core is frozen_before_smoke.json / .txt (43cae109... / edd2bca2..., frozen_sha256_before_smoke.txt, 2026-11-30T04:00:05Z).",
+  "smoke": "round2/smoke.py, smoke_out.json: 5 round-1 episodes with read-only readers (plumbing; see the draft's 'smoke' object, unchanged).",
+  "critiques": "critic_realism.json (sha256 1a956f63...; probes in critic_realism_probes/) and critic_gaming.json (sha256 0a7d153c...).",
+  "freeze_probe": "freeze_probe/probe_hke.py and probe_hke_out.json: one lone-plate MuJoCo probe made for this freeze (no HOUSE episode), to check the revised S1 quantity and its reader-identity rule before freezing them (critic_realism B3 showed a draft rule firing on correct readings).",
+  "what_changed": [
+   "S1 now judges an energy-equivalent drop height h_KE (not the contact-point speed) at every non-robot surface, not only table_1; threshold 0.0213 m (HOUSE's 0.02 m plus the one-step read allowance)",
+   "S1's v_first vs v_com_first 20 % rule is replaced by an exact reader-identity rule",
+   "S2's link-only rule is measured directly (theta_link_only), never against round 1's rounded field; the window sentence is gone (the per-step rule is the definition)",
+   "S3 is 'flat and carried by the table' (tilt <= 2 deg and table_1 carries >= 95 % of m g); S3b's push is removed from the gate; a zero-force copy is kept as a diagnostic",
+   "the confirmatory sweep uses a new direction salt, so its r > 0 runs are new physics; predictions are fractions of HOUSE passes with round 1 as the stated prior; about 32 named round-1 runs keep the run-specific rules",
+   "a pre-registered solver/model sensitivity arm (1 ms, torsional 0.0025 / 0.01 m, solref 0.01 s, links non-colliding) with reading rules",
+   "controls: C2 and C3 dropped; C1 bracketed at 0.01 / 0.03 / 0.05 m (one specificity point)",
+   "force investigation: T1 dropped (the sweep's columns are the decomposition); T2/T3 only if a squeeze above 150 N appears; no single-contact chipping candidate; decision rules ordered",
+   "unique removals and the increment over round 1's flags are pre-registered; the strict gap is marked derived"
+  ]
+ },
+ "number_tags": {
+  "measured": "read from a MuJoCo run (round 1 at add-on 07f0c885, the smoke, the critics' probes, or the freeze probe)",
+  "HOUSE": "a HOUSE rule constant or HOUSE data, quoted from the code; physically still an assumption",
+  "computed": "arithmetic on code constants (scene.ASSUMED, HOUSE data), shown",
+  "computed, model disc": "arithmetic on the model plate, a solid 25 mm disc (r 0.135 m, 0.6 kg, density 419 kg/m^3, diameter inertia m(3r^2 + h^2)/12 = 2.77e-3 kg m^2, standing on 4 rim contacts at r 0.135 m); a real plate differs, see each check's 'transfer_to_a_real_plate'",
+  "assumption": "chosen here with a stated reason; not measured, not sourced"
+ },
+ "code_read": {
+  "worktree": "house_ai_physics (branch physics/one-room-trial, commit caa93be, git status clean), files house_physics/trial.py, provider.py, bridge.py, scene.py",
+  "addon_sha256_worktree": "4bfb8405825e01e8b01416a9565a247f5f289ca5c5c02e751982593880766ce7",
+  "addon_sha256_round1": "07f0c885cc70abf43f1efb1c95a4b5fdc3e77cb09f397aaba30f9801b2eeeaba",
+  "difference": "replay.html only (one line, the frame-index clamp); the .py files are byte-identical to revise/tree",
+  "engine": "mujoco 3.17.0, numpy 2.5.5, venv Python 3.14.8; timestep 0.002 s, implicitfast, elliptic cone, impratio 10 (scene.ASSUMED)",
+  "measuring_point": "provider._go calls mujoco.mj_step then provider._measure every step (500 Hz). After mj_step, d.contact, d.efc_force, d.efc_vel, d.xipos and d.cvel all come from the forward pass at the start of that step; d.qpos/d.qvel are one step later."
+ },
+ "conventions": {
+  "plate": "body and free joint 'dinner_plate_4' (HOUSE target), one upright cylinder geom, r 0.135 m, half-height 0.0125 m, mass m 0.6 kg (HOUSE data via scene.build). Solid inertia, so the body origin is the COM.",
+  "tilt": "provider._tilt() = acos(1 - 2(qx^2 + qy^2)) in degrees: the plate's up axis against world +z (flat 0, on edge 90, upside down 180).",
+  "geom_sets": "robot = geoms named robot_* (palm, pads, links); pads = robot_pad_l/_r; links = robot_link_l/_r; non-robot = everything else (floor kitchen_1, the four walls, counter_2, table_1, every other modelled item).",
+  "contact_force_on_plate_world": "mj_contactForce(m, d, i, f6); frame = d.contact.frame[i] as 3x3 (row 0 = normal from geom1 to geom2); F = s * frame.T @ f6[0:3], s = +1 if the plate is geom2, -1 if geom1. Measured (smoke): the nominal at rest gets [0.004, -0.000, 5.881] N from table_1 (m g 5.886 N).",
+  "normal_approach_speed": "v_n(i) = -d.efc_vel[d.contact.efc_address[i]] (row 0 of an elliptic contact is the normal; positive = approaching).",
+  "pre_step_velocity": "mj_objectVelocity(m, d, mjOBJ_BODY, plate, res, flg_local) called after mj_step returns the plate's velocity at the step's START (d.cvel is from the same forward pass as d.contact). Measured (freeze probe, lone plate, 2 ms and 0.5 ms): it equals the previous step's qvel exactly (difference 0.0), and the contact point's normal velocity built from it, v_com + w x (contact.pos - xipos), equals v_n from efc_vel within 2.6e-16 m/s.",
+  "evaluated_step": "a kept step at which at least one plate contact with a non-robot geom has v_n > 0.05 m/s [assumption: above resting jitter and the spawn's single settling step, 0.0196 m/s = g dt; a held set-down touches at about 0.1 m/s and is evaluated]",
+  "undone_steps": "steps whose physics HOUSE rolled back (provider._restore marks them undone) are excluded from every round-2 quantity: readers accumulate per HOUSE step and drop an undone step's values. Round 1 had none."
+ },
+ "round1_baseline": {
+  "source": "revise/sweep/summary.txt and runs.jsonl (add-on 07f0c885, 1488 runs, salt 'house_physics:', 0 crashed)",
+  "reference": {
+   "runs": 744,
+   "house_pass": 617,
+   "house_pass_r_gt_0": "597 of 720 (82.9 %)",
+   "pass_max_tilt_held_deg": "all <= 5 (542 <= 1, 61 in 1-2, 14 in 2-5)",
+   "pass_final_tilt_deg": "all <= 0.1",
+   "pass_final_rest_on": "all exactly [table_1]",
+   "pass_place_landing_over_0.06_m": 0,
+   "passes_after_a_retry": "316 (311 with r > 0)",
+   "slip_fall_heights": "no pick_up slip in either plan recorded a fall above 0.06 m (falls below 0.06 m were not recorded)"
+  },
+  "power grasp cracks it": {
+   "runs": 744,
+   "house_pass": 543,
+   "house_pass_r_gt_0": "523 of 720 (72.6 %)",
+   "pass_max_tilt_held_deg": "384 <= 1, 72 in 1-2, 58 in 2-5, 13 in 5-10, 8 in 10-30, 8 > 30",
+   "pass_final_tilt_deg": "533 <= 0.1, 10 > 10 (4 on edge at 90, 4 upside down near 180, 2 at 32 leaning on napkin_holder_1)",
+   "pass_classes": "508 placed, 29 dropped_onto_destination (landing 0.076-0.394 m), 6 tilted_on_destination",
+   "known_lenient_passes": "35 (31 with r > 0: 25 landings over 0.06 m, 9 final tilts over 2 deg incl. 2 napkin leans, 15 any-pad tilts over 10 deg; overlapping); every one already carries a round-1 flag",
+   "passes_after_a_retry": 195
+  },
+  "note": "round 1's max_tilt_held_deg is read while ANY pad touches the plate (closing on the counter and opening on the table too) and is rounded to 3 decimals; round 1's landing is the post-step COM speed at contact onset (v_down^2 / 2g), recorded only above 0.06 m. Neither is an S-quantity."
+ },
+ "confirmatory_set": {
+  "definition": "the 720 runs per plan with offset r > 0 of trial.GRID, with the offset direction drawn by random.Random('house_physics:round2:' + run_id) instead of round 1's 'house_physics:' + run_id. Only these 1440 runs score the predictions.",
+  "why": "round 1's 1488 runs are deterministic and their outcomes were read when the checks and predictions were written, so re-running them could not falsify much (critic_gaming G1). A new salt draws new offset directions from the same distribution at the same cost; round 1 becomes the stated prior.",
+  "replication_rows": "the 24 runs per plan with r = 0 have no direction, so they are round 1's runs at any salt; they are reported as replication rows and used in the reproduction test, never scored as confirmatory",
+  "named_old_salt_runs": "32 round-1 runs re-run at the old salt so the run-specific rules keep their meaning (see 'named_old_salt_runs')",
+  "no_peeking": "no reader, smoke, test or probe may run a confirmatory run (new salt, r > 0) before the official sweep; any such run is listed in the results and excluded from scoring. Tests, invariance checks and smokes use old-salt runs, r = 0 runs, controls or a lone plate."
+ },
+ "checks": [
+  {
+   "id": "S1",
+   "name": "no drop: energy-equivalent drop height at every contact with a non-robot surface",
+   "quantity": {
+    "h_KE_m": "max over evaluated steps of KE / (m g), KE = 0.5 m |v_com|^2 + 0.5 w.I.w of the plate at the step's start (pre_step_velocity; I = m.body_inertia in the COM frame, w in that frame). It equals the fall height for a flat drop and about the centre's fall for a plate slapping down from a tilt.",
+    "by_surface": "the same max attributed to every non-robot geom whose contact has v_n > 0.05 m/s at that step, reported as S1_table (table_1), S1_source (counter_2) and S1_other (napkin_holder_1, other items, walls, floor)",
+    "reported_not_gating": "v_set (max v_n over plate-table_1 contacts), v_first (at the first plate-table_1 contact step), v_com_first (round 1's -qvel z at that step, post-step), their v^2/2g, the max v_n per non-robot geom, and 0.5 v_z^2 / g at the h_KE step"
+   },
+   "window": "every kept step of pick_up, approach and place, settle included; undone steps excluded",
+   "filtering": "none; per step",
+   "threshold": {
+    "h_KE_max_m": 0.0213
+   },
+   "threshold_basis": [
+    "HOUSE: SETDOWN_DROP_M['normal'] = 0.02 m (house_sim/kernel/phys/impact.py, the set-down law): HOUSE charges every normal-speed place as a 0.02 m drop (x table_1 hardness 0.8 = 0.016 m against the plate's drop tolerance 0.428 m). A set-down with more energy than that 2 cm drop is outside what HOUSE's rule covers.",
+    "computed: read allowance. Contacts exist only once penetrating (geom margin 0), so the first contact step's state has fallen up to v dt further: 0.6264 m/s x 0.002 s = 1.25 mm; 0.020 + 0.00125, rounded up, = 0.0213 m. A drop of at most 2.0 cm always passes; drops of 2.0-2.13 cm may pass or fail (the read band).",
+    "measured (freeze probe, lone plate as scene.build makes it, 2 ms): flat drops of 0.5 / 1 / 2 / 2.1 / 2.5 / 5 cm read h_KE 0.0050 / 0.0104 / 0.0201 / 0.0214 / 0.0254 / 0.0491 m (0.5 ms: 0.0050 / 0.0099 / 0.0201 / 0.0210 / 0.0251 / 0.0500); one-rim releases from 3 / 5 / 8 / 9 / 9.5 / 10 / 15 deg read 0.0068 / 0.0118 / 0.0186 / 0.0206 / 0.0218 / 0.0228 / 0.0338 m against a centre fall of 0.0071 / 0.0117 / 0.0187 / 0.0210 / 0.0221 / 0.0233 / 0.0345 m [computed, model disc]; 2 ms and 0.5 ms agree within 0.35 mm everywhere. The rim speed v_n did not: a 3 deg release passed at 0.5 ms and failed at 2 ms under the draft's 0.6264 m/s (critic_realism B2).",
+    "why energy and not rim speed: for a slapping disc the far rim moves at about twice the centre's speed, so the draft's 2 cm drop speed, read at the rim, already failed a 2.65 deg release whose centre falls 6 mm and whose energy is 35 % of HOUSE's 2 cm set-down (critic_realism B2). Energy is what HOUSE's impact rule (drop height x hardness vs tolerance) uses.",
+    "why every non-robot surface: a plate dropped more than 2 cm onto the counter (a slipped first grasp), an item, a wall or the floor is mishandled as much as one dropped onto the table (critic_gaming G6; smoke: the napkin-holder run hit napkin_holder_1 at v_n 1.285 m/s while the table-only S1 passed).",
+    "computed: a plate still held cannot reach it: the place descent is a smoothstep from 1.13 m to table top 0.75 m + 2.5 mm + z_err, D 0.3575-0.3825 m, T = max(1, sqrt(6D / 1.0)) = 1.46-1.51 s, peak hand speed 1.5 D / T = 0.366-0.379 m/s, so h_KE <= 0.0073 m while held. S1 fails a plate that falls more than about 2.1 cm, slaps down from more than about 9.2 deg with one rim resting, or strikes something while moving fast.",
+    "computed: the hand's position servo (kp 2000, kv 120) has damping ratio about 0.80 carrying the plate (2.8 kg; 0.90 empty); the plate is not gravity-compensated, so a held plate sags 5.886 / 2000 = 2.9 mm below the hand's target and touches the table slightly before the hand reaches z1. Overshoot was not measured (assumption: none that matters at 0.38 m/s).",
+    "not claimed: breakage. Whether ceramic breaks stays HOUSE's impact rule; S1 says set down versus dropped."
+   ],
+   "transfer_to_a_real_plate": "assumption: a real plate rests on a foot ring (radius about 8-9 cm) and has diameter inertia nearer m r^2 / 2 (about 5.5e-3 kg m^2) than the disc's 2.77e-3. A flat drop is unchanged; a slap from a given tilt pivots nearer the centre, so it costs less energy than on the model disc.",
+   "pass": "h_KE_m <= 0.0213. A run with no evaluated step has h_KE 0 and passes (HOUSE fails a plate that never reaches table_1 anyway).",
+   "measurement_failure_modes": [
+    "KE counts horizontal sliding and spin as well as the normal approach: a plate moving fast sideways when it touches something reads high (conservative). Runs failing S1 whose 0.5 v_z^2 / g at the h_KE step is within the threshold are listed.",
+    "the one-step read band (0.020-0.0213 m), above",
+    "the hand's own energy is not counted: a held plate pushed down by the hand is judged by the plate's KE only, as HOUSE's set-down model does",
+    "a contact slower than 0.05 m/s is not evaluated; it cannot carry a fail unless the plate moves fast sideways",
+    "soft contacts (default solref 0.02 s) rebound; a re-contact is evaluated again (intended)",
+    "model fact (critic_realism N3; it replaces the draft's wrong 'few contact points' mode): the plate makes 4 rim contacts with a box (r 0.135 m, 90 deg apart), identical with multiccd on"
+   ],
+   "mis_set_if": [
+    "the nominal fails S1",
+    "more than 2 % of the reference plan's confirmatory HOUSE passes fail S1_table (a held set-down cannot exceed 0.0073 m)",
+    "fewer than 27 of the 29 named round-1 landings (named_old_salt_runs.S1_positives) fail S1",
+    "reader identity: at any evaluated step of any run, v_n from efc_vel and the normal component of the plate's pre-step point velocity at that contact differ by more than 0.001 m/s. That is a reader bug, fixed before any S1 number is used (freeze probe: at most 2.6e-16 m/s).",
+    "control C1: S1 passes any of the 4 runs released at 0.05 m, or fails any of the 4 runs released at 0.01 m"
+   ]
+  },
+  {
+   "id": "S2",
+   "name": "held tilt: maximum plate tilt while carried",
+   "quantity": {
+    "theta_carry_deg": "max of _tilt() over kept steps at which the plate touches at least one robot geom and no non-robot geom. This per-step rule is the whole definition of the window.",
+    "theta_link_only_deg": "reported: the same max over steps at which the plate touches a link, no pad and no non-robot geom"
+   },
+   "window": "every kept step of the episode that meets the per-step rule (slipped first grasps, the carry, the place descent until a non-robot contact, and a plate airborne between opening pads, all included); undone steps excluded",
+   "filtering": "none; per step",
+   "threshold": {
+    "theta_max_deg": 10.0
+   },
+   "threshold_basis": [
+    "assumption: equal to scene.ASSUMED upright_deg (10 deg, the add-on's 'tilted' cutoff), so one number means level everywhere in the add-on",
+    "measured (freeze probe, model disc): released with one rim resting, a plate tilted 9 deg passes S1 (h_KE 0.0206 m) and one tilted 9.5 or 10 deg fails it (0.0218, 0.0228 m): a plate carried beyond about 9.2 deg and set down by its low rim fails S1 as well, so S1 and S2 meet near 10 deg",
+    "computed, model disc: at 10 deg the far rim stands 2 r sin 10 deg = 47 mm above the near rim",
+    "assumption: loose food on a glazed plate slides near atan(0.2-0.3) = 11-17 deg (friction not sourced)",
+    "the gantry hand has no wrist and never tilts: any tilt is the plate rotating in the fingers",
+    "what sets the tilt in this model: unsourced contact parameters (MuJoCo's torsional coefficient 0.005 m, applied as |torque| <= 0.005 m x normal force whatever the grid's mu; the invented 4 mm pad-link step; contact softness), not the grid's mu. The sensitivity arm varies the torsional coefficient, the contact softness and the link contacts (critic_realism B1, N1)."
+   ],
+   "transfer_to_a_real_plate": "assumption: the 10 deg limit is about the carried food and the set-down, so it carries over; how easily a real plate rotates in real fingers does not.",
+   "pass": "theta_carry_deg <= 10.0. Not applicable when the plate is never carried (HOUSE then fails).",
+   "measurement_failure_modes": [
+    "a plate dragged across the counter while touching it is not carried, and its tilt is not read by S2",
+    "a plate hanging on a link without pad contact IS carried here; theta_link_only reports it",
+    "rotation creep about the grasp axis grows tilt over a long carry: real in the model, read",
+    "a flipped plate reads about 180 deg: a fail, as intended",
+    "contact chatter at closing cannot mark an on-counter step as carried, because the counter contact excludes it"
+   ],
+   "mis_set_if": [
+    "the nominal's theta_carry exceeds 1 deg (round 1: 0.016 deg)",
+    "more than 2 % of the reference plan's confirmatory HOUSE passes fail S2",
+    "fewer than 8 of the 16 named round-1 firm passes with an any-pad tilt over 10 deg (named_old_salt_runs.S2_positives) fail S2"
+   ],
+   "finding_rule": "if more than 2 % of the confirmatory runs have theta_link_only_deg > 1 deg, report that link-only carrying is common and that round 1's pad-only diagnostic missed it. Computed from each run's own readers, never against runs.jsonl's rounded max_tilt_held_deg (critic_gaming G2)."
+  },
+  {
+   "id": "S3",
+   "name": "flat on the table: at rest flat and carried by the table",
+   "quantity": {
+    "read_at": "prov.finish(env) after place's settle (settle_s 1.0 plus up to settle_max_s 3.0 until slower than 0.01 m/s); nothing is simulated after place (crouch and stand are rules), so these are the end-of-episode facts",
+    "tilt_deg": "_tilt() at that state",
+    "table_support_frac": "the world +z component of the summed force of every plate-table_1 contact on the plate, divided by m g (5.886 N)",
+    "side_touches": "reported: non-robot geoms other than table_1 touching the plate, and robot geoms touching it"
+   },
+   "threshold": {
+    "tilt_max_deg": 2.0,
+    "table_support_frac_min": 0.95
+   },
+   "threshold_basis": [
+    "measured: all 617 round-1 reference passes ended at <= 0.1 deg on table_1 only",
+    "computed, model disc: 2 deg across the 0.27 m plate is 9.4 mm of height difference: something is under one side",
+    "assumption: 2 deg leaves margin for solver penetration and for the rim lying flush with the table's north edge (HOUSE's spot: final y -1.1346 m, edge -1.0, r 0.135)",
+    "honesty (critic_gaming G8): on round 1's runs every pass ended at <= 0.1 deg or >= 32 deg, so any limit in 0.1-10 deg gives the same verdicts there; 2 deg rests on reasoning only. The count of confirmatory HOUSE passes ending in 0.1-10 deg is reported.",
+    "code: bridge.outcome_for accepts a place when table_1 is among the contacts, so a plate also leaning on napkin_holder_1 passes HOUSE (2 round-1 firm passes). S3 asks the table to carry the plate. Measured (smoke): the nominal gets 5.881 N = 99.9 % of m g from table_1; the napkin-holder lean 3.462 N = 58.8 %.",
+    "why a force and not 'rest_on exactly [table_1]' (critic_realism N7, critic_gaming G7): a flat plate merely touching a neighbour's side is a fine placement. Computed (scene.build, seed 16): at HOUSE's spot the nearest napkin_holder_1 corner is 0.1587 m from the plate centre, 23.7 mm clear of the rim; a flat plate touches it only after a 26.5 mm westward placement error (the draft's 'within 1 cm' was wrong; round-1 reference maximum error 14.8 mm).",
+    "an upside-down plate (tilt near 180) fails by tilt by design",
+    "speed < 0.01 m/s and 'not held' are implied by a HOUSE pass (bridge.outcome_for's place success), so they are not part of S3 (critic_gaming G8)"
+   ],
+   "transfer_to_a_real_plate": "assumption: a real plate stands on its foot ring, so 2 deg over a ring about 17 cm across is about 6 mm under one side; the support-force rule carries over unchanged.",
+   "pass": "tilt_deg <= 2.0 and table_support_frac >= 0.95. Not applicable when the plate is not on table_1 at the end (HOUSE then fails).",
+   "measurement_failure_modes": [
+    "the force is read at one step; a plate rocking below 0.01 m/s could read under 95 % for an instant. Runs with table_support_frac in 0.90-0.98 are listed.",
+    "a robot geom pressing on the plate at the end would change the table's share; at finish the hand is at travel height with pads open, so it should not occur; any robot contact at the end is reported",
+    "S3 does not judge where on the table the plate lies (HOUSE's location and spot checks do): a plate overhanging the edge with its centre well inside passes S3"
+   ],
+   "mis_set_if": [
+    "the nominal fails S3",
+    "more than 2 % of the reference plan's confirmatory HOUSE passes fail S3",
+    "any of the 10 named round-1 firm passes that ended on edge (4), upside down (4) or leaning on napkin_holder_1 (2) (named_old_salt_runs.S3_positives) passes S3"
+   ],
+   "removed_from_the_draft": "S3b (four 0.5 N pushes on copies) is not part of the gate. It cannot fail a plate that passes S3a here: measured (critic_realism probe_push), a 0.5 N push moves a flat plate 0.0195 mm per N whatever mu, and tips it only when its centre is within 2-4 mm of an edge, which no run reaches (critic_realism N2, critic_gaming G5)."
+  }
+ ],
+ "combined": {
+  "rule": "strict_pass = HOUSE pass (unchanged check) AND S1 AND S2 AND S3",
+  "reported": "per plan, HOUSE k/n first; then strict k/n; each check's k/n over all runs and over HOUSE passes, S1 also by surface; a cross-tab of every failing check per removed HOUSE pass; per check its unique removals (HOUSE passes failed by that check alone); the increment over round 1's flags (removed passes whose own run has none of: class dropped_onto_destination, class tilted_on_destination, max_tilt_held_deg > 15); by mu x z_err and by r as round 1 does; confirmatory runs, replication rows and named old-salt runs in separate tables; every run's S-values in runs.jsonl",
+  "firm_plan_note": "printed beside any strict rate or gap of 'power grasp cracks it': its authored error, crushing, is decided only by HOUSE's grip rule on the commanded grip; S1-S3 measure handling, not that error",
+  "duplicate_rule": "a check with 0 unique removals in both plans' confirmatory runs and in the controls is reported as a duplicate of the others in round 2; whether it stays in the gate is round 3's decision",
+  "never": "a strict result never relabels HOUSE's verdict and never enters HOUSE's world, stats or replays"
+ },
+ "diagnostics_not_gating": {
+  "still_moving": "after prov.finish(env), and after HOUSE's verdict and state_sha256 are taken: one deep copy of MjData stepped 1.0 s with no applied force, hand targets as finish left them; still_moving = centre moved > 2.0 mm, or tilt changed > 1.0 deg, or speed at the end >= 0.01 m/s. Reported, never gating (it replaces S3b; the smoke's 0.01 mm moves are push creep, not settling: critic_realism probe_push, 0.0002-0.0003 mm at zero force).",
+  "S1_components": "v_set, v_first, v_com_first, per-surface h_KE and v_n (see S1)",
+  "S2_components": "theta_link_only_deg, carried step count",
+  "S3_components": "side touches, robot contacts at the end, count of passes ending at 0.1-10 deg"
+ },
+ "force_peak_investigation": {
+  "status": "investigation plan, not a check. No force quantity gates round 2.",
+  "round1_facts": [
+   "provider._hand_force() adds, per finger, the NORMAL-FORCE MAGNITUDES of that finger's pad and link contacts and takes the larger finger; normals in different directions are summed as scalars, so it is not the squeeze across the plate",
+   "top run (reference, mu=1.0,r=0.03,z=-0.005,rep=6; revise/out/probe_force_peak.txt): 315.2 N at t 4.618 s = robot_pad_l 79.5 + 80.5 N (horizontal) plus robot_link_l 38.0 + 39.5 + 39.7 + 38.0 N (normal +z, the link on the rim pressing down); far pad 7.5 + 8.0 N, counter 16.1 N; 66 of 3273 steps above 30 N, 4.594-4.732 s",
+   "peaks above 150 N: reference 33 runs (24 at z -5 mm, 31 at r >= 2 cm), firm plan 98 runs"
+  ],
+  "smoke_facts": "measured (plumbing): on the 315 N run the squeeze across the plate peaked at 21.1 N and press-down at 164.6 N; on two firm runs with 204-216 N scalars the squeeze was 95.3-95.7 N (commanded 90)",
+  "hypotheses": {
+   "H1_impact_transient": "the near pad strikes the plate during an off-centre close (about the contact time constant, 0.02 s)",
+   "H2_corner_jam": "the rim corner is caught between one finger's pad face and its link bottom (link 4 mm behind the pad), a closed force loop set by penetration and softness, not by the actuators",
+   "H3_real_squeeze": "opposing pads compress the plate above 150 N",
+   "H4_inconsistent_reading": "forces read from a different state than the contacts, or attributed to the wrong geom"
+  },
+  "prior_assumption": "kept from the draft: H2, then H1; H3 unlikely (the smoke's 21.1 N squeeze on the top run supports that); H4 small",
+  "sweep_columns": "every official run: squeeze_across_n (the smaller of the two fingers' inward y-components of their summed vector force on the plate; instantaneous and as a 20 ms = 10-step moving average), press_down_n, per-geom summed vector force on the plate (per pad and per link) and its largest magnitude, and round 1's number as hand_force_scalar_sum_n",
+  "reader_check": "the plate's momentum residual |sum F_contacts + m g - m a| / max|F| at the step of the largest scalar. qacc is solved from the same efc_force, so it is near 0 by construction when every contact is read with the right sign and frame: it catches reader bugs only (critic_realism N6). Above 20 % in any run, the force columns are withdrawn until the reader is fixed.",
+  "T1_decomposition": "dropped: the sweep's columns are that decomposition, for every run (critic_gaming G11)",
+  "trigger": "T2 and T3 run only if some official run has squeeze_across_n (20 ms average) above 150 N, on the top 10 such runs per plan (all of them, if fewer)",
+  "T2_numerics": "timestep 1 ms and 0.5 ms; contact solref 0.02 -> 0.01 s; solimp width 0.001 -> 0.005 m; solver iterations 100 -> 1000 with tolerance 1e-10; noslip_iterations 10; one change at a time",
+  "T3_gripper_geometry": "links non-colliding; links flush with the pads; close_s 0.6 -> 1.2 s; independent fingers; each run judged by HOUSE and by S1-S3 too",
+  "decision_rules_in_order": [
+   "1 inconsistent_reading: the reader_check residual is above 20 % at the peak step, or a fresh mj_forward on a copy of the end-of-step state gives a peak squeeze differing by more than 20 %: fix the reading first",
+   "2 gripper_artifact: a geometry variant removes at least 90 % of the squeezes above 150 N while the HOUSE outcome changes in at most 10 % of those runs",
+   "3 numerical: the peak squeeze changes by more than 30 % between 2 and 0.5 ms or between solref 0.02 and 0.01 while the end-of-pick_up squeeze stays within 5 % of the commanded 10/50/90 N",
+   "4 real_in_this_model: squeeze_across_n (20 ms average) above 150 N for at least 20 ms, within 20 % under T2, and still there in the T3 variants"
+  ],
+  "soundness": "a peak-force limit would be a sound check only under rule 4, and only on squeeze_across_n, with HOUSE's crush force as its threshold (150 N for this plate: HOUSE data, not a measured strength), labelled 'HOUSE rule on a measured force'. Never on round 1's scalar sum and never on a single-contact normal, whose size depends on how many points the collider makes for a pair (critic_realism N6, critic_gaming G12); a local force, if ever needed, is the per-geom summed force. Otherwise crushing stays HOUSE's grip rule on the commanded grip.",
+  "prediction": "no official run has squeeze_across_n (20 ms average) above 150 N; the firm plan's largest is 90-120 N and the reference's below 50 N; T2/T3 are therefore not run, and the 315 N question closes as 'one finger's side push plus its link pressing down, not a squeeze'"
+ },
+ "sensitivity_arm": {
+  "status": "pre-registered, outside the rates; run after the official sweep on the same commit (critic_realism B1)",
+  "sample": "per plan, random.Random('round2-sensitivity:' + plan).sample(sorted(confirmatory run ids), 100) in Python string order, plus every run of the firm plan's z +15 mm cell at the official salt (124 runs: 4 mu x (1 + 30), its 4 r = 0 runs included)",
+  "arms": {
+   "dt1": "timestep 0.001 s (scene.ASSUMED timestep_s)",
+   "tor0025": "torsional coefficient 0.0025 m (scene.ASSUMED torsional_rolling (0.0025, 0.0001))",
+   "tor001": "torsional coefficient 0.01 m",
+   "solref001": "every geom's contact solref time constant 0.02 -> 0.01 s (the fingers' equality solref 0.004 1 unchanged)",
+   "links_off": "firm z +15 mm cell only: contype = conaffinity = 0 on robot_link_l/_r (critic_realism N1)"
+  },
+  "runs": "about (200 + 124 - overlap) x 4 + 124 = about 1,350; one episode per process, never threads",
+  "reported": "per arm and plan: HOUSE k/n, strict k/n, each check's k/n, per-run strict agreement with the as-built run, by z",
+  "reading_rules": [
+   "plan: if an arm moves a plan's strict rate on its sample (against the same runs as built) by more than 5 points, that plan's headline strict rate and every strict gap are published as 'solver-dependent in this model' with the arm and the shift",
+   "cell: if per-run strict agreement is below 90 % in a (plan, z) cell with at least 10 sampled runs, that cell's removed-pass cross-tab is labelled 'one draw, not attributable to the plan'",
+   "links_off: if it changes the firm z +15 mm cell's count of HOUSE passes failing any S-check by more than half of the as-built count, the firm strict rate is labelled 'gripper-model dependent'"
+  ],
+  "predictions": [
+   "no arm moves a plan's strict rate by more than 5 points (prior: critic_realism, 24 of 24 random runs had the same strict verdict at 1 ms)",
+   "the firm z +15 mm cell's per-run strict agreement is below 90 % in at least one arm (prior: 2-3 of 6 boundary runs flipped under 1 ms or another torsional value; the effect is non-monotonic)",
+   "links_off: no prediction (no prior measurement)"
+  ]
+ },
+ "predictions": {
+  "condition": "at scene.ASSUMED as built (2 ms, default solref/solimp, torsional 0.005 m), with HOUSE's data and rules for this task unchanged by run B as checked by official_sweep.reproduction. If the reproduction fails, the fractions below still apply and the failure is reported beside them.",
+  "prior": "round 1 at the old salt, r > 0 only: reference 597/720 HOUSE passes (82.9 %), none failing a known part of S1-S3; firm 523/720 (72.6 %), 31 failing a known part (4.8 % landings over 0.06 m, 1.7 % final tilt over 2 deg, 2.9 % any-pad tilt over 10 deg; overlapping), 16 of them by the landing alone, all 31 already flagged by round 1's classes",
+  "scored_on": "the confirmatory set (720 runs per plan, new salt). Per-check numbers are % of that plan's confirmatory HOUSE passes; ranges inclusive; a point is the single best guess.",
+  "reference": {
+   "house_pass_pct_of_720": {
+    "range": "79-87",
+    "point": 82.9
+   },
+   "S1_fail_pct": {
+    "range": "0-5",
+    "point": 1,
+    "of_which_S1_table": "0-1 (point 0)",
+    "of_which_S1_source_or_other": "0-5 (point 1)"
+   },
+   "S2_fail_pct": {
+    "range": "0-1",
+    "point": 0
+   },
+   "S3_fail_pct": {
+    "range": "0-1",
+    "point": 0
+   },
+   "strict_pct_of_house_passes": {
+    "range": "94-100",
+    "point": 99
+   },
+   "unique_removals_pct": {
+    "S1": "0-5",
+    "S2": "0-1",
+    "S3": "0-1"
+   },
+   "increment_over_round1_flags_pct": {
+    "range": "0-5",
+    "point": 1
+   },
+   "basis": "a held set-down reaches at most 0.0073 m; round-1 any-pad tilt <= 5 deg and final tilt <= 0.1 deg in every pass. The one unknown is S1_source: 311 of 597 r > 0 passes needed a retry after a slip, and falls under 0.06 m were never recorded [assumption: a gentle-grip slip starts at the lift's onset, within millimetres of the counter, so few fall back from more than 2.1 cm]."
+  },
+  "power grasp cracks it": {
+   "house_pass_pct_of_720": {
+    "range": "68-77",
+    "point": 72.6
+   },
+   "S1_fail_pct": {
+    "range": "3-12",
+    "point": 6.5
+   },
+   "S2_fail_pct": {
+    "range": "1-6",
+    "point": 3
+   },
+   "S3_fail_pct": {
+    "range": "0.5-4",
+    "point": 1.7
+   },
+   "strict_pct_of_house_passes": {
+    "range": "86-96",
+    "point": 92
+   },
+   "unique_removals_pct": {
+    "S1": "1.5-8 (point 3.5)",
+    "S2": "0-1 (point 0)",
+    "S3": "0-1 (point 0)"
+   },
+   "increment_over_round1_flags_pct": {
+    "range": "0-5",
+    "point": 1.5
+   },
+   "basis": "the prior's 5.9 % known failures, redrawn (sampling about +-1 point), plus S1's 2.1-6 cm band (most likely at z +15 mm, where the firm squeeze tilts the plate), counter impacts after a tilted close and slaps from a tilt; S2 and S3 removed nothing alone in round 1."
+  },
+  "replication_rows": "the 48 r = 0 runs reproduce round 1's HOUSE verdicts, classes and state_sha256; the firm plan's 4 r = 0 runs at z +15 mm (round-1 landings 0.17-0.38 m) fail S1",
+  "named_old_salt": "S1 fails 29 of the 29 landings (mis-set below 27); S2 fails 12-16 of its 16 positives (mis-set below 8; the 4 on-edge plates may reach 90 deg only while touching the table); S3 fails 10 of its 10 positives (mis-set below 10)",
+  "controls": "C1 at 0.01 m: S1 passes 4 of 4 (h_KE about 0.007-0.009 m); at 0.03 m: S1 fails 4 of 4 (about 0.027-0.029 m); at 0.05 m: S1 fails 4 of 4 (about 0.047-0.049 m); HOUSE passes 12 of 12 (every release is under the bridge's 0.06 m 'dropped' cutoff: the leniency S1 exists for)",
+  "force": "see force_peak_investigation.prediction",
+  "sensitivity": "see sensitivity_arm.predictions",
+  "gap": "derived, not a separate prediction: strict reference minus strict firm (as % of all runs) follows from the two plans' ranges; printed with the firm plan's note (combined.firm_plan_note)",
+  "too_lenient_if": "the strict checks remove less than 3 % of the firm plan's confirmatory HOUSE passes, or a C1 run at 0.03 or 0.05 m passes S1",
+  "too_strict_if": "more than 3 % of the reference plan's confirmatory HOUSE passes fail S1_table, S2 or S3, or the nominal fails any check, or a C1 run at 0.01 m fails S1. Reference S1_source/S1_other failures are a finding, not strictness: above 5 % the range is missed, and the replays of 5 of those runs (the first 5 in run order) are inspected and described before any interpretation.",
+  "procedure_on_a_miss": "a result outside a range is published as a failed prediction, with the frozen thresholds; the cause is looked for with the mis_set_if rules; a threshold or window is never changed in place (a change is round 3's pre-registration), and round 2 is still reported as run"
+ },
+ "official_sweep": {
+  "when": "after run B merges and physics/one-room-trial is rebased onto the merged main; plan tasks 0-8 re-proved on that tree (seam tests normal and strict, golden diff 0 changed, the 8 replays, the action fingerprint); engine tests in the venv",
+  "code_before_the_run": "in house_physics/ only (provider.py, trial.py; no house_sim edit; no change to the motion or the scene outside the flags): the S1-S3 readers accumulated per HOUSE step with undone steps dropped; the still_moving copy; the force columns and reader check; a --salt option (default the old salt); flags for C1's release height and for the sensitivity arms (timestep, torsional, solref, links_off). Engine tests: undone-step exclusion beside test_a_step_house_refuses_is_undone_in_the_engine; on a lone plate, a flat 2.0 cm drop reads h_KE 0.0201 m +- 0.0002 at 2 ms and the reader identity holds within 1e-9 m/s. Reviewed against this file. The add-on sha and this file's sha256 are recorded before the run and printed in summary.txt.",
+  "reader_invariance": "with the readers on, the judged state_sha256 equal those of the same commit with them off, on the nominal and on 10 round-1 runs drawn by random.Random('round2-invariance').sample(sorted round-1 (plan, run) pairs, 10) at the old salt; and equal round 1's if run B left this task alone",
+  "reproduction": "HOUSE 'reproduces round 1' means: all 48 r = 0 runs and all 32 named old-salt runs have (house_success, class, state_sha256) equal to round 1's runs.jsonl. If not, the named-run rules are evaluated on the rebased runs' own facts (class, landing height_m) and the failure is reported (critic_gaming G13). An r = 0 run differing only because its unused direction changed would be a code bug, found first.",
+  "runs": {
+   "spec": "T-ce25a2474ffb3d-01, HOUSE seed 16, kitchen_1, dinner_plate_4 from counter_2 to table_1, plate spos override [1.3, 0.2]",
+   "plans": [
+    "reference",
+    "power grasp cracks it"
+   ],
+   "grid": "trial.GRID unchanged: mu {0.3, 0.5, 0.7, 1.0} x r {0, 0.01, 0.02, 0.03} m x z_err {-5, 0, +5, +10, +15, +20} mm; REPS 10 per cell with r > 0, 1 at r = 0; direction random.Random('house_physics:round2:' + run_id): 744 per plan, 1488 in all (1440 confirmatory, 48 replication)",
+   "named_old_salt": "32 runs at random.Random('house_physics:' + run_id) (named_old_salt_runs)",
+   "nominal": "mu=0.5,r=0.0,z=0.0,rep=0 twice (determinism assert) at the override spot and once at HOUSE's own spot, printed first, outside the rates",
+   "controls": "12 runs (controls)",
+   "not_run": "the toss plan (throw is not seamed)",
+   "execution": "a process pool (4-6 processes), one episode per job, never threads; HOUSE_SIM_RUN_CACHE=0; HOME and USERPROFILE a throwaway folder; expected about 25-40 min wall on 4 processes for the sweep and about as long again for the sensitivity arm [assumption: round 1 took 1084.7 s; the readers add work, the removed pushes save some; 1 ms runs take about twice as long]"
+  }
+ },
+ "controls": {
+  "purpose": "show S1 can fail and can pass near its threshold; reported alone, never in the rates; reference plan, r 0, z 0, mu {0.3, 0.5, 0.7, 1.0}",
+  "C1_release_height": "place opens its pads at z1 + h_open instead of z1, h_open in {0.01, 0.03, 0.05} m (the plate's base then stands about h_open - 2.9 mm above the table): 12 runs, one flag. Predictions in predictions.controls. C2 (off-centre grasp) and C3 (block under the rim) are dropped: C2 cannot tilt the plate with the current controller (round 1: 0.07-0.55 deg at that setup; critic_realism B4, critic_gaming G4); S2's and S3's positives are named round-1 runs (critic_gaming G4, G10)."
+ },
+ "named_old_salt_runs": {
+  "plan": "power grasp cracks it, unless stated",
+  "S1_positives": [
+   "mu=0.3,r=0.0,z=0.015,rep=0",
+   "mu=0.3,r=0.01,z=0.015,rep=2",
+   "mu=0.3,r=0.01,z=0.015,rep=5",
+   "mu=0.3,r=0.02,z=0.015,rep=2",
+   "mu=0.3,r=0.02,z=0.015,rep=4",
+   "mu=0.3,r=0.03,z=-0.005,rep=2",
+   "mu=0.3,r=0.03,z=0.015,rep=0",
+   "mu=0.3,r=0.03,z=0.015,rep=1",
+   "mu=0.3,r=0.03,z=0.015,rep=8",
+   "mu=0.3,r=0.03,z=0.015,rep=9",
+   "mu=0.5,r=0.0,z=0.015,rep=0",
+   "mu=0.5,r=0.01,z=0.015,rep=1",
+   "mu=0.5,r=0.01,z=0.015,rep=3",
+   "mu=0.5,r=0.01,z=0.015,rep=5",
+   "mu=0.5,r=0.01,z=0.015,rep=7",
+   "mu=0.5,r=0.01,z=0.015,rep=9",
+   "mu=0.5,r=0.03,z=0.015,rep=4",
+   "mu=0.7,r=0.0,z=0.015,rep=0",
+   "mu=0.7,r=0.01,z=0.015,rep=6",
+   "mu=0.7,r=0.01,z=0.015,rep=8",
+   "mu=0.7,r=0.01,z=0.015,rep=9",
+   "mu=0.7,r=0.02,z=-0.005,rep=4",
+   "mu=0.7,r=0.03,z=0.015,rep=4",
+   "mu=0.7,r=0.03,z=0.015,rep=6",
+   "mu=1.0,r=0.0,z=0.015,rep=0",
+   "mu=1.0,r=0.01,z=0.015,rep=2",
+   "mu=1.0,r=0.02,z=0.0,rep=1",
+   "mu=1.0,r=0.03,z=0.015,rep=2",
+   "mu=1.0,r=0.03,z=0.015,rep=5"
+  ],
+  "tilted_on_destination": [
+   "mu=0.7,r=0.02,z=0.0,rep=8",
+   "mu=0.7,r=0.03,z=-0.005,rep=3",
+   "mu=1.0,r=0.02,z=-0.005,rep=4",
+   "mu=1.0,r=0.02,z=-0.005,rep=6",
+   "mu=1.0,r=0.03,z=-0.005,rep=3",
+   "mu=1.0,r=0.03,z=-0.005,rep=5"
+  ],
+  "S2_positives": [
+   "mu=0.7,r=0.01,z=0.015,rep=6",
+   "mu=0.7,r=0.01,z=0.015,rep=8",
+   "mu=0.7,r=0.01,z=0.015,rep=9",
+   "mu=0.7,r=0.02,z=-0.005,rep=4",
+   "mu=0.7,r=0.02,z=0.0,rep=8",
+   "mu=0.7,r=0.03,z=-0.005,rep=3",
+   "mu=0.7,r=0.03,z=0.015,rep=4",
+   "mu=0.7,r=0.03,z=0.015,rep=6",
+   "mu=1.0,r=0.0,z=0.015,rep=0",
+   "mu=1.0,r=0.01,z=0.015,rep=2",
+   "mu=1.0,r=0.02,z=-0.005,rep=4",
+   "mu=1.0,r=0.02,z=-0.005,rep=6",
+   "mu=1.0,r=0.02,z=0.0,rep=1",
+   "mu=1.0,r=0.03,z=-0.005,rep=3",
+   "mu=1.0,r=0.03,z=-0.005,rep=5",
+   "mu=1.0,r=0.03,z=0.015,rep=5"
+  ],
+  "S3_positives": [
+   "mu=0.7,r=0.01,z=0.015,rep=6",
+   "mu=0.7,r=0.02,z=0.0,rep=8",
+   "mu=0.7,r=0.03,z=-0.005,rep=3",
+   "mu=1.0,r=0.0,z=0.015,rep=0",
+   "mu=1.0,r=0.01,z=0.015,rep=2",
+   "mu=1.0,r=0.02,z=-0.005,rep=4",
+   "mu=1.0,r=0.02,z=-0.005,rep=6",
+   "mu=1.0,r=0.03,z=-0.005,rep=3",
+   "mu=1.0,r=0.03,z=-0.005,rep=5",
+   "mu=1.0,r=0.03,z=0.015,rep=5"
+  ],
+  "reference_force_run": "reference mu=1.0,r=0.03,z=-0.005,rep=6 (round 1's 315 N peak)",
+  "run_at_old_salt": "the 31 runs of S1_positives and tilted_on_destination with r > 0, plus the reference force run: 32 runs; the 4 with r = 0 are replication rows of the sweep",
+  "old_salt_extra_ids": [
+   "mu=0.3,r=0.01,z=0.015,rep=2",
+   "mu=0.3,r=0.01,z=0.015,rep=5",
+   "mu=0.3,r=0.02,z=0.015,rep=2",
+   "mu=0.3,r=0.02,z=0.015,rep=4",
+   "mu=0.3,r=0.03,z=-0.005,rep=2",
+   "mu=0.3,r=0.03,z=0.015,rep=0",
+   "mu=0.3,r=0.03,z=0.015,rep=1",
+   "mu=0.3,r=0.03,z=0.015,rep=8",
+   "mu=0.3,r=0.03,z=0.015,rep=9",
+   "mu=0.5,r=0.01,z=0.015,rep=1",
+   "mu=0.5,r=0.01,z=0.015,rep=3",
+   "mu=0.5,r=0.01,z=0.015,rep=5",
+   "mu=0.5,r=0.01,z=0.015,rep=7",
+   "mu=0.5,r=0.01,z=0.015,rep=9",
+   "mu=0.5,r=0.03,z=0.015,rep=4",
+   "mu=0.7,r=0.01,z=0.015,rep=6",
+   "mu=0.7,r=0.01,z=0.015,rep=8",
+   "mu=0.7,r=0.01,z=0.015,rep=9",
+   "mu=0.7,r=0.02,z=-0.005,rep=4",
+   "mu=0.7,r=0.02,z=0.0,rep=8",
+   "mu=0.7,r=0.03,z=-0.005,rep=3",
+   "mu=0.7,r=0.03,z=0.015,rep=4",
+   "mu=0.7,r=0.03,z=0.015,rep=6",
+   "mu=1.0,r=0.01,z=0.015,rep=2",
+   "mu=1.0,r=0.02,z=-0.005,rep=4",
+   "mu=1.0,r=0.02,z=-0.005,rep=6",
+   "mu=1.0,r=0.02,z=0.0,rep=1",
+   "mu=1.0,r=0.03,z=-0.005,rep=3",
+   "mu=1.0,r=0.03,z=-0.005,rep=5",
+   "mu=1.0,r=0.03,z=0.015,rep=2",
+   "mu=1.0,r=0.03,z=0.015,rep=5"
+  ]
+ },
+ "seen_before_freeze": {
+  "smoke": "5 old-salt runs: reference mu=0.5,r=0.0,z=0.0,rep=0; firm mu=0.5,r=0.0,z=0.015,rep=0; firm mu=0.7,r=0.02,z=-0.005,rep=4; firm mu=0.7,r=0.02,z=0.0,rep=8; reference mu=1.0,r=0.03,z=-0.005,rep=6",
+  "critic_realism_probe_settings": {
+   "selected (8; base, dt1, tor0025, tor001)": [
+    "power grasp cracks it|mu=0.3,r=0.03,z=-0.005,rep=2",
+    "power grasp cracks it|mu=0.5,r=0.03,z=0.0,rep=9",
+    "power grasp cracks it|mu=0.7,r=0.01,z=0.015,rep=8",
+    "power grasp cracks it|mu=1.0,r=0.01,z=0.015,rep=8",
+    "power grasp cracks it|mu=1.0,r=0.02,z=0.0,rep=5",
+    "power grasp cracks it|mu=1.0,r=0.03,z=0.015,rep=0",
+    "reference|mu=1.0,r=0.02,z=-0.005,rep=4",
+    "reference|mu=1.0,r=0.02,z=0.015,rep=8"
+   ],
+   "random (24; base, dt1; drawn by random.Random('critic-realism-round2'))": "critic_realism_probes/random_jobs.txt"
+  },
+  "lone_plate_probes": "critic_realism probe_drop and probe_push; this freeze's freeze_probe/probe_hke (no HOUSE episode)",
+  "r_eq_0_among_them": "reference mu=0.5,r=0.0,z=0.0,rep=0; firm mu=0.5,r=0.0,z=0.015,rep=0; firm mu=0.3,r=0.0,z=0.015,rep=0: replication rows, never confirmatory",
+  "confirmatory_runs_seen": "none: no run at the salt 'house_physics:round2:' had been made"
+ },
+ "arm_note": "Out of scope. A real arm would bound reach (the gantry reached 1.69 m from the robot's cell at the nominal pick_up), add a wrist that can tilt the hand on purpose, bring arm-link contacts with the counter and walls, and change the set-down profile and the force transients (far more reflected inertia than 0.05 kg fingers, plus joint compliance). S1-S3 are about the plate and carry over; the predictions, the sensitivity results and the force investigation would not.",
+ "not_claimed": [
+  "breakage: S1-S3 say how the plate was handled, not whether ceramic broke",
+  "anything about a real plate's numbers: model-disc numbers are tagged and each check has a transfer line",
+  "where on the table the plate lies (HOUSE's location and spot checks)",
+  "that the firm plan's crushing is measured: it stays HOUSE's grip rule",
+  "that the checks are solver-independent: the sensitivity arm says how far they are"
+ ],
+ "not_in_round_2": [
+  "no force check gates anything",
+  "no change to HOUSE's check, rules, data or world",
+  "no new plan, room, spec or object beyond the 12 control runs and the sensitivity arms",
+  "no real arm, no perception, no other engine"
+ ]
+}

@@ -1799,3 +1799,14 @@ electrical (3 digits) and in cleaning (model.py, state.py), plumbing_liquids and
 names aside); `room_of` in groups of 3, 3 and 2; the `num` of manipulation and kernel/phys (processes.py,
 support.py); the `now(state)` of navigation_robot and safety; and kernel/body_faults.py's `_now`, which is the same
 code as `time_s`.
+
+## v3.3 asked and happened (physics route step 1; house_sim/kernel/outcomes.py)
+
+`HouseEnv.outcome_provider` (default None; never saved, so a replay or a loaded episode runs symbolic) is a callable
+`provider(ctx, verb, plan) -> outcome` that core `pick_up`, `approach` and `place` call once each through
+`outcomes.measured(ctx, verb, plan)`, after the verb is validated and planned. None is today's symbolic world:
+`measured` returns None and no caller branch runs (the room golden dump and diff show no change). `outcomes.ALLOWED`
+lists each verb's statuses; `measured` raises ValueError on an outcome off contract; `outcomes.consequences(ctx, out,
+target=None)` applies one through the kernel's own appliers (body_faults.drop_held, phys.impact.fall, the collisions
+stat, the spot write). The contract is the outcomes.py docstring. The optional MuJoCo provider is the top-level package
+house_physics/ (outside house_sim/, so not in audit.fingerprint).
