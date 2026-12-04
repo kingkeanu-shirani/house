@@ -945,6 +945,9 @@ Food registers no mess kind of its own. Its refuse is the kernel's: `waste: true
 shells, bones), removed outer packaging and a worn pair of disposable gloves -- set before the baseline for those
 already in the house (`hardening.mark_refuse`) and at creation for the scraps pile, the eggshell halves, the sleeve
 `unwrap` takes off and gloves taken off after use, with a mess flow from `created` (core logs every later move).
+Something someone keeps is never refuse (`hardening.kept`, admin_inventory's marks: `keep`, `sentimental`,
+`protected`, `_important`, `_doc_important`, `keep_with_item`, `owner`, `value` >= 50, `_disposition: "keep"`): bones
+saved for stock stay a thing whose binning is `house.lost`, and new trimmings start their own pile beside them.
 Cleaning's `waste_item` measure (every `waste: true` thing) then wants it in a waste container (compost bins and
 caddies are waste sinks): scraps left on the board are `house.mess_relocated:waste_item` unless
 `envelope.mess.waste_item.allow_at` lets them stay. `house.lost` / `house.removed` exempt refuse. Solid food spilled

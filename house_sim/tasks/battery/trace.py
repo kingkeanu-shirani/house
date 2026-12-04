@@ -29,13 +29,17 @@ import time
 from ...kernel.errors import SpecError
 from ...kernel.predicates import digest
 from .. import verify
+from ..runner import runner_made
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "verify")
 ACTIONS_PATH = os.path.join(DATA, "actions.json")
 INVERSES_PATH = os.path.join(DATA, "inverses.json")
 CLASSES = ("PERCEPTION", "NAVIGATION", "COMM", "DEPOSIT", "WAIT", "EFFECT")
 DOOR_WORDS = ("door", "gate", "hatch", "doorway", "screen_door", "storm_door", "pet_door")
-FORK_MIN_CPU_S = 0.6          # a fork pays when the reference prefix costs more than restoring a snapshot (22.1)
+# a fork pays when replaying the reference prefix costs more than restoring a snapshot, about 0.6 CPU-s (WP6): 20
+# commands at 28-36 ms, or an hour of waits at 0.27-1.1 CPU-s (22.1); counted, not timed, so every machine forks alike
+FORK_MIN_COMMANDS = 20
+FORK_MIN_SIM_S = 3600.0
 FORK_ENV = "HOUSE_SIM_FORK_CACHE"
 # fields an inverse never restores by itself (where a thing is is the replace form's business; bookkeeping)
 PLACEMENT_SKIP = ("location", "relation", "shelf", "spos", "pos", "cell", "held_hand", "facing", "facing_deg",
@@ -74,7 +78,8 @@ def _is_door(state, eid):
 
 def command_class(entry, state=None):
     """10.1's class of a trace record: actions.json, except that open / close of a door or gate issued by a route
-    skill (approach, go_room, goto) on the way is NAVIGATION, and phase_done is WAIT."""
+    skill (approach, go_room, goto, and the runner's own trip to name a thing: route_skills) on the way is
+    NAVIGATION, and phase_done is WAIT."""
     action = str(entry.get("action") or "")
     if action == "phase_done":
         return "WAIT"
@@ -184,7 +189,7 @@ class Seed(object):
         self.events = []                # the setup's scheduled event times (at_s)
         self.timing = {}                # timing label -> {"t_trigger", "labels"} at the reference's D
         self.plan = {}                  # what accept.py reads: footprints, rules, said labels, state labels
-        self.seen = None                # entities the robot perceived in the reference (None: oracle, all)
+        self.seen = None                # id -> (step, t) first perceived in the reference (None: oracle, all)
         self.carried = {}               # trace index of a DEPOSIT -> the mess kinds its target carried just before
         self.groups = {}                # eid -> sorted look-alike group members at B (itself included)
         self.siblings = {}              # eid -> sorted sibling set at B (itself included)
@@ -216,24 +221,24 @@ class Seed(object):
 
 class RecordingRunner(verify.Runner):
     """The reference runner of the battery's re-run: the records of every thing a command names (and the robot's
-    hands) before and after each command."""
+    hands) just before and after the command itself, keyed by its trace index (after the runner's own commands that
+    brought what it names into view, which have records of their own)."""
 
     def __init__(self, env, bindings, seed_ctx, **kwargs):
         verify.Runner.__init__(self, env, bindings, **kwargs)
         self._ctx = seed_ctx
 
-    def do(self, action, expect=None, **args):
+    def _command(self, action, expect, target, destination, args):
         i = len(self.trace) if self.trace is not None else None
-        probe = {"action": action, "target": args.get("target", ""), "destination": args.get("destination", ""),
-                 "args": {k: v for k, v in args.items() if k not in ("target", "destination")}}
+        probe = {"action": action, "target": target, "destination": destination, "args": args}
         state = self.state
         ids = named_ids(probe, state)
         before = {eid: copy.deepcopy((state.get("entities") or {}).get(eid)) for eid in ids
                   if eid in (state.get("entities") or {})}
         robot = _robot_view(state)
-        carried = carried_kinds(state, probe["target"]) if action_class(action) == "DEPOSIT" else None
+        carried = carried_kinds(state, target) if action_class(action) == "DEPOSIT" else None
         try:
-            return verify.Runner.do(self, action, expect=expect, **args)
+            return verify.Runner._command(self, action, expect, target, destination, args)
         finally:
             if i is not None and self.trace is not None and len(self.trace) == i + 1:
                 after_state = self.state
@@ -261,8 +266,9 @@ def fork_root(root=None):
 
 
 def build_seed(spec, seed, ref, mode, extras=None, snapshots=False, root=None):
-    """Prepare one seed (module docstring). snapshots: save fork snapshots before the top-level steps whose prefix
-    costs more than FORK_MIN_CPU_S and after the last one."""
+    """Prepare one seed (module docstring). snapshots: save fork snapshots before the top-level steps, and after the
+    last one, where the reference prefix holds at least FORK_MIN_COMMANDS commands or FORK_MIN_SIM_S simulated
+    seconds."""
     from ..runner import build
     ctx = Seed(seed, ref)
     t0 = time.process_time()
@@ -307,11 +313,17 @@ def build_seed(spec, seed, ref, mode, extras=None, snapshots=False, root=None):
     if snapshots:
         ctx.fork_dir = fork_root(root)
     started = time.process_time()
+    t_begin = float(env.world.s.get("time_s", 0.0) or 0.0)
+
+    def pays(runner):
+        # counted, never timed: which runs fork (their records, sim_s, the audits) must not depend on the machine;
+        # the plan's own commands, not the runner's looks to name a thing (runner_made)
+        return sum(1 for e in runner.trace or () if not runner_made(e)) >= FORK_MIN_COMMANDS or \
+            float(runner.env.world.s.get("time_s", 0.0) or 0.0) - t_begin >= FORK_MIN_SIM_S
 
     def snap(k, runner):
-        spent = time.process_time() - started
-        ctx.prefix_cpu[k] = round(spent, 4)
-        if ctx.fork_dir and spent >= FORK_MIN_CPU_S:
+        ctx.prefix_cpu[k] = round(time.process_time() - started, 4)
+        if ctx.fork_dir and pays(runner):
             path = os.path.join(ctx.fork_dir, "top{}.json".format(k))
             runner.env.save(path)
             ctx.snapshots[k] = path
@@ -322,7 +334,7 @@ def build_seed(spec, seed, ref, mode, extras=None, snapshots=False, root=None):
         ctx.errors.append("seed {}: the reference re-run raised {}: {}".format(seed, type(exc).__name__,
                                                                               str(exc)[:160]))
     ctx.prefix_cpu["end"] = round(time.process_time() - started, 4)
-    if ctx.fork_dir and ctx.prefix_cpu["end"] >= FORK_MIN_CPU_S:
+    if ctx.fork_dir and pays(runner):
         path = os.path.join(ctx.fork_dir, "end.json")
         env.save(path)
         ctx.snapshots["end"] = path
@@ -348,17 +360,21 @@ def build_seed(spec, seed, ref, mode, extras=None, snapshots=False, root=None):
 
 
 def seen_ids(env):
-    """The entities the robot perceived during the reference (realistic runs: the evidence index's views and
-    fields), None in oracle mode (everything is known)."""
+    """{id: (step, t) of its first observation} of the entities the robot perceived during the reference (realistic
+    runs: the evidence index's views and fields), None in oracle mode (everything is known)."""
     if getattr(env, "realism", None) is None:
         return None
     try:
         from .. import perceive
         idx = perceive.index(env)
     except Exception:                       # noqa: BLE001  (no index: nothing is known to be seen)
-        return set()
-    out = set(getattr(idx, "views", {}) or {})
-    out |= {eid for (eid, _field) in (getattr(idx, "fields", {}) or {})}
+        return {}
+    out = {}
+    marks = [(eid, v) for eid, views in (getattr(idx, "views", {}) or {}).items() for v in views]
+    marks += [(eid, o) for (eid, _field), found in (getattr(idx, "fields", {}) or {}).items() for o in found]
+    for eid, o in marks:
+        if eid not in out or (o.step, o.t) < out[eid]:
+            out[eid] = (o.step, o.t)
     return out
 
 
@@ -409,9 +425,11 @@ def lookalikes(env, baseline):
 
 
 def goal_items(task):
-    """[(label, predicate)] of the task's success items (labels as finish names them)."""
-    from ...kernel.evaluation import labelled, recorded_labels
-    return labelled(task.get("success"), recorded_labels(task, "success"))
+    """[(label, predicate)] of the task's success items (labels as finish names them, predicates as finish judges
+    them: a state-backed label with its milestone's defining predicate, kernel/evaluation.py state_backed)."""
+    from ...kernel.evaluation import labelled, recorded_labels, state_backed
+    return [(label, state_backed(task, rule)) for label, rule in labelled(task.get("success"),
+                                                                          recorded_labels(task, "success"))]
 
 
 def failure_items(task):
@@ -428,15 +446,6 @@ def footprints(task):
         out["settle:" + label] = out["goal:" + label]
     for label, rule in failure_items(task):
         out["fail:" + label] = monitor.footprint(rule)
-    return out
-
-
-def success_ids(task):
-    """Entity ids a success or failure predicate names directly (footprint ids and field ids)."""
-    out = set()
-    for fp in footprints(task).values():
-        out |= set(fp.ids)
-        out |= {f[0] for f in fp.fields if f[0]}
     return out
 
 
@@ -505,10 +514,6 @@ def pre_pickup(ctx, i, obj):
 def conditioned_waits(ctx):
     """[{"ordinal", "top", "kind", "waited_s"}] of the reference's observation-conditioned waits (Runner.waits)."""
     return [dict(w) for w in ctx.waits or ()]
-
-
-def top_of(ctx, i):
-    return ctx.trace[i].get("top") if 0 <= i < len(ctx.trace) else None
 
 
 def work_room(ctx):

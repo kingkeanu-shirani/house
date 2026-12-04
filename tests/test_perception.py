@@ -68,6 +68,41 @@ class RealisticPerceptionTests(unittest.TestCase):
     def handle(self, env, eid):
         return env.realism.handles.handle(eid)
 
+    def test_a_doorway_switch_is_within_reach_from_the_threshold(self):
+        # a control beside a doorway that the robot can operate from the threshold is an arm's length away, not
+        # "another room" six cells off: the small-object miss rule must not hide it (it hid T-d1f9385dbb80fc-01's)
+        from house_sim.kernel import geometry
+        from house_sim.tasks.runner import Runner
+        from house_sim.tasks.skills import go_room
+        env = self.env(5, generate_house(5, residents="minimal", pets="none"))
+        state = env.world.s
+        switch = next(eid for eid, r in sorted(state["entities"].items()) if r.get("category") == "switch" and
+                      r.get("near_connection") and not state["connections"][r["near_connection"]].get("door"))
+        cid = state["entities"][switch]["near_connection"]
+        other = [r for r in state["connections"][cid]["rooms"] if r != state["entities"][switch]["location"]][0]
+        go_room(Runner(env, {}), other)
+        self.assertTrue(env.step("walk_to", cell=state["connections"][cid]["cells"][env.room], adjacent=True)["ok"])
+        record = state["entities"][switch]
+        self.assertIsNone(geometry.reach_problem(state, switch))
+        ctx = env.realism.context(state, switch, record)
+        self.assertLessEqual(ctx["dist"], geometry.REACH_CELLS)
+        self.assertFalse(env.realism.missed(state, switch, record, ctx))
+        env.observe()
+        self.assertIn(switch, env.realism.handles.by_id)
+
+    def test_group_of_reads_looks_like_without_building_tier_tables(self):
+        """Audit fix Phase 4.4 (oracle memory): group_member_types asks group_of about every registry type, and
+        group_of built each type's full tier table only to read its "_looks_like" (~60 MB in the oracle's shadow env).
+        It reads the type chain instead (Realism._looks_like_of), with the same answer for every type."""
+        env = self.env()
+        r, reg = env.realism, env.registry
+        built = len(r._tiers)
+        for type_name in sorted(reg.types):
+            r.group_of({"type": type_name})
+        self.assertEqual(len(r._tiers), built, "group_of built tier tables")
+        for type_name in sorted(reg.types) + ["?"]:
+            self.assertEqual(r._looks_like_of(type_name), r.tiers({"type": type_name}).get("_looks_like"), type_name)
+
     def test_oracle_mode_is_unchanged(self):
         oracle = HouseEnv(fixture(), seed=0)
         self.assertIsNone(oracle.realism)
@@ -793,8 +828,9 @@ class KernelRound5RedTeamFixTests(unittest.TestCase):
 
     # id-existence oracle ---------------------------------------------------------------------------------------
     def test_free_text_ids_are_neutralised_whether_or_not_they_exist(self):
-        if not (self.reg.known("fabric_softener") and self.reg.known("dishwasher")) or self.reg.known("layer"):
-            self.skipTest("registry types used by this test changed")
+        if not (self.reg.known("fabric_softener") and self.reg.known("dishwasher")):
+            self.skipTest("the fabric softener and the dishwasher are domain types (not loaded)")
+        self.assertFalse(self.reg.known("layer"), "the made-up id layer_2 below names a registry type now")
         hidden = {"type": "fabric_softener", "location": "room_3", "relation": "on", "pos": [1, 1]}
         env = self.env({"fabric_softener_1": hidden})
         text = "Is fabric_softener_1 or fabric_softener_2 or salt_jar_1 near room_1 or dishwasher_1_basket? Try layer_2."

@@ -20,10 +20,11 @@ stores, per cell, the slope interval each crossed source blocks (one interval pe
 under a table and then over a low box stays visible).
 
 Relation rules (5.4). A sample point is tested against the viewshed with its own entity and its support or container
-skipped. The support is then tested exactly against the ray: the near-edge rule for tops above the eye, the clearance
-rule under furniture and the line over the back edge for things behind it all follow from one exact span test along
-the ray segment that lies between the eye and the point. Items inside containers must enter through the front or top
-opening and pass their neighbours.
+skipped; the occluders registered in the point's own cell block only where the ray from the eye crosses their boxes (a
+small thing beside a taller one in the same 0.5 m cell is seen past it). The support is then tested exactly against
+the ray: the near-edge rule for tops above the eye, the clearance rule under furniture and the line over the back edge
+for things behind it all follow from one exact span test along the ray segment that lies between the eye and the
+point. Items inside containers must enter through the front or top opening and pass their neighbours.
 
 Robot numbers. Eye heights come from body.eye_height_m, the carry geometry of held items from the body profile's
 "carry" block, the carried load from phys.support.held_envelope and resting sizes from phys.support.resting_size
@@ -65,6 +66,7 @@ EPS = 1e-9
 INF = float("inf")
 NEG_INF = float("-inf")
 MIN_DIST_M = 0.05           # nearer than this a point counts as touching the lens (in_frame minimum)
+SHEET_M = 0.002             # the least height a sampled thing has: a sheet of paper on a desk shows its upper face
 
 
 def focal_px(res_w, hfov_deg):
@@ -1156,6 +1158,10 @@ def _samples(state, eid, box, rel, eye):
 
 
 def _box_samples(box, vx, vy):
+    if box.z1 - box.z0 < SHEET_M:
+        # a sheet lying on a surface (its height rounds to nothing): its upper face is what an eye above the surface
+        # sees; a sample on the surface itself grazes the support's top and was never seen from anywhere
+        box = box._replace(z1=_r3(box.z0 + SHEET_M))
     w, d, h = box.x1 - box.x0, box.y1 - box.y0, box.z1 - box.z0
     cx, cy = (box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0
     top = (_r3(cx), _r3(cy), _r3(box.z1))
@@ -1684,8 +1690,9 @@ def _build_geom(state, rid, sig, world):
         if not inside or z_hi - z_lo < 1e-6 or porosity >= 0.999:
             continue
         for c in inside:
-            add(source, k, c[0] * CELL, c[1] * CELL, (c[0] + 1) * CELL, (c[1] + 1) * CELL, z_lo, z_hi, porosity,
-                [c[1] * cols + c[0]])
+            # one box per listed cell under its own key (geom.rects keeps one rectangle per key; los counts each box)
+            add(source, (k, c[0], c[1]), c[0] * CELL, c[1] * CELL, (c[0] + 1) * CELL, (c[1] + 1) * CELL, z_lo, z_hi,
+                porosity, [c[1] * cols + c[0]])
     geom.spans = [tuple(s) for s in cell_spans]
     geom.shade = [tuple(sorted(s, key=lambda r: -r[7])) for s in cell_shade]
     geom.leaves = tuple(leaves)
@@ -1764,9 +1771,9 @@ def _behind_slot(state, eid, box, gap):
 # ----- viewshed ---------------------------------------------------------------------------------------------------------
 class Viewshed(object):
     """Per-cell blocked slope intervals from one eye: data[i] is None (out of range or wedge) or a tuple of
-    (lo, hi, porosity, source) per crossed source span; entry[i] is the distance at which the ray to the cell centre
-    enters the cell (E(c))."""
-    __slots__ = ("x", "y", "z", "cell", "data", "entry", "wedge", "range_m")
+    (lo, hi, porosity, source) per crossed source span (but not the spans registered in cell i itself, which
+    _transmission tests exactly against each point's ray, nor eye_spans, the eye cell's spans it tests too)."""
+    __slots__ = ("x", "y", "z", "cell", "data", "wedge", "range_m", "eye_spans")
 
 
 _VS_CACHE = _LRU(VIEWSHED_CACHE_SIZE)
@@ -1801,8 +1808,8 @@ _TEMPLATES = {}             # (di, dj) -> ray template from a cell-centred eye (
 
 def _walk(fx, fy, di, dj):
     """Amanatides-Woo walk from an eye at (fx, fy) inside cell (0, 0) to the centre of cell (di, dj): (crossed cell
-    keys, {key: (d_in, d_out)}, entry distance into the target). A ray through a lattice corner steps both axes, so
-    cells it only touches are not crossed."""
+    keys, {key: (d_in, d_out)}). A ray through a lattice corner steps both axes, so cells it only touches are not
+    crossed."""
     dx, dy = (di + 0.5) * CELL - fx, (dj + 0.5) * CELL - fy
     length = math.hypot(dx, dy)
     if dx > 0:
@@ -1832,13 +1839,13 @@ def _walk(fx, fy, di, dj):
         # an eye on a cell boundary enters the next cell at distance 0: keep slopes finite
         d_in = max(t * length, 1e-3)
         dists[j * _REL + i] = (d_in, max((tmx if tmx < tmy else tmy) * length, d_in))
-    return frozenset(dists), dists, t * length
+    return frozenset(dists), dists
 
 
 def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
     cols, rows = geom.cols, geom.rows
     n = cols * rows
-    data, entry = [None] * n, [0.0] * n
+    data = [None] * n
     eix = min(cols - 1, max(0, int(math.floor(ex / CELL))))
     eiy = min(rows - 1, max(0, int(math.floor(ey / CELL))))
     fx, fy = ex - eix * CELL, ey - eiy * CELL
@@ -1853,6 +1860,8 @@ def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
         wx, wy = math.cos(math.radians(wedge[0])), math.sin(math.radians(wedge[0]))
         near2 = WEDGE_NEAR_M * WEDGE_NEAR_M
     eye_idx = eiy * cols + eix
+    eye_spans = _eye_cell_spans(geom, eye_idx, ex, ey, ez)       # tested exactly by _transmission, not here
+    eye_keys = frozenset(sp[4] for sp in eye_spans)
     for cj in range(rows):
         dy = (cj + 0.5) * CELL - ey
         for ci in range(cols):
@@ -1876,14 +1885,18 @@ def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
                 template = _walk(fx, fy, offset[0], offset[1])
                 if centred:
                     _TEMPLATES[offset] = template
-            crossed, dists, entry[idx] = template
+            crossed, dists = template
             if crossed.isdisjoint(span_keys):
                 data[idx] = ()
                 continue
+            own = geom.spans[idx]
+            own = frozenset(sp[4] for sp in own) if own else ()     # tested exactly by _transmission, not here
             hits = {}
             for key in crossed & span_keys:
                 d_in, d_out = dists[key]
                 for z_lo, z_hi, porosity, src, k in spans_at[key]:
+                    if k in own or k in eye_keys:
+                        continue
                     hi = (z_hi - ez) / (d_out if z_hi <= ez else d_in)
                     lo = NEG_INF if z_lo <= 0.0 else (z_lo - ez) / (d_in if z_lo <= ez else d_out)
                     prev = hits.get(k)
@@ -1896,7 +1909,8 @@ def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
                             prev[1] = hi
             data[idx] = tuple(sorted((v[0], v[1], v[2], v[3]) for v in hits.values()))
     vs = Viewshed()
-    vs.x, vs.y, vs.z, vs.cell, vs.data, vs.entry, vs.wedge, vs.range_m = ex, ey, ez, eye_idx, data, entry, wedge,         range_m
+    vs.x, vs.y, vs.z, vs.cell, vs.data, vs.wedge, vs.range_m = ex, ey, ez, eye_idx, data, wedge, range_m
+    vs.eye_spans = eye_spans
     return vs
 
 
@@ -1927,6 +1941,20 @@ def _blocks(z_lo, z_hi, d_in, d_out, ez, s):
     return s >= (z_lo - ez) / (d_in if z_lo <= ez else d_out) - EPS
 
 
+def _eye_cell_spans(geom, cell, ex, ey, ez):
+    """The spans of the eye's own cell that _transmission tests exactly (Viewshed.eye_spans), leaving out a box the
+    eye is inside.
+    shortcut: camera poses are not checked against furniture (a wrist eye can sit inside a trash can at a support's
+    edge), so such a box keeps the old treatment (the walk in its other cells) instead of hiding everything; upgrade
+    when the wrist camera gets arm kinematics."""
+    out = []
+    for span in geom.spans[cell]:
+        x0, y0, x1, y1 = geom.rects[span[4]]
+        if not (x0 <= ex <= x1 and y0 <= ey <= y1 and span[0] <= ez <= span[1]):
+            out.append(span)
+    return tuple(out)
+
+
 def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
     idx = geom.cell_index(px, py)
     data = vs.data[idx]
@@ -1944,15 +1972,31 @@ def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
         if porosity < 0.5:
             return 0.0
         t *= porosity
-    own = geom.spans[idx]
-    if own:
-        d_in = max(1e-3, min(vs.entry[idx], d))
-        for z_lo, z_hi, porosity, src, _ in own:
-            if src not in skip and _blocks(z_lo, z_hi, d_in, d, ez, s):
-                if porosity < 0.5:
-                    return 0.0
-                t *= porosity
     ux, uy = dx / d, dy / d
+    own = geom.spans[idx]
+    if vs.cell != idx:
+        own += vs.eye_spans
+    if own:
+        # an occluder registered in the point's own cell blocks where the ray from the eye crosses its box, not over
+        # the whole 0.5 m column (a small thing beside a taller one in the same cell is seen past it); the viewshed
+        # leaves it out, so a box reaching in from a cell the centre ray skips still blocks and a porous one counts once.
+        # So does one in the eye's own cell, where the viewshed's walks start (the bin a wrist camera looks down into
+        # hides the floor right beside it)
+        done = set()
+        for z_lo, z_hi, porosity, src, key in own:
+            if src in skip or key in done:
+                continue
+            done.add(key)
+            x0, y0, x1, y1 = geom.rects[key]
+            hit = _ray_rect(ex, ey, ux, uy, x0, y0, x1, y1)
+            if hit is None:
+                continue
+            d_in, d_out = max(1e-3, hit[0]), min(d, hit[1])
+            if d_out < d_in - 1e-9 or not _blocks(z_lo, z_hi, d_in, max(d_in, d_out), ez, s):
+                continue
+            if porosity < 0.5:
+                return 0.0
+            t *= porosity
     if support is not None:
         for x0, y0, x1, y1, spans in support:
             hit = _ray_rect(ex, ey, ux, uy, x0, y0, x1, y1)
@@ -2028,14 +2072,18 @@ def _sample_transmission(geom, vs, p, rel, agents):
 def _opening_factor(info, ex, ey, ez, p):
     """How much of the view of a point inside a container passes its walls (5.4e): 1 through the opening (front: the
     eye within 75 degrees of the front and the ray crossing the front plane inside the opening, between the point's
-    shelf board and the next; top: the eye above the rim and the ray crossing the rim plane inside it), the container's
-    porosity through its walls when that is >= 0.5 (glass), else 0."""
+    shelf board and the next; top: the eye above the rim and the ray crossing the rim plane inside it, or a point above
+    the rim whose ray does not pass the box below it), the container's porosity through its walls when that is >= 0.5
+    (glass), else 0."""
     through = info.porosity if info.porosity >= 0.5 else 0.0
     if not info.open:
         return through
     if info.opening == "top":
         if p[2] >= info.z1 - 1e-9:
-            return 1.0          # sticks out above the rim
+            # sticks out above the rim: from an eye below the rim the ray can still pass the near wall
+            if ez < info.z1 and _segment_box((ex, ey, ez), p, info.x0, info.y0, info.x1, info.y1, info.z0, info.z1):
+                return through
+            return 1.0
         if ez <= info.z1 + 1e-9:
             return through      # the eye is not above the rim
         t = (ez - info.z1) / (ez - p[2])
@@ -2144,16 +2192,29 @@ def los(state, rid, p0, p1, ignore=(), geom=None):
 _FRUSTA = {}
 
 
+def pole_caps(viewer):
+    """(down, up): elevations in degrees at or below which (at or above which) every direction is in a viewer's frame,
+    whatever its bearing -- the part around the nadir (zenith) of the cone the frame inscribes (half-angle
+    min(hfov, vfov) / 2 about the optical axis), when that cone holds the pole; None when it does not. Near a pole the
+    bearing test alone narrows to a sliver of directions (TIER1_CAMERA 5.5)."""
+    r = min(viewer.hfov, viewer.vfov) / 2.0
+    return (r - 180.0 - viewer.tilt if 90.0 + viewer.tilt < r else None,
+            180.0 - r - viewer.tilt if 90.0 - viewer.tilt < r else None)
+
+
 def _frustum(viewer):
     key = (viewer.yaw, viewer.tilt, viewer.hfov, viewer.vfov)
     found = _FRUSTA.get(key)
     if found is None:
         half = viewer.hfov / 2.0
         lo, hi = viewer.tilt - viewer.vfov / 2.0, viewer.tilt + viewer.vfov / 2.0
+        cap_down, cap_up = pole_caps(viewer)
         found = (math.cos(math.radians(viewer.yaw)), math.sin(math.radians(viewer.yaw)),
                  -1.0 if half >= 180.0 else math.cos(math.radians(half)),
                  NEG_INF if lo <= -90.0 else math.tan(math.radians(lo)),
-                 INF if hi >= 90.0 else math.tan(math.radians(hi)), lo <= -90.0, hi >= 90.0)
+                 INF if hi >= 90.0 else math.tan(math.radians(hi)), lo <= -90.0, hi >= 90.0,
+                 NEG_INF if cap_down is None else math.tan(math.radians(cap_down)),
+                 INF if cap_up is None else math.tan(math.radians(cap_up)))
         if len(_FRUSTA) > 4096:
             _FRUSTA.clear()
         _FRUSTA[key] = found
@@ -2161,20 +2222,21 @@ def _frustum(viewer):
 
 
 def in_frame(viewer, p):
-    """True if point p is inside a viewer's frame: |bearing - yaw| <= hfov/2, |elevation - tilt| <= vfov/2 and
-    0.05 m <= distance <= range (decided with dot products and slopes against precomputed cos/tan)."""
+    """True if point p is inside a viewer's frame: |bearing - yaw| <= hfov/2 and |elevation - tilt| <= vfov/2, or
+    within a pole cap (pole_caps), and 0.05 m <= distance <= range (decided with dot products and slopes against
+    precomputed cos/tan)."""
     dx, dy, dz = p[0] - viewer.x, p[1] - viewer.y, p[2] - viewer.z
     h2 = dx * dx + dy * dy
     d2 = h2 + dz * dz
     if d2 < MIN_DIST_M * MIN_DIST_M or d2 > viewer.range_m * viewer.range_m:
         return False
-    fx, fy, cos_h, tan_lo, tan_hi, down, up = _frustum(viewer)
+    fx, fy, cos_h, tan_lo, tan_hi, down, up, tan_cap_down, tan_cap_up = _frustum(viewer)
     h = math.sqrt(h2)
     if h < 1e-9:
         return up if dz > 0 else down
-    if dx * fx + dy * fy < cos_h * h - EPS:
-        return False
     slope = dz / h
+    if dx * fx + dy * fy < cos_h * h - EPS:
+        return slope <= tan_cap_down + EPS or slope >= tan_cap_up - EPS
     return tan_lo - EPS <= slope <= tan_hi + EPS
 
 
@@ -2498,7 +2560,7 @@ def opening_viewshed(geom, op, eye, range_m=None):
 def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
     cols, rows = geom.cols, geom.rows
     n = cols * rows
-    data, entry = [None] * n, [0.0] * n
+    data = [None] * n
     spans = geom.spans
     r2 = range_m * range_m
     e_n, e_l = (ex, ey) if op.nx else (ey, ex)
@@ -2522,10 +2584,10 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
                 walked = _walk_in(ex, ey, dx, dy, t0, ci, cj, cols, rows)
                 if walked is None:
                     continue
-                crossed, t_in = walked
+                crossed = walked
                 length = math.sqrt(l2)
                 idx = cj * cols + ci
-                entry[idx] = max(t_in * length, 1e-3)
+                own = frozenset(sp[4] for sp in spans[idx]) if spans[idx] else ()     # tested exactly (_transmission)
                 hits = {}
                 for k, (ta, tb) in crossed.items():
                     if not spans[k]:
@@ -2533,6 +2595,8 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
                     d_in = max(ta * length, 1e-3)
                     d_out = max(tb * length, d_in)
                     for z_lo, z_hi, porosity, src, key in spans[k]:
+                        if key in own:
+                            continue
                         hi = (z_hi - ez) / (d_out if z_hi <= ez else d_in)
                         lo = NEG_INF if z_lo <= 0.0 else (z_lo - ez) / (d_in if z_lo <= ez else d_out)
                         prev = hits.get(key)
@@ -2542,13 +2606,14 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
                             prev[0], prev[1] = min(prev[0], lo), max(prev[1], hi)
                 data[idx] = tuple(sorted((v[0], v[1], v[2], v[3]) for v in hits.values()))
     vs = Viewshed()
-    vs.x, vs.y, vs.z, vs.cell, vs.data, vs.entry, vs.wedge, vs.range_m = ex, ey, ez, -1, data, entry, None, range_m
+    vs.x, vs.y, vs.z, vs.cell, vs.data, vs.wedge, vs.range_m = ex, ey, ez, -1, data, None, range_m
+    vs.eye_spans = ()
     return vs
 
 
 def _walk_in(ex, ey, dx, dy, t0, ti, tj, cols, rows):
     """The cells a ray eye + t (dx, dy) crosses from t0 (where it enters the grid through a wall) until it enters cell
-    (ti, tj): ({cell index: (t_in, t_out)}, t at the target's entry), or None when it leaves the grid first."""
+    (ti, tj): {cell index: (t_in, t_out)}, or None when it leaves the grid first."""
     length = math.hypot(dx, dy)
     nudge = t0 + 1e-9 / max(length, 1e-9)
     i = min(cols - 1, max(0, int(math.floor((ex + nudge * dx) / CELL))))
@@ -2569,7 +2634,7 @@ def _walk_in(ex, ey, dx, dy, t0, ti, tj, cols, rows):
     out = {}
     for _ in range(cols + rows + 4):
         if i == ti and j == tj:
-            return out, t
+            return out
         nxt = tmx if tmx < tmy else tmy
         out[j * cols + i] = (t, nxt)
         if tmx < tmy - 1e-12:
@@ -3342,7 +3407,8 @@ def _lidar_ray(geom, ex, ey, ux, uy, height, range_m, agent_cells, openings):
 def best_viewpoints(state, rid, eid, k=3, eye_z=None):
     """Up to k free floor cells of a room, nearest by walking cost from the robot (else from the room's doorways),
     from which an eye at eye_z (default: the robot's standing eye height) sees the entity: visible fraction >= 0.25
-    and at least 24 px across with the head camera (a sure detection in good light)."""
+    and at least 24 px across with the head camera (a sure detection in good light), its centre no steeper above or
+    below the eye than the head can tilt to frame (a ceiling detector is not framed from right under it)."""
     placed = _place(state, eid)
     if placed is None or placed[0].rid != rid:
         return []
@@ -3360,11 +3426,16 @@ def best_viewpoints(state, rid, eid, k=3, eye_z=None):
     cost = _walk_costs(room, blocked, starts)
     size = max(box.x1 - box.x0, box.y1 - box.y0, box.z1 - box.z0)
     tx, ty, tz = (box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0, (box.z0 + box.z1) / 2.0
+    lo, hi = HW["head"]["tilt_limits_deg"]
+    half_v = HW["head"]["vfov_deg"] / 2.0
     out = []
     for c, r in sorted(cost, key=lambda cell: (cost[cell], cell[1], cell[0])):
         ex, ey = (c + 0.5) * CELL, (r + 0.5) * CELL
         dist = math.sqrt((tx - ex) ** 2 + (ty - ey) ** 2 + (tz - eye_z) ** 2)
         if px_on_target(size, dist, HW["head"]["focal_px"]) < PX["detect_sure"]:
+            continue
+        elev = math.degrees(math.atan2(tz - eye_z, max(math.hypot(tx - ex, ty - ey), 1e-6)))
+        if not lo - half_v <= elev <= hi + half_v:
             continue
         eye = Eye(rid, ex, ey, eye_z, ("robot",))
         half = math.degrees(math.atan2(size, max(math.hypot(tx - ex, ty - ey), 1e-6)))

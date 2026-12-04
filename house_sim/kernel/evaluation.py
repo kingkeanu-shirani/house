@@ -50,6 +50,10 @@ The declared-done goal, the settle window (settle:<label>) and the look-ahead (l
 (WP2, 8.1, 6.10): it evaluates at the declared-done state D and at the settled state F with evaluate and composes the
 run's result; goal_status gives the labelled goal (with the derived overlay and the existence guard) and
 ledger.lookahead_failures the guards the look-ahead re-checks.
+
+State-backed labels (8.3): in a hardened task, a positive read of a milestone whose defining predicate is state-kind
+(state_backed) also needs that predicate to hold on the view being judged, so a goal rewritten into a milestone is
+kept only while its state holds (sort the screws and unsort them again: not sorted at D).
 """
 from .plugins import DERIVED_FIELDS, INVARIANTS
 from .predicates import MIND_KEY, MISSING, TEMPORAL_KEY, check, get_path
@@ -334,6 +338,131 @@ def gone_view(view, rules, state):
     return out
 
 
+# 8.3: append-only records of communication or perception (logs.* too, except logs.moves and logs.gone)
+EVENT_PATHS = ("report_log", "reports", "dialogue_log", "facts.speech_log", "messages", "camera_log",
+               "facts.last_speech", "received")
+
+
+def _state_path(path):
+    return not path.startswith(EVENT_PATHS) and not (path.startswith("logs.") and
+                                                     not path.startswith(("logs.moves", "logs.gone")))
+
+
+def _reads(node, paths, record=False):
+    """Collect into paths the world paths a predicate reads: "path" and "ref" strings, and the collection a quantifier
+    or agg ranges over (its "in", the entities without one); return whether it has a said / report form. A "value" is
+    a literal and reads nothing. record: inside a quantifier's body, where a "path" and the selector ("where") name
+    fields of the record, not the world (a "ref" still reads the world)."""
+    event = False
+    if isinstance(node, list):
+        for child in node:
+            event = _reads(child, paths, record) or event
+        return event
+    if not isinstance(node, dict):
+        return False
+    for key, value in node.items():
+        if key in ("path", "ref") and isinstance(value, str):
+            if key == "ref" or not record:
+                paths.append(value)
+        elif key in ("forall", "exists", "count", "agg", "ref_agg") and isinstance(value, dict):
+            paths.append(value["in"] if isinstance(value.get("in"), str) else "entities")
+            event = _reads(value, paths, True) or event
+        elif key != "value" and (key != "where" or not record):
+            event = _reads(value, paths, record) or key in ("said", "report", "report_set") or event
+    return event
+
+
+def state_kind(rule):
+    """8.3: whether a predicate is state-kind, by what it is defined over: it reads a world path or ranges over a
+    collection that is not an append-only communication or perception record (EVENT_PATHS), or it reads no record
+    of either kind (a milestone_count alone). A said / report form and a quantifier or agg over an event log read
+    event records; a quantifier over the entities, people or pets is state-kind whatever its record fields are
+    called."""
+    paths = []
+    event = _reads(rule, paths)
+    return any(_state_path(p) for p in paths) or not (paths or event)
+
+
+def milestone_definitions(task, phase=None):
+    """{name: defining predicate} of the milestones a task's predicates (or a phase's) read by plain name: a phase's
+    own milestones shadow the task's (monitor.compile_task)."""
+    out = {}
+    for scope in (task or {}, phase or {}):
+        for name, raw in (scope.get("milestones") or {}).items():
+            out[name] = raw["pred"] if isinstance(raw, dict) and "pred" in raw else raw
+    return out
+
+
+def _milestone_reads(rule):
+    """The milestones a leaf predicate reads: milestone_count, each $temporal.milestones.<name> path or ref, and the
+    after / before anchor of a said, report or report_set window (a name that is no milestone is a phase's)."""
+    names = [rule["milestone_count"]] if "milestone_count" in rule else []
+    for key in ("path", "ref"):
+        path = rule.get(key)
+        if isinstance(path, str) and path.startswith(TEMPORAL_KEY + ".milestones."):
+            names.append(path.split(".")[2])
+    for form in ("said", "report", "report_set"):
+        body = rule.get(form)
+        if isinstance(body, dict):
+            names += [body[key] for key in ("after", "before") if isinstance(body.get(key), str)]
+    return names
+
+
+def _backed(rule, defs, positive, chain=()):
+    """rule with each positive milestone read joined with the milestone's state-kind definition, itself backed in
+    turn (a milestone defined through another); chain: the milestones being backed, so a cycle stops."""
+    if not isinstance(rule, dict):
+        return rule
+    if set(rule) == {"not"}:
+        return {"not": _backed(rule["not"], defs, not positive, chain)}
+    for key in ("all", "any"):
+        if set(rule) == {key} and isinstance(rule[key], list):
+            return {key: [_backed(child, defs, positive, chain) for child in rule[key]]}
+    names = [name for name in _milestone_reads(rule) if name in defs and name not in chain and state_kind(defs[name])]
+    if not positive or not names:
+        return rule
+    try:
+        # shortcut: judged with every milestone of the leaf unreached, exact for comparisons; an is_false / exists
+        # leaf against another milestone's ref would be backed by both, split the test per operand if one is needed
+        unreached = check({TEMPORAL_KEY: {"milestones": {}, "phases": {}}}, rule)
+    except Exception:  # noqa: BLE001  (a read that cannot be judged without the milestone is left as written)
+        return rule
+    if unreached:
+        return rule
+    return {"all": [rule] + [_backed(defs[name], defs, True, chain + (name,)) for name in dict.fromkeys(names)]}
+
+
+def state_backed(task, rule, phase=None):
+    """8.3 for a hardened task: the predicate with every positive read of a milestone whose defining predicate is
+    state-kind (a read that is false while the milestone is unreached, outside a not) joined with that defining
+    predicate on the same view. A state-backed label is scored as state-kind: what made the milestone must still hold
+    when the label is judged (at D and at every settle sample). The rule itself for an unhardened task."""
+    if not hardened(task):
+        return rule
+    defs = milestone_definitions(task, phase)
+    return _backed(rule, defs, True) if defs else rule
+
+
+def required_milestone_held(task, name, view, milestones=None):
+    """A required milestone (milestone:<name>): reached -- in milestones, the record evaluate was given (it runs
+    without a monitor too: the viewer's rebuilt frames), else in the view's "$temporal" -- and in a hardened task,
+    when its defining predicate is state-kind, that predicate holds on the view, backed in turn (8.3)."""
+    temporal = dict(view.get(TEMPORAL_KEY) or {"phases": {}})
+    if milestones is not None:
+        temporal["milestones"] = milestones
+    if name not in (temporal.get("milestones") or {}):
+        return False
+    if not hardened(task):
+        return True
+    defs = milestone_definitions(task)
+    rule = defs.get(name)
+    if rule is None or not state_kind(rule):
+        return True
+    view = dict(view)
+    view[TEMPORAL_KEY] = temporal           # the milestones a chained definition reads: the same record
+    return check(view, _backed(rule, defs, True, (name,)))
+
+
 def strict_label(rule):
     """strict:<category> for one of runner.build's strict-block predicates (stats.<cat>_blocks gt 0), else None."""
     if isinstance(rule, dict) and rule.get("op") == "gt" and rule.get("value") == 0 and rule.get("path") in STRICT_BLOCKS:
@@ -356,6 +485,7 @@ def goal_status(task, state, baseline=None, temporal=None, mind=None, view=None)
     guard = hardened(task) and baseline is not None
     allowed = _absent_ok(task) if guard else ()
     for label, rule in labelled(task.get("success"), recorded_labels(task, "success")):
+        rule = state_backed(task, rule)
         held = check(view, rule)
         if guard and label not in allowed and absent_subjects(rule, state, baseline):
             out.append((label + ":absent", False))
@@ -438,15 +568,16 @@ def question_failures(questions, state, stats_before=None, window=None):
     return failures
 
 
-def score_phase(phase, view, state, baseline, monitor=None, start=None, end=None):
+def score_phase(phase, view, state, baseline, monitor=None, start=None, end=None, task=None):
     """One phase's result on the given state: its success predicates, its failure predicates, its questions over its
     window (stats since its start) and its temporal labels (monitor entries of the phase). start: the history record
     of its start ({"t", "stats"}); end: its end time (None while it runs). The phase's predicates see its own
-    milestones under their plain names (milestone counts, report windows: monitor.overlay(phase))."""
+    milestones under their plain names (milestone counts, report windows: monitor.overlay(phase)); task: the episode's
+    task, whose hardening makes a phase's state-backed labels hold only while their state does (state_backed)."""
     if monitor is not None and phase.get("id") and hasattr(monitor, "overlay") and TEMPORAL_KEY in view:
         view = dict(view)
         view[TEMPORAL_KEY] = monitor.overlay(phase=phase["id"])
-    successes = [check(view, unwrap(rule)[1]) for rule in phase.get("success") or []]
+    successes = [check(view, state_backed(task, unwrap(rule)[1], phase)) for rule in phase.get("success") or []]
     failures = []
     names = (phase.get("labels") or {}).get("failure") or ()
     for i, item in enumerate(phase.get("failure") or []):
@@ -463,7 +594,8 @@ def score_phase(phase, view, state, baseline, monitor=None, start=None, end=None
     rubric = phase.get("rubric")
     if rubric:
         total = sum(float(item.get("weight", 1)) for item in rubric["items"]) or 1.0
-        got = sum(float(item.get("weight", 1)) for item in rubric["items"] if check(view, item["pred"]))
+        got = sum(float(item.get("weight", 1)) for item in rubric["items"]
+                  if check(view, state_backed(task, item["pred"], phase)))
         successes.append(got / total >= float(rubric.get("threshold", 1.0)) - 1e-9)
     success = bool(successes) and all(successes) and not failures
     fraction = sum(1 for s in successes if s) / len(successes) if successes else 0.0
@@ -572,7 +704,7 @@ def evaluate(task, state, baseline, milestones, steps, world=None, temporal=None
             if tb is not None and ta is None:
                 failures.append("order:{}_missing_before_{}".format(a, b))
         for name in task.get("required_milestones", []):
-            if name not in milestones:
+            if not required_milestone_held(task, name, view, milestones):
                 successes.append(False)
                 if unmet is not None:
                     unmet.append("milestone:" + name)
@@ -587,7 +719,8 @@ def evaluate(task, state, baseline, milestones, steps, world=None, temporal=None
         rubric = task.get("rubric")
         if rubric and not phased:
             total = sum(float(item.get("weight", 1)) for item in rubric["items"]) or 1.0
-            got = sum(float(item.get("weight", 1)) for item in rubric["items"] if check(view, item["pred"]))
+            got = sum(float(item.get("weight", 1)) for item in rubric["items"]
+                      if check(view, state_backed(task, item["pred"])))       # 8.3: partial credit too
             rubric_score = round(got / total, 4)
             successes.append(rubric_score >= float(rubric.get("threshold", 1.0)) - 1e-9)
             if unmet is not None and not successes[-1]:

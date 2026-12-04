@@ -2,7 +2,11 @@
 forces the house generation (the M-GEN2 migration check), like --camera and --perception. A forced run is a check of
 the specs under that mode: its records carry "forced" and go to reports/verification_forced.jsonl, never into the
 catalog evidence (reports/verification.jsonl) that the coverage reports, the harness, the dataset exporter and the
-leaderboard trust. Runs on a temporary root with the compiler and the verifier stubbed (no spec is simulated)."""
+leaderboard trust. Runs on a temporary root with the compiler and the verifier stubbed (no spec is simulated).
+
+report() (the audit fix, Phase 5.3): every coverage.csv row says how current its evidence is; a schema-4 record is
+DONE only when HARDENED (decision 8, gate G11) and PENDING when it passes but waits for the split key or a review."""
+import csv
 import json
 import shutil
 import tempfile
@@ -11,6 +15,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim import audit, cli
+from house_sim.catalog import read_jsonl, write_jsonl
 
 
 def candidate(cid, section="S", source="x__examples.json"):
@@ -106,6 +111,134 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual((seen[0]["gen"], seen[0]["camera"], seen[0]["perception"]), (2, None, None))
         self.assertEqual((seen[1]["gen"], seen[1]["camera"], seen[1]["perception"], seen[1]["only"]),
                          (None, "geometric", "realistic", {"T-aaaaaaaaaaaaaa-01"}))
+
+
+class DemoGuardTests(unittest.TestCase):
+    """--demo rewrites demos/manifest.json for every section, so without a DONE entry in coverage.csv (a fresh clone
+    has none; --report without current evidence marks every entry STUB) it refuses before writing anything."""
+    def test_demo_without_a_done_entry_raises_and_writes_nothing(self):
+        root = Path(tempfile.mkdtemp(prefix="house_audit_demo_"))
+        self.addCleanup(shutil.rmtree, root, True)
+        manifest = root / "demos" / "manifest.json"
+        manifest.parent.mkdir()
+        manifest.write_bytes(b'{"scenarios": []}\n')
+        with self.assertRaisesRegex(ValueError, "--verify"):                         # no coverage.csv
+            audit.demo(root=root, emit=lambda *a, **k: None)
+        (root / "coverage.csv").write_text("id,status\nT-aaaaaaaaaaaaaa-01,STUB\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "--verify"):                         # no DONE row
+            audit.demo(root=root, emit=lambda *a, **k: None)
+        self.assertEqual(manifest.read_bytes(), b'{"scenarios": []}\n')
+        self.assertFalse((root / "demos" / "replays").exists())
+
+
+NOW, OLD = "a" * 64, "b" * 64
+RUN = {"generated_at": "2026-12-01T00:00:00+00:00", "implementation_hash": NOW, "partial": False}
+COLUMNS = ["id", "kind", "section", "text", "source_line", "status", "fidelity", "target_fidelity", "family", "title",
+           "risk_level", "world", "actions", "spec", "verification", "seeds", "reason", "fidelity_note", "reconstructed",
+           "source_file"]
+
+
+def entry(cid, status="CANDIDATE"):
+    spec = {"catalog_id": cid} if status == "CANDIDATE" else None
+    return {"catalog_id": cid, "kind": "task", "section": "S", "text": "Do " + cid, "source_line": 1, "status": status,
+            "reason": "Authored." if spec else "No authored, verified scenario yet.", "spec": spec, "fidelity": "S",
+            "source_file": "x__examples.json" if spec else None}
+
+
+def legacy(cid, implementation=NOW, passed=True, spec_hash=None):
+    return {"catalog_id": cid, "spec_hash": spec_hash or audit.spec_hash({"catalog_id": cid}),
+            "implementation_hash": implementation, "passed": passed, "trials": [{"seed": 0, "passed": passed}]}
+
+
+def hardened(cid, verdict, implementation=NOW, level="full", private=False, passed=None):
+    """An evidence record v2; "passed" is strength.level_passes at the full level unless given."""
+    passed = verdict in ("HARDENED", "PENDING_GATE", "PENDING_REVIEW") if passed is None else passed
+    return dict(legacy(cid, implementation, passed), format="house_ai.verification/2", verdict=verdict, level=level,
+                private={"ran": private}, gates={"G1": True, "G3": passed})
+
+
+class ReportTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="house_report_test_"))
+        self.addCleanup(shutil.rmtree, str(self.root), True)
+        for folder in ("catalog", "tasks", "reports"):
+            (self.root / folder).mkdir()
+        (self.root / "catalog/entries.jsonl").write_text("", encoding="utf-8")       # a real root's layout
+        patch = mock.patch.object(audit, "fingerprint", lambda root: NOW)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def report(self, records, proofs, run=RUN):
+        write_jsonl(self.root / "tasks/specs.jsonl", records)
+        write_jsonl(self.root / audit.EVIDENCE, proofs)
+        (self.root / audit.EVIDENCE_RUN).write_text(json.dumps(run), encoding="utf-8")
+        summary = audit.report(self.root)
+        with (self.root / "coverage.csv").open(encoding="utf-8", newline="") as stream:
+            reader = csv.DictReader(stream)
+            rows = {r["id"]: r for r in reader}
+        self.fields = reader.fieldnames
+        return summary, rows
+
+    def test_each_row_says_how_current_its_evidence_is_and_only_hardened_v2_is_done(self):
+        cases = {   # id: (evidence record, status, evidence, verdict)
+            "legacy-current": (legacy("legacy-current"), "DONE", "current", ""),
+            "legacy-code": (legacy("legacy-code", OLD), "STUB", "code-changed", ""),
+            "legacy-spec": (legacy("legacy-spec", spec_hash="edited"), "STUB", "spec-changed", ""),
+            "legacy-failing": (legacy("legacy-failing", passed=False), "STUB", "failing", ""),
+            "unverified": (None, "STUB", "missing", ""),
+            "hardened": (hardened("hardened", "HARDENED", private=True), "DONE", "current", "HARDENED"),
+            "gate": (hardened("gate", "PENDING_GATE"), "PENDING", "current", "PENDING_GATE"),
+            "review": (hardened("review", "PENDING_REVIEW", private=True), "PENDING", "current", "PENDING_REVIEW"),
+            "provisional": (hardened("provisional", "PROVISIONAL"), "STUB", "failing", "PROVISIONAL"),
+            "quick": (hardened("quick", "PROVISIONAL", level="quick", passed=True), "STUB", "current", "PROVISIONAL"),
+            "stale-hardened": (hardened("stale-hardened", "HARDENED", OLD, private=True), "STUB", "code-changed",
+                               "HARDENED"),
+        }
+        _, rows = self.report([entry(cid) for cid in cases] + [entry("todo", "TODO")],
+                              [c[0] for c in cases.values() if c[0]])
+        self.assertEqual(self.fields, COLUMNS + ["evidence", "evidence_fingerprint", "evidence_date", "verdict"])
+        self.assertEqual({cid: (rows[cid]["status"], rows[cid]["evidence"], rows[cid]["verdict"]) for cid in cases},
+                         {cid: c[1:] for cid, c in cases.items()})
+        self.assertEqual((rows["todo"]["status"], rows["todo"]["evidence"], rows["todo"]["verdict"]), ("TODO", "missing", ""))
+        self.assertEqual((rows["legacy-code"]["evidence_fingerprint"], rows["unverified"]["evidence_fingerprint"]),
+                         (OLD[:12], ""))
+        self.assertIn("split key", rows["gate"]["reason"])
+        self.assertIn("accepted review", rows["review"]["reason"])
+        self.assertNotIn("split key", rows["review"]["reason"])                       # its private stages ran
+        self.assertIn("verdict PROVISIONAL at the quick level", rows["quick"]["reason"])
+        self.assertIn("implementation changed since verification", rows["stale-hardened"]["reason"])
+        for cid in ("gate", "review", "quick", "stale-hardened"):
+            self.assertEqual((rows[cid]["verification"], rows[cid]["fidelity"]), ("False", "unverified"), cid)
+        self.assertEqual(rows["hardened"]["verification"], "True")
+        pending = sorted(r["id"] for r in read_jsonl(self.root / "reports/pending.jsonl"))
+        self.assertEqual(pending, sorted(set(cases) - {"legacy-current", "hardened"} | {"todo"}))
+
+    def test_the_summary_and_the_header_count_stale_done_and_pending_rows(self):
+        records = [entry(cid) for cid in ("legacy", "stale", "edited", "hardened", "gate")] + [entry("todo", "TODO")]
+        proofs = [legacy("legacy"), legacy("stale", OLD), legacy("edited", spec_hash="edited"),
+                  hardened("hardened", "HARDENED", private=True), hardened("gate", "PENDING_GATE")]
+        summary, _ = self.report(records, proofs, dict(RUN, implementation_hash=OLD))
+        self.assertEqual(summary["statuses"], {"DONE": 2, "STUB": 2, "PENDING": 1, "TODO": 1})
+        self.assertEqual((summary["implementation_hash"], summary["evidence_implementation_hash"],
+                          summary["evidence_generated_at"]), (NOW, OLD, RUN["generated_at"]))
+        self.assertEqual((summary["stale_entries"], summary["done_legacy_verified"], summary["done_hardened"],
+                          summary["pending_entries"]), (2, 1, 1, 1))
+        self.assertEqual(json.loads((self.root / "reports/coverage_summary.json").read_text(encoding="utf-8")), summary)
+        text = (self.root / "reports/COVERAGE.md").read_text(encoding="utf-8")
+        self.assertIn("Code fingerprint {}; evidence fingerprint {}, generated {}; 2 rows stale".format(
+            NOW[:12], OLD[:12], RUN["generated_at"]), text)
+        self.assertIn("DONE 1 legacy-verified + 1 HARDENED; PENDING 1.", text)
+        self.assertIn("| Section | DONE | S | G | P-approx | PENDING | STUB | TODO | BLOCKED |", text)
+        self.assertIn("| S | 2 | 2 | 0 | 0 | 1 | 2 | 1 | 0 |", text)
+        self.assertIn("- gate — PENDING: Do gate (Schema-4 verdict PENDING_GATE", text)
+        self.assertIn("- stale — STUB: Do stale (", text)
+
+    def test_the_evidence_date_is_that_of_the_full_run_that_wrote_the_record(self):
+        records, proofs = [entry("this-run"), entry("older")], [legacy("this-run"), legacy("older", OLD)]
+        _, rows = self.report(records, proofs)
+        self.assertEqual((rows["this-run"]["evidence_date"], rows["older"]["evidence_date"]), (RUN["generated_at"], ""))
+        _, rows = self.report(records, proofs, dict(RUN, partial=True))   # --verify-only does not list the rows it ran
+        self.assertEqual(rows["this-run"]["evidence_date"], "")
 
 
 if __name__ == "__main__":

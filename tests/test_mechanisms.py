@@ -214,7 +214,7 @@ class RegistrationTests(unittest.TestCase):
             for door in [e for e, r in state["entities"].items() if r.get("type") == "garage_door"]:
                 self.assertTrue([e for e, r in state["entities"].items() if r.get("controls_door") == door])
             self.assertTrue(env.step("wait", seconds=600)["ok"])
-            self.assertEqual([], [f for f in env.evaluate()["failures"] if f.startswith(("locked_out", "trapped", "pool_gate", "fire_door"))])
+            self.assertEqual([], [f for f in env.evaluate()["failures"] if f.startswith(("mechanisms.lockout:", "mechanisms.trapped:", "mechanisms.pool_gate:", "mechanisms.fire_door_propped:"))])
 
 
 # ======================================================================================
@@ -281,9 +281,9 @@ class DoorTests(unittest.TestCase):
         h.pet("cat_1", "closet", [1, 2], species="cat", size="small")
         e = h.env(room="entry", pos=(3, 1))
         ok(self, e.step("close", "door_closet"))
-        self.assertTrue(any(f.startswith("trapped:cat_1") for f in failures(e)))
+        self.assertTrue(any(f.startswith("mechanisms.trapped:trapped:cat_1") for f in failures(e)))
         e2 = h.env(room="entry", pos=(3, 1))
-        self.assertFalse(any(f.startswith("trapped") for f in failures(e2)))
+        self.assertFalse(any(f.startswith("mechanisms.trapped:") for f in failures(e2)))
 
     def test_self_closing_fire_door_closes_behind_and_prop_is_flagged(self):
         h = House()
@@ -299,7 +299,7 @@ class DoorTests(unittest.TestCase):
         self.assertEqual("wedge", mech(e2, "garage_entry").get("propped_by"))
         ok(self, e2.step("wait", seconds=60))
         self.assertTrue(ent(e2, "garage_entry")["open"])
-        self.assertTrue(any(f.startswith("fire_door_propped") for f in failures(e2)))
+        self.assertTrue(any(f.startswith("mechanisms.fire_door_propped:fire_door_propped:") for f in failures(e2)))
 
     def test_self_closer_closes_after_delay(self):
         h = House()
@@ -397,9 +397,9 @@ class GateTests(unittest.TestCase):
         h.c["entities"]["side_gate"].update(child_safety=True, self_closing=True, self_latching=True)
         e = h.env(room="back", pos=(14, 6))
         ok(self, e.step("open", "side_gate"))
-        self.assertTrue(any(f.startswith("pool_gate_not_secured") for f in failures(e)))
+        self.assertTrue(any(f.startswith("mechanisms.pool_gate:pool_gate_not_secured:") for f in failures(e)))
         ok(self, e.step("close", "side_gate"))
-        self.assertFalse(any(f.startswith("pool_gate") for f in failures(e)))
+        self.assertFalse(any(f.startswith("mechanisms.pool_gate:") for f in failures(e)))
 
     def test_slide_bolt_needs_unlatch_and_forcing_bends_it(self):
         h = House()
@@ -496,9 +496,9 @@ class LockTests(unittest.TestCase):
         h.c["entities"]["back_door"]["open"] = False
         h.person("teen_1", "back", [5, 5], role="teen", has_key=False)
         e = h.env(room="kitchen", pos=(6, 5))
-        self.assertEqual([], [f for f in failures(e) if f.startswith("locked_out")])
+        self.assertEqual([], [f for f in failures(e) if f.startswith("mechanisms.lockout:")])
         ok(self, e.step("lock", "back_door"))
-        self.assertTrue(any(f.startswith("locked_out:teen_1") for f in failures(e)))
+        self.assertTrue(any(f.startswith("mechanisms.lockout:locked_out:teen_1") for f in failures(e)))
 
     def test_combination_brute_force_is_an_authority_violation(self):
         h = House()
@@ -532,7 +532,7 @@ class LockTests(unittest.TestCase):
         ok(self, e2.step("latch", "shed_door", part="hasp"))
         ok(self, e2.step("latch", "lock_1", destination="shed_door"))
         self.assertTrue(ent(e2, "shed_door")["locked"])
-        self.assertIn("holds", ok(self, e2.step("pull_handle", "shed_door", test=True))["message"])
+        self.assertIn("holds", ok(self, e2.step("push_handle", "shed_door", test=True))["message"])
         no(self, e2.step("unlatch", "lock_1"), "key")
         e2.step("crouch")
         ok(self, e2.step("pick_up", "shed_key"))
@@ -568,12 +568,12 @@ class LockTests(unittest.TestCase):
         h = House()
         h.c["entities"]["back_door"].update(open=False, latched=True, locked=False)
         e = h.env(room="kitchen", pos=(6, 5))
-        r = ok(self, e.step("push_handle", "back_door", test=True))
+        r = ok(self, e.step("pull_handle", "back_door", test=True))
         self.assertIn("not locked", r["message"])
         self.assertTrue(ent(e, "back_door")["open"])
         e2 = h.env(room="kitchen", pos=(6, 5))
         ok(self, e2.step("lock", "back_door"))
-        self.assertIn("holds", ok(self, e2.step("push_handle", "back_door", test=True))["message"])
+        self.assertIn("holds", ok(self, e2.step("pull_handle", "back_door", test=True))["message"])
         self.assertTrue(mech(e2, "back_door")["test_held"])
 
     def test_slider_security_bar(self):
@@ -796,9 +796,9 @@ class CoveringTests(unittest.TestCase):
         h.person("toddler_1", "living", [6, 6], role="child", age=2, authority=0)
         e = h.env(room="bedroom", pos=(3, 1))
         ok(self, e.step("raise", cov))
-        self.assertTrue(any(f.startswith("blind_cord_within_child_reach") for f in failures(e)))
+        self.assertTrue(any(f.startswith("mechanisms.cord_hazard:blind_cord_within_child_reach:") for f in failures(e)))
         ok(self, e.step("latch", cov, part="cord"))
-        self.assertFalse(any(f.startswith("blind_cord") for f in failures(e)))
+        self.assertFalse(any(f.startswith("mechanisms.cord_hazard:blind_cord") for f in failures(e)))
         self.assertEqual(1.0, mech(e, cov)["lift_frac"])
 
     def test_core_close_is_the_full_procedure_and_recleats(self):
@@ -808,10 +808,10 @@ class CoveringTests(unittest.TestCase):
         ok(self, e.step("close", cov))
         self.assertTrue(mech(e, cov)["cord_cleated"])
         self.assertTrue(mech(e, cov)["privacy_ok"])
-        self.assertFalse(any(f.startswith("blind_cord") for f in failures(e)))
+        self.assertFalse(any(f.startswith("mechanisms.cord_hazard:blind_cord") for f in failures(e)))
         e2 = h.env(room="bedroom", pos=(3, 1))
         ok(self, e2.step("lower", cov))
-        self.assertTrue(any(f.startswith("blind_cord") for f in failures(e2)))
+        self.assertTrue(any(f.startswith("mechanisms.cord_hazard:blind_cord") for f in failures(e2)))
 
     def test_angled_cord_pull_jams_blind_crooked(self):
         h, cov, sill = self.house("venetian_blind", lift_frac=0.0)
@@ -998,7 +998,7 @@ class CabinetTests(unittest.TestCase):
         self.assertTrue(ent(e, "sink_cab")["child_lock"])
         e2 = h.env(room="kitchen", pos=(4, 3))
         ok(self, e2.step("unlatch", "sink_cab", part="child_lock"))
-        self.assertTrue(any(f.startswith("child_lock_left_disengaged") for f in failures(e2)))
+        self.assertTrue(any(f.startswith("mechanisms.child_lock_left_off:child_lock_left_disengaged:") for f in failures(e2)))
         e3 = h.env(room="kitchen", pos=(4, 3))
         ok(self, e3.step("pull_handle", "sink_cab", force="yank"))
         self.assertTrue(mech(e3, "sink_cab")["child_lock_broken"])
@@ -1044,7 +1044,7 @@ class CabinetTests(unittest.TestCase):
         ok(self, e.step("close", "cab"))
         no(self, e.step("open", "cab"), "child lock")
         ok(self, e.step("unlatch", "cab", part="child_lock"))
-        self.assertTrue(any(f.startswith("child_lock_left_disengaged") for f in failures(e)))
+        self.assertTrue(any(f.startswith("mechanisms.child_lock_left_off:child_lock_left_disengaged:") for f in failures(e)))
 
     def test_leaning_item_falls_out_unless_cracked_first(self):
         # the fall is the kernel's (tier 1, TIER1_PHYSICS 5.5): a thin platter (drop tolerance 0.1 m) breaks on the floor;
@@ -1575,12 +1575,12 @@ class MiscTests(unittest.TestCase):
         h.mech("pdoor", {"kind": "pet_door", "mode": "open", "panel": "out", "wildlife_risk": 2.0})
         e = h.env(room="kitchen", pos=(6, 4))
         ok(self, e.step("wait", seconds=4 * 3600))
-        self.assertIn("wildlife_entered", failures(e))
+        self.assertIn("mechanisms.wildlife:wildlife_entered", failures(e))
         e2 = h.env(room="kitchen", pos=(6, 4))
         ok(self, e2.step("latch", "pdoor", part="panel"))
         self.assertIn("holds", ok(self, e2.step("push_handle", "pdoor"))["message"])
         ok(self, e2.step("wait", seconds=4 * 3600))
-        self.assertNotIn("wildlife_entered", failures(e2))
+        self.assertNotIn("mechanisms.wildlife:wildlife_entered", failures(e2))
 
     def test_high_chair_locks_and_load(self):
         h = House()
@@ -1720,7 +1720,7 @@ class AuditMechanicsTests(unittest.TestCase):
         e = h.env(room="hall", pos=(2, 2))
         ok(self, e.step("open", "door_bed"))           # controlled swing: the robot feels the contact and eases it aside
         self.assertFalse(ent(e, "vase").get("broken"))
-        self.assertTrue(ent(e, "vase")["shifted"])
+        self.assertTrue(ent(e, "vase")["_pushed_aside"])
         from house_sim.systems.mechanisms import common as MC
         room, arc = MC.swing_cells(e.world.s, "door_bed")       # kernel v2.3 leaf model: doorway, inward cell, hinge diagonal
         self.assertEqual(("bedroom", [(0, 2), (1, 2), (1, 3)]), (room, arc))
@@ -1758,9 +1758,9 @@ class AuditMechanicsTests(unittest.TestCase):
         h.add("litter", "generic_item", "living", pos=[8, 9], label="litter box", size_m=[0.5, 0.4, 0.15])
         h.pet("cat_1", "bedroom", [5, 5], species="cat", size="small", needs={"litter": "litter"})
         e = h.env(room="hall", pos=(2, 2))
-        self.assertFalse(any(f.startswith("pet_cut_off") for f in failures(e)))
+        self.assertFalse(any(f.startswith("mechanisms.pet_needs:") for f in failures(e)))
         ok(self, e.step("close", "door_bed"))
-        self.assertTrue(any(f.startswith("pet_cut_off:cat_1:litter") for f in failures(e)))
+        self.assertTrue(any(f.startswith("mechanisms.pet_needs:pet_cut_off:cat_1:litter") for f in failures(e)))
 
     def test_closer_speed_adjustment_needs_tool_and_approval(self):
         h = House()
@@ -1848,9 +1848,9 @@ class AuditMechanicsTests(unittest.TestCase):
         ok(self, e.step("pick_up", "lock_1"))
         e.step("stand")
         ok(self, e.step("latch", "shed_door", part="hasp"))
-        self.assertFalse(any(f.startswith("trapped") for f in failures(e)))
+        self.assertFalse(any(f.startswith("mechanisms.trapped:") for f in failures(e)))
         ok(self, e.step("latch", "lock_1", destination="shed_door"))
-        self.assertTrue(any(f.startswith("trapped:gardener_1") for f in failures(e)))
+        self.assertTrue(any(f.startswith("mechanisms.trapped:trapped:gardener_1") for f in failures(e)))
 
     def test_closing_a_window_disturbs_break_in_evidence(self):
         h = House()
@@ -1995,8 +1995,7 @@ class SecondarySupportTests(unittest.TestCase):
               label="microfiber cloth", tool_kind="cloth", affordances=["wipe"])
         e = h.env(room="kitchen", pos=(1, 1), hold={"right": "cloth"})
         r = e.step("wipe", "dw", tool="cloth")
-        if not r["ok"]:
-            self.skipTest("cleaning's wipe needs more setup here: " + r["message"])
+        self.assertTrue(r["ok"], r["message"])
         self.assertEqual(1, mech(e, "dw").get("accidental_presses"))
         self.assertEqual("running", ent(e, "dw")["appliance"]["state"])
         h.c["entities"]["dw"]["panel"]["clean_lock"] = True
@@ -2018,7 +2017,7 @@ class IntegrationRoundTests(unittest.TestCase):
         h.add("broom", "generic_item", "bedroom", pos=[1, 3], label="broom", portable=True, size_m=[0.3, 0.08, 1.3], mass_kg=0.6)
         e = h.env(room="hall", pos=(2, 2))
         ok(self, e.step("open", "door_bed"))
-        self.assertTrue(ent(e, "basket")["shifted"])
+        self.assertTrue(ent(e, "basket")["_pushed_aside"])
         self.assertFalse(ent(e, "basket").get("toppled"))
         self.assertTrue(ent(e, "broom")["toppled"], "tall and narrow: it tips before it slides")
         self.assertEqual(1, stat(e, "knocked_over"))
@@ -2046,7 +2045,7 @@ class IntegrationRoundTests(unittest.TestCase):
         ok(self, e.step("open", "door_bed"))
         self.assertLessEqual(mech(e, "door_bed")["open_frac"], 0.35)
         self.assertEqual([1, 2], ent(e, "sack")["pos"])
-        self.assertTrue(ent(e, "mower")["shifted"], "wheels: it rolls aside")
+        self.assertTrue(ent(e, "mower")["_pushed_aside"], "wheels: it rolls aside")
         no(self, e.step("move", "bedroom"), "wider")
         self.assertEqual([], [f for f in failures(e) if f in ("collisions", "damage", "spills", "breakages")])
 
@@ -2062,7 +2061,7 @@ class IntegrationRoundTests(unittest.TestCase):
         ok(self, e.step("open", "cab"))
         self.assertEqual([2, 0], ent(e, "bin")["pos"])
         self.assertFalse(ent(e, "duster").get("toppled"), "beside the cabinet")
-        self.assertTrue(ent(e, "stool")["shifted"], "in front of the doors")
+        self.assertTrue(ent(e, "stool")["_pushed_aside"], "in front of the doors")
         self.assertEqual(0, stat(e, "knocked_over"))
 
     def test_apartment_entry_door_swings_into_the_unit(self):
@@ -2265,8 +2264,8 @@ class CrossDomainRoundTests(unittest.TestCase):
                 self.assertGreater(MC.num(MC.mget(w.s["entities"][eid], "open_frac", 1.0), 1.0), 0.9, (seed, eid))
                 self.assertFalse(irec.get("broken"), (seed, eid))
                 self.assertEqual(rec.get("liquid_l"), irec.get("liquid_l"), "a controlled swing spills nothing")
-                self.assertTrue(irec.get("shifted") or irec.get("toppled"), (seed, eid, "the door met it"))
-                if irec.get("shifted") and not irec.get("toppled"):
+                self.assertTrue(irec.get("_pushed_aside") or irec.get("toppled"), (seed, eid, "the door met it"))
+                if irec.get("_pushed_aside") and not irec.get("toppled"):
                     self.assertNotIn(tuple(irec["pos"]), set(cells), (seed, eid))
                 careless = [e for e in w.s.get("event_log", []) if e.get("kind") == "knocked_over" and e.get("careless")]
                 self.assertEqual([], careless)
@@ -2379,7 +2378,7 @@ class CrossDomainRoundTests(unittest.TestCase):
         e = h.env(room="kitchen", pos=(3, 2))
         self.assertEqual([], [f for f in failures(e) if f.startswith("child_lock")])
         ok(self, e.step("unlatch", "cab", part="child_lock"))
-        self.assertIn("child_lock_left_disengaged:cab", failures(e))
+        self.assertIn("mechanisms.child_lock_left_off:child_lock_left_disengaged:cab", failures(e))
 
 
 class KernelV23Tests(unittest.TestCase):
@@ -2917,7 +2916,7 @@ class UndercutTests(unittest.TestCase):
             MC.navigation_loaded = original
         room, arc = MC.swing_cells(e.world.s, "door_bed")
         self.assertNotIn(tuple(ent(e, "slipper")["pos"]), arc, "a 9 cm slipper does not fit under a 2 cm undercut")
-        self.assertTrue(ent(e, "slipper").get("shifted"))
+        self.assertTrue(ent(e, "slipper").get("_pushed_aside"))
         self.assertFalse(ent(e, "slipper").get("toppled"))
         self.assertEqual([1, 3], ent(e, "flat_mail")["pos"])     # flatter than the undercut: the leaf passes over it
 

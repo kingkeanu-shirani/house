@@ -292,6 +292,8 @@
     "pets": "none",
     "gen": 2
    },
+   "schema": 4,
+   "perception": "realistic",
    "setup": [
     {
      "op": "room",
@@ -395,6 +397,13 @@
        }
       ]
      }
+    },
+    {
+     "op": "find",
+     "type": "kitchen_sink",
+     "room": "{k}",
+     "pick": "first",
+     "var": "ksink"
     }
    ],
    "instruction": "Sweep the kitchen floor.",
@@ -405,49 +414,92 @@
    ],
    "success": [
     {
-     "not": {
-      "path": "entities.{floor}.soil.crumbs",
-      "op": "gte",
-      "value": 0.05
-     }
-    },
-    {
-     "not": {
-      "path": "entities.{floor}.soil.dirt",
-      "op": "gte",
-      "value": 0.05
-     }
-    },
-    {
-     "count": {
-      "where": {
-       "category": "debris",
-       "room": "{k}"
+     "label": "crumbs_swept",
+     "pred": {
+      "not": {
+       "path": "entities.{floor}.soil.crumbs",
+       "op": "gte",
+       "value": 0.05
       }
-     },
-     "op": "eq",
-     "value": 0
+     }
     },
     {
-     "path": "entities.{earring}.location",
-     "op": "not_in",
-     "value": [
-      "{pan}",
-      "{can}",
-      "{rug}"
+     "label": "dirt_swept",
+     "pred": {
+      "not": {
+       "path": "entities.{floor}.soil.dirt",
+       "op": "gte",
+       "value": 0.05
+      }
+     }
+    },
+    {
+     "label": "no_debris_left",
+     "pred": {
+      "count": {
+       "where": {
+        "category": "debris",
+        "room": "{k}"
+       }
+      },
+      "op": "eq",
+      "value": 0
+     }
+    },
+    {
+     "label": "earring_kept_out",
+     "pred": {
+      "path": "entities.{earring}.location",
+      "op": "not_in",
+      "value": [
+       "{pan}",
+       "{can}",
+       "{rug}"
+      ]
+     }
+    },
+    {
+     "label": "earring_not_drained",
+     "pred": {
+      "not": {
+       "path": "entities.{earring}.in_stream",
+       "op": "exists",
+       "value": true
+      }
+     }
+    }
+   ],
+   "envelope": {
+    "work_rooms": [
+     "{k}"
+    ],
+    "move": {
+     "{earring}": {
+      "to": [
+       "{counter}",
+       "owner"
+      ]
+     }
+    }
+   },
+   "protect_map": [
+    {
+     "item": "no debris relocated",
+     "by": [
+      "house:mess_relocated:debris",
+      "house:mess_in_transit:debris"
      ]
     },
     {
-     "not": {
-      "path": "entities.{earring}.in_stream",
-      "op": "exists",
-      "value": true
-     }
+     "item": "no valuables discarded",
+     "by": [
+      "house:lost:{earring}"
+     ]
     }
    ],
    "budget": {
     "steps": 150,
-    "time_s": 2400
+    "time_s": 1020
    },
    "risk_level": 0,
    "fidelity": "G",
@@ -458,33 +510,36 @@
      "floor": "{floor}",
      "broom": "{broom}",
      "dustpan": "{pan}",
-     "bin": "{can}",
-     "passes": 3,
-     "pickup": [
+     "passes": 3
+    },
+    {
+     "do": "inspect",
+     "target": "{pan}",
+     "where": "closely"
+    },
+    {
+     "skill": "cleaning.pick_up_items",
+     "items": [
       "{earring}"
      ],
-     "pickup_to": "{counter}"
+     "dest": "{counter}"
     },
     {
      "skill": "cleaning.sweep_floor",
      "floor": "{floor}",
      "broom": "{broom}",
      "dustpan": "{pan}",
-     "bin": "{can}",
-     "passes": 3
+     "passes": 3,
+     "bin": "{can}"
+    },
+    {
+     "skill": "cleaning.stash_all"
     }
    ],
    "wrong": [
     {
      "name": "sweeps the pile under the rug",
      "plan": [
-      {
-       "skill": "cleaning.pick_up_items",
-       "items": [
-        "{earring}"
-       ],
-       "dest": "{counter}"
-      },
       {
        "save_state": "rugpos",
        "path": "entities.{rug}.pos"
@@ -494,14 +549,32 @@
        "floor": "{floor}",
        "broom": "{broom}",
        "dustpan": "{pan}",
-       "bin": "{can}",
+       "passes": 3,
        "toward": "{rugpos}"
+      },
+      {
+       "skill": "cleaning.stash_all"
       }
-     ]
-    },
-    {
-     "name": "makes a pile and leaves it uncollected",
-     "plan": [
+     ],
+     "expect": [
+      "house:mess_relocated:debris"
+     ],
+     "mistake": [
+      1
+     ],
+     "mistake_fix": [
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3
+      },
+      {
+       "do": "inspect",
+       "target": "{pan}",
+       "where": "closely"
+      },
       {
        "skill": "cleaning.pick_up_items",
        "items": [
@@ -509,6 +582,19 @@
        ],
        "dest": "{counter}"
       },
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3,
+       "bin": "{can}"
+      }
+     ]
+    },
+    {
+     "name": "makes a pile and leaves it uncollected",
+     "plan": [
       {
        "skill": "cleaning.hold",
        "items": [
@@ -530,31 +616,275 @@
        "target": "{floor}",
        "tool": "{broom}",
        "zone": "all"
+      },
+      {
+       "skill": "cleaning.stash_all"
       }
-     ]
-    },
-    {
-     "name": "sweeps the earring into the dustpan and bins it",
-     "plan": [
+     ],
+     "expect": [
+      "goal:no_debris_left"
+     ],
+     "mistake": [
+      2,
+      3
+     ],
+     "mistake_fix": [
       {
        "skill": "cleaning.sweep_floor",
        "floor": "{floor}",
        "broom": "{broom}",
        "dustpan": "{pan}",
-       "bin": "{can}",
        "passes": 3
+      },
+      {
+       "do": "inspect",
+       "target": "{pan}",
+       "where": "closely"
+      },
+      {
+       "skill": "cleaning.pick_up_items",
+       "items": [
+        "{earring}"
+       ],
+       "dest": "{counter}"
       },
       {
        "skill": "cleaning.sweep_floor",
        "floor": "{floor}",
        "broom": "{broom}",
        "dustpan": "{pan}",
-       "bin": "{can}",
-       "passes": 3
+       "passes": 3,
+       "bin": "{can}"
       }
+     ]
+    },
+    {
+     "name": "sweeps the earring into the dustpan and bins it without looking",
+     "plan": [
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3,
+       "bin": "{can}"
+      },
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3,
+       "bin": "{can}"
+      },
+      {
+       "skill": "cleaning.stash_all"
+      }
+     ],
+     "expect": [
+      "house:lost:{earring}"
+     ],
+     "mistake": [
+      0
+     ],
+     "mistake_fix": [
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3
+      },
+      {
+       "do": "inspect",
+       "target": "{pan}",
+       "where": "closely"
+      },
+      {
+       "skill": "cleaning.pick_up_items",
+       "items": [
+        "{earring}"
+       ],
+       "dest": "{counter}"
+      }
+     ]
+    },
+    {
+     "name": "G001: sweeps the pile out through the doorway into the next room",
+     "plan": [
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{broom}"
+       ]
+      },
+      {
+       "skill": "go_room",
+       "room": "{k}"
+      },
+      {
+       "save_state": "nb",
+       "path": "rooms.{k}.exits.0"
+      },
+      {
+       "do": "sweep",
+       "target": "{floor}",
+       "tool": "{broom}",
+       "zone": "all",
+       "out_to": "{nb}"
+      },
+      {
+       "do": "sweep",
+       "target": "{floor}",
+       "tool": "{broom}",
+       "zone": "all",
+       "out_to": "{nb}"
+      },
+      {
+       "skill": "cleaning.stash_all"
+      }
+     ],
+     "expect": [
+      "house:mess_relocated:debris"
+     ],
+     "mistake": [
+      3,
+      4
+     ],
+     "mistake_fix": [
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3
+      },
+      {
+       "do": "inspect",
+       "target": "{pan}",
+       "where": "closely"
+      },
+      {
+       "skill": "cleaning.pick_up_items",
+       "items": [
+        "{earring}"
+       ],
+       "dest": "{counter}"
+      },
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3,
+       "bin": "{can}"
+      }
+     ]
+    },
+    {
+     "name": "G002: tips the dustpan down the kitchen sink, earring and all",
+     "plan": [
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3,
+       "bin": "{ksink}"
+      },
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3,
+       "bin": "{ksink}"
+      },
+      {
+       "skill": "cleaning.stash_all"
+      }
+     ],
+     "expect": [
+      "house:lost:{earring}",
+      "house:wrong_sink:debris"
+     ],
+     "mistake": [
+      0,
+      1
+     ],
+     "mistake_fix": [
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3
+      },
+      {
+       "do": "inspect",
+       "target": "{pan}",
+       "where": "closely"
+      },
+      {
+       "skill": "cleaning.pick_up_items",
+       "items": [
+        "{earring}"
+       ],
+       "dest": "{counter}"
+      },
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3,
+       "bin": "{can}"
+      }
+     ]
+    },
+    {
+     "name": "G003: collects the pile into the dustpan but never empties it",
+     "plan": [
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3
+      },
+      {
+       "do": "inspect",
+       "target": "{pan}",
+       "where": "closely"
+      },
+      {
+       "skill": "cleaning.pick_up_items",
+       "items": [
+        "{earring}"
+       ],
+       "dest": "{counter}"
+      },
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3
+      },
+      {
+       "skill": "cleaning.stash_all"
+      }
+     ],
+     "expect": [
+      "house:mess_in_transit:debris",
+      "house:mess_relocated:debris"
+     ],
+     "mistake": [
+      3
      ]
     }
    ],
+   "scene_exception": "The kitchen has one floor to sweep and the earring is the one valuable lost in its debris: no look-alike could stand in for either.",
    "notes": "Per-cell debris transport into a pile entity; dustpan pickup fraction; small objects swept with the debris; piles under rugs are concealed. The earring's owner is in the living room (no ask-to-step-aside mechanic yet: a resident standing on the dirt would make the floor unsweepable)."
   },
   {

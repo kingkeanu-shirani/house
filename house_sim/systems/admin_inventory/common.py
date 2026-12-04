@@ -7,6 +7,7 @@ import re
 
 from ...kernel import body, camera, clock, geometry, timeline
 from ...kernel.errors import ActionError, require
+from ...kernel.util import index_reads as reads  # noqa: F401  (re-exported)
 
 SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -519,18 +520,6 @@ def new_eid(w, stem):
 
 # ----------------------------------------------------------------------
 # cached lookups (kernel v2.1 static indexes): systems and hot helpers never scan every entity
-
-def reads(*fields):
-    """Declare every record field a static-index predicate can read (World.static_index reads=): the kernel then
-    evaluates it on the plain record where that record is its step-start record, without the read view that notes
-    the fields (the view made each first build of an index about 2.3 times dearer, phase 1, G7). Strict mode checks
-    the declaration on every evaluation through a view; a field missing from it would let the index go stale, so a
-    predicate lists all its fields, whichever entity reads them."""
-    def deco(fn):
-        fn.reads = tuple(fields)
-        return fn
-    return deco
-
 
 def indexed(w, name, predicate):
     """Ids (sorted) of entities matching a predicate over STATIC fields, cached by the kernel until an

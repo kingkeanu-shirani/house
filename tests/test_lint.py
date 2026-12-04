@@ -25,6 +25,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim.kernel.errors import SpecError
+from house_sim.kernel import plugins
 from house_sim.kernel.plugins import load_domains
 from house_sim.tasks import escapes, lint
 from house_sim.tasks import spec as spec_mod
@@ -346,7 +347,11 @@ class LintStaticTests(unittest.TestCase):
             {"label": "sorted", "pred": {"path": "entities.{book}.sorted_ok", "op": "is_true"}},
             {"label": "gone", "pred": {"path": "entities.{book}.leaking", "op": "is_false"}}],
             absent_ok=["gone", "fragile", "missing"])
-        problems = lint.run(spec)
+        # sorted_ok is latched (KNOWN_LATCHED); tools_vehicles registers its recompute, set aside here so L-LATCH is
+        # tested on a latched field with none (the patched case below is the recompute closing it)
+        with mock.patch.dict("house_sim.kernel.plugins.DERIVED_FIELDS"):
+            plugins.DERIVED_FIELDS.pop("sorted_ok", None)
+            problems = lint.run(spec)
         self.assertEqual(len(messages(problems, "L-WEAK")), 2)
         self.assertTrue(any("stats.handoffs" in m for m in messages(problems, "L-KIND")))
         self.assertTrue(any("latched field sorted_ok" in m for m in messages(problems, "L-LATCH")))
@@ -596,6 +601,10 @@ class LintDynamicTests(unittest.TestCase):
 
 
 def authored(catalog_id):
+    # a review case whose spec has since been migrated to schema 4 keeps its legacy form here
+    frozen = ROOT / "tests" / "data" / "lint_cases" / (catalog_id + ".json")
+    if frozen.is_file():
+        return json.loads(frozen.read_text(encoding="utf-8"))
     for path in sorted((ROOT / "tasks" / "authored").glob("*.json")):
         for spec in json.loads(path.read_text(encoding="utf-8"))["specs"]:
             if spec["catalog_id"] == catalog_id:
@@ -618,14 +627,34 @@ class ReviewCaseTests(unittest.TestCase):
 
     def test_the_static_cases(self):
         cases = {"A-04b40946bea880-01": ("L-ROLES", "{staging_room} follows a destination preposition"),
-                 "A-b6bf8052cc5211-01": ("L-WEAK", '"NOT FRAGILE" contains "FRAGILE"'),
                  "T-dde0975c7a26b8-01": ("L-REQUEST", "Mia (9) says:"),
-                 "T-f7f4105ce49060-01": ("L-LATCH", "latched field sorted_ok"),
-                 "T-d389e2979f6aad-01": ("L-LATCH", "latched field in_stream"),
                  "A-8910a09f802fbf-01": ("L-WEAK", "orders length without a content predicate")}
         for cid, (lint_id, text) in sorted(cases.items()):
             with self.subTest(spec=cid):
                 self.assertTrue(any(text in m for m in messages(self.as_if(cid), lint_id)), cid)
+        # the false label is closed by manipulation's label claim (fragile_label_ok, 8.2), so L-WEAK rightly stays
+        # silent; with the substring check put back the lint still catches the review's case
+        cid = "A-b6bf8052cc5211-01"
+        with self.subTest(spec=cid):
+            self.assertEqual(messages(self.as_if(cid), "L-WEAK"), [], cid)
+            weak = copy.deepcopy(authored(cid))
+            item = [s for s in weak["success"] if s["label"] == "box_labelled"][0]
+            self.assertEqual(item["pred"]["path"], "entities.{box}.fragile_label_ok")
+            item["pred"] = {"path": "entities.{box}.label_text", "op": "contains", "value": "FRAGILE"}
+            found = messages(lint.run(weak, lint.analysis_record(cid), as_if=True), "L-WEAK")
+            self.assertTrue(any('"NOT FRAGILE" contains "FRAGILE"' in m for m in found), found)
+        # the latch cases are closed by the domains' recomputes (8.2), so L-LATCH rightly stays silent; with the
+        # recompute set aside the field latches again and the lint still catches the review's case
+        latched = {"T-f7f4105ce49060-01": ("sorted_ok", "house_sim.systems.tools_vehicles."),
+                   "T-d389e2979f6aad-01": ("in_stream", "house_sim.systems.cleaning.")}
+        for cid, (field, owner) in sorted(latched.items()):
+            with self.subTest(spec=cid):
+                self.assertTrue(plugins.DERIVED_FIELDS[field].owner.startswith(owner), cid)
+                self.assertEqual(messages(self.as_if(cid), "L-LATCH"), [], cid)
+                with mock.patch.dict("house_sim.kernel.plugins.DERIVED_FIELDS"):
+                    del plugins.DERIVED_FIELDS[field]
+                    found = messages(self.as_if(cid), "L-LATCH")
+                self.assertTrue(any("latched field " + field in m for m in found), (cid, found))
 
     def test_the_vacuous_cases(self):
         heater = "T-e19f473c5cfd0d-01"           # feel_c > 17 already true at t=0

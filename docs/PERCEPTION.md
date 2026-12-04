@@ -284,7 +284,8 @@ observation channels are re-ordered by handle the same way.
 
 Specs whose skill is perception declare `"perception": "realistic"`. The verifier then runs the reference and wrong
 plans in realistic mode (plans are authored with true ids; the runner translates them to handles, as an agent would
-use) and adds a perceivability check: every value a success predicate compares a report against must have appeared
+use; a step names only what the robot has been shown, so the runner first brings an unseen thing into view and stops
+the plan with PlanError when no look can show it) and adds a perceivability check: every value a success predicate compares a report against must have appeared
 in what the reference actually observed. Each such spec also needs a wrong plan that acts on glance-level belief
 (picks the look-alike, reports a bucket instead of a measured value) and fails.
 
@@ -336,6 +337,16 @@ identity level and its intrinsic fields (`realism.INTRINSIC_FIELDS`: printed tex
 capacity, contents type); every other grant lapses as an unseen move makes it. `Realism.track_moves = False` restores
 the old rule.
 
+**Signature memo.** While `Realism.observe()` or `Realism.note_step()` runs, `Knowledge._sig` keeps each record's
+placement signature (a look used to compute about 650 for some 18 records). An entry is used only for the same record
+object while `World.mutation_count` is unchanged. Every World write call and every rollback adds to that count when it
+is made, so a write call made before a lookup gives that lookup a fresh signature. But `mut()`, `mut_quiet()`, `sec()`
+and the `*_m()` calls add to it when they hand a record out, not when the caller writes to it: if a lookup comes
+between the hand-out and the write, later lookups miss the write until the next World write call. A write past the
+World (forbidden anyway) is missed the same way. Code running inside those calls must do neither. The rule is
+checked: either call raises `RuntimeError` when it returns if it made a World write call. Strict mode
+(`HOUSE_SIM_STRICT=1`) recomputes every hit and raises on a difference. Outside those two calls nothing is memoized.
+
 **Unfamiliar things are named alike.** An unfamiliar (novel) thing's names in outbound text are those of every type
 it could be (`Realism.unfamiliar_names()`), so a domain's generic wording ("Hold the padlock") reads the same for every
 twin (phase-1 close-out, REV finding 7).
@@ -351,7 +362,11 @@ twin (phase-1 close-out, REV finding 7).
   word founds no number; a never-tier fact only by being told.
 * Acts (`perceive.act_gaps`): for an entity or set answer with a group, every successful effect, deposit or report
   naming a member needs the answer's `evidence` perceived first (for an entity answer: every other member's, by
-  elimination); a branch answer's evidence must precede the first command of the branch diff set.
+  elimination); a branch answer's evidence must precede the first command of the branch diff set that is not a
+  look, a move or a wait (perception, navigation and wait commands change nothing and gather the evidence; a geometric
+  look's pan and tilt, a route's rooms and an approach's target differ by seed or branch). The mode and memory choices
+  among them (`perceive.BRANCH_CHOICES`: privacy mode, quiet, speed, follow, climb on, dock, undock, stop, resume,
+  snapshot, forget, remember) still decide a branch.
 * Claims (`perceive.claim_founded`): state and issue claims need their evidence perceived; quantities a measure-tier
   observation or reading; `none_found` every thing in scope seen; location claims ("the box is in the hall") where the
   robot last perceived the subject -- an observation listing its location in or on the place, its own placement there

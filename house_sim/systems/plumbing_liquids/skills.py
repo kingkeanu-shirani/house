@@ -1,6 +1,7 @@
 """Reference skills (privileged routing only; every state change goes through runner.do).
 
   plumbing_liquids.goto(target)                      approach, stepping around wet/slippery cells when possible
+  plumbing_liquids.operate(target, verb, hold, near) a verb on a thing where it is, or held at near (damaging settings skills)
   plumbing_liquids.set_tap_temp(fixture, target_c, tol=2, flow=1)   open a tap and adjust it by measuring the water
   plumbing_liquids.fill_sink(sink, stopper, target_c, level, soap, soap_ml)
   plumbing_liquids.shut_tap(fixture, report_to=None) close to snug, watch 60 s, report a persistent drip
@@ -14,7 +15,8 @@
   plumbing_liquids.serve_water(person, vessel, source, amount_l)
   plumbing_liquids.dump(container, dest)            carry a container and empty it into a destination
   plumbing_liquids.fill_ice_tray(tray, sink, freezer, frac=0.9, shelf=1)
-  plumbing_liquids.inspect_report(target, field, value, to=None, where=None)
+  plumbing_liquids.inspect_report(target, field=None, value=None, to=None, where=None, kind=None, state=None,
+                                  issue=None, channel=None)  inspect closely, then a typed (kind) or legacy (field) report
   plumbing_liquids.contain_leak(source, catcher)    put a catch container where a leak's water lands
 """
 import json
@@ -334,6 +336,24 @@ def isolate(r, fixture):
     r.do("shut_off", target=fixture)
 
 
+@skill("plumbing_liquids.operate")
+def operate(r, target, verb, hold=False, near=None, **args):
+    """Do one of this domain's verbs on a thing where it is, or held (hold=True) and at `near` (a hose at the spigot it
+    goes on), then stand up again; destination "here" is the room the robot stands in. The plan step the damaging
+    settings skills give a battery policy (hardening)."""
+    if hold:
+        _fetch(r, target)
+    place = near or (None if hold else target)
+    if place:
+        goto(r, place)
+        _crouch_for(r, place)
+    if args.get("destination") == "here":
+        args["destination"] = r.state["robot"]["room"]
+    out = r.do(verb, target=target, **args)
+    _stand(r)
+    return out
+
+
 @skill("plumbing_liquids.close_valve")
 def close_valve(r, valve, force=None):
     base.reveal(r, valve)
@@ -480,14 +500,29 @@ def fill_ice_tray(r, tray, sink, freezer, frac=0.9, shelf=1, lid=True):
 
 
 @skill("plumbing_liquids.inspect_report")
-def inspect_report(r, target, field, value, to=None, where=None):
+def inspect_report(r, target, field=None, value=None, to=None, where=None, kind=None, state=None, issue=None,
+                   channel=None):
+    """Inspect `target` closely, then report it. Typed (kind status / finding / none_found with a state or an issue):
+    a report the truth tables judge (kernel/reports.py), `value` its free-text detail; told by `channel`, by phone
+    when the person is in another room. Legacy (no kind): free text into reports.<target>.<field>, not judged."""
+    if kind is None and field is None:
+        raise _err("inspect_report: give a kind (typed report) or a field (legacy report)")
     if target in r.state["entities"]:
         goto(r, target)
     args = {"target": target}
     if where:
         args["where"] = where
     r.do("inspect", **args)
-    rep = {"target": target, "field": field, "value": value}
+    if kind is None:
+        rep = {"target": target, "field": field, "value": value}
+    else:
+        rep = {"kind": kind, "subject" if kind != "none_found" else "scope": target}
+        rep.update({k: v for k, v in (("state", state), ("issue", issue), ("detail", value)) if v is not None})
+        person = r.state["people"].get(to) if to else None
+        if channel is None and person is not None and person.get("location") != r.state["robot"]["room"]:
+            channel = "phone"
+        if channel:
+            rep["channel"] = channel
     if to:
         rep["to"] = to
     r.do("report", **rep)

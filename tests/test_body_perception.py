@@ -385,7 +385,6 @@ class ProprioceptionTests(unittest.TestCase):
             self.assertEqual(set(obs["robot"]), {"pos", "posture", "hands"}, mode)
             self.assertIn("battery", obs)
 
-    @unittest.skipUnless(hasattr(body, "relocalize"), "look relocalizes from BODY-CORE on")
     def test_a_look_in_a_lit_room_gives_the_position_back(self):
         lost = {"fault_state": {"localization_lost": {"kind": "localization_lost"}}}
         for camera_mode in ("room", "geometric"):

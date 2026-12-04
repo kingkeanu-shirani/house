@@ -17,6 +17,7 @@ from collections.abc import Mapping
 
 from ...kernel import clock
 from ...kernel.plugins import hook
+from ...kernel.util import geometric, index_reads, robot_acting
 
 SECTION = "climate"
 
@@ -221,11 +222,6 @@ ROBOT_FIELD = "_cl_robot"
 OFF_VERBS = frozenset(("switch_off", "unplug", "close", "close_cover", "lock", "latch", "stop", "empty_reservoir"))
 
 
-def robot_acting(w):
-    """True while a robot action runs (the kernel's action phase, until its settle ends): it is the robot's doing."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
-
-
 def robot_ops(state, eid):
     """The verbs the robot used on eid this episode (ROBOT_FIELD; empty when none)."""
     rec = state["entities"].get(eid) if isinstance(eid, str) else None
@@ -327,16 +323,6 @@ class RoomIndex:
         for item in chain:
             memo[item] = result
         return result
-
-
-def index_reads(*fields):
-    """Declare every record field a static-index predicate can read, on every path (World.static_index reads=;
-    strict mode checks the declaration whenever the World evaluates the predicate through a read view). With nothing
-    journaled the World then evaluates it on the plain record, about a third of the cost of a read view per entity."""
-    def deco(fn):
-        fn.reads = tuple(fields)
-        return fn
-    return deco
 
 
 # the indexes the climate systems look up on every substep whatever the scene (model.scan / _scan_static, the step
@@ -628,11 +614,6 @@ def material_ignitable(material):
 
 # ---------------------------------------------------------------------------------------------
 # tier-1 adoption: geometric camera witnesses, notices
-
-def geometric(state):
-    """True in the geometric camera mode (the state carries robot.view); room mode is the default."""
-    return isinstance((state.get("robot") or {}).get("view"), dict)
-
 
 def visual(w, kind, eid=None, room=None, at=None, z=None, size_m=0.3):
     """A visual occurrence (a fan toppling, water on the floor, a flame guttering) for the geometric camera: the head

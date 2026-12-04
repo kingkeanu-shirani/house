@@ -140,6 +140,9 @@ _PREAMBLE = frozenset(("you", "should", "need", "needs", "to", "must", "have", "
 _NEVER_VOCAB = frozenset(("in", "back", "up", "going", "made", "set", "half", "the", "a", "an", "to", "it", "is",
                           "are", "of", "and", "i", "you", "we", "be", "have", "has", "do", "will", "can", "not",
                           "n't", "no", "for", "at", "by", "with", "from", "this", "that", "there", "here"))
+# the speaker's perception verbs ("I smell gas"): what follows is what they perceive
+_PERCEPTION_VERBS = frozenset(("smell", "smelled", "smelt", "see", "saw", "notice", "noticed", "hear", "heard",
+                               "detect", "detected"))
 # prepositional state words: a state only when predicated ("the light is on", "left the stove on")
 _PREP_STATES = frozenset(("on", "off", "out", "down", "over", "away", "home", "loose", "fine", "present", "done",
                           "dark", "raised", "lowered", "okay", "ok", "good", "alright", "well", "all", "right",
@@ -310,10 +313,11 @@ def lexicon():
 
 def truth_tables():
     """data/speech/truth.json merged with every data/speech/truth_<domain>.json (sorted by file name): states, issues,
-    quantities, acts. A key defined in two files is an error (ValueError)."""
+    quantities, acts, dirt (type -> the conditions of the dirt that type keeps outside soil, or null when it has no
+    clean / dirty threshold). A key defined in two files is an error (ValueError)."""
     if "truth" in _DATA:
         return _DATA["truth"]
-    tables = {"states": {}, "issues": {}, "quantities": {}, "acts": {}}
+    tables = {"states": {}, "issues": {}, "quantities": {}, "acts": {}, "dirt": {}}
     owner = {}
     files = [DATA_DIR / "truth.json"] + sorted(p for p in DATA_DIR.glob("truth_*.json"))
     for path in files:
@@ -1082,6 +1086,17 @@ class _Parse(object):
                                             "sits", "lies")
         return False
 
+    def _perceiving(self, a, k):
+        """Whether ws[k] is a perception verb of the speaker ("I smell gas", "we can see smoke"): the verb is no
+        issue word itself ("smell" is no smelly), and what it perceives is asserted, not a bare interjection."""
+        ws = self.ws
+        if ws[k] not in _PERCEPTION_VERBS:
+            return False
+        j = k - 1
+        while j >= a and ws[j] in ("can", "could", "just", "also", "definitely", "really", "still"):
+            j -= 1
+        return j >= a and ws[j] in self.lex["first_person"]
+
     def _safe_condition(self, a, b):
         """Whether the clause waits for a hazard to be gone: a temporal or conditional marker ("once", "when",
         "after", "until") followed within six words by a clearing word ("safe", "swept up", "cleaned", "done")."""
@@ -1319,6 +1334,7 @@ class _Parse(object):
                 if thing is not None:
                     subj = thing
             self.add(c, subj)
+            self.remember(subj)     # "I can't give Biscuit ten treats, but I'll give him ten later": him is Biscuit
             mark(idx, aend)
             idx = aend
         # ---- first-person commitments
@@ -1365,6 +1381,11 @@ class _Parse(object):
                 to = _Mention("person", [self.to], aend, aend + 1)
             if to is not None:
                 c["to"] = to.ids[0]
+            if c["act"] == "set":
+                # "I set the thermostat to 72": the number it was set to, so a confirmation with another one differs
+                k = next((x for x in range(aend, b - 1) if ws[x] == "to" and _number_at(ws, x + 1, b)), None)
+                if k is not None:
+                    c["value"] = float(_number_at(ws, k + 1, b)[0])
             self.add(c, subj)
             self.remember(subj)
             mark(idx, aend)
@@ -1440,13 +1461,17 @@ class _Parse(object):
                 inside.update(range(m.i, m.j))
         idx = a
         while idx < b:
-            if idx in used or ws[idx] in _NEVER_VOCAB:
+            if idx in used or ws[idx] in _NEVER_VOCAB or self._perceiving(a, idx):
                 idx += 1
                 continue
             hit = self._vocab_word(idx, b, used)
             if hit is not None and (hit[0] - idx == 1 or not any(x in inside for x in range(idx, hit[0]))):
-                if idx in inside:
-                    hit = None              # one word of a name is no state ("open shelf"); a phrase may be
+                k = idx - 1
+                while k >= a and ws[k] in _DETERMINERS:
+                    k -= 1
+                if idx in inside and not (k >= a and self._perceiving(a, k)):
+                    hit = None              # one word of a name is no state ("open shelf"); a phrase may be (and
+                    #                         what the speaker smells or sees is the issue: "I smell gas")
             elif hit is not None:
                 pass                        # a vocabulary phrase over a name ("broken glass") reads as the phrase
             if hit is None and idx not in inside:
@@ -1703,8 +1728,8 @@ class _Parse(object):
         negated = self.negated(a, i, hedged)
         tense = "past" if any(ws[x] in lex["past_copulas"] for x in range(max(a, i - 3), i)) else None
         if not subjects:
-            if house is None and not any(ws[x] in lex["copulas"] or ws[x] in ("there", "has", "have", "had")
-                                         for x in range(a, b)):
+            if house is None and not any(ws[x] in lex["copulas"] or ws[x] in ("there", "has", "have", "had") or
+                                         self._perceiving(a, x) for x in range(a, b)):
                 return                  # a bare interjection ("Beep!", "Leak!") asserts nothing
             subjects = [house] if house is not None else [None]
         for m in subjects:
@@ -2388,6 +2413,9 @@ def _kind_of(state, sid):
     return None
 
 
+UNSCORED = object()     # a field read that leaves its whole condition list unknown ($dirty with a null dirt entry)
+
+
 def _field(state, kind, sid, rec, field):
     if field == "$contents":
         if kind != "entity":
@@ -2406,6 +2434,36 @@ def _field(state, kind, sid, rec, field):
             return float(support.subtree_mass(state, sid))
         except Exception:  # noqa: BLE001
             return MISSING
+    if field == "$valve_open":
+        # open / closed of a thing that does not open like a door but carries a valve (a shutoff valve, whose generic
+        # open is always false): its valve's state; unknown for anything else
+        if not rec.get("openable") and isinstance(rec.get("valve_open"), bool):
+            return rec["valve_open"]
+        return MISSING
+    if field.startswith("$max:"):
+        # the highest level of a {kind: level} dict field (soil, contamination): 0 when it records none, unknown
+        # when the record has no such field
+        levels = get_path(rec, field[len("$max:"):])
+        if not isinstance(levels, dict):
+            return MISSING
+        found = [float(v) for v in levels.values()
+                 if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))]
+        return max(found) if found else 0.0
+    if field == "$dirty":
+        # every model of the thing's dirt (truth "dirt"): the entries of its type and each ancestor (a litter box's
+        # clumps, a worn shirt) and "*" (every thing: its soil, the soil it picked up wiping). True when a condition
+        # holds; else unknown when an entry is null (dirt kept outside soil with no clean / dirty line), else False
+        # when one was read
+        dirt = truth_tables()["dirt"]
+        conds, unknown = [], False
+        for name in [rec.get("type")] + list(rec.get("is_a") or ()) + ["*"]:
+            if isinstance(name, str) and name in dirt:
+                unknown = unknown or dirt[name] is None
+                conds += dirt[name] or []
+        held = _conds_truth(state, kind, sid, rec, conds, "any")
+        if held:
+            return True
+        return UNSCORED if unknown else (MISSING if held is None else False)
     return get_path(rec, field)
 
 
@@ -2417,6 +2475,8 @@ def _conds_truth(state, kind, sid, rec, conds, mode):
         if not isinstance(cond, dict) or not isinstance(cond.get("field"), str):
             continue
         value = _field(state, kind, sid, rec, cond["field"])
+        if value is UNSCORED:
+            return None
         if value is MISSING or value is None:
             continue
         held = compare(value, cond.get("op", "eq"), cond.get("value"))

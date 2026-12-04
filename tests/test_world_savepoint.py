@@ -156,6 +156,7 @@ class SavepointStrictTests(unittest.TestCase):
     def test_a_rolled_back_savepoint_is_clean_in_strict_mode(self):
         import importlib
         from house_sim.kernel import engine
+        saved = os.environ.get("HOUSE_SIM_STRICT")
         os.environ["HOUSE_SIM_STRICT"] = "1"
         try:
             importlib.reload(engine)
@@ -172,7 +173,10 @@ class SavepointStrictTests(unittest.TestCase):
             self.assertEqual([entry["ok"] for entry in log], [True, True, False])
             self.assertTrue(env.world.s["entities"]["box"]["open"])
         finally:
-            os.environ.pop("HOUSE_SIM_STRICT", None)
+            if saved is None:      # the caller's value first, so the reload below keeps a strict run strict
+                os.environ.pop("HOUSE_SIM_STRICT", None)
+            else:
+                os.environ["HOUSE_SIM_STRICT"] = saved
             importlib.reload(engine)
 
 

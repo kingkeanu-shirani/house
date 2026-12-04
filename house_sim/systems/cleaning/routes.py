@@ -16,18 +16,13 @@ unnecessary question statistics as before. ("when" questions about quiet hours r
 route first, and "which" questions in words the people's which route: those stay theirs.)
 """
 from ...kernel import dialogue
+from ...kernel.util import subject_entity as _entity
 from . import state as S
 
 WASTE_WORDS = {"recycling", "recycle", "recyclable", "trash", "waste", "compost", "composting", "bin", "sorting", "sort",
                "organic", "organics", "landfill", "cart"}
 QUIET_WORDS = {"quiet", "noise", "noisy", "loud", "vacuum", "vacuuming", "hoover", "hoovering"}
 CLOTH_WORDS = {"cloth", "rag", "microfiber", "microfibre", "color", "colour", "coding"}
-
-
-def _entity(state, subject):
-    if subject is None or subject.kind != "entity" or not subject.id:
-        return None
-    return (state.get("entities") or {}).get(subject.id)
 
 
 def _words(subject):

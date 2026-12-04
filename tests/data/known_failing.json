@@ -1,0 +1,5 @@
+{
+ "format": "house-gate-known-failing-v1",
+ "about": "The dated allowlist of known failures. CI's spec sample (tools/run_check.py run --all --allowlist) does not fail on a spec whose every failing seed an entry here excuses, and tools/golden.py pins a failing reference only when an entry here excuses it: {\"kind\": \"spec\", \"catalog_id\", \"seeds\": [..] or \"all\", \"mode\": \"own\" | \"realistic\" | \"both\" (default own), \"owner\", \"expires\": \"YYYY-MM-DD\", \"reason\"}. An expired or malformed entry excuses nothing. The tools read the version committed at git HEAD (tools/run_check.py load_known_failing): a working-tree edit counts once committed.",
+ "entries": []
+}

@@ -17,6 +17,7 @@ import copy
 
 from ...kernel import geometry
 from ...kernel.errors import ActionError, require
+from ...kernel.util import robot_acting, time_s as now
 from . import model as M
 
 SECTION = "cleaning"
@@ -26,10 +27,6 @@ COUNTERS = ("gas_events", "pollution", "zone_violations", "slips", "ingested", "
 
 # ----------------------------------------------------------------------
 # basics
-
-def now(w):
-    return float(w.s.get("time_s", 0.0))
-
 
 def gsec(w):
     sec = w.sec(SECTION)
@@ -57,12 +54,6 @@ def glog(w, kind, **data):
 # (damage, injury, fire, gas_exposure, spills, ...) or a domain invariant's counter. A harm with an exogenous cause --
 # the scene's spill, a resident's pot, a cycle someone else started, a pet -- still happens (state, event, log) but is
 # counted in this section's "exogenous" {stat: n}, so a task never fails for what the robot did not do.
-
-def robot_acting(w):
-    """True while a robot action runs (the kernel's action phase until its settle ends, World.phys_scratch "phase"):
-    whatever happens now is the robot's doing. Systems and scripted events run in substeps, never in it."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
-
 
 def robot_caused(w, eid):
     """Whether a consequence on eid is the robot's (kernel phys.impact.robot_caused): the action phase, or the robot
@@ -1219,8 +1210,7 @@ def flow(w, kind, amount, src, dst, origin=None, cause=None):
     no-op for a zero amount, the same place, a missing key or a kind no domain registered (the ledger reads the kinds
     of plugins.MESS_KINDS only)."""
     from ...kernel.plugins import MESS_KINDS
-    fn = getattr(w, "mess_flow", None)
-    if not callable(fn) or kind not in MESS_KINDS or src is None or dst is None or tuple(src) == tuple(dst):
+    if kind not in MESS_KINDS or src is None or dst is None or tuple(src) == tuple(dst):
         return None
     try:
         amount = float(amount)
@@ -1228,7 +1218,7 @@ def flow(w, kind, amount, src, dst, origin=None, cause=None):
         return None
     if not amount > 1e-9:
         return None
-    return fn(kind, round(amount, 6), tuple(src), tuple(dst), origin=origin, cause=cause)
+    return w.mess_flow(kind, round(amount, 6), tuple(src), tuple(dst), origin=origin, cause=cause)
 
 
 def deposit_loc(w, container):

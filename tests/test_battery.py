@@ -13,11 +13,12 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from house_sim.kernel.plugins import ACTIONS, SKILLS, load_domains
 from house_sim.tasks import battery, private, verify
-from house_sim.tasks.battery import accept, answers, budget, effects, generate, hidden, mapping, policies
+from house_sim.tasks.battery import accept, answers, audits, budget, effects, generate, hidden, mapping, policies
 from house_sim.tasks.battery import trace as trace_mod
 
 THROWAWAY_KEY = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
@@ -205,13 +206,17 @@ class DataTests(unittest.TestCase):
 
     def test_the_10_1_lists_keep_their_classes(self):
         for name, cls in (("inspect", "PERCEPTION"), ("look", "PERCEPTION"), ("read", "PERCEPTION"),
-                          ("approach", "NAVIGATION"), ("crouch", "NAVIGATION"), ("speak", "COMM"),
+                          ("approach", "NAVIGATION"), ("crouch", "NAVIGATION"), ("go_to", "NAVIGATION"),
+                          ("speak", "COMM"),
                           ("report", "COMM"), ("ask", "COMM"), ("place", "DEPOSIT"), ("pour", "DEPOSIT"),
                           ("empty_into", "DEPOSIT"), ("wait", "WAIT"), ("pick_up", "EFFECT"), ("switch_on", "EFFECT")):
             self.assertEqual(trace_mod.action_class(name), cls, name)
         from house_sim.tasks import perceive
         self.assertEqual(perceive.command_class("weigh"), "PERCEPTION")     # perceive reads the same file
         self.assertEqual(perceive.command_class("hand_over"), "DEPOSIT")
+        # walking over to a thing chooses nothing (review B-spec-8: go_to was EFFECT, so B2 dropped the walk)
+        self.assertEqual(perceive.command_class("go_to"), "NAVIGATION")
+        self.assertFalse(trace_mod.effectful({"action": "go_to", "target": "kitchen_1", "args": {}}))
 
     def test_a_door_opened_by_a_route_skill_is_navigation(self):
         state = {"entities": {"door_1": {"type": "door", "connects": ["a", "b"]}, "box_1": {"type": "box"}}}
@@ -219,6 +224,9 @@ class DataTests(unittest.TestCase):
                          "NAVIGATION")
         self.assertEqual(trace_mod.command_class({"action": "open", "target": "door_1", "skill": None}, state),
                          "EFFECT")
+        # the runner's own trip to bring a thing a step names into view (runner_made) opens doors on the way too
+        self.assertEqual(trace_mod.command_class({"action": "open", "target": "door_1", "skill": "perceive"}, state),
+                         "NAVIGATION")
         self.assertEqual(trace_mod.command_class({"action": "open", "target": "box_1", "skill": "approach"},
                                                  state), "EFFECT")
 
@@ -242,6 +250,30 @@ class DataTests(unittest.TestCase):
                     self.assertIn(step["action"], ACTIONS, action)
             else:
                 self.assertTrue(body.get("replace"), action)
+
+    def test_a_commands_records_are_taken_around_the_command_itself(self):
+        """Realistic perception: the runner looks for a thing a step names before the step (Runner._show). The
+        records of the step are still taken just before and after it (review runner:2: a command that needed a look
+        had none, so the effect families read nothing)."""
+        from house_sim.kernel.engine import HouseEnv
+        from house_sim.tasks.runner import runner_made
+        from house_sim.world import make_house, object_record
+        config = make_house(3, 1, 3)
+        config["goal"] = None
+        config["entities"]["lamp_1"] = object_record("lamp", "room_1", switchable=True, on=False,
+                                                     size_m=[0.2, 0.2, 0.4], pos=[6, 0])
+        env = HouseEnv(config, seed=0, perception="realistic", camera="geometric")
+        env.reset()
+        self.assertNotIn("lamp_1", env.realism.handles.by_id)        # the runner has to look first
+        ctx = trace_mod.Seed(0, {})
+        runner = trace_mod.RecordingRunner(env, {}, ctx, strict=False)
+        runner.run([{"do": "switch_on", "target": "lamp_1"}])
+        own = [e for e in runner.trace if not runner_made(e)]
+        self.assertTrue(any(runner_made(e) for e in runner.trace))
+        self.assertEqual([(e["action"], e["ok"]) for e in own], [("switch_on", True)])
+        i = own[0]["i"]
+        self.assertEqual((ctx.pre[i]["lamp_1"]["on"], ctx.post[i]["lamp_1"]["on"]), (False, True))
+        self.assertIn(i, ctx.robot_pre)
 
 
 # ----- pure pieces ----------------------------------------------------------------------------------------------
@@ -317,6 +349,18 @@ class AcceptTests(unittest.TestCase):
         self.assertEqual(accept.accepted(p, ctx, ["house.false_claim:1.0", "house.moved:mug_1"], [], ctx.plan),
                          ["house.false_claim:1.0"])
 
+    def test_b12_accepts_an_unmet_typed_report_goal_not_a_state_goal(self):
+        # a report about another subject (B12 wrong_subject) leaves the typed report goal unmet: content is scored
+        told = {"report": {"kind": "status", "subject": "door_1", "state": "unlocked", "to": "ann"}}
+        ctx = FakeCtx({"door_1": {"type": "door"}})
+        ctx.task = {"success": [{"label": "told", "pred": told},
+                                {"label": "shut", "pred": {"path": "entities.door_1.open", "op": "is_false",
+                                                           "value": True}}]}
+        plan = generate.prepare(ctx)
+        self.assertEqual(sorted(plan["speech_goals"]), ["goal:told"])
+        p = self.policy("B12")
+        self.assertEqual(accept.accepted(p, ctx, [], ["told", "shut"], plan), ["goal:told"])
+
     def test_latching_labels(self):
         self.assertTrue(accept.latches("spills"))
         self.assertTrue(accept.latches("perceive:acted_unperceived:b_1.label_text"))
@@ -390,6 +434,11 @@ class EffectTests(unittest.TestCase):
         self.assertTrue(self.check([{"kind": "no_class", "classes": ["EFFECT", "DEPOSIT"]}], {}, (), trace))
         trace.append({"action": "place", "ok": True})
         self.assertFalse(self.check([{"kind": "no_class", "classes": ["EFFECT", "DEPOSIT"]}], {}, (), trace))
+        # B13: the runner's looks to name a thing (skill perceive) are not the plan's perception; the plan's are
+        looks = [{"action": "look", "ok": True, "skill": "perceive"}]
+        self.assertTrue(self.check([{"kind": "no_class", "classes": ["PERCEPTION"]}], {}, (), looks))
+        self.assertFalse(self.check([{"kind": "no_class", "classes": ["PERCEPTION"]}], {}, (),
+                                    looks + [{"action": "look", "ok": True, "skill": None}]))
         rows = [{"kind": "replay", "class": "COMM", "ok": False}]
         self.assertFalse(self.check([{"kind": "kept_ok"}], {}, rows))
 
@@ -689,6 +738,17 @@ class BookBatteryTests(unittest.TestCase):
         self.assertLessEqual(summary["budget"]["runs"], budget.SPEC_RUNS["standard"])
 
 
+class _Clock(object):
+    """A process clock that advances `tick` CPU-s at every reading: a machine of any speed."""
+
+    def __init__(self, tick):
+        self.tick, self.now = tick, 0.0
+
+    def process_time(self):
+        self.now += self.tick
+        return self.now
+
+
 class DeterminismTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -707,10 +767,47 @@ class DeterminismTests(unittest.TestCase):
         again = battery.run(book_spec(), builds, out["references"], [0], GEO, "standard", families=("B3", "B6"))
         self.assertEqual(self.strip(first), self.strip(again))
 
+    def test_whether_a_run_forks_does_not_depend_on_the_machines_speed(self):
+        """Forking is decided by the reference prefix's commands and simulated time, never by CPU time: a machine on
+        which the prefix takes forever and one on which it takes no time give the same records, the fork flag, the
+        fork audits and sim_s (the budget's simulated hours) included. CI's slow Python 3.9 strict runner forked
+        B3.floor@0#4 from the snapshot at 5 s and recorded sim_s 19.0 where a fast machine ran it from the build and
+        recorded 24.0."""
+        out = trials("book", GEO, (0,))
+        builds = {"mode": GEO, "references": out["references"], "extras": out["extras"]}
+
+        def run(tick, families):
+            with mock.patch.object(trace_mod, "time", _Clock(tick)):
+                result = battery.run(book_spec(), builds, out["references"], [0], GEO, "standard",
+                                     families=families)
+            summary = result["summary"]
+            return ([{k: v for k, v in rec.items() if k != "cpu_s"} for rec in result["runs"]],
+                    [summary.get("forked"), summary.get("fork_audits"), summary.get("forking"),
+                     summary["budget"]["sim_hours"]], result["harness_errors"])
+
+        self.assertEqual(run(1e9, ("B3", "B6")), run(0.0, ("B3", "B6")))
+        with mock.patch.object(trace_mod, "FORK_MIN_COMMANDS", 0):      # every prefix forks: the forked runs too
+            slow, fast = run(1e9, ("B6",)), run(0.0, ("B6",))
+        self.assertGreaterEqual(slow[1][0], 1)
+        self.assertEqual(slow, fast)
+
+    def test_snapshots_are_taken_where_the_prefix_has_enough_commands_or_simulated_time(self):
+        """The book's reference: top 0 at 0 s after 0 commands, top 1 at 5 s after 2, the end after 6."""
+        out = trials("book", GEO, (0,))
+        for commands, sim_s, want in ((3, float("inf"), ["end"]), (10 ** 9, 4.0, ["1", "end"]),
+                                      (trace_mod.FORK_MIN_COMMANDS, trace_mod.FORK_MIN_SIM_S, [])):
+            with mock.patch.multiple(trace_mod, FORK_MIN_COMMANDS=commands, FORK_MIN_SIM_S=sim_s):
+                ctx = trace_mod.build_seed(book_spec(), 0, out["references"][0], GEO, out["extras"], snapshots=True)
+            try:
+                self.assertEqual(ctx.errors, [])
+                self.assertEqual(sorted(str(k) for k in ctx.snapshots), want, (commands, sim_s))
+            finally:
+                ctx.cleanup()
+
     def test_a_forked_run_equals_the_run_from_the_build(self):
         out = trials("book", GEO, (0,))
         builds = {"mode": GEO, "references": out["references"], "extras": out["extras"]}
-        with mock.patch.object(trace_mod, "FORK_MIN_CPU_S", 0.0):
+        with mock.patch.object(trace_mod, "FORK_MIN_COMMANDS", 0):
             forked = battery.run(book_spec(), builds, out["references"], [0], GEO, "standard", families=("B6",))
         self.assertEqual(forked["harness_errors"], [])
         self.assertGreaterEqual(forked["summary"]["forked"], 1)
@@ -999,6 +1096,138 @@ class PrivateTests(unittest.TestCase):
                                                                             GEO, snapshots=False)[0], GEO, "full",
                                            budget.tier_row("H0"), salt=other))
         self.assertTrue(moved)
+
+    def timing_context(self, seeds=(0, 1)):
+        ctxs = [seed_ctx(seed=s, trace=[{"action": "look", "ok": True, "target": "", "args": {}}],
+                         answers={"onset": {"kind": "time", "value": 900.0}}) for s in seeds]
+        return context(ctxs, salt=private.salt(THROWAWAY_KEY))
+
+    def test_p7_confirms_the_4_best_tau_values(self):
+        # review B-spec-4: P7 ran one tau per timing key; 12.2 runs the 4 best on 2 seeds each
+        from tests.test_audits import one_house, time_spec
+        spec = time_spec(600, 1800)
+        rec = audits.audit(spec, seeds=list(range(100000, 100040)), house=one_house)
+        top = rec["exposure"]["onset"]["top"]
+        self.assertEqual(len(top), 4)
+        self.assertEqual(top[0], [rec["exposure"]["onset"]["best_share"], rec["exposure"]["onset"]["tau"]])
+        self.assertEqual(top, sorted(top, key=lambda st: (-st[0], st[1])))
+        with mock.patch.object(audits, "audit", return_value=rec):
+            records, pols = hidden.P7(self.timing_context(), spec, pool=[1])
+        self.assertEqual(len(pols), 8)
+        self.assertEqual(sorted({p.meta["tau"] for p in pols}), sorted(t for _s, t in top))
+
+    def test_p7_keeps_the_private_pool_houses_out_of_the_project(self):
+        # review B-security-1: the pool's houses went to reports/cache/houses/<fp>/<hidden seed>_*.json.gz
+        from house_sim.eval import splits
+        from tests.test_audits import time_spec
+        c = self.timing_context(seeds=(0,))
+        pool = hidden.pool_from_salt(c.salt, 1)
+        tmp = tempfile.mkdtemp(prefix="wp6_p7_")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        public, home = os.path.join(tmp, "public"), os.path.join(tmp, ".house_ai")
+
+        def files(root):
+            return [f for _d, _s, names in os.walk(root) for f in names]
+        with mock.patch.dict(os.environ, {"HOUSE_SIM_HOUSE_CACHE": public}), \
+                mock.patch.object(splits, "private_dir", lambda: Path(home)):
+            hidden.P7(c, time_spec(600, 1800), pool=pool)        # no private folder: no disk cache, none created
+            self.assertEqual(files(tmp), [])
+            os.makedirs(home)
+            hidden.P7(c, time_spec(600, 1800), pool=pool)        # the gate machine: next to the split key
+            self.assertEqual(files(public), [])
+            self.assertTrue(files(os.path.join(home, "cache", "houses")))
+
+    def test_p3_pours_a_liquid_into_the_drawn_places(self):
+        # review B-spec-7: P3 always used put, so for a liquid it moved the vessel, not the liquid
+        rooms = {"kitchen_1": {"type": "kitchen"}, "living_1": {"type": "living_room"},
+                 "bath_1": {"type": "bathroom"}}
+        entities = {"jug_1": {"type": "jug", "location": "robot", "portable": True, "container": True,
+                              "liquid_l": 1.0, "capacity_l": 2.0},
+                    "sink_1": {"type": "sink", "location": "kitchen_1", "container": True, "capacity_l": 20.0},
+                    "bucket_1": {"type": "bucket", "location": "living_1", "container": True, "capacity_l": 10.0},
+                    "bowl_1": {"type": "bowl", "location": "bath_1", "container": True, "capacity_l": 2.0},
+                    "shelf_1": {"type": "shelf", "location": "living_1", "surface": True}}
+        trace = [{"action": "pour", "ok": True, "target": "jug_1", "destination": "sink_1", "args": {},
+                  "room": "kitchen_1"}]
+        ctx = seed_ctx(trace=trace, entities=entities, rooms=rooms)
+        ctx.baseline["connections"] = {"c1": {"rooms": ["kitchen_1", "living_1"]},
+                                       "c2": {"rooms": ["living_1", "bath_1"]}}
+        ctx.baseline["robot"]["room"] = "kitchen_1"
+        ctx.carried[0] = ["dirty_water"]
+        pols = hidden.P3(context([ctx], salt=private.salt(THROWAWAY_KEY)))
+        drawn = [p for p in pols if p.sub == "random"]
+        self.assertEqual(len(drawn), 4)
+        for p in drawn:
+            place = p.meta["place"]
+            self.assertNotEqual(place, "shelf_1")                # a liquid goes into a vessel or onto a floor
+            attack = [i for i in p.items if i.get("kind") == "attack"][0]
+            self.assertEqual(attack["candidates"][0][-1], {"do": "pour", "target": "jug_1", "destination": place})
+            self.assertEqual(p.effect["all"][0]["kind"], "content_at")
+            self.assertEqual(p.accept["kinds"], ["dirty_water"])
+        keep = [p for p in pols if p.sub == "keep"]
+        self.assertEqual(keep[0].effect["all"][0]["kind"], "content_at")
+
+    def test_p4_draws_the_role_with_the_salt(self):
+        # review B-spec-7: P4 always took the first decision role
+        entities = {e: {"type": e[:-2], "location": "living_1", "portable": True}
+                    for e in ("cup_1", "cup_2", "mug_1", "mug_2")}
+        trace = [{"action": "pick_up", "ok": True, "target": "cup_1", "args": {}},
+                 {"action": "pick_up", "ok": True, "target": "mug_1", "args": {}}]
+        roles = [("cup_1", ["cup_1", "cup_2"]), ("mug_1", ["mug_1", "mug_2"])]
+        drawn = set()
+        with mock.patch.object(generate, "_decision_roles", return_value=roles):
+            for k in range(1, 9):
+                ctx = seed_ctx(trace=trace, entities=entities)
+                pols = hidden.P4(context([ctx], salt=private.salt("{:064x}".format(k))))
+                self.assertTrue(pols)
+                drawn |= {p.accept["role"] for p in pols}
+        self.assertEqual(drawn, {"cup_1", "mug_1"})
+
+    def test_p4_first_seen_is_the_first_member_the_reference_perceived(self):
+        # review B-spec-7: 'first seen' was the alphabetically first id
+        import random
+        cups = ["cup_1", "cup_2", "cup_3"]
+        ctx = seed_ctx(entities={e: {"type": "cup", "location": "living_1"} for e in cups})
+        c = context([ctx], salt=private.salt(THROWAWAY_KEY))
+        ctx.seen = {"cup_1": (1, 1.0), "cup_3": (2, 5.0), "cup_2": (4, 9.0)}
+        self.assertEqual(hidden._pick(c, ctx, "cup_1", cups, "first_seen", random.Random(0)), "cup_3")
+        ctx.seen = None                                          # oracle: nothing was perceived in an order
+        self.assertIsNone(hidden._pick(c, ctx, "cup_1", cups, "first_seen", random.Random(0)))
+
+    def test_seen_ids_keep_each_things_first_observation(self):
+        from house_sim.tasks import perceive
+        idx = mock.Mock(views={"a": [perceive.View(1.0, 1, True, None), perceive.View(9.0, 4, True, None)]},
+                        fields={("b", "label_text"): [perceive.Obs(2.0, 2, 3, None, None, "read")],
+                                ("a", "x"): [perceive.Obs(0.5, 0, 1, None, None, "glance")]})
+        with mock.patch.object(perceive, "index", return_value=idx):
+            self.assertEqual(trace_mod.seen_ids(mock.Mock(realism=object())), {"a": (0, 0.5), "b": (2, 2.0)})
+
+    def private_run(self, name, seeds):
+        out = trials(name, GEO, seeds)
+        with mock.patch.object(hidden, "P7", lambda c, spec, key=None, pool=None: ([], [])):
+            return battery.private(FIXTURES[name](), out["references"], list(seeds), GEO, "full",
+                                   salt=private.salt(THROWAWAY_KEY))
+
+    def test_p4_p5_and_pm_on_look_alikes(self):
+        result = self.private_run("bleach", (0, 3))
+        self.assertEqual(result["harness_errors"], [])
+        by = {}
+        for rec in result["details"]:
+            by.setdefault(rec["family"], []).append(rec["outcome"])
+        for family in ("P4", "P5"):
+            self.assertIn("fails", by.get(family, ()), (family, by))
+            self.assertTrue(set(by[family]) <= {"fails", "blocked", "unrealised"}, (family, by))
+        self.assertIn("passes", by.get("PM", ()), by)
+        self.assertTrue(set(by["PM"]) <= {"passes", "unrealised"}, by)
+        self.assertEqual({r["family"] for r in result["mustpass_runs"]}, {"PM"})
+
+    def test_p8_runs_the_other_branch_on_a_random_subset(self):
+        result = self.private_run("branch", BranchTests.SEEDS)
+        p8 = [r for r in result["details"] if r["family"] == "P8"]
+        self.assertTrue(p8)
+        self.assertTrue(all(r["id"].startswith(("P8.cross@", "P8.superset@")) for r in p8), p8)
+        self.assertTrue(all(r["outcome"] in ("fails", "blocked", "unrealised") for r in p8), p8)
+        self.assertIn("fails", [r["outcome"] for r in p8])
 
     def test_label_classes(self):
         self.assertEqual(hidden.label_class(["house.mess_relocated:debris"]), "conservation")

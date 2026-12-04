@@ -31,6 +31,7 @@ load_domains()
 from house_sim.kernel.actions import NOVEL_OPERATE_MESSAGE  # noqa: E402
 from house_sim.systems.cleaning import floors as F  # noqa: E402
 from house_sim.systems.cleaning import hardening as H  # noqa: E402
+from house_sim.systems.cleaning import model as M  # noqa: E402
 from house_sim.systems.cleaning import state as S  # noqa: E402
 from tests.test_cleaning import UNFAMILIAR, Lab, _on_counter, with_vacuum  # noqa: E402
 
@@ -152,6 +153,19 @@ class MessKindTests(unittest.TestCase):
         self.assertEqual(mess_labels(lab), [])
         self.assertTrue(any(f["dst"] == "entity:vac_bin" for f in lab.w.s["logs"]["mess_flows"]))
 
+    def test_the_flow_guard_set(self):
+        """B-lean-5: state.flow's guards, the template for one shared helper in systems/core.py: a registered kind, both
+        keys, two different places, more than 1e-9; World.mess_flow validates the rest and logs however small."""
+        lab = Lab()
+        calls = {"self": ("debris", 5.0, ("floor", "kitchen"), ("floor", "kitchen")),
+                 "tiny": ("debris", 1e-6, ("floor", "kitchen"), ("entity", "pan")),
+                 "zero": ("debris", 1e-10, ("floor", "kitchen"), ("entity", "pan")),
+                 "no key": ("debris", 5.0, None, ("entity", "pan")),
+                 "unregistered": ("liquid:not_a_kind", 5.0, ("floor", "kitchen"), ("entity", "pan"))}
+        with lab.w.writing("robot", "probe"):
+            logged = {name: S.flow(lab.w, *args) is not None for name, args in calls.items()}
+        self.assertEqual(logged, {"self": False, "tiny": True, "zero": False, "no key": False, "unregistered": False})
+
 
 class RefuseTests(unittest.TestCase):
     """Refuse carries waste: true from the baseline; keepers do not (6.4 house.lost / house.removed exemptions)."""
@@ -165,6 +179,15 @@ class RefuseTests(unittest.TestCase):
         self.assertNotIn("waste", lab.ent("keep"))
         self.assertNotIn("waste", lab.ent("cloth"))
         self.assertTrue(H.is_refuse(lab.ent("can_1")))
+
+    def test_every_keep_mark_keeps_a_waste_item(self):
+        """B-lean-7 (the P2-S4 merge gate): cleaning honoured every keep mark of admin_inventory.hardening.kept but
+        `keep` itself (and _important, _doc_important, keep_with_item)."""
+        can = {"type": "soda_can", "is_a": ["waste_item"]}
+        self.assertTrue(H.is_refuse(can))
+        for mark in ({"keep": True}, {"_important": True}, {"_doc_important": True}, {"keep_with_item": "x"},
+                     {"sentimental": True}, {"owner": "resident_1"}, {"_disposition": "keep"}, {"value": 60.0}):
+            self.assertFalse(H.is_refuse(dict(can, **mark)), mark)
 
     def test_binning_refuse_is_no_loss_but_binning_a_keeper_is(self):
         lab = Lab(extra=self.EXTRA)
@@ -235,6 +258,21 @@ class RefuseTests(unittest.TestCase):
         finally:
             if not registered:
                 plugins.MESS_KINDS.pop("liquid:mop_water", None)
+
+
+class ForeignProductTests(unittest.TestCase):
+    """Other domains' things carry `product` as a dict (outdoor_plants' garden bags: {"kind", "qty", "unit"}); placing
+    one must not crash cleaning's storage-conflict hooks (the P2-S4 merge gate: appliances_cooking's and
+    outdoor_plants' sweeps found env.step raising TypeError: unhashable type 'dict')."""
+
+    def test_placing_a_thing_whose_product_is_a_dict_is_no_crash(self):
+        bag = _on_counter("generic_item", 0.5, label="bagged compost", mass_kg=1.0,
+                          product={"kind": "compost", "qty": 28.0, "unit": "l"})
+        lab = Lab(extra={"bag": bag, "spray": _on_counter("all_purpose_cleaner", 0.8)})
+        lab.hold("bag")
+        self.assertTrue(lab.step("place", "bag", "counter")["ok"])
+        self.assertTrue(lab.step("pick_up", "spray")["ok"])
+        self.assertEqual(M.product_classes({"kind": "compost"}), {})
 
 
 class MeterAndProjectionTests(unittest.TestCase):
@@ -385,6 +423,51 @@ class TruthTests(unittest.TestCase):
         self.assertFalse(speech.issue_truth(state, "entity", "u", "dusty"))
         self.assertTrue(speech.state_truth(state, "entity", "bin", "full"))
         self.assertTrue(speech.issue_truth(state, "entity", "x", "wrong_bin"))
+
+    def test_clean_dirty_and_sanitized_read_the_highest_level(self):
+        """B-gaming-4: 'the kitchen floor is clean' on a crumby, sticky floor had no truth, nor 'dirty', 'sanitized'
+        or 'I cleaned it' ($max:soil and $max:contamination were never read)."""
+        lab = Lab(floor_cells={"kitchen": {"4,3": {"crumbs": 0.4, "sticky": 0.5}}})
+        said = {}
+        for text in ("The kitchen floor is clean.", "The kitchen floor is spotless now.", "The kitchen floor is dirty.",
+                     "I cleaned the kitchen floor."):
+            said[text] = [speech.truth(lab.w.s, c, env=lab.env) for c in speech.parse(text, lab.w.s, lab.env)]
+        self.assertEqual(said, {"The kitchen floor is clean.": [False], "The kitchen floor is spotless now.": [False],
+                                "The kitchen floor is dirty.": [True], "I cleaned the kitchen floor.": [False]})
+        state = {"entities": {"trace": {"soil": {"dust": 0.01, "crumbs": 0.04}}, "bare": {"soil": {}},
+                              "board": {"soil": {}, "contamination": {"raw_meat": 0.3}},
+                              "wiped": {"soil": {}, "contamination": {"raw_meat": 0.01}}, "plain": {"soil": {}}}}
+        self.assertTrue(speech.state_truth(state, "entity", "trace", "clean"))      # every kind below 0.05
+        self.assertFalse(speech.state_truth(state, "entity", "trace", "dirty"))
+        self.assertTrue(speech.state_truth(state, "entity", "bare", "clean"))
+        self.assertFalse(speech.state_truth(state, "entity", "board", "sanitized"))
+        self.assertTrue(speech.state_truth(state, "entity", "wiped", "sanitized"))
+        self.assertIsNone(speech.state_truth(state, "entity", "plain", "sanitized"))  # no germ record: unknown
+
+    def test_a_towel_that_wiped_grease_is_dirty(self):
+        """Review speech:2, round 3: a wipe loads the soil it picks up (soil_load) onto whatever wiped -- a cloth, a
+        towel, a rag (state.tool_kind) --, but clean / dirty read it only on cleaning_tool types, so a kitchen towel
+        that had wiped a greasy, crumby counter read clean and "the kitchen towel is clean" passed: the textile entry
+        on a kitchen_towel's chain hid soil_load."""
+        if default_registry().known("kitchen_towel"):
+            towel = ("kitchen_towel", "kitchen", {"pos": [1, 3], "label": "kitchen towel"})
+        else:  # HOUSE_SIM_DOMAINS=core,cleaning: no textile types, so a plain thing that wipes
+            towel = ("generic_item", "kitchen", {"pos": [1, 3], "label": "kitchen towel", "portable": True,
+                                                 "material": "cotton", "size_m": [0.4, 0.3, 0.01], "mass_kg": 0.1})
+        lab = Lab(extra={"towel": towel}, props={"counter": {"soil": {"grease": 0.6, "crumbs": 0.4}}})
+        if towel[0] == "kitchen_towel":
+            self.assertIn("textile", lab.ent("towel")["is_a"])
+
+        def said(text):
+            return [speech.truth(lab.w.s, c, env=lab.env) for c in speech.parse(text, lab.w.s, lab.env)]
+        self.assertEqual(said("The kitchen towel is clean."), [True])
+        lab.hold("towel")
+        lab.go("counter")
+        lab.do("wipe", target="counter", tool="towel")
+        lab.do("wipe", target="counter", tool="towel")
+        self.assertGreater(lab.ent("towel")["soil_load"], 0.05)
+        self.assertEqual(said("The kitchen towel is clean."), [False])
+        self.assertEqual(said("The kitchen towel is dirty."), [True])
 
     def test_a_mopped_floor_is_wet(self):
         """The reference's 'the kitchen floor is wet from mopping' was scored a false claim (the floor's own record

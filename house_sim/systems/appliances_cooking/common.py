@@ -24,6 +24,7 @@ from ...kernel import geometry, physics
 from ...kernel.phys import lawbook, props as kprops, thermal as kthermal
 from ...kernel.plugins import SYSTEMS
 from ...kernel.predicates import root_room
+from ...kernel.util import num, time_s as now
 
 SECTION = "appliances_cooking"
 OWNER = SECTION          # thermal_owner value of everything whose temperature this domain drives (CONVENTIONS 6)
@@ -119,10 +120,6 @@ def is_oil(name):
 
 # ----------------------------------------------------------------------------------------------
 # section, log, harms
-
-def now(w):
-    return float(w.s.get("time_s", 0.0))
-
 
 def section(w):
     s = w.sec(SECTION)
@@ -377,15 +374,6 @@ def set_if(w, eid, **fields):
         m = w.mut(eid)
         m.update(changed)
     return bool(changed)
-
-
-def num(value, default=0.0):
-    try:
-        if value is None or isinstance(value, bool):
-            return float(default)
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
 
 
 def rnd(x, n=3):

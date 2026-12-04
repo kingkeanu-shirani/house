@@ -1,4 +1,4 @@
-"""Merge catalog/analysis/part_*.jsonl with catalog entries and split them by owning domain.
+"""Merge catalog/records/part_*.jsonl with catalog entries and split them by owning domain.
 
 Writes catalog/analysis/by_domain/<domain>.jsonl (owned entries) and <domain>__secondary.jsonl
 (entries that use the domain without owning it), plus a summary on stdout.
@@ -23,7 +23,7 @@ def main():
                 entries[e["id"]] = e
     analysis = {}
     problems = []
-    for path in sorted((ROOT / "catalog/analysis").glob("part_*.jsonl")):
+    for path in sorted((ROOT / "catalog/records").glob("part_*.jsonl")):
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if not line.strip():
                 continue

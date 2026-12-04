@@ -1,5 +1,8 @@
 # Extending the prototype
 
+> **First prototype (v1, October 2026), kept as history: this file does not describe the current code.**
+> Read `docs/KERNEL_API.md`, `docs/CONVENTIONS.md`, `docs/TASK_SPEC.md` and `docs/AUTHORING_GUIDE.md` instead.
+
 For a new household, export JSON, edit rooms/entities and load it with `--house`.
 Object properties and existing affordances are data-only additions. New fixed
 world/task bundles can be added in JSON and loaded with `--scenario`. No engine

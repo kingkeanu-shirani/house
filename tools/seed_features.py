@@ -1,4 +1,4 @@
-"""Index the house-feature seeds of VERIFY_HARDENING 16.1 (WP5): catalog/analysis/seed_features.json.
+"""Index the house-feature seeds of VERIFY_HARDENING 16.1 (WP5): catalog/records/seed_features.json.
 
 usage: python tools/seed_features.py [--first 200000] [--count 1000] [--gens 1 2] [--workers N] [--out FILE]
        python tools/seed_features.py --check [FILE]      exit 1 when the index is missing or its generator
@@ -135,7 +135,7 @@ def main(argv=None):
     parser.add_argument("--count", type=int, default=COUNT)
     parser.add_argument("--gens", type=int, nargs="+", default=[1, 2])
     parser.add_argument("--workers", type=int, default=1)
-    parser.add_argument("--out", default=os.path.join(ROOT, "catalog", "analysis", "seed_features.json"))
+    parser.add_argument("--out", default=os.path.join(ROOT, "catalog", "records", "seed_features.json"))
     parser.add_argument("--check", nargs="?", const="", default=None)
     args = parser.parse_args(argv)
     if args.check is not None:

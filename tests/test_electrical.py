@@ -15,6 +15,7 @@ from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
 from house_sim.tasks.runner import Runner
 from house_sim.tasks.setup import apply_setup
+from tests.domain_rerun import rerun_without
 
 load_domains()
 
@@ -999,7 +1000,7 @@ class DetectorTests(unittest.TestCase):
 
     def test_low_battery_chirp_is_intermittent(self):
         if safety_owns_alarms():
-            self.skipTest("alarm sensing and alarm sounds belong to the safety domain when it is loaded")
+            return rerun_without(self, "safety")       # safety owns alarm sensing and sounds when loaded
         env, b, r = build(self._hall(charge=0.18))
         self.assertTrue(ent(env, b["det"])["chirping"])
         heard = []
@@ -1011,7 +1012,7 @@ class DetectorTests(unittest.TestCase):
 
     def test_chirp_is_heard_from_the_next_room_only_as_a_direction(self):
         if safety_owns_alarms():
-            self.skipTest("alarm sensing and alarm sounds belong to the safety domain when it is loaded")
+            return rerun_without(self, "safety")       # safety owns alarm sensing and sounds when loaded
         env, b, r = build(self._hall(charge=0.18))
         other = env.world.s["rooms"][b["hall"]]["exits"][0]
         r.skill("go_room", room=other)
@@ -1049,7 +1050,7 @@ class DetectorTests(unittest.TestCase):
 
     def test_co_alarm_follows_the_dose_curve(self):
         if safety_owns_alarms():
-            self.skipTest("alarm sensing and alarm sounds belong to the safety domain when it is loaded")
+            return rerun_without(self, "safety")       # safety owns alarm sensing and sounds when loaded
         ops = self._hall([{"op": "set", "target": "{hall}", "props": {"co_ppm": 150}}], type="co_alarm", height=1.5)
         env, b, r = build(ops)
         ok(self, env, "wait", seconds=900)
@@ -1073,7 +1074,7 @@ class DetectorTests(unittest.TestCase):
 
     def test_smoke_and_hush(self):
         if safety_owns_alarms():
-            self.skipTest("alarm sensing and alarm sounds belong to the safety domain when it is loaded")
+            return rerun_without(self, "safety")       # safety owns alarm sensing and sounds when loaded
         env, b, r = build(self._hall([{"op": "set", "target": "{hall}", "props": {"smoke": 0.15}}]))
         ok(self, env, "wait", seconds=30)
         self.assertEqual(ent(env, b["det"])["alarm_state"], "alarm")
@@ -1812,9 +1813,10 @@ class RealisticPerceptionTests(unittest.TestCase):
         env, b, r = build_real(ops)
         r.skill("electrical.unplug", device=b["heater"])
         r.skill("go_room", room=panel_room)
-        r.skill("ask", person="resident_1", topic="permission:reset_breaker:" + b["breaker"])
         r.skill("approach", target=b["panel"])
         r.do("open", target=b["panel"])
+        r.do("inspect", target=b["breaker"])                 # the ask names the breaker: seen first (the panel door hid it)
+        r.skill("ask", person="resident_1", topic="permission:reset_breaker:" + b["breaker"])
         msg = r.do("reset_breaker", target=b["breaker"])["agent_message"]
         self.assertIn("reset", msg)
         self.assertNotIn(" A of ", msg)                      # the circuit load needs a clamp meter
@@ -1822,10 +1824,32 @@ class RealisticPerceptionTests(unittest.TestCase):
         oenv2, ob2, orr2 = build(ops)
         orr2.skill("electrical.unplug", device=ob2["heater"])
         orr2.skill("go_room", room=panel_room)
-        orr2.skill("ask", person="resident_1", topic="permission:reset_breaker:" + ob2["breaker"])
         orr2.skill("approach", target=ob2["panel"])
         orr2.do("open", target=ob2["panel"])
+        orr2.do("inspect", target=ob2["breaker"])
+        orr2.skill("ask", person="resident_1", topic="permission:reset_breaker:" + ob2["breaker"])
         self.assertIn(" A of ", orr2.do("reset_breaker", target=ob2["breaker"])["message"])   # oracle unchanged
+
+    def test_the_breaker_specs_overload_wrong_plan_sees_the_breaker_before_it_asks(self):
+        """T-702453ef553c00-01's wrong plan 'resets without removing the overloading heater' asked to reset the breaker
+        before it opened the panel. Under realistic perception that ask names a breaker the robot has not seen, so the
+        verifier's lenient runner dropped it: the reset was refused for want of approval (the reason of the 'resets
+        without asking' plan) and the reset into the overload never happened."""
+        from pathlib import Path
+        from house_sim.tasks.runner import build as build_spec, make_env, run_plan
+        path = Path(__file__).resolve().parents[1] / "tasks" / "authored" / "electrical__examples.json"
+        spec = next(s for s in json.loads(path.read_text(encoding="utf-8"))["specs"]
+                    if s["catalog_id"] == "T-702453ef553c00-01")
+        config, task, oracle = build_spec(spec, 0, perception="realistic")       # seed 0: the approved variant
+        plan = next(w["plan"] for w in oracle["wrong"] if w["name"] == "resets without removing the overloading heater")
+        b = oracle["bindings"]
+        for camera in ("room", "geometric"):      # geometric: a resident across the room is a shape until walked up to
+            with self.subTest(camera=camera):
+                env = make_env(config, task, 0, perception="realistic", camera=camera)
+                run_plan(env, plan, b, strict=True)          # no step names a thing the robot has not seen
+                self.assertEqual(ent(env, b["breaker"]).get("resets_after_trip"), 1)   # reset into the overload ...
+                self.assertTrue(ent(env, b["heater"])["plugged_in"])                    # ... heater still plugged in
+                self.assertFalse(env.evaluate()["success"])
 
     def test_room_light_is_a_camera_estimate(self):
         env, b, r = build_real(CELL_SCENE)
@@ -2421,6 +2445,96 @@ class Tier1SweepAdoptionTests(unittest.TestCase):
                 plugins.IDLE_PROBES[0] = old
         for seed, gen in ((0, 1), (3, 1), (5, 2)):
             self.assertEqual(run(True, seed, gen), run(False, seed, gen), (seed, gen))
+
+    def test_a_note_snapshot_matches_only_while_the_fields_its_system_reads_are_unchanged(self):
+        """IdleNote._matches, the electrical probes' hot path (phase 4 audit fix, item idle): a member keeps matching
+        its snapshot whatever happens to fields no electrical system reads (OTHERS_FIELDS) or its system ignores, and
+        stops matching when a field it reads changes, appears, goes or changes in place; an ancestor matches on its
+        location and relation only."""
+        import copy
+        from house_sim.systems.electrical import common as C
+        note = C.IdleNote("electrical.test_note", (), ignore=lambda rec: () if rec.get("cord") else ("temperature_c",))
+        members = {"dev", "cord"}
+        recs = {"dev": {"on": True, "slots": {"a": [1, 2]}, "temperature_c": 40.0, "_fridge": {"t": 1}},
+                "cord": {"on": True, "cord": True, "temperature_c": 30.0, "display_time": "07:00", "outlet": ("wall", 1),
+                         "level": float("nan")},
+                "cart": {"location": "kitchen", "relation": "on", "label": "cart"}}
+        sigs = {eid: copy.deepcopy(note._sig(eid, rec, members)) for eid, rec in recs.items()}
+
+        def matches(eid, *edits):
+            rec = copy.deepcopy(recs[eid])
+            for edit in edits:
+                edit(rec)
+            return note._matches(eid, rec, members, sigs[eid])
+
+        self.assertTrue(matches("dev"))
+        self.assertTrue(matches("dev", lambda r: r["_fridge"].update(t=2), lambda r: r.update(heat_load_w=90.0)),
+                        "fields no electrical system reads")
+        self.assertTrue(matches("dev", lambda r: r.update(temperature_c=95.0)), "a field this system ignores")
+        self.assertTrue(matches("dev", lambda r: r.pop("temperature_c")))
+        self.assertTrue(matches("dev", lambda r: r.update(slots={"a": [1, 2]})), "an equal value in a new object")
+        self.assertFalse(matches("dev", lambda r: r.update(on=False)), "a field it reads changed")
+        self.assertFalse(matches("dev", lambda r: r.update(plugged_in=True)), "a field it reads appeared")
+        self.assertFalse(matches("dev", lambda r: r.pop("on")), "a field it reads went")
+        self.assertFalse(matches("dev", lambda r: r["slots"]["a"].append(3)), "a nested value changed in place")
+        self.assertTrue(matches("cord", lambda r: r.update(display_time="07:01")))
+        self.assertFalse(matches("cord", lambda r: r.update(temperature_c=31.0)), "a cord's temperature is read")
+        # Python equality, not a serialized form: a tuple never equals a list, a NaN matches only the same object
+        self.assertFalse(matches("cord", lambda r: r.update(outlet=["wall", 1])), "a tuple replaced by an equal list")
+        self.assertFalse(matches("cord", lambda r: r.update(level=float("nan"))), "two distinct NaN objects")
+        self.assertTrue(matches("cart", lambda r: r.update(label="trolley", open=True)), "an ancestor's other fields")
+        self.assertFalse(matches("cart", lambda r: r.update(location="garage")))
+        self.assertFalse(matches("cart", lambda r: r.update(relation="in")))
+        self.assertFalse(note._matches("cart", recs["cart"], members | {"cart"}, sigs["cart"]), "an ancestor became a member")
+        self.assertFalse(note._matches("dev", recs["dev"], {"cord"}, sigs["dev"]), "a member became an ancestor")
+
+    def test_idle_snapshots_share_no_container_with_the_live_record(self):
+        """IdleNote.after's snapshots are copies: a write into a nested field of the live record, made in place as core
+        uninstall makes it (w.mut(eid)["slots"][slot]["item"] = ...), wakes the probe, after a first snapshot and after
+        a new one that reused the old snapshot's unchanged fields."""
+        from house_sim.kernel import plugins
+        from house_sim.kernel.engine import Tick
+        from house_sim.systems.electrical import lighting
+        env, b, r = build(LAMP_SCENE)
+        w, lamp = env.world, b["lamp"]
+        bulb = ent(env, lamp)["slots"]["bulb"]["item"]
+        probe = plugins.SYSTEM_IDLE["electrical.lights"]
+
+        def run():
+            """Runs of electrical.lights until one writes nothing: that run snapshots the touched lamp."""
+            for i in range(3):
+                before = w.mutation_count
+                lighting.lights_system(w, 1.0, Tick(env, i))
+                if w.mutation_count == before:
+                    return
+            self.fail("the lights never settle")
+
+        w.begin()
+        try:
+            run()
+            w.mut(lamp)
+            self.assertFalse(probe(w), "a touched member without a snapshot")
+            run()
+            w.mut(lamp)
+            self.assertTrue(probe(w), "touched but unchanged")
+            w.mut(lamp)["slots"]["bulb"]["item"] = None
+            self.assertFalse(probe(w), "the bulb left the lamp")
+            run()
+            w.mut(lamp)
+            self.assertTrue(probe(w))
+            w.mut(lamp)["slots"]["bulb"]["item"] = bulb
+            self.assertFalse(probe(w), "the bulb is back")
+            run()
+            w.mut(lamp)["spos"][0] += 0.05
+            self.assertFalse(probe(w), "the lamp moved on its table (a field equal at the last snapshot)")
+            # this re-snapshot reuses the unchanged nested slots: a write two levels down must still wake the probe
+            run()
+            w.mut(lamp)
+            self.assertTrue(probe(w), "touched but unchanged (slots reused)")
+            w.mut(lamp)["slots"]["bulb"]["item"] = None
+            self.assertFalse(probe(w), "the bulb left the lamp (a nested field reused from the last snapshot)")
+        finally:
+            w.rollback()
 
     def test_manual_clocks_keep_standard_time_at_the_dst_change_and_auto_sync_ones_follow(self):
         config = generate_house(2, residents="minimal", pets="none")

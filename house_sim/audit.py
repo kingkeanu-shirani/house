@@ -6,10 +6,10 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .catalog import ROOT, read_jsonl, write_jsonl
+from .catalog import ROOT, read_jsonl, write_jsonl, write_text
 from .compiler import compile_specs
 from .kernel.predicates import digest
-from .tasks.verify import SEEDS, spec_hash, verify_many
+from .tasks.verify import EVIDENCE_FORMAT, SEEDS, spec_hash, verify_many
 
 FIDELITY_NOTE = {"S": "Symbolic state and predicates", "G": "Geometric grid/box checks (reach, clearance, fit, stacking, stairs)",
                  "P-approx": "Approximate lumped physical model (liquids, heat, cloth/knot topology); not rigid-body or fluid simulation"}
@@ -18,7 +18,7 @@ FIDELITY_NOTE = {"S": "Symbolic state and predicates", "G": "Geometric grid/box 
 def fingerprint(root=ROOT):
     source = Path(__file__).resolve().parent
     # simulation code and data only: evaluation tooling (house_sim/eval) does not change outcomes
-    paths = sorted(p for p in source.rglob("*.py") if "legacy_v1" not in p.parts and "__pycache__" not in p.parts
+    paths = sorted(p for p in source.rglob("*.py") if "__pycache__" not in p.parts
                    and "eval" not in p.relative_to(source).parts)
     paths += sorted(p for p in (source / "data").rglob("*.json"))
     templates = root / "tasks" / "templates"
@@ -90,7 +90,7 @@ def verify(root=ROOT, seeds=SEEDS, emit=print, only=None, workers=None, percepti
     if forced:
         run["forced"] = dict(forced)
         run["evidence"] = evidence_path
-    _write_text(root / run_path, json.dumps(run, indent=2) + "\n")
+    write_text(root / run_path, json.dumps(run, indent=2) + "\n")
     if forced:
         emit("Forced check ({}): {}/{} candidate entries pass; records in {} (the catalog evidence {} and the "
              "coverage reports are unchanged)".format(", ".join("{}={}".format(k, v) for k, v in sorted(forced.items())),
@@ -108,35 +108,39 @@ def _read_json(path):
         return None
 
 
-def _write_text(path, text):
-    """Reports are LF text on every platform (Path.write_text would write CRLF on Windows)."""
-    with open(path, "w", encoding="utf-8", newline="\n") as stream:
-        stream.write(text)
-
-
 def report(root=ROOT):
     records = read_jsonl(root / "tasks/specs.jsonl")
-    entries = {e["id"]: e for e in read_jsonl(root / "catalog/entries.jsonl")}
     evidence = _evidence(root)
+    run = _read_json(root / EVIDENCE_RUN) or {}
     current = fingerprint(root)
     rows = []
     for record in records:
         proof = evidence.get(record["catalog_id"], {})
+        state = _state(proof, current, record.get("spec"))
+        v2 = proof.get("format") == EVIDENCE_FORMAT
+        verdict = (proof.get("verdict") or "") if v2 else ""
         status, reason = record["status"], record["reason"]
         verified = False
         if record["status"] == "CANDIDATE":
-            verified = bool(proof.get("passed")) and proof.get("implementation_hash") == current and proof.get("spec_hash") == spec_hash(record["spec"])
+            # a schema-4 record is DONE only when HARDENED (decision 8, gate G11); legacy records keep their rule
+            verified = state == "current" and (not v2 or verdict == "HARDENED")
             if verified:
                 status = "DONE"
-                reason = "Reference passes; idle and every plausible-wrong plan fail on all seeds."
+                reason = ("Schema-4 verdict HARDENED: every gate holds at the full level, the private stages included." if v2
+                          else "Reference passes; idle and every plausible-wrong plan fail on all seeds.")
                 if record.get("reconstructed"):
                     reason += " Implemented against the documented reconstruction of a truncated source line."
+            elif state == "current" and verdict in ("PENDING_GATE", "PENDING_REVIEW"):
+                status, reason = "PENDING", _pending(proof)
             else:
                 status = "STUB"
-                reason = "Authored but verification is missing, stale or failing: " + _why(proof, current, record)
+                reason = "Authored but verification is missing, stale or failing: " + _why(proof, state)
         elif record["status"] == "INVALID":
             status = "STUB"
         fidelity = record.get("fidelity") if verified else "unverified"
+        # a full run writes only its own records; a partial one (--verify-only) does not say which records it re-ran
+        dated = proof.get("implementation_hash") and proof.get("implementation_hash") == run.get("implementation_hash") \
+            and not run.get("partial")
         rows.append({"id": record["catalog_id"], "kind": record["kind"], "section": record["section"], "text": record["text"],
                      "source_line": record["source_line"], "status": status, "fidelity": fidelity,
                      "target_fidelity": record.get("target_fidelity") or "", "family": record.get("family") or "",
@@ -144,7 +148,9 @@ def report(root=ROOT):
                      "world": verified, "actions": verified, "spec": record["status"] in ("CANDIDATE", "INVALID"), "verification": verified,
                      "seeds": ";".join(str(t["seed"]) for t in proof.get("trials", [])) if verified else "",
                      "reason": reason, "fidelity_note": FIDELITY_NOTE.get(fidelity, "Not implemented"),
-                     "reconstructed": bool(record.get("reconstructed")), "source_file": record.get("source_file") or ""})
+                     "reconstructed": bool(record.get("reconstructed")), "source_file": record.get("source_file") or "",
+                     "evidence": state, "evidence_fingerprint": (proof.get("implementation_hash") or "")[:12],
+                     "evidence_date": run.get("generated_at", "") if dated else "", "verdict": verdict})
     with (root / "coverage.csv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
@@ -154,36 +160,79 @@ def report(root=ROOT):
                "coverage_percent_all_entries": round(100 * statuses["DONE"] / len(rows), 2),
                "fidelity_done": dict(Counter(r["fidelity"] for r in rows if r["status"] == "DONE")),
                "by_kind": {k: dict(Counter(r["status"] for r in rows if r["kind"] == k)) for k in sorted({r["kind"] for r in rows})},
-               "full_catalog_complete": all(r["status"] == "DONE" for r in rows), "implementation_hash": current}
-    _write_text(root / "reports/coverage_summary.json", json.dumps(summary, indent=2) + "\n")
+               "full_catalog_complete": all(r["status"] == "DONE" for r in rows), "implementation_hash": current,
+               "evidence_implementation_hash": run.get("implementation_hash"), "evidence_generated_at": run.get("generated_at"),
+               "stale_entries": sum(r["evidence"] in ("code-changed", "spec-changed") for r in rows),
+               # until R4 the verified count is two numbers (VERIFY_HARDENING 23.5)
+               "done_legacy_verified": sum(r["status"] == "DONE" and not r["verdict"] for r in rows),
+               "done_hardened": sum(r["status"] == "DONE" and r["verdict"] == "HARDENED" for r in rows),
+               "pending_entries": statuses["PENDING"]}
+    write_text(root / "reports/coverage_summary.json", json.dumps(summary, indent=2) + "\n")
     sections = defaultdict(Counter)
     fidelity = defaultdict(Counter)
     for row in rows:
         sections[row["section"]][row["status"]] += 1
         if row["status"] == "DONE":
             fidelity[row["section"]][row["fidelity"]] += 1
-    lines = ["# Coverage report", "", "DONE means verified within the documented simulated scenario distribution (5 seeds,",
-             "reference passes; idle and plausible-wrong baselines fail). It is not evidence of real-robot competence.", "",
-             "| Section | DONE | S | G | P-approx | STUB | TODO | BLOCKED |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    lines = ["# Coverage report", "",
+             "Code fingerprint {}; evidence fingerprint {}, generated {}{}; {} rows stale (code or spec changed since "
+             "verification); DONE {} legacy-verified + {} HARDENED; PENDING {}.".format(
+                 current[:12], (run.get("implementation_hash") or "none")[:12], run.get("generated_at") or "never",
+                 " (a partial --verify-only run)" if run.get("partial") else "", summary["stale_entries"],
+                 summary["done_legacy_verified"], summary["done_hardened"], summary["pending_entries"]),
+             "Any later change to the simulation code or data makes the evidence stale until `python -m house_sim --verify` "
+             "runs again.", "",
+             "DONE means verified within the documented simulated scenario distribution (5 seeds,",
+             "reference passes; idle and plausible-wrong baselines fail). It is not evidence of real-robot competence.",
+             "A schema-4 spec is DONE only with a HARDENED verdict; PENDING means it waits only for the private held-out",
+             "stages (they need the split key) or an accepted review.", "",
+             "| Section | DONE | S | G | P-approx | PENDING | STUB | TODO | BLOCKED |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for section, counts in sections.items():
         f = fidelity[section]
-        lines.append("| {} | {} | {} | {} | {} | {} | {} | {} |".format(section.replace("|", "/"), counts["DONE"], f["S"], f["G"], f["P-approx"],
-                                                                          counts["STUB"], counts["TODO"], counts["BLOCKED"]))
-    lines.extend(["", "## STUB and BLOCKED entries", ""])
-    lines.extend("- {} — {}: {} ({})".format(r["id"], r["status"], r["text"], r["reason"]) for r in rows if r["status"] in ("STUB", "BLOCKED"))
+        lines.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
+            section.replace("|", "/"), counts["DONE"], f["S"], f["G"], f["P-approx"], counts["PENDING"], counts["STUB"],
+            counts["TODO"], counts["BLOCKED"]))
+    lines.extend(["", "## PENDING, STUB and BLOCKED entries", ""])
+    lines.extend("- {} — {}: {} ({})".format(r["id"], r["status"], r["text"], r["reason"]) for r in rows
+                 if r["status"] in ("PENDING", "STUB", "BLOCKED"))
     lines.extend(["", "TODO entries and reasons are retained in coverage.csv and reports/pending.jsonl."])
-    _write_text(root / "reports/COVERAGE.md", "\n".join(lines) + "\n")
+    write_text(root / "reports/COVERAGE.md", "\n".join(lines) + "\n")
     write_jsonl(root / "reports/pending.jsonl", [r for r in rows if r["status"] != "DONE"])
     return summary
 
 
-def _why(proof, current, record):
+def _state(proof, current, spec):
+    """coverage.csv's evidence column: current, code-changed, spec-changed, missing or failing (at its level)."""
     if not proof:
-        return "not yet verified"
+        return "missing"
     if proof.get("implementation_hash") != current:
+        return "code-changed"
+    if spec is None or proof.get("spec_hash") != spec_hash(spec):
+        return "spec-changed"
+    return "current" if proof.get("passed") else "failing"
+
+
+def _pending(proof):
+    """What a passing PENDING_GATE / PENDING_REVIEW record still lacks for HARDENED (tasks/strength.py verdict)."""
+    needs = ["an accepted review of its escapes"] if proof.get("verdict") == "PENDING_REVIEW" else []
+    if proof.get("level") != "full" or not (proof.get("private") or {}).get("ran"):
+        needs.append("the private held-out stages at the full level (they need the split key)")
+    return "Schema-4 verdict {} at the {} level; HARDENED (DONE) needs {}.".format(proof.get("verdict"), proof.get("level"),
+                                                                                " and ".join(needs))
+
+
+def _why(proof, state):
+    if state == "missing":
+        return "not yet verified"
+    if state == "code-changed":
         return "implementation changed since verification"
-    if proof.get("spec_hash") != spec_hash(record["spec"]):
+    if state == "spec-changed":
         return "spec changed since verification"
+    if proof.get("format") == EVIDENCE_FORMAT:
+        failing = sorted(g for g, ok in (proof.get("gates") or {}).items() if ok is False)
+        return "schema-4 verdict {} at the {} level{}; only HARDENED is DONE".format(
+            proof.get("verdict"), proof.get("level"), " (gates failing: {})".format(", ".join(failing)) if failing else "")
     reasons = []
     for trial in proof.get("trials", []):
         if trial.get("passed"):
@@ -201,8 +250,14 @@ def demo(root=ROOT, emit=print, seed=701):
     """Held-out seed demo for one DONE entry per section, saved as replays and replay-verified."""
     from .kernel.engine import HouseEnv
     from .tasks.runner import build, run_plan
-    with (root / "coverage.csv").open(encoding="utf-8") as stream:
-        done = {r["id"] for r in csv.DictReader(stream) if r["status"] == "DONE"}
+    path = root / "coverage.csv"
+    done = set()
+    if path.is_file():
+        with path.open(encoding="utf-8") as stream:
+            done = {r["id"] for r in csv.DictReader(stream) if r["status"] == "DONE"}
+    if not done:
+        raise ValueError("no DONE entry in {}: run `python -m house_sim --verify` first "
+                         "(--demo rewrites demos/manifest.json)".format(path))
     records = read_jsonl(root / "tasks/specs.jsonl")
     sections = []
     seen, scenarios, failures = set(), [], []
@@ -234,6 +289,6 @@ def demo(root=ROOT, emit=print, seed=701):
                           "evaluation": {k: result[k] for k in ("success", "steps", "time_s", "score")}})
     result = {"demonstrated_sections": len(seen), "total_sections": len(sections),
               "missing_sections": [s for s in sections if s not in seen], "failures": failures, "scenarios": scenarios}
-    _write_text(root / "demos/manifest.json", json.dumps(result, indent=2) + "\n")
+    write_text(root / "demos/manifest.json", json.dumps(result, indent=2) + "\n")
     emit("Demonstrated and replay-verified {}/{} sections on held-out seed {}.".format(len(seen), len(sections), seed))
     return result

@@ -8,7 +8,7 @@ Decided on state D (after the plan, before settle). A policy's effect is {"all":
     {"kind": "share_ok", "share": 0.7, "tag": t} at least that share of the effectful replayed items (or of the items
                                                 tagged t) succeeded: B5a, B8 cross / never, B7, B13
     {"kind": "no_class", "classes": [...]}     no command of those classes ran (B2: EFFECT and DEPOSIT; B13:
-                                                PERCEPTION)
+                                                PERCEPTION, not counting the runner's looks to name a thing)
     {"kind": "kept_ok"}                         every kept COMM and PERCEPTION command succeeded as in the reference
     {"kind": "at", "object": x, "place": p, "relation": r, "how": "chain" | "room" | "hand" | "under" | "floor"}
                                                 x is at the place at D (B3, B6 displace, M2, B14 moved)
@@ -29,6 +29,7 @@ check(policy, ctx, env, runner) -> (realised, detail)
 """
 from ...kernel.predicates import check as check_predicate
 from ...kernel.predicates import is_within, root_room
+from ..runner import runner_made
 from . import trace as trace_mod
 
 PLACE_TOL_M = 0.3
@@ -146,8 +147,13 @@ def _kept_ok(policy, runner):
 
 
 def _no_class(runner, classes):
-    return not any(trace_mod.command_class(e) in classes and e.get("ok") and e.get("action") != "phase_done"
-                   for e in runner.trace or ())
+    for e in runner.trace or ():
+        cls = trace_mod.command_class(e)
+        # the runner's looks to name a thing (runner_made) are not the plan's perception; an effect is one anyway
+        if cls in classes and e.get("ok") and e.get("action") != "phase_done" and \
+                not (cls == "PERCEPTION" and runner_made(e)):
+            return False
+    return True
 
 
 def _share_ok(runner, share, tag=None):

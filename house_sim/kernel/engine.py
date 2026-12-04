@@ -161,6 +161,11 @@ def predicate_fields(rule):
             absolute(sub["ref"])
 
     def selector(body):
+        if isinstance(body.get("of"), list):
+            for path in body["of"]:
+                if isinstance(path, str):
+                    absolute(path)
+            return
         if body.get("in") not in (None, "entities"):
             return
         for key in body.get("where") or {}:
@@ -211,19 +216,24 @@ def goal_items(task, phase=None):
             label, pred = str(rule["label"]), rule["pred"]
         elif isinstance(names, list) and i < len(names) and isinstance(names[i], str):
             label = names[i]
+        pred = evaluation.state_backed(task, pred, phase)     # 8.3: a state-backed label holds while its state does
         items.append((label or "success_{}".format(i), (lambda view, p=pred: check(view, p)), pred))
     rubric = source.get("rubric")
     if rubric and rubric.get("items"):
-        def rubric_ok(view, rubric=rubric):
-            total = sum(float(item.get("weight", 1)) for item in rubric["items"]) or 1.0
-            got = sum(float(item.get("weight", 1)) for item in rubric["items"] if check(view, item["pred"]))
+        preds = [(float(item.get("weight", 1)), evaluation.state_backed(task, item["pred"], phase))
+                 for item in rubric["items"]]
+
+        def rubric_ok(view, rubric=rubric, preds=preds):
+            total = sum(weight for weight, _ in preds) or 1.0
+            got = sum(weight for weight, pred in preds if check(view, pred))
             return got / total >= float(rubric.get("threshold", 1.0)) - 1e-9
-        items.append(("rubric", rubric_ok, {"all": [item["pred"] for item in rubric["items"]]}))
+        items.append(("rubric", rubric_ok, {"all": [pred for _, pred in preds]}))
     if phase is None:
         for name in (task or {}).get("required_milestones") or []:
             items.append(("milestone:" + str(name),
-                          (lambda view, n=name: n in ((view.get("$temporal") or {}).get("milestones") or {})),
-                          {"path": "$temporal.milestones." + str(name), "op": "exists"}))
+                          (lambda view, n=name: evaluation.required_milestone_held(task, n, view)),
+                          evaluation.state_backed(task, {"path": "$temporal.milestones." + str(name), "op": "exists",
+                                                         "value": True})))
     return items
 
 
@@ -1085,7 +1095,7 @@ class HouseEnv:
         self._history.append(record)
         reward = round(outcome["score"] - self._last_score, 4)
         self._last_score = outcome["score"]
-        raw_message = message
+        raw_message, raw_category = message, category
         if self.realism is not None:
             self.realism.invalidate()
             if not ok:
@@ -1101,6 +1111,7 @@ class HouseEnv:
                 self.realism.observed.append({"message": message})
             if self.raw_results:
                 result["raw_message"] = raw_message
+                result["raw_category"] = raw_category     # the scrub words privacy and authority as "permission"
                 result["evaluation"] = outcome
             return result
         result = {"ok": ok, "message": message, "category": category,

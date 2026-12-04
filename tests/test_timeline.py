@@ -770,13 +770,11 @@ class StageCFixTests(unittest.TestCase):
         load_domains()
         path = Path(__file__).resolve().parents[1] / "tasks" / "authored" / "safety__examples.json"
         specs = json_.loads(path.read_text(encoding="utf-8"))
+        if plugins.enabled_domains() is not None and "safety" not in plugins.enabled_domains():
+            self.skipTest("the spec's setup uses the safety domain's helpers (HOUSE_SIM_DOMAINS leaves it out)")
         spec = next((s for s in specs.get("specs", specs) if s.get("catalog_id") == "A-d9e7a4d5d112d2-01"), None)
-        if spec is None:
-            self.skipTest("the safety spec is not authored here")
-        try:
-            config, task, _ = build(copy.deepcopy(spec), 0)
-        except Exception as exc:  # noqa: BLE001 -- a domain left out (HOUSE_SIM_DOMAINS): not this test's
-            self.skipTest("build: {}".format(exc))
+        self.assertIsNotNone(spec, "A-d9e7a4d5d112d2-01 is not authored")
+        config, task, _ = build(copy.deepcopy(spec), 0)
         for perception in ("oracle", "realistic"):
             c = copy.deepcopy(config)
             c["notices"] = []

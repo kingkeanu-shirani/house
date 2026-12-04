@@ -15,8 +15,8 @@ them. Standard library only; no network access anywhere.
   (`catalog/raw/household_catalog.txt`), i.e. from the user's inputs, via the spec authors' phrasings.
 * **No real household data**: no real homes, people, images, audio, sensor logs or personal information.
   Resident names and ids are simulated placeholders.
-* **License**: the dataset carries the license of this project. The project does not ship a LICENSE file yet; choose
-  one before redistributing exports outside the project. `manifest.json` repeats this statement (`provenance`,
+* **License**: the dataset carries the license of this project, the Apache License 2.0 (`LICENSE` at the
+  repository root). `manifest.json` repeats this statement (`provenance`,
   `license`) and records the fingerprints of the code that produced the data (simulator, evaluation tooling and
   perception tiers; see "Fingerprints").
 

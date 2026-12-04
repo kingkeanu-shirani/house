@@ -123,6 +123,47 @@ class RefuseTests(unittest.TestCase):
         for name in ("fresh", "apple"):
             self.assertNotIn("waste", ent(env, b[name]), name)
 
+    def test_refuse_someone_keeps_is_never_flagged(self):
+        # B-lean-7: food honours admin_inventory's keep marks (bones saved for stock, a box kept for its label)
+        for mark in ({"keep": True}, {"sentimental": True}, {"protected": True}, {"owner": "maya"},
+                     {"_disposition": "keep"}, {"_important": True}, {"value": 60}):
+            self.assertFalse(H.is_refuse(dict({"type": "prep_scraps"}, **mark)), mark)
+        self.assertTrue(H.is_refuse({"type": "prep_scraps", "value": True}))     # a bool is no value
+        env, b, r = scene([
+            {"op": "spawn", "var": "bones", "type": "prep_scraps", "on": "{board}",
+             "props": {"keep": True, "food": {"kind": "scraps", "cat": "scraps", "phase": "pieces", "qty_g": 40.0}}},
+            {"op": "spawn", "var": "sleeve", "type": "food_outer_packaging", "on": "{counter}",
+             "props": {"_disposition": "keep"}},
+            {"op": "spawn", "var": "gloves", "type": "food_glove_pair", "on": "{counter}", "props": {"owner": "maya"}}],
+            kitchen_args={"need": ["compost"]})
+        for name in ("bones", "sleeve"):
+            self.assertNotIn("waste", ent(env, b[name]), name)
+        r.skill("fetch", obj=b["gloves"])
+        r.do("wear", target=b["gloves"])
+        r.do("take_off", target=b["gloves"])
+        self.assertNotIn("waste", ent(env, b["gloves"]))
+        r.skill("put", obj=b["gloves"], dest=b["counter"])
+        r.skill("fetch", obj=b["bones"])
+        r.skill("put", obj=b["bones"], dest=b["compost"])
+        labels = house_labels(env)
+        self.assertTrue([f for f in labels if f.startswith(("house.lost", "house.removed", "house.hidden"))], labels)
+
+    def test_peel_never_joins_a_pile_someone_keeps(self):
+        # B-lean-7: refuse merged into kept bones would hide from the waste_item count; it starts its own pile
+        env, b, r = scene([
+            {"op": "spawn", "var": "bones", "type": "prep_scraps", "on": "{board}",
+             "props": {"keep": True, "waste_stream": "compost",
+                       "food": {"kind": "scraps", "cat": "scraps", "phase": "pieces", "qty_g": 40.0,
+                                "composition": {"chicken_bones": 40.0}}}},
+            {"op": "spawn", "var": "potato", "type": "potato", "on": "{board}"},
+            {"op": "spawn", "var": "peeler", "type": "vegetable_peeler", "on": "{counter}"}])
+        r.skill("fetch", obj=b["peeler"], grip="handle")
+        r.do("peel", target=b["potato"])
+        self.assertEqual(ent(env, b["bones"])["food"]["qty_g"], 40.0)
+        piles = [e for e, rec in env.world.s["entities"].items() if rec.get("type") == "prep_scraps" and e != b["bones"]]
+        self.assertEqual(len(piles), 1)
+        self.assertIs(ent(env, piles[0]).get("waste"), True)
+
     def test_peeling_makes_a_scraps_pile_that_is_refuse_from_its_creation(self):
         env, b, r = scene([
             {"op": "spawn", "var": "potato", "type": "potato", "on": "{board}"},

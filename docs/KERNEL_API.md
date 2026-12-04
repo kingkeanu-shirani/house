@@ -388,7 +388,8 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 
 * `env.step` in realistic mode returns only `ok`, `message`, `category`, `observation` (no evaluation, reward or
   termination; harnesses and verifiers call the privileged `env.evaluate()`; the task runner also gets
-  `raw_message`/`evaluation` via `env.raw_results`).
+  `raw_message`/`raw_category`/`evaluation` via `env.raw_results`, and records a refusal by its true category, so
+  the verifier tells an authority or privacy block from other refusals).
 * `env.affordances(handle)` in realistic mode lists which actions take an object (no sandboxed availability probes,
   no refusal reasons); stray grants are dropped at the start of each step.
 * Inbound arguments: handles in any letter case; a true id (any letter case) in an entity-valued parameter is
@@ -768,7 +769,7 @@ standing-order rule, moved from `systems/core.py` at tier-1 A0; `core.py` re-exp
 | `w.mut_quiet(eid)`, `w.set_quiet(eid, field, value)` | journaled writes that are no touch; `set_quiet` journals one field without copying the record (kernel thermal) |
 | `w.journal_before(kind, name)` | a journaled key's value at step start (MISSING: created this step; None: unchanged) |
 | `w.phys_scratch` | the settle pass's dict (signatures, ledger, phase, cursor); cleared by `begin()` / `rollback()` |
-| `w.mutation_count` | +1 per journaled write call and per rollback; never decreases |
+| `w.mutation_count` | +1 per journaled write call and per rollback; never decreases; the knowledge signature memo keys on it (docs/PERCEPTION.md "Signature memo") |
 | `w._power_down_step` | None; the body stamps the step it powered down in (BODY-ENGINE) |
 
 **Engine** (order in TIER1_INTEGRATION 1.9): `step` starts the action phase (`settle.begin_action`), and after the
@@ -1266,8 +1267,8 @@ the plain `house-replay-v2`. `HouseEnv.replay(path)` and the viewer read both; a
 truncation) is refused. Module API: `write(path, data, compact=True, keep_changes=False)`, `read(path)` (the v2-shaped
 dict), `encode(data, keep_changes=False)`, `decode(obj)`, `pack(value)`, `unpack(codec, text, sha256=None)`,
 `is_replay(obj)`, `FORMATS`. `python tools/compact_replays.py PATH... [--drop-changes] [--check]` converts v2 files in
-place, losslessly by default (nothing is re-simulated). The demo replays (`demos/replays/*.json`, about 100 KB each)
-are committed again.
+place, losslessly by default (nothing is re-simulated). Five sample demo replays (`demos/replays/*.json`, about 95 KB
+each) are committed; `--demo` rebuilds the rest after `--verify`.
 
 **Phase ends in histories**: a `phase_done` history record carries `"phase"` (ended), `"next_phase"` and `"waiting"`;
 the harness log's phase-end item carries `"waiting"` too. The leaderboard's `replay_episode` replays phase ends
@@ -1288,9 +1289,7 @@ leaderboard trust. Reports are written with LF line endings.
 
 **Tools**: `tools/body_audit.py` takes the hands from `forces.lift_plan` and the capacity from `body.capacity_kg`
 (enforced and `believed=True`), and reports overload refusals, drops, energy refusals, power-downs and energy per
-trial and per task (`per_task`; STAGE-B-FIX B9). `tools/orchestration/tier1_gate.py`: packages `ADOPT:<domain>`,
-`K-EVAL`, `K-CAM`, `ADOPT-ALL` (alias `ADOPT`); `compare [PREV [ID]] --package PKG [--shared-tree] [--spec-files GLOB]`;
-`isolate`; see tools/orchestration/README.md.
+trial and per task (`per_task`; STAGE-B-FIX B9).
 
 ## v3.1 adoption-round follow-ups (K-CAM: camera side)
 
@@ -1534,11 +1533,10 @@ success (`noop_successes`, `noop_only`). `tools/golden.py record` refuses to pin
 or named with `--known-failing` (stored `"known_failing": true`; once it passes, `check` reports an expected change).
 `tools/perception_audit.py`: real unfamiliar twin types (all four required), every field and the outcome of operating
 them compared, `report`/`ask` in the destroyed-vs-out-of-view battery, and the `target` probe (free text naming every
-member type; the hazard order of one cell). `tools/orchestration/tier1_gate.py`: per-test outcomes and the
-removed/skipped-test rule, tree fingerprints (STALE records), an honest standalone `compare`, policy files read from
-the project's commits only (module docstring). `tools/orchestration/run_check.py --allowlist` (CI's spec sample).
-Wall-clock bounds of the unit tests are skipped with `HOUSE_SIM_PERF_TESTS=0` (CI's parallel step; CI runs them alone,
-non-blocking).
+member type; the hazard order of one cell). `tools/run_check.py --allowlist` (CI's spec sample). Wall-clock
+bounds of the unit tests run relaxed with `HOUSE_SIM_PERF_TESTS=0` (CI's parallel step: their bodies run, their
+timing is not asserted); CI asserts them alone (`tools/green_tests.py --perf`; non-blocking then, blocking with
+headroom 2 since the audit fix's Phase 2.3: docs/EVAL_HARNESS.md).
 
 ## v3.2 verification hardening (phase 2; docs/design/VERIFY_HARDENING.md, catalog/analysis/phase2/handoff_*.md)
 
@@ -1780,6 +1778,27 @@ raising (the structural check reports it).
 
 Still in progress: the batteries and audits (WP6; S5, S6 audits, S7p are recorded "not run"), the review and gate
 tools (WP10).
+
+## Shared helpers (kernel/util.py)
+
+`house_sim/kernel/util.py` holds small pure helpers that several domains had copied verbatim: `num`, `time_s` (the
+domains' `now(w)`), `robot_acting`, `geometric`, `index_reads` and `subject_entity` (the dialogue routes' `_entity`).
+Only a function that reads nothing but its arguments and builtins goes there, and only when every copy it replaces is
+the same code. A domain binds its own name through an import (`from ...kernel.util import time_s as now`), so
+`C.now(w)` keeps working; new domain code imports these instead of copying them. Same-name helpers whose copies
+behave differently stay in their domains under their own names: the `num` of climate, manipulation, people, pets and
+kernel/phys (NaN, inf and bool handling), plumbing_liquids' `robot_acting`, the `now(state)` of navigation_robot,
+safety and pets, and every domain's `_room`, `notice`, `harm`, `log` and `add_damage`. So do `room_of` (wrappers of
+`root_room`: some take a state, some a World, some call the imported `root_room`, and some check rooms, people or
+pets first) and `clamp` (the default bounds and the `float()` call differ, and climate's compares instead of calling
+`max` and `min`).
+
+Some groups of identical copies are left for a later pass: `clamp` in mechanisms, outdoor_plants, plumbing_liquids and
+electrical (parameter names aside: electrical's is `x`, the others' `value`); `rnd` in appliances_cooking, climate and
+electrical (3 digits) and in cleaning (model.py, state.py), plumbing_liquids and tools_vehicles (4 digits, parameter
+names aside); `room_of` in groups of 3, 3 and 2; the `num` of manipulation and kernel/phys (processes.py,
+support.py); the `now(state)` of navigation_robot and safety; and kernel/body_faults.py's `_now`, which is the same
+code as `time_s`.
 
 ## v3.3 asked and happened (physics route step 1; house_sim/kernel/outcomes.py)
 

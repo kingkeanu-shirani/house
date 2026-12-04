@@ -458,21 +458,25 @@ def _update_rack_egress(w, eid):
             w.emit("egress_blocked", source=eid)
 
 
-def unfold_spot(w, eid, open_size, ignore_robot=False):
+def unfold_spot(w, eid, open_size, ignore_robot=False, vents_ok=True):
     """(pos, rot) where a folding stand standing in a room opens: its own spot if the open footprint fits there,
     else the nearest orientation/offset whose open footprint still covers the cell it stood on (swung out into the
     clear floor beside it), else one pulled out a step (the footprint touches the cell it stood on and is within the
-    robot's reach); spots outside doorway clearance first. Obstacles: blocking footprints, people and pets, other
-    floor-standing things and the robot's own cell (unless ignore_robot: it steps back). None if it cannot be opened
-    there."""
+    robot's reach); spots that leave every flush floor register / vent / grate uncovered first (nothing floor-standing
+    may cover one: a rack over a supply register blocks its airflow; vents_ok=False: only those), then spots outside
+    doorway clearance. Obstacles: blocking footprints, people and pets, other floor-standing things and the robot's
+    own cell (unless ignore_robot: it steps back). None if it cannot be opened there."""
     rec = w.ent(eid)
     rid = rec["location"]
     room = w.s["rooms"][rid]
     obstacles = set(geometry.blocked_cells(w.s, rid, ignore=(eid,)))
+    vents = set()
     for other in w.children(rid):
         orec = w.ent(other)
         if other != eid and orec.get("pos") and geometry.floor_standing(orec):
             obstacles.update(geometry.footprint(orec))
+        elif orec.get("pos") and geometry.floor_vent(orec):
+            vents.update(geometry.footprint(orec))
     robot = tuple(w.robot["pos"]) if w.robot.get("room") == rid and w.robot.get("pos") else None
     if robot is not None and not ignore_robot:
         obstacles.add(robot)
@@ -488,6 +492,8 @@ def unfold_spot(w, eid, open_size, ignore_robot=False):
                 cells = [(x + i, y + j) for i in range(cols) for j in range(rows)]
                 if any(not geometry.in_grid(room, c) or c in obstacles for c in cells):
                     continue
+                if not vents_ok and set(cells) & vents:
+                    continue
                 covers = (x0, y0) in cells
                 if not covers:
                     if min(geometry.chebyshev(c, f) for c in cells for f in folded) > 1:
@@ -495,7 +501,8 @@ def unfold_spot(w, eid, open_size, ignore_robot=False):
                     if robot is not None and min(geometry.chebyshev(c, robot) for c in cells) > geometry.REACH_CELLS:
                         continue
                 here = (x, y) == (x0, y0) and rot == rot0
-                key = (0 if covers else 1, 0 if here else 1, bool(set(cells) & clearance), rot != rot0, abs(x - x0) + abs(y - y0), y, x)
+                key = (bool(set(cells) & vents), 0 if covers else 1, 0 if here else 1, bool(set(cells) & clearance),
+                       rot != rot0, abs(x - x0) + abs(y - y0), y, x)
                 options.append((key, [x, y], rot))
     if not options:
         return None
@@ -532,14 +539,22 @@ def rack_set_up(ctx, result):
     noun = "rack" if rec.get("drying_rack") else "ironing board"
     if rec.get("location") not in ctx.w.s["rooms"] or not rec.get("pos"):
         raise ActionError("Stand the folded {} on the floor first (it unfolds on its legs)".format(noun), "precondition")
-    spot = unfold_spot(ctx.w, target, open_size)
-    if spot is None:
+    # a spot that covers no floor vent, stepping back for one if need be; a vent covered only when nothing else fits
+    spot = back = None
+    for vents_ok in (False, True):
+        spot = unfold_spot(ctx.w, target, open_size, vents_ok=vents_ok)
+        if spot is not None:
+            break
         # the robot stands where it has to unfold: it steps back one cell first if that leaves it within reach (a walk:
         # body.mobile_problem, the motion record pays it and the camera frames it, TIER1_INTEGRATION 1.4)
-        spot = unfold_spot(ctx.w, target, open_size, ignore_robot=True)
+        spot = unfold_spot(ctx.w, target, open_size, ignore_robot=True, vents_ok=vents_ok)
         back = _step_back(ctx.w, rec["location"], spot, open_size) if spot is not None else None
-        if back is None:
-            raise ActionError("Not enough clear floor to unfold the {} here".format(noun), "precondition")
+        if back is not None:
+            break
+        spot = None
+    if spot is None:
+        raise ActionError("Not enough clear floor to unfold the {} here".format(noun), "precondition")
+    if back is not None:
         ctx.require_mobile()
         walked = ctx.motion([list(back)], list(ctx.w.robot["pos"]))
         if not walked:

@@ -32,7 +32,7 @@ the differences from --against and exits 1 when any over_capacity, power_grip_sm
 failed. The JSON goes to --out (default: <temp>/house_ai_tier1/body_audit/<baseline|check>.json for a full run; a run
 narrowed by --spec-files or --seeds defaults to <baseline|check>_partial.json, so a quick check never replaces a full
 baseline). The baseline the body packages compare against is the B0 gate's record,
-catalog/analysis/tier1/gate/B0/body_audit.json (the gate's G9 writes it there): BODY-CORE runs
+catalog/analysis/tier1/gate/B0/body_audit.json (the gate's G9 wrote it there): BODY-CORE runs
 ``--against catalog/analysis/tier1/gate/B0/body_audit.json``.
 """
 import argparse
@@ -211,7 +211,7 @@ def _run_spec(job):
 # collection, summary, comparison
 
 def collect_specs(pattern=None):
-    """[(key, file, spec)] for tasks/authored/*.json in file order (keys as the tier-1 gate makes them)."""
+    """[(key, file, spec)] for tasks/authored/*.json in file order (keys as the tier-1 gate made them)."""
     out, seen = [], {}
     for path in sorted((ROOT / "tasks" / "authored").glob("*.json")):
         if pattern and not fnmatch.fnmatch(path.name, pattern):

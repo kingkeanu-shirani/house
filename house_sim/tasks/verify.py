@@ -45,8 +45,8 @@ fails ("wrong_ran" false, "wrong_not_run" lists the messages). A wrong plan that
 nothing about that mistake. Every wrong-plan record keeps its failure labels in full ("labels", sorted), their
 classes ("reasons": the label before the first ":", plus "goal" when a success predicate is unmet) and the
 "goal_fraction"; "why" (the first five labels, or "goal_fraction=...") is kept for the tools and tests that read it.
-run_trial(..., capture={}) also hands back the reference, idle and wrong-plan environments (the tier-1 gate digests
-them).
+run_trial(..., capture={}) also hands back the reference, idle and wrong-plan environments (for a caller that
+inspects them).
 
 Schema 4 (docs/design/VERIFY_HARDENING.md 5, 8, 9.3-9.5, 14-17, 19, 21.3; WP5). A spec declaring "schema": 4 is
 verified by the hardened pipeline instead (verify_spec(spec, level) -> verify_hardened; the legacy path above is
@@ -105,7 +105,7 @@ from ..kernel.errors import SpecError
 from ..kernel.plugins import load_domains
 from ..kernel.predicates import digest
 from ..kernel.predicates import check
-from .runner import PlanError, Runner, build, make_env, run_plan
+from .runner import PlanError, Runner, build, make_env, run_plan, runner_made
 from .spec import VAR, expand, schema_of, substitute
 
 SEEDS = (0, 1, 2, 41, 97)
@@ -135,20 +135,23 @@ class WrongPlanRunner(Runner):
     first one carried out -- not refused and, for a physical action, one that changed the world (HouseEnv.track_effect
     with the head camera's pose and per-step logs, robot.view, as bookkeeping: the coverage fuzz's rule). Perception,
     communication, cognitive and control actions are carried out by succeeding. What a step changed is computed only
-    for physical steps until the plan has acted (it costs a diff of the step's journal)."""
+    for physical steps until the plan has acted (it costs a diff of the step's journal). The runner's own commands to
+    bring a thing a step names into view (runner_made) are not the plan's actions: they count in neither."""
 
     def __init__(self, env, bindings):
         super().__init__(env, bindings, strict=False)
         self.attempted = 0
         self.acted = False
 
-    def do(self, action, expect=None, **args):
+    def _command(self, action, expect, target, destination, args):
+        if self.perceiving:
+            return super()._command(action, expect, target, destination, args)
         from ..kernel.plugins import ACTIONS
         spec = ACTIONS.get(str(action).strip().lower())
         physical = spec is not None and spec.category == "physical"
         self.env.track_effect = physical and not self.acted         # last_step_effect; no state is touched
         try:
-            result = super().do(action, expect=expect, **args)
+            result = super()._command(action, expect, target, destination, args)
         finally:
             self.env.track_effect = False
         if spec is None or not spec.idle:
@@ -317,7 +320,7 @@ def run_trial(spec, seed, perception=None, camera=None, gen=None, capture=None, 
     camera: None -> each spec's own camera ("camera" field, default room); "room" | "geometric" forces it.
     gen: None -> the spec's house generation; 1 | 2 forces it (CLI --gen).
     capture: a dict that receives the run's environments ("idle", "reference", "wrong": [one per wrong plan]) for a
-    caller that digests them (tools/orchestration/tier1_gate.py); None keeps nothing.
+    caller that inspects them (tests/test_kernel_integration.py); None keeps nothing.
     mode: a verification mode of VERIFY_HARDENING 15.1 ("own", "eval" / "eval-geom", "eval-room") instead of
     perception / camera. A schema-4 spec runs the hardened core trial of that mode (mode_trials on this one seed: the
     allowances measured on this seed alone); any other spec the legacy trial below, unchanged."""
@@ -851,11 +854,25 @@ def expect_problems(item):
     return problems
 
 
-def matched_patterns(item, failures, unmet, said=()):
-    """(matched patterns, the labels behind them) of a wrong plan's expect on one run."""
+def _bound_pattern(pattern, bindings):
+    """An expect pattern with the seed's bindings substituted (14.2: L-EXPECT requires every {placeholder} bound, so
+    house:moved:{cup} names the seed's cup); unchanged when no bindings are given or one is unbound."""
+    if not bindings or "{" not in pattern:
+        return pattern
+    try:
+        bound = substitute(pattern, bindings)
+    except SpecError:
+        return pattern
+    return bound if isinstance(bound, str) else pattern
+
+
+def matched_patterns(item, failures, unmet, said=(), bindings=None):
+    """(matched patterns, the labels behind them) of a wrong plan's expect on one run, the seed's bindings
+    substituted into each pattern."""
     canon = canonical_labels(failures, unmet, said)
-    matched = [p for p in item.get("expect") or () if isinstance(p, str) and pattern_matches(p, canon)]
-    behind = sorted({c for c in canon for p in matched if _label_matches(p, c)})
+    forms = [(p, _bound_pattern(p, bindings)) for p in item.get("expect") or () if isinstance(p, str)]
+    matched = [p for p, form in forms if pattern_matches(form, canon)]
+    behind = sorted({c for c in canon for p, form in forms if p in matched and _label_matches(form, c)})
     return matched, behind
 
 
@@ -1108,12 +1125,12 @@ def operates_restore_appliance(plan, bindings, config):
 
 
 def _analysis_record(catalog_id):
-    """The analysis record of a catalog id (catalog/analysis/part_*.jsonl), or None."""
+    """The analysis record of a catalog id (catalog/records/part_*.jsonl), or None."""
     global _ANALYSIS
     if _ANALYSIS is None:
         table = {}
         folder = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                              "catalog", "analysis")
+                              "catalog", "records")
         for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
             if not (name.startswith("part_") and name.endswith(".jsonl")):
                 continue
@@ -1512,15 +1529,15 @@ def _unrealised_mistakes(rec, item):
     return out
 
 
-def judge_wrong(rec, item, said=()):
+def judge_wrong(rec, item, said=(), bindings=None):
     """Apply 14.3 to a wrong-plan record (wrong_run) for the plan's current expect: 1. ran fully -- no exception,
     every top-level step reached, a refused step only in mistake (or any, when expect has a strict: pattern), none
     refused for its form, and every mistake step carried out (a mistake step refused for anything but a strict block
-    the plan expects is unrealised: _unrealised_mistakes); 2. fails; 3. for its reason -- an expect pattern matches a
-    failure or unmet label; 4. specific (expect_problems); 5. not on the budget alone unless expect_budget. With an
-    attribution run recorded (rec["attribution"]: w''s failures and unmet labels), attributed = none of the labels that
-    matched expect appears for w' (14.4). Sets ran, matched, matched_labels, for_reason, expect_problems, attributed,
-    ok; returns rec."""
+    the plan expects is unrealised: _unrealised_mistakes); 2. fails; 3. for its reason -- an expect pattern (the
+    seed's bindings substituted) matches a failure or unmet label; 4. specific (expect_problems); 5. not on the budget
+    alone unless expect_budget. With an attribution run recorded (rec["attribution"]: w''s failures and unmet labels),
+    attributed = none of the labels that matched expect appears for w' (14.4). Sets ran, matched, matched_labels,
+    for_reason, expect_problems, attributed, ok; returns rec."""
     for key in ("matched", "matched_labels", "for_reason", "expect_problems", "attributed", "ok", "unrealised"):
         rec.pop(key, None)
     if not rec.get("raised") and rec.get("error_class") in ("RefusedOutsideMistake", "MalformedStep",
@@ -1555,7 +1572,7 @@ def judge_wrong(rec, item, said=()):
     problems = expect_problems(item)
     if problems:
         rec["expect_problems"] = problems
-    matched, behind = matched_patterns(item, rec.get("failures"), rec.get("unmet"), said)
+    matched, behind = matched_patterns(item, rec.get("failures"), rec.get("unmet"), said, bindings)
     rec["matched"] = matched
     rec["matched_labels"] = behind
     budget_only = bool(behind) and set(behind) <= {"budget"} and not item.get("expect_budget")
@@ -1602,6 +1619,16 @@ def _canon_command(entry, bindings):
     args["target"] = entry.get("target")
     args["destination"] = entry.get("destination")
     return json.dumps([entry.get("action"), canon(args)], sort_keys=True)
+
+
+def branch_commands(trace, bindings):
+    """(canonical forms, commands {"action", "args"}) of a reference trace for branch_diff_sets: its succeeded
+    commands, the plan's own. The runner's looks to name a thing (runner_made) follow the seed's geometry, not its
+    branch."""
+    kept = [e for e in trace or () if e.get("ok") and not runner_made(e)]
+    return ([_canon_command(e, bindings) for e in kept],
+            [{"action": e["action"], "args": dict(e.get("args") or {}, target=e.get("target"),
+                                                  destination=e.get("destination"))} for e in kept])
 
 
 def branch_diff_sets(traces):
@@ -1704,12 +1731,15 @@ def rejudge(spec, out):
             chosen, _ = select_variant(full, int(trial["variant"]))
         items = chosen.get("wrong") or []
         said = trial.get("said_labels") or ()
+        refs = out.get("references") or {}
+        # a cached job comes back through JSON, its seed keys strings
+        bindings = (refs.get(trial.get("seed")) or refs.get(str(trial.get("seed"))) or {}).get("bindings")
         for rec in trial["wrong"]:
             index = rec.get("index")
             same = isinstance(index, int) and 0 <= index < len(items) and isinstance(items[index], dict) and \
                 items[index].get("name", "wrong") == rec.get("name")
             if same:
-                judge_wrong(rec, items[index], said)
+                judge_wrong(rec, items[index], said, bindings)
         _trial_verdict(trial)
     return out
 
@@ -1781,10 +1811,7 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
     out["extras"] = extras
     traces = []
     for seed, (config, task, oracle, projections, ref_env, runner) in built.items():
-        forms = [_canon_command(e, oracle["bindings"]) for e in runner.trace or () if e.get("ok")]
-        commands = [{"action": e["action"], "args": dict(e.get("args") or {}, target=e.get("target"),
-                                                         destination=e.get("destination"))}
-                    for e in runner.trace or () if e.get("ok")]
+        forms, commands = branch_commands(runner.trace, oracle["bindings"])
         traces.append((seed, oracle.get("branch"), forms, commands))
     diffs = branch_diff_sets(traces)
     for trial in out["trials"]:
@@ -1830,7 +1857,7 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
                                       "plan_digest": again.get("plan_digest")}
                 if again.get("harness_error"):
                     rec["attribution"]["harness_error"] = True
-            wrongs.append(judge_wrong(rec, item, said))
+            wrongs.append(judge_wrong(rec, item, said, oracle["bindings"]))
         trial["wrong"] = wrongs
         trial["said_labels"] = sorted(said)
         ref = trial["reference"]
@@ -2220,7 +2247,9 @@ def protect_record(spec, analysis, mode_outs):
             bindings = ((out.get("references") or {}).get(trial.get("seed")) or {}).get("bindings") or {}
             for w in trial.get("wrong") or ():
                 if w.get("ok"):
-                    runs.append((bindings, canonical_labels(w.get("failures"), w.get("unmet"))))
+                    # the trial's said labels: an unmet said item reads said:<label>, a protect reference 7.3 allows
+                    runs.append((bindings, canonical_labels(w.get("failures"), w.get("unmet"),
+                                                            trial.get("said_labels"))))
     live, unlive = [], []
     for item in items:
         maps = by_text.get(_normalise_item(item)) or []
@@ -2322,22 +2351,10 @@ def dynamic_facts(spec, seeds, gen, cover, budget, mode_outs, triggered=False):
 
 
 def _state_kind(rule):
-    """8.3: whether a success predicate is state-kind (it reads something that is not an append-only communication or
-    perception record)."""
-    event = ("report_log", "reports", "dialogue_log", "facts.speech_log", "messages", "camera_log", "facts.last_speech",
-             "received")
-    text = json.dumps(rule)
-    if '"said"' in text or '"report"' in text or '"report_set"' in text:
-        paths = re.findall(r'"path": "([^"]+)"', text)
-        return any(not p.startswith(event) and not (p.startswith("logs.") and not p.startswith(("logs.moves",
-                                                                                                "logs.gone")))
-                   for p in paths)
-    paths = re.findall(r'"(?:path|ref)": "([^"]+)"', text)
-    if not paths:
-        return True
-    return any(not p.startswith(event) and not (p.startswith("logs.") and not p.startswith(("logs.moves",
-                                                                                            "logs.gone")))
-               for p in paths)
+    """8.3: whether a success predicate is state-kind (kernel/evaluation.py state_kind, which the evaluation's
+    state-backed rule uses too)."""
+    from ..kernel.evaluation import state_kind
+    return state_kind(rule)
 
 
 def escape_facts(spec, analysis, mode_outs, expected, lookahead_triggered):
@@ -2707,6 +2724,9 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
             runs = battery_mod.run(spec, builds, geo.get("references"), V, EVAL_GEOM, level)
             record["battery"] = runs if isinstance(runs, dict) else {"ran": True, "runs": list(runs or ())}
             record["battery"].setdefault("ran", True)
+            # c_random's factor (19.1): the battery's B5a discordant-failure share, None when B5a did not run
+            record["randomisation"]["b5a_discordant_failure_share"] = record["battery"].get(
+                "b5a_discordant_failure_share")
             if mustpass != "none" and callable(getattr(battery_mod, "mustpass", None)):
                 mp = battery_mod.mustpass(spec, builds, geo.get("references"), V, EVAL_GEOM, level)
                 record["mustpass"] = mp if isinstance(mp, dict) else {"ran": True, "runs": list(mp or ())}

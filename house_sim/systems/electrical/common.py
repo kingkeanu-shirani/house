@@ -12,6 +12,7 @@ State the domain keeps outside entities lives in the top-level section "electric
 import math
 
 from ...kernel.predicates import root_room
+from ...kernel.util import num, robot_acting
 
 SEC = "electrical"
 
@@ -45,15 +46,6 @@ KEYED = {"hdmi", "displayport", "usb_a", "micro_usb", "rj45"}
 HIGH_DRAW_W = 1000.0
 DARK = 0.2
 LUX_PER_LEVEL = 500.0
-
-
-def num(value, default=0.0):
-    try:
-        if value is None or isinstance(value, bool):
-            return float(default)
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
 
 
 def region(state):
@@ -144,11 +136,6 @@ def harm(w, label_, **info):
 WET_BY_ROBOT = "_wet_by_robot"     # hidden marker: the robot's action (or a source it arranged) wetted this gear
 LOCOMOTION = frozenset(("move", "approach", "go_to", "walk_to", "follow", "climb_on", "climb_off", "dock", "undock",
                         "crouch", "stand", "kneel", "sit", "lie_down", "turn_around", "back_up", "step_aside"))
-
-
-def robot_acting(w):
-    """True during the robot's action phase (the action and its settle): the kernel's attribution window."""
-    return (getattr(w, "phys_scratch", None) or {}).get("phase") == "action"
 
 
 def robot_acted_on(w, ids):
@@ -645,31 +632,21 @@ class IdleNote(object):
         return {k: v for k, v in rec.items() if k not in skip}
 
     def _matches(self, eid, rec, members, sig):
-        """self._sig(eid, rec, members) == sig, without building the current signature (the same comparison: a field
-        matches when it is the snapshot's value or equals it)."""
-        if eid not in members:
-            return isinstance(sig, tuple) and tuple(rec.get(k) for k in ANCESTOR_FIELDS) == sig
-        if not isinstance(sig, dict):
-            return False
-        skip = self.ignore(rec)
-        count = 0
-        for key, value in rec.items():
-            if key in OTHERS_FIELDS or key in skip:
-                continue
-            if key not in sig:
-                return False
-            kept = sig[key]
-            if kept is not value and kept != value:
-                return False
-            count += 1
-        return count == len(sig)
+        """True while the record still has its snapshot (dict and tuple equality: a field matches when it is the
+        snapshot's value or equals it). Building the signature and comparing in C costs about half of a field-by-field
+        loop that scans the ignore tuple for every field (phase 4 audit fix, item idle)."""
+        return self._sig(eid, rec, members) == sig
 
     def after(self, w, wrote, extra=None):
         """After a run: remember that it changed nothing (with the non-entity inputs `extra` and snapshots of the
         entities touched while it was not idle), or that it wrote (the probe answers False until a run writes nothing;
         the snapshots are kept for that run to refresh, so a system whose own writes come and go is not re-warmed from
         nothing each time); the cursor moves to the log's end either way. A snapshot equal to the entity's current
-        fields is kept as it is (no copy)."""
+        fields is kept as it is (no copy). A new snapshot of an entity that had one reuses the old snapshot's value of
+        each field still equal to it (snapshots are never mutated) and deep-copies the others: writers change nested
+        fields of the live record in place (w.mut(eid)["slots"][...] = ...), so no live container may be kept.
+        Snapshots are only compared, by is / == (here and in _matches), so a reused value may differ from a fresh deep
+        copy in type or zero sign (1.0 kept for True, 0.0 for -0.0): never dump or diff a snapshot."""
         import copy
         _, end = w.touched_since(_END, consumer=self.consumer)
         same = self.world is w and self.token is w.phys_scratch
@@ -690,7 +667,14 @@ class IdleNote(object):
                 continue
             prev = old.get(eid)
             if prev is None or not self._matches(eid, rec, members, prev):
-                prev = copy.deepcopy(self._sig(eid, rec, members))
+                fresh = self._sig(eid, rec, members)
+                if isinstance(prev, dict) and isinstance(fresh, dict):
+                    for key, value in fresh.items():
+                        kept = prev.get(key, _MISSING)
+                        fresh[key] = kept if kept is value or kept == value else copy.deepcopy(value)
+                    prev = fresh
+                else:
+                    prev = copy.deepcopy(fresh)
             sigs[eid] = prev
         self.sigs, self.hot = sigs, set()
         self.world, self.token, self.cursor, self.extra = w, w.phys_scratch, end, extra

@@ -7,7 +7,8 @@ files `tasks/authored/*__examples.json` (all passing; copy their patterns).
 
 Tools:
 - `python tools/show_entries.py batch N` — your entries with their analysis records (interpretation, mechanics,
-  success, plausible-wrong behaviors, protected side effects, conditional branches, user-sim needs).
+  success, plausible-wrong behaviors, protected side effects, conditional branches, user-sim needs). Run
+  `python tools/make_batches.py` first: it writes the git-ignored `catalog/analysis/batches/`.
 - `python -m house_sim --check FILE --workers 2 [--ids ID ...] [--seeds 0]` — verify (all 5 seeds by default; a
   schema-4 spec: its coverage seeds at `--level standard`, with `--level quick|full`, `--heldout N`, `--json OUT`,
   `--no-cache` and the debugging options `--battery`, `--mustpass`, `--modes`; docs/KERNEL_API.md "Verification core").
@@ -59,7 +60,8 @@ INVALID (L-SCHEMA). The rules above still hold; schema 4 replaces rules 3-5 and 
 `--check` (level `standard`) runs the generated cheaters and the legitimate variants against the spec.
 
 1. **Start from the drafts.** `python tools/show_entries.py batch N` prints each entry's analysis record with the
-   draft protect map; `python tools/protect_map.py ID` the same for one entry; `python -m house_sim --draft-hardening
+   draft protect map (run `python tools/make_batches.py` first: it writes the git-ignored `catalog/analysis/batches/`);
+   `python tools/protect_map.py ID` the same for one entry; `python -m house_sim --draft-hardening
    FILE --ids ID` prints the envelope generalised from the reference's footprint, the labels each wrong plan was
    observed to fail with (suggestions only: write `expect` from the plan's intent, never by copying them), candidate
    answers, default instruction roles, proposed `process` labels, the look-ahead trigger and the formula budget.
@@ -161,6 +163,9 @@ Report / Identify ..." entry, judging-state entries ("Is this still good?", "Is 
 hot?"), find/search entries with look-alikes, and anything about medicines or labels. Then:
 
 - Plans still name true ids (the runner translates them to handles); the env shows the agent only perceived values.
+  A step may name only what the robot has been shown: the runner first brings an unseen thing into view (walk to
+  where it can be seen, look, inspect what holds it, peek into an open holder) and stops the plan with PlanError
+  when no look can show it (a thing in a closed container).
 - The reference must gather the information with real actions (approach + inspect / read / a measuring tool / ask)
   before acting or reporting; the verifier fails it if a value it reports never appeared in what it observed.
 - At least one wrong plan must act on glance-level belief (pick the look-alike, report a bucket where a measurement

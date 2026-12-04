@@ -947,16 +947,13 @@ class RealRunTests(unittest.TestCase):
             spec = specs.get(cid)
             if not spec or not spec.get("wrong"):
                 continue
-            try:
-                good = cls._episode(spec, 0, "reference")
-                bad = cls._episode(spec, 1, "wrong")
-            except Exception:  # noqa: BLE001  (a spec under concurrent edit or beyond its budgets: try the next one)
-                continue
+            good = cls._episode(spec, 0, "reference")
+            bad = cls._episode(spec, 1, "wrong")
             if good[0]["success"] and not bad[0]["success"]:
                 cls.spec, cls.episodes = spec, [good, bad]
                 break
         if cls.spec is None:
-            raise unittest.SkipTest("no authored spec with a passing reference and failing wrong plan on seeds 0/1")
+            raise AssertionError("no authored spec with a passing reference and failing wrong plan on seeds 0/1")
         cls.cid = cls.spec["catalog_id"]
         cls.run_dir = cls._write(cls.tmp / "real_run", cls.episodes)
 
@@ -1049,8 +1046,12 @@ class RealRunTests(unittest.TestCase):
         result = self._verify(self.run_dir)
         self.assertTrue(result["passed"], json.dumps(result, default=str)[:2000])
         self.assertEqual(result["verified"], 2)
-        written = json.loads((self.run_dir / lb.VERIFICATION_FILE).read_text(encoding="utf-8"))
+        text = (self.run_dir / lb.VERIFICATION_FILE).read_text(encoding="utf-8")
+        written = json.loads(text)
         self.assertEqual(written["format"], lb.VERIFICATION_FORMAT)
+        # regression: the file a submitter hands over held the absolute run_dir (with the user's home folder)
+        self.assertEqual(written["run_dir"], self.run_dir.name)
+        self.assertNotIn(json.dumps(str(self.run_dir.resolve().parent))[1:-1], text)
         runs = lb.load_runs([self.run_dir])
         self.assertEqual(runs[0]["verification"]["status"], "passed")
         summary = lb.aggregate(runs, resamples=20, spec_statuses={})
@@ -1352,11 +1353,11 @@ class LogFormatTests(unittest.TestCase):
 
 
 class RegenScriptTests(unittest.TestCase):
-    """tools/orchestration/regen_leaderboard.sh runs from the project root wherever the checkout lives (its cd line was
-    a "%PROJECT%" placeholder that failed everywhere). Only the cd line runs here: the script itself re-runs 55
+    """tools/regen_leaderboard.sh runs from the project root wherever the checkout lives (its cd line was a
+    "%PROJECT%" placeholder that failed everywhere). Only the cd line runs here: the script itself re-runs 55
     episodes and rewrites reports/leaderboard.*."""
     PROJECT = Path(__file__).resolve().parents[1]
-    SCRIPT = PROJECT / "tools" / "orchestration" / "regen_leaderboard.sh"
+    SCRIPT = PROJECT / "tools" / "regen_leaderboard.sh"
 
     def cd_line(self):
         lines = [line.strip() for line in self.SCRIPT.read_text(encoding="utf-8").splitlines()
@@ -1367,7 +1368,7 @@ class RegenScriptTests(unittest.TestCase):
     def test_the_cd_line_is_relative_to_the_script(self):
         line = self.cd_line()
         self.assertNotIn("%", line)
-        self.assertIn('"$(dirname "$0")/../.."', line)
+        self.assertIn('"$(dirname "$0")/.."', line)
         self.assertIn("|| exit 1", line)            # never run the baselines from the wrong directory
 
     def test_the_cd_line_reaches_the_project_root_from_anywhere(self):
@@ -1378,7 +1379,7 @@ class RegenScriptTests(unittest.TestCase):
             self.skipTest("no bash (Git Bash or a Unix shell)")
         code = self.cd_line() + ' && "$PY" -c "import os; print(os.getcwd())"'
         with tempfile.TemporaryDirectory() as elsewhere:
-            relative = "tools/orchestration/regen_leaderboard.sh"
+            relative = "tools/regen_leaderboard.sh"
             for cwd, script in ((elsewhere, self.SCRIPT.as_posix()), (str(self.PROJECT), relative),
                                 (str(self.PROJECT / "tests"), "../" + relative)):
                 out = subprocess.run([bash, "-c", code, script], cwd=cwd, env=dict(os.environ, PY=sys.executable),

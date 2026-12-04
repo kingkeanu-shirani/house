@@ -60,14 +60,15 @@ its light, so people and pets there are dark-spell shapes and no hazard is avoid
 obs.robot arrives already rendered by kernel/proprio.py (integer gauge, estimates, buckets, detected faults only).
 """
 import copy
+import functools
 import hashlib
 import json
 import math
-import random
 import re
 
 from . import body, geometry, sight
 from .errors import ActionError
+from .world import STRICT_INDEX
 
 GLANCE, INSPECT, TOUCH, READ, MEASURE = 0, 1, 2, 3, 4
 LEVELS = {"glance": GLANCE, "inspect": INSPECT, "inspected": INSPECT, "touch": TOUCH, "touched": TOUCH,
@@ -469,14 +470,33 @@ class Knowledge:
 
     def __init__(self):
         self.data = {}
+        # (World, {id(record): (record, mutation_count, signature)}) while Realism.observe / note_step runs, else None
+        self._memo = None
 
     @staticmethod
     def signature(record):
         return _digest([record.get(k) for k in SIGNATURE_KEYS])
 
+    def _sig(self, record):
+        """signature(record), memoized while a _signature_memo call runs: an entry holds while it is the same record
+        object and no World write happened since (mutation_count); the memo keeps the record, so its id is not reused.
+        Strict mode (HOUSE_SIM_STRICT=1) recomputes every hit."""
+        memo = self._memo
+        if memo is None:
+            return self.signature(record)
+        count = memo[0].mutation_count
+        hit = memo[1].get(id(record))
+        if hit is not None and hit[0] is record and hit[1] == count:
+            if STRICT_INDEX and hit[2] != self.signature(record):
+                raise RuntimeError("Knowledge signature memo is stale: a placement field changed without a World write")
+            return hit[2]
+        sig = self.signature(record)
+        memo[1][id(record)] = (record, count, sig)
+        return sig
+
     def grant(self, eid, record, level, fields=None):
         entry = self.data.get(eid)
-        sig = self.signature(record)
+        sig = self._sig(record)
         if entry is None or entry["sig"] != sig:
             old = entry
             entry = self.data[eid] = {"sig": sig, "fields": {}, "level": GLANCE}
@@ -517,7 +537,7 @@ class Knowledge:
 
     def level(self, eid, record, field):
         entry = self.data.get(eid)
-        if entry is None or entry["sig"] != self.signature(record):
+        if entry is None or entry["sig"] != self._sig(record):
             return GLANCE
         known = entry["fields"].get(field)
         if known is None:
@@ -528,7 +548,7 @@ class Knowledge:
         """{field: level} of every grant of eid above a glance that still holds where it is now (level's rule, the
         signature computed once): what the act log records of a command's target."""
         entry = self.data.get(eid)
-        if entry is None or entry["sig"] != self.signature(record):
+        if entry is None or entry["sig"] != self._sig(record):
             return {}
         out = {}
         for name in sorted(entry["fields"]):
@@ -546,7 +566,7 @@ class Knowledge:
         entry = self.data.get(eid)
         if entry is None:
             return
-        sig = self.signature(record)
+        sig = self._sig(record)
         fields, lapsed = {}, dict(entry.get("lapsed") or {})
         for name, known in entry["fields"].items():
             if name in keep:
@@ -559,13 +579,13 @@ class Knowledge:
 
     def entity_level(self, eid, record):
         entry = self.data.get(eid)
-        if entry is None or entry["sig"] != self.signature(record):
+        if entry is None or entry["sig"] != self._sig(record):
             return GLANCE
         return entry.get("level", GLANCE)
 
     def note_ident(self, eid, record, level):
         """Tracked identity (geometric camera): the robot saw eid at view level `level` (1-3) where it is now."""
-        sig = self.signature(record)
+        sig = self._sig(record)
         entry = self.data.get(eid)
         if entry is None:
             entry = self.data[eid] = {"sig": sig, "fields": {}, "level": GLANCE}
@@ -582,7 +602,7 @@ class Knowledge:
         entry = self.data.get(eid)
         if entry is None:
             return 0
-        sig = self.signature(record)
+        sig = self._sig(record)
         if entry["sig"] == sig and entry.get("level", GLANCE) >= INSPECT:
             return VIEW_LEVELS["identify"]
         ident = entry.get("ident")
@@ -591,7 +611,7 @@ class Knowledge:
     def holds(self, eid, record, field):
         """True when a grant of `field` (at any level) still matches its current value."""
         entry = self.data.get(eid)
-        if entry is None or entry["sig"] != self.signature(record) or field not in entry["fields"]:
+        if entry is None or entry["sig"] != self._sig(record) or field not in entry["fields"]:
             return False
         known = entry["fields"][field]
         current = record[field] if field in record else _field_value(record, field)
@@ -602,6 +622,26 @@ class Knowledge:
 
     def load(self, data):
         self.data = copy.deepcopy(data or {})
+
+
+def _signature_memo(method):
+    """Run a Realism method with a fresh Knowledge signature memo (Knowledge._sig) and put the caller's back after.
+    For observe() and note_step(), which never write the world (module docstring): a call that wrote it raises
+    RuntimeError."""
+    @functools.wraps(method)
+    def run(self, *args):
+        knowledge, world = self.knowledge, self.env.world
+        count = world.mutation_count
+        outer, knowledge._memo = knowledge._memo, (world, {})
+        try:
+            result = method(self, *args)
+        finally:
+            knowledge._memo = outer
+        if world.mutation_count != count:
+            raise RuntimeError("Realism.%s() wrote the world; it must not (docs/PERCEPTION.md, Signature memo)"
+                               % method.__name__)
+        return result
+    return run
 
 
 class ObservationLog(list):
@@ -660,6 +700,7 @@ class Realism:
         self.handles.entities = lambda: self.env.world.s["entities"].keys()
         self.knowledge = Knowledge()
         self._tiers = {}
+        self._looks_like = {}      # type -> its tier table's "_looks_like" (group_of needs no table)
         self._groups = None
         self.pending = []          # grants of the step in progress (applied only if it succeeds)
         self._room_ctx = None
@@ -749,9 +790,9 @@ class Realism:
             key, found = None, MISSING
         if found is MISSING:
             found = None
-            perc = self.tiers(record)
-            if perc.get("_looks_like") in groups:
-                found = perc["_looks_like"]
+            looks = self._looks_like_of(record.get("type") or "?")
+            if looks in groups:
+                found = looks
             else:
                 keys = [record.get("type")] + list(is_a) + [record.get("category")]
                 for name, spec in groups.items():
@@ -764,6 +805,21 @@ class Realism:
             if key is not None:
                 self._group_cache[key] = found
         return (found, groups[found]) if found is not None else (None, None)
+
+    def _looks_like_of(self, type_name):
+        """tiers({"type": type_name})["_looks_like"] (None when absent) by the same chain walk, without building the
+        tier table: group_member_types asks group_of about every registry type (~2,000 tables, ~60 MB)."""
+        found = self._looks_like.get(type_name, MISSING)
+        if found is MISSING:
+            found = None
+            reg = self.env.registry
+            if type_name in getattr(reg, "types", {}):
+                for name in reversed([type_name] + reg.ancestors(type_name)):
+                    spec = getattr(reg, "perception", {}).get(name) or {}
+                    if spec.get("looks_like"):
+                        found = spec["looks_like"]
+            self._looks_like[type_name] = found
+        return found
 
     def _group_types(self, name):
         """Registry types realistic perception puts in group `name` (registry.lookalike_types)."""
@@ -1012,7 +1068,9 @@ class Realism:
             if cells and room == base["rid"]:
                 dist = min(geometry.chebyshev(base["pos"], c) for c in cells)
             elif room != base["rid"]:
-                dist = 6
+                # another room's: far, except a control beside the doorway the robot can operate from the threshold
+                near = record.get("near_connection") and geometry.reach_problem(state, eid) is None
+                dist = geometry.REACH_CELLS if near else 6
         return {"dist": dist, "light": base["light"], "m": base["m"] + 0.12 * max(0, dist - 1), "key": base["key"]}
 
     # ----- geometric camera: per-target context (TIER1_CAMERA 11.2) -------------------------------------------
@@ -3010,6 +3068,7 @@ class Realism:
         return text, category
 
     # ----- observation -----------------------------------------------------------------------------------
+    @_signature_memo
     def observe(self):
         self.settle_moves()             # the last step's moves (its end is what this observation shows)
         self._room_ctx = self._plain_now = self._dark_now = None
@@ -3437,6 +3496,7 @@ class Realism:
         self._room_ctx = None
 
     # ----- geometric camera: once per step (TIER1_INTEGRATION 1.9 rule 5) -------------------------------------
+    @_signature_memo
     def note_step(self, view):
         """The engine's once-per-step update from the camera's step view (after camera.end_step; also after reset and
         at the start of a replay), so nothing here depends on how often observe() runs (C5): tracked identity --

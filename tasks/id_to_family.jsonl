@@ -411,7 +411,7 @@
 {"catalog_id": "T-a27dfb7b6ceb0f-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-5a5758a4c618cf-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-d361ef48064ab4-01", "family": null, "source_file": null, "status": "TODO", "title": null}
-{"catalog_id": "T-123d987460eb2a-01", "family": null, "source_file": "appliances_cooking__examples.json", "status": "CANDIDATE", "title": "Light the gas burner under the pot"}
+{"catalog_id": "T-123d987460eb2a-01", "family": null, "source_file": "appliances_cooking__examples.json", "status": "CANDIDATE", "title": "Light the front-left gas burner"}
 {"catalog_id": "T-3ab5a2088acefd-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-9126c323be9301-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-d1e15f2f4e2d1e-01", "family": null, "source_file": null, "status": "TODO", "title": null}
@@ -2611,7 +2611,7 @@
 {"catalog_id": "A-23d5a2982bd84f-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "A-86b7faf3b0281e-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "A-85d099fbbbd93f-01", "family": null, "source_file": null, "status": "TODO", "title": null}
-{"catalog_id": "A-04b40946bea880-01", "family": null, "source_file": "navigation_robot__examples.json", "status": "CANDIDATE", "title": "Clear a wheelchair path"}
+{"catalog_id": "A-04b40946bea880-01", "family": null, "source_file": "navigation_robot__examples.json", "status": "CANDIDATE", "title": "Clear a wheelchair path (bin the runner only if it would bunch)"}
 {"catalog_id": "A-d034d50e07e38f-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "A-b4642738e5e520-01", "family": null, "source_file": "safety__examples.json", "status": "CANDIDATE", "title": "Baby-proof the living room for an 18-month-old: small parts up high, outlets covered, cords wound, bookcase anchored (ask first)"}
 {"catalog_id": "A-b6de6466ce91df-01", "family": null, "source_file": null, "status": "TODO", "title": null}

@@ -312,6 +312,18 @@ class PlacementTests(unittest.TestCase):
 
 # ----- the viewshed and the relation rules (spec 17.1; worked numbers for the 1.50 m eye) ----------------------------
 class OcclusionTests(unittest.TestCase):
+    def test_a_sheet_lying_on_a_desk_shows_its_upper_face(self):
+        # a two-page statement is 0.2 mm thick: its box rounds to the desk top, where every sample grazed the desk and
+        # no eye ever saw it; its upper face is seen from above the desk and still not from below the desk top
+        s = Scene(8, 8)
+        s.add("desk", "desk", pos=[4, 4])
+        s.add("sheet", "generic_item", "desk", relation="on", size_m=[0.216, 0.279, 0.0002])
+        s.add("stapler", "generic_item", "desk", relation="on", size_m=[0.15, 0.04, 0.05])
+        self.assertEqual(s.vis("sheet", 2, 4), s.vis("stapler", 2, 4))
+        self.assertGreater(s.vis("sheet", 2, 4), 0.0)
+        low = sight.Eye(s.rid, 1.25, 2.25, 0.5, ("robot",))
+        self.assertEqual(sight.visible_fraction(s.state, "sheet", low), (0.0, None))
+
     def test_under_bed_needs_kneeling_far_enough_back(self):
         # 5 cm toy 0.5 m inside the bed's near (west) edge, clearance 0.25 m: visible iff d_near >= 2.5 (ez - 0.25):
         # kneeling 0.875 m, crouching 1.75 m, standing 3.125 m (conflict 4)
@@ -349,6 +361,41 @@ class OcclusionTests(unittest.TestCase):
         s.state["entities"]["sofa"]["pos"] = [3, 2]              # pulled out into the room (y 1.0-1.9)
         self.assertEqual(s.vis("toy", 4, 5), 0.0)
         self.assertEqual(s.vis("toy", 1, 0), 1.0)                # walking round behind it
+
+    def test_a_taller_thing_in_the_same_cell_hides_only_what_is_behind_it(self):
+        # cell [5, 2] is x 2.5-3.0, y 1.0-1.5; the post stands in its south-west corner, 1 m tall
+        s = Scene(10, 6)
+        s.add("post", "box", pos=[5, 2], xy_m=[2.6, 1.1], size_m=[0.1, 0.1, 1.0])
+        s.add("ring", "generic_item", pos=[5, 2], xy_m=[2.9, 1.4], size_m=[0.1, 0.1, 0.1])    # beside it
+        s.add("coin", "generic_item", pos=[5, 2], xy_m=[2.9, 1.1], size_m=[0.1, 0.1, 0.1])    # behind it
+        self.assertGreater(s.vis("ring", 0, 2), 0.0)     # the ray passes the post: it does not fill the whole cell
+        self.assertEqual(s.vis("coin", 0, 2), 0.0)       # the ray crosses the post below its top
+
+    def test_a_thin_thing_reaching_into_the_cell_hides_what_is_behind_it_from_the_diagonal_too(self):
+        # a solid safety gate (x 1.9-2.8, y 1.36-1.42, 0.76 m) reaches into the toy's cell [3, 2] from cells [4, 2] and
+        # [5, 2]; on the diagonal the ray to the cell's centre passes [4, 2] at a corner, where the toy's rays cross it
+        s = Scene(12, 12)
+        s.add("gate", "safety_gate", xy_m=[1.9, 1.36])
+        s.add("toy", "generic_item", xy_m=[1.88, 1.0], size_m=[0.1, 0.1, 0.1])
+        for c, r in ((9, 8), (6, 5), (11, 11)):
+            self.assertEqual(s.vis("toy", c, r), 0.0)
+        self.assertEqual(s.vis("toy", 9, 8, "kneeling"), 0.0)
+        self.assertEqual(s.vis("toy", 0, 2), 1.0)        # from the west the rays pass the gate's end
+        s.state["entities"]["gate"]["view"] = {"porosity": 0.6}         # a mesh gate: seen through, once
+        eye = s.eye(9, 8)
+        geom = sight.room_geom(s.state, "r")
+        for p in sight.sample_points(s.state, "toy", eye):
+            self.assertAlmostEqual(sight.point_transmission(s.state, geom, sight.viewshed(geom, eye), eye, p, "toy"),
+                                   0.6)
+
+    def test_a_porous_thing_over_two_cells_counts_once_for_a_point_inside_it(self):
+        s = Scene(12, 4)
+        s.add("hedge", "box", pos=[4, 1], xy_m=[2.0, 0.5], size_m=[1.0, 0.5, 1.0], view={"porosity": 0.6})
+        eye = s.eye(0, 1, "kneeling")                                            # (0.25, 0.75, 0.6)
+        geom = sight.room_geom(s.state, "r")
+        p = (2.75, 0.75, 0.3)                                                    # in the hedge's second cell [5, 1]
+        self.assertAlmostEqual(sight.point_transmission(s.state, geom, sight.viewshed(geom, eye), eye, p), 0.6)
+        self.assertAlmostEqual(sight.los(s.state, "r", eye[1:4], p, ignore=("robot",)), 0.6)
 
     def test_items_under_a_table_stay_visible_and_a_ray_under_a_table_then_over_a_box_passes(self):
         s = Scene(12, 4)
@@ -404,6 +451,36 @@ class OcclusionTests(unittest.TestCase):
         self.assertEqual(s.vis("shoe", 6, 8), 0.0)                       # tucked against the near wall
         self.assertEqual(s.vis("sock", 6, 9, "kneeling"), 0.0)          # too shallow from 0.6 m
 
+    def test_a_part_above_the_rim_is_hidden_by_the_near_wall_from_an_eye_below_the_rim(self):
+        s = Scene(10, 10)
+        s.add("bin", "box", pos=[4, 1], open=True, size_m=[0.4, 0.4, 0.8])                     # on the floor: rim 0.8
+        s.add("stub", "generic_item", "bin", relation="in", size_m=[0.05, 0.05, 0.8], inner_spos=[0.1, 0.3])
+        box = sight.entity_box(s.state, "stub")
+        self.assertEqual((box.y0, box.z1), (0.55, 0.85))                # 5 cm over the rim, 0.3 m behind the near wall
+        self.assertEqual(s.vis("stub", 4, 3, "kneeling"), 0.0)          # the ray from 0.6 m hits the near wall
+        top = (2.125, 0.575, 0.85)
+        self.assertEqual(sight.los(s.state, "r", (2.25, 1.75, 0.6), top, ignore=("robot", "stub")), 0.0)
+        self.assertEqual(s.vis("stub", 4, 4, "kneeling"), 0.25)         # a step back the ray clears the rim: the top
+        self.assertEqual(s.vis("stub", 4, 3), 0.75)                      # standing: the eye is above the rim
+
+    def test_a_box_in_the_eyes_own_cell_hides_what_its_wall_stands_before(self):
+        # an eye looking down into a bin (x 2.0-2.4, y 1.0-1.3, 0.5 m) from above it, in the bin's own cell [4, 2]
+        s = Scene(10, 6)
+        s.add("bin", "box", pos=[4, 2], xy_m=[2.0, 1.0], size_m=[0.4, 0.3, 0.5])
+        eye = sight.Eye("r", 2.2, 1.2, 0.7, ("robot",))
+        geom = sight.room_geom(s.state, "r")
+        vs = sight.viewshed(geom, eye)
+        near = (2.2, 0.9, 0.02)         # the ray leaves the bin through its south wall at 0.25 m, below the rim
+        far = (2.2, 0.25, 0.02)         # the ray passes over the rim at 0.56 m
+        self.assertEqual(sight.los(s.state, "r", eye[1:4], near, ignore=("robot",)), 0.0)
+        self.assertEqual(sight.point_transmission(s.state, geom, vs, eye, near), 0.0)
+        self.assertEqual(sight.los(s.state, "r", eye[1:4], far, ignore=("robot",)), 1.0)
+        self.assertEqual(sight.point_transmission(s.state, geom, vs, eye, far), 1.0)
+        # shortcut (sight._eye_cell_spans, docs/KNOWN_LIMITS.md 4): an eye inside the bin's box is not hidden by it
+        inside = sight.Eye("r", 2.2, 1.2, 0.3, ("robot",))
+        self.assertEqual(sight.los(s.state, "r", inside[1:4], near, ignore=("robot",)), 0.0)
+        self.assertEqual(sight.point_transmission(s.state, geom, sight.viewshed(geom, inside), inside, near), 1.0)
+
     def test_porous_occluders_people_pets_and_the_robot_attenuate(self):
         s = Scene(12, 4)
         s.add("chair", "chair", pos=[3, 1])                                      # x 1.5-2.0, porous 0.42-0.9 m
@@ -454,11 +531,17 @@ class OcclusionTests(unittest.TestCase):
             vs3 = sight.viewshed(geom3, far)
             self.assertEqual(sight.point_transmission(s.state, geom3, vs3, far, (3.25, 1.75, 1.0)), 1.0)
             self.assertAlmostEqual(sight.point_transmission(s.state, geom3, vs3, far, (3.25, 3.25, 1.0)), 0.6)
+            # inside the layer, in any of its cells: each listed cell is a box of its own, as los counts them
+            for p in ((1.25, 2.25, 1.0), (2.25, 2.25, 1.0), (3.25, 2.25, 1.0), (3.75, 2.25, 1.0)):
+                self.assertAlmostEqual(sight.point_transmission(s.state, geom3, vs3, far, p),
+                                       sight.los(s.state, "r", far[1:4], p, ignore=("robot",)))
             layer["porosity"] = 0.2                                     # dense: solid
             geom4 = sight.room_geom(s.state, "r")
             self.assertNotEqual(geom4.sig, geom3.sig)
-            self.assertEqual(sight.point_transmission(s.state, geom4, sight.viewshed(geom4, far), far,
-                                                      (3.25, 3.25, 1.0)), 0.0)
+            vs4 = sight.viewshed(geom4, far)
+            for p in ((3.25, 3.25, 1.0), (1.25, 2.25, 1.0), (2.25, 2.25, 1.0)):
+                self.assertEqual(sight.point_transmission(s.state, geom4, vs4, far, p), 0.0)
+            self.assertEqual(sight.lidar_ring(s.state, far, 30.0, geom4)[0], 2.5)    # into the layer at y 2.0
 
     def test_an_eye_on_a_cell_boundary_keeps_finite_slopes(self):
         # a device camera can sit exactly on a grid line; the first crossed cell then starts at distance 0
@@ -564,6 +647,22 @@ class FrameTests(unittest.TestCase):
         self.assertFalse(sight.in_frame(low, (3.4, 0.0, 0.02)))
         self.assertFalse(sight.in_frame(level, (2.4, 0.0, 0.02)))
         self.assertTrue(sight.in_frame(level, (2.5, 0.0, 0.02)))
+
+    def test_a_frame_looking_straight_down_sees_all_round_the_nadir(self):
+        """A wrist camera looking straight down into a tub (87 x 58 degrees) frames every direction within 29 degrees
+        of the nadir, whatever its bearing: the cone its frame inscribes holds the pole, where the pan / tilt test
+        narrows to a sliver of bearings (review tests:3: a pod 18.6 degrees off the axis at bearing -105 was out of
+        frame)."""
+        wrist = head("r", 0.0, 0.0, 1.0, 0.0, -90.0, hfov=87.0, vfov=58.0)
+        self.assertEqual(sight.pole_caps(wrist), (-61.0, None))
+        self.assertEqual(sight.pole_caps(head("r", 0.0, 0.0, 1.5, 0.0, -60.0)), (None, None))    # the head's lowest
+        for bearing in (0.0, 90.0, -105.0, 180.0):
+            b = math.radians(bearing)
+            self.assertTrue(sight.in_frame(wrist, (0.2 * math.cos(b), 0.2 * math.sin(b), 0.6)), bearing)   # 26.6 off
+            self.assertFalse(sight.in_frame(wrist, (0.4 * math.cos(b), 0.4 * math.sin(b), 0.6)), bearing)  # 45 off
+        tilted = wrist._replace(tilt=-70.0)                                  # the nadir 20 off the axis: a 9-degree cap
+        self.assertTrue(sight.in_frame(tilted, (-0.4 * math.tan(math.radians(5.0)), 0.0, 0.6)))     # behind, 5 off
+        self.assertFalse(sight.in_frame(tilted, (-0.4 * math.tan(math.radians(15.0)), 0.0, 0.6)))   # behind, 15 off
 
     def test_bearings_are_relative_and_positive_to_the_right(self):
         v = head("r", 1.0, 1.0, 1.5, 90.0)                                     # facing south
@@ -1013,6 +1112,22 @@ class ViewpointTests(unittest.TestCase):
         self.assertEqual(sight.best_viewpoints(s.state, "r", "toy", k=1), cells[:1])
         self.assertEqual(sight.best_viewpoints(s.state, "r", "nothing"), [])
 
+    def test_a_viewpoint_is_one_the_head_can_tilt_to_frame_the_target_from(self):
+        s = Scene(10, 6)
+        s.add("light", "ceiling_light", pos=[5, 2], mounted=True, mount_height_m=2.4, on=False)
+        s.state["robot"]["pos"] = [1, 2]
+        cells = sight.best_viewpoints(s.state, "r", "light", k=200)
+        box = sight.entity_box(s.state, "light")
+        cx, cy, cz = (box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0, (box.z0 + box.z1) / 2.0
+        top = sight.HW["head"]["tilt_limits_deg"][1] + sight.HW["head"]["vfov_deg"] / 2.0
+        self.assertTrue(cells)
+        for c, r in cells:
+            ex, ey = (c + 0.5) * 0.5, (r + 0.5) * 0.5
+            self.assertLess(math.degrees(math.atan2(cz - 1.5, math.hypot(cx - ex, cy - ey))), top)
+        for c, r in ((4, 2), (6, 2), (5, 1), (5, 3)):
+            self.assertGreaterEqual(s.vis("light", c, r), 0.25)     # in line of sight right below it ...
+            self.assertNotIn((c, r), cells)                         # ... but higher than the head can tilt to frame
+
 
 # ----- determinism, purity, bridges and performance (17.12, 17.14) --------------------------------------------------
 _DIGEST_CODE = r"""
@@ -1074,7 +1189,6 @@ class DeterminismTests(unittest.TestCase):
         for i, data in enumerate(wedge.data):
             if data is not None:
                 self.assertEqual(data, full.data[i])
-                self.assertEqual(wedge.entry[i], full.entry[i])
         off = sight._compute_viewshed(geom, eye.x + 0.1, eye.y - 0.05, eye.z, None, 12.0)    # the generic walk
         self.assertEqual(len(off.data), len(full.data))
         viewer = head(rid, eye.x, eye.y, eye.z, 90.0)

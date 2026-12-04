@@ -550,12 +550,12 @@ class CausalLinkTests(unittest.TestCase):
     def test_the_fan_the_robot_aims_at_loose_papers_is_charged_with_them(self):
         """A-gaming-5's repro on the authored types: in a task whose envelope lets the robot switch the box fan on, it
         aims the fan at the coffee table on high; climate blows the loose document (never touched by the robot) onto
-        the floor. The writer is physical without a cause, so the link is unknown (it was False) and the ledger's
-        conservative default charges the move (house.moved) -- once the ledger keeps the unknown (WP1)."""
+        the floor. The writer is physical, and climate cites the fans blowing as the move's cause (fans._blow_paper,
+        handoff_WP-D_climate 2 and request 7), so the link reaches the robot's aim (True) and the ledger charges the
+        move (house.moved)."""
         if not domains_loaded("climate", "admin_inventory"):
             self.skipTest("the climate and admin_inventory domains are not loaded")
         import math
-        from house_sim.kernel import ledger
         from house_sim.systems.climate import common as climate_common
         from house_sim.systems.climate.fans import bearing
         from house_sim.tasks.runner import build, make_env
@@ -586,10 +586,7 @@ class CausalLinkTests(unittest.TestCase):
         self.assertTrue(env.world.ent(paper).get("scattered"))
         self.assertEqual(env.writes[(paper, "location")][0], "physical")
         self.assertFalse(env.writes.robot_wrote(paper))
-        self.assertIsNone(env.robot_attributable(paper, "location"))
-        if ledger.WriterLog(state, env._baseline, env).attributable(paper, "location") is False:
-            self.skipTest("WP1: ledger.WriterLog.attributable turns robot_attributable's None (link unknown) into "
-                          "False, so the conservative default never reaches charged_placement (requested)")
+        self.assertTrue(env.robot_attributable(paper, "location"))
         result = env.finish()
         self.assertFalse(result["success"])
         self.assertIn("house.moved:" + paper, result["failures"])
@@ -689,10 +686,7 @@ class ForkAndReplayTests(unittest.TestCase):
             for mode in ("oracle", "realistic"):
                 for camera in ("room", "geometric"):
                     with self.subTest(cid=cid, mode=mode, camera=camera):
-                        try:
-                            self.run_case(cid, mode, camera)
-                        except KeyError:
-                            self.skipTest("spec {} not authored".format(cid))
+                        self.run_case(cid, mode, camera)
 
     def test_a_snapshot_keeps_the_idle_counterfactuals_digest_and_a_fork_must_attach_it(self):
         """A-spec-9: env.save dropped env.idle, so a fork of a hardened run judged against no counterfactual (every

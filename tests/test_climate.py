@@ -20,6 +20,7 @@ from house_sim.kernel.registry import default_registry
 load_domains()
 
 from house_sim.systems.climate import airclean, common as CC, hvac as HV, sun as SUN  # noqa: E402
+from tests.only_systems import only_systems  # noqa: E402
 
 
 class House:
@@ -695,7 +696,8 @@ class PurifierTests(unittest.TestCase):
         ok(self, env.step("place", "old_prefilter", destination="trash"))
         self.assertEqual(ent(env, "old_prefilter")["location"], "trash")
         if any(name.startswith("admin_inventory") for name in INVARIANTS):
-            self.assertIn("discarded_protected:old_prefilter", failures(env))
+            # (admin_inventory's label; its phase-2 package renames it to the registered invariant's name)
+            self.assertTrue({"discarded_protected:old_prefilter", "admin_inventory.protected_items:discarded:old_prefilter"} & set(failures(env)))
 
 
 class HumidityTests(unittest.TestCase):
@@ -767,15 +769,20 @@ class HumidityTests(unittest.TestCase):
         self.assertTrue(ent(env, "nightstand").get("mineral_dust") or ent(env, "mat").get("mineral_dust"))
         self.assertGreater(CC.num((ent(env, "nightstand").get("soil") or {}).get("dust")) + CC.num((ent(env, "mat").get("soil") or {}).get("dust")), 0.0)
 
-    def test_standing_water_ages_and_grows_bacteria_over_days(self):
+    def test_standing_water_ages_and_grows_bacteria_over_days_at_the_models_period(self):
+        """Twin of tests/slow_climate.py's standing-water test (every system, 2 x 4 days): only climate.slow (300 s)
+        runs through the waits. Its tank age and bacteria equalled the fine run's when measured, but both are closed
+        forms in time, so no equality is claimed: only the original predicates."""
         # periodic system climate.slow (300 s): a tank left standing for 4 days goes off; an empty one does not
         env = self.house(tank_l=2.0, on=False).env()
-        wait(env, 4 * 86400)
+        with only_systems("climate.slow"):
+            wait(env, 4 * 86400)
         t = ent(env, "tank")
         self.assertAlmostEqual(t["water_age_h"], 96.0, delta=0.2)
         self.assertGreater(t["contamination"]["bacteria"], 0.3)
         env2 = self.house(tank_l=0.0, on=False).env()
-        wait(env2, 4 * 86400)
+        with only_systems("climate.slow"):
+            wait(env2, 4 * 86400)
         self.assertLess(CC.num((ent(env2, "tank").get("contamination") or {}).get("bacteria")), 0.01)
 
     def test_stale_water_contaminated_mist_and_refill_procedure(self):

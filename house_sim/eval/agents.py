@@ -16,6 +16,7 @@ CostLedger; agents that spend tokens call budget.check(...) before a request and
 """
 import copy
 import inspect
+import ipaddress
 import json
 import random
 import re
@@ -71,6 +72,12 @@ class CostLedger:
         with self._lock:
             return self.max_cost_usd is not None and self.spent + self.reserved >= self.max_cost_usd - 1e-12
 
+    def capped(self):
+        """The cost spent (reservations not counted) has reached the cap. A method, as worker processes reach the
+        run's ledger through a proxy (run.run, workers > 1)."""
+        with self._lock:
+            return self.max_cost_usd is not None and self.spent >= self.max_cost_usd - 1e-12
+
     def snapshot(self):
         with self._lock:
             return {"spent_usd": round(self.spent, 6), "reserved_usd": round(self.reserved, 6), "max_cost_usd": self.max_cost_usd}
@@ -117,7 +124,7 @@ class Budget:
             return "token_cap"
         if self.max_cost_usd is not None and self.cost_usd >= self.max_cost_usd - 1e-12:
             return "cost_cap"
-        if self.ledger is not None and self.ledger.max_cost_usd is not None and self.ledger.spent >= self.ledger.max_cost_usd - 1e-12:
+        if self.ledger is not None and self.ledger.capped():
             return "run_cost_cap"
         return None
 
@@ -416,44 +423,89 @@ def _accepted(classes, options):
     return {k: v for k, v in options.items() if k in names}
 
 
-OPENAI_SPEC_RE = re.compile(r"^(?P<model>.*?)@(?P<url>https?://\S+)$")
+MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
+_HOST_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*")   # also an IPv4 address
+BASE_URL_FORM = "http(s)://host[:port]/path, with no query but an optional ?api-version=<version>"
+KEY_VARIABLES = "ANTHROPIC_API_KEY or OPENAI_API_KEY"
+_URL_RULES = ((r"[^!-~]|%", "it holds a space, a control or non-ASCII character, or a % (percent-encoding)"),
+              (r"^(?!https?://)", "it does not start with http:// or https:// (in lower case)"),
+              (r"@", "it holds an @ (user:password@ user-info is not accepted); a key goes in " + KEY_VARIABLES),
+              (r"#", "it holds a #fragment"),
+              (r"\?(?!api-version=[A-Za-z0-9._-]+$)", "its query is not a single ?api-version=<version>; a key goes in "
+               + KEY_VARIABLES))
+
+
+def check_model(model, source):
+    """model when it is a plain model name (MODEL_RE: 1 to 128 letters, digits and . _ : / -, starting with a letter or
+    a digit), else ValueError naming the source and the rule, never the value: a model name is sent and recorded as it
+    is, so nothing else (a URL, a password) may ride in it."""
+    if not (isinstance(model, str) and MODEL_RE.fullmatch(model)):
+        raise ValueError("refusing {}: a model name is 1 to 128 letters, digits and . _ : / -, starting with a letter or "
+                         "a digit (the value is not shown)".format(source))
+    return model
+
+
+def check_fallbacks(fallbacks, source):
+    """fallbacks (llm:anthropic, sent in the request body) when it is "default" or a list of {"model": <a plain model
+    name>}, else ValueError naming the source, never the value."""
+    if fallbacks == "default":
+        return fallbacks
+    if isinstance(fallbacks, list) and fallbacks and all(isinstance(f, dict) and list(f) == ["model"] for f in fallbacks):
+        for item in fallbacks:
+            check_model(item["model"], "a model in " + source)
+        return fallbacks
+    raise ValueError("refusing {}: fallbacks is \"default\" or a list of {{\"model\": <model name>}} (the value is not "
+                     "shown)".format(source))
+
+
+def _ipv6_literal(host):
+    try:
+        return bool(re.fullmatch(r"\[[0-9a-f:.]+\]", host)) and ipaddress.IPv6Address(host[1:-1]) is not None
+    except ValueError:
+        return False
+
+
+def check_base_url(url, source):
+    """url when it is a plain base URL, else ValueError naming the source and the rule it breaks, never the value: http
+    or https; a host that is a lower-case DNS name, an IPv4 address or a bracketed IPv6 address; an optional port 1 to
+    65535; a path of letters, digits and . _ ~ / -; no query but a single ?api-version=<letters, digits, . _ ->. So no
+    user-info, #fragment, percent sign, space, control or non-ASCII character: keys come only from the environment."""
+    text = url if isinstance(url, str) else ""
+    why = next((rule for pattern, rule in _URL_RULES if re.search(pattern, text)), None)
+    if why is None:
+        host, port, path = re.fullmatch(r"https?://(\[[^\]]*\]|[^:/?]*)(?::([^/?]*))?([^?]*)(?:\?.*)?", text).groups()
+        if not (_HOST_RE.fullmatch(host) or _ipv6_literal(host)):
+            why = "its host is not a lower-case DNS name, an IPv4 address or a bracketed IPv6 address"
+        elif port is not None and not (port.isdigit() and 0 < int(port) < 65536):
+            why = "its port is not a number from 1 to 65535"
+        elif not re.fullmatch(r"(/[A-Za-z0-9._~/-]*)?", path):
+            why = "its path holds a character other than letters, digits and . _ ~ / -"
+    if why:
+        raise ValueError("refusing {}: {} (the value is not shown); write it as {}".format(source, why, BASE_URL_FORM))
+    return text
 
 
 def parse_agent_spec(spec_string):
-    """-> (kind, provider, model, base_url). kind: random | search | oracle | mock | llm."""
+    """-> (kind, provider, model, base_url). kind: random | search | oracle | mock | llm. The model and the base URL must
+    be plain (check_model, check_base_url); a refusal never quotes the spec."""
     s = str(spec_string or "").strip()
     if s in ("random", "search", "oracle"):
         return s, None, None, None
     if s == "mock" or s.startswith("mock:"):
-        return "mock", "mock", s.partition(":")[2] or "mock-model", None
-    if s.startswith("llm:"):
-        provider, _, rest = s[4:].partition(":")
-        if provider == "anthropic":
-            return "llm", provider, rest or DEFAULT_ANTHROPIC_MODEL, None
-        if provider == "openai-compatible":
-            match = OPENAI_SPEC_RE.match(rest)
-            if match:
-                return "llm", provider, match.group("model"), match.group("url")
-            if not rest:
-                raise ValueError("llm:openai-compatible needs a model: llm:openai-compatible:<model>@<base_url>")
-            return "llm", provider, rest, None
-        raise ValueError("Unknown LLM provider {!r} (anthropic | openai-compatible)".format(provider))
-    raise ValueError("Unknown agent spec {!r}: random | search | oracle | mock | llm:anthropic:<model> | "
-                     "llm:openai-compatible:<model>@<base_url>".format(spec_string))
-
-
-_CREDENTIAL_NAME = r"(api[_-]?key|secret|passw|auth|bearer|credential|token|(^|[_-])key$|^key$|sig$|signature)"
-
-
-def redact_url_credentials(text):
-    """A string (e.g. an agent spec "llm:openai-compatible:<model>@<base_url>") with URL credentials removed: the
-    user:password@ part and the values of credential-looking query parameters (?api-key=..., &token=...)."""
-    text = re.sub(r"//[^/@\s]*@", "//", str(text))
-
-    def query(match):
-        name = match.group(2)
-        return match.group(1) + name + "=REDACTED" if re.search(_CREDENTIAL_NAME, name.lower()) else match.group(0)
-    return re.sub(r"([?&;])([^=&;#\s]+)=([^&;#\s]*)", query, text)
+        return "mock", "mock", check_model(s[5:] or "mock-model", "the agent spec's model"), None
+    if not s.startswith("llm:"):
+        raise ValueError("unknown agent spec (not shown); use random | search | oracle | mock[:<model>] | "
+                         "llm:anthropic[:<model>] | llm:openai-compatible:<model>[@<base_url>]")
+    provider, _, rest = s[4:].partition(":")
+    if provider == "anthropic":
+        return "llm", provider, check_model(rest or DEFAULT_ANTHROPIC_MODEL, "the agent spec's model"), None
+    if provider != "openai-compatible":
+        raise ValueError("unknown LLM provider (not shown); use llm:anthropic or llm:openai-compatible")
+    if not rest:
+        raise ValueError("llm:openai-compatible needs a model: llm:openai-compatible:<model>[@<base_url>]")
+    model, at, url = rest.partition("@")            # a model name holds no "@"
+    return "llm", provider, check_model(model, "the agent spec's model"), \
+        check_base_url(url, "the agent spec's @<base_url>") if at else None
 
 
 def canonical_name(spec_string):
@@ -461,7 +513,7 @@ def canonical_name(spec_string):
     if kind == "llm":
         name = "llm:{}:{}".format(provider, model)
         if base_url:
-            name += "@" + redact_url_credentials(base_url)   # never keep credentials embedded in a URL
+            name += "@" + base_url
         return name
     if kind == "mock":
         return "mock" if model == "mock-model" else "mock:" + model

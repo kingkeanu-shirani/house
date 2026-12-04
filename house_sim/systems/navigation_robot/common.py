@@ -20,11 +20,13 @@ Magnitudes (cited where not obvious):
 """
 import copy
 import math
+import sys
 
 from ...kernel import body, geometry
 from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
 from ...kernel.plugins import ACTIONS, hook
 from ...kernel.predicates import root_room
+from ...kernel.util import geometric, index_reads, num  # noqa: F401  (index_reads re-exported)
 
 CELL = geometry.CELL
 SPEED_MODES = body.SPEED_MODES
@@ -85,15 +87,6 @@ def speed_mps(state, speed):
 
 # ----------------------------------------------------------------------
 # small utilities
-
-def num(value, default=0.0):
-    try:
-        if value is None or isinstance(value, bool):
-            return float(default)
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
-
 
 def now(state):
     return float(state.get("time_s", 0.0))
@@ -248,11 +241,6 @@ def known_value(ctx, eid, field, value):
     if not identified(ctx.env, ctx.w.s, eid):
         return None
     return ctx.percept_value(eid, field, value, "glance")
-
-
-def geometric(state):
-    """The run uses the posed geometric camera (kernel v3.0: robot.view exists; camera.mode)."""
-    return isinstance((state.get("robot") or {}).get("view"), dict)
 
 
 def camera_sees(env, state, eid):
@@ -560,7 +548,12 @@ def log_mess_move(w, eid, before, after, before_relation=None):
 def liquid_mess(liquid):
     """(mess kind, origin class) of a liquid outside its vessel (6.5): toxic or corrosive liquids are chemical, oils
     grease, dirty, muddy and soapy water dirty water, urine and vomit pet waste class, perishable and staining food
-    liquids food, the rest water (kernel liquids.json columns)."""
+    liquids food, the rest water (kernel liquids.json columns). With plumbing_liquids loaded (it registers the liquid
+    kinds) its measures' class decides, so a spill and its clean-up meet in one kind's balance."""
+    measures = sys.modules.get(__package__.rsplit(".", 1)[0] + ".plumbing_liquids.hardening")
+    if measures is not None:
+        cls = measures.liquid_class(liquid or "water")
+        return measures.KIND_OF_CLASS[cls], cls
     from ...kernel.phys import props
     row = props.liquid_props(liquid or "water")
     name = row.get("name")
@@ -916,15 +909,6 @@ def ids_with(w, key, pred):
 # the episode starts (prebuild_indexes); every one is looked up in every house (doors, leveling, spare packs, household
 # robots, the low-contrast safety net).
 PREBUILT = {}
-
-
-def index_reads(*fields):
-    """Declare every record field a static-index predicate reads, on every path (World.static_index reads=; the
-    navigation_robot tests check each declaration against a recording view of every registered type)."""
-    def deco(fn):
-        fn.reads = tuple(fields)
-        return fn
-    return deco
 
 
 def per_substep_index(key):

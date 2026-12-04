@@ -1,8 +1,10 @@
 """Offline tests for the 2D episode replay viewer (house_sim/eval/viewer.py, docs/VIEWER.md).
 
 No network access anywhere: episodes are produced locally with the simulator and exported to temp files. The whole
-module runs with a temporary HOME/USERPROFILE, a throwaway split key (HOUSE_AI_SPLIT_KEY) and a redirected commitment
-file, so the user's real ~/.house_ai (key, private manifest, phrasings) is never read.
+module runs with a temporary HOME/USERPROFILE, a throwaway split key (HOUSE_AI_SPLIT_KEY), a redirected commitment
+file, a redirected check log, a temporary house cache and the run cache off, so the user's real ~/.house_ai (key,
+private manifest, phrasings) is never read and the checkout's catalog/review/check_log/ and reports/cache/ are never
+written.
 """
 import contextlib
 import copy
@@ -97,7 +99,12 @@ class ViewerTests(unittest.TestCase):
         cls.home.mkdir()
         cls._env = mock.patch.dict(os.environ, {"HOME": str(cls.home), "USERPROFILE": str(cls.home),
                                                 "HOUSE_AI_SPLIT_KEY": THROWAWAY_KEY_HEX,
-                                                "HOUSE_AI_COMMITMENT_FILE": str(cls.tmp / "reports" / "test_commitment.json")})
+                                                "HOUSE_AI_COMMITMENT_FILE": str(cls.tmp / "reports" / "test_commitment.json"),
+                                                # verify_spec=True on a schema-4 spec appends a check-log row
+                                                "HOUSE_AI_CHECK_LOG_DIR": str(cls.tmp / "check_log"),
+                                                # else the house and idle caches fill the checkout's reports/cache/
+                                                "HOUSE_SIM_HOUSE_CACHE": str(cls.tmp / "house_cache"),
+                                                "HOUSE_SIM_RUN_CACHE": "0"})
         cls._env.start()
         cls.clear_split_caches()
         if Path.home().resolve() != cls.home.resolve():   # never run against the real profile
@@ -399,17 +406,18 @@ class ViewerTests(unittest.TestCase):
         self.assertNotIn("seed_tag", data["meta"])
         self.assertNotIn(str(PRIVATE_SEED), json.dumps(data["meta"]))
 
+    # the first legacy spec: verify_spec=True on it is the same viewer path in seconds, where a schema-4 spec runs the
+    # hardened pipeline for about 15 CPU minutes; tests/slow_eval_viewer.py runs both tests on the first schema-4 spec
+    HARDENED = False
+
     def buildable_spec(self):
         from house_sim.eval.common import load_authored
+        from house_sim.tasks import verify
         from house_sim.tasks.runner import build
         specs, _, _ = load_authored()
-        for catalog_id in sorted(specs)[:25]:
-            try:
-                config, task, _ = build(specs[catalog_id], 0)
-            except Exception:  # noqa: BLE001 - another component may be mid-edit; any buildable spec will do
-                continue
-            return catalog_id, specs[catalog_id], config, task
-        self.skipTest("no buildable authored spec")
+        catalog_id = min(cid for cid, spec in specs.items() if verify.is_hardened(spec) == self.HARDENED)
+        config, task, _ = build(specs[catalog_id], 0)
+        return catalog_id, specs[catalog_id], config, task
 
     def test_harness_log_and_episode_record(self):
         """A command log in the harness format (house-harness-log-v1) without a saved replay: rebuilt from the spec."""
@@ -472,19 +480,13 @@ class ViewerTests(unittest.TestCase):
         self.assertNotIn("pframes", checked)
 
     def test_real_harness_episode(self):
-        """End to end with the harness (house_sim/eval/run.py) when it is available: its log and saved replay."""
-        try:
-            from house_sim.eval.agents import make_agent
-            from house_sim.eval.run import run_episode
-        except ImportError:
-            self.skipTest("harness not available")
+        """End to end with the harness (house_sim/eval/run.py): its log and saved replay."""
+        from house_sim.eval.agents import make_agent
+        from house_sim.eval.run import run_episode
         chosen, spec, _, _ = self.buildable_spec()
         run = self.tmp / "results" / "run_harness"
         episode = {"catalog_id": chosen, "split": "dev", "seed": 0, "seed_tag": "dev:0", "phrasing": None, "perception": "realistic"}
-        try:
-            record = run_episode(spec, episode, make_agent("random"), caps={"max_steps": 8, "max_wall_s": 600}, out_dir=run)
-        except Exception as exc:  # noqa: BLE001 - the harness is another component, built concurrently
-            self.skipTest("harness run failed: {}: {}".format(type(exc).__name__, exc))
+        record = run_episode(spec, episode, make_agent("random"), caps={"max_steps": 8, "max_wall_s": 600}, out_dir=run)
         self.assertTrue(record.get("log"), record)
         (run / "episodes.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
         out = viewer.export_viewer(run / "episodes.jsonl")
