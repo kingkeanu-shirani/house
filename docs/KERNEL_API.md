@@ -1535,7 +1535,8 @@ or named with `--known-failing` (stored `"known_failing": true`; once it passes,
 them compared, `report`/`ask` in the destroyed-vs-out-of-view battery, and the `target` probe (free text naming every
 member type; the hazard order of one cell). `tools/run_check.py --allowlist` (CI's spec sample). Wall-clock
 bounds of the unit tests run relaxed with `HOUSE_SIM_PERF_TESTS=0` (CI's parallel step: their bodies run, their
-timing is not asserted); CI asserts them alone, non-blocking (`tools/green_tests.py --perf`).
+timing is not asserted); CI asserts them alone (`tools/green_tests.py --perf`; non-blocking then, blocking with
+headroom 2 since the audit fix's Phase 2.3: docs/EVAL_HARNESS.md).
 
 ## v3.2 verification hardening (phase 2; docs/design/VERIFY_HARDENING.md, catalog/analysis/phase2/handoff_*.md)
 

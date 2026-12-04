@@ -1,10 +1,10 @@
 """The CI tools: tools/green_tests.py (the unit-suite runner and its `_unittest` worker), tools/wallclock.py (the
 wall-clock bound marks and registry), tools/run_check.py (CI's spec sample and the dated allowlist
 tests/data/known_failing.json), tools/golden.py's allowlist policy, tools/fuzz.py's coverage, tools/py39_lint.py and
-tools/gen1_digests.py, and the CI workflow that runs them.
+tools/gen1_digests.py, the CI workflow that runs them and tools/run_ci_local.py, which runs its steps locally.
 
 * the worker reports every test's outcome like `python -m unittest`; correctness runs relax the wall-clock bounds (their
-  bodies run, their timing cannot fail) and the perf job asserts them alone, best of 3;
+  bodies run, their timing cannot fail) and the perf job asserts them alone, best of 3, with CI's headroom only there;
 * a failing test disguised as a bound, a bound that skips its body, an unregistered perf mark and a perf switch read
   outside its guard fail the correctness run; the workers never read a bytecode file of the tree;
 * the allowlist counts only as committed, its entries are validated and dated, and it excuses only the seeds it names;
@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -79,6 +80,24 @@ BOUNDS_FILE = (
     "        self.assertLess(time.perf_counter() - start, 0.2, 'always over budget')\n\n"
     "    def test_plain(self):\n"
     "        pass\n")
+HEADROOM_FILE = (
+    "import os\nimport sys\nimport time\nimport unittest\n"
+    "from time import perf_counter as bound_clock\n\n"     # bound at import: the worker slows the clocks before that
+    "sys.path.insert(0, {root!r})\n"
+    "from tools.wallclock import wall_clock_bound\n\n\n"
+    "class T(unittest.TestCase):\n"
+    "    def test_plain(self):\n"
+    "        if os.environ.get('HOUSE_SIM_PERF_TESTS', '1') == '0':\n"
+    "            self.skipTest('wall-clock bound off (HOUSE_SIM_PERF_TESTS=0)')\n"
+    "        start = time.perf_counter()\n"
+    "        time.sleep(0.25)\n"
+    "        self.assertLess(time.perf_counter() - start, 0.2, 'plain bound')\n\n"
+    "    def test_helper(self):\n"
+    "        start = bound_clock()\n"
+    "        time.sleep(0.25)\n"
+    "        wall_clock_bound(self, bound_clock() - start, 0.2, 'helper bound')\n\n"
+    "    def test_not_inherited(self):\n"
+    "        self.assertNotIn('HOUSE_SIM_PERF_HEADROOM', os.environ)\n")
 DISGUISED_FILE = (
     "import os\nimport unittest\n\n\n"
     "class DisguisedTests(unittest.TestCase):\n"
@@ -90,6 +109,34 @@ DISGUISED_FILE = (
     "        if os.environ.get('HOUSE_SIM_PERF_TESTS', '1') != '1':\n"
     "            self.skipTest('wall-clock bound off (HOUSE_SIM_PERF_TESTS is not 1)')\n"
     "        self.assertEqual(1 + 1, 3)\n")
+
+
+def ci_jobs():
+    """(ci.yml's text, {job name: that job's own lines, comments left out})."""
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    parts = re.split(r"^  (\w+):\n", re.sub(r"^ *#.*\n", "", text.split("\njobs:\n", 1)[1], flags=re.M), flags=re.M)
+    return text, dict(zip(parts[1::2], parts[2::2]))
+
+
+def ci_env(block):
+    """{name: value} of a ci.yml `env:` block's lines (`NAME: "value"` or `NAME: value`)."""
+    return dict(re.findall(r'^ *(\w+): "?([^"\n]*)"?$', block, flags=re.M))
+
+
+def ci_checks(job):
+    """[(command, env)] of a ci.yml job's `python tools/...` steps: the command as the shell gets it (a folded
+    `run: >` block joined by spaces) and the env it runs with (the job's, then the step's)."""
+    job_env = re.search(r"^    env:\n((?: {6}.*\n)+)", job, flags=re.M)
+    out = []
+    for step in re.split(r"^      - ", job, flags=re.M)[1:]:
+        run = re.search(r"^ {8}run: (?:>\n((?: {10}.*\n)+)|(.*))", step, flags=re.M)
+        command = (" ".join(line.strip() for line in run.group(1).splitlines()) if run.group(1) else
+                   run.group(2).strip()) if run else ""
+        if command.startswith("python tools/"):
+            step_env = re.search(r"^ {8}env:\n((?: {10}.*\n)+)", step, flags=re.M)
+            out.append((command, dict(ci_env(job_env.group(1) if job_env else ""),
+                                      **ci_env(step_env.group(1) if step_env else ""))))
+    return out
 
 
 class AllowlistTests(unittest.TestCase):
@@ -190,6 +237,7 @@ class GreenTestsTests(unittest.TestCase):
         # the correctness runs: green_tests.py relaxes the bounds unless the caller set the switch
         quiet = dict(os.environ)
         quiet.pop("HOUSE_SIM_PERF_TESTS", None)
+        quiet.pop(wallclock.HEADROOM_ENV, None)
         proc = subprocess.run([sys.executable, GREEN, "1",
                                "--modes", "normal", "--tests-dir", str(tmp / "tests"), "--json", str(tmp / "g.json")],
                               env=quiet, capture_output=True, text=True, timeout=300)
@@ -201,6 +249,77 @@ class GreenTestsTests(unittest.TestCase):
                               capture_output=True, text=True, timeout=300)
         self.assertEqual(proc.returncode, 1, proc.stdout)
         self.assertIn("FAIL " + slow, proc.stdout)
+
+    def test_headroom_widens_every_bound_in_the_perf_job_only(self):
+        """Audit fix, Phase 2.3: CI's perf job fails the build, with HOUSE_SIM_PERF_HEADROOM=2 for shared runners.
+        Only `--perf` reads it: its worker runs every clock h times slow, from the moment it slows them and before it
+        imports a test, so a 0.25 s sleep passes a 0.2 s bound at 2 and at 1.5 (a plain perf_counter bound, and one
+        through wall_clock_bound timed with a `from time import perf_counter` name) and fails it at 1.2. A value
+        outside 1..4 is refused; the helper, run_perf's caller environment and the correctness runs ignore it, and no
+        worker's test inherits it."""
+        tmp = Path(tempfile.mkdtemp(prefix="green_headroom_"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        (tmp / "tests").mkdir()
+        (tmp / "tests" / "test_h.py").write_text(HEADROOM_FILE.format(root=str(ROOT)), encoding="utf-8")
+        plain, helper, env_test = ("tests.test_h.T.test_plain", "tests.test_h.T.test_helper",
+                                   "tests.test_h.T.test_not_inherited")
+        ids = {"test_h.py": [plain, helper, env_test]}
+        quiet = {k: v for k, v in os.environ.items() if not k.startswith("HOUSE_SIM_")}
+        # the perf job with headroom 2: both bounds pass; the value is printed and recorded
+        proc = subprocess.run([sys.executable, GREEN, "--perf", "--modes", "normal", "--tests-dir", str(tmp / "tests"),
+                               "--json", str(tmp / "perf.json")], env=dict(quiet, HOUSE_SIM_PERF_HEADROOM="2"),
+                              capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("headroom 2 (HOUSE_SIM_PERF_HEADROOM): every absolute or difference limit in effect x2 (a ratio "
+                      "of two timings is unchanged)", proc.stdout)
+        rows = json.loads((tmp / "perf.json").read_text(encoding="utf-8"))
+        self.assertEqual([(r["ids"], r["failed"], r["headroom"]) for r in rows], [([helper, plain], [], 2.0)])
+        # headroom 1.2 is not enough for 0.25 s against 0.2 s; the worker's tests never see the variable
+        rows = green.run_perf(ids, ("normal",), 3, str(tmp), str(tmp / "w12"), base_env=quiet, headroom=1.2)
+        self.assertEqual(rows[0]["failed"], [helper, plain])
+        # a fraction is not rounded: at 1.5 the 0.25 s read 0.167 s, under 0.2 s
+        rows = green.run_perf(ids, ("normal",), 3, str(tmp), str(tmp / "w15"), base_env=quiet, headroom=1.5)
+        self.assertEqual(rows[0]["failed"], [])
+        # run_perf takes the headroom from its caller's argument, never from the environment it passes on
+        rows = green.run_perf(ids, ("normal",), 1, str(tmp), str(tmp / "w_env"),
+                              base_env=dict(quiet, HOUSE_SIM_PERF_HEADROOM="2"))
+        self.assertEqual(rows[0]["failed"], [helper, plain])
+        # outside --perf: the correctness runs ignore it and do not pass it on (test_not_inherited passes there)
+        proc = subprocess.run([sys.executable, GREEN, "1", "--modes", "normal", "--tests-dir", str(tmp / "tests"),
+                               "--json", str(tmp / "g.json")], env=dict(quiet, HOUSE_SIM_PERF_HEADROOM="2"),
+                              capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("HOUSE_SIM_PERF_HEADROOM ignored", proc.stdout)
+        with mock.patch.dict(os.environ, {"HOUSE_SIM_PERF_TESTS": "1", wallclock.HEADROOM_ENV: "4"}):
+            self.assertRaises(AssertionError, wallclock.wall_clock_bound, self, 0.25, 0.2)
+        # the value: a number from 1 to 4, nothing else, and --perf refuses a bad one before it runs anything
+        for bad in ("0.5", "5", "x", "", "nan", "inf"):
+            with mock.patch.dict(os.environ, {wallclock.HEADROOM_ENV: bad}):
+                self.assertRaisesRegex(ValueError, "HOUSE_SIM_PERF_HEADROOM must be a number from 1 to 4",
+                                       wallclock.headroom)
+        for good, value in (("1", 1.0), ("2", 2.0), (" 4 ", 4.0)):
+            with mock.patch.dict(os.environ, {wallclock.HEADROOM_ENV: good}):
+                self.assertEqual(wallclock.headroom(), value)
+        with mock.patch.dict(os.environ):
+            os.environ.pop(wallclock.HEADROOM_ENV, None)
+            self.assertEqual(wallclock.headroom(), 1.0)
+        proc = subprocess.run([sys.executable, GREEN, "--perf", "--tests-dir", str(tmp / "tests")],
+                              env=dict(quiet, HOUSE_SIM_PERF_HEADROOM="5"), capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 2, proc.stdout)
+        self.assertIn("must be a number from 1 to 4", proc.stdout)
+        # every clock a bound may read (CLOCKS and their _ns forms) runs slow: 8 s of the real clock read as 2 s at 4
+        now = [1000.0]
+        names = [a for n in wallclock.CLOCKS for a in (n, n + "_ns")]
+        fakes = {a: (lambda ns=a.endswith("_ns"): int(now[0] * 1e9) if ns else now[0]) for a in names}
+        with mock.patch.multiple(time, **fakes):
+            wallclock.slow_clocks(4)
+            start = {a: getattr(time, a)() for a in names}
+            self.assertEqual(start, {a: fakes[a]() for a in names})        # anchored at the call: now still reads now
+            now[0] += 8.0
+            for a in names:
+                self.assertIsInstance(getattr(time, a)(), int if a.endswith("_ns") else float, a)
+                self.assertAlmostEqual((getattr(time, a)() - start[a]) / (1e9 if a.endswith("_ns") else 1.0), 2.0,
+                                       places=6, msg=a)
 
     def test_a_failing_test_disguised_as_a_bound_fails_the_correctness_run(self):
         """perf_disguise.py: a test that skipped with the bound's message when HOUSE_SIM_PERF_TESTS=0 and otherwise
@@ -639,16 +758,13 @@ class ProcessToolTests(unittest.TestCase):
         self.assertTrue(lint.lint_source("x = isinstance(1, int | str)\n"))       # the lint bites
 
     def test_the_ci_workflow_covers_both_pythons_and_both_systems(self):
-        text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        text, jobs = ci_jobs()
         for needle in ('"3.9"', '"3.14"', "ubuntu-24.04", "windows-latest", "python tools/green_tests.py 4",
                        "python tools/run_check.py run --all", "core.autocrlf false", "HOUSE_AI_FORBID_NETWORK",
-                       'HOUSE_SIM_PERF_TESTS: "0"', "continue-on-error: true", "--allowlist",
-                       "python tools/py39_lint.py"):
+                       'HOUSE_SIM_PERF_TESTS: "0"', "--allowlist", "python tools/py39_lint.py"):
             self.assertIn(needle, text)
         self.assertNotIn("secrets.", text)                  # no secrets, no paid services
-        # each job's checks read only that job's own lines, comments left out
-        parts = re.split(r"^  (\w+):\n", re.sub(r"^ *#.*\n", "", text.split("\njobs:\n", 1)[1], flags=re.M), flags=re.M)
-        jobs = dict(zip(parts[1::2], parts[2::2]))
+        # each job's checks read only that job's own lines, comments left out (ci_jobs)
         tests_job, slow_job, perf_job = (jobs.get(name, "") for name in ("tests", "slow", "perf"))
         self.assertTrue(slow_job, "no slow job")
         self.assertTrue(perf_job, "no perf job")
@@ -679,23 +795,85 @@ class ProcessToolTests(unittest.TestCase):
             self.assertIn(needle, slow_job)
         for needle in ("continue-on-error", "--modes", "--perf"):
             self.assertNotIn(needle, slow_job)
-        # nothing turns either job or its main step off: no condition on the job or on that step, no matrix leg dropped
-        # or added, the unit suite not informational (the "keep the results" steps carry their own `if: always()`)
-        for job in (tests_job, slow_job):
+        # nothing turns a job or its main step off: no condition on the job or on that step, no matrix leg dropped or
+        # added, no job informational (the "keep the results" steps carry their own `if: always()`)
+        perf_step = step(perf_job, "wall-clock bounds (best of 3, alone, headroom 2)")
+        for job in (tests_job, slow_job, perf_job):
             self.assertIsNone(re.search(r"^    if:", job, flags=re.M))
             self.assertNotIn("exclude:", job)
             self.assertNotIn("include:", job)
-        self.assertNotIn("if:", step(tests_job, "unit suite"))
-        self.assertNotIn("if:", step(slow_job, "slow set"))
-        self.assertNotIn("continue-on-error", tests_job)
-        # K-GATE2: the wall-clock bounds are a separate, informational perf job (best of 3, alone), not a step of the
-        # correctness job filtered by test-name fragments
-        self.assertIn("python tools/green_tests.py --perf --attempts 3", perf_job)
+            self.assertNotIn("continue-on-error", job)
+        for main_step in (step(tests_job, "unit suite"), step(slow_job, "slow set"), perf_step):
+            self.assertNotIn("if:", main_step)
+        # K-GATE2: the wall-clock bounds are a separate perf job (best of 3, alone), not a step of the correctness job
+        # filtered by test-name fragments. Audit fix, Phase 2.3: it fails the build, on both systems (dropping a leg
+        # would turn it green unseen), with its limits doubled for shared runners: HOUSE_SIM_PERF_HEADROOM "2" in
+        # effect for its step (job env, then step env), in no other job, not workflow-wide
+        self.assertIn("run: python tools/green_tests.py --perf --attempts 3 --json", perf_step)
         self.assertNotIn("tools/orchestration", text)
-        self.assertIn("continue-on-error: true", perf_job)
+        for needle in ("os: [ubuntu-24.04, windows-latest]", 'python-version: "3.14"', "fail-fast: false"):
+            self.assertIn(needle, perf_job)
+        self.assertEqual([env.get("HOUSE_SIM_PERF_HEADROOM") for _, env in ci_checks(perf_job)], ["2"])
+        header = re.sub(r"^ *#.*\n", "", text.split("\njobs:\n", 1)[0], flags=re.M)
+        for elsewhere in (tests_job, slow_job, header):
+            self.assertNotIn("HOUSE_SIM_PERF_HEADROOM", elsewhere)
         self.assertNotIn("--perf", tests_job)
         self.assertNotIn("-k budget", text)
         self.assertNotIn("\t", text)
+
+    def test_run_ci_local_runs_cis_own_lines(self):
+        """tools/run_ci_local.py runs on this machine every `python tools/...` step of ci.yml's tests, slow and perf
+        jobs: each command as ci.yml has it, with that job's and step's env (the perf job's headroom 2 included), the
+        unit suite once per matrix mode, after the empty folders every job makes. A ci.yml change without the same
+        change there fails here."""
+        _, jobs = ci_jobs()
+        local = _load("run_ci_local_under_test", "tools/run_ci_local.py")
+        ci = {(cmd, tuple(sorted(env.items()))) for name in ("tests", "slow", "perf")
+              for cmd, env in ci_checks(jobs[name])}
+        mine = {(cmd, tuple(sorted(dict(local.ENV, **env).items()))) for _, env, cmd, _ in local.STEPS}
+        self.assertEqual(len(ci), 5)                        # lint, unit suite, spec sample, slow set, perf
+        self.assertEqual(mine, ci)
+        modes = re.search(r"^ +mode: \[(.*)\]$", jobs["tests"], flags=re.M).group(1).split(", ")
+        self.assertEqual(sorted(m for _, _, cmd, m in local.STEPS if "${{ matrix.mode }}" in cmd), sorted(modes))
+        for name in ("tests", "slow", "perf"):
+            self.assertIn("run: mkdir -p " + " ".join(local.FOLDERS) + "\n", jobs[name])
+        # a command as the process gets it: this interpreter, the matrix values, the results folder, --jobs
+        unit = [sys.executable, "tools/green_tests.py", "2", "--modes", "strict", "--json", "/r/green_tests.json"]
+        self.assertEqual(local.argv(local.UNIT, "strict", "/r", 2), unit)
+        sample = local.argv(local.STEPS[3][2], None, "/r", 2)
+        self.assertEqual(sample[sample.index("--batch"):sample.index("--batch") + 2],
+                         ["--batch", "local-py{}.{}".format(*sys.version_info[:2])])
+        self.assertIn("4", sample)                          # --workers 4: run_check's, not green_tests'
+
+    def test_run_ci_local_gives_every_step_cis_env_and_reports_a_failure(self):
+        """run_ci_local.main() as the processes see it: each step runs from the project folder with a throwaway HOME /
+        USERPROFILE in the printed results folder, CI's env plus its own (headroom 2 for perf only) and none of the
+        caller's HOUSE_SIM_*, HOUSE_AI_* or PYTHON* variables; a failed step does not stop the next, and the run exits
+        1."""
+        local = _load("run_ci_local_main_under_test", "tools/run_ci_local.py")
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append((cmd, kw))
+            return subprocess.CompletedProcess(cmd, 1 if "tools/py39_lint.py" in cmd else 0)
+        planted = {"HOUSE_SIM_STRICT": "1", "HOUSE_AI_X": "1", "PYTHONHASHSEED": "0", "PYTHONOPTIMIZE": "1"}
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, planted), mock.patch.object(local.subprocess, "run", fake_run), \
+                mock.patch.object(local, "FOLDERS", ()), contextlib.redirect_stdout(out):
+            status = local.main(["--only", "lint", "--only", "perf"])
+        results = re.search(r"^results: (.*)$", out.getvalue(), flags=re.M).group(1)
+        self.addCleanup(shutil.rmtree, results, True)
+        self.assertEqual(status, 1, out.getvalue())
+        self.assertIn("FAILED: lint", out.getvalue())
+        steps = [(cmd, kw) for cmd, kw in calls if cmd[0] == sys.executable]
+        self.assertEqual([cmd[1] for cmd, _ in steps], ["tools/py39_lint.py", "tools/green_tests.py"])
+        for _, kw in steps:
+            env = kw["env"]
+            self.assertEqual(kw["cwd"], local.ROOT)
+            self.assertEqual((env["HOME"], env["USERPROFILE"]), (os.path.join(results, "home"),) * 2)
+            self.assertEqual(set(planted) & set(env), set())
+            self.assertEqual({k: env[k] for k in local.ENV}, local.ENV)
+        self.assertEqual([kw["env"].get("HOUSE_SIM_PERF_HEADROOM") for _, kw in steps], [None, "2"])
 
 
 class RunCheckHardenedTests(unittest.TestCase):
