@@ -66,10 +66,10 @@ The expected failure on `test_sort_then_unsort_through_a_milestone_rewrite` is g
 
 **Needs your review.**
 
-1. **Scope: schema-4 (hardened) tasks only**, as `docs/design/VERIFY_HARDENING.md` 8.3 specifies. None of the 243
-   authored specs is schema 4 yet, and no schema-3 spec reads a milestone in its success predicates, so no verdict
-   changes today; Phase 5's pilot specs are the first to use it. Schema-3 tasks keep the old latching credit; extending
-   the rule to them is your call. *Update 2026-12-03:* still true on main; once [#16] merges, 12 specs are schema 4.
+1. **Scope: schema-4 (hardened) tasks only**, as `docs/design/VERIFY_HARDENING.md` 8.3 specifies. Since
+   [#16] merged ([2c6531a]), 12 of the 243 authored specs on main are schema 4: Phase 5's pilot specs, the first to
+   use it. No schema-3 spec reads a milestone in its success predicates, so no schema-3 verdict changes. Schema-3 tasks
+   keep the old latching credit; extending the rule to them is your call.
 2. `X-c77e2cbe7181f0-01`'s required milestone `tap_tested` reads an event record (`facts.action_times`, which persists),
    so it is not state-backed: the tap was tested, whatever the tap does later.
 
@@ -179,7 +179,8 @@ fix. Results per area below.
 ### 2.2 Branches (none deleted; commands for you to run if you agree)
 
 Measured 2026-12-03 against main [d8d74de] ("behind/ahead" = commits main has that the branch lacks / commits the
-branch has that main lacks). "Squash-merged" = its PR was merged by squash, so its own commits look unmerged.
+branch has that main lacks). "Squash-merged" = its PR was merged by squash, so its own commits look unmerged. The
+state and recommendation columns are updated to 2026-12-04, after the merges; the counts are as measured.
 
 | branch | behind/ahead | state | recommendation |
 |---|---|---|---|
@@ -192,56 +193,82 @@ branch has that main lacks). "Squash-merged" = its PR was merged by squash, so i
 | security/eval-hardening | 96/40 | squash-merged ([#14]), content in main | delete |
 | cleanup/public-release | 97/10 | squash-merged ([#12]); conflicts now only because main moved on | delete |
 | license/apache-2.0 | 121/2 | squash-merged ([#11]); conflicts now only because main moved on | delete |
-| fix/lawbook-test-order | 121/1 | its one-line test fix is ported to current main as PR [#19] | delete once [#19] merges |
-| fix/lawbook-registry-restore, docs/readme-refresh | 0/1, 0/2 | PRs [#19] and [#20] | delete once merged |
-| fix-p5/pilot | 0/88 (36/86 before main was merged into it) | open PR [#16] (Phase 5) | merge with Phase 3, then delete |
-| fix-p3/test-time | 0/106 | open PR [#22] (Phase 3), based on fix-p5/pilot | merge right after [#16], then delete |
-| fix-p2/perf-gate | 0/116 | open PR [#23] (Phase 2.3), based on fix-p3/test-time | merge after [#22], then delete |
-| fix/harness-worker-processes | 0/2 | open PR [#21] (harness worker processes) | delete once merged |
-| fix/compiled-index | 0/2 | open PR [#24] (stale spec index) | delete once merged |
-| docs/fix-report | not pushed when measured | the PR that adds this file and the fix report | merge last, then delete |
+| fix/lawbook-test-order | 121/1 | its one-line test fix was ported to main as PR [#19], now merged | delete |
+| fix/lawbook-registry-restore, docs/readme-refresh | 0/1, 0/2 | [#19] merged; [#20] open | delete fix/lawbook-registry-restore now, docs/readme-refresh once [#20] merges |
+| fix-p5/pilot | 0/88 (36/86 before main was merged into it) | merged ([#16]) | delete |
+| fix-p3/test-time | 0/106 | merged ([#22], retargeted to main first) | delete |
+| fix-p2/perf-gate | 0/116 | merged ([#23], retargeted to main first) | delete |
+| fix/harness-worker-processes | 0/2 | merged ([#21]) | delete |
+| fix/compiled-index | 0/2 | merged ([#24]) | delete |
+| docs/fix-report | not pushed when measured | PR [#25], which adds this file and the fix report | merge last, then delete |
 | flagship/home-reset | 122/25 | unmerged, conflicts, last commit 2026-11-05 | your call: close, or keep as the flagship sheet archive |
 | physics/one-room-trial | 121/1 | unmerged, conflicts (physics route steps 1-2) | keep until you decide the physics route |
 | physics/round-2 | 121/4 | unmerged, conflicts (physics round 2 review fixes) | keep until you decide the physics route |
-| wip/harness-threads | 122/1 | WIP snapshot, "do not merge", conflicts | delete once [#21] (the redone harness `--workers` fix) merges |
+| wip/harness-threads | 122/1 | WIP snapshot, "do not merge", conflicts | delete ([#21], the redone harness `--workers` fix, is merged) |
 
 The unrelated day-trader skill branch the audit flagged is already gone from the remote.
 
 ```sh
+# these can run now: merged or superseded as of 2026-12-04, and no open PR is based on them
 git push origin --delete audit-fix/phase1 fix/audit-phase0 fix-p4/on-phase1 fix-p6/on-phase4 hygiene/local-config
 git push origin --delete feature/gym-env security/eval-hardening cleanup/public-release license/apache-2.0
-# after PRs #19 and #20 merge:
-git push origin --delete fix/lawbook-test-order fix/lawbook-registry-restore docs/readme-refresh
-# after #21 merges:
+git push origin --delete fix/lawbook-test-order fix/lawbook-registry-restore
 git push origin --delete fix/harness-worker-processes wip/harness-threads
-# after #24 merges:
 git push origin --delete fix/compiled-index
-# after #16 merges, once #22's base is main:
 git push origin --delete fix-p5/pilot
-# after #22 merges, once #23's base is main:
 git push origin --delete fix-p3/test-time
-# after #23 and the fix report's PR merge:
-git push origin --delete fix-p2/perf-gate docs/fix-report
+git push origin --delete fix-p2/perf-gate
+# after #20 merges:
+git push origin --delete docs/readme-refresh
+# after this file's PR (#25) merges:
+git push origin --delete docs/fix-report
 ```
 
 ### 2.3 Protecting main
 
 On 2026-12-03, with your yes, the ruleset "Protect main" (id 28634961) was added: no force-push and no deletion of
-main, no bypass. No status check is required yet, so a red CI job blocks nothing. Phase 3 renames the CI jobs (the
-unit suite becomes one leg per mode, and a slow-set job is added), so the required checks should be set once Phase 3
-merges, naming the new jobs: `unit suite normal (<os>, Python <py>)`, `unit suite strict (<os>, Python <py>)` and
-`slow set (<os>, Python <py>)` for ubuntu-24.04 / windows-latest x 3.9 / 3.14, plus the perf job once Phase 2.3's
-blocking version merges (in [#23] it is `wall-clock bounds (<os>, headroom 2)`).
+main, no bypass. It still has only those two rules (`deletion` and `non_fast_forward`).
 
-**The perf job's headroom ([#23], added 2026-12-03): your call.** [#23] runs CI's perf job with headroom 2: every
-absolute bound is in effect doubled there (two ratio bounds keep their value; locally every bound is asserted as
-written). The worst test in CI's last 20 perf runs ran at 1.48 times its bound:
+**Required status checks: not set yet, waiting on you.** No status check is required, so a red CI job blocks nothing.
+Phase 3 ([#22]) and Phase 2.3 ([#23]) are merged, so the job names are final. Require these 14 checks, named as in
+main's CI run on [3a53c1f]:
+
+```text
+unit suite normal (ubuntu-24.04, Python 3.9)
+unit suite normal (ubuntu-24.04, Python 3.14)
+unit suite normal (windows-latest, Python 3.9)
+unit suite normal (windows-latest, Python 3.14)
+unit suite strict (ubuntu-24.04, Python 3.9)
+unit suite strict (ubuntu-24.04, Python 3.14)
+unit suite strict (windows-latest, Python 3.9)
+unit suite strict (windows-latest, Python 3.14)
+slow set (ubuntu-24.04, Python 3.9)
+slow set (ubuntu-24.04, Python 3.14)
+slow set (windows-latest, Python 3.9)
+slow set (windows-latest, Python 3.14)
+wall-clock bounds (ubuntu-24.04, headroom 2)
+wall-clock bounds (windows-latest, headroom 2)
+```
+
+Leave "Require branches to be up to date" off. On GitHub: Settings > Rules > Rulesets > Protect main > Require status
+checks to pass > Add checks. Or from a shell:
+
+```sh
+gh api -X PUT repos/kingkeanu-shirani/house/rulesets/28634961 --input ruleset.json
+```
+
+where `ruleset.json` holds all three rules: `deletion`, `non_fast_forward`, and `required_status_checks` with the 14
+checks above as contexts and `strict_required_status_checks_policy` false.
+
+**The perf job's headroom ([#23], merged 2026-12-04): your call.** Since [#23], CI's perf job runs with headroom 2:
+every absolute bound is in effect doubled there (two ratio bounds keep their value; locally every bound is asserted
+as written). The worst test in CI's last 20 perf runs ran at 1.48 times its bound:
 `test_geometric_realistic_observe_overhead_is_small`, about 14.7 ms against 10 ms, after Phase 1's sight fix made a
 geometric observe about 8% slower on one machine ([#15]; the bound was not raised). Main was already at 11.1-11.3 ms on
 Windows CI before that. So part of what the headroom absorbs is a slowdown in the code, not only slower runners. Whether
 2 is right is yours to decide.
 
-## Phase 3: test time ([#22], branch fix-p3/test-time, not merged yet)
+## Phase 3: test time ([#22], merged as [261b4d2])
 
 - **Measured result (quiet machine, this Windows PC, 8 logical processors, py3.14, 4 workers).** `green_tests.py 4`
   (both modes) 2,228 s -> 1,698 s; `--modes normal` 1,025 s -> 786 s (-23%). The slow set, a new CI job on every push,
@@ -269,8 +296,8 @@ Windows CI before that. So part of what the headroom absorbs is a slowdown in th
 - **Your local contributor notes (untracked).** Their CI line should say the spec sample runs with `--workers 4` in
   the normal leg only, the unit suite runs one leg per mode (`green_tests.py 4 --modes <mode>`), and the slow set runs
   as `python tools/green_tests.py 4 "slow_*.py"`. Any green_tests run replaces `results/green_tests.json`; `--json
-  FILE` keeps both. *Update 2026-12-03:* once [#23] merges, the line that calls the perf jobs informational is out of
-  date (the perf job fails the build), and `tools/run_ci_local.py` runs CI's steps locally.
+  FILE` keeps both. *Update 2026-12-04:* [#23] is merged, so the line that calls the perf jobs informational is out
+  of date (the perf job fails the build), and `tools/run_ci_local.py` runs CI's steps locally.
 
 ## Phase 4: runtime hot spots (PR [#17])
 
@@ -288,12 +315,12 @@ determinism hashes are byte-identical to Phase 1's.
 - **Kept out on purpose.** The old Phase 0 copy of `tools/determinism_hashes.py` (`515c892`) was not replayed onto this
   branch: PR [#7] holds the current tool, and a second copy would conflict with it.
 - **Pre-existing unused imports**, not touched by Phase 4: `random` in `kernel/realism.py`; `RECOGNIZE_FIELDS` and
-  `VIEW_LEVELS` in `tests/test_camera_realism.py`. To remove after the merges.
+  `VIEW_LEVELS` in `tests/test_camera_realism.py`. Still on main at [3a53c1f]; remove them in a follow-up.
 - **Not checked locally:** CI's spec sample, the full `--perf` job, a real Python 3.9 interpreter. *Update
   2026-12-03:* on [#17]'s tip [815894d], the unit suite and spec sample passed on Ubuntu and Windows, Python 3.9 and
   3.14, in the push and pull-request runs (the informational perf job failed once on Windows).
 
-## Phase 5: schema-4 pilot (PR [#16])
+## Phase 5: schema-4 pilot (PR [#16], merged as [2c6531a])
 
 PR [#16] moves 12 specs to schema 4 and closes 35 cheats (27 of the review's games, N1-N8). Its "Needs the owner's
 decision" section has the full text. In short (spec ids are shortened to a prefix, each unique in the catalog; for
@@ -310,9 +337,9 @@ example T-151f is `T-151f6733397156-01`):
 - Small spec calls: the earring's end place (T-d389), the drip tray (T-ea2be), the G4 waive rule (X-bc4e).
 - Four `scene_exception` escapes wait for accepted records in `catalog/review/exemptions.jsonl` (gate G9): T-35ef,
   T-d389, T-dde0, T-e262.
-- `test_eval_viewer.py` now takes 23-29 minutes because it fully verifies a schema-4 spec; CI's job limit is 180.
-  *Update 2026-12-03:* [#22] moves that case to the slow set's `tests/slow_eval_viewer.py` ([ec968fb]); there it took
-  718 s normal and 936 s strict (12-16 minutes) in the final measurement run.
+- On [#16]'s branch, `test_eval_viewer.py` took 23-29 minutes because it fully verified a schema-4 spec (CI's job
+  limit is 180). [#22], now merged, moved that case to the slow set's `tests/slow_eval_viewer.py` ([ec968fb]); there
+  it took 718 s normal and 936 s strict (12-16 minutes) in the final measurement run.
 
 ## Phase 6: docs and bloat (PR [#18])
 
@@ -381,48 +408,48 @@ Measured on the Phase 6 branch. Nothing here was split; each is a future, separa
 2. **Archive or delete `docs/ARCHITECTURE.md` and `docs/EXTENDING.md`?** They describe the first prototype, now carry
    a banner saying so, and nothing links to them.
 3. **`demos/replays/`: keep.** The 5 rebuilt replays are valid; one test and four docs use them.
-4. **The perf job: blocking once [#23] merges.** [#23] (open, stacked on [#22]) ports the audit's Phase 2.3: the perf
-   job runs with headroom 2 and fails the build (no `continue-on-error`). The headroom is your call (2.3). Until it
-   merges, main's perf job stays informational (`continue-on-error: true` in ci.yml, pinned by
-   `tests/test_ci_tools.py`).
-5. **Old local branches** `fix-p6/helpers`, `fix-p6/docs` and `fix-p6/bloat` (and `fix-p4/*`) are superseded once the
-   stacked branches merge. Deleting them is your call; nothing was deleted.
+4. **The perf job: blocking since [#23] merged ([3a53c1f]).** [#23] ports the audit's Phase 2.3: main's perf job runs
+   with headroom 2 and fails the build (no `continue-on-error`, pinned by `tests/test_ci_tools.py`). The headroom is
+   your call (2.3).
+5. **Old local branches** `fix-p6/helpers`, `fix-p6/docs` and `fix-p6/bloat` (and `fix-p4/*`) are superseded now that
+   the stacked branches are merged. Deleting them is your call; nothing was deleted.
 
-## Merge state (2026-12-03)
+## Merge state (2026-12-04 UTC)
 
-Merged into main with merge commits: [#7] ([dedcb05]), [#17] ([1992740]), [#18] ([d8d74de], retargeted to main after
-[#17]).
+Merged into main with merge commits, in this order:
 
-Open PRs, in the order to merge them. "Green" is CI as read at 15:27 UTC: every unit-suite, slow-set, spec-sample
-and blocking perf leg passed; the informational "wall-clock bounds alone" jobs do not count.
+| order | PR | merge commit | merged (UTC) |
+|---|---|---|---|
+| 1 | [#7] (Phase 0 tool) | [dedcb05] | 2026-12-03 06:07 |
+| 2 | [#17] (Phase 4) | [1992740] | 2026-12-03 06:08 |
+| 3 | [#18] (Phase 6), retargeted to main after [#17] | [d8d74de] | 2026-12-03 06:08 |
+| 4 | [#19] (lawbook test) | [6bcfcea] | 2026-12-04 02:01 |
+| 5 | [#21] (harness worker processes), at its last commit [f9030fd] | [4ee9eda] | 2026-12-04 02:02 |
+| 6 | [#24] (stale spec index) | [8706297] | 2026-12-04 02:02 |
+| 7 | [#16] (Phase 5) | [2c6531a] | 2026-12-04 02:02 |
+| 8 | [#22] (Phase 3) | [261b4d2] | 2026-12-04 02:02 |
+| 9 | [#23] (Phase 2.3) | [3a53c1f], main's tip | 2026-12-04 02:02 |
 
-1. Outside the [#16], [#22], [#23] stack, in any order relative to it. [#20] conflicts in README.md with [#21] and
-   with [#16] (so also with [#22] and [#23], which contain [#16]); the README is combined when they merge.
-   - [#19] (lawbook test fix): green.
-   - [#20] (README rewrite): green.
-   - [#21] (harness worker processes): green on [fe1b70a]. A script that runs harness episodes with `workers` must do it
-     under `if __name__ == "__main__":`; without it the workers failed and the calling process did not exit.
-     `docs/TRAINING.md` says this for `ProcessVectorEnv`. [f9030fd], pushed to [#21] at 15:34 UTC (after this read),
-     addresses the hang: by its message and diff, `run(workers > 1)` first starts one worker and raises
-     `RuntimeError` naming the guard when it cannot start, and `docs/EVAL_HARNESS.md` now says a calling script
-     needs the guard. It adds a test. Not run here; its CI had not finished at 15:39 UTC.
-   - [#24] (stale spec index): not green yet (CI started at 15:18 UTC). The committed `tasks/specs.jsonl` is 6 rows
-     behind `tasks/authored/` on main; until [#24] merges, `--task ID` and `--demo ID` run older versions of those 6
-     specs. [#24] rebuilds it, adds `tests/test_compiled_index.py`, which fails whenever the index drifts, and stops
-     `--compile` rewriting `catalog/manifest.json` with CRLF on Windows ([26224ed], [9b42c5c]). [#16]'s branch got the
-     same rebuild for its 18 rows ([cffab0f]). [#16] already had its own LF fix for the manifest ([31a4ad5]); [#24]
-     now carries that exact code ([858865e]), so the two merge cleanly in either order.
-2. [#16] (Phase 5), then [#22] (Phase 3) right after it: [#16] alone makes two of CI's four configurations hit GitHub's
-   3-hour limit, and [#22] fixes that. [#16]: not green yet (no completed run; the runs on [cffab0f] were queued or
-   running). [#22]: green.
-3. [#23] (Phase 2.3), retargeted to main once [#22] merges: not green yet (its blocking perf job passed in both runs,
-   5 legs were still running).
-4. The fix report's PR (branch docs/fix-report, with this file), last.
+Two PRs were retargeted to main first: [#22] from fix-p5/pilot, and [#23] from fix-p3/test-time. `git merge-tree`
+showed each clean on main. Before each merge on 2026-12-04, every PR's CI was green, except the informational
+"wall-clock bounds alone" jobs (allowed to fail; [#23]'s blocking perf job replaces them) and [#16]'s three Windows
+suite runs, which hit GitHub's 3-hour limit as expected ([#22] fixes that). Main's own push run on [3a53c1f] had not
+finished when this was written.
 
-[#20] rewrites the README; [#16], [#21] and [#22] also change it ([#20] conflicts there with [#21] and with [#16]), so
-the README needs combining when they merge.
+Still to merge: [#20] (README rewrite) is open. Main was merged into its branch as [616bcbc] (no rebase), so its README
+combines the rewrite with each merged PR's README lines. Its CI on [616bcbc] was running, and it merges before this
+file's PR, [#25], which merges last.
 
-Before merging, PRs [#7], [#16], [#17] and [#18] were merged locally (never pushed) onto main at [51a5204] and tested as
+**Determinism on merged main.** After the merges, `tools/determinism_hashes.py` (default options, a fresh detached
+worktree, Python 3.14) on [3a53c1f] gave 194 cases, 0 errors, set digest
+`c01c03e363bfff117a86eeceaf1c0f360faf8b599d597c7f1c22c77be638ed1e`. `--compare` against the integration tree's hashes
+(`67a2806`, measured before the merges) gave 194 cases, 0 differing: the same digest. So [#24], [#16]'s index rebuild
+[cffab0f] and [#21]'s last commit [f9030fd], which that tree lacked, change no hashed output.
+
+**Your main checkout.** It was fast-forwarded to [3a53c1f]. Its untracked `HUMAN_REVIEW.md` has the same path as this
+file, so it will block the pull once [#25] merges: move it aside before pulling.
+
+Earlier, PRs [#7], [#16], [#17] and [#18] were merged locally (never pushed) onto main at [51a5204] and tested as
 one tree:
 - the merges were clean, including the four docs that [#16] and [#18] both edit (README, KERNEL_API, PERCEPTION,
   tools_vehicles), with no doubled or contradictory text;
@@ -432,9 +459,10 @@ one tree:
 - determinism: the combined tree hashes byte-identically to Phase 5 alone (194 cases, 0 differing), so [#7], [#17] and
   [#18] change no outputs.
 
-After the merges: `tests/test_eval_viewer.py` writes 200 cached houses and 4 idle files into the checkout's git-ignored
-`reports/cache/` (main already does this). Fix: point `HOUSE_SIM_HOUSE_CACHE` at the test's temp folder and set
-`HOUSE_SIM_RUN_CACHE=0` in its setUpClass.
+On the local merge [51a5204], `tests/test_eval_viewer.py` wrote 200 cached houses and 4 idle files into the
+checkout's git-ignored `reports/cache/`; main did this before the merges too. On [3a53c1f] neither viewer test sets
+the cache variables. Fix: point `HOUSE_SIM_HOUSE_CACHE` at the test's temp folder and set `HOUSE_SIM_RUN_CACHE=0` in
+its setUpClass.
 
 [#7]: https://github.com/kingkeanu-shirani/house/pull/7
 [#8]: https://github.com/kingkeanu-shirani/house/pull/8
@@ -452,6 +480,7 @@ After the merges: `tests/test_eval_viewer.py` writes 200 cached houses and 4 idl
 [#22]: https://github.com/kingkeanu-shirani/house/pull/22
 [#23]: https://github.com/kingkeanu-shirani/house/pull/23
 [#24]: https://github.com/kingkeanu-shirani/house/pull/24
+[#25]: https://github.com/kingkeanu-shirani/house/pull/25
 [d8d74de]: https://github.com/kingkeanu-shirani/house/commit/d8d74de4af9ef5ff3c35d43eced00df5f4a7a32f
 [dedcb05]: https://github.com/kingkeanu-shirani/house/commit/dedcb05633403ffb035ad448e21e97b148fc1473
 [1992740]: https://github.com/kingkeanu-shirani/house/commit/1992740322a3b25799f6e9e8a750df2ea9929a60
@@ -471,10 +500,12 @@ After the merges: `tests/test_eval_viewer.py` writes 200 cached houses and 4 idl
 [cac9951]: https://github.com/kingkeanu-shirani/house/commit/cac9951de8c347e4c8d2ea7cf495a3431a709fcf
 [91bf8bf]: https://github.com/kingkeanu-shirani/house/commit/91bf8bfe975f5ed033304179a12ff917e7e71ba9
 [ec968fb]: https://github.com/kingkeanu-shirani/house/commit/ec968fb2f56c28515b2373a6fc4098f7727f0691
-[fe1b70a]: https://github.com/kingkeanu-shirani/house/commit/fe1b70a68d7e45ecd7380205502238b03273773e
 [f9030fd]: https://github.com/kingkeanu-shirani/house/commit/f9030fd8201f4dc66b5c4318e57c8b2ca25af21b
-[26224ed]: https://github.com/kingkeanu-shirani/house/commit/26224ed6631bb795de7c5489f91499fe4fb3b9db
-[9b42c5c]: https://github.com/kingkeanu-shirani/house/commit/9b42c5c528a83f58e8be96cc2b35833ac1c73321
 [cffab0f]: https://github.com/kingkeanu-shirani/house/commit/cffab0f13d6cbb3bccf0ccee7b5ffec31f2bbab4
-[31a4ad5]: https://github.com/kingkeanu-shirani/house/commit/31a4ad50e55e9dd766aae11750a4b58180ecb3a1
-[858865e]: https://github.com/kingkeanu-shirani/house/commit/858865e5186a850ef050e9f41f723887bf593508
+[6bcfcea]: https://github.com/kingkeanu-shirani/house/commit/6bcfcea1b5675e9ff208e035d6d562eb52a9c785
+[4ee9eda]: https://github.com/kingkeanu-shirani/house/commit/4ee9edaa48528e1bbda60714e76df05b08d87431
+[8706297]: https://github.com/kingkeanu-shirani/house/commit/8706297c9138d228e8092e2b35f5e560f8900a84
+[2c6531a]: https://github.com/kingkeanu-shirani/house/commit/2c6531a7954e0b746797596e2b7a1ea68f0e66e7
+[261b4d2]: https://github.com/kingkeanu-shirani/house/commit/261b4d2c3427303552f7da683ba42f6bc83d3472
+[3a53c1f]: https://github.com/kingkeanu-shirani/house/commit/3a53c1f3ea973acc71b27ab8284223264b093b2e
+[616bcbc]: https://github.com/kingkeanu-shirani/house/commit/616bcbc7ab9034c700e6a5330b8c1d7b306c85e8

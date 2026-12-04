@@ -9,13 +9,14 @@ how the audit's ground rules were kept, and what waits on the owner.
 - The owner's open items are in [`HUMAN_REVIEW.md`](../HUMAN_REVIEW.md), the owner's review notes. Section 7 lists what
   waits on the owner.
 
-State of the pull requests on 2026-12-03:
+State of the pull requests on 2026-12-04 UTC:
 
-- **Merged to main** (main is at [`d8d74de`][d8d74de]): [#7] (Phase 0 tool), [#8] (2.1), [#11] (licence), [#12]
+- **Merged to main** (main is at [`3a53c1f`][3a53c1f]): [#7] (Phase 0 tool), [#8] (2.1), [#11] (licence), [#12]
   (public-release cleanup), [#13] (training env), [#14] (secrets in results), [#15] (Phase 1), [#17] (Phase 4) and
-  [#18] (Phase 6).
-- **Open**: [#16] (Phase 5), [#22] (Phase 3, stacked on #16), [#23] (Phase 2.3, stacked on #22), [#19] (lawbook test),
-  [#20] (README), [#21] (harness worker processes) and [#24] (stale spec index).
+  [#18] (Phase 6). On 2026-12-04, in this order: [#19] (lawbook test), [#21] (harness worker processes), [#24] (stale
+  spec index), [#16] (Phase 5), [#22] (Phase 3) and [#23] (Phase 2.3). The merge commits are in `HUMAN_REVIEW.md`,
+  "Merge state".
+- **Open**: [#20] (README), then this report's PR [#25], which merges last.
 - The after numbers were measured on a local integration branch: main `d8d74de` merged with #16 and #19 to #23 (#24
   came later), plus one README-only commit (`67a2806`). It was never pushed, so it never ran in CI.
 
@@ -23,9 +24,9 @@ State of the pull requests on 2026-12-03:
 
 - **Fixed and merged:** T-442191's oracle (a plan now names only what the robot has seen), B-gaming-4, the shared tool
   settings, most Phase 4 hot spots (58 `json.dumps` per look, was 657; oracle peak RSS 32% lower), the README and the
-  v1 report. B-spec-9 is fixed for schema-4 tasks only, and no spec on main is schema 4 until [#16] merges.
-- **Fixed in open PRs:** a perf job that fails the build and one local CI command ([#23]), parallel harness episodes
-  that corrupted each other ([#21]), the lawbook test ([#19]), a stale committed spec index ([#24]).
+  v1 report. B-spec-9 is fixed for schema-4 tasks only; since [#16] merged, 12 specs on main are schema 4.
+- **Fixed and merged on 2026-12-04:** a perf job that fails the build and one local CI command ([#23]), parallel
+  harness episodes that corrupted each other ([#21]), the lawbook test ([#19]), a stale committed spec index ([#24]).
 - **Partly fixed:**
   - test time ([#22]): main suite 11.5 min plus a 12-16 min slow set, not ~5 min. The suite and slow set together cost
     about 25% more CPU than the baseline suite, mostly one new schema-4 viewer case;
@@ -36,13 +37,15 @@ State of the pull requests on 2026-12-03:
   - idle systems, shared helpers (6 so far), bloat.
 - **Not reproducible:** the licence branch was already merged; the day-trader branch was already gone. **Deferred:**
   large-file refactors, decay-math unit tests, the sight corner-cell fault.
-- **Determinism:** Phases 4 and 6 and #21 reproduce their base hashes; the final tree equals main + #16 on 194 cases.
-  Phases 1 and 5 change behaviour on purpose. **Skips:** 2 remain (Linux-only `/proc`; no setuptools), no expected
-  failure.
+- **Determinism:** Phases 4 and 6 and #21 reproduce their base hashes; the final tree equals main + #16 on 194 cases,
+  and merged main equals the final tree. Phases 1 and 5 change behaviour on purpose. **Skips:** 2 remain (Linux-only
+  `/proc`; no setuptools), no expected failure.
 - **Not like for like:** the before suite wall times may not be comparable per mode (section 3); CPU is the fair
   measure.
-- **Waits on the owner:** seven merges in order (then this report's), branch deletions, required checks, the perf
-  headroom, lines in the owner's local contributor notes, judgement calls.
+- **Merge state:** six of the seven PRs that were open merged on 2026-12-04; [#20] (README) merges next and this
+  report's PR [#25] last.
+- **Waits on the owner:** required status checks on main (not set yet), branch deletions, the perf headroom, lines in
+  the owner's local contributor notes, judgement calls.
 
 ## 2. Each audit finding
 
@@ -61,7 +64,7 @@ log of its suite run was not kept, which limits the suite comparison (section 3)
 | 1.1 | T-442191e0145b6b-01's oracle names `obj_78b331e2` before the robot has seen it | fixed | [#15]: [c9554bb], [4fd1774], [366a413] | `tests/test_perceive_before_naming.py` (8 tests); `test_benchmark_tool.RestoredOracleCaseTests` |
 | 1.1 | Check every other spec; a lint that fails on the same mistake | partly fixed | [#15]: [c9554bb], [366a413] | the runner raises `PlanError`, so such a spec fails verification; 243 of 243 pass on seed 41, own mode and forced realistic ([#15], [#16]) |
 | 1.1 | Put T-442191e0145b6b-01 back in the default benchmark; no notes | partly fixed (one note kept, the owner's choice) | [#15]: [21f4adc] | `test_benchmark_tool.RestoredOracleCaseTests.test_the_cleaning_oracle_succeeds_without_diverging_from_its_plan`; the benchmark run in section 3 does not diverge but still prints one note |
-| 1.2 | B-spec-9: sort, collect the milestone, unsort, still pass | fixed for schema 4 (no merged spec is schema 4 until #16) | [#15]: [822017c], [89a3fd6], [759a927] | `test_critique_cases.MilestoneRewriteGames.test_sort_then_unsort_through_a_milestone_rewrite` (no longer an expected failure); `MilestoneRewriteLater`; `MilestoneCredit` |
+| 1.2 | B-spec-9: sort, collect the milestone, unsort, still pass | fixed for schema 4 (12 specs on main since #16) | [#15]: [822017c], [89a3fd6], [759a927] | `test_critique_cases.MilestoneRewriteGames.test_sort_then_unsort_through_a_milestone_rewrite` (no longer an expected failure); `MilestoneRewriteLater`; `MilestoneCredit` |
 | 1.3 | B-gaming-4: `$max:<field>` returns None, so "clean" of a dirty thing is never scored | fixed | [#15]: [db57818], [5a78d94] | `test_cleaning_hardening.TruthTests.test_clean_dirty_and_sanitized_read_the_highest_level` (skip removed) |
 | 1.3 | Other `$` operators that return None | not reproducible (checked, none found) | - | the others in use (`$contents`, `$subtree_mass_kg`) were already implemented and tested; no other exists |
 | 1.4 | Every skip and expected failure: fix it or justify it | partly fixed: the 17 that fired are fixed (15) or justified (2); the 177 kept guards are justified by category | [#15]: [15200f4], [ed7c850], [dee2669], [ca78a58], [fe6e70b], [64825ed] | full suite: 2 skips fire, 0 expected failures (section 5) |
@@ -80,10 +83,10 @@ log of its suite run was not kept, which limits the suite comparison (section 3)
 - **1.1, the note.** The tiny workload stops every case at 5 steps and the restored oracle needs 55, so the run still
   ends with "the oracle did not succeed". The audit asked for no notes; the owner chose to keep this one ([#15],
   decision 7).
-- **1.2, the scope.** Only schema-4 tasks, as `docs/design/VERIFY_HARDENING.md` 8.3 specifies. On main today no
-  authored spec is schema 4, so the merged fix protects none until [#16] merges; schema-3 tasks keep the old latching
-  credit. No schema-3 spec reads a milestone in its success predicates (231 remain schema 3 or lower after #16), so
-  no verdict changes today.
+- **1.2, the scope.** Only schema-4 tasks, as `docs/design/VERIFY_HARDENING.md` 8.3 specifies. Since [#16] merged
+  ([2c6531a]), 12 authored specs on main are schema 4, and the fix covers them; schema-3 tasks keep the old latching
+  credit. No schema-3 spec reads a milestone in its success predicates (231 remain schema 3 or lower), so no schema-3
+  verdict changes.
 - **1.4, what changed.** All 220 markers in 70 files were read. 8 tests that skipped or were expected to fail now run
   and pass. The 7 domain-fallback tests now rerun themselves in a child process without the owning domain, so they
   run in CI. Guards that turned an exception into a skip now fail.
@@ -100,12 +103,12 @@ log of its suite run was not kept, which limits the suite comparison (section 3)
 |---|---|---|---|---|
 | 2.1 | A tracked local tool-settings file blanket-allows shell, write and web tools | fixed | [#8]: [7ffd07b], [e7325df] | the local tool settings and contributor notes are no longer tracked, and `.gitignore` ignores them and their local overrides. No test pins it. |
 | 2.2 | List every remote branch with a recommendation and delete commands | fixed; deletion is the owner's | - | `HUMAN_REVIEW.md` 2.2 |
-| 2.2 | `fix/lawbook-test-order` is an unmerged fix | fixed (open) | [#19]: [7bd6e30] | `test_physics_data.LawbookTests.test_registration_order_and_duplicates` failed on main once `register_laws()` had run; it passes with the fix |
+| 2.2 | `fix/lawbook-test-order` is an unmerged fix | fixed | [#19]: [7bd6e30] | `test_physics_data.LawbookTests.test_registration_order_and_duplicates` failed on main once `register_laws()` had run; it passes with the fix |
 | 2.2 | `license/apache-2.0` is an unmerged fix | not reproducible | [#11]: [fb94f3b] | it was merged by squash; its content is in main |
 | 2.2 | The unrelated day-trader skill branch | not reproducible | - | already gone from the remote |
-| 2.3 | The perf job has `continue-on-error` | fixed (open) | [#23]: [41e4e75], [3f9580a] | `test_ci_tools.GreenTestsTests.test_headroom_widens_every_bound_in_the_perf_job_only`; the CI pins in `test_ci_tools.py` |
-| 2.3 | Keep perf bounds on in the main job, or say why not | fixed (open), by explaining | [#23] | the main job runs 4 test processes on a shared runner, so a bound there fails for reasons that are not regressions; the bounds are asserted in their own job |
-| 2.3 | One local command that runs what CI runs | fixed (open) | [#23]: [09c483b], [d460176] | `test_ci_tools.ProcessToolTests.test_run_ci_local_runs_cis_own_lines`, `...test_run_ci_local_gives_every_step_cis_env_and_reports_a_failure` |
+| 2.3 | The perf job has `continue-on-error` | fixed | [#23]: [41e4e75], [3f9580a] | `test_ci_tools.GreenTestsTests.test_headroom_widens_every_bound_in_the_perf_job_only`; the CI pins in `test_ci_tools.py` |
+| 2.3 | Keep perf bounds on in the main job, or say why not | fixed, by explaining | [#23] | the main job runs 4 test processes on a shared runner, so a bound there fails for reasons that are not regressions; the bounds are asserted in their own job |
+| 2.3 | One local command that runs what CI runs | fixed | [#23]: [09c483b], [d460176] | `test_ci_tools.ProcessToolTests.test_run_ci_local_runs_cis_own_lines`, `...test_run_ci_local_gives_every_step_cis_env_and_reports_a_failure` |
 
 - **2.1.** No shared settings file was kept.
 - **2.3, the headroom.** CI's perf job runs with headroom 2: its clocks run twice slow, so every absolute bound is in
@@ -114,11 +117,11 @@ log of its suite run was not kept, which limits the suite comparison (section 3)
   `test_geometric_realistic_observe_overhead_is_small`, at about 14.7 ms against 10 ms, after Phase 1's sight fix made
   a geometric observe about 8% slower on one machine ([#15]; the bound was not raised). Main was already at 11.1-11.3
   ms on Windows CI before that. So part of what the headroom absorbs is a slowdown in the code, not only slower
-  runners. Main's own perf job (informational) fails today without headroom: that test at 0.01098 s on Windows and
-  0.01036 s on Ubuntu against 0.01 s, and `test_props_is_fast` at 15.01 us against 15 us on Ubuntu (run 47047774223,
-  strict mode).
-  [#23]'s job with headroom 2 passes on both systems. The audit asked for headroom, but whether 2 is right is the
-  owner's call (section 7).
+  runners. Before [#23], main's own perf job (informational) failed without headroom: that test at 0.01098 s on
+  Windows and 0.01036 s on Ubuntu against 0.01 s, and `test_props_is_fast` at 15.01 us against 15 us on Ubuntu (run
+  47047774223, strict mode).
+  [#23]'s job with headroom 2 passed on both systems; since [#23] merged, it is main's perf job and fails the build.
+  The audit asked for headroom, but whether 2 is right is the owner's call (section 7).
 - **2.3, not checked.** The long steps of `tools/run_ci_local.py` (unit suite, slow set, spec sample) were not run end
   to end through the script; each command was run on its own.
 - **Also done.** With the owner's yes, a ruleset now protects main from force-push and deletion (`HUMAN_REVIEW.md`
@@ -128,12 +131,12 @@ log of its suite run was not kept, which limits the suite comparison (section 3)
 
 | item | finding | status | PR and commits | proof |
 |---|---|---|---|---|
-| 3 | The suite takes 30+ min; target ~5 min on a laptop | partly fixed (open) | [#22] | section 3: the main suite takes 11 min 26 s (normal) and 13 min 15 s (strict) on 6 workers, plus the slow set; no laptop was timed |
-| 3.1 | Run only the domains under test, in a minimal house | partly fixed (open) | [#22]: [e029823] | each twin waits inside `only_systems(...)` (`tests/only_systems.py`; `test_outdoor_plants.OnlySystemsTests`); no per-test domain subset or minimal house |
-| 3.2 | A coarse-step mode, proven equivalent | partly fixed (open) | [#22]: [e63b38d], [99e2614], [1360e21], [3902cca] | 8 `..._at_the_models_period` twins; exact equality, no tolerance, for compost, pests and root rot (`tests/slow_outdoor_plants_*.py`) |
+| 3 | The suite takes 30+ min; target ~5 min on a laptop | partly fixed | [#22] | section 3: the main suite takes 11 min 26 s (normal) and 13 min 15 s (strict) on 6 workers, plus the slow set; no laptop was timed |
+| 3.1 | Run only the domains under test, in a minimal house | partly fixed | [#22]: [e029823] | each twin waits inside `only_systems(...)` (`tests/only_systems.py`; `test_outdoor_plants.OnlySystemsTests`); no per-test domain subset or minimal house |
+| 3.2 | A coarse-step mode, proven equivalent | partly fixed | [#22]: [e63b38d], [99e2614], [1360e21], [3902cca] | 8 `..._at_the_models_period` twins; exact equality, no tolerance, for compost, pests and root rot (`tests/slow_outdoor_plants_*.py`) |
 | 3.3 | Test decay math through the tick function | deferred | - | [#22] does not do it |
-| 3.4 | One slow end-to-end test per domain, nightly or opt-in | partly fixed, other design (open): 3 of 16 domains | [#22]: [da61bf2] | `tests/slow_*.py` (10 tests) run in their own CI job on every push and fail the build |
-| 3.5 | No loss of coverage; counts and assertions before and after | fixed (open) | [#22] | every old test id is accounted for (same id, moved or renamed), and an assertion census shows after contains before ([#22]) |
+| 3.4 | One slow end-to-end test per domain, nightly or opt-in | partly fixed, other design: 3 of 16 domains | [#22]: [da61bf2] | `tests/slow_*.py` (10 tests) run in their own CI job on every push and fail the build |
+| 3.5 | No loss of coverage; counts and assertions before and after | fixed | [#22] | every old test id is accounted for (same id, moved or renamed), and an assertion census shows after contains before ([#22]) |
 
 - **3.2.** No fast-forward mode was added to the engine. A twin runs the same scene with only its domain's own model,
   at that model's period. The dry-out and damp-cushion twins differ from the every-system run, so they claim no
@@ -174,10 +177,10 @@ log of its suite run was not kept, which limits the suite comparison (section 3)
 
 | item | finding | status | PR and commits | proof |
 |---|---|---|---|---|
-| 5.1 | Move 15-20 gameable specs to schema 4 with realistic perception | partly fixed (open) | [#16]: [2bbecd3] and 11 more spec commits | CI's spec sample: all 12 pass G1 and G2; full-level `--verify`: 11 PROVISIONAL, 1 FAIL, 0 HARDENED |
-| 5.2 | An adversarial test per known exploit | partly fixed (open) | [#16]: [ed9baca], [c8e7e06] | `tests/test_known_exploits.py` (`PilotGameTests`): each closed game is a wrong plan that fails for its expected label |
-| 5.3 | Regenerate `verification.jsonl` and `coverage.csv`; stale rows obvious; no false DONE | fixed (open) | [#16]: [44cf135] | `test_eval_audit.ReportTests` (3 tests); the final `--verify` gives DONE 231, STUB 12, TODO 2,476, BLOCKED 1, 0 stale |
-| 5.4 | `docs/SCHEMA4_MIGRATION.md` | fixed (open) | [#16]: [a8d3b72] | the file |
+| 5.1 | Move 15-20 gameable specs to schema 4 with realistic perception | partly fixed | [#16]: [2bbecd3] and 11 more spec commits | CI's spec sample: all 12 pass G1 and G2; full-level `--verify`: 11 PROVISIONAL, 1 FAIL, 0 HARDENED |
+| 5.2 | An adversarial test per known exploit | partly fixed | [#16]: [ed9baca], [c8e7e06] | `tests/test_known_exploits.py` (`PilotGameTests`): each closed game is a wrong plan that fails for its expected label |
+| 5.3 | Regenerate `verification.jsonl` and `coverage.csv`; stale rows obvious; no false DONE | fixed | [#16]: [44cf135] | `test_eval_audit.ReportTests` (3 tests); the final `--verify` gives DONE 231, STUB 12, TODO 2,476, BLOCKED 1, 0 stale |
+| 5.4 | `docs/SCHEMA4_MIGRATION.md` | fixed | [#16]: [a8d3b72] | the file |
 
 - **5.1.** 20 specs holding 47 of the review's games were picked (4 of the 47 were already caught). 12 moved to schema
   4. The other 8 each need engine work or a decision (`HUMAN_REVIEW.md`, Phase 5). None is HARDENED: that needs many
@@ -196,8 +199,8 @@ log of its suite run was not kept, which limits the suite comparison (section 3)
   Phase 1 code).
 - **5.3.** A schema-4 spec counts as DONE only with a HARDENED record, so DONE went from 243 to 231. The generated
   files are not committed ([#12]).
-- **Golden.** The 13 room-golden entries re-recorded in [91bf8bf], each with its reason in the commit message, wait
-  for the owner's review.
+- **Golden.** The 13 room-golden entries re-recorded in [91bf8bf], each with its reason in the commit message, are on
+  main with [#16] and still wait for the owner's review.
 
 ### Phase 6: docs and bloat
 
@@ -221,26 +224,33 @@ log of its suite run was not kept, which limits the suite comparison (section 3)
 
 - [#7]: `tools/determinism_hashes.py`, the before/after hash set the audit's determinism rule asks for ([d7a3c1b],
   [8ae7507]).
-- [#21] (open): `--run-agent --workers N` ran episodes in threads that shared module-level state. On main, 1 of 150
-  oracle episodes changed silently at 4 threads, and errors appeared that no single episode gives. Episodes now run in
-  spawned worker processes ([fe1b70a]). With pinned nonces, `--workers 4` and `--workers 1` give the same records for
-  150 of 150 episodes per agent. Test: `test_eval_harness.TestEndToEnd.test_parallel_workers_give_the_same_records`.
-  A second commit, [f9030fd], came after the final run (see "Spawned workers need a main guard" below).
+- [#21] (merged as [4ee9eda]): `--run-agent --workers N` ran episodes in threads that shared module-level state. On
+  main, 1 of 150 oracle episodes changed silently at 4 threads, and errors appeared that no single episode gives.
+  Episodes now run in spawned worker processes ([fe1b70a]). With pinned nonces, `--workers 4` and `--workers 1` give
+  the same records for 150 of 150 episodes per agent. Test:
+  `test_eval_harness.TestEndToEnd.test_parallel_workers_give_the_same_records`. A second commit, [f9030fd], came after
+  the final run (see "Spawned workers need a main guard" below).
 - [#12] (public-release cleanup) removed the local release gate and `tools/orchestration/`; CI is the check now.
   [#13] (training env) and [#14] (keys and proxy passwords kept out of results) are merged. None of the three was an
   audit item.
 
 ### Found during the work
 
-Fixed (open):
+Fixed and merged:
 
-- **Stale spec index.** `--verify` rewrites the committed `tasks/specs.jsonl` and `tasks/id_to_family.jsonl`: 6 rows
-  are stale on main, 18 with #16. `--task ID` and `--demo ID` read that index, so on main a fresh clone runs the older
-  version of those 6 specs, until `--verify` or `--compile` is run or [#24] merges. [#24] rebuilds main's index, adds
-  `tests/test_compiled_index.py`, which fails whenever the committed index differs from what the compiler builds from
-  `tasks/authored/`, and stops `--compile` rewriting `catalog/manifest.json` with CRLF on Windows ([26224ed],
-  [9b42c5c]). #16's branch got the same rebuild for its 18 rows ([cffab0f]). #16 already had its own LF fix for the
-  manifest ([31a4ad5]); #24 now carries that exact code ([858865e]), so the two merge cleanly in either order.
+- **Stale spec index.** `--verify` rewrites the committed `tasks/specs.jsonl` and `tasks/id_to_family.jsonl`: before
+  [#24], 6 rows were stale on main, 18 with #16. `--task ID` and `--demo ID` read that index, so a fresh clone of main
+  ran the older version of those 6 specs. [#24] (merged as [8706297]) rebuilt main's index and stopped `--compile`
+  rewriting `catalog/manifest.json` with CRLF on Windows ([26224ed], [9b42c5c]). Its `tests/test_compiled_index.py` is
+  on main and fails whenever the committed index differs from what the compiler builds from `tasks/authored/`. #16's
+  branch got the same rebuild for its 18 rows ([cffab0f]). #16 already had its own LF fix for the manifest
+  ([31a4ad5]); #24 carries that exact code ([858865e]), so the two merged cleanly.
+- **Spawned workers need a main guard.** A script that starts harness workers or `ProcessVectorEnv` must do it under
+  `if __name__ == "__main__":`. `docs/TRAINING.md` says so for `ProcessVectorEnv`. `docs/EVAL_HARNESS.md` did not say
+  it for `run(workers=N)` before [f9030fd], [#21]'s last commit. Without the guard the workers failed and the calling
+  process did not exit. Since [f9030fd], `run(workers > 1)` first starts one worker and raises `RuntimeError` naming
+  the guard when it cannot start, a test runs an unguarded script and expects that error, and `docs/EVAL_HARNESS.md`
+  says a calling script needs the guard. Its CI was green, and it is on main with [#21] ([4ee9eda]). Not run locally.
 
 Still open:
 
@@ -248,13 +258,6 @@ Still open:
   CPU than the baseline suite (3,763 s against 3,018 s). Without it, about the same (3,100 s).
 - **Cached houses in the checkout.** `test_eval_viewer.py` writes cached houses into the git-ignored `reports/cache/`
   (`HUMAN_REVIEW.md`, "Merge state").
-- **Spawned workers need a main guard.** A script that starts harness workers or `ProcessVectorEnv` must do it under
-  `if __name__ == "__main__":`. `docs/TRAINING.md` says so for `ProcessVectorEnv`; `docs/EVAL_HARNESS.md` does not say
-  it for `run(workers=N)` on main or on [#21]'s first commit. Without the guard the workers failed and the calling
-  process did not exit. [f9030fd], pushed to [#21] at 15:34 UTC on 2026-12-03, addresses it. By its message and diff,
-  `run(workers > 1)` first starts one worker and raises `RuntimeError` naming the guard when it cannot start, a test
-  runs an unguarded script and expects that error, and `docs/EVAL_HARNESS.md` now says a calling script needs the
-  guard. Not run here; its CI had not finished at 15:39 UTC.
 - **Sight and perception.** The corner-cell fault (geometry:2) and the recycling-bin reading outside its tolerance
   (T-c49fadcea69182-01) wait on the owner (`HUMAN_REVIEW.md` 1.5 and 1.1).
 
@@ -376,15 +379,18 @@ The after figures come from the final measurement run (raw files `suite_normal.j
 | #7, #16, #17 and #18 merged locally on main [51a5204] | against #16 alone | 194 | 0 differing | [#17], [#18] |
 | [#21] harness worker processes | main [d8d74de] against the branch at [fe1b70a], harness path | 180 | 0 differing (both `865107af...`) | [#21] |
 | Final integrated tree | `67a2806` against [9652568] (main + #16) | 194 | 0 differing (both `c01c03e363bfff117a86eeceaf1c0f360faf8b599d597c7f1c22c77be638ed1e`) | final measurement run (`det_final.json`, `det_base_9652568.json`, `det_compare.log`) |
+| Merged main | [3a53c1f] against `67a2806` (`det_final.json`) | 194 | 0 errors, 0 differing (same digest, `c01c03e3...`) | after the merges: default options, a fresh detached worktree, Python 3.14 |
 
 - **Phases that must not change outputs.** Phase 4 ([#17]) and Phase 6 ([#18]) reproduce Phase 1's set exactly, as
   the audit's determinism rule asks: record the hashes before a performance change, get the same hashes after it.
   [#21] changes no harness hash, and with pinned nonces its worker processes give the same records as one process.
   The tool runs single episodes; it does not run `--workers`.
 - **The final tree.** It equals main + #16 on all 194 cases, so [#22], [#23], [#19], [#20] and [#21] move no hash.
-  [#24], #16's index rebuild ([cffab0f]) and #21's second commit ([f9030fd]) came after the final run and were not
-  hashed.
-  The oracle now succeeds in all 90 episodes (the baseline failed 5, all T-442191e0145b6b-01).
+  [#24], #16's index rebuild ([cffab0f]) and #21's second commit ([f9030fd]) came after the final run, so it did not
+  hash them. The oracle now succeeds in all 90 episodes (the baseline failed 5, all T-442191e0145b6b-01).
+- **Merged main.** After the merges, main at [3a53c1f] gives the final tree's set digest on all 194 cases, with 0
+  errors (`--compare` against `det_final.json`: 0 differing). Merged main holds [#24], [cffab0f] and [f9030fd], so
+  they change no hashed output either.
 - **Phases that change behaviour on purpose, so not hash-identical to `e74e8b2`.** Phase 1 ([#15]): the plan runner
   (perceive before naming), state-backed milestone credit, `$max:`, the sight fixes and five spec edits. Phase 5
   ([#16]): 12 specs moved to schema 4, plus engine fixes. Of its 30 differing cases, 21 are A-04b40946bea880-01 (a
@@ -412,7 +418,7 @@ The full-domain run (CI's configuration), normal and strict mode, on the integra
   `tools/green_tests.py` fails a run only on a perf-marked test that skips its body, and records any other skip in its
   JSON.
 - **Wall-clock bounds.** The 27 registered bounds run their bodies in correctness runs without asserting the time
-  (`HOUSE_SIM_PERF_TESTS=0`). The perf job asserts them alone; [#23] makes that job fail the build.
+  (`HOUSE_SIM_PERF_TESTS=0`). The perf job asserts them alone and, since [#23] merged, fails the build.
 
 ## 6. Ground rules
 
@@ -422,7 +428,7 @@ The audit set eight ground rules. How each was kept:
    (section 5). Still to know:
    - the 177 kept skip guards are justified by category, and no gate catches one that starts to fire (1.4);
    - two golden re-records, each with a line-by-line reason in its commit message: [47528c6] (Phase 1, merged with
-     [#15]) and [91bf8bf] (Phase 5, waiting for review);
+     [#15]) and [91bf8bf] (Phase 5, merged with [#16]; its 13 entries still wait for the owner's review);
    - the perf job's headroom of 2 widens every absolute bound on CI, partly over a slowdown Phase 1 caused (2.3);
    - T-e262f715d0bd60-01 fails the room golden's plain run, which CI's default runs do not show (5.1);
    - the benchmark still prints one note (1.1).
@@ -450,51 +456,72 @@ The audit set eight ground rules. How each was kept:
    | [#15] | yes (102 files, 6,419 tests); after it, 8 test fixes landed without a full rerun | full suite on [2236d37]; CI green on [64825ed] |
    | [#17] | on [2236d37], which contains it; not on its tip [815894d] | CI green on [815894d] |
    | [#18] | on [2236d37]; its tip [f387a3a] changes one doc | CI green on [f387a3a] |
-   | [#16] | yes (103 files, 6,460 tests) | local merge with #7, #17 and #18 (6,528 tests); no completed CI run |
+   | [#16] | yes (103 files, 6,460 tests) | local merge with #7, #17 and #18 (6,528 tests); CI on [cffab0f] green except three Windows suite runs that hit GitHub's 3-hour limit ([#22] fixes that) |
    | [#22] | yes, default suite and slow set | CI push and pull-request runs on [5dcf85d] green |
-   | [#23] | no: `test_ci_tools` and `--perf` | the final run |
-   | [#19], [#20], [#21] | no: 1, 1 and 19 test files | the final run; CI green ([#21] on [fe1b70a]) |
-   | [#24] | no: `test_compiled_index`, `test_eval_audit` and `test_lint`, normal and strict | not the final run (it came later); CI on [9b42c5c] still running |
+   | [#23] | no: `test_ci_tools` and `--perf` | the final run; CI on [ffeaa3c] green before its merge |
+   | [#19], [#20], [#21] | no: 1, 1 and 19 test files | the final run; CI green ([#21] on [fe1b70a] and on its last commit [f9030fd]) |
+   | [#24] | no: `test_compiled_index`, `test_eval_audit` and `test_lint`, normal and strict | not the final run (it came later); CI on [858865e] green before its merge; merged main's hashes (section 4) |
 
    The final run covers every PR except [#24], #16's index rebuild [cffab0f] and #21's second commit [f9030fd], which
    came after it: main suite and slow set, normal and strict, 0 failures (section 3).
 8. **Python 3.9.** `tools/py39_lint.py` on the final tree: 573 files, 0 violations. CI's Python 3.9 legs passed on
    main [d8d74de] and on #22's [5dcf85d]. The integrated tree itself never ran under a real Python 3.9.
 
-**CI as read on 2026-12-03 at 15:27 UTC** (`gh pr checks`, `gh run list`; the informational "wall-clock bounds alone"
-jobs do not count):
+**CI before the merges**, as read on 2026-12-03 at 15:27 UTC and again before each merge on 2026-12-04 (`gh pr checks`,
+`gh run list`; the informational "wall-clock bounds alone" jobs do not count):
 
 | ref | result |
 |---|---|
 | main [d8d74de] (run 47047774223) | unit suite and spec sample green on all 4 configurations; the informational perf job failed on both systems (2.3) |
 | [#19] [7bd6e30], [#20] [ae99b32], [#21] [fe1b70a] | green: every unit-suite and spec-sample leg passed in the push and pull-request runs |
-| [#16] [cffab0f] (runs 47137041671, 47137053273) | no completed run: the runs on [918d1a7] and [9652568] were cancelled; the runs on [cffab0f] started at 15:18 UTC and were queued or running |
+| [#16] [cffab0f] (runs 47137041671, 47137053273) | green except three Windows suite runs, which hit GitHub's 3-hour job limit as expected ([#22], merged right after it, fixes that); the earlier runs on [918d1a7] and [9652568] were cancelled |
 | [#22] [5dcf85d] (push run 47100250210, pull-request run 47100304271) | green: every unit-suite and slow-set leg passed in both runs, Ubuntu and Windows, Python 3.9 and 3.14; the informational perf job failed on Windows in both |
-| [#23] [ffeaa3c] (runs 47100256383, 47100357820) | not finished: the blocking perf job with headroom 2 passed on both systems in both runs; every leg that had finished was green; 5 legs were still running |
-| [#24] [9b42c5c] (runs 47136901830, 47136939237) | not finished: started at 15:18 UTC; the 8 unit-suite and spec-sample legs were running; the informational perf job passed on Ubuntu and failed on Windows (as on main) |
+| [#23] [ffeaa3c] (runs 47100256383, 47100357820) | green: the blocking perf job with headroom 2 passed on both systems in both runs |
+| [#24] [858865e] | green |
 
 So the slow-set twins' exact equalities passed on Linux and on Python 3.9 in CI.
 
-After this read, [f9030fd] was pushed to [#21] at 15:34 UTC. Its push and pull-request runs (47140190141,
-47140201618) had not finished at 15:39 UTC, so [#21] is green only on [fe1b70a].
+[f9030fd], pushed to [#21] at 15:34 UTC on 2026-12-03, was green too; [#21] merged at that commit. [#20]'s CI on
+[616bcbc] (main merged in) and main's own push run on [3a53c1f] had not finished when this was written.
 
 ## 7. What waits on the owner
 
 Each item points to a section of `HUMAN_REVIEW.md`.
 
-1. **Merges** ("Merge state", Phase 3). [#19], [#20], [#21] and [#24] can merge in any order relative to the stack.
-   Merge [#16] and then [#22] right after it: #16 alone takes two CI configurations past GitHub's 3-hour job limit,
-   and #22 brings them back under it. Then [#23] (retargeted to main), and this report's PR last. One conflict needs
-   resolving by hand: [#20] rewrites the README and conflicts there with #21 and with #16 (so also #22 and #23). #16,
-   #21 and #22 also change the README, and #23 will update its "Tests and CI" lines after #20, so the README needs
-   combining when they merge.
-2. **Branch deletions** (2.2). The `git push origin --delete` commands are listed, including those for the open PRs'
-   branches once they merge, and `wip/harness-threads` once [#21] lands.
-3. **Required checks** (2.3). Set them once #22 and #23 merge, using the new job names.
+1. **Merges** ("Merge state"). Done on 2026-12-04: [#19], [#21], [#24], [#16], [#22] and [#23], in that order, with
+   #22 and #23 retargeted to main first. [#20]'s README conflict was resolved by merging main into its branch. [#20]
+   merges next, and this report's PR [#25] last.
+2. **Branch deletions** (2.2). The `git push origin --delete` commands are listed. Most can run now;
+   `docs/readme-refresh` waits on [#20], and `docs/fix-report` on this report's PR.
+3. **Required status checks on main** (2.3). Not set yet; this waits on the owner. The ruleset "Protect main" (id
+   28634961) has only `deletion` and `non_fast_forward`, so a red CI job blocks nothing. Require these 14 checks, named
+   as in main's CI run on [3a53c1f], with "Require branches to be up to date" off:
+
+   ```text
+   unit suite normal (ubuntu-24.04, Python 3.9)
+   unit suite normal (ubuntu-24.04, Python 3.14)
+   unit suite normal (windows-latest, Python 3.9)
+   unit suite normal (windows-latest, Python 3.14)
+   unit suite strict (ubuntu-24.04, Python 3.9)
+   unit suite strict (ubuntu-24.04, Python 3.14)
+   unit suite strict (windows-latest, Python 3.9)
+   unit suite strict (windows-latest, Python 3.14)
+   slow set (ubuntu-24.04, Python 3.9)
+   slow set (ubuntu-24.04, Python 3.14)
+   slow set (windows-latest, Python 3.9)
+   slow set (windows-latest, Python 3.14)
+   wall-clock bounds (ubuntu-24.04, headroom 2)
+   wall-clock bounds (windows-latest, headroom 2)
+   ```
+
+   On GitHub: Settings > Rules > Rulesets > Protect main > Require status checks to pass > Add checks. Or run
+   `gh api -X PUT repos/kingkeanu-shirani/house/rulesets/28634961 --input ruleset.json`, where `ruleset.json` holds
+   all three rules: `deletion`, `non_fast_forward`, and `required_status_checks` with the 14 checks as contexts and
+   `strict_required_status_checks_policy` false.
 4. **Lines in the owner's local contributor notes** (untracked; `HUMAN_REVIEW.md` Phase 3, last bullet): the unit
    suite runs one leg per mode, the spec sample runs in the normal leg with `--workers 4`, and the slow set runs as
-   `python tools/green_tests.py 4 "slow_*.py"`. After #23, the line that calls the perf jobs informational is out of
-   date, and `tools/run_ci_local.py` runs CI's steps.
+   `python tools/green_tests.py 4 "slow_*.py"`. Since [#23] merged, the line that calls the perf jobs informational
+   is out of date, and `tools/run_ci_local.py` runs CI's steps.
 5. **Judgement calls.**
    - 1.1: two spec edits (A-926bc611ae9158-01, T-28ff695081cd2c-01; the other three were signed off in [#15]); the
      sink-base plumbing layout; T-c49fadcea69182-01's tolerance. The gate verdict changes need nothing more: the gate
@@ -505,7 +532,7 @@ Each item points to a section of `HUMAN_REVIEW.md`.
    - 2.3: whether headroom 2 is right, given that part of the 1.48 comes from Phase 1's slower sight check.
    - Phase 3: whether the slow set runs nightly; mildew counted by two domains; tank bacteria that ignore
      temperature; a cached drying answer.
-   - Phase 4: the untested memo branch; unused imports to remove after the merges.
+   - Phase 4: the untested memo branch; the unused imports still on main.
    - Phase 5: the specs not migrated; the 13 golden entries of [91bf8bf]; battery B8; small spec choices; four
      `scene_exception` escapes waiting for review records. For T-e262f715d0bd60-01: give the golden's run the
      verifier's hold allowance, or accept that only `HOUSE_SIM_GOLDEN_ALL=1` reports it. Also decide what a migrated
@@ -513,7 +540,7 @@ Each item points to a section of `HUMAN_REVIEW.md`.
    - 6.2 to 6.5: where to archive the removed bloat, the next helper increments, the refactor candidates,
      `tasks/examples/`, the v1 docs and old local branches.
 
-`HUMAN_REVIEW.md` is current as of 2026-12-03.
+`HUMAN_REVIEW.md` is current as of 2026-12-04 UTC.
 
 ## 8. Not checked
 
@@ -529,10 +556,10 @@ Each item points to a section of `HUMAN_REVIEW.md`.
   re-run on the final tree.
 - The long steps of `tools/run_ci_local.py` were not run end to end through the script.
 - The determinism hash set does not run `--workers`.
-- [#24], #16's index rebuild [cffab0f] and #21's [f9030fd] were not part of the integrated tree: no full suite, no
-  hashes. Whether
-  `test_compiled_index` passes once both #16 and #24 are merged was not run (the merged index equals #16's).
-- The CI state is as read at 15:27 UTC on 2026-12-03 (#21's new runs at 15:39 UTC), with some runs still going.
+- [#24], #16's index rebuild [cffab0f] and #21's [f9030fd] were not part of the integrated tree, so no local full
+  suite ran on them. Merged main, which holds them, hashes the same (section 4). `test_compiled_index` was not run
+  locally on merged main, which has both #16 and #24 (the merged index equals #16's).
+- Main's own CI run on [3a53c1f] and [#20]'s on [616bcbc] had not finished when this was written (section 6).
 
 [#7]: https://github.com/kingkeanu-shirani/house/pull/7
 [#8]: https://github.com/kingkeanu-shirani/house/pull/8
@@ -550,6 +577,7 @@ Each item points to a section of `HUMAN_REVIEW.md`.
 [#22]: https://github.com/kingkeanu-shirani/house/pull/22
 [#23]: https://github.com/kingkeanu-shirani/house/pull/23
 [#24]: https://github.com/kingkeanu-shirani/house/pull/24
+[#25]: https://github.com/kingkeanu-shirani/house/pull/25
 [e74e8b2]: https://github.com/kingkeanu-shirani/house/commit/e74e8b227167318ffdba1919e83fa8e40b372fc1
 [d8d74de]: https://github.com/kingkeanu-shirani/house/commit/d8d74de4af9ef5ff3c35d43eced00df5f4a7a32f
 [9652568]: https://github.com/kingkeanu-shirani/house/commit/9652568347767f36137178d936f44b21ffe3c8b3
@@ -619,3 +647,8 @@ Each item points to a section of `HUMAN_REVIEW.md`.
 [918d1a7]: https://github.com/kingkeanu-shirani/house/commit/918d1a7f1f8724708cf44fb8c16a829d24404b0a
 [ffeaa3c]: https://github.com/kingkeanu-shirani/house/commit/ffeaa3c443188499edb2dd73757724f50a742a66
 [858865e]: https://github.com/kingkeanu-shirani/house/commit/858865e5186a850ef050e9f41f723887bf593508
+[4ee9eda]: https://github.com/kingkeanu-shirani/house/commit/4ee9edaa48528e1bbda60714e76df05b08d87431
+[8706297]: https://github.com/kingkeanu-shirani/house/commit/8706297c9138d228e8092e2b35f5e560f8900a84
+[2c6531a]: https://github.com/kingkeanu-shirani/house/commit/2c6531a7954e0b746797596e2b7a1ea68f0e66e7
+[3a53c1f]: https://github.com/kingkeanu-shirani/house/commit/3a53c1f3ea973acc71b27ab8284223264b093b2e
+[616bcbc]: https://github.com/kingkeanu-shirani/house/commit/616bcbc7ab9034c700e6a5330b8c1d7b306c85e8
