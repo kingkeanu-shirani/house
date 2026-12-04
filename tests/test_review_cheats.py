@@ -44,8 +44,8 @@ GAMED = ("T-d389e2979f6aad T-c49fadcea69182 T-151f6733397156 X-c77e2cbe7181f0 T-
          "A-afe8d8c6d6d883 T-457afb032d7be7 T-e9cf6ca709ec77 X-bc4e8d373e62c5 A-04b40946bea880 T-e262f715d0bd60 "
          "T-d8d0ca913007d4 T-718ad251e38789 T-70a9e6a7a83f64 T-5d63abe55f7147 T-c39a630dc5c6f6 T-2e07f1f4626671").split()
 # the gamed specs whose game the review's reports describe as a scene tell or a label check, measured by S6 and B13 rather
-# than by a plan one can write down in the wrong-plan format
-NO_PLAN = {"A-b6bf8052cc5211": "the NOT FRAGILE label: the plan needs the box's packing helpers (kept for WP12's migration)"}
+# than by a plan one can write down in the wrong-plan format (none left: A-b6bf8052cc5211's false label is kept in lens B)
+NO_PLAN = {}
 _READY = []
 
 

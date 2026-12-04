@@ -29,13 +29,30 @@ OTHER_KEY_HEX = hashlib.sha256(b"another unit-test split key").hexdigest()
 SHRED = "T-dde0975c7a26b8-01"     # "Shred documents when instructed": 2 variants with different instructions
 PAPER = "T-0242c820d56e7e-01"     # "Refill printer paper": no variants
 EXAMPLES = ROOT / "tasks" / "authored" / "admin_inventory__examples.json"
+# SHRED as authored before its schema-4 migration: a schema-4 spec gets hidden seeds only with HARDENED evidence
+# (15.5), and these tests exercise the legacy path with two instruction variants
+LEGACY_SHRED = ROOT / "tests" / "data" / "lint_cases" / (SHRED + ".json")
 PRIVATE_PHRASINGS = ["The office printer has run dry of paper; please top up its tray.",
                      "Somebody needs to feed the printer in the office some paper. Could you do that?"]
 
 
+def examples():
+    legacy = json.loads(LEGACY_SHRED.read_text(encoding="utf-8"))
+    specs = json.loads(EXAMPLES.read_text(encoding="utf-8"))["specs"]
+    return [legacy if s["catalog_id"] == SHRED else s for s in specs]
+
+
 def example_specs(*ids):
-    specs = {s["catalog_id"]: s for s in json.loads(EXAMPLES.read_text(encoding="utf-8"))["specs"]}
+    specs = {s["catalog_id"]: s for s in examples()}
     return [specs[i] for i in ids]
+
+
+def write_examples(folder):
+    """The examples file, with SHRED in its legacy form, written into folder; returns its path."""
+    path = Path(folder) / EXAMPLES.name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"specs": examples()}, indent=1, ensure_ascii=False), encoding="utf-8")
+    return path
 
 
 @contextlib.contextmanager
@@ -519,7 +536,8 @@ class ManifestBuildTests(Isolated):
 
     def test_cli_build_raises_k_to_cover_every_variant(self):
         manifest_file, commit_file = self.tmp / "m2.json", self.tmp / "c2.json"
-        code, out = run_cli(["--build-test-manifest", "--file", str(EXAMPLES), "--only", SHRED, "--k", "1",
+        examples_file = write_examples(self.tmp / "authored")
+        code, out = run_cli(["--build-test-manifest", "--file", str(examples_file), "--only", SHRED, "--k", "1",
                              "--specs", "candidates", "--workers", "1", "--manifest", str(manifest_file),
                              "--commitment", str(commit_file)])
         self.assertEqual(code, 0, out)
@@ -628,7 +646,7 @@ class VerifiedSpecsTests(Isolated):
         (root / "catalog" / "raw").mkdir(parents=True)
         shutil.copy2(ROOT / "catalog" / "raw" / "household_catalog.txt", root / "catalog" / "raw")
         (root / "tasks" / "authored").mkdir(parents=True)
-        shutil.copy2(EXAMPLES, root / "tasks" / "authored")
+        write_examples(root / "tasks" / "authored")
         shutil.copytree(ROOT / "tasks" / "templates", root / "tasks" / "templates")
         (root / "reports").mkdir()
         current = fingerprint(root)

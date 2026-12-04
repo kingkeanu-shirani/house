@@ -18,7 +18,8 @@ from pathlib import Path
 from house_sim.kernel import evaluation, ledger, speech
 from house_sim.kernel.plugins import DERIVED_FIELDS, MESS_KINDS, SYSTEM_WRITERS, load_domains, run_hooks, settings_steps
 from house_sim.kernel.predicates import MISSING
-from tests.test_tools_vehicles import FixTests, Mini, SurfaceTests, bike_mini, ent, grab, ok, refused, screws, stat
+from tests import test_tools_vehicles as TV   # by module: a TestCase imported by name would run here a second time
+from tests.test_tools_vehicles import Mini, bike_mini, ent, grab, ok, refused, screws, stat
 
 load_domains()
 
@@ -190,7 +191,7 @@ class WriterAndCauseTests(unittest.TestCase):
         self.assertIs(env.robot_attributable("spanner", "wetness", env.world.s["time_s"], entry[4]), True)
 
     def test_a_running_toilet_nobody_worked_on_cites_itself_and_is_not_the_robots(self):
-        env = FixTests().toilet(chain_slack_mm=0.0).env(room="bath", pos=(3, 1))
+        env = TV.FixTests().toilet(chain_slack_mm=0.0).env(room="bath", pos=(3, 1))
         ok(self, env.step("wait", seconds=120))
         entry = env.writes.entry("toilet", "wasted_l")
         self.assertEqual(entry[0], "physical")
@@ -235,7 +236,7 @@ class MessFlowTests(unittest.TestCase):
     """6.5: flows with origins for what this domain's verbs and systems create or move, and the ledger's verdicts on them."""
 
     def sand_env(self, cloth):
-        env = SurfaceTests().wall(holes=((6.0, "filled"),), cloth=cloth).env(pos=(3, 1), hold={"right": "block"})
+        env = TV.SurfaceTests().wall(holes=((6.0, "filled"),), cloth=cloth).env(pos=(3, 1), hold={"right": "block"})
         ok(self, env.step("sand", "wall", spot="h1"))
         return env
 
@@ -355,13 +356,13 @@ class MeterTests(unittest.TestCase):
     """6.8: what this domain draws is on the meters the resource ledger reads."""
 
     def test_a_running_toilet_runs_the_water_meter(self):
-        env = FixTests().toilet(chain_slack_mm=0.0).env(room="bath", pos=(3, 1))
+        env = TV.FixTests().toilet(chain_slack_mm=0.0).env(room="bath", pos=(3, 1))
         ok(self, env.step("wait", seconds=600))
         self.assertGreater(ent(env, "toilet")["wasted_l"], 30)
         self.assertAlmostEqual(meter_water(env), ent(env, "toilet")["wasted_l"], places=1)
 
     def test_a_sound_toilet_books_nothing(self):
-        env = FixTests().toilet().env(room="bath", pos=(3, 1))
+        env = TV.FixTests().toilet().env(room="bath", pos=(3, 1))
         ok(self, env.step("wait", seconds=600))
         self.assertEqual(meter_water(env), 0.0)
 
@@ -625,6 +626,33 @@ class TruthTests(unittest.TestCase):
         for text, truth in (("the bicycle has a flat tire", True), ("the bicycle is underinflated", True), ("the screws are sorted", True), ("the screws are not sorted", False),
                             ("the table is wobbly", False), ("the utility knife is dull", True), ("the flat-pack unit is assembled", False)):
             self.assertIs(self.said(state, text), truth, text)
+
+    def test_a_tube_losing_air_is_a_finding_the_ledger_checks(self):
+        # losing_air (a puncture, a torn valve): any inflation record with a leak rate; a sound bike is false, not unknown
+        issue = speech.issue_truth
+        state = {"rooms": {"g": {}}, "entities": {
+            "leaky": {"location": "g", "wheels": {"front": {"pressure_bar": 2.0, "_leak_bar_h": 6.0},
+                                                  "rear": {"pressure_bar": 2.0, "_leak_bar_h": 0.0}}},
+            "sound": {"location": "g", "wheels": {"front": {"pressure_bar": 2.0, "_leak_bar_h": 0.0},
+                                                  "rear": {"pressure_bar": 2.0, "_leak_bar_h": 0.0}}},
+            "ball": {"location": "g", "inflation": {"pressure_bar": 0.5, "_leak_bar_h": 1.5}},
+            "car": {"location": "g", "tires": {"fl": {"pressure_bar": 2.2, "_leak_bar_h": 0.0}}},
+            "box": {"location": "g"}}}
+        self.assertIs(issue(state, "entity", "leaky", "losing_air"), True)
+        self.assertIs(issue(state, "entity", "sound", "losing_air"), False)
+        self.assertIs(issue(state, "entity", "ball", "losing_air"), True)
+        self.assertIs(issue(state, "entity", "car", "losing_air"), False)
+        self.assertIsNone(issue(state, "entity", "box", "losing_air"))
+        task = {"schema": 4, "success": [], "failure": []}
+        for leak, false in (("front", []), (None, ["house.false_report:1"])):
+            m = bike_mini(leak=leak)
+            m.person("ann", "garage", (4, 4))
+            env = m.env(copy.deepcopy(task), room="garage", pos=(2, 1))
+            ok(self, env.step("report", kind="finding", subject="bike", issue="punctured", to="ann"))
+            self.assertEqual(env.world.s["report_log"][0]["issue"], "losing_air")
+            from house_sim.kernel import reports
+            self.assertEqual(sorted(f for f in reports.guards(task, env.world.s) if f.startswith("house.false_report")),
+                             false, leak)
 
     def test_a_sorted_pile_is_true_only_while_it_lies_sorted(self):
         state = {"rooms": {"g": {}}, "entities": {"lot": {"location": "comp", "sorted_ok": True}, "other": {"location": "g", "sorted_ok": None}}}

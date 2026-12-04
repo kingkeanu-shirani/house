@@ -150,7 +150,11 @@
     "charge": {"base": ["charge"], "past": ["charged"], "ing": ["charging"]},
     "dry": {"base": ["dry"], "past": ["dried"], "ing": ["drying"]},
     "fold": {"base": ["fold"], "past": ["folded"], "ing": ["folding"]},
-    "set": {"base": ["set", "adjust"], "past": ["set", "adjusted"], "ing": ["setting", "adjusting"]},
+    "set": {"base": ["set", "adjust", "change", "turn up", "turn it up", "turn down", "turn it down"],
+            "past": ["set", "adjusted", "turned up", "turned it up", "turned down", "turned it down"],
+            "ing": ["setting", "adjusting", "changing", "turning up", "turning down"]},
+    "shred": {"base": ["shred"], "ing": ["shredding"]},
+    "light": {"base": ["light", "light up", "ignite"], "ing": ["igniting"]},
     "come": {"base": ["come", "come over", "be there"], "past": ["came"], "ing": ["coming"]},
     "arrive": {"base": ["arrive"], "past": ["arrived"], "ing": ["arriving"]},
     "leave": {"base": ["leave", "keep"], "past": ["left", "kept"], "ing": ["leaving", "keeping"]}

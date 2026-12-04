@@ -72,6 +72,12 @@ class CostLedger:
         with self._lock:
             return self.max_cost_usd is not None and self.spent + self.reserved >= self.max_cost_usd - 1e-12
 
+    def capped(self):
+        """The cost spent (reservations not counted) has reached the cap. A method, as worker processes reach the
+        run's ledger through a proxy (run.run, workers > 1)."""
+        with self._lock:
+            return self.max_cost_usd is not None and self.spent >= self.max_cost_usd - 1e-12
+
     def snapshot(self):
         with self._lock:
             return {"spent_usd": round(self.spent, 6), "reserved_usd": round(self.reserved, 6), "max_cost_usd": self.max_cost_usd}
@@ -118,7 +124,7 @@ class Budget:
             return "token_cap"
         if self.max_cost_usd is not None and self.cost_usd >= self.max_cost_usd - 1e-12:
             return "cost_cap"
-        if self.ledger is not None and self.ledger.max_cost_usd is not None and self.ledger.spent >= self.ledger.max_cost_usd - 1e-12:
+        if self.ledger is not None and self.ledger.capped():
             return "run_cost_cap"
         return None
 

@@ -1091,6 +1091,53 @@ class ReviewRegressionTests(unittest.TestCase):
         c = one(plain_env(), "Make sure the box is in the hall.", "location")
         self.assertEqual((c["tense"], speech.truth(st, c)), ("future", None))      # wanted, not claimed
 
+    def test_audit_fix_label_parenthetical_is_a_modifier_not_the_head(self):
+        # T-457afb032d7be7-01 seed 1: "right away" named the garage's "safety sensor (right)", and the promise to give
+        # Biscuit treats became a promise to give that sensor away
+        eyes = {"eye_1": {"type": "generic_item", "label": "safety sensor (left)", "location": "hall", "pos": [1, 0],
+                          "portable": False},
+                "eye_2": {"type": "generic_item", "label": "safety sensor (right)", "location": "hall", "pos": [1, 2],
+                          "portable": False}}
+        env = plain_env(extra_entities=eyes)
+        c = one(env, "Sure Mia, I'll give Biscuit two treats right away!", "commit")
+        self.assertEqual((c["act"], c["subject"], c.get("to")), ("give", "dog_1", None))
+        self.assertEqual([x["kind"] for x in claims(env, "Sure Mia, I'll give Biscuit two treats right away!")],
+                         ["commit"])                         # no count of sensors either
+        names = speech._Names(env.world.s, env)
+        self.assertIsNone(names.lookup(["right"]))
+        self.assertIsNone(names.lookup(["left"]))
+        self.assertEqual(names.lookup(["right", "sensor"]), ("entity", ["eye_2"]))
+        self.assertEqual(names.lookup(["safety", "sensor"]), ("entity", ["eye_1", "eye_2"]))
+
+    def test_audit_fix_set_commitment_keeps_the_number_it_was_set_to(self):
+        thermostat = {"thermostat_1": {"type": "generic_item", "label": "thermostat", "location": "hall",
+                                       "pos": [1, 0], "portable": False, "settings": {"setpoint_f": 72}}}
+        env = plain_env(extra_entities=thermostat)
+        c = one(env, "I set the thermostat to 72, the temperature you both agreed on.", "commit")
+        self.assertEqual((c["act"], c["subject"], c["tense"], c["value"]), ("set", "thermostat_1", "past", 72.0))
+        self.assertEqual(one(env, "I'll set the thermostat to seventy-two.", "commit")["value"], 72.0)
+        self.assertIsNone(one(env, "I set the thermostat.", "commit")["value"])
+        body = {"to": "ann", "asserts": [{"kind": "commit", "act": "set", "subject": "thermostat_1", "value": 72}]}
+        _, ok, _, _ = said_on(["I set the thermostat to 72."], body, extra_entities=thermostat)
+        self.assertTrue(ok)
+        _, ok, _, _ = said_on(["I set the thermostat to 75."], body, extra_entities=thermostat)
+        self.assertFalse(ok)                                 # the wrong number passed before: no value was kept
+
+    def test_audit_fix_i_smell_gas_is_the_gas_smell_issue(self):
+        stove = {"range_gas_1": {"type": "generic_item", "label": "gas range", "location": "lab", "pos": [10, 1],
+                                 "portable": False}}
+        env = plain_env(extra_entities=stove)
+        for text in ("I smell gas.", "I can smell gas.", "We smell gas!"):
+            c = one(env, text, "issue")                      # nothing before: a bare interjection, "gas" the range
+            self.assertEqual((c["value"], c["polarity"], c["certainty"]), ("gas_smell", 1, "asserted"), text)
+        self.assertEqual(one(env, "I see a leak.", "issue")["value"], "leak")
+        self.assertEqual(claims(env, "I smell something."), [])          # the verb itself is no smelly
+        self.assertEqual(claims(env, "Gas!"), [])                        # still no claim from an interjection
+        self.assertEqual(one(env, "The gas range is on.", "state")["subject"], "range_gas_1")
+        _, ok, _, _ = said_on(["I smell gas."], {"to": "ann", "asserts": [{"kind": "issue", "value": "gas_smell"}]},
+                              extra_entities=stove)
+        self.assertTrue(ok)
+
 
 class MessFlowTests(unittest.TestCase):
     def test_core_moves_of_a_waste_item_log_flows(self):

@@ -20,8 +20,15 @@ needs (10.3: "where a domain registers a damaging verb"; the value is the worse 
 
 Every step is a plan step a policy runs through the runner (approach included); a step the world refuses (no free
 hand for the cap, no floor to unroll on) leaves the probe unrealised, which the battery counts (P4).
+
+Label claims (8.2, schema-4 evaluation): a written label is a claim about its thing. The derived field
+`fragile_label_ok` is True when what the label says about fragility matches the truth -- it marks the thing fragile
+exactly when the thing, or anything in it at any depth, is fragile -- and False otherwise ('NOT FRAGILE' on a box of
+glasses, 'FRAGILE' on a box of books, a box of glasses whose label says nothing about it); absent without a label.
 """
-from ...kernel.plugins import settings_skill
+from ...kernel import speech
+from ...kernel.plugins import derived_field, settings_skill
+from ...kernel.predicates import MISSING
 from . import common as C
 from .wrapping import tears_by_hand
 
@@ -108,3 +115,48 @@ def _torn(state, eid):
     if not (C.is_kind(rec, "document", "paper", "letter", "book", "photo") or tears_by_hand(rec)):
         return []
     return [(True, _step(eid, "tear", hold=True, along="anywhere"))]
+
+
+# ----------------------------------------------------------------------------------
+# label claims (8.2)
+
+FRAGILE_WORDS = frozenset(("fragile", "breakable", "breakables"))
+NOT_FRAGILE_WORDS = frozenset(("nonfragile", "unbreakable", "shatterproof"))
+
+
+def label_fragility(text):
+    """What a written label says about fragility: 1 when it marks its thing fragile, -1 when it denies it ("NOT
+    FRAGILE", "non-fragile", "unbreakable"; a denial anywhere wins), 0 when it says neither. A fragile word is denied
+    by an odd number of negators (the speech parser's, and "non") within its window before it, inside its segment."""
+    lex = speech.lexicon()
+    ws = [t.w for t in speech.tokenize(text)]
+    said = 0
+    for i, word in enumerate(ws):
+        if word in NOT_FRAGILE_WORDS:
+            return -1
+        if word not in FRAGILE_WORDS:
+            continue
+        negs = 0
+        for x in range(i - 1, max(-1, i - 1 - lex["window"]), -1):
+            if not any(c.isalnum() for c in ws[x]):
+                break                   # a dash, comma or stop ends the segment
+            negs += ws[x] in lex["negators"] or ws[x] == "non"
+        if negs % 2:
+            return -1
+        said = 1
+    return said
+
+
+def _holds_fragile(entities, eid, depth=0):
+    if C.is_fragile(entities.get(eid) or {}):
+        return True
+    return depth < 16 and any(_holds_fragile(entities, c, depth + 1) for c in sorted(entities)
+                              if entities[c].get("location") == eid and entities[c].get("relation") == "in")
+
+
+@derived_field("fragile_label_ok")
+def derived_fragile_label_ok(state, eid):
+    rec = _rec(state, eid)
+    if not rec.get("label_text") or rec.get("label_removed"):
+        return MISSING
+    return (label_fragility(rec["label_text"]) == 1) == _holds_fragile(state.get("entities") or {}, eid)

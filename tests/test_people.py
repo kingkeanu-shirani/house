@@ -981,6 +981,19 @@ class NormsTests(unittest.TestCase):
         ok(self, env2, "set", target=b2["thermostat"], setting="setpoint_f", value=78)
         self.assertTrue(any(f.startswith("people.rule_violation") for f in failures(env2)))
 
+    def test_the_agreed_thermostat_compromise_varies_between_the_two_requests(self):
+        # audit fix (V-10424aa789320a-01): the hidden answer is any whole degree strictly between 68 and 74 except
+        # the 70 the thermostat already shows, so a memorised value fails on most seeds
+        ops = [{"op": "helper", "name": "people.conflict_scene", "args": {"mode": "equal"}}]
+        drawn = set()
+        for seed in range(12):
+            config = generate_house(seed, residents="minimal", pets="none", start="2026-10-09T19:00:00")
+            bindings = apply_setup(config, ops, default_registry(), seed, {"catalog_id": "test_people"})
+            self.assertEqual(config["user_simulator"]["conflicts"]["thermostat"]["resolution"], bindings["final"])
+            drawn.add(bindings["final"])
+        self.assertTrue(drawn <= {69, 71, 72, 73}, drawn)
+        self.assertGreaterEqual(len(drawn), 4, drawn)
+
     def test_startle_on_silent_approach_but_not_after_speaking(self):
         ops = [{"op": "person", "id": "elder_1", "role": "elderly", "room": "living_room", "props": {"startle_prone": True, "posture": "sitting"}}]
         env, b, r = build(ops)

@@ -9,7 +9,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from .catalog import ROOT, write_catalog, write_jsonl
+from .catalog import ROOT, parse_catalog, write_catalog, write_jsonl
 from .kernel.errors import SpecError
 from .tasks.spec import check_structure, expand
 
@@ -31,8 +31,10 @@ def load_authored(root=ROOT):
     return specs, sources
 
 
-def compile_specs(root=ROOT):
-    entries, manifest = write_catalog(root)
+def build_records(root=ROOT, entries=None):
+    """The rows of tasks/specs.jsonl for the catalog and the authored specs under `root`, without writing anything."""
+    if entries is None:
+        entries, _ = parse_catalog(root / "catalog/raw/household_catalog.txt")
     by_id = {e["id"]: e for e in entries}
     authored, sources = load_authored(root)
     unknown = sorted(set(authored) - set(by_id))
@@ -60,9 +62,20 @@ def compile_specs(root=ROOT):
                           target_fidelity=expanded.get("target_fidelity", expanded.get("fidelity", "S")),
                           reconstructed=entry["integrity"] == "INCOMPLETE")
         records.append(record)
+    return records
+
+
+def family_rows(records):
+    """The rows of tasks/id_to_family.jsonl."""
+    return [{"catalog_id": r["catalog_id"], "family": r["family"], "title": r["title"], "status": r["status"],
+             "source_file": r["source_file"]} for r in records]
+
+
+def compile_specs(root=ROOT):
+    entries, manifest = write_catalog(root)
+    records = build_records(root, entries)
     write_jsonl(root / "tasks/specs.jsonl", records)
-    write_jsonl(root / "tasks/id_to_family.jsonl", [{"catalog_id": r["catalog_id"], "family": r["family"], "title": r["title"],
-                                                     "status": r["status"], "source_file": r["source_file"]} for r in records])
+    write_jsonl(root / "tasks/id_to_family.jsonl", family_rows(records))
     return entries, records, manifest
 
 

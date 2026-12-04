@@ -251,7 +251,11 @@ def footprint(rule):
     if "agg" in rule:
         for key in ("agg", "ref_agg"):
             body = rule.get(key)
-            if isinstance(body, dict):
+            if isinstance(body, dict) and isinstance(body.get("of"), list):
+                for path in body["of"]:
+                    if isinstance(path, str):
+                        _path_fp(fp, path)
+            elif isinstance(body, dict):
                 _selector_fp(fp, body.get("where"), body.get("in"))
                 if "check" in body:
                     _rel_fp(fp, body["check"], body.get("in"))

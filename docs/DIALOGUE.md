@@ -568,6 +568,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | function | `frozen_pipe` | pipe_frozen, frozen_spigot, frozen_hose, no_water_frozen | field frozen_burst, field frozen_split, field water_running |
 | function | `end_of_life` | eol, replace_alarm, expired_alarm, alarm_end_of_life | field end_of_life, notice chirp |
 | function | `flat_tire` | flat, underinflated, low_tire, soft_tire | field inflation, field condition |
+| function | `losing_air` | punctured, puncture, slow_puncture, slow_leak, leaking_tire, leaking_tube | field wheels, field tires, field inflation |
 | supply | `empty` | out, ran_out, run_out, used_up | field fill_level, field level, field liquid_l, field stock, field count, field looks_empty |
 | supply | `low` | running_low, almost_empty, nearly_empty, low_stock | field fill_level, field level, field liquid_l, field stock, field count |
 | supply | `full` | filled, at_capacity | field fill_level, field level, field liquid_l, field bag_fill |
@@ -586,7 +587,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | safety | `hazard` | dangerous, unsafe, danger | field hazards, field floor_hazard |
 | safety | `sharp` | sharp_edge, blade_exposed, pointy | field sharp_point, field sharpness, field hazards |
 | safety | `exposed_wire` | bare_wire, live_wire, frayed_cord, damaged_cord | field exposed_wire, field frayed, field hazards, field cord_condition |
-| safety | `gas_smell` | gas_leak, smells_of_gas, gas | field gas_valve_open, field odor, notice alarm |
+| safety | `gas_smell` | gas_leak, smells_of_gas, gas | field gas_valve_open, field odor, smell gas, notice alarm |
 | safety | `smoke` | smoking, smoky | field smoking, notice alarm |
 | safety | `fire` | on_fire, flames, burning | field on_fire, notice alarm |
 | safety | `trip_hazard` | tripping_hazard, in_the_way, obstruction | field floor_hazard, field blocks_path |

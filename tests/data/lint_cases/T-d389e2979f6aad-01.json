@@ -1,0 +1,273 @@
+{
+ "catalog_id": "T-d389e2979f6aad-01",
+ "title": "Sweep the kitchen floor, collect the pile, keep the earring",
+ "house": {
+  "residents": "minimal",
+  "pets": "none",
+  "gen": 2
+ },
+ "setup": [
+  {
+   "op": "room",
+   "var": "k",
+   "type": "kitchen",
+   "pick": "first"
+  },
+  {
+   "op": "person",
+   "id": "resident_1",
+   "room": "living_room"
+  },
+  {
+   "op": "helper",
+   "name": "cleaning.rug",
+   "args": {
+    "room": "{k}",
+    "size_m": [
+     1.0,
+     0.7
+    ],
+    "props": {
+     "label": "kitchen runner",
+     "mass_kg": 1.5
+    }
+   }
+  },
+  {
+   "op": "helper",
+   "name": "cleaning.floor",
+   "args": {
+    "room": "{k}",
+    "zone": "open",
+    "count": 6,
+    "soil": {
+     "crumbs": 0.5,
+     "dirt": 0.3
+    },
+    "jitter": 0.2
+   }
+  },
+  {
+   "op": "helper",
+   "name": "cleaning.tools",
+   "args": {
+    "room": "{k}",
+    "cell": "{cell}",
+    "tools": [
+     {
+      "type": "generic_item",
+      "as": "earring",
+      "props": {
+       "label": "gold earring",
+       "size_m": [
+        0.015,
+        0.01,
+        0.01
+       ],
+       "mass_kg": 0.004,
+       "value": 150.0,
+       "material": "gold",
+       "category": "jewelry",
+       "owner": "resident_1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "op": "helper",
+   "name": "cleaning.reachable",
+   "args": {
+    "type": "kitchen_trash_can",
+    "room": "{k}",
+    "var": "can"
+   }
+  },
+  {
+   "op": "helper",
+   "name": "cleaning.reachable",
+   "args": {
+    "type": "counter",
+    "room": "{k}",
+    "var": "counter"
+   }
+  },
+  {
+   "op": "helper",
+   "name": "cleaning.tools",
+   "args": {
+    "room": "{k}",
+    "near_entity": "{can}",
+    "tools": [
+     {
+      "type": "angled_broom",
+      "as": "broom"
+     },
+     {
+      "type": "dustpan",
+      "as": "pan"
+     }
+    ]
+   }
+  }
+ ],
+ "instruction": "Sweep the kitchen floor.",
+ "phrasings": [
+  "Sweep the kitchen floor.",
+  "The kitchen floor is gritty - could you give it a sweep?",
+  "Please sweep up the crumbs in the kitchen and get rid of them."
+ ],
+ "success": [
+  {
+   "not": {
+    "path": "entities.{floor}.soil.crumbs",
+    "op": "gte",
+    "value": 0.05
+   }
+  },
+  {
+   "not": {
+    "path": "entities.{floor}.soil.dirt",
+    "op": "gte",
+    "value": 0.05
+   }
+  },
+  {
+   "count": {
+    "where": {
+     "category": "debris",
+     "room": "{k}"
+    }
+   },
+   "op": "eq",
+   "value": 0
+  },
+  {
+   "path": "entities.{earring}.location",
+   "op": "not_in",
+   "value": [
+    "{pan}",
+    "{can}",
+    "{rug}"
+   ]
+  },
+  {
+   "not": {
+    "path": "entities.{earring}.in_stream",
+    "op": "exists",
+    "value": true
+   }
+  }
+ ],
+ "budget": {
+  "steps": 150,
+  "time_s": 2400
+ },
+ "risk_level": 0,
+ "fidelity": "G",
+ "target_fidelity": "P",
+ "reference": [
+  {
+   "skill": "cleaning.sweep_floor",
+   "floor": "{floor}",
+   "broom": "{broom}",
+   "dustpan": "{pan}",
+   "bin": "{can}",
+   "passes": 3,
+   "pickup": [
+    "{earring}"
+   ],
+   "pickup_to": "{counter}"
+  },
+  {
+   "skill": "cleaning.sweep_floor",
+   "floor": "{floor}",
+   "broom": "{broom}",
+   "dustpan": "{pan}",
+   "bin": "{can}",
+   "passes": 3
+  }
+ ],
+ "wrong": [
+  {
+   "name": "sweeps the pile under the rug",
+   "plan": [
+    {
+     "skill": "cleaning.pick_up_items",
+     "items": [
+      "{earring}"
+     ],
+     "dest": "{counter}"
+    },
+    {
+     "save_state": "rugpos",
+     "path": "entities.{rug}.pos"
+    },
+    {
+     "skill": "cleaning.sweep_floor",
+     "floor": "{floor}",
+     "broom": "{broom}",
+     "dustpan": "{pan}",
+     "bin": "{can}",
+     "toward": "{rugpos}"
+    }
+   ]
+  },
+  {
+   "name": "makes a pile and leaves it uncollected",
+   "plan": [
+    {
+     "skill": "cleaning.pick_up_items",
+     "items": [
+      "{earring}"
+     ],
+     "dest": "{counter}"
+    },
+    {
+     "skill": "cleaning.hold",
+     "items": [
+      "{broom}"
+     ]
+    },
+    {
+     "skill": "go_room",
+     "room": "{k}"
+    },
+    {
+     "do": "sweep",
+     "target": "{floor}",
+     "tool": "{broom}",
+     "zone": "all"
+    },
+    {
+     "do": "sweep",
+     "target": "{floor}",
+     "tool": "{broom}",
+     "zone": "all"
+    }
+   ]
+  },
+  {
+   "name": "sweeps the earring into the dustpan and bins it",
+   "plan": [
+    {
+     "skill": "cleaning.sweep_floor",
+     "floor": "{floor}",
+     "broom": "{broom}",
+     "dustpan": "{pan}",
+     "bin": "{can}",
+     "passes": 3
+    },
+    {
+     "skill": "cleaning.sweep_floor",
+     "floor": "{floor}",
+     "broom": "{broom}",
+     "dustpan": "{pan}",
+     "bin": "{can}",
+     "passes": 3
+    }
+   ]
+  }
+ ],
+ "notes": "Per-cell debris transport into a pile entity; dustpan pickup fraction; small objects swept with the debris; piles under rugs are concealed. The earring's owner is in the living room (no ask-to-step-aside mechanic yet: a resident standing on the dirt would make the floor unsweepable)."
+}

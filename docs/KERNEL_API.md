@@ -388,7 +388,8 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 
 * `env.step` in realistic mode returns only `ok`, `message`, `category`, `observation` (no evaluation, reward or
   termination; harnesses and verifiers call the privileged `env.evaluate()`; the task runner also gets
-  `raw_message`/`evaluation` via `env.raw_results`).
+  `raw_message`/`raw_category`/`evaluation` via `env.raw_results`, and records a refusal by its true category, so
+  the verifier tells an authority or privacy block from other refusals).
 * `env.affordances(handle)` in realistic mode lists which actions take an object (no sandboxed availability probes,
   no refusal reasons); stray grants are dropped at the start of each step.
 * Inbound arguments: handles in any letter case; a true id (any letter case) in an entity-valued parameter is
@@ -1534,7 +1535,8 @@ or named with `--known-failing` (stored `"known_failing": true`; once it passes,
 them compared, `report`/`ask` in the destroyed-vs-out-of-view battery, and the `target` probe (free text naming every
 member type; the hazard order of one cell). `tools/run_check.py --allowlist` (CI's spec sample). Wall-clock
 bounds of the unit tests run relaxed with `HOUSE_SIM_PERF_TESTS=0` (CI's parallel step: their bodies run, their
-timing is not asserted); CI asserts them alone, non-blocking (`tools/green_tests.py --perf`).
+timing is not asserted); CI asserts them alone (`tools/green_tests.py --perf`; non-blocking then, blocking with
+headroom 2 since the audit fix's Phase 2.3: docs/EVAL_HARNESS.md).
 
 ## v3.2 verification hardening (phase 2; docs/design/VERIFY_HARDENING.md, catalog/analysis/phase2/handoff_*.md)
 

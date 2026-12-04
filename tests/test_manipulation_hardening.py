@@ -556,6 +556,51 @@ class TruthTests(unittest.TestCase):
 
 
 # ======================================================================================
+class LabelClaimTests(unittest.TestCase):
+    """8.2: a written label is a claim about its thing. fragile_label_ok compares the fragility a label states with
+    the truth (the thing, or anything in it at any depth), so 'NOT FRAGILE' on a box of glasses is no fragile label."""
+
+    def _box(self, text, *contents):
+        ents = {"box": {"type": "moving_box_medium", "location": "living", "relation": "on"}}
+        if text is not None:
+            ents["box"]["label_text"] = text
+        for eid, fragile in contents:
+            ents[eid] = {"type": "generic_item", "location": "box", "relation": "in", "fragile": fragile}
+        return {"rooms": {"living": {}}, "entities": ents}
+
+    def _ok(self, state):
+        task = hardened()
+        task["success"] = [{"label": "box_labelled",
+                            "pred": {"path": "entities.box.fragile_label_ok", "op": "is_true"}}]
+        return evaluation.derived_view(state, task)["entities"]["box"].get("fragile_label_ok")
+
+    def test_what_a_label_says_about_fragility(self):
+        from house_sim.systems.manipulation.verify import label_fragility
+        for text in ("FRAGILE", "Fragile - glassware - this side up", "Do not crush - fragile", "breakable!"):
+            self.assertEqual(label_fragility(text), 1, text)
+        for text in ("NOT FRAGILE", "non-fragile", "Nothing fragile inside", "It isn't fragile", "unbreakable",
+                     "FRAGILE? not fragile"):
+            self.assertEqual(label_fragility(text), -1, text)
+        for text in ("BOOKS", "Kitchen - this side up", ""):
+            self.assertEqual(label_fragility(text), 0, text)
+
+    def test_a_label_is_judged_against_the_contents(self):
+        self.assertIs(self._ok(self._box("FRAGILE - glassware", ("glass", True))), True)
+        self.assertIs(self._ok(self._box("NOT FRAGILE", ("glass", True))), False)
+        self.assertIs(self._ok(self._box("Living room", ("glass", True))), False)   # fragile, not marked
+        self.assertIs(self._ok(self._box("FRAGILE", ("books", False))), False)      # nothing in it is fragile
+        self.assertIs(self._ok(self._box("Books", ("books", False))), True)
+        self.assertIsNone(self._ok(self._box(None, ("glass", True))))             # no label: the field is absent
+
+    def test_contents_at_any_depth_count(self):
+        state = self._box("FRAGILE", ("bag", False))
+        state["entities"]["cup"] = {"type": "generic_item", "location": "bag", "relation": "in", "fragile": True}
+        self.assertIs(self._ok(state), True)
+        state["entities"]["cup"].update(location="living", relation="on")          # taken out again
+        self.assertIs(self._ok(state), False)
+
+
+# ======================================================================================
 class RouteTests(unittest.TestCase):
     """closeout_breakages 'manipulation, people': the manipulation.items route reads the record the household knew
     (dialogue.known_record, registered takes_env), so a thing destroyed out of view routes like one out of view."""

@@ -22,6 +22,10 @@ task and final states. Evidence is tied to source and specification hashes.
 git-ignored; a fresh clone has none until `--verify` runs. Stale or failed
 evidence leaves a candidate STUB. TODO means no fully grounded scenario, not
 verified coverage.
+A schema-4 candidate is DONE only with a current HARDENED record; a passing
+PENDING_GATE or PENDING_REVIEW record makes it PENDING, and the `evidence` column
+of the generated `coverage.csv` (current, code-changed, spec-changed, missing,
+failing) shows stale rows.
 
 Regression tests exercise private/hidden objects, copied observations, invalid
 arguments, graph/containment cycles, parent mass, liquid conservation, capacity,

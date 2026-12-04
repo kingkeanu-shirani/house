@@ -1035,7 +1035,7 @@ class LLMAgent(Agent):
             return
         budget = self.budget
         capped = budget is not None and (budget.max_cost_usd is not None or
-                                         (budget.ledger is not None and budget.ledger.max_cost_usd is not None))
+                                         (budget.ledger is not None and budget.ledger.snapshot()["max_cost_usd"] is not None))
         base_url = getattr(self.provider, "base_url", None)
         networked = transport_kind(self.transport) == "network"
         problem = price_problem(self.price, self.price_provider, self.model, base_url, capped)

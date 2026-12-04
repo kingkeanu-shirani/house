@@ -700,7 +700,9 @@ sees the target, as core approach does in dry rooms),
 60 s, report a drip), `isolate` (open the cabinet, close a fixture's stops / a toilet stop), `close_valve`,
 `test_tap`, `unclog_toilet`, `retrieve_from_toilet`, `store_hose` (spigot off, relieve, disconnect, drain, coil),
 `winterize_spigots`, `fill_at`, `serve_water`, `dump` (lid up first, careful carry), `fill_ice_tray` (lid on for the
-walk), `inspect_report`, `contain_leak` (careful steps around the leak water, off wet cells when possible).
+walk), `inspect_report` (inspect, then a typed report with `kind` status / finding / none_found and a `state` or
+`issue`, judged by the truth tables and told by phone to a person in another room; without `kind`, the legacy free-text
+`field` / `value` report, which is not judged), `contain_leak` (careful steps around the leak water, off wet cells when possible).
 
 Helpers (`{"op": "helper", "name": ...}`): `plumbing_liquids.kitchen_sink` (sink, sink_cabinet, hot_stop,
 cold_stop, trap, counter (the reachable one with the most free area), kitchen), `counter_items` (type, count, var,

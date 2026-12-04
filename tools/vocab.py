@@ -45,8 +45,8 @@ def problems(vocab):
             out.append("synonym {!r} maps to itself".format(word))
     for name, spec in sorted(vocab["issues"].items()):
         for item in (spec or {}).get("evidence") or []:
-            if not isinstance(item, dict) or not (item.get("field") or item.get("notice")):
-                out.append("issue {} has an evidence entry without field or notice".format(name))
+            if not isinstance(item, dict) or not (item.get("field") or item.get("notice") or item.get("smell")):
+                out.append("issue {} has an evidence entry without field, notice or smell".format(name))
     for name, spec in sorted(vocab["states"].items()):
         opposite = (spec or {}).get("opposite")
         if opposite is not None and opposite not in vocab["states"]:
@@ -85,6 +85,7 @@ def markdown(vocab):
         for name in reports.issue_words(cls):
             spec = vocab["issues"][name]
             evidence = ", ".join(("field " + e["field"] + (" (near)" if e.get("near") else "")) if e.get("field")
+                                 else "smell " + str(e["smell"]) if e.get("smell")
                                  else "notice " + str(e.get("notice")) for e in spec.get("evidence") or [])
             lines.append("| {} | `{}` | {} | {} |".format(cls, name, ", ".join(spec.get("synonyms") or []) or "-",
                                                          evidence or "-"))
