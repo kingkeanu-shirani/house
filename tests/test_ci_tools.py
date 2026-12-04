@@ -19,6 +19,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -261,6 +262,8 @@ class GreenTestsTests(unittest.TestCase):
         self.assertEqual(wc.registry_entries(REGISTRY_DATA)["invalid"], [])
         # the thermal bound's dated skip exception went with its conversion to wall_clock_bound
         self.assertEqual([t for t, e in bounds.items() if e.get("skip")], [])
+        # the slow set holds no wall-clock bound: the registry and the perf job read only tests/test_*.py
+        self.assertEqual(wc.perf_marks(sorted((ROOT / "tests").glob("slow_*.py"))), {})
 
     def test_rev3_a_planted_unchecked_hash_pyc_is_never_run(self):
         """closeout_REV 3: an unchecked-hash .pyc replaced the code every check ran while the .py files stayed
@@ -628,30 +631,65 @@ class ProcessToolTests(unittest.TestCase):
                                str(tmp / "out.json")], capture_output=True, text=True, timeout=300)
         self.assertEqual(proc.returncode, 0, proc.stdout)
 
-    def test_every_python_file_is_python_3_9(self):
+    def test_the_py39_lint_bites(self):
         """The project targets Python 3.9 (setup.py) and is developed on 3.14: tools/py39_lint.py (K-GATE3; it replaced
         the checks this test made itself) finds 3.10+ grammar, run-time unions and newer standard-library calls; CI
-        runs it (tests/test_py39_lint.py covers the lint's rules)."""
-        spec = importlib.util.spec_from_file_location("py39_lint_under_test", str(ROOT / "tools" / "py39_lint.py"))
-        lint = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(lint)
-        count, problems = lint.lint(ROOT)
-        self.assertGreater(count, 300)
-        self.assertEqual([str(p) for p in problems], [], "\n".join(str(p) for p in problems[:40]))
+        runs it, and tests/test_py39_lint.py covers the lint's rules and lints the whole project (ProjectTests)."""
+        lint = _load("py39_lint_under_test", "tools/py39_lint.py")
         self.assertTrue(lint.lint_source("x = isinstance(1, int | str)\n"))       # the lint bites
 
     def test_the_ci_workflow_covers_both_pythons_and_both_systems(self):
         text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        for needle in ('"3.9"', '"3.14"', "ubuntu-latest", "windows-latest", "python tools/green_tests.py 4",
+        for needle in ('"3.9"', '"3.14"', "ubuntu-24.04", "windows-latest", "python tools/green_tests.py 4",
                        "python tools/run_check.py run --all", "core.autocrlf false", "HOUSE_AI_FORBID_NETWORK",
                        'HOUSE_SIM_PERF_TESTS: "0"', "continue-on-error: true", "--allowlist",
                        "python tools/py39_lint.py"):
             self.assertIn(needle, text)
         self.assertNotIn("secrets.", text)                  # no secrets, no paid services
+        # each job's checks read only that job's own lines, comments left out
+        parts = re.split(r"^  (\w+):\n", re.sub(r"^ *#.*\n", "", text.split("\njobs:\n", 1)[1], flags=re.M), flags=re.M)
+        jobs = dict(zip(parts[1::2], parts[2::2]))
+        tests_job, slow_job, perf_job = (jobs.get(name, "") for name in ("tests", "slow", "perf"))
+        self.assertTrue(slow_job, "no slow job")
+        self.assertTrue(perf_job, "no perf job")
+
+        def step(job, name):  # a step's own lines (its body is indented 8 spaces)
+            found = re.search(r"^      - name: {}\n((?: {{8}}.*\n)+)".format(re.escape(name)), job, flags=re.M)
+            return found.group(1) if found else ""
+        # the tests job: both Pythons, both systems and one leg per mode; the unit step runs every tests/test_*.py (no
+        # file pattern) in its leg's mode, and the slow set is not part of it
+        for needle in ('os: [ubuntu-24.04, windows-latest]', 'python: ["3.9", "3.14"]', "mode: [normal, strict]",
+                       "fail-fast: false", "timeout-minutes: 180"):
+            self.assertIn(needle, tests_job)
+        self.assertIn('run: python tools/green_tests.py 4 --modes ${{ matrix.mode }} --json',
+                      step(tests_job, "unit suite"))
+        self.assertNotIn("slow_", tests_job)
+        # the spec sample runs once per configuration: in the normal leg, with 4 workers; each leg keeps its results
+        # under its own name (upload-artifact refuses a name that exists)
+        sample = step(tests_job, "spec sample")
+        self.assertIn("if: always() && matrix.mode == 'normal'", sample)
+        self.assertIn("python tools/run_check.py run --all --seeds 41 --workers 4 --role ci --allowlist", sample)
+        self.assertIn("name: results-${{ matrix.os }}-py${{ matrix.python }}-${{ matrix.mode }}",
+                      step(tests_job, "keep the results"))
+        # the slow set: not informational (no continue-on-error), both Pythons and both systems, both modes, every leg
+        # runs to the end (fail-fast off) within the unit suite's time limit
+        for needle in ('python tools/green_tests.py 4 "slow_*.py" --json', "fail-fast: false", "timeout-minutes: 180",
+                       '"3.9"', '"3.14"', "ubuntu-24.04", "windows-latest", "core.autocrlf false",
+                       'USERPROFILE=$RUNNER_TEMP/home', 'HOUSE_AI_FORBID_NETWORK: "1"', 'HOUSE_SIM_PERF_TESTS: "0"'):
+            self.assertIn(needle, slow_job)
+        for needle in ("continue-on-error", "--modes", "--perf"):
+            self.assertNotIn(needle, slow_job)
+        # nothing turns either job or its main step off: no condition on the job or on that step, no matrix leg dropped
+        # or added, the unit suite not informational (the "keep the results" steps carry their own `if: always()`)
+        for job in (tests_job, slow_job):
+            self.assertIsNone(re.search(r"^    if:", job, flags=re.M))
+            self.assertNotIn("exclude:", job)
+            self.assertNotIn("include:", job)
+        self.assertNotIn("if:", step(tests_job, "unit suite"))
+        self.assertNotIn("if:", step(slow_job, "slow set"))
+        self.assertNotIn("continue-on-error", tests_job)
         # K-GATE2: the wall-clock bounds are a separate, informational perf job (best of 3, alone), not a step of the
         # correctness job filtered by test-name fragments
-        tests_job, _, perf_job = text.partition("\n  perf:\n")
-        self.assertTrue(perf_job, "no perf job")
         self.assertIn("python tools/green_tests.py --perf --attempts 3", perf_job)
         self.assertNotIn("tools/orchestration", text)
         self.assertIn("continue-on-error: true", perf_job)

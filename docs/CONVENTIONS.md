@@ -242,3 +242,37 @@ wear, take_off.
   memories a helper seeds go through the `memory` / `prior_knowledge` setup ops.
 * **Speech to the robot** is marked `to: "robot"` (or `addressed_robot`) so privacy-mode hearing and the `addressed`
   notice kind find it; requests and amendments carry a `request` id.
+
+## 9. The slow set
+
+* **What.** `tests/slow_<topic>.py` holds tests too slow for the default suite (about 10 CPU seconds to 13 minutes each:
+  multi-day simulated waits, a full-level verification). The default suite keeps a fast form of the same check (a
+  smaller input or a twin); the slow test keeps the original. A check is moved, never dropped. Examples:
+  `tests/slow_eval_viewer.py` (a smaller input), `tests/slow_outdoor_plants_garden.py` and `_care.py`,
+  `tests/slow_food.py`, `tests/slow_climate.py` (multi-day waits, with twins).
+* **Naming.** The default pattern `test_*.py` never matches `slow_*.py`, so `tools/green_tests.py N` and
+  `unittest discover` leave these files out.
+* **Subclass pattern.** Import the original module (`from tests import test_x as T`), subclass its class
+  (`class XTests(T.XTests)`), put the moved method (or the slow input) there and remove it from the original file,
+  and keep only the moved tests with `def load_tests(loader, tests, pattern): return
+  unittest.TestSuite(XTests(name) for name in KEPT)`. Never import a TestCase class by name into a test module: unittest
+  would collect it twice. Helper functions may be imported by name (`from tests.test_x import make, wait`), so the
+  moved body stays as it was.
+* **Twins.** A multi-day test leaves a twin in its old file, named `<old name>_at_the_models_period`: the same scene
+  and actions, with the long wait inside `only_systems(...)` (`tests/only_systems.py`), so only the domain's own model
+  runs, at its period. The twin keeps the original predicates. Where the twin was measured exactly equal to the
+  every-system run on fields the model computes (not a counter, a constant or a closed form in time), the slow test
+  ends with that equality, with no tolerance: the compost pile, the pests and the root rot today. Where they differ
+  (the dry-out, the damp cushion) or the equality says little (the weed timer, the avocado, the water tank), there is
+  no equality check, and the file's docstring says why. `only_systems` cuts `plugins.SYSTEMS` in place and restores it
+  in a `finally`. It first fills outdoor_plants' once-per-process answer to "is cleaning.drying registered" from
+  the whole list, so a cut never leaves its own answer to later tests.
+* **CI.** The `slow` job of `.github/workflows/ci.yml` runs `python tools/green_tests.py 4 "slow_*.py"` on every push
+  and pull request: every domain, normal and strict, Python 3.9 and 3.14, Linux and Windows, fail-fast off. It is not
+  informational (no `continue-on-error`): a red leg turns CI red, as the unit suite does. `tests/test_ci_tools.py`
+  pins it.
+* **No perf marks.** A slow file never reads `HOUSE_SIM_PERF_TESTS` or calls `wall_clock_bound`: the perf registry
+  and the perf job read only `tests/test_*.py`. `tests/test_ci_tools.py` asserts it.
+* **Run it.** `python tools/green_tests.py 4 "slow_*.py"` (both modes), or one file with
+  `python -m unittest tests.slow_eval_viewer`. Every `green_tests.py` run writes `results/green_tests.json` and replaces
+  the last one; add `--json FILE` to keep both.

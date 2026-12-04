@@ -402,11 +402,16 @@ class ViewerTests(unittest.TestCase):
         self.assertNotIn("seed_tag", data["meta"])
         self.assertNotIn(str(PRIVATE_SEED), json.dumps(data["meta"]))
 
+    # the first legacy spec: verify_spec=True on it is the same viewer path in seconds, where a schema-4 spec runs the
+    # hardened pipeline for about 15 CPU minutes; tests/slow_eval_viewer.py runs both tests on the first schema-4 spec
+    HARDENED = False
+
     def buildable_spec(self):
         from house_sim.eval.common import load_authored
+        from house_sim.tasks import verify
         from house_sim.tasks.runner import build
         specs, _, _ = load_authored()
-        catalog_id = min(specs)
+        catalog_id = min(cid for cid, spec in specs.items() if verify.is_hardened(spec) == self.HARDENED)
         config, task, _ = build(specs[catalog_id], 0)
         return catalog_id, specs[catalog_id], config, task
 

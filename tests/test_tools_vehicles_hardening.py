@@ -18,7 +18,8 @@ from pathlib import Path
 from house_sim.kernel import evaluation, ledger, speech
 from house_sim.kernel.plugins import DERIVED_FIELDS, MESS_KINDS, SYSTEM_WRITERS, load_domains, run_hooks, settings_steps
 from house_sim.kernel.predicates import MISSING
-from tests.test_tools_vehicles import FixTests, Mini, SurfaceTests, bike_mini, ent, grab, ok, refused, screws, stat
+from tests import test_tools_vehicles as TV   # by module: a TestCase imported by name would run here a second time
+from tests.test_tools_vehicles import Mini, bike_mini, ent, grab, ok, refused, screws, stat
 
 load_domains()
 
@@ -190,7 +191,7 @@ class WriterAndCauseTests(unittest.TestCase):
         self.assertIs(env.robot_attributable("spanner", "wetness", env.world.s["time_s"], entry[4]), True)
 
     def test_a_running_toilet_nobody_worked_on_cites_itself_and_is_not_the_robots(self):
-        env = FixTests().toilet(chain_slack_mm=0.0).env(room="bath", pos=(3, 1))
+        env = TV.FixTests().toilet(chain_slack_mm=0.0).env(room="bath", pos=(3, 1))
         ok(self, env.step("wait", seconds=120))
         entry = env.writes.entry("toilet", "wasted_l")
         self.assertEqual(entry[0], "physical")
@@ -235,7 +236,7 @@ class MessFlowTests(unittest.TestCase):
     """6.5: flows with origins for what this domain's verbs and systems create or move, and the ledger's verdicts on them."""
 
     def sand_env(self, cloth):
-        env = SurfaceTests().wall(holes=((6.0, "filled"),), cloth=cloth).env(pos=(3, 1), hold={"right": "block"})
+        env = TV.SurfaceTests().wall(holes=((6.0, "filled"),), cloth=cloth).env(pos=(3, 1), hold={"right": "block"})
         ok(self, env.step("sand", "wall", spot="h1"))
         return env
 
@@ -355,13 +356,13 @@ class MeterTests(unittest.TestCase):
     """6.8: what this domain draws is on the meters the resource ledger reads."""
 
     def test_a_running_toilet_runs_the_water_meter(self):
-        env = FixTests().toilet(chain_slack_mm=0.0).env(room="bath", pos=(3, 1))
+        env = TV.FixTests().toilet(chain_slack_mm=0.0).env(room="bath", pos=(3, 1))
         ok(self, env.step("wait", seconds=600))
         self.assertGreater(ent(env, "toilet")["wasted_l"], 30)
         self.assertAlmostEqual(meter_water(env), ent(env, "toilet")["wasted_l"], places=1)
 
     def test_a_sound_toilet_books_nothing(self):
-        env = FixTests().toilet().env(room="bath", pos=(3, 1))
+        env = TV.FixTests().toilet().env(room="bath", pos=(3, 1))
         ok(self, env.step("wait", seconds=600))
         self.assertEqual(meter_water(env), 0.0)
 

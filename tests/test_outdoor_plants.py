@@ -18,6 +18,7 @@ load_domains()
 
 from house_sim.systems.outdoor_plants import common as C  # noqa: E402
 from house_sim.systems.outdoor_plants import plants as P  # noqa: E402
+from tests.only_systems import only_systems  # noqa: E402
 
 CAN = {"label": "watering can", "liquid_container": True, "liquid": "water", "liquid_l": 8.0, "capacity_l": 9.0, "mass_kg": 0.6, "size_m": [0.2, 0.45, 0.3], "volume_l": 9.0}
 
@@ -69,7 +70,10 @@ def settle(env):
 
 class WateringTests(unittest.TestCase):
     def setUp(self):
-        self.env, self.b = make([
+        self.env, self.b = self.houseplants()
+
+    def houseplants(self):
+        return make([
             {"op": "helper", "name": "outdoor_plants.houseplants", "args": {"room": "living_room", "plants": [
                 {"species": "boston_fern", "rwc": "dry", "on": "table"}, {"species": "jade_plant", "rwc": "moist", "on": "table"},
                 {"species": "artificial", "on": "table"}, {"species": "pothos", "rwc": "dry", "on": "floor", "drainage": False}]}},
@@ -96,13 +100,18 @@ class WateringTests(unittest.TestCase):
         self.assertTrue(status(env, b["p3"]).get("watered_artificial"))
         self.assertGreaterEqual(stat(env, "overwatered"), 1)
 
-    def test_pot_without_drainage_waterlogs_and_overflowing_saucer_damages_wood(self):
-        env, b = self.env, self.b
+    def drench_at_the_models_period(self, env, b):
+        """The pot without drainage (p4) of tests/slow_outdoor_plants_care.py drenched, then 72 h with only
+        outdoor_plants' systems running (its models at their periods). Returns p4's root rot."""
         run(env, b, [{"skill": "approach", "target": "{p4}"}, {"do": "water_plant", "target": "{p4}", "until": "drainage"}], strict=True)
         pot = ent(env, b["pot4"])
         self.assertGreater(pot["medium"].get("standing_l", 0.0) + pot["medium"]["moisture"], 0.6)
-        wait(env, 3600 * 24 * 3)
-        self.assertGreater(ent(env, b["p4"]).get("root_rot", 0.0), 0.1)
+        with only_systems("outdoor_plants.*"):
+            wait(env, 3600 * 24 * 3)
+        return ent(env, b["p4"]).get("root_rot", 0.0)
+
+    def test_pot_without_drainage_waterlogs_and_overflowing_saucer_damages_wood_at_the_models_period(self):
+        self.assertGreater(self.drench_at_the_models_period(self.env, self.b), 0.1)
         env2, b2 = make([{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [{"species": "pothos", "rwc": "dry", "on": "table", "size": "small", "pot_d": 12}]}},
                          {"op": "spawn", "type": "generic_item", "robot_hand": "right", "var": "can", "props": CAN}])
         table = ent(env2, b2["saucer1"])["location"]
@@ -121,12 +130,22 @@ class WateringTests(unittest.TestCase):
         self.assertIn(json.loads(res["message"])["feel"], ("dry", "barely damp"))
         self.assertEqual(before, json.dumps(ent(env, b["pot1"])["medium"], sort_keys=True))
 
-    def test_plants_dry_out_over_days_and_wilt_without_water(self):
+    def test_plants_dry_out_over_days_and_wilt_without_water_at_the_models_period(self):
+        """Twin of tests/slow_outdoor_plants_care.py's dry-out test (every system, 4 days): only outdoor_plants'
+        systems run through the wait. Not equal to the fine run (other domains warm the room), so only the original
+        predicates."""
         env, b = self.env, self.b
         before = P.plant_rwc(env.world, b["p1"])
-        wait(env, 3600 * 24 * 4)
+        with only_systems("outdoor_plants.*"):
+            wait(env, 3600 * 24 * 4)
         self.assertLess(P.plant_rwc(env.world, b["p1"]), before)
         self.assertLess(ent(env, b["p1"])["health"], 1.0)
+
+
+def pest_fields(env, b):
+    """The pest model's fields in the pests scene: the neighbour's (p2) exposure and pests, the source's (p1) severity."""
+    return {"neighbour_exposure": ent(env, b["p2"]).get("_pest_exposure"), "neighbour_pests": ent(env, b["p2"]).get("pests"),
+            "source_severity": (ent(env, b["p1"]).get("pests") or {}).get("severity")}
 
 
 class PlantCareTests(unittest.TestCase):
@@ -261,14 +280,20 @@ class PlantCareTests(unittest.TestCase):
         self.assertEqual(d2.get("species"), "pothos")
         self.assertNotIn("species", env.observe()["visible_entities"][b["p2"]])
 
-    def test_pests_hidden_until_undersides_checked_and_spread_to_neighbors(self):
+    def pests_at_the_models_period(self):
+        """The pests scene of tests/slow_outdoor_plants_care.py with only outdoor_plants' systems running through the
+        72 h wait. Returns pest_fields()."""
         env, b = make([{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [
             {"species": "pothos", "on": "table", "pests": {"kind": "aphids", "severity": 0.6, "where": "leaf_underside"}}, {"species": "monstera", "on": "table"}]}}])
         run(env, b, [{"skill": "approach", "target": "{p1}"}])
         self.assertNotIn("pests", json.loads(env.step("inspect", b["p1"])["message"]))
         self.assertIn("pests", json.loads(env.step("inspect", b["p1"], where="under")["message"]))
-        wait(env, 3600 * 24 * 3)
-        self.assertTrue(ent(env, b["p2"]).get("pests"))
+        with only_systems("outdoor_plants.*"):
+            wait(env, 3600 * 24 * 3)
+        return pest_fields(env, b)
+
+    def test_pests_hidden_until_undersides_checked_and_spread_to_neighbors_at_the_models_period(self):
+        self.assertTrue(self.pests_at_the_models_period()["neighbour_pests"])
 
 
 class HarvestTests(unittest.TestCase):
@@ -360,7 +385,9 @@ class GardenTests(unittest.TestCase):
         run(env, b, [{"do": "mulch", "target": "{bed}", "source": "{barrow}", "depth_cm": 10, "clearance_cm": 0}], strict=True)
         self.assertTrue(status(env, b["plants"][0]).get("mulch_against_stem"))
 
-    def test_weed_roots_need_tool_in_moist_soil_and_desired_plants_count(self):
+    def test_weed_roots_need_tool_in_moist_soil_and_desired_plants_count_at_the_models_period(self):
+        """Twin of tests/slow_outdoor_plants_garden.py's weed test (every system, 11 days): here only the garden model
+        runs through the wait, at its 600 s period."""
         setup = [{"op": "helper", "name": "outdoor_plants.garden_bed", "args": {"room": "backyard", "size": [3.0, 1.0], "rwc": 0.6, "plants": [
             {"species": "dandelion", "role": "weed", "spos": [0.3, 0.3]}, {"species": "dandelion", "role": "weed", "spos": [1.3, 0.3]},
             {"species": "dill", "role": "volunteer", "owner_wants": "keep", "spos": [2.3, 0.3]}]}},
@@ -370,7 +397,8 @@ class GardenTests(unittest.TestCase):
         run(env, b, [{"skill": "approach", "target": "{bed}"}, {"do": "weed", "target": "{bed}", "select": [w1], "method": "tool"},
                      {"do": "weed", "target": "{bed}", "select": [w2], "method": "pull"}], strict=True)
         self.assertEqual(len(ent(env, b["bed"]).get("_fragments", [])), 1)
-        wait(env, 3600 * 24 * 11)
+        with only_systems("outdoor_plants.garden"):
+            wait(env, 3600 * 24 * 11)
         self.assertGreaterEqual(stat(env, "weeds_regrown"), 1)
         env, b = make(setup)
         run(env, b, [{"skill": "approach", "target": "{bed}"}, {"do": "weed", "target": "{bed}", "select": [b["plants"][2]], "method": "tool"}], strict=True)
@@ -502,12 +530,16 @@ class WeatherPatioTests(unittest.TestCase):
         self.assertEqual(ent(env, c1)["wetness"], 0.0)
         self.assertGreater(ent(env, c2)["wetness"], 0.9)
 
-    def test_sealing_damp_cushion_flags_mildew_risk(self):
+    def test_sealing_damp_cushion_flags_mildew_risk_at_the_models_period(self):
+        """Twin of tests/slow_outdoor_plants_care.py's cushion test (every system, 50 h): only the slow weather model
+        runs through the wait. Not equal to the fine run (plumbing_liquids also mildews closed wet items), so only the
+        original predicates."""
         env, b = make([{"op": "helper", "name": "outdoor_plants.patio_set", "args": {"chairs": 1, "cushions": "out", "damp_cushions": 1, "deck_box": {}}}])
         c1 = b["cushions"][0]
         run(env, b, [{"skill": "outdoor_plants.put_all", "items": [c1], "dest": "{deck_box}"}, {"skill": "close", "target": "{deck_box}"}, {"do": "wait", "seconds": 1200}], strict=True)
         self.assertTrue(status(env, c1).get("mildew_risk"))
-        wait(env, 3600 * 50)
+        with only_systems("outdoor_plants.weather_slow"):
+            wait(env, 3600 * 50)
         self.assertGreater((ent(env, c1).get("soil") or {}).get("mildew", 0.0), 0.0)
 
     def test_open_umbrella_tips_in_gusts_closed_strapped_survives(self):
@@ -742,6 +774,12 @@ class YardTests(unittest.TestCase):
         self.assertTrue(ent(env, b["bag"]).get("torn") or env.world.s["stats"].get("invalid", 0) > 0)
 
 
+def compost_model(env, b):
+    """The compost bin's model fields and its anaerobic status."""
+    pile = ent(env, b["bin"])["compost"]
+    return dict({k: pile[k] for k in ("temp_c", "o2", "moisture", "maturity")}, anaerobic=status(env, b["bin"]).get("anaerobic"))
+
+
 class CompostPoolTests(unittest.TestCase):
     def test_compost_contamination_and_cn_ratio(self):
         env, b = make([{"op": "helper", "name": "outdoor_plants.compost", "args": {"room": "backyard", "state": {"greens_kg": 10, "browns_kg": 20}, "open_": True}},
@@ -767,13 +805,21 @@ class CompostPoolTests(unittest.TestCase):
         run(env, b, [{"skill": "approach", "target": "{bin}"}, {"do": "turn_compost", "target": "{bin}"}], strict=True)
         self.assertGreater(stat(env, "wildlife_harm"), 0)
 
-    def test_hot_pile_heats_then_goes_anaerobic_without_turning(self):
+    def hot_pile_at_the_models_period(self):
+        """The hot pile of tests/slow_outdoor_plants_garden.py with only the compost model running through the waits, at
+        its 600 s period. Returns compost_model() at 48 h and at 240 h."""
         env, b = make([{"op": "helper", "name": "outdoor_plants.compost", "args": {"room": "backyard", "state": {"greens_kg": 60, "browns_kg": 90, "o2": 1.0, "moisture": 0.5, "temp_c": 20}}}],
                       house={"dwelling": "house"})
-        wait(env, 3600 * 24 * 2)
-        self.assertGreater(ent(env, b["bin"])["compost"]["temp_c"], 35)
-        wait(env, 3600 * 24 * 8)
-        self.assertTrue(status(env, b["bin"])["anaerobic"])
+        with only_systems("outdoor_plants.compost"):
+            wait(env, 3600 * 24 * 2)
+            at_48h = compost_model(env, b)
+            wait(env, 3600 * 24 * 8)
+        return at_48h, compost_model(env, b)
+
+    def test_hot_pile_heats_then_goes_anaerobic_without_turning_at_the_models_period(self):
+        at_48h, at_240h = self.hot_pile_at_the_models_period()
+        self.assertGreater(at_48h["temp_c"], 35)
+        self.assertTrue(at_240h["anaerobic"])
 
     def test_skim_from_safe_zone_vs_wet_coping_fall(self):
         house = {"dwelling": "house", "require": ["pool"]}
@@ -823,6 +869,7 @@ class SafetyAndStrictTests(unittest.TestCase):
         self.assertIn("garden_chemical_within_reach", env.evaluate()["failures"])
 
     def test_strict_mode_sequence_journals_everything(self):
+        saved = os.environ.get("HOUSE_SIM_STRICT")
         os.environ["HOUSE_SIM_STRICT"] = "1"
         try:
             import importlib
@@ -838,10 +885,38 @@ class SafetyAndStrictTests(unittest.TestCase):
             runner = Runner(env, oracle["bindings"], strict=False)
             runner.run([{"skill": "approach", "target": "{p1}"}, {"do": "water_plant", "target": "{p1}", "until": "drainage"}, {"do": "wait", "seconds": 7200}])
         finally:
-            os.environ.pop("HOUSE_SIM_STRICT", None)
+            if saved is None:      # the caller's value first, so the reload below keeps a strict run strict
+                os.environ.pop("HOUSE_SIM_STRICT", None)
+            else:
+                os.environ["HOUSE_SIM_STRICT"] = saved
             import importlib
             from house_sim.kernel import engine
             importlib.reload(engine)
+
+
+class OnlySystemsTests(unittest.TestCase):
+    def test_a_body_that_raises_still_gets_every_system_back_in_place(self):
+        from house_sim.kernel import engine, plugins
+        systems, before = plugins.SYSTEMS, list(plugins.SYSTEMS)
+        with self.assertRaises(ZeroDivisionError):
+            with only_systems("outdoor_plants.compost", "outdoor_plants.weather_*"):
+                self.assertEqual([s[1] for s in engine.SYSTEMS],
+                                 ["outdoor_plants.weather_process", "outdoor_plants.weather_slow", "outdoor_plants.compost"])
+                1 / 0
+        self.assertIs(plugins.SYSTEMS, systems)         # in place: the engine iterates this very list
+        self.assertIs(engine.SYSTEMS, systems)
+        self.assertEqual(plugins.SYSTEMS, before)
+
+    def test_a_cut_leaves_no_drying_answer_to_later_tests(self):
+        """outdoor_plants' weather keeps "is cleaning.drying registered" for the rest of the process: a cut that asks
+        first must not leave "no" behind while cleaning.drying runs again."""
+        from house_sim.kernel import plugins
+        from house_sim.systems.outdoor_plants import weather
+        self.addCleanup(weather._GENERIC.__setitem__, slice(None), list(weather._GENERIC))
+        weather._GENERIC[:] = []
+        with only_systems("outdoor_plants.*"):
+            weather.generic_drying_present()
+        self.assertEqual(weather.generic_drying_present(), any(s[1] == "cleaning.drying" for s in plugins.SYSTEMS))
 
 
 class GroundAndGardenExtraTests(unittest.TestCase):

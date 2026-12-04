@@ -404,11 +404,12 @@ actions it attempted and whether it acted.
 CI stands between an edit and a spec counted as verified; it trusts no author's own report:
 
 * **CI** (`.github/workflows/ci.yml`): the Python 3.9 lint (`tools/py39_lint.py`), the unit suite
-  (`tools/green_tests.py`: every test file in its own process, normally and with `HOUSE_SIM_STRICT=1`) and every spec
-  on one seed (`tools/run_check.py run --all --seeds 41 --allowlist`, which records the verdicts itself in a
-  hash-chained log), on Python 3.9 and 3.14, Windows and Linux, offline (`HOUSE_AI_FORBID_NETWORK=1`), no secrets. A
-  spec that an unexpired entry of the committed, dated allowlist `tests/data/known_failing.json` excuses on its
-  failing seeds does not fail the spec step. A schema-4 spec is held to the same bar there as a legacy one: on seed
+  (`tools/green_tests.py`: every test file in its own process, normally and with `HOUSE_SIM_STRICT=1`, a leg per mode),
+  the slow set in a job of its own (`tools/green_tests.py 4 "slow_*.py"`; docs/CONVENTIONS.md section 9) and every
+  spec on one seed in the normal leg (`tools/run_check.py run --all --seeds 41 --allowlist`, which records the verdicts
+  itself in a hash-chained log), on Python 3.9 and 3.14, Windows and Linux, offline (`HOUSE_AI_FORBID_NETWORK=1`), no
+  secrets. A spec that an unexpired entry of the committed, dated allowlist `tests/data/known_failing.json` excuses on
+  its failing seeds does not fail the spec step. A schema-4 spec is held to the same bar there as a legacy one: on seed
   41 gates G1 and G2 must hold (the reference passes in every mode the spec runs; the initial state, idle and every
   wrong plan, each encoded cheat included, fail, each wrong plan for a label its `expect` names and attributed). A
   forced seed makes the hardened run a debugging run that never rises above PROVISIONAL, so the step records its
