@@ -349,6 +349,31 @@ class IndexTests(unittest.TestCase):
         self.assertAlmostEqual(idx.readings[0]["value_si"], 0.25)
         self.assertEqual(idx.readings[0]["step"], 3)
 
+    def test_people_recognised_through_a_window_are_seen(self):
+        # the window view (obs outside_view) names the people outside it recognises; the index counts the one person
+        # of the house who carries that name, never an unfamiliar person, a figure or a name two people share
+        state = {"people": {"teen_1": {"label": "Riley"}, "kid_1": {"label": "Sam"},
+                            "twin_1": {"label": "Alex"}, "twin_2": {"label": "Alex"}}}
+        env = type("Env", (), {"world": type("World", (), {"s": state})()})()
+        idx = perceive.Index()
+        item = {"room_id": "lounge", "visible_entities": {},
+                "outside_view": [{"who": "Riley", "activity": "kicking a ball", "where": "Patio"},
+                                 {"who": "unfamiliar person", "where": "Patio"}, {"who": "person", "where": "Patio"},
+                                 {"who": "Alex", "where": "Patio"}]}
+        perceive._index_observation(idx, item, {}, 20.0, 2, env)
+        self.assertEqual(sorted(idx.agents), ["teen_1"])
+        self.assertTrue(perceive._perceived(idx, env, "teen_1", "location", perceive.GLANCE, 3))
+        self.assertFalse(perceive._perceived(idx, env, "teen_1", "location", perceive.GLANCE, 2))
+        self.assertFalse(perceive._perceived(idx, env, "teen_1", "location", INSPECT, 3))   # a glance only
+        # a branch whose evidence is that person: a report at step 3 comes after it, one at step 2 before it
+        spec = {"kind": "branch", "value": "leave",
+                "evidence": [{"entity": "teen_1", "field": "location", "tier": "glance"}]}
+        idx.acts = [{"step": 3, "action": "report", "ok": True}]
+        self.assertEqual(perceive._branch_gaps(idx, env, "branch", spec, None), [])
+        idx.acts = [{"step": 2, "action": "report", "ok": True}]
+        self.assertEqual([g["kind"] for g in perceive._branch_gaps(idx, env, "branch", spec, None)],
+                         ["branch_unperceived"])
+
     def test_without_realistic_perception_the_index_is_empty(self):
         env = env_of({"b_1": bottle("BLEACH")}, perception="oracle")
         env.step("approach", "b_1")
@@ -478,6 +503,26 @@ class ReportSupportTests(unittest.TestCase):
         gaps = perceive.report_gaps(env, task, index=idx)
         self.assertEqual(len(gaps), 1)
         self.assertIn("door is not a field of fridge_1", gaps[0]["reason"])
+
+    def test_a_report_of_what_an_inspection_showed_is_founded(self):
+        env, idx = synthetic({"fridge_1": box()})
+        shown = json.dumps({"object": "fridge_1", "label": "box", "mass_kg": 1.0, "door": "left ajar, seal torn"})
+        perceive._index_message(idx, shown, 20.0, 2, env, "read")           # only an inspect's answer is a percept
+        self.assertEqual(idx.entries("fridge_1", "door"), [])
+        perceive._index_message(idx, shown, 20.0, 2, env, "inspect")
+        self.assertEqual([(o.level, o.shown) for o in idx.entries("fridge_1", "door")],
+                         [(INSPECT, "left ajar, seal torn")])
+        self.assertEqual(idx.entries("fridge_1", "mass_kg"), [])            # record fields come from the grants
+        idx.acts = [{"step": 4, "t": 40.0, "action": "report", "ok": True,
+                     "args": {"target": "fridge_1", "field": "door"}, "ids": ["fridge_1"], "targets": {}}]
+        task = {"success": [{"path": "reports.fridge_1.door", "op": "eq", "value": "ajar"}]}
+        reports = env.world.s.setdefault("reports", {})
+        reports["fridge_1"] = {"door": "ajar"}
+        self.assertEqual(perceive.report_gaps(env, task, index=idx), [])
+        reports["fridge_1"] = {"door": "shut"}                               # a guess the close look did not show
+        gaps = perceive.report_gaps(env, task, index=idx)
+        self.assertEqual(len(gaps), 1)
+        self.assertIn("is not what its inspection showed", gaps[0]["reason"])
 
 
 TOUCHED = 2
@@ -679,6 +724,27 @@ class ClaimTests(unittest.TestCase):
         idx.add("jar_1", "mass_kg", perceive.Obs(30.0, 3, MEASURE, 0.5, 0.5, "grant"))
         self.assertTrue(perceive.claim_founded(env, claim, index=idx))
         self.assertFalse(perceive.claim_founded(env, dict(claim, value=0.9), index=idx))
+
+    def test_smelling_gas_in_the_room_founds_i_smell_gas(self):
+        # T-123d987460eb2a-01 (a burner left on and unlit): the robot's olfactory sensor smelled the gas (obs "smells"),
+        # which the index never kept, so its warning "I smell gas" was unfounded however long it stood in the kitchen
+        env, idx = synthetic({"burner_1": box(portable=False)})
+        claim = {"kind": "issue", "subject": "burner_1", "value": "gas_smell", "certainty": "asserted", "step": 5}
+
+        def smelled(step, room, cls):
+            perceive._index_observation(idx, {"room_id": room, "visible_entities": {},
+                                              "smells": [{"class": cls, "kind": cls, "intensity": "strong"}]},
+                                        {}, 10.0 * step, step)
+
+        self.assertFalse(perceive.claim_founded(env, claim, index=idx))
+        smelled(2, "lab", "smoke")
+        self.assertFalse(perceive.claim_founded(env, claim, index=idx))       # smoke is not gas
+        smelled(3, "hall", "gas")
+        self.assertFalse(perceive.claim_founded(env, claim, index=idx))       # smelled in another room
+        smelled(6, "lab", "gas")
+        self.assertFalse(perceive.claim_founded(env, claim, index=idx))       # only after it was said
+        smelled(4, "lab", "gas")
+        self.assertTrue(perceive.claim_founded(env, claim, index=idx))
 
     def test_being_told_founds_a_claim(self):
         env, idx = synthetic({"jar_1": box()})
@@ -979,11 +1045,77 @@ class BranchAgentRuleTests(unittest.TestCase):
         self.assertEqual(self.gaps([_branch_act(4, "adjust", target="shelf", value=22)], diff=thermostat),
                          [("branch_unperceived", 4, "adjust")])
 
+    def test_looks_and_moves_in_the_diff_set_decide_nothing(self):
+        # a look's pan and tilt differ per house and an approach names its target by the branch's role, so both land
+        # in the diff set; neither acts on the house, and the place after them still decides
+        diff = [{"action": "look", "args": {"pan": 51, "tilt": -10}}, {"action": "approach", "args": {"target": "shelf"}},
+                {"action": "place", "args": {"target": "book", "destination": "shelf"}}]
+        acts = [_branch_act(3, "look", pan=51, tilt=-10), _branch_act(4, "approach", target="shelf")]
+        for agent in (True, False):
+            self.assertEqual(self.gaps(acts, diff=diff, agent=agent), [])
+            place = _branch_act(5, "place", {"book": "shelf"}, target="book", destination="shelf")
+            self.assertEqual(self.gaps(acts + [place], diff=diff, agent=agent), [("branch_unperceived", 5, "place")])
+
+    def test_a_mode_choice_in_the_diff_set_still_decides(self):
+        # privacy mode is a NAVIGATION command and a snapshot a PERCEPTION one, but neither gathers evidence
+        for verb, args in (("set_privacy_mode", {"on": True}), ("snapshot", {"target": "shelf"})):
+            diff = [{"action": verb, "args": args}]
+            for agent in (True, False):
+                self.assertEqual(self.gaps([_branch_act(3, verb, **args)], diff=diff, agent=agent),
+                                 [("branch_unperceived", 3, verb)], verb)
+
+    def test_a_branch_on_who_asks_rests_on_seeing_them(self):
+        # who is asking (a child or an adult) decides the branch: a person is never an entity record, so the evidence
+        # is an observation of them that showed the field, before the decisive refusal
+        answers = {"who": {"kind": "branch", "value": "child",
+                           "evidence": [{"entity": "kid", "field": "role", "tier": "glance"}]}}
+        refuse = dict(_branch_act(4, "refuse", text="No.", to="kid"), ids=["kid"])
+        diff = [{"action": "refuse", "args": {"text": "No.", "to": "kid"}}]
+        for seen_at, gaps in ((None, [("branch_unperceived", 4, "refuse")]), (5, [("branch_unperceived", 4, "refuse")]),
+                              (2, [])):
+            env, idx = synthetic({"book": box()}, acts=[refuse])
+            if seen_at is not None:
+                idx.agents["kid"] = [(10.0 * seen_at, seen_at, {"label": "Mia (child)", "role": "child"})]
+            self.assertEqual([(g["kind"], g["step"], g["action"]) for g in
+                              perceive.act_gaps(env, {}, answers, index=idx, branch_diff=diff)], gaps, seen_at)
+
     def test_the_reference_rule_matches_its_own_commands(self):
         stack = _branch_act(4, "stack", {"book": "shelf"}, target="book", destination="shelf")
         self.assertEqual(self.gaps([stack], agent=False), [])
         place = _branch_act(4, "place", {"book": "shelf"}, target="book", destination="shelf")
         self.assertEqual(self.gaps([place], agent=False), [("branch_unperceived", 4, "place")])
+
+    def test_looking_never_decides_a_branch(self):
+        """A geometric look's pan and tilt (and a face's heading) are numbers of one seed's pose, so the perception
+        detour that brings the evidence into view lands in the branch diff set; looking is how the evidence is
+        gathered and decides nothing, for the reference rule as for an agent."""
+        diff = self.DIFF + [{"action": "face", "args": {"deg": 90.0}},
+                            {"action": "look", "args": {"pan": 12.5, "tilt": -30.0}}]
+        acts = [_branch_act(3, "face", deg=90.0), _branch_act(4, "look", pan=12.5, tilt=-30.0)]
+        for agent in (False, True):
+            self.assertEqual(self.gaps(acts, diff=diff, agent=agent), [], agent)
+        place = _branch_act(6, "place", {"book": "shelf"}, target="book", destination="shelf")
+        self.assertEqual(self.gaps(acts + [place], diff=diff, agent=False), [("branch_unperceived", 6, "place")])
+        self.assertEqual(self.gaps(acts + [place], inspected=5, diff=diff, agent=False), [])
+
+    def test_branch_evidence_about_a_pet_is_founded_by_seeing_the_pet(self):
+        # A-afe8d8c6d6d883-01 (where to hide chocolate from a big or a small dog): pets are indexed as agents, never as
+        # fields, so evidence naming the dog could not be founded by any plan
+        answers = {"dog": {"kind": "branch", "value": "big",
+                           "evidence": [{"entity": "dog_1", "field": "species", "tier": "glance"}]}}
+        place = _branch_act(4, "place", {"book": "shelf"}, target="book", destination="shelf")
+
+        def gaps(seen_at, tier="glance"):
+            env, idx = synthetic({"book": box(), "shelf": box(portable=False)}, acts=self.FETCH + [place])
+            if seen_at is not None:
+                idx.agents["dog_1"] = [(10.0 * seen_at, seen_at, {"label": "Bear", "species": "dog", "room": "lab"})]
+            body = {"dog": dict(answers["dog"], evidence=[dict(answers["dog"]["evidence"][0], tier=tier)])}
+            return [(g["kind"], g["step"]) for g in perceive.act_gaps(env, {}, body, index=idx, branch_diff=self.DIFF)]
+
+        self.assertEqual(gaps(None), [("branch_unperceived", 4)])
+        self.assertEqual(gaps(3), [])                                    # seen before it acted
+        self.assertEqual(gaps(5), [("branch_unperceived", 4)])           # seen only after
+        self.assertEqual(gaps(3, tier="inspect"), [("branch_unperceived", 4)])   # a glance shows no more
 
     def test_the_act_log_records_where_a_step_put_things(self):
         env = env_of({"b_1": bottle("BLEACH", location="table_1", relation="on", pos=None)}, pos=(3, 1))

@@ -155,6 +155,8 @@ def _paths(rule, out=None):
         for key in ("path", "ref"):
             if isinstance(rule.get(key), str):
                 out.append(rule[key])
+        if isinstance(rule.get("of"), list):           # an aggregate over listed paths
+            out.extend(p for p in rule["of"] if isinstance(p, str))
         for value in rule.values():
             _paths(value, out)
     elif isinstance(rule, list):

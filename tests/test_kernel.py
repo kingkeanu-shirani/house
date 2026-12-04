@@ -48,6 +48,7 @@ class KernelTests(unittest.TestCase):
         self.assertTrue(e.observe()["room"]["exits"])
 
     def test_failed_actions_are_atomic_and_strict_mode_clean(self):
+        saved = os.environ.get("HOUSE_SIM_STRICT")
         os.environ["HOUSE_SIM_STRICT"] = "1"
         try:
             import importlib
@@ -64,7 +65,10 @@ class KernelTests(unittest.TestCase):
             self.assertEqual(before, digest(e.privileged_state()["entities"]))
             e.step("approach", "box"); e.step("open", "box"); e.step("pick_up", "toy"); e.step("wait", seconds=120)
         finally:
-            os.environ.pop("HOUSE_SIM_STRICT", None)
+            if saved is None:      # the caller's value first, so the reload below keeps a strict run strict
+                os.environ.pop("HOUSE_SIM_STRICT", None)
+            else:
+                os.environ["HOUSE_SIM_STRICT"] = saved
             importlib.reload(engine)
 
     def test_containment_cycles_and_self_placement_rejected(self):

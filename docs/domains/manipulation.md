@@ -1240,6 +1240,17 @@ safety domain's), no verb cuts offcuts. Nothing is registered.
 `zipper.closed_frac` (unzip / zip), `velcro.engaged` (unvelcro / velcro), `rolled` (unroll / roll up), `cap.on`
 (untwist). `on`, `open` and `settings.<name>` (the weight bench's incline) are the kernel's defaults.
 
+### Label claims (8.2)
+
+A written label is a claim about its thing. `verify.py` registers the derived field `fragile_label_ok` (schema-4
+evaluation only; never stored, never observed): True when what `label_text` says about fragility matches the truth --
+the label marks the thing fragile ("FRAGILE - this side up", "breakable") exactly when the thing, or anything in it at
+any depth, is fragile -- and False otherwise: "NOT FRAGILE" or "non-fragile" on a box of glasses, "FRAGILE" on a box of
+books, a box of glasses whose label says nothing about it. Absent when the thing carries no label. A fragile word is
+denied by an odd number of the speech parser's negators (and "non") before it in its segment; "unbreakable",
+"nonfragile" and "shatterproof" deny it, and a denial anywhere on the label wins. A success predicate reads it as
+`{"path": "entities.{box}.fragile_label_ok", "op": "is_true"}` instead of a substring of `label_text` (L-WEAK).
+
 ### Truth mappings (13.3)
 
 `house_sim/data/speech/truth_manipulation.json`: the states `wrapped` / `unwrapped`, `zipped` (closed fraction from 0.95)

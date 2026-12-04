@@ -1012,7 +1012,7 @@ state, the bag's place.
 
 | Field | Written by | Use instead |
 |---|---|---|
-| `served_g` | `feeding.account_serving` (a do-then-undo keeps it: serve, then bag the leftovers) | the bowl's `food_g`, `intake_g` |
+| `served_g` | `feeding.account_serving` (a do-then-undo keeps it: serve, then bag the leftovers) | the bowl's `food_g`, `intake_g`; a pet that eats at once: their sum (`{"agg": {"fn": "sum", "of": [...]}}`) |
 | `meals_given` | `feeding.account_serving` | the bowl's `food_g`, `intake_g` |
 | `free_served_g` | `feeding.account_serving` (free-fed pets) | the bowl's `food_g`, `intake_g` |
 | `meds_given` | `health.receive_dose` (taken: an event) | failure predicates; a dose is a `deliver` |

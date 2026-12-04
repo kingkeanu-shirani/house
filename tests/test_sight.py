@@ -312,6 +312,18 @@ class PlacementTests(unittest.TestCase):
 
 # ----- the viewshed and the relation rules (spec 17.1; worked numbers for the 1.50 m eye) ----------------------------
 class OcclusionTests(unittest.TestCase):
+    def test_a_sheet_lying_on_a_desk_shows_its_upper_face(self):
+        # a two-page statement is 0.2 mm thick: its box rounds to the desk top, where every sample grazed the desk and
+        # no eye ever saw it; its upper face is seen from above the desk and still not from below the desk top
+        s = Scene(8, 8)
+        s.add("desk", "desk", pos=[4, 4])
+        s.add("sheet", "generic_item", "desk", relation="on", size_m=[0.216, 0.279, 0.0002])
+        s.add("stapler", "generic_item", "desk", relation="on", size_m=[0.15, 0.04, 0.05])
+        self.assertEqual(s.vis("sheet", 2, 4), s.vis("stapler", 2, 4))
+        self.assertGreater(s.vis("sheet", 2, 4), 0.0)
+        low = sight.Eye(s.rid, 1.25, 2.25, 0.5, ("robot",))
+        self.assertEqual(sight.visible_fraction(s.state, "sheet", low), (0.0, None))
+
     def test_under_bed_needs_kneeling_far_enough_back(self):
         # 5 cm toy 0.5 m inside the bed's near (west) edge, clearance 0.25 m: visible iff d_near >= 2.5 (ez - 0.25):
         # kneeling 0.875 m, crouching 1.75 m, standing 3.125 m (conflict 4)

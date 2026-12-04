@@ -161,6 +161,11 @@ def predicate_fields(rule):
             absolute(sub["ref"])
 
     def selector(body):
+        if isinstance(body.get("of"), list):
+            for path in body["of"]:
+                if isinstance(path, str):
+                    absolute(path)
+            return
         if body.get("in") not in (None, "entities"):
             return
         for key in body.get("where") or {}:
@@ -1087,7 +1092,7 @@ class HouseEnv:
         self._history.append(record)
         reward = round(outcome["score"] - self._last_score, 4)
         self._last_score = outcome["score"]
-        raw_message = message
+        raw_message, raw_category = message, category
         if self.realism is not None:
             self.realism.invalidate()
             if not ok:
@@ -1103,6 +1108,7 @@ class HouseEnv:
                 self.realism.observed.append({"message": message})
             if self.raw_results:
                 result["raw_message"] = raw_message
+                result["raw_category"] = raw_category     # the scrub words privacy and authority as "permission"
                 result["evaluation"] = outcome
             return result
         result = {"ok": ok, "message": message, "category": category,

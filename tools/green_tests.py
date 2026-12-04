@@ -22,7 +22,10 @@ outside its own guard (wallclock.mark_problems), or the committed registry lists
 Workers never read a bytecode file of the tree (PYTHONPYCACHEPREFIX, a fresh folder per run: closeout_REV 3, a planted
 unchecked-hash .pyc replaced the code every check ran). `--perf` is the perf job: the
 bounds alone, one process at a time, HOUSE_SIM_PERF_TESTS=1, each bound passing when one of --attempts runs (default 3)
-meets it -- the tolerance for a machine that is busy for a moment.
+meets it -- the tolerance for a machine that is busy for a moment. On a slower machine HOUSE_SIM_PERF_HEADROOM=h (1 to
+4; CI's perf job: 2) puts every absolute or difference limit in effect at h times its value (wallclock.slow_clocks; a
+ratio of two timings is unchanged); only --perf reads it, prints it and records it in its --json rows, and no other run
+passes it on to a worker.
 """
 import argparse
 import atexit
@@ -83,6 +86,7 @@ def run(path, strict, cwd, plan_path=None, work=None, excused=()):
     skipped their body without a registry exception: the run fails) and tail."""
     env = dict(os.environ)
     env.pop("HOUSE_SIM_DOMAINS", None)
+    env.pop(wallclock().HEADROOM_ENV, None)    # only the perf job (run_perf) passes it to its workers
     env["PYTHONPYCACHEPREFIX"] = pycache_prefix()
     env.setdefault(PERF_ENV, "0")          # the correctness suite: wall-clock bounds run relaxed, asserted in --perf
     if plan_path:
@@ -132,7 +136,8 @@ def worker_unittest(out_path, *targets):
 
     In a correctness run (HOUSE_SIM_PERF_TESTS=0) every perf-marked test runs relaxed (wallclock.relax: its body runs,
     its timing cannot fail), following the plan the caller wrote to HOUSE_SIM_PERF_PLAN ({test id: "count" | "helper" |
-    "skip"}); without one, every perf mark of the target files is relaxed (none keeps its skip)."""
+    "skip"}); without one, every perf mark of the target files is relaxed (none keeps its skip). In the perf job
+    (HOUSE_SIM_PERF_TESTS=1, run_perf) with HOUSE_SIM_PERF_HEADROOM above 1 the clocks run that many times slow."""
     import unittest
     sys.path[:] = [p for p in sys.path if p and os.path.realpath(p) != os.path.realpath(HERE)]
     sys.path.insert(0, os.getcwd())          # like `python -m unittest`: the project (cwd) first, not this folder
@@ -145,6 +150,11 @@ def worker_unittest(out_path, *targets):
         plan = wc.perf_plan(wc.flat_marks(wc.perf_marks(wc.target_files(targets, os.getcwd()))), {})
         if os.environ.get(wc.PLAN_ENV):
             plan.update(wc.load_plan(os.environ[wc.PLAN_ENV]))
+    elif os.environ.get(PERF_ENV) == "1":
+        factor = wallclock().headroom()
+        os.environ.pop(wallclock().HEADROOM_ENV, None)     # a test's own child processes never inherit it
+        if factor > 1.0:
+            wallclock().slow_clocks(factor)
 
     def note(test, outcome):
         tid = test.id() if hasattr(test, "id") else str(test)
@@ -213,12 +223,14 @@ def perf_tests(files):
     return {name: sorted(marks) for name, marks in wallclock().perf_marks(files).items()}
 
 
-def run_perf(ids_by_file, modes, attempts, cwd, work, base_env=None, timeout=1800):
+def run_perf(ids_by_file, modes, attempts, cwd, work, base_env=None, timeout=1800, headroom=1.0):
     """The perf job: every bound of `ids_by_file` ({file name: [test ids]}) alone, one process per file and mode at
     a time (HOUSE_SIM_PERF_TESTS=1; strict mode with HOUSE_SIM_STRICT=1), through the _unittest worker
     (per-test outcomes); the bounds that did not pass are run again, up to `attempts` runs in all. A bound passes when
-    one run meets it (ok, or skipped for a reason of its own). Returns one row per file and mode: {"file", "mode",
-    "ids", "failed" (every attempt failed), "attempts" {id: runs}, "secs", "tail" (the last failing run's report)}."""
+    one run meets it (ok, or skipped for a reason of its own). `headroom` above 1 puts every absolute or difference
+    limit in effect at that many times its value (the worker's slow clocks; a ratio of two timings is unchanged; the
+    caller's HOUSE_SIM_PERF_HEADROOM is never passed on). Returns one row per file and mode: {"file", "mode", "ids",
+    "failed" (every attempt failed), "attempts" {id: runs}, "secs", "tail" (the last failing run's report)}."""
     os.makedirs(work, exist_ok=True)
     rows = []
     script = os.path.abspath(__file__)
@@ -228,6 +240,9 @@ def run_perf(ids_by_file, modes, attempts, cwd, work, base_env=None, timeout=180
             env = dict(base_env if base_env is not None else os.environ)
             env.pop("HOUSE_SIM_DOMAINS", None)
             env.pop(wallclock().PLAN_ENV, None)
+            env.pop(wallclock().HEADROOM_ENV, None)
+            if headroom > 1.0:
+                env[wallclock().HEADROOM_ENV] = repr(headroom)
             env["PYTHONPYCACHEPREFIX"] = pycache_prefix()
             env[PERF_ENV] = "1"
             if mode == "strict":
@@ -264,13 +279,24 @@ def run_perf(ids_by_file, modes, attempts, cwd, work, base_env=None, timeout=180
 
 
 def main_perf(args, files, modes, cwd):
+    try:
+        factor = wallclock().headroom()
+    except ValueError as exc:
+        print(exc)
+        return 2
+    headroom_note = "headroom 1: every limit as written"
+    if factor > 1.0:
+        headroom_note = "headroom {0:g} ({1}): every absolute or difference limit in effect x{0:g} (a ratio of two " \
+                        "timings is unchanged); a time in a failure below is the measured time / {0:g}".format(
+                            factor, wallclock().HEADROOM_ENV)
+    print(headroom_note)
     bounds = perf_tests(files)
     if not bounds:
         print("no wall-clock bounds in the matching test files")
         return 0
     work = tempfile.mkdtemp(prefix="green_tests_perf_")
     try:
-        rows = run_perf(bounds, modes, args.attempts, cwd, work)
+        rows = run_perf(bounds, modes, args.attempts, cwd, work, headroom=factor)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     failed = [(r["file"], r["mode"], t) for r in rows for t in r["failed"]]
@@ -278,8 +304,8 @@ def main_perf(args, files, modes, cwd):
         retried = sum(1 for n in r["attempts"].values() if n > 1)
         print("{:4} {:32} {:6} bounds={:3} retried={:2} failed={:2} {:6}s".format(
             "FAIL" if r["failed"] else "ok", r["file"], r["mode"], len(r["ids"]), retried, len(r["failed"]), r["secs"]))
-    print("TOTAL wall-clock bounds: {} x {} mode(s), best of {} attempt(s) alone: {} failing".format(
-        sum(len(v) for v in bounds.values()), len(modes), args.attempts, len(failed)))
+    print("TOTAL wall-clock bounds: {} x {} mode(s), best of {} attempt(s) alone, {}: {} failing".format(
+        sum(len(v) for v in bounds.values()), len(modes), args.attempts, headroom_note, len(failed)))
     for file, mode, tid in failed:
         print("  FAIL {} ({})".format(tid, mode))
     for r in rows:
@@ -288,7 +314,7 @@ def main_perf(args, files, modes, cwd):
             print(r["tail"][-1500:])
     if args.json:
         with open(args.json, "w", encoding="utf-8", newline="\n") as f:
-            json.dump(rows, f, indent=1)
+            json.dump([dict(r, headroom=factor) for r in rows], f, indent=1)
     return 1 if failed else 0
 
 
@@ -373,6 +399,8 @@ def main(argv):
         return 2
     if args.perf:
         return main_perf(args, files, modes, cwd)
+    if wallclock().HEADROOM_ENV in os.environ:
+        print("{} ignored: only --perf reads it, and these runs do not pass it on".format(wallclock().HEADROOM_ENV))
     # the registry and the plan cover every test file of the folder (an unregistered mark fails the run whatever
     # pattern selected the files)
     every_file = sorted(glob.glob(os.path.join(tests_dir, "test_*.py")))

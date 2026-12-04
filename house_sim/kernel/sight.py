@@ -66,6 +66,7 @@ EPS = 1e-9
 INF = float("inf")
 NEG_INF = float("-inf")
 MIN_DIST_M = 0.05           # nearer than this a point counts as touching the lens (in_frame minimum)
+SHEET_M = 0.002             # the least height a sampled thing has: a sheet of paper on a desk shows its upper face
 
 
 def focal_px(res_w, hfov_deg):
@@ -1157,6 +1158,10 @@ def _samples(state, eid, box, rel, eye):
 
 
 def _box_samples(box, vx, vy):
+    if box.z1 - box.z0 < SHEET_M:
+        # a sheet lying on a surface (its height rounds to nothing): its upper face is what an eye above the surface
+        # sees; a sample on the surface itself grazes the support's top and was never seen from anywhere
+        box = box._replace(z1=_r3(box.z0 + SHEET_M))
     w, d, h = box.x1 - box.x0, box.y1 - box.y0, box.z1 - box.z0
     cx, cy = (box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0
     top = (_r3(cx), _r3(cy), _r3(box.z1))

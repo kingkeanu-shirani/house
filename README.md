@@ -82,6 +82,7 @@ state and undo history. Reload with `py house_env.py --load-state state.json`.
 ```console
 py tools/py39_lint.py
 py tools/green_tests.py 4
+py tools/green_tests.py 4 "slow_*.py"
 py -m unittest tests.test_clock -v
 py house_env.py --verify
 py tools/report.py
@@ -89,8 +90,14 @@ py house_env.py --demo
 ```
 
 `tools/green_tests.py N` runs every `tests/test_*.py` in its own process, normally
-and with `HOUSE_SIM_STRICT=1`, N at a time, as CI does (about an hour). Run single
-files while you work, as in the last line above.
+and with `HOUSE_SIM_STRICT=1`, N at a time. `--modes normal` (or
+`--modes strict`) runs one mode, as each of CI's unit-suite legs does. The
+`"slow_*.py"` line runs the slow set (`tests/slow_*.py`: tests too slow for that run,
+such as a full-level verification or a multi-day wait), which CI runs in a job of
+its own (`docs/CONVENTIONS.md` section 9).
+Each run writes `results/green_tests.json` and replaces the last one; add
+`--json FILE` to keep both. Run single files while you work, as in the `unittest`
+line above.
 
 The full audit (`--verify`) takes a quarter of an hour or more (17 minutes on a busy
 machine) and checkpoints every 100 entries. It runs reference, idle and wrong-action
@@ -105,6 +112,13 @@ and rewrites `demos/` for every section. The five demos in `demos/replays/` are 
 sample (`demos/manifest.json`). `tasks/specs.jsonl` keeps conservative registration
 statuses from compilation; the coverage report upgrades a candidate only when
 current evidence passes.
+When `--verify` or `tools/report.py` writes `coverage.csv`, its `evidence` column
+marks each row current, code-changed, spec-changed, missing or failing; a schema-4
+spec is DONE only with a HARDENED verdict and PENDING while it waits for the split
+key's private stages or an accepted review. CI's spec sample (`tools/run_check.py
+run --all --seeds 41`) holds a schema-4 spec to the legacy bar on that seed (gates
+G1 and G2: the reference passes, idle and every wrong plan fail for their expected
+label); passing it does not make the spec DONE.
 
 ## Evaluate an agent
 
@@ -131,6 +145,8 @@ py -m house_sim --viewer results\<random_run_id>\episodes.jsonl#0
   `replays/` (1-3 MB per episode; add `--no-replays` for large runs). `--leaderboard` writes
   `reports/leaderboard.md/.csv/.json/.html` (local, git-ignored) with 95% bootstrap intervals and a failure taxonomy;
   `--verify-submission` replays every logged command and rejects any score that does not match.
+* **Parallel runs**: `--workers N` runs N episodes at once, each in its own process (cap 61). Given the same episode
+  nonces the records match a one-worker run except `wall_s` (`docs/EVAL_HARNESS.md`).
 * **Splits**: `train` (unlimited public seeds), `dev` (seeds 0, 1, 2, 41, 97) and a hidden `test` split:
   `py -m house_sim --init-split-key`, then `py -m house_sim --build-test-manifest --verify` (verifies the hidden
   seeds; writes the private manifest under `%USERPROFILE%\.house_ai` and the public `reports/test_commitment.json`),

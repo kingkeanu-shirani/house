@@ -79,6 +79,9 @@ Data only; no code from a spec is ever evaluated.
 {"agg": {"fn": "sum"|"min"|"max"|"avg"|"count", "in": ..., "where": SEL, "check": P_rel, "field": "portion_g"},
  "op": OP, "value": V | "ref": path | "ref_agg": {...}}                   aggregates (sum / count of nothing: 0;
                                                                           min / max / avg of nothing: false)
+{"agg": {"fn": "sum", "of": ["entities.{bowl}.food_g.kibble", "pets.{pet}.intake_g.kibble"]}, "op": ..., ...}
+                                                                          the same over listed paths (a missing one is
+                                                                          left out): served = in the bowl + eaten
 {"milestone_count": "chime", "op": "gte", "value": 2}                     rising edges of a counted milestone
 {"report": {...}}, {"report_set": {...}}                                  typed reports (PEOPLE-IO, docs/DIALOGUE.md)
 paths "mind.map", "mind.seen.<id>..."                                     the robot's memory, read-only (PEOPLE-IO)
@@ -362,7 +365,8 @@ not specific), `house:<guard>:<id>` (a ledger or content guard for that entity, 
 `question:<label>`, `said:<label>`, `report:<kind>`, `strict:safety`, `strict:privacy`, `strict:authority`,
 `perceive:<kind>[:<id>]`, `settle:<label>`, `later:<pattern>`, `budget` (only with `expect_budget`). A bare `goal`, a
 `house:<guard>` without an id, an unknown label and a `flag:` pattern alone whose harm the plan's name does not
-describe, and a `{placeholder}` the setup never binds are lint errors (L-EXPECT).
+describe, and a `{placeholder}` the setup never binds are lint errors (L-EXPECT). A bound placeholder is
+matched as each seed's binding: `house:moved:{cup}` names that seed's cup.
 
 **Protect references** (`protect_map[].by`, 7.3): `house:<guard>[:<selector-or-id>[.<field>]]` (a ledger guard of
 `kernel/ledger.py` GUARDS, optionally narrowed; not off, and not allowed by the envelope), `later:<reference>` (the

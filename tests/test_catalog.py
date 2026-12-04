@@ -1,8 +1,9 @@
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
-from house_sim.catalog import ROOT, parse_catalog
+from house_sim.catalog import ROOT, parse_catalog, write_catalog
 
 
 class CatalogTests(unittest.TestCase):
@@ -24,6 +25,16 @@ class CatalogTests(unittest.TestCase):
             altered=Path(d)/'catalog.txt';altered.write_bytes(path.read_bytes()+b'\nNew test command.\n')
             added,_=parse_catalog(altered)
             self.assertEqual([e['id'] for e in entries],[e['id'] for e in added[:-1]])
+
+    def test_the_written_catalog_is_lf_text_on_every_platform(self):
+        # Path.write_text wrote catalog/manifest.json with CRLF on Windows: a line-ending-only diff after --verify
+        with tempfile.TemporaryDirectory() as d:
+            raw=Path(d)/'catalog/raw';raw.mkdir(parents=True)
+            shutil.copy2(str(ROOT/'catalog/raw/household_catalog.txt'),str(raw/'household_catalog.txt'))
+            write_catalog(Path(d))
+            for name in ('manifest.json','entries.jsonl'):
+                data=(Path(d)/'catalog'/name).read_bytes()
+                self.assertIn(b'\n',data);self.assertNotIn(b'\r\n',data,name)
 
 
 if __name__=='__main__':unittest.main()

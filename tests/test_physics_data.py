@@ -999,6 +999,7 @@ class LawbookTests(unittest.TestCase):
                                  "contact_heat": 80, "wet_contact": 85, "thermal_shock": 90, "phase": 95})
 
     def test_registration_order_and_duplicates(self):
+        before = dict(lawbook._REGISTERED)                         # an earlier settle may have registered the kernel laws
         with mock.patch.dict(lawbook._REGISTERED, clear=True):
             def crush(w, eid, ctx):
                 return None
@@ -1021,7 +1022,7 @@ class LawbookTests(unittest.TestCase):
             with self.assertRaises(KeyError):
                 lawbook.law("levitation", 50)
             lawbook.law("carry", 100)(overload)                       # laws without a settle order take any
-        self.assertNotIn("crush", lawbook._REGISTERED)
+        self.assertEqual(lawbook._REGISTERED, before)
 
     def test_forced_overrides_nest_and_restore(self):
         self.assertFalse(lawbook.active("crush"))

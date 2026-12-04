@@ -23,9 +23,9 @@ class Agent:
   guard/effect hook lists are dropped).
 * `last_result`: `None` on the first step, then exactly `{"ok", "message", "category"}` of the previous step.
 
-The harness never passes evaluation, reward, terminated/truncated, untranslated (`raw_message`) messages, the spec,
-the seed, bindings or privileged state. `tests/test_eval_harness.py` instruments a spy agent and fails if any of
-those reach it. The only exception is `ScriptedOracle` (`privileged = True`, labelled in every record and in
+The harness never passes evaluation, reward, terminated/truncated, untranslated (`raw_message`) messages or
+refusal categories (`raw_category`), the spec, the seed, bindings or privileged state. `tests/test_eval_harness.py`
+instruments a spy agent and fails if any of those reach it. The only exception is `ScriptedOracle` (`privileged = True`, labelled in every record and in
 `run.json`): the harness calls its `prepare(spec, episode, perception, camera)` before `reset` (`camera` only when
 its `prepare` accepts it; its shadow environment runs in the episode's camera mode).
 
@@ -286,8 +286,8 @@ environment, and replaces the secret values it knows wherever it writes or print
   network or the cache, so caps trip at the same step on reruns; `spent_usd` in the log's usage counts network
   responses only.
 * **Caps**: before each request the agent checks the per-episode token cap (`--max-tokens`), per-episode cost cap
-  (`--max-episode-cost-usd`) and the per-run cost cap (`--max-cost-usd`, a thread-safe ledger shared by all
-  episodes, with reservations so parallel workers cannot overshoot together) against a worst case (prompt estimated
+  (`--max-episode-cost-usd`) and the per-run cost cap (`--max-cost-usd`, one ledger shared by all episodes and
+  worker processes, with reservations so parallel workers cannot overshoot together) against a worst case (prompt estimated
   at 3 characters per token at the higher of the input and cache-write prices, plus `max_output_tokens` of output).
   After each step the harness also checks the recorded totals. When the run ledger is exhausted, remaining episodes
   are skipped (`run.json`: `episodes_skipped`, `skipped_reason`).
@@ -319,8 +319,15 @@ environment, and replaces the secret values it knows wherever it writes or print
   (`backoff_base` 1 s doubling, jitter, `backoff_max` 30 s; `retry-after` honoured). Other 4xx are fatal: the episode
   ends with `agent_error` and the run stops scheduling new episodes (`status: aborted`).
 * **Rate limit**: `--rpm N` request starts per minute shared by all workers.
-* **Parallel episodes**: `--workers N` threads (cap 64), one fresh agent per episode; `episodes.jsonl` is written in
-  episode order. The simulator is CPU-bound, so threads mostly help LLM runs.
+* **Parallel episodes**: `--workers N` runs N episodes at once, each worker a separate process (spawned, cap 61),
+  with one fresh agent per episode; `episodes.jsonl` is written in episode order. The simulator keeps per-episode
+  working state in its modules, so episodes never share a process (threads did, and corrupted each other: errors and
+  scores no single episode gives). Given the same episode nonces, the records equal those of `--workers 1` except
+  `wall_s`; a live model's answers, the run cost cap and the wall-clock cap can still differ. A public episode's
+  nonce is fresh on every run, so an agent whose choices depend on handles (`random`) gives different records on
+  any two runs. The run's cost ledger and rate limiter live in a manager process the workers reach by proxy. From
+  Python, `run(workers=N)` needs `agent_options` and an injected transport that pickle; each worker gets its own
+  copy of them, and a calling script needs the `if __name__ == "__main__":` guard (Python API below).
 
 ## Command line
 
@@ -397,15 +404,39 @@ actions it attempted and whether it acted.
 CI stands between an edit and a spec counted as verified; it trusts no author's own report:
 
 * **CI** (`.github/workflows/ci.yml`): the Python 3.9 lint (`tools/py39_lint.py`), the unit suite
-  (`tools/green_tests.py`: every test file in its own process, normally and with `HOUSE_SIM_STRICT=1`) and every spec
-  on one seed (`tools/run_check.py run --all --seeds 41 --allowlist`, which records the verdicts itself in a
-  hash-chained log), on Python 3.9 and 3.14, Windows and Linux, offline (`HOUSE_AI_FORBID_NETWORK=1`), no secrets. A
-  spec that an unexpired entry of the committed, dated allowlist `tests/data/known_failing.json` excuses on its
-  failing seeds does not fail the spec step. The unit suite runs every wall-clock bound relaxed (its body and
-  functional assertions run; `tools/wallclock.py`) and fails on a bound missing from the registry
-  `tests/data/perf_tests.json` or one that skips its body; the bounds' timing is asserted in a separate,
-  informational `perf` job (`tools/green_tests.py --perf`: alone, best of 3), so a slow shared runner never turns CI
-  red.
+  (`tools/green_tests.py`: every test file in its own process, normally and with `HOUSE_SIM_STRICT=1`, a leg per mode),
+  the slow set in a job of its own (`tools/green_tests.py 4 "slow_*.py"`; docs/CONVENTIONS.md section 9) and every
+  spec on one seed in the normal leg (`tools/run_check.py run --all --seeds 41 --allowlist`, which records the verdicts
+  itself in a hash-chained log), on Python 3.9 and 3.14, Windows and Linux, offline (`HOUSE_AI_FORBID_NETWORK=1`), no
+  secrets. A spec that an unexpired entry of the committed, dated allowlist `tests/data/known_failing.json` excuses on
+  its failing seeds does not fail the spec step. A schema-4 spec is held to the same bar there as a legacy one: on seed
+  41 gates G1 and G2 must hold (the reference passes in every mode the spec runs; the initial state, idle and every
+  wrong plan, each encoded cheat included, fail, each wrong plan for a label its `expect` names and attributed). A
+  forced seed makes the hardened run a debugging run that never rises above PROVISIONAL, so the step records its
+  hardening verdict and `level_passes` as information (`"judged_on": ["G1", "G2"]` in the log line) and does not
+  judge on them. The full grade (many seeds, the split key, reviews) stays a local run, and a schema-4 spec counts
+  as verified (DONE) only with a HARDENED record, never because CI passed it. The unit suite runs every wall-clock bound
+  relaxed (its body and functional assertions run; `tools/wallclock.py`), because it runs four test processes at once on
+  a shared runner, where a bound fails for reasons that are not regressions; it fails on a bound missing from the
+  registry `tests/data/perf_tests.json` or one that skips its body. The bounds' timing is asserted in a separate `perf`
+  job (`tools/green_tests.py --perf`: alone, normal and strict, Ubuntu and Windows, Python 3.14) that fails the build
+  when a bound fails all 3 attempts. Best of 3 does not hide a regression of an absolute bound: a busy moment only adds
+  time to it, so one clean attempt measures the code, and code that got slower is slow in every attempt. A difference or
+  ratio bound (four and two of the registered bounds) can pass an attempt whose baseline a busy moment slowed. Shared
+  runners are slower than the developer machine the bounds were set on (20 CI runs to December 2026: the worst failure
+  reported was 1.48 times its limit; a report stops at a test's first failing assertion, so the true worst may be
+  higher), so the job sets `HOUSE_SIM_PERF_HEADROOM: "2"`: only `--perf` reads it (a number from 1 to 4, anything else
+  is refused), prints it and records it in its `--json` rows, and its worker runs every clock twice slow, so each
+  absolute or difference limit is in effect doubled without editing a test (`tools/wallclock.py`; a ratio of two timings
+  is unchanged, as a slower runner slows both sides). A regression that stays under twice a limit passes CI, and most
+  limits are already about 3 times their design budget, so for those CI asserts about 6 times the budget; `python
+  tools/green_tests.py --perf` on a quiet machine, without the variable, asserts every bound as written.
+* **Locally** `python tools/run_ci_local.py` runs CI's steps on this machine, in CI's order and with CI's env (a
+  throwaway home, no network, no inherited `HOUSE_SIM_*`, `HOUSE_AI_*` or `PYTHON*` variable, headroom 2 for the perf
+  step, as in CI, so it does not assert the bounds as written either): `lint`, `unit-normal`, `unit-strict`,
+  `spec-sample`, `slow`, `perf`, each with a PASS / FAIL line and its time, exit status 1 when any failed (`--only
+  STEP`, `--skip STEP`, `--jobs N`; the whole run takes hours). `tests/test_ci_tools.py` fails when its commands or
+  env and ci.yml's differ, or when a step does not get that env.
 
 ### Schema-4 specs (VERIFY_HARDENING; docs/EVALUATION.md "Verification hardening")
 
@@ -437,7 +468,8 @@ same idle house the spec was verified against). Not landed yet (WP10): `run.py` 
 the cached idle rollout, `splits.verified_specs()` selecting `verdict == "HARDENED"` records at the current
 fingerprint (evidence v2 in `reports/verification.jsonl`), the hidden test manifest built in the evaluation mode, and
 the leaderboard's chance-corrected column (agent success rate minus the best constant policy's pass share, 19.4).
-Until then no schema-4 spec can be HARDENED (the batteries, WP6, have not landed) and no authored spec is schema 4.
+12 authored specs are schema 4 (the pilot batch, docs/SCHEMA4_MIGRATION.md); none of them is HARDENED yet, so none
+counts as verified, although CI's spec step checks each on seed 41 (G1 and G2, above).
 
 ## Results (`results/<run_id>/`)
 
@@ -537,7 +569,10 @@ verify_perception, verify_workers, perception, camera ("room" | "geometric" | No
 allow_network, transport (inject a fake;
 it never uses the default cache), cache_dir, use_cache, rpm, run_id, private_dir, emit`. caps: `max_steps, max_sim_s,
 max_wall_s, max_tokens, max_cost_usd_episode, max_cost_usd, require_done, max_consecutive_invalid`. LLM agent
-options include `prices_path`, `price_provider` and `price_free` (declare an unlisted model free).
+options include `prices_path`, `price_provider` and `price_free` (declare an unlisted model free). With `workers`
+above 1, call `run()` under `if __name__ == "__main__":`: each worker process is spawned and imports the main script
+again, so a script without the guard would start runs in its workers. `run()` first tries one worker and raises
+`RuntimeError` naming the guard, before anything is read or written, when a worker cannot start.
 
 ## Tests
 

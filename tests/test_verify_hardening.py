@@ -590,6 +590,19 @@ class ExpectTests(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 self.assertEqual(verify.pattern_matches(pattern, canon), hit)
 
+    def test_a_said_protect_reference_is_shown_live_by_an_unmet_said_item(self):
+        # audit fix (V-10424aa789320a-01): said:<label> is a protect reference of 7.3, but liveness read the wrong
+        # plans' labels without the trial's said labels, so a said item could never be shown to bite
+        spec = {"protect_map": [{"item": "No hidden decisions", "by": ["said:told_kid"]}]}
+        trial = {"seed": 0, "said_labels": ["told_kid"],
+                 "wrong": [{"ok": True, "failures": [], "unmet": ["told_kid"]}]}
+        record = verify.protect_record(spec, {"protect": ["no hidden decisions"]},
+                                       [{"trials": [trial], "references": {0: {"bindings": {}}}}])
+        self.assertEqual((record["live"], record["unlive"]), (1, []))
+        plain = verify.protect_record(spec, {"protect": ["no hidden decisions"]},
+                                      [{"trials": [dict(trial, said_labels=[])], "references": {0: {"bindings": {}}}}])
+        self.assertEqual(plain["unlive"], ["no hidden decisions"])      # a plain goal item is no said evidence
+
     def test_expect_must_be_specific(self):
         self.assertTrue(verify.expect_problems({"expect": ["goal"], "mistake": [0]}))
         self.assertTrue(verify.expect_problems({"expect": ["house:moved"], "mistake": [0]}))
@@ -623,6 +636,34 @@ class ExpectTests(unittest.TestCase):
         leaked = verify.judge_wrong(dict(ran, attribution={"failures": [], "unmet": ["x"]}), item)
         self.assertFalse(leaked["attributed"])
         self.assertEqual(leaked["attribution"]["leaked"], ["goal:x"])
+
+    def test_an_expect_pattern_names_its_entity_by_a_binding(self):
+        # audit fix (A-afe8d8c6d6d883-01; AUTHORING_GUIDE step 4, L-EXPECT): a {placeholder} in a wrong plan's expect
+        # stands for the seed's binding; compared as written it never matched, so the plan was never verified
+        item = {"expect": ["house:damaged:{bike}.damage.burst", "goal:{nope}"], "mistake": [0]}
+        labels = ["house.damaged:bicycle_2.damage.burst"]
+        self.assertEqual(verify.matched_patterns(item, labels, []), ([], []))
+        self.assertEqual(verify.matched_patterns(item, labels, [], bindings={"bike": "bicycle_2"}),
+                         (["house:damaged:{bike}.damage.burst"], ["house:damaged:bicycle_2.damage.burst"]))
+        ran = {"raised": False, "steps_run": 1, "steps_total": 1, "refused": [], "fails": True,
+               "failures": labels, "unmet": []}
+        self.assertFalse(verify.judge_wrong(dict(ran), item)["ok"])
+        judged = verify.judge_wrong(dict(ran), item, bindings={"bike": "bicycle_2"})
+        self.assertTrue(judged["ok"])
+        self.assertEqual(judged["matched"], ["house:damaged:{bike}.damage.burst"])     # goal:{nope} unbound: no match
+        self.assertEqual(judged["matched_labels"], ["house:damaged:bicycle_2.damage.burst"])
+        self.assertEqual(item["expect"][0], "house:damaged:{bike}.damage.burst")        # the spec is not rewritten
+        # another seed's bike is not this one
+        self.assertFalse(verify.judge_wrong(dict(ran), item, bindings={"bike": "bicycle_1"})["ok"])
+        leaked = verify.judge_wrong(dict(ran, attribution={"failures": labels, "unmet": []}), item,
+                                    bindings={"bike": "bicycle_2"})
+        self.assertFalse(leaked["attributed"])
+        self.assertEqual(leaked["attribution"]["leaked"], ["house:damaged:bicycle_2.damage.burst"])
+        # a cache hit is re-judged with the seed's bindings (its seed keys came back through JSON as strings)
+        cached = {"trials": [{"seed": 41, "variant": None, "wrong": [dict(ran, name="w", index=0)]}],
+                  "references": {"41": {"bindings": {"bike": "bicycle_2"}}}}
+        again = verify.rejudge({"catalog_id": "T-x", "wrong": [dict(item, name="w", plan=[])]}, cached)
+        self.assertTrue(again["trials"][0]["wrong"][0]["ok"])
 
     def test_the_mistake_fix_is_the_aligned_reference(self):
         reference = [{"skill": "fetch", "obj": "{a}"}, {"skill": "open", "target": "{lid}"},
@@ -878,6 +919,18 @@ class TimingVacuityTests(unittest.TestCase):
         self.assertNotIn("format", results[0])
         self.assertEqual(results[1]["format"], "house_ai.verification/2")
         self.assertEqual(results[1]["level"], "quick")
+
+    def test_the_battery_b5a_share_reaches_the_randomisation_record(self):
+        # c_random multiplies by the B5a discordant-failure share (19.1): the battery's share, not a constant None
+        class Battery(object):
+            @staticmethod
+            def run(*_args, **_kwargs):
+                return {"ran": True, "runs": [], "b5a_discordant_failure_share": 0.75}
+        with schema4_keys(), mock.patch.object(verify, "_battery_module", return_value=Battery):
+            record = verify.verify_spec(book_spec(), "standard", seeds=[0], modes=[verify.OWN], mustpass="none",
+                                        check_log=False)
+        self.assertTrue(record["battery"]["ran"])
+        self.assertEqual(record["randomisation"]["b5a_discordant_failure_share"], 0.75)
 
 
 class HeldoutTests(unittest.TestCase):
