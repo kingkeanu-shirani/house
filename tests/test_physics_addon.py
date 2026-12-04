@@ -278,6 +278,19 @@ class AddonWithoutEngineTests(unittest.TestCase):
         self.assertEqual((got["S1_fails_on"], got["S1_by_surface_m"]),
                          (["other", "source"], {"table": 0.01, "source": 0.03, "other": 0.025}))
 
+    def test_s4_is_beside_strict_never_in_it(self):
+        def s4(moved=None, tilt=None, house=True):
+            q = {"h_KE_m": 0.0, "h_by_geom": {}, "theta_carry_deg": 0.0, "carry_steps": 1,
+                 "others_moved_m": moved or {}, "others_tilt_deg": tilt or {}}
+            got = trial.judge(q, {"tilt_deg": 0.0, "table_support_frac": 1.0}, True, house, SRC, DST)
+            return got["S4"], got["S4_items"], got["strict"], got["strict_s4"]
+        self.assertEqual(trial.S4_LIMITS, {"moved_max_m": 0.002, "tilt_max_deg": 2.0})
+        self.assertEqual(s4(), (True, [], True, True))                       # nothing else in the scene
+        self.assertEqual(s4({"salt_shaker_1": 0.002}, {"salt_shaker_1": 2.0}), (True, [], True, True))   # inclusive
+        self.assertEqual(s4({"salt_shaker_1": 0.0021, "fruit_bowl_1": 0.0}), (False, ["salt_shaker_1"], True, False))
+        self.assertEqual(s4(tilt={"pepper_mill_1": 89.0}), (False, ["pepper_mill_1"], True, False))
+        self.assertEqual(s4(house=False), (True, [], False, False))
+
     def test_salt_draws_only_the_offset_direction(self):
         rid, zero = "mu=0.5,r=0.01,z=0.0,rep=3", "mu=0.5,r=0.0,z=0.0,rep=0"
         old, new = trial.perturbation(rid), trial.perturbation(rid, "a test salt:")
@@ -311,8 +324,14 @@ class AddonWithoutEngineTests(unittest.TestCase):
         self.assertEqual(s["removed_by_failing_checks"], {"S1": 1, "S1+S3": 1, "S2": 1})
         self.assertEqual(s["increment_over_round1_flags"], 1)     # the dropped class and the 20 deg tilt were flagged
         self.assertEqual(s["strict_by_mu_z"]["mu=0.5 z=0.0"], "1/5")
+        records[0]["round2"].update(S4=False, S4_items=["salt_shaker_1"], strict_s4=False)      # strict, shoved a shaker
+        records[3]["round2"].update(S4=False, S4_items=["salt_shaker_1"], strict_s4=False)      # not strict anyway
+        s = trial.summarize_round2(records)["reference"]
+        self.assertEqual((s["S4_fail"], s["S4_fail_of_house_passes"], s["strict_s4_pass"], s["strict_pass"]), (2, 2, 0, 1))
+        self.assertEqual((s["removed_by_S4_beyond_strict"], s["S4_items"]), (1, {"salt_shaker_1": 2}))
         text = trial.render_round2(trial.summarize_round2(records))
         self.assertLess(text.index("HOUSE check passed 4/5"), text.index("strict (HOUSE and S1 and S2 and S3) 1/5"))
+        self.assertIn("NOT pre-registered, never in strict", text)
         self.assertIn('is within the threshold ["c"]; table support 0.90-0.98 ["c", "d", "e"]', text)
 
     @unittest.skipIf(HAVE_MUJOCO, "mujoco is installed")
@@ -422,6 +441,11 @@ class AddonWithEngineTests(unittest.TestCase):
                          {k: v for k, v in off.items() if k != "wall_s"})
         r2 = rec["round2"]
         self.assertEqual((r2["S1"], r2["S2"], r2["S3"], r2["strict"]), (True, True, True, True))
+        # S4 reads every other free item of the scene; on the nominal they settle by under 0.1 mm and 0.1 deg
+        self.assertEqual((r2["S4"], sorted(r2["readers"]["others_moved_m"])),
+                         (True, ["bread_box_1", "fruit_bowl_1", "napkin_holder_1", "pepper_mill_1", "salt_shaker_1"]))
+        self.assertLess(max(r2["readers"]["others_moved_m"].values()), 1e-4)
+        self.assertLess(max(r2["readers"]["others_tilt_deg"].values()), 0.1)
         self.assertLess(r2["readers"]["theta_carry_deg"], 1.0)
         self.assertLess(r2["readers"]["identity_mps"], 1e-9)
         self.assertFalse(r2["still_moving"]["still_moving"])
@@ -627,6 +651,28 @@ class Round2TinyStateTests(unittest.TestCase):
         rest, s3 = rested([TABLE, block], (0, 0, TOP + 0.03 + HH + 0.001), 1.5)     # one rim up on a 3 cm block
         self.assertFalse(s3)
         self.assertGreater(rest["tilt_deg"], 2.0)
+
+    def test_s4_another_item_shoved_or_tipped(self):
+        def holder(push=None, seconds=0.5):          # a free 6 x 6 x 12 cm item 0.3 m from a plate resting on the table
+            body = ('<body name="napkin_holder_1" pos="0.3 0 {}"><freejoint/><geom name="napkin_holder_1" type="box" '
+                    'size="0.03 0.03 0.06" mass="0.2"/></body>').format(TOP + 0.06)
+            m, d, r = tiny([TABLE, body], (0, 0, TOP + HH))
+            acc = r.new()
+            for k in range(int(round(seconds / m.opt.timestep))):
+                mujoco.mj_step(m, d)
+                r.step(d, acc)
+                if k == 0 and push:                  # after the first read: S4's start is where the item stood
+                    d.qvel[push[0]] = push[1]
+            return checked(acc, r, d), acc
+        c, q = holder()
+        self.assertEqual((c["S4"], c["S4_items"]), (True, []))
+        self.assertLess(q["others_moved_m"]["napkin_holder_1"], 1e-4)
+        c, q = holder((0, 0.5))                       # slid 0.5 m/s along x: friction 1 stops it about 13 mm on
+        self.assertEqual((c["S4"], c["S4_items"]), (False, ["napkin_holder_1"]))
+        self.assertGreater(q["others_moved_m"]["napkin_holder_1"], 0.01)
+        c, q = holder((4, 12.0), 1.0)                 # spun about y: it rocks up on an edge (about 9.5 deg)
+        self.assertEqual((c["S4"], c["S4_items"]), (False, ["napkin_holder_1"]))
+        self.assertGreater(q["others_tilt_deg"]["napkin_holder_1"], 5.0)
 
     def test_still_moving_steps_a_copy(self):
         m, d, r = tiny([TABLE], (0, 0, TOP + HH))

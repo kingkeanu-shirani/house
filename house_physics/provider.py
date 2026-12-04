@@ -56,7 +56,7 @@ def empty():
             "identity_mps": 0.0, "v_set": 0.0, "v_first": None, "v_com_first": None, "t_first": None,
             "theta_carry_deg": 0.0, "carry_steps": 0, "theta_link_only_deg": 0.0, "link_only_steps": 0,
             "squeeze_across_n": 0.0, "squeeze_across_20ms_n": 0.0, "press_down_n": 0.0, "geom_force_n": {},
-            "hand_force_scalar_sum_n": 0.0, "momentum_residual": None}
+            "hand_force_scalar_sum_n": 0.0, "momentum_residual": None, "others_moved_m": {}, "others_tilt_deg": {}}
 
 
 def merge(into, q):
@@ -99,6 +99,11 @@ class Reader:
         self.links = {g for g, n in enumerate(self.names) if n.startswith("robot_link_")}
         self.side = {g: self.names[g][-1] for g in set(self.pads) | self.links}
         self.f6, self.res, self.res2 = np.zeros(6), np.zeros(6), np.zeros(6)
+        # S4 (added after the freeze, trial.S4_LIMITS): every other free body, from where the first read finds it
+        self.others = {b: mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, b) for b in range(1, m.nbody)
+                       if b != self.body and m.body_jntnum[b] == 1 and
+                       m.jnt_type[m.body_jntadr[b]] == mujoco.mjtJoint.mjJNT_FREE}
+        self.pose0 = None
 
     def new(self):
         return dict(empty(), _win=collections.deque(maxlen=max(1, int(round(0.02 / self.m.opt.timestep)))))
@@ -180,6 +185,12 @@ class Reader:
                      geom_force_n={self.names[g]: float(np.linalg.norm(f)) for g, f in per.items()},
                      hand_force_scalar_sum_n=max(scalar.values()),
                      momentum_residual=float(resid) / max([float(np.linalg.norm(f)) for f in forces] + [1e-9]))
+        if self.pose0 is None:
+            self.pose0 = {b: (d.xpos[b][:2].copy(), d.xmat[b][[2, 5, 8]].copy()) for b in self.others}
+        for b, name in self.others.items():         # S4: horizontal shove and tip of each other item since the start
+            xy0, up0 = self.pose0[b]
+            q["others_moved_m"][name] = float(np.linalg.norm(d.xpos[b][:2] - xy0))
+            q["others_tilt_deg"][name] = math.degrees(math.acos(max(-1.0, min(1.0, float(d.xmat[b][[2, 5, 8]] @ up0)))))
         acc["_win"].append(squeeze)
         if len(acc["_win"]) == acc["_win"].maxlen:
             q["squeeze_across_20ms_n"] = sum(acc["_win"]) / len(acc["_win"])
