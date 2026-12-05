@@ -520,6 +520,12 @@ def L_idx(g, c, r):
     return r * int(g["cols"]) + c
 
 
+def mildew_fields(env, b):
+    """What wet-storage mildew computes in the deck-box cushion scene: the cushion's soil and damp hours, the box's soil."""
+    cushion = ent(env, b["cushions"][0])
+    return {"cushion_soil": cushion.get("soil"), "damp_h": cushion.get("_mildew_h"), "box_soil": ent(env, b["deck_box"]).get("soil")}
+
+
 class WeatherPatioTests(unittest.TestCase):
     def test_rain_soaks_exposed_cushions_not_stored_ones(self):
         env, b = make([{"op": "helper", "name": "outdoor_plants.patio_set", "args": {"chairs": 2, "cushions": "out", "deck_box": {}}},
@@ -530,17 +536,20 @@ class WeatherPatioTests(unittest.TestCase):
         self.assertEqual(ent(env, c1)["wetness"], 0.0)
         self.assertGreater(ent(env, c2)["wetness"], 0.9)
 
-    def test_sealing_damp_cushion_flags_mildew_risk_at_the_models_period(self):
-        """Twin of tests/slow_outdoor_plants_care.py's cushion test (every system, 50 h): only the slow weather model
-        runs through the wait. Not equal to the fine run (plumbing_liquids also mildews closed wet items), so only the
-        original predicates."""
+    def cushion_at_the_models_period(self):
+        """The damp cushion of tests/slow_outdoor_plants_care.py sealed in the deck box, then 50 h with only its mildew's
+        owner running (outdoor_plants.weather_slow; docs/CONVENTIONS.md 5 wet-storage mildew). Returns mildew_fields()."""
         env, b = make([{"op": "helper", "name": "outdoor_plants.patio_set", "args": {"chairs": 1, "cushions": "out", "damp_cushions": 1, "deck_box": {}}}])
         c1 = b["cushions"][0]
         run(env, b, [{"skill": "outdoor_plants.put_all", "items": [c1], "dest": "{deck_box}"}, {"skill": "close", "target": "{deck_box}"}, {"do": "wait", "seconds": 1200}], strict=True)
         self.assertTrue(status(env, c1).get("mildew_risk"))
         with only_systems("outdoor_plants.weather_slow"):
             wait(env, 3600 * 50)
-        self.assertGreater((ent(env, c1).get("soil") or {}).get("mildew", 0.0), 0.0)
+        return mildew_fields(env, b)
+
+    def test_sealing_damp_cushion_flags_mildew_risk_at_the_models_period(self):
+        """Twin of tests/slow_outdoor_plants_care.py's cushion test (every system, 50 h), which ends equal to this."""
+        self.assertGreater((self.cushion_at_the_models_period()["cushion_soil"] or {}).get("mildew", 0.0), 0.0)
 
     def test_open_umbrella_tips_in_gusts_closed_strapped_survives(self):
         for open_, tips in ((True, True), (False, False)):

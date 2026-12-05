@@ -291,9 +291,19 @@ Windows CI before that. So part of what the headroom absorbs is a slowdown in th
   [#22]'s CI (push and pull-request runs, all four slow-set legs). If one fails later, it is a real finding about
   cross-domain coupling or float behaviour; do not add a tolerance. The pests scene ends at exposure 0.5015 against a
   0.5 threshold, so a model change there could flip it.
-- **Closed-wet mildew may be counted twice (pre-existing, not fixed).** A damp cushion sealed in a deck box for 50 h
-  ends at `soil.mildew` 0.65 with every domain and 0.40 with outdoor_plants alone: plumbing_liquids'
-  `leaks.ring_and_mildew_step` adds to outdoor_plants' own weather step. Two domains model the same mildew.
+- **Closed-wet mildew was counted twice (pre-existing; fixed 2026-12-04 at the owner's request).** A damp cushion
+  sealed in a deck box for 50 h ended at `soil.mildew` 0.65 with every domain and 0.40 with outdoor_plants alone:
+  plumbing_liquids' `leaks.ring_and_mildew_step` added 0.25 (and 0.1 on the box) on top of outdoor_plants' own
+  weather step. Now that step skips things another domain dries (`drying_owner` / `_wet_mine`), and
+  docs/CONVENTIONS.md 5 writes the rule down: wet-storage mildew follows drying ownership. The cushion ends at 0.40
+  both ways, and `tests/slow_outdoor_plants_care.py` asserts the twin equality with no tolerance; a wet thing no domain
+  claims, such as a box an under-sink leak soaks, still mildews after an hour shut in
+  (`tests/test_plumbing_liquids.py`).
+  Also changed by the rule: a wet textile shut in a drawer or hamper no longer gets plumbing's +0.25 after an hour;
+  textiles_laundry's own model (musty at 8 h, mildew from 24 h) is the only one. Left as they were, written in
+  CONVENTIONS 5 and docs/KNOWN_LIMITS.md: on unclaimed things cleaning's damp-time growth also runs (the higher of the
+  two wins, not the sum, unless cleaning's growth began before the thing was shut in), and manipulation's 12 h clocks
+  add +0.3 whoever dries the thing.
 - **Standing-water bacteria ignore temperature (pre-existing).** `climate/moisture.age_tanks` grows bacteria as a
   closed form in time ("at room temperature") but never reads the temperature: a tank at 6.5 C grows as at 21 C.
 - **Engine follow-up.** `outdoor_plants.weather.generic_drying_present()` caches its answer once per process and never
