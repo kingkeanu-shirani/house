@@ -140,6 +140,17 @@ wear, take_off.
   `dict(record.get("damage") or {})` and merge; legacy lists must be converted.
 * Drying ownership: an entity's wetness is evolved by exactly one domain. The owner sets `drying_owner: "<domain>"`
   (the informal `_wet_mine` marker is equivalent); other domains' drying systems skip entities they do not own.
+* Wet-storage mildew follows drying ownership: the domain that owns an entity's drying models the mildew it grows
+  from being shut away damp, and the generic wet-storage models (plumbing_liquids' closed-wet step, cleaning.drying)
+  skip it by the same `drying_owner` / `_wet_mine` test. A damp cushion sealed in a deck box is outdoor_plants' alone
+  (its weather step, 48 h), a damp towel in a closed hamper textiles_laundry's alone. Wet things no domain claims
+  (what a leak, a spill or a scenario wets indoors) are the generic models': plumbing_liquids' closed-wet step (+0.25
+  an hour after being shut in a closed cabinet, drawer or closet, +0.1 on the storage) and, when cleaning is loaded,
+  cleaning.drying's damp-time growth (from 8 h), which raises the level to its curve and never adds on top, so a thing
+  shut away within hours of getting wet ends at the higher of the two, not their sum (plumbing's +0.25 does add to
+  growth cleaning began before the thing was shut in). Not under this rule yet: manipulation's clocks (a wet item
+  stacked or rolled with its verbs or found sealed wet by its `check_sealed_wet` scenario event, and wood, leather or
+  upholstery under a non-breathable cover, get +0.3 after 12 h whoever dries them).
 * Derived per-domain status fields use `_<domain>_status` (e.g. `_food_status`, `_op_status`) so domains never clobber
   each other.
 * Shared field meanings: `max_load_kg` = load a surface/shelf/container can bear; carrying limits come from the robot
@@ -270,8 +281,8 @@ wear, take_off.
   and actions, with the long wait inside `only_systems(...)` (`tests/only_systems.py`), so only the domain's own model
   runs, at its period. The twin keeps the original predicates. Where the twin was measured exactly equal to the
   every-system run on fields the model computes (not a counter, a constant or a closed form in time), the slow test
-  ends with that equality, with no tolerance: the compost pile, the pests and the root rot today. Where they differ
-  (the dry-out, the damp cushion) or the equality says little (the weed timer, the avocado, the water tank), there is
+  ends with that equality, with no tolerance: the compost pile, the pests, the root rot and the damp cushion's mildew
+  today. Where they differ (the dry-out) or the equality says little (the weed timer, the avocado, the water tank), there is
   no equality check, and the file's docstring says why. `only_systems` cuts `plugins.SYSTEMS` in place and restores it
   in a `finally`. outdoor_plants' "is cleaning.drying registered" is not cached: it is read from the list as it is,
   so inside a cut that leaves cleaning.drying out it says no.

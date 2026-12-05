@@ -374,8 +374,10 @@ An order-1 before hook on all 30 verbs (`hardening.unfamiliar_first`): an unfami
   Drying is single-sourced (conventions 5): own-drying types (cushions, covers, tarps, pool toys and
   flotation, decorations, leaf bags, plant covers, gloves, deck box, firewood, garden tools/products, sand
   bags) carry `drying_owner: "outdoor_plants"` in their type props and are also marked `_wet_mine` when wet
-  (cleaning.drying skips `_wet_mine`); the domain never dries foreign items when a generic evaporation model is
-  loaded, nor items whose `drying_owner` is another domain.
+  (cleaning.drying skips `_wet_mine`, and plumbing_liquids' closed-wet mildew skips them: their mildew in a closed
+  box is this domain's alone, CONVENTIONS 5, except that manipulation's 12 h clocks - an item stacked, rolled or
+  sealed wet, or under a non-breathable cover - still add +0.3 to them); the domain never dries foreign items when a
+  generic evaporation model is loaded, nor items whose `drying_owner` is another domain.
 * **Social/safety gates**: powered tools need approval (`use:<tool>` or `operate:<tool>`) and an adult on
   site; quiet mode/hours block blowers and mowers; ladders need an adult present; garden chemicals need
   approval (`requires_approval`).
@@ -592,7 +594,7 @@ registered as `spread_granular` to avoid a duplicate registration.
 | `outdoor_plants.weather_process` | 43 | every substep; idle probe | generation 2: copies the default weather process's value at the current time into `state.weather` when it changed (rain and thunder notices), unless a scripted weather set `override_until_s`; idle without a process or under an override |
 | `outdoor_plants.derive` | 44 | every substep (O(1)); idle probe | fallback only: computes `_op_status`/`_eval` once if the `episode_start` hook did not (metadata flag) |
 | `outdoor_plants.weather` | 45 | every substep; idle probe | rain/snow wetting, rain totals, cover pooling (only while it rains/snows); wind on umbrellas, covers, plant covers, leaf piles and loose objects (gust >= 6 m/s, objects >= 8; loose objects only while the kernel's wind law is deferred); outdoor haze (geometric camera); iterates `outdoor_map` only; idle when dry, gusts under 6 m/s and no haze to update |
-| `outdoor_plants.weather_slow` | 46 | 600 s | rain-total decay, freezing/melting of paving, drying of own items, mildew (wet + enclosed 48 h), stored-wet status; candidates = the `slow_weather` static index (own-drying types and surfaces) |
+| `outdoor_plants.weather_slow` | 46 | 600 s | rain-total decay, freezing/melting of paving, drying of own items, mildew (wet + enclosed 48 h; the only wet-storage mildew on own-drying items except manipulation's 12 h clocks (stacked, rolled, sealed wet, under a non-breathable cover), which still add to them, CONVENTIONS 5), stored-wet status; candidates = the `slow_weather` static index (own-drying types and surfaces) |
 | `outdoor_plants.plants` | 120 | 600 s | pot water balance (ET, evaporation, rain, saucer wick), in-ground root zone water, health, pests, lean, plant status |
 | `outdoor_plants.garden` | 122 | 600 s | bed water/evaporation/rain, covers, weed regrowth, germination, hardening off, chill of tray seedlings |
 | `outdoor_plants.lawn` | 124 | every substep; idle probe | irrigation controllers (`irrigation_controller` static index) and running emitters (`irrigation_emitter`/sprinkler static index); idle with no controller this domain drives and no emitter running |

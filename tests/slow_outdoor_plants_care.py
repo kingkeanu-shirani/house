@@ -1,10 +1,10 @@
 """The slow set (docs/CONVENTIONS.md "The slow set"): four multi-day tests of tests/test_outdoor_plants.py, run with every
 domain and every system: houseplants dry out over 4 days, a pot without drainage rots over 3, pests spread over 3, a damp
 cushion sealed in a box mildews over 50 h (about 26, 20, 20 and 14 CPU seconds). Their twins there
-(..._at_the_models_period) run only outdoor_plants' systems through the wait. The drainage and pests tests also assert
-that their twin's root rot and pest fields equal this run's: measured exact, no tolerance. The dry-out and cushion twins
-are not equal to these runs (other domains warm the room; plumbing_liquids also mildews closed wet items), so no
-equality is claimed for them. CI's slow job runs this file; locally: python tools/green_tests.py 4 "slow_*.py".
+(..._at_the_models_period) run only outdoor_plants' systems through the wait. The drainage, pests and cushion tests also
+assert that their twin's root rot, pest and mildew fields equal this run's: measured exact, no tolerance. The dry-out
+twin is not equal to its run (other domains warm the room), so no equality is claimed for it. CI's slow job runs this
+file; locally: python tools/green_tests.py 4 "slow_*.py".
 """
 import json
 import unittest
@@ -61,6 +61,9 @@ class WeatherPatioTests(T.WeatherPatioTests):
         self.assertTrue(status(env, c1).get("mildew_risk"))
         wait(env, 3600 * 50)
         self.assertGreater((ent(env, c1).get("soil") or {}).get("mildew", 0.0), 0.0)
+        # twin == fine: the mildew's owner alone (outdoor_plants.weather_slow) gives exactly this run's mildew fields
+        # (docs/CONVENTIONS.md 5 wet-storage mildew; plumbing_liquids' closed-wet step used to add 0.25 on top)
+        self.assertEqual(self.cushion_at_the_models_period(), T.mildew_fields(env, b))
 
 
 def load_tests(loader, tests, pattern):
