@@ -292,11 +292,12 @@ Windows CI before that. So part of what the headroom absorbs is a slowdown in th
   weather step. Now that step skips things another domain dries (`drying_owner` / `_wet_mine`), and
   docs/CONVENTIONS.md 5 writes the rule down: wet-storage mildew follows drying ownership. The cushion ends at 0.40
   both ways, and `tests/slow_outdoor_plants_care.py` asserts the twin equality with no tolerance; a wet thing no domain
-  claims still mildews within the hour (`tests/test_plumbing_liquids.py`). Also changed by the rule: a wet textile
-  shut in a drawer or hamper no longer gets plumbing's +0.25 after an hour; textiles_laundry's own model (musty at
-  8 h, mildew from 24 h) is the only one. Left as they were, written in CONVENTIONS 5 and docs/KNOWN_LIMITS.md: on
-  unclaimed things cleaning's damp-time growth also runs (the higher of the two wins, never the sum), and
-  manipulation's 12 h clocks add +0.3 whoever dries the thing.
+  claims, such as a box an under-sink leak soaks, still mildews within the hour (`tests/test_plumbing_liquids.py`).
+  Also changed by the rule: a wet textile shut in a drawer or hamper no longer gets plumbing's +0.25 after an hour;
+  textiles_laundry's own model (musty at 8 h, mildew from 24 h) is the only one. Left as they were, written in
+  CONVENTIONS 5 and docs/KNOWN_LIMITS.md: on unclaimed things cleaning's damp-time growth also runs (the higher of the
+  two wins, not the sum, unless cleaning's growth began before the thing was shut in), and manipulation's 12 h clocks
+  add +0.3 whoever dries the thing.
 - **Standing-water bacteria ignore temperature (pre-existing).** `climate/moisture.age_tanks` grows bacteria as a
   closed form in time ("at room temperature") but never reads the temperature: a tank at 6.5 C grows as at 21 C.
 - **Engine follow-up.** `outdoor_plants.weather.generic_drying_present()` caches its answer once per process and never

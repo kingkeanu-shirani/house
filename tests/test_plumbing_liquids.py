@@ -1324,6 +1324,20 @@ class Leaks(unittest.TestCase):
             self.assertNotIn("mildew", ent(e, "cushion").get("soil") or {}, marker)
             self.assertNotIn("mildew", ent(e, "drawer").get("soil") or {}, marker)
 
+    def test_a_box_a_leak_soaks_in_the_shut_sink_cabinet_still_mildews(self):
+        """docs/CONVENTIONS.md 5 wet-storage mildew: what an indoor leak soaks is no other domain's to dry, so the
+        closed-wet step still mildews it (and the cabinet) once the cabinet has stayed shut on it for an hour."""
+        m = self.leaky_sink()
+        m.add("box", "generic_item", "sink_cab", relation="in", label="dishwasher tablet box", material="cardboard", mass_kg=0.3,
+              size_m=[0.2, 0.12, 0.1])
+        e = m.env(room="kitchen", pos=[3, 1])
+        wait(self, e, 2 * 3600)
+        box = ent(e, "box")
+        self.assertGreaterEqual(box["wetness"], 0.3)
+        self.assertIsNone(box.get("drying_owner"))
+        self.assertGreaterEqual(box["soil"].get("mildew", 0.0), 0.25)
+        self.assertGreater(ent(e, "sink_cab")["soil"].get("mildew", 0.0), 0.0)
+
     def test_water_sounds_carry_from_the_next_room(self):
         m = Mini()
         m.kitchen_sink()

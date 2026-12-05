@@ -142,8 +142,9 @@ wear, take_off.
   (its weather step, 48 h), a damp towel in a closed hamper textiles_laundry's alone. Wet things no domain claims
   (what a leak, a spill or a scenario wets indoors) are the generic models': plumbing_liquids' closed-wet step (+0.25
   an hour after being shut in a closed cabinet, drawer or closet, +0.1 on the storage) and, when cleaning is loaded,
-  cleaning.drying's damp-time growth (from 8 h), which raises the level to its curve and never adds on top, so such a
-  thing ends at the higher of the two, not their sum. Not under this rule yet: manipulation's clocks (a wet item
+  cleaning.drying's damp-time growth (from 8 h), which raises the level to its curve and never adds on top, so a thing
+  shut away within hours of getting wet ends at the higher of the two, not their sum (plumbing's +0.25 does add to
+  growth cleaning began before the thing was shut in). Not under this rule yet: manipulation's clocks (a wet item
   stacked or rolled with its verbs or found sealed wet by its `check_sealed_wet` scenario event, and wood, leather or
   upholstery under a non-breathable cover, get +0.3 after 12 h whoever dries them).
 * Derived per-domain status fields use `_<domain>_status` (e.g. `_food_status`, `_op_status`) so domains never clobber
