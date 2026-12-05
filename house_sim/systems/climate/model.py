@@ -1383,7 +1383,8 @@ def slow_idle(w):
 @system("climate.slow", order=46, max_dt=SLOW_PERIOD_S, period=SLOW_PERIOD_S, idle=slow_idle, writer="physical")
 def climate_slow(w, dt, tick):
     """Slow processes, once per 300 s with the accumulated dt: standing water in humidifier tanks ages and grows
-    bacteria (~0.1/day, biofilm doubling; closed-form per call, so any dt up to the period is exact enough)."""
+    bacteria (~0.1/day at 21 C, scaled by the water temperature, biofilm doubling; closed form per call at the
+    temperature of that moment, so any dt up to the period is exact at a constant temperature)."""
     state = w.s
     if not state.get("rooms"):
         return
