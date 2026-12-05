@@ -1781,24 +1781,30 @@ tools (WP10).
 
 ## Shared helpers (kernel/util.py)
 
-`house_sim/kernel/util.py` holds small pure helpers that several domains had copied verbatim: `num`, `time_s` (the
-domains' `now(w)`), `robot_acting`, `geometric`, `index_reads` and `subject_entity` (the dialogue routes' `_entity`).
-Only a function that reads nothing but its arguments and builtins goes there, and only when every copy it replaces is
-the same code. A domain binds its own name through an import (`from ...kernel.util import time_s as now`), so
-`C.now(w)` keeps working; new domain code imports these instead of copying them. Same-name helpers whose copies
-behave differently stay in their domains under their own names: the `num` of climate, manipulation, people, pets and
-kernel/phys (NaN, inf and bool handling), plumbing_liquids' `robot_acting`, the `now(state)` of navigation_robot,
-safety and pets, and every domain's `_room`, `notice`, `harm`, `log` and `add_damage`. So do `room_of` (wrappers of
-`root_room`: some take a state, some a World, some call the imported `root_room`, and some check rooms, people or
-pets first) and `clamp` (the default bounds and the `float()` call differ, and climate's compares instead of calling
-`max` and `min`).
+`house_sim/kernel/util.py` holds small pure helpers that several modules had copied verbatim: `num`, `finite_num`
+(manipulation's and kernel/phys's `num`: a bool converts, NaN and inf give the default), `time_s` (the domains'
+`now(w)`, kernel/body_faults.py's `_now`), `state_time_s` (navigation_robot's and safety's `now(state)`),
+`robot_acting`, `geometric`, `realistic` (safety's `realistic_ctx`), `index_reads`, `subject_entity` (the dialogue
+routes' `_entity`), `entity_record` (the hardening modules' `_record` / `_rec`), `is_number` (their `_number`),
+`clamp`, `rnd` (3 digits), `people_in`, `is_outdoor`, and the setup helpers `placer_first` (the furnishers' `_first`),
+`setup_first` (the scenario helpers' `_first`) and `setup_state` (their `_state`). Only a function that reads nothing
+but its arguments, builtins and `math` goes there, and only when every copy it replaces is the same code (the same AST
+without docstrings, the same resolved names). A module binds its own name through an import (`from ...kernel.util
+import time_s as now`), so `C.now(w)` keeps working; new code imports these instead of copying them. The task-layer
+copies (they take a runner or raise `PlanError`) went to `house_sim/tasks/skills.py`: `plan_error` (the domain skills'
+`_err` / `_plan_error`), `held_items` (their `_held`) and `_stand`. The `room_of(state, eid)` of appliances_cooking,
+mechanisms and navigation_robot only forwarded to `root_room`, so each is now `root_room` imported under that name.
 
-Some groups of identical copies are left for a later pass: `clamp` in mechanisms, outdoor_plants, plumbing_liquids and
-electrical (parameter names aside: electrical's is `x`, the others' `value`); `rnd` in appliances_cooking, climate and
-electrical (3 digits) and in cleaning (model.py, state.py), plumbing_liquids and tools_vehicles (4 digits, parameter
-names aside); `room_of` in groups of 3, 3 and 2; the `num` of manipulation and kernel/phys (processes.py,
-support.py); the `now(state)` of navigation_robot and safety; and kernel/body_faults.py's `_now`, which is the same
-code as `time_s`.
+Same-name helpers whose copies behave differently stay in their modules under their own names: the `num` of climate,
+people and pets (NaN, inf and bool handling), plumbing_liquids' `robot_acting`, pets' `now(state)`, and every domain's
+`_room`, `notice`, `harm`, `log` and `add_damage`. So do the other `room_of` (some take a World, some check rooms,
+people or pets first) and the `clamp` of tools_vehicles, climate and cleaning (the default bounds and the `float()`
+call differ, and climate's compares instead of calling `max` and `min`).
+
+Copies that differ only in spelling stay too, since the rule is the same code: the `realistic` of cleaning,
+manipulation and navigation_robot (`bool(...)` around the whole test), electrical's `clamp` (parameter `x`), mechanisms'
+`round_m` (parameter names), food's `_is_num` (parameter `v`), the `_err` / `_plan_error` of pets and safety
+(parameter `msg`), their `_held` (loop variable `v`) and climate's `room_of` (it imports `root_room` in its body).
 
 ## v3.3 asked and happened (physics route step 1; house_sim/kernel/outcomes.py)
 

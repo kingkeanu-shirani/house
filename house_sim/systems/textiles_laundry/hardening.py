@@ -50,6 +50,7 @@ import sys
 
 from ...kernel.plugins import ACTIONS, MESS_KINDS, after, before, derived_field, hook, settings_skill
 from ...kernel.predicates import MISSING, root_room
+from ...kernel.util import is_number as _number
 from . import model as M
 from . import physical as P
 
@@ -62,10 +63,6 @@ BED_TYPES = ("bed", "crib")
 
 def _entities(state):
     return state.get("entities") or {}
-
-
-def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 # ----------------------------------------------------------------------

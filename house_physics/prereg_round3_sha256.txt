@@ -1,0 +1,4 @@
+be7b7835a823c26898f597b4b75ae22b93b9be825431486f6ed3de97d59cadee  prereg_round3.json
+
+Round-3 physics pre-registration, frozen 2026-12-04T23:56Z and committed here alone, before the round-3 check code
+and before any run at the round-3 salt. trial.prereg_sha256(trial.PREREG3_PATH) recomputes this hash with LF line ends.

@@ -17,12 +17,8 @@ import json
 from ...kernel import camera, geometry
 from ...kernel.plugins import skill
 from ...tasks import skills as core_skills
+from ...tasks.skills import plan_error as _err
 from . import common as C
-
-
-def _err(message):
-    from ...tasks.runner import PlanError
-    return PlanError(message)
 
 
 @skill("outdoor_plants.fetch_kind")

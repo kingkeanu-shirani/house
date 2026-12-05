@@ -14,6 +14,7 @@ from ...kernel import geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
 from ...kernel.predicates import root_room
+from ...kernel.util import setup_first as _first, setup_state as _state
 from . import common as C
 from . import model as M
 
@@ -68,10 +69,6 @@ def _person(ctx, pid, role="adult", room=None, cell=None, **props):
     return pid
 
 
-def _state(ctx):
-    return ctx.placer.state()
-
-
 def _view(ctx):
     """Setup-time state with the robot where the generated house (or an earlier op) put it."""
     st = ctx.placer.state()
@@ -123,11 +120,6 @@ def _place_at(ctx, rid, type_name, cell, eid=None, check=True, **props):
     eid = eid or ctx.placer.new_id(type_name)
     ctx.config["entities"][eid] = record
     return eid
-
-
-def _first(ctx, type_name, room=None, where=None):
-    found = ctx.placer.find(type_name, room=room, where=where)
-    return found[0] if found else None
 
 
 def _place_on_first(ctx, spots, type_name, **props):

@@ -29,12 +29,9 @@ glasses, 'FRAGILE' on a box of books, a box of glasses whose label says nothing 
 from ...kernel import speech
 from ...kernel.plugins import derived_field, settings_skill
 from ...kernel.predicates import MISSING
+from ...kernel.util import entity_record as _rec
 from . import common as C
 from .wrapping import tears_by_hand
-
-
-def _rec(state, eid):
-    return (state.get("entities") or {}).get(eid) or {}
 
 
 def _step(eid, verb, **args):

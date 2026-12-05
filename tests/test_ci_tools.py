@@ -5,8 +5,9 @@ tools/gen1_digests.py, the CI workflow that runs them and tools/run_ci_local.py,
 
 * the worker reports every test's outcome like `python -m unittest`; correctness runs relax the wall-clock bounds (their
   bodies run, their timing cannot fail) and the perf job asserts them alone, best of 3, with CI's headroom only there;
-* a failing test disguised as a bound, a bound that skips its body, an unregistered perf mark and a perf switch read
-  outside its guard fail the correctness run; the workers never read a bytecode file of the tree;
+* a failing test disguised as a bound, a bound that skips its body, an unregistered perf mark, a perf switch read
+  outside its guard and a skip the environment does not explain fail the correctness run; the workers never read a
+  bytecode file of the tree;
 * the allowlist counts only as committed, its entries are validated and dated, and it excuses only the seeds it names;
 * run_check.py records the verdicts itself in a hash-chained log, on legacy and schema-4 specs; on CI's forced seed a
   schema-4 spec is judged on G1 and G2, the bar legacy specs meet there;
@@ -371,6 +372,35 @@ class GreenTestsTests(unittest.TestCase):
                                "--registry", str(registry), "--json", str(tmp / "g.json")], env=quiet,
                               capture_output=True, text=True, timeout=300)
         self.assertEqual(proc.returncode, 0, proc.stdout)
+
+    def test_a_skip_the_environment_does_not_explain_fails_the_correctness_run(self):
+        """HUMAN_REVIEW 1.4: a kept guard that starts firing in the full-domain run hid a failure as a skip. A skip
+        whose reason is not in ENVIRONMENT_SKIPS, or an expected failure, now fails the run; an environment skip
+        does not, matched on how its reason starts (test_setup_random appends git's error to its own)."""
+        tmp = Path(tempfile.mkdtemp(prefix="green_skips_"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        (tmp / "tests").mkdir()
+        source = tmp / "tests" / "test_guards.py"
+        environment = ("import unittest\n\n\nclass T(unittest.TestCase):\n"
+                       "    @unittest.skip('Linux /proc only')\n    def test_proc(self):\n        pass\n\n"
+                       "    def test_git(self):\n        self.skipTest('git check-ignore unavailable: fatal: x')\n")
+        source.write_text(environment + "\n    def test_layout(self):\n        self.skipTest('no bookshelf')\n\n"
+                          "    @unittest.expectedFailure\n    def test_known_bug(self):\n        self.fail('x')\n",
+                          encoding="utf-8")
+        quiet = {k: v for k, v in os.environ.items() if not k.startswith("HOUSE_SIM_")}
+        command = [sys.executable, GREEN, "1", "--modes", "normal", "--tests-dir", str(tmp / "tests"), "--json",
+                   str(tmp / "g.json")]
+        proc = subprocess.run(command, env=quiet, capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        row = json.loads((tmp / "g.json").read_text(encoding="utf-8"))[0]
+        self.assertEqual(row["skips_not_allowed"], {"tests.test_guards.T.test_layout": "no bookshelf",
+                                                    "tests.test_guards.T.test_known_bug": "expected failure"})
+        self.assertIn("for a reason outside ENVIRONMENT_SKIPS", proc.stdout)
+        source.write_text(environment, encoding="utf-8")      # each green_tests run compiles into a folder of its own
+        proc = subprocess.run(command, env=quiet, capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        row = json.loads((tmp / "g.json").read_text(encoding="utf-8"))[0]
+        self.assertEqual((row["skipped"], row["skips_not_allowed"]), (2, {}))
 
     def test_the_registry_lists_every_bound_of_the_project(self):
         wc = wallclock

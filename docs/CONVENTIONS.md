@@ -121,6 +121,10 @@ wear, take_off.
   the setup rng for randomness; never `random.random()` at module level, never wall-clock time.
 * Systems run every 30 s of simulated time (days of waiting are common); keep each tick O(relevant entities).
 * Generated houses hold a few hundred entities; furnish realistically but do not flood rooms with filler objects.
+* A skip or expected failure that fires in a full-domain correctness run fails `tools/green_tests.py` (and so CI)
+  unless its reason starts with one of the environment reasons in the tool's `ENVIRONMENT_SKIPS` (no `/proc`,
+  setuptools, git or bash, the 3.12 tokenizer, mujoco). A guard for a missing domain or a layout fires only under
+  `HOUSE_SIM_DOMAINS`, where the check does not apply. Never add a reason to get a pass.
 * A test that reads `HOUSE_SIM_PERF_TESTS` or calls `wall_clock_bound` (`tools/wallclock.py`) must be registered in
   `tests/data/perf_tests.json`; `tools/green_tests.py` fails otherwise. The unit suite runs it relaxed; CI's `perf` job
   asserts it alone (`tools/green_tests.py --perf`, best of 3) and fails the build, with every absolute or difference

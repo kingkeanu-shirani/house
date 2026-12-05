@@ -31,6 +31,7 @@ from ...kernel import body as kbody, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import forces as kforces, impact as kimpact, lawbook, liquids as kliquids, props as kprops
 from ...kernel.phys import statics as kstatics, support as ksupport
+from ...kernel.util import finite_num as num
 
 G = 9.81
 CELL = geometry.CELL
@@ -134,14 +135,6 @@ def commanded_force(ctx, key="force_n", default=30.0, limit="push_n"):
 
 # ----------------------------------------------------------------------------------
 # small utilities
-
-def num(value, default=0.0):
-    try:
-        out = float(value)
-    except (TypeError, ValueError):
-        return default
-    return out if math.isfinite(out) else default
-
 
 def dims(rec):
     size = rec.get("size_m") or [0.1, 0.1, 0.1]

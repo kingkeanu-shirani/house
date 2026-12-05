@@ -35,6 +35,7 @@ gas_kwh at 10.55 kWh per m3), cumulative; the robot-attributable share is what d
 """
 from ...kernel.plugins import ACTIONS, before, derived_field, mess_kind, settings_skill, skill
 from ...kernel.predicates import MISSING
+from ...kernel.util import entity_record as _record, is_number as _number
 from . import common as C
 
 BIO_TYPES = ("biohazard_spill", "vomit_spill", "urine_puddle", "feces_accident", "blood_spill", "rodent_droppings")
@@ -49,10 +50,6 @@ GATE_TYPES = ("safety_gate", "hardware_safety_gate")
 BAG_TYPES = ("waste_bag_sealable",)
 BIO_DONE = {"liquid_l": 0.02, "solids_kg": 0.005, "pathogen": 0.05, "odor_marker": 0.1}
 PUDDLE_DRY_L = 0.02
-
-
-def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def _num(value):
@@ -146,10 +143,6 @@ def derived_resolved(state, eid):
 
 # ----------------------------------------------------------------------
 # settings skills (10.3)
-
-def _record(state, eid):
-    return (state.get("entities") or {}).get(eid) or {}
-
 
 def _field_step(eid, field, value):
     return {"skill": "safety.set_field", "target": eid, "field": field, "value": value}

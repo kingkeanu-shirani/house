@@ -28,6 +28,7 @@ guard reads what it really is; state.held_tool passes an unnamed held unfamiliar
 """
 from ...kernel.plugins import ACTIONS, before, derived_field, hook, mess_kind, settings_skill
 from ...kernel.predicates import MISSING
+from ...kernel.util import is_number as _number
 from . import model as M
 from . import state as S
 
@@ -37,10 +38,6 @@ VACUUM_MODES = ("carpet", "hard_floor")
 VACUUM_SUCTION = ("low", "medium", "high")
 VACUUM_TYPES = ("vacuum_cleaner", "upright_vacuum", "stick_vacuum", "canister_vacuum", "handheld_vacuum",
                 "shop_vacuum")
-
-
-def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 # ----------------------------------------------------------------------

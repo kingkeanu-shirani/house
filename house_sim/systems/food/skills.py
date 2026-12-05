@@ -18,12 +18,8 @@ import re
 from ...kernel import clock, geometry
 from ...kernel.plugins import skill
 from ...tasks import skills as S
+from ...tasks.skills import plan_error as _plan_error
 from . import model as M
-
-
-def _plan_error(message):
-    from ...tasks.runner import PlanError
-    return PlanError(message)
 
 
 @skill("food.knife")

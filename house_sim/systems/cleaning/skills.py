@@ -18,16 +18,8 @@
 from ...kernel import geometry
 from ...kernel.plugins import skill
 from ...tasks import skills as core
+from ...tasks.skills import _stand, held_items as _held
 from . import state as S
-
-
-def _held(r):
-    return [h for h in dict.fromkeys(r.state["robot"]["hands"].values()) if h]
-
-
-def _stand(r):
-    if r.state["robot"].get("posture") != "standing":
-        r.do("stand")
 
 
 def _crouch(r):

@@ -92,6 +92,12 @@ def _plan_error(message, category=None):
     return error
 
 
+def plan_error(message):
+    """PlanError(message), never with a category (the domain skills' _err / _plan_error)."""
+    from .runner import PlanError
+    return PlanError(message)
+
+
 ROOM, THING, PERSON, PET = "room", "thing", "person", "pet"
 ANYWHERE = (THING, PERSON, PET, ROOM)
 _GROUPS = {ROOM: "rooms", THING: "entities", PERSON: "people", PET: "pets"}
@@ -483,6 +489,11 @@ def _crouch_if_low(r, eid):
 def _stand(r):
     if r.state["robot"].get("posture") != "standing":
         r.do("stand")
+
+
+def held_items(r):
+    """What the robot's hands hold, each item once (World.held_items read through the runner's state)."""
+    return [h for h in dict.fromkeys(r.state["robot"]["hands"].values()) if h]
 
 
 @skill("fetch")
