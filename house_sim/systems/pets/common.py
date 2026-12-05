@@ -17,7 +17,7 @@ from ...kernel import clock, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
-from ...kernel.util import geometric, index_reads, robot_acting
+from ...kernel.util import geometric, index_reads, is_outdoor, robot_acting  # noqa: F401  (is_outdoor re-exported)
 
 SECTION = "pet_care"
 
@@ -1049,10 +1049,6 @@ def room_of(state, eid):
     if eid in state.get("people", {}):
         return state["people"][eid].get("location")
     return root_room(state, eid)
-
-
-def is_outdoor(state, rid):
-    return bool((state["rooms"].get(rid) or {}).get("outdoor"))
 
 
 def is_fenced(state, rid):

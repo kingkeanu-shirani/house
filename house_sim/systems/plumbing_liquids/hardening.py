@@ -65,6 +65,7 @@ from ...kernel.errors import ActionError
 from ...kernel.phys import props as PP
 from ...kernel.plugins import MESS_KINDS, before, derived_field, hook, mess_kind, run_hooks, settings_skill
 from ...kernel.realism import READ
+from ...kernel.util import is_number as _number
 from . import common as C
 
 SPILL = "liquid:spill"
@@ -90,10 +91,6 @@ DIRTY_SHARE = 0.05              # a mix with this share of dirty liquid is used 
 SPILL_CATEGORIES = ("spill", "puddle")
 PRODUCT_CATEGORIES = ("cleaning_product", "cleaner", "chemical", "chemicals", "detergent", "solvent", "fuel",
                       "fuel_can", "automotive_fluid", "paint", "pesticide", "pool_chemical", "product")
-
-
-def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 # ----------------------------------------------------------------------

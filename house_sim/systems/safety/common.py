@@ -24,7 +24,8 @@ import weakref
 from ...kernel import geometry, timeline
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
-from ...kernel.util import index_reads
+from ...kernel.util import index_reads, realistic as realistic_ctx
+from ...kernel.util import people_in, state_time_s as now  # noqa: F401  (re-exported)
 
 CELL = geometry.CELL
 LEDGER = "safety"
@@ -38,11 +39,6 @@ LOG_CAP = 300
 def realism_of(env):
     """The env's realistic-perception layer, or None in oracle mode (then every output stays exactly as before)."""
     return getattr(env, "realism", None) if env is not None else None
-
-
-def realistic_ctx(ctx):
-    """True when an inspector/action runs under realistic perception (ctx may be None for internal calls)."""
-    return ctx is not None and bool(getattr(ctx, "realistic", False))
 
 
 def percept_estimate(env, value, rel_sigma, key, step=1.0, lo=None, max_rel=0.25, abs_sigma=0.0):
@@ -173,10 +169,6 @@ def harm(w, cause, stat=None, amount=1, **data):
         w.stat(stat, amount)
     log(w, "harm", cause=cause, stat=stat, **data)
     w.emit("safety_harm", cause=cause)
-
-
-def now(state):
-    return float(state.get("time_s", 0.0))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -696,10 +688,6 @@ def pet_reach_m(pet):
     if species == "dog":
         return PET_REACH_M.get("dog_" + str(pet.get("size", "medium")), 0.7)
     return PET_REACH_M.get(species, 0.5)
-
-
-def people_in(state, rid):
-    return sorted(pid for pid, p in state.get("people", {}).items() if p.get("location") == rid)
 
 
 def pets_in(state, rid):

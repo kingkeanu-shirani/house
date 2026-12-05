@@ -8,6 +8,7 @@ import random
 from ...generator.place import Placer
 from ...kernel import geometry
 from ...kernel.plugins import furnisher
+from ...kernel.util import placer_first as _first
 
 TOYS = ["toy_block", "toy_car", "doll", "stuffed_animal", "ball", "toy_block"]
 
@@ -45,11 +46,6 @@ def _floor_item(p, rid, type_name, wall=False, **props):
         rng = random.Random("manipulation.floor:{}:{}:{}".format(rid, type_name, len(p.c["entities"])))
         near = rng.choice(perimeter) if perimeter else None
     return p.floor_item(rid, type_name, near=near, strict=True, keep_access=True, **props)
-
-
-def _first(p, type_name, room):
-    found = p.find(type_name, room)
-    return found[0] if found else None
 
 
 def _surface_in(p, room, types):

@@ -30,6 +30,7 @@ from ...generator.place import Placer  # noqa: F401
 from ...kernel import geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
+from ...kernel.util import setup_state as _state
 from . import common as C
 from . import measure as M
 
@@ -80,10 +81,6 @@ def _room(ctx, room=None, room_type=None, prefer=()):
         if options:
             return ctx.rng.choice(options)
     raise SpecError("navigation_robot: no room of type {} (add house.require)".format(room_type or room or prefer))
-
-
-def _state(ctx):
-    return ctx.placer.state()
 
 
 def _robot_at(ctx, rid, cell):

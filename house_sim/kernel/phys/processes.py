@@ -35,6 +35,7 @@ import math
 from bisect import insort
 
 from .. import geometry
+from ..util import finite_num as num
 from . import impact, observe, props, statics
 
 G = 9.81
@@ -83,15 +84,6 @@ def robot_attributed(w, eid, by=None):
 def blame(w, eid, by=None):
     """"robot" or "exogenous" for a consequence on eid (robot_attributed)."""
     return "robot" if robot_attributed(w, eid, by) else "exogenous"
-
-
-def num(value, default=0.0):
-    """value as a finite float, else default (domain records are not always clean)."""
-    try:
-        out = float(value)
-    except (TypeError, ValueError):
-        return default
-    return out if math.isfinite(out) else default
 
 
 def finite(value):

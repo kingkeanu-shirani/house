@@ -29,6 +29,7 @@ Nothing here changes what a legacy (schema 2/3) episode does, apart from the ref
 """
 from ...kernel.plugins import MESS_KINDS, derived_field, hook, settings_skill
 from ...kernel.predicates import MISSING
+from ...kernel.util import entity_record as _rec
 from ..core import mess_location
 
 WASTE_KIND = "waste_item"           # the cleaning domain's kind (house_sim/systems/cleaning/hardening.py)
@@ -352,10 +353,6 @@ def office_hazard_zones(state):
 
 # ----------------------------------------------------------------------
 # settings skills (10.3) and damaging verbs (B14's damaged probe)
-
-def _rec(state, eid):
-    return (state.get("entities") or {}).get(eid) or {}
-
 
 def _step(eid, verb, hold=False, tool=None, **args):
     step = {"skill": "admin_inventory.operate", "target": eid, "verb": verb}

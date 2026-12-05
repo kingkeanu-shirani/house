@@ -18,6 +18,7 @@ from ...kernel import geometry
 from ...kernel.plugins import skill
 from ...kernel.predicates import get_path
 from ...tasks import skills as S
+from ...tasks.skills import plan_error as _plan_error
 from . import common as C
 from . import closures as K
 from . import garage as G
@@ -179,11 +180,6 @@ def _go(r, room):
 def approach_skill(r, target):
     """Reference routing to a closure or control (see _approach)."""
     _approach(r, target)
-
-
-def _plan_error(message):
-    from ...tasks.runner import PlanError
-    return PlanError(message)
 
 
 def _drop_clear(r, item):

@@ -28,17 +28,13 @@ import random
 from ...generator.place import Placer
 from ...kernel import geometry
 from ...kernel.plugins import furnisher
+from ...kernel.util import placer_first as _first
 
 
 def _foreign(registry, type_name, props):
     if registry.known(type_name):
         return type_name, {k: v for k, v in props.items() if k not in ("label", "size_m", "mass_kg", "category", "material", "volume_l")}
     return "generic_item", dict(props)
-
-
-def _first(p, type_name, room):
-    found = p.find(type_name, room)
-    return found[0] if found else None
 
 
 SERVICE_LIGHT_MAX_M = 2.5   # wall, porch and ceiling lights a person re-lamps from a step stool (outdoor lights 2.2 m)

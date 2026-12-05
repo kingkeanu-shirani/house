@@ -20,14 +20,11 @@ Writers and causes (6.2) are in world.py, garage.py and coverings.py (common.cau
 """
 from ...kernel.plugins import derived_field, hook, settings_skill, skill
 from ...kernel.predicates import MISSING
+from ...kernel.util import entity_record as _rec
 from . import closures as K
 from . import common as C
 from . import coverings as V
 from . import windows as Win
-
-
-def _rec(state, eid):
-    return (state.get("entities") or {}).get(eid) or {}
 
 
 # -------------------------------------------------------------------------------------------- derived fields (8.2)
