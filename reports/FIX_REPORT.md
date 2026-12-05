@@ -536,8 +536,8 @@ Each item points to a section of `HUMAN_REVIEW.md`.
      reason is one of the environment reasons in its `ENVIRONMENT_SKIPS`.
    - 1.5: the sight corner-cell fault (geometry:2).
    - 2.3: whether headroom 2 is right, given that part of the 1.48 comes from Phase 1's slower sight check.
-   - Phase 3: whether the slow set runs nightly; mildew counted by two domains; tank bacteria that ignore
-     temperature. (The cached drying answer was fixed in [#26].)
+   - Phase 3: whether the slow set runs nightly. (The cached drying answer was fixed in [#26]; mildew counted by
+     two domains in [#30]; tank bacteria that ignored temperature in [#31].)
    - Phase 4: none left. The memo branch has a test (`tests/test_perceive.py`, 2026-12-04) and the unused imports
      were removed in [#26].
    - Phase 5: the specs not migrated; the 13 golden entries of [91bf8bf]; battery B8; small spec choices; four
@@ -586,6 +586,8 @@ Each item points to a section of `HUMAN_REVIEW.md`.
 [#24]: https://github.com/kingkeanu-shirani/house/pull/24
 [#25]: https://github.com/kingkeanu-shirani/house/pull/25
 [#26]: https://github.com/kingkeanu-shirani/house/pull/26
+[#30]: https://github.com/kingkeanu-shirani/house/pull/30
+[#31]: https://github.com/kingkeanu-shirani/house/pull/31
 [e74e8b2]: https://github.com/kingkeanu-shirani/house/commit/e74e8b227167318ffdba1919e83fa8e40b372fc1
 [d8d74de]: https://github.com/kingkeanu-shirani/house/commit/d8d74de4af9ef5ff3c35d43eced00df5f4a7a32f
 [9652568]: https://github.com/kingkeanu-shirani/house/commit/9652568347767f36137178d936f44b21ffe3c8b3

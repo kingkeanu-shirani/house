@@ -220,6 +220,16 @@
     "not re-recorded: T-e262f715d0bd60-01 (schema 4 in 32c325e) fails in the golden's plain run with house.held_open:gate_1 (the verifier allows 1.5x the reference's own hold, the plain run only the 300 s gate limit); it keeps its old pin"
    ],
    "date": "2026-12-02"
+  },
+  {
+   "by": "W2-tank-bacteria-temperature",
+   "classes": [
+    "climate humidifier_tank_1 contamination.bacteria in runs 3/oracle and 3/realistic (steps 11-12, the two waits): 0.0049 -> 0.0062; the tank water is at ~23.8 C and the CTMI growth factor (f(21 C) = 1) replaces the fixed 21 C rate (ratio 1.263 = f at ~23.2 C while the tank warms toward the room)",
+    "climate T-a31398ab2abf54-01 humidifier_tank_1 contamination.bacteria 0.047 -> 0.0465 (tank water at 19.5 C: f = 0.83; reference still passes; its check is bacteria < 0.3)",
+    "climate humidifier_tank_1 _bacteria_lag_s: new hidden carry of growth below the 4-decimal storage (runs 3/oracle 3/realistic ~20.3 s; T-6907cdd35852b0-01 -7.7 s and T-a31398ab2abf54-01 -9.2 s rounding residuals; T-6907's bacteria unchanged at 0.0414)",
+    "partial record (precedent 91bf8bf): only these 2 runs and 2 spec entries; T-e262f715d0bd60-01 keeps its old pin (fails the golden's plain run with house.held_open:gate_1, a known open item) and the other 240 specs match"
+   ],
+   "date": "2026-12-05"
   }
  ],
  "modes": [
@@ -867,14 +877,14 @@
      "obs": "a605ae06a4074bb6189ce373a5193f93ef07547543e804340d192c444b61751d",
      "ok": true,
      "seconds": 600.0,
-     "state": "9329ac0a9cd02ea1a289398841292b34740f1af58218465d0f132d3a1df1e7bd"
+     "state": "f7c3e8ebcfa7ce1b6a2d93645ca0c2eae6f3c320fb3d8e0bbaf241130604fa4d"
     },
     {
      "action": "wait",
      "obs": "8358c878480f00bd3a09f8cc07bcd0b1c2db4ee7f882d9265f79b51201ef82be",
      "ok": true,
      "seconds": 3600.0,
-     "state": "60ce49d23904c21ee8f02d619dbfeeb932ec205970fd7b5bcd9b9bba4f4c1322"
+     "state": "58c3ca3ee40b63b4c70e6529d86005d710f0ea9f5e3544a1c55eb006f92680d7"
     }
    ]
   },
@@ -960,14 +970,14 @@
      "obs": "2a256c27c2428e77e001e8aad37ec9b3f3188ed0dc69bd95a6acab2c2f5b9ecf",
      "ok": true,
      "seconds": 600.0,
-     "state": "47dc5b3e499abdb24f58800d42f828c124060fa49ae1405f3224818e5d733978"
+     "state": "9ed6155997a7f1a3a6dd3702ee2a44de6f8f57575c9461ffdb872ddf62082b83"
     },
     {
      "action": "wait",
      "obs": "930a7b98ac4cc5c3d60e96739bba568d6dbd8b0730b244e2632849db7ef0d575",
      "ok": true,
      "seconds": 3600.0,
-     "state": "b9c2fd0417e0697a5b853ff1ec26322d301838556bf81a0d2334154a3373be91"
+     "state": "59f5739885b590f295e5536ac6b849cf22fc2249a68a67340e684d8c45fe6126"
     }
    ]
   }
@@ -2233,7 +2243,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "7125e42119ec6def81a542513ce96e6458e23164b08afdfe36a97df9b6930b7b",
+   "state": "e8e4e303c6c9103cc3a551b12ee303126f11cb506ff22bf5921f3250f249ee61",
    "steps": 22,
    "time_s": 420.334
   },
@@ -2726,7 +2736,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "715727565a13d85c2141ca71c5fada315b017e26b94050ba15a10cea5ad4caab",
+   "state": "3a2b49206f39c6ac5c4b91ae233892575e6815a05f2dce558592150263a23428",
    "steps": 39,
    "time_s": 4687.0
   },
