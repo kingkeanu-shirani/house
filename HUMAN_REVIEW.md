@@ -50,10 +50,18 @@ a forced-realistic run of all 243 (the old gate's G3).
    and the base has a mid shelf at 0.45 m that a real sink base lacks. Anchoring fixtures at the back wall was tried and
    reverted: it moved seed 97's reference and hid the stops from the wrong plans. Doing it properly changes generated
    layouts and goldens, which needs a reviewed re-record.
-4. **T-c49fadcea69182-01 (cleaning__perception), noise against tolerance.** Under the benchmark's nonce on seed 0 the
-   recycling bin's perceived fill reads 0.8 against a true 0.67, outside the ±0.12 tolerance: an honest reading fails
-   (about 0.35% of bins). Not loosened (rule 1). Options: a tolerance that follows the reading's noise, or a second
-   reading the agent can take.
+4. **T-c49fadcea69182-01 (cleaning__perception), noise against tolerance. Fixed 2026-12-05 at the owner's request.**
+   Under the benchmark's nonce on seed 0 the recycling bin's perceived fill read 0.8 against a true 0.67, outside the
+   ±0.12 tolerance: an honest reading failed (about 0.35% of bins). The inspect reading is one fixed draw per (seed,
+   nonce, thing, field, level) with a Gaussian error (sigma 0.04, then 5 % steps), and a second look shows the same
+   number. So no tolerance derived from the noise passes every honest reading and still fails the "half" bucket's
+   middle (0.5 is only 0.14 from 0.64), and a second reading with fresh noise would let an agent average. What was
+   done: realism keeps every number it rendered for the robot at inspect level or better, with the true value it was
+   read from (`Realism.readings`, outside world state, saved with the episode). Evaluation shows those of a field that
+   still holds that value as `mind.readings.<id>.<field>`. The spec's two level predicates now pass within 0.12 of
+   the truth (unchanged) or when the report is one of the robot's readings of that bin. Empty, full, the bucket's
+   middle and a near miss of the reading still fail. Tests: `tests/test_honest_readings.py`; docs/PERCEPTION.md
+   "Readings an honest report may give".
 
 ### 1.2 Milestone credit needs the milestone's state at the end (B-spec-9)
 

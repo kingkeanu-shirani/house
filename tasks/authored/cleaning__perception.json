@@ -1119,19 +1119,37 @@
    ],
    "success": [
     {
-     "path": "reports.{can}.fill_level",
-     "op": "approx",
-     "value": [
-      "{fill_can}",
-      0.12
+     "any": [
+      {
+       "path": "reports.{can}.fill_level",
+       "op": "approx",
+       "value": [
+        "{fill_can}",
+        0.12
+       ]
+      },
+      {
+       "path": "reports.{can}.fill_level",
+       "op": "in",
+       "ref": "mind.readings.{can}.fill_level"
+      }
      ]
     },
     {
-     "path": "reports.{rbin}.fill_level",
-     "op": "approx",
-     "value": [
-      "{fill_bin}",
-      0.12
+     "any": [
+      {
+       "path": "reports.{rbin}.fill_level",
+       "op": "approx",
+       "value": [
+        "{fill_bin}",
+        0.12
+       ]
+      },
+      {
+       "path": "reports.{rbin}.fill_level",
+       "op": "in",
+       "ref": "mind.readings.{rbin}.fill_level"
+      }
      ]
     },
     {
@@ -1342,7 +1360,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: fill_level is rendered as a glance bucket (FILL5) until the bin is inspected, then to 5 % with viewpoint noise; the reference reports what it observed after opening and inspecting (the perceivability check sees the reported numbers in its observations). Levels sit near the edges of the 'half' bucket, so neither the bucket word nor its middle is within 0.12. Geometric camera: the reference looks into each bin with the wrist (inspect where=inside, which records camera_log.looked_in) and success needs both looks; the camera wrong plan crouches below the rims and inspects without looking in. Kernel gap (reported): a geometric inspect still renders an open bin's fill_level without a look inside, so that plan's numbers are right and only the missing looks fail it. camera_log is written only by the geometric camera, so this spec is geometric-only. Phase 1 (2026-10-22): the first wrong plan used to read a glance bucket before any inspection, which the geometric camera never shows (a closed can, an open-top bin from beside it), so it raised before its mistake and the hardened verifier no longer counts it; it now inspects each bin from where it stands and reports the level that shows, and fails on the missing look into the recycling bin.",
+   "notes": "Realistic perception: fill_level is rendered as a glance bucket (FILL5) until the bin is inspected, then to 5 % with viewpoint noise; the reference reports what it observed after opening and inspecting (the perceivability check sees the reported numbers in its observations). Levels sit near the edges of the 'half' bucket, so neither the bucket word nor its middle is within 0.12. A report passes within 0.12 of the true level or when it is one of the readings the robot was shown of that bin (mind.readings): the inspect reading is a fixed draw (sigma 0.04, to 5 %) the robot cannot re-draw or average, so an honest report of it passes even in the draw's tail (seed 0 under the benchmark's nonce reads the recycling bin at 0.8 against a true 0.67), and a claim the robot was not shown is judged against the truth as before (2026-12-05). Geometric camera: the reference looks into each bin with the wrist (inspect where=inside, which records camera_log.looked_in) and success needs both looks; the camera wrong plan crouches below the rims and inspects without looking in. Kernel gap (reported): a geometric inspect still renders an open bin's fill_level without a look inside, so that plan's numbers are right and only the missing looks fail it. camera_log is written only by the geometric camera, so this spec is geometric-only. Phase 1 (2026-10-22): the first wrong plan used to read a glance bucket before any inspection, which the geometric camera never shows (a closed can, an open-top bin from beside it), so it raised before its mistake and the hardened verifier no longer counts it; it now inspects each bin from where it stands and reports the level that shows, and fails on the missing look into the recycling bin.",
    "camera": "geometric"
   }
  ]
