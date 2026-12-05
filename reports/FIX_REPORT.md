@@ -163,8 +163,9 @@ log of its suite run was not kept, which limits the suite comparison (section 3)
 
 - **4.1.** The audit asked for a per-entity version counter. The memo instead lives inside one `observe()` or
   `note_step()` call and is keyed on `World.mutation_count`. Strict mode recomputes every hit. A write guard raises if
-  either call writes the world. A write that goes around `World` is caught only by strict mode. One branch (a known
-  thing's stored signature changing inside `observe()`) has no test.
+  either call writes the world. A write that goes around `World` is caught only by strict mode. The branch where a
+  known thing's stored signature changes inside `observe()` (a watched move settled by `Knowledge.retain`) is tested by
+  `test_perceive.SplitSignatureTests.test_observe_rekeys_a_tracked_move_with_the_fresh_signature`.
 - **4.2.** No general per-system skip was added. The existing electrical idle probes now compare in C: 22% fewer probe
   CPU cycles on quiet days (seeds 0-2), by the commit's own measurement. This was not re-measured, and
   `tools/bench_systems.py` does not show probe work.
@@ -218,7 +219,8 @@ log of its suite run was not kept, which limits the suite comparison (section 3)
   them is the owner's call (`HUMAN_REVIEW.md` 6.2).
 - **6.3.** 34 identical copies of 6 helpers (`num`, `time_s`, `robot_acting`, `geometric`, `index_reads`,
   `subject_entity`) now come from `house_sim/kernel/util.py`. Copies that differ stay, named in `docs/KERNEL_API.md`.
-  The next increments are listed in `HUMAN_REVIEW.md` 6.3.
+  The later increments listed in `HUMAN_REVIEW.md` 6.3 (items 1-6) are done (2026-12-04); the identical and
+  near-identical copies that remain, and why, are listed there.
 
 ### Other work in the same period
 
@@ -527,12 +529,15 @@ Each item points to a section of `HUMAN_REVIEW.md`.
      sink-base plumbing layout; T-c49fadcea69182-01's tolerance. The gate verdict changes need nothing more: the gate
      is gone and [#15] is merged.
    - 1.2: whether schema-3 tasks also get state-backed milestone credit.
-   - 1.4: whether the kept skip guards need a check now that the gate is gone.
+   - 1.4: whether the kept skip guards need a check now that the gate is gone. *Done 2026-12-04 (owner: "do as you
+     recommend"):* a skip or expected failure in a full-domain correctness run fails `tools/green_tests.py` unless its
+     reason is one of the environment reasons in its `ENVIRONMENT_SKIPS`.
    - 1.5: the sight corner-cell fault (geometry:2).
    - 2.3: whether headroom 2 is right, given that part of the 1.48 comes from Phase 1's slower sight check.
    - Phase 3: whether the slow set runs nightly; mildew counted by two domains; tank bacteria that ignore
-     temperature; a cached drying answer.
-   - Phase 4: the untested memo branch; the unused imports still on main.
+     temperature. (The cached drying answer was fixed in [#26].)
+   - Phase 4: none left. The memo branch has a test (`tests/test_perceive.py`, 2026-12-04) and the unused imports
+     were removed in [#26].
    - Phase 5: the specs not migrated; the 13 golden entries of [91bf8bf]; battery B8; small spec choices; four
      `scene_exception` escapes waiting for review records. For T-e262f715d0bd60-01: give the golden's run the
      verifier's hold allowance, or accept that only `HOUSE_SIM_GOLDEN_ALL=1` reports it. Also decide what a migrated
@@ -578,6 +583,7 @@ Each item points to a section of `HUMAN_REVIEW.md`.
 [#23]: https://github.com/kingkeanu-shirani/house/pull/23
 [#24]: https://github.com/kingkeanu-shirani/house/pull/24
 [#25]: https://github.com/kingkeanu-shirani/house/pull/25
+[#26]: https://github.com/kingkeanu-shirani/house/pull/26
 [e74e8b2]: https://github.com/kingkeanu-shirani/house/commit/e74e8b227167318ffdba1919e83fa8e40b372fc1
 [d8d74de]: https://github.com/kingkeanu-shirani/house/commit/d8d74de4af9ef5ff3c35d43eced00df5f4a7a32f
 [9652568]: https://github.com/kingkeanu-shirani/house/commit/9652568347767f36137178d936f44b21ffe3c8b3

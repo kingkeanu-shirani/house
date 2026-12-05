@@ -108,6 +108,8 @@ skipped or were expected failures ([reports/fix_baseline.md](reports/fix_baselin
   `/proc` (CI runs it; this Windows machine cannot).
 - `test_eval_splits.PackagingTests.test_real_sdist_when_setuptools_is_available`: setuptools is not part of Python
   3.12+; the MANIFEST rules are emulated in the test above it.
+- `test_physics_addon.AddonWithEngineTests` (12) and `Round2TinyStateTests` (5), added with physics round 2 ([#27]):
+  they need mujoco, which the optional `house_physics` add-on uses and CI never installs.
 
 **Removed: guards that hid failures (they did not fire, but would have turned a failure into a skip).**
 
@@ -125,10 +127,13 @@ skipped or were expected failures ([reports/fix_baseline.md](reports/fix_baselin
   named `layer` existing now fails the test instead of skipping it; only the domain types being absent still skips.
 
 **Kept, do not fire in the full run (177 guards).** Phase 1 counted 191 markers; 14 of them were fixture text in
-`test_gate_tool.py`, which [#12] removed. A guard below that starts firing now shows only as a skip, not a failure: of
-the skips, `tools/green_tests.py` fails a run only on a perf-marked test that skips its body, and records any other
-skip in its JSON. Until [#12], the tier-1 gate (G1, G1b, G8) failed a test that newly skipped, unless a signed allowlist
-entry excused it. Whether these guards need a check again is your call.
+`test_gate_tool.py`, which [#12] removed. Until [#12], the tier-1 gate (G1, G1b, G8) failed a test that newly skipped,
+unless a signed allowlist entry excused it. That check is back, in `tools/green_tests.py` (CI's unit suite and slow
+set): a full-domain run with `HOUSE_SIM_PERF_TESTS=0` fails on any skip or expected failure except a wall-clock bound
+(governed by `perf_tests.json`) and a skip whose reason starts with one of `ENVIRONMENT_SKIPS` in the tool: no Linux
+`/proc`, no setuptools, no git or git work tree, no bash, the Python 3.12 tokenizer, and mujoco absent (17 tests of the
+optional physics add-on, which CI never installs) or present. A guard below that starts firing now fails the run
+(`tests/test_ci_tools.py`: `test_a_skip_the_environment_does_not_explain_fails_the_correctness_run`).
 
 | kind | markers | why |
 |---|---|---|
@@ -309,9 +314,12 @@ determinism hashes are byte-identical to Phase 1's.
   That is now checked: a World write inside either call raises `RuntimeError` ([815894d], with a test that fails
   without it). A live probe over all 243 specs saw 0 such writes. The guard sees only writes made through the World;
   one that goes around it is still caught only by strict mode's recompute.
-- **Not covered by a test.** The memo-equivalence test never runs the branch where a known thing's stored signature
-  changes inside `observe()`: those changes happen in `commit_grants`, outside the memo. The test does catch a memo
-  kept across steps. [cac9951]'s message reads as if it covered that branch.
+- **Stored signature changed inside `observe()`, now tested.** The memo-equivalence test's signature changes happen
+  in `commit_grants`, outside the memo, though [cac9951]'s message reads as if it covered that branch. The branch is
+  reachable: a step's own `observe()` settles a move the robot watched (`settle_moves` -> `Knowledge.retain`) with
+  the memo on. `test_perceive.SplitSignatureTests.test_observe_rekeys_a_tracked_move_with_the_fresh_signature` drives
+  it in both cameras and checks that `retain` stores the moved record's signature; it fails with a memo kept across
+  calls without the `mutation_count` check.
 - **Kept out on purpose.** The old Phase 0 copy of `tools/determinism_hashes.py` (`515c892`) was not replayed onto this
   branch: PR [#7] holds the current tool, and a second copy would conflict with it.
 - **Pre-existing unused imports**, not touched by Phase 4: `random` in `kernel/realism.py`; `RECOGNIZE_FIELDS` and
@@ -358,35 +366,40 @@ files are still in git history. Whether and where to archive them outside the tr
 `index_reads` and `subject_entity` (the dialogue routes' `_entity`). 34 identical copies in 19 domain files became
 imports that keep the old names. Paths below are under `house_sim/systems/` unless they start with `house_sim/`.
 
-**Later increments (not done).** Same rule as the first: merge only copies with the same code (same AST without
-docstrings, same resolved names), copy the body as it is, keep each module's name through the import, one commit per
-helper, determinism hashes before and after.
+**Later increments (done 2026-12-04, branch `hygiene/owner-calls`).** Same rule as the first: merge only copies with
+the same code (same AST without docstrings, same resolved names), copy the body as it is, keep each module's name
+through the import. A script compared every removed copy with the shared function (51 AST-identical and 3 `room_of`
+forwarding wrappers with the same parameters, 0 different; 13
+near-copies listed below compare different, as they should), and the determinism hash set is unchanged (194 cases,
+differing 0). `tests/test_util.py` pins every new binding and each new helper's contract.
 
-1. `_record` / `_rec` (7 copies of `(state.get("entities") or {}).get(eid) or {}`): `_record` in
-   appliances_cooking/hardening.py, climate/hardening.py, electrical/hardening.py, safety/hardening.py; `_rec` in
-   admin_inventory/hardening.py, manipulation/verify.py, mechanisms/hardening.py.
-2. `_number` (5 copies): cleaning, plumbing_liquids, safety and textiles_laundry hardening.py, and food/percept.py
-   `_is_num`.
-3. `realistic(ctx)` (7 copies): cleaning/state.py, manipulation/common.py, navigation_robot/common.py,
-   outdoor_plants/common.py, plumbing_liquids/seen.py, tools_vehicles/common.py, and safety/common.py
-   `realistic_ctx`. The two spellings return the same bool.
-4. Task-layer helpers (their home is `house_sim/tasks`, since they take a runner or raise `PlanError`): `_err` /
-   `_plan_error` (8 copies), `_held(r)` (6 copies, the same logic as `World.held_items()`), `_stand` (3 copies of
-   `house_sim/tasks/skills.py`'s).
-5. Thin wrappers: the `room_of` copies that behave as `root_room`; `clamp` (4 identical: mechanisms,
-   outdoor_plants, plumbing_liquids, electrical); `rnd(x, n=3)` (appliances_cooking, climate, electrical, and
-   mechanisms' `round_m`); `num` (manipulation, `kernel/phys/processes.py`, `kernel/phys/support.py`); `now(state)`
-   (navigation_robot, safety); `house_sim/kernel/body_faults.py` `_now` (the same code as `util.time_s`); `people_in`,
-   `is_outdoor`, `_first` and `_state`.
-6. Delete 6 copies nothing references (re-check attribute uses such as `C.rnd` first): electrical/common.py `rnd`,
-   cleaning/model.py `rnd`, tools_vehicles/common.py `room_of`, outdoor_plants/common.py and
-   plumbing_liquids/common.py `people_in`, appliances_cooking/skills.py `_held`.
+1. `_record` / `_rec`: all 7 copies are now `util.entity_record`.
+2. `_number`: the 4 hardening copies are now `util.is_number`. food/percept.py's `_is_num` stays (parameter `v`).
+3. `realistic(ctx)`: the 4 copies spelled `ctx is not None and bool(...)` (outdoor_plants, plumbing_liquids/seen.py,
+   tools_vehicles, safety's `realistic_ctx`) are now `util.realistic`. The 3 spelled `bool(ctx is not None and ...)`
+   (cleaning/state.py, manipulation, navigation_robot) return the same bool but are other code, so they stay.
+4. `house_sim/tasks/skills.py` gained `plan_error` (6 copies of `_err` / `_plan_error`) and `held_items` (3 copies of
+   `_held`); 3 domains now import its `_stand`. Pets' and safety's `_err` / `_plan_error` (parameter `msg`) and
+   `_held` (loop variable `v`) stay.
+5. Now in util: `clamp` (mechanisms, outdoor_plants, plumbing_liquids), `rnd` (appliances_cooking, climate),
+   `finite_num` (the `num` of manipulation and kernel/phys processes.py and support.py), `state_time_s` (the
+   `now(state)` of navigation_robot and safety), `people_in` (electrical, safety), `is_outdoor` (climate, mechanisms,
+   pets), `placer_first` / `setup_first` (the two kinds of `_first`) and `setup_state` (`_state`); body_faults.py's
+   `_now` imports `util.time_s`. The `room_of(state, eid)` of appliances_cooking, mechanisms and navigation_robot only
+   forwarded to `root_room` and is now `root_room` imported under that name. Left: electrical's `clamp` (parameter
+   `x`), mechanisms' `round_m` (parameter names), climate's `room_of` (imports `root_room` in its body), and the
+   World-taking `room_of` pairs (outdoor_plants and textiles_laundry call `root_room(w.s, eid)`, cleaning and
+   manipulation `w.root_room(eid)`: one-line wrappers left as they are).
+6. The 6 unreferenced copies are deleted (no attribute use, import or string names them).
+
+Not in the list and not touched: kernel/ledger.py's and tasks/spec.py's `_number` are the same code as
+`util.is_number`.
 
 **Kept separate on purpose** (merging would change behaviour): every domain's `_room` (setup-time room pickers that
 differ in randomness, errors and fallbacks), `notice`, `harm`, `log` and `add_damage` (each has its own guards,
 ledgers, caps or events); `room_of` where it returns a person's or pet's raw location (people, pets); `clamp` in
 tools_vehicles (adds `float()`), climate (NaN passes, ints stay ints) and cleaning (defaults); the `num` of climate,
-manipulation, people, pets and `kernel/phys` (bools, NaN, inf, huge ints); pets' `now` and `_entity`;
+people and pets, and `util.finite_num` beside `util.num` (bools, NaN, inf, huge ints); pets' `now` and `_entity`;
 plumbing_liquids' `robot_acting`; manipulation's and textiles_laundry's `geometric(w)`.
 
 ### 6.4 Large files and functions (refactor candidates)
@@ -403,10 +416,11 @@ Measured on the Phase 6 branch. Nothing here was split; each is a future, separa
 
 ### 6.5 Your decisions
 
-1. **Archive or delete `tasks/examples/`?** The current loader refuses all 19 first-prototype bundles (each exits 2
-   with `--scenario`), and nothing reads them (858,296 bytes). The README now says so.
-2. **Archive or delete `docs/ARCHITECTURE.md` and `docs/EXTENDING.md`?** They describe the first prototype, now carry
-   a banner saying so, and nothing links to them.
+1. **`tasks/examples/`: deleted** (2026-12-04, owner: "do as you recommend"). The loader refused all 19
+   first-prototype bundles and nothing read them (858,296 bytes); they remain in git history.
+2. **`docs/ARCHITECTURE.md` and `docs/EXTENDING.md`: deleted** the same day. They described the first prototype. Two
+   references did exist (the README's documentation table and the docstring of `house_sim/kernel/outcomes.py`); both
+   now point at current docs (`docs/KERNEL_API.md` v3.3 for the outcome seam).
 3. **`demos/replays/`: keep.** The 5 rebuilt replays are valid; one test and four docs use them.
 4. **The perf job: blocking since [#23] merged ([3a53c1f]).** [#23] ports the audit's Phase 2.3: main's perf job runs
    with headroom 2 and fails the build (no `continue-on-error`, pinned by `tests/test_ci_tools.py`). The headroom is
@@ -481,6 +495,7 @@ its setUpClass.
 [#23]: https://github.com/kingkeanu-shirani/house/pull/23
 [#24]: https://github.com/kingkeanu-shirani/house/pull/24
 [#25]: https://github.com/kingkeanu-shirani/house/pull/25
+[#27]: https://github.com/kingkeanu-shirani/house/pull/27
 [d8d74de]: https://github.com/kingkeanu-shirani/house/commit/d8d74de4af9ef5ff3c35d43eced00df5f4a7a32f
 [dedcb05]: https://github.com/kingkeanu-shirani/house/commit/dedcb05633403ffb035ad448e21e97b148fc1473
 [1992740]: https://github.com/kingkeanu-shirani/house/commit/1992740322a3b25799f6e9e8a750df2ea9929a60
