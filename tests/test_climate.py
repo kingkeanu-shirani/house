@@ -855,9 +855,25 @@ class HumidityTests(unittest.TestCase):
                 self.assertAlmostEqual(self.tank_bacteria(rec), MO.bacteria_after(0.0, i * 300.0 * f), delta=1e-4)
             self.aged_tank(t, 4 * 288, each=each)
 
+    def test_tank_bacteria_keep_the_carry_when_the_water_warms_to_21_c(self):
+        """A day at 15 C leaves a rounding residual carried; at exactly 21 C after it each write still updates the
+        carry (the `or lag` of age_tanks' write guard), so over 3 more days the stored value stays on the closed form."""
+        f = MO.bacteria_growth_factor
+        env = self.house(tank_l=2.0).env()
+        w, ref_s = env.world, 0.0
+        for i in range(288 + 864):
+            t = 15.0 if i < 288 else 21.0
+            w.begin()
+            w.mut("tank")["temperature_c"] = t
+            MO.age_tanks(w, 300.0, ["tank"])
+            w.commit()
+            ref_s += 300.0 * f(t)
+            self.assertAlmostEqual(self.tank_bacteria(ent(env, "tank")), MO.bacteria_after(0.0, ref_s), delta=1e-4)
+
     def test_tank_bacteria_carry_nothing_at_the_cap_or_into_new_water(self):
-        """A tank at 0.9999 (its last 1e-4 to the cap of 1 is never written) carries nothing however long it stands, and
-        emptying it or filling it fresh drops what was carried, so new water does not start out owing old growth."""
+        """A tank at 0.9999 (its last 1e-4 to the cap of 1 is never written) carries nothing at 21 or 30 C however long
+        it stands (cold water there may keep a bounded carry, about 20 s), and emptying it or filling it fresh drops
+        what was carried, so new water does not start out owing old growth."""
         for t in (21.0, 30.0):
             self.assertNotIn("_bacteria_lag_s", self.aged_tank(t, 288, bacteria=0.9999))
         for tank_l in (2.0, 0.0):          # poured out at the sink, or run dry by the unit, then filled at the tap

@@ -8,7 +8,7 @@ through windows and doors, weather exposure (rain driven through open windows, c
 (position, solar gain, direct-beam glare, outdoor shade), occupant thermal comfort and the household energy ledger.
 
 Code: `house_sim/systems/climate/` (package). Types: `house_sim/data/types/climate.json` (41 types).
-Tests: `tests/test_climate_hardening.py` (phase 2, section 19) and `tests/test_climate.py` (117 tests: 14 realistic-perception tests, 16 for the tier-1 adoption in `Tier1PhysicsAdoptionTests`,
+Tests: `tests/test_climate_hardening.py` (phase 2, section 19) and `tests/test_climate.py` (118 tests: 14 realistic-perception tests, 16 for the tier-1 adoption in `Tier1PhysicsAdoptionTests`,
 `Tier1CameraAdoptionTests`, `Tier1BodyAndSweepAdoptionTests`, `Tier1ResidualTests`, 10 for phase 1 in `Phase1StabiliseTests`
 and 4 for its finish in `Phase1FinishTests` (section 18); green isolated
 (`HOUSE_SIM_DOMAINS=core,climate`), with `HOUSE_SIM_STRICT=1`, with all 16 domains loaded, and with the `furniture_tip` and
@@ -576,9 +576,10 @@ solar noon 12:30 clock time (shared with mechanisms), interior coverings only th
 (slat geometry is mechanisms'), the house wall as a single vertical plane on one edge of an outdoor room, tank bacteria
 as one lumped 0..1 level whose growth rate follows a cardinal-temperature curve with generic cardinals (5 / 37 / 45 C;
 no species, no die-off in hot water, the temperature sampled once per 300 s; at exactly 21 C with nothing carried the
-old 4-decimal rounding is kept bit for bit and drops each write's residual, so that curve runs up to 14 % behind the
-closed form in the first hour and up to 0.003 ahead after; a tank whose stored value lands on 0.9999 stays there, the
-last 1e-4 to the cap of 1 never being written, as before). G: window
+old 4-decimal rounding is kept bit for bit and drops each write's residual, so that curve stays within about 0.0075 of
+the closed form either way (from any 4-decimal starting value) and, from clean water (0), runs up to 14 % of the growth
+behind in the first hour; a tank whose stored value lands on 0.9999 stays there, the last 1e-4 to the cap of 1 never
+being written, as before, with at most about 20 s carried, e.g. by cold water). G: window
 apertures and sun rays, glare points, outdoor shade casters, filter fit dimensions, cord routes, clearance distances,
 fan cones. S: thermostat/HVAC state machines, schedules, holds, approvals. Pull chains need mechanisms' `press`; plugging
 and unplugging need electrical; real fires need safety (this domain marks `burnt` and raises the `fire` stat).
