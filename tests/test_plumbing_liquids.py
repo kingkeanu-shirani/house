@@ -1312,6 +1312,18 @@ class Leaks(unittest.TestCase):
         wait(self, e, 2 * 3600)
         self.assertGreater(ent(e, "towel")["soil"].get("mildew", 0.0), 0.1)
 
+    def test_closed_wet_mildew_is_left_to_the_drying_owner(self):
+        """docs/CONVENTIONS.md 5 wet-storage mildew: a wet thing another domain dries (drying_owner, or outdoor_plants'
+        _wet_mine marker) is that domain's to mildew, so this hour-long model leaves it and the drawer alone."""
+        for marker in ({"drying_owner": "outdoor_plants"}, {"_wet_mine": 0.9}):
+            m = Mini()
+            m.add("drawer", "drawer", "living", pos=[2, 2], mounted=True, mount_height_m=0.75)
+            m.add("cushion", "generic_item", "drawer", relation="in", wetness=0.9, label="damp cushion", material="polyester_foam", **marker)
+            e = m.env(room="living", pos=[1, 2])
+            wait(self, e, 2 * 3600)
+            self.assertNotIn("mildew", ent(e, "cushion").get("soil") or {}, marker)
+            self.assertNotIn("mildew", ent(e, "drawer").get("soil") or {}, marker)
+
     def test_water_sounds_carry_from_the_next_room(self):
         m = Mini()
         m.kitchen_sink()
