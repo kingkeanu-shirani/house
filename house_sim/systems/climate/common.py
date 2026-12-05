@@ -17,7 +17,8 @@ from collections.abc import Mapping
 
 from ...kernel import clock
 from ...kernel.plugins import hook
-from ...kernel.util import geometric, index_reads, robot_acting
+from ...kernel.util import geometric, index_reads, rnd, robot_acting
+from ...kernel.util import is_outdoor  # noqa: F401  (re-exported)
 
 SECTION = "climate"
 
@@ -83,10 +84,6 @@ def num(value, default=0.0):
 
 def clamp(x, lo, hi):
     return lo if x < lo else hi if x > hi else x
-
-
-def rnd(x, n=3):
-    return round(float(x), n)
 
 
 def kind(rec):
@@ -400,10 +397,6 @@ def add_damage(m, kind_, severity=0.5):
 
 def room_type(state, rid):
     return (state["rooms"].get(rid) or {}).get("type")
-
-
-def is_outdoor(state, rid):
-    return bool((state["rooms"].get(rid) or {}).get("outdoor"))
 
 
 def conditioned(state, rid):

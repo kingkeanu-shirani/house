@@ -19,6 +19,7 @@ without errors.
 from ...generator.place import Placer
 from ...kernel import geometry
 from ...kernel.plugins import furnisher
+from ...kernel.util import placer_first as _first
 from .helpers import guide_text, mounts_hidden_by, place_floor, random_rules, sign_cell
 
 COUNTER_FINISHES = ["granite", "granite", "quartz", "quartz", "laminate_counter", "marble", "butcher_block"]
@@ -49,11 +50,6 @@ def _bin(p, rid, type_name, near=None, **props):
 def _pos(p, eid):
     rec = p.c["entities"].get(eid) if eid else None
     return list(rec["pos"]) if rec and rec.get("pos") else None
-
-
-def _first(p, type_name, room):
-    found = p.find(type_name, room)
-    return found[0] if found else None
 
 
 def _install(p, container, part_type, slot, **props):

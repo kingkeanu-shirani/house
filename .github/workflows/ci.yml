@@ -77,7 +77,8 @@ jobs:
       # this step runs four test processes at once on a shared runner, where a bound fails for reasons that are not
       # regressions (phase-1 red team); the perf job below asserts every one of them alone and fails the build. A
       # perf-marked test that skips its body, or one missing from the committed registry tests/data/perf_tests.json,
-      # fails this step (tools/wallclock.py)
+      # fails this step (tools/wallclock.py), as does any other skip or expected failure whose reason is not one of
+      # tools/green_tests.py's ENVIRONMENT_SKIPS
       - name: unit suite
         env:
           HOUSE_SIM_PERF_TESTS: "0"

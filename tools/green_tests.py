@@ -19,9 +19,11 @@ instead of asserting). A run fails when a perf-marked test still skips its body 
 registry's dated exception, and the whole run fails when a test file of the project carries a perf mark the committed
 registry (tests/data/perf_tests.json; --registry) does not list, a perf mark that reads the switch
 outside its own guard (wallclock.mark_problems), or the committed registry lists a bound without a mark in the tree.
-Workers never read a bytecode file of the tree (PYTHONPYCACHEPREFIX, a fresh folder per run: closeout_REV 3, a planted
-unchecked-hash .pyc replaced the code every check ran). `--perf` is the perf job: the
-bounds alone, one process at a time, HOUSE_SIM_PERF_TESTS=1, each bound passing when one of --attempts runs (default 3)
+Every correctness run is a full-domain run, and with HOUSE_SIM_PERF_TESTS=0 it also fails on any other skip or expected
+failure whose reason does not start with one of ENVIRONMENT_SKIPS (HUMAN_REVIEW 1.4): a guard that starts firing there
+hides a failure. Workers never read a bytecode file of the tree (PYTHONPYCACHEPREFIX, a fresh folder per run:
+closeout_REV 3, a planted unchecked-hash .pyc replaced the code every check ran). `--perf` is the perf job: the bounds
+alone, one process at a time, HOUSE_SIM_PERF_TESTS=1, each bound passing when one of --attempts runs (default 3)
 meets it -- the tolerance for a machine that is busy for a moment. On a slower machine HOUSE_SIM_PERF_HEADROOM=h (1 to
 4; CI's perf job: 2) puts every absolute or difference limit in effect at h times its value (wallclock.slow_clocks; a
 ratio of two timings is unchanged); only --perf reads it, prints it and records it in its --json rows, and no other run
@@ -46,6 +48,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PERF_ENV = "HOUSE_SIM_PERF_TESTS"
 ATTEMPTS = 3
 _WALLCLOCK = []
+# The only skips a full-domain correctness run passes with: the machine lacks what the test needs. Matched on the
+# start of the skip reason (test_setup_random appends git's error to its own); a new entry needs a review of why the
+# environment, not the code, decides it.
+ENVIRONMENT_SKIPS = (
+    "Linux /proc only",                          # test_benchmark_tool, off Linux
+    "setuptools not installed",                  # test_eval_splits: not shipped with Python 3.12+
+    "git is not available",                      # test_ci_tools, test_ledger
+    "not a git work tree",                       # test_ledger, test_setup_random: a copy of the tree without git
+    "git check-ignore unavailable",              # test_setup_random
+    "no bash (",                                 # test_eval_leaderboard: no Git Bash or Unix shell
+    "PEP 701 f-strings only tokenize on 3.12+",  # test_py39_lint, on Python 3.9 to 3.11
+    "needs mujoco (",                            # test_physics_addon: the optional add-on's engine (CI installs none)
+    "mujoco is installed",                       # test_physics_addon: its no-engine test, where the engine is installed
+)
 
 
 def wallclock():
@@ -58,11 +74,11 @@ def wallclock():
     return _WALLCLOCK[0]
 
 
-def _outcomes(path):
+def _outcomes(path, key="tests"):
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-        return data.get("tests") if isinstance(data, dict) and isinstance(data.get("tests"), dict) else None
+        return data.get(key) if isinstance(data, dict) and isinstance(data.get(key), dict) else None
     except (OSError, ValueError):
         return None
 
@@ -83,7 +99,8 @@ def pycache_prefix():
 def run(path, strict, cwd, plan_path=None, work=None, excused=()):
     """One correctness run of a test file through the _unittest worker. The row: file, strict, rc, ran,
     skipped, secs, outcomes (the ids of every outcome that is not "ok"), bounds_skipped (perf-marked tests that
-    skipped their body without a registry exception: the run fails) and tail."""
+    skipped their body without a registry exception: the run fails), skips_not_allowed ({test id: reason} of the other
+    skips and expected failures outside ENVIRONMENT_SKIPS, with HOUSE_SIM_PERF_TESTS=0: the run fails) and tail."""
     env = dict(os.environ)
     env.pop("HOUSE_SIM_DOMAINS", None)
     env.pop(wallclock().HEADROOM_ENV, None)    # only the perf job (run_perf) passes it to its workers
@@ -122,17 +139,28 @@ def run(path, strict, cwd, plan_path=None, work=None, excused=()):
         rc = 3                             # a perf-marked test that never ran its body is no pass (K-GATE3)
         out += "\nperf-marked test(s) skipped their body in a correctness run (no registry exception): {}\n".format(
             ", ".join(skipped_bounds))
+    reasons = _outcomes(out_json, "skips") or {}
+    not_allowed = {}
+    if env[PERF_ENV] == "0":
+        not_allowed = {tid: reasons.get(tid, "expected failure")
+                       for tid in quiet.get("skip", []) + quiet.get("xfail", [])
+                       if not reasons.get(tid, "").startswith(ENVIRONMENT_SKIPS)}
+    if not_allowed:
+        rc = rc or 3
+        out += "\ntest(s) skipped or expected to fail in a full-domain run, for a reason outside ENVIRONMENT_SKIPS " \
+               "(tools/green_tests.py): {}\n".format("; ".join("{} ({})".format(tid, why)
+                                                              for tid, why in sorted(not_allowed.items())))
     return {"file": os.path.basename(path), "strict": strict, "rc": rc, "ran": int(ran[-1]) if ran else 0,
             "skipped": int(s.group(1)) if s else 0, "secs": round(time.time() - t, 1), "outcomes": quiet,
-            "bounds_skipped": skipped_bounds, "tail": "" if rc == 0 else out[-3000:]}
+            "bounds_skipped": skipped_bounds, "skips_not_allowed": not_allowed, "tail": "" if rc == 0 else out[-3000:]}
 
 
 def worker_unittest(out_path, *targets):
     """Run test targets exactly as `python -m unittest <target> ...` does (the same report on stderr, exit status 0 /
     1, and 5 when no test ran) and write every test's outcome to out_path: {"tests": {test id: "ok" | "skip" | "perf"
-    | "xfail" | "xpass" | "fail" | "error"}, "ran"} (FIX2: exit codes alone let a failing test skipped with
-    @unittest.skip, or a deleted test file, pass). "perf" is a test skipped with the wall-clock bound's message
-    (wallclock.SKIP_REASON): it never ran its body. Returns the exit status.
+    | "xfail" | "xpass" | "fail" | "error"}, "skips": {test id: skip reason}, "ran"} (FIX2: exit codes alone let a
+    failing test skipped with @unittest.skip, or a deleted test file, pass). "perf" is a test skipped with the
+    wall-clock bound's message (wallclock.SKIP_REASON): it never ran its body. Returns the exit status.
 
     In a correctness run (HOUSE_SIM_PERF_TESTS=0) every perf-marked test runs relaxed (wallclock.relax: its body runs,
     its timing cannot fail), following the plan the caller wrote to HOUSE_SIM_PERF_PLAN ({test id: "count" | "helper" |
@@ -141,7 +169,7 @@ def worker_unittest(out_path, *targets):
     import unittest
     sys.path[:] = [p for p in sys.path if p and os.path.realpath(p) != os.path.realpath(HERE)]
     sys.path.insert(0, os.getcwd())          # like `python -m unittest`: the project (cwd) first, not this folder
-    outcomes = {}
+    outcomes, reasons = {}, {}
     plan, undo = {}, {}
     if os.environ.get(PERF_ENV) == "0":
         # every perf mark of the target files is relaxed; the caller's plan decides their modes (its "skip" entries:
@@ -160,6 +188,7 @@ def worker_unittest(out_path, *targets):
         tid = test.id() if hasattr(test, "id") else str(test)
         if outcomes.get(tid) not in ("fail", "error"):
             outcomes[tid] = outcome
+        return tid
 
     class Result(unittest.TextTestResult):
         def startTest(self, test):
@@ -188,7 +217,7 @@ def worker_unittest(out_path, *targets):
 
         def addSkip(self, test, reason):
             super().addSkip(test, reason)
-            note(test, "perf" if str(reason).startswith(wallclock().SKIP_REASON) else "skip")
+            reasons[note(test, "perf" if str(reason).startswith(wallclock().SKIP_REASON) else "skip")] = str(reason)
 
         def addExpectedFailure(self, test, err):
             super().addExpectedFailure(test, err)
@@ -209,7 +238,8 @@ def worker_unittest(out_path, *targets):
     program = unittest.main(module=None, argv=["python -m unittest"] + list(targets), testRunner=Runner, exit=False)
     result = program.result
     with open(out_path, "w", encoding="utf-8", newline="\n") as f:
-        json.dump({"tests": dict(sorted(outcomes.items())), "ran": result.testsRun}, f, indent=1, sort_keys=True)
+        json.dump({"tests": dict(sorted(outcomes.items())), "skips": reasons, "ran": result.testsRun}, f, indent=1,
+                  sort_keys=True)
         f.write("\n")
     if result.testsRun == 0 and not result.skipped:
         return 5

@@ -32,6 +32,7 @@ import math
 from bisect import insort
 
 from .. import geometry
+from ..util import finite_num as num
 
 # Carry geometry (TIER1_INTEGRATION 1.2) comes from the robot's body profile: carry_geometry(state). These are
 # humanoid_v1's values (one-hand loads hang from the hand at 1.0 m, two-hand bulky loads ride on the hips with their
@@ -91,15 +92,6 @@ def contact_mu(state, eid):
 
 
 # ----- small numeric helpers ---------------------------------------------------------------------------------------
-
-def num(value, default=0.0):
-    """value as a finite float, else default (records written by many domains are not always clean)."""
-    try:
-        out = float(value)
-    except (TypeError, ValueError):
-        return default
-    return out if math.isfinite(out) else default
-
 
 def finite(value):
     """value as a float when it is a finite number, else None (props uses inf for 'no limit')."""

@@ -31,6 +31,7 @@ when the house lacks the room (counter_items: when no kitchen surface has room e
 from ...kernel import clock, geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
+from ...kernel.util import setup_first as _first
 
 WATER_STAIN = "water_stain"
 
@@ -47,11 +48,6 @@ def _room(ctx, room, *kinds):
         if found:
             return found[0]
     return None
-
-
-def _first(ctx, type_name, room=None, where=None):
-    found = ctx.placer.find(type_name, room=room, where=where)
-    return found[0] if found else None
 
 
 def _floor_spot(ctx, rid, type_name, **props):

@@ -20,7 +20,7 @@ from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
 from ...kernel.phys import environment as kenv
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
-from ...kernel.util import index_reads, robot_acting
+from ...kernel.util import clamp, index_reads, realistic, robot_acting  # noqa: F401  (clamp re-exported)
 
 CELL = geometry.CELL
 SLOW_S = 600.0
@@ -37,11 +37,6 @@ HOUSE_ATTACHED = {"porch", "patio", "deck", "balcony"}
 
 # ---------------------------------------------------------------------------
 # realistic perception (kernel v2.4, docs/PERCEPTION.md): every helper below is the identity in oracle mode
-
-def realistic(ctx):
-    """True when the action/inspector context runs realistic perception (ctx may be None for internal calls)."""
-    return ctx is not None and bool(getattr(ctx, "realistic", False))
-
 
 def env_realistic(env):
     return getattr(env, "realism", None) is not None
@@ -347,10 +342,6 @@ def set_status(w, eid, **values):
     st.update(values)
 
 
-def clamp(value, lo, hi):
-    return max(lo, min(hi, value))
-
-
 def slow_periods(w, dt):
     """Number of 600 s boundaries crossed by the substep that just advanced time by dt."""
     t = float(w.s.get("time_s", 0.0))
@@ -533,10 +524,6 @@ def water_sensitive(record):
 
 # ---------------------------------------------------------------------------
 # household
-
-def people_in(w, rid):
-    return sorted(pid for pid, p in w.s.get("people", {}).items() if p.get("location") == rid)
-
 
 def pets_in(w, rid):
     return sorted(pid for pid, p in w.s.get("pets", {}).items() if p.get("location") == rid)

@@ -24,6 +24,7 @@ electrical", 23.3; docs/domains/electrical.md section 16).
 """
 from ...kernel.plugins import before, derived_field, hook, settings_skill, skill
 from ...kernel.predicates import MISSING
+from ...kernel.util import entity_record as _record
 from . import common as C
 
 
@@ -214,10 +215,6 @@ def derived_cord_hazard(state, eid):
 
 
 # --------------------------------------------------------------------------------------------- settings skills (10.3)
-
-def _record(state, eid):
-    return (state.get("entities") or {}).get(eid) or {}
-
 
 def _step(eid, field, value):
     return {"skill": "electrical.set_field", "target": eid, "field": field, "value": value}

@@ -25,8 +25,8 @@ import sys
 from ...kernel import body, geometry
 from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
 from ...kernel.plugins import ACTIONS, hook
-from ...kernel.predicates import root_room
-from ...kernel.util import geometric, index_reads, num  # noqa: F401  (index_reads re-exported)
+from ...kernel.predicates import root_room, root_room as room_of
+from ...kernel.util import geometric, index_reads, num, state_time_s as now  # noqa: F401  (index_reads re-exported)
 
 CELL = geometry.CELL
 SPEED_MODES = body.SPEED_MODES
@@ -88,10 +88,6 @@ def speed_mps(state, speed):
 # ----------------------------------------------------------------------
 # small utilities
 
-def now(state):
-    return float(state.get("time_s", 0.0))
-
-
 def cell(value):
     return (int(value[0]), int(value[1]))
 
@@ -102,10 +98,6 @@ def ckey(c):
 
 def is_type(rec, name):
     return rec.get("type") == name or name in (rec.get("is_a") or [])
-
-
-def room_of(state, eid):
-    return root_room(state, eid)
 
 
 def speed_of(ctx):

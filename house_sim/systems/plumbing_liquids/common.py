@@ -27,7 +27,7 @@ from ...kernel import camera, geometry, physics, timeline
 from ...kernel.phys import liquids as PL
 from ...kernel.phys import props as PP
 from ...kernel.plugins import SYSTEMS
-from ...kernel.util import num, time_s as now
+from ...kernel.util import clamp, num, time_s as now
 
 SECTION = "plumbing"
 COLD_SUPPLY_C = 12.0          # municipal cold water, autumn (seasonal 5-20 C)
@@ -103,10 +103,6 @@ DRINK_VESSEL_CATEGORIES = ("dish",)
 
 def rnd(value, nd=4):
     return round(float(value), nd)
-
-
-def clamp(value, lo, hi):
-    return max(lo, min(hi, value))
 
 
 def info(liquid):
@@ -433,10 +429,6 @@ def floor_entity(w, rid):
         if w.ent(eid).get("category") == "floor":
             return eid
     return None
-
-
-def people_in(w, rid):
-    return sorted(pid for pid, p in w.s.get("people", {}).items() if p.get("location") == rid)
 
 
 def using(person, eid):

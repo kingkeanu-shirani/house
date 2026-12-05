@@ -11,17 +11,9 @@ import json
 from ...kernel import geometry
 from ...kernel.plugins import skill
 from ...tasks import skills as base
+from ...tasks.skills import held_items as _held, plan_error as _err
 from . import common as C
 from . import fasteners as F
-
-
-def _err(message):
-    from ...tasks.runner import PlanError
-    return PlanError(message)
-
-
-def _held(r):
-    return [h for h in dict.fromkeys(r.state["robot"]["hands"].values()) if h]
 
 
 TRIP_KINDS = ("trip",)

@@ -29,6 +29,7 @@ import sys
 
 from ...kernel.plugins import MESS_KINDS, before, derived_field, hook, settings_skill, skill
 from ...kernel.predicates import MISSING
+from ...kernel.util import entity_record as _record
 from . import common as C
 
 VERBS = ("refill_reservoir", "empty_reservoir", "reverse_fan")
@@ -242,10 +243,6 @@ def derived_cord_rug(state, eid):
 
 
 # --------------------------------------------------------------------------------------------- settings skills (10.3)
-
-def _record(state, eid):
-    return (state.get("entities") or {}).get(eid) or {}
-
 
 def _step(eid, field, value):
     return {"skill": "climate.set_field", "target": eid, "field": field, "value": value}

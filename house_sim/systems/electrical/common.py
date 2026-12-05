@@ -12,7 +12,7 @@ State the domain keeps outside entities lives in the top-level section "electric
 import math
 
 from ...kernel.predicates import root_room
-from ...kernel.util import num, robot_acting
+from ...kernel.util import num, people_in, robot_acting
 
 SEC = "electrical"
 
@@ -275,10 +275,6 @@ def shows_light(state, eid):
 
 # --- people ---------------------------------------------------------------------------
 
-def people_in(state, rid):
-    return sorted(pid for pid, p in state.get("people", {}).items() if p.get("location") == rid)
-
-
 def asleep(person):
     return person.get("posture") == "sleeping" or person.get("awake") is False
 
@@ -415,10 +411,6 @@ def dst_shift_s(state, dt):
 
 def clamp(x, lo, hi):
     return max(lo, min(hi, x))
-
-
-def rnd(x, n=3):
-    return round(float(x), n)
 
 
 def dist_cells(a, b):

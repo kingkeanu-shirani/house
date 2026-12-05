@@ -14,7 +14,7 @@ from ...kernel import camera, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import lawbook
 from ...kernel.plugins import hook
-from ...kernel.util import index_reads, robot_acting, time_s as now
+from ...kernel.util import index_reads, realistic, robot_acting, time_s as now
 
 DOMAIN = "tools_vehicles"
 CHILD_REACH_M = 1.4      # standing reach of a 4-6 year old incl. tiptoe/climbing a low step (~1.2-1.5 m)
@@ -398,10 +398,6 @@ def robot_room(w):
 
 def robot_cell(w):
     return tuple(w.s["robot"].get("pos") or (0, 0))
-
-
-def room_of(w, eid):
-    return w.root_room(eid)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -950,11 +946,6 @@ def mirror_report(w, target, field, value):
 # ---------------------------------------------------------------------------------------------
 # realistic perception (kernel v2.4): what an inspector result or an action message may say. Oracle mode never takes
 # these branches, so its output stays exactly as before.
-
-def realistic(ctx):
-    """True when the env runs realistic perception (inspectors may be called with ctx None)."""
-    return ctx is not None and bool(getattr(ctx, "realistic", False))
-
 
 def seen_key(ctx, key):
     """Inspector key for a view of a raw field the robot cannot perceive as such (the type marks it hidden, e.g.
