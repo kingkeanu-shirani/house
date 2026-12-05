@@ -108,7 +108,8 @@ Continuous values are rendered by knowledge level:
 * soil: glance clean/light/dirty/very dirty; inspect per-kind none/trace/light/moderate/heavy/caked
 * wetness: glance "wet" only when visibly wet (damp seams look dry); inspect dry/damp/wet; touch about +-0.04; meter exact
 * temperature: glance (thermal channel) cold/cool/room temperature/warm/hot/very hot; thermometer about +-0.3 C
-* fill: empty/low/half/full/overflowing; inspect to 5 %; measure exact
+* fill: empty/low/half/full/overflowing; inspect to 5 % (a fixed draw with sigma 0.04, then rounded to 5 %); measure
+  exact
 * mass: touch light/medium/heavy/very heavy; scale exact -- both include the liquid inside (`liquid_l` x
   `liquid_density`, default 1 kg/l), as core carry-mass does
 * size: camera estimate to 5 cm (one fixed relative error of about 8 % per thing; worse viewing conditions read it
@@ -125,6 +126,18 @@ and steam or smoke. Noise and bucket slips are a fixed draw per (seed, episode n
 level) -- the viewing conditions only coarsen how precisely it is read -- so repeated glances give the same estimate
 (no free averaging; the glance size estimate's error no longer grows with the conditions, whose term the agent
 controls: a regression over a few distances recovered the true size to millimetres -- review L8, fixed in phase 1).
+
+**Readings an honest report may give.** Every number realism renders for the robot at inspect level or better (an
+observation, an inspection's result, what a condition compares) is kept outside world state with the true value it
+was read from (`Realism.readings`, saved with the episode). Evaluation shows the readings of each field that still
+holds that value as `mind.readings.<id>.<field>` (`Realism.readings_view`; `{}` under oracle perception). A reading's
+error is the robot's fixed draw, which no second look redraws, so a tolerance against the truth alone fails some honest
+reports (a Gaussian draw has no bound: T-c49fadcea69182-01's bins read more than 0.12 off in about 0.35 % of reads). A
+spec that scores a reported reading accepts the robot's own readings beside its tolerance:
+`{"any": [{"path": "reports.{bin}.fill_level", "op": "approx", "value": ["{level}", 0.12]}, {"path":
+"reports.{bin}.fill_level", "op": "in", "ref": "mind.readings.{bin}.fill_level"}]}` (T-c49fadcea69182-01). Any number
+the robot was not shown -- empty, full, a bucket's middle, a near miss of the reading -- is judged against the truth as
+before, and a reading of a value that has changed since no longer counts.
 
 ## Detection, look-alikes, novel objects, reflections
 
