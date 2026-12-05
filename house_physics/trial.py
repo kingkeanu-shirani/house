@@ -7,9 +7,9 @@ usage (from the project root; the commands that simulate need mujoco on Python >
   python -m house_physics.trial sweep --out DIR [--procs 6]   every plan x every perturbation: runs.jsonl,
                                                               summary.json, summary.txt
   python -m house_physics.trial export --run RUN --out FILE.html [--plan NAME]   a self-contained browser replay
-  python -m house_physics.trial official --out DIR --round1 RUNS.jsonl [--procs 6]   round 2's official sweep (prereg
-                                                              official_sweep): sweep at its salt plus the named, control
-                                                              and invariance rows, official.txt
+  python -m house_physics.trial official --out DIR --previous DIR2 [--procs 6]   round 3's official sweep
+                                                              (prereg_round3.json official_sweep): sweep at its salt plus
+                                                              the named, control and invariance rows, official.txt
   python -m house_physics.trial sensitivity --out DIR [--procs 6]   its sensitivity arm, after official: sensitivity.txt
 RUN is a perturbation id such as "mu=0.5,r=0.02,z=0.01,rep=3" (sweep ids are in runs.jsonl). sweep and export take
   --salt S (the offset-direction salt; default round 1's, SALT), --h-open M (control C1: the pads open M metres above
@@ -17,6 +17,8 @@ RUN is a perturbation id such as "mu=0.5,r=0.02,z=0.01,rep=3" (sweep ids are in 
 Round 2 (prereg_round2.json, frozen before its code): every simulated run also carries record["round2"], the physical
 checks S1-S3 printed beside HOUSE's unchanged verdict. They never change that verdict and never enter HOUSE's world.
 S4 (S4_LIMITS, other items undisturbed) was added after the freeze: reported beside strict, never part of it.
+Round 3 (prereg_round3.json, frozen before its code): record["round3"] holds its gate D1, S3 and S4 (strict3) beside
+HOUSE's verdict, and S2 and the squirt, reported. record["round2"] stays for continuity.
 """
 import argparse
 import copy
@@ -47,6 +49,7 @@ GRID = {"mu": (0.3, 0.5, 0.7, 1.0), "r": (0.0, 0.01, 0.02, 0.03), "z": (-0.005, 
 REPS = 10                                # per cell with an offset (its direction is drawn); offset 0 runs once
 SALT = "house_physics:"                  # round 1's offset-direction salt, the default
 SALT_ROUND2 = "house_physics:round2:"    # round 2's confirmatory salt: never run before the official sweep (prereg)
+SALT_ROUND3 = "house_physics:round3:"    # round 3's confirmatory salt (prereg_round3.json): the same rule
 NOMINAL = "mu=0.5,r=0.0,z=0.0,rep=0"     # HOUSE's own friction for the plate, no offset, no perception bias
 LABELS = {"verdict": "HOUSE check {}, unchanged".format(SPEC_ID),
           "breakage": RULE + " (HOUSE impact rule: measured landing height x landing hardness vs drop tolerance)",
@@ -59,6 +62,11 @@ PREREG_PATH = ROOT / "prereg_round2.json"
 PREREG = json.loads(PREREG_PATH.read_text(encoding="utf-8"))
 LIMITS = {c["id"]: c["threshold"] for c in PREREG["checks"]}   # the frozen thresholds: read, never restated
 CHECKS = ("S1", "S2", "S3")
+PREREG3_PATH = ROOT / "prereg_round3.json"
+PREREG3 = json.loads(PREREG3_PATH.read_text(encoding="utf-8"))
+LIMITS3 = {c["id"]: c["threshold"] for c in PREREG3["checks"]}     # round 3's frozen gate: D1, S3, S4
+CHECKS3 = tuple(LIMITS3)
+SQUIRT_REPORT_M = 0.05      # prereg_round3.json reported_not_gating.squirt: squirts over 5 cm are counted
 ROUND1_FLAGS = ("dropped_onto_destination", "tilted_on_destination")
 # S4, other items undisturbed: NOT in the frozen prereg. Added 2026-12-04, its limits fixed before any confirmatory run,
 # and kept out of "strict" (the prereg's HOUSE and S1-S3): it reports beside it as strict_s4. Every other free item's
@@ -170,15 +178,40 @@ def judge(q, rest, on_dest, house_success, source, dest):
           "other": max([v for g, v in h.items() if g not in (source, dest)] or [0.0])}
     s1 = q["h_KE_m"] <= s1_max
     s2 = q["theta_carry_deg"] <= LIMITS["S2"]["theta_max_deg"] if q["carry_steps"] else None
-    s3 = (rest["tilt_deg"] <= LIMITS["S3"]["tilt_max_deg"] and
-          rest["table_support_frac"] >= LIMITS["S3"]["table_support_frac_min"]) if on_dest else None
+    s3 = _s3(rest, on_dest, LIMITS["S3"])
     strict = bool(house_success) and s1 and s2 is True and s3 is True
-    moved, tipped = q.get("others_moved_m", {}), q.get("others_tilt_deg", {})
-    s4_items = sorted(n for n in set(moved) | set(tipped) if moved.get(n, 0.0) > S4_LIMITS["moved_max_m"] or
-                      tipped.get(n, 0.0) > S4_LIMITS["tilt_max_deg"])
+    s4_items = _shoved(q, S4_LIMITS)
     return {"S1": s1, "S2": s2, "S3": s3, "strict": strict,
             "S1_by_surface_m": by, "S1_fails_on": sorted(k for k, v in by.items() if v > s1_max),
             "S4": not s4_items, "S4_items": s4_items, "strict_s4": strict and not s4_items}
+
+
+def _s3(rest, on_dest, lim):
+    """Flat and carried by the table at the end; None when the target is not on it."""
+    return (rest["tilt_deg"] <= lim["tilt_max_deg"] and rest["table_support_frac"] >= lim["table_support_frac_min"]
+            ) if on_dest else None
+
+
+def _shoved(q, lim):
+    """The other items that moved or tipped past the limits since the episode start."""
+    moved, tipped = q.get("others_moved_m", {}), q.get("others_tilt_deg", {})
+    return sorted(n for n in set(moved) | set(tipped) if moved.get(n, 0.0) > lim["moved_max_m"] or
+                  tipped.get(n, 0.0) > lim["tilt_max_deg"])
+
+
+def judge3(q, rest, on_dest, house_success, source, dest, floor=None):
+    """Round 3's gate (prereg_round3.json; LIMITS3 are its thresholds): D1, S3 and S4 beside HOUSE's verdict, which
+    strict3 needs too; S2 and the squirt are reported, never gating. None = not applicable. floor: the room's id."""
+    lim, h = LIMITS3["D1"]["h_max_m"], q["d1_by_geom"]
+    by = {"table": h.get(dest, 0.0), "source": h.get(source, 0.0), "floor": h.get(floor, 0.0),
+          "other": max([v for g, v in h.items() if g not in (source, dest, floor)] or [0.0])}
+    d1, s3, items = max(by.values()) <= lim, _s3(rest, on_dest, LIMITS3["S3"]), _shoved(q, LIMITS3["S4"])
+    return {"D1": d1, "D1_by_surface_m": by, "D1_fails_on": sorted(k for k, v in by.items() if v > lim),
+            "S3": s3, "S4": not items, "S4_items": items,
+            "S2": q["theta_carry_deg"] <= LIMITS["S2"]["theta_max_deg"] if q["carry_steps"] else None,
+            "squirt_m": q["squirt_m"], "squirt_speed_mps": q["squirt_speed_mps"],
+            "strict3": bool(house_success) and d1 and s3 is True and not items,
+            "strict3_no_squirt": bool(house_success) and d1 and s3 is True and not items and q["squirt_m"] <= SQUIRT_REPORT_M}
 
 
 def _rounded(v):
@@ -238,6 +271,7 @@ def run_one(b, plan_name, run_id, frames=None, salt=SALT, h_open=0.0, arm=None, 
                                 readers=_rounded(q), rest=_rounded(rest), still_moving=_rounded(prov.r2.still_moving(prov.d)),
                                 v2_2g_m=_rounded({k: None if q[k] is None else q[k] ** 2 / (2 * G)     # S1 reported_not_gating
                                                   for k in ("v_set", "v_first", "v_com_first")}))
+        record["round3"] = _rounded(judge3(q, rest, dst in final["rest_on"], ev["success"], src, dst, prov.room))
     return record, prov
 
 
@@ -349,8 +383,124 @@ def summarize_round2(records):
     return out
 
 
-def _strict(rows):
-    return "{}/{}".format(sum(r["round2"]["strict"] for r in rows), len(rows))
+def _strict(rows, key="round2", check="strict"):
+    return "{}/{}".format(sum(r[key][check] for r in rows), len(rows))
+
+
+def _grid(cells):
+    """The mu x z_err table of a {"mu=M z=Z": "k/n"} dict."""
+    lines = ["    mu \\ z_err " + " ".join("{:>8}".format("{:+.0f}mm".format(z * 1000)) for z in GRID["z"])]
+    for mu in GRID["mu"]:
+        lines.append("    {:<11} ".format(mu) + " ".join("{:>8}".format(cells["mu={} z={}".format(mu, z)]) for z in GRID["z"]))
+    return lines
+
+
+def _median(xs):
+    xs = sorted(xs)
+    return None if not xs else round((xs[len(xs) // 2] + xs[(len(xs) - 1) // 2]) / 2.0, 4)
+
+
+def _first_grasp_slipped(r):
+    grasps = [e for e in r.get("events", ()) if e.get("verb") == "pick_up"]
+    return bool(grasps) and (grasps[0].get("outcome") or {}).get("status") == "slip"
+
+
+
+
+def summarize_round3(records):
+    """Round 3 beside HOUSE per plan (prereg_round3.json combined.reported, reported_not_gating): HOUSE k/n first, strict3
+    k/n, each gate check's fails, D1 by surface, unique removals, the removed passes' failing checks, strict3 by
+    mu x z_err and by r, S2 and the squirt."""
+    out = {}
+    for plan in sorted({r["plan"] for r in records if "round3" in r}):
+        rows = [r for r in records if r["plan"] == plan and "round3" in r]
+        passed = [r for r in rows if r["house_success"]]
+        strict = [r for r in rows if r["round3"]["strict3"]]
+
+        def bad(r):
+            return tuple(c for c in CHECKS3 if r["round3"][c] is not True)
+        removed = [r for r in passed if bad(r)]
+        squirted = [r for r in passed if r["round3"]["squirt_m"] > SQUIRT_REPORT_M]
+        out[plan] = {
+            "runs": len(rows), "house_pass": len(passed), "strict3_pass": len(strict),
+            "fail": {c: sum(r["round3"][c] is False for r in rows) for c in CHECKS3},
+            "not_applicable": {c: sum(r["round3"][c] is None for r in rows) for c in CHECKS3},
+            "fail_of_house_passes": {c: sum(r["round3"][c] is not True for r in passed) for c in CHECKS3},
+            "D1_fail_of_house_passes_by_surface": {k: sum(k in r["round3"]["D1_fails_on"] for r in passed)
+                                                   for k in ("table", "source", "floor", "other")},
+            "unique_removals": {c: sum(bad(r) == (c,) for r in removed) for c in CHECKS3},
+            "removed_by_failing_checks": _tally("+".join(bad(r)) for r in removed),
+            "strict3_by_mu_z": {"mu={} z={}".format(mu, z): _strict([r for r in rows if r["mu"] == mu and r["z_err"] == z],
+                                                                   "round3", "strict3")
+                                for mu in GRID["mu"] for z in GRID["z"]},
+            "strict3_by_r": {"r={}".format(rr): _strict([r for r in rows if r["r"] == rr], "round3", "strict3")
+                             for rr in GRID["r"]},
+            "S2_fail_of_house_passes": sum(r["round3"]["S2"] is False for r in passed),
+            "S2_fail_among_strict3": sum(r["round3"]["S2"] is False for r in strict),
+            "squirt_over_5cm_of_house_passes": len(squirted),
+            "squirt_over_5cm_after_a_slipped_first_grasp": sum(map(_first_grasp_slipped, squirted)),
+            "squirt_m_median_of_squirts": _median([r["round3"]["squirt_m"] for r in squirted]),
+            "squirt_speed_median_of_squirts": _median([r["round3"]["squirt_speed_mps"] for r in squirted]),
+            "strict3_no_squirt_pass": sum(bool(r["round3"]["strict3_no_squirt"]) for r in rows),
+            "squirt_max_m": max([r["round3"]["squirt_m"] for r in rows] or [0.0]),
+            "reader_identity_max_mps": max([r["round2"]["readers"]["identity_mps"] for r in rows] or [0.0]),
+        }
+    return out
+
+
+def render_round3(summary, title="Round 3"):
+    lines = ["{}: D1, S3 and S4 beside HOUSE's unchanged check (prereg_round3.json sha256 {}); they never change its "
+             "verdict".format(title, prereg_sha256(PREREG3_PATH)),
+             "gate thresholds (frozen): " + json.dumps(LIMITS3, sort_keys=True)]
+    for plan, s in summary.items():
+        n, k = s["runs"], s["house_pass"]
+        lines += ["", "plan: {}".format(plan),
+                  "  HOUSE check passed {}/{}".format(k, n),
+                  "  strict3 (HOUSE and D1 and S3 and S4) {}/{}".format(s["strict3_pass"], n)
+                  + ("  NOTE: " + PREREG3["combined"]["firm_plan_note"] if plan in PLAN_NOTES else ""),
+                  "  beside it, never the headline: strict3 and no squirt over {} m {}/{}".format(
+                      SQUIRT_REPORT_M, s["strict3_no_squirt_pass"], n),
+                  "  fails over all runs " + json.dumps(s["fail"]) + "; not applicable " + json.dumps(s["not_applicable"]),
+                  "  fails among the {} HOUSE passes {}; D1 by surface {}".format(
+                      k, json.dumps(s["fail_of_house_passes"]), json.dumps(s["D1_fail_of_house_passes_by_surface"])),
+                  "  unique removals {}; removed passes by failing checks {}".format(
+                      json.dumps(s["unique_removals"]), json.dumps(s["removed_by_failing_checks"])),
+                  "  reported, never gating: S2 fails among HOUSE passes {}, among strict3 passes {}; squirt over {} m in "
+                  "{} HOUSE passes, {} of them after a slipped first grasp, median {} m at {} m/s; longest squirt {} m".format(
+                      s["S2_fail_of_house_passes"], s["S2_fail_among_strict3"], SQUIRT_REPORT_M,
+                      s["squirt_over_5cm_of_house_passes"], s["squirt_over_5cm_after_a_slipped_first_grasp"],
+                      s["squirt_m_median_of_squirts"], s["squirt_speed_median_of_squirts"], s["squirt_max_m"]),
+                  "  reader identity max {} m/s (reader bug above 0.001)".format(s["reader_identity_max_mps"]),
+                  "  strict3 by offset r: " + json.dumps(s["strict3_by_r"]),
+                  "  strict3 by friction x grasp-height bias:"] + _grid(s["strict3_by_mu_z"])
+    return "\n".join(lines) + "\n"
+
+
+def score3(summary):
+    """Round 3's predictions (prereg_round3.json predictions) against a confirmatory summary: rows (plan, quantity,
+    measured % rounded to 2 places, [low, high], inside the range)."""
+    rows = []
+    for plan, s in summary.items():
+        k = max(1, s["house_pass"])
+        got = {"house_pass_pct_of_720": 100.0 * s["house_pass"] / max(1, s["runs"]),
+               "strict3_pct_of_house_passes": 100.0 * s["strict3_pass"] / k,
+               "S2_fail_pct_reported": 100.0 * s["S2_fail_of_house_passes"] / k,
+               "S2_among_strict3_passes_pct": 100.0 * s["S2_fail_among_strict3"] / max(1, s["strict3_pass"]),
+               "squirt_over_5cm_pct_of_house_passes": 100.0 * s["squirt_over_5cm_of_house_passes"] / k,
+               "squirts_over_5cm_after_a_slipped_first_grasp_pct": 100.0 * s["squirt_over_5cm_after_a_slipped_first_grasp"]
+               / max(1, s["squirt_over_5cm_of_house_passes"]),
+               "strict3_no_squirt_pct_of_house_passes": 100.0 * s["strict3_no_squirt_pass"] / k,
+               "squirt_m_median_of_squirts": s["squirt_m_median_of_squirts"] or 0.0,
+               "squirt_speed_mps_median_of_squirts": s["squirt_speed_median_of_squirts"] or 0.0}
+        got.update({c + "_fail_pct": 100.0 * s["fail_of_house_passes"][c] / k for c in CHECKS3})
+        for key, pred in PREREG3["predictions"].get(plan, {}).items():
+            if key == "unique_removals_pct":
+                rows += [(plan, "unique_removals_pct." + c, 100.0 * s["unique_removals"][c] / k, rng) for c, rng in pred.items()]
+                continue
+            rows.append((plan, key, got[key], pred["range"]))
+            rows += [(plan, key + "." + sub, 100.0 * s["D1_fail_of_house_passes_by_surface"][sub[len("of_which_"):]] / k, rng)
+                     for sub, rng in pred.items() if sub.startswith("of_which_")]
+    return [(plan, key, round(v, 2), list(rng), rng[0] <= round(v, 2) <= rng[1]) for plan, key, v, rng in rows]
 
 
 def render_round2(summary, title="Round 2"):
@@ -384,17 +534,13 @@ def render_round2(summary, title="Round 2"):
                   "items {}".format(json.dumps(S4_LIMITS, sort_keys=True), s["S4_fail"], s["S4_fail_of_house_passes"],
                                     s["strict_s4_pass"], n, s["removed_by_S4_beyond_strict"], json.dumps(s["S4_items"])),
                   "  strict by offset r: " + json.dumps(s["strict_by_r"]),
-                  "  strict by friction x grasp-height bias:"]
-        lines.append("    mu \\ z_err " + " ".join("{:>8}".format("{:+.0f}mm".format(z * 1000)) for z in GRID["z"]))
-        for mu in GRID["mu"]:
-            lines.append("    {:<11} ".format(mu) + " ".join(
-                "{:>8}".format(s["strict_by_mu_z"]["mu={} z={}".format(mu, z)]) for z in GRID["z"]))
+                  "  strict by friction x grasp-height bias:"] + _grid(s["strict_by_mu_z"])
     return "\n".join(lines) + "\n"
 
 
-def prereg_sha256():
-    """sha256 of the frozen file with LF line ends (a Windows checkout may have made them CRLF)."""
-    return hashlib.sha256(PREREG_PATH.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+def prereg_sha256(path=PREREG_PATH):
+    """sha256 of a frozen pre-registration with LF line ends (a Windows checkout may have made them CRLF)."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def _tally(items):
@@ -443,11 +589,7 @@ def render_summary(summary, pins_, head=()):
                       s["passes_tilted_on_destination"], s["passes_grasp_tilt_over_15_deg"],
                       s["passes_moving_clutter"], s["passes_after_a_slip"]),
                   "  HOUSE pass by offset r: " + json.dumps(s["by_r"]),
-                  "  HOUSE pass by friction x grasp-height bias (offsets pooled):"]
-        lines.append("    mu \\ z_err " + " ".join("{:>8}".format("{:+.0f}mm".format(z * 1000)) for z in GRID["z"]))
-        for mu in GRID["mu"]:
-            lines.append("    {:<11} ".format(mu) + " ".join("{:>8}".format(s["by_mu_z"]["mu={} z={}".format(mu, z)])
-                                                       for z in GRID["z"]))
+                  "  HOUSE pass by friction x grasp-height bias (offsets pooled):"] + _grid(s["by_mu_z"])
     return "\n".join(lines) + "\n"
 
 
@@ -494,19 +636,29 @@ def sweep(out_dir, procs, salt=SALT, h_open=0.0, arm=None):
             handle.write(json.dumps(rec, sort_keys=True) + "\n")
     p = pins(b, arm)
     p.update(wall_s=round(wall, 1), procs=procs, nominal_state_sha256=nominal["state_sha256"], round2_options=opts,
-             prereg_round2_sha256=prereg_sha256())
+             prereg_round2_sha256=prereg_sha256(), prereg_round3_sha256=prereg_sha256(PREREG3_PATH))
     crashed = [r for r in records if "house_success" not in r]
     good = [r for r in records if "house_success" in r]
     summary = summarize(good, baseline, p["crush_force_n"])
     # prereg combined.reported: r > 0 runs (the confirmatory set at SALT_ROUND2) apart from the r = 0 replication rows
     round2 = summarize_round2([r for r in good if r["r"] > 0])
     replication = summarize_round2([r for r in good if r["r"] == 0])
+    round3, replication3 = summarize_round3([r for r in good if r["r"] > 0]), summarize_round3([r for r in good if r["r"] == 0])
+    scored = score3(round3) if salt == SALT_ROUND3 else []
     with open(out / "summary.json", "w", encoding="utf-8", newline="\n") as handle:
         json.dump({"pins": p, "summary": summary, "round2": round2, "round2_replication": replication,
+                   "round3": round3, "round3_replication": replication3, "round3_predictions": scored,
                    "crashed": crashed, "nominal": nominal, "house_spot": own}, handle, indent=1, sort_keys=True)
     title = ("Round 2 confirmatory runs (r > 0, salt {!r})" if salt == SALT_ROUND2 else
              "Round 2, r > 0 runs at salt {!r} (not the confirmatory set)").format(salt)
-    text = render_summary(summary, p, head) + "\n" + render_round2(round2, title) + "\n" + render_round2(
+    title3 = ("Round 3 confirmatory runs (r > 0, salt {!r})" if salt == SALT_ROUND3 else
+              "Round 3 checks, r > 0 runs at salt {!r} (not the confirmatory set)").format(salt)
+    text = render_round3(round3, title3) + "\n" + render_round3(replication3, "Round 3, r = 0 replication rows (never "
+                                                                              "scored)") + "\n"
+    if scored:
+        text += "Round 3 predictions (prereg_round3.json), measured % of HOUSE passes unless named, against the range:\n" + \
+            "".join("  {} | {}: {} in {}: {}\n".format(pl, k, v, rng, "held" if ok else "MISSED") for pl, k, v, rng, ok in scored)
+    text = render_summary(summary, p, head) + "\n" + text + "\n" + render_round2(round2, title) + "\n" + render_round2(
         replication, "Round 2, r = 0 replication rows (never scored)") + "\ncrashed runs (no HOUSE verdict): {}\n{} runs " \
         "in {:.1f} s wall on {} processes\n".format(len(crashed), len(records), wall, procs)
     _write(out / "summary.txt", text)
@@ -528,110 +680,122 @@ def _jsonl(path, rows=None):
         handle.writelines(json.dumps(r, sort_keys=True) + "\n" for r in rows)
 
 
-def official(out_dir, procs, round1_path):
-    """prereg official_sweep: sweep() at round 2's salt (1440 confirmatory runs, 48 replication rows), then the named
-    old-salt runs, the C1 controls and the reader-invariance draw (extras.jsonl, own tables), the reproduction against
-    round 1's runs.jsonl and the prereg's named-run, control and mis-set rules (official.txt / .json)."""
-    out = Path(out_dir)
-    sweep(out, procs, SALT_ROUND2)
+def official(out_dir, procs, previous_dir):
+    """prereg_round3.json official_sweep: sweep() at round 3's salt (1440 confirmatory runs, 48 replication rows), then
+    the regression checks on seen runs (named round-1 runs, squirt controls, C1) and the reader-invariance draw
+    (extras.jsonl, own tables), the reproduction against round 2's official folder (previous_dir: its runs.jsonl and
+    extras.jsonl), the mis-set rules and the scored predictions (official.txt / .json). Round 2's own driver is in git
+    history (2261f73)."""
+    out, prev = Path(out_dir), Path(previous_dir)
+    sweep(out, procs, SALT_ROUND3)
 
     def key(r):
         return r["plan"], r["run"]
 
-    def r2(r):
-        return r.get("round2") or {}
-    round1 = {key(r): r for r in _jsonl(round1_path)}
+    def r3(r):
+        return r.get("round3") or {}
+    prev_grid = {key(r): r for r in _jsonl(prev / "runs.jsonl")}
+    prev_named = {key(r): r for r in _jsonl(prev / "extras.jsonl") if r["kind"] == "named"}
     grid = {key(r): r for r in _jsonl(out / "runs.jsonl")}
     ref, firm = PLANS
-    named = PREREG["named_old_salt_runs"]
-    pairs = random.Random("round2-invariance").sample(sorted(round1), 10)
+    seen = PREREG3["regression_checks_on_seen_runs"]
+    named, squirts = PREREG["named_old_salt_runs"], [tuple(s.rsplit(" ", 1)) for s in seen["squirt_controls"]]
+    pairs = random.Random("round3-invariance").sample(sorted(prev_grid), 10)
     jobs = ([("named", (firm, rid, {})) for rid in named["old_salt_extra_ids"]] +
-            [("named", (ref, named["reference_force_run"].split()[1], {}))] +
+            [("squirt", (p, rid, {"salt": seen["squirt_controls_salt"]})) for p, rid in squirts] +
             [("C1", (ref, "mu={},r=0.0,z=0.0,rep=0".format(mu), {"h_open": h})) for mu in GRID["mu"]
              for h in (0.01, 0.03, 0.05)] +
-            [("on", (p, rid, {})) for p, rid in pairs] +
-            [("off", (p, rid, {"readers": False})) for p, rid in pairs + [(ref, NOMINAL)]])
+            [("on", (p, rid, {"salt": SALT_ROUND2})) for p, rid in pairs] +
+            [("off", (p, rid, {"salt": SALT_ROUND2, "readers": False})) for p, rid in pairs + [(ref, NOMINAL)]])
     extras = [dict(r, kind=kind) for (kind, _), r in zip(jobs, _pool(procs, [j for _, j in jobs]))]
     _jsonl(out / "extras.jsonl", extras)
-    of = {k: {key(r): r for r in extras if r["kind"] == k} for k in ("named", "on", "off")}     # C1 ids repeat
+    of = {k: {key(r): r for r in extras if r["kind"] == k} for k in ("named", "squirt", "on", "off")}     # C1 ids repeat
+    c1 = {h: [r for (_, _, o), r in zip([j for _, j in jobs], extras) if o.get("h_open") == h] for h in (0.01, 0.03, 0.05)}
 
-    def facts(rid):                     # a named run: its r = 0 row of the sweep, else its old-salt rerun
+    def facts(rid):                     # a named round-1 run: its r = 0 row of this sweep, else its round-1-salt rerun
         return (grid if ",r=0.0," in rid else of["named"]).get((firm, rid), {})
 
-    def same(r):
-        o = round1.get(key(r), {})
+    def same(r, o):
         return all(o.get(k) == r.get(k) for k in ("house_success", "class", "state_sha256"))
-    rows = [r for r in grid.values() if r.get("r") == 0.0] + list(of["named"].values())
+
+    def gate_fails(r):
+        return not all(r3(r).get(c) is True for c in CHECKS3)
+    rows = ([(r, prev_grid.get(key(r), {})) for r in grid.values() if r.get("r") == 0.0] +
+            [(r, prev_named.get(key(r), {})) for r in of["named"].values()] +
+            [(r, prev_grid.get(key(r), {})) for r in of["squirt"].values()])
     nominal = json.loads((out / "summary.json").read_text(encoding="utf-8"))["nominal"]
-    s1_fail = sum(r2(facts(rid)).get("S1") is False for rid in named["S1_positives"])
-    s2_fail = sum(r2(facts(rid)).get("S2") is False for rid in named["S2_positives"])
-    s3_pass = [rid for rid in named["S3_positives"] if r2(facts(rid)).get("S3") is True]
-    c1 = {h: [r for (_, rid, o), r in zip([j for _, j in jobs], extras) if o.get("h_open") == h] for h in (0.01, 0.03, 0.05)}
-    conf = summarize_round2([r for r in grid.values() if r.get("r", 0) > 0 and "round2" in r])
+    d1_fail = sum(r3(facts(rid)).get("D1") is False for rid in named["S1_positives"])
+    s3_pass = [rid for rid in named["S3_positives"] if r3(facts(rid)).get("S3") is True]
+    sq = [["{} | {}".format(p, rid), r3(r).get("D1"), r3(r).get("squirt_m")] for (p, rid), r in sorted(of["squirt"].items())]
+    conf = summarize_round3([r for r in grid.values() if r.get("r", 0) > 0 and "round3" in r])
     rp, fp = conf[ref], conf[firm]
-    share = lambda n, s: n / max(1, s["house_pass"])        # noqa: E731
+
+    def share(n, s):
+        return n / max(1, s["house_pass"])
     doc = {
-        "reproduction": {"rows": len(rows), "equal_round1": sum(map(same, rows)),
-                         "differ": sorted("{} | {}".format(*key(r)) for r in rows if not same(r))},
+        "reproduction": {"rows": len(rows), "equal_round2": sum(same(r, o) for r, o in rows),
+                         "differ": sorted("{} | {}".format(*key(r)) for r, o in rows if not same(r, o))},
         "reader_invariance": {"pairs": ["{} | {}".format(*p) for p in pairs],
                               "on_equals_off": sum(of["on"][p].get("state_sha256") == of["off"][p].get("state_sha256")
                                                    for p in pairs),
-                              "on_equals_round1": sum(of["on"][p].get("state_sha256") == round1[p]["state_sha256"]
+                              "on_equals_round2": sum(of["on"][p].get("state_sha256") == prev_grid[p]["state_sha256"]
                                                       for p in pairs),
                               "nominal_off_equals_on": of["off"][(ref, NOMINAL)].get("state_sha256") ==
                               nominal["state_sha256"]},
-        "named": {"S1_positives_failing_S1": [s1_fail, len(named["S1_positives"])],
-                  "S2_positives_failing_S2": [s2_fail, len(named["S2_positives"])],
-                  "S3_positives_passing_S3": s3_pass},
-        "C1": {str(h): {"house_pass": sum(bool(r.get("house_success")) for r in rs),
-                        "S1_pass": sum(r2(r).get("S1") is True for r in rs),
-                        "h_KE_m": [(r2(r).get("readers") or {}).get("h_KE_m") for r in rs]} for h, rs in c1.items()},
-        "mis_set": {"nominal_fails_a_check": not all(nominal["round2"][c] for c in CHECKS),
-                    "nominal_theta_carry_over_1_deg": nominal["round2"]["readers"]["theta_carry_deg"] > 1.0,
-                    "S1_table_over_2pct_of_ref_passes": share(rp["S1_fail_of_house_passes_by_surface"]["table"], rp) > 0.02,
-                    "S2_over_2pct_of_ref_passes": share(rp["fail_of_house_passes"]["S2"], rp) > 0.02,
+        # prereg_round3.json regression_checks_on_seen_runs: a miss is a code change, not a failed prediction
+        "regression_checks": {
+            "D1_positives_failing_D1": [d1_fail, len(named["S1_positives"])], "S3_positives_passing_S3": s3_pass,
+            "squirt_controls_plan_run_D1_squirt_m": sq,
+            "squirt_controls_all_pass_D1_and_read_over_0.1_m": all(d is True and (p or 0.0) > 0.1 for _, d, p in sq),
+            "C1": {str(h): {"house_pass": sum(bool(r.get("house_success")) for r in rs),
+                            "D1_pass": sum(r3(r).get("D1") is True for r in rs),
+                            "D1_table_h_m": [(r3(r).get("D1_by_surface_m") or {}).get("table") for r in rs]}
+                   for h, rs in c1.items()}},
+        "mis_set": {"nominal_fails_a_gate_check": gate_fails(nominal),
+                    "D1_table_over_2pct_of_ref_passes": share(rp["D1_fail_of_house_passes_by_surface"]["table"], rp) > 0.02,
                     "S3_over_2pct_of_ref_passes": share(rp["fail_of_house_passes"]["S3"], rp) > 0.02,
-                    "S1_named_below_27": s1_fail < 27, "S2_named_below_8": s2_fail < 8, "S3_named_any_pass": bool(s3_pass),
-                    "C1_passes_at_0.05_or_fails_at_0.01": any(r2(r).get("S1") is True for r in c1[0.05]) or
-                    not all(r2(r).get("S1") is True for r in c1[0.01]),
-                    "reader_identity_over_0.001": max(s["reader_identity_max_mps"] for s in conf.values()) > 0.001,
-                    "momentum_residual_over_0.2": max(s["momentum_residual_max"] or 0.0 for s in conf.values()) > 0.2},
-        "too_lenient": share(fp["house_pass"] - fp["strict_pass"], fp) < 0.03,
-        "too_strict": any(share(rp["fail_of_house_passes"][c], rp) > 0.03 for c in ("S2", "S3")) or
-        share(rp["S1_fail_of_house_passes_by_surface"]["table"], rp) > 0.03,
-        "force_T2_T3_triggered": max(s["squeeze_across_20ms_max_n"] for s in conf.values()) > 150.0}
+                    "S4_over_1pct_of_ref_passes": share(rp["fail_of_house_passes"]["S4"], rp) > 0.01,
+                    "reader_identity_over_0.001": max(s["reader_identity_max_mps"] for s in conf.values()) > 0.001},
+        "too_lenient": share(fp["house_pass"] - fp["strict3_pass"], fp) < 0.03,
+        "too_strict": share(rp["house_pass"] - rp["strict3_pass"], rp) > 0.025 or gate_fails(nominal),
+        "predictions": score3(conf)}
     with open(out / "official.json", "w", encoding="utf-8", newline="\n") as handle:
         json.dump(doc, handle, indent=1, sort_keys=True)
-    text = ("Round 2 official sweep: the rows beside the confirmatory table (prereg official_sweep)\n" +
+    text = ("Round 3 official sweep: the rows beside the confirmatory table (prereg_round3.json official_sweep)\n" +
             "\n".join("{}: {}".format(k, json.dumps(v, sort_keys=True)) for k, v in sorted(doc.items())) + "\n\n" +
-            render_round2(summarize_round2([r for r in of["named"].values() if "round2" in r]),
-                          "Named round-1 runs at the old salt (run-specific rules)") + "\n" +
-            render_round2(summarize_round2([dict(r, plan="C1 controls") for r in extras if r["kind"] == "C1" and "round2" in r]),
+            render_round3(summarize_round3([r for r in of["named"].values() if "round3" in r]),
+                          "Named round-1 runs at round 1's salt") + "\n" +
+            render_round3(summarize_round3([r for r in of["squirt"].values() if "round3" in r]),
+                          "Squirt controls at round 2's salt") + "\n" +
+            render_round3(summarize_round3([dict(r, plan="C1 controls") for r in extras if r["kind"] == "C1" and "round3" in r]),
                           "Control C1 (reported alone, never in the rates)"))
     _write(out / "official.txt", text)
     print(text)
 
 
 def sensitivity(out_dir, procs):
-    """prereg sensitivity_arm, after official() into the same folder (its runs.jsonl are the runs as built): per plan
-    100 confirmatory runs, plus the firm plan's z +15 mm cell; four solver arms, and links_off on that cell alone."""
+    """prereg_round3.json sensitivity_arm, after official() into the same folder (its runs.jsonl are the runs as built):
+    per plan 100 confirmatory runs, plus the firm plan's z +15 mm cell, under four solver arms; links_off on every firm
+    confirmatory run whose as-built run had a link contact."""
     out = Path(out_dir)
     built_runs = {(r["plan"], r["run"]): r for r in _jsonl(out / "runs.jsonl")}
     ref, firm = PLANS
     ids = sorted(rid for rid in run_ids() if ",r=0.0," not in rid)
-    sample = {p: random.Random("round2-sensitivity:" + p).sample(ids, 100) for p in PLANS}
+    sample = {p: random.Random("round3-sensitivity:" + p).sample(ids, 100) for p in PLANS}
     z15 = [rid for rid in run_ids() if ",z=0.015," in rid]
+    links = [rid for rid in ids if any(n.startswith("robot_link") and f > 0 for n, f in
+                                       ((built_runs[(firm, rid)].get("round2") or {}).get("readers") or {}).get("geom_force_n", {}).items())]
     runs = {ref: sample[ref], firm: sorted(set(sample[firm]) | set(z15))}
-    jobs = [(p, rid, {"salt": SALT_ROUND2, "arm": arm}) for arm in ("dt1", "tor0025", "tor001", "solref001")
-            for p in PLANS for rid in runs[p]] + [(firm, rid, {"salt": SALT_ROUND2, "arm": "links_off"}) for rid in z15]
+    jobs = [(p, rid, {"salt": SALT_ROUND3, "arm": arm}) for arm in ("dt1", "tor0025", "tor001", "solref001")
+            for p in PLANS for rid in runs[p]] + [(firm, rid, {"salt": SALT_ROUND3, "arm": "links_off"}) for rid in links]
     t = time.perf_counter()
     recs = _pool(procs, jobs)
     _jsonl(out / "sensitivity_runs.jsonl", recs)
 
     def rate(rows, k):
-        return sum(bool(r.get(k) if k == "house_success" else (r.get("round2") or {}).get(k)) for r in rows)
-    lines = ["Round 2 sensitivity arm (prereg sensitivity_arm; outside the rates): {} runs, {:.0f} s wall, crashed {}".format(
-        len(recs), time.perf_counter() - t, sum("house_success" not in r for r in recs))]
+        return sum(bool(r.get(k) if k == "house_success" else (r.get("round3") or {}).get(k)) for r in rows)
+    lines = ["Round 3 sensitivity arm (prereg_round3.json sensitivity_arm; outside the rates): {} runs, {:.0f} s wall, "
+             "crashed {}".format(len(recs), time.perf_counter() - t, sum("house_success" not in r for r in recs))]
     flags = []
     for arm in ("dt1", "tor0025", "tor001", "solref001", "links_off"):
         for plan in PLANS:
@@ -639,36 +803,38 @@ def sensitivity(out_dir, procs):
             if not got:
                 continue
             base = {rid: built_runs[(plan, rid)] for rid in got}
-            agree = {rid: bool((got[rid].get("round2") or {}).get("strict")) == bool((base[rid].get("round2") or {}).get("strict"))
-                     for rid in got}
-            lines.append("{} / {}: {} runs; as built vs arm: HOUSE {}/{}, strict {}/{}, strict+S4 {}/{}; fails {}; "
-                         "strict agreement {}/{}".format(
+            agree = {rid: rate([got[rid]], "strict3") == rate([base[rid]], "strict3") for rid in got}
+            lines.append("{} / {}: {} runs; as built vs arm: HOUSE {}/{}, strict3 {}/{}; gate fails {}; S2 fails {}; "
+                         "strict3 agreement {}/{}".format(
                              arm, plan, len(got), rate(base.values(), "house_success"), rate(got.values(), "house_success"),
-                             rate(base.values(), "strict"), rate(got.values(), "strict"),
-                             rate(base.values(), "strict_s4"), rate(got.values(), "strict_s4"),
-                             json.dumps({c: [sum((x.get("round2") or {}).get(c) is False for x in v.values())
-                                             for v in (base, got)] for c in CHECKS + ("S4",)}),
+                             rate(base.values(), "strict3"), rate(got.values(), "strict3"),
+                             json.dumps({c: [sum((x.get("round3") or {}).get(c) is False for x in v.values())
+                                             for v in (base, got)] for c in CHECKS3}),
+                             [sum((x.get("round3") or {}).get("S2") is False for x in v.values()) for v in (base, got)],
                              sum(agree.values()), len(agree)))
             s = [rid for rid in sample[plan] if rid in got]
             if s:
-                shift = 100.0 * (rate([got[r] for r in s], "strict") - rate([base[r] for r in s], "strict")) / len(s)
-                lines.append("  on the plan's 100-run sample: strict shift {:+.1f} points".format(shift))
+                shift = 100.0 * (rate([got[r] for r in s], "strict3") - rate([base[r] for r in s], "strict3")) / len(s)
+                house = 100.0 * (rate([got[r] for r in s], "house_success") - rate([base[r] for r in s], "house_success")) / len(s)
+                lines.append("  on the plan's 100-run sample: strict3 shift {:+.1f} points (HOUSE {:+.1f})".format(shift, house))
                 if abs(shift) > 5:
-                    flags.append("{}: {} strict rate solver-dependent in this model ({:+.1f} points)".format(arm, plan, shift))
+                    flags.append("{}: {} strict3 rate solver-dependent in this model ({:+.1f} points)".format(arm, plan, shift))
             for z in GRID["z"]:
                 cell = [rid for rid in got if ",z={},".format(z) in rid]
                 if len(cell) >= 10:
                     k = sum(agree[rid] for rid in cell)
-                    lines.append("  z {:+.0f} mm: strict agreement {}/{}".format(z * 1000, k, len(cell)))
+                    lines.append("  z {:+.0f} mm: strict3 agreement {}/{}".format(z * 1000, k, len(cell)))
                     if k < 0.9 * len(cell):
                         flags.append("{}: {} z {:+.0f} mm cell's removed-pass cross-tab is one draw, not attributable "
                                      "to the plan ({}/{})".format(arm, plan, z * 1000, k, len(cell)))
             if arm == "links_off":
-                n = [sum(x.get("house_success") and not (x.get("round2") or {}).get("strict") for x in v.values())
+                n = [sum(bool(x.get("house_success")) and not (x.get("round3") or {}).get("strict3") for x in v.values())
                      for v in (base, got)]
-                lines.append("  HOUSE passes failing an S-check: as built {}, links_off {}".format(*n))
+                changed = sum(got[rid].get("state_sha256") != base[rid].get("state_sha256") for rid in got)
+                lines.append("  HOUSE passes failing a gate check: as built {}, links_off {}; engine state changed in {} of "
+                             "{} runs".format(n[0], n[1], changed, len(got)))
                 if abs(n[1] - n[0]) > n[0] / 2.0:
-                    flags.append("links_off: the firm strict rate is gripper-model dependent ({} -> {})".format(*n))
+                    flags.append("links_off: the firm strict3 rate is gripper-model dependent ({} -> {})".format(*n))
     text = "\n".join(lines + ["", "reading rules that fired:"] + (flags or ["none"])) + "\n"
     _write(out / "sensitivity.txt", text)
     print(text)
@@ -715,7 +881,7 @@ def main(argv=None):
     sw.add_argument("--procs", type=int, default=6)
     of = sub.add_parser("official")
     of.add_argument("--out", required=True)
-    of.add_argument("--round1", required=True, help="round 1's runs.jsonl (salt house_physics:, add-on 07f0c885)")
+    of.add_argument("--previous", required=True, help="round 2's official folder (its runs.jsonl and extras.jsonl)")
     of.add_argument("--procs", type=int, default=6)
     se = sub.add_parser("sensitivity")
     se.add_argument("--out", required=True, help="the folder official wrote")
@@ -739,7 +905,7 @@ def main(argv=None):
     elif a.cmd == "sweep":
         sweep(a.out, a.procs, a.salt, a.h_open, a.arm)
     elif a.cmd == "official":
-        official(a.out, a.procs, a.round1)
+        official(a.out, a.procs, a.previous)
     elif a.cmd == "sensitivity":
         sensitivity(a.out, a.procs)
     else:
