@@ -23,8 +23,8 @@ import sys
 from ...kernel import geometry, physics
 from ...kernel.phys import lawbook, props as kprops, thermal as kthermal
 from ...kernel.plugins import SYSTEMS
-from ...kernel.predicates import root_room
-from ...kernel.util import num, time_s as now
+from ...kernel.predicates import root_room, root_room as room_of  # noqa: F401  (room_of re-exported)
+from ...kernel.util import num, rnd, time_s as now
 
 SECTION = "appliances_cooking"
 OWNER = SECTION          # thermal_owner value of everything whose temperature this domain drives (CONVENTIONS 6)
@@ -374,14 +374,6 @@ def set_if(w, eid, **fields):
         m = w.mut(eid)
         m.update(changed)
     return bool(changed)
-
-
-def rnd(x, n=3):
-    return round(float(x), n)
-
-
-def room_of(state, eid):
-    return root_room(state, eid)
 
 
 def room_volume_m3(state, rid):

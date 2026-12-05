@@ -25,14 +25,11 @@ from ...generator.place import Placer
 from ...kernel import geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
+from ...kernel.util import setup_state as _state
 from . import common as C
 from . import furnish as F
 from . import power as P
 from .cords import cell_of
-
-
-def _state(ctx):
-    return ctx.placer.state()
 
 
 def _room(ctx, value):

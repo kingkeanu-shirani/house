@@ -24,20 +24,12 @@ import json
 from ...kernel import camera, geometry, sight
 from ...kernel.plugins import skill
 from ...tasks import skills as base
+from ...tasks.skills import _stand, held_items as _held, plan_error as _err
 from . import common as C
 from . import fixtures as F
 from . import liquids as L
 
 WET_KINDS = ("wet", "slip", "ice")
-
-
-def _err(message):
-    from ...tasks.runner import PlanError
-    return PlanError(message)
-
-
-def _held(r):
-    return [h for h in dict.fromkeys(r.state["robot"]["hands"].values()) if h]
 
 
 def _goals(state, target):
@@ -195,11 +187,6 @@ def _crouch_for(r, eid):
         r.do("crouch")
         return True
     return False
-
-
-def _stand(r):
-    if r.state["robot"].get("posture") != "standing":
-        r.do("stand")
 
 
 def _fetch(r, obj, **kw):

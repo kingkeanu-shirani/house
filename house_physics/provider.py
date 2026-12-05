@@ -23,6 +23,7 @@ V = scene.value
 G = 9.81
 FPS = 50
 V_EVAL = 0.05       # m/s: a target contact with a non-robot geom approaching faster makes an S1 step (prereg conventions)
+LANDING_COS = math.cos(math.radians(45.0))   # round 3's D1: a landing contact's normal is within 45 deg of vertical
 
 
 def cell(w):
@@ -56,7 +57,8 @@ def empty():
             "identity_mps": 0.0, "v_set": 0.0, "v_first": None, "v_com_first": None, "t_first": None,
             "theta_carry_deg": 0.0, "carry_steps": 0, "theta_link_only_deg": 0.0, "link_only_steps": 0,
             "squeeze_across_n": 0.0, "squeeze_across_20ms_n": 0.0, "press_down_n": 0.0, "geom_force_n": {},
-            "hand_force_scalar_sum_n": 0.0, "momentum_residual": None, "others_moved_m": {}, "others_tilt_deg": {}}
+            "hand_force_scalar_sum_n": 0.0, "momentum_residual": None, "others_moved_m": {}, "others_tilt_deg": {},
+            "d1_by_geom": {}, "squirt_m": 0.0, "squirt_speed_mps": 0.0}
 
 
 def merge(into, q):
@@ -104,6 +106,10 @@ class Reader:
                        if b != self.body and m.body_jntnum[b] == 1 and
                        m.jnt_type[m.body_jntadr[b]] == mujoco.mjtJoint.mjJNT_FREE}
         self.pose0 = None
+        # round 3's D1: surfaces the target lands on (its source, its destination, a floor plane), touched on top, are
+        # struck by its motion toward them; anything else (items, walls, a support's side face) by all of it
+        self.landing = {g for g in (self.src, self.dst) if g >= 0} | {
+            g for g in range(m.ngeom) if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_PLANE}
 
     def new(self):
         return dict(empty(), _win=collections.deque(maxlen=max(1, int(round(0.02 / self.m.opt.timestep)))))
@@ -152,11 +158,20 @@ class Reader:
         fast = [c for c in other if c[3] > V_EVAL]
         if fast:                                    # S1: the energy-equivalent drop height of this step
             mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, self.body, self.res, 1)   # inertial axes
-            ke = 0.5 * self.mass * float(v @ v) + 0.5 * float(m.body_inertia[self.body] @ (self.res[:3] ** 2))
-            h = ke / (self.mass * G)
+            inertia = m.body_inertia[self.body]
+            h = (0.5 * self.mass * float(v @ v) + 0.5 * float(inertia @ (self.res[:3] ** 2))) / (self.mass * G)
+            # D1 on a landing contact: the downward COM speed and the rotation about horizontal axes (a spin about the
+            # vertical moves no point toward the surface), in the inertial axes body_inertia is given in
+            tumble = d.ximat[self.body].reshape(3, 3).T @ np.array([w[0], w[1], 0.0])
+            h_down = (0.5 * self.mass * min(float(v[2]), 0.0) ** 2 + 0.5 * float(inertia @ (tumble ** 2))) / (self.mass * G)
             q.update(h_KE_m=h, h_KE_vz_m=0.5 * float(v[2]) ** 2 / G, evaluated_steps=1,
                      h_by_geom={self.names[c[0]]: h for c in fast},
                      identity_mps=max(abs(c[3] - self._approach(d, c[1], c[0], w, v)) for c in other))
+            # D1 (round 3): sliding along a surface it lands on is not an impact on it (prereg_round3.json)
+            for c in fast:
+                top = c[0] in self.landing and abs(float(d.contact.frame[c[1]][2])) >= LANDING_COS
+                name = self.names[c[0]]
+                q["d1_by_geom"][name] = max(q["d1_by_geom"].get(name, 0.0), h_down if top else h)
         table = [c[3] for c in other if c[0] == self.dst]
         if table:
             q.update(v_set=max(0.0, max(table)), v_first=max(0.0, max(table)), t_first=float(d.time),
@@ -187,10 +202,14 @@ class Reader:
                      momentum_residual=float(resid) / max([float(np.linalg.norm(f)) for f in forces] + [1e-9]))
         if self.pose0 is None:
             self.pose0 = {b: (d.xpos[b][:2].copy(), d.xmat[b][[2, 5, 8]].copy()) for b in self.others}
+            self.xy0 = d.xipos[self.body][:2].copy()      # the squirt's start: where the first read finds the target
         for b, name in self.others.items():         # S4: horizontal shove and tip of each other item since the start
             xy0, up0 = self.pose0[b]
             q["others_moved_m"][name] = float(np.linalg.norm(d.xpos[b][:2] - xy0))
             q["others_tilt_deg"][name] = math.degrees(math.acos(max(-1.0, min(1.0, float(d.xmat[b][[2, 5, 8]] @ up0)))))
+        if any(c[0] == self.src for c in other):   # the squirt (round 3, reported): pushed along its source
+            q["squirt_m"] = float(np.linalg.norm(d.xipos[self.body][:2] - self.xy0))
+            q["squirt_speed_mps"] = float(math.hypot(v[0], v[1]))
         acc["_win"].append(squeeze)
         if len(acc["_win"]) == acc["_win"].maxlen:
             q["squeeze_across_20ms_n"] = sum(acc["_win"]) / len(acc["_win"])

@@ -18,14 +18,11 @@ age of standing water are never shown by looking.
 from ...kernel.actions import NOVEL_OPERATE_MESSAGE
 from ...kernel.errors import ActionError
 from ...kernel.realism import FILL5, TEMP6, WET3, _bucket
+from ...kernel.util import realistic
 from . import common as C
 
 PROBE_KINDS = ("thermometer", "probe_thermometer", "meat_thermometer")
 LIQUID_THERMOMETER_KINDS = ("liquid", "probe", "bath")
-
-
-def realistic(ctx):
-    return ctx is not None and bool(getattr(ctx, "realistic", False))
 
 
 def can_touch(ctx, eid):

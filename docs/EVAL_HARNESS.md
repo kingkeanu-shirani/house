@@ -418,7 +418,8 @@ CI stands between an edit and a spec counted as verified; it trusts no author's 
   as verified (DONE) only with a HARDENED record, never because CI passed it. The unit suite runs every wall-clock bound
   relaxed (its body and functional assertions run; `tools/wallclock.py`), because it runs four test processes at once on
   a shared runner, where a bound fails for reasons that are not regressions; it fails on a bound missing from the
-  registry `tests/data/perf_tests.json` or one that skips its body. The bounds' timing is asserted in a separate `perf`
+  registry `tests/data/perf_tests.json` or one that skips its body, and on any other skip or expected failure whose
+  reason is not one of `tools/green_tests.py`'s `ENVIRONMENT_SKIPS`. The bounds' timing is asserted in a separate `perf`
   job (`tools/green_tests.py --perf`: alone, normal and strict, Ubuntu and Windows, Python 3.14) that fails the build
   when a bound fails all 3 attempts. Best of 3 does not hide a regression of an absolute bound: a busy moment only adds
   time to it, so one clean attempt measures the code, and code that got slower is slow in every attempt. A difference or

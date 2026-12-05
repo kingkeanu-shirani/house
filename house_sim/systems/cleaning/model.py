@@ -498,10 +498,6 @@ def clamp(x, lo=0.0, hi=1.0):
     return max(lo, min(hi, x))
 
 
-def rnd(x, n=4):
-    return round(float(x), n)
-
-
 def chem_power(kind, sources, softened=0.0):
     """sources: iterable of (class, power, elapsed_s) -> chemistry factor 0..1 for a soil kind.
 

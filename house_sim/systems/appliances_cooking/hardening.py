@@ -38,6 +38,7 @@
 """
 from ...kernel.plugins import HOOKS, derived_field, hook, settings_skill
 from ...kernel.predicates import MISSING
+from ...kernel.util import entity_record as _record
 from . import common as C
 
 
@@ -291,10 +292,6 @@ def derived_power_state(state, eid):
 
 # ----------------------------------------------------------------------------------------------
 # settings skills (10.3)
-
-def _record(state, eid):
-    return (state.get("entities") or {}).get(eid) or {}
-
 
 def _range_value(options, current):
     lo, hi = C.num(options.get("min")), C.num(options.get("max"))

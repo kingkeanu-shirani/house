@@ -22,6 +22,7 @@ import random
 
 from . import body
 from .plugins import run_hooks
+from .util import time_s as _now
 
 FAULT_KINDS = {}
 SIDED_PARTS = ("arm", "gripper")
@@ -73,10 +74,6 @@ def fault_id(kind, part=None):
             raise ValueError("{} needs part left or right".format(kind))
         return "{}_{}".format(kind, part)
     return kind
-
-
-def _now(w):
-    return float(w.s.get("time_s", 0.0))
 
 
 def _log(robot, record, event, now, **extra):

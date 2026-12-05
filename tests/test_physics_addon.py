@@ -291,6 +291,68 @@ class AddonWithoutEngineTests(unittest.TestCase):
         self.assertEqual(s4(tilt={"pepper_mill_1": 89.0}), (False, ["pepper_mill_1"], True, False))
         self.assertEqual(s4(house=False), (True, [], False, False))
 
+    # ----- round 3 (house_physics/prereg_round3.json), without the engine ---------------------------------------
+    def test_round3_reads_its_frozen_prereg(self):
+        with open(os.path.join(os.path.dirname(trial.__file__), "prereg_round3_sha256.txt"), encoding="utf-8") as handle:
+            anchor = handle.read().split()[0]
+        self.assertEqual(trial.prereg_sha256(trial.PREREG3_PATH), anchor)
+        self.assertEqual(trial.LIMITS3, {"D1": {"h_max_m": 0.0213}, "S3": {"tilt_max_deg": 2.0, "table_support_frac_min": 0.95},
+                                         "S4": {"moved_max_m": 0.002, "tilt_max_deg": 2.0}})
+        self.assertEqual(trial.prereg_sha256(), "9fe49ca4b19c064b71ce244b9f177445bb9f66ae7cc66e64183467df04ed421a")
+
+    def test_round3_gate(self):
+        def judged3(house=True, on_dest=True, rest=None, **q):
+            base = {"d1_by_geom": {DST: 0.0213}, "theta_carry_deg": 30.0, "carry_steps": 5, "others_moved_m": {},
+                    "others_tilt_deg": {}, "squirt_m": 0.2, "squirt_speed_mps": 1.0}
+            base.update(q)
+            got = trial.judge3(base, rest or {"tilt_deg": 0.0, "table_support_frac": 1.0}, on_dest, house, SRC, DST)
+            return got["D1"], got["S3"], got["S4"], got["strict3"]
+        # S2 (30 deg here) and a 20 cm squirt are reported, never gating; the D1 threshold is inclusive
+        self.assertEqual(judged3(), (True, True, True, True))
+        base = {"d1_by_geom": {}, "theta_carry_deg": 0.0, "carry_steps": 5, "others_moved_m": {}, "others_tilt_deg": {},
+                "squirt_m": 0.2, "squirt_speed_mps": 1.0}
+        self.assertEqual(trial.judge3(base, {"tilt_deg": 0.0, "table_support_frac": 1.0}, True, True, SRC, DST)
+                         ["strict3_no_squirt"], False)              # the secondary rate beside strict3, never the headline
+        self.assertEqual(judged3(house=False), (True, True, True, False))
+        self.assertEqual(judged3(d1_by_geom={DST: 0.0214}), (False, True, True, False))
+        self.assertEqual(judged3(d1_by_geom={SRC: 0.03})[0], False)
+        self.assertEqual(judged3(rest={"tilt_deg": 2.01, "table_support_frac": 1.0}), (True, False, True, False))
+        self.assertEqual(judged3(on_dest=False), (True, None, True, False))
+        self.assertEqual(judged3(others_moved_m={"bread_box_1": 0.0021}), (True, True, False, False))
+        got = trial.judge3({"d1_by_geom": {SRC: 0.03, "napkin_holder_1": 0.025, DST: 0.01}, "theta_carry_deg": 30.0,
+                            "carry_steps": 5, "others_moved_m": {}, "others_tilt_deg": {}, "squirt_m": 0.0,
+                            "squirt_speed_mps": 0.0}, {"tilt_deg": 0, "table_support_frac": 1}, True, True, SRC, DST)
+        self.assertEqual((got["D1_fails_on"], got["D1_by_surface_m"], got["S2"]),
+                         (["other", "source"], {"table": 0.01, "source": 0.03, "floor": 0.0, "other": 0.025}, False))
+
+    def test_round3_summary_and_scored_predictions(self):
+        def rec(run, ok, d1=True, s3=True, s4=True, fails_on=(), s2=True, squirt=0.0, slipped=False, mu=0.5, z=0.0):
+            r3 = {"D1": d1, "S3": s3, "S4": s4, "S2": s2, "D1_fails_on": list(fails_on), "squirt_m": squirt,
+                  "squirt_speed_mps": 10 * squirt, "strict3": bool(ok and d1 and s3 is True and s4),
+                  "strict3_no_squirt": bool(ok and d1 and s3 is True and s4 and squirt <= 0.05)}
+            events = [{"verb": "pick_up", "outcome": {"status": "slip" if slipped else "success"}}]
+            return {"plan": trial.PLANS[1], "run": run, "house_success": ok, "mu": mu, "z_err": z, "r": 0.01,
+                    "events": events, "round3": r3, "round2": {"readers": {"identity_mps": 1e-16}}}
+        records = [rec("a", True, squirt=0.2, slipped=True), rec("b", True, d1=False, fails_on=["table"]),
+                   rec("c", True, d1=False, s3=False, fails_on=["other"]), rec("d", True, s4=False, s2=False),
+                   rec("e", True, s2=False, squirt=0.06), rec("f", False, s3=None)]
+        s = trial.summarize_round3(records)[trial.PLANS[1]]
+        self.assertEqual((s["runs"], s["house_pass"], s["strict3_pass"]), (6, 5, 2))
+        self.assertEqual(s["fail_of_house_passes"], {"D1": 2, "S3": 1, "S4": 1})
+        self.assertEqual(s["D1_fail_of_house_passes_by_surface"], {"table": 1, "source": 0, "floor": 0, "other": 1})
+        self.assertEqual(s["unique_removals"], {"D1": 1, "S3": 0, "S4": 1})
+        self.assertEqual(s["removed_by_failing_checks"], {"D1": 1, "D1+S3": 1, "S4": 1})
+        self.assertEqual((s["S2_fail_of_house_passes"], s["S2_fail_among_strict3"]), (2, 1))
+        self.assertEqual((s["squirt_over_5cm_of_house_passes"], s["squirt_over_5cm_after_a_slipped_first_grasp"]), (2, 1))
+        self.assertEqual((s["strict3_no_squirt_pass"], s["squirt_m_median_of_squirts"]), (0, 0.13))   # both squirted
+        scored = {k: (v, ok) for plan, k, v, rng, ok in trial.score3({trial.PLANS[1]: s})}
+        self.assertEqual(scored["strict3_pct_of_house_passes"], (40.0, False))      # 2 of 5 HOUSE passes; range 87-95
+        self.assertEqual(scored["D1_fail_pct.of_which_table"], (20.0, False))
+        self.assertEqual(scored["unique_removals_pct.S4"], (20.0, False))
+        self.assertEqual(scored["squirts_over_5cm_after_a_slipped_first_grasp_pct"], (50.0, False))
+        text = trial.render_round3(trial.summarize_round3(records))
+        self.assertLess(text.index("HOUSE check passed 5/6"), text.index("strict3 (HOUSE and D1 and S3 and S4) 2/6"))
+
     def test_salt_draws_only_the_offset_direction(self):
         rid, zero = "mu=0.5,r=0.01,z=0.0,rep=3", "mu=0.5,r=0.0,z=0.0,rep=0"
         old, new = trial.perturbation(rid), trial.perturbation(rid, "a test salt:")
@@ -437,8 +499,11 @@ class AddonWithEngineTests(unittest.TestCase):
         rec, _ = trial.run_one(plate(), "reference", trial.NOMINAL)
         off, _ = trial.run_one(plate(), "reference", trial.NOMINAL, readers=False)
         self.assertEqual(rec["state_sha256"], off["state_sha256"])        # the readers only read
-        self.assertEqual({k: v for k, v in rec.items() if k not in ("round2", "wall_s")},
+        self.assertEqual({k: v for k, v in rec.items() if k not in ("round2", "round3", "wall_s")},
                          {k: v for k, v in off.items() if k != "wall_s"})
+        r3 = rec["round3"]
+        self.assertEqual((r3["D1"], r3["S3"], r3["S4"], r3["strict3"]), (True, True, True, True))
+        self.assertLess(r3["squirt_m"], 0.01)
         r2 = rec["round2"]
         self.assertEqual((r2["S1"], r2["S2"], r2["S3"], r2["strict"]), (True, True, True, True))
         # S4 reads every other free item of the scene; on the nominal they settle by under 0.1 mm and 0.1 deg
@@ -523,6 +588,8 @@ class AddonWithEngineTests(unittest.TestCase):
         self.assertEqual(doc["round2"]["reference"]["strict_by_r"]["r=0.0"], "0/0")
         self.assertIn("Round 2, r > 0 runs at salt 'house_physics:' (not the confirmatory set)", text)
         self.assertIn("Round 2, r = 0 replication rows (never scored)", text)
+        self.assertIn("Round 3 checks, r > 0 runs at salt 'house_physics:' (not the confirmatory set)", text)
+        self.assertEqual((doc["round3"]["reference"]["runs"], doc["round3_predictions"]), (1, []))
 
     def test_sensitivity_arms_change_only_their_number(self):
         from house_physics.provider import MujocoProvider
@@ -673,6 +740,42 @@ class Round2TinyStateTests(unittest.TestCase):
         c, q = holder((4, 12.0), 1.0)                 # spun about y: it rocks up on an edge (about 9.5 deg)
         self.assertEqual((c["S4"], c["S4_items"]), (False, ["napkin_holder_1"]))
         self.assertGreater(q["others_tilt_deg"]["napkin_holder_1"], 5.0)
+
+    def test_d1_counts_the_motion_toward_a_landing_surface(self):
+        def thrown(name, vx, h, seconds=0.4):          # released h above a box named `name`, sliding along x at vx
+            m, d, r = tiny([TABLE.replace(DST, name)], (0, 0, TOP + h + HH))
+            d.qvel[0] = vx
+            q = stepped(m, d, r, seconds)
+            return q, trial.judge3(q, r.at_rest(d), name == DST, True, SRC, DST), checked(q, r, d, name == DST)
+        for name, where in ((SRC, "source"), (DST, "table")):     # a 1 cm landing while sliding at 1.5 m/s
+            q, c3, c2 = thrown(name, 1.5, 0.01)
+            self.assertEqual((c3["D1"], c2["S1"]), (True, False), name)      # round 2's S1 read the slide as a drop
+            self.assertAlmostEqual(c3["D1_by_surface_m"][where], 0.0104, delta=0.0006)
+            self.assertGreater(q["h_KE_m"], 0.1)
+        m, d, r = tiny([TABLE.replace(DST, SRC)], (0, 0, TOP + HH))     # the squirt reader: resting on its source and
+        d.qvel[0] = 0.5                                                 # pushed along it, it slides to a stop
+        q = stepped(m, d, r, 0.3)
+        self.assertAlmostEqual(q["squirt_speed_mps"], 0.5, delta=0.01)
+        self.assertAlmostEqual(q["squirt_m"], float(d.qpos[0]), delta=0.001)        # how far it was pushed along it
+        self.assertAlmostEqual(q["squirt_m"], 0.5 ** 2 / (2 * 0.5 * 9.81), delta=0.002)
+        q, c3, _ = thrown("napkin_holder_1", 1.5, 0.01)                      # an item is struck by all of the energy
+        self.assertEqual((c3["D1"], c3["D1_fails_on"]), (False, ["other"]))
+        self.assertEqual(q["squirt_m"], 0.0)
+        m, d, r = tiny([TABLE.replace(DST, SRC)], (0, 0, TOP + 0.01 + HH))    # spinning about the vertical at 30 rad/s
+        d.qvel[5] = 30.0                                                    # as it lands: the spin strikes nothing
+        q = stepped(m, d, r, 0.2)
+        c3 = trial.judge3(q, r.at_rest(d), False, True, SRC, DST)
+        self.assertAlmostEqual(c3["D1_by_surface_m"]["source"], 0.0104, delta=0.0006)
+        self.assertGreater(q["h_KE_m"], 0.04)
+        m, d, r = tiny([TABLE.replace('pos="0 0 0.375"', 'pos="0.8 0 0.375"')], (0, 0, TOP - 0.05))     # driven at 2 m/s
+        d.qvel[0], m.opt.gravity[2] = 2.0, 0.0                              # into table_1's side face: all of it counts
+        q = stepped(m, d, r, 0.2)
+        c3 = trial.judge3(q, r.at_rest(d), False, True, SRC, DST)
+        self.assertEqual(c3["D1_fails_on"], ["table"])
+        self.assertAlmostEqual(c3["D1_by_surface_m"]["table"], 2.0 ** 2 / (2 * 9.81), delta=0.01)
+        q, c3, c2 = thrown(DST, 0.0, 0.03)                                    # a flat drop reads as round 2's
+        self.assertEqual((c3["D1"], c3["D1_fails_on"], c2["S1"]), (False, ["table"], False))
+        self.assertAlmostEqual(c3["D1_by_surface_m"]["table"], q["h_KE_m"], places=9)
 
     def test_still_moving_steps_a_copy(self):
         m, d, r = tiny([TABLE], (0, 0, TOP + HH))

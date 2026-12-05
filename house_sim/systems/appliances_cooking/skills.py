@@ -27,14 +27,10 @@ import json
 from ...kernel import geometry
 from ...kernel.plugins import skill
 from ...tasks import skills as S
+from ...tasks.skills import _stand, plan_error as _err
 from . import common as C
 from . import dishwasher as DW
 from .cold import unit_contents
-
-
-def _err(message):
-    from ...tasks.runner import PlanError
-    return PlanError(message)
 
 
 def _ent(r, eid):
@@ -46,20 +42,11 @@ def _worn(r, eid):
     return rec.get("location") == "robot" and rec.get("relation") == "worn"
 
 
-def _held(r):
-    return [v for v in dict.fromkeys(r.state["robot"]["hands"].values()) if v]
-
-
 def _crouch_for(r, eid):
     if eid in r.state["entities"] and geometry.height_m(r.state, eid) < geometry.LOW_REACH_M and r.state["robot"].get("posture") == "standing":
         r.do("crouch")
         return True
     return False
-
-
-def _stand(r):
-    if r.state["robot"].get("posture") != "standing":
-        r.do("stand")
 
 
 @skill("appliances_cooking.wear_mitts")

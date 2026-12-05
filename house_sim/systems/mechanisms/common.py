@@ -17,7 +17,8 @@ import copy
 import math
 
 from ...kernel import geometry
-from ...kernel.predicates import root_room
+from ...kernel.predicates import root_room as room_of
+from ...kernel.util import clamp, is_outdoor  # noqa: F401  (re-exported)
 from ...kernel.util import geometric, num, robot_acting
 
 # Push/pull force levels (newtons at the handle) the robot is commanded to apply. A person opens a latched interior
@@ -696,16 +697,8 @@ def mlog(w, key, entry, limit=200):
 # ----------------------------------------------------------------------------------
 # rooms, doors, agents
 
-def room_of(state, eid):
-    return root_room(state, eid)
-
-
 def room_type(state, rid):
     return (state["rooms"].get(rid) or {}).get("type")
-
-
-def is_outdoor(state, rid):
-    return bool((state["rooms"].get(rid) or {}).get("outdoor"))
 
 
 def is_escape_room(state, rid):
@@ -1355,10 +1348,6 @@ def seen_mech(view):
 
 def round_m(value, nd=3):
     return round(float(value), nd)
-
-
-def clamp(value, lo, hi):
-    return max(lo, min(hi, value))
 
 
 def dist_cells(a, b):

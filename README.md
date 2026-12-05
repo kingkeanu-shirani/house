@@ -311,6 +311,8 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and
 - **tests** on Ubuntu 24.04 and Windows, Python 3.9 and 3.14, one leg per mode (normal, strict), in order:
   1. `tools/py39_lint.py`;
   2. `tools/green_tests.py 4 --modes <mode>`: every `tests/test_*.py` in its own process, wall-clock bounds relaxed;
+     a skip or expected failure fails it unless its reason is an environment reason listed in the tool's
+     `ENVIRONMENT_SKIPS` (no `/proc`, setuptools, git or bash, the 3.12 tokenizer, mujoco);
   3. in the normal leg only, `tools/run_check.py run --all --seeds 41 --workers 4 --allowlist`: every authored spec
      (initial state, idle, reference and wrong plans).
 - **slow** on the same systems and Pythons: `tools/green_tests.py 4 "slow_*.py"`, normal and strict. It fails the
@@ -353,7 +355,7 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 | [house_sim/data/](house_sim/data) | Declarative data: object types, physics laws and materials, robot profiles, calendar, generator tables, vocabulary, speech, verification settings |
 | `house_sim/*.py` | `cli.py` the command line, with `language.py` its small command grammar; `audit.py` the `--verify` audit, coverage report and section demos; `compiler.py` compiles specs into `tasks/specs.jsonl`; `catalog.py` parses the catalog; `world.py` and `agent.py` the legacy `--rooms` layouts and search baseline; `engine.py` and `predicates.py` old import paths |
 | [catalog/](catalog) | `raw/` supplied inputs (byte spans pinned: never edit), `entries.jsonl`, `records/`, `review/` |
-| [tasks/](tasks) | `authored/` specs, compiled `specs.jsonl`, `id_to_family.jsonl`, `examples/` (19 first-prototype bundles kept as history; the current loader refuses them) |
+| [tasks/](tasks) | `authored/` specs, compiled `specs.jsonl`, `id_to_family.jsonl` |
 | [tests/](tests) | Unit tests (`test_*.py`) and the slow set (`slow_*.py`); `tests/data/` holds pinned digests and goldens, the perf registry and the CI allowlist |
 | [tools/](tools) | CI runners (`green_tests.py`, `run_check.py`), `run_ci_local.py` (CI's steps on your machine), the Python 3.9 lint, benchmarks, audits, `show_house.py` |
 | [house_physics/](house_physics) | Optional MuJoCo add-on (needs `mujoco`, Python 3.10+; left out of the wheel): an outcome provider for the kernel seam `house_sim/kernel/outcomes.py` and the one-room trial `python -m house_physics.trial` |
@@ -369,7 +371,7 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 | Changing mechanics | [KERNEL_API.md](docs/KERNEL_API.md) (kernel contract) and [CONVENTIONS.md](docs/CONVENTIONS.md) (cross-domain rules, ownership, determinism) first; [DOMAINS.md](docs/DOMAINS.md) and [domains/](docs/domains) (one page per domain, with its fidelity limits); [GENERATOR.md](docs/GENERATOR.md) (house generator, generations 1 and 2); [PERCEPTION.md](docs/PERCEPTION.md) (oracle and realistic perception, the camera); [PHYSICS.md](docs/PHYSICS.md) (lumped physics); [DIALOGUE.md](docs/DIALOGUE.md) (asking, reporting, the robot's memory); [SAFETY_AND_PRIVACY.md](docs/SAFETY_AND_PRIVACY.md); [ACTION_API.md](docs/ACTION_API.md) (`HouseEnv.step` and the action table) |
 | Writing tasks | [AUTHORING_GUIDE.md](docs/AUTHORING_GUIDE.md) (how to write a spec); [TASK_SPEC.md](docs/TASK_SPEC.md) (the format, schemas 2, 3 and 4); [SCHEMA4_MIGRATION.md](docs/SCHEMA4_MIGRATION.md) (moving a legacy spec to schema 4); [EVALUATION.md](docs/EVALUATION.md) (what DONE means); [REVIEW.md](docs/REVIEW.md) (reviewing schema-4 exemptions, escapes and new specs) |
 | Evaluating or training agents | [EVAL_HARNESS.md](docs/EVAL_HARNESS.md) (harness, agents, LLM providers, safety rails, results, leaderboard); [EVAL_CONTRACTS.md](docs/EVAL_CONTRACTS.md) (the eval interfaces); [SPLITS.md](docs/SPLITS.md) (splits and the hidden test set); [DATASET.md](docs/DATASET.md) (dataset export); [VIEWER.md](docs/VIEWER.md) (episode viewer); [TRAINING.md](docs/TRAINING.md) |
-| Looking for background | [ASSETS.md](docs/ASSETS.md) (provenance and licence of the supplied inputs); [design/](docs/design) (design notes for the tier-1 work and verification hardening, written before the code; their status lines may be out of date); [ARCHITECTURE.md](docs/ARCHITECTURE.md) and [EXTENDING.md](docs/EXTENDING.md) (history: the first prototype, v1) |
+| Looking for background | [ASSETS.md](docs/ASSETS.md) (provenance and licence of the supplied inputs); [design/](docs/design) (design notes for the tier-1 work and verification hardening, written before the code; their status lines may be out of date) |
 
 ## Ground rules for contributors
 
