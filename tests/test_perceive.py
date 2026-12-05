@@ -28,6 +28,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import enabled_domains
@@ -236,6 +237,27 @@ class SplitSignatureTests(unittest.TestCase):
         self.assertEqual(k.level("e", moved, "mass_kg"), MEASURE)
         self.assertEqual(k.level("e", moved, "open"), GLANCE)
         self.assertEqual(k.stale("e", "open"), (INSPECT, False))       # still remembered for the stale rendering
+
+    def test_observe_rekeys_a_tracked_move_with_the_fresh_signature(self):
+        """The step's own observe() settles the wait's tracked move (settle_moves -> Knowledge.retain): a known thing's
+        stored signature changes while the signature memo (Knowledge._sig) is on. The memo must give retain the moved
+        record's signature, not the one it held before the move (docs/PERCEPTION.md, Signature memo)."""
+        real = Knowledge.retain
+        for camera in ("room", "geometric"):
+            env, _hb = self.scene(camera)
+            old = env.realism.knowledge.data["b_1"]["sig"]
+            calls = []
+
+            def retain(knowledge, eid, record, keep):
+                real(knowledge, eid, record, keep)
+                calls.append((knowledge._memo is not None, knowledge.data[eid]["sig"], Knowledge.signature(record)))
+            with mock.patch.object(Knowledge, "retain", retain):
+                self.assertTrue(env.step("wait", seconds=60)["ok"], camera)
+            self.assertEqual(len(calls), 1, camera)
+            memo_on, stored, fresh = calls[0]
+            self.assertTrue(memo_on, camera)
+            self.assertNotEqual(stored, old, camera)
+            self.assertEqual(stored, fresh, camera)
 
 
 class UnfamiliarTwinWordingTests(unittest.TestCase):
