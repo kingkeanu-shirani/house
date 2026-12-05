@@ -133,14 +133,16 @@ log of its suite run was not kept, which limits the suite comparison (section 3)
 |---|---|---|---|---|
 | 3 | The suite takes 30+ min; target ~5 min on a laptop | partly fixed | [#22] | section 3: the main suite takes 11 min 26 s (normal) and 13 min 15 s (strict) on 6 workers, plus the slow set; no laptop was timed |
 | 3.1 | Run only the domains under test, in a minimal house | partly fixed | [#22]: [e029823] | each twin waits inside `only_systems(...)` (`tests/only_systems.py`; `test_outdoor_plants.OnlySystemsTests`); no per-test domain subset or minimal house |
-| 3.2 | A coarse-step mode, proven equivalent | partly fixed | [#22]: [e63b38d], [99e2614], [1360e21], [3902cca] | 8 `..._at_the_models_period` twins; exact equality, no tolerance, for compost, pests and root rot (`tests/slow_outdoor_plants_*.py`) |
+| 3.2 | A coarse-step mode, proven equivalent | partly fixed | [#22]: [e63b38d], [99e2614], [1360e21], [3902cca] | 8 `..._at_the_models_period` twins; exact equality, no tolerance, for compost, pests and root rot, and the damp cushion's mildew since 2026-12-04 (`tests/slow_outdoor_plants_*.py`) |
 | 3.3 | Test decay math through the tick function | deferred | - | [#22] does not do it |
 | 3.4 | One slow end-to-end test per domain, nightly or opt-in | partly fixed, other design: 3 of 16 domains | [#22]: [da61bf2] | `tests/slow_*.py` (10 tests) run in their own CI job on every push and fail the build |
 | 3.5 | No loss of coverage; counts and assertions before and after | fixed | [#22] | every old test id is accounted for (same id, moved or renamed), and an assertion census shows after contains before ([#22]) |
 
 - **3.2.** No fast-forward mode was added to the engine. A twin runs the same scene with only its domain's own model,
-  at that model's period. The dry-out and damp-cushion twins differ from the every-system run, so they claim no
-  equality. The weed timer, avocado and water tank twins claim none either, because it would say little.
+  at that model's period. The dry-out twin differs from the every-system run, so it claims no equality. The
+  damp-cushion twin differed too until 2026-12-04, when plumbing_liquids' closed-wet mildew step began skipping things
+  another domain dries (docs/CONVENTIONS.md 5); its mildew fields are now equal, exact. The weed timer, avocado and
+  water tank twins claim none, because it would say little.
 - **3.4.** The 8 multi-day tests moved whole (6 outdoor_plants, 1 food, 1 climate), plus the viewer's schema-4 case (2
   tests). The set runs on every push, not nightly; that is the owner's call. Not every domain has a slow test.
 - **3.5, the counts.** 6,467 tests per mode before, 6,503 plus the slow set's 10 after. This is not a pure superset:

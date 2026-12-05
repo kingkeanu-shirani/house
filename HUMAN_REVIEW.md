@@ -292,7 +292,8 @@ Windows CI before that. So part of what the headroom absorbs is a slowdown in th
   weather step. Now that step skips things another domain dries (`drying_owner` / `_wet_mine`), and
   docs/CONVENTIONS.md 5 writes the rule down: wet-storage mildew follows drying ownership. The cushion ends at 0.40
   both ways, and `tests/slow_outdoor_plants_care.py` asserts the twin equality with no tolerance; a wet thing no domain
-  claims, such as a box an under-sink leak soaks, still mildews within the hour (`tests/test_plumbing_liquids.py`).
+  claims, such as a box an under-sink leak soaks, still mildews after an hour shut in
+  (`tests/test_plumbing_liquids.py`).
   Also changed by the rule: a wet textile shut in a drawer or hamper no longer gets plumbing's +0.25 after an hour;
   textiles_laundry's own model (musty at 8 h, mildew from 24 h) is the only one. Left as they were, written in
   CONVENTIONS 5 and docs/KNOWN_LIMITS.md: on unclaimed things cleaning's damp-time growth also runs (the higher of the

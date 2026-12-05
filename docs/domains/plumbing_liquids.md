@@ -894,8 +894,10 @@ Setup: dripping items (`drip_lpm`, `drip_left_l`, `soil_water`), catchers of dif
 (plastic saucer with `liquid_container`, towel, cardboard, coaster, baking sheet `food_safe`), cold drinks on
 unsealed wood (`material` wood), wet umbrellas/jackets near closets, thick items with `moisture_inner`.
 Success: support `water_damage` 0 and no `water_ring`, catcher not `food_safe`-contaminated
-(`plumbing.food_contact_contaminated` absent), no `_mildewed`, correct dry/not-dry report (`moisture_inner` via
-`inspect where=closely`). Cleaning owns the spill cleanup itself (absorb, mop, wet-floor signs).
+(`plumbing.food_contact_contaminated` absent), no mildew put away wet (`_mildewed` on things no domain dries, such as
+umbrellas and generic items; textiles are textiles_laundry's, whose signals are `musty` and `soil.mildew`, CONVENTIONS
+5), correct dry/not-dry report (`moisture_inner` via `inspect where=closely`). Cleaning owns the spill cleanup itself
+(absorb, mop, wet-floor signs).
 
 ---------------------------------------------------------------------------------------------------------------
 
