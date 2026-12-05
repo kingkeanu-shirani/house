@@ -8,7 +8,7 @@ through windows and doors, weather exposure (rain driven through open windows, c
 (position, solar gain, direct-beam glare, outdoor shade), occupant thermal comfort and the household energy ledger.
 
 Code: `house_sim/systems/climate/` (package). Types: `house_sim/data/types/climate.json` (41 types).
-Tests: `tests/test_climate_hardening.py` (phase 2, section 19) and `tests/test_climate.py` (115 tests: 14 realistic-perception tests, 16 for the tier-1 adoption in `Tier1PhysicsAdoptionTests`,
+Tests: `tests/test_climate_hardening.py` (phase 2, section 19) and `tests/test_climate.py` (117 tests: 14 realistic-perception tests, 16 for the tier-1 adoption in `Tier1PhysicsAdoptionTests`,
 `Tier1CameraAdoptionTests`, `Tier1BodyAndSweepAdoptionTests`, `Tier1ResidualTests`, 10 for phase 1 in `Phase1StabiliseTests`
 and 4 for its finish in `Phase1FinishTests` (section 18); green isolated
 (`HOUSE_SIM_DOMAINS=core,climate`), with `HOUSE_SIM_STRICT=1`, with all 16 domains loaded, and with the `furniture_tip` and
@@ -181,8 +181,9 @@ Rosso et al. 1993) with generic cardinals for mesophilic waterborne bacteria: 0 
 0.0097 at 6.5 C, 0.41 at 15 C, exactly 1.0 at 21 C (the old temperature-blind rate, kept bit for bit), 2.67 at the
 37 C optimum, 1.94 at 42 C (`moisture.bacteria_growth_factor`). At 21 C standing 4 days -> > 0.3 = contaminated; at
 6.5 C it takes about 7 months. Bacteria are stored to 4 decimals as before; growth too small to show in one period
-(cold water) is carried in `_bacteria_lag_s` (seconds at 21 C) instead of lost, and a write after carrying
-keeps its rounding residual there, so cold water follows the closed form.
+(cold water) is carried in `_bacteria_lag_s` (seconds at 21 C) instead of lost while it stays under the cap of 1, and
+every write away from exactly 21 C keeps its rounding residual there, so the stored value stays within 1e-4 of the
+closed form at any constant temperature other than 21 C. Emptying the tank or filling it fresh clears the carry.
 
 -----------------------------------------------------------------------------------------------
 
@@ -574,8 +575,10 @@ fan, mixing-only interior doors (+ buoyancy), lumped hygric buffering, a fixed l
 solar noon 12:30 clock time (shared with mechanisms), interior coverings only through the window's `covered` value
 (slat geometry is mechanisms'), the house wall as a single vertical plane on one edge of an outdoor room, tank bacteria
 as one lumped 0..1 level whose growth rate follows a cardinal-temperature curve with generic cardinals (5 / 37 / 45 C;
-no species, no die-off in hot water, the temperature sampled once per 300 s; between about 13.5 and 17 C the 4-decimal
-rounding of each write, unchanged from before, can put the first days' growth up to ~30 % off the closed form). G: window
+no species, no die-off in hot water, the temperature sampled once per 300 s; at exactly 21 C with nothing carried the
+old 4-decimal rounding is kept bit for bit and drops each write's residual, so that curve runs up to 14 % behind the
+closed form in the first hour and up to 0.003 ahead after; a tank whose stored value lands on 0.9999 stays there, the
+last 1e-4 to the cap of 1 never being written, as before). G: window
 apertures and sun rays, glare points, outdoor shade casters, filter fit dimensions, cord routes, clearance distances,
 fan cones. S: thermostat/HVAC state machines, schedules, holds, approvals. Pull chains need mechanisms' `press`; plugging
 and unplugging need electrical; real fires need safety (this domain marks `burnt` and raises the `fire` stat).

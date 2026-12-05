@@ -785,16 +785,19 @@ class HumidityTests(unittest.TestCase):
             wait(env2, 4 * 86400)
         self.assertLess(CC.num((ent(env2, "tank").get("contamination") or {}).get("bacteria")), 0.01)
 
-    def aged_tank(self, temp_c, steps, dt=300.0, bacteria=0.0):
-        """The tank after `steps` calls of climate.slow's step (moisture.age_tanks) with its water at temp_c."""
+    def aged_tank(self, temp_c, steps, dt=300.0, bacteria=0.0, each=None):
+        """The tank after `steps` calls of climate.slow's step (moisture.age_tanks) with its water at temp_c; each(i,
+        tank) is called after the i-th."""
         h = self.house(tank_l=2.0, bacteria=bacteria)
         h.c["entities"]["tank"]["temperature_c"] = temp_c
         env = h.env()
         w = env.world
-        for _ in range(steps):
+        for i in range(1, steps + 1):
             w.begin()
             MO.age_tanks(w, dt, ["tank"])
             w.commit()
+            if each:
+                each(i, ent(env, "tank"))
         self.assertEqual(ent(env, "tank")["temperature_c"], temp_c)
         return ent(env, "tank")
 
@@ -840,6 +843,41 @@ class HumidityTests(unittest.TestCase):
             two = self.tank_bacteria(self.aged_tank(t, 2, dt=3 * 3600.0, bacteria=0.2))
             one = self.tank_bacteria(self.aged_tank(t, 1, dt=6 * 3600.0, bacteria=0.2))
             self.assertAlmostEqual(two, one, delta=1.5e-4)
+
+    def test_tank_bacteria_keep_to_the_closed_form_just_over_the_write_threshold(self):
+        """At 14 and 15 C a period's growth is just over the 1e-4 write threshold; each write keeps its rounding residual,
+        so over 4 days the stored value never leaves the closed form by more than one stored step (dropping the residual
+        put it up to ~30 % behind)."""
+        for t in (14.0, 15.0):
+            f = MO.bacteria_growth_factor(t)
+
+            def each(i, rec, f=f):
+                self.assertAlmostEqual(self.tank_bacteria(rec), MO.bacteria_after(0.0, i * 300.0 * f), delta=1e-4)
+            self.aged_tank(t, 4 * 288, each=each)
+
+    def test_tank_bacteria_carry_nothing_at_the_cap_or_into_new_water(self):
+        """A tank at 0.9999 (its last 1e-4 to the cap of 1 is never written) carries nothing however long it stands, and
+        emptying it or filling it fresh drops what was carried, so new water does not start out owing old growth."""
+        for t in (21.0, 30.0):
+            self.assertNotIn("_bacteria_lag_s", self.aged_tank(t, 288, bacteria=0.9999))
+        for tank_l in (2.0, 0.0):          # poured out at the sink, or run dry by the unit, then filled at the tap
+            h = self.house(tank_l=tank_l, bacteria=0.9999)
+            h.c["entities"]["tank"]["_bacteria_lag_s"] = 7 * 86400.0    # what a week at 0.9999 used to leave behind
+            env = h.env()
+            go_to(self, env, "bedroom")
+            near(self, env, "hum")
+            ok(self, env.step("uninstall", "hum", slot="tank"))
+            go_to(self, env, "bathroom")
+            near(self, env, "sink")
+            ok(self, env.step("open", "tank"))
+            if tank_l:
+                ok(self, env.step("empty_reservoir", "tank", destination="sink"))
+                self.assertNotIn("_bacteria_lag_s", ent(env, "tank"))
+            ok(self, env.step("refill_reservoir", "tank", source="sink"))
+            b = self.tank_bacteria(ent(env, "tank"))
+            self.assertLess(b, 0.31)
+            wait(env, 3600)
+            self.assertLess(self.tank_bacteria(ent(env, "tank")), b + 0.02)   # an hour's growth, not a week's
 
     def test_stale_water_contaminated_mist_and_refill_procedure(self):
         # the household's unit misting stale water: the exposure is on record, not the robot's harm (attribution)

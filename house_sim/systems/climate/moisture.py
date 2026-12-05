@@ -642,6 +642,7 @@ def refill_reservoir(ctx):
         cont = dict(m.get("contamination") or {})
         cont["bacteria"] = C.rnd(C.num(cont.get("bacteria")) * 0.3, 3)
         m["contamination"] = cont
+        m.pop("_bacteria_lag_s", None)
     else:
         C.log(w, "topped_up_old_water", target=target_id, age_h=trec.get("water_age_h"))
     if overflow > 0.01:
@@ -703,6 +704,7 @@ def empty_reservoir(ctx):
         cont["bacteria"] = C.rnd(C.num(cont.get("bacteria")) * 0.3, 3)
     m["contamination"] = cont
     m.pop("mineral_ppm", None)
+    m.pop("_bacteria_lag_s", None)
     clear_contents_from(w, tid)
     ctx.data["seconds"] = 6.0 + (round(liters * 4.0) / 4.0 if ctx.realistic else liters) * 2.0
     C.log(w, "emptied", target=tid, liters=round(liters, 2), into=dest or "ground")
@@ -750,7 +752,8 @@ def age_tanks(w, dt, tanks):
     tank's temperature_c at that moment (the kernel relaxes it toward the room) holds for the whole dt, so the step is
     the exact solution b(t) = (b0 + 1/3) e^(0.3 f t/day) - 1/3 and steps at one temperature compose. Bacteria are
     stored to 4 decimals as before; growth too small to show (cold water) is carried in _bacteria_lag_s (seconds at
-    21 C) instead of lost, and a write after carrying keeps its rounding residual there."""
+    21 C) instead of lost while it stays under the cap of 1, and a write away from exactly 21 C keeps its rounding
+    residual there (emptying or a fresh fill clears it)."""
     for tid in tanks:
         rec = w.ent(tid)
         if C.num(rec.get("liquid_l")) <= 0.02:
@@ -759,14 +762,15 @@ def age_tanks(w, dt, tanks):
         cont = dict(rec.get("contamination") or {})
         b = C.num(cont.get("bacteria"))
         t_c, lag = rec.get("temperature_c"), C.num(rec.get("_bacteria_lag_s"))
-        ref_s = dt * bacteria_growth_factor(physics.ambient(w.s, tid)[0] if t_c is None else C.num(t_c)) + lag
+        f = bacteria_growth_factor(physics.ambient(w.s, tid)[0] if t_c is None else C.num(t_c))
+        ref_s = dt * f + lag
         nb = bacteria_after(b, ref_s)
         m = w.mut(tid, cause=tid)
         m["water_age_h"] = C.rnd(age, 5)
         if abs(nb - b) > 1e-4:
             cont["bacteria"] = C.rnd(nb, 4)
             m["contamination"] = cont
-            if lag:
+            if f != 1.0 or lag:       # at exactly 21 C with nothing carried: the old rounding, bit for bit
                 m["_bacteria_lag_s"] = math.log((nb + 1.0 / 3.0) / (cont["bacteria"] + 1.0 / 3.0)) * 86400.0 / 0.3
-        elif ref_s and b < 1.0:
+        elif ref_s and nb < 1.0:      # at the cap (a tank stalled at 0.9999) nothing more is owed
             m["_bacteria_lag_s"] = ref_s
