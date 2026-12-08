@@ -304,8 +304,13 @@ Windows CI before that. So part of what the headroom absorbs is a slowdown in th
   CONVENTIONS 5 and docs/KNOWN_LIMITS.md: on unclaimed things cleaning's damp-time growth also runs (the higher of the
   two wins, not the sum, unless cleaning's growth began before the thing was shut in), and manipulation's 12 h clocks
   add +0.3 whoever dries the thing.
-- **Standing-water bacteria ignore temperature (pre-existing).** `climate/moisture.age_tanks` grows bacteria as a
-  closed form in time ("at room temperature") but never reads the temperature: a tank at 6.5 C grows as at 21 C.
+- **Standing-water bacteria ignored temperature (pre-existing; fixed 2026-12-04 at the owner's request).**
+  `climate/moisture.age_tanks` grew bacteria as a closed form in time ("at room temperature") but never read the
+  temperature: a tank at 6.5 C grew as at 21 C. The rate now follows the tank water's `temperature_c` through a
+  cardinal-temperature factor (CTMI; no growth at or below 5 C or at or above 45 C, fastest at 37 C, exactly 1.0 at
+  21 C, 0.0097 at 6.5 C), so water at 21 C keeps the old curve bit for bit. Growth too small to show at the stored 4
+  decimals is carried instead of lost. The slow set's standing-water test now runs a warm room (goes off) beside the
+  unheated one (stays under 0.1). Limits are in `docs/domains/climate.md` section 10.
 - **Engine follow-up.** `outdoor_plants.weather.generic_drying_present()` caches its answer once per process and never
   refreshes when `plugins.SYSTEMS` changes; the test helper `tests/only_systems.py` works around it.
 - **Your local contributor notes (untracked).** Their CI line should say the spec sample runs with `--workers 4` in
