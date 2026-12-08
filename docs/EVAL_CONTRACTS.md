@@ -136,9 +136,9 @@ One self-contained offline HTML file (embedded JSON, inline CSS/JS). tools/expor
 
 ## Shared facts
 
-* Episodes run with `HouseEnv(config, task, seed, perception="realistic", trace=False, observe_on_step=True)`; build
-  config/task with `house_sim.tasks.runner.build(spec, seed)`; when a test phrasing is given, replace
-  `task["instruction"]` with it.
+* Episodes run with `HouseEnv(config, task, seed, perception="realistic", trace=False, observe_on_step=True)` by default
+  (`--perception` overrides it on dev/train; the test split is always realistic); build config/task with
+  `house_sim.tasks.runner.build(spec, seed)`; when a test phrasing is given, replace `task["instruction"]` with it.
 * Code fingerprint: `house_sim.audit.fingerprint()`; spec hash: `house_sim.tasks.verify.spec_hash(spec)`.
 * Verified specs: `house_sim.compiler.compile_specs()` records + `reports/verification.jsonl` evidence
   (`passed` and `implementation_hash == fingerprint()`); helper to add in `splits.verified_specs()`.

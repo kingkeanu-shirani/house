@@ -44,8 +44,8 @@ Expect a trained policy to do better on HOUSE's own evaluation; nothing here sho
 
   Evidence goes stale whenever simulator code changes; re-verify (`py -m house_sim --check ...`, or `--verify-now` for
   an export) before a long run. Episodes run in realistic perception, and a spec verified in oracle mode can have a
-  reference plan that fails there (22 of 192 on 2026-10-09; later counts in docs/EVAL_HARNESS.md "Limits"), so
-  prefer specs that also verify in realistic perception
+  reference plan that fails there (22 of 192 on 2026-10-09, 1 of 243 on 2026-10-28: docs/KNOWN_LIMITS.md section 1),
+  so prefer specs that also verify in realistic perception
   (`py -m house_sim --check FILE --perception realistic`, or `--verify-on-the-fly --verify-perception realistic` in a
   harness run).
 * **RL will exploit any gameable check.** A policy optimised against a reward finds every way to earn it, including

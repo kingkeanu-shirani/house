@@ -175,8 +175,9 @@ each task on its five seeds. `--help` lists only simulator options: see [docs/EV
 | your own | subclass `house_sim.eval.agents.Agent` (`reset`, `act`) and run it with `run.run_episode`: see "Python API" in [docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md). `--run-agent` takes only the names above |
 
 - **Verification first**: episodes run in realistic perception by default. `--verify-on-the-fly` verifies the chosen
-  specs on the dev seeds first; without it only specs with current evidence in `reports/verification.jsonl` run (a
-  fresh clone has none). `--allow-unverified` runs them anyway, labelled unverified.
+  specs on the dev seeds first, in each spec's own perception (`--verify-perception realistic` forces realistic);
+  without it only specs with current evidence in `reports/verification.jsonl` run (a fresh clone has none).
+  `--allow-unverified` runs them anyway, labelled unverified.
 - **Results** (git-ignored; `--out DIR` to choose): `run.json`, `episodes.jsonl`, `logs/` and `replays/` (about
   70-100 KB per episode; `--no-replays` skips them).
 - **Parallel runs**: `--workers N` runs N episodes at once, each in its own process (cap 61). With the same episode
@@ -339,10 +340,11 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
   simulates one task in MuJoCo (a plate moved from a counter to a table in one kitchen, by a gantry hand), judged by
   HOUSE's unchanged check with physical checks beside it; it is a one-room trial, not physical validation of the rest.
 - **Perception gap**: episodes use realistic perception by default while most specs verify under oracle perception,
-  so a verified spec's reference plan can still fail under realistic perception (22 of 192 specs on 2026-10-09). At
-  commit 2d356b2, with realistic perception, the privileged oracle replay passed all 1,155 dev episodes with each
-  spec's own camera (in each of three runs) and 1,074 with the geometric camera forced (one run): a consistency check
-  on the verification seeds, not agent performance (docs/EVAL_HARNESS.md "Limits").
+  so a verified spec's reference plan can still fail under realistic perception (22 of 192 specs on 2026-10-09, 1 of
+  243 on 2026-10-28). At commit 2d356b2, with realistic perception, the privileged oracle replay passed all 1,155 dev
+  episodes (the 231 DONE specs x the five dev seeds) with each spec's own camera (in each of three runs) and 1,074
+  with the geometric camera forced (one run): a consistency check on the verification seeds, not agent performance
+  (docs/EVAL_HARNESS.md "Limits").
 - **Not claimed**: no learned policy or LLM training, no sim-to-real transfer, no recognition from sensor data, no
   open-ended language understanding. Five seeds of generated houses do not cover every home.
 

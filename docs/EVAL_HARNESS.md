@@ -15,9 +15,11 @@ class Agent:
 ```
 
 * `instruction`: the task text (for the test split, the held-out phrasing).
-* `observation`: the environment's own observation in **realistic** perception (opaque `obj_xxxxxxxx` handles,
-  field tiers, noise; docs/PERCEPTION.md). Each call gets a deep copy. Kernel v3.1 adds `request` (who asked and how,
-  in episodes with requests) and `notices` (what the robot heard or noticed during its last step, when anything);
+* `observation`: the environment's own observation, in **realistic** perception unless `--perception` says otherwise
+  (the test split is always realistic; `--perception oracle` gives a dev/train debugging run true records): opaque
+  `obj_xxxxxxxx` handles, field tiers, noise (docs/PERCEPTION.md). Each call gets a deep copy. Kernel v3.1 adds
+  `request` (who asked and how, in episodes with requests) and `notices` (what the robot heard or noticed during its
+  last step, when anything);
   `instruction` follows the current request (docs/DIALOGUE.md).
 * `action_catalog`: `[{"name", "category", "doc", "params", "duration_s"}]` from `env.describe_action` (the
   guard/effect hook lists are dropped).
@@ -34,8 +36,9 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
 
 ## Episode protocol
 
-1. `config, task, plans = runner.build(spec, seed, camera=<--camera, else None>, perception="realistic")` (the run's
-   modes, as the verifier passes them: a spec's geometric camera setup ops apply only in a geometric episode; the
+1. `config, task, plans = runner.build(spec, seed, camera=<--camera, else None>, perception=<mode>)`, where mode is
+   realistic unless `--perception` says otherwise, always on the test split (the run's modes, as the verifier passes
+   them: a spec's geometric camera setup ops apply only in a geometric episode; the
    oracle's shadow, re-scoring, leaderboard replays and the viewer rebuild the same way); a test phrasing replaces the
    instruction (placeholders bound like `runner.build`, as `splits.apply_phrasing`). Non-test episodes pass
    `splits.guard_not_test`.
@@ -52,7 +55,7 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
    by content (label, cell, slot, container) -- phase-1 red team. Public-split scores are therefore labelled not
    comparable across agents (`leaderboard.PUBLIC_SPLIT_NOTE`, `row["comparable"]`); only test-split rows are (hidden
    seeds, one attempt per hidden seed: docs/SPLITS.md).
-   `HouseEnv(config, task, seed, perception="realistic", camera=<--camera, else None>, trace=False,
+   `HouseEnv(config, task, seed, perception=<mode>, camera=<--camera, else None>, trace=False,
    observe_on_step=True)`; one `env.observe()`. With `camera=None` the spec's own `"camera"` decides, else
    `camera.default_mode("realistic")` ("room" until the D3 switch-over makes realistic episodes geometric; kernel
    v3.0, docs/PERCEPTION.md "Geometric camera"). The mode the episode ran in is recorded (`camera`).
@@ -627,16 +630,18 @@ fingerprints, `replay_log` reports mismatches, and the harness fingerprint moves
 * Episodes run in realistic perception unless `--perception` says otherwise (the test split is always realistic),
   while `--verify-on-the-fly` (like the evidence file) verifies each spec in its own mode, which is oracle for most
   example specs. A reference plan verified in oracle mode can fail under realistic perception (refused "not visible"
-  steps or values the robot never observed): on 2026-10-09 that was 22 of the 192 example specs that verified then.
-  With `--verify-on-the-fly`, `--verify-perception realistic` keeps only specs that pass verification in realistic
-  perception (on every verification seed the reference plan passes and the initial state, an idle run and every
-  wrong plan fail; a schema-4 spec also needs a HARDENED verdict). That shows the reference passed on those seeds,
-  not that every episode passes or that an agent can do the task. In runs on 2026-12-05 (UTC) at commit 2d356b2 (main
-  on 2026-12-04), with specs chosen by that commit's own-mode `--verify` evidence, the privileged `oracle` agent
-  passed the task check in all 1,155 dev episodes (231 specs x the five dev seeds, which are the seeds the specs were
-  verified on: a consistency check, not a ceiling) with realistic perception and each spec's own camera, in each of
-  three runs, and in 1,074 of them with the geometric camera forced (one run; only 25 of the 231 specs have that
-  camera as their own). The run records are not published in this repository.
+  steps or values the robot never observed): on 2026-10-09 that was 22 of the 192 example specs that verified then,
+  and 1 of 243 on 2026-10-28 (docs/KNOWN_LIMITS.md section 1). With `--verify-on-the-fly`, `--verify-perception
+  realistic` keeps only specs that pass verification in realistic perception (on every verification seed the
+  reference plan passes and the initial state, an idle run and every wrong plan fail; a schema-4 spec, and every
+  spec when HOUSE_SIM_HARDENED_ONLY is set, also needs a HARDENED verdict). That shows the reference passed on those
+  seeds, not that every episode passes or that an agent can do the task. In runs on 2026-12-05 (UTC) at commit
+  2d356b2 (main on 2026-12-04), with specs chosen by that commit's own-mode `--verify` evidence, the privileged
+  `oracle` agent passed the task check in all 1,155 dev episodes (231 specs x the five dev seeds, which are the seeds
+  the specs were verified on: a consistency check on known seeds, not a test on unseen houses or of an agent that
+  works from observations) with realistic perception and each spec's own camera, in each of three runs, and in 1,074
+  of them with the geometric camera forced (one run; only 25 of the 231 specs have that camera as their own). The run
+  records are not published in this repository.
 * Threads share one process; a hostile in-process agent could read private attributes (docs/EVALUATION.md):
   evaluate untrusted agents in a separate process speaking to the harness.
 

@@ -143,8 +143,9 @@ wear, take_off.
 * Wet-storage mildew follows drying ownership: the domain that owns an entity's drying models the mildew it grows
   from being shut away damp, under its own conditions (outdoor_plants' step, for one, grows none on a cushion in a
   `ventilated` deck box), and the generic wet-storage models (plumbing_liquids' closed-wet step, cleaning.drying)
-  skip it by the same `drying_owner` / `_wet_mine` test. A damp cushion sealed in a deck box is outdoor_plants' alone
-  (its weather step, 48 h), a damp towel in a closed hamper textiles_laundry's alone. Wet things no domain claims
+  skip it by the same `drying_owner` / `_wet_mine` test. Among the models under this rule, a damp cushion sealed in a
+  deck box is outdoor_plants' alone (its weather step, 48 h), a damp towel in a closed hamper textiles_laundry's
+  alone. Wet things no domain claims
   (what a leak, a spill or a scenario wets indoors) are the generic models': plumbing_liquids' closed-wet step (+0.25
   an hour after being shut in a closed cabinet, drawer or closet, +0.1 on the storage) and, when cleaning is loaded,
   cleaning.drying's damp-time growth (from 8 h), which raises the level to its curve and never adds on top, so a thing
