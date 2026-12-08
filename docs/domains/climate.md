@@ -8,7 +8,7 @@ through windows and doors, weather exposure (rain driven through open windows, c
 (position, solar gain, direct-beam glare, outdoor shade), occupant thermal comfort and the household energy ledger.
 
 Code: `house_sim/systems/climate/` (package). Types: `house_sim/data/types/climate.json` (41 types).
-Tests: `tests/test_climate_hardening.py` (phase 2, section 19) and `tests/test_climate.py` (112 tests: 14 realistic-perception tests, 16 for the tier-1 adoption in `Tier1PhysicsAdoptionTests`,
+Tests: `tests/test_climate_hardening.py` (phase 2, section 19) and `tests/test_climate.py` (118 tests: 14 realistic-perception tests, 16 for the tier-1 adoption in `Tier1PhysicsAdoptionTests`,
 `Tier1CameraAdoptionTests`, `Tier1BodyAndSweepAdoptionTests`, `Tier1ResidualTests`, 10 for phase 1 in `Phase1StabiliseTests`
 and 4 for its finish in `Phase1FinishTests` (section 18); green isolated
 (`HOUSE_SIM_DOMAINS=core,climate`), with `HOUSE_SIM_STRICT=1`, with all 16 domains loaded, and with the `furniture_tip` and
@@ -113,7 +113,7 @@ TVs, candles, papers, remotes, blinds/curtains, chairs) are built from core type
 | `portable_fan` -> `box_fan`, `pedestal_fan`, `tower_fan`, `window_fan` | `on`, settings speed low/medium/high, oscillate, `aim_deg` (0 = -y north, 90 = +x east); v0 1.2-3.5 m/s, cone 15-25 deg; `cord_length_m` 1.8; derived `running`, `power_w`, `cord_crosses_walkway`, `cord_under_rug`, `placement_issues` |
 | `space_heater` -> `ceramic_heater` (1500/750 W, grille 85 C), `oil_filled_heater` (12 kg, 70 C) | settings heat low/high, thermostat dial 1-6, aim_deg; `wall_outlet_only`, `_tip_switch_ok` (hidden), `risk` 2; derived `running`, `temperature_c`, `hazards` (+hot), `unattended_s` |
 | `humidifier` -> `ultrasonic_humidifier` (0.35/0.18 L/h, label: distilled only), `evaporative_humidifier` (wick, tap OK, self-limiting), `warm_mist_humidifier` (300 W steam) | settings output, target_rh 30-70; `slots.tank`, base tray 0.3 L; derived `running`, `humidistat_on`, `empty_light`, `base_water_l`, `mineral_out_g`, `wick_scale` |
-| `humidifier_tank` | 4 L, MIN 0.4 / MAX 3.8 L lines, `open` = cap off, `liquid` (water / distilled_water / filtered_water), `mineral_ppm`, `water_age_h`, `contamination.bacteria` |
+| `humidifier_tank` | 4 L, MIN 0.4 / MAX 3.8 L lines, `open` = cap off, `liquid` (water / distilled_water / filtered_water), `mineral_ppm`, `water_age_h`, `contamination.bacteria`, `_bacteria_lag_s` (hidden: growth not yet shown at 4 decimals) |
 | `dehumidifier` | 70-pint (33 L/day AHAM), 550 W, settings target_rh 30-80, fan, drain bucket/hose; `slots.bucket`, `hose`; derived `compressor_on`, `full_light`, `display`, `intake_blocked` |
 | `dehumidifier_bucket` (6.5 L, float at 6.0 L, condensate), `drain_hose` (2 m hose end; `tethered_to`) | |
 | `air_purifier` (AP-300 3-in-1 cartridge), `tower_air_purifier` (AP-500 layers prefilter -> carbon -> HEPA) | settings mode sleep/low/medium/high/auto, filter_indicator ok/replace; `filter_hours`, `filter_life_h` 4380, `cover_open` interlock, `layer_order`, slots with `fit_size_m`; derived `cadr_m3h` (60-340), `layer_order_ok` |
@@ -175,7 +175,15 @@ accumulated dt at the tariff of that moment (standby/appliance states change on 
 substep). `climate.energy.by_device` always exists (possibly empty).
 
 `climate.slow` (period 300 s): humidifier-tank water ages (`water_age_h`) and grows bacteria with the exact solution
-of db/dt = (0.1/day)(1 + 3b) for the accumulated dt (standing 4 days -> > 0.3 = contaminated).
+of db/dt = (0.1/day) f(T) (1 + 3b) for the accumulated dt, T the tank's `temperature_c` at that moment (the kernel
+relaxes it toward the room or a fridge) held over the dt. f is the cardinal temperature model with inflection (CTMI,
+Rosso et al. 1993) with generic cardinals for mesophilic waterborne bacteria: 0 at or below 5 C and at or above 45 C,
+0.0097 at 6.5 C, 0.41 at 15 C, exactly 1.0 at 21 C (the old temperature-blind rate, kept bit for bit), 2.67 at the
+37 C optimum, 1.94 at 42 C (`moisture.bacteria_growth_factor`). At 21 C standing 4 days -> > 0.3 = contaminated; at
+6.5 C it takes about 7 months. Bacteria are stored to 4 decimals as before; growth too small to show in one period
+(cold water) is carried in `_bacteria_lag_s` (seconds at 21 C) instead of lost while it stays under the cap of 1, and
+every write away from exactly 21 C keeps its rounding residual there, so the stored value stays within 1e-4 of the
+closed form at any constant temperature other than 21 C. Emptying the tank or filling it fresh clears the carry.
 
 -----------------------------------------------------------------------------------------------
 
@@ -565,7 +573,13 @@ fans and `people.<id>.climate`; oven self-clean/mildew/cleaning fumes (appliance
 P-approx: one node per room (no plumes or radiation exchange between surfaces), a single equivalent occupant air speed per
 fan, mixing-only interior doors (+ buoyancy), lumped hygric buffering, a fixed latitude (40 deg, `clock.latitude`) and
 solar noon 12:30 clock time (shared with mechanisms), interior coverings only through the window's `covered` value
-(slat geometry is mechanisms'), the house wall as a single vertical plane on one edge of an outdoor room. G: window
+(slat geometry is mechanisms'), the house wall as a single vertical plane on one edge of an outdoor room, tank bacteria
+as one lumped 0..1 level whose growth rate follows a cardinal-temperature curve with generic cardinals (5 / 37 / 45 C;
+no species, no die-off in hot water, the temperature sampled once per 300 s; at exactly 21 C with nothing carried the
+old 4-decimal rounding is kept bit for bit and drops each write's residual, so that curve stays within about 0.0075 of
+the closed form either way (from any 4-decimal starting value) and, from clean water (0), runs up to 14 % of the growth
+behind in the first hour; a tank whose stored value lands on 0.9999 stays there, the last 1e-4 to the cap of 1 never
+being written, as before, with at most about 20 s carried, e.g. by cold water). G: window
 apertures and sun rays, glare points, outdoor shade casters, filter fit dimensions, cord routes, clearance distances,
 fan cones. S: thermostat/HVAC state machines, schedules, holds, approvals. Pull chains need mechanisms' `press`; plugging
 and unplugging need electrical; real fires need safety (this domain marks `burnt` and raises the `fire` stat).
@@ -581,7 +595,7 @@ and unplugging need electrical; real fires need safety (this domain marks `burnt
   Within one env step the groupings in the memo are fixed: a system of another domain that moved furniture mid-wait
   would be seen at the next action.
 * Periodic systems: `climate.meter` (120 s) and `climate.slow` (300 s) are dt-correct for any accumulated dt (energy is
-  power x dt; tank bacteria use the closed-form solution).
+  power x dt; tank bacteria use the closed-form solution at the temperature of the moment the period ends).
 * Harms: `spills` only for real puddles (thresholds above); `damage` is a dict. Door sweeps are kept clear by every
   climate placement (since v2.3 through the kernel's door_clearance / keep_access rules; `climate.tidy_doorways` is
   deprecated).

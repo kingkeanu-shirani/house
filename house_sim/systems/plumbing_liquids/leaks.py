@@ -24,7 +24,8 @@ stands on: a waterproof catcher (material plastic/rubber/silicone/metal/glass/ce
 large as the item collects them; an absorbent one (towel, cardboard, paper) soaks and wicks through; a small coaster
 misses part of it; a food-contact catcher (baking sheet) gets contaminated by soil water.
 Cold drinks and wet items left directly on unsealed wood leave a water ring after ~30 min (coaster/tray prevents).
-Wet items closed in a cabinet/drawer/closet for an hour start to mildew.
+Wet items closed in a cabinet/drawer/closet for an hour start to mildew, unless another domain owns their drying
+(CONVENTIONS 5 wet-storage mildew: the drying owner models it).
 """
 from ...kernel import camera, geometry, physics
 from ...kernel.actions import motion_record
@@ -510,7 +511,8 @@ def _ring_or_mildew_one(w, eid, dt):
             m["water_ring"] = True
             C.damage(w, loc, "water ring on the wood", kind="water_ring", severity=0.3, cause=eid)
     if C.num(rec.get("wetness")) >= 0.3 and rec.get("relation") == "in" and parent.get("openable") and not parent.get("open") \
-            and parent.get("category") not in ("appliance", "washer", "dryer", "dishwasher") and not parent.get("appliance"):
+            and parent.get("category") not in ("appliance", "washer", "dryer", "dishwasher") and not parent.get("appliance") \
+            and not _dried_elsewhere(rec):
         m = w.mut(eid)
         m["_closed_wet_s"] = C.rnd(C.num(rec.get("_closed_wet_s")) + dt, 1)
         if C.num(m["_closed_wet_s"]) >= 3600.0 and not rec.get("_mildewed"):
@@ -518,6 +520,13 @@ def _ring_or_mildew_one(w, eid, dt):
             C.add_soil(w, eid, "mildew", 0.25)
             C.add_soil(w, loc, "mildew", 0.1)
             C.plog(w, "mildew", item=eid, storage=loc)
+
+
+def _dried_elsewhere(rec):
+    """CONVENTIONS 5: another domain evolves this record's wetness (drying_owner / _wet_mine), so that domain also models
+    its mildew when shut away wet (outdoor_plants: a cushion in a deck box; textiles_laundry: a towel in a hamper)."""
+    owner = rec.get("drying_owner")
+    return owner != "plumbing_liquids" if owner is not None else rec.get("_wet_mine") is not None
 
 
 def _enclosed(w, eid):

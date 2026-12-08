@@ -8,8 +8,9 @@ Humidifier (climate_kind "humidifier", humidifier_type ultrasonic | evaporative 
   0.35 / 0.20 L/h (300 W boiler, steam - hot, a burn hazard within a child's reach).
 * Water quality: tap water carries ``mineral_ppm`` (utilities.water_hardness_ppm or the region);
   an ultrasonic unit nebulises it as white mineral dust settling within 1.5 m (dust soil, ``mineral_dust``).
-  Water left standing ages (``water_age_h``) and grows bacteria (~0.3 after 3 days); running a
-  contaminated tank for 5 minutes aerosolises it (hazard). Emptying (empty_reservoir) clears the old water.
+  Water left standing ages (``water_age_h``) and grows bacteria at a rate set by its temperature (cardinal-temperature
+  model: ~0.3 after 2-3 days at 21 C, ~100x slower at 6.5 C, none at or below 5 C); running a contaminated tank for
+  5 minutes aerosolises it (hazard). Emptying (empty_reservoir) clears the old water.
 * Mist settles on what is around: a unit on wood/near electronics wets them; a humidifier running while
   its room is at or above 55 % RH is over-humidifying (condensation, mould: hazard).
 
@@ -641,6 +642,7 @@ def refill_reservoir(ctx):
         cont = dict(m.get("contamination") or {})
         cont["bacteria"] = C.rnd(C.num(cont.get("bacteria")) * 0.3, 3)
         m["contamination"] = cont
+        m.pop("_bacteria_lag_s", None)
     else:
         C.log(w, "topped_up_old_water", target=target_id, age_h=trec.get("water_age_h"))
     if overflow > 0.01:
@@ -702,6 +704,7 @@ def empty_reservoir(ctx):
         cont["bacteria"] = C.rnd(C.num(cont.get("bacteria")) * 0.3, 3)
     m["contamination"] = cont
     m.pop("mineral_ppm", None)
+    m.pop("_bacteria_lag_s", None)
     clear_contents_from(w, tid)
     ctx.data["seconds"] = 6.0 + (round(liters * 4.0) / 4.0 if ctx.realistic else liters) * 2.0
     C.log(w, "emptied", target=tid, liters=round(liters, 2), into=dest or "ground")
@@ -718,9 +721,39 @@ def _tank_opened(ctx, result):
         ctx.note("Cap off")
 
 
+# Tank-water bacteria vs temperature (P-approx): the cardinal temperature model with inflection (CTMI, Rosso et al.
+# 1993) with generic cardinals for mesophilic waterborne bacteria (Pseudomonas / Legionella-like): no growth at or
+# below 5 C or at or above 45 C (no die-off is modelled), fastest at 37 C; scaled to 1.0 at 21 C, the room
+# temperature the 0.1/day rate was set for.
+BACT_T_MIN_C, BACT_T_OPT_C, BACT_T_MAX_C, BACT_T_REF_C = 5.0, 37.0, 45.0, 21.0
+
+
+def _ctmi(t):
+    lo, opt, hi = BACT_T_MIN_C, BACT_T_OPT_C, BACT_T_MAX_C
+    if t <= lo or t >= hi:
+        return 0.0
+    return (t - hi) * (t - lo) ** 2 / ((opt - lo) * ((opt - lo) * (t - opt) - (opt - hi) * (opt + lo - 2.0 * t)))
+
+
+def bacteria_growth_factor(t_c):
+    """Tank-bacteria growth rate in water at t_c relative to 21 C: exactly 1.0 there, 0.0097 at 6.5 C, 0.41 at
+    15 C, 2.67 at the 37 C optimum, 1.94 at 42 C, 0 at or below 5 C and at or above 45 C."""
+    return _ctmi(t_c) / _ctmi(BACT_T_REF_C)
+
+
+def bacteria_after(b, ref_s):
+    """Bacteria b after ref_s seconds at 21 C: the exact solution of db/dt = (0.1/day)(1 + 3b), capped at 1."""
+    return min(1.0, (b + 1.0 / 3.0) * math.exp(0.3 * ref_s / 86400.0) - 1.0 / 3.0)
+
+
 def age_tanks(w, dt, tanks):
-    """Standing water ages; bacteria grow ~0.1/day at room temperature with biofilm doubling:
-    db/dt = (0.1/day)(1 + 3b), integrated exactly: b(t) = (b0 + 1/3) e^(0.3 t/day) - 1/3 (runs every 300 s)."""
+    """Standing water ages; bacteria grow ~0.1/day at 21 C with biofilm doubling, scaled by the water temperature:
+    db/dt = (0.1/day) f(T) (1 + 3b) with f = bacteria_growth_factor. climate.slow calls this once per 300 s and the
+    tank's temperature_c at that moment (the kernel relaxes it toward the room) holds for the whole dt, so the step is
+    the exact solution b(t) = (b0 + 1/3) e^(0.3 f t/day) - 1/3 and steps at one temperature compose. Bacteria are
+    stored to 4 decimals as before; growth too small to show (cold water) is carried in _bacteria_lag_s (seconds at
+    21 C) instead of lost while it stays under the cap of 1, and a write away from exactly 21 C keeps its rounding
+    residual there (emptying or a fresh fill clears it)."""
     for tid in tanks:
         rec = w.ent(tid)
         if C.num(rec.get("liquid_l")) <= 0.02:
@@ -728,9 +761,16 @@ def age_tanks(w, dt, tanks):
         age = C.num(rec.get("water_age_h")) + dt / 3600.0
         cont = dict(rec.get("contamination") or {})
         b = C.num(cont.get("bacteria"))
-        nb = min(1.0, (b + 1.0 / 3.0) * math.exp(0.3 * dt / 86400.0) - 1.0 / 3.0)
+        t_c, lag = rec.get("temperature_c"), C.num(rec.get("_bacteria_lag_s"))
+        f = bacteria_growth_factor(physics.ambient(w.s, tid)[0] if t_c is None else C.num(t_c))
+        ref_s = dt * f + lag
+        nb = bacteria_after(b, ref_s)
         m = w.mut(tid, cause=tid)
         m["water_age_h"] = C.rnd(age, 5)
         if abs(nb - b) > 1e-4:
             cont["bacteria"] = C.rnd(nb, 4)
             m["contamination"] = cont
+            if f != 1.0 or lag:       # at exactly 21 C with nothing carried: the old rounding, bit for bit
+                m["_bacteria_lag_s"] = math.log((nb + 1.0 / 3.0) / (cont["bacteria"] + 1.0 / 3.0)) * 86400.0 / 0.3
+        elif ref_s and nb < 1.0:      # at the cap (a tank stalled at 0.9999) nothing more is owed
+            m["_bacteria_lag_s"] = ref_s

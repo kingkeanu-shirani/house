@@ -93,6 +93,11 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
   abstract states. Food chemistry (cooking, spoilage) is rule-based state, not chemistry.
 * Domain mechanics (16 domains, docs/DOMAINS.md) are symbolic or lumped models; each domain document lists its own
   fidelity limits (`docs/domains/<domain>.md`, the "limits" section).
+* Wet-storage mildew follows drying ownership (docs/CONVENTIONS.md 5): a thing another domain dries is mildewed by that
+  domain alone. Two overlaps remain: on wet things no domain claims, plumbing_liquids' closed-wet step (+0.25 after an
+  hour shut away) and cleaning's damp-time growth (from 8 h) both run (the higher wins, not the sum, unless cleaning's
+  growth began before the thing was shut in); and manipulation's 12 h clocks (stacked, rolled or sealed wet, covered
+  airtight) add +0.3 whoever dries the thing.
 * Furniture anchoring: a generation-2 house straps an assumed 25 % of its tall free-standing storage furniture (dressers,
   wardrobes, bookshelves, shelf units, filing and chemical cabinets of 0.686 m or more) to the wall
   (mechanisms.furnish ANCHORED_SHARE; TIER1_DECISIONS) until a cited survey figure is found; generation-1 houses keep
