@@ -628,7 +628,8 @@ def hidden_leak(ctx, source=None, rate_lpm=None, preleak_l=0.8, witness=True):
         cab = b["vanity"]
         trap = next((e for e in sorted(ents) if ents[e].get("location") == cab and ents[e].get("type") == "drain_trap"), None)
         if trap is None:
-            trap = ctx.placer.inside(cab, "drain_trap", shelf=0)
+            from .furnish import anchor
+            trap = anchor(ctx.placer, cab, ctx.placer.inside(cab, "drain_trap", shelf=0), "trap")
         src, fixture, valve = trap, sink, None
         rid = b["bathroom"]
         out["vanity"] = cab
