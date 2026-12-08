@@ -375,10 +375,11 @@ By default only specs with **current passing verification evidence** run: a pass
 matches. While the domain code changes that evidence goes stale, so:
 
 * `--verify-on-the-fly` verifies the selected specs now with `house_sim.tasks.verify.verify_many` on the dev seeds
-  (`--verify-seeds`), in each spec's own perception mode (`--verify-perception realistic` forces the mode the
-  harness episodes run in) and, with `--camera room|geometric`, in the camera mode the episodes run in (a spec whose
-  reference fails with the geometric camera is not kept for a geometric run); failing specs are dropped. `run.json`
-  records the verification's perception and camera (`"verification": {"perception", "camera", ...}`).
+  (`--verify-seeds`), in each spec's own perception mode (`--verify-perception realistic` forces realistic
+  perception, the default episode mode) and, with `--camera room|geometric`, in the camera mode the episodes run in
+  (a spec whose reference fails with the geometric camera is not kept for a geometric run); failing specs are
+  dropped. `run.json` records the verification's perception and camera
+  (`"verification": {"perception", "camera", ...}`).
 * `--allow-unverified` runs them anyway, marked `"verification": {"mode": "unverified"}` in `run.json`.
 
 Unverified specs are never silently treated as verified; `run.json` lists the verification source and detail per
@@ -586,7 +587,8 @@ Offline, with a temporary HOME/USERPROFILE and no split key unless a test sets a
 step), invalid JSON / unknown actions / malformed commands counted, cost/token/run/wall-clock caps with mock usage,
 cache hits (a rerun makes zero transport calls), Anthropic and OpenAI-compatible request shapes and parsing, retries
 and rate limiting, network refusal, test-split privacy, random/search/oracle/mock end to end with the results layout,
-re-scoring by replay, parallel determinism, dry run and CLI; the oracle succeeds on every example spec that verifies.
+re-scoring by replay, parallel determinism, dry run and CLI; the oracle succeeds on seeds 0 and 1 of two example specs
+wherever they verify on the fly in realistic perception.
 Test-split regressions: an LLM reply that restates the held-out phrasing (text-only, malformed tool input, memory
 note) never reaches `results/` (logs, run.json, cache); the test-split response cache lives in the private directory
 and is refused inside the repository or `--out`. Secrets: a base URL or model name that is not plain is refused
@@ -622,11 +624,19 @@ fingerprints, `replay_log` reports mismatches, and the harness fingerprint moves
   ~400 tokens per step; thinking is billed as output, and models whose thinking cannot be turned off (e.g. Claude
   Opus 5.5, adaptive thinking at default effort `medium`) may use several times that. Measure a small pilot run's
   `usage` and pass `--agent-opt expected_output_tokens=N` before trusting a dry-run total.
-* Episodes always run in realistic perception, while `--verify-on-the-fly` (like the evidence file) verifies each
-  spec in its own mode, which is oracle for most example specs. On 2026-10-09, 22 of the 192 example specs that
-  verified had a reference plan that fails under realistic perception (refused "not visible" steps or values the
-  robot never observed), so even the privileged oracle cannot reach 100% over the whole dev split.
-  `--verify-perception realistic` keeps only specs that are solvable in the episode mode.
+* Episodes run in realistic perception unless `--perception` says otherwise (the test split is always realistic),
+  while `--verify-on-the-fly` (like the evidence file) verifies each spec in its own mode, which is oracle for most
+  example specs. A reference plan verified in oracle mode can fail under realistic perception (refused "not visible"
+  steps or values the robot never observed): on 2026-10-09 that was 22 of the 192 example specs that verified then.
+  With `--verify-on-the-fly`, `--verify-perception realistic` keeps only specs that pass verification in realistic
+  perception (on every verification seed the reference plan passes and the initial state, an idle run and every
+  wrong plan fail; a schema-4 spec also needs a HARDENED verdict). That shows the reference passed on those seeds,
+  not that every episode passes or that an agent can do the task. In runs on 2026-12-05 (UTC) at commit 2d356b2 (main
+  on 2026-12-04), with specs chosen by that commit's own-mode `--verify` evidence, the privileged `oracle` agent
+  passed the task check in all 1,155 dev episodes (231 specs x the five dev seeds, which are the seeds the specs were
+  verified on: a consistency check, not a ceiling) with realistic perception and each spec's own camera, in each of
+  three runs, and in 1,074 of them with the geometric camera forced (one run; only 25 of the 231 specs have that
+  camera as their own). The run records are not published in this repository.
 * Threads share one process; a hostile in-process agent could read private attributes (docs/EVALUATION.md):
   evaluate untrusted agents in a separate process speaking to the harness.
 

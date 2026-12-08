@@ -141,7 +141,8 @@ wear, take_off.
 * Drying ownership: an entity's wetness is evolved by exactly one domain. The owner sets `drying_owner: "<domain>"`
   (the informal `_wet_mine` marker is equivalent); other domains' drying systems skip entities they do not own.
 * Wet-storage mildew follows drying ownership: the domain that owns an entity's drying models the mildew it grows
-  from being shut away damp, and the generic wet-storage models (plumbing_liquids' closed-wet step, cleaning.drying)
+  from being shut away damp, under its own conditions (outdoor_plants' step, for one, grows none on a cushion in a
+  `ventilated` deck box), and the generic wet-storage models (plumbing_liquids' closed-wet step, cleaning.drying)
   skip it by the same `drying_owner` / `_wet_mine` test. A damp cushion sealed in a deck box is outdoor_plants' alone
   (its weather step, 48 h), a damp towel in a closed hamper textiles_laundry's alone. Wet things no domain claims
   (what a leak, a spill or a scenario wets indoors) are the generic models': plumbing_liquids' closed-wet step (+0.25
@@ -149,8 +150,8 @@ wear, take_off.
   cleaning.drying's damp-time growth (from 8 h), which raises the level to its curve and never adds on top, so a thing
   shut away within hours of getting wet ends at the higher of the two, not their sum (plumbing's +0.25 does add to
   growth cleaning began before the thing was shut in). Not under this rule yet: manipulation's clocks (a wet item
-  stacked or rolled with its verbs or found sealed wet by its `check_sealed_wet` scenario event, and wood, leather or
-  upholstery under a non-breathable cover, get +0.3 after 12 h whoever dries them).
+  stacked or rolled with its verbs or found sealed wet by its `check_sealed_wet` scenario event, a check that ignores
+  `ventilated`, and wood, leather or upholstery under a non-breathable cover, get +0.3 after 12 h whoever dries them).
 * Derived per-domain status fields use `_<domain>_status` (e.g. `_food_status`, `_op_status`) so domains never clobber
   each other.
 * Shared field meanings: `max_load_kg` = load a surface/shelf/container can bear; carrying limits come from the robot

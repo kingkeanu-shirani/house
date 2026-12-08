@@ -142,7 +142,8 @@ flowchart TB
   every wrong plan fail. An entry is DONE when `--verify` passes it at the current code fingerprint (schema 4:
   HARDENED).
 - **Perception**: *oracle* gives exact records; *realistic* gives opaque handles and noisy, bucketed values, so the
-  agent must inspect, read and measure ([docs/PERCEPTION.md](docs/PERCEPTION.md)). Harness episodes use realistic.
+  agent must inspect, read and measure ([docs/PERCEPTION.md](docs/PERCEPTION.md)). Harness episodes use realistic by
+  default (always on the test split; `--perception oracle` is for dev/train debugging).
 - **Agent boundary**: agents get observations and action results only. `--demo` and the `oracle` agent see true state
   and are labelled privileged. Replays and verification are bit-for-bit deterministic across processes.
 
@@ -173,9 +174,9 @@ each task on its five seeds. `--help` lists only simulator options: see [docs/EV
 | `llm:openai-compatible:<model>@<base_url>` | any OpenAI-compatible server; a local loopback server needs no key |
 | your own | subclass `house_sim.eval.agents.Agent` (`reset`, `act`) and run it with `run.run_episode`: see "Python API" in [docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md). `--run-agent` takes only the names above |
 
-- **Verification first**: episodes run in realistic perception. `--verify-on-the-fly` verifies the chosen specs on the
-  dev seeds first; without it only specs with current evidence in `reports/verification.jsonl` run (a fresh clone has
-  none). `--allow-unverified` runs them anyway, labelled unverified.
+- **Verification first**: episodes run in realistic perception by default. `--verify-on-the-fly` verifies the chosen
+  specs on the dev seeds first; without it only specs with current evidence in `reports/verification.jsonl` run (a
+  fresh clone has none). `--allow-unverified` runs them anyway, labelled unverified.
 - **Results** (git-ignored; `--out DIR` to choose): `run.json`, `episodes.jsonl`, `logs/` and `replays/` (about
   70-100 KB per episode; `--no-replays` skips them).
 - **Parallel runs**: `--workers N` runs N episodes at once, each in its own process (cap 61). With the same episode
@@ -337,8 +338,11 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
   are scalar volumes; fire, gas, flooding and power faults are rule models. The optional `house_physics/` add-on
   simulates one task in MuJoCo (a plate moved from a counter to a table in one kitchen, by a gantry hand), judged by
   HOUSE's unchanged check with physical checks beside it; it is a one-room trial, not physical validation of the rest.
-- **Perception gap**: episodes use realistic perception while most specs verify under oracle perception, so even the
-  privileged oracle does not reach 100% on the whole dev split.
+- **Perception gap**: episodes use realistic perception by default while most specs verify under oracle perception,
+  so a verified spec's reference plan can still fail under realistic perception (22 of 192 specs on 2026-10-09). At
+  commit 2d356b2, with realistic perception, the privileged oracle replay passed all 1,155 dev episodes with each
+  spec's own camera (in each of three runs) and 1,074 with the geometric camera forced (one run): a consistency check
+  on the verification seeds, not agent performance (docs/EVAL_HARNESS.md "Limits").
 - **Not claimed**: no learned policy or LLM training, no sim-to-real transfer, no recognition from sensor data, no
   open-ended language understanding. Five seeds of generated houses do not cover every home.
 

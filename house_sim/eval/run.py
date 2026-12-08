@@ -4,8 +4,8 @@
         [--limit N] [--seeds ...] [--seeds-per-entry N] [--workers N] [--out results/<run_id>/] [--dry-run]
         [--max-steps N] [--max-cost-usd X] [--allow-network] [--verify-on-the-fly | --allow-unverified] ...
 
-Episode protocol: build (spec, episode) -> HouseEnv(perception="realistic", camera=<--camera or the spec's>, trace=False,
-observe_on_step=True) ->
+Episode protocol: build (spec, episode) -> HouseEnv(perception="realistic" (unless --perception), camera=<--camera or
+the spec's>, trace=False, observe_on_step=True) ->
 agent.reset(instruction, observation, action_catalog) -> loop agent.act(observation, last_result) until the agent
 emits the harness-level {"action": "done"}, the task's step budget (or --max-steps), the task's time budget, or a
 harness cap (wall clock, tokens, cost) ends the episode. Success is the environment's evaluation at that end AND a
@@ -338,7 +338,7 @@ def verification_evidence(records, root=ROOT):
 def verify_on_the_fly(records, seeds=None, perception=None, workers=None, camera=None):
     """Verify the given specs now with house_sim.tasks.verify.verify_many on the dev seeds (by default) in each spec's
     own perception mode (perception=None, the definition used by the verification evidence and splits), or in a
-    forced mode ("realistic": the mode harness episodes run in). camera: the run's forced camera mode (--camera
+    forced mode ("realistic": the default episode mode). camera: the run's forced camera mode (--camera
     room | geometric), so a spec whose reference fails in the camera mode the episodes run in is dropped; None
     verifies each spec in its own camera (REVIEW_REPORT P5-6)."""
     from ..tasks.verify import SEEDS, verify_many
@@ -1620,7 +1620,8 @@ def build_parser():
     p.add_argument("--max-consecutive-invalid", type=int)
     p.add_argument("--no-require-done", action="store_true", help="Score the final state even without a declared done.")
     p.add_argument("--allow-network", action="store_true", help="Required for real LLM runs (keys only from the environment).")
-    p.add_argument("--verify-on-the-fly", action="store_true", help="Verify the selected specs now (dev seeds, run perception).")
+    p.add_argument("--verify-on-the-fly", action="store_true",
+                   help="Verify the selected specs now (dev seeds; each spec's own perception, or --verify-perception).")
     p.add_argument("--verify-seeds", nargs="+", type=int, help="Seeds for --verify-on-the-fly (default: the dev seeds).")
     p.add_argument("--verify-workers", type=int, help="Processes for --verify-on-the-fly (default: CPUs - 1).")
     p.add_argument("--verify-perception", choices=["realistic", "oracle"],
