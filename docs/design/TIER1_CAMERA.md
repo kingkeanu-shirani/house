@@ -832,7 +832,7 @@ in_frame(viewer, p) -> bool;  bearing_elev(viewer, p) -> (rel_bearing_deg, elev_
 pole_caps(viewer) -> (down_deg | None, up_deg | None)             # 5.5: directions in frame at any bearing
 sees_entity(state, viewer, eid) -> float                          # LOS x FOV x range, visible fraction
 view_cells(state, viewer, z=0.02) -> set
-los(state, rid, p0, p1, ignore=()) -> float                       # transmission
+los(state, rid, p0, p1, ignore=()) -> float                       # transmission; boxes holding p0 skipped (5.2)
 light_at(state, rid, p, beams=()) -> float
 bright_sources(state, rid) -> list
 glare(state, viewer, p) -> {"sun": bool, "sun_cone": bool, "backlit": bool}

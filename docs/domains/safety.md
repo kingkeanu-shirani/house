@@ -1036,7 +1036,7 @@ Not changed in this phase, and why:
   the constant leak source of T-70a9e6a7a83f64-01 and its last-report-wins (P2-c F4, F7: 9.1 and 13.6); content
   predicates on the fire alerts (`said`, 13.2, M-BEEP).
 * **Still open in the kernel** (adopt_status `not_applied`): safety-3 (an eye inside a wall-mounted occluder; closed
-  2026-12-08: a box the eye is inside hides nothing from it, TIER1_CAMERA 5.2) and safety-6 (route hazards forget
+  2026-12-09: a box the eye is inside hides nothing from it, TIER1_CAMERA 5.2) and safety-6 (route hazards forget
   glass seen a moment ago; `skills._gwalk` stays the workaround); and the doorbell camera across a doorway
   (`camera.device_frame` sees its own room only; requested).
 
