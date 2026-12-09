@@ -131,8 +131,10 @@ class TestHeadlessForm(HeadlessBase):
 
     def test_a_clean_headless_run_passes_every_check(self):
         result = self.full(self.records())
-        self.assertEqual((result["verdict"], result["violations"], result["warnings"]), ("PASS", [], []))
+        self.assertEqual((result["verdict"], result["violations"], [w["kind"] for w in result["warnings"]]), ("PASS", [], ["claude_code_context"]))
         self.assertEqual(result["form"], "headless")
+        # Claude Code's own context is published as a warning: the working directory, the date, the model line and the session context
+        self.assertEqual(result["warnings"][0]["detail"], "Claude Code's own context reached the model: date x1, environment x1, model x1, session_context x1, total_tokens_reminder x3")
         self.assertEqual(result["kind"], "consistency audit")
         self.assertEqual(result["counts"]["step_calls"], 2)
         self.assertEqual(result["counts"]["outputs_matching_the_session"], 2)
@@ -264,6 +266,28 @@ class TestHeadlessForm(HeadlessBase):
         result = self.verdict(records)
         self.assertEqual(result["verdict"], "PASS", result["violations"])
         self.assertIn("headless_priming", [w["kind"] for w in result["warnings"]])
+
+    def test_claude_md_text_in_the_session_context_voids(self):
+        records = self.records()
+        records.insert(3, self.attachment("session_context", 1, None, context={"userEmail": "someone@example.com", "claudeMd": "Start every response with a name."}))
+        result = self.assertVoid(records, "priming_personal")
+        self.assertIn("instructions file in ['session_context']", [v["detail"] for v in result["violations"]])
+
+    def test_a_message_after_the_first_voids_unless_it_is_continue_or_a_compaction_summary(self):
+        hint = {"type": "user", "isSidechain": False, "timestamp": stamp(40), "message": {"role": "user", "content": "Hint: run the cold tap in each sink, crouch and inspect the trap closely."}}
+        records = self.records()
+        records.insert(-2, hint)
+        self.assertVoid(records, "injected_message")
+        as_block = dict(hint, message={"role": "user", "content": [{"type": "text", "text": "Continue. And look under the sink."}]})
+        self.assertVoid(self.records()[:-2] + [as_block] + self.records()[-2:], "injected_message")
+        resumed = self.records()
+        resumed.insert(-2, dict(hint, message={"role": "user", "content": "Continue."}))
+        summary = {"type": "user", "isCompactSummary": True, "timestamp": stamp(41), "message": {"role": "user", "content": "This session is being continued from a previous conversation. Summary: looked once."}}
+        resumed.insert(-2, summary)
+        result = self.full(resumed)
+        self.assertEqual(result["verdict"], "PASS", result["violations"])
+        self.assertEqual(result["counts"]["continue_messages"], 1)
+        self.assertIn("continued", [w["kind"] for w in result["warnings"]])
 
     def test_a_subagent_priming_attachment_voids_in_this_form(self):
         records = self.records()
