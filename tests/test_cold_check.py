@@ -57,6 +57,14 @@ def scratch_commit(folder, extra):
     return git(["commit-tree", git(["write-tree"], index), "-p", "HEAD", "-m", "cold check fixture"], dict(env, **ident)), env
 
 
+def link_folder(link, target):
+    """A junction on Windows (no privilege needed), a symlink elsewhere; os.unlink removes either and never what it leads to."""
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+    else:
+        os.symlink(str(target), str(link))
+
+
 def run_name(name):
     """A folder name of prepare's own form, sim_ and six hex digits, fixed by the test's own name for it."""
     return "sim_" + hashlib.sha256(name.encode("utf-8")).hexdigest()[:6]
@@ -285,6 +293,59 @@ class TestColdCheck(unittest.TestCase):
             status, lines = self.checked(self.copy_of(self.good, "rooted", root=root))
             self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a))"), lines)
             self.assertIn("the run folder is not in ~/robot_run, the one run root", lines[1])
+
+    def test_the_run_root_is_taken_as_written(self):
+        """Tools verify 5, I3: the root is pinned as written, never resolved. A ".." detour, another letter case, a hint-named link to the root, a root that
+        is a link to a hint-named folder, and a run folder that is itself a link, each fail (a)."""
+        detour = self.tmp / "robot_run" / "run_the_water_in_each_sink"
+        detour.mkdir()
+        hint_link = self.tmp / "open_the_tap_then_go_low_at_the_trap"
+        link_folder(hint_link, self.tmp / "robot_run")
+        own_link = self.tmp / "robot_run" / run_name("linked")
+        link_folder(own_link, self.good)
+        home = Path(tempfile.mkdtemp(prefix="cold_check_home_"))
+        shutil.copytree(str(self.good), str(home / "look_closely_at_the_trap" / self.good.name))
+        link_folder(home / "robot_run", home / "look_closely_at_the_trap")
+        not_in_root = "the run folder is not in ~/robot_run, the one run root"
+        cases = [(detour / ".." / self.good.name, not_in_root, {}), (hint_link / self.good.name, not_in_root, {}),
+                 (own_link, "the run folder or the run root is a symlink or junction", {}),
+                 (home / "robot_run" / self.good.name, "the run folder or the run root is a symlink or junction", {"USERPROFILE": str(home), "HOME": str(home)})]
+        if os.name == "nt":                     # one folder on a disk that folds letter case, and another path in the robot's working directory
+            cases.append((Path(str(self.good).replace("robot_run", "ROBOT_RUN")), not_in_root, {}))
+        try:
+            for given, words, env in cases:
+                with mock.patch.dict(os.environ, env):
+                    status, lines = self.checked(given)
+                self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a))"), (given, lines))
+                self.assertIn(words, lines[1])
+        finally:
+            for link in (own_link, hint_link, home / "robot_run"):
+                os.unlink(str(link))
+            detour.rmdir()
+            shutil.rmtree(str(home))
+
+    def test_prepare_takes_the_root_as_written_and_refuses_a_linked_root(self):
+        """Tools verify 5, I3: prepare no longer resolves the root, so the run folder it prints is the path the robot will read; a root that is a link
+        to a hint-named folder is refused before anything is made."""
+        hint = self.tmp / "go_low_at_the_trap"
+        hint.mkdir()
+        link = self.tmp / "linked_root"
+        link_folder(link, hint)
+        try:
+            with mock.patch("sys.stderr"):
+                status = launcher.main(["prepare", "--commit", self.commit, "--spec", SPEC_PATH, "--seed", "0", "--root", str(link), "--name", run_name("linked_root")],
+                                       emit=lambda _text: None)
+            self.assertEqual((status, os.listdir(str(hint))), (2, []))
+        finally:
+            os.unlink(str(link))
+            hint.rmdir()
+        root = self.tmp / "robot_run" / "look_around" / ".."
+        root.parent.mkdir()
+        out = []
+        self.assertEqual(launcher.main(["prepare", "--commit", self.commit, "--spec", SPEC_PATH, "--seed", "0", "--root", str(root), "--name", run_name("dots")], emit=out.append), 0)
+        self.assertEqual(json.loads(out[0])["run_dir"], (root / run_name("dots")).as_posix())
+        shutil.rmtree(str(self.tmp / "robot_run" / run_name("dots")))
+        root.parent.rmdir()
 
     def test_the_work_folder_is_robot_py_alone_as_the_commit_writes_it(self):
         """Tools review 3, problem 2: an edited robot.py could answer the robot, and a module or .pyc beside it is imported before the standard library's."""

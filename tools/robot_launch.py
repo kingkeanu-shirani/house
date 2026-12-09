@@ -48,6 +48,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -153,10 +154,19 @@ def run_tool(run_dir, *args):
     return subprocess.run([sys.executable, str(Path(run_dir) / "sim" / "tools" / "robot_step.py")] + list(args), capture_output=True, text=True, encoding="utf-8", env=env, cwd=str(run_dir))
 
 
+def linked(path):
+    """A symlink, or on Windows a junction or any other reparse point: the name the robot would read is not the folder's."""
+    try:
+        found = os.lstat(str(path))
+    except OSError:
+        return False
+    return stat.S_ISLNK(found.st_mode) or bool(getattr(found, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def agent_tool_reach(run_dir):
     """How a subagent's shell reaches robot.py from any working directory, naming neither the user nor the tree."""
     try:
-        relative = run_dir.relative_to(Path.home().resolve())
+        relative = run_dir.relative_to(Path.home())         # both as written: the run directory is never resolved
     except ValueError:
         raise LaunchError("the Agent-tool form reaches robot.py through ~/: the run directory must be under the home folder ({} is not)".format(run_dir))
     reach = "~/" + (relative / WORK / "robot.py").as_posix()
@@ -217,7 +227,10 @@ def revealing_in(run_dir, spec_path, session):
 
 def cmd_prepare(args):
     name = args.name or "sim_" + secrets.token_hex(3)
-    run_dir = (Path(args.root) if args.root else DEFAULT_ROOT).resolve() / name
+    root = (Path(args.root) if args.root else DEFAULT_ROOT).absolute()
+    run_dir = root / name                   # as written, never resolved: the robot reads this path in its working directory
+    if linked(root):
+        raise LaunchError("the run root is a symlink or junction: the robot would read another folder's name: {}".format(root))
     if run_dir.exists():
         raise LaunchError("the run directory exists already: a run is never restarted in place: {}".format(run_dir))
     reach = agent_tool_reach(run_dir) if args.agent_tool_form else None
@@ -509,7 +522,7 @@ def _resume_gate(run_dir):
 
 def cmd_audit(args):
     """A4's fresh reprint from the frozen tree, then the frozen audit over the child's transcript."""
-    run_dir = Path(args.run_dir).resolve()
+    run_dir = Path(args.run_dir).absolute()     # as written: the audit holds the working directory to this path's work/
     meta = _load_meta(run_dir)
     if args.transcript and meta.get("form") != "agent_tool":
         raise LaunchError("--transcript is for the Agent-tool form: a headless run is audited on its own launch/transcript.jsonl")
