@@ -363,7 +363,7 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 | [catalog/](catalog) | `raw/` supplied inputs (byte spans pinned: never edit), `entries.jsonl`, `records/`, `review/` |
 | [tasks/](tasks) | `authored/` specs, compiled `specs.jsonl`, `id_to_family.jsonl` |
 | [tests/](tests) | Unit tests (`test_*.py`) and the slow set (`slow_*.py`); `tests/data/` holds pinned digests and goldens, the perf registry and the CI allowlist |
-| [tools/](tools) | CI runners (`green_tests.py`, `run_check.py`), `run_ci_local.py` (CI's steps on your machine), the Python 3.9 lint, benchmarks, audits, `show_house.py` |
+| [tools/](tools) | CI runners (`green_tests.py`, `run_check.py`), `run_ci_local.py` (CI's steps on your machine), the Python 3.9 lint, benchmarks, audits, `show_house.py`; `robot_step.py`, `robot_launch.py`, `audit_robot_transcript.py`, `robot_verdict.py` and `cold_check.py`, which let an outside agent drive the robot through one shell command and judge the run ([docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md)) |
 | [house_physics/](house_physics) | Optional MuJoCo add-on (needs `mujoco`, Python 3.10+; left out of the wheel): an outcome provider for the kernel seam `house_sim/kernel/outcomes.py` and the one-room trial `python -m house_physics.trial` |
 | [training/](training) | Example trainers and their `requirements.txt` (optional, not part of the simulator) |
 | [demos/](demos), [datasets/sample/](datasets/sample), [reports/](reports) | `demos/`: the five sample replays and their manifest. `datasets/sample/`: a small exported dataset (a test fixture). `reports/`: generated output, git-ignored ([reports/README.md](reports/README.md)) |
