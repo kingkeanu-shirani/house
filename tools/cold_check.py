@@ -6,9 +6,10 @@ DIR is a run directory of tools/robot_launch.py after `finalize` (final/) and, f
 check runs is the run's own frozen copy under DIR/sim, the tree `prepare` archived from one commit, so the rules are those in force when the run was prepared.
 --transcript names a subagent's transcript (the Agent-tool form); a headless run's is launch/transcript.jsonl.
 
-  (a) The consistency audit frozen at prepare says PASS: the tree came from the commit alone (no overlay), and sim/tools/audit_robot_transcript.py, run here on
-      the transcript with a fresh reprint (A4), the finalized log and replay (A3), the launch's first message and model, exits 0 with verdict PASS. Calls the
-      tool refused are the audit's to allow.
+  (a) The consistency audit frozen at prepare says PASS: the tree came from the commit alone (no overlay), the spec was read from that tree, nothing was
+      added to the first message (no --first-message-suffix) and the launch's first message is the session's byte for byte, and
+      sim/tools/audit_robot_transcript.py, run here on the transcript with a fresh reprint (A4), the finalized log and replay (A3), the launch's first message
+      and model, exits 0 with verdict PASS. Calls the tool refused are the audit's to allow.
   (b) The log replays bit for bit on the run's tree: HouseEnv.replay of the saved replay checks every recorded step and the final state digest, and the verdict
       rebuilds the world from the spec and seed, replays the log's commands with every result and clock compared, and matches the saved final state, with the
       run's own code fingerprints, loaded from the run's tree.
@@ -60,6 +61,13 @@ def criterion_a(run_dir, meta, transcript, env, scratch):
     sim, session_dir = run_dir / "sim", run_dir / "run"
     if not meta.get("from_commit_alone") or meta.get("overlay"):
         return ["the run's tree is not the commit alone: overlay {}".format(meta.get("overlay"))]
+    if meta.get("spec_inside_commit") is not True:
+        return ["the spec was not read from the commit's own tree: {}".format(meta.get("spec"))]
+    if meta.get("first_message_suffix") is not None:
+        return ["text was added to the first message at prepare"]
+    launch_first, session_first = run_dir / "launch" / "first_message.txt", session_dir / "first_message.txt"
+    if not (launch_first.is_file() and session_first.is_file() and launch_first.read_bytes() == session_first.read_bytes()):
+        return ["the launch's first message is not the session's, byte for byte"]
     if not transcript.is_file():
         return ["no transcript at {}".format(transcript.name)]
     reprint = scratch / "reprint.json"
