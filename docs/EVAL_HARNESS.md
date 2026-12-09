@@ -140,10 +140,12 @@ python tools/cold_check.py --run-dir DIR --checkout REPO [--transcript FILE]   #
   **The Agent-tool form** (`prepare --agent-tool-form`) is the fallback when that login cannot be used: a parent gives a subagent the few lines
   in `launch/agent_prompt.txt`, the subagent reads the briefing in pages with `brief` and types `python ~/robot_run/sim_x/work/robot.py ...`.
   It carries more of the parent's context, which the audit reports.
-* **resume**: a run cut by a restart is resumed, never replaced. Only a cut qualifies (the launcher never saw its child end, or the child
-  ended with no result record) and only while the episode is not over. The child is started again with the same flags and environment,
-  `--resume <session id>` in place of `--session-id`, and the single message `Continue.` on stdin; the cause and the stored command count go
-  to `launch/resumes.jsonl`, and the transcript is copied again afterwards. `launch` refuses a run directory that was launched before.
+* **resume**: a run cut by a restart is resumed, never replaced. Only a cut qualifies (the launcher never saw its child end and that child
+  no longer runs, by the process id and start time in `launch/child_pid.json`, or the child ended with no result record), only while the
+  episode is not over, and never once a stream of the run holds a result record (a turn that ended is finalized). The child is started
+  again with the same flags and environment, `--resume <session id>` in place of `--session-id`, and the single message `Continue.` on
+  stdin; the cause and the stored command count go to `launch/resumes.jsonl`, and the transcript is copied again afterwards. `launch`
+  refuses a run directory that was launched before.
 * **What the robot reads**: the harness's own prompt and whole action docs (`llm.system_prompt(..., doc_chars=None)`), with its format
   paragraph replaced by the step form (with the clock's stop and the command limit from the spec's budget) and three phrases that are not
   true of this form replaced (nothing is repeated each turn; after `done` the house runs on until the clock's stop and is judged then; a wait

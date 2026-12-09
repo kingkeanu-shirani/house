@@ -852,6 +852,7 @@ class TestResume(Base):
         rows = [json.loads(line) for line in (run_dir / "launch" / "resumes.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual([(row["resume"], row["cause"], row["at_command"], row["previous_stop"]) for row in rows], [(1, "the app restarted", 1, "child_ended_without_a_result")])
         self.assertEqual(json.loads((run_dir / "launch" / "child_exit_before_resume_1.json").read_text(encoding="utf-8"))["stop_reason"], "child_ended_without_a_result")
+        self.assertEqual(json.loads((run_dir / "launch" / "child_pid.json").read_text(encoding="utf-8"))["resume"], 1)      # each child's id, written as it starts
         self.assertTrue((run_dir / "launch" / "child_stream_resume_1.jsonl").is_file())
         copied = (run_dir / "launch" / "transcript.jsonl").read_text(encoding="utf-8")
         self.assertIn('"content": "Continue."', copied)             # the transcript was copied again after the resume
@@ -865,16 +866,33 @@ class TestResume(Base):
     def test_only_a_cut_is_resumed(self):
         run_dir = self.tmp / "gate"
         (run_dir / "launch").mkdir(parents=True)
-        with self.assertRaises(self.launcher.LaunchError):
-            self.launcher._resume_gate(run_dir)                     # never launched
-        (run_dir / "launch" / "child_stream.jsonl").write_text("", encoding="utf-8")
-        self.assertIsNone(self.launcher._resume_gate(run_dir))      # the launcher itself was cut with its child
+        gate, refused = self.launcher._resume_gate, self.launcher.LaunchError
+        with self.assertRaises(refused):
+            gate(run_dir)                                           # never launched
+        stream, child = run_dir / "launch" / "child_stream.jsonl", run_dir / "launch" / "child_pid.json"
+        stream.write_text("", encoding="utf-8")
+        with self.assertRaisesRegex(refused, "child_pid.json"):
+            gate(run_dir)                                           # whether the child still runs cannot be told
+        ended = int(subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True).stdout)
+        child.write_text(json.dumps({"pid": ended, "started": 1}), encoding="utf-8")
+        self.assertIsNone(gate(run_dir))                            # the launcher itself was cut with its child, which is gone
+        child.write_text(json.dumps({"pid": os.getpid(), "started": self.launcher.process_started(os.getpid())}), encoding="utf-8")
+        with self.assertRaisesRegex(refused, "still runs"):
+            gate(run_dir)                                           # the launcher died, its child did not
+        child.write_text(json.dumps({"pid": ended, "started": 1}), encoding="utf-8")
+        stream.write_text('{"type": "system", "subtype": "init"}\n{"type": "result", "subtype": "success", "is_error": false}\n', encoding="utf-8")
+        with self.assertRaisesRegex(refused, "a finished turn"):
+            gate(run_dir)                                           # the turn ended before the launcher could write its exit file
+        stream.write_text("", encoding="utf-8")
         for stop in ("turn_ended_without_done", "child_stalled", "usage_limit", "child_error", "wall_limit"):
             (run_dir / "launch" / "child_exit.json").write_text(json.dumps({"stop_reason": stop}), encoding="utf-8")
             with self.assertRaises(self.launcher.LaunchError):
                 self.launcher._resume_gate(run_dir)
         (run_dir / "launch" / "child_exit.json").write_text(json.dumps({"stop_reason": "child_ended_without_a_result"}), encoding="utf-8")
         self.assertEqual(self.launcher._resume_gate(run_dir), "child_ended_without_a_result")
+        (run_dir / "launch" / "child_stream_resume_1.jsonl").write_text('{"type": "result", "is_error": false}\n', encoding="utf-8")
+        with self.assertRaisesRegex(refused, "child_stream_resume_1.jsonl holds a result record"):
+            gate(run_dir)                                           # an exit file that says otherwise does not reopen a finished turn
         command = self.launcher.child_command("D:/run", {"model": self.launcher.MODEL, "session_id": "u"}, resume=True)
         self.assertEqual(command[command.index("--resume") + 1], "u")
         self.assertNotIn("--session-id", command)

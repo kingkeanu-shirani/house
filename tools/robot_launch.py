@@ -32,8 +32,9 @@ idles from its last command to the end of the episode and the run stays publishe
 
 A run cut by a restart is resumed, never replaced: `resume` starts the same child with the same flags and environment, `--resume ID` in place of
 `--session-id ID`, and the single message "Continue." on stdin. Only a cut qualifies: the launcher itself never saw its child end (no
-child_exit.json), or the child ended with no result record, and the episode is not over. A child that ended its turn, stalled, hit a limit or
-erred is not resumed. Each resume is a row of launch/resumes.jsonl (the cause the operator gives, the stored command count), its stream is
+child_exit.json) and that child no longer runs (launch/child_pid.json, written as each child starts: its process id and start time), or the child
+ended with no result record; the episode is not over; and no stream of the run holds a result record (a turn that ended is finalized, never resumed).
+A child that ended its turn, stalled, hit a limit or erred is not resumed. Each resume is a row of launch/resumes.jsonl (the cause the operator gives, the stored command count), its stream is
 launch/child_stream_resume_K.jsonl, the earlier child_exit.json is kept as child_exit_before_resume_K.json, and the transcript is copied again
 after the resume. The audit counts each "Continue." and voids on any other message after the first.
 """
@@ -295,6 +296,37 @@ def auth_gate(executable, env):
     return kept
 
 
+def process_started(pid):
+    """-> a mark of the running process pid (on Windows its creation time; elsewhere 0), None when no such process runs, -1 when it runs and cannot be read."""
+    if os.name != "nt":
+        try:
+            os.kill(int(pid), 0)
+        except ProcessLookupError:
+            return None
+        except PermissionError:
+            return -1
+        return 0
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel.OpenProcess(0x1000, False, int(pid))         # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return -1 if ctypes.get_last_error() == 5 else None      # access denied: it runs
+    try:
+        code, times = wintypes.DWORD(), [wintypes.FILETIME() for _ in range(4)]
+        if not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value != 259:      # STILL_ACTIVE
+            return None
+        if not kernel.GetProcessTimes(handle, *[ctypes.byref(t) for t in times]):
+            return -1
+        return (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def _kill_tree(process):
     if os.name == "nt":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
@@ -423,6 +455,7 @@ def cmd_launch(args, resume=False):
     started = time.monotonic()
     with open(message, "rb") as stdin, open(run_dir / "launch" / "child_stderr{}.txt".format(suffix), "wb") as stderr:
         process = subprocess.Popen(command, stdin=stdin, stdout=subprocess.PIPE, stderr=stderr, env=env, cwd=str(run_dir / WORK), text=True, encoding="utf-8", errors="replace")
+        _write_json(run_dir / "launch" / "child_pid.json", {"pid": process.pid, "started": process_started(process.pid), "resume": len(_resumes(run_dir)), "utc": _now()})
         records, killed = watch_child(process, run_dir / "launch" / "child_stream{}.jsonl".format(suffix), args.stall_s, args.max_wall_s, gate=init_gate)
     result = next((r for r in reversed(records) if r.get("type") == "result"), None)
     kept = {key: result.get(key) for key in ("subtype", "is_error", "num_turns", "duration_ms", "duration_api_ms", "api_error_status", "usage", "modelUsage", "result") if key in result} if result else None
@@ -444,14 +477,30 @@ def _stored_commands(run_dir):
 
 
 def _resume_gate(run_dir):
-    """Only a run cut by a restart is resumed: launched, not over, and the child either never seen to end or ended with no result. -> the earlier stop, or None."""
+    """Only a run cut by a restart is resumed: launched, not over, no turn of it ended, and the child either never seen to end and no longer
+    running, or ended with no result. -> the earlier stop, or None."""
     if not _launched(run_dir):
         raise LaunchError("this run directory was never launched: nothing to resume")
     if _episode_over(run_dir):
         raise LaunchError("the episode is over: nothing to resume")
+    for stream in sorted((run_dir / "launch").glob("child_stream*.jsonl")):
+        for line in stream.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                ended = json.loads(line).get("type") == "result"
+            except (ValueError, AttributeError):
+                continue
+            if ended:
+                raise LaunchError("{} holds a result record: the turn ended, and a finished turn is finalized, never resumed".format(stream.name))
     path = run_dir / "launch" / "child_exit.json"
-    if not path.is_file():
-        return None                         # the launcher itself was cut with its child
+    if not path.is_file():                  # the launcher itself was cut: its child must be gone too
+        child = run_dir / "launch" / "child_pid.json"
+        if not child.is_file():
+            raise LaunchError("no child_pid.json: whether the child still runs cannot be told, so it is not resumed")
+        started = json.loads(child.read_text(encoding="utf-8"))
+        now = process_started(started.get("pid"))
+        if now is not None and (now == -1 or now == started.get("started")):
+            raise LaunchError("the child (process {}) still runs: stop it, or wait for it to end, before a resume".format(started.get("pid")))
+        return None
     stop = json.loads(path.read_text(encoding="utf-8")).get("stop_reason")
     if stop != "child_ended_without_a_result":
         raise LaunchError("the child ended for another reason ({}): only a run cut by a restart is resumed".format(stop))
