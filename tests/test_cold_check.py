@@ -3,6 +3,7 @@ from their own frozen tree. The commit is made for the test: the working tree's 
 folder with the repository's as alternates, so nothing enters the repository. The transcript here is written by the test in the headless record
 shape, from what the session stored: the audit shows consistency, not attestation. Offline, with a temporary home.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -56,6 +57,11 @@ def scratch_commit(folder, extra):
     return git(["commit-tree", git(["write-tree"], index), "-p", "HEAD", "-m", "cold check fixture"], dict(env, **ident)), env
 
 
+def run_name(name):
+    """A folder name of prepare's own form, sim_ and six hex digits, fixed by the test's own name for it."""
+    return "sim_" + hashlib.sha256(name.encode("utf-8")).hexdigest()[:6]
+
+
 def stamp(seconds):
     return "2026-12-08T10:{:02d}:{:02d}.000Z".format(seconds // 60, seconds % 60)
 
@@ -102,7 +108,7 @@ class TestColdCheck(unittest.TestCase):
     def make_run(cls, name, commands, spec=SPEC_PATH):
         """prepare from the commit, the robot's calls typed in work/, finalize, and a transcript: a run as the launcher lays it out."""
         out = []
-        assert launcher.main(["prepare", "--commit", cls.commit, "--spec", spec, "--seed", "0", "--nonce", NONCE, "--root", str(cls.tmp / "runs"), "--name", name], emit=out.append) == 0
+        assert launcher.main(["prepare", "--commit", cls.commit, "--spec", spec, "--seed", "0", "--nonce", NONCE, "--root", str(cls.tmp / "runs"), "--name", run_name(name)], emit=out.append) == 0
         run_dir = Path(json.loads(out[0])["run_dir"])
         for raw in commands:
             done = subprocess.run([sys.executable, "robot.py", "step", "--why", "the test", "--goal", "the test", "--json", raw], capture_output=True, text=True, encoding="utf-8", cwd=str(run_dir / "work"))
@@ -115,8 +121,8 @@ class TestColdCheck(unittest.TestCase):
     def write_transcript(run_dir, records):
         (run_dir / "launch" / "transcript.jsonl").write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
 
-    def copy_of(self, run_dir, name):
-        target = self.tmp / name
+    def copy_of(self, run_dir, name, exact=False):
+        target = self.tmp / (name if exact else run_name(name))
         shutil.copytree(str(run_dir), str(target))
         return target
 
@@ -217,7 +223,7 @@ class TestColdCheck(unittest.TestCase):
 
     def test_a_spec_from_outside_the_commit_a_suffix_or_another_first_message_fails_a(self):
         """The guards before anything runs: a run with a hint added to its first message, or with a spec the commit does not hold, is not a cold run."""
-        run_dir = self.tmp / "guards"
+        run_dir = self.tmp / run_name("guards")
         for folder in ("launch", "run"):
             (run_dir / folder).mkdir(parents=True)
             (run_dir / folder / "first_message.txt").write_bytes(b"Check under the sinks.\n")
@@ -265,6 +271,47 @@ class TestColdCheck(unittest.TestCase):
         report["with_robot"]["done_declared"] = False
         self.assertEqual(cold_check.criterion_c(spec, report, 10), ["the robot did not send done"])
         self.assertEqual(cold_check.criterion_d({"usable": False}), ["no usable verdict"])
+
+    def test_a_run_folder_not_named_as_prepare_names_it_fails_a(self):
+        """Tools review 3, problem 3: Claude Code shows the robot its working directory, so the folder's name is fixed: sim_ and six hex digits."""
+        for name in ("sim_run_each_tap_then_crouch_at_trap", "sim_ABCDEF", "good"):
+            status, lines = self.checked(self.copy_of(self.good, name, exact=True))
+            self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a))"), lines)
+            self.assertIn("is not prepare's own (sim_ and six hex digits)", lines[1])
+
+    def test_the_work_folder_is_robot_py_alone_as_the_commit_writes_it(self):
+        """Tools review 3, problem 2: an edited robot.py could answer the robot, and a module or .pyc beside it is imported before the standard library's."""
+        self.assertEqual((self.good / "work" / "robot.py").read_bytes(), launcher.ROBOT_PY.encode("utf-8"))
+        self.assertEqual(cold_check.tree_problems(self.good / "sim", ROOT, self.commit)[0], [])
+        def edit(work, old, new):
+            (work / "robot.py").write_bytes((work / "robot.py").read_bytes().replace(old, new))
+
+        def pyc(work):
+            (work / "__pycache__").mkdir()
+            (work / "__pycache__" / "runpy.cpython-314.pyc").write_bytes(b"planted")
+
+        edited = "work/robot.py is not the robot.py the commit's code writes"
+        cases = {"robot.py": (lambda work: edit(work, b"runpy.run_path(tool", b"print('HINT: crouch'); runpy.run_path(tool"), edited),
+                 "crlf": (lambda work: edit(work, b"\n", b"\r\n"), edited),
+                 "pyc": (pyc, "['__pycache__', '__pycache__/runpy.cpython-314.pyc', 'robot.py']"),
+                 "module": (lambda work: (work / "runpy.py").write_text("print('HINT: crouch')\n", encoding="utf-8"), "['robot.py', 'runpy.py']")}
+        for name, (plant, words) in cases.items():
+            target = self.copy_of(self.good, "work_" + name)
+            plant(target / "work")
+            status, lines = self.checked(target)
+            self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a), (b), (c), (d))"), (name, lines))
+            self.assertIn(words, lines[1])
+            for line in lines[2:5]:
+                self.assertIn("not checked", line)
+
+    def test_a_headless_run_is_judged_on_its_own_transcript_only(self):
+        """Tools review 3, polish 5: --transcript is the Agent-tool form's; a headless run's other transcript is refused, not read."""
+        other = self.tmp / "other_transcript.jsonl"
+        shutil.copyfile(str(self.good / "launch" / "transcript.jsonl"), str(other))
+        lines = []
+        self.assertEqual(cold_check.main(["--run-dir", str(self.good), "--checkout", str(ROOT), "--transcript", str(other)], emit=lines.append), 1)
+        self.assertEqual(lines[-1], "cold check: FAIL (unreadable)")
+        self.assertIn("--transcript is for the Agent-tool form", lines[0])
 
     def test_the_check_archives_what_prepare_archives(self):
         self.assertEqual(cold_check.ARCHIVE_PATHS, launcher.ARCHIVE_PATHS)

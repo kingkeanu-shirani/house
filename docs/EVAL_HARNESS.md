@@ -125,13 +125,14 @@ python tools/robot_launch.py prepare --commit REV --spec FILE [--catalog-id ID] 
 python tools/robot_launch.py launch --run-dir DIR [--dry]          # the headless `claude -p --safe-mode` child: the primary form
 python tools/robot_launch.py resume --run-dir DIR --cause TEXT [--dry]   # a run cut by a restart: the same child, --resume, stdin "Continue."
 python tools/robot_launch.py finalize --run-dir DIR --out DIR/final [--agent-label TEXT] [--stop-reason TEXT]
-python tools/robot_launch.py audit --run-dir DIR [--transcript FILE] --finalized DIR/final
+python tools/robot_launch.py audit --run-dir DIR [--transcript FILE] --finalized DIR/final   # --transcript: the Agent-tool form only
 python tools/robot_verdict.py --run-dir DIR [--out FILE] [--json]  # exit 0 success, 10 completed without success, 2 unusable
-python tools/cold_check.py --run-dir DIR --checkout REPO [--transcript FILE]   # exit 0 PASS, 1 FAIL
+python tools/cold_check.py --run-dir DIR --checkout REPO [--transcript FILE]   # exit 0 PASS, 1 FAIL; --transcript: the Agent-tool form only
 ```
 
-* **prepare** makes a neutral run directory: `sim/` a `git archive` of the named commit (the code, audit and verdict a run is judged by),
-  `run/` the session, `work/` only a few-line `robot.py`, and `launch/`. The robot types `python robot.py step --why "..." --goal "..."
+* **prepare** makes a neutral run directory, named `sim_` and six random hex digits unless `--name` says otherwise (Claude Code shows the
+  robot its working directory, so the pass check takes only that form): `sim/` a `git archive` of the named commit (the code, audit and verdict
+  a run is judged by), `run/` the session (a train seed's episode says `train`), `work/` only a few-line `robot.py`, and `launch/`. The robot types `python robot.py step --why "..." --goal "..."
   [--plan "..."] --json '{"action": "look"}'` (and `more` for the rest of a long print). It refuses when what the robot reads names the home
   folder, the user, the run directory, the spec path, the catalog id, the nonce or one of the audit's project words. `run_meta.json` says
   whether the spec was a file inside the frozen tree (`spec_inside_commit`, `spec_in_commit`); a path that climbs out through `..` is not.
@@ -154,10 +155,15 @@ python tools/cold_check.py --run-dir DIR --checkout REPO [--transcript FILE]   #
   every step to the print before it.
 * **The consistency audit** (`tools/audit_robot_transcript.py`, standard library only) shows that the files agree, not attestation: A1 only
   the step form, read as bash reads it; A2 only known record kinds, none from a hook; A3 transcript = `steps.jsonl` = log = replay; A4 every
-  output = a fresh `reprint`; A5 no id, nonce, label, helper or project word reaches the model, and in the headless form the system prompt is the
-  briefing; A6 one model; A9 the chain; A10 timing. After the first message only `Continue.`, a compaction summary and Claude Code's own
-  fixed messages (`CLAUDE_CODE_TEXTS`, word for word: the nudge after a turn with no visible output, the retry after a malformed tool call,
-  the interrupted-turn markers) may come; anything else voids the run. Each `Continue.` and each of Claude Code's messages is counted. In
+  output the robot read is exact (a step's its stored print, which a fresh `reprint` settles with its pages, a `more` the stored next page, a
+  `brief` its page, a refused call's one of `robot_step.py`'s fixed texts or Claude Code's own permission refusal with one of its own
+  reasons), or the run is void; A5 no id, nonce, label, helper or project word reaches the model, and in the headless form the system prompt
+  is the briefing and the working directory Claude Code names is the run's own `work/`; A6 one model; A9 the chain; A10 timing. After the
+  first message only `Continue.`, Claude Code's own fixed messages (`CLAUDE_CODE_TEXTS`, word for word: the nudge after a turn with no visible
+  output, the retry after a malformed tool call, the interrupted-turn markers), a compaction summary right after Claude Code's own marker of an
+  automatic compaction (its trigger published), and in the subagent form Claude Code's hand-back reminder word for word may come; anything else
+  voids the run. Claude Code's own `[Tool call interrupted: ...]` text may also stand as a tool result, word for word, after which the model
+  goes on only past a `Continue.` resume. Each `Continue.`, each of Claude Code's messages, each cut call and each summary is counted. In
   the headless form CLAUDE.md text voids wherever it arrives, and Claude Code's own context that reaches the model (working directory, date,
   the login's e-mail, reminders) is published as warnings. Exit 0 PASS, 1 FAIL (a void run).
 * **The settled verdict** (`tools/robot_verdict.py`) imports the simulator from the run's own `sim/`, replays the log on a fresh env comparing
@@ -165,8 +171,9 @@ python tools/cold_check.py --run-dir DIR --checkout REPO [--transcript FILE]   #
   failure labels there, beside the same with no robot. Success: `finish()` succeeds, no success label is false at the settled end, and the robot
   said `done`.
 * **The pass check** (`tools/cold_check.py`) first compares the run's `sim/` file by file with `git archive` of its commit in `--checkout`
-  (only bytecode and the simulator's disk caches may be extra, and the processes it starts read neither); a tree that differs fails unchecked.
-  It passes only when the run was prepared from the commit alone (no overlay, the spec a file of the commit, nothing added to the first
+  (only bytecode and the simulator's disk caches may be extra, and the processes it starts read neither), and requires `work/` to hold
+  `robot.py` alone, the commit's `ROBOT_PY` byte for byte; a tree or work folder that differs fails unchecked. It passes only when the run
+  folder is named as prepare names it, the run was prepared from the commit alone (no overlay, the spec a file of the commit, nothing added to the first
   message, the launch's first message the session's byte for byte), the session is what the commit's code writes (`start` again from the
   same spec, seed, nonce and catalog id: the briefing, its pages, the first message, the spec and `session.json` compared), the audit frozen
   at prepare says PASS, the log replays bit for bit on the run's tree, the settled verdict reads success, and no failure label, harm or norm
