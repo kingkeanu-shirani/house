@@ -836,15 +836,16 @@ _LAYOUT_CACHE = _LRU(256)
 
 
 LAYOUT_FIELDS = ("shelf", "size_m", "rot", "orientation", "inner_spos", "z_m", "type", "material", "transparent",
-                 "view")
+                 "view", "portable")
 
 
 def _inner_layout(state, info, cmap):
     """{eid: (x0, y0, z0, x1, y1, z1, porosity)} room boxes of the things in a container (5.4e). An explicit
     inner_spos [u, v] is an item's front-left corner (u across from the left edge as seen from the front, v back from
     the opening); the others, per shelf, are ordered by blake2b(eid) and packed left to right in rows from the opening
-    back (a new row when the next item would pass the inner width; rows past the back stay at the back). Heights are
-    geometry.height_m's (shelf boards or the inner floor). Cached by the container's box and its contents' fields."""
+    back (a new row when the next item would pass the inner width; rows past the back stay at the back, and in front of
+    a fitting there: a thing that is not portable at its own inner_spos, such as a sink base's stops and trap). Heights
+    are geometry.height_m's (shelf boards or the inner floor). Cached by the container's box and its contents' fields."""
     memo = _memo(state, cmap, "layout")
     if memo is not None and info in memo:
         return memo[info]
@@ -856,7 +857,7 @@ def _inner_layout(state, info, cmap):
     found = _LAYOUT_CACHE.get(key)
     if found is None:
         lateral_x = info.front in (90, 270)
-        centres, groups, sizes = {}, {}, {}
+        centres, groups, sizes, fittings = {}, {}, {}, {}
         for k in kids:
             rec = entities[k]
             w, d, h = _dims(state, k, rec)
@@ -866,16 +867,21 @@ def _inner_layout(state, info, cmap):
             spos = rec.get("inner_spos")
             if isinstance(spos, (list, tuple)) and len(spos) >= 2:
                 centres[k] = (_num(spos[0]) + iw / 2.0, _num(spos[1]) + idp / 2.0)
+                if rec.get("portable") is False:
+                    fittings.setdefault(repr(rec.get("shelf")), []).append((_num(spos[0]), _num(spos[0]) + iw,
+                                                                             _num(spos[1])))
             else:
                 digest = hashlib.blake2b(k.encode("utf-8"), digest_size=8).hexdigest()
                 groups.setdefault(repr(rec.get("shelf")), []).append((digest, k, iw, idp))
-        for _, items in sorted(groups.items()):
+        for shelf, items in sorted(groups.items()):
             u = v = row_d = 0.0
             for _, k, iw, idp in sorted(items):
                 if u > 0.0 and u + iw > info.lat_w + 1e-9:
                     u, v, row_d = 0.0, v + row_d, 0.0
-                centres[k] = (min(u + iw / 2.0, max(iw / 2.0, info.lat_w - iw / 2.0)),
-                              min(v + idp / 2.0, max(idp / 2.0, info.dep_d - idp / 2.0)))
+                cu = min(u + iw / 2.0, max(iw / 2.0, info.lat_w - iw / 2.0))
+                back = min([v0 for u0, u1, v0 in fittings.get(shelf, ()) if u0 < cu + iw / 2.0 - 1e-9 and
+                            u1 > cu - iw / 2.0 + 1e-9], default=info.dep_d)
+                centres[k] = (cu, min(v + idp / 2.0, max(idp / 2.0, back - idp / 2.0)))
                 u += iw
                 row_d = max(row_d, idp)
         found = {}
@@ -903,11 +909,13 @@ def _container_uv(info, x0, y0, x1, y1):
     return y0 - info.y0, y1 - info.y0, x0 - info.x0, x1 - info.x0
 
 
-def row_spos(state, cid, eid, row):
+def row_spos(state, cid, eid, row, across=None):
     """inner_spos [u, v] that puts eid (already "in" container cid) in its shelf's front row (v = 0, at the opening)
     or back row (against the back wall): the leftmost lateral place in that row where it overlaps none of the other
     things on the same shelf as they are laid out now (explicit inner_spos and the automatic packing alike); None when
-    the container is not placed or the row is full. Setup's spawn "row" (CAM-ACTIONS) writes the result."""
+    the container is not placed or the row is full. Setup's spawn "row" (CAM-ACTIONS) writes the result. With
+    `across` (0 the left edge .. 1 the right, as seen from the front) the place in that row centred there instead,
+    whatever else is in the container: a fixed fitting's place (a sink base's stops and trap)."""
     entities = state["entities"]
     rec = entities.get(eid)
     placed = _place(state, cid)
@@ -920,6 +928,8 @@ def row_spos(state, cid, eid, row):
     if iw > info.lat_w + 1e-9 or idp > info.dep_d + 1e-9:
         return None
     v0 = 0.0 if row == "front" else max(0.0, info.dep_d - idp)
+    if across is not None:
+        return [_r3(min(max(0.0, info.lat_w * _num(across) - iw / 2.0), info.lat_w - iw)), _r3(v0)]
     # lay the shelf out with eid out of the automatic packing (an explicit place never moves the others)
     probe = dict(state, entities=dict(entities))
     probe["entities"][eid] = dict(rec, inner_spos=[0.0, v0])

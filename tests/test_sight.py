@@ -247,6 +247,26 @@ class PlacementTests(unittest.TestCase):
         b = sight.entity_box(self.st, "pinned")
         self.assertEqual((b.x0, b.y0, b.x1, b.y1), (2.6, 0.1, 2.7, 0.2))      # front-left corner 0.6 across, 0.4 back
 
+    def test_a_fitting_keeps_its_place_on_the_back_wall_and_the_packing_stays_in_front_of_it(self):
+        """HUMAN_REVIEW 1.1 item 3: a sink base's stops were packed like stored goods, so taking goods out moved them."""
+        self.s.add("cab", "cabinet", pos=[4, 0], open=True, size_m=[0.8, 0.6, 0.9])   # front faces south (+y)
+        self.s.add("valve", "generic_item", "cab", relation="in", size_m=[0.1, 0.1, 0.1], portable=False)
+        spos = sight.row_spos(self.st, "cab", "valve", "back", across=0.25)
+        self.assertEqual(spos, [0.15, 0.5])                   # centred a quarter across, against the back wall
+        self.st["entities"]["valve"]["inner_spos"] = spos
+        self.assertEqual(self.box("valve")[:4], (2.15, 0.0, 2.25, 0.1))
+        for k in range(6):                                    # three rows of two: the third reaches the back wall
+            self.s.add("item%d" % k, "generic_item", "cab", relation="in", size_m=[0.3, 0.2, 0.1])
+
+        def over_valve():
+            return [k for k in range(6) if self.box("item%d" % k)[0] < 2.25 and self.box("item%d" % k)[2] > 2.15 and
+                    self.box("item%d" % k)[1] < 0.1]
+        self.assertEqual(self.box("valve")[:4], (2.15, 0.0, 2.25, 0.1))      # the goods never move it
+        self.assertEqual(over_valve(), [])                                    # and stop in front of it
+        self.assertEqual(sorted(self.box("item%d" % k)[1] for k in range(6))[:2], [0.0, 0.1])   # the other reaches the wall
+        self.st["entities"]["valve"]["portable"] = True       # an explicit place of a portable thing moves nothing
+        self.assertEqual(len(over_valve()), 1)
+
     def test_shelves_under_behind_hung_part_held_and_agents(self):
         self.s.add("shelf", "bookshelf", pos=[0, 0], shelf_heights=[0.05, 0.6, 1.2])
         self.s.add("book", "book", "shelf", relation="in", shelf=2)

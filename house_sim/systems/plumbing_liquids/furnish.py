@@ -1,6 +1,6 @@
 """Furnishers: plumbing fixtures (order 25), appliance water links (65) and small water items (75).
 
-Every kitchen gets a sink on a base cabinet with hot/cold stops and a drain trap underneath (sometimes a disposal,
+Every kitchen gets a sink on a base cabinet with hot/cold stops and a drain trap on its back wall (sometimes a disposal,
 installed as a part of the sink base that hangs from the sink); every bathroom a vanity sink, a toilet with a supply
 stop and a tub (or a shower stall); half baths a sink and a toilet; laundry rooms washer valves and often a utility
 sink. The house gets a main shutoff (+ meter) in the basement, utility closet, garage, laundry room or kitchen - in
@@ -555,6 +555,21 @@ def _floor_cabinet(p, rid, label_words):
     return best
 
 
+# fixed places on a sink base's back wall, as a share of its inner width from the left as seen from the front: the trap
+# under the drain, the supply stops either side of it (hot on the left), an appliance line's valve outside its stop
+BACK_WALL = {"dishwasher": 0.04, "hot": 0.15, "trap": 0.5, "cold": 0.85, "refrigerator": 0.96}
+
+
+def anchor(p, cab, eid, place):
+    """Stand a plumbing fitting just put in a sink base against the back wall at its fixed place (BACK_WALL): stored
+    goods, packed from the doors back, never move it."""
+    from ...kernel import sight
+    spos = sight.row_spos(p.state(), cab, eid, "back", across=BACK_WALL[place]) if eid else None
+    if spos is not None:
+        p.c["entities"][eid]["inner_spos"] = spos
+    return eid
+
+
 def _stops(p, cab, fixture, rng, hot=True):
     out = []
     for line in (("hot", "cold") if hot else ("cold",)):
@@ -563,7 +578,7 @@ def _stops(p, cab, fixture, rng, hot=True):
         if vid and rng.random() < 0.08:
             p.c["entities"][vid]["_seized"] = True
         if vid:
-            out.append(vid)
+            out.append(anchor(p, cab, vid, line))
     return out
 
 
@@ -579,8 +594,14 @@ def _sink_on(p, rid, cab, type_name, rng, **props):
     cabrec["sink_base"] = True
     cabrec["base_material"] = "particleboard"
     cabrec["label"] = "sink base cabinet" if type_name == "kitchen_sink" else cabrec.get("label", "vanity cabinet")
+    if len(cabrec.get("shelf_heights") or ()) > 1:
+        # a sink base has only its floor board: the basin, the trap and the supply lines take the space above it
+        cabrec["shelf_heights"] = list(cabrec["shelf_heights"][:1])
+        for rec in p.c["entities"].values():
+            if rec.get("location") == cab and rec.get("relation") == "in" and rec.get("shelf"):
+                rec["shelf"] = 0
     _stops(p, cab, sink, rng)
-    p.inside(cab, "drain_trap", label="drain trap under the {}".format(p.c["entities"][sink].get("label")), shelf=0)
+    anchor(p, cab, p.inside(cab, "drain_trap", label="drain trap under the {}".format(p.c["entities"][sink].get("label")), shelf=0), "trap")
     return sink
 
 
@@ -902,13 +923,15 @@ def link_appliances(config, rng, opts, registry):
             if e in fed:
                 continue
             if _dishwasher(rec):
-                p.inside(cab, "shutoff_valve", label="dishwasher supply stop", line="hot", feeds=[e], serves_label="dishwasher", shelf=0)
+                anchor(p, cab, p.inside(cab, "shutoff_valve", label="dishwasher supply stop", line="hot", feeds=[e], serves_label="dishwasher",
+                                        shelf=0), "dishwasher")
                 hose = p.make("appliance_supply_hose", e, label="dishwasher supply line", line="hot", hose_kind="braided_steel",
                               slack_m=round(rng.uniform(0.2, 0.5), 2), label_text="MFD {}".format(rng.randint(2012, 2024)))
                 ents[hose]["relation"] = "behind"
                 fed.add(e)
             elif _fridge(rec) and rng.random() < 0.6:
-                p.inside(cab, "shutoff_valve", label="refrigerator ice-maker line valve", line="cold", feeds=[e], serves_label="refrigerator", shelf=0)
+                anchor(p, cab, p.inside(cab, "shutoff_valve", label="refrigerator ice-maker line valve", line="cold", feeds=[e],
+                                        serves_label="refrigerator", shelf=0), "refrigerator")
                 fed.add(e)
     for rid in p.rooms("laundry_room"):
         if p.c["rooms"][rid].pop("_plumbing_tub", None):

@@ -237,7 +237,11 @@ read only its own record.
 * Camera approximations:
   * an open hinged door is a 4 cm leaf standing at 90 degrees at its hinge jamb (no partly open doors);
   * things in a container are packed in rows from the opening back; an overfull shelf keeps its extra rows at the back,
-    where things may share space and then do not hide each other (the front row still hides the back);
+    or in front of a fitting there (a sink base's stops and trap), where things may share space and then do not hide
+    each other (the front row still hides the back); a thing deeper than the room left in front of a fitting overlaps it
+    by that excess depth, its own depth less the room (generated houses 0-59: 9 of 171 sink bases, from 2 cm, a 0.32 m
+    kibble bag before a P-trap reaching 0.3 m out of a 0.6 m deep base, to 5 cm, a 0.55 m electric griddle before the
+    trap of a 0.8 m deep turned base, seed 51);
   * the wrist camera reaches under a light cushion, or under a bed beside a kneeling robot, without a look first:
     `can_see` and `pick_up` allow it, while a plain `inspect` lists only what a frame saw and realistic perception
     names nothing unseen;

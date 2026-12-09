@@ -925,7 +925,9 @@ world=None)` (can_see for people and pets), `view_target(state, target, percepti
 `{"target", "where", "lift"}` and renders with the head's frames (`via: "wrist"`). `read_check` reads with both cameras
 and returns the union of what each can read; `wrist_access` keeps a thing more than 1.0 m beyond its support's near
 edge out of reach and lets a free-standing support be looked behind from the free floor at its back.
-`sight.row_spos(state, cid, eid, row)` places a thing in a container's front or back row (setup `spawn ... "row"`);
+`sight.row_spos(state, cid, eid, row, across=None)` places a thing in a container's front or back row (setup `spawn ...
+"row"`; with `across`, 0-1 of the width from the left as seen from the front, a fixed place there: a sink base's stops);
+the automatic packing stays in front of a fitting (a thing that is not portable at its own `inner_spos`);
 solid seats (sofas, armchairs) occlude only up to the seat plus a 0.2 m back strip, things on things on furniture are
 tested against the furniture exactly, and an eye that ignores a support (a lifted cushion) drops that support's
 test.

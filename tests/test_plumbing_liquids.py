@@ -1378,6 +1378,10 @@ class Furnishing(unittest.TestCase):
                 cab = ents[sink]["cabinet"]
                 stops = [e for e, r in ents.items() if r.get("location") == cab and sink in (r.get("feeds") or [])]
                 self.assertEqual(len(stops), 2)
+                self.assertEqual(len(ents[cab]["shelf_heights"]), 1)             # a sink base has no mid shelf
+                plumbing = [e for e, r in ents.items() if r.get("location") == cab and r.get("plumb") and r.get("relation") == "in"]
+                self.assertTrue(all(ents[e].get("inner_spos") for e in plumbing), seed)     # fixed places
+                self.assertEqual([e for e, r in ents.items() if r.get("location") == cab and r.get("shelf")], [], seed)
             env = HouseEnv(c, None, seed=seed)
             for _ in range(3):
                 env.step("wait", seconds=600)
@@ -1559,6 +1563,54 @@ class Furnishing(unittest.TestCase):
         self.assertTrue(e.perception.visible(e.world.s, disp))
         refused(self, e.step("pick_up", disp))          # installed: it is not a loose item on the shelf
         self.assertEqual(ent(e, "ksink")["disposal"], disp)
+
+    def test_sink_base_plumbing_stands_on_the_back_wall_and_stored_goods_never_move_it(self):
+        """HUMAN_REVIEW 1.1 item 3: the stops and trap were packed like the stored goods (taking goods out moved the
+        valves) and the base kept the 0.45 m mid shelf of a plain cabinet. Now the base has only its floor board, the
+        plumbing stands at fixed places on its back wall (hot left, the trap under the drain, cold right), the goods are
+        packed in front of it, and a crouched peek inside with the wrist light shows both stops once the goods are out."""
+        import random
+        from house_sim.generator.place import Placer
+        from house_sim.kernel import sight
+        from house_sim.systems.plumbing_liquids.furnish import _sink_on
+        m = Mini()
+        m.add("sink_cab", "cabinet", "kitchen", pos=[3, 0])               # a plain cabinet against the north wall
+        m.add("cleaner", "generic_item", "sink_cab", shelf=1, size_m=[0.1, 0.06, 0.26], label="cleaner bottle")
+        p = Placer(m.c, m.reg, random.Random(0))
+        self.assertIsNotNone(_sink_on(p, "kitchen", "sink_cab", "kitchen_sink", random.Random(0)))
+        ents = m.c["entities"]
+        self.assertEqual(ents["sink_cab"]["shelf_heights"], [0.1])
+        self.assertEqual(ents["cleaner"]["shelf"], 0)                    # off the mid shelf that is gone
+        hot, cold, trap = (next(e for e, r in ents.items() if r.get("location") == "sink_cab" and test(r)) for test in (
+            lambda r: r.get("line") == "hot", lambda r: r.get("line") == "cold", lambda r: r.get("type") == "drain_trap"))
+        for k in range(7):
+            m.add("good%d" % k, "generic_item", "sink_cab", shelf=0, size_m=[0.15, 0.12, 0.3], label="bottle")
+
+        def boxes(entities):
+            state = dict(p.state(), entities=entities)
+            return {k: sight.entity_box(state, k) for k in sorted(entities) if entities[k].get("location") == "sink_cab"}
+        full = boxes(ents)
+        cleared = boxes({k: r for k, r in ents.items() if not k.startswith("good") and k != "cleaner"})
+        self.assertEqual([cleared[k] for k in (hot, cold, trap)], [full[k] for k in (hot, cold, trap)])
+        self.assertTrue(full[hot].x1 <= full[trap].x0 and full[trap].x1 <= full[cold].x0)
+        self.assertEqual({round(full[k].y0, 3) for k in (hot, cold, trap)}, {0.0})       # on the back wall
+        for good in [k for k in full if k.startswith("good") or k == "cleaner"]:
+            g = full[good]
+            self.assertFalse([k for k in (hot, cold, trap) if g.x0 < full[k].x1 and full[k].x0 < g.x1 and
+                              g.y0 < full[k].y1 and full[k].y0 < g.y1], good)
+
+        def shown_by_a_peek(entities):
+            c = dict(copy.deepcopy(m.c), entities=copy.deepcopy(entities), robot={"room": "kitchen", "pos": [3, 2]})
+            e = HouseEnv(c, None, seed=0, perception="realistic", camera="geometric")
+            h = e.realism.handles.handle
+            ok(self, e.step("open", h("sink_cab")))
+            ok(self, e.step("crouch"))
+            ok(self, e.step("peek", h("sink_cab"), where="inside"))
+            shown = json.dumps(e.observe())
+            return [k for k in (hot, cold) if h(k) in shown]
+        self.assertNotEqual(shown_by_a_peek(ents), [hot, cold])                # the bottles in front hide a stop
+        self.assertEqual(shown_by_a_peek({k: r for k, r in ents.items() if not k.startswith("good") and k != "cleaner"}),
+                         [hot, cold])
 
     def test_watering_can_never_chokes_a_crowded_shed(self):
         from house_sim.generator import _generate
@@ -3403,9 +3455,11 @@ class ReviewPhase1(unittest.TestCase):
         self.assertFalse(any(check(env.world.s, rule) for rule in looked_in))     # its camera reason
 
     def test_the_sink_check_camera_wrong_plan_says_what_the_house_shows_it(self):
-        """The camera wrong plan's name said it 'sees no joint' and the notes said a standing close look reads the leak
-        'without the wrist light'. Standing at the opened base, the robot is shown the joints, and its close look there
-        is made with the wrist camera (and its LED): what the plan skips is the crouch and the peek."""
+        """The notes said a standing close look reads the leak 'without the wrist light', and that the camera wrong plan
+        is shown the joints from where it stands. Since the plumbing stands on the base's back wall (HUMAN_REVIEW 1.1
+        item 3), a robot standing at the opened base is shown none of them; the crouch and the peek inside show them all,
+        and a close look is made with the wrist camera (and its LED). What the camera wrong plan skips is the crouch and
+        the peek."""
         from house_sim.kernel import camera
         from house_sim.tasks.runner import Runner, build, make_env
         with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
@@ -3416,12 +3470,18 @@ class ReviewPhase1(unittest.TestCase):
         env = make_env(config, task, 2)
         Runner(env, b, strict=True).run(wrong["plan"][:2])        # goto and open the sink cabinet, standing
         self.assertEqual(env.world.s["robot"].get("posture", "standing"), "standing")
+        joints = [b[j] for j in ("hot_stop", "cold_stop", "trap")]
         shown = json.dumps(env.observe())
-        for joint in ("hot_stop", "cold_stop", "trap"):
-            self.assertIn(env.realism.handles.handle(b[joint]), shown, joint)
+        self.assertEqual([j for j in joints if env.realism.handles.handle(j) in shown], [])
         self.assertEqual(camera.inspect_check(env.world.s, b["leak_source"]), (True, None, "wrist"))
-        self.assertNotIn("sees no joint", wrong["name"])
+        h = env.realism.handles.handle
+        ok(self, env.step("crouch"))
+        shown = json.dumps(ok(self, env.step("peek", h(b["sink_cabinet"]), where="inside")))
+        self.assertEqual([j for j in joints if h(j) in shown], joints)
         self.assertNotIn("without the wrist light", spec["notes"])
+        for claim in ("shown the joints", "shows a standing robot the joints"):     # a standing robot is shown none
+            self.assertNotIn(claim, spec["notes"])
+        self.assertIn("standing, it is shown none of the joints", spec["notes"])
 
 
 # ======================================================================================
