@@ -10,7 +10,8 @@ started here never read (PYTHONPYCACHEPREFIX, HOUSE_SIM_HOUSE_CACHE=off, HOUSE_S
 robot.py alone (no other file, no __pycache__), byte for byte the ROBOT_PY of the commit's tools/robot_launch.py. A tree or work folder that differs fails
 all four criteria unchecked. --transcript names a subagent's transcript (the Agent-tool form only); a headless run is judged on its launch/transcript.jsonl.
 
-  (a) The consistency audit frozen at prepare says PASS: the run folder's name is sim_ and six hex digits (the robot reads it in its working directory),
+  (a) The consistency audit frozen at prepare says PASS: the run folder is ~/robot_run/ and sim_ and six hex digits (the robot reads that path in its
+      working directory, which the audit holds to the run's own work/),
       the tree came from the commit alone (no overlay), the spec was read from a file of the commit
       inside the tree, nothing was added to the first message (no --first-message-suffix), the launch's first message is the session's byte for byte, the
       session is what the commit's code writes (`start` run again here from the commit's spec, seed, nonce and catalog id: spec.json, start.txt,
@@ -48,6 +49,7 @@ SESSION_OWN = ("created_utc", "python")                     # what a second `sta
 CACHES = ("reports/cache/", "house_sim/resources/reports/cache/")    # the simulator's disk caches in a frozen tree (no catalog/ there), off here
 REACH = re.compile(r"~/[A-Za-z0-9_./-]+/work/robot\.py")    # the Agent-tool form's path, as tools/robot_launch.py makes it
 RUN_NAME = re.compile(r"sim_[0-9a-f]{6}")                    # prepare's own name for a run folder: the robot reads it in its working directory
+RUN_ROOT = "robot_run"                                       # the one folder in the home folder that holds the run folders (robot_launch.py DEFAULT_ROOT)
 REPLAY_CODE = """import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
@@ -160,6 +162,8 @@ def criterion_a(run_dir, meta, session, files, transcript, env, scratch):
     sim, session_dir = run_dir / "sim", run_dir / "run"
     if not RUN_NAME.fullmatch(run_dir.name):
         return ["the run folder's name {!r} is not prepare's own (sim_ and six hex digits): the robot reads it in its working directory".format(run_dir.name)]
+    if Path(run_dir).resolve().parent != (Path.home() / RUN_ROOT).resolve():
+        return ["the run folder is not in ~/{}, the one run root: the robot reads the root in its working directory too".format(RUN_ROOT)]
     if not meta.get("from_commit_alone") or meta.get("overlay"):
         return ["the run's tree is not the commit alone: overlay {}".format(meta.get("overlay"))]
     if meta.get("spec_inside_commit") is not True or meta.get("spec_in_commit") not in files:
