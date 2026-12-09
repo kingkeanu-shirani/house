@@ -8,7 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from tests.test_robot_verdict import CROUCHING, Runs, make_spec
+from tests import test_robot_verdict as V      # by module: a TestCase imported by name would run here a second time
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL = "claude-opus-5-5"
@@ -51,11 +51,11 @@ def transcript_records(run_dir):
     return out
 
 
-class TestColdCheck(Runs):
+class TestColdCheck(V.Runs):
     @classmethod
     def setUpClass(cls):
-        Runs.setUpClass.__func__(cls)
-        spec = make_spec("X-COLD-CHECK-TEST-01", [{"label": "crouching", "pred": CROUCHING}])
+        V.Runs.setUpClass.__func__(cls)
+        spec = V.make_spec("X-COLD-CHECK-TEST-01", [{"label": "crouching", "pred": V.CROUCHING}])
         cls.good = cls.laid_out(cls.make_run("good", spec, ['{"action": "crouch"}', '{"action": "done"}']))
         cls.bad = cls.laid_out(cls.make_run("bad", spec, ['{"action": "look"}', '{"action": "done"}']))
 
