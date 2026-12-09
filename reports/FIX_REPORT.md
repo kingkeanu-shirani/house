@@ -262,8 +262,9 @@ Still open:
   CPU than the baseline suite (3,763 s against 3,018 s). Without it, about the same (3,100 s).
 - **Cached houses in the checkout.** `test_eval_viewer.py` writes cached houses into the git-ignored `reports/cache/`
   (`HUMAN_REVIEW.md`, "Merge state").
-- **Sight and perception.** The corner-cell fault (geometry:2) and the recycling-bin reading outside its tolerance
-  (T-c49fadcea69182-01) wait on the owner (`HUMAN_REVIEW.md` 1.5 and 1.1).
+- **Sight and perception.** The corner-cell fault (geometry:2) waits on the owner (`HUMAN_REVIEW.md` 1.5). The
+  recycling-bin reading outside its tolerance (T-c49fadcea69182-01) was fixed on 2026-12-05 (`HUMAN_REVIEW.md` 1.1
+  item 4).
 
 ## 3. Metrics before and after
 
@@ -528,8 +529,9 @@ Each item points to a section of `HUMAN_REVIEW.md`.
    is out of date, and `tools/run_ci_local.py` runs CI's steps.
 5. **Judgement calls.**
    - 1.1: two spec edits (A-926bc611ae9158-01, T-28ff695081cd2c-01; the other three were signed off in [#15]); the
-     sink-base plumbing layout; T-c49fadcea69182-01's tolerance. The gate verdict changes need nothing more: the gate
-     is gone and [#15] is merged.
+     sink-base plumbing layout; T-c49fadcea69182-01's tolerance (*fixed 2026-12-05*: an honest report of the
+     robot's own reading passes, 1.1 item 4). The gate verdict changes need nothing more: the gate is gone and [#15]
+     is merged.
    - 1.2: whether schema-3 tasks also get state-backed milestone credit.
    - 1.4: whether the kept skip guards need a check now that the gate is gone. *Done 2026-12-04 (owner: "do as you
      recommend"):* a skip or expected failure in a full-domain correctness run fails `tools/green_tests.py` unless its

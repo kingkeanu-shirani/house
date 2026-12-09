@@ -1606,6 +1606,7 @@ baseline=None, world=None)`, `report(..., corrects=<n>)`, `reports.validate_expe
 of a mess entity log flows.
 
 **Perception evidence (kernel/realism.py, house_sim/tasks/perceive.py, WP7).** `Realism.acts`, `Realism.grants_log`,
+`Realism.readings` and `Realism.readings_view()` (evaluation's `mind.readings`: docs/PERCEPTION.md),
 `Realism.observed` (an `ObservationLog` with `stamps` and `evidence`), `Realism.settle_moves()`,
 `Realism.track_moves`, `Realism.unfamiliar_names(every=False)`, `Knowledge.levels`, `Knowledge.retain`,
 `realism.INTRINSIC_FIELDS`; `perceive.enable(env)`, `perceive.index(env)`, `perceive.report_gaps(env, task,

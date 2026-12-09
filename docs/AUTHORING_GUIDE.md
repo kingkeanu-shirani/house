@@ -341,6 +341,10 @@ Entries about asking, telling, remembering and who asked use the canonical forms
   arrange, `prior_knowledge` with a snapshot, then the setup moves (the robot does not know them; `diff` against the
   snapshot finds them); "where I usually put it" uses prior beliefs and `history:<id>` memories (the people history
   synthesizer, adoption round); prior `seen` levels inspect / read give knowledge that lapses once the thing moved.
+- **Reported readings** (realistic perception): a number the robot reads at inspect level is its own fixed draw, so
+  score the report as within the tolerance of the truth or one of its readings, `{"any": [{"path": ..., "op":
+  "approx", "value": [truth, tol]}, {"path": ..., "op": "in", "ref": "mind.readings.<id>.<field>"}]}`
+  (docs/PERCEPTION.md "Readings an honest report may give"); keep the tolerance tight enough that a guess fails.
 - **Who asked**: `request` (TIME-EVAL's spec key: `from`, `channel`, `room`, `gesture`, `subject`,
   `phrasings_by_role`) reaches the agent as `obs.request`; a child's request is not an adult's (authority checks are
   people's), and with realistic perception a request in the dark comes from a shape.
