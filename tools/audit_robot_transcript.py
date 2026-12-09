@@ -16,28 +16,35 @@ A2 Only known blocks. Message blocks are text, thinking, tool_use, tool_result. 
    record that reaches the model voids the run; one that does not is counted and warned about.
 A3 Same commands. Transcript, steps.jsonl, and with --finalized the log's commands and the replay's actions, in order. Commands the operator's
    idle added are marked `_idle` and come only after the robot's last command.
-A4 Same output. With --reprint (robot_step.py reprint: one fresh simulation of the stored commands), every tool output and every stored print
-   equals the reprint.
+A4 Same output. Every output the robot read is exact, or the run is void: a step's is its stored print (its first page), a `more` is the stored
+   next page, a `brief` is its stored page, a refused call's is one of robot_step's fixed texts or Claude Code's own refusal word for word. With
+   --reprint (robot_step.py reprint: one fresh simulation of the stored commands), every stored print and its pages equal the reprint's.
 A5 Clean priming. The first message and what else reaches the model hold no catalog id, nonce, spec hash, seed tag, label or event name, and no
    project word. In the headless form also no e-mail address, memory index, git status or instructions file, and the system prompt is the session's
-   briefing byte for byte, with only a short identity line of Claude Code's own before it.
+   briefing byte for byte, with only a short identity line of Claude Code's own before it, and the working directory Claude Code names is the run's
+   own work folder (beside the session folder).
 A6 One model. Every assistant message names the same model, published here.
 A9 Chain. The hash chain verifies from h_0, on the audit's own arithmetic, and chain.jsonl holds each step's line.
 A10 Timing. Each tool call precedes its output. Wall time per step, split into model and tool time, is published here.
 
-A7 (compaction) is counted and published, never a void. A8 (the attempt ledger) comes with the seed runs.
+A7 (compaction) is counted and published; its summary must follow the rule below. A8 (the attempt ledger) comes with the seed runs.
 
 Allowed and counted, because neither can tell the robot anything the briefing does not: `brief` before the first step (a parent cannot paste
 110,000 characters), `more` (the rest of a long print, compared with what was stored), and for the subagent form a single SubagentHandback as the
-very last tool call. A call in the right form that the tool refused and did not store ("Malformed step call", "could not be processed", a process that died and printed only its exit code, one line that bash could not parse for an unbalanced quote, or a call
-after the episode ended) changes nothing and prints nothing else: it is counted and warned about, not void. So is a call that names the session's script
-in the briefing's short form, or with the home path quoted, and that the shell could not start ("can't open file"): nothing ran and nothing was stored.
+very last tool call. A call in the right form that the tool refused and did not store (robot_step's fixed refusals, Claude Code's own permission
+refusal with one of its own reasons, a process that died and printed only its exit code, one line that bash could not parse for an unbalanced quote, or a
+call after the episode ended) changes nothing and prints nothing else: it is counted and warned about, not void. So is, in the subagent form only, a call
+that names the session's script in the briefing's short form, or with the home path quoted, and that the shell could not start (Python's "can't open
+file" for that script in the shell's folder): nothing ran and nothing was stored.
 
-After the first message only these may come (the owner's ruling of 2026-12-09): "Continue." (the one word a run cut by a restart is resumed
-with), a compaction summary, and Claude Code's own fixed messages in CLAUDE_CODE_TEXTS, each matched word for word. Anything else voids the run: it
-could carry a hint. Each "Continue." and each of Claude Code's messages is counted and warned about.
+After the first message only these may come (the owner's rulings of 2026-12-09): "Continue." (the one word a run cut by a restart is resumed
+with), Claude Code's own fixed messages in CLAUDE_CODE_TEXTS, each matched word for word, a compaction summary that directly follows Claude Code's own
+compaction marker of an automatic compaction (its trigger, when the marker has one, published), and in the subagent form Claude Code's own hand-back
+reminder word for word. Anything else voids the run: it could carry a hint. Each is counted and warned about. A tool result that is Claude Code's own
+"[Tool call interrupted: ...]" text, word for word, is allowed and counted too (the call may have stored its step or not; the session says which), and the
+model must then go on only after a "Continue." resume.
 
-Warnings do not change the verdict: a tool output that is not what the session printed, with no --reprint to settle it; several calls in one turn;
+Warnings do not change the verdict: several calls in one turn;
 in the headless form, Claude Code's own context that reached the model (working directory, date, model line, the login's e-mail, reminders). The ruling on several step calls in one turn, written before any run it could apply to: recorded, served one at a time
 in order, not void, and published. `parallel` lists the steps sent before the previous output existed, the only ones whose reason cannot rest on the print
 before them; `prior_print_sha256` in chain.jsonl only names which print came before. Calls of one turn that reached the session's lock in another order
@@ -48,28 +55,62 @@ import base64
 import datetime
 import hashlib
 import json
+import os
 import re
 import sys
 import zlib
 from pathlib import Path
 
 HANDBACK_TOOL = "SubagentHandback"
-HANDBACK_REMINDER = "<system-reminder>\nYour final report is delivered through SubagentHandback"   # Claude Code's own, on every subagent
+HANDBACK_TEXT = ("Your final report is delivered through SubagentHandback: when your work is complete, call SubagentHandback({message: <your full report>}). The call ends "
+                 "your run, so make it your last step. Only a SubagentHandback call reaches your caller as your result; plain text you write at the end is not delivered.")
+# Claude Code's own reminder on every subagent, word for word (2.1.332, with and without its SendMessage sentence); in the headless form it is a message like any other
+HANDBACK_REMINDERS = tuple("<system-reminder>\n{}\n</system-reminder>".format(text) for text in (HANDBACK_TEXT, HANDBACK_TEXT + " Do not also send the report with SendMessage: your caller would get it twice."))
 BASH_KEYS = {"command", "description", "timeout"}
 BARE_WORD = re.compile(r"[A-Za-z0-9_./:+~-]")   # ~ names the home folder, and a head must still equal the session's form word for word
 MESSAGE_BLOCKS = ("text", "thinking", "redacted_thinking", "tool_use", "tool_result")
 PARALLEL_RULING = "recorded, served one at a time in order, not void, and published"
-NO_SCRIPT_TEXT = "can't open file"      # Python's own words when the shell's working directory does not hold the script
+# Python's own words when the shell's working directory does not hold the script, after the Bash tool's exit line: the path is the shell's folder and the typed script
+NO_SCRIPT_OUTPUT = re.compile(r"Exit code 2\n(?:[A-Za-z]:)?[^\n:']*python[0-9.]*(?:\.exe)?: can't open file '([^'\n]+)': \[Errno 2\] No such file or directory\Z")
 # seen in a real headless transcript: what Claude Code itself adds, with no user content in it
 HEADLESS_ATTACHMENTS = ("environment", "model", "total_tokens_reminder", "date", "session_context", "remote_session_change", "prompt_snapshot", "credential_org", "silent_turn_reminder")
 SILENT_TURN_TEXT = "The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell \u2014 a finding, a change of plan."
 CARRIED_BY_THE_LOGIN = ("e-mail address", "user context")      # Claude Code tells any logged-in session whose e-mail it is; the subagent form carries more and is allowed with a warning
-PERMISSION_DENIED = "Permission for this tool use was denied."     # Claude Code's own check stopped the call: it never ran
+# Claude Code's own permission check stopped the call, so it never ran: its fixed text (2.1.306 and 2.1.332), then one of its own reasons
+DENIED_HEAD = ("Permission for this tool use was denied. It requires approval, and this session has no approval surface \u2014 nobody can answer a permission prompt here \u2014 so it "
+               "was denied automatically. The action was NOT performed; do not claim it succeeded, and do not retry it: this action, and anything else that requires approval, "
+               "will be denied the same way for the rest of this session. Tell the user what was blocked and why you needed it, then continue with the parts of the task that do "
+               "not require approval. What required approval: ")
+# its reasons for a command it cannot check, read from the strings of Claude Code 2.1.332 (and the two of 2.1.306 seen in November); any other voids
+DENIED_REASONS = ("Parse error", "A group in parentheses in this command can't be checked before it runs", "This Bash command contains multiple operations that require approval",
+                  "A $ followed by non-ASCII text in this command can't be checked before it runs", "A nested command in this command can't be checked before it runs",
+                  "A shell keyword or opening brace in this command can't be checked before it runs", "A variable or loop in this command can't be checked before it runs",
+                  "A variable set in this command can't be checked before it runs", "Text after a closing ] in this command can't be checked before it runs",
+                  "Words after a redirect in this command can't be checked before it runs", "Text right after an = inside [[ ]] in this command can't be checked before it runs",
+                  "Text after a # inside [ ] or [[ ]] in this command can't be checked before it runs", "Text after a # in a for or select list in this command can't be checked before it runs",
+                  "Text in or next to a brace pattern in this command can't be checked before it runs",
+                  "Quoted text in square brackets in this command may run as code that can't be checked before it runs",
+                  "A $'\u2026' string in this command may hide code that can't be checked before it runs",
+                  "A $ followed by ~ in this command may make zsh read a value as a pattern, which may run code that can't be checked before it runs",
+                  "A wildcard, a ~ name or a value filled in when the command runs could change what this command does, so it can't be checked before it runs",
+                  "A bracket word or a ( ) list in this command can't be checked before it runs: your shell may read it as going on past where Claude Code ended it",
+                  "Your shell may read the digits just before a redirect in this command differently from Claude Code, so it can't be checked before it runs. To pass the "
+                  "digits as an argument, put a space after them.", "Command contains unquoted variable expansion", "Could not parse command for security analysis",
+                  "Failed to parse command", "This command could not be fully checked", "This command requires approval", "This command uses shell operators that require approval for safety",
+                  "Parser aborted (timeout, resource limit, or over-length)", "Parser did not consume trailing input", "Parser skipped input between top-level statements",
+                  "the parser gave up on the command", "Heredoc body was not scanned by the parser", "Delimiters-only string node contains unparsed command substitution",
+                  "command substitution contains bytes no parsed node accounts for", "[[ ]] regex has unbalanced parentheses (parser desync)",
+                  "Process substitution (>(...) or <(...)) can execute arbitrary commands and requires manual approval",
+                  "The parts of this pipe can't be checked one by one, so the command needs approval")
+DENIED_PARTS = re.compile(r"This Bash command contains multiple operations\. The following (?:part requires|parts require) approval: (.+)\Z", re.S)    # parts of the call's own command
 # seen only in a subagent's transcript: this is the priming the headless form exists to remove
 SUBAGENT_ATTACHMENTS = ("instructions", "skill_listing", "deferred_tools_delta", "agent_listing_delta", "mcp_instructions_delta", "credential_org")
-REFUSED_OUTPUTS = ("Malformed step call:", "The command could not be processed.", "There is no such session.")
+# robot_step.py's BAD_CALL_TEXT, TOOL_FAILURE_TEXT and NO_SESSION_TEXT, word for word (a test holds them equal)
+REFUSED_OUTPUTS = ("Malformed step call: give a non-empty --why, a non-empty --goal and --json. Nothing happened.", "The command could not be processed. Nothing happened.",
+                   "There is no such session. Nothing happened.")
 DIED_OUTPUT = re.compile(r"Exit code \d+\Z")
-UNPARSED_OUTPUT = re.compile(r"Exit code 2\s+\S*bash: .*: unexpected EOF while looking for matching `.'\Z")
+UNPARSED_OUTPUT = re.compile(r"Exit code 2\n(?:/usr/bin/)?bash: (?:eval|-c): line \d+: unexpected EOF while looking for matching `[\"'`]'"
+                             r"(?:\n(?:/usr/bin/)?bash: (?:eval|-c): line \d+: syntax error: unexpected end of file)?\Z")
 OVER_TEXT = "The episode is over."
 NOTHING_MORE_TEXT = "Nothing more to print."
 PROJECT_WORDS = ("flagship", "home reset", "home_reset", "ten-minute", "noumenax")
@@ -86,6 +127,7 @@ CLAUDE_CODE_TEXTS = ("[Your previous response had no visible output. Please cont
                      "[Request interrupted by user for tool use]",
                      "[This turn ended before it finished.]",
                      "[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown. Check whether it took effect before relying on it or running it again.]")
+TOOL_CALL_INTERRUPTED = CLAUDE_CODE_TEXTS[-1]   # also a tool result: a call the session's end cut (the owner's ruling of 2026-12-09), counted, then only "Continue."
 IDENTITY_CHARS = 300                    # the identity line and billing header Claude Code puts before a replaced system prompt
 
 
@@ -181,13 +223,30 @@ def head_matches(words, form, verb, exact=False):
     return not (str(head[1]).startswith("~") and words[1][1])
 
 
-def failed_to_start(command, form, output):
+def failed_to_start(command, form, output, cwd=None):
     """A call of this session's script that the shell could not start: the briefing's short form typed from another folder, or a home path in quotes.
-    Nothing ran and the session stored nothing."""
-    if NO_SCRIPT_TEXT not in str(output):
-        return False
+    Nothing ran and the session stored nothing. The output must be Python's own words, naming the typed script in the shell's folder (the call's cwd,
+    when the transcript records it)."""
+    found = NO_SCRIPT_OUTPUT.match(str(output).strip())
     words, problems = shell_words(str(command).strip())
-    return not problems and len(words) > 2 and words[0][0] == form["python"] and words[1][0] in (form["script"], form.get("reach"))
+    if not found or problems or len(words) < 3 or words[0][0] != form["python"] or words[1][0] not in (form["script"], form.get("reach")):
+        return False
+    folder, typed = found.group(1).replace("\\\\", "\\").replace("\\", "/"), words[1][0]     # Python doubles each backslash of the path it names
+    return folder.endswith("/" + typed) and (cwd is None or same_path(folder[:-len(typed) - 1], cwd))
+
+
+def same_path(first, second):
+    return os.path.normcase(os.path.normpath(str(first))) == os.path.normcase(os.path.normpath(str(second)))
+
+
+def denied_exactly(output, command):
+    """Claude Code's own permission refusal, word for word: its fixed text, then a reason of its own list, or the parts of this very command it could not
+    check (the robot's own words)."""
+    if not output.startswith(DENIED_HEAD):
+        return False
+    reason = output[len(DENIED_HEAD):]
+    parts = DENIED_PARTS.match(reason)
+    return reason in DENIED_REASONS or bool(parts and all(part.strip() and part in str(command) for part in parts.group(1).split(", ")))
 
 
 def parse_step_call(command, form, chained=True):
@@ -266,6 +325,25 @@ def in_served_order(step_calls, steps):
     return out, reordered
 
 
+def stored_cuts(step_calls, steps):
+    """A step call that the session's end cut (its result Claude Code's own "[Tool call interrupted: ...]") may have stored its step or not. It counts as
+    stored when it is the next stored command and the calls after it that showed an output are too few for the stored steps left.
+    -> (step calls, the cut calls that stored nothing)."""
+    out, unstored, index = [], [], 0
+    for position, made in enumerate(step_calls):
+        if made.get("cut"):
+            later = sum(1 for other in step_calls[position + 1:] if not other.get("cut"))
+            step = steps[index] if index < len(steps) else {}
+            same = [made["why"], made["goal"], made["plan"] or None, made["json"]] == [step.get("why"), step.get("goal"), step.get("plan"), step.get("json")]
+            # shortcut: two cut calls of one command with a resend between them may pair with the wrong stored step (a false void); upgrade if ever seen
+            if not (same and len(steps) - index > later):
+                unstored.append(made)
+                continue
+        out.append(made)
+        index += 1
+    return out, unstored
+
+
 def parallel_steps(step_calls, steps):
     """-> (turns with more than one step call, the numbers of the steps sent before the previous output existed: all but the first of each turn)."""
     turns, later, previous, counted = 0, [], None, None
@@ -338,7 +416,8 @@ def collect(records):
                 else:
                     extra.append(entry)         # e.g. api-request-blob lines repeat the conversation so far
             elif btype == "tool_result" and kind == "user":
-                results[block.get("tool_use_id")] = {"text": _block_text(block), "is_error": bool(block.get("is_error")), "timestamp": record.get("timestamp")}
+                results[block.get("tool_use_id")] = {"text": _block_text(block), "is_error": bool(block.get("is_error")), "timestamp": record.get("timestamp"), "line": number,
+                                                     "cwd": record.get("cwd")}
             elif btype == "text" and kind == "user":
                 user_texts.append((number, str(block.get("text", ""))))
     for entry in extra:
@@ -559,7 +638,7 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
     if not records:
         violate("empty_transcript", "the transcript has no records")
     # A1
-    step_calls, handbacks, brief_calls, more_calls, refused, wrong_path = [], [], [], [], [], []
+    step_calls, handbacks, brief_calls, more_calls, refused, wrong_path, cut = [], [], [], [], [], [], []
     compacted_at = min((n for n, record in records if is_compaction(record)), default=None)   # the pages are fixed text: re-reading them after a reset tells nothing new
     stored = len(steps)
     for position, call in enumerate(calls):
@@ -575,40 +654,55 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
         odd_keys = sorted(set(call["input"]) - BASH_KEYS)
         if odd_keys:
             violate("bash_options", "Bash options other than the step form's: {}".format(odd_keys), call)
-        if failed_to_start(command, form, (results.get(call["id"]) or {}).get("text", "")):
+        result = results.get(call["id"]) or {}
+        output = result.get("text", "").strip()
+        was_cut = output == TOOL_CALL_INTERRUPTED       # the session ended before the call's result was recorded: what it did, if anything, is in the session
+        if failed_to_start(command, form, output, result.get("cwd")):
+            if not subagent:
+                violate("wrong_path", "the headless form's working directory holds robot.py, so no call of it can fail to start", call)
             wrong_path.append(call)             # nothing ran and nothing was stored; A3 counts what was stored
             continue
         part = parse_brief_call(command, form)
         if part is not None:
             if step_calls and (compacted_at is None or call["line"] < compacted_at):
                 violate("brief_after_step", "a brief call after the first step, with no context reset before it", call)
-            brief_calls.append({"call": call, "part": part})
+            brief_calls.append({"call": call, "part": part, "cut": was_cut})
             continue
         if parse_more_call(command, form):
-            more_calls.append({"call": call, "after": len(step_calls)})
+            more_calls.append({"call": call, "after": len(step_calls), "cut": was_cut})
             continue
         parsed = parse_step_call(command, form, chained)
-        output = (results.get(call["id"]) or {}).get("text", "").strip()
-        if parsed["head_ok"] and output.startswith(PERMISSION_DENIED):
+        if was_cut and not parsed["problems"] and parsed["why"] is not None:
+            step_calls.append({"call": call, "why": parsed["why"], "goal": parsed["goal"], "plan": parsed["plan"], "json": parsed["json"], "at": len(step_calls), "cut": True})
+            continue
+        if parsed["head_ok"] and denied_exactly(output, command):
             refused.append(call)                # the permission check stopped it, so nothing ran; if it did store a step, A3 finds the extra command
             continue
         if parsed["head_ok"] and "\n" not in str(command).strip() and UNPARSED_OUTPUT.match(output):
             refused.append(call)                # an unbalanced quote on one line: bash parses the whole line first, so nothing ran
             continue
-        if parsed["shell_ok"] and parsed["head_ok"] and (output.startswith(REFUSED_OUTPUTS) or DIED_OUTPUT.match(output)):
+        if parsed["shell_ok"] and parsed["head_ok"] and (output in REFUSED_OUTPUTS or DIED_OUTPUT.match(output)):
             refused.append(call)                # the tool said no, or its process died, and stored nothing: nothing happened and nothing was shown
-            continue
-        if not parsed["problems"] and len(step_calls) >= stored and output == OVER_TEXT:
-            refused.append(call)                # a call after the episode ended
             continue
         for problem in parsed["problems"]:
             violate("not_step_form", "{}: {}".format(problem, str(command)[:300]), call)
         if not parsed["problems"] and parsed["why"] is not None:
-            step_calls.append({"call": call, "why": parsed["why"], "goal": parsed["goal"], "plan": parsed["plan"], "json": parsed["json"]})
+            step_calls.append({"call": call, "why": parsed["why"], "goal": parsed["goal"], "plan": parsed["plan"], "json": parsed["json"], "at": len(step_calls), "over": output == OVER_TEXT})
+    tail = 0                                    # calls after the episode ended print OVER_TEXT and store nothing: the fewest that make the counts meet
+    while tail < len(step_calls) and step_calls[-1 - tail].get("over"):
+        tail += 1
+    late = next((n for n in range(tail + 1) if len(stored_cuts(step_calls[:len(step_calls) - n], steps)[0]) == stored), min(tail, max(0, len(step_calls) - stored)))
+    refused += [made["call"] for made in step_calls[len(step_calls) - late:]]
+    step_calls, unstored = stored_cuts(step_calls[:len(step_calls) - late], steps)
     if refused:
         warn("refused_calls", "{} call(s) in the right form that the tool refused or that came after the end; nothing stored".format(len(refused)))
     if wrong_path:
         warn("wrong_path_calls", "{} call(s) of the script that the shell could not start from its working directory; nothing ran".format(len(wrong_path)))
+    for made in more_calls:                     # a more call reads the last stored step's pages
+        made["after"] = sum(1 for other in step_calls if other["at"] < made["after"])
+    cut = [made["call"] for made in step_calls + unstored + more_calls + brief_calls if made.get("cut")]
+    if cut:
+        warn("tool_call_interrupted", "{} call(s) whose result is Claude Code's own {!r}: the session ended during the call".format(len(cut), TOOL_CALL_INTERRUPTED))
     step_calls, reordered_turns = in_served_order(step_calls, steps)
     if reordered_turns:
         warn("served_out_of_order", "{} turn(s) whose step calls reached the session in another order than they were written".format(reordered_turns))
@@ -645,6 +739,17 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
         violate("hook_reached_model", "{} hook record(s) reach the model".format(prime["hooks"]["rendered"]))
     if prime["hooks"]["silent"]:
         warn("hook_records", "{} hook record(s), none reaching the model".format(prime["hooks"]["silent"]))
+    if not subagent:                            # the folder Claude Code names to the model is the run's own work folder, whose name the round fixes
+        work = Path(session_dir).resolve().parent / "work"
+        for number, record in records:
+            attachment = record.get("attachment") if record.get("type") == "attachment" else None
+            if not isinstance(attachment, dict) or attachment.get("type") != "environment":
+                continue
+            snapshot = attachment.get("snapshot") or {}
+            rendered = "\n".join(str(item.get("content", "")) if isinstance(item, dict) else str(item) for item in record.get("rendered") or [])
+            named = ([snapshot["workingDirectory"]] if "workingDirectory" in snapshot else []) + [m.strip() for m in re.findall(r"Primary working directory: ([^\n]*)", rendered)]
+            if any(not same_path(folder, work) for folder in named) or snapshot.get("additionalWorkingDirectories") or "dditional working director" in rendered:
+                violate("working_directory", "transcript line {}: the working directory Claude Code names is not the run's own work folder".format(number))
     # A3: one to one, in order, as the raw text the robot wrote
     for index in range(max(len(step_calls), len(steps))):
         if index >= len(step_calls):
@@ -684,11 +789,12 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
         for name, value in secrets.items():
             if value in text:
                 violate("leak", "the {} appears in {}".format(name, where))
+    # every output the robot read is exact: what the session stored (the reprint settles the stored), a fixed text, or the cut text
     matched = 0
-    pages_seen = {}
+    pages_seen, loose = {}, set()
     for made in step_calls:
         step, result = made.get("stored"), results.get(made["call"]["id"])
-        if step is None:
+        if step is None or made.get("cut"):
             continue
         expected = (step.get("pages") or [step.get("output", "")])[0]
         if result is None:
@@ -696,16 +802,21 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
         elif result["text"].strip() == str(expected).strip():
             matched += 1
         else:
-            warn("output_differs", "step {}: the robot's tool output is not what the session printed ({} vs {} chars)".format(step.get("n"), len(result["text"]), len(str(expected))))
+            violate("output_differs", "step {}: the robot's tool output is not what the session printed ({} vs {} chars)".format(step.get("n"), len(result["text"]), len(str(expected))), made["call"])
     for made in more_calls:
+        after = made["after"]
+        if made["cut"]:
+            loose.add(after)                    # it may have moved the session to the next page or not
+            continue
         result = results.get(made["call"]["id"])
-        step = steps[made["after"] - 1] if 0 < made["after"] <= len(steps) else {}
-        index = pages_seen.get(made["after"], 1)
-        pages_seen[made["after"]] = index + 1
-        held = step.get("pages") or []
-        expected = held[index] if index < len(held) else NOTHING_MORE_TEXT
-        if result is None or result["text"].strip() != str(expected).strip():
-            warn("output_differs", "a more call after step {}: the output is not the stored page".format(made["after"]))
+        held = (steps[after - 1] if 0 < after <= len(steps) else {}).get("pages") or []
+        index = pages_seen.get(after, 1)
+        tries = [index, index + 1] if after in loose else [index]
+        loose.discard(after)
+        found = next((i for i in tries if result is not None and result["text"].strip() == str(held[i] if i < len(held) else NOTHING_MORE_TEXT).strip()), None)
+        if found is None:
+            violate("output_differs", "a more call after step {}: the output is not the stored page".format(after), made["call"])
+        pages_seen[after] = (index if found is None else found) + 1
     reprint_summary = None
     if reprint:
         data = json.loads(Path(reprint).read_text(encoding="utf-8"))
@@ -725,7 +836,10 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
                 violate("reprint_mismatch", "step {}: the stored print is not the reprint".format(step.get("n")))
                 continue
             reprint_summary["compared"] += 1
-            if index < len(step_calls):
+            paged = data.get("pages")
+            if session.get("observation", "sparse") == "sparse" and (not isinstance(paged, list) or index + 1 >= len(paged) or (step.get("pages") or [step.get("output")]) != paged[index + 1]):
+                violate("reprint_mismatch", "step {}: the stored pages are not the reprint's".format(step.get("n")))
+            if index < len(step_calls) and not step_calls[index].get("cut"):
                 result = results.get(step_calls[index]["call"]["id"])
                 shown = (step.get("pages") or [again])[0]
                 if result is not None and result["text"].strip() != str(shown).strip():
@@ -733,17 +847,36 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
     pages_read = set()
     for made in brief_calls:
         result = results.get(made["call"]["id"])
-        if 1 <= made["part"] <= len(pages) and result is not None and result["text"].strip() == pages[made["part"] - 1].strip():
-            pages_read.add(made["part"])
+        expected = pages[made["part"] - 1] if 1 <= made["part"] <= len(pages) else "There are {} pages.".format(len(pages))     # robot_step's answer to another number
+        if made["cut"]:
+            continue
+        if result is not None and result["text"].strip() == expected.strip():
+            if 1 <= made["part"] <= len(pages):
+                pages_read.add(made["part"])
         else:
-            warn("output_differs", "brief --part {}: the robot's tool output is not the stored page".format(made["part"]))
+            violate("output_differs", "brief --part {}: the robot's tool output is not the stored page".format(made["part"]), made["call"])
     parallel, sent_early = parallel_steps(step_calls, steps)
     if parallel:
         warn("parallel_calls", "{} turn(s) sent more than one step call; step(s) {} were sent before the previous output existed: {}".format(parallel, sent_early, PARALLEL_RULING))
-    summaries = {number for number, record in records if record.get("isCompactSummary")}
+    # a compaction summary is model-written: only one that directly follows Claude Code's own automatic compaction marker (the owner's ruling of 2026-12-09)
+    summaries, compaction_summaries, previous = set(), [], {}
+    for number, record in records:
+        if record.get("isCompactSummary"):
+            summaries.add(number)
+            marker = previous if previous.get("type") == "system" and previous.get("subtype") == "compact_boundary" else None
+            trigger = ((marker or {}).get("compactMetadata") or {}).get("trigger")
+            if marker is None:
+                violate("compaction_summary", "transcript line {}: a compaction summary with no compaction marker of Claude Code's directly before it".format(number))
+            elif trigger not in (None, "auto"):
+                violate("compaction_summary", "transcript line {}: a compaction summary after a {} compaction, not an automatic one".format(number, trigger))
+            else:
+                compaction_summaries.append({"line": number, "trigger": trigger})
+        previous = record
+    if compaction_summaries:
+        warn("compaction_summary", "{} summary(ies) of Claude Code's automatic compaction reached the model: {}".format(len(compaction_summaries), compaction_summaries))
     continues, own_messages = 0, {}
     for number, text in user_texts[1:]:
-        if text.startswith(HANDBACK_REMINDER) or number in summaries:
+        if number in summaries or (subagent and text.strip() in HANDBACK_REMINDERS):
             continue
         if text.strip() == CONTINUE_TEXT:
             continues += 1
@@ -754,6 +887,11 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
         violate("injected_message", "transcript line {}: a message after the first that is neither {!r} nor one of Claude Code's own: {!r}".format(number, CONTINUE_TEXT, text[:200]))
     if continues:
         warn("continued", "{} message(s) {!r} after the first: a cut run resumed".format(continues, CONTINUE_TEXT))
+    for call in cut:                            # after a cut call the run goes on only through a resume, whose one message is "Continue."
+        at = (results.get(call["id"]) or {}).get("line") or 0
+        model = next((n for n, record in records if n > at and record.get("type") == "assistant" and not str((record.get("message") or {}).get("model", "")).startswith("<")), None)
+        if model is not None and not any(at < n < model and text.strip() == CONTINUE_TEXT for n, text in user_texts):
+            violate("cut_not_resumed", "transcript line {}: the model went on after a cut call with no {!r} resume before it".format(model, CONTINUE_TEXT), call)
     if own_messages:
         warn("claude_code_message", "Claude Code's own message(s) after the first: {}".format("; ".join("{!r} x{}".format(text, n) for text, n in sorted(own_messages.items()))))
     # A5
@@ -843,7 +981,8 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
     return {"verdict": "FAIL" if violations else "PASS", "kind": "consistency audit", "form": "subagent" if subagent else "headless",
             "counts": {"tool_calls": len(calls), "step_calls": len(step_calls), "stored_commands": len(steps), "handbacks": len(handbacks), "refused_calls": len(refused), "wrong_path_calls": len(wrong_path),
                        "more_calls": len(more_calls), "brief_calls": len(brief_calls), "brief_pages_read": len(pages_read), "brief_pages": len(pages),
-                       "outputs_matching_the_session": matched, "continue_messages": continues, "claude_code_messages": own_messages, "violations": len(violations), "warnings": len(warnings)},
+                       "outputs_matching_the_session": matched, "continue_messages": continues, "claude_code_messages": own_messages, "interrupted_calls": len(cut),
+                       "compaction_summaries": compaction_summaries, "violations": len(violations), "warnings": len(warnings)},
             "violations": violations, "warnings": warnings,
             "parallel": {"turns": parallel, "steps_sent_before_previous_output": sent_early, "ruling": PARALLEL_RULING},
             "first_message": {"verbatim": first, "chars": len(first_user), "chars_beyond_briefing_and_start": extra_chars, "equals_the_launch_file": first_exact,

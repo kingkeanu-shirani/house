@@ -4,7 +4,7 @@
     python tools/robot_launch.py prepare --commit REV --spec FILE [--catalog-id ID] --seed N [--nonce TEXT] [--root DIR] [--name sim_x] [--agent-tool-form]
     python tools/robot_launch.py launch --run-dir DIR [--dry] [--stall-s 900] [--max-wall-s 14400]
     python tools/robot_launch.py resume --run-dir DIR --cause TEXT [--dry] [--stall-s 900] [--max-wall-s 14400]
-    python tools/robot_launch.py audit --run-dir DIR [--transcript FILE] [--finalized OUT]
+    python tools/robot_launch.py audit --run-dir DIR [--transcript FILE (the Agent-tool form only)] [--finalized OUT]
     python tools/robot_launch.py finalize --run-dir DIR --out OUT [--agent-label TEXT] [--stop-reason TEXT]
 
 `prepare` makes a neutral run directory: a frozen `git archive` of the named commit in sim/, the session in run/, and work/ with
@@ -229,7 +229,7 @@ def cmd_prepare(args):
     spec_path = in_tree if in_tree is not None and in_tree.is_file() else spec.resolve()
     inside = spec_path == in_tree and in_tree.is_relative_to(sim.resolve())         # a path through ".." is not inside
     (run_dir / WORK).mkdir()
-    (run_dir / WORK / "robot.py").write_text(ROBOT_PY, encoding="utf-8")
+    (run_dir / WORK / "robot.py").write_bytes(ROBOT_PY.encode("utf-8"))       # these bytes exactly: the pass check compares them with the commit's
     start = ["start", "--session", str(run_dir / "run"), "--spec", str(spec_path), "--seed", str(args.seed), "--robot-script", "robot.py"]
     if reach:
         start += ["--reach", reach]                 # a subagent has another working directory
@@ -511,6 +511,8 @@ def cmd_audit(args):
     """A4's fresh reprint from the frozen tree, then the frozen audit over the child's transcript."""
     run_dir = Path(args.run_dir).resolve()
     meta = _load_meta(run_dir)
+    if args.transcript and meta.get("form") != "agent_tool":
+        raise LaunchError("--transcript is for the Agent-tool form: a headless run is audited on its own launch/transcript.jsonl")
     transcript = Path(args.transcript).resolve() if args.transcript else run_dir / "launch" / "transcript.jsonl"
     if not transcript.is_file():
         raise LaunchError("no transcript in {}".format(transcript))

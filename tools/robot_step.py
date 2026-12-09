@@ -468,7 +468,8 @@ def cmd_start(args):
         raise OperatorError("the session folder is not empty: a session is never restarted in place")
     spec = load_spec_file(args.spec, args.catalog_id)
     try:
-        episode = splits.episodes("dev", [spec], seeds=[int(args.seed)], perception="realistic")[0]
+        split = "train" if splits.TRAIN_BASE <= int(args.seed) < splits.PRIVATE_BASE else "dev"     # a train seed's episode says so (seed_tag's own ranges)
+        episode = splits.episodes(split, [spec], seeds=[int(args.seed)], perception="realistic")[0]
     except ValueError as exc:
         raise OperatorError("seed refused: {}".format(exc))
     nonce = args.nonce or secrets.token_hex(16)
@@ -700,6 +701,8 @@ def cmd_reprint(args):
     agent = out.agent
     value = {"format": "house-robot-reprint-v1", "commands": len(commands), "observation": session.get("observation"), "prints": agent.prints, "digests": agent.digests,
              "code_fingerprint": session["versions"].get("code_fingerprint"), "prompt_sha256": sha256_text(briefing_text(system_prompt_of(agent.catalog), session))}
+    if session.get("observation") == "sparse":      # each print as the step paged it, so the audit holds the stored pages to the reprint too
+        value["pages"] = [_printer().pages(text, _more_line(session)) for text in agent.prints]
     path = Path(args.out).resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     _write_text(path, json.dumps(value, ensure_ascii=False))
@@ -720,7 +723,7 @@ def _write_run_files(out, session, spec, record, status, aborted, versions, run_
               "tokens": {"input": 0, "output": 0}, "cost_usd": 0.0, "invalid_steps": sum(r["invalid_steps"] for r in done),
               "end_reasons": {r["end_reason"]: 1 for r in done}}
     info = {"format": "house-harness-run-v1", "harness_version": run.HARNESS_VERSION, "run_id": run_id, "status": status,
-            "agent": AGENT_NAME, "agent_spec": AGENT_NAME, "agent_label": label, "privileged": False, "split": "dev",
+            "agent": AGENT_NAME, "agent_spec": AGENT_NAME, "agent_label": label, "privileged": False, "split": session["episode"]["split"],
             "filters": {"ids": [cid], "sections": None, "kinds": None, "domains": None, "limit": None, "seeds_per_entry": None},
             "seeds": [session["seed"]], "caps": caps, "workers": 1, "perception": "realistic", "perception_modes": [mode],
             "privileged_perception": False, "camera": session.get("camera"),
