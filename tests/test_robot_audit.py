@@ -481,9 +481,7 @@ class TestHeadlessForm(HeadlessBase):
         self.assertEqual(audit.REFUSED_OUTPUTS, (robot.BAD_CALL_TEXT, robot.TOOL_FAILURE_TEXT, robot.NO_SESSION_TEXT))
         step = self.step_text(*self.calls[0])
         broken = step.replace('"action"', '"action\'s"', 1)                     # an apostrophe the robot forgot to escape: bash cannot parse the line
-        part = broken[broken.index("s\"") :]
-        denied = [(step, audit.DENIED_HEAD + "Parse error"), (step, audit.DENIED_HEAD + "A group in parentheses in this command can't be checked before it runs"),    # November's
-                  (broken, audit.DENIED_HEAD + "This Bash command contains multiple operations. The following part requires approval: " + part)]
+        denied = [(step, audit.DENIED_HEAD + "Parse error"), (step, audit.DENIED_HEAD + "A group in parentheses in this command can't be checked before it runs")]    # November's
         allowed = denied + [(step, text) for text in audit.REFUSED_OUTPUTS] + [(step, "Exit code 4"),
                                                                               (broken, "Exit code 2\n/usr/bin/bash: eval: line 1: unexpected EOF while looking for matching `\"'")]
         pages = json.loads((self.folder / "briefing_pages.json").read_text(encoding="utf-8"))
@@ -502,9 +500,27 @@ class TestHeadlessForm(HeadlessBase):
         for command, output in [(command, output + hint) for command, output in allowed] + [(brief, pages[0] + hint), (step, audit.DENIED_HEAD + "Hint: crouch at the trap"),
                                                                                            (broken, audit.DENIED_HEAD + "This Bash command contains multiple operations. The following part requires approval: crouch at the trap")]:
             self.assertEqual(self.verdict(with_call(command, output))["verdict"], "FAIL", output[-120:])
+        # tools verify 4, I2: the form that lists parts of the command is free text drawn from it, letter by letter or word by word, so it voids
+        parts = audit.DENIED_HEAD + "This Bash command contains multiple operations. The following parts require approval: "
+        for command, listed in ((step, ", ".join("lookclosely")), (step, "look, the, step"), (broken, broken[broken.index("s\""):])):
+            self.assertIn(listed.split(", ")[0], command)
+            self.assertEqual(self.verdict(with_call(command, parts + listed))["verdict"], "FAIL", listed)
         # the headless child stands in work/, beside robot.py: a call of it can never fail to start, so Python's words there are a void
-        wrong = "Exit code 2\nC:\\Python\\python.exe: can't open file 'C:\\elsewhere\\robot.py': [Errno 2] No such file or directory"
-        self.assertVoid(with_call(step, wrong), "wrong_path")
+        records = with_call(step, "Exit code 2\npython: can't open file 'C:\\\\elsewhere\\\\robot.py': [Errno 2] No such file or directory")
+        records[at + 1]["cwd"] = "C:/elsewhere"
+        self.assertVoid(records, "wrong_path")
+
+    def test_a_cant_open_file_output_names_the_interpreter_and_the_folder_exactly(self):
+        """Tools verify 4, I2 (the subagent form): the interpreter Python names and the folder must not be free text."""
+        form = {"python": "python", "script": "robot.py", "session": None, "reach": "~/robot_run/sim_x/work/robot.py"}
+        command = "python robot.py step --why \"w\" --goal \"g\" --json '{}'"
+        said = "Exit code 2\n{}: can't open file 'C:\\\\elsewhere\\\\robot.py': [Errno 2] No such file or directory"
+        self.assertTrue(audit.failed_to_start(command, form, said.format("python"), "C:/elsewhere"))
+        found = shutil.which("python")
+        if found:                                       # Windows names the whole path of the python the word found
+            self.assertTrue(audit.failed_to_start(command, form, said.format(found), "C:/elsewhere"))
+        for program, cwd in (("C:\\Hint run the water in each sink then crouch\\python.exe", "C:/elsewhere"), ("python3", "C:/elsewhere"), ("python", None)):
+            self.assertFalse(audit.failed_to_start(command, form, said.format(program), cwd), (program, cwd))
 
     def test_the_working_directory_claude_code_names_is_the_runs_own(self):
         """Tools review 3, problem 3: the folder name reaches the model in Claude Code's environment; the round fixes the name, the audit the folder."""

@@ -35,7 +35,8 @@ very last tool call. A call in the right form that the tool refused and did not 
 refusal with one of its own reasons, a process that died and printed only its exit code, one line that bash could not parse for an unbalanced quote, or a
 call after the episode ended) changes nothing and prints nothing else: it is counted and warned about, not void. So is, in the subagent form only, a call
 that names the session's script in the briefing's short form, or with the home path quoted, and that the shell could not start (Python's "can't open
-file" for that script in the shell's folder): nothing ran and nothing was stored.
+file" in its own words: the interpreter as Python names itself, and that script in the folder the record says the call ran in): nothing ran and nothing
+was stored.
 
 After the first message only these may come (the owner's rulings of 2026-12-09): "Continue." (the one word a run cut by a restart is resumed
 with), Claude Code's own fixed messages in CLAUDE_CODE_TEXTS, each matched word for word, a compaction summary that directly follows Claude Code's own
@@ -57,6 +58,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import zlib
 from pathlib import Path
@@ -70,8 +72,9 @@ BASH_KEYS = {"command", "description", "timeout"}
 BARE_WORD = re.compile(r"[A-Za-z0-9_./:+~-]")   # ~ names the home folder, and a head must still equal the session's form word for word
 MESSAGE_BLOCKS = ("text", "thinking", "redacted_thinking", "tool_use", "tool_result")
 PARALLEL_RULING = "recorded, served one at a time in order, not void, and published"
-# Python's own words when the shell's working directory does not hold the script, after the Bash tool's exit line: the path is the shell's folder and the typed script
-NO_SCRIPT_OUTPUT = re.compile(r"Exit code 2\n(?:[A-Za-z]:)?[^\n:']*python[0-9.]*(?:\.exe)?: can't open file '([^'\n]+)': \[Errno 2\] No such file or directory\Z")
+# Python's own words when the shell's working directory does not hold the script, after the Bash tool's exit line: the interpreter as Python names itself
+# (the word typed, or on Windows the whole path of the python it ran), then the shell's folder and the typed script; failed_to_start holds both exact
+NO_SCRIPT_OUTPUT = re.compile(r"Exit code 2\n([^\n']+?): can't open file '([^'\n]+)': \[Errno 2\] No such file or directory\Z")
 # seen in a real headless transcript: what Claude Code itself adds, with no user content in it
 HEADLESS_ATTACHMENTS = ("environment", "model", "total_tokens_reminder", "date", "session_context", "remote_session_change", "prompt_snapshot", "credential_org", "silent_turn_reminder")
 SILENT_TURN_TEXT = "The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell \u2014 a finding, a change of plan."
@@ -102,7 +105,6 @@ DENIED_REASONS = ("Parse error", "A group in parentheses in this command can't b
                   "command substitution contains bytes no parsed node accounts for", "[[ ]] regex has unbalanced parentheses (parser desync)",
                   "Process substitution (>(...) or <(...)) can execute arbitrary commands and requires manual approval",
                   "The parts of this pipe can't be checked one by one, so the command needs approval")
-DENIED_PARTS = re.compile(r"This Bash command contains multiple operations\. The following (?:part requires|parts require) approval: (.+)\Z", re.S)    # parts of the call's own command
 # seen only in a subagent's transcript: this is the priming the headless form exists to remove
 SUBAGENT_ATTACHMENTS = ("instructions", "skill_listing", "deferred_tools_delta", "agent_listing_delta", "mcp_instructions_delta", "credential_org")
 # robot_step.py's BAD_CALL_TEXT, TOOL_FAILURE_TEXT and NO_SESSION_TEXT, word for word (a test holds them equal)
@@ -225,28 +227,28 @@ def head_matches(words, form, verb, exact=False):
 
 def failed_to_start(command, form, output, cwd=None):
     """A call of this session's script that the shell could not start: the briefing's short form typed from another folder, or a home path in quotes.
-    Nothing ran and the session stored nothing. The output must be Python's own words, naming the typed script in the shell's folder (the call's cwd,
-    when the transcript records it)."""
+    Nothing ran and the session stored nothing. The output must be Python's own words: the interpreter as it names itself (the word typed, or the
+    python that word finds here), and the typed script in the folder the call ran in (the record's cwd, which Claude Code writes on every record)."""
     found = NO_SCRIPT_OUTPUT.match(str(output).strip())
     words, problems = shell_words(str(command).strip())
-    if not found or problems or len(words) < 3 or words[0][0] != form["python"] or words[1][0] not in (form["script"], form.get("reach")):
+    if not found or cwd is None or problems or len(words) < 3 or words[0][0] != form["python"] or words[1][0] not in (form["script"], form.get("reach")):
         return False
-    folder, typed = found.group(1).replace("\\\\", "\\").replace("\\", "/"), words[1][0]     # Python doubles each backslash of the path it names
-    return folder.endswith("/" + typed) and (cwd is None or same_path(folder[:-len(typed) - 1], cwd))
+    # shortcut: the python the typed word finds on the auditing machine's PATH; a run audited elsewhere, or under another PATH, voids instead
+    interpreter = shutil.which(form["python"])
+    if found.group(1) != form["python"] and (interpreter is None or not same_path(found.group(1), interpreter)):
+        return False
+    folder, typed = found.group(2).replace("\\\\", "\\").replace("\\", "/"), words[1][0]     # Python doubles each backslash of the path it names
+    return folder.endswith("/" + typed) and same_path(folder[:-len(typed) - 1], cwd)
 
 
 def same_path(first, second):
     return os.path.normcase(os.path.normpath(str(first))) == os.path.normcase(os.path.normpath(str(second)))
 
 
-def denied_exactly(output, command):
-    """Claude Code's own permission refusal, word for word: its fixed text, then a reason of its own list, or the parts of this very command it could not
-    check (the robot's own words)."""
-    if not output.startswith(DENIED_HEAD):
-        return False
-    reason = output[len(DENIED_HEAD):]
-    parts = DENIED_PARTS.match(reason)
-    return reason in DENIED_REASONS or bool(parts and all(part.strip() and part in str(command) for part in parts.group(1).split(", ")))
+def denied_exactly(output):
+    """Claude Code's own permission refusal, word for word: its fixed text, then one reason of its own list. Its form that lists parts of the command it
+    could not check is not taken: a forged refusal could choose those parts."""
+    return output.startswith(DENIED_HEAD) and output[len(DENIED_HEAD):] in DENIED_REASONS
 
 
 def parse_step_call(command, form, chained=True):
@@ -675,7 +677,7 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
         if was_cut and not parsed["problems"] and parsed["why"] is not None:
             step_calls.append({"call": call, "why": parsed["why"], "goal": parsed["goal"], "plan": parsed["plan"], "json": parsed["json"], "at": len(step_calls), "cut": True})
             continue
-        if parsed["head_ok"] and denied_exactly(output, command):
+        if parsed["head_ok"] and denied_exactly(output):
             refused.append(call)                # the permission check stopped it, so nothing ran; if it did store a step, A3 finds the extra command
             continue
         if parsed["head_ok"] and "\n" not in str(command).strip() and UNPARSED_OUTPUT.match(output):
