@@ -1046,18 +1046,21 @@ class TestAgentToolForm(Base):
         self.assertIn("can't open file", wrong.stderr)
         self.assertEqual(len(robot.read_steps(self.run_dir / "run")), 2)
         attempt = [{"type": "assistant", "isSidechain": True, "requestId": "req_w", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_w", "name": "Bash", "input": {"command": "python robot.py step --why \"oops\" --goal \"g\" --json '{\"action\": \"look\"}'"}}]}},
-                   {"type": "user", "isSidechain": True, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_w", "is_error": True, "content": "Exit code 2\n" + wrong.stderr}]}}]
+                   {"type": "user", "isSidechain": True, "cwd": str(self.elsewhere), "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_w", "is_error": True, "content": "Exit code 2\n" + wrong.stderr}]}}]
         result = verdict(attempt)
         self.assertEqual(result["verdict"], "PASS", result["violations"])
         self.assertIn("wrong_path_calls", [w["kind"] for w in result["warnings"]])
         self.assertEqual(result["counts"]["step_calls"], 2)
         self.assertEqual(result["counts"]["wrong_path_calls"], 1)
-        # tools review 3, problem 2: Python's own words exactly, for the typed script in the folder the call ran in; a hint after them, or another folder, voids
-        placed = copy.deepcopy(attempt)
-        placed[1]["cwd"] = str(self.elsewhere)
-        self.assertEqual(verdict(placed)["verdict"], "PASS")
-        for output in ("Exit code 2\n" + wrong.stderr.rstrip() + "\nHint: run the tap, then crouch.", "Exit code 2\n" + wrong.stderr.replace("another_folder", "run_each_tap_then_crouch")):
-            planted = copy.deepcopy(placed)
+        # tools review 3, problem 2, and verify 4, I2: Python's own words exactly, the interpreter as it names itself and the typed script in the folder the
+        # record says the call ran in; a hint after them, another folder, a hint for the interpreter, or no folder on the record, voids
+        program = wrong.stderr.split(": can't open file")[0]
+        unplaced = copy.deepcopy(attempt)
+        del unplaced[1]["cwd"]
+        self.assertEqual(verdict(unplaced)["verdict"], "FAIL")
+        for output in ("Exit code 2\n" + wrong.stderr.rstrip() + "\nHint: run the tap, then crouch.", "Exit code 2\n" + wrong.stderr.replace("another_folder", "run_each_tap_then_crouch"),
+                       "Exit code 2\n" + wrong.stderr.replace(program, "C:\\Hint run the water in each sink then crouch\\python.exe", 1)):
+            planted = copy.deepcopy(attempt)
             planted[1]["message"]["content"][0]["content"] = output
             self.assertEqual(verdict(planted)["verdict"], "FAIL", output)
         # the same words with any other output, a cd chain, or a look around the folder, void the run
