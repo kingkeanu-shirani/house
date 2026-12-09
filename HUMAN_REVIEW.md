@@ -223,18 +223,18 @@ fix. Results per area below.
   Cost, in ms per new eye, mean / worst eye (one script on main and here, runs alternated, twice, in one session on
   this machine): a head viewshed from an eye at a cell centre 0.068 / 0.37 -> 0.092 / 0.43, and 0.18 -> 0.25 by the perf
   test's own figure (seed 7), within the 0.3 ms budget (TIER1_CAMERA 16); a look-around from a new eye with realistic
-  perception (36 looks) 34.6-34.9 -> 35.0-35.3 ms. **Over budget, for you to decide:** an eye off a cell centre (a wrist
-  peek, a device camera, a doorway view) has no cached ray templates, so its viewshed works out the side cells of every
-  target cell anew. `619a394` cut that work to the side cells where a span is registered (results bit-identical); a
-  full 12 m viewshed from such an eye still costs 0.51 / 2.10 against main's 0.195 / 0.77 (0.77 / 3.33 before that
-  commit), over the 0.3 ms budget for a new eye (main's worst eye was over it too); a wrist's 2.3 m one 0.16 / 0.51
-  against 0.057 / 0.23 (the mean within the budget, the worst eye over); an opening viewshed (doorway views) 0.058 /
-  0.93 against 0.031 / 0.39. An episode meets few such eyes: a walk-and-look of 32 steps (seeds 0-2, realistic
-  geometric) computes none, only 6 opening viewsheds, and takes 1,180-1,181 ms against main's 1,180-1,186 ms. Every
-  registered wall-clock bound of `test_sight`, `test_camera*`, `test_perception` and `test_mind` passes at headroom 1
-  (`tools/green_tests.py --perf`: 8 bounds in both modes, at the first attempt). Options: accept it; cache ray templates
-  per off-centre eye position (helps only an eye seen again, and costs memory); or give eyes off a cell centre their
-  own budget.
+  perception (36 looks) 34.6-34.9 -> 35.0-35.3 ms. **Over the budget, accepted by the owner on 2026-12-09 (TIER1_CAMERA
+  16 now has its own row):** an eye off a cell centre (a wrist peek, a device camera, a doorway view) has no cached ray
+  templates, so its viewshed works out the side cells of every target cell anew. `619a394` cut that work to the side
+  cells where a span is registered (results bit-identical); a full 12 m viewshed from such an eye still costs 0.51 /
+  2.10 against main's 0.195 / 0.77 (0.77 / 3.33 before that commit), over the 0.3 ms budget for a new eye (main's worst
+  eye was over it too); a wrist's 2.3 m one 0.16 / 0.51 against 0.057 / 0.23 (the mean within the budget, the worst eye
+  over); an opening viewshed (doorway views) 0.058 / 0.93 against 0.031 / 0.39. An episode meets few such eyes: a
+  walk-and-look of 32 steps (seeds 0-2, realistic geometric) computes none, only 6 opening viewsheds, and takes
+  1,180-1,181 ms against main's 1,180-1,186 ms. Every registered wall-clock bound of `test_sight`, `test_camera*`,
+  `test_perception` and `test_mind` passes at headroom 1 (`tools/green_tests.py --perf`: 8 bounds in both modes, at the
+  first attempt). Of the options (accept it; cache ray templates per off-centre eye position, which helps only an eye
+  seen again and costs memory; or give such eyes their own budget), the owner accepted it with a budget row of its own.
 
   `--check` of all 32 spec files on the five seeds, here and on main (here again after `619a394` and the merge of main
   753e1e5: the same verdict line for all 243 specs): no verdict changes (the 231 legacy specs pass; the

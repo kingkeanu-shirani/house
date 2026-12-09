@@ -270,9 +270,10 @@ read only its own record.
     asked per person in view while the room is lit below 0.36.
   * a viewshed from an eye off a cell centre (wrist peeks, device cameras, doorway views) has no cached ray templates
     and works out the exact side cells (TIER1_CAMERA 5.2) per target cell where a span is registered: a full 12 m one
-    costs 0.51 ms mean, 2.1 ms for the worst eye, 2.6 times main's and over the 0.3 ms per-eye budget of TIER1_CAMERA
-    16; a wrist's 2.3 m one 0.16 ms (worst 0.51 ms) and an opening viewshed 0.058 ms (worst 0.93 ms), 2 to 3 times
-    main's (2026-12-09, HUMAN_REVIEW 1.5, for the owner to decide). An eye at a cell centre stays within the budget.
+    costs 0.51 ms mean, 2.1 ms for the worst eye, 2.6 times main's and over the 0.3 ms budget for an eye at a cell
+    centre (TIER1_CAMERA 16; a wrist's 2.3 m one 0.16 ms (worst 0.51 ms) and an opening viewshed 0.058 ms (worst 0.93
+    ms), 2 to 3 times main's (2026-12-09, HUMAN_REVIEW 1.5; accepted by the owner, with its own budget row). An eye at a
+    cell centre stays within the 0.3 ms.
 
 * Open perception items after phase 1 (catalog/analysis/phase1/INT.json): an unresolved look-alike puddle shows its
   liquid's hazard kind in `grid.hazards` ("slip" vs "wet"; the fix needs the domains' path_blocked and

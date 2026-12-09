@@ -1096,7 +1096,8 @@ obs["grid"]["hazards"]                     # only hazards on cells seen this ste
 
 | item | budget | basis |
 |---|---|---|
-| viewshed per new eye | <= 0.3 ms indoors, <= 1.5 ms outdoors (full); wedge about 20% of that | prototype: 0.13 / 1.37 ms |
+| viewshed per new eye at a cell centre | <= 0.3 ms indoors, <= 1.5 ms outdoors (full); wedge about 20% of that | prototype: 0.13 / 1.37 ms |
+| viewshed per new eye off a cell centre (wrist peeks, device cameras, doorway views; owner, 2026-12-09) | full 12 m <= 0.6 ms mean, <= 2.5 ms worst eye; wrist 2.3 m <= 0.2 ms mean; opening viewshed <= 0.1 ms mean, <= 1 ms worst | measured 0.51 / 2.10, 0.16 / 0.51, 0.058 / 0.93 (below) |
 | geometric observe overhead vs realistic room mode, seed 7 | target 3 ms; test bound 10 ms (a new test, same best-of-5 shape) | measured realistic overhead is already 3.2-5 ms over oracle |
 | look-around observe (6 frames, same eye) | <= 4 ms extra | one viewshed and 6 FOV passes over the candidates |
 | `end_step` | <= 3 ms indoors per step (it computes the step view that observe then reuses); motion frames <= 0.5 ms extra | wedge viewsheds for motion frames |
@@ -1105,14 +1106,14 @@ obs["grid"]["hazards"]                     # only hazards on cells seen this ste
 | `can_see` per call (memo warm) | <= 0.05 ms | sample tests against a cached viewshed |
 | caches | <= 64 rooms x 32 eyes x about 1.5 k floats | |
 
-**Over budget: eyes off a cell centre** (measured 2026-12-09 for geometry:2, HUMAN_REVIEW 1.5; ms per new eye, mean /
-worst eye, main against the fix, alternated runs in one session). A head eye at a cell centre reuses cached ray
-templates: 0.068 / 0.37 -> 0.092 / 0.43, the perf test's figure 0.18 -> 0.25, within the budget. An eye off a cell
-centre (wrist peeks, device cameras, doorway views) has no cached templates and works out the exact side cells (5.2)
-per target cell, only where a span is registered: a full 12 m viewshed 0.195 / 0.77 -> 0.51 / 2.10, over the 0.3 ms
-row; a wrist's 2.3 m one 0.057 / 0.23 -> 0.16 / 0.51; an opening viewshed (5.8) 0.031 / 0.39 -> 0.058 / 0.93. A
-look-around from a new eye costs about 1% more (34.6-34.9 -> 35.0-35.3 ms). Whether that is accepted is the owner's
-call.
+**Eyes off a cell centre, over the original 0.3 ms and accepted** (measured 2026-12-09 for geometry:2, HUMAN_REVIEW 1.5;
+ms per new eye, mean / worst eye, main against the fix, alternated runs in one session). A head eye at a cell centre
+reuses cached ray templates: 0.068 / 0.37 -> 0.092 / 0.43, the perf test's figure 0.18 -> 0.25, within the budget. An
+eye off a cell centre (wrist peeks, device cameras, doorway views) has no cached templates and works out the exact side
+cells (5.2) per target cell, only where a span is registered: a full 12 m viewshed 0.195 / 0.77 -> 0.51 / 2.10, over the
+0.3 ms row; a wrist's 2.3 m one 0.057 / 0.23 -> 0.16 / 0.51; an opening viewshed (5.8) 0.031 / 0.39 -> 0.058 / 0.93. A
+look-around from a new eye costs about 1% more (34.6-34.9 -> 35.0-35.3 ms). The owner accepted this on 2026-12-09 for
+the corner-cell fix; the row above is its budget.
 
 ## 17. Test plan
 

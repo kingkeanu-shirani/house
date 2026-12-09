@@ -265,8 +265,8 @@ Still open:
   (`HUMAN_REVIEW.md`, "Merge state").
 - **Sight and perception.** The corner-cell fault (geometry:2) was fixed on 2026-12-09 (`HUMAN_REVIEW.md` 1.5); a
   viewshed from an eye off a cell centre now costs 2 to 3 times main's, over the 0.3 ms budget for a full 12 m one,
-  which waits on the owner (same section). The recycling-bin reading outside its tolerance (T-c49fadcea69182-01) was
-  fixed on 2026-12-05 (`HUMAN_REVIEW.md` 1.1 item 4).
+  which the owner accepted on 2026-12-09 (same section). The recycling-bin reading outside its tolerance
+  (T-c49fadcea69182-01) was fixed on 2026-12-05 (`HUMAN_REVIEW.md` 1.1 item 4).
 
 ## 3. Metrics before and after
 
@@ -538,8 +538,9 @@ Each item points to a section of `HUMAN_REVIEW.md`.
    - 1.4: whether the kept skip guards need a check now that the gate is gone. *Done 2026-12-04 (owner: "do as you
      recommend"):* a skip or expected failure in a full-domain correctness run fails `tools/green_tests.py` unless its
      reason is one of the environment reasons in its `ENVIRONMENT_SKIPS`.
-   - 1.5: the sight corner-cell fault (geometry:2) (*fixed 2026-12-09*: the reworked option). Open: whether
-     viewsheds from eyes off a cell centre may run over the 0.3 ms budget.
+   - 1.5: the sight corner-cell fault (geometry:2) (*fixed 2026-12-09*: the reworked option). The owner
+     accepted on 2026-12-09 that viewsheds from eyes off a cell centre run over the 0.3 ms budget (own row in
+     TIER1_CAMERA 16).
    - 2.3: whether headroom 2 is right, given that part of the 1.48 comes from Phase 1's slower sight check.
    - Phase 3: whether the slow set runs nightly. (The cached drying answer was fixed in [#26]; mildew counted by
      two domains in [#30]; tank bacteria that ignored temperature in [#31].)
