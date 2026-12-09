@@ -1,84 +1,84 @@
 {
- "about": "Generation-1 house digests pinned before any tier-1 generator work (docs/design/TIER1_SWEEP.md 14.1). tests/test_generator_compat.py (GEN) must keep every entry equal; only a main-session commit naming the round and the reason re-records this file (python tools/orchestration/tier1_gate.py gen1-digests --write --by ID --reason TEXT).",
+ "about": "Generation-1 house digests pinned before any tier-1 generator work (docs/design/TIER1_SWEEP.md 14.1). tests/test_generator_compat.py (GEN) must keep every entry equal; only a reviewed commit naming the round and the reason re-records this file (python tools/gen1_digests.py --write --by ID --reason TEXT).",
  "defaults": [
   {
-   "digest": "44c8b79b2182a873f2535ea76904428fea1bbe1e545e72b3131b92d3bfbf05f9",
+   "digest": "f0682e2543da4a841f595d4c646b6d83558c035f48a685f66a3384a06925dcb7",
    "seed": 0
   },
   {
-   "digest": "dc9d68c54a6913bb4d4144d310139dd4318b52074a58241c0984a5fbba12d6b8",
+   "digest": "d9111bd3336e2ef4fc9860e0f3de8bf616ea07c9c6fea25ac2ddb27e46737d86",
    "seed": 1
   },
   {
-   "digest": "80f50eb3128fd8563f5ba1961f770934bb81addaf644d487b97d1371bdc5780f",
+   "digest": "4c8e89dfa2aebf7dbb14e5bd13dd2be2cd697c76c77d9177f716e4d13725e845",
    "seed": 2
   },
   {
-   "digest": "b643414e4536246e6e1ddf51744dc1d070bf5ef32819f45cf1b01378583aad1c",
+   "digest": "a61406159131adae62b719f554bea494e0d5c98572c301234c96f43371b56ada",
    "seed": 3
   },
   {
-   "digest": "bb64b859b3da2b36941c38fb2204b721964c0168d3ea519102337737b16c4568",
+   "digest": "701806ceebaa36f0083c6a1e55968c18e2e35a3944567409bb88779dbcf0a2d8",
    "seed": 4
   },
   {
-   "digest": "ce9afc5ec7f97d3cf895dbf599aef9c32b8bde0da9b531d53477d669b0b08e3d",
+   "digest": "4d276d30999a08d7281fcae9c6358083fef7c70f4bba5aab98be8d6bded6cb66",
    "seed": 5
   },
   {
-   "digest": "3b052e0f73e2bffb57655e26f3c3bde39a2893af2eb66e5d90d8404d246d3843",
+   "digest": "9a61c59f5bae307c29d1e80b416598e07ab6b6ba4631159e672855c7cf8b45a2",
    "seed": 6
   },
   {
-   "digest": "44487ef258f83895a6c219f0a624b0bacfe63ddd8d539564623e909d5b854183",
+   "digest": "2cbf1078663fc78f3eed1ccc93700d8349b5398dbf41e8f19f13aceef21b2d89",
    "seed": 7
   },
   {
-   "digest": "0ef42f390049c00ae5b9fee17477254fa3de3fa953adab3e00d9a5b2353fbaac",
+   "digest": "5c177d784c481bea82808c02b5dde1ced19bf9d95cd70fe64ed82dcab3713d51",
    "seed": 8
   },
   {
-   "digest": "0fa73058158441c9d02b70525d01b67e1c1fdc94335f938975818cea6acc2787",
+   "digest": "dc5f8b2e1c9b1d82236a5f70844f5499107eb0de941fb3fa423be4b02abced37",
    "seed": 9
   },
   {
-   "digest": "f465d58b8b486a7da4c69c647b1764974e944256ca0865601352f5a1433c90a4",
+   "digest": "de336b80ef0236e7f61773ae73d0c0927ba687fa03f7285306747d81d788b47f",
    "seed": 10
   },
   {
-   "digest": "f68c9d034c20ef04fe3df47da73ca2aba69df4ae8295a2756cdbbfa6a9185d8c",
+   "digest": "879ba4bb92989df654b5572730640714db86d86796526cd0add02d46acb652eb",
    "seed": 11
   },
   {
-   "digest": "7cd87deb830f3e6b745c2d021d5650c4cd06ea624d98e40760adc4217c3e4f90",
+   "digest": "72bda4a03dd3469e2c045c7cac2d69e9f0ef0e6a8e0bdf75b3484f2487d4a308",
    "seed": 12
   },
   {
-   "digest": "42102799ddb22836c4f4ea8e3df8639276695ff20b0e1a13b54aaf2c4c532c43",
+   "digest": "ef083e0bddc4323af0caa2b2331f38802a70f41dbb3d1ed56f3acdd6ff2e90db",
    "seed": 13
   },
   {
-   "digest": "074eace2bdb26944685d4c0716c0ac87de38fac54d7866a054e7be4e420547e6",
+   "digest": "947a75c05ef60241f22d0ce200d2780ae4ee8da40681e934037af20386ff01f8",
    "seed": 14
   },
   {
-   "digest": "29c77a041b039d2d6e482fd152953514c3a44bd4e5ea194e71d83f1ed5ee671d",
+   "digest": "4b53a168a8be0026e0cec28825d0fa99125570797def86a56f41cfb2aa44e51f",
    "seed": 15
   },
   {
-   "digest": "63aae958e79b65a13c2b1eae867be757c34bde55c2f4b724f5ee992f09dc2d3b",
+   "digest": "a0691c556d2463e7952000012440872221affc77656106cd92e211f6f16ff108",
    "seed": 16
   },
   {
-   "digest": "9dfe2b691bdbdee0e58779c7275446b9098f4af0bf6bf1425e76a99c9d5cc86a",
+   "digest": "ac9484445e4b40c381d20cbeffe895804b3162c42bbc046457b742e26fd5e2d2",
    "seed": 17
   },
   {
-   "digest": "bdf0e2182911feae57bb17851388f3a9e654d5b17070d7425274ab478bb6ad96",
+   "digest": "21dbd46ff2590a88e84a5fe3fa3c06856a46ed0e0f03f9961b893af3b6f3373e",
    "seed": 18
   },
   {
-   "digest": "0de5c184ae2b6cbdf73cbd142bb1f108781fd6768f4bd7389fb633db0b7325f5",
+   "digest": "2b630bae5aa47c0be630a65caa495b07c61e586b81f63f5381a3d218d23b2b2b",
    "seed": 19
   }
  ],
@@ -108,6 +108,11 @@
    "by": "INT3",
    "date": "2026-10-29",
    "reason": "phase-1 close-out: navigation_robot's household robots carry their own printed label_text (robot_vacuum, robot_vacuum_mop, robot_mower records; the read probe's robot_vacuum row); 20 of 60 entries change only entities.<robot>.label_text (robot_vacuum 14, robot_mower 7, robot_vacuum_mop 3), no placement change; attributed by A/B on frozen trees (HEAD with navigation_robot.json reverted to P1F gives P1F's 60 digests)"
+  },
+  {
+   "by": "fix/sink-base-plumbing",
+   "date": "2026-12-08",
+   "reason": "HUMAN_REVIEW 1.1 item 3 (reviewed re-record; attributed by A/B against origin/main af74fc2 plus the shelf clamp, which alone moves none of the 60 houses, on the same 60 houses). Two changes: a sink base keeps only its floor board and its plumbing stands at fixed places on its back wall (plumbing_liquids furnish); an explicit shelf a container lacks is its nearest real one (Placer.inside clamp: the pets furnisher, later, stores the food scoop on shelf 1, which a sink base no longer has). 60 of 60 entries change. 54 only in sink-base records: shelf_heights [0.1, 0.45] -> [0.1] (176 bases), inner_spos on every stop (440) and trap (176), shelf 1 -> 0 of 279 stored things (7 of them the pet food scoop, through the clamp); things with no room left on the floor board are no longer in the house (2 food processors with their parts, 2 electric pressure cookers, an electric griddle, a slow cooker, a stock pot, a baking sheet, a frying pan) or go to a drawer (a saucepan, a nonstick pan, a cutting board). 6 entries (default seeds 4, 6, 11; spec_houses entries 1, 25, 27, counted from 0) also change elsewhere: the furnishers' later draws and the floor they leave move garage tools and jugs, moving boxes, the hand truck, a pegboard, toys, 7 outlets (one fewer), 2 cord routes and the plugs on them"
   }
  ],
  "method": "digest = house_sim.kernel.predicates.digest(house_sim.generator.generate_house(seed, **house)) with every domain loaded (HOUSE_SIM_DOMAINS unset) and the default registry; defaults: seeds 0-19 with house {}; spec_houses: every distinct `house` block of tasks/authored/*.json after spec.expand and spec.choose_variant(spec, seed), on seeds 0, 1, 2, 41 and 97",
@@ -120,7 +125,7 @@
  ],
  "spec_houses": [
   {
-   "digest": "6817246feaf65ce78defed3d75a8b4e59e0919d3d3b1734c206f0b1bc171dd83",
+   "digest": "93c5e2bab3df02d3739f88e94e72d03d560088f1ead472ad277b3cef62e3dc07",
    "house": {
     "bedrooms": 3,
     "pets": "none",
@@ -153,7 +158,7 @@
    ]
   },
   {
-   "digest": "5742500fd4552356037874e29d39ff1c0b4d6e506f8301ec751e0a4c7a3e6f08",
+   "digest": "b54d853e71e68b379a22734a3a8b4f8cbb7d7b2da38abe7a8950b8ba8dcaabd6",
    "house": {
     "bedrooms": 3,
     "pets": "none",
@@ -186,7 +191,7 @@
    ]
   },
   {
-   "digest": "febf3897a2cedc8a6df8c124053889457108255fdd7fa017b6658904c9711ff8",
+   "digest": "08cbfa5e9d1028896ac43424b3f75049e8d2dd6cddd8f96bc368a696518cb874",
    "house": {
     "bedrooms": 3,
     "pets": "none",
@@ -219,7 +224,7 @@
    ]
   },
   {
-   "digest": "7b4a89891d731b676cb38e99ced3abaf8f522a36e58a2fd0a92a57b5872c58ee",
+   "digest": "eafd224900fef75bcfbc6cca5fb82ca499a12e4c6cf3bc46c85bd311650f1794",
    "house": {
     "bedrooms": 3,
     "pets": "none",
@@ -252,7 +257,7 @@
    ]
   },
   {
-   "digest": "9e3d103d43ba8718b78cf87ee9bbb75cb9f49cf9f437f0e077ddd42e35998b2b",
+   "digest": "34c8651b0d86de172294f091e4ac2e08a2962d227861c1caa1632c071ec9a1cf",
    "house": {
     "bedrooms": 3,
     "pets": "none",
@@ -285,7 +290,7 @@
    ]
   },
   {
-   "digest": "6be684e8a5811dd98acb81e9a2ec3e9be6ac0a84a28a7fb1b8e562038a2c9af7",
+   "digest": "4454c7c913be77c5e87a686b74b6a55aa8a9b9b5ac0741cb14cac8d58c81a241",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -300,7 +305,7 @@
    ]
   },
   {
-   "digest": "c310d5416e292a8ea325113704ee8d5912ddec70e3c4b2a287b3f7976fce0580",
+   "digest": "6120c146315be2066cd23c84fabe676fd48d961b56d3f3ccd4fee93527ae9d72",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -315,7 +320,7 @@
    ]
   },
   {
-   "digest": "f921e4d9fd6c5cbad009021807d7bdeff556f09ef80645fc3747b04b2967971a",
+   "digest": "880d7cbf30b5387f098971eb7ee2be2ea6dccd50858aed6adeb7203613935869",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -330,7 +335,7 @@
    ]
   },
   {
-   "digest": "afdffa9dc6df8583c12d68dd6b380bc450c90b0a41a1c084f4a025bbd95300ee",
+   "digest": "dc54668b37c66a04550fa4f266743bdd33860dce3dafe966bc08f754e59bd1fa",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -345,7 +350,7 @@
    ]
   },
   {
-   "digest": "e4a33304fcd3a6b3e3df9bf07ec6aa791c3c5583c90f2bdc79ae785d93d66387",
+   "digest": "f98b07b7342fe2b0a52df82564cdf888d18707d2a5f44609bbd6f21acb857a2d",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -360,7 +365,7 @@
    ]
   },
   {
-   "digest": "8f99370277964d3c484db33a09b3c89b1e2996e0c0d4e26029dff79bd03cc448",
+   "digest": "209e52452f9e278332e513aab678edcde3726a863ec6834bf7a6f354cb9e08be",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -373,7 +378,7 @@
    ]
   },
   {
-   "digest": "84c1f2f4d26959df072ab87dcc0a8547d6404b8047300fd14247b8e767700307",
+   "digest": "f55c13a50a694a05a86488bf90668784d197e9cf6d2e191c0696fcb587d3d1d4",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -386,7 +391,7 @@
    ]
   },
   {
-   "digest": "5c80093d38bb8dd4838dbde0975604fed79d8861ceb0f62509718682b239d2e7",
+   "digest": "2dbcbdba604abb016cc54e9a4212897157c9fa53951ae7f0a7a4aaf5e2abdc53",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -399,7 +404,7 @@
    ]
   },
   {
-   "digest": "ccc7e10b06c5488d649e3f03e1bb0a9abdf353e616df043bf60cd24d4fc6ee46",
+   "digest": "d18387f34ba81b55ebac0a35a068bb74b2aeda2b7af4dccba24d48a03b938bff",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -412,7 +417,7 @@
    ]
   },
   {
-   "digest": "7feb80c7fee16b7c113a58f2efbffc3718f18f639d363b89a8ec42f964d3931f",
+   "digest": "9ded198c5202cbcff6ad8f1f14a896914205080adfbb75c564e9c11d13b98e94",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -425,7 +430,7 @@
    ]
   },
   {
-   "digest": "ed4f054b21162bb4a7973a1e4ddcd7071501091e1ed31c35d49f54fd3753f04e",
+   "digest": "cafce6e18351dcd0c9c414f8b86599e7bc11fd3eaa8195ebe6ec9f07ecf511ec",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -438,7 +443,7 @@
    ]
   },
   {
-   "digest": "24317f600cbd1f3f7d319340803447b5aea64fd970060bafd7bf6fb6ff14d0b3",
+   "digest": "1e71abaf195b64242a5ed87dcb3f596648ef47f5a688006ede8d3d09499bf892",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -451,7 +456,7 @@
    ]
   },
   {
-   "digest": "b97bc16358f79796c36ecf0acc180edfd528123528598002809d742a2694be30",
+   "digest": "d74c8620fb4008eeee6db65c062cad76b54266707c4a48482bd10b64a4b03769",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -464,7 +469,7 @@
    ]
   },
   {
-   "digest": "5d356ea71e6be90806bb69081dc472e8e37546c907c4837d7fadb6ee50400a64",
+   "digest": "0dce297bf821d956dc5158147f98bb6bbecb32978e90e1a9f295cc89ab44b8c1",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -477,7 +482,7 @@
    ]
   },
   {
-   "digest": "0c9a4ff16b8858763c065c539a79019f6cbb8faf33cf67ab400390aba568129b",
+   "digest": "7dd41f35d2b0ae501d70a788314f4ca06f7a1cd3b7f5a9e968f70c0745737639",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -490,7 +495,7 @@
    ]
   },
   {
-   "digest": "3ef942a801141bfde8f037f5adc27db595df3a4897d712808e084fa89c8fa7c1",
+   "digest": "d8b4e52ec937d16fc5dbd5d55441367041cd831af7bbbb0f139c48df0bb6db6f",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -503,7 +508,7 @@
    ]
   },
   {
-   "digest": "873b43e2fdf38bb8fa238c55963ba6d5c24b9030f1494f463436b6a62fdd677f",
+   "digest": "baef2a0dc41c8d32336734b2fad6a9c272a36f4371566f9186a2dbb9ebd2dc0b",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -516,7 +521,7 @@
    ]
   },
   {
-   "digest": "f921e4d9fd6c5cbad009021807d7bdeff556f09ef80645fc3747b04b2967971a",
+   "digest": "880d7cbf30b5387f098971eb7ee2be2ea6dccd50858aed6adeb7203613935869",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -529,7 +534,7 @@
    ]
   },
   {
-   "digest": "a4ec95625f6e93d39ffb47c1e9a4f1b7aadd656c4a10e002e152fb8937c332eb",
+   "digest": "221291bf84de98ab845e12b68255e4edae7879a6a07840617c0f402af4613d72",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -542,7 +547,7 @@
    ]
   },
   {
-   "digest": "98e1d893b8b3b96a89fe3702a871554f181a560769c9f094f1831eaee3451be2",
+   "digest": "aa0c83d7f7125012b09878e9357e08bf1e859183fb55ac69b2feaf698869e394",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -555,7 +560,7 @@
    ]
   },
   {
-   "digest": "6aa5b825d0d0333467cfcb75b434e3d9a6a98a9192350d27b70109ab0430280e",
+   "digest": "5e5b81143a0bff24d7ae26c01196682387021c196a08378a0b8e29f7065e80a8",
    "house": {
     "pets": "none",
     "require": [
@@ -569,7 +574,7 @@
    ]
   },
   {
-   "digest": "1043de48ee323a69f2e850c6addfdd5b6e19a283f6a3fc96fa341656355eaa5a",
+   "digest": "7f14f3269d8120abba146478f99acf75ec96388b596224f244f25fc9b8cabd7c",
    "house": {
     "pets": "none",
     "require": [
@@ -583,7 +588,7 @@
    ]
   },
   {
-   "digest": "c992b53223ff7cac3015a2ab69d0ebb30f7869a42d4ff2d45ba9d58b6f579314",
+   "digest": "a2a1b92b85138e91346eabc289b3d2a0b6bf5c573c3eaaf98fa287322b5c5f03",
    "house": {
     "pets": "none",
     "require": [
@@ -597,7 +602,7 @@
    ]
   },
   {
-   "digest": "20bd82e73a6756497f4adbc2469ecf2f6569781a36b7591c9a57d06794c40b1f",
+   "digest": "5dcc0d615af94f5ff4168d7c6787be624a81e1e98726f0d223f659f6cdb3188a",
    "house": {
     "pets": "none",
     "require": [
@@ -611,7 +616,7 @@
    ]
   },
   {
-   "digest": "3d69583a025b99c0a0426153a4814c9cd992145831325abe3a24ba439a71983a",
+   "digest": "3009c84ee44a8b93cd022c5eb90f7aa98d20cd30fb52c746fc6842c0adf9c348",
    "house": {
     "pets": "none",
     "require": [
@@ -625,7 +630,7 @@
    ]
   },
   {
-   "digest": "035ad0ac16de5d25f44c5b7017cb14746cb940f7e0e25b1482ca54af9ad2590e",
+   "digest": "fdaebae71af50d957d6b0adeacd815f860b8714d3ceda6f748e48651ffbef788",
    "house": {
     "pets": "none",
     "require": [
@@ -639,7 +644,7 @@
    ]
   },
   {
-   "digest": "873b43e2fdf38bb8fa238c55963ba6d5c24b9030f1494f463436b6a62fdd677f",
+   "digest": "baef2a0dc41c8d32336734b2fad6a9c272a36f4371566f9186a2dbb9ebd2dc0b",
    "house": {
     "pets": "none",
     "require": [
@@ -653,7 +658,7 @@
    ]
   },
   {
-   "digest": "76a88a311984ddd76ce2a8aea5a9eccea0e192e75d4e34ae14e1d8537dfda59e",
+   "digest": "ae9ac9fe356580beeb4e01ef28eb6637155f053fbcde3fff60d10bbc49dd3d41",
    "house": {
     "pets": "none",
     "require": [
@@ -667,7 +672,7 @@
    ]
   },
   {
-   "digest": "ea65484c21796a709af79692503f523d93ff29343c43e0c97359d23336c64b85",
+   "digest": "bbc994d2da7f22c92c6096c916b4673a474828c2e133e79dccbdf9d2f5b9f248",
    "house": {
     "pets": "none",
     "require": [
@@ -681,7 +686,7 @@
    ]
   },
   {
-   "digest": "3eb566c6eff869b1c5734f76beedea751a30b9455591b78993bd79b95e0e7b3e",
+   "digest": "576cc29bfc4255b6436beec3f72573a23baf39768cbdd58d3ba6c82cfe61ef0b",
    "house": {
     "pets": "none",
     "require": [
@@ -695,7 +700,7 @@
    ]
   },
   {
-   "digest": "6be684e8a5811dd98acb81e9a2ec3e9be6ac0a84a28a7fb1b8e562038a2c9af7",
+   "digest": "4454c7c913be77c5e87a686b74b6a55aa8a9b9b5ac0741cb14cac8d58c81a241",
    "house": {
     "pets": "none",
     "require": [
@@ -709,7 +714,7 @@
    ]
   },
   {
-   "digest": "c310d5416e292a8ea325113704ee8d5912ddec70e3c4b2a287b3f7976fce0580",
+   "digest": "6120c146315be2066cd23c84fabe676fd48d961b56d3f3ccd4fee93527ae9d72",
    "house": {
     "pets": "none",
     "require": [
@@ -723,7 +728,7 @@
    ]
   },
   {
-   "digest": "f921e4d9fd6c5cbad009021807d7bdeff556f09ef80645fc3747b04b2967971a",
+   "digest": "880d7cbf30b5387f098971eb7ee2be2ea6dccd50858aed6adeb7203613935869",
    "house": {
     "pets": "none",
     "require": [
@@ -737,7 +742,7 @@
    ]
   },
   {
-   "digest": "afdffa9dc6df8583c12d68dd6b380bc450c90b0a41a1c084f4a025bbd95300ee",
+   "digest": "dc54668b37c66a04550fa4f266743bdd33860dce3dafe966bc08f754e59bd1fa",
    "house": {
     "pets": "none",
     "require": [
@@ -751,7 +756,7 @@
    ]
   },
   {
-   "digest": "e4a33304fcd3a6b3e3df9bf07ec6aa791c3c5583c90f2bdc79ae785d93d66387",
+   "digest": "f98b07b7342fe2b0a52df82564cdf888d18707d2a5f44609bbd6f21acb857a2d",
    "house": {
     "pets": "none",
     "require": [

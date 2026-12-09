@@ -45,11 +45,32 @@ a forced-realistic run of all 243 (the old gate's G3).
      its pod first, as the reference already did. Checking the drum first let the cat lie down across the narrow
      room's way to the pod tub (seed 1). The plan then ran on through three refused steps; now that a plan may not
      name a pod it never saw, it stopped before its mistake.
-3. **World-model follow-up (not done).** Sink-base plumbing (stops, trap) is packed into the base like stored goods
-   (`sight._inner_layout` orders by a hash per shelf and packs from the opening), so taking goods out moves the valves,
-   and the base has a mid shelf at 0.45 m that a real sink base lacks. Anchoring fixtures at the back wall was tried and
-   reverted: it moved seed 97's reference and hid the stops from the wrong plans. Doing it properly changes generated
-   layouts and goldens, which needs a reviewed re-record.
+3. **World-model follow-up (fixed at your request, branch `fix/sink-base-plumbing`).** Sink-base plumbing (stops,
+   trap) was packed into the base like stored goods (`sight._inner_layout` orders by a hash per shelf and packs from
+   the opening), so taking goods out moved the valves, and the base had a mid shelf at 0.45 m that a real sink base
+   lacks. Now `furnish._sink_on` keeps only the floor board (anything on the mid shelf moves down), and
+   `furnish.anchor` stands each stop, the trap and the dishwasher / ice-maker valves against the back wall at a fixed
+   share of the width (hot left, the trap under the drain, cold right; `sight.row_spos(..., across=)`). The kernel
+   packs stored goods in front of a fitting (a thing that is not portable at its own `inner_spos`), so goods never
+   move it; a good deeper than the room in front of a fitting overlaps it by the excess (9 of 171 sink bases in
+   houses 0-59, at most 5 cm: KNOWN_LIMITS). `Placer.inside` now puts an explicit shelf a container lacks on its
+   nearest real one: the pets furnisher, which runs later, asks for shelf 1 for the food scoop, which without the
+   clamp stood under the floor board, through the stored goods (31 of those 171 bases). T-3b1a4024d46110-01 passes
+   on the five seeds and every wrong plan fails on the same success rules as before. Its one edit is in the notes
+   (spec_hash changes, nothing it runs does): a robot standing at the opened base, the camera wrong plan included, is
+   now shown none of the joints (on seed 2 it was shown all three), so the notes no longer say otherwise. On seeds 1
+   and 97 the kitchen base stands sideways (0.8 m deep), its stops are past the wrist peek's range from the doors,
+   and the runner walks the reference to where the head camera shows them before the close look (40 -> 48 and
+   36 -> 45 steps). The goods that sat on the mid shelf now find no room there: in some houses an appliance or a pan
+   is stored elsewhere or not at all, and other furnishers' later draws move (garage tools and boxes, toys). Both
+   goldens are re-recorded in the same commit. `--check` of all 32 spec files on the five seeds: no verdict changes
+   (the 231 legacy specs pass; the 12 schema-4 pilots keep main's status, score and gates). Outside T-3b1a only
+   steps or time move, from the changed houses: three references on seed 0 (the garage), three on seed 1 (the
+   living-room toys, 1-2 s), T-73a13fb297c40f-01 by under a second, and two pet-feeding wrong plans crouch to take the
+   scoop from the floor board (two more actions, the same failure). Left for your call: 33 of the 80 kitchen sink
+   bases in generated houses 0-79 stand turned (0.8 m deep, 0.6 m wide at the doors), and a wrist peek inside reaches
+   `deep_m` + 0.15 m from a pose 0.35 m in front of the doors (`camera._viewer_for` uses the close-look standoff), so
+   the back wall of such a base is out of its reach.
 4. **T-c49fadcea69182-01 (cleaning__perception), noise against tolerance. Fixed 2026-12-05 at the owner's request.**
    Under the benchmark's nonce on seed 0 the recycling bin's perceived fill read 0.8 against a true 0.67, outside the
    ±0.12 tolerance: an honest reading failed (about 0.35% of bins). The inspect reading is one fixed draw per (seed,

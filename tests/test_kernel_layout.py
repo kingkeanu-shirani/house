@@ -496,6 +496,29 @@ class WallMountOrientationTests(unittest.TestCase):
             self.assertNotEqual(rec.get("rot"), 90)              # the type's orientation is kept as given
 
 
+class ShelfIndexTests(unittest.TestCase):
+    """A thing stored on a shelf its container lacks stood at the container's inner floor (geometry.height_m), below
+    the real bottom board and through what is stored there (a sink base keeps only its floor board, and the pets
+    furnisher asks for shelf 1). Placer.inside puts an explicit shelf the container lacks on its nearest real one."""
+
+    def test_an_explicit_shelf_the_container_lacks_is_its_nearest_real_one(self):
+        from house_sim.kernel.registry import default_registry
+        reg = default_registry()
+        config = _config({"kitchen": _room(4, 4)}, {})
+        config["entities"]["cab"] = dict(reg.make("cabinet", "kitchen"), pos=[0, 0], shelf_heights=[0.1, 0.45])
+        placer = Placer(config, reg, random.Random(0))
+        got = [config["entities"][placer.inside("cab", "generic_item", shelf=s)]["shelf"] for s in (0, 1, 2, 5, -1)]
+        self.assertEqual(got, [0, 1, 1, 1, 0])
+
+    def test_nothing_generated_sits_on_a_shelf_its_container_lacks(self):
+        for seed in range(6):
+            ents = generate_house(seed)["entities"]
+            wrong = sorted((eid, r["location"], r["shelf"]) for eid, r in ents.items()
+                           if r.get("relation") == "in" and r.get("shelf") is not None and
+                           not 0 <= int(r["shelf"]) < len((ents.get(r["location"]) or {}).get("shelf_heights") or ()))
+            self.assertEqual(wrong, [], seed)
+
+
 class AuditFollowUpTests(unittest.TestCase):
     """Red-team follow-ups for tools/perception_audit.py: ids destroyed in an earlier step, descriptive words that equal
     a hand-written id, and person/pet ids in a dark observation."""

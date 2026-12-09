@@ -662,7 +662,9 @@ class Placer:
                 return None
         heights = parent.get("shelf_heights")
         if heights:
-            record["shelf"] = int(shelf) if shelf is not None else self.rng.randrange(len(heights))
+            # an explicit shelf the container lacks (a sink base has only its floor board) is its nearest real one
+            record["shelf"] = max(0, min(int(shelf), len(heights) - 1)) if shelf is not None else \
+                self.rng.randrange(len(heights))
         eid = eid or self.new_id(type_name)
         self.c["entities"][eid] = record
         return eid
