@@ -33,8 +33,11 @@ very last tool call. A call in the right form that the tool refused and did not 
 after the episode ended) changes nothing and prints nothing else: it is counted and warned about, not void. So is a call that names the session's script
 in the briefing's short form, or with the home path quoted, and that the shell could not start ("can't open file"): nothing ran and nothing was stored.
 
+A message after the first that is not exactly "Continue." (the one word a run cut by a restart is resumed with) and not a compaction summary
+voids the run: it could carry a hint. Each "Continue." is counted and warned about.
+
 Warnings do not change the verdict: a tool output that is not what the session printed, with no --reprint to settle it; several calls in one turn;
-messages injected after the first. The ruling on several step calls in one turn, written before any run it could apply to: recorded, served one at a time
+in the headless form, Claude Code's own context that reached the model (working directory, date, model line, the login's e-mail, reminders). The ruling on several step calls in one turn, written before any run it could apply to: recorded, served one at a time
 in order, not void, and published. `parallel` lists the steps sent before the previous output existed, the only ones whose reason cannot rest on the print
 before them; `prior_print_sha256` in chain.jsonl only names which print came before. Calls of one turn that reached the session's lock in another order
 are read in the order served. Uses only the standard library and imports no simulator code. Exit status: 0 PASS, 1 FAIL, 2 the inputs cannot be read.
@@ -70,7 +73,8 @@ OVER_TEXT = "The episode is over."
 NOTHING_MORE_TEXT = "Nothing more to print."
 PROJECT_WORDS = ("flagship", "home reset", "home_reset", "ten-minute", "noumenax")
 PERSONAL = {"e-mail address": re.compile(r"[A-Za-z0-9._+-]+@(?!anthropic\.com)[A-Za-z0-9-]+\.[A-Za-z0-9.-]+"), "git status": re.compile(r"Current branch:|Recent commits:|gitStatus"),
-            "memory index": re.compile(r"MEMORY\.md|auto-memory"), "user context": re.compile(r"userEmail|claudeMd")}
+            "memory index": re.compile(r"MEMORY\.md|auto-memory"), "user context": re.compile(r"userEmail"), "instructions file": re.compile(r"claudeMd")}    # never carried by the login: CLAUDE.md text voids the headless form wherever it arrives
+CONTINUE_TEXT = "Continue."             # the only message allowed after the first: a run cut by a restart is resumed with it
 IDENTITY_CHARS = 300                    # the identity line and billing header Claude Code puts before a replaced system prompt
 
 
@@ -620,6 +624,10 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
         for name, text in prime["texts"]:
             if name == "silent_turn_reminder" and (SILENT_TURN_TEXT not in text or len(text) - len(SILENT_TURN_TEXT) > 200):    # the sentence and its wrapper, nothing else
                 violate("priming_attachment", "a silent_turn_reminder with other words")
+        own = ["{} x{}".format(name, count) for name, count in sorted(prime["kinds"].items())
+               if name in HEADLESS_ATTACHMENTS and name not in ("prompt_snapshot", "silent_turn_reminder") and any(text_name == name for text_name, _text in prime["texts"])]
+        if own:
+            warn("claude_code_context", "Claude Code's own context reached the model: {}".format(", ".join(own)))
         if prime["kinds"].get("silent_turn_reminder"):
             warn("silent_turn_reminder", "{} generic reminder(s) from Claude Code to keep the user updated reached the model".format(prime["kinds"]["silent_turn_reminder"]))
     if prime["hooks"]["rendered"]:
@@ -721,10 +729,17 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
     parallel, sent_early = parallel_steps(step_calls, steps)
     if parallel:
         warn("parallel_calls", "{} turn(s) sent more than one step call; step(s) {} were sent before the previous output existed: {}".format(parallel, sent_early, PARALLEL_RULING))
+    summaries = {number for number, record in records if record.get("isCompactSummary")}
+    continues = 0
     for number, text in user_texts[1:]:
-        if text.startswith(HANDBACK_REMINDER):
+        if text.startswith(HANDBACK_REMINDER) or number in summaries:
             continue
-        warn("injected_message", "transcript line {}: a message after the first: {!r}".format(number, text[:200]))
+        if text.strip() == CONTINUE_TEXT:
+            continues += 1
+            continue
+        violate("injected_message", "transcript line {}: a message after the first that is not {!r}: {!r}".format(number, CONTINUE_TEXT, text[:200]))
+    if continues:
+        warn("continued", "{} message(s) {!r} after the first: a cut run resumed".format(continues, CONTINUE_TEXT))
     # A5
     briefing = texts.get("briefing.txt")
     snapshot = prime["snapshot"]
@@ -812,7 +827,7 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
     return {"verdict": "FAIL" if violations else "PASS", "kind": "consistency audit", "form": "subagent" if subagent else "headless",
             "counts": {"tool_calls": len(calls), "step_calls": len(step_calls), "stored_commands": len(steps), "handbacks": len(handbacks), "refused_calls": len(refused), "wrong_path_calls": len(wrong_path),
                        "more_calls": len(more_calls), "brief_calls": len(brief_calls), "brief_pages_read": len(pages_read), "brief_pages": len(pages),
-                       "outputs_matching_the_session": matched, "violations": len(violations), "warnings": len(warnings)},
+                       "outputs_matching_the_session": matched, "continue_messages": continues, "violations": len(violations), "warnings": len(warnings)},
             "violations": violations, "warnings": warnings,
             "parallel": {"turns": parallel, "steps_sent_before_previous_output": sent_early, "ruling": PARALLEL_RULING},
             "first_message": {"verbatim": first, "chars": len(first_user), "chars_beyond_briefing_and_start": extra_chars, "equals_the_launch_file": first_exact,

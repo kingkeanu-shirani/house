@@ -1117,12 +1117,15 @@ class TestAudit(Base):
     def test_warnings_do_not_change_the_verdict(self):
         records = self.records()
         records[2]["message"]["content"][0]["content"] = "cut short"
-        records.append({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "try the kitchen"}]}})
         records[3]["requestId"] = records[1]["requestId"]
         records[0]["message"]["content"] = "Do your best."
         result = self.verdict(records)
         self.assertEqual(result["verdict"], "PASS")
-        self.assertEqual(sorted({w["kind"] for w in result["warnings"]}), ["first_message", "injected_message", "output_differs", "parallel_calls"])
+        self.assertEqual(sorted({w["kind"] for w in result["warnings"]}), ["first_message", "output_differs", "parallel_calls"])
+        # a message after the first is a void unless it is the one word a cut run is resumed with
+        self.assertViolation(records + [{"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "try the kitchen"}]}}], "injected_message")
+        resumed = self.verdict(records + [{"type": "user", "message": {"role": "user", "content": "Continue."}}])
+        self.assertEqual((resumed["verdict"], resumed["counts"]["continue_messages"]), ("PASS", 1))
 
     def test_parallel_calls_are_recorded_served_in_order_not_void_and_published(self):
         """Steps 2 and 3 share a turn with step 1, so their reasons were written before the print before them existed."""
