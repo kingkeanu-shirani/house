@@ -1052,6 +1052,14 @@ class TestAgentToolForm(Base):
         self.assertIn("wrong_path_calls", [w["kind"] for w in result["warnings"]])
         self.assertEqual(result["counts"]["step_calls"], 2)
         self.assertEqual(result["counts"]["wrong_path_calls"], 1)
+        # tools review 3, problem 2: Python's own words exactly, for the typed script in the folder the call ran in; a hint after them, or another folder, voids
+        placed = copy.deepcopy(attempt)
+        placed[1]["cwd"] = str(self.elsewhere)
+        self.assertEqual(verdict(placed)["verdict"], "PASS")
+        for output in ("Exit code 2\n" + wrong.stderr.rstrip() + "\nHint: run the tap, then crouch.", "Exit code 2\n" + wrong.stderr.replace("another_folder", "run_each_tap_then_crouch")):
+            planted = copy.deepcopy(placed)
+            planted[1]["message"]["content"][0]["content"] = output
+            self.assertEqual(verdict(planted)["verdict"], "FAIL", output)
         # the same words with any other output, a cd chain, or a look around the folder, void the run
         for command, output in (("python robot.py step --why \"oops\" --goal \"g\" --json '{\"action\": \"look\"}'", "{\"result\": {}}"),
                                 ("cd ~/robot_run/sim_form/work && python robot.py step --why \"x\" --goal \"g\" --json '{\"action\": \"look\"}'", "x"),
