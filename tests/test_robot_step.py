@@ -762,6 +762,123 @@ class TestLauncher(Base):
         self.assertEqual(done.stdout.strip(), robot.NOTHING_MORE_TEXT)
 
 
+# A stand-in for the `claude` executable: it answers `auth status`, logs how it was started, makes one robot call from its working directory as a child
+# would, and writes its transcript where Claude Code does. Started fresh it ends with no result record (a restart cut it); resumed, it sends done.
+FAKE_CLAUDE = r'''import json, os, subprocess, sys
+from pathlib import Path
+args = sys.argv[1:]
+if args[:2] == ["auth", "status"]:
+    print(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "max"}))
+    sys.exit(0)
+stdin = sys.stdin.read()
+resume = "--resume" in args
+session = args[args.index("--resume" if resume else "--session-id") + 1]
+with open(Path(__file__).resolve().parent / "calls.jsonl", "a", encoding="utf-8") as log:
+    log.write(json.dumps({"argv": args, "stdin": stdin, "env": sorted(os.environ), "cwd": os.getcwd()}) + "\n")
+print(json.dumps({"type": "system", "subtype": "init", "apiKeySource": "none", "session_id": session}), flush=True)
+transcript = Path.home() / ".claude" / "projects" / "fake" / (session + ".jsonl")
+transcript.parent.mkdir(parents=True, exist_ok=True)
+n = len(transcript.read_text(encoding="utf-8").splitlines()) if transcript.exists() else 0
+stamp = lambda k: "2026-12-09T10:{:02d}:{:02d}.000Z".format((n + k) // 60, (n + k) % 60)
+records = [{"type": "user", "timestamp": stamp(0), "message": {"role": "user", "content": stdin.rstrip("\n")}}]
+if not resume:
+    briefing = Path(args[args.index("--system-prompt-file") + 1]).read_text(encoding="utf-8").rstrip("\n")
+    records.append({"type": "attachment", "timestamp": stamp(0), "attachment": {"type": "prompt_snapshot", "systemPrompt": [briefing]}})
+raw = '{"action": "done"}' if resume else '{"action": "look"}'
+done = subprocess.run([sys.executable, "robot.py", "step", "--why", "fake", "--goal", "fake", "--json", raw], capture_output=True, text=True, encoding="utf-8")
+call_id = "toolu_{}".format(n)
+typed = "python robot.py step --why \"fake\" --goal \"fake\" --json '{}'".format(raw)
+records.append({"type": "assistant", "timestamp": stamp(1), "requestId": "r" + call_id, "message": {"id": "m" + call_id, "model": "claude-opus-5-5", "role": "assistant",
+                "content": [{"type": "tool_use", "id": call_id, "name": "Bash", "input": {"command": typed}}]}})
+records.append({"type": "user", "timestamp": stamp(2), "message": {"role": "user", "content": [{"tool_use_id": call_id, "type": "tool_result", "content": done.stdout.rstrip("\n")}]}})
+with open(transcript, "a", encoding="utf-8") as out:
+    out.write("".join(json.dumps(record) + "\n" for record in records))
+if resume:
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 1}), flush=True)
+sys.exit(0 if resume else 1)
+'''
+
+
+class TestResume(Base):
+    """A run cut by a restart, resumed with "Continue." through the real launcher and a fake `claude`: no model is started."""
+
+    @classmethod
+    def setUpSessions(cls):
+        cls.launcher = _load_tool("robot_launch")
+
+    def fake_claude(self):
+        folder = self.tmp / "fake_bin"
+        folder.mkdir()
+        (folder / "fake_claude.py").write_text(FAKE_CLAUDE, encoding="utf-8")
+        if os.name == "nt":
+            (folder / "claude.cmd").write_text('@"{}" "{}" %*\r\n'.format(sys.executable, folder / "fake_claude.py"), encoding="utf-8")
+            path = str(folder) + os.pathsep + os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32")
+        else:
+            (folder / "claude").write_text("#!{}\n".format(sys.executable) + FAKE_CLAUDE, encoding="utf-8")
+            (folder / "claude").chmod(0o755)
+            path = str(folder) + os.pathsep + "/usr/bin" + os.pathsep + "/bin"
+        return folder, path
+
+    def calls(self, folder):
+        return [json.loads(line) for line in (folder / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
+
+    def test_a_cut_run_resumes_with_the_same_command_and_continue_and_the_audit_counts_it(self):
+        rel = ["tools/robot_step.py", "tools/robot_launch.py", "tools/audit_robot_transcript.py", "tools/robot_print.py"]
+        self.assertEqual(self.launcher.main(["prepare", "--commit", "HEAD", "--spec", str(self.spec_file), "--seed", "0", "--nonce", NONCE, "--root", str(self.tmp / "runs"),
+                                             "--name", "sim_resume", "--overlay"] + rel, emit=lambda text: None), 0)
+        run_dir = self.tmp / "runs" / "sim_resume"
+        folder, path = self.fake_claude()
+        out = []
+        with mock.patch.dict(os.environ, {"PATH": path}):
+            found = shutil.which("claude", path=self.launcher.child_env()["PATH"])
+            self.assertEqual(Path(found).resolve().parent, folder.resolve(), "the fake must be the only claude in reach")     # never a real one
+            self.assertEqual(self.launcher.main(["launch", "--run-dir", str(run_dir)], emit=out.append), 0)
+            first = json.loads(out[-1])
+            self.assertEqual((first["stop_reason"], first["episode_over"]), ("child_ended_without_a_result", False))
+            self.assertEqual(self.launcher.main(["launch", "--run-dir", str(run_dir)], emit=out.append), 2)       # never started twice
+            self.assertEqual(self.launcher.main(["resume", "--run-dir", str(run_dir), "--cause", "the app restarted"], emit=out.append), 0)
+            resumed = json.loads(out[-1])
+            self.assertEqual(self.launcher.main(["resume", "--run-dir", str(run_dir), "--cause", "again"], emit=out.append), 2)  # the episode is over
+        self.assertEqual((resumed["stop_reason"], resumed["episode_over"], resumed["resumes"]), (None, True, 1))
+        made = [call for call in self.calls(folder) if call["argv"][:2] != ["auth", "status"]]
+        self.assertEqual(len(made), 2)
+        started, again = made
+        at = started["argv"].index("--session-id")
+        self.assertEqual(again["argv"], started["argv"][:at] + ["--resume"] + started["argv"][at + 1:])     # the same flags, the same session
+        self.assertNotIn("--fork-session", again["argv"])
+        self.assertEqual((again["env"], again["cwd"]), (started["env"], started["cwd"]))
+        self.assertEqual(again["stdin"], "Continue.\n")
+        self.assertEqual(started["stdin"], (run_dir / "launch" / "first_message.txt").read_text(encoding="utf-8"))
+        rows = [json.loads(line) for line in (run_dir / "launch" / "resumes.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([(row["resume"], row["cause"], row["at_command"], row["previous_stop"]) for row in rows], [(1, "the app restarted", 1, "child_ended_without_a_result")])
+        self.assertEqual(json.loads((run_dir / "launch" / "child_exit_before_resume_1.json").read_text(encoding="utf-8"))["stop_reason"], "child_ended_without_a_result")
+        self.assertTrue((run_dir / "launch" / "child_stream_resume_1.jsonl").is_file())
+        copied = (run_dir / "launch" / "transcript.jsonl").read_text(encoding="utf-8")
+        self.assertIn('"content": "Continue."', copied)             # the transcript was copied again after the resume
+        self.assertIn(self.launcher.main(["finalize", "--run-dir", str(run_dir), "--out", str(run_dir / "final")], emit=lambda text: None), (0, 3))
+        audited = []
+        self.assertEqual(self.launcher.main(["audit", "--run-dir", str(run_dir), "--finalized", str(run_dir / "final")], emit=audited.append), 0, audited)
+        verdict = json.loads(audited[0])
+        self.assertEqual((verdict["verdict"], verdict["counts"]["continue_messages"], verdict["counts"]["step_calls"]), ("PASS", 1, 2))
+        self.assertIn("continued", [w["kind"] for w in verdict["warnings"]])
+
+    def test_only_a_cut_is_resumed(self):
+        run_dir = self.tmp / "gate"
+        (run_dir / "launch").mkdir(parents=True)
+        with self.assertRaises(self.launcher.LaunchError):
+            self.launcher._resume_gate(run_dir)                     # never launched
+        (run_dir / "launch" / "child_stream.jsonl").write_text("", encoding="utf-8")
+        self.assertIsNone(self.launcher._resume_gate(run_dir))      # the launcher itself was cut with its child
+        for stop in ("turn_ended_without_done", "child_stalled", "usage_limit", "child_error", "wall_limit"):
+            (run_dir / "launch" / "child_exit.json").write_text(json.dumps({"stop_reason": stop}), encoding="utf-8")
+            with self.assertRaises(self.launcher.LaunchError):
+                self.launcher._resume_gate(run_dir)
+        (run_dir / "launch" / "child_exit.json").write_text(json.dumps({"stop_reason": "child_ended_without_a_result"}), encoding="utf-8")
+        self.assertEqual(self.launcher._resume_gate(run_dir), "child_ended_without_a_result")
+        command = self.launcher.child_command("D:/run", {"model": self.launcher.MODEL, "session_id": "u"}, resume=True)
+        self.assertEqual(command[command.index("--resume") + 1], "u")
+        self.assertNotIn("--session-id", command)
+
 class TestPromptWords(unittest.TestCase):
     """what the briefing says, without a session."""
 

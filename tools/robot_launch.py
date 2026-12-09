@@ -3,6 +3,7 @@
 
     python tools/robot_launch.py prepare --commit REV --spec FILE [--catalog-id ID] --seed N [--nonce TEXT] [--root DIR] [--name sim_x] [--agent-tool-form]
     python tools/robot_launch.py launch --run-dir DIR [--dry] [--stall-s 900] [--max-wall-s 14400]
+    python tools/robot_launch.py resume --run-dir DIR --cause TEXT [--dry] [--stall-s 900] [--max-wall-s 14400]
     python tools/robot_launch.py audit --run-dir DIR [--transcript FILE] [--finalized OUT]
     python tools/robot_launch.py finalize --run-dir DIR --out OUT [--agent-label TEXT] [--stop-reason TEXT]
 
@@ -27,6 +28,13 @@ must report a login that is not a key; and the child's first record must say api
 
 When the child ends without the episode being over, launch writes why in child_exit.json and `finalize` passes it on: the robot
 idles from its last command to the end of the episode and the run stays published (tools/robot_step.py).
+
+A run cut by a restart is resumed, never replaced: `resume` starts the same child with the same flags and environment, `--resume ID` in place of
+`--session-id ID`, and the single message "Continue." on stdin. Only a cut qualifies: the launcher itself never saw its child end (no
+child_exit.json), or the child ended with no result record, and the episode is not over. A child that ended its turn, stalled, hit a limit or
+erred is not resumed. Each resume is a row of launch/resumes.jsonl (the cause the operator gives, the stored command count), its stream is
+launch/child_stream_resume_K.jsonl, the earlier child_exit.json is kept as child_exit_before_resume_K.json, and the transcript is copied again
+after the resume. The audit counts each "Continue." and voids on any other message after the first.
 """
 import argparse
 import glob
@@ -51,6 +59,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WORK = "work"                           # the child's working directory
 MODEL = "claude-opus-5-5"               # frozen for the runs (default effort, so no --effort)
 ALLOWED_TOOLS = "Bash(python robot.py *)"
+CONTINUE_TEXT = "Continue."             # the single message a run cut by a restart is resumed with
 AUTOCOMPACT = "auto"                    # frozen: compaction is disclosed by audit check A7, an overflow would end the run
 ARCHIVE_PATHS = ("house_sim", "tools", "tasks")     # what a run needs of the commit; the fingerprints cover house_sim
 DEFAULT_ROOT = Path.home() / "robot_run"
@@ -104,11 +113,12 @@ def child_env(source=None):
     return env
 
 
-def child_command(run_dir, meta, executable="claude"):
-    """The exact command. The briefing is a file and the first message is stdin: 96,000 characters do not fit a Windows command line."""
+def child_command(run_dir, meta, executable="claude", resume=False):
+    """The exact command. The briefing is a file and the first message is stdin: 96,000 characters do not fit a Windows command line.
+    resume: the same command continuing the same session (no --fork-session, so the id and the transcript file stay the same)."""
     return [executable, "-p", "--safe-mode", "--model", meta["model"], "--system-prompt-file", str(Path(run_dir) / "run" / "briefing.txt"), "--tools", "Bash",
             "--allowedTools", ALLOWED_TOOLS, "--permission-prompts", "none", "--strict-mcp-config", "--disable-slash-commands", "--settings", CHILD_SETTINGS,
-            "--session-id", meta["session_id"], "--autocompact", AUTOCOMPACT, "--output-format", "stream-json", "--verbose"]
+            "--resume" if resume else "--session-id", meta["session_id"], "--autocompact", AUTOCOMPACT, "--output-format", "stream-json", "--verbose"]
 
 
 def _git(*args, capture=True):
@@ -353,6 +363,7 @@ def watch_child(process, stream_path, stall_s, max_wall_s, gate=None):
                     state["killed"] = problem
                     _kill_tree(process)
     process.wait()
+    process.stdout.close()
     return records, state["killed"]
 
 
@@ -363,39 +374,85 @@ def init_gate(record):
     return None
 
 
-def cmd_launch(args):
+def _launched(run_dir):
+    return (run_dir / "launch" / "child_stream.jsonl").exists() or (run_dir / "launch" / "child_exit.json").exists()
+
+
+def _resumes(run_dir):
+    path = run_dir / "launch" / "resumes.jsonl"
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] if path.is_file() else []
+
+
+def cmd_launch(args, resume=False):
     run_dir = Path(args.run_dir).resolve()
     meta = _load_meta(run_dir)
     if meta.get("form") == "agent_tool":
         raise LaunchError("this run directory was prepared for the Agent-tool form: give a subagent launch/agent_prompt.txt; a child would be held to the wrong form")
     env = child_env()
     executable = shutil.which("claude", path=env.get("PATH")) or "claude"
-    command = child_command(run_dir, meta, executable)
-    message = run_dir / "launch" / "first_message.txt"
+    command = child_command(run_dir, meta, executable, resume=resume)
+    message = run_dir / "launch" / ("continue.txt" if resume else "first_message.txt")
+    previous = None
+    if resume:
+        previous = _resume_gate(run_dir)
+    elif _launched(run_dir) and not args.dry:
+        raise LaunchError("this run directory has been launched already: no retries (a run cut by a restart is resumed: `resume`)")
     if args.dry:
-        return {"dry": True, "cwd": (run_dir / WORK).as_posix(), "command": subprocess.list2cmdline(command) + ' < "{}"'.format(message), "argv": command,
-                "env_names": sorted(env), "env_fixed": FIXED_ENV, "commit": meta["commit"], "from_commit_alone": meta["from_commit_alone"],
+        return {"dry": True, "resume": resume, "cwd": (run_dir / WORK).as_posix(), "command": subprocess.list2cmdline(command) + ' < "{}"'.format(message), "argv": command,
+                "stdin": CONTINUE_TEXT if resume else message.name, "env_names": sorted(env), "env_fixed": FIXED_ENV, "commit": meta["commit"], "from_commit_alone": meta["from_commit_alone"],
                 "gates": ["claude auth status under this environment: a login that is not a key", 'first record: apiKeySource "none"'],
                 "stall_s": args.stall_s, "max_wall_s": args.max_wall_s, "transcript": "<config>/projects/<encoded cwd>/{}.jsonl, copied to launch/transcript.jsonl".format(meta["session_id"])}
-    if (run_dir / "launch" / "child_exit.json").exists():
-        raise LaunchError("this run directory has been launched already: no retries")
-    meta["auth"] = auth_gate(executable, env)
-    _write_json(run_dir / "launch" / "run_meta.json", meta)
+    auth = auth_gate(executable, env)
+    suffix = ""
+    if resume:
+        number = len(_resumes(run_dir)) + 1
+        suffix = "_resume_{}".format(number)
+        with open(message, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(CONTINUE_TEXT + "\n")
+        if (run_dir / "launch" / "child_exit.json").exists():
+            os.replace(str(run_dir / "launch" / "child_exit.json"), str(run_dir / "launch" / "child_exit_before{}.json".format(suffix)))
+        row = {"resume": number, "utc": _now(), "cause": args.cause, "at_command": _stored_commands(run_dir), "previous_stop": previous, "auth": auth}
+        with open(run_dir / "launch" / "resumes.jsonl", "a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    else:
+        meta["auth"] = auth
+        _write_json(run_dir / "launch" / "run_meta.json", meta)
     started = time.monotonic()
-    with open(message, "rb") as stdin, open(run_dir / "launch" / "child_stderr.txt", "wb") as stderr:
+    with open(message, "rb") as stdin, open(run_dir / "launch" / "child_stderr{}.txt".format(suffix), "wb") as stderr:
         process = subprocess.Popen(command, stdin=stdin, stdout=subprocess.PIPE, stderr=stderr, env=env, cwd=str(run_dir / WORK), text=True, encoding="utf-8", errors="replace")
-        records, killed = watch_child(process, run_dir / "launch" / "child_stream.jsonl", args.stall_s, args.max_wall_s, gate=init_gate)
+        records, killed = watch_child(process, run_dir / "launch" / "child_stream{}.jsonl".format(suffix), args.stall_s, args.max_wall_s, gate=init_gate)
     result = next((r for r in reversed(records) if r.get("type") == "result"), None)
     kept = {key: result.get(key) for key in ("subtype", "is_error", "num_turns", "duration_ms", "duration_api_ms", "api_error_status", "usage", "modelUsage", "result") if key in result} if result else None
-    info = {"exit_code": process.returncode, "wall_s": round(time.monotonic() - started, 1), "killed": killed, "result": kept, "utc": _now()}
+    info = {"exit_code": process.returncode, "wall_s": round(time.monotonic() - started, 1), "killed": killed, "result": kept, "utc": _now(), "resumes": len(_resumes(run_dir))}
     over = _episode_over(run_dir)
     info.update(episode_over=over, stop_reason=stop_reason_of(info, over))
-    found = transcript_path(meta["session_id"])
+    session_id = next((r.get("session_id") for r in records if r.get("type") == "system" and r.get("subtype") == "init" and r.get("session_id")), meta["session_id"])
+    found = transcript_path(session_id)
     if found is not None:
         shutil.copyfile(str(found), str(run_dir / "launch" / "transcript.jsonl"))
-    info["transcript_found"] = found is not None
+    info.update(transcript_found=found is not None, session_id=session_id)
     _write_json(run_dir / "launch" / "child_exit.json", info)
     return info
+
+
+def _stored_commands(run_dir):
+    path = Path(run_dir) / "run" / "steps.jsonl"
+    return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip()) if path.is_file() else 0
+
+
+def _resume_gate(run_dir):
+    """Only a run cut by a restart is resumed: launched, not over, and the child either never seen to end or ended with no result. -> the earlier stop, or None."""
+    if not _launched(run_dir):
+        raise LaunchError("this run directory was never launched: nothing to resume")
+    if _episode_over(run_dir):
+        raise LaunchError("the episode is over: nothing to resume")
+    path = run_dir / "launch" / "child_exit.json"
+    if not path.is_file():
+        return None                         # the launcher itself was cut with its child
+    stop = json.loads(path.read_text(encoding="utf-8")).get("stop_reason")
+    if stop != "child_ended_without_a_result":
+        raise LaunchError("the child ended for another reason ({}): only a run cut by a restart is resumed".format(stop))
+    return stop
 
 
 def cmd_audit(args):
@@ -459,6 +516,12 @@ def _parser():
     launch.add_argument("--dry", action="store_true")
     launch.add_argument("--stall-s", type=float, default=STALL_S)
     launch.add_argument("--max-wall-s", type=float, default=MAX_WALL_S)
+    resume = sub.add_parser("resume", help='a run cut by a restart: the same child, --resume ID, stdin "Continue."')
+    resume.add_argument("--run-dir", required=True)
+    resume.add_argument("--cause", required=True, help="why the run was cut, as published (for example: the app restarted)")
+    resume.add_argument("--dry", action="store_true")
+    resume.add_argument("--stall-s", type=float, default=STALL_S)
+    resume.add_argument("--max-wall-s", type=float, default=MAX_WALL_S)
     audit = sub.add_parser("audit")
     audit.add_argument("--run-dir", required=True)
     audit.add_argument("--finalized")
@@ -478,8 +541,8 @@ def main(argv=None, emit=None):
         if args.command == "prepare":
             emit(json.dumps(cmd_prepare(args), ensure_ascii=False, indent=1))
             return 0
-        if args.command == "launch":
-            emit(json.dumps(cmd_launch(args), ensure_ascii=False, indent=1))
+        if args.command in ("launch", "resume"):
+            emit(json.dumps(cmd_launch(args, resume=args.command == "resume"), ensure_ascii=False, indent=1))
             return 0
         value, status = cmd_audit(args) if args.command == "audit" else cmd_finalize(args)
         emit(json.dumps(value, ensure_ascii=False, indent=1))
