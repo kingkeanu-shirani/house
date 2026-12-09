@@ -85,6 +85,9 @@ Data only; no code from a spec is ever evaluated.
 {"milestone_count": "chime", "op": "gte", "value": 2}                     rising edges of a counted milestone
 {"report": {...}}, {"report_set": {...}}                                  typed reports (PEOPLE-IO, docs/DIALOGUE.md)
 paths "mind.map", "mind.seen.<id>..."                                     the robot's memory, read-only (PEOPLE-IO)
+paths "mind.readings.<id>.<field>"                                        the numbers the robot was shown of a field
+                                                                          that still holds its value (an honest
+                                                                          report's readings: docs/PERCEPTION.md)
 ```
 
 Operators: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `not_in`, `contains`, `not_contains`, `exists`, `approx`
