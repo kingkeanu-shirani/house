@@ -13,6 +13,7 @@ perception.perceived_ids(env)) once at reset and once at the end of every step, 
 camera.end_step and realism.note_step (so it sees exactly what the observation renders, whether or not the agent
 observes). It is a pure function of the initial config and the step sequence, saved with the episode (dump / load)
 and rebuilt identically on replay; it is never part of the world state, so state digests do not depend on it.
+view() also shows evaluation "readings": realism's readings (Realism.readings_view), not part of the Mind's dump.
 
 Beliefs are refreshed only by perception: a thing moved while the robot looked elsewhere keeps its old belief
 (recall marks it "stale" unless it is perceived now). People and pets the robot identified are remembered too (their
@@ -118,6 +119,7 @@ class Mind:
         self.time_s = 0.0               # the clock at the last update ("now" for recall's stale flag)
         self.now = frozenset()          # ids perceived at the last update
         self._marks = {}                # id -> what its belief was formed from (skips unchanged re-renders)
+        self._realism = None            # the env's Realism: view()'s readings (realistic perception), else None
 
     # ----- construction ----------------------------------------------------------------------------------------
     @classmethod
@@ -144,6 +146,7 @@ class Mind:
         if prior:
             mind.prior = {"from_s": prior.get("from_s"), "source": prior.get("source", "setup")}
         realism = getattr(env, "realism", None) if env is not None else None
+        mind._realism = realism
         world = getattr(env, "world", None) if env is not None else None
         if realism is not None and world is not None:
             state = world.s
@@ -194,7 +197,7 @@ class Mind:
                 self.map[rid] = map_entry(state, rid, t)
             else:
                 entry["seen_s"] = t
-        realism = getattr(env, "realism", None)
+        realism = self._realism = getattr(env, "realism", None)
         entities = state.get("entities", {})
         perception = getattr(env, "perception", None)
         dark = bool(perception is not None and rid in (state.get("rooms") or {}) and perception.seen_dark(state, rid))
@@ -259,8 +262,11 @@ class Mind:
     # ----- reads -----------------------------------------------------------------------------------------------
     def view(self):
         """Read-only dict for `mind.*` predicate paths (sweep 7.1): {"map", "seen", "snapshots", "prior"} (the live
-        tables; evaluation never mutates them)."""
-        return {"map": self.map, "seen": self.seen, "snapshots": self.snapshots, "prior": self.prior}
+        tables; evaluation never mutates them) and "readings" (Realism.readings_view: {id: {field: [numbers shown at
+        inspect level or better while the field held its current value]}}; {} without realistic perception)."""
+        readings = self._realism.readings_view() if self._realism is not None else {}
+        return {"map": self.map, "seen": self.seen, "snapshots": self.snapshots, "prior": self.prior,
+                "readings": readings}
 
     def when(self, t):
         return _when(self.start, self.time_s, t)

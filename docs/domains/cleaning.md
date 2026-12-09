@@ -611,8 +611,9 @@ saw); `T-edec597b980b74-01` dose a mop bucket from a concentrate standing among 
 against a neighbour; wrong plans pour the look-alike, glug 250 ml without reading, or dose from the bottle unread);
 `T-c49fadcea69182-01` report how full the kitchen can and the recycling bin are (open, look inside with the wrist -
 `inspect where=inside`, which records `camera_log.looked_in` - and report: 5 %; levels near the edges of the glance
-bucket "half", so the bucket word or its middle is wrong; success needs both looks; the camera wrong plan crouches
-below the rims). Forced to the room camera the camera wrong plans pass (reading ignores faces, nothing is logged as
+bucket "half", so the bucket word or its middle is wrong; a report passes within 0.12 of the level or when it is one
+of the robot's readings of that bin, `mind.readings`; success needs both looks; the camera wrong plan crouches below
+the rims). Forced to the room camera the camera wrong plans pass (reading ignores faces, nothing is logged as
 looked in), which is why the specs declare the geometric camera.
 
 **Known limits (kernel requests filed):** the kernel renders `soil` from the true aggregate, so shadows under items

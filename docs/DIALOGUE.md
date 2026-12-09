@@ -298,7 +298,9 @@ The engine updates it once at reset and at the end of every step from `perceptio
 ids the observation renders (dark shapes included; people the robot could not identify are no one) -- so it is the
 same whether or not the agent observes, it is saved with the episode and rebuilt on replay. A belief changes only when
 the robot perceives the thing again. Evaluation reads it as `mind.*` paths (read-only):
-`{"path": "mind.map", "op": "len_gte", "value": 9}` ("learn the house").
+`{"path": "mind.map", "op": "len_gte", "value": 9}` ("learn the house"). `mind.readings` is evaluation's view of
+realism's readings (the numbers realism rendered for the robot at inspect level or better, while the field holds the
+value they were read from: docs/PERCEPTION.md), not part of this update or of the Mind's dump.
 
 | call | returns |
 |---|---|

@@ -52,6 +52,9 @@ signature is split: a move the robot tracked (settle_moves: the thing seen, iden
 step began and when it ended) keeps its identity and the grants of INTRINSIC_FIELDS (Knowledge.retain); every other
 grant lapses as an unseen move makes it. An unfamiliar thing's names in a message are those of every type it could be
 (unfamiliar_names), so a domain's generic wording reads the same whatever it truly is (closeout_REV latch / mark).
+Readings (Realism.readings, also outside world state and saved): every number rendered for the robot at inspect level
+or better, with the true value it was read from; readings_view() is evaluation's mind.readings, so a spec can accept an
+honest report of a noisy reading, whose fixed draw no second look redraws (docs/PERCEPTION.md).
 
 Robot body (kernel v3.0; TIER1_INTEGRATION 1.3, TIER1_EMBODIMENT 6): the lens clarity in the observation context is
 the body's (body.clarity, the sensors_view clarity: camera_clean capped by lens scratches); with imaging off (privacy
@@ -715,6 +718,9 @@ class Realism:
         # "id", "level", "values": {field: true value}} per grant a successful step applied
         self.acts = []
         self.grants_log = []
+        # readings (hidden, outside world state): {eid: {field: [the true value then, sorted numbers shown]}} -- every
+        # number rendered for the robot at inspect level or better; readings_view() is what mind.readings shows
+        self.readings = {}
         self._act = None
         self._act_open = False
         # tracked moves (the split knowledge signature, WP7): moves of known things during the step in progress, and
@@ -1304,6 +1310,32 @@ class Realism:
             index = max(0, min(len(names) - 1, index + (1 if rng.random() < 0.5 else -1)))
         return names[index]
 
+    def _note_reading(self, eid, record, field, shown):
+        """Keep a number rendered for the robot at inspect level or better (a reading) with the true value it was read
+        from: a new true value starts the field's readings again."""
+        truth = _field_value(record, field)
+        fields = self.readings.setdefault(eid, {})
+        entry = fields.get(field)
+        if entry is None or entry[0] != truth:
+            fields[field] = [copy.deepcopy(truth), [shown]]
+        elif shown not in entry[1]:
+            entry[1] = sorted(entry[1] + [shown])
+
+    def readings_view(self):
+        """{eid: {field: [numbers]}}: the readings of each field that still holds the true value they were read from
+        (evaluation only, as mind.readings): the fixed draw of a noisy reading is the robot's to report, so a spec
+        scores an honest report of it with {"op": "in", "ref": "mind.readings.<id>.<field>"} beside its tolerance."""
+        entities = self.env.world.s["entities"]
+        out = {}
+        for eid in sorted(self.readings):
+            record = entities.get(eid)
+            if record is None:
+                continue
+            for field, (truth, values) in sorted(self.readings[eid].items()):
+                if _field_value(record, field) == truth:
+                    out.setdefault(eid, {})[field] = list(values)
+        return out
+
     # ----- value rendering -------------------------------------------------------------------------------
     def render(self, eid, record, field, value, known, ctx, thermal=True):
         """Perceived value of one field at the robot's knowledge level, or MISSING."""
@@ -1644,6 +1676,8 @@ class Realism:
             shown = self.render(eid, record, field, value, known, ctx, thermal=thermal)
             if shown is not MISSING:
                 out[field] = shown
+                if known >= INSPECT and shown.__class__ in (int, float):
+                    self._note_reading(eid, record, field, shown)
         out["size_class"] = size_class(record)
         level = max(level_floor, self.knowledge.entity_level(eid, record))
         ident, gname, group, portion = self._identify(eid, record, level)
@@ -2670,6 +2704,8 @@ class Realism:
             shown = self.render(eid, record, field, value, known, ctx, thermal=thermal)
             if shown is not MISSING:
                 out[field] = shown
+                if known >= INSPECT and field in record and shown.__class__ in (int, float):
+                    self._note_reading(eid, record, field, shown)
         ident, gname, group, portion = self._identify(eid, record, max(level, self.knowledge.entity_level(eid, record)))
         out.update(ident)
         if _unidentified(ident, record):
@@ -3646,6 +3682,8 @@ class Realism:
             out["acts"] = copy.deepcopy(self.acts)
         if self.grants_log:
             out["grants"] = copy.deepcopy(self.grants_log)
+        if self.readings:
+            out["readings"] = copy.deepcopy(self.readings)
         if self._request_from:
             out["requests"] = copy.deepcopy(self._request_from)
         if self.gone:
@@ -3712,6 +3750,7 @@ class Realism:
         self._request_from = copy.deepcopy((data or {}).get("requests") or {})
         self.acts = copy.deepcopy((data or {}).get("acts") or [])
         self.grants_log = copy.deepcopy((data or {}).get("grants") or [])
+        self.readings = copy.deepcopy((data or {}).get("readings") or {})
         self._load_observed((data or {}).get("observed"))
         self.track_moves = (data or {}).get("track_moves", True) is not False
         self._moves, self._before, self._act, self._act_open = {}, None, None, False
