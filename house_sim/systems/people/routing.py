@@ -16,7 +16,8 @@ the robot stands (sight.best_viewpoints, privileged routing for reference plans)
 support with the wrist camera (peek, kneeling beside it unless the support is light enough to lift) instead of a
 room-wide inspect, and fetch stands up again after picking up what reveal knelt for. A person is a shape the robot
 cannot name until the camera resolves them to the identify level, so approaching a person first walks up to them and
-looks (identify). With no viewpoint at all, approach walks beside the thing (the wrist camera may reach it). The room
+looks (identify). With no viewpoint at all, or when the thing is still not made out from the viewpoint (too dark
+there), approach walks beside the thing (the wrist camera, and a light the robot carries, may reach it). The room
 camera keeps the plans unchanged, apart from the hazard-aware walk beside a doorway to its light switch.
 """
 import math
@@ -163,15 +164,15 @@ def _geometric(r):
     return camera.mode(r.state) == "geometric"
 
 
-def _to_viewpoint(r, target, speed=None):
+def _to_viewpoint(r, target, speed=None, reach=False):
     """Geometric camera: walk to the nearest cell from which the head camera sees the target (sight.best_viewpoints),
     with people's hazard list and pace; nothing when it is already in sight or no cell is reachable. With no viewpoint
-    at all (a thing at the back of a deep counter or shelf) it walks next to the target instead, as the core skill
-    does (tasks/skills._to_viewpoint): the wrist camera may reach what the head cannot see."""
+    at all (a thing at the back of a deep counter or shelf), or with reach, it walks next to the target instead, as the
+    core skill does (tasks/skills._to_viewpoint): the wrist camera may reach what the head cannot see."""
     state = r.state
     rid = state["robot"]["room"]
     start = tuple(state["robot"].get("pos") or (0, 0))
-    goals = [tuple(c) for c in sight.best_viewpoints(state, rid, target, k=3)]
+    goals = [] if reach else [tuple(c) for c in sight.best_viewpoints(state, rid, target, k=3)]
     if not goals:
         goals = [tuple(c) for c in _target_goals(state, target, rid) or ()]
     if not goals or start in goals:
@@ -216,6 +217,13 @@ def approach(r, target, speed=None):
         state = r.state
         if geometry.reach_problem(state, target) is None:
             return
+        if not r.env.perception.visible(state, target):
+            # the viewpoint has a line of sight but not enough light (or pixels) there: next to it, where a light the
+            # robot carries reaches
+            _to_viewpoint(r, target, speed, reach=True)
+            state = r.state
+            if geometry.reach_problem(state, target) is None:
+                return
     args = {"target": target}
     rid = state["robot"]["room"]
     goals = _target_goals(state, target, rid)
