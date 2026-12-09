@@ -36,7 +36,8 @@ State of the pull requests on 2026-12-04 UTC:
     any gate;
   - idle systems, shared helpers (6 so far), bloat.
 - **Not reproducible:** the licence branch was already merged; the day-trader branch was already gone. **Deferred:**
-  large-file refactors, decay-math unit tests, the sight corner-cell fault.
+  large-file refactors, decay-math unit tests. The sight corner-cell fault, deferred at first, was fixed on 2026-12-09
+  (`HUMAN_REVIEW.md` 1.5).
 - **Determinism:** Phases 4 and 6 and #21 reproduce their base hashes; the final tree equals main + #16 on 194 cases,
   and merged main equals the final tree. Phases 1 and 5 change behaviour on purpose. **Skips:** 2 remain (Linux-only
   `/proc`; no setuptools), no expected failure.
@@ -262,9 +263,10 @@ Still open:
   CPU than the baseline suite (3,763 s against 3,018 s). Without it, about the same (3,100 s).
 - **Cached houses in the checkout.** `test_eval_viewer.py` writes cached houses into the git-ignored `reports/cache/`
   (`HUMAN_REVIEW.md`, "Merge state").
-- **Sight and perception.** The corner-cell fault (geometry:2) waits on the owner (`HUMAN_REVIEW.md` 1.5). The
-  recycling-bin reading outside its tolerance (T-c49fadcea69182-01) was fixed on 2026-12-05 (`HUMAN_REVIEW.md` 1.1
-  item 4).
+- **Sight and perception.** The corner-cell fault (geometry:2) was fixed on 2026-12-09 (`HUMAN_REVIEW.md` 1.5); a
+  viewshed from an eye off a cell centre now costs 2 to 3 times main's, over the 0.3 ms budget for a full 12 m one,
+  which waits on the owner (same section). The recycling-bin reading outside its tolerance (T-c49fadcea69182-01) was
+  fixed on 2026-12-05 (`HUMAN_REVIEW.md` 1.1 item 4).
 
 ## 3. Metrics before and after
 
@@ -536,7 +538,8 @@ Each item points to a section of `HUMAN_REVIEW.md`.
    - 1.4: whether the kept skip guards need a check now that the gate is gone. *Done 2026-12-04 (owner: "do as you
      recommend"):* a skip or expected failure in a full-domain correctness run fails `tools/green_tests.py` unless its
      reason is one of the environment reasons in its `ENVIRONMENT_SKIPS`.
-   - 1.5: the sight corner-cell fault (geometry:2).
+   - 1.5: the sight corner-cell fault (geometry:2) (*fixed 2026-12-09*: the reworked option). Open: whether
+     viewsheds from eyes off a cell centre may run over the 0.3 ms budget.
    - 2.3: whether headroom 2 is right, given that part of the 1.48 comes from Phase 1's slower sight check.
    - Phase 3: whether the slow set runs nightly. (The cached drying answer was fixed in [#26]; mildew counted by
      two domains in [#30]; tank bacteria that ignored temperature in [#31].)

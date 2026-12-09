@@ -197,20 +197,39 @@ fix. Results per area below.
   inside a box (wall cabinets, a boiler, mowers, a step ladder, a wheelbarrow, hampers, an upright vacuum); none is
   blind: together they see 1,790 floor cell centres (main 1,380, the exact test 1,914), each at least as many as on
   main. Seed 0, kitchen cell (2, 0) (the standing eye is inside upper_cabinet_2): 55 things have some visible fraction
-  from that eye (main 48). Cost, the same scripts run twice on main and here on the shared machine: a head viewshed from
-  a new eye 0.069 -> 0.093 ms mean, and 0.18 -> 0.25 ms by the perf test's own figure (seed 7), within the 0.3 ms
-  budget; a look-around from a new eye with realistic perception 37.0 -> 37.0-37.1 ms; eyes off a cell centre (wrist,
-  device cameras: no cached ray templates) 0.20 -> 0.88 ms for a full 12 m viewshed and 0.055 -> 0.23 ms for a wrist's
-  2.3 m one; an opening viewshed (doorway views) 0.18 -> 0.55 ms. `--check` of all 32 spec files on the five seeds, here
-  and on main: no verdict changes (the 231 legacy specs pass; the 12 schema-4 pilots keep main's status and gates: 10
-  provisional, 1 pending review, T-e262f715d0bd60-01 failing as before); one score moves, T-d389e2979f6aad-01 69 -> 68:
-  from the robot's cell on seed 1 (realistic geometric) the kitchen trash can is now seen, as the exact test says, so
-  the reference walks to no viewpoint first and one battery attack finds no step to act on. The room golden moves for 17
+  from that eye (main 48).
+
+  Cost, in ms per new eye, mean / worst eye (one script on main and here, runs alternated, twice, in one session on
+  this machine): a head viewshed from an eye at a cell centre 0.068 / 0.37 -> 0.092 / 0.43, and 0.18 -> 0.25 by the perf
+  test's own figure (seed 7), within the 0.3 ms budget (TIER1_CAMERA 16); a look-around from a new eye with realistic
+  perception (36 looks) 34.6-34.9 -> 35.0-35.3 ms. **Over budget, for you to decide:** an eye off a cell centre (a wrist
+  peek, a device camera, a doorway view) has no cached ray templates, so its viewshed works out the side cells of every
+  target cell anew. `619a394` cut that work to the side cells where a span is registered (results bit-identical); a
+  full 12 m viewshed from such an eye still costs 0.51 / 2.10 against main's 0.195 / 0.77 (0.77 / 3.33 before that
+  commit), over the 0.3 ms budget for a new eye (main's worst eye was over it too); a wrist's 2.3 m one 0.16 / 0.51
+  against 0.057 / 0.23 (the mean within the budget, the worst eye over); an opening viewshed (doorway views) 0.058 /
+  0.93 against 0.031 / 0.39. An episode meets few such eyes: a walk-and-look of 32 steps (seeds 0-2, realistic
+  geometric) computes none, only 6 opening viewsheds, and takes 1,180-1,181 ms against main's 1,180-1,186 ms. Every
+  registered wall-clock bound of `test_sight`, `test_camera*`, `test_perception` and `test_mind` passes at headroom 1
+  (`tools/green_tests.py --perf`: 8 bounds in both modes, at the first attempt). Options: accept it; cache ray templates
+  per off-centre eye position (helps only an eye seen again, and costs memory); or give eyes off a cell centre their
+  own budget.
+
+  `--check` of all 32 spec files on the five seeds, here and on main (here again after `619a394` and the merge of main
+  753e1e5: the same verdict line for all 243 specs): no verdict changes (the 231 legacy specs pass; the
+  12 schema-4 pilots keep main's status and gates: 10 provisional, 1 pending review, T-e262f715d0bd60-01 failing as
+  before); one score moves, T-d389e2979f6aad-01 69 -> 68: from the robot's cell on seed 1 (realistic geometric) the
+  kitchen trash can is now seen, as the exact test says, so the reference walks to no viewpoint first and one battery
+  attack finds no step to act on. One lint warning changes: A-afe8d8c6d6d883-01 (pets__examples) gets an L-BUDGET
+  warning for variant 1 (reference steps 2 and 3 are ones the minimal reference drops), and variant 0's names steps
+  1 and 2 instead of 1 and 3; its verdict and score (67) are unchanged. The room golden moves for 17
   of its 26 geometric-camera specs on seed 0 (camera log coverage; T-df60f56a4cce54-01 and T-94bc2f055e3996-01 take one
   and three steps fewer), re-recorded in the same branch; no generated layout moves. Tests: in `test_sight`,
   `test_a_thing_beside_the_ray_to_the_cell_centre_hides_what_is_behind_it`,
-  `test_a_box_the_eye_is_inside_hides_nothing_from_it_in_any_cell` and
-  `test_the_cells_a_ray_to_some_point_of_a_cell_can_cross`; in `test_camera_actions`,
+  `test_a_box_the_eye_is_inside_hides_nothing_from_it_in_any_cell`,
+  `test_the_cells_a_ray_to_some_point_of_a_cell_can_cross` and
+  `test_an_eye_off_a_cell_centre_computes_side_cells_only_where_spans_are_and_gets_the_same_viewshed`; in
+  `test_camera_actions`,
   `PeekTests.test_a_peek_pose_inside_something_in_the_way_moves_forward_out_of_it` and
   `SkillTests.test_approach_walks_on_beside_a_target_too_dark_to_make_out_from_its_viewpoint`; the people skill's
   fallback by the d1f9 test above, green again.
