@@ -476,10 +476,65 @@ class OcclusionTests(unittest.TestCase):
         self.assertEqual(sight.point_transmission(s.state, geom, vs, eye, near), 0.0)
         self.assertEqual(sight.los(s.state, "r", eye[1:4], far, ignore=("robot",)), 1.0)
         self.assertEqual(sight.point_transmission(s.state, geom, vs, eye, far), 1.0)
-        # shortcut (sight._eye_cell_spans, docs/KNOWN_LIMITS.md 4): an eye inside the bin's box is not hidden by it
+        # shortcut (sight._inside, docs/KNOWN_LIMITS.md 4): an eye inside the bin's box is not hidden by it
         inside = sight.Eye("r", 2.2, 1.2, 0.3, ("robot",))
-        self.assertEqual(sight.los(s.state, "r", inside[1:4], near, ignore=("robot",)), 0.0)
+        self.assertEqual(sight.los(s.state, "r", inside[1:4], near, ignore=("robot",)), 1.0)
         self.assertEqual(sight.point_transmission(s.state, geom, sight.viewshed(geom, inside), inside, near), 1.0)
+
+    def test_a_box_the_eye_is_inside_hides_nothing_from_it_in_any_cell(self):
+        # a deep wall cabinet (x 1.0-2.5, y 0-0.6, 1.3-2.0 m) over three cells; a standing eye (1.5 m) under it, in
+        # cell [3, 0], is inside its box: the cabinet hides nothing from that eye, in its own cell or the others, and
+        # los agrees; from an eye outside it, it still hides what is behind it
+        s = Scene(10, 6)
+        s.add("cab", "upper_cabinet", xy_m=[1.0, 0.0], size_m=[1.5, 0.6, 0.7], mounted=True, mount_height_m=1.3)
+        geom = sight.room_geom(s.state, "r")
+        self.assertEqual([b[:6] for b in geom.boxes], [(1.0, 0.0, 2.5, 0.6, 1.3, 2.0)])
+        eye = s.eye(3, 0)
+        vs = sight.viewshed(geom, eye)
+        for p in ((1.25, 0.25, 1.5), (2.25, 0.4, 1.5), (4.0, 0.25, 1.6), (0.25, 0.25, 1.6), (1.75, 2.75, 1.0)):
+            self.assertEqual(sight.point_transmission(s.state, geom, vs, eye, p), 1.0, p)
+            self.assertEqual(sight.los(s.state, "r", eye[1:4], p, ignore=("robot",)), 1.0, p)
+        out = s.eye(6, 0)                                   # beside it: the cabinet hides the far end at its height
+        vs = sight.viewshed(geom, out)
+        self.assertEqual(sight.point_transmission(s.state, geom, vs, out, (0.25, 0.25, 1.6)), 0.0)
+        self.assertEqual(sight.los(s.state, "r", out[1:4], (0.25, 0.25, 1.6), ignore=("robot",)), 0.0)
+        self.assertEqual(sight.point_transmission(s.state, geom, vs, out, (0.25, 0.25, 0.3)), 1.0)    # under it
+
+    def test_a_thing_beside_the_ray_to_the_cell_centre_hides_what_is_behind_it(self):
+        # the safety gate (x 2.0-2.9, y 1.36-1.42) lies only in cells [4, 2] and [5, 2]; from the diagonal [9, 8] the
+        # ray to the centre of the toy's cell [3, 2] passes beside them (through lattice corners); the toy's rays cross
+        # the gate
+        s = Scene(12, 12)
+        s.add("gate", "safety_gate", xy_m=[2.0, 1.36])
+        s.add("toy", "generic_item", xy_m=[1.88, 1.0], size_m=[0.1, 0.1, 0.1])
+        for c, r in ((9, 8), (11, 10), (6, 8)):
+            self.assertEqual(s.vis("toy", c, r), 0.0)
+        self.assertEqual(s.vis("toy", 9, 8, "kneeling"), 0.0)
+        # from [6, 1] the rays pass south of the gate, through its cell [4, 2]: tested exactly, the gate does not hide
+        # the toy as a whole 0.5 m column would
+        self.assertEqual(s.vis("toy", 6, 1), 1.0)
+        eye = s.eye(9, 8)
+        geom = sight.room_geom(s.state, "r")
+        vs = sight.viewshed(geom, eye)
+        for p in sight.sample_points(s.state, "toy", eye):
+            self.assertEqual(sight.los(s.state, "r", eye[1:4], p, ignore=("robot", "toy")), 0.0)
+            self.assertEqual(sight.point_transmission(s.state, geom, vs, eye, p, "toy"), 0.0)
+
+    def test_the_cells_a_ray_to_some_point_of_a_cell_can_cross(self):
+        cells = sight._hull_cells(0.25, 0.25, 3, 1)         # eye at the centre of [0, 0], target [3, 1]
+        self.assertEqual(sorted(cells), [(0, 0), (1, 0), (1, 1), (2, 0), (2, 1), (3, 0), (3, 1)])
+        self.assertEqual(sorted(sight._hull_cells(0.25, 0.25, 3, 0)), [(0, 0), (1, 0), (2, 0), (3, 0)])
+        self.assertEqual(sorted(sight._hull_cells(0.25, 0.25, 0, -2)), [(0, -2), (0, -1), (0, 0)])
+        # every cell a sampled ray crosses inside is listed, for eyes off the cell centres too
+        for ex, ey, ci, cj in ((0.25, 0.25, 4, 3), (0.1, 0.4, -3, 5), (0.0, 0.0, 2, -3), (-1.3, 0.7, 2, 1)):
+            cells = set(sight._hull_cells(ex, ey, ci, cj))
+            for a in range(11):
+                for b in range(11):
+                    px, py = (ci + a / 10.0) * 0.5, (cj + b / 10.0) * 0.5
+                    for k in range(1, 200):
+                        x, y = ex + (px - ex) * k / 200.0, ey + (py - ey) * k / 200.0
+                        if abs(x / 0.5 - round(x / 0.5)) > 1e-6 and abs(y / 0.5 - round(y / 0.5)) > 1e-6:
+                            self.assertIn((int(math.floor(x / 0.5)), int(math.floor(y / 0.5))), cells)
 
     def test_porous_occluders_people_pets_and_the_robot_attenuate(self):
         s = Scene(12, 4)
@@ -1189,6 +1244,7 @@ class DeterminismTests(unittest.TestCase):
         for i, data in enumerate(wedge.data):
             if data is not None:
                 self.assertEqual(data, full.data[i])
+                self.assertEqual(wedge.exact[i], full.exact[i])
         off = sight._compute_viewshed(geom, eye.x + 0.1, eye.y - 0.05, eye.z, None, 12.0)    # the generic walk
         self.assertEqual(len(off.data), len(full.data))
         viewer = head(rid, eye.x, eye.y, eye.z, 90.0)

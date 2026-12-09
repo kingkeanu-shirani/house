@@ -194,7 +194,12 @@ read only its own record.
   * acuity thresholds (Johnson-style pixel criteria, the 10-24 px detection band, COCO-style small objects) are
     engineering approximations, not calibrated against a real detector;
   * occluders are axis-aligned boxes on the 0.5 m grid with height spans and porosity; entities are boxes with at most
-    five sample points; partial occlusion is reported in quarters;
+    five sample points; partial occlusion is reported in quarters; a box that lies only in the cells the ray to a
+    cell's centre crosses blocks the whole slope interval of its cell crossing, measured along that ray (TIER1_CAMERA
+    5.2). Against the exact segment test, from every free cell's standing eye to every floor cell centre and every
+    sample point of the things standing, resting or hanging in its room (not in, under or behind something), in the
+    houses of the five verification seeds (1.94 million pairs, 2026-12-08), 142 pairs judged seen are hidden and
+    41,615 judged hidden are seen;
   * light is a scalar per point: no colour temperature, no cast shadows beyond the under / behind / inside shading, no
     bounce beyond room ambient; an interior light multiplies the room's ambient rather than adding its own (an open lit
     fridge in a dark kitchen is dark inside); beams cast no shadows;
@@ -224,9 +229,11 @@ read only its own record.
     disguises, confidence) is the people domain's, which gates on it in its adoption; sound direction is out of
     scope;
   * the wrist camera has no arm kinematics (it looks from the support's reachable edge); head and body turn at fixed
-    rates. Its eye is not checked against furniture, so it can sit inside an occluder's box (a trash can in front of
-    a sink base); the occlusion test then leaves that box out for that eye, instead of hiding everything
-    (`sight._eye_cell_spans`; the exact `sight.los` blocks).
+    rates. A peek pose inside furniture standing in the way (a trash can in front of a sink base) moves forward out of
+    it (`camera.peek_poses`), but camera eyes are otherwise not checked against every box: a standing head eye can be
+    inside a deep wall cabinet or a boiler above a walkable cell, a kneeling one inside a hamper. A box the eye is
+    inside hides nothing from that eye, in the viewshed and in `sight.los` alike (`sight._inside`), instead of hiding
+    everything.
 * Camera approximations:
   * an open hinged door is a 4 cm leaf standing at 90 degrees at its hinge jamb (no partly open doors);
   * things in a container are packed in rows from the opening back; an overfull shelf keeps its extra rows at the back,

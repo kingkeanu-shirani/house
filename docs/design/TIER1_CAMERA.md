@@ -398,16 +398,23 @@ transmission(p) = 0 if s lies inside any interval of B(c) (EPS-inclusive)
 
 - **Dynamic agents.** An agent in a crossed cell blocks `[-inf, (z_top - ez)/d]` with its porosity (a person is 0.3,
   so it attenuates rather than blocks).
-- **Own cell.** A span registered in c itself that does not belong to the point's own entity, support or container is
-  tested exactly against the point's ray: it blocks (or attenuates) where the ray from the eye crosses the span's box,
-  with `d_in`, `d_out` the ray's entry into and exit from the box clipped to `[0, d]`, not over the whole 0.5 m column
-  (a small thing beside a taller one in the same cell is seen past it). `B(c)` and `P(c)` leave these spans out, so a
-  thin box reaching into c from a cell the centre ray passes at a lattice corner still blocks, and a porous box over
-  several cells counts once. An entity never occludes itself.
-- **Eye cell.** The walks start past the eye's own cell, so `B(c)` and `P(c)` leave its spans out too, and they are
-  tested exactly against each point's ray the same way (a camera looking down into a bin sees the bin's wall hide the
-  floor just beyond it). A span registered in both cells is tested once. A box the eye is inside is left out of this
-  test and keeps the walk in its other cells: camera poses are not checked against furniture (KNOWN_LIMITS 4).
+- **Own, eye and side cells.** The rays to the other points of c leave the ray to its centre: together they cross
+  every cell that shares area with the hull of E and c's square (`sight._hull_cells`), among them cells the centre ray
+  passes at a lattice corner or not at all. `X(c)` holds the spans (one per box) registered in those cells other than
+  the crossed ones: c itself, E's cell (an eye outside the grid, 5.8, has none) and the side cells. A span of `X(c)`
+  that does not belong to the point's own entity, support or container is tested exactly against the point's ray: it
+  blocks (or attenuates) where the ray from the eye crosses the span's box, with `d_in`, `d_out` the ray's entry into
+  and exit from the box clipped to `[0, d]`, not over a whole 0.5 m column; a ray that only touches the box (through a
+  lattice corner, or ending on its face) passes, as in `los`. `B(c)` and `P(c)` leave the spans of `X(c)` out, so a
+  porous box counts once. So a small thing beside a taller one in the same cell is seen past it, while a thin thing
+  beside the centre ray (a safety gate seen on the diagonal) or in the eye's cell (the wall of a bin a camera looks
+  down into) still blocks. A box that lies only in crossed cells keeps the interval of its whole cell crossing,
+  measured along the ray to c's centre (cell resolution: it can hide a point whose ray passes beside the box, and miss
+  one whose ray crosses the box nearer or farther than that ray does). An entity never occludes itself.
+- **A box the eye is inside** hides nothing from that eye: it is in neither `X(c)` nor the intervals, an open door
+  leaf the eye is inside is skipped too, and `los` leaves such a box out alike. Camera poses are not checked against
+  every box (a head eye under a deep wall cabinet, a kneeling one in a hamper; KNOWN_LIMITS 4), and the box would
+  otherwise hide everything.
 - **Single-frame wedge.** For a single frame, only cells whose centre bearing lies within hfov/2 + 15 degrees of the
   camera yaw are computed (about 5x cheaper). A look-around computes the full viewshed.
 
