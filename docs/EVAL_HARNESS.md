@@ -155,10 +155,11 @@ python tools/cold_check.py --run-dir DIR --checkout REPO [--transcript FILE]   #
 * **The consistency audit** (`tools/audit_robot_transcript.py`, standard library only) shows that the files agree, not attestation: A1 only
   the step form, read as bash reads it; A2 only known record kinds, none from a hook; A3 transcript = `steps.jsonl` = log = replay; A4 every
   output = a fresh `reprint`; A5 no id, nonce, label, helper or project word reaches the model, and in the headless form the system prompt is the
-  briefing; A6 one model; A9 the chain; A10 timing. A message after the first that is not exactly `Continue.` and not a compaction
-  summary voids the run; each `Continue.` is counted. In the headless form CLAUDE.md text voids wherever it arrives, and Claude Code's own
-  context that reaches the model (working directory, date, the login's e-mail, reminders) is published as warnings. Exit 0 PASS, 1 FAIL
-  (a void run).
+  briefing; A6 one model; A9 the chain; A10 timing. After the first message only `Continue.`, a compaction summary and Claude Code's own
+  fixed messages (`CLAUDE_CODE_TEXTS`, word for word: the nudge after a turn with no visible output, the retry after a malformed tool call,
+  the interrupted-turn markers) may come; anything else voids the run. Each `Continue.` and each of Claude Code's messages is counted. In
+  the headless form CLAUDE.md text voids wherever it arrives, and Claude Code's own context that reaches the model (working directory, date,
+  the login's e-mail, reminders) is published as warnings. Exit 0 PASS, 1 FAIL (a void run).
 * **The settled verdict** (`tools/robot_verdict.py`) imports the simulator from the run's own `sim/`, replays the log on a fresh env comparing
   every result and the final state, lets the world run on with nobody acting to the spec's time limit, and reads the spec's own success and
   failure labels there, beside the same with no robot. Success: `finish()` succeeds, no success label is false at the settled end, and the robot
