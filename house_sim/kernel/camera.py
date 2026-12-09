@@ -167,6 +167,7 @@ PEEK_LOW_MAX_M = 0.12       # under furniture the wrist camera rides at most thi
 PEEK_LOW_MIN_M = 0.03       # ... and at least this high
 PEEK_BEHIND_Z_M = 0.15      # it slides into a gap behind furniture at this height
 PEEK_LIFT_ABOVE_M = 0.15    # it looks down from this far above a lifted support's top
+PEEK_CLEAR_M = 0.02         # a peek pose moved out of furniture in the way stops this far past it
 
 # the camera's robot fields (TIER1_INTEGRATION 1.1, conflict 5): written only here, never materialized (room-mode states
 # never gain them); body.py pre-declares both identically, so these are no-ops that name the owner where it writes
@@ -3521,7 +3522,40 @@ def peek_poses(state, eid, where, lift=False):
               top opening's rim looking down;
       top: 0.25 m above the top, looking at its middle; closely: at mid-height, looking at it;
       lift (under / behind a light support): above the lifted support, looking down where it rests.
+    A pose inside the box of something else standing in the way (a trash can in front of a sink base) moves forward
+    along its line of sight out of it, PEEK_CLEAR_M past its far face: the wrist cannot be inside furniture (the
+    target's own box and those of what holds it do not count: the wrist reaches into an open cabinet).
     [] when the target is not placed in the robot's room."""
+    poses = _peek_poses(state, eid, where, lift)
+    if not poses:
+        return poses
+    entities = state["entities"]
+    skip, location = {eid}, entities[eid].get("location")
+    while location in entities and location not in skip:
+        skip.add(location)
+        location = entities[location].get("location")
+    boxes = [b for b in sight.room_geom(state, state["robot"]["room"]).boxes if b[7] not in skip]
+    return [_out_of_the_way(boxes, pose) for pose in poses]
+
+
+def _out_of_the_way(boxes, pose):
+    """A pose (x, y, z, yaw, tilt) moved forward along its line of sight out of every occluder box it lies inside."""
+    x, y, z, yaw, tilt = pose
+    d = (math.cos(math.radians(tilt)) * math.cos(math.radians(yaw)),
+         math.cos(math.radians(tilt)) * math.sin(math.radians(yaw)), math.sin(math.radians(tilt)))
+    for _ in range(len(boxes)):
+        t = 0.0
+        for b in boxes:
+            if sight._inside(b[0], b[1], b[2], b[3], b[4], b[5], x, y, z):
+                t = max(t, min(((hi if u > 0 else lo) - p) / u for p, u, lo, hi in
+                               ((x, d[0], b[0], b[2]), (y, d[1], b[1], b[3]), (z, d[2], b[4], b[5])) if abs(u) > 1e-9))
+        if t <= 0.0:
+            break
+        x, y, z = x + (t + PEEK_CLEAR_M) * d[0], y + (t + PEEK_CLEAR_M) * d[1], z + (t + PEEK_CLEAR_M) * d[2]
+    return round(x, 3), round(y, 3), round(z, 3), yaw, tilt
+
+
+def _peek_poses(state, eid, where, lift):
     rid, ex, ey, _ = eye(state)
     box = sight.entity_box(state, eid)
     if box is None or box.rid != rid:

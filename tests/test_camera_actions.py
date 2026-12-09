@@ -486,6 +486,22 @@ class PeekTests(unittest.TestCase):
         refused = table.step("peek", "table_1", where="inside")
         self.assertEqual((refused["ok"], refused["message"]), (False, camera.NOTHING_INSIDE_TEXT))
 
+    def test_a_peek_pose_inside_something_in_the_way_moves_forward_out_of_it(self):
+        # a bin (x 2.0-2.4, y 0.7-1.0, 0.65 m) stands in front of the cabinet's west bay; that bay's two lower poses,
+        # 0.35 m in front of the opening (y 0.95), would be inside it: they move along their line of sight to 2 cm
+        # past its far face; the pose above it and the east bay's stay
+        scene = {"cab_1": {"type": "cabinet", "location": "lab", "pos": [4, 0], "open": True, "accepts_items": True},
+                 "bin_1": {"type": "box", "location": "lab", "pos": [4, 1], "xy_m": [2.0, 0.7],
+                           "size_m": [0.4, 0.3, 0.65]}}
+        env = env_of(scene, pos=(4, 2), facing=270.0)
+        self.assertEqual(camera.peek_poses(env.world.s, "cab_1", "inside"),
+                         [(2.2, 0.68, 0.05, 270.0, 0.0), (2.6, 0.95, 0.05, 270.0, 0.0), (2.2, 0.68, 0.275, 270.0, 0.0),
+                          (2.6, 0.95, 0.275, 270.0, 0.0), (2.2, 0.95, 0.675, 270.0, 0.0), (2.6, 0.95, 0.675, 270.0, 0.0)])
+        self.assertTrue(env.step("peek", "cab_1", where="inside")["ok"])
+        box = sight.entity_box(env.world.s, "bin_1")
+        for f in _wrist_frames(env):
+            self.assertFalse(box.x0 < f[1] < box.x1 and box.y0 < f[2] < box.y1 and box.z0 < f[3] < box.z1, f)
+
     def test_peek_on_top_needs_the_top_within_reach(self):
         scene = {"ward_1": {"type": "wardrobe", "location": "lab", "pos": [4, 0], "accepts_items": True},
                  "hat_1": item("ward_1", size=(0.3, 0.3, 0.15), label="hat")}
