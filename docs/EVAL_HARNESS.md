@@ -123,6 +123,7 @@ session.
 ```
 python tools/robot_launch.py prepare --commit REV --spec FILE [--catalog-id ID] --seed N [--nonce TEXT] [--root DIR] [--name sim_x] [--agent-tool-form]
 python tools/robot_launch.py launch --run-dir DIR [--dry]          # the headless `claude -p --safe-mode` child: the primary form
+python tools/robot_launch.py resume --run-dir DIR --cause TEXT [--dry]   # a run cut by a restart: the same child, --resume, stdin "Continue."
 python tools/robot_launch.py finalize --run-dir DIR --out DIR/final [--agent-label TEXT] [--stop-reason TEXT]
 python tools/robot_launch.py audit --run-dir DIR [--transcript FILE] --finalized DIR/final
 python tools/robot_verdict.py --run-dir DIR [--out FILE] [--json]  # exit 0 success, 10 completed without success, 2 unusable
@@ -138,6 +139,10 @@ python tools/cold_check.py --run-dir DIR [--transcript FILE]       # exit 0 PASS
   **The Agent-tool form** (`prepare --agent-tool-form`) is the fallback when that login cannot be used: a parent gives a subagent the few lines
   in `launch/agent_prompt.txt`, the subagent reads the briefing in pages with `brief` and types `python ~/robot_run/sim_x/work/robot.py ...`.
   It carries more of the parent's context, which the audit reports.
+* **resume**: a run cut by a restart is resumed, never replaced. Only a cut qualifies (the launcher never saw its child end, or the child
+  ended with no result record) and only while the episode is not over. The child is started again with the same flags and environment,
+  `--resume <session id>` in place of `--session-id`, and the single message `Continue.` on stdin; the cause and the stored command count go
+  to `launch/resumes.jsonl`, and the transcript is copied again afterwards. `launch` refuses a run directory that was launched before.
 * **What the robot reads**: the harness's own prompt and whole action docs (`llm.system_prompt(..., doc_chars=None)`), with its format
   paragraph replaced by the step form (with the clock's stop and the command limit from the spec's budget) and three phrases that are not
   true of this form replaced (nothing is repeated each turn; after `done` the house runs on until the clock's stop and is judged then; a wait
@@ -147,13 +152,18 @@ python tools/cold_check.py --run-dir DIR [--transcript FILE]       # exit 0 PASS
 * **The consistency audit** (`tools/audit_robot_transcript.py`, standard library only) shows that the files agree, not attestation: A1 only
   the step form, read as bash reads it; A2 only known record kinds, none from a hook; A3 transcript = `steps.jsonl` = log = replay; A4 every
   output = a fresh `reprint`; A5 no id, nonce, label, helper or project word reaches the model, and in the headless form the system prompt is the
-  briefing; A6 one model; A9 the chain; A10 timing. Exit 0 PASS, 1 FAIL (a void run).
+  briefing; A6 one model; A9 the chain; A10 timing. A message after the first that is not exactly `Continue.` and not a compaction
+  summary voids the run; each `Continue.` is counted. In the headless form CLAUDE.md text voids wherever it arrives, and Claude Code's own
+  context that reaches the model (working directory, date, the login's e-mail, reminders) is published as warnings. Exit 0 PASS, 1 FAIL
+  (a void run).
 * **The settled verdict** (`tools/robot_verdict.py`) imports the simulator from the run's own `sim/`, replays the log on a fresh env comparing
   every result and the final state, lets the world run on with nobody acting to the spec's time limit, and reads the spec's own success and
   failure labels there, beside the same with no robot. Success: `finish()` succeeds, no success label is false at the settled end, and the robot
   said `done`.
-* **The pass check** (`tools/cold_check.py`) passes only when the audit frozen at prepare says PASS, the log replays bit for bit on the run's
-  tree, the settled verdict reads success, and no failure label, harm or norm flag is left. Nothing else is judged.
+* **The pass check** (`tools/cold_check.py`) passes only when the run was prepared from the commit alone (no overlay, the spec read from
+  the commit's tree, nothing added to the first message, the launch's first message the session's byte for byte), the audit frozen at
+  prepare says PASS, the log replays bit for bit on the run's tree, the settled verdict reads success, and no failure label, harm or norm
+  flag is left. Nothing else is judged.
 
 Tests: `tests/test_robot_step.py`, `tests/test_robot_audit.py`, `tests/test_robot_verdict.py`, `tests/test_cold_check.py`, also with
 `HOUSE_SIM_STRICT=1`.
