@@ -1075,6 +1075,20 @@ class SkillTests(unittest.TestCase):
         run_plan(room, [{"skill": "approach", "target": "box_1"}], {}, strict=True)
         self.assertEqual([h["command"]["action"] for h in room._history], ["approach"])
 
+    def test_approach_walks_on_beside_a_target_too_dark_to_make_out_from_its_viewpoint(self):
+        # the room is dark; the best viewpoint of the 20 cm box on the table is where the robot stands (the head
+        # camera has a line of sight and enough pixels in good light), but the headlamp does not light it from there
+        scene = {"table_1": {"type": "table", "location": "lab", "pos": [10, 7], "accepts_items": True},
+                 "box_1": item("table_1", size=(0.2, 0.2, 0.2), label="box")}
+        env = env_of(scene, pos=(0, 0), light=False, robot={"headlamp_on": True})
+        self.assertEqual(sight.best_viewpoints(env.world.s, "lab", "box_1", k=1), [(0, 0)])
+        self.assertFalse(env.perception.visible(env.world.s, "box_1"))
+        env.trace = True
+        run_plan(env, [{"skill": "approach", "target": "box_1"}], {}, strict=True)
+        self.assertEqual([h["command"]["action"] for h in env._history], ["walk_to"])
+        self.assertIsNone(camera.geometry.reach_problem(env.world.s, "box_1"))
+        self.assertTrue(env.perception.visible(env.world.s, "box_1"))
+
 
 # ----- sight fixes for the camera verbs (seats, things on things, lifted supports, rows) --------------------------------
 
