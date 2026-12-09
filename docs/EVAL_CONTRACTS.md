@@ -136,9 +136,9 @@ One self-contained offline HTML file (embedded JSON, inline CSS/JS). tools/expor
 
 ## Shared facts
 
-* Episodes run with `HouseEnv(config, task, seed, perception="realistic", trace=False, observe_on_step=True)`; build
-  config/task with `house_sim.tasks.runner.build(spec, seed)`; when a test phrasing is given, replace
-  `task["instruction"]` with it.
+* Episodes run with `HouseEnv(config, task, seed, perception="realistic", trace=False, observe_on_step=True)` by default
+  (`--perception` overrides it on dev/train; the test split is always realistic); build config/task with
+  `house_sim.tasks.runner.build(spec, seed)`; when a test phrasing is given, replace `task["instruction"]` with it.
 * Code fingerprint: `house_sim.audit.fingerprint()`; spec hash: `house_sim.tasks.verify.spec_hash(spec)`.
 * Verified specs: `house_sim.compiler.compile_specs()` records + `reports/verification.jsonl` evidence
   (`passed` and `implementation_hash == fingerprint()`); helper to add in `splits.verified_specs()`.
@@ -167,9 +167,11 @@ callers can rely on (details in docs/SPLITS.md, docs/EVAL_HARNESS.md, docs/DATAS
   or data edit. `fingerprint()` covers the simulation (`house_sim` code and data) and deliberately **excludes**
   `house_sim/eval/`; `house_sim.audit.harness_fingerprint()` covers `house_sim/eval/`. Runs record both
   (`code_fingerprint`, `harness_fingerprint`), and the leaderboard treats a change in either as mixed versions.
-* Harness episodes always run in realistic perception, while verification runs in each spec's own mode (oracle for
-  most example specs). A spec can therefore verify and still be unsolvable for the privileged oracle under realistic
-  perception; `--verify-perception realistic` verifies in the episode mode instead.
+* Harness episodes run in realistic perception unless `--perception` says otherwise (the test split is always
+  realistic), while verification runs in each spec's own mode (oracle for most example specs). A spec's reference
+  plan can therefore verify and still fail under realistic perception; `--verify-on-the-fly --verify-perception
+  realistic` verifies in realistic perception, the default episode mode, instead (measured counts:
+  docs/EVAL_HARNESS.md "Limits").
 
 **A. splits.py**
 

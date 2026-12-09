@@ -421,8 +421,12 @@ What the hardened verification does not solve, and what is still open while phas
 * The offline baselines (random, search, scripted oracle, mock LLM) are references, not agents to beat: the search
   agent is a toy fetch policy, the oracle is privileged. LLM agents run only with an explicit `--allow-network` and a
   configured provider (an API key or a local server); token counts in estimates are a characters-per-token rule.
-* Episodes always run in realistic perception while verification uses each spec's own mode, so even the privileged
-  oracle cannot reach 100 % over the whole dev split (`docs/EVAL_HARNESS.md` "Limits").
+* Episodes run in realistic perception unless `--perception` says otherwise, while verification uses each spec's own
+  mode (oracle for most), so a verified spec's reference plan can fail under realistic perception: 22 of 192 specs on
+  2026-10-09, 1 of 243 on 2026-10-28 (section 1). At commit 2d356b2, with realistic perception, the privileged oracle
+  failed none of the 1,155 dev episodes with each spec's own camera (three runs) and 81 with the geometric camera
+  forced (one run; only 25 of the 231 specs have that camera as their own); the dev seeds are the verification seeds,
+  so this is a consistency check on known seeds, not a test on unseen houses (`docs/EVAL_HARNESS.md` "Limits").
 * Dataset demonstrations come from privileged reference plans (routes and `avoid` lists computed from true state);
   wrong plans are the spec authors' plausible mistakes, not a sample of agent failures (docs/DATASET.md).
 * JSON integrity hashes and fingerprints detect accidental changes, not malicious code or signed provenance; a hostile
