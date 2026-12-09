@@ -9,7 +9,8 @@
 
 `prepare` makes a neutral run directory: a frozen `git archive` of the named commit in sim/, the session in run/, and work/ with
 only a few-line robot.py, the child's working directory. So the robot sees `python robot.py step ...`, no spec path, no project word,
-and edits in the checkout cannot move the code under a run. `--spec` is read from the frozen tree when the path exists there. `launch` starts the child there and waits;
+and edits in the checkout cannot move the code under a run. `--spec` is read from the frozen tree when the relative path names a file inside it
+(run_meta.json: spec_inside_commit, spec_in_commit); one that climbs out of it through "..", or names no file there, is recorded as outside. `launch` starts the child there and waits;
 `--dry` prints the exact command, the environment's names and what would be checked, and starts nothing. Both forms refuse at prepare when
 what the robot reads names the home folder, the user, the run directory, the spec path, the catalog id, the nonce or one of the audit's project
 words (tools/audit_robot_transcript.py PROJECT_WORDS).
@@ -223,8 +224,9 @@ def cmd_prepare(args):
     sim = run_dir / "sim"
     commit, overlay = freeze_tree(args.commit, sim, args.overlay or ())
     spec = Path(args.spec)
-    in_tree = sim / spec if not spec.is_absolute() else None
+    in_tree = (sim / spec).resolve() if not spec.is_absolute() else None
     spec_path = in_tree if in_tree is not None and in_tree.is_file() else spec.resolve()
+    inside = spec_path == in_tree and in_tree.is_relative_to(sim.resolve())         # a path through ".." is not inside
     (run_dir / WORK).mkdir()
     (run_dir / WORK / "robot.py").write_text(ROBOT_PY, encoding="utf-8")
     start = ["start", "--session", str(run_dir / "run"), "--spec", str(spec_path), "--seed", str(args.seed), "--robot-script", "robot.py"]
@@ -245,7 +247,8 @@ def cmd_prepare(args):
     with open(launch / "first_message.txt", "w", encoding="utf-8", newline="\n") as handle:
         handle.write(message)
     form = "agent_tool" if reach else "headless"
-    meta = {"format": "house-robot-launch-v1", "form": form, "commit": commit, "overlay": overlay, "from_commit_alone": not overlay, "spec": str(spec_path), "spec_inside_commit": spec_path == in_tree,
+    meta = {"format": "house-robot-launch-v1", "form": form, "commit": commit, "overlay": overlay, "from_commit_alone": not overlay, "spec": str(spec_path), "spec_inside_commit": inside,
+            "spec_in_commit": in_tree.relative_to(sim.resolve()).as_posix() if inside else None,
             "seed": args.seed, "model": MODEL, "session_id": str(uuid.uuid4()), "autocompact": AUTOCOMPACT, "first_message_suffix": args.first_message_suffix, "created_utc": _now()}
     _write_json(launch / "run_meta.json", meta)
     out = {"run_dir": run_dir.as_posix(), "form": form, "commit": commit, "from_commit_alone": not overlay, "session_id": meta["session_id"]}

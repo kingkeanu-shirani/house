@@ -127,13 +127,14 @@ python tools/robot_launch.py resume --run-dir DIR --cause TEXT [--dry]   # a run
 python tools/robot_launch.py finalize --run-dir DIR --out DIR/final [--agent-label TEXT] [--stop-reason TEXT]
 python tools/robot_launch.py audit --run-dir DIR [--transcript FILE] --finalized DIR/final
 python tools/robot_verdict.py --run-dir DIR [--out FILE] [--json]  # exit 0 success, 10 completed without success, 2 unusable
-python tools/cold_check.py --run-dir DIR [--transcript FILE]       # exit 0 PASS, 1 FAIL
+python tools/cold_check.py --run-dir DIR --checkout REPO [--transcript FILE]   # exit 0 PASS, 1 FAIL
 ```
 
 * **prepare** makes a neutral run directory: `sim/` a `git archive` of the named commit (the code, audit and verdict a run is judged by),
   `run/` the session, `work/` only a few-line `robot.py`, and `launch/`. The robot types `python robot.py step --why "..." --goal "..."
   [--plan "..."] --json '{"action": "look"}'` (and `more` for the rest of a long print). It refuses when what the robot reads names the home
-  folder, the user, the run directory, the spec path, the catalog id, the nonce or one of the audit's project words.
+  folder, the user, the run directory, the spec path, the catalog id, the nonce or one of the audit's project words. `run_meta.json` says
+  whether the spec was a file inside the frozen tree (`spec_inside_commit`, `spec_in_commit`); a path that climbs out through `..` is not.
 * **launch** builds the child's environment from a list of names (API key variables are never named, so never passed), requires
   `claude auth status` to show a login that is not a key, kills the child if its first record names an API key, and never uses `--bare`.
   **The Agent-tool form** (`prepare --agent-tool-form`) is the fallback when that login cannot be used: a parent gives a subagent the few lines
@@ -160,9 +161,12 @@ python tools/cold_check.py --run-dir DIR [--transcript FILE]       # exit 0 PASS
   every result and the final state, lets the world run on with nobody acting to the spec's time limit, and reads the spec's own success and
   failure labels there, beside the same with no robot. Success: `finish()` succeeds, no success label is false at the settled end, and the robot
   said `done`.
-* **The pass check** (`tools/cold_check.py`) passes only when the run was prepared from the commit alone (no overlay, the spec read from
-  the commit's tree, nothing added to the first message, the launch's first message the session's byte for byte), the audit frozen at
-  prepare says PASS, the log replays bit for bit on the run's tree, the settled verdict reads success, and no failure label, harm or norm
+* **The pass check** (`tools/cold_check.py`) first compares the run's `sim/` file by file with `git archive` of its commit in `--checkout`
+  (only bytecode and the simulator's disk caches may be extra, and the processes it starts read neither); a tree that differs fails unchecked.
+  It passes only when the run was prepared from the commit alone (no overlay, the spec a file of the commit, nothing added to the first
+  message, the launch's first message the session's byte for byte), the session is what the commit's code writes (`start` again from the
+  same spec, seed, nonce and catalog id: the briefing, its pages, the first message, the spec and `session.json` compared), the audit frozen
+  at prepare says PASS, the log replays bit for bit on the run's tree, the settled verdict reads success, and no failure label, harm or norm
   flag is left. Nothing else is judged.
 
 Tests: `tests/test_robot_step.py`, `tests/test_robot_audit.py`, `tests/test_robot_verdict.py`, `tests/test_cold_check.py`, also with

@@ -1,17 +1,27 @@
-"""tools/cold_check.py: the four criteria of a cold run's pass check, on real sessions of tools/robot_step.py judged from a run's own frozen tree. The
-transcript here is written by the test in the headless record shape, from what the session stored: the audit shows consistency, not attestation. Offline,
-with a temporary home.
+"""tools/cold_check.py: the four criteria of a cold run's pass check, on real runs that tools/robot_launch.py prepared from a commit and that are judged
+from their own frozen tree. The commit is made for the test: the working tree's house_sim, tools and tasks plus a small spec, its objects in a scratch
+folder with the repository's as alternates, so nothing enters the repository. The transcript here is written by the test in the headless record
+shape, from what the session stored: the audit shows consistency, not attestation. Offline, with a temporary home.
 """
 import importlib.util
 import json
+import os
 import shutil
+import subprocess
 import sys
+import tempfile
+import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests import test_robot_verdict as V      # by module: a TestCase imported by name would run here a second time
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL = "claude-opus-5-5"
+NONCE = "cold-check-test-nonce"
+SPEC_PATH = "tasks/cold_check_test/spec.json"          # inside the test's commit
+GOOD, BAD = ['{"action": "crouch"}', '{"action": "done"}'], ['{"action": "look"}', '{"action": "done"}']
+HINT = "HINT: crouch first, then send done."
 
 
 def _load(name, path):
@@ -23,6 +33,27 @@ def _load(name, path):
 
 
 cold_check = _load("cold_check", ROOT / "tools" / "cold_check.py")
+launcher = _load("robot_launch", ROOT / "tools" / "robot_launch.py")
+
+
+def git(argv, env=None, data=None):
+    done = subprocess.run(["git", "-C", str(ROOT)] + argv, capture_output=True, env=dict(os.environ, **(env or {})), input=data)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.decode("utf-8").strip()
+
+
+def scratch_commit(folder, extra):
+    """A commit of the working tree's house_sim, tools and tasks plus extra {path: bytes}, on HEAD. -> (commit id, the git environment that sees it)."""
+    common = Path(git(["rev-parse", "--path-format=absolute", "--git-common-dir"]))
+    env = {"GIT_OBJECT_DIRECTORY": str(folder / "objects"), "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(common / "objects")}
+    (folder / "objects").mkdir()
+    index = dict(env, GIT_INDEX_FILE=str(folder / "index"))
+    git(["read-tree", "HEAD"], index)
+    git(["add", "-A", "--", "house_sim", "tools", "tasks"], index)
+    for path, data in extra.items():
+        git(["update-index", "--add", "--cacheinfo", "100644,{},{}".format(git(["hash-object", "-w", "--stdin"], env, data), path)], index)
+    ident = {"GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@invalid", "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@invalid"}
+    return git(["commit-tree", git(["write-tree"], index), "-p", "HEAD", "-m", "cold check fixture"], dict(env, **ident)), env
 
 
 def stamp(seconds):
@@ -51,22 +82,32 @@ def transcript_records(run_dir):
     return out
 
 
-class TestColdCheck(V.Runs):
+class TestColdCheck(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        V.Runs.setUpClass.__func__(cls)
+        cls.tmp = Path(tempfile.mkdtemp(prefix="cold_check_"))
         spec = V.make_spec("X-COLD-CHECK-TEST-01", [{"label": "crouching", "pred": V.CROUCHING}])
-        cls.good = cls.laid_out(cls.make_run("good", spec, ['{"action": "crouch"}', '{"action": "done"}']))
-        cls.bad = cls.laid_out(cls.make_run("bad", spec, ['{"action": "look"}', '{"action": "done"}']))
+        cls.commit, git_env = scratch_commit(cls.tmp, {SPEC_PATH: json.dumps({"specs": [spec]}).encode("utf-8")})
+        cls.env = mock.patch.dict(os.environ, dict(git_env, USERPROFILE=str(cls.tmp), HOME=str(cls.tmp), HOUSE_AI_FORBID_NETWORK="1"))
+        cls.env.start()
+        cls.good = cls.make_run("good", GOOD)
+        cls.bad = cls.make_run("bad", BAD)
 
     @classmethod
-    def laid_out(cls, run_dir):
-        """The rest of what tools/robot_launch.py lays out: the run's own tree, its launch files and a transcript."""
-        shutil.copytree(str(cls.tree), str(run_dir / "sim"))
-        (run_dir / "launch").mkdir()
-        (run_dir / "launch" / "first_message.txt").write_bytes((run_dir / "run" / "first_message.txt").read_bytes())
-        (run_dir / "launch" / "run_meta.json").write_text(json.dumps({"form": "headless", "commit": "0" * 40, "overlay": [], "from_commit_alone": True,
-                                                                                    "spec_inside_commit": True, "first_message_suffix": None, "model": MODEL}), encoding="utf-8")
+    def tearDownClass(cls):
+        cls.env.stop()
+        shutil.rmtree(str(cls.tmp), ignore_errors=True)
+
+    @classmethod
+    def make_run(cls, name, commands, spec=SPEC_PATH):
+        """prepare from the commit, the robot's calls typed in work/, finalize, and a transcript: a run as the launcher lays it out."""
+        out = []
+        assert launcher.main(["prepare", "--commit", cls.commit, "--spec", spec, "--seed", "0", "--nonce", NONCE, "--root", str(cls.tmp / "runs"), "--name", name], emit=out.append) == 0
+        run_dir = Path(json.loads(out[0])["run_dir"])
+        for raw in commands:
+            done = subprocess.run([sys.executable, "robot.py", "step", "--why", "the test", "--goal", "the test", "--json", raw], capture_output=True, text=True, encoding="utf-8", cwd=str(run_dir / "work"))
+            assert done.returncode == 0, done.stderr
+        assert launcher.main(["finalize", "--run-dir", str(run_dir), "--out", str(run_dir / "final")], emit=lambda _text: None) in (0, 3)
         cls.write_transcript(run_dir, transcript_records(run_dir))
         return run_dir
 
@@ -74,9 +115,14 @@ class TestColdCheck(V.Runs):
     def write_transcript(run_dir, records):
         (run_dir / "launch" / "transcript.jsonl").write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
 
+    def copy_of(self, run_dir, name):
+        target = self.tmp / name
+        shutil.copytree(str(run_dir), str(target))
+        return target
+
     def checked(self, run_dir):
         lines = []
-        status = cold_check.main(["--run-dir", str(run_dir)], emit=lines.append)
+        status = cold_check.main(["--run-dir", str(run_dir), "--checkout", str(ROOT)], emit=lines.append)
         for line in lines:
             for words in ("true success", "human level"):
                 self.assertNotIn(words, line.lower())
@@ -94,16 +140,73 @@ class TestColdCheck(V.Runs):
         self.assertEqual(lines[-1], "cold check: FAIL ((c))")
         self.assertIn("success labels false at the settled end: ['crouching']", lines[3])
 
+    def test_the_tree_is_the_commits_file_by_file_and_caches_aside(self):
+        """Tools review 2, finding 1: a frozen tool edited after prepare."""
+        target = self.copy_of(self.good, "tree")
+        sim = target / "sim"
+        self.assertEqual(cold_check.tree_problems(sim, ROOT, self.commit)[0], [])
+        (sim / "tools" / "__pycache__").mkdir(exist_ok=True)
+        (sim / "tools" / "__pycache__" / "robot_verdict.cpython-314.pyc").write_bytes(b"not read: PYTHONPYCACHEPREFIX")
+        (sim / "reports" / "cache" / "houses").mkdir(parents=True, exist_ok=True)
+        (sim / "reports" / "cache" / "houses" / "x.json.gz").write_bytes(b"not read: the cache is off")
+        self.assertEqual(cold_check.tree_problems(sim, ROOT, self.commit)[0], [])
+        (sim / "tools" / "json.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+        (sim / "tasks" / "cold_check_test" / "spec.json").unlink()
+        verdict = sim / "tools" / "robot_verdict.py"
+        verdict.write_bytes(verdict.read_bytes() + b"\n# edited after prepare\n")
+        problems = cold_check.tree_problems(sim, ROOT, self.commit)[0]
+        self.assertEqual(len(problems), 1, problems)
+        for words in ("1 file(s) differ from the commit: tools/robot_verdict.py", "1 file(s) of the commit missing: tasks/cold_check_test/spec.json",
+                      "1 file(s) the commit does not hold: tools/json.py"):
+            self.assertIn(words, problems[0])
+        self.assertIn("does not hold the commit", cold_check.tree_problems(sim, ROOT, "0" * 40)[0][0])
+        # the reviewer's case: the failing run's verdict edited to say success; nothing runs from it
+        target = self.copy_of(self.bad, "edited_verdict")
+        verdict = target / "sim" / "tools" / "robot_verdict.py"
+        verdict.write_text(verdict.read_text(encoding="utf-8").replace("def summary(", "def summary_unused(", 1), encoding="utf-8")
+        status, lines = self.checked(target)
+        self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a), (b), (c), (d))"))
+        self.assertIn("tools/robot_verdict.py", lines[1])
+        for line in lines[2:5]:
+            self.assertIn("not checked", line)
+
+    def test_a_hint_in_the_briefing_or_in_both_first_messages_fails_a(self):
+        """Tools review 2, finding 2: each copy edited alike, and the transcript carrying the edit as Claude Code would."""
+        target = self.copy_of(self.good, "briefing_hint")
+        briefing = target / "run" / "briefing.txt"
+        briefing.write_text(briefing.read_text(encoding="utf-8").rstrip("\n") + "\n" + HINT + "\n", encoding="utf-8")
+        self.write_transcript(target, transcript_records(target))
+        status, lines = self.checked(target)
+        self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a))"))
+        self.assertIn("not what the commit's code writes: briefing.txt differ", lines[1])
+        target = self.copy_of(self.good, "message_hint")
+        for path in (target / "run" / "first_message.txt", target / "launch" / "first_message.txt"):
+            path.write_text(HINT + "\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
+        self.write_transcript(target, transcript_records(target))
+        status, lines = self.checked(target)
+        self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a))"))
+        self.assertIn("first_message.txt", lines[1])
+
+    def test_a_spec_from_outside_the_tree_through_dotdot_fails_a(self):
+        """Tools review 2, finding 3: --spec ../../changed.json lies outside sim/ and holds a task no commit has."""
+        spec = V.make_spec("X-NOT-IN-THE-COMMIT-01", [{"label": "crouching", "pred": V.CROUCHING}])
+        (self.tmp / "runs" / "changed.json").write_text(json.dumps({"specs": [spec]}), encoding="utf-8")
+        run_dir = self.make_run("dotdot", GOOD, spec="../../changed.json")
+        meta = json.loads((run_dir / "launch" / "run_meta.json").read_text(encoding="utf-8"))
+        self.assertEqual((meta["spec_inside_commit"], meta["spec_in_commit"]), (False, None))
+        self.assertEqual(json.loads((run_dir / "run" / "session.json").read_text(encoding="utf-8"))["catalog_id"], "X-NOT-IN-THE-COMMIT-01")
+        status, lines = self.checked(run_dir)
+        self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a))"))
+        self.assertIn("the spec was not read from a file of the commit", lines[1])
+
     def test_a_tree_with_an_overlay_or_a_void_transcript_fails_a(self):
-        target = self.tmp / "overlay"
-        shutil.copytree(str(self.good), str(target))
+        target = self.copy_of(self.good, "overlay")
         meta = json.loads((target / "launch" / "run_meta.json").read_text(encoding="utf-8"))
         meta.update(overlay=[{"path": "tools/robot_step.py"}], from_commit_alone=False)
         (target / "launch" / "run_meta.json").write_text(json.dumps(meta), encoding="utf-8")
         status, lines = self.checked(target)
         self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a))"))
-        target = self.tmp / "read_a_file"
-        shutil.copytree(str(self.good), str(target))
+        target = self.copy_of(self.good, "read_a_file")
         records = transcript_records(target)
         records.insert(3, {"type": "assistant", "isSidechain": False, "timestamp": stamp(1), "message": {"id": "msg_x", "model": MODEL, "role": "assistant",
                                                                                                          "content": [{"type": "tool_use", "id": "toolu_x", "name": "Read", "input": {"file_path": "spec.json"}}]}})
@@ -113,24 +216,24 @@ class TestColdCheck(V.Runs):
         self.assertIn("other_tool", lines[1])
 
     def test_a_spec_from_outside_the_commit_a_suffix_or_another_first_message_fails_a(self):
-        """Before the audit runs: a run with a hint added to its first message, or with a spec the commit does not hold, is not a cold run of the commit."""
+        """The guards before anything runs: a run with a hint added to its first message, or with a spec the commit does not hold, is not a cold run."""
         run_dir = self.tmp / "guards"
         for folder in ("launch", "run"):
             (run_dir / folder).mkdir(parents=True)
             (run_dir / folder / "first_message.txt").write_bytes(b"Check under the sinks.\n")
-        meta = {"form": "headless", "overlay": [], "from_commit_alone": True, "spec_inside_commit": True, "first_message_suffix": None, "spec": "elsewhere/spec.json"}
-        reasons = cold_check.criterion_a(run_dir, meta, run_dir / "absent.jsonl", {}, self.tmp)
-        self.assertEqual(reasons, ["no transcript at absent.jsonl"])        # the guards hold, so the check goes on to the transcript
-        for change, words in (({"spec_inside_commit": False}, "the spec was not read from the commit's own tree"), ({"spec_inside_commit": None}, "the spec was not read"),
+        meta = {"form": "headless", "overlay": [], "from_commit_alone": True, "spec_inside_commit": True, "spec_in_commit": "tasks/x.json", "first_message_suffix": None}
+        files = {"tasks/x.json": b"{}"}
+        reasons = cold_check.criterion_a(run_dir, meta, {}, files, run_dir / "absent.jsonl", {}, self.tmp)
+        self.assertTrue(reasons[0].startswith("the commit's code cannot start this session again"), reasons)     # the guards hold
+        for change, words in (({"spec_inside_commit": False}, "the spec was not read from a file of the commit"), ({"spec_in_commit": "tasks/y.json"}, "the spec was not read"),
                               ({"first_message_suffix": "Hint: run the taps."}, "text was added to the first message")):
-            reasons = cold_check.criterion_a(run_dir, dict(meta, **change), run_dir / "absent.jsonl", {}, self.tmp)
+            reasons = cold_check.criterion_a(run_dir, dict(meta, **change), {}, files, run_dir / "absent.jsonl", {}, self.tmp)
             self.assertEqual(len(reasons), 1, reasons)
             self.assertTrue(reasons[0].startswith(words), reasons)
         (run_dir / "launch" / "first_message.txt").write_bytes(b"Check under the sinks.\r\n")
-        self.assertEqual(cold_check.criterion_a(run_dir, meta, run_dir / "absent.jsonl", {}, self.tmp), ["the launch's first message is not the session's, byte for byte"])
+        self.assertEqual(cold_check.criterion_a(run_dir, meta, {}, files, run_dir / "absent.jsonl", {}, self.tmp), ["the launch's first message is not the session's, byte for byte"])
         # and through the whole check, on a real run
-        target = self.tmp / "suffixed"
-        shutil.copytree(str(self.good), str(target))
+        target = self.copy_of(self.good, "suffixed")
         meta = json.loads((target / "launch" / "run_meta.json").read_text(encoding="utf-8"))
         meta.update(first_message_suffix="Hint: crouch.")
         (target / "launch" / "run_meta.json").write_text(json.dumps(meta), encoding="utf-8")
@@ -139,8 +242,7 @@ class TestColdCheck(V.Runs):
         self.assertIn("text was added to the first message", lines[1])
 
     def test_a_replay_that_does_not_match_fails_b(self):
-        target = self.tmp / "replay"
-        shutil.copytree(str(self.good), str(target))
+        target = self.copy_of(self.good, "replay")
         log = json.loads(next((target / "final" / "logs").glob("*.json")).read_text(encoding="utf-8"))
         replay = target / "final" / log["replay"]
         data = json.loads(replay.read_text(encoding="utf-8"))
@@ -163,3 +265,10 @@ class TestColdCheck(V.Runs):
         report["with_robot"]["done_declared"] = False
         self.assertEqual(cold_check.criterion_c(spec, report, 10), ["the robot did not send done"])
         self.assertEqual(cold_check.criterion_d({"usable": False}), ["no usable verdict"])
+
+    def test_the_check_archives_what_prepare_archives(self):
+        self.assertEqual(cold_check.ARCHIVE_PATHS, launcher.ARCHIVE_PATHS)
+
+
+if __name__ == "__main__":
+    unittest.main()
