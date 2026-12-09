@@ -108,7 +108,7 @@ class TestColdCheck(unittest.TestCase):
     def make_run(cls, name, commands, spec=SPEC_PATH):
         """prepare from the commit, the robot's calls typed in work/, finalize, and a transcript: a run as the launcher lays it out."""
         out = []
-        assert launcher.main(["prepare", "--commit", cls.commit, "--spec", spec, "--seed", "0", "--nonce", NONCE, "--root", str(cls.tmp / "runs"), "--name", run_name(name)], emit=out.append) == 0
+        assert launcher.main(["prepare", "--commit", cls.commit, "--spec", spec, "--seed", "0", "--nonce", NONCE, "--root", str(cls.tmp / "robot_run"), "--name", run_name(name)], emit=out.append) == 0
         run_dir = Path(json.loads(out[0])["run_dir"])
         for raw in commands:
             done = subprocess.run([sys.executable, "robot.py", "step", "--why", "the test", "--goal", "the test", "--json", raw], capture_output=True, text=True, encoding="utf-8", cwd=str(run_dir / "work"))
@@ -121,8 +121,8 @@ class TestColdCheck(unittest.TestCase):
     def write_transcript(run_dir, records):
         (run_dir / "launch" / "transcript.jsonl").write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
 
-    def copy_of(self, run_dir, name, exact=False):
-        target = self.tmp / (name if exact else run_name(name))
+    def copy_of(self, run_dir, name, exact=False, root=None):
+        target = (root or self.tmp / "robot_run") / (name if exact else run_name(name))
         shutil.copytree(str(run_dir), str(target))
         return target
 
@@ -196,7 +196,7 @@ class TestColdCheck(unittest.TestCase):
     def test_a_spec_from_outside_the_tree_through_dotdot_fails_a(self):
         """Tools review 2, finding 3: --spec ../../changed.json lies outside sim/ and holds a task no commit has."""
         spec = V.make_spec("X-NOT-IN-THE-COMMIT-01", [{"label": "crouching", "pred": V.CROUCHING}])
-        (self.tmp / "runs" / "changed.json").write_text(json.dumps({"specs": [spec]}), encoding="utf-8")
+        (self.tmp / "robot_run" / "changed.json").write_text(json.dumps({"specs": [spec]}), encoding="utf-8")
         run_dir = self.make_run("dotdot", GOOD, spec="../../changed.json")
         meta = json.loads((run_dir / "launch" / "run_meta.json").read_text(encoding="utf-8"))
         self.assertEqual((meta["spec_inside_commit"], meta["spec_in_commit"]), (False, None))
@@ -223,7 +223,7 @@ class TestColdCheck(unittest.TestCase):
 
     def test_a_spec_from_outside_the_commit_a_suffix_or_another_first_message_fails_a(self):
         """The guards before anything runs: a run with a hint added to its first message, or with a spec the commit does not hold, is not a cold run."""
-        run_dir = self.tmp / run_name("guards")
+        run_dir = self.tmp / "robot_run" / run_name("guards")
         for folder in ("launch", "run"):
             (run_dir / folder).mkdir(parents=True)
             (run_dir / folder / "first_message.txt").write_bytes(b"Check under the sinks.\n")
@@ -278,6 +278,13 @@ class TestColdCheck(unittest.TestCase):
             status, lines = self.checked(self.copy_of(self.good, name, exact=True))
             self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a))"), lines)
             self.assertIn("is not prepare's own (sim_ and six hex digits)", lines[1])
+
+    def test_a_run_folder_outside_the_one_run_root_fails_a(self):
+        """Tools verify 4, I3: the root is in the working directory the robot reads too, so a run folder sits only in ~/robot_run, whatever --root said."""
+        for root in (self.tmp / "run_the_water_in_each_sink_then_crouch_at_the_trap", self.tmp / "robot_run" / "look_closely"):
+            status, lines = self.checked(self.copy_of(self.good, "rooted", root=root))
+            self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a))"), lines)
+            self.assertIn("the run folder is not in ~/robot_run, the one run root", lines[1])
 
     def test_the_work_folder_is_robot_py_alone_as_the_commit_writes_it(self):
         """Tools review 3, problem 2: an edited robot.py could answer the robot, and a module or .pyc beside it is imported before the standard library's."""
