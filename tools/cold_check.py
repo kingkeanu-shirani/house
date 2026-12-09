@@ -10,8 +10,9 @@ started here never read (PYTHONPYCACHEPREFIX, HOUSE_SIM_HOUSE_CACHE=off, HOUSE_S
 robot.py alone (no other file, no __pycache__), byte for byte the ROBOT_PY of the commit's tools/robot_launch.py. A tree or work folder that differs fails
 all four criteria unchecked. --transcript names a subagent's transcript (the Agent-tool form only); a headless run is judged on its launch/transcript.jsonl.
 
-  (a) The consistency audit frozen at prepare says PASS: the run folder is ~/robot_run/ and sim_ and six hex digits (the robot reads that path in its
-      working directory, which the audit holds to the run's own work/),
+  (a) The consistency audit frozen at prepare says PASS: the run folder is ~/robot_run/ and sim_ and six hex digits as written (the robot reads that
+      path in its working directory, which the audit holds to the run's own work/, character for character but for the separators): never resolved, so
+      no ".." and no other letter case, and neither the run folder nor the root a symlink or junction,
       the tree came from the commit alone (no overlay), the spec was read from a file of the commit
       inside the tree, nothing was added to the first message (no --first-message-suffix), the launch's first message is the session's byte for byte, the
       session is what the commit's code writes (`start` run again here from the commit's spec, seed, nonce and catalog id: spec.json, start.txt,
@@ -36,6 +37,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -153,6 +155,15 @@ def start_problems(run_dir, meta, session, files, env, scratch):
     return ["what the robot was given is not what the commit's code writes: {} differ".format(", ".join(differ))] if differ else []
 
 
+def linked(path):
+    """A symlink, or on Windows a junction or any other reparse point (as tools/robot_launch.py)."""
+    try:
+        found = os.lstat(str(path))
+    except OSError:
+        return False
+    return stat.S_ISLNK(found.st_mode) or bool(getattr(found, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def run(argv, env, cwd):
     return subprocess.run([sys.executable, "-B"] + [str(a) for a in argv], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=str(cwd))
 
@@ -162,8 +173,10 @@ def criterion_a(run_dir, meta, session, files, transcript, env, scratch):
     sim, session_dir = run_dir / "sim", run_dir / "run"
     if not RUN_NAME.fullmatch(run_dir.name):
         return ["the run folder's name {!r} is not prepare's own (sim_ and six hex digits): the robot reads it in its working directory".format(run_dir.name)]
-    if Path(run_dir).resolve().parent != (Path.home() / RUN_ROOT).resolve():
+    if str(run_dir.parent) != str(Path.home() / RUN_ROOT):     # as written: Path equality would fold the letter case on Windows
         return ["the run folder is not in ~/{}, the one run root: the robot reads the root in its working directory too".format(RUN_ROOT)]
+    if linked(run_dir) or linked(run_dir.parent):
+        return ["the run folder or the run root is a symlink or junction: the robot would read the name of the folder it leads to"]
     if not meta.get("from_commit_alone") or meta.get("overlay"):
         return ["the run's tree is not the commit alone: overlay {}".format(meta.get("overlay"))]
     if meta.get("spec_inside_commit") is not True or meta.get("spec_in_commit") not in files:
@@ -247,7 +260,7 @@ NAMES = (("a", "the audit frozen at prepare says PASS"), ("b", "the log replays 
 
 def check(run_dir, checkout, transcript=None):
     """-> (passed, lines)."""
-    run_dir = Path(run_dir).resolve()
+    run_dir = Path(run_dir).absolute()      # as written, never resolved: the robot reads this path, and (a) and the audit hold it
     meta = read_json(run_dir / "launch" / "run_meta.json")
     session = read_json(run_dir / "run" / "session.json")
     spec = read_json(run_dir / "run" / "spec.json")
