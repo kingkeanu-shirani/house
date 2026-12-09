@@ -6,10 +6,12 @@ DIR is a run directory of tools/robot_launch.py after `finalize` (final/) and, f
 check runs is the run's own frozen copy under DIR/sim, the tree `prepare` archived from one commit, so the rules are those in force when the run was prepared.
 Before anything runs, that tree is compared file by file with `git archive` of the run's commit in REPO (a git repository that holds it): every file of
 the commit byte for byte, and nothing else but Python's bytecode caches (__pycache__) and the simulator's disk caches (CACHES), which the processes
-started here never read (PYTHONPYCACHEPREFIX, HOUSE_SIM_HOUSE_CACHE=off, HOUSE_SIM_RUN_CACHE=0). A tree that differs fails all four criteria unchecked.
---transcript names a subagent's transcript (the Agent-tool form); a headless run's is launch/transcript.jsonl.
+started here never read (PYTHONPYCACHEPREFIX, HOUSE_SIM_HOUSE_CACHE=off, HOUSE_SIM_RUN_CACHE=0). DIR/work, the robot's working directory, must hold
+robot.py alone (no other file, no __pycache__), byte for byte the ROBOT_PY of the commit's tools/robot_launch.py. A tree or work folder that differs fails
+all four criteria unchecked. --transcript names a subagent's transcript (the Agent-tool form only); a headless run is judged on its launch/transcript.jsonl.
 
-  (a) The consistency audit frozen at prepare says PASS: the tree came from the commit alone (no overlay), the spec was read from a file of the commit
+  (a) The consistency audit frozen at prepare says PASS: the run folder's name is sim_ and six hex digits (the robot reads it in its working directory),
+      the tree came from the commit alone (no overlay), the spec was read from a file of the commit
       inside the tree, nothing was added to the first message (no --first-message-suffix), the launch's first message is the session's byte for byte, the
       session is what the commit's code writes (`start` run again here from the commit's spec, seed, nonce and catalog id: spec.json, start.txt,
       first_message.txt, briefing.txt, briefing_pages.json and session.json but its time and Python version equal, and in the Agent-tool form
@@ -27,6 +29,7 @@ under these four criteria and nothing more. Exit status 0 PASS, 1 FAIL. Stdlib o
 the processes it starts get a neutral home and HOUSE_AI_FORBID_NETWORK=1.
 """
 import argparse
+import ast
 import io
 import json
 import os
@@ -44,6 +47,7 @@ SESSION_FILES = ("spec.json", "start.txt", "first_message.txt", "briefing.txt", 
 SESSION_OWN = ("created_utc", "python")                     # what a second `start` of the same session may write otherwise
 CACHES = ("reports/cache/", "house_sim/resources/reports/cache/")    # the simulator's disk caches in a frozen tree (no catalog/ there), off here
 REACH = re.compile(r"~/[A-Za-z0-9_./-]+/work/robot\.py")    # the Agent-tool form's path, as tools/robot_launch.py makes it
+RUN_NAME = re.compile(r"sim_[0-9a-f]{6}")                    # prepare's own name for a run folder: the robot reads it in its working directory
 REPLAY_CODE = """import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
@@ -86,8 +90,8 @@ def commit_files(checkout, commit):
 
 
 def tree_problems(sim, checkout, commit):
-    """The run's frozen tree against its commit. -> (reasons it differs, the commit's files); no reason: every file of the commit byte for byte and
-    nothing else but bytecode caches and the simulator's disk caches."""
+    """The run's frozen tree, and the work folder beside it, against its commit. -> (reasons it differs, the commit's files); no reason: every file of the
+    commit byte for byte and nothing else but bytecode caches and the simulator's disk caches, and work/ as work_problems wants it."""
     try:
         files = commit_files(checkout, str(commit))
     except (OSError, ValueError) as exc:
@@ -102,7 +106,20 @@ def tree_problems(sim, checkout, commit):
     extra = sorted(name for name in held if name not in files and not name.startswith(CACHES) and not ("__pycache__" in name.split("/")[:-1] and name.endswith(".pyc")))
     reasons = ["{} {}: {}{}".format(len(names), what, ", ".join(names[:5]), ", ..." if len(names) > 5 else "") for what, names in
                (("file(s) differ from the commit", changed), ("file(s) of the commit missing", missing), ("file(s) the commit does not hold", extra)) if names]
-    return (["the run's tree is not its commit's: " + "; ".join(reasons)] if reasons else []), files
+    return (["the run's tree is not its commit's: " + "; ".join(reasons)] if reasons else []) + work_problems(Path(sim).parent / "work", files), files
+
+
+def work_problems(work, files):
+    """The robot's working directory: robot.py alone, the bytes the commit's tools/robot_launch.py writes (its ROBOT_PY, read as a literal). Another file there
+    (a module or a .pyc beside robot.py is imported before the standard library's) or another robot.py could answer the robot. -> reasons (empty: the same)."""
+    held = sorted(path.relative_to(work).as_posix() for path in Path(work).rglob("*")) if Path(work).is_dir() else []
+    if held != ["robot.py"]:
+        return ["the work folder holds {}, not robot.py alone".format(held[:8])]
+    tree = ast.parse(files.get("tools/robot_launch.py", b""))
+    wanted = next((ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == ["ROBOT_PY"]), None)
+    if wanted is None or (Path(work) / "robot.py").read_bytes() != wanted.encode("utf-8"):
+        return ["work/robot.py is not the robot.py the commit's code writes"]
+    return []
 
 
 def start_problems(run_dir, meta, session, files, env, scratch):
@@ -141,6 +158,8 @@ def run(argv, env, cwd):
 def criterion_a(run_dir, meta, session, files, transcript, env, scratch):
     """files: the commit's (tree_problems). -> list of reasons it fails (empty: it holds)."""
     sim, session_dir = run_dir / "sim", run_dir / "run"
+    if not RUN_NAME.fullmatch(run_dir.name):
+        return ["the run folder's name {!r} is not prepare's own (sim_ and six hex digits): the robot reads it in its working directory".format(run_dir.name)]
     if not meta.get("from_commit_alone") or meta.get("overlay"):
         return ["the run's tree is not the commit alone: overlay {}".format(meta.get("overlay"))]
     if meta.get("spec_inside_commit") is not True or meta.get("spec_in_commit") not in files:
@@ -228,6 +247,8 @@ def check(run_dir, checkout, transcript=None):
     meta = read_json(run_dir / "launch" / "run_meta.json")
     session = read_json(run_dir / "run" / "session.json")
     spec = read_json(run_dir / "run" / "spec.json")
+    if transcript and meta.get("form") != "agent_tool":
+        raise ValueError("--transcript is for the Agent-tool form: a headless run is judged on its own launch/transcript.jsonl")
     transcript = Path(transcript).resolve() if transcript else run_dir / "launch" / "transcript.jsonl"
     scratch = Path(tempfile.mkdtemp(prefix="cold_check_"))
     try:
