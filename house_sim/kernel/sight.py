@@ -1846,31 +1846,88 @@ def _walk(fx, fy, di, dj):
     return frozenset(dists), dists
 
 
-def _hull_cells(ex, ey, ci, cj):
+def _hull_cells(ex, ey, ci, cj, only=None):
     """The cells (i, j) that a ray from (ex, ey) to some point of cell (ci, cj) can cross: those sharing area with the
     convex hull of the point and the cell's square (the point's cell and cell (ci, cj) included). Per slab of cells
     across the hull's shorter extent, the hull spans what the segments from the point to the square's corners span
-    there."""
+    there. only: a list of cells (i, j); then just those of them are returned (same order), and only the slabs that
+    hold them are computed."""
     swap = abs((ci + 0.5) * CELL - ex) < abs((cj + 0.5) * CELL - ey)
     if swap:
         ex, ey, ci, cj = ey, ex, cj, ci
-    corners = [(ci * CELL, cj * CELL), ((ci + 1) * CELL, cj * CELL), (ci * CELL, (cj + 1) * CELL),
-               ((ci + 1) * CELL, (cj + 1) * CELL)]
+    if only is not None:
+        slabs = {}
+        for i, j in only:
+            if swap:
+                i, j = j, i
+            slabs.setdefault(j, []).append(i)
+    # x along the segment to a corner is monotonic in y, and the left corner's never right of the right one's at the
+    # same y, so a slab's least x is the left corners' at one end and its greatest the right corners' (the same floats)
+    x0, x1 = ci * CELL, (ci + 1) * CELL
+    left, right, x_min, x_max = [], [], INF, -INF
+    for qy in (cj * CELL, (cj + 1) * CELL):
+        dq = qy - ey
+        if abs(dq) < 1e-12:         # corners level with the point add the point and themselves
+            x_min, x_max = min(x_min, ex, x0), max(x_max, ex, x1)
+            continue
+        left.append(((x0 - ex >= 0.0) == (dq > 0.0), min(ey, qy), max(ey, qy), x0 - ex, dq))
+        right.append(((x1 - ex >= 0.0) != (dq > 0.0), min(ey, qy), max(ey, qy), x1 - ex, dq))
     y_lo, y_hi = min(ey, cj * CELL), max(ey, (cj + 1) * CELL)
     out = []
     for j in range(int(math.floor(y_lo / CELL + 1e-9)), int(math.ceil(y_hi / CELL - 1e-9))):
+        if only is not None and j not in slabs:
+            continue
         ya, yb = max(j * CELL, y_lo), min((j + 1) * CELL, y_hi)
-        xs = []
-        for qx, qy in corners:
-            if abs(qy - ey) < 1e-12:
-                xs += (ex, qx)
-                continue
-            for y in (ya, yb):
-                y = min(max(y, min(ey, qy)), max(ey, qy))
-                xs.append(ex + (y - ey) * (qx - ex) / (qy - ey))
-        for i in range(int(math.floor(min(xs) / CELL + 1e-9)), int(math.ceil(max(xs) / CELL - 1e-9))):
-            out.append((j, i) if swap else (i, j))
+        lo, hi = x_min, x_max
+        for at_a, q_lo, q_hi, dx, dq in left:
+            y = ya if at_a else yb
+            y = q_lo if y < q_lo else (q_hi if y > q_hi else y)
+            x = ex + (y - ey) * dx / dq
+            if x < lo:
+                lo = x
+        for at_a, q_lo, q_hi, dx, dq in right:
+            y = ya if at_a else yb
+            y = q_lo if y < q_lo else (q_hi if y > q_hi else y)
+            x = ex + (y - ey) * dx / dq
+            if x > hi:
+                hi = x
+        lo, hi = int(math.floor(lo / CELL + 1e-9)), int(math.ceil(hi / CELL - 1e-9))
+        for i in (range(lo, hi) if only is None else sorted(slabs[j])):
+            if lo <= i < hi:
+                out.append((j, i) if swap else (i, j))
     return out
+
+
+_NEAR = {}                  # (di, dj, swap) -> _near_cells (pure geometry, never invalid)
+
+
+def _near_cells(di, dj, swap):
+    """Flat keys (dj * _REL + di) of a superset of _hull_cells(ex, ey, di, dj) for every point (ex, ey) of cell (0, 0),
+    its edges included, when _hull_cells cuts its slabs across x (swap) or y. Lets an eye off a cell centre, which has
+    no cached templates, compute exact side cells only where a span is registered.
+    In cell units, the hull of that cell's square A and the square A + v of cell (di, dj) is A + [0, 1] v, so a cell
+    (ki, kj) _hull_cells lists holds a point of some A + t v: within 1 of t v along its slabs' axis (it may only touch
+    the hull there), and less than 1 - 1e-9 across it (_hull_cells wants more than 1e-9 of overlap). Margins: 0.001
+    and 1e-10 for rounding."""
+    found = _NEAR.get((di, dj, swap))
+    if found is None:
+        a, b = (dj, di) if swap else (di, dj)       # across the slabs, along their axis
+        keys = []
+        for kb in range(min(0, b) - 1, max(0, b) + 2):
+            t0, t1 = (0.0, 1.0) if not b else sorted(((kb - 1.001) / b, (kb + 1.001) / b))
+            t0, t1 = max(t0, 0.0), min(t1, 1.0)
+            if t0 <= t1:
+                x0, x1 = sorted((t0 * a, t1 * a))
+                for ka in range(int(math.floor(x0 - 1.0 + 1e-10)) + 1, int(math.ceil(x1 + 1.0 - 1e-10))):
+                    keys.append(ka * _REL + kb if swap else kb * _REL + ka)
+        found = _NEAR[(di, dj, swap)] = frozenset(keys)
+    return found
+
+
+def _rel_cell(key):
+    """(di, dj) of a flat cell key dj * _REL + di."""
+    dj = (key + _REL // 2) // _REL
+    return key - dj * _REL, dj
 
 
 def _inside(x0, y0, x1, y1, z_lo, z_hi, x, y, z):
@@ -1901,6 +1958,7 @@ def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
     eye_idx = eiy * cols + eix
     rects = geom.rects
     inside = frozenset(sp[4] for sp in geom.spans[eye_idx] if _inside(*(rects[sp[4]] + sp[:2] + (ex, ey, ez))))
+    near = not centred and 0.0 <= fx <= CELL and 0.0 <= fy <= CELL
     for cj in range(rows):
         dy = (cj + 0.5) * CELL - ey
         for ci in range(cols):
@@ -1922,7 +1980,14 @@ def _compute_viewshed(geom, ex, ey, ez, wedge, range_m):
             template = _TEMPLATES.get(offset) if centred else None
             if template is None:
                 crossed, dists = _walk(fx, fy, offset[0], offset[1])
-                side = frozenset(j * _REL + i for i, j in _hull_cells(fx, fy, offset[0], offset[1]))
+                if near:            # just the side cells that hold spans (only those count below)
+                    swap = abs((offset[0] + 0.5) * CELL - fx) < abs((offset[1] + 0.5) * CELL - fy)     # as _hull_cells
+                    side = (_near_cells(offset[0], offset[1], swap) & span_keys).difference(crossed)
+                    if len(side) > 1 or (side and offset[1] * _REL + offset[0] not in side):   # not just the cell
+                        side = frozenset(j * _REL + i for i, j in _hull_cells(fx, fy, offset[0], offset[1],
+                                                                              [_rel_cell(k) for k in side]))
+                else:
+                    side = frozenset(j * _REL + i for i, j in _hull_cells(fx, fy, offset[0], offset[1]))
                 template = (crossed, dists, side.difference(crossed))
                 if centred:
                     _TEMPLATES[offset] = template
@@ -2596,6 +2661,8 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
     e_n, e_l = (ex, ey) if op.nx else (ey, ex)
     sign = op.nx or op.ny
     if (e_n - op.wall) * sign <= 1e-9:
+        eix, eiy = int(math.floor(ex / CELL)), int(math.floor(ey / CELL))
+        span_keys = frozenset((k // cols - eiy) * _REL + (k % cols - eix) for k, sp in enumerate(spans) if sp)
         for cj in range(rows):
             cy = (cj + 0.5) * CELL
             for ci in range(cols):
@@ -2618,11 +2685,17 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
                 length = math.sqrt(l2)
                 idx = cj * cols + ci
                 own = {}            # tested exactly by _transmission, left out of the intervals (a porous box once)
-                for i, j in _hull_cells(ex, ey, ci, cj):
-                    k = j * cols + i
-                    if 0 <= i < cols and 0 <= j < rows and k not in crossed:
-                        for sp in spans[k]:
-                            own.setdefault(sp[4], sp)
+                side = []           # just the side cells that hold spans (_near_cells, as in _compute_viewshed)
+                swap = abs((ci + 0.5) * CELL - ex) < abs((cj + 0.5) * CELL - ey)       # as _hull_cells
+                for key in _near_cells(ci - eix, cj - eiy, swap) & span_keys:
+                    i, j = _rel_cell(key)
+                    if (eiy + j) * cols + eix + i not in crossed:
+                        side.append((eix + i, eiy + j))
+                if len(side) > 1 or (side and side[0] != (ci, cj)):
+                    side = _hull_cells(ex, ey, ci, cj, side)
+                for i, j in side:
+                    for sp in spans[j * cols + i]:
+                        own.setdefault(sp[4], sp)
                 exact[idx] = tuple(own.values())
                 hits = {}
                 for k, (ta, tb) in crossed.items():

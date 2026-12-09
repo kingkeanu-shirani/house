@@ -536,6 +536,38 @@ class OcclusionTests(unittest.TestCase):
                         if abs(x / 0.5 - round(x / 0.5)) > 1e-6 and abs(y / 0.5 - round(y / 0.5)) > 1e-6:
                             self.assertIn((int(math.floor(x / 0.5)), int(math.floor(y / 0.5))), cells)
 
+    def test_an_eye_off_a_cell_centre_computes_side_cells_only_where_spans_are_and_gets_the_same_viewshed(self):
+        # _near_cells holds _hull_cells for an eye anywhere in cell [0, 0], edges included; `only` keeps the order
+        for di, dj in ((3, 1), (-4, 2), (0, -3), (5, 5), (-2, -6), (1, 0), (-7, -7)):
+            for a in range(5):
+                for b in range(5):
+                    fx, fy = a * 0.125, b * 0.125
+                    swap = abs((di + 0.5) * 0.5 - fx) < abs((dj + 0.5) * 0.5 - fy)
+                    near = sorted(sight._rel_cell(k) for k in sight._near_cells(di, dj, swap))
+                    cells = sight._hull_cells(fx, fy, di, dj)
+                    self.assertLessEqual(set(cells), set(near))
+                    wanted = near[::2]
+                    self.assertEqual(sight._hull_cells(fx, fy, di, dj, wanted), [c for c in cells if c in wanted])
+        # viewsheds and opening viewsheds come out as when every side cell is computed
+        from house_sim.engine import HouseEnv
+        st = HouseEnv(seed=0).world.s
+        every = frozenset(j * sight._REL + i for i in range(-60, 61) for j in range(-60, 61))
+        for rid in sorted(st["rooms"])[:4]:
+            geom = sight.room_geom(st, rid)
+            for c, r in ((1, 1), (geom.cols - 2, 0), (geom.cols // 2, geom.rows - 1)):
+                for x, y in (((c + 0.5) * 0.5 + 0.11, (r + 0.5) * 0.5 - 0.07), (c * 0.5, (r + 0.25) * 0.5)):
+                    eye = sight.Eye(rid, x, y, 1.2, ())
+                    views = [(sight._compute_viewshed, (geom, x, y, 1.2, None, 12.0))]
+                    for ap in sight.doorway_views(st, eye):
+                        into = sight._eye_into(ap, eye)
+                        views.append((sight._compute_opening_viewshed, (sight.room_geom(st, ap.other), ap.into,
+                                                                        round(into.x, 3), round(into.y, 3), 1.2, 12.0)))
+                    for fn, args in views:
+                        vs = fn(*args)
+                        with mock.patch.object(sight, "_near_cells", lambda di, dj, swap: every):
+                            full = fn(*args)
+                        self.assertEqual((vs.data, vs.exact), (full.data, full.exact))
+
     def test_porous_occluders_people_pets_and_the_robot_attenuate(self):
         s = Scene(12, 4)
         s.add("chair", "chair", pos=[3, 1])                                      # x 1.5-2.0, porous 0.42-0.9 m
