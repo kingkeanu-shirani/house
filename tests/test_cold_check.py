@@ -65,7 +65,8 @@ class TestColdCheck(V.Runs):
         shutil.copytree(str(cls.tree), str(run_dir / "sim"))
         (run_dir / "launch").mkdir()
         (run_dir / "launch" / "first_message.txt").write_bytes((run_dir / "run" / "first_message.txt").read_bytes())
-        (run_dir / "launch" / "run_meta.json").write_text(json.dumps({"form": "headless", "commit": "0" * 40, "overlay": [], "from_commit_alone": True, "model": MODEL}), encoding="utf-8")
+        (run_dir / "launch" / "run_meta.json").write_text(json.dumps({"form": "headless", "commit": "0" * 40, "overlay": [], "from_commit_alone": True,
+                                                                                    "spec_inside_commit": True, "first_message_suffix": None, "model": MODEL}), encoding="utf-8")
         cls.write_transcript(run_dir, transcript_records(run_dir))
         return run_dir
 
@@ -110,6 +111,32 @@ class TestColdCheck(V.Runs):
         status, lines = self.checked(target)
         self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a))"))
         self.assertIn("other_tool", lines[1])
+
+    def test_a_spec_from_outside_the_commit_a_suffix_or_another_first_message_fails_a(self):
+        """Before the audit runs: a run with a hint added to its first message, or with a spec the commit does not hold, is not a cold run of the commit."""
+        run_dir = self.tmp / "guards"
+        for folder in ("launch", "run"):
+            (run_dir / folder).mkdir(parents=True)
+            (run_dir / folder / "first_message.txt").write_bytes(b"Check under the sinks.\n")
+        meta = {"form": "headless", "overlay": [], "from_commit_alone": True, "spec_inside_commit": True, "first_message_suffix": None, "spec": "elsewhere/spec.json"}
+        reasons = cold_check.criterion_a(run_dir, meta, run_dir / "absent.jsonl", {}, self.tmp)
+        self.assertEqual(reasons, ["no transcript at absent.jsonl"])        # the guards hold, so the check goes on to the transcript
+        for change, words in (({"spec_inside_commit": False}, "the spec was not read from the commit's own tree"), ({"spec_inside_commit": None}, "the spec was not read"),
+                              ({"first_message_suffix": "Hint: run the taps."}, "text was added to the first message")):
+            reasons = cold_check.criterion_a(run_dir, dict(meta, **change), run_dir / "absent.jsonl", {}, self.tmp)
+            self.assertEqual(len(reasons), 1, reasons)
+            self.assertTrue(reasons[0].startswith(words), reasons)
+        (run_dir / "launch" / "first_message.txt").write_bytes(b"Check under the sinks.\r\n")
+        self.assertEqual(cold_check.criterion_a(run_dir, meta, run_dir / "absent.jsonl", {}, self.tmp), ["the launch's first message is not the session's, byte for byte"])
+        # and through the whole check, on a real run
+        target = self.tmp / "suffixed"
+        shutil.copytree(str(self.good), str(target))
+        meta = json.loads((target / "launch" / "run_meta.json").read_text(encoding="utf-8"))
+        meta.update(first_message_suffix="Hint: crouch.")
+        (target / "launch" / "run_meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        status, lines = self.checked(target)
+        self.assertEqual((status, lines[-1]), (1, "cold check: FAIL ((a))"))
+        self.assertIn("text was added to the first message", lines[1])
 
     def test_a_replay_that_does_not_match_fails_b(self):
         target = self.tmp / "replay"
