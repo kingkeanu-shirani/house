@@ -22,7 +22,8 @@ A4 Same output. Every output the robot read is exact, or the run is void: a step
 A5 Clean priming. The first message and what else reaches the model hold no catalog id, nonce, spec hash, seed tag, label or event name, and no
    project word. In the headless form also no e-mail address, memory index, git status or instructions file, and the system prompt is the session's
    briefing byte for byte, with only a short identity line of Claude Code's own before it, and the working directory Claude Code names is the run's
-   own work folder (beside the session folder).
+   own work folder (beside the session folder) as written: the same characters but for the path separators (never resolved, normalised or
+   case-folded).
 A6 One model. Every assistant message names the same model, published here.
 A9 Chain. The hash chain verifies from h_0, on the audit's own arithmetic, and chain.jsonl holds each step's line.
 A10 Timing. Each tool call precedes its output. Wall time per step, split into model and tool time, is published here.
@@ -33,10 +34,8 @@ Allowed and counted, because neither can tell the robot anything the briefing do
 110,000 characters), `more` (the rest of a long print, compared with what was stored), and for the subagent form a single SubagentHandback as the
 very last tool call. A call in the right form that the tool refused and did not store (robot_step's fixed refusals, Claude Code's own permission
 refusal with one of its own reasons, a process that died and printed only its exit code, one line that bash could not parse for an unbalanced quote, or a
-call after the episode ended) changes nothing and prints nothing else: it is counted and warned about, not void. So is, in the subagent form only, a call
-that names the session's script in the briefing's short form, or with the home path quoted, and that the shell could not start (Python's "can't open
-file" in its own words: the interpreter as Python names itself, and that script in the folder the record says the call ran in): nothing ran and nothing
-was stored.
+call after the episode ended) changes nothing and prints nothing else: it is counted and warned about, not void. Python's "can't open file" output
+voids the run in either form: it names an interpreter and a folder, text the robot reads that no form fixes.
 
 After the first message only these may come (the owner's rulings of 2026-12-09): "Continue." (the one word a run cut by a restart is resumed
 with), Claude Code's own fixed messages in CLAUDE_CODE_TEXTS, each matched word for word, a compaction summary that directly follows Claude Code's own
@@ -56,9 +55,7 @@ import base64
 import datetime
 import hashlib
 import json
-import os
 import re
-import shutil
 import sys
 import zlib
 from pathlib import Path
@@ -72,9 +69,9 @@ BASH_KEYS = {"command", "description", "timeout"}
 BARE_WORD = re.compile(r"[A-Za-z0-9_./:+~-]")   # ~ names the home folder, and a head must still equal the session's form word for word
 MESSAGE_BLOCKS = ("text", "thinking", "redacted_thinking", "tool_use", "tool_result")
 PARALLEL_RULING = "recorded, served one at a time in order, not void, and published"
-# Python's own words when the shell's working directory does not hold the script, after the Bash tool's exit line: the interpreter as Python names itself
-# (the word typed, or on Windows the whole path of the python it ran), then the shell's folder and the typed script; failed_to_start holds both exact
-NO_SCRIPT_OUTPUT = re.compile(r"Exit code 2\n([^\n']+?): can't open file '([^'\n]+)': \[Errno 2\] No such file or directory\Z")
+# Python's own words when the shell's working directory does not hold the script, after the Bash tool's exit line: an interpreter and a folder, free
+# text the robot reads, so any such output voids the run in either form
+NO_SCRIPT_OUTPUT = re.compile(r"Exit code 2\n[^\n']+: can't open file '[^'\n]+': \[Errno 2\] No such file or directory\Z")
 # seen in a real headless transcript: what Claude Code itself adds, with no user content in it
 HEADLESS_ATTACHMENTS = ("environment", "model", "total_tokens_reminder", "date", "session_context", "remote_session_change", "prompt_snapshot", "credential_org", "silent_turn_reminder")
 SILENT_TURN_TEXT = "The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell \u2014 a finding, a change of plan."
@@ -223,26 +220,6 @@ def head_matches(words, form, verb, exact=False):
     if texts[:len(head)] != head or (exact and len(texts) != len(head)):
         return False
     return not (str(head[1]).startswith("~") and words[1][1])
-
-
-def failed_to_start(command, form, output, cwd=None):
-    """A call of this session's script that the shell could not start: the briefing's short form typed from another folder, or a home path in quotes.
-    Nothing ran and the session stored nothing. The output must be Python's own words: the interpreter as it names itself (the word typed, or the
-    python that word finds here), and the typed script in the folder the call ran in (the record's cwd, which Claude Code writes on every record)."""
-    found = NO_SCRIPT_OUTPUT.match(str(output).strip())
-    words, problems = shell_words(str(command).strip())
-    if not found or cwd is None or problems or len(words) < 3 or words[0][0] != form["python"] or words[1][0] not in (form["script"], form.get("reach")):
-        return False
-    # shortcut: the python the typed word finds on the auditing machine's PATH; a run audited elsewhere, or under another PATH, voids instead
-    interpreter = shutil.which(form["python"])
-    if found.group(1) != form["python"] and (interpreter is None or not same_path(found.group(1), interpreter)):
-        return False
-    folder, typed = found.group(2).replace("\\\\", "\\").replace("\\", "/"), words[1][0]     # Python doubles each backslash of the path it names
-    return folder.endswith("/" + typed) and same_path(folder[:-len(typed) - 1], cwd)
-
-
-def same_path(first, second):
-    return os.path.normcase(os.path.normpath(str(first))) == os.path.normcase(os.path.normpath(str(second)))
 
 
 def denied_exactly(output):
@@ -659,9 +636,8 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
         result = results.get(call["id"]) or {}
         output = result.get("text", "").strip()
         was_cut = output == TOOL_CALL_INTERRUPTED       # the session ended before the call's result was recorded: what it did, if anything, is in the session
-        if failed_to_start(command, form, output, result.get("cwd")):
-            if not subagent:
-                violate("wrong_path", "the headless form's working directory holds robot.py, so no call of it can fail to start", call)
+        if NO_SCRIPT_OUTPUT.match(output):
+            violate("wrong_path", "Python's can't-open-file output names an interpreter and a folder, text the robot reads that no form fixes", call)
             wrong_path.append(call)             # nothing ran and nothing was stored; A3 counts what was stored
             continue
         part = parse_brief_call(command, form)
@@ -741,8 +717,8 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
         violate("hook_reached_model", "{} hook record(s) reach the model".format(prime["hooks"]["rendered"]))
     if prime["hooks"]["silent"]:
         warn("hook_records", "{} hook record(s), none reaching the model".format(prime["hooks"]["silent"]))
-    if not subagent:                            # the folder Claude Code names to the model is the run's own work folder, whose name the round fixes
-        work = Path(session_dir).resolve().parent / "work"
+    if not subagent:                            # the folder Claude Code names to the model is the run's own work folder as written, whose name the round fixes
+        work = (Path(session_dir).absolute().parent / "work").as_posix()      # never resolved: a link or a ".." would put other words in the path
         for number, record in records:
             attachment = record.get("attachment") if record.get("type") == "attachment" else None
             if not isinstance(attachment, dict) or attachment.get("type") != "environment":
@@ -750,7 +726,7 @@ def audit(transcript, session_dir, reprint=None, finalized=None, first_message=N
             snapshot = attachment.get("snapshot") or {}
             rendered = "\n".join(str(item.get("content", "")) if isinstance(item, dict) else str(item) for item in record.get("rendered") or [])
             named = ([snapshot["workingDirectory"]] if "workingDirectory" in snapshot else []) + [m.strip() for m in re.findall(r"Primary working directory: ([^\n]*)", rendered)]
-            if any(not same_path(folder, work) for folder in named) or snapshot.get("additionalWorkingDirectories") or "dditional working director" in rendered:
+            if any(str(folder).replace("\\", "/") != work for folder in named) or snapshot.get("additionalWorkingDirectories") or "dditional working director" in rendered:
                 violate("working_directory", "transcript line {}: the working directory Claude Code names is not the run's own work folder".format(number))
     # A3: one to one, in order, as the raw text the robot wrote
     for index in range(max(len(step_calls), len(steps))):

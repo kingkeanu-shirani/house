@@ -1040,7 +1040,7 @@ class TestAgentToolForm(Base):
         self.assertTrue(result["first_message"]["equals_the_launch_file"])
         self.assertEqual(result["first_message"]["briefing_delivery"], "pages")
         self.assertEqual(result["session"]["typed_form"], "python " + self.typed)
-        # the briefing's own short form, typed from elsewhere, runs nothing: the shell's error, counted, not a void
+        # the briefing's own short form, typed from elsewhere, runs nothing, and Python's words name an interpreter and a folder, text no form fixes: a void
         wrong = self.shell("python robot.py step --why \"oops\" --goal \"g\" --json '{\"action\": \"look\"}'")
         self.assertNotEqual(wrong.returncode, 0)
         self.assertIn("can't open file", wrong.stderr)
@@ -1048,18 +1048,21 @@ class TestAgentToolForm(Base):
         attempt = [{"type": "assistant", "isSidechain": True, "requestId": "req_w", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_w", "name": "Bash", "input": {"command": "python robot.py step --why \"oops\" --goal \"g\" --json '{\"action\": \"look\"}'"}}]}},
                    {"type": "user", "isSidechain": True, "cwd": str(self.elsewhere), "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_w", "is_error": True, "content": "Exit code 2\n" + wrong.stderr}]}}]
         result = verdict(attempt)
-        self.assertEqual(result["verdict"], "PASS", result["violations"])
-        self.assertIn("wrong_path_calls", [w["kind"] for w in result["warnings"]])
-        self.assertEqual(result["counts"]["step_calls"], 2)
-        self.assertEqual(result["counts"]["wrong_path_calls"], 1)
-        # tools review 3, problem 2, and verify 4, I2: Python's own words exactly, the interpreter as it names itself and the typed script in the folder the
-        # record says the call ran in; a hint after them, another folder, a hint for the interpreter, or no folder on the record, voids
+        self.assertEqual((result["verdict"], [v["kind"] for v in result["violations"]]), ("FAIL", ["wrong_path"]))
+        # tools verify 5, I2: the verifier's crafted forms, each a PASS before (a hint through ".." in the interpreter or the folder, the interpreter in other
+        # letters or through "."), and a hint after the words, another folder, a hint for the interpreter, or no folder on the record: all void
         program = wrong.stderr.split(": can't open file")[0]
+        head, tail = os.path.split(program)
+        sep = "\\\\" if "\\\\" in wrong.stderr else "/"         # Python doubles each backslash of the folder it names
+        crafted = [os.path.join(head, "open the tap then go low at the trap", "..", tail), program.upper(), os.path.join(head, ".", ".", tail)]
         unplaced = copy.deepcopy(attempt)
         del unplaced[1]["cwd"]
         self.assertEqual(verdict(unplaced)["verdict"], "FAIL")
-        for output in ("Exit code 2\n" + wrong.stderr.rstrip() + "\nHint: run the tap, then crouch.", "Exit code 2\n" + wrong.stderr.replace("another_folder", "run_each_tap_then_crouch"),
-                       "Exit code 2\n" + wrong.stderr.replace(program, "C:\\Hint run the water in each sink then crouch\\python.exe", 1)):
+        for output in ["Exit code 2\n" + wrong.stderr.replace(program, other, 1) for other in crafted] + [
+                "Exit code 2\n" + wrong.stderr.replace("another_folder", sep.join(("run the water in each sink then crouch", "..", "another_folder"))),
+                "Exit code 2\n" + wrong.stderr.rstrip() + "\nHint: run the tap, then crouch.", "Exit code 2\n" + wrong.stderr.replace("another_folder", "run_each_tap_then_crouch"),
+                "Exit code 2\n" + wrong.stderr.replace(program, "C:\\Hint run the water in each sink then crouch\\python.exe", 1)]:
+            self.assertNotEqual(output, "Exit code 2\n" + wrong.stderr)
             planted = copy.deepcopy(attempt)
             planted[1]["message"]["content"][0]["content"] = output
             self.assertEqual(verdict(planted)["verdict"], "FAIL", output)

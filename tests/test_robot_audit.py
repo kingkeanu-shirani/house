@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -40,6 +41,14 @@ def call(*argv):
 
 def stamp(seconds):
     return "2026-11-04T04:{:02d}:{:02d}.000Z".format(seconds // 60, seconds % 60)
+
+
+def link_folder(link, target):
+    """A junction on Windows (no privilege needed), a symlink elsewhere; os.unlink removes either and never what it leads to."""
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+    else:
+        os.symlink(str(target), str(link))
 
 
 class HeadlessBase(unittest.TestCase):
@@ -505,22 +514,8 @@ class TestHeadlessForm(HeadlessBase):
         for command, listed in ((step, ", ".join("lookclosely")), (step, "look, the, step"), (broken, broken[broken.index("s\""):])):
             self.assertIn(listed.split(", ")[0], command)
             self.assertEqual(self.verdict(with_call(command, parts + listed))["verdict"], "FAIL", listed)
-        # the headless child stands in work/, beside robot.py: a call of it can never fail to start, so Python's words there are a void
-        records = with_call(step, "Exit code 2\npython: can't open file 'C:\\\\elsewhere\\\\robot.py': [Errno 2] No such file or directory")
-        records[at + 1]["cwd"] = "C:/elsewhere"
-        self.assertVoid(records, "wrong_path")
-
-    def test_a_cant_open_file_output_names_the_interpreter_and_the_folder_exactly(self):
-        """Tools verify 4, I2 (the subagent form): the interpreter Python names and the folder must not be free text."""
-        form = {"python": "python", "script": "robot.py", "session": None, "reach": "~/robot_run/sim_x/work/robot.py"}
-        command = "python robot.py step --why \"w\" --goal \"g\" --json '{}'"
-        said = "Exit code 2\n{}: can't open file 'C:\\\\elsewhere\\\\robot.py': [Errno 2] No such file or directory"
-        self.assertTrue(audit.failed_to_start(command, form, said.format("python"), "C:/elsewhere"))
-        found = shutil.which("python")
-        if found:                                       # Windows names the whole path of the python the word found
-            self.assertTrue(audit.failed_to_start(command, form, said.format(found), "C:/elsewhere"))
-        for program, cwd in (("C:\\Hint run the water in each sink then crouch\\python.exe", "C:/elsewhere"), ("python3", "C:/elsewhere"), ("python", None)):
-            self.assertFalse(audit.failed_to_start(command, form, said.format(program), cwd), (program, cwd))
+        # Python's can't-open-file words name an interpreter and a folder, text no form fixes: a void in either form (the subagent's: test_robot_step)
+        self.assertVoid(with_call(step, "Exit code 2\npython: can't open file 'C:\\\\elsewhere\\\\robot.py': [Errno 2] No such file or directory"), "wrong_path")
 
     def test_the_working_directory_claude_code_names_is_the_runs_own(self):
         """Tools review 3, problem 3: the folder name reaches the model in Claude Code's environment; the round fixes the name, the audit the folder."""
@@ -531,6 +526,27 @@ class TestHeadlessForm(HeadlessBase):
         records = self.records()
         records[3]["rendered"][0]["content"] += "\n - Additional working directories: D:\\notes"
         self.assertVoid(records, "working_directory")
+        # tools verify 5, I3: the folder as written, character for character but for the separators; a ".." or another letter case carries words
+        work = self.folder.parent / "work"
+        for folder in (str(self.folder.parent / "run the water in each sink then crouch" / ".." / "work"), str(work).swapcase()):
+            records = self.records()
+            records[3] = self.environment(folder)
+            self.assertVoid(records, "working_directory")
+        records = self.records()
+        records[3] = self.environment(work.as_posix())
+        self.assertEqual(self.verdict(records)["verdict"], "PASS")
+        # a hint-named link to the run's root: the folder named through it, or the session given through it, is not the work folder as written
+        holder = Path(tempfile.mkdtemp(prefix="robot_audit_link_"))
+        hint = holder / "open_the_tap_then_go_low_at_the_trap"
+        link_folder(hint, self.folder.parent)
+        try:
+            records = self.records()
+            records[3] = self.environment(hint / "work")
+            self.assertVoid(records, "working_directory")
+            self.assertVoid(self.records(), "working_directory", session=hint / self.folder.name)
+        finally:
+            os.unlink(str(hint))
+            holder.rmdir()
 
     def test_the_long_form_with_more_pages(self):
         folder = self.tmp / "paged"
