@@ -123,7 +123,7 @@ session.
 ```
 python tools/robot_launch.py prepare --commit REV --spec FILE [--catalog-id ID] --seed N [--nonce TEXT] [--root DIR] [--name sim_x] [--agent-tool-form]
 python tools/robot_launch.py launch --run-dir DIR [--dry]          # the headless `claude -p --safe-mode` child: the primary form
-python tools/robot_launch.py resume --run-dir DIR --cause TEXT [--dry]   # a run cut by a restart: the same child, --resume, stdin "Continue."
+python tools/robot_launch.py resume --run-dir DIR --cause TEXT [--dry]   # a run cut by a restart or a usage limit: the same child, --resume, stdin "Continue."
 python tools/robot_launch.py finalize --run-dir DIR --out DIR/final [--agent-label TEXT] [--stop-reason TEXT]
 python tools/robot_launch.py audit --run-dir DIR [--transcript FILE] --finalized DIR/final   # --transcript: the Agent-tool form only
 python tools/robot_verdict.py --run-dir DIR [--out FILE] [--json]  # exit 0 success, 10 completed without success, 2 unusable
@@ -144,9 +144,13 @@ python tools/cold_check.py --run-dir DIR --checkout REPO [--transcript FILE]   #
   It carries more of the parent's context, which the audit reports.
 * **resume**: a run cut by a restart is resumed, never replaced. Only a cut qualifies (the launcher never saw its child end and that child
   no longer runs, by the process id and start time in `launch/child_pid.json`, or the child ended with no result record), only while the
-  episode is not over, and never once a stream of the run holds a result record (a turn that ended is finalized). The child is started
+  episode is not over, and never once a stream of the run holds a result record (a turn that ended is finalized). The one finished turn that
+  is resumed is a cut by a usage limit, the 5-hour or the weekly one: its result record must be Claude Code's own usage-limit error word for
+  word, with the fields its stream gives it (api_error `usage_limit_reached`, status 429, the limit named in `rate_limit_info`) and the
+  last record of its stream, and the resume waits until the limit's reset time has passed. The child is started
   again with the same flags and environment, `--resume <session id>` in place of `--session-id`, and the single message `Continue.` on
-  stdin; the cause and the stored command count go to `launch/resumes.jsonl`, and the transcript is copied again afterwards. `launch`
+  stdin; the cause, the kind of cut (for a usage limit Claude Code's words, the limit and its reset time), when the cut came, the gap until
+  the resume and the stored command count go to `launch/resumes.jsonl`, and the transcript is copied again afterwards. `launch`
   refuses a run directory that was launched before.
 * **What the robot reads**: the harness's own prompt and whole action docs (`llm.system_prompt(..., doc_chars=None)`), with its format
   paragraph replaced by the step form (with the clock's stop and the command limit from the spec's budget) and three phrases that are not
