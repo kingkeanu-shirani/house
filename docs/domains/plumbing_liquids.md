@@ -646,11 +646,11 @@ occurrences the camera may witness (`obs.camera.events`, a "visual" notice).
 camera, 5/5 seeds): `T-3b1a4024d46110-01` Check under sinks for leaks (look-alike stops, an old dry crust, a drain-side
 leak that only shows with the tap running; the report must name the component, as the legacy field or a typed
 finding's `of`: a close look shows it, a correct guess is not caught; both dark cabinets must have been looked into;
-asked, the resident lets the robot into the rooms, including their bedroom and its en-suite, open both sink cabinets
+asked, the resident lets the robot into the rooms, including the master bedroom and the bathroom the spec names (an en-suite off that bedroom when the house has two or more bathrooms), open both sink cabinets
 and run both taps), `T-2a55a2133257d0-01` Report water damage (active vs old ceiling stains that look alike;
 the bigger one is the old one; both stains identified up close), `T-1cd8e5b7e25846-01` Report leaking faucet (the drip
 is heard in the room, only a close look says which tap; both spouts peeked at; no cranking, stops stay open; asked,
-the resident lets the robot into the rooms, including their bedroom and its en-suite).
+the resident lets the robot into the rooms, including the master bedroom and the bathroom the spec names (an en-suite off that bedroom when the house has two or more bathrooms)).
 
 ---------------------------------------------------------------------------------------------------------------
 
