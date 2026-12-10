@@ -5,22 +5,76 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HOUSE physics replay</title>
 <style>
-:root { --bg: #f4f3ef; --fg: #1d1d1f; --muted: #5f6368; --panel: rgba(255, 255, 255, 0.88); }
-@media (prefers-color-scheme: dark) { :root { --bg: #151515; --fg: #e8e8e8; --muted: #a3a3a3; --panel: rgba(32, 32, 32, 0.88); } }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; }
+:root {
+  color-scheme: light dark;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --bg: #f4f5f7; --panel: #ffffff; --ink: #1c232b; --muted: #5d6874; --line: #d8dde3; --soft: #eef1f4;
+  --accent: #2459d6; --ok: #157a3a; --bad: #b42318;
+  --floor: #fbfaf6; --wall: #e9ecf0; --src: #a3abb5; --dst: #b9a688; --item: #8c96a2; --robot: #4b5563;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12161b; --panel: #1b2128; --ink: #e4e8ec; --muted: #9aa5b1; --line: #313a44; --soft: #232b33;
+    --accent: #7aa2ff; --ok: #4cc27a; --bad: #ff7b72;
+    --floor: #20262d; --wall: #1b2128; --src: #5b6570; --dst: #6e624f; --item: #7f8a96; --robot: #aab4bf;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 14px/20px var(--sans); }
 #view { position: fixed; inset: 0; }
-#panel { position: fixed; left: 16px; right: 16px; bottom: 16px; background: var(--panel); padding: 10px 12px; border-radius: 8px; }
-#scrub { width: 100%; }
+#view canvas { display: block; }
+#panel { position: fixed; left: 16px; bottom: 16px; width: calc(100% - 32px); max-width: 720px; max-height: calc(100% - 32px);
+         overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; background: var(--panel);
+         border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06); }
+.row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.mono, .stamp, #clock { font-family: var(--mono); font-size: 12px; }
+#clock { font-variant-numeric: tabular-nums; }
+.stamp { display: inline-block; line-height: 16px; padding: 0 4px; border: 1px solid var(--line); border-radius: 0;
+         color: var(--ink); white-space: nowrap; }
 .muted { color: var(--muted); }
+.ok { color: var(--ok); }
+.bad { color: var(--bad); }
+button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+         padding: 4px 12px; min-width: 76px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#step { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+#timeline { position: relative; height: 24px; }
+.seg { position: absolute; top: 0; bottom: 0; padding: 0 8px; border-left: 1px solid var(--panel); background: var(--soft);
+       color: var(--muted); font-size: 12px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seg.on { background: var(--line); color: var(--ink); }
+.tick { position: absolute; top: -4px; bottom: -4px; width: 1px; margin-left: -1px; background: var(--ink); }
+#ticks { position: relative; height: 16px; margin-top: -4px; font-size: 12px; line-height: 16px; }
+.tlabel { position: absolute; top: 0; display: flex; gap: 4px; white-space: nowrap; color: var(--muted); }
+.tlabel.end { transform: translateX(-100%); }
+#scrub { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent; cursor: pointer;
+         -webkit-appearance: none; appearance: none; }
+#scrub::-webkit-slider-runnable-track { height: 24px; background: transparent; }
+#scrub::-webkit-slider-thumb { -webkit-appearance: none; width: 4px; height: 32px; margin-top: -4px; border: 0; border-radius: 0;
+                               background: var(--accent); }
+#scrub::-moz-range-track { height: 24px; background: transparent; }
+#scrub::-moz-range-thumb { width: 4px; height: 32px; border: 0; border-radius: 0; background: var(--accent); }
+#verdict { font-size: 16px; line-height: 24px; font-weight: 500; }
+#outcome { font-size: 13px; }
+p { margin: 0; font-size: 13px; }
+dl { display: grid; grid-template-columns: minmax(7.5em, max-content) 1fr; gap: 4px 12px; margin: 0; font-size: 13px; color: var(--muted); }
+dt, dd { margin: 0; }
+#fidelity { margin-top: 4px; }
 </style>
 </head>
 <body>
 <div id="view"></div>
 <div id="panel">
-  <div><button id="play" type="button">Pause</button> <span id="clock"></span> <span id="event"></span></div>
-  <input id="scrub" type="range" min="0" value="0" aria-label="time">
-  <div id="verdict"></div>
-  <div class="muted" id="labels"></div>
+  <div class="row"><button id="play" type="button">Pause</button><span id="clock"></span><span id="step"></span></div>
+  <div id="timeline"><div id="track"></div><input id="scrub" type="range" min="0" value="0" aria-label="time"></div>
+  <div id="ticks"></div>
+  <div class="row"><span id="verdict"></span><span class="muted" id="outcome"></span></div>
+  <p id="note" hidden></p>
+  <dl id="run"></dl>
+  <dl id="fidelity"></dl>
+  <p class="muted" id="no3d" hidden>3D view unavailable: this page loads three.js from cdnjs and needs WebGL</p>
 </div>
 <script type="application/json" id="replay-data">/*__REPLAY_DATA__*/</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -28,107 +82,263 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
 "use strict";
 const doc = JSON.parse(document.getElementById("replay-data").textContent);
 const rec = doc.record || {};
-const view = document.getElementById("view");
-const renderer = new THREE.WebGLRenderer({antialias: true});
-renderer.setPixelRatio(window.devicePixelRatio);
-view.appendChild(renderer.domElement);
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(getComputedStyle(document.body).backgroundColor);
-scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-const sun = new THREE.DirectionalLight(0xffffff, 0.7);
-sun.position.set(2, 6, 3);
-scene.add(sun);
-const root = new THREE.Group();
-root.rotation.x = -Math.PI / 2;            // MuJoCo is z-up, three.js y-up
-scene.add(root);
+const frames = doc.frames, last = frames.length - 1;
+const T = frames[last][0] || 1;
+const sup = doc.supports || [];
+const $ = id => document.getElementById(id);
+const words = key => String(key).replace(/_/g, " ");
 
-function colour(name, body) {
-  if (name.startsWith("robot_")) return 0x3c4043;
-  if (name === doc.target) return 0xf8f6ee;
-  if (body === null) return 0xc9c5bb;      // the floor
-  return (doc.supports || []).includes(name) ? 0x8d6e53 : 0x6f9bb0;
+// ----- the record as text, before and without WebGL --------------------------------------------------------
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
 }
-const groups = {};
-for (const name of doc.bodies) { groups[name] = new THREE.Group(); root.add(groups[name]); }
-for (const g of doc.geoms) {
-  const h = g.half_size;
-  let geo;
-  if (g.type === "box") geo = new THREE.BoxGeometry(2 * h[0], 2 * h[1], 2 * h[2]);
-  else if (g.type === "cylinder") { geo = new THREE.CylinderGeometry(h[0], h[0], 2 * h[1], 40); geo.rotateX(Math.PI / 2); }
-  else geo = new THREE.PlaneGeometry(2 * h[0], 2 * h[1]);   // MuJoCo cylinders run along local z, three's along y
-  const wall = g.name.includes("_wall_");    // see-through, so the orbit camera outside the room sees in
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color: colour(g.name, g.body), side: THREE.DoubleSide,
-                                                                  transparent: wall, opacity: wall ? 0.15 : 1}));
-  mesh.position.set(g.pos[0], g.pos[1], g.pos[2]);
-  mesh.quaternion.set(g.quat_wxyz[1], g.quat_wxyz[2], g.quat_wxyz[3], g.quat_wxyz[0]);
-  (g.body === null ? root : groups[g.body]).add(mesh);
+function stamp(text) { return el("span", "stamp", text); }
+function pass(v) { return v === true ? el("span", "ok", "passed") : v === false ? el("span", "bad", "failed") : el("span", "", "not applicable"); }
+function row(dl, key, ...lines) {                          // one dt, and a dd with one line per array of parts
+  const dd = el("dd");
+  for (const parts of lines) { const line = el("div"); line.append(...parts); dd.append(line); }
+  dl.append(el("dt", "", key), dd);
+  return dd;
+}
+const names = doc.check_names || {};
+function checks(r, ids) {
+  const out = [];
+  ids.filter(id => id in r).forEach((id, n) => out.push(n ? ", " : "", id + (names[id] ? " " + names[id] : "") + " ", pass(r[id])));
+  return out;
 }
 
-const frames = doc.frames;
-function show(i) {
-  const row = frames[i];
-  doc.bodies.forEach((name, b) => {
-    const k = 1 + 7 * b;
-    groups[name].position.set(row[k], row[k + 1], row[k + 2]);
-    groups[name].quaternion.set(row[k + 4], row[k + 5], row[k + 6], row[k + 3]);
+$("verdict").append("HOUSE check ", pass(rec.house_success));
+$("outcome").textContent = "physical outcome: " + rec["class"];
+const notes = doc.notes || {};
+if (notes.plan) { $("note").textContent = "Note: " + notes.plan; $("note").hidden = false; }
+const run = $("run");
+if ((rec.failures || []).length) row(run, "Failures", [el("span", "bad", rec.failures.join(", "))]);
+const r2 = rec.round2, r3 = rec.round3;
+if (r2) {
+  const lines = [checks(r2, ["S1", "S2", "S3"]).concat("; strict (HOUSE and S1-S3) ", pass(r2.strict))];
+  if ("S4" in r2) lines.push(checks(r2, ["S4"]).concat(" (added after the freeze, not pre-registered, never in strict)" +
+                                                       ((r2.S4_items || []).length ? ": " + r2.S4_items.join(", ") : "")));
+  if (notes.round2) lines.push(["Note: " + notes.round2]);
+  row(run, "Round 2", ...lines);
+}
+if (r3) {
+  const lines = [checks(r3, ["D1", "S3", "S4"]).concat("; strict3 (HOUSE, D1, S3 and S4) ", pass(r3.strict3))];
+  if (notes.round3) lines.push(["Note: " + notes.round3]);
+  row(run, "Round 3", ...lines);
+}
+if (typeof rec.hand_force_peak_n === "number") {
+  const crush = (doc.pins || {}).crush_force_n;
+  row(run, "Hand force", ["peak " + rec.hand_force_peak_n.toFixed(1) + " N measured on the plate during pick up (per side, " +
+                          "pads and links)"].concat(typeof crush !== "number" ? [] :
+                         ["; HOUSE's crush force of the plate " + crush.toFixed(1) + " N ", stamp(doc.rule || "rule")]));
+}
+row(run, "Task", [el("span", "mono", doc.target), " from ", el("span", "mono", sup[0]), " to ", el("span", "mono", sup[1]),
+                  ", plan ", el("span", "mono", rec.plan), doc.set_down_xy ? "; the ring marks HOUSE's set-down spot" : ""]);
+const p = Object.fromEntries(String(rec.run).split(",").map(kv => kv.split("=")));
+row(run, "Run", ["mu" in p && "rep" in p ? "friction " + p.mu + ", offset r " + p.r + " m, grasp-height bias z " + p.z +
+                 " m, rep " + p.rep : rec.run]).title = rec.run;
+const fid = Object.entries(rec.fidelity || {});
+for (const [k, v] of fid.filter(e => e[0] === "verdict").concat(fid.filter(e => e[0] !== "verdict"))) {
+  const rule = doc.rule && v.startsWith(doc.rule + " ");
+  row($("fidelity"), words(k), rule ? [stamp(doc.rule), v.slice(doc.rule.length)] : [v]);
+}
+
+// the plan's timeline: a segment per simulated step (t0 to t1), a tick per rule step where it falls
+const segs = [];
+let at = 0;
+for (const s of rec.steps || []) {
+  const ev = (rec.events || []).find(e => e.step === s.step && typeof e.t0 === "number");
+  const name = s.step + " " + words(s.action);
+  if (ev) {
+    const seg = el("div", "seg", name);
+    seg.style.left = (100 * ev.t0 / T) + "%";
+    seg.style.width = (100 * (Math.min(ev.t1, T) - ev.t0) / T) + "%";
+    $("track").append(seg);
+    segs.push([ev, seg]);
+    at = ev.t1;
+  } else {
+    const x = Math.min(100, 100 * at / T), tick = el("div", "tick"), label = el("span", "tlabel" + (x > 50 ? " end" : ""));
+    tick.style.left = label.style.left = x + "%";
+    label.append(name, stamp(s.label));
+    $("track").append(tick);
+    $("ticks").append(label);
+  }
+}
+let shown = null;
+function step(t) {
+  const hit = segs.find(([e]) => e.t0 <= t && t <= e.t1) || null;
+  if (hit === shown) return;
+  shown = hit;
+  segs.forEach(([, seg]) => seg.classList.toggle("on", hit !== null && seg === hit[1]));
+  const box = $("step");
+  box.replaceChildren();
+  if (hit) {
+    const e = hit[0];
+    box.append(el("span", "", "Step " + e.step + " " + words(e.verb)), stamp(e.label));
+    if (e.outcome) box.append(el("span", "muted", words(e.outcome.status)));
+  }
+}
+
+// ----- the 3D view: three.js from cdnjs, then WebGL --------------------------------------------------------
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+let three = null;
+try { three = scene3d(); } catch (err) { $("no3d").hidden = false; }
+
+function scene3d() {
+  const renderer = new THREE.WebGLRenderer({antialias: true});
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.shadowMap.enabled = true;                       // contact is what S1 judges
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.domElement.setAttribute("role", "img");
+  renderer.domElement.setAttribute("aria-label", "3D replay: the plate moves from " + sup[0] + " to " + sup[1] +
+                                   "; drag to orbit, wheel to zoom");
+  $("view").appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  const root = new THREE.Group();
+  root.rotation.x = -Math.PI / 2;                          // MuJoCo is z-up, three.js y-up
+  scene.add(root);
+  const mats = {}, ring = new THREE.MeshBasicMaterial();
+  for (const r of ["floor", "src", "dst", "item", "robot", "accent"]) mats[r] = new THREE.MeshStandardMaterial();
+  mats.wall = new THREE.MeshBasicMaterial();               // unlit: a quiet backdrop a step off the page
+  function paint() {                                       // again when the OS theme changes
+    scene.background = new THREE.Color(css("--bg"));
+    for (const r in mats) mats[r].color.set(css("--" + r));
+    ring.color.set(css("--accent"));
+  }
+  paint();
+  if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paint);
+
+  function role(name, body) {
+    if (name.startsWith("robot_")) return "robot";
+    if (name === doc.target) return "accent";
+    if (body === null) return name.includes("_wall_") ? "wall" : "floor";
+    return name === sup[0] ? "src" : name === sup[1] ? "dst" : "item";
+  }
+  const groups = {}, walls = [];
+  for (const name of doc.bodies) { groups[name] = new THREE.Group(); root.add(groups[name]); }
+  const floor = doc.geoms.find(g => g.body === null && g.type === "plane");
+  for (const g of doc.geoms) {
+    const h = g.half_size, r = role(g.name, g.body);
+    let geo;
+    if (g.type === "box") geo = new THREE.BoxGeometry(2 * h[0], 2 * h[1], 2 * h[2]);
+    else if (g.type === "cylinder") { geo = new THREE.CylinderGeometry(h[0], h[0], 2 * h[1], 48); geo.rotateX(Math.PI / 2); }
+    else geo = new THREE.PlaneGeometry(2 * h[0], 2 * h[1]);   // MuJoCo cylinders run along local z, three's along y
+    const mesh = new THREE.Mesh(geo, mats[r]);
+    mesh.position.set(g.pos[0], g.pos[1], g.pos[2]);
+    mesh.quaternion.set(g.quat_wxyz[1], g.quat_wxyz[2], g.quat_wxyz[3], g.quat_wxyz[0]);
+    mesh.castShadow = r !== "wall" && r !== "floor";
+    mesh.receiveShadow = true;
+    (g.body === null ? root : groups[g.body]).add(mesh);
+    if (r === "wall" && floor) walls.push([mesh, g.pos[0], g.pos[1], g.pos[0] - floor.pos[0], g.pos[1] - floor.pos[1]]);
+  }
+  // a geom's MuJoCo coordinate on axis a at the first frame (the supports do not rotate)
+  const coord = (g, a) => (g.body === null ? 0 : frames[0][1 + 7 * doc.bodies.indexOf(g.body) + a]) + g.pos[a];
+  const plate = doc.geoms.find(g => g.name === doc.target), dst = doc.geoms.find(g => g.name === sup[1]);
+  if (doc.set_down_xy && plate && dst) {                   // HOUSE's set-down spot on the destination's top
+    const mark = new THREE.Mesh(new THREE.RingGeometry(1.1 * plate.half_size[0], 1.22 * plate.half_size[0], 64), ring);
+    mark.position.set(doc.set_down_xy[0], doc.set_down_xy[1], coord(dst, 2) + dst.half_size[2] + 0.002);
+    root.add(mark);
+  }
+
+  // the camera orbits the supports' midpoint; the distance fits their bounding sphere, a little tight, above or
+  // beside the panel
+  const boxes = doc.geoms.filter(g => sup.includes(g.name));
+  const mid = [0, 1, 2].map(a => boxes.reduce((s, g) => s + coord(g, a), 0) / Math.max(1, boxes.length));
+  const reach = 0.8 * Math.max(0.5, ...boxes.map(g => Math.hypot(...[0, 1, 2].map(a => coord(g, a) - mid[a])) +
+                                                     Math.hypot(...g.half_size)));
+  const centre = new THREE.Vector3(mid[0], mid[2], -mid[1]);   // three.js (x, y, z) = MuJoCo (x, z, -y)
+  const sun = new THREE.DirectionalLight(0xffffff, 0.5);
+  sun.position.copy(centre).add(new THREE.Vector3(2, 6, 3));
+  sun.target.position.copy(centre);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0005;
+  Object.assign(sun.shadow.camera, {left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 20});
+  sun.shadow.camera.updateProjectionMatrix();
+  scene.add(new THREE.AmbientLight(0xffffff, 0.6), sun, sun.target);
+
+  const FOV = 45, camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 100), panel = $("panel");
+  let theta = -0.9, phi = 1.0, zoom = 1, dist = 6.5;
+  function fit() {
+    const W = window.innerWidth, H = window.innerHeight, b = panel.getBoundingClientRect();
+    renderer.setSize(W, H);
+    camera.aspect = W / H;
+    const above = [W - 32, b.top - 32, W / 2, b.top / 2], beside = [W - b.right - 32, H - 32, (b.right + W) / 2, H / 2];
+    const [w, h, cx, cy] = Math.min(beside[0], beside[1]) > Math.min(above[0], above[1]) ? beside : above;
+    camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy, W, H);
+    camera.updateProjectionMatrix();
+    dist = reach / Math.sin(Math.atan(Math.tan(FOV * Math.PI / 360) * Math.max(80, Math.min(w, h)) / H));
+  }
+  function place() {
+    const r = dist * zoom;
+    camera.position.set(centre.x + r * Math.sin(phi) * Math.cos(theta), centre.y + r * Math.cos(phi),
+                        centre.z + r * Math.sin(phi) * Math.sin(theta));
+    camera.lookAt(centre);
+    const cx = camera.position.x, cy = -camera.position.z;    // a wall between the camera and the room is cut away
+    for (const [mesh, x, y, nx, ny] of walls) mesh.visible = (cx - x) * nx + (cy - y) * ny <= 0;
+  }
+  let drag = null;
+  renderer.domElement.addEventListener("pointerdown", e => { drag = [e.clientX, e.clientY]; });
+  window.addEventListener("pointerup", () => { drag = null; });
+  window.addEventListener("pointermove", e => {
+    if (!drag) return;
+    theta += (e.clientX - drag[0]) * 0.008;
+    phi = Math.min(1.5, Math.max(0.15, phi - (e.clientY - drag[1]) * 0.008));
+    drag = [e.clientX, e.clientY];
   });
-  const t = row[0];
-  document.getElementById("clock").textContent = t.toFixed(2) + " s";
-  const ev = (rec.events || []).find(e => e.t0 !== undefined && e.t0 !== null && e.t0 <= t && t <= e.t1);
-  document.getElementById("event").textContent = ev ? "| step " + ev.step + " " + ev.verb + " (" + ev.label + ")" +
-    (ev.outcome ? ": " + ev.outcome.status : "") : "";
+  renderer.domElement.addEventListener("wheel", e => { zoom = Math.min(3, Math.max(0.2, zoom * (1 + e.deltaY * 0.001))); },
+                                       {passive: true});
+  window.addEventListener("resize", fit);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(panel);
+  fit();
+  return {
+    show(row) {
+      doc.bodies.forEach((name, b) => {
+        const k = 1 + 7 * b;
+        groups[name].position.set(row[k], row[k + 1], row[k + 2]);
+        groups[name].quaternion.set(row[k + 4], row[k + 5], row[k + 6], row[k + 3]);
+      });
+    },
+    draw() { place(); renderer.render(scene, camera); }
+  };
 }
-document.getElementById("verdict").textContent = "HOUSE check " + (rec.house_success ? "passed" : "failed") +
-  " | physical outcome: " + rec["class"] + " | run " + rec.run + " | plan " + rec.plan +
-  ((rec.failures || []).length ? " | failures: " + rec.failures.join(", ") : "");
-document.getElementById("labels").textContent = Object.entries(rec.fidelity || {}).map(([k, v]) => k + ": " + v).join(" | ");
 
-let theta = -0.9, phi = 1.0, radius = 6.5, centre = new THREE.Vector3(2.4, 0.8, 0.9);   // three.js (x, y, z) = MuJoCo (x, z, -y)
-const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 100);
-function place() {
-  camera.position.set(centre.x + radius * Math.sin(phi) * Math.cos(theta), centre.y + radius * Math.cos(phi),
-                      centre.z + radius * Math.sin(phi) * Math.sin(theta));
-  camera.lookAt(centre);
+// ----- playback: it stops at the end, and does not start by itself under reduced motion ------------------
+const scrub = $("scrub"), play = $("play");
+scrub.max = String(last);
+let playing = !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+let start = performance.now(), i0 = 0;
+function show(i) {
+  const row = frames[i], clock = row[0].toFixed(2) + " / " + T.toFixed(2) + " s";
+  if (three) three.show(row);
+  $("clock").textContent = clock;
+  scrub.setAttribute("aria-valuetext", clock);
+  step(row[0]);
 }
-let drag = null;
-renderer.domElement.addEventListener("pointerdown", e => { drag = [e.clientX, e.clientY]; });
-window.addEventListener("pointerup", () => { drag = null; });
-window.addEventListener("pointermove", e => {
-  if (!drag) return;
-  theta += (e.clientX - drag[0]) * 0.008;
-  phi = Math.min(1.5, Math.max(0.15, phi - (e.clientY - drag[1]) * 0.008));
-  drag = [e.clientX, e.clientY];
-});
-renderer.domElement.addEventListener("wheel", e => { radius = Math.min(20, Math.max(1, radius * (1 + e.deltaY * 0.001))); });
-function resize() {
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-}
-window.addEventListener("resize", resize);
-resize();
-
-const scrub = document.getElementById("scrub");
-scrub.max = String(frames.length - 1);
-let playing = true, start = performance.now(), i0 = 0;
-document.getElementById("play").addEventListener("click", e => {
+function label() { play.textContent = playing ? "Pause" : Number(scrub.value) >= last ? "Replay" : "Play"; }
+play.addEventListener("click", () => {
+  if (!playing && Number(scrub.value) >= last) scrub.value = "0";
   playing = !playing;
-  e.target.textContent = playing ? "Pause" : "Play";
   start = performance.now();
   i0 = Number(scrub.value);
+  label();
 });
-scrub.addEventListener("input", () => { i0 = Number(scrub.value); start = performance.now(); show(i0); });
+scrub.addEventListener("input", () => { i0 = Number(scrub.value); start = performance.now(); show(i0); label(); });
 function tick(now) {
   if (playing) {
-    const i = Math.max(0, Math.min(frames.length - 1, i0 + Math.floor((now - start) / 1000 * doc.fps)));  // a frame's timestamp can precede start
+    const i = Math.max(0, Math.min(last, i0 + Math.floor((now - start) / 1000 * doc.fps)));  // a frame's timestamp can precede start
     scrub.value = String(i);
     show(i);
+    if (i === last) { playing = false; label(); }
   }
-  place();
-  renderer.render(scene, camera);
+  if (three) three.draw();
   requestAnimationFrame(tick);
 }
 show(0);
+label();
 requestAnimationFrame(tick);
 </script>
 </body>
