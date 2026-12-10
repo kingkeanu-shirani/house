@@ -417,8 +417,9 @@ plain walk_to beside it could end on a toy). Geometric camera: approaching a per
 camera can tell who they are (`routing.identify`: a cell within 2 of them, within reach first, from which the head
 camera turned toward them reaches the identify level -- checked on a scratch copy -- then `face`), since the approach
 action and every verb refuse the name of a shape ("You cannot tell who that is from here"); people.ask does the same
-without walking up to someone already told apart; a thing no viewpoint sees is approached from beside it (the wrist
-camera may reach it), as the core skills do.
+without walking up to someone already told apart; a thing no viewpoint sees, or one still not made out from the
+viewpoint (too dark there: T-d1f9385dbb80fc-01's sneakers on seed 41), is approached from beside it (the wrist camera,
+and a light the robot carries, may reach it), as the core skills do.
 
 Skills: go_to, ask, give, ask_and_give, alert_adult (escalates after wait_ack_s), knock_and_enter, deliver (in person
 after a knock, else designated spot + text), read_labels, fetch_meds_for, place_in_reach (scans spots on a scratch copy

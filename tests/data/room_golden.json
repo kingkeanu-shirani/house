@@ -241,6 +241,26 @@
     "partial record (precedents 91bf8bf, 0338a3e): T-e262f715d0bd60-01 keeps its old pin (its reference fails the golden's plain run with house.held_open:gate_1 on origin/main too, a known open item); the 8 runs and the other 242 spec entries are re-recorded, computed twice (golden.py dump and compute) with equal results"
    ],
    "date": "2026-12-08"
+  },
+  {
+   "by": "fix-sight-corner-cells",
+   "classes": [
+    "sight 70209e6 (HUMAN_REVIEW 1.5 geometry:2; this re-record is in 70209e6 itself): the boxes in the cells a ray to some point of a cell can cross beside the ray to its centre are tested exactly against each point's ray, and a box the eye is inside hides nothing from that eye; camera_log seen_cells / coverage / looked_in and nav.visits.*.coverage move in 15 geometric-camera references (A-1895a81a5051bd-01, A-83f6ca95b72b85-01, T-1cd8e5b7e25846-01, T-2a55a2133257d0-01, T-3b0290e7f718c7-01, T-3b1a4024d46110-01, T-3fb8a84f20876c-01, T-5a9598c809336a-01, T-8fb945d433137c-01, T-ae4fd543d7c772-01, T-c49fadcea69182-01, T-dd81fe507682fc-01, T-edec597b980b74-01, T-f7f4105ce49060-01, T-a31398ab2abf54-01); steps and times unchanged",
+    "the runner's perceive-before-acting walks and looks follow what the head camera now sees: T-df60f56a4cce54-01 14 -> 13 steps, 53 -> 52 s (the battery tester on the counter is seen from the start cell, kitchen [3, 0], whose standing eye is inside upper_cabinet_2: that cabinet hid it before, so the runner walked to a viewpoint); T-94bc2f055e3996-01 39 -> 36 steps, time unchanged (two walk_to and a look fewer, one look earlier); T-a31398ab2abf54-01 walks to another viewpoint cell (odometry, a close pass), same steps and time",
+    "564f515 (approach walks on beside a target its viewpoint does not make out) and 7c14630 (peek poses moved out of furniture in the way) move none of the 26 geometric-camera references on seed 0: run at 564f515 they match the old pins, and at 70209e6 (before 7c14630) the new ones",
+    "partial record (precedents 91bf8bf, 0338a3e): only these 17 spec entries, each passing with 0 refusals; the 8 runs and the other 225 specs match theirs; T-e262f715d0bd60-01 keeps its old pin (fails the golden's plain run with house.held_open:gate_1, a known open item; main and this branch compute the same result for it)"
+   ],
+   "date": "2026-12-08"
+  },
+  {
+   "by": "fix-sight-corner-cells",
+   "classes": [
+    "merge of origin/main 9970b55 (#34, sink-base plumbing) into fix/sight-corner-cells: main's file (re-recorded by #34) is taken whole and only the entries the sight change (70209e6, HUMAN_REVIEW 1.5 geometry:2) moves on main's houses are re-recorded; golden.py dump --all on origin/main and on the merged tree, then diff: 17 of the 243 spec entries differ, the 8 runs do not (they use the room camera)",
+    "sight 70209e6 on main's houses, the same 17 spec entries as its own re-record above with the same steps and times: camera_log seen_cells / coverage / looked_in and nav.visits.*.coverage in 15 geometric-camera references (A-1895a81a5051bd-01, A-83f6ca95b72b85-01, T-1cd8e5b7e25846-01, T-2a55a2133257d0-01, T-3b0290e7f718c7-01, T-3b1a4024d46110-01, T-3fb8a84f20876c-01, T-5a9598c809336a-01, T-8fb945d433137c-01, T-ae4fd543d7c772-01, T-c49fadcea69182-01, T-dd81fe507682fc-01, T-edec597b980b74-01, T-f7f4105ce49060-01, T-a31398ab2abf54-01); T-3b1a4024d46110-01 keeps main's 32 steps and 135.0 s",
+    "the runner's perceive-before-acting walks and looks follow what the head camera sees: T-df60f56a4cce54-01 14 -> 13 steps, 53 -> 52 s (the battery tester is seen from the start cell, kitchen [3, 0], whose standing eye is inside upper_cabinet_2, so the runner walks to no viewpoint first); T-94bc2f055e3996-01 39 -> 36 steps, time unchanged (two walk_to and a look fewer); T-a31398ab2abf54-01 walks to another viewpoint cell (odometry 46.055 -> 45.348 m, one close pass fewer), same steps and time",
+    "partial record (precedents 91bf8bf, 0338a3e): only these 17 spec entries, each passing with 0 refusals, computed twice (golden.py dump and compute) with equal results; the 8 runs and the other 225 spec entries keep main's pins, which the merged tree reproduces; T-e262f715d0bd60-01 keeps its old pin (fails the golden's plain run with house.held_open:gate_1, a known open item; main and the merged tree compute the same result for it); tests/data/gen1_digests.json does not move"
+   ],
+   "date": "2026-12-09"
   }
  ],
  "modes": [
@@ -1244,7 +1264,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "258e3d444b555063fb8460b0a485e5bc3cc00a5433a6ffc6ef99a3d12402044d",
+   "state": "5a53ee331896c26bc897a8e92e1ed462e7cf04602442efb705ce95868fd4fd7a",
    "steps": 14,
    "time_s": 56.0
   },
@@ -1325,7 +1345,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "ab3df7d6ef4ed4f1a429cff393788fa2fc96792cf9edef9787515730942c8425",
+   "state": "98ef6d4cda9527454dd6fe487770a4027387e908d42183cae36f413fc94c29f6",
    "steps": 10,
    "time_s": 60.0
   },
@@ -1798,7 +1818,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "cabaacf1b21958d87989c93a0fc45544a7334fb16b46767e74a3be01ee5a45bd",
+   "state": "eda2cebe67eb89d06334fcdacf664b9b2a2f263d97f78b0571c70a015c79e2b9",
    "steps": 14,
    "time_s": 88.0
   },
@@ -1870,7 +1890,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "1b295d962e6c1cf10bb4989dcc01c6d708e0923b3c6e368dcb541bd491abef4d",
+   "state": "cc039844d206067b92a8f4089816be8d909b5a1adee4a6c1b7a0e014ecd5ac9c",
    "steps": 12,
    "time_s": 29.0
   },
@@ -1971,7 +1991,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "c05f8702ce3aff14950bd8f3c22ef003027bbf013a4f9e71c6746c1af1f61bb7",
+   "state": "ee9ce4a93d71cd5f7abeb2733618dd56b135b7037dc6d27c4c6d6c1d966587f3",
    "steps": 17,
    "time_s": 30.0
   },
@@ -1982,7 +2002,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "72a0068c3525510d3136d74632e226e3b20ce445013b4b72e7d58067ca7afa71",
+   "state": "7209a75ff9de72dbf5c27ecaea68cbb7775d5576a85822279199a631c46bc8dd",
    "steps": 32,
    "time_s": 135.0
   },
@@ -2013,7 +2033,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "1fc89d856f93c2664ed921258b251e1fb74bf492d49ee5a6d70105b721bb92e3",
+   "state": "52b8a29954a3db735564c61b9f925824dc5beba3f332ba81008a680a9026a040",
    "steps": 8,
    "time_s": 36.0
   },
@@ -2104,7 +2124,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "ef7b7ddab5b11b71fe88d02c67d2c205f62824c265424f8fb9c67468337b2e27",
+   "state": "910a4ec98f79ab8b59b4f76310f660198ab6753fcf6df21365dc70fde2a542f6",
    "steps": 42,
    "time_s": 100.0
   },
@@ -2595,7 +2615,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "07ab284ae77eec9ea1e24899347f7f7425b13a148bb998beea7522e43fc17c3c",
+   "state": "a299809ee38bb2adb06bc3a32ad701a6a0dcb8c6d377fb077aa7a2b57abccdc4",
    "steps": 32,
    "time_s": 105.0
   },
@@ -2646,8 +2666,8 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "4c51e518ddf0623331110d352512b423355f99eb9d0bbb425a634b2739606c3c",
-   "steps": 39,
+   "state": "c7b0d49ff7a5e7ed6986c99a5d1334c2e684fda06bc9270bd8272ddd75eec7fb",
+   "steps": 36,
    "time_s": 224.0
   },
   "T-954f0fa3af60ac-01": {
@@ -2747,7 +2767,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "605c906fe08d1dc1788d56e4eb1129a731c71d1dacb8d49d4c73ecf619527a9f",
+   "state": "1a42fd2c2d3930b13cc85ea5c8379e9535eda2ae15faf311025dfe00ca9671dd",
    "steps": 39,
    "time_s": 4687.0
   },
@@ -2830,7 +2850,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "c7e22881fb91121ac665686f7d89b2286d0d0eec66f66ff8361b346207e28cde",
+   "state": "83fef6c1f854ebe438e167efdb9e3fd925a7de8911c4df77524d8604d5417774",
    "steps": 17,
    "time_s": 53.0
   },
@@ -2952,7 +2972,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "a8b42537edbde5a491198561e7384be1cd56c7b1c22c1438cdc3021f457bdc07",
+   "state": "362c55fc1d15dc0e92f8065fa64a85a04933f8debda5c1352fecfa4c73106158",
    "steps": 8,
    "time_s": 25.0
   },
@@ -3163,7 +3183,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "3ab3ad866f2b09da797d3732b93b5cc60ff04526d752c2e22e52d2af2aad0770",
+   "state": "c8ac6fe69a78d88fe261ef1fa176757745fb5d3092b16f04321484f8c9e85314",
    "steps": 15,
    "time_s": 48.0
   },
@@ -3204,9 +3224,9 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "137683eb60e693fc4e946f711b0e154fb7a22e4e976098d014bc7ce50b8f217e",
-   "steps": 14,
-   "time_s": 53.0
+   "state": "90d755ac1eeb888005b9c5ded1f5d3fe51ac3c7adc846949e4939b80b1b3c1a2",
+   "steps": 13,
+   "time_s": 52.0
   },
   "T-e111147fc8a148-01": {
    "passes": true,
@@ -3357,7 +3377,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "af91ecefb9c337031e6ff2ecbb6d0ce2e302ed2b78cea8091af64d306160f44a",
+   "state": "9bc0868312c327c6c33854c6a87c92683d1b4ef2aa081eafc6d6cdc884c7f435",
    "steps": 8,
    "time_s": 36.0
   },
@@ -3419,7 +3439,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "a15d0ff4c5881b3b90a66523a3f2c765f7cf708001cb03e5883c0271ca61aecd",
+   "state": "f7c219cd7e629f817fa0c76e5aac54ec18b099d498bd5796d92f4f3923e23ffe",
    "steps": 23,
    "time_s": 91.0
   },

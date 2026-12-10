@@ -37,9 +37,10 @@ search baseline's walk: every candidate place that exists, nearest first, approa
 inspected, without stopping at the item. Returns {"rooms", "places", "skipped"}.
 
 Geometric camera (kernel v3.0, TIER1_CAMERA 15; the room camera keeps the plans above unchanged): approach first
-walks to a viewpoint (sight.best_viewpoints) when the target is not in sight; reveal looks under or behind a support
-with the wrist camera (peek: kneeling beside it, or lifting a light cushion, rug or mat) instead of a room-wide
-inspect, and fetch stands up again after picking up what reveal knelt for; fetch crouches for low items as before.
+walks to a viewpoint (sight.best_viewpoints) when the target is not in sight, and on beside it when the target is
+still not made out there (too dark or too small from there); reveal looks under or behind a support with the wrist
+camera (peek: kneeling beside it, or lifting a light cushion, rug or mat) instead of a room-wide inspect, and fetch
+stands up again after picking up what reveal knelt for; fetch crouches for low items as before.
 
 Robot body (kernel v3.0, TIER1_EMBODIMENT KB-3): a skill whose robot powered down (its battery ran out on the way)
 stops with PlanError("robot powered down") instead of retrying actions the body would refuse.
@@ -382,6 +383,12 @@ def approach(r, target, avoid=None, speed=None):
         _to_viewpoint(r, target, avoid)
         if geometry.reach_problem(r.state, target) is None:
             return
+        if not _in_sight(r, target):
+            # the viewpoint has a line of sight but not enough light (or pixels) there: next to it, where a light the
+            # robot carries reaches
+            _to_viewpoint(r, target, avoid, reach=True)
+            if geometry.reach_problem(r.state, target) is None:
+                return
     args = {"target": target}
     state = r.state
     anchor_room, cells = geometry.anchor(state, target)

@@ -302,7 +302,8 @@ thing, `rows=2` for the floor), `face`, `peek` (under / behind / inside / top / 
   log should follow, `spawn ... "row"` places items in front or back rows. Keep reference plans away from the acuity
   edges: a 2 cm item 0.5 m from a standing robot covers about 12 pixels (rarely detected), from a kneeling one 24
   (surely detected).
-- **Reference skills** in geometric mode: `approach` first walks to a viewpoint when the target is out of sight;
+- **Reference skills** in geometric mode: `approach` first walks to a viewpoint when the target is out of sight
+  (and on beside the target when it is still not made out there, for example too dark for the head camera);
   `reveal` (used by `fetch`, `put`, `use`) kneels beside a bed or sofa and peeks under it (or lifts a light cushion,
   rug or mat), peeks behind furniture, and opens closed containers as before; `fetch` crouches for low items and
   stands up again. Room-mode plans are unchanged.

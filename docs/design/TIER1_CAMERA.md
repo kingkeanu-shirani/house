@@ -398,16 +398,23 @@ transmission(p) = 0 if s lies inside any interval of B(c) (EPS-inclusive)
 
 - **Dynamic agents.** An agent in a crossed cell blocks `[-inf, (z_top - ez)/d]` with its porosity (a person is 0.3,
   so it attenuates rather than blocks).
-- **Own cell.** A span registered in c itself that does not belong to the point's own entity, support or container is
-  tested exactly against the point's ray: it blocks (or attenuates) where the ray from the eye crosses the span's box,
-  with `d_in`, `d_out` the ray's entry into and exit from the box clipped to `[0, d]`, not over the whole 0.5 m column
-  (a small thing beside a taller one in the same cell is seen past it). `B(c)` and `P(c)` leave these spans out, so a
-  thin box reaching into c from a cell the centre ray passes at a lattice corner still blocks, and a porous box over
-  several cells counts once. An entity never occludes itself.
-- **Eye cell.** The walks start past the eye's own cell, so `B(c)` and `P(c)` leave its spans out too, and they are
-  tested exactly against each point's ray the same way (a camera looking down into a bin sees the bin's wall hide the
-  floor just beyond it). A span registered in both cells is tested once. A box the eye is inside is left out of this
-  test and keeps the walk in its other cells: camera poses are not checked against furniture (KNOWN_LIMITS 4).
+- **Own, eye and side cells.** The rays to the other points of c leave the ray to its centre: together they cross
+  every cell that shares area with the hull of E and c's square (`sight._hull_cells`), among them cells the centre ray
+  passes at a lattice corner or not at all. `X(c)` holds the spans (one per box) registered in those cells other than
+  the crossed ones: c itself, E's cell (an eye outside the grid, 5.8, has none) and the side cells. A span of `X(c)`
+  that does not belong to the point's own entity, support or container is tested exactly against the point's ray: it
+  blocks (or attenuates) where the ray from the eye crosses the span's box, with `d_in`, `d_out` the ray's entry into
+  and exit from the box clipped to `[0, d]`, not over a whole 0.5 m column; a ray that only touches the box (through a
+  lattice corner, or ending on its face) passes, as in `los`. `B(c)` and `P(c)` leave the spans of `X(c)` out, so a
+  porous box counts once. So a small thing beside a taller one in the same cell is seen past it, while a thin thing
+  beside the centre ray (a safety gate seen on the diagonal) or in the eye's cell (the wall of a bin a camera looks
+  down into) still blocks. A box that lies only in crossed cells keeps the interval of its whole cell crossing,
+  measured along the ray to c's centre (cell resolution: it can hide a point whose ray passes beside the box, and miss
+  one whose ray crosses the box nearer or farther than that ray does). An entity never occludes itself.
+- **A box the eye is inside** hides nothing from that eye: it is in neither `X(c)` nor the intervals, an open door
+  leaf the eye is inside is skipped too, and `los` leaves such a box out alike. Camera poses are not checked against
+  every box (a head eye under a deep wall cabinet, a kneeling one in a hamper; KNOWN_LIMITS 4), and the box would
+  otherwise hide everything.
 - **Single-frame wedge.** For a single frame, only cells whose centre bearing lies within hfov/2 + 15 degrees of the
   camera yaw are computed (about 5x cheaper). A look-around computes the full viewshed.
 
@@ -754,6 +761,10 @@ for an earring needs a lower eye.
   `HW.wrist.deep_m` = 1.0 m of the reachable edge. Deeper items stay hidden.
 - **Logs.** Writes `peeked`. `inside` also writes `looked_in`.
 - **Observation.** The wrist detections appear in the step's observation (`via: "wrist"`).
+- **Poses** (`camera.peek_poses`). A pose inside the box of something else standing in the way (a trash can in front
+  of a sink base, a toilet beside a vanity) moves forward along its line of sight to 2 cm past that box: the wrist
+  cannot be inside furniture. The boxes of the target and of what holds it do not count (the wrist reaches into an
+  open cabinet).
 
 Refusals use generic wording: "No gap to look under it", "Cannot see behind it from here", "Too high to look on top",
 "Cameras are off".
@@ -821,7 +832,7 @@ in_frame(viewer, p) -> bool;  bearing_elev(viewer, p) -> (rel_bearing_deg, elev_
 pole_caps(viewer) -> (down_deg | None, up_deg | None)             # 5.5: directions in frame at any bearing
 sees_entity(state, viewer, eid) -> float                          # LOS x FOV x range, visible fraction
 view_cells(state, viewer, z=0.02) -> set
-los(state, rid, p0, p1, ignore=()) -> float                       # transmission
+los(state, rid, p0, p1, ignore=()) -> float                       # transmission; boxes holding p0 skipped (5.2)
 light_at(state, rid, p, beams=()) -> float
 bright_sources(state, rid) -> list
 glare(state, viewer, p) -> {"sun": bool, "sun_cone": bool, "backlit": bool}
@@ -1085,7 +1096,8 @@ obs["grid"]["hazards"]                     # only hazards on cells seen this ste
 
 | item | budget | basis |
 |---|---|---|
-| viewshed per new eye | <= 0.3 ms indoors, <= 1.5 ms outdoors (full); wedge about 20% of that | prototype: 0.13 / 1.37 ms |
+| viewshed per new eye at a cell centre | <= 0.3 ms indoors, <= 1.5 ms outdoors (full); wedge about 20% of that | prototype: 0.13 / 1.37 ms |
+| viewshed per new eye off a cell centre (wrist peeks, device cameras, doorway views; owner, 2026-12-09) | full 12 m <= 0.6 ms mean, <= 2.5 ms worst eye; wrist 2.3 m <= 0.2 ms mean; opening viewshed <= 0.1 ms mean, <= 1 ms worst | measured 0.51 / 2.10, 0.16 / 0.51, 0.058 / 0.93 (below) |
 | geometric observe overhead vs realistic room mode, seed 7 | target 3 ms; test bound 10 ms (a new test, same best-of-5 shape) | measured realistic overhead is already 3.2-5 ms over oracle |
 | look-around observe (6 frames, same eye) | <= 4 ms extra | one viewshed and 6 FOV passes over the candidates |
 | `end_step` | <= 3 ms indoors per step (it computes the step view that observe then reuses); motion frames <= 0.5 ms extra | wedge viewsheds for motion frames |
@@ -1093,6 +1105,15 @@ obs["grid"]["hazards"]                     # only hazards on cells seen this ste
 | lidar | <= 0.4 ms | 24 rays |
 | `can_see` per call (memo warm) | <= 0.05 ms | sample tests against a cached viewshed |
 | caches | <= 64 rooms x 32 eyes x about 1.5 k floats | |
+
+**Eyes off a cell centre, over the original 0.3 ms and accepted** (measured 2026-12-09 for geometry:2, HUMAN_REVIEW 1.5;
+ms per new eye, mean / worst eye, main against the fix, alternated runs in one session). A head eye at a cell centre
+reuses cached ray templates: 0.068 / 0.37 -> 0.092 / 0.43, the perf test's figure 0.18 -> 0.25, within the budget. An
+eye off a cell centre (wrist peeks, device cameras, doorway views) has no cached templates and works out the exact side
+cells (5.2) per target cell, only where a span is registered: a full 12 m viewshed 0.195 / 0.77 -> 0.51 / 2.10, over the
+0.3 ms row; a wrist's 2.3 m one 0.057 / 0.23 -> 0.16 / 0.51; an opening viewshed (5.8) 0.031 / 0.39 -> 0.058 / 0.93. A
+look-around from a new eye costs about 1% more (34.6-34.9 -> 35.0-35.3 ms). The owner accepted this on 2026-12-09 for
+the corner-cell fix; the row above is its budget.
 
 ## 17. Test plan
 

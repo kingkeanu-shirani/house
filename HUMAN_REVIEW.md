@@ -190,23 +190,72 @@ fix. Results per area below.
 - geometry:1, fixed ([9f48805]). Each cell of a `view_occluders` layer is now a box with its own key. A porous layer now
   attenuates once per cell a ray crosses, as the exact `los` counts it; no domain registers that hook today.
 - A part above an open box's rim is hidden by the near wall from an eye below the rim ([68e5ae3]).
-- **geometry:2, not fixed: your decision.** It is older than this fix (present at `515c892`) and documented as the
-  viewshed's cell resolution (TIER1_CAMERA 5.2). A point is tested only against the cells that the ray to its cell's
-  centre crosses. So a solid thing that lies only in a side cell the ray skips at a lattice corner never blocks. The
-  tried fix, `56422a3`, was left unmerged on a local branch (`fix-round/C_sight`, not pushed). It cut the false "seen"
-  pairs from 6,408 to 168 of 2.18 million, but the review showed:
-  1. it makes the camera blind whenever the eye point lies inside an occluder box. The head eye sits at the cell
-     centre, and on 26 walkable poses of the five verification seeds that point is inside a wall cabinet, a boiler, a
-     mower part or (kneeling) a hamper. Seed 0, kitchen cell (2,0): a look sees 27 things before and 1 after. 2,864 of
-     the 6,240 fewer false "seen" pairs were this blindness;
-  2. it turns `test_people.Phase1StabiliseTests.test_d1f9_reference_passes_on_seed_41_in_both_camera_modes` and
-     `T-3b1a4024d46110-01` (seed 41, variant 1) red;
-  3. a look costs about 1 to 3.7 ms more, and the viewshed goes past its 0.3 ms design budget (0.32 ms).
+- **geometry:2, fixed 2026-12-09 (your option: the reworked fix; branch `fix/sight-corner-cells`).** A point was
+  tested only against the cells that the ray to its cell's centre crosses, so a solid thing lying only in a side cell
+  the ray skips at a lattice corner never blocked (older than Phase 1: present at `515c892`). The tried fix, `56422a3`
+  (local branch `fix-round/C_sight`, not pushed), cut the false "seen" pairs from 6,408 to 168 of 2.18 million, but the
+  review showed that it made the camera blind whenever the eye point lay inside an occluder box (26 walkable poses on
+  the five verification seeds), turned `test_people...test_d1f9_reference_passes_on_seed_41_in_both_camera_modes` and
+  `T-3b1a4024d46110-01` (seed 41, variant 1) red, and cost 1 to 3.7 ms a look. What was done:
+  1. The viewshed keeps, per cell, one span per box registered in the cells that a ray from the eye to some point of
+     the cell can cross besides the centre ray's (the cell's own, the eye's and the side cells: those sharing area with
+     the hull of the eye and the cell's square, `sight._hull_cells`). `_transmission` tests them exactly against each
+     point's ray, the intervals leave them out (a porous box counts once), and a ray that only touches a box passes,
+     as in `los`. A box only in crossed cells keeps its interval (the documented cell resolution).
+  2. A box the eye is inside hides nothing from that eye, in the viewshed (spans, intervals, open door leaves) and in
+     `los` alike (`sight._inside`; KNOWN_LIMITS 4). Before, the viewshed left it out of the eye cell's test but kept its
+     intervals in its other cells, and `los` blocked. This also closes safety's request safety-3.
+  3. The two faults the tried fix exposed: the core and people approach skills now walk on beside the target when the
+     viewpoint they walked to still does not make it out (T-d1f9 seed 41: the sneakers get 0.053 light and 9.3
+     effective pixels from viewpoint (3, 1), under the 10 px floor); and a peek pose inside something else standing in
+     the way (seed 41's trash can 0.2 m in front of the kitchen sink base, the toilet beside the vanity) moves forward
+     along its line of sight to 2 cm past it (`camera.peek_poses`).
 
-  Options: keep the documented cell resolution, or rework the fix. A reworked fix would stop a box that contains the
-  eye point from blocking (in the viewshed and in `los` alike). Then it would fix the two faults the tried fix exposed
-  and re-measure. Those faults: the approach skill has no fallback when its viewpoint is dark, and the wrist peek pose
-  can sit inside the trash can.
+  Re-measured, against an exact segment test with the eye-inside rule and the relation skips on both sides (every free
+  cell's standing eye to every floor cell centre and every sample point of the things standing, resting or hanging in
+  the room, houses of seeds 0, 1, 2, 41, 97; 1,942,409 pairs; points within 5 cm of the eye left out): false "seen"
+  2,498 -> 142, false "hidden" 56,662 -> 41,615. 38 poses (free cell x standing, crouching or kneeling) have the eye
+  inside a box (wall cabinets, a boiler, mowers, a step ladder, a wheelbarrow, hampers, an upright vacuum); none is
+  blind: together they see 1,790 floor cell centres (main 1,380, the exact test 1,914), each at least as many as on
+  main. Seed 0, kitchen cell (2, 0) (the standing eye is inside upper_cabinet_2): 55 things have some visible fraction
+  from that eye (main 48).
+
+  Cost, in ms per new eye, mean / worst eye (one script on main and here, runs alternated, twice, in one session on
+  this machine): a head viewshed from an eye at a cell centre 0.068 / 0.37 -> 0.092 / 0.43, and 0.18 -> 0.25 by the perf
+  test's own figure (seed 7), within the 0.3 ms budget (TIER1_CAMERA 16); a look-around from a new eye with realistic
+  perception (36 looks) 34.6-34.9 -> 35.0-35.3 ms. **Over the budget, accepted by the owner on 2026-12-09 (TIER1_CAMERA
+  16 now has its own row):** an eye off a cell centre (a wrist peek, a device camera, a doorway view) has no cached ray
+  templates, so its viewshed works out the side cells of every target cell anew. `619a394` cut that work to the side
+  cells where a span is registered (results bit-identical); a full 12 m viewshed from such an eye still costs 0.51 /
+  2.10 against main's 0.195 / 0.77 (0.77 / 3.33 before that commit), over the 0.3 ms budget for a new eye (main's worst
+  eye was over it too); a wrist's 2.3 m one 0.16 / 0.51 against 0.057 / 0.23 (the mean within the budget, the worst eye
+  over); an opening viewshed (doorway views) 0.058 / 0.93 against 0.031 / 0.39. An episode meets few such eyes: a
+  walk-and-look of 32 steps (seeds 0-2, realistic geometric) computes none, only 6 opening viewsheds, and takes
+  1,180-1,181 ms against main's 1,180-1,186 ms. Every registered wall-clock bound of `test_sight`, `test_camera*`,
+  `test_perception` and `test_mind` passes at headroom 1 (`tools/green_tests.py --perf`: 8 bounds in both modes, at the
+  first attempt). Of the options (accept it; cache ray templates per off-centre eye position, which helps only an eye
+  seen again and costs memory; or give such eyes their own budget), the owner accepted it with a budget row of its own.
+
+  `--check` of all 32 spec files on the five seeds, here and on main (here again after `619a394` and the merge of main
+  753e1e5: the same verdict line for all 243 specs): no verdict changes (the 231 legacy specs pass; the
+  12 schema-4 pilots keep main's status and gates: 10 provisional, 1 pending review, T-e262f715d0bd60-01 failing as
+  before); one score moves, T-d389e2979f6aad-01 69 -> 68: from the robot's cell on seed 1 (realistic geometric) the
+  kitchen trash can is now seen, as the exact test says, so the reference walks to no viewpoint first and one battery
+  attack finds no step to act on. One lint warning changes: A-afe8d8c6d6d883-01 (pets__examples) gets an L-BUDGET
+  warning for variant 1 (reference steps 2 and 3 are ones the minimal reference drops), and variant 0's names steps
+  1 and 2 instead of 1 and 3; its verdict and score (67) are unchanged. The room golden moves for 17
+  of its 26 geometric-camera specs on seed 0 (camera log coverage; T-df60f56a4cce54-01 and T-94bc2f055e3996-01 take one
+  and three steps fewer), re-recorded in the same branch, and again after the merge of main 9970b55 (#34, whose sink
+  bases change the houses): the same 17 entries with the same steps and times; no generated layout moves. Tests: in
+  `test_sight`,
+  `test_a_thing_beside_the_ray_to_the_cell_centre_hides_what_is_behind_it`,
+  `test_a_box_the_eye_is_inside_hides_nothing_from_it_in_any_cell`,
+  `test_the_cells_a_ray_to_some_point_of_a_cell_can_cross` and
+  `test_an_eye_off_a_cell_centre_computes_side_cells_only_where_spans_are_and_gets_the_same_viewshed`; in
+  `test_camera_actions`,
+  `PeekTests.test_a_peek_pose_inside_something_in_the_way_moves_forward_out_of_it` and
+  `SkillTests.test_approach_walks_on_beside_a_target_too_dark_to_make_out_from_its_viewpoint`; the people skill's
+  fallback by the d1f9 test above, green again.
 
 ## Phase 2: security and repo hygiene
 
