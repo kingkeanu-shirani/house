@@ -844,7 +844,7 @@ class PackagingTests(Isolated):
                 "reports/public_page.html": viewer_page({"catalog_id": PAPER, "private": False, "seed": 41,
                                                          "split": "dev", "seed_tag": "dev:41"}),
                 "reports/test_tags.json": {"seed_tag": "test:0123456789ab", "split": "test"},   # tags are public
-                "reports/leaderboard.html": "<html><head><title>Agent Leaderboard</title></head></html>",
+                "reports/leaderboard.html": "<html><head><title>HOUSE leaderboard</title></head></html>",
                 "tests/test_fixture.py": "SEED = {}\nROW = {{'seed': {}}}\n".format(seed, seed),
                 "docs/notes.md": 'The manifest format is {"format": "' + S.MANIFEST_FORMAT + '", ...}.\n',
             }

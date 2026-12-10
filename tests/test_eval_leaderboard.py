@@ -585,7 +585,7 @@ class TestSplitPrivacyTests(_TempDirCase):
         self.assertIsNone(re.search(r"<link[^>]+stylesheet", text, re.I))
         self.assertIsNone(re.search(r"@import|url\(\s*['\"]?https?:", text, re.I))
         self.assertIn('class="sortable"', text)
-        self.assertIn('class="bar', text)
+        self.assertIn('class="strip"', text)
         self.assertIn("prefers-color-scheme: dark", text)
 
 
