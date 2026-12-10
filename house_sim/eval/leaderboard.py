@@ -2899,6 +2899,7 @@ details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:8px}
 details .card{border-radius:4px}
 .card.metrics{max-width:720px}
 a{color:var(--accent)}
+@media (max-width:1359px){main{padding-left:24px;padding-right:24px}}
 @media (max-width:600px){main{padding:24px 16px 48px}.agent{position:static}}
 </style>
 </head>
@@ -3033,11 +3034,14 @@ def _replay_check(row):
     return "passed (this machine)" if verdict == "passed" else verdict
 
 
-def _group_label(split, track):
+def _group_label(split, track, aggregate_only=False):
     text = "{} split &middot; {} track".format(_e(split.capitalize()), _e(track))
     if track == "privileged":
-        return text + " &middot; reference, not ranked"
-    return text if split == "test" else text + " &middot; not ranked (public split)"
+        text += " &middot; reference, not ranked"
+    elif split != "test":
+        text += " &middot; not ranked (public split)"
+    # the main table says "aggregate only" once per group, not on every row (sorting keeps rows under their heading)
+    return text + " &middot; aggregate only" if aggregate_only else text
 
 
 def render_html(summary, out_dir="reports"):
@@ -3080,15 +3084,15 @@ def render_html(summary, out_dir="reports"):
         groups.setdefault((row["split"], row.get("track", "standard")), []).append(row)
     bodies = []
     for (split, track), members in groups.items():
-        body = ['<tr class="group"><th colspan="{}" scope="rowgroup"><span>{}</span></th></tr>'.format(len(head), _group_label(split, track))]
+        body = ['<tr class="group"><th colspan="{}" scope="rowgroup"><span>{}</span></th></tr>'.format(
+            len(head), _group_label(split, track, any(row["aggregate_only"] for row in members)))]
         for row in members:
             m = row["metrics"]
             chance = (row.get("chance_corrected") or {}).get("value")
-            split_cell = _e(row["split"]) + ('<span class="stamp">aggregate only</span>' if row["aggregate_only"] else "")
             rank = _num_cell(row["rank"], row["rank"]) if _shows_rank(row) else '<td class="num" data-v=""></td>'
             body.append("<tr>" + "".join(([rank] if ranked else []) + [
                 '<td class="agent" data-v="{0}">{0}</td>'.format(_e(row["agent"])),
-                '<td data-v="{}">{}</td>'.format(_e(row["split"]), split_cell),
+                '<td data-v="{0}">{0}</td>'.format(_e(row["split"])),
                 "<td>{}</td>".format(_e(row.get("track", "standard"))),
                 "<td>{}</td>".format(_e(row.get("protocol", "standard"))),
                 _num_cell(row["episodes"], _fmt_episodes(row)),
