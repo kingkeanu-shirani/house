@@ -6,7 +6,8 @@ usage (from the project root; the commands that simulate need mujoco on Python >
                                                               spot and at HOUSE's own spot (records, pass or fail)
   python -m house_physics.trial sweep --out DIR [--procs 6]   every plan x every perturbation: runs.jsonl,
                                                               summary.json, summary.txt
-  python -m house_physics.trial export --run RUN --out FILE.html [--plan NAME]   a self-contained browser replay
+  python -m house_physics.trial export --run RUN --out FILE.html [--plan NAME]   a browser replay: one HTML file with
+                                                              the run embedded; it loads three.js from cdnjs (THREE_URL)
   python -m house_physics.trial official --out DIR --previous DIR2 [--procs 6]   round 3's official sweep
                                                               (prereg_round3.json official_sweep): sweep at its salt plus
                                                               the named, control and invariance rows, official.txt
@@ -856,14 +857,26 @@ def render_replay(doc):
     return head + embed_json(doc) + tail
 
 
+def replay_notes(plan):
+    """The notes the replay prints beside a plan's verdict and beside each round's strict checks (none for the
+    reference): the plan's own note and the preregs' firm-plan notes."""
+    if plan not in PLAN_NOTES:
+        return {}
+    return {"plan": PLAN_NOTES[plan], "round2": PREREG["combined"]["firm_plan_note"],
+            "round3": PREREG3["combined"]["firm_plan_note"]}
+
+
 def export(run_id, plan, path, **opts):
     b = built()
     frames = []
     record, prov = run_one(b, plan, run_id, frames=frames, **opts)
+    aims = [e["planned_xy"] for e in prov.log if "planned_xy" in e]
     doc = {"format": "house-physics-replay/1", "units": "m", "up": "z", "quat_order": "wxyz", "fps": 50,
            "target": b["bindings"]["item"], "supports": [b["bindings"]["src"], b["bindings"]["dst"]],
            "bodies": prov.body_names(), "frame_layout": "t, then x y z qw qx qy qz per body", "geoms": prov.geoms(),
-           "frames": frames, "record": {k: v for k, v in record.items() if k != "final"}, "pins": pins(b, opts.get("arm"))}
+           "frames": frames, "record": {k: v for k, v in record.items() if k != "final"}, "pins": pins(b, opts.get("arm")),
+           "notes": replay_notes(plan), "set_down_xy": aims[-1] if aims else None,     # HOUSE's chosen spot, last place
+           "rule": RULE, "check_names": {c["id"]: c["name"].split(":")[0] for c in PREREG["checks"] + PREREG3["checks"]}}
     _write(path, render_replay(doc))
     return record, len(frames)
 

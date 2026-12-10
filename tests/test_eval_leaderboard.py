@@ -567,6 +567,10 @@ class TestSplitPrivacyTests(_TempDirCase):
                 self.assertNotIn(needle, text, "{} leaks {}".format(name, needle))
         html_text = (out / "leaderboard.html").read_text(encoding="utf-8")
         self.assertIn("aggregate only", html_text)
+        # the main table says it once, in the test-split group heading, and not under the dev heading
+        headings = re.findall(r'<tr class="group"><th [^>]*><span>([^<]*)</span>', html_text)
+        self.assertEqual(sorted((h.startswith("Test split"), h.endswith("&middot; aggregate only")) for h in headings),
+                         [(False, False), (True, True)])
         self.assertRegex(html_text, r'href="[^"]*run_dev/logs/T-entry\d\d__dev-\d\.html"')
         # phase-1 red team: public-split scores are labelled not comparable (offline rebuild of public seeds)
         self.assertEqual((rows["test"]["comparable"], rows["dev"]["comparable"]), (True, False))
@@ -585,7 +589,7 @@ class TestSplitPrivacyTests(_TempDirCase):
         self.assertIsNone(re.search(r"<link[^>]+stylesheet", text, re.I))
         self.assertIsNone(re.search(r"@import|url\(\s*['\"]?https?:", text, re.I))
         self.assertIn('class="sortable"', text)
-        self.assertIn('class="bar', text)
+        self.assertIn('class="strip"', text)
         self.assertIn("prefers-color-scheme: dark", text)
 
 

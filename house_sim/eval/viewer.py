@@ -83,6 +83,7 @@ MSG_CHARS = 600
 VALUE_CHARS = 60
 CHANNEL_CHARS = 240
 CHANNELS = ("sounds", "smells", "messages", "last_answer", "pending", "weather_now", "illuminance_lux")
+WEATHER_UNITS = (("_mm_h", "mm/h"), ("_cm_h", "cm/h"), ("_mps", "m/s"), ("_mm", "mm"), ("_c", "°C"))
 WIN_CATS = {"window", "window_sill", "curtain", "curtains", "blind", "blinds", "shade", "shutter"}
 FLOOR_KINDS = {"floor", "floor_surface"}
 RUG_KINDS = {"rug", "mat", "drain", "feeding_mat", "doormat", "floor_drain"}
@@ -212,6 +213,24 @@ def _round_any(value, digits=2):
     if isinstance(value, (list, tuple)):
         return [_round_any(v, digits) for v in value]
     return value
+
+
+def _weather_words(value):
+    """obs["weather_now"] in words, the condition first: {"condition": "clear", "gust_mps": 8} -> "clear, gust 8 m/s"."""
+    if not isinstance(value, dict):
+        return value
+    parts = [str(value["condition"])] if value.get("condition") is not None else []
+    for key in sorted(str(k) for k in value if k != "condition"):
+        item, name, unit = value[key], key, ""
+        if item in (None, "", [], {}):
+            continue
+        for suffix, word in WEATHER_UNITS:
+            if key.endswith(suffix):
+                name, unit = key[:-len(suffix)], " " + word
+                break
+        text = ("yes" if item else "no") if isinstance(item, bool) else             str(_round_any(item)) if isinstance(item, (int, float, str)) else _short(item)
+        parts.append("{} {}{}".format(name.replace("_", " "), text, unit))
+    return ", ".join(parts)
 
 
 def _short(value, limit=VALUE_CHARS):
@@ -1345,7 +1364,7 @@ def perceived_frame(obs, rooms, prev=None, mask=None):
     for key in CHANNELS:
         value = obs.get(key)
         if value not in (None, "", [], {}):
-            channels[key] = _short(value, CHANNEL_CHARS)
+            channels[key] = _short(_weather_words(value) if key == "weather_now" else value, CHANNEL_CHARS)
     pos = robot.get("pos") or [0, 0]
     frame = {"r": rid, "rp": [int(_float(pos[0])), int(_float(pos[1]))], "po": robot.get("posture", "standing"),
              "bat": _num(_float(obs.get("battery", robot.get("battery", 100.0))), 1),
@@ -1889,6 +1908,11 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
         out_meta = _mask_ids(out_meta, true_ids, [0], replace=handle_of)
     if first_divergence:
         out_meta["diverged_at"] = first_divergence
+    if env is None or not live:
+        # the frames from here on are the recorded changes, not the re-run (it diverged, or cannot load the episode)
+        out_meta["recorded_from"] = first_divergence or 0
+    if recorded_success is not None:
+        out_meta["recorded_success"] = bool(recorded_success)
     data = {"format": FORMAT, "meta": _clean(out_meta), "layout": layout, "steps": steps, "evals": evals.items}
     if want_oracle:
         data["frames"] = oracle_frames.items

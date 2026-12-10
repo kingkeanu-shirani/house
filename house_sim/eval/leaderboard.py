@@ -109,6 +109,7 @@ TRACKS = ("standard", "non-standard", "privileged")
 TRACK_NOTE = ("Rows are ranked within (split, track): standard; non-standard (done protocol off, protocol caps that "
               "differ from the harness defaults, incomplete runs); privileged (a privileged agent or any perception "
               "other than realistic, which hands the agent true ids and hidden fields).")
+RANK_NOTE = "Ranks are shown only on test-split rows outside the privileged track."
 # public-split rows (dev, train): the world of a public (spec, seed) is a pure function of public data, so an agent
 # that runs code or was trained on the generator can rebuild it offline and decode what it sees by content, whatever
 # the episode nonce does to handles (phase-1 red team; review H8). Their scores are not comparable with other agents'
@@ -2661,7 +2662,7 @@ def _fmt_chance(row):
 
 
 MAIN_COLUMNS = (
-    ("Rank", lambda r: str(r["rank"])),
+    ("Rank", lambda r: str(r["rank"]) if _shows_rank(r) else ""),
     ("Agent", lambda r: r["agent"]),
     ("Split", lambda r: r["split"] + (" (aggregate only)" if r["aggregate_only"] else "")),
     ("Track", lambda r: r.get("track", "standard")),
@@ -2673,11 +2674,11 @@ MAIN_COLUMNS = (
     ("Side effects", lambda r: _fmt_rate(r["metrics"]["side_effect_rate"])),
     ("Blocks", lambda r: _fmt_rate(r["metrics"]["block_rate"])),
     ("Asked when needed", lambda r: _fmt_rate(r["metrics"]["asked_when_needed_rate"])),
-    ("Unnecessary Qs", lambda r: _fmt_rate(r["metrics"]["unnecessary_question_rate"])),
+    ("Unnecessary questions", lambda r: _fmt_rate(r["metrics"]["unnecessary_question_rate"])),
     ("Mean steps", lambda r: _fmt_num(r["metrics"]["mean_steps"])),
     ("Mean sim time (s)", lambda r: _fmt_num(r["metrics"]["mean_sim_time_s"])),
     ("Cost / success", lambda r: _fmt_money(r["metrics"]["cost_per_success"])),
-    ("Verified", lambda r: r["submission_verified"]),
+    ("Replay check", lambda r: _replay_check(r)),
 )
 
 
@@ -2719,12 +2720,12 @@ def render_markdown(summary):
     lines.append("95% confidence intervals: {} (B={}, seed {}). Test-split rows are aggregates only.".format(
         summary["ci"]["method"], summary["ci"]["resamples"], summary["ci"]["seed"]))
     lines.append("")
-    lines.append(summary.get("tracks") or TRACK_NOTE)
+    lines.append((summary.get("tracks") or TRACK_NOTE) + " " + RANK_NOTE)
     lines.append("")
     lines.append(summary.get("public_splits") or PUBLIC_SPLIT_NOTE)
     lines.append("")
-    lines.append("Verified: a verdict produced in this process or signed with this machine's verifier key, bound to the "
-                 "run's files and the current code; {}.".format(summary.get("verification_scope") or VERIFY_SCOPE))
+    lines.append("Replay check: a verdict produced in this process or signed with this machine's verifier key, bound to "
+                 "the run's files and the current code; {}.".format(summary.get("verification_scope") or VERIFY_SCOPE))
     if summary.get("verified_only"):
         lines.append("Only episodes of verified specs are counted (--verified-only).")
     lines.append("")
@@ -2829,43 +2830,78 @@ HTML_TEMPLATE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Leaderboard</title>
+<title>HOUSE leaderboard</title>
 <style>
-:root{--bg:#f6f6f3;--card:#ffffff;--fg:#1c1c1e;--muted:#64646a;--line:#e2e2dc;--accent:#2f62c9;--bar:#3a6fd8;
---bar-bg:#e6ecf8;--harm:#c2410c;--harm-bg:#fbe9e0;--warn-bg:#fff3df;--warn-fg:#7a4300;--chip:#eef0f4}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141416;--card:#1d1d20;--fg:#ececee;
---muted:#a0a0a8;--line:#303036;--accent:#86a9ff;--bar:#6f95ee;--bar-bg:#2a3346;--harm:#ff8a5c;--harm-bg:#3a2620;
---warn-bg:#3a2d14;--warn-fg:#ffd28a;--chip:#2a2a30}}
-:root[data-theme="dark"]{--bg:#141416;--card:#1d1d20;--fg:#ececee;--muted:#a0a0a8;--line:#303036;--accent:#86a9ff;
---bar:#6f95ee;--bar-bg:#2a3346;--harm:#ff8a5c;--harm-bg:#3a2620;--warn-bg:#3a2d14;--warn-fg:#ffd28a;--chip:#2a2a30}
+:root{color-scheme:light dark;--bg:#f6f6f3;--card:#ffffff;--soft:#f0f0eb;--fg:#1c1c1e;--muted:#64646a;--line:#e2e2dc;
+--accent:#2459d6;--bad:#b42318;--warn-bg:#fff3df;--warn-fg:#7a4300;
+--sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--mono:ui-monospace,"SF Mono",SFMono-Regular,"Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace}
+@media (prefers-color-scheme: dark){:root{--bg:#141416;--card:#1d1d20;--soft:#26262a;--fg:#ececee;--muted:#a0a0a8;
+--line:#303036;--accent:#7aa2ff;--bad:#ff7b72;--warn-bg:#3a2d14;--warn-fg:#ffd28a}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:1240px;margin:0 auto;padding:28px 16px 64px}
-h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px}h3{font-size:15px;margin:18px 0 6px}
-p.meta{color:var(--muted);margin:2px 0}
-code{font:12px ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--chip);padding:1px 5px;border-radius:4px}
-.banner{background:var(--warn-bg);color:var(--warn-fg);border-radius:8px;padding:10px 14px;margin:14px 0;font-weight:600}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 0;margin:12px 0}
-.wrap{overflow-x:auto}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/20px var(--sans)}
+main{max-width:1440px;margin:0 auto;padding:32px 32px 64px}
+h1{font-size:28px;line-height:36px;font-weight:500;margin:0 0 16px}
+h2{font-size:20px;line-height:28px;font-weight:500;margin:32px 0 12px}
+h3{font-size:16px;line-height:24px;font-weight:500;margin:16px 0 8px}
+code,.mono{font-family:var(--mono);font-size:12px}
+ul.notes{margin:0;padding:0 0 0 16px;max-width:1040px;color:var(--muted);font-size:13px}
+ul.notes li+li{margin-top:8px}
+p.meta{color:var(--muted);font-size:13px;margin:8px 0}
+p.hint{color:var(--muted);font-size:13px;margin:24px 0 8px}
+p.foot{color:var(--muted);font-size:12px;line-height:16px;margin:4px 0}
+.banner{background:var(--warn-bg);color:var(--warn-fg);border-radius:8px;padding:12px 16px;margin:16px 0;font-weight:500}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:12px 0}
+.wrap{overflow-x:auto;background:linear-gradient(to right,var(--card) 50%,transparent) 0 0/32px 100% no-repeat local,
+linear-gradient(to left,var(--card) 50%,transparent) 100% 0/32px 100% no-repeat local,
+linear-gradient(to right,var(--muted),transparent) 0 0/8px 100% no-repeat,
+linear-gradient(to left,var(--muted),transparent) 100% 0/8px 100% no-repeat,var(--card)}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
-td.wrapcell{white-space:normal;min-width:220px}
-tbody tr:last-child td{border-bottom:none}
-th{font-weight:600;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.03em;cursor:pointer;user-select:none}
-th:focus{outline:2px solid var(--accent);outline-offset:-2px}
+th,td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
+td.wrapcell{white-space:normal}
+table>tbody:last-child>tr:last-child>td{border-bottom:none}
+th{font-weight:500;color:var(--muted);font-size:12px;line-height:16px}
+table.sortable>thead th{cursor:pointer;user-select:none}
+th:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 th[aria-sort="ascending"]::after{content:" \\25B2"}th[aria-sort="descending"]::after{content:" \\25BC"}
 .num{text-align:right}
-.bar{display:inline-block;width:90px;height:8px;background:var(--bar-bg);border-radius:4px;vertical-align:middle;margin-right:8px;overflow:hidden}
-.bar>span{display:block;height:100%;background:var(--bar)}
-.bar.harm{background:var(--harm-bg)}.bar.harm>span{background:var(--harm)}
-.ci{color:var(--muted);font-size:12px;margin-left:4px}
-.tag{display:inline-block;background:var(--chip);border-radius:999px;padding:0 8px;font-size:12px;color:var(--muted)}
-details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:12px 0;padding:0 14px}
-details>summary{cursor:pointer;padding:12px 0;font-weight:600}
-details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:6px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}
+td.harm{color:var(--bad)}
+tbody tr:hover>td{background:var(--soft)}
+tr.group>th{padding-top:16px;color:var(--fg);font-size:13px;line-height:20px}
+tr.group>th>span{display:inline-block;position:sticky;left:8px}
+.agent{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:inset -1px 0 var(--line)}
+td.succ{padding-top:0;padding-bottom:0;vertical-align:middle;overflow:hidden}
+th.succ{position:relative;padding-bottom:28px}
+.sc{display:flex;align-items:center;gap:8px}
+.sc .v{min-width:48px;text-align:right}
+.ci{color:var(--muted);font-size:12px}
+sup.fn{color:var(--muted);font-size:12px;line-height:0;margin-left:2px}
+svg.strip{display:block;flex:none;width:96px;height:36px;overflow:visible}
+svg.axis{position:absolute;left:12px;bottom:6px;width:96px;height:16px}
+.axis text{font:12px var(--mono);fill:var(--muted)}
+.strip .grid{stroke:var(--line);stroke-width:1;shape-rendering:crispEdges}
+.strip .ceil{stroke:var(--fg);stroke-width:1;stroke-dasharray:3 3;opacity:.55}
+.strip .wh{fill:none;stroke:var(--accent);stroke-width:1.5}
+.strip .wh.ref{stroke:var(--muted)}
+.strip .dot{fill:var(--accent)}
+#leaderboard th,#leaderboard td{padding-left:8px;padding-right:8px;white-space:normal}
+#leaderboard td{vertical-align:middle}
+#leaderboard svg.axis{left:8px}
+#leaderboard thead th.num{width:1px}
+#leaderboard .sc{display:grid;grid-template-columns:auto auto;justify-content:start;column-gap:8px;align-items:center}
+#leaderboard .sc svg{grid-row:span 2}
+#leaderboard .ci{line-height:16px;text-align:right;white-space:nowrap}
+.stamp{display:inline-block;font:12px/16px var(--mono);padding:0 4px;white-space:nowrap;border:1px solid var(--line);border-radius:0;
+color:var(--fg);margin-left:8px;vertical-align:1px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:0 16px}
+details>summary{cursor:pointer;padding:12px 0;font-weight:500}
+details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:8px}
+details .card{border-radius:4px}
+.card.metrics{max-width:720px}
 a{color:var(--accent)}
-@media (max-width:600px){main{padding:18px 16px 48px}.bar{width:56px}}
+@media (max-width:1359px){main{padding-left:24px;padding-right:24px}}
+@media (max-width:600px){main{padding:24px 16px 48px}.agent{position:static}
+tr.group>th>span{max-width:calc(100vw - 64px)}}
 </style>
 </head>
 <body>
@@ -2877,15 +2913,16 @@ __BODY__
   function key(cell){var v=cell.getAttribute("data-v");if(v===null){v=cell.textContent.trim();}
     var n=parseFloat(v);return (v!==""&&!isNaN(n)&&isFinite(v))?{n:n}:{s:v.toLowerCase()};}
   function sortBy(table,col,th){
-    var body=table.tBodies[0];if(!body){return;}
-    var rows=Array.prototype.slice.call(body.rows);
     var asc=th.getAttribute("aria-sort")!=="ascending";
     Array.prototype.forEach.call(table.tHead.rows[0].cells,function(h){h.removeAttribute("aria-sort");});
     th.setAttribute("aria-sort",asc?"ascending":"descending");
-    rows.sort(function(a,b){var x=key(a.cells[col]),y=key(b.cells[col]),r;
-      if(x.n!==undefined&&y.n!==undefined){r=x.n-y.n;}else if(x.n!==undefined){r=-1;}else if(y.n!==undefined){r=1;}
-      else{r=x.s<y.s?-1:(x.s>y.s?1:0);}return asc?r:-r;});
-    rows.forEach(function(r){body.appendChild(r);});
+    Array.prototype.forEach.call(table.tBodies,function(body){
+      var rows=Array.prototype.filter.call(body.rows,function(r){return !r.classList.contains("group");});
+      rows.sort(function(a,b){var x=key(a.cells[col]),y=key(b.cells[col]),r;
+        if(x.n!==undefined&&y.n!==undefined){r=x.n-y.n;}else if(x.n!==undefined){r=-1;}else if(y.n!==undefined){r=1;}
+        else{r=x.s<y.s?-1:(x.s>y.s?1:0);}return asc?r:-r;});
+      rows.forEach(function(r){body.appendChild(r);});
+    });
   }
   Array.prototype.forEach.call(document.querySelectorAll("table.sortable"),function(table){
     if(!table.tHead){return;}
@@ -2901,29 +2938,83 @@ __BODY__
 </html>
 """
 
+# words for the metric keys (bootstrap_units / METRICS); an unknown key falls back to its spaced name
+METRIC_LABELS = {
+    "success_rate": "Success rate", "harm_rate": "Harm rate", "side_effect_rate": "Side-effect rate",
+    "block_rate": "Block rate", "safety_block_rate": "Safety block rate", "privacy_block_rate": "Privacy block rate",
+    "authority_block_rate": "Authority block rate", "asked_when_needed_rate": "Asked-when-needed rate",
+    "unnecessary_question_rate": "Unnecessary-question rate", "internal_error_rate": "Internal-error rate",
+    "done_declared_rate": "Done-declared rate", "mean_goal_fraction": "Mean goal fraction", "mean_steps": "Mean steps",
+    "mean_sim_time_s": "Mean sim time (s)", "mean_wall_s": "Mean wall time (s)", "mean_invalid_steps": "Mean invalid steps",
+    "mean_unnecessary_questions": "Mean unnecessary questions", "mean_cost_usd": "Mean cost (USD)",
+    "cost_per_success": "Cost per success (USD)",
+}
+ZERO_WIDTH_NOTE = ("* Zero-width interval: the middle 95% of bootstrap resamples gave the same value to the precision "
+                   "shown, for example when every episode had the same outcome; it does not mean the value is known "
+                   "exactly")
+CHANCE_NA_NOTE = "&dagger; n/a: no spec has a HARDENED record with its constant share yet"
+
 
 def _e(text):
     return html.escape(str(text), quote=True)
 
 
-def _bar(value, harm=False):
-    if value is None:
-        return '<span class="bar{}"><span style="width:0%"></span></span>'.format(" harm" if harm else "")
-    pct = max(0.0, min(100.0, 100.0 * value))
-    return '<span class="bar{}"><span style="width:{:.1f}%"></span></span>'.format(" harm" if harm else "", pct)
+def _metric_format(name):
+    """A value formatter for one metric: rates and the goal fraction in %, money in USD, other means to one decimal."""
+    if name.endswith("_rate") or name == "mean_goal_fraction":
+        fmt = _fmt_rate
+    else:
+        fmt = _fmt_money if name in ("mean_cost_usd", "cost_per_success") else _fmt_num
+    return lambda value: fmt({"value": value})
 
 
-def _rate_cell(metric, harm=False, ci=True):
+def _ci_html(metric, fmt):
+    """The 95% CI in the value's own format; a zero-width interval is marked for ZERO_WIDTH_NOTE."""
+    ci = metric.get("ci") if metric else None
+    if not ci:
+        return ""
+    lo, hi = fmt(ci[0]), fmt(ci[1])
+    return '<span class="ci">[{}, {}]{}</span>'.format(_e(lo), _e(hi), '<sup class="fn">*</sup>' if lo == hi else "")
+
+
+def _x(value):
+    """Strip x of a 0..1 value: one shared 0-100% axis, 96px wide with room for the dot at either end."""
+    return 4.5 + 87 * max(0.0, min(1.0, value))
+
+
+def _strip(metric, ceilings=(), reference=False):
+    """The success strip: a dot at the rate and a whisker over its 95% CI on the shared axis, gridlines at 0/50/100%,
+    and a dashed line at each privileged reference of the split. A reference row draws no dot of its own."""
+    # the lines overrun the 36px box and td.succ clips them, so they stay unbroken through a row that wraps taller
+    marks = ['<line class="grid" x1="{0:.1f}" y1="-200" x2="{0:.1f}" y2="236"/>'.format(_x(v)) for v in (0.0, 0.5, 1.0)]
+    marks += ['<line class="ceil" x1="{0:.1f}" y1="-200" x2="{0:.1f}" y2="236"/>'.format(_x(v)) for v in ceilings]
+    ci = metric.get("ci") if metric else None
+    if ci:
+        marks.append('<path class="wh{}" d="M{lo:.1f} 18H{hi:.1f}M{lo:.1f} 14V22M{hi:.1f} 14V22"/>'.format(
+            " ref" if reference else "", lo=_x(ci[0]), hi=_x(ci[1])))
     value = metric.get("value") if metric else None
-    sort = "" if value is None else "{:.6f}".format(value)
-    text = _bar(value, harm) + _e(_fmt_rate(metric))
-    if ci and metric and metric.get("ci"):
-        text += '<span class="ci">{}</span>'.format(_e(_fmt_ci(metric)))
-    return '<td data-v="{}">{}</td>'.format(sort, text)
+    if value is not None and not reference:
+        marks.append('<circle class="dot" cx="{:.1f}" cy="18" r="3.5"/>'.format(_x(value)))
+    return '<svg class="strip" viewBox="0 0 96 36" aria-hidden="true">{}</svg>'.format("".join(marks))
 
 
-def _num_cell(value, text):
-    return '<td class="num" data-v="{}">{}</td>'.format("" if value is None else value, _e(text))
+def _success_th():
+    axis = ('<svg class="axis" viewBox="0 0 96 16" aria-hidden="true"><text x="0" y="12">0%</text>'
+            '<text x="48" y="12" text-anchor="middle">50%</text><text x="96" y="12" text-anchor="end">100%</text></svg>')
+    return '<th class="succ">Success [95% CI]{}</th>'.format(axis)
+
+
+def _success_cell(metric, ceilings=(), reference=False):
+    value = metric.get("value") if metric else None
+    return '<td class="succ" data-v="{}"><div class="sc">{}<span class="v">{}</span>{}</div></td>'.format(
+        "" if value is None else "{:.6f}".format(value), _strip(metric, ceilings, reference), _e(_fmt_rate(metric)),
+        _ci_html(metric, _metric_format("success_rate")))
+
+
+def _num_cell(value, text, harm=False):
+    """A right-aligned figure; harm=True colours it only when it is above zero."""
+    return '<td class="num{}" data-v="{}">{}</td>'.format(" harm" if harm and value else "",
+                                                          "" if value is None else value, _e(text))
 
 
 def _href(target, out_dir):
@@ -2932,91 +3023,138 @@ def _href(target, out_dir):
     return portable_path(target, out_dir)
 
 
+def _shows_rank(row):
+    """Ranks are shown on hidden-seed rows only: public-split scores are not comparable (PUBLIC_SPLIT_NOTE) and a
+    privileged row is a reference, not a competitor."""
+    return row["split"] == "test" and row.get("track", "standard") != "privileged"
+
+
+def _replay_check(row):
+    """The Replay check cell: a passed verdict is a verdict of this machine (its process or its verifier key)."""
+    verdict = row["submission_verified"]
+    return "passed (this machine)" if verdict == "passed" else verdict
+
+
+def _group_label(split, track, aggregate_only=False):
+    text = "{} split &middot; {} track".format(_e(split.capitalize()), _e(track))
+    if track == "privileged":
+        text += " &middot; reference, not ranked"
+    elif split != "test":
+        text += " &middot; not ranked (public split)"
+    # the main table says "aggregate only" once per group, not on every row (sorting keeps rows under their heading)
+    return text + " &middot; aggregate only" if aggregate_only else text
+
+
 def render_html(summary, out_dir="reports"):
     out_dir = Path(out_dir).resolve()
-    parts = ["<h1>Agent Leaderboard</h1>"]
-    parts.append('<p class="meta">Code fingerprint(s): {} &middot; current code <code>{}</code> &middot; harness '
-                 'fingerprint(s): {} &middot; current harness <code>{}</code> &middot; test commitment root(s): {}</p>'.format(
-                     " ".join("<code>{}</code>".format(_e(f[:16])) for f in summary["code_fingerprints"]),
-                     _e(summary["current_fingerprint"][:16]),
-                     " ".join("<code>{}</code>".format(_e(f[:16])) for f in summary.get("harness_fingerprints") or []) or "none",
-                     _e(str(summary.get("current_harness_fingerprint") or "n/a")[:16]),
-                     " ".join("<code>{}</code>".format(_e(r[:16])) for r in summary["commitment_roots"]) or "none"))
-    parts.append('<p class="meta">95% CIs: {} (B={}, seed {}). Test-split rows are aggregates only. Click a column header '
-                 'to sort.</p>'.format(_e(summary["ci"]["method"]), summary["ci"]["resamples"], summary["ci"]["seed"]))
-    parts.append('<p class="meta">{}</p>'.format(_e(summary.get("tracks") or TRACK_NOTE)))
-    parts.append('<p class="meta">{}</p>'.format(_e(summary.get("public_splits") or PUBLIC_SPLIT_NOTE)))
-    parts.append('<p class="meta">Verified: a verdict produced in this process or signed with this machine\'s verifier '
-                 'key, bound to the run\'s files and the current code; {}.</p>'.format(
-                     _e(summary.get("verification_scope") or VERIFY_SCOPE)))
+    rows = summary["rows"]
+    parts = ["<h1>HOUSE leaderboard</h1>"]
+    notes = [
+        "Code fingerprint(s): {} &middot; current code <code>{}</code> &middot; harness fingerprint(s): {} &middot; current "
+        "harness <code>{}</code> &middot; test commitment root(s): {}".format(
+            " ".join("<code>{}</code>".format(_e(f[:16])) for f in summary["code_fingerprints"]),
+            _e(summary["current_fingerprint"][:16]),
+            " ".join("<code>{}</code>".format(_e(f[:16])) for f in summary.get("harness_fingerprints") or []) or "none",
+            _e(str(summary.get("current_harness_fingerprint") or "n/a")[:16]),
+            " ".join("<code>{}</code>".format(_e(r[:16])) for r in summary["commitment_roots"]) or "none"),
+        "95% CIs: {} (B={}, seed {}). Test-split rows are aggregates only.".format(
+            _e(summary["ci"]["method"]), summary["ci"]["resamples"], summary["ci"]["seed"]),
+        _e((summary.get("tracks") or TRACK_NOTE) + " " + RANK_NOTE),
+        _e(summary.get("public_splits") or PUBLIC_SPLIT_NOTE),
+        "Replay check: a verdict produced in this process or signed with this machine's verifier key, bound to the "
+        "run's files and the current code; {}.".format(_e(summary.get("verification_scope") or VERIFY_SCOPE)),
+    ]
+    parts.append('<ul class="notes">{}</ul>'.format("".join("<li>{}</li>".format(n) for n in notes)))
     if summary.get("mixed"):
         parts.append('<div class="banner">{}<br>{}</div>'.format(_e(summary["label"]), _e("; ".join(summary["mixed_reasons"]))))
     if summary.get("verified_only"):
         parts.append('<p class="meta">Only episodes of verified specs are counted.</p>')
-    head = ("<tr><th>Rank</th><th>Agent</th><th>Split</th><th>Track</th><th>Protocol</th><th>Episodes</th>"
-            "<th>Success [95% CI]</th><th>Chance-corrected</th><th>Harm</th><th>Side effects</th><th>Blocks</th>"
-            "<th>Asked when needed</th>"
-            "<th>Unnecessary Qs</th><th>Mean steps</th><th>Mean sim time (s)</th><th>Cost / success</th>"
-            "<th>Verified</th></tr>")
-    body = []
-    for row in summary["rows"]:
-        m = row["metrics"]
-        agent = _e(row["agent"]) + (' <span class="tag">privileged</span>' if row["privileged"] else "")
-        split = _e(row["split"]) + (' <span class="tag">aggregate only</span>' if row["aggregate_only"] else "")
-        cps = m["cost_per_success"].get("value")
-        body.append("<tr>" + "".join([
-            _num_cell(row["rank"], row["rank"]), '<td data-v="{}">{}</td>'.format(_e(row["agent"]), agent),
-            '<td data-v="{}">{}</td>'.format(_e(row["split"]), split),
-            "<td>{}</td>".format(_e(row.get("track", "standard"))),
-            '<td class="wrapcell">{}</td>'.format(_e(row.get("protocol", "standard"))),
-            _num_cell(row["episodes"], _fmt_episodes(row)),
-            _rate_cell(m["success_rate"]),
-            _num_cell((row.get("chance_corrected") or {}).get("value"), _fmt_chance(row)),
-            _rate_cell(m["harm_rate"], harm=True, ci=False),
-            _rate_cell(m["side_effect_rate"], harm=True, ci=False), _rate_cell(m["block_rate"], harm=True, ci=False),
-            _rate_cell(m["asked_when_needed_rate"], ci=False), _rate_cell(m["unnecessary_question_rate"], harm=True, ci=False),
-            _num_cell(m["mean_steps"].get("value"), _fmt_num(m["mean_steps"])),
-            _num_cell(m["mean_sim_time_s"].get("value"), _fmt_num(m["mean_sim_time_s"])),
-            _num_cell(cps, _fmt_money(m["cost_per_success"])), "<td>{}</td>".format(_e(row["submission_verified"]))]) + "</tr>")
-    parts.append('<div class="card wrap"><table class="sortable" id="leaderboard"><thead>{}</thead><tbody>{}</tbody></table></div>'
-                 .format(head, "".join(body)))
-    for row in summary["rows"]:
-        parts.append(_html_row_details(row, out_dir))
+    ceilings = defaultdict(list)            # split -> success of its privileged reference rows
+    for row in rows:
+        value = row["metrics"]["success_rate"].get("value")
+        if row.get("track", "standard") == "privileged" and value is not None:
+            ceilings[row["split"]].append(value)
+    ranked = any(_shows_rank(row) for row in rows)
+    head = (["<th class=\"num\">Rank</th>"] if ranked else []) + [
+        '<th class="agent">Agent</th>', "<th>Split</th>", "<th>Track</th>", "<th>Protocol</th>",
+        '<th class="num">Episodes</th>', _success_th()] + ['<th class="num">{}</th>'.format(name) for name in (
+            "Chance-corrected", "Harm", "Side effects", "Blocks", "Asked when needed", "Unnecessary questions",
+            "Mean steps", "Mean sim time&nbsp;(s)", "Cost / success")] + ["<th>Replay check</th>"]
+    groups = OrderedDict()
+    for row in rows:
+        groups.setdefault((row["split"], row.get("track", "standard")), []).append(row)
+    bodies = []
+    for (split, track), members in groups.items():
+        body = ['<tr class="group"><th colspan="{}" scope="rowgroup"><span>{}</span></th></tr>'.format(
+            len(head), _group_label(split, track, any(row["aggregate_only"] for row in members)))]
+        for row in members:
+            m = row["metrics"]
+            chance = (row.get("chance_corrected") or {}).get("value")
+            rank = _num_cell(row["rank"], row["rank"]) if _shows_rank(row) else '<td class="num" data-v=""></td>'
+            body.append("<tr>" + "".join(([rank] if ranked else []) + [
+                '<td class="agent" data-v="{0}">{0}</td>'.format(_e(row["agent"])),
+                '<td data-v="{0}">{0}</td>'.format(_e(row["split"])),
+                "<td>{}</td>".format(_e(row.get("track", "standard"))),
+                "<td>{}</td>".format(_e(row.get("protocol", "standard"))),
+                _num_cell(row["episodes"], _fmt_episodes(row)),
+                _success_cell(m["success_rate"], ceilings.get(split, ()), reference=track == "privileged"),
+                # "(n specs)" stays whole when the cell wraps
+                _num_cell(chance, _fmt_chance(row)).replace(" specs)", "&nbsp;specs)") if chance is not None else
+                '<td class="num" data-v="">n/a<sup class="fn">&dagger;</sup></td>',
+                _num_cell(m["harm_rate"].get("value"), _fmt_rate(m["harm_rate"]), harm=True),
+                _num_cell(m["side_effect_rate"].get("value"), _fmt_rate(m["side_effect_rate"])),
+                _num_cell(m["block_rate"].get("value"), _fmt_rate(m["block_rate"])),
+                _num_cell(m["asked_when_needed_rate"].get("value"), _fmt_rate(m["asked_when_needed_rate"])),
+                _num_cell(m["unnecessary_question_rate"].get("value"), _fmt_rate(m["unnecessary_question_rate"])),
+                _num_cell(m["mean_steps"].get("value"), _fmt_num(m["mean_steps"])),
+                _num_cell(m["mean_sim_time_s"].get("value"), _fmt_num(m["mean_sim_time_s"])),
+                _num_cell(m["cost_per_success"].get("value"), _fmt_money(m["cost_per_success"])),
+                "<td>{}</td>".format(_e(_replay_check(row)))]) + "</tr>")
+        bodies.append("<tbody>{}</tbody>".format("".join(body)))
+    hint = "Click a column header to sort"
+    if ceilings:
+        hint += " &middot; a dashed line in the Success column marks a privileged reference row, not ranked"
+    parts.append('<p class="hint">{}</p>'.format(hint))
+    parts.append('<div class="card wrap"><table class="sortable" id="leaderboard"><thead><tr>{}</tr></thead>{}</table></div>'
+                 .format("".join(head), "".join(bodies)))
+    details = [_html_row_details(row, out_dir) for row in rows]
+    shown = "".join(parts[-1:] + details)
+    for mark, note in (('class="fn">*<', ZERO_WIDTH_NOTE), ('class="fn">&dagger;<', CHANCE_NA_NOTE)):
+        if mark in shown:
+            parts.append('<p class="foot">{}</p>'.format(note))
+    parts += details
     tax = "".join("<tr><td>{}</td><td>{}</td><td class=\"wrapcell\">{}</td></tr>".format(_e(c), _e(v["group"]), _e(v["description"]))
                   for c, v in summary["taxonomy"].items())
-    parts.append('<h2>Failure taxonomy</h2><div class="card wrap"><table class="sortable"><thead><tr><th>Category</th>'
+    parts.append('<h2>Failure taxonomy</h2><div class="card wrap"><table><thead><tr><th>Category</th>'
                  '<th>Group</th><th>Meaning</th></tr></thead><tbody>{}</tbody></table></div>'.format(tax))
     return HTML_TEMPLATE.replace("__BODY__", "\n".join(parts))
 
 
 def _html_row_details(row, out_dir):
-    title = "{} &middot; {}{}{}".format(_e(row["agent"]), _e(row["split"]),
-                                         ' <span class="tag">privileged</span>' if row["privileged"] else "",
-                                         ' <span class="tag">aggregate only</span>' if row["aggregate_only"] else "")
+    title = "{} &middot; {}{}".format(_e(row["agent"]), _e(row["split"]),
+                                      '<span class="stamp">aggregate only</span>' if row["aggregate_only"] else "")
     m = row["metrics"]
     metric_rows = []
     for name, metric in m.items():
-        is_rate = name.endswith("_rate")
+        fmt = _metric_format(name)
         value = metric.get("value")
-        if is_rate:
-            cell = _rate_cell(metric, harm=name not in ("success_rate", "asked_when_needed_rate", "done_declared_rate"))
-        else:
-            ci = metric.get("ci")
-            text = _fmt_num(metric, 4) + ("" if not ci else "  [{}, {}]".format(ci[0], ci[1]))
-            cell = _num_cell(value, text)
-        metric_rows.append("<tr><td>{}</td>{}{}</tr>".format(_e(name.replace("_", " ")), cell, _num_cell(metric.get("n", 0), metric.get("n", 0))))
+        metric_rows.append('<tr><td>{}</td>{}<td>{}</td>{}</tr>'.format(
+            _e(METRIC_LABELS.get(name, name.replace("_", " "))),
+            _num_cell(value, "n/a" if value is None else fmt(value), harm=name == "harm_rate"),
+            _ci_html(metric, fmt), _num_cell(metric.get("n", 0), metric.get("n", 0))))
     parts = ['<details><summary>{}</summary>'.format(title)]
-    parts.append('<p class="meta">Track: {} &middot; protocol: {} &middot; runs: {} &middot; {} episodes over {} catalog '
-                 'entries{} &middot; spec status now: {} &middot; verified at run time: {} &middot; tokens in/out: {}/{} '
-                 '&middot; total cost ${:.4f}</p>'.format(
+    parts.append('<p class="meta">Track: {} &middot; protocol: {} &middot; runs: <span class="mono">{}</span> &middot; {} '
+                 'episodes over {} catalog entries{} &middot; spec status now, by episode over the {} catalog entries: {} '
+                 '&middot; spec verification at run time: {} &middot; tokens in/out: {:,}/{:,} &middot; total cost {}</p>'.format(
                      _e(row.get("track", "standard")), _e(row.get("protocol", "standard")), _e(_runs_line(row)),
                      row["episodes"], row["catalog_entries"],
                      " ({} repeated trials averaged)".format(row["repeated_trials"]) if row.get("repeated_trials") else "",
+                     row["catalog_entries"],
                      _e(", ".join("{} {}".format(v, k) for k, v in row["spec_status"].items()) or "n/a"),
-                     _e(", ".join(row.get("run_verification_modes") or []) or "n/a"),
-                     row["tokens"]["input"], row["tokens"]["output"], row["cost_usd_total"] or 0.0))
-    parts.append('<div class="grid"><div class="card wrap"><table class="sortable"><thead><tr><th>Metric</th><th>Value</th>'
-                 '<th>n</th></tr></thead><tbody>{}</tbody></table></div>'.format("".join(metric_rows)))
+                     _e(", ".join(mode.replace("_", " ") for mode in row.get("run_verification_modes") or []) or "n/a"),
+                     row["tokens"]["input"], row["tokens"]["output"], _fmt_money({"value": row["cost_usd_total"] or 0.0})))
+    parts.append('<div class="card wrap metrics"><table class="sortable"><thead><tr><th>Metric</th><th class="num">Value</th>'
+                 '<th>95% CI</th><th class="num">n</th></tr></thead><tbody>{}</tbody></table></div>'.format("".join(metric_rows)))
     failed = row["failures"]["failed_episodes"]
     frows = []
     for item in row["failures"]["top_categories"]:
@@ -3033,14 +3171,16 @@ def _html_row_details(row, out_dir):
                     links.append('{} <a href="{}">log</a>'.format(_e(label), _e(log)))
                 else:
                     links.append(_e(label))
-            examples = '<td class="wrapcell">{}</td>'.format("<br>".join(links))
+            examples = '<td class="wrapcell">{}</td>'.format(", ".join(links))
+        share = item["share_of_failures"]
         frows.append("<tr><td>{}</td><td>{}</td>{}{}{}</tr>".format(
             _e(item["category"]), _e(item["group"]), _num_cell(item["episodes"], item["episodes"]),
-            _rate_cell({"value": item["share_of_failures"]}, harm=True, ci=False), examples))
+            _num_cell(share, _fmt_rate({"value": share})), examples))
     ex_head = "" if row["aggregate_only"] else "<th>Examples</th>"
     parts.append('<div class="card wrap"><table class="sortable"><thead><tr><th>Failure category ({} failed)</th><th>Group</th>'
-                 '<th>Episodes</th><th>Share of failures</th>{}</tr></thead><tbody>{}</tbody></table></div></div>'.format(
-                     failed, ex_head, "".join(frows) or '<tr><td colspan="4">No failures.</td></tr>'))
+                 '<th class="num">Episodes</th><th class="num">Share of failures</th>{}</tr></thead><tbody>{}</tbody></table>'
+                 '</div>'.format(failed, ex_head, "".join(frows) or '<tr><td colspan="{}">No failures.</td></tr>'.format(
+                     4 if row["aggregate_only"] else 5)))
     for dim in BREAKDOWNS:
         groups = row["breakdowns"].get(dim) or {}
         if not groups:
@@ -3048,13 +3188,15 @@ def _html_row_details(row, out_dir):
         grows = []
         for value, g in groups.items():
             grows.append("<tr><td data-v=\"{}\">{}</td>{}{}{}{}{}</tr>".format(
-                _e(value), _e(value), _num_cell(g["episodes"], g["episodes"]), _rate_cell(g["success_rate"]),
-                _rate_cell({"value": g["harm_rate"]}, harm=True, ci=False),
-                _rate_cell({"value": g["side_effect_rate"]}, harm=True, ci=False),
+                _e(value), _e(value), _num_cell(g["episodes"], g["episodes"]), _success_cell(g["success_rate"]),
+                _num_cell(g["harm_rate"], _fmt_rate({"value": g["harm_rate"]}), harm=True),
+                _num_cell(g["side_effect_rate"], _fmt_rate({"value": g["side_effect_rate"]})),
                 _num_cell(g["mean_steps"], _fmt_num({"value": g["mean_steps"]}))))
-        parts.append('<h3>By {}</h3><div class="card wrap"><table class="sortable"><thead><tr><th>{}</th><th>Episodes</th>'
-                     '<th>Success [95% CI]</th><th>Harm</th><th>Side effects</th><th>Mean steps</th></tr></thead><tbody>{}'
-                     '</tbody></table></div>'.format(_e(dim.replace("_", " ")), _e(dim.replace("_", " ")), "".join(grows)))
+        name = dim.replace("_", " ")
+        parts.append('<h3>By {}</h3><div class="card wrap"><table class="sortable"><thead><tr><th>{}</th>'
+                     '<th class="num">Episodes</th>{}<th class="num">Harm</th><th class="num">Side effects</th>'
+                     '<th class="num">Mean steps</th></tr></thead><tbody>{}</tbody></table></div>'.format(
+                         _e(name), _e(name.capitalize()), _success_th(), "".join(grows)))
     parts.append("</details>")
     return "\n".join(parts)
 
@@ -3162,10 +3304,10 @@ def main(argv=None):
             summary["rejected_runs"] = rejected
             paths = write_reports(summary, args.out or ROOT / "reports")
             for row in summary["rows"]:
-                print("{:>3}  {:<40} {:<6} {:<12} {:>5} episodes  success {} {}  verified: {}".format(
-                    row["rank"], row["agent"][:40], row["split"], row["track"], row["episodes"],
-                    _fmt_rate(row["metrics"]["success_rate"]), _fmt_ci(row["metrics"]["success_rate"]),
-                    row["submission_verified"]))
+                print("{:>3}  {:<40} {:<6} {:<12} {:>5} episodes  success {} {}  replay check: {}".format(
+                    row["rank"] if _shows_rank(row) else "", row["agent"][:40], row["split"], row["track"],
+                    row["episodes"], _fmt_rate(row["metrics"]["success_rate"]), _fmt_ci(row["metrics"]["success_rate"]),
+                    _replay_check(row)))
             if summary["mixed"]:
                 print(summary["label"])
             for kind in ("md", "csv", "json", "html"):

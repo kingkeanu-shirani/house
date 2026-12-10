@@ -496,6 +496,8 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(len(data["pframes"]), record["steps"] + 1)
         self.assertEqual(data["meta"]["split"], "dev")
         self.assertFalse([w for w in data["meta"]["warnings"] if "diverge" in w or "differs" in w], data["meta"]["warnings"])
+        self.assertNotIn("recorded_from", data["meta"])
+        self.assertEqual(data["meta"]["recorded_success"], bool(record["success"]))
 
     def test_divergence_falls_back_to_recorded_changes(self):
         replay = replays.read(self.oracle_path)
@@ -506,6 +508,7 @@ class ViewerTests(unittest.TestCase):
         n = len(replay["steps"])
         self.assertEqual(len(data["frames"]), n + 1)
         self.assertEqual(data["meta"]["diverged_at"], 3)
+        self.assertEqual(data["meta"]["recorded_from"], 3)      # the page names the recording as the frames' source
         self.assertTrue(any(w.startswith("Step 3:") for w in data["meta"]["warnings"]))
         self.assertEqual(viewer.decode_deltas(data["frames"])[-1]["rp"], list(self.oracle_env.world.s["robot"]["pos"]))
         self.assertIn("dv", data["steps"][2])
@@ -664,6 +667,12 @@ class ViewerTests(unittest.TestCase):
                              {"step": 2, "kind": "speech", "text": "earlier"}]}
         self.assertEqual(viewer.step_marks(state), [["standing_order_fired", "order 0"], ["phys.fall", "cup_1 (robot)"],
                                                     ["notice", "addressed: Ann: come here"]])
+
+    def test_weather_reads_as_words(self):
+        self.assertEqual(viewer._weather_words({"gust_mps": 8, "condition": "clear", "temperature_c": 18.25, "alerts": [],
+                                                "rain_mm_h": 0.0, "gusty": True}),
+                         "clear, gust 8 m/s, gusty yes, rain 0 mm/h, temperature 18.25 °C")
+        self.assertEqual(viewer._weather_words("drizzle"), "drizzle")
 
     def test_a_multi_phase_harness_log_re_runs_its_phase_ends(self):
         """A harness log's done that ended a phase ({"done": true, "phase_done": true, ...}) is re-run as

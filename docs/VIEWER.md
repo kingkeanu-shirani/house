@@ -103,7 +103,9 @@ logged commands that never reached the environment, and true ids masked out of p
   `phase_relocate`, the `standing_order_fired` orders and the notices the robot perceived in the step (`notice`:
   kind and text) -- at most 12 per step, then "+N". A phase end counts no step, so its row lists only the events that
   came with it (the phase's end and the next one's start), never the previous action's again.
-* **Evaluation at this step**: success / in progress / not successful, goal fraction, score, failures, milestones
+* **Evaluation at this step**, stamped with its source (`re-run`, or `recorded` for frames rebuilt from the recorded
+  changes) and, when the episode record has one, the record's own verdict beside it: success / in progress / not
+  successful, goal fraction, score, failures, milestones
   (reached ones with step and sim time from the episode's temporal monitor, pending ones greyed), harm flags, safety/privacy/social/authority blocks,
   invalid steps, questions, budget; the success criteria in the oracle view.
 * **Changes**: the state diff of the step (oracle view: the step's event markers first, then the recorded changes,
@@ -113,7 +115,10 @@ logged commands that never reached the environment, and true ids masked out of p
   changed in the agent's observation (things that appeared, disappeared or changed, holding, posture, channels).
 * **View toggle** for realistic-perception episodes: **oracle view (true state)** and **agent's perceived view**
   (the observation contents: opaque handles, buckets, noisy size estimates, blocked cells, perceived hazards,
-  people's cues, sounds/smells/messages channels). Oracle-perception episodes have only the oracle view.
+  people's cues, sounds/smells/messages channels). Oracle-perception episodes have only the oracle view. After a
+  divergence that kept re-running, the oracle frames show the current simulator, so from that step the toggle reads
+  **simulator state (re-run)** and the changes panel says the same. The legend lists only what the shown view draws
+  (physics cues, event marks and the camera's seen-cells tint are oracle-only).
 * Light and dark themes (system preference, toggle remembered in the browser when storage is available).
 
 `--view oracle` exports only the true state. `--view perceived` exports only the agent's view (realistic episodes):
@@ -169,6 +174,8 @@ meta     {title, catalog_id, instruction, perception, camera, view, views, sourc
           agent, privileged, private, steps, step_budget, time_budget_s, risk_level, fidelity, variant,
           milestones: [names: the task's, then each phase's as <phase>/<name>], phases?: [ids], success_rules?,
           warnings: [...], done_declared, end_reason, spec_status, diverged_at?,
+          recorded_from?: frame index from which the frames are the recorded changes, not the re-run,
+          recorded_success?: the episode record's success,
           physics_version?, physics_recorded?}
 layout   {rooms: {rid: {l, ty, f, o, cols, rows, w, h}},
           floors: [{f, name, W, H, rooms: [[rid, x, y, w, h], ...]}],      # meters
