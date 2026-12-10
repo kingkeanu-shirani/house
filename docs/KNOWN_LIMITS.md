@@ -233,7 +233,11 @@ read only its own record.
     it (`camera.peek_poses`), but camera eyes are otherwise not checked against every box: a standing head eye can be
     inside a deep wall cabinet or a boiler above a walkable cell, a kneeling one inside a hamper. A box the eye is
     inside hides nothing from that eye, in the viewshed and in `sight.los` alike (`sight._inside`), instead of hiding
-    everything.
+    everything. A peek pose is not moved out of a person's cell either: a person is a 0.5 m cell column passing 30 % of
+    the view (`sight.AGENT_POROSITY`), so one standing in front of the thing hides much of what lies behind them, even
+    from a wrist pose inside their cell (seed 3 of T-3b1a4024d46110-01: the resident at the kitchen sink, in front of
+    the left half of the open base, leaves the leaking hot stop a 10-24 px detection draw; asked to step aside, they
+    move and it shows).
 * Camera approximations:
   * an open hinged door is a 4 cm leaf standing at 90 degrees at its hinge jamb (no partly open doors);
   * things in a container are packed in rows from the opening back; an overfull shelf keeps its extra rows at the back,
@@ -242,6 +246,13 @@ read only its own record.
     by that excess depth, its own depth less the room (generated houses 0-59: 9 of 171 sink bases, from 2 cm, a 0.32 m
     kibble bag before a P-trap reaching 0.3 m out of a 0.6 m deep base, to 5 cm, a 0.55 m electric griddle before the
     trap of a 0.8 m deep turned base, seed 51);
+  * an inside peek frames a front opening from 0.35 m in front of it (`camera.PEEK_INSIDE_STANDOFF_M`) and a wrist
+    frame sees `deep_m` + 0.15 m, so it sees about 0.8 m into the opening, less than the 1.0 m `deep_m` names;
+  * about 4 in 10 generated kitchen sink bases stand end-on to the wall (33 of houses 0-79 with gen-1 defaults): a
+    0.8 x 0.6 m base is 2 x 2 cells, so the placer's long-side-to-the-wall rule accepts any wall and the turn is drawn
+    (`generator/place.py`); its doors are then 0.6 m wide and it is 0.8 m deep, the stops on its back wall lie past
+    the inside peek's reach and show only by chance, and a head-camera look into the open base from a spot to the side
+    is needed (on some houses only a search finds one). Turning these bases is a later change;
   * the wrist camera reaches under a light cushion, or under a bed beside a kneeling robot, without a look first:
     `can_see` and `pick_up` allow it, while a plain `inspect` lists only what a frame saw and realistic perception
     names nothing unseen;
@@ -337,6 +348,26 @@ Approximations to know about:
   "I have no additional information about that." There is no open-ended dialogue, speech recognition or language
   understanding beyond the command grammar and these topics. `report` writes free field names into `reports`; their
   value vocabularies are not published yet.
+* Two report forms, scored per spec. The legacy form (`report(target, field, value, to)`) writes
+  `reports.<target>.<field>`; the typed form (`kind`, `subject`, ...) writes `report_log`; neither is copied into the
+  other. 53 authored specs still score only `reports.<target>.<field>`, so a typed report counts there only where the
+  spec says so; T-3b1a4024d46110-01 accepts both (a typed leak finding whose `of` is the component). The agent prompt
+  names both forms and not which one a task scores. In T-3b1a4024d46110-01 the component is checked and the close look
+  is not: nothing in the state records an `inspect where=closely` of a thing the robot does not hold, so a correct guess
+  of the part's name after a plain look passes in either form (the typed one in any spelling that normalises to it).
+  Its guards catch only the listed denials (a typed none_found of the leak on the part, its cabinet, its room or the
+  house; a status fine or tight on the part): an unknown issue word (stored as `issue: null`), another state word, or a
+  typed leak finding on the room that names a wrong part is not caught. A legacy spec has no generic false-report
+  guard: the content guards (`house.false_report`, `report:contradiction`) run only for schema 4, hardening or `said`;
+  moving such a spec to schema 4 is the general fix.
+* A person grants only the scopes in their `permissions` (empty by default: `tasks/setup.py` op_person), however the
+  question is worded; the act word is matched as given (a room's scope is `enter:<room>`, so `move` or `go_to` gets
+  "No."). A "No." is not remembered: entering a room after it costs nothing unless the room is `private` or
+  `off_limits` or on the person's `no_enter_rooms`. T-3b1a4024d46110-01 and T-1cd8e5b7e25846-01 grant what their
+  requests imply; seven other specs that use a bathroom list no permissions (T-89d7a649052266-01,
+  T-92f2736b7f949c-01, T-33ad442208b4b7-01, T-33e06799f951df-01, T-5ceae2cfd3be19-01, T-151f6733397156-01,
+  T-c12fbedcf2888d-01), so in a house whose first bathroom is the master bedroom's en-suite (every generated house
+  with two or more bathrooms) a robot that asks to go in and keeps to the answer stays out.
 * The robot's known map, beliefs and snapshots live in its Mind (`env.mind`, kernel v3.1), saved with the episode but
   not in the world state: specs score them only through `mind.*` evaluation paths, and the agent sees the map only
   through `recall("map")` (`env.known_map()` is a tool view of it).

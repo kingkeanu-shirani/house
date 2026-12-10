@@ -206,12 +206,13 @@ legacy topic in `ctx.args["topic"]`, so domain rules keyed on topics (an approva
 report(kind=finding|measurement|status|count|none_found, subject=?<handle|room|person|pet|house or a list>,
        issue=?, severity=?, quantity=?, value=?, unit=?, state=?, of=?, scope=?, location=?<room>,
        to=?<person|household>, channel=?in_person|phone|text|intercom|note|app, detail=?<free text>)
-report(target, field, value, to=?)                     the legacy form, unchanged
+report(target, field, value, to=?)                     the legacy form, unchanged: writes reports.<target>.<field>
+                                                       (never report_log); a spec scores the form(s) it names
 ```
 
 | kind | needs | scored by |
 |---|---|---|
-| `finding` | subject (one or a list: one record per subject), issue | subject, issue (synonyms), severity (within one rank by default, or at least / at most), room |
+| `finding` | subject (one or a list: one record per subject), issue; may give severity and of (the part concerned) | subject, issue (synonyms), severity (within one rank by default, or at least / at most), room, and of when the expectation gives it (both sides through `dialogue.phrase`) |
 | `measurement` | subject, value, unit (quantity optional when the unit names one) | the value in the canonical unit, with a tolerance in the expectation's unit |
 | `status` | subject, state | the state (synonyms) |
 | `count` | of (a word or type), value, scope (a room, a container or the house) | exact or with a tolerance |
