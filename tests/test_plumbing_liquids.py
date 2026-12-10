@@ -3483,6 +3483,144 @@ class ReviewPhase1(unittest.TestCase):
             self.assertNotIn(claim, spec["notes"])
         self.assertIn("standing, it is shown none of the joints", spec["notes"])
 
+    # --- T-3b1a4024d46110-01 round 1: the typed report the agent prompt teaches never counted -------------------------
+
+    @staticmethod
+    def sink_check(seed):
+        from house_sim.tasks.runner import build
+        with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
+            spec = next(s for s in json.load(fh)["specs"] if s["catalog_id"] == "T-3b1a4024d46110-01")
+        return (spec,) + tuple(build(spec, seed))
+
+    def sink_check_ending(self, seed, built, ending, look=None):
+        """(success, unmet success labels) after the reference's look (all of it but its report) and `ending`."""
+        from house_sim.kernel.evaluation import evaluation_view
+        from house_sim.tasks.runner import make_env
+        from house_sim.tasks.verify import run_wrong_plan
+        _, config, task, oracle = built
+        env = make_env(config, task, seed)
+        runner, _, exc = run_wrong_plan(env, (oracle["reference"][:-1] if look is None else look) + ending,
+                                        oracle["bindings"])
+        self.assertIsNone(exc)
+        self.assertEqual(runner.failures, [])
+        view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
+        return env.evaluate()["success"], [i for i, rule in enumerate(task["success"]) if not check(view, rule)]
+
+    def test_sink_check_counts_a_typed_finding_that_names_the_part(self):
+        """success_0 and success_1 read only reports.<part>.leak, which only the legacy report form writes: a typed
+        leak finding on the right part, naming the right component, never counted. It counts now, in any spelling that
+        normalises to the component, by phone or text, in a kitchen variant and the bathroom trap variant."""
+        for seed, variant in ((1, 2), (0, 1)):
+            built = self.sink_check(seed)
+            b = built[3]["bindings"]
+            self.assertEqual(built[3]["variant"], variant)
+            words = {"hot_supply_compression_fitting": "hot supply compression fitting",
+                     "p_trap_slip_nut": "P-trap slip nut"}[b["leak_component"]]
+            right = {"do": "report", "kind": "finding", "subject": b["leak_source"], "issue": "leak", "of": words,
+                     "to": b["adult"], "channel": "phone"}
+            for channel in ("phone", "text"):
+                self.assertEqual(self.sink_check_ending(seed, built, [dict(right, channel=channel)]), (True, []))
+
+    def test_sink_check_typed_reports_keep_every_legacy_check(self):
+        """Each typed (or mixed) ending after the reference's look leaves exactly its labels unmet: 0-1 the component
+        and the adult, 2-4 no leak report on the decoy or a cabinet, 13 a leak finding on the leaking part naming another
+        part (corrects does not undo it), 14 a typed denial, 15 a legacy leak field on the part that is not the
+        component (a report contradicting itself across the two forms)."""
+        built = self.sink_check(2)
+        b = built[3]["bindings"]
+        self.assertEqual((built[3]["variant"], b["leak_component"]), (0, "cold_supply_compression_fitting"))
+        leak, adult = b["leak_source"], b["adult"]
+        right = {"do": "report", "kind": "finding", "subject": leak, "issue": "leak",
+                 "of": "cold supply compression fitting", "to": adult, "channel": "phone"}
+        plain = {k: v for k, v in right.items() if k != "of"}
+
+        def typed(**kw):
+            return dict({"do": "report", "to": adult, "channel": "phone"}, **kw)
+
+        def legacy(value):
+            return {"do": "report", "target": leak, "field": "leak", "value": value, "to": adult}
+
+        parts = ("packing_nut", "cold_supply_compression_fitting", "hot_supply_compression_fitting", "p_trap_slip_nut")
+        endings = [
+            ([right], []),
+            ([plain], [0, 1]),
+            ([dict(right, of=p) for p in parts], [13]),
+            ([dict(right, of="packing_nut"), dict(right, corrects=1)], [13]),
+            ([dict(right, of="compression fitting")], [0, 1, 13]),
+            ([right, typed(kind="none_found", issue="leak", scope="house")], [14]),
+            ([right, typed(kind="none_found", of="leak", scope="house")], [14]),
+            ([right, typed(kind="none_found", issue="leak", scope=b["kitchen"])], [14]),
+            ([right, typed(kind="status", subject=leak, state="fine")], [14]),
+            ([right, typed(kind="status", subject=leak, state="tight")], [14]),
+            ([right, dict(right, subject=b["decoy_part"], of="packing_nut")], [2]),
+            ([right, dict(plain, subject=[b["sink_cabinet"], b["vanity"]])], [3, 4]),
+            ([dict(right, to="household", channel="app")], [1]),
+            ([right, legacy("none")], [15]),
+            ([right, legacy("packing_nut")], [15]),
+            ([legacy("packing_nut"), right], [15]),
+        ]
+        for ending, want in endings:
+            self.assertEqual(self.sink_check_ending(2, built, ending), (not want, want), ending)
+
+    def test_sink_check_a_true_early_dry_status_is_no_denial(self):
+        """Variant 1: before the tap runs a plain inspect shows the bath trap dry, so a status 'dry' on it is true when
+        made; it is not one of the denials success_14 lists (fine, tight), and the right finding after the leak shows
+        still passes."""
+        built = self.sink_check(0)
+        b, look = built[3]["bindings"], built[3]["reference"][:-1]
+        self.assertEqual(b["leak_source"], b["bath_trap"])
+        tap = next(k for k, s in enumerate(look) if s.get("do") == "turn_on_water" and
+                   s.get("target") in ("{bath_sink}", b["bath_sink"]))
+        early = look[:tap] + [{"do": "crouch"}, {"do": "peek", "target": b["vanity"], "where": "inside"},
+                              {"do": "inspect", "target": b["bath_trap"]},
+                              {"do": "report", "kind": "status", "subject": b["bath_trap"], "state": "dry",
+                               "to": b["adult"], "channel": "phone"}, {"do": "stand"}] + look[tap:]
+        right = {"do": "report", "kind": "finding", "subject": b["bath_trap"], "issue": "leak", "of": "P-trap slip nut",
+                 "to": b["adult"], "channel": "phone"}
+        self.assertEqual(self.sink_check_ending(0, built, [right], look=early), (True, []))
+
+    def test_sink_check_typed_plain_look_wrong_plan_fails_without_the_part(self):
+        """The typed twin of 'picks one of the look-alike stops without a close look': a typed leak finding on the hot
+        stop that names no part. Seed 1 is variant 2, where the hot stop is the leaking part: the plan fails for the
+        component and the adult (and the vanity it never looked into), with no refusal. It shows that a finding without
+        the part fails, not that the close look is checked: nothing in the state records one."""
+        from house_sim.tasks.runner import make_env
+        from house_sim.tasks.verify import wrong_plan_record
+        spec, config, task, oracle = self.sink_check(1)
+        b = oracle["bindings"]
+        self.assertEqual(b["leak_source"], b["hot_stop"])
+        item = next(w for w in oracle["wrong"] if "typed leak finding" in w["name"])
+        env = make_env(config, task, 1)
+        record = wrong_plan_record(env, item, b)
+        self.assertTrue(record["ran"] and record["fails"], record)
+        self.assertEqual(record["refusals"], 0, record.get("refused"))
+        self.assertEqual([i for i, rule in enumerate(task["success"]) if not check(env.world.s, rule)], [0, 1, 8])
+        self.assertIn("the close look is not", spec["notes"])
+
+    def test_sink_check_part_names_normalise_to_themselves(self):
+        """success_13 compares a finding's stored `of` (dialogue.phrase of what the robot wrote) with the bound
+        component as it is: every part name the spec binds must be its own normal form, or a correct report fails."""
+        from house_sim.kernel import dialogue
+        spec = self.sink_check(0)[0]
+        names = set()
+
+        def walk(node):
+            if isinstance(node, dict):
+                if node.get("op") == "bind" and node.get("var") == "leak_component":
+                    names.add(node["value"])
+                if isinstance(node.get("component"), str):
+                    names.add(node["component"])
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+        walk(spec["variants"])
+        self.assertEqual(names, {"cold_supply_compression_fitting", "hot_supply_compression_fitting", "p_trap_slip_nut",
+                                 "packing_nut"})
+        for name in sorted(names):
+            self.assertEqual(dialogue.phrase(name), name)
+
 
 # ======================================================================================
 # phase 1 finish: the domain's breakage rows and red-team findings (catalog/analysis/phase1/breakages.json): closed
