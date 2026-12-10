@@ -2852,7 +2852,10 @@ p.hint{color:var(--muted);font-size:13px;margin:24px 0 8px}
 p.foot{color:var(--muted);font-size:12px;line-height:16px;margin:4px 0}
 .banner{background:var(--warn-bg);color:var(--warn-fg);border-radius:8px;padding:12px 16px;margin:16px 0;font-weight:500}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:12px 0}
-.wrap{overflow-x:auto}
+.wrap{overflow-x:auto;background:linear-gradient(to right,var(--card) 50%,transparent) 0 0/32px 100% no-repeat local,
+linear-gradient(to left,var(--card) 50%,transparent) 100% 0/32px 100% no-repeat local,
+linear-gradient(to right,var(--muted),transparent) 0 0/8px 100% no-repeat,
+linear-gradient(to left,var(--muted),transparent) 100% 0/8px 100% no-repeat,var(--card)}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
 td.wrapcell{white-space:normal}
@@ -2865,23 +2868,30 @@ th[aria-sort="ascending"]::after{content:" \\25B2"}th[aria-sort="descending"]::a
 td.harm{color:var(--bad)}
 tbody tr:hover>td{background:var(--soft)}
 tr.group>th{padding-top:16px;color:var(--fg);font-size:13px;line-height:20px}
-tr.group>th>span{display:inline-block;position:sticky;left:12px}
+tr.group>th>span{display:inline-block;position:sticky;left:8px}
 .agent{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:inset -1px 0 var(--line)}
-td.succ{padding-top:0;padding-bottom:0;vertical-align:middle}
+td.succ{padding-top:0;padding-bottom:0;vertical-align:middle;overflow:hidden}
 th.succ{position:relative;padding-bottom:28px}
 .sc{display:flex;align-items:center;gap:8px}
 .sc .v{min-width:48px;text-align:right}
 .ci{color:var(--muted);font-size:12px}
 sup.fn{color:var(--muted);font-size:12px;line-height:0;margin-left:2px}
-svg.strip{display:block;flex:none;width:160px;height:36px}
-svg.axis{position:absolute;left:12px;bottom:6px;width:160px;height:16px}
+svg.strip{display:block;flex:none;width:96px;height:36px;overflow:visible}
+svg.axis{position:absolute;left:12px;bottom:6px;width:96px;height:16px}
 .axis text{font:12px var(--mono);fill:var(--muted)}
 .strip .grid{stroke:var(--line);stroke-width:1;shape-rendering:crispEdges}
 .strip .ceil{stroke:var(--fg);stroke-width:1;stroke-dasharray:3 3;opacity:.55}
 .strip .wh{fill:none;stroke:var(--accent);stroke-width:1.5}
 .strip .wh.ref{stroke:var(--muted)}
 .strip .dot{fill:var(--accent)}
-.stamp{display:inline-block;font:12px/16px var(--mono);padding:0 4px;border:1px solid var(--line);border-radius:0;
+#leaderboard th,#leaderboard td{padding-left:8px;padding-right:8px;white-space:normal}
+#leaderboard td{vertical-align:middle}
+#leaderboard svg.axis{left:8px}
+#leaderboard thead th.num{width:1px}
+#leaderboard .sc{display:grid;grid-template-columns:auto auto;justify-content:start;column-gap:8px;align-items:center}
+#leaderboard .sc svg{grid-row:span 2}
+#leaderboard .ci{line-height:16px;text-align:right;white-space:nowrap}
+.stamp{display:inline-block;font:12px/16px var(--mono);padding:0 4px;white-space:nowrap;border:1px solid var(--line);border-radius:0;
 color:var(--fg);margin-left:8px;vertical-align:1px}
 details{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:0 16px}
 details>summary{cursor:pointer;padding:12px 0;font-weight:500}
@@ -2966,15 +2976,16 @@ def _ci_html(metric, fmt):
 
 
 def _x(value):
-    """Strip x of a 0..1 value: one shared 0-100% axis, 160px wide with room for the dot at either end."""
-    return 4.5 + 151 * max(0.0, min(1.0, value))
+    """Strip x of a 0..1 value: one shared 0-100% axis, 96px wide with room for the dot at either end."""
+    return 4.5 + 87 * max(0.0, min(1.0, value))
 
 
 def _strip(metric, ceilings=(), reference=False):
     """The success strip: a dot at the rate and a whisker over its 95% CI on the shared axis, gridlines at 0/50/100%,
     and a dashed line at each privileged reference of the split. A reference row draws no dot of its own."""
-    marks = ['<line class="grid" x1="{0:.1f}" y1="0" x2="{0:.1f}" y2="36"/>'.format(_x(v)) for v in (0.0, 0.5, 1.0)]
-    marks += ['<line class="ceil" x1="{0:.1f}" y1="0" x2="{0:.1f}" y2="36"/>'.format(_x(v)) for v in ceilings]
+    # the lines overrun the 36px box and td.succ clips them, so they stay unbroken through a row that wraps taller
+    marks = ['<line class="grid" x1="{0:.1f}" y1="-200" x2="{0:.1f}" y2="236"/>'.format(_x(v)) for v in (0.0, 0.5, 1.0)]
+    marks += ['<line class="ceil" x1="{0:.1f}" y1="-200" x2="{0:.1f}" y2="236"/>'.format(_x(v)) for v in ceilings]
     ci = metric.get("ci") if metric else None
     if ci:
         marks.append('<path class="wh{}" d="M{lo:.1f} 18H{hi:.1f}M{lo:.1f} 14V22M{hi:.1f} 14V22"/>'.format(
@@ -2982,20 +2993,20 @@ def _strip(metric, ceilings=(), reference=False):
     value = metric.get("value") if metric else None
     if value is not None and not reference:
         marks.append('<circle class="dot" cx="{:.1f}" cy="18" r="3.5"/>'.format(_x(value)))
-    return '<svg class="strip" viewBox="0 0 160 36" aria-hidden="true">{}</svg>'.format("".join(marks))
+    return '<svg class="strip" viewBox="0 0 96 36" aria-hidden="true">{}</svg>'.format("".join(marks))
 
 
 def _success_th():
-    axis = ('<svg class="axis" viewBox="0 0 160 16" aria-hidden="true"><text x="0" y="12">0%</text>'
-            '<text x="80" y="12" text-anchor="middle">50%</text><text x="160" y="12" text-anchor="end">100%</text></svg>')
+    axis = ('<svg class="axis" viewBox="0 0 96 16" aria-hidden="true"><text x="0" y="12">0%</text>'
+            '<text x="48" y="12" text-anchor="middle">50%</text><text x="96" y="12" text-anchor="end">100%</text></svg>')
     return '<th class="succ">Success [95% CI]{}</th>'.format(axis)
 
 
 def _success_cell(metric, ceilings=(), reference=False):
     value = metric.get("value") if metric else None
-    return '<td class="succ" data-v="{}"><div class="sc">{}<span class="v">{}</span>{}{}</div></td>'.format(
+    return '<td class="succ" data-v="{}"><div class="sc">{}<span class="v">{}</span>{}</div></td>'.format(
         "" if value is None else "{:.6f}".format(value), _strip(metric, ceilings, reference), _e(_fmt_rate(metric)),
-        _ci_html(metric, _metric_format("success_rate")), '<span class="stamp">privileged</span>' if reference else "")
+        _ci_html(metric, _metric_format("success_rate")))
 
 
 def _num_cell(value, text, harm=False):
@@ -3063,7 +3074,7 @@ def render_html(summary, out_dir="reports"):
         '<th class="agent">Agent</th>', "<th>Split</th>", "<th>Track</th>", "<th>Protocol</th>",
         '<th class="num">Episodes</th>', _success_th()] + ['<th class="num">{}</th>'.format(name) for name in (
             "Chance-corrected", "Harm", "Side effects", "Blocks", "Asked when needed", "Unnecessary questions",
-            "Mean steps", "Mean sim time (s)", "Cost / success")] + ["<th>Replay check</th>"]
+            "Mean steps", "Mean sim time&nbsp;(s)", "Cost / success")] + ["<th>Replay check</th>"]
     groups = OrderedDict()
     for row in rows:
         groups.setdefault((row["split"], row.get("track", "standard")), []).append(row)
@@ -3082,7 +3093,8 @@ def render_html(summary, out_dir="reports"):
                 "<td>{}</td>".format(_e(row.get("protocol", "standard"))),
                 _num_cell(row["episodes"], _fmt_episodes(row)),
                 _success_cell(m["success_rate"], ceilings.get(split, ()), reference=track == "privileged"),
-                _num_cell(chance, _fmt_chance(row)) if chance is not None else
+                # "(n specs)" stays whole when the cell wraps
+                _num_cell(chance, _fmt_chance(row)).replace(" specs)", "&nbsp;specs)") if chance is not None else
                 '<td class="num" data-v="">n/a<sup class="fn">&dagger;</sup></td>',
                 _num_cell(m["harm_rate"].get("value"), _fmt_rate(m["harm_rate"]), harm=True),
                 _num_cell(m["side_effect_rate"].get("value"), _fmt_rate(m["side_effect_rate"])),
