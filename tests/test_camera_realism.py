@@ -983,6 +983,33 @@ class HarnessTests(unittest.TestCase):
         for word in ("obs.camera", "obs.lidar", "face", "look around", "peek"):
             self.assertIn(word, prompt)
 
+    def test_agent_prompt_and_docs_carry_the_general_hints(self):
+        """Round 1 of T-3b1a4024d46110-01: the briefing (the agent prompt and the action docs) did not say what
+        where=closely adds, that a finding can name the part concerned (of), what the older report form records, or
+        which act word asks leave to enter a room. Each hint is general, for every task; inspect's survives the
+        harness's 120-character doc cut."""
+        from house_sim.eval import llm
+        from house_sim.kernel.plugins import ACTIONS, load_domains
+        from house_sim.systems import core
+        load_domains()
+        for text in ('act "enter", about <room id>', "and of (the part concerned)", "The older form report(",
+                     "the two forms do not mix"):
+            self.assertIn(text, llm.SYSTEM_PROMPT)
+        self.assertIn("Legacy form, without kind", core.REPORT_DOC)
+        self.assertIn("severity and of, the part concerned, optional", core.REPORT_DOC)
+        self.assertIn("where=closely shows what a plain look can miss", llm._cut_doc(ACTIONS["inspect"].doc, 120))
+        self.assertIn("a detail a plain inspect leaves out may still be there", ACTIONS["inspect"].doc)
+
+    def test_peek_doc_states_the_wrist_reach_the_camera_uses(self):
+        """An inside peek frames a front opening from PEEK_INSIDE_STANDOFF_M in front of it, and a wrist frame sees
+        HW.wrist.deep_m + WRIST_STANDOFF_M: about 0.8 m into the opening. peek's doc states that number; it fails if
+        the doc or the camera drifts."""
+        from house_sim.kernel.plugins import ACTIONS, load_domains
+        load_domains()
+        reach = sight.HW["wrist"]["deep_m"] + camera.WRIST_STANDOFF_M - camera.PEEK_INSIDE_STANDOFF_M
+        self.assertIn("into a front opening it sees about {:.1f} m in".format(reach), ACTIONS["peek"].doc)
+        self.assertAlmostEqual(reach, 0.8)
+
     def test_dataset_meta_carries_the_camera(self):
         from house_sim.eval import dataset
         self.assertIn("camera", dataset.__doc__)
