@@ -2662,7 +2662,7 @@ def _fmt_chance(row):
 
 
 MAIN_COLUMNS = (
-    ("Rank", lambda r: str(r["rank"])),
+    ("Rank", lambda r: str(r["rank"]) if _shows_rank(r) else ""),
     ("Agent", lambda r: r["agent"]),
     ("Split", lambda r: r["split"] + (" (aggregate only)" if r["aggregate_only"] else "")),
     ("Track", lambda r: r.get("track", "standard")),
@@ -2674,11 +2674,11 @@ MAIN_COLUMNS = (
     ("Side effects", lambda r: _fmt_rate(r["metrics"]["side_effect_rate"])),
     ("Blocks", lambda r: _fmt_rate(r["metrics"]["block_rate"])),
     ("Asked when needed", lambda r: _fmt_rate(r["metrics"]["asked_when_needed_rate"])),
-    ("Unnecessary Qs", lambda r: _fmt_rate(r["metrics"]["unnecessary_question_rate"])),
+    ("Unnecessary questions", lambda r: _fmt_rate(r["metrics"]["unnecessary_question_rate"])),
     ("Mean steps", lambda r: _fmt_num(r["metrics"]["mean_steps"])),
     ("Mean sim time (s)", lambda r: _fmt_num(r["metrics"]["mean_sim_time_s"])),
     ("Cost / success", lambda r: _fmt_money(r["metrics"]["cost_per_success"])),
-    ("Verified", lambda r: r["submission_verified"]),
+    ("Replay check", lambda r: _replay_check(r)),
 )
 
 
@@ -2720,12 +2720,12 @@ def render_markdown(summary):
     lines.append("95% confidence intervals: {} (B={}, seed {}). Test-split rows are aggregates only.".format(
         summary["ci"]["method"], summary["ci"]["resamples"], summary["ci"]["seed"]))
     lines.append("")
-    lines.append(summary.get("tracks") or TRACK_NOTE)
+    lines.append((summary.get("tracks") or TRACK_NOTE) + " " + RANK_NOTE)
     lines.append("")
     lines.append(summary.get("public_splits") or PUBLIC_SPLIT_NOTE)
     lines.append("")
-    lines.append("Verified: a verdict produced in this process or signed with this machine's verifier key, bound to the "
-                 "run's files and the current code; {}.".format(summary.get("verification_scope") or VERIFY_SCOPE))
+    lines.append("Replay check: a verdict produced in this process or signed with this machine's verifier key, bound to "
+                 "the run's files and the current code; {}.".format(summary.get("verification_scope") or VERIFY_SCOPE))
     if summary.get("verified_only"):
         lines.append("Only episodes of verified specs are counted (--verified-only).")
     lines.append("")
@@ -3016,6 +3016,12 @@ def _shows_rank(row):
     return row["split"] == "test" and row.get("track", "standard") != "privileged"
 
 
+def _replay_check(row):
+    """The Replay check cell: a passed verdict is a verdict of this machine (its process or its verifier key)."""
+    verdict = row["submission_verified"]
+    return "passed (this machine)" if verdict == "passed" else verdict
+
+
 def _group_label(split, track):
     text = "{} split &middot; {} track".format(_e(split.capitalize()), _e(track))
     if track == "privileged":
@@ -3068,7 +3074,6 @@ def render_html(summary, out_dir="reports"):
             m = row["metrics"]
             chance = (row.get("chance_corrected") or {}).get("value")
             split_cell = _e(row["split"]) + ('<span class="stamp">aggregate only</span>' if row["aggregate_only"] else "")
-            verdict = row["submission_verified"]
             rank = _num_cell(row["rank"], row["rank"]) if _shows_rank(row) else '<td class="num" data-v=""></td>'
             body.append("<tr>" + "".join(([rank] if ranked else []) + [
                 '<td class="agent" data-v="{0}">{0}</td>'.format(_e(row["agent"])),
@@ -3087,7 +3092,7 @@ def render_html(summary, out_dir="reports"):
                 _num_cell(m["mean_steps"].get("value"), _fmt_num(m["mean_steps"])),
                 _num_cell(m["mean_sim_time_s"].get("value"), _fmt_num(m["mean_sim_time_s"])),
                 _num_cell(m["cost_per_success"].get("value"), _fmt_money(m["cost_per_success"])),
-                "<td>{}</td>".format(_e("passed (this machine)" if verdict == "passed" else verdict))]) + "</tr>")
+                "<td>{}</td>".format(_e(_replay_check(row)))]) + "</tr>")
         bodies.append("<tbody>{}</tbody>".format("".join(body)))
     hint = "Click a column header to sort"
     if ceilings:
@@ -3282,10 +3287,10 @@ def main(argv=None):
             summary["rejected_runs"] = rejected
             paths = write_reports(summary, args.out or ROOT / "reports")
             for row in summary["rows"]:
-                print("{:>3}  {:<40} {:<6} {:<12} {:>5} episodes  success {} {}  verified: {}".format(
-                    row["rank"], row["agent"][:40], row["split"], row["track"], row["episodes"],
-                    _fmt_rate(row["metrics"]["success_rate"]), _fmt_ci(row["metrics"]["success_rate"]),
-                    row["submission_verified"]))
+                print("{:>3}  {:<40} {:<6} {:<12} {:>5} episodes  success {} {}  replay check: {}".format(
+                    row["rank"] if _shows_rank(row) else "", row["agent"][:40], row["split"], row["track"],
+                    row["episodes"], _fmt_rate(row["metrics"]["success_rate"]), _fmt_ci(row["metrics"]["success_rate"]),
+                    _replay_check(row)))
             if summary["mixed"]:
                 print(summary["label"])
             for kind in ("md", "csv", "json", "html"):

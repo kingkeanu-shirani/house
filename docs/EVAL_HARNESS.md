@@ -684,12 +684,14 @@ run.json, the records and the logs together, and any one of them can only make i
 Every deviation is a label on the row (`random [oracle perception]`, `mock [no require_done, max_steps=4]`,
 `oracle [privileged, incomplete run]`, `llm:... [options 1a2b3c4d]`), so runs of one agent under different configs
 are never merged. Rows are ranked within (split, track): **standard**; **non-standard** (done protocol off, changed
-protocol caps, incomplete runs); **privileged** (a privileged agent or non-realistic perception). The Protocol column
-lists the deviations, the Episodes column shows `N of M planned` for partial runs, and each row lists its runs'
-status and planned / run / skipped counts. Repeated trials of one episode (`--seeds 0 0 0`, or the same episodes in
-two runs of one config) are averaged per episode (each episode weighs the same, the order of the records never
-matters) and reported as `trials` / `repeated_trials`; nothing is "first one wins". Breakdowns (kind, section,
-domain, risk level, fidelity, perception-centric) come from the catalog and the authored spec, never from the record.
+protocol caps, incomplete runs); **privileged** (a privileged agent or non-realistic perception). The markdown and
+HTML reports and the CLI show a rank only on test-split rows outside the privileged track (the JSON keeps every row's
+rank). The Protocol column lists the deviations, the Episodes column shows `N of M planned` for partial runs, and
+each row lists its runs' status and planned / run / skipped counts. Repeated trials of one episode (`--seeds 0 0 0`,
+or the same episodes in two runs of one config) are averaged per episode (each episode weighs the same, the order of
+the records never matters) and reported as `trials` / `repeated_trials`; nothing is "first one wins". Breakdowns
+(kind, section, domain, risk level, fidelity, perception-centric) come from the catalog and the authored spec, never
+from the record.
 
 **Verification** (`verify_submission`, `--verify-submission`, `--leaderboard --verify`). A run passes only if
 
@@ -715,14 +717,14 @@ the privileged track. Replay proves that the logged trajectories are legal and r
 protocol; it cannot prove who produced them: a fully re-forged log (agent, privileged flag and usage rewritten
 consistently) is indistinguishable from a real one, and wall-clock caps are not re-checkable.
 
-**Trusted verdicts.** The Verified column shows "passed" only for a verdict produced by `verify_submission` in the
-same process for exactly the current run digest (`run_digest`: run.json, episodes.jsonl, every file under logs/ and
-transcripts/ and every log a record points to), or for a `submission_verification.json` whose HMAC verifies with this
-machine's verifier key (`HOUSE_AI_VERIFIER_KEY`, else `~/.house_ai/verifier_key`, created by the CLI on first use;
-API callers pass `sign=True`). Either verdict must name the run's `run_id` and digest and the code and harness
-fingerprints running now. An unsigned or foreign-signed file shows as "not verified (unsigned verdict file)", a file
-for changed content or code as "stale". The file records the run directory's name only (`run_dir`), never its
-absolute path, since it is the file a submitter hands over.
+**Trusted verdicts.** The Replay check column shows "passed (this machine)" only for a verdict produced by
+`verify_submission` in the same process for exactly the current run digest (`run_digest`: run.json, episodes.jsonl,
+every file under logs/ and transcripts/ and every log a record points to), or for a `submission_verification.json`
+whose HMAC verifies with this machine's verifier key (`HOUSE_AI_VERIFIER_KEY`, else `~/.house_ai/verifier_key`,
+created by the CLI on first use; API callers pass `sign=True`). Either verdict must name the run's `run_id` and digest
+and the code and harness fingerprints running now. An unsigned or foreign-signed file shows as "not verified (unsigned
+verdict file)", a file for changed content or code as "stale". The file records the run directory's name only
+(`run_dir`), never its absolute path, since it is the file a submitter hands over.
 
 **Reports** (`write_reports`): leaderboard.md / .csv / .json / .html in `--out` (default `reports/`). Paths in the
 written files are relative to the output directory, or just the run directory's name when the relative path would
