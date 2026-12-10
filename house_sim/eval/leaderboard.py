@@ -109,6 +109,7 @@ TRACKS = ("standard", "non-standard", "privileged")
 TRACK_NOTE = ("Rows are ranked within (split, track): standard; non-standard (done protocol off, protocol caps that "
               "differ from the harness defaults, incomplete runs); privileged (a privileged agent or any perception "
               "other than realistic, which hands the agent true ids and hidden fields).")
+RANK_NOTE = "Ranks are shown only on test-split rows outside the privileged track."
 # public-split rows (dev, train): the world of a public (spec, seed) is a pure function of public data, so an agent
 # that runs code or was trained on the generator can rebuild it offline and decode what it sees by content, whatever
 # the episode nonce does to handles (phase-1 red team; review H8). Their scores are not comparable with other agents'
@@ -3036,7 +3037,7 @@ def render_html(summary, out_dir="reports"):
             " ".join("<code>{}</code>".format(_e(r[:16])) for r in summary["commitment_roots"]) or "none"),
         "95% CIs: {} (B={}, seed {}). Test-split rows are aggregates only.".format(
             _e(summary["ci"]["method"]), summary["ci"]["resamples"], summary["ci"]["seed"]),
-        _e(summary.get("tracks") or TRACK_NOTE),
+        _e((summary.get("tracks") or TRACK_NOTE) + " " + RANK_NOTE),
         _e(summary.get("public_splits") or PUBLIC_SPLIT_NOTE),
         "Replay check: a verdict produced in this process or signed with this machine's verifier key, bound to the "
         "run's files and the current code; {}.".format(_e(summary.get("verification_scope") or VERIFY_SCOPE)),
