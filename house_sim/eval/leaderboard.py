@@ -2900,7 +2900,8 @@ details .card{border-radius:4px}
 .card.metrics{max-width:720px}
 a{color:var(--accent)}
 @media (max-width:1359px){main{padding-left:24px;padding-right:24px}}
-@media (max-width:600px){main{padding:24px 16px 48px}.agent{position:static}}
+@media (max-width:600px){main{padding:24px 16px 48px}.agent{position:static}
+tr.group>th>span{max-width:calc(100vw - 64px)}}
 </style>
 </head>
 <body>
