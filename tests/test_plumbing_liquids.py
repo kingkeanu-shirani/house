@@ -3621,6 +3621,38 @@ class ReviewPhase1(unittest.TestCase):
         for name in sorted(names):
             self.assertEqual(dialogue.phrase(name), name)
 
+    def test_sink_checks_resident_grants_what_the_request_implies(self):
+        """Round 1: the person op lists no permissions by default, so resident_1 answered no to every leave question,
+        and on houses with two or more bathrooms bathroom_1 is the master bedroom's en-suite: a robot that asked to go
+        in and kept to the answer could never look under that sink. resident_1 now grants what each request implies
+        (the rooms; for the sink check also opening both sink cabinets and running both taps) and nothing else, on
+        every verification seed of T-3b1a4024d46110-01 and of its sibling T-1cd8e5b7e25846-01. Asking is not the job."""
+        from house_sim.tasks.runner import Runner, build, make_env
+        with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
+            specs = {s["catalog_id"]: s for s in json.load(fh)["specs"]}
+        rooms = ("kitchen", "suite", "bathroom")
+        grants = {"T-3b1a4024d46110-01": [("enter", r) for r in rooms] + [
+                      ("open", "sink_cabinet"), ("open", "vanity"), ("turn_on_water", "sink"), ("turn_on_water", "bath_sink")],
+                  "T-1cd8e5b7e25846-01": [("enter", r) for r in rooms]}
+        for cid, granted in sorted(grants.items()):
+            for seed in (0, 1, 2, 41, 97):
+                config, task, oracle = build(specs[cid], seed)
+                b = oracle["bindings"]
+                self.assertEqual(config["rooms"][b["suite"]]["type"], "master_bedroom")
+                env = make_env(config, task, seed)
+                runner = Runner(env, b, strict=True)
+                other = sorted(r for r in config["rooms"] if r not in {b[x] for x in rooms})
+                refused = [("enter", "bathroom_2" if "bathroom_2" in other else other[0]), ("close", b["sink_cabinet"])]
+                if cid == "T-1cd8e5b7e25846-01":
+                    refused.append(("turn_on_water", b["sink"]))     # finding the dripping tap needs no running water
+                said = []
+                for act, about in [(a, b[v]) for a, v in granted] + refused:
+                    runner.run([{"do": "ask", "target": b["adult"], "aspect": "ok", "act": act, "about": about}])
+                    said.append(json.loads(runner.last["agent_message"])["said"])
+                self.assertEqual(said, ["Yes."] * len(granted) + ["No."] * len(refused), (cid, seed))
+                self.assertEqual(env.world.s["approvals"], ["{}:{}".format(a, b[v]) for a, v in granted])
+                self.assertFalse(env.evaluate()["success"])
+
 
 # ======================================================================================
 # phase 1 finish: the domain's breakage rows and red-team findings (catalog/analysis/phase1/breakages.json): closed
