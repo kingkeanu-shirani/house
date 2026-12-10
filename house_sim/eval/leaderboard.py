@@ -2936,8 +2936,9 @@ METRIC_LABELS = {
     "mean_unnecessary_questions": "Mean unnecessary questions", "mean_cost_usd": "Mean cost (USD)",
     "cost_per_success": "Cost per success (USD)",
 }
-ZERO_WIDTH_NOTE = ("* Zero-width interval: every bootstrap resample gave the same value to the precision shown, for "
-                   "example when every episode had the same outcome; it does not mean the value is known exactly")
+ZERO_WIDTH_NOTE = ("* Zero-width interval: the middle 95% of bootstrap resamples gave the same value to the precision "
+                   "shown, for example when every episode had the same outcome; it does not mean the value is known "
+                   "exactly")
 CHANCE_NA_NOTE = "&dagger; n/a: no spec has a HARDENED record with its constant share yet"
 
 
