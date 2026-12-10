@@ -242,13 +242,20 @@ class AddonWithoutEngineTests(unittest.TestCase):
         self.assertIn("peak 10.5 N over these runs; HOUSE's crush force of the plate 10.0 N (rule: approximate); HOUSE "
                       "passes whose peak was above it 2", text)
 
-    def test_the_replay_is_one_self_contained_page(self):
+    def test_the_replay_is_one_file_whose_only_fetch_is_three_js(self):
         doc = {"bodies": [], "geoms": [], "frames": [[0.0]], "fps": 50, "record": {"note": "</script><b>&"}}
         page = trial.render_replay(doc)
         self.assertNotIn(trial.DATA_MARKER, page)
         self.assertEqual(re.findall(r'<script src="([^"]+)"', page), [trial.THREE_URL])
         data = re.search(r'<script type="application/json" id="replay-data">(.*?)</script>', page, re.S).group(1)
         self.assertEqual(json.loads(data), doc)
+
+    def test_the_replay_carries_the_firm_plans_notes(self):
+        firm = trial.replay_notes("power grasp cracks it")
+        self.assertEqual(firm["plan"], trial.PLAN_NOTES["power grasp cracks it"])
+        self.assertIn("S1-S3 measure handling, not that error", firm["round2"])
+        self.assertIn("D1, S3 and S4 measure handling, not that error", firm["round3"])
+        self.assertEqual(trial.replay_notes("reference"), {})
 
     # ----- round 2 (house_physics/prereg_round2.json), without the engine ---------------------------------------
     def test_round2_reads_the_frozen_thresholds(self):
@@ -620,6 +627,10 @@ class AddonWithEngineTests(unittest.TestCase):
         self.assertGreater(n, 500)
         self.assertTrue(all(len(row) == 1 + 7 * len(doc["bodies"]) for row in doc["frames"]))
         self.assertEqual(doc["record"]["fidelity"], trial.LABELS)
+        self.assertEqual((doc["notes"], len(doc["set_down_xy"])), ({}, 2))
+        self.assertEqual(doc["check_names"]["S4"], "other items undisturbed")
+        self.assertGreater(doc["pins"]["crush_force_n"], doc["record"]["hand_force_peak_n"])
+        self.assertTrue(doc["record"]["round2"]["strict_s4"] and doc["record"]["round3"]["strict3"])
 
 
 R, HH, TOP = 0.135, 0.0125, 0.75          # the model plate (scene.build of dinner_plate_4) and the table top
