@@ -39,16 +39,17 @@ body { background: var(--bg); color: var(--ink); font: 14px/20px var(--sans); }
 button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
          padding: 4px 12px; min-width: 76px; cursor: pointer; }
 button:hover { border-color: var(--muted); }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, #panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #step { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-#timeline { position: relative; height: 24px; }
+#timeline { position: relative; height: 24px; flex: none; }
 .seg { position: absolute; top: 0; bottom: 0; padding: 0 8px; border-left: 1px solid var(--panel); background: var(--soft);
        color: var(--muted); font-size: 12px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seg.on { background: var(--line); color: var(--ink); }
 .tick { position: absolute; top: -4px; bottom: -4px; width: 1px; margin-left: -1px; background: var(--ink); }
-#ticks { position: relative; height: 16px; margin-top: -4px; font-size: 12px; line-height: 16px; }
+#ticks { position: relative; height: 16px; flex: none; margin-top: -4px; font-size: 12px; line-height: 16px; }
 .tlabel { position: absolute; top: 0; display: flex; gap: 4px; white-space: nowrap; color: var(--muted); }
 .tlabel.end { transform: translateX(-100%); }
+@media (max-width: 600px) { #ticks { height: 36px; } .tlabel:nth-child(even) { top: 20px; } }
 #scrub { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent; cursor: pointer;
          -webkit-appearance: none; appearance: none; }
 #scrub::-webkit-slider-runnable-track { height: 24px; background: transparent; }
@@ -66,8 +67,8 @@ dt, dd { margin: 0; }
 </head>
 <body>
 <div id="view"></div>
-<div id="panel">
-  <div class="row"><button id="play" type="button">Pause</button><span id="clock"></span><span id="step"></span></div>
+<main id="panel" tabindex="0" aria-label="Replay controls and verdict">
+  <div class="row"><button id="play" type="button">Pause</button><span id="clock"></span><span id="step" aria-live="polite"></span></div>
   <div id="timeline"><div id="track"></div><input id="scrub" type="range" min="0" value="0" aria-label="time"></div>
   <div id="ticks"></div>
   <div class="row"><span id="verdict"></span><span class="muted" id="outcome"></span></div>
@@ -75,7 +76,7 @@ dt, dd { margin: 0; }
   <dl id="run"></dl>
   <dl id="fidelity"></dl>
   <p class="muted" id="no3d" hidden>3D view unavailable: this page loads three.js from cdnjs and needs WebGL</p>
-</div>
+</main>
 <script type="application/json" id="replay-data">/*__REPLAY_DATA__*/</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>

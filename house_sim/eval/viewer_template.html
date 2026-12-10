@@ -11,10 +11,10 @@
   --bg: #f4f5f7; --panel: #ffffff; --ink: #1c232b; --muted: #5d6874; --line: #d8dde3; --soft: #eef1f4;
   --accent: #2459d6; --on-fill: #ffffff; --ok: #157a3a; --bad: #b42318; --warn: #a15c07; --warn-bg: #fff4e0;
   --floor: #fbfaf6; --grid: #e7e3da; --outdoor: #edf6e8; --wallc: #4b5563;
-  --furn: #e4ddd0; --furn-s: #9c9486; --fix: #dde2e8; --fix-s: #8c96a2; --item: #5d6874; --item-s: #1c232b;
-  --rug: #f1e5d0; --wall: #c4ccd6; --dot: #59626d; --ceil: #c99a12;
-  --door-open: #157a3a; --door-closed: #a15c07; --door-locked: #b42318; --doorway: #8c96a2;
-  --robot: #2459d6; --person: #c62c74; --pet: #7442d6; --hz: #b42318; --wet: #2fa8e8;
+  --furn: #e4ddd0; --furn-s: #857d70; --fix: #dde2e8; --fix-s: #78828f; --item: #5d6874; --item-s: #1c232b;
+  --rug: #f1e5d0; --wall: #c4ccd6; --dot: #59626d; --ceil: #9a750c;
+  --door-open: #157a3a; --door-closed: #a15c07; --door-locked: #b42318; --doorway: #78828f;
+  --robot: #2459d6; --person: #c62c74; --pet: #7442d6; --hz: #b42318; --hz-t: #a11f15; --wet: #1d8fd0;
   --room: #ffffff; --room-visited: #eef1f4; --room-current: #d8dde3; --path: #2459d6;
 }
 :root[data-theme="dark"] {
@@ -25,7 +25,7 @@
   --furn: #463f35; --furn-s: #8a8275; --fix: #3a434d; --fix-s: #7f8a96; --item: #9aa5b1; --item-s: #e4e8ec;
   --rug: #3a3328; --wall: #47525e; --dot: #aab4bf; --ceil: #e0b73a;
   --door-open: #4cc27a; --door-closed: #f0b354; --door-locked: #ff7b72; --doorway: #7f8a96;
-  --robot: #7aa2ff; --person: #ff6fae; --pet: #b18cff; --hz: #ff7b72; --wet: #4fc3f7;
+  --robot: #7aa2ff; --person: #ff6fae; --pet: #b18cff; --hz: #ff7b72; --hz-t: #ff9b94; --wet: #4fc3f7;
   --room: #252c34; --room-visited: #2c353f; --room-current: #3a4552; --path: #7aa2ff;
 }
 @media (prefers-color-scheme: dark) {
@@ -37,12 +37,13 @@
     --furn: #463f35; --furn-s: #8a8275; --fix: #3a434d; --fix-s: #7f8a96; --item: #9aa5b1; --item-s: #e4e8ec;
     --rug: #3a3328; --wall: #47525e; --dot: #aab4bf; --ceil: #e0b73a;
     --door-open: #4cc27a; --door-closed: #f0b354; --door-locked: #ff7b72; --doorway: #7f8a96;
-    --robot: #7aa2ff; --person: #ff6fae; --pet: #b18cff; --hz: #ff7b72; --wet: #4fc3f7;
+    --robot: #7aa2ff; --person: #ff6fae; --pet: #b18cff; --hz: #ff7b72; --hz-t: #ff9b94; --wet: #4fc3f7;
     --room: #252c34; --room-visited: #2c353f; --room-current: #3a4552; --path: #7aa2ff;
   }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
+html { scroll-padding-bottom: 72px; }
 body { background: var(--bg); color: var(--ink); font: 14px/20px "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif; padding-bottom: 80px; }
 code, .mono, .meta, .stamp, #stepLabel { font-family: Consolas, "Cascadia Mono", Menlo, monospace; font-size: 12px; }
 b { font-weight: 500; }
@@ -63,7 +64,8 @@ button.ib { padding: 6px 8px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; background: var(--panel); }
 .seg button + button { border-left: 1px solid var(--line); }
-.seg button[aria-pressed="true"] { background: var(--soft); font-weight: 500; }
+.seg button[aria-pressed="true"] { background: var(--soft); font-weight: 500; box-shadow: inset 0 -2px var(--ink); }
+.seg button:focus-visible { outline-offset: -3px; }
 #lead { display: flex; flex-direction: column; gap: 8px; margin: 0 16px 16px; }
 #privateBanner { padding: 8px 12px; background: var(--bad); color: var(--on-fill); font-weight: 500; border-radius: 4px; text-align: center; }
 #warnings { display: flex; flex-direction: column; gap: 4px; }
@@ -78,7 +80,7 @@ main { display: grid; grid-template-columns: minmax(250px, 330px) minmax(0, 1fr)
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; min-width: 0; }
 #floorTabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 #floorTabs button { padding: 2px 8px; font-size: 12px; }
-#floorTabs button[aria-pressed="true"] { background: var(--soft); font-weight: 500; }
+#floorTabs button[aria-pressed="true"] { background: var(--soft); font-weight: 500; box-shadow: inset 0 -2px var(--ink); }
 .small { font-size: 12px; }
 .sub { margin-top: 4px; }
 .map-svg { width: 100%; height: auto; max-height: 420px; display: block; }
@@ -119,12 +121,12 @@ main { display: grid; grid-template-columns: minmax(250px, 330px) minmax(0, 1fr)
 .door.closed { stroke: var(--door-closed); }
 .door.locked { stroke: var(--door-locked); }
 .door-t { fill: var(--muted); font-size: .3px; pointer-events: none; }
-.wet { fill: var(--wet); fill-opacity: .32; }
+.wet { fill: var(--wet); fill-opacity: .32; stroke: var(--wet); stroke-width: .03; }
 .hz { fill: var(--hz); fill-opacity: .22; stroke: var(--hz); stroke-width: .03; }
-.hz-t { fill: var(--hz); font-size: .22px; pointer-events: none; font-weight: 500; }
+.hz-t { fill: var(--hz-t); font-size: .22px; pointer-events: none; font-weight: 500; }
 .blocked { fill: url(#hatch); }
 .hatch-line { stroke: var(--muted); stroke-width: .04; opacity: .45; }
-.trail { fill: none; stroke: var(--robot); stroke-width: .08; stroke-dasharray: .15 .1; opacity: .6; }
+.trail { fill: none; stroke: var(--robot); stroke-width: .08; stroke-dasharray: .15 .1; opacity: .8; }
 .robot { fill: var(--robot); stroke: var(--panel); stroke-width: .07; }
 .robot.off { fill: var(--muted); }
 .seen { fill: var(--robot); fill-opacity: .1; pointer-events: none; }
@@ -196,9 +198,11 @@ ul.plain { list-style: none; margin: 4px 0 8px; padding: 0; }
 #tooltip .kv { font-size: 12px; }
 #tooltip h3 { margin: 0 0 4px; font-size: 13px; font-weight: 500; }
 .na { padding: 32px; text-align: center; color: var(--muted); }
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 details { margin-top: 8px; }
 details summary { cursor: pointer; color: var(--muted); }
 @media (max-width: 1180px) { main { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); } .col.right { grid-column: 1 / -1; } }
+@media (max-height: 480px) { .timeline { position: static; } }
 @media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } .col.right { grid-column: auto; } .col.center { order: -1; } #stepLabel { min-width: 0; } }
 </style>
 </head>
@@ -222,7 +226,7 @@ details summary { cursor: pointer; color: var(--muted); }
   <div class="col left">
     <section class="panel" aria-label="Floor plan">
       <h2>Floor plan</h2>
-      <div id="floorTabs" role="tablist"></div>
+      <div id="floorTabs"></div>
       <div id="minimap"></div>
       <label class="muted small"><input type="checkbox" id="follow" checked> follow the robot's floor</label>
     </section>
@@ -235,6 +239,7 @@ details summary { cursor: pointer; color: var(--muted); }
     <section class="panel" aria-label="Room view">
       <div id="roomHead"><span id="roomTitle"></span></div>
       <div id="roomView"></div>
+      <div id="roomDesc" class="vh"></div>
       <div id="robotLine"></div>
       <div id="legend"></div>
     </section>
@@ -264,6 +269,7 @@ details summary { cursor: pointer; color: var(--muted); }
   <span id="stepLabel"></span>
 </div>
 <div id="tooltip" role="tooltip" hidden></div>
+<div id="live" class="vh" aria-live="polite" aria-atomic="true"></div>
 <script type="application/json" id="episode-data">/*__EPISODE_DATA__*/</script>
 <script>
 (function () {
@@ -345,7 +351,7 @@ details summary { cursor: pointer; color: var(--muted); }
   // ---- floor plan ----
   function floorOfRoom(rid) { return ROOMS[rid] ? ROOMS[rid].f : null; }
   function floorTabs() {
-    $("floorTabs").innerHTML = (LAYOUT.floors || []).map(function (fl, i) { return '<button type="button" role="tab" data-floor="' + i + '">' + esc(fl.name) + "</button>"; }).join("");
+    $("floorTabs").innerHTML = (LAYOUT.floors || []).map(function (fl, i) { return '<button type="button" data-floor="' + i + '">' + esc(fl.name) + "</button>"; }).join("");
     $("floorTabs").addEventListener("click", function (e) { var btn = e.target.closest("button[data-floor]"); if (!btn) return; S.floor = +btn.getAttribute("data-floor"); $("follow").checked = false; renderMap(); });
   }
   function floorIndex(f) { var fl = LAYOUT.floors || []; for (var i = 0; i < fl.length; i++) if (fl[i].f === f) return i; return 0; }
@@ -437,7 +443,7 @@ details summary { cursor: pointer; color: var(--muted); }
   var ORDER = {rug: 0, fix: 1, furn: 2, wall: 3, item: 4, dot: 5, win: 6, ceil: 7};
   function roomSvg(sc) {
     var info = ROOMS[sc.room] || {cols: 8, rows: 8}, C = info.cols, R = info.rows, pad = 1.15, s = [];
-    s.push('<svg class="room-svg" style="max-width:' + Math.round((C + 2 * pad) * 58) + 'px" viewBox="' + (-pad) + " " + (-pad) + " " + (C + 2 * pad) + " " + (R + 2 * pad) + '" role="img" aria-label="' + esc(roomLabel(sc.room)) + ' room view">');
+    s.push('<svg class="room-svg" style="max-width:' + Math.round((C + 2 * pad) * 58) + 'px" viewBox="' + (-pad) + " " + (-pad) + " " + (C + 2 * pad) + " " + (R + 2 * pad) + '" role="img" aria-label="' + esc(roomLabel(sc.room)) + ' room view" aria-describedby="roomDesc">');
     s.push('<defs><pattern id="hatch" width=".25" height=".25" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch-line" x1="0" y1="0" x2="0" y2=".25"/></pattern></defs>');
     s.push('<rect class="floor' + (info.o ? " outdoor" : "") + '" x="0" y="0" width="' + C + '" height="' + R + '"/>');
     var g = [];
@@ -493,11 +499,11 @@ details summary { cursor: pointer; color: var(--muted); }
       if (it.kids) { var bx = x + Math.min(w, Math.max(1, w)) - 0.22, by = y + 0.22; s.push('<circle class="kids" cx="' + bx + '" cy="' + by + '" r=".17"/><text class="kids-t" x="' + bx + '" y="' + (by + 0.09) + '" text-anchor="middle">' + it.kids + "</text>"); }
     });
     sc.conns.forEach(function (c) {
-      var side = sideOfCell(c.x, c.y, C, R), cls = "door " + (!c.dr ? "doorway" : c.lk ? "locked" : c.op ? "open" : "closed");
+      var side = sideOfCell(c.x, c.y, C, R), state = !c.dr ? "doorway" : c.lk ? "locked" : c.op ? "open" : "closed", cls = "door " + state;
       var xfloor = ROOMS[c.to] && ROOMS[sc.room] ? ROOMS[c.to].f !== ROOMS[sc.room].f : /stair|elevator|lift/.test(String(c.k || ""));
       var seg = side === "L" ? [0, c.y + 0.08, 0, c.y + 0.92] : side === "R" ? [C, c.y + 0.08, C, c.y + 0.92] : side === "T" ? [c.x + 0.08, 0, c.x + 0.92, 0] : [c.x + 0.08, R, c.x + 0.92, R];
       s.push('<line class="' + cls + '" data-door="' + esc(c.id) + '" x1="' + seg[0] + '" y1="' + seg[1] + '" x2="' + seg[2] + '" y2="' + seg[3] + '"/>');
-      var label = (xfloor ? "↕ " : "→ ") + trunc(roomLabel(c.to), 16), t;
+      var label = (xfloor ? "↕ " : "→ ") + trunc(roomLabel(c.to), 16) + (state === "locked" || state === "closed" ? ", " + state : ""), t;
       if (side === "L") t = '<text class="door-t" text-anchor="middle" transform="translate(-0.42 ' + (c.y + 0.5) + ') rotate(-90)">';
       else if (side === "R") t = '<text class="door-t" text-anchor="middle" transform="translate(' + (C + 0.42) + " " + (c.y + 0.5) + ') rotate(90)">';
       else if (side === "T") t = '<text class="door-t" text-anchor="middle" x="' + (c.x + 0.5) + '" y="-0.3">';
@@ -542,6 +548,23 @@ details summary { cursor: pointer; color: var(--muted); }
     if (sc.dark) { s.push('<rect class="dark-overlay" x="0" y="0" width="' + C + '" height="' + R + '"/><text class="dark-t" x="' + (C / 2) + '" y="0.7" text-anchor="middle">dark</text>'); }
     s.push("</svg>");
     return s.join("");
+  }
+  // the room view's text alternative: what the plan draws, in words (aria-describedby on the room SVG)
+  function describeScene(sc) {
+    var out = sc.items.filter(function (it) { return it.k !== "floor" && it.k !== "door"; }).map(function (it) {
+      var f = [];
+      if (it.open !== undefined) f.push(it.open ? "open" : "closed");
+      if (it.on) f.push("on");
+      if (it.broken) f.push("broken");
+      if (it.kids) f.push(it.kids + " on or in it");
+      return (it.label || it.key) + (f.length ? " (" + f.join(", ") + ")" : "");
+    });
+    sc.conns.forEach(function (c) { out.push((c.dr ? "door to " : "doorway to ") + roomLabel(c.to) + (c.dr ? " (" + (c.lk ? "locked" : c.op ? "open" : "closed") + ")" : "")); });
+    sc.hazards.forEach(function (h) { out.push("hazard " + h[2] + " at cell " + h[0] + ", " + h[1]); });
+    if (sc.wet.length) out.push(sc.wet.length + " wet cell" + (sc.wet.length === 1 ? "" : "s"));
+    Object.keys(sc.people).sort().forEach(function (pid) { var p = sc.people[pid]; out.push("person " + (p.label || p.l || pid)); });
+    Object.keys(sc.pets).sort().forEach(function (pid) { var p = sc.pets[pid]; out.push("pet " + (p.species || p.sp || p.label || p.l || pid)); });
+    return out.join("; ");
   }
   function legend() {
     var oracle = S.view === "oracle";
@@ -641,7 +664,7 @@ details summary { cursor: pointer; color: var(--muted); }
         '<span class="sok ' + (st.ok ? "y" : "n") + '">' + (st.ok ? "✓" : "✗" + (st.ca ? " " + esc(st.ca) : "")) + "</span>" +
         (st.ts !== undefined ? '<span class="st">' + hms(st.ts) + "</span>" : "") + "</div>" +
         (st.pa ? '<div class="sparams" title="' + esc(st.pa) + '">' + esc(trunc(st.pa, 90)) + "</div>" : "") +
-        '<div class="smsg">' + esc(trunc(stepMessage(st) || "", 240)) + "</div>" + marksHtml(i + 1) + "</div>");
+        '<div class="smsg">' + esc(trunc(stepMessage(st) || "", 240)) + "</div>" + (st.dv ? '<span class="mk">re-run differs</span>' : "") + marksHtml(i + 1) + "</div>");
     });
     $("stepList").innerHTML = N ? rows.join("") : '<div class="na">No steps</div>';
     buildMarkStrip();
@@ -746,8 +769,10 @@ details summary { cursor: pointer; color: var(--muted); }
     if (sc.na) {
       $("roomView").innerHTML = '<div class="na">The perceived view is unavailable at this step (the re-run diverged from the recording; see the warnings).</div>';
       $("robotLine").textContent = "";
+      $("roomDesc").textContent = "";
     } else {
       $("roomView").innerHTML = roomSvg(sc);
+      $("roomDesc").textContent = describeScene(sc);
       var rb = sc.robot, parts = ["Robot at cell (" + rb.x + ", " + rb.y + ")", rb.posture || "standing", "holding: " + (rb.held.join(", ") || "nothing")];
       if (rb.battery !== undefined) parts.push("battery " + rb.battery + "%");
       if (sc.light !== undefined) parts.push("light " + sc.light);
@@ -766,6 +791,10 @@ details summary { cursor: pointer; color: var(--muted); }
     $("stepLabel").textContent = "frame " + S.f + " / " + N + "  ·  sim " + hms(t) + (O && O[S.f].clk ? "  ·  " + O[S.f].clk.replace("T", " ") : "");
     $("scrub").value = S.f;
     $("bPlay").textContent = S.playing ? "Pause" : "Play";
+    if (!S.playing || S.speed <= 1) {   // announce each step, except during fast playback
+      var cur = STEPS[S.f - 1], es = $("evalBody").querySelector(".ev-status");
+      $("live").textContent = (cur ? "Step " + S.f + ", " + cur.a + ", " + (cur.ok ? "ok" : "refused") : "Initial state") + (es ? ", " + es.textContent : "");
+    }
   }
   function setFrame(f, scroll) { S.f = Math.max(0, Math.min(N, f)); render(scroll); }
   function stop() { S.playing = false; if (S.timer) clearInterval(S.timer); S.timer = null; render(); }
@@ -797,6 +826,7 @@ details summary { cursor: pointer; color: var(--muted); }
   $("stepList").addEventListener("click", function (e) { var row = e.target.closest(".step[data-i]"); if (row) setFrame(+row.getAttribute("data-i") + 1, false); });
   $("markStrip").addEventListener("click", function (e) { var tick = e.target.closest("i[data-f]"); if (tick) setFrame(+tick.getAttribute("data-f"), true); });
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { $("tooltip").hidden = true; return; }
     var tag = (e.target && e.target.tagName) || "";
     if (tag === "SELECT" || tag === "TEXTAREA" || (tag === "INPUT" && e.target.type !== "range" && e.target.type !== "checkbox")) return;
     if (e.key === "ArrowRight") { setFrame(S.f + 1, true); e.preventDefault(); }
@@ -806,6 +836,7 @@ details summary { cursor: pointer; color: var(--muted); }
     else if (e.key === " " && tag !== "BUTTON") { if (S.playing) stop(); else play(); e.preventDefault(); }
   });
   render();
+  if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { applyTheme(); });
 })();
 </script>
 </body>

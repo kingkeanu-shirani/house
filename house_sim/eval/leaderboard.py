@@ -2889,7 +2889,7 @@ details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:8px}
 details .card{border-radius:4px}
 .card.metrics{max-width:720px}
 a{color:var(--accent)}
-@media (max-width:600px){main{padding:24px 16px 48px}}
+@media (max-width:600px){main{padding:24px 16px 48px}.agent{position:static}}
 </style>
 </head>
 <body>
@@ -3069,7 +3069,7 @@ def render_html(summary, out_dir="reports"):
         groups.setdefault((row["split"], row.get("track", "standard")), []).append(row)
     bodies = []
     for (split, track), members in groups.items():
-        body = ['<tr class="group"><th colspan="{}"><span>{}</span></th></tr>'.format(len(head), _group_label(split, track))]
+        body = ['<tr class="group"><th colspan="{}" scope="rowgroup"><span>{}</span></th></tr>'.format(len(head), _group_label(split, track))]
         for row in members:
             m = row["metrics"]
             chance = (row.get("chance_corrected") or {}).get("value")
