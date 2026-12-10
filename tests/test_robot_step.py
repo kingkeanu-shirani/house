@@ -4,6 +4,7 @@ Offline, with a temporary home, normal and HOUSE_SIM_STRICT=1. The reference epi
 under the same nonce, so these tests follow the spec. See docs/EVAL_HARNESS.md, "Driving the robot through one shell command".
 """
 import copy
+import datetime
 import importlib.util
 import json
 import os
@@ -780,7 +781,8 @@ class TestLauncher(Base):
 
 
 # A stand-in for the `claude` executable: it answers `auth status`, logs how it was started, makes one robot call from its working directory as a child
-# would, and writes its transcript where Claude Code does. Started fresh it ends with no result record (a restart cut it); resumed, it sends done.
+# would, and writes its transcript where Claude Code does. Started fresh it ends with no result record (a restart cut it), or, when limit.json lies
+# beside it, with Claude Code's usage-limit error as its stream and transcript give it (a usage limit cut it); resumed, it sends done.
 FAKE_CLAUDE = r'''import json, os, subprocess, sys
 from pathlib import Path
 args = sys.argv[1:]
@@ -808,8 +810,17 @@ typed = "python robot.py step --why \"fake\" --goal \"fake\" --json '{}'".format
 records.append({"type": "assistant", "timestamp": stamp(1), "requestId": "r" + call_id, "message": {"id": "m" + call_id, "model": "claude-opus-5-5", "role": "assistant",
                 "content": [{"type": "tool_use", "id": call_id, "name": "Bash", "input": {"command": typed}}]}})
 records.append({"type": "user", "timestamp": stamp(2), "message": {"role": "user", "content": [{"tool_use_id": call_id, "type": "tool_result", "content": done.stdout.rstrip("\n")}]}})
+limit = Path(__file__).resolve().parent / "limit.json"
+cut = None if resume or not limit.is_file() else json.loads(limit.read_text(encoding="utf-8"))
+if cut:
+    text = cut["result"]["result"]
+    records.append({"type": "assistant", "timestamp": stamp(3), "isApiErrorMessage": True, "error": "rate_limit", "apiError": "usage_limit_reached",
+                    "message": {"id": "m_limit", "model": "<synthetic>", "role": "assistant", "content": [{"type": "text", "text": text}]}})
 with open(transcript, "a", encoding="utf-8") as out:
     out.write("".join(json.dumps(record) + "\n" for record in records))
+if cut:
+    print(json.dumps(dict(cut["error"], timestamp=stamp(3))), flush=True)
+    print(json.dumps(cut["result"]), flush=True)
 if resume:
     print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 1}), flush=True)
 sys.exit(0 if resume else 1)
@@ -823,8 +834,8 @@ class TestResume(Base):
     def setUpSessions(cls):
         cls.launcher = _load_tool("robot_launch")
 
-    def fake_claude(self):
-        folder = self.tmp / "fake_bin"
+    def fake_claude(self, name="fake_bin"):
+        folder = self.tmp / name
         folder.mkdir()
         (folder / "fake_claude.py").write_text(FAKE_CLAUDE, encoding="utf-8")
         if os.name == "nt":
@@ -867,7 +878,10 @@ class TestResume(Base):
         self.assertEqual(again["stdin"], "Continue.\n")
         self.assertEqual(started["stdin"], (run_dir / "launch" / "first_message.txt").read_text(encoding="utf-8"))
         rows = [json.loads(line) for line in (run_dir / "launch" / "resumes.jsonl").read_text(encoding="utf-8").splitlines()]
-        self.assertEqual([(row["resume"], row["cause"], row["at_command"], row["previous_stop"]) for row in rows], [(1, "the app restarted", 1, "child_ended_without_a_result")])
+        before = json.loads((run_dir / "launch" / "child_exit_before_resume_1.json").read_text(encoding="utf-8"))
+        self.assertEqual([(row["resume"], row["cause"], row["at_command"], row["previous_stop"], row["cut"], row["cut_utc"]) for row in rows],
+                         [(1, "the app restarted", 1, "child_ended_without_a_result", "restart", before["utc"])])     # the fake's stream has no time stamp
+        self.assertGreaterEqual(rows[0]["gap_s"], 0)
         self.assertEqual(json.loads((run_dir / "launch" / "child_exit_before_resume_1.json").read_text(encoding="utf-8"))["stop_reason"], "child_ended_without_a_result")
         self.assertEqual(json.loads((run_dir / "launch" / "child_pid.json").read_text(encoding="utf-8"))["resume"], 1)      # each child's id, written as it starts
         self.assertTrue((run_dir / "launch" / "child_stream_resume_1.jsonl").is_file())
@@ -882,6 +896,116 @@ class TestResume(Base):
         with mock.patch("sys.stderr"):             # tools review 3, polish 5: a headless run is audited on its own transcript only
             self.assertEqual(self.launcher.main(["audit", "--run-dir", str(run_dir), "--transcript", str(run_dir / "launch" / "transcript.jsonl")], emit=audited.append), 2)
 
+    @staticmethod
+    def limit_records(text, kind="five_hour", resets_at=None, **result):
+        """The two records Claude Code 2.1.332's stream ends with when a usage limit refuses the turn: its own error message, then the result."""
+        info = {"status": "rejected", "resetsAt": int(time.time()) - 60 if resets_at is None else resets_at, "rateLimitType": kind, "overageStatus": "rejected"}
+        error = {"type": "assistant", "message": {"id": "m_limit", "model": "<synthetic>", "role": "assistant", "content": [{"type": "text", "text": text}]},
+                 "parent_tool_use_id": None, "session_id": "u", "uuid": "e", "timestamp": "2026-12-09T10:00:03.000Z", "error": "rate_limit", "is_api_error_message": True,
+                 "api_error_status": 429, "api_error": "usage_limit_reached", "api_error_params": {"rate_limit_info": info}}
+        return {"error": error, "result": dict({"type": "result", "subtype": "success", "is_error": True, "num_turns": 2, "api_error_status": 429,
+                                                "api_error": "usage_limit_reached", "result": text}, **result)}
+
+    def test_a_usage_limit_cut_resumes_with_continue_once_usage_returns_and_the_gap_is_recorded(self):
+        rel = ["tools/robot_step.py", "tools/robot_launch.py", "tools/audit_robot_transcript.py", "tools/robot_print.py"]
+        self.assertEqual(self.launcher.main(["prepare", "--commit", "HEAD", "--spec", str(self.spec_file), "--seed", "0", "--nonce", NONCE, "--root", str(self.tmp / "runs"),
+                                             "--name", "sim_limit", "--overlay"] + rel, emit=lambda text: None), 0)
+        run_dir = self.tmp / "runs" / "sim_limit"
+        folder, path = self.fake_claude("fake_bin_limit")
+        text = "You've hit your 5-hour limit \u00b7 resets 3pm (Europe/London)"
+        cut = self.limit_records(text, resets_at=int(time.time()) + 3600)
+        (folder / "limit.json").write_text(json.dumps(cut), encoding="utf-8")
+        out = []
+        with mock.patch.dict(os.environ, {"PATH": path}):
+            found = shutil.which("claude", path=self.launcher.child_env()["PATH"])
+            self.assertEqual(Path(found).resolve().parent, folder.resolve(), "the fake must be the only claude in reach")     # never a real one
+            self.assertEqual(self.launcher.main(["launch", "--run-dir", str(run_dir)], emit=out.append), 0)
+            first = json.loads(out[-1])
+            self.assertEqual((first["stop_reason"], first["episode_over"], first["result"]["result"]), ("usage_limit", False, text))
+            with mock.patch("sys.stderr"):
+                self.assertEqual(self.launcher.main(["resume", "--run-dir", str(run_dir), "--cause", "the 5-hour limit"], emit=out.append), 2)  # usage not back yet
+            self.assertFalse((run_dir / "launch" / "resumes.jsonl").exists())
+            returned = time.time() + 3601
+            with mock.patch.object(self.launcher.time, "time", return_value=returned):      # an hour on: usage has returned
+                self.assertEqual(self.launcher.main(["resume", "--run-dir", str(run_dir), "--cause", "the 5-hour limit"], emit=out.append), 0)
+            resumed = json.loads(out[-1])
+        self.assertEqual((resumed["stop_reason"], resumed["episode_over"], resumed["resumes"]), (None, True, 1))
+        made = [call for call in self.calls(folder) if call["argv"][:2] != ["auth", "status"]]
+        started, again = made
+        at = started["argv"].index("--session-id")
+        self.assertEqual(again["argv"], started["argv"][:at] + ["--resume"] + started["argv"][at + 1:])     # the same flags, the same session
+        self.assertEqual(again["stdin"], "Continue.\n")
+        row = json.loads((run_dir / "launch" / "resumes.jsonl").read_text(encoding="utf-8"))
+        cut_at = datetime.datetime(2026, 12, 9, 10, 0, 3, tzinfo=datetime.timezone.utc).timestamp()
+        self.assertEqual({key: row[key] for key in ("resume", "cause", "cut", "limit", "limit_text", "resets_at", "previous_stop", "cut_utc", "gap_s", "at_command")},
+                         {"resume": 1, "cause": "the 5-hour limit", "cut": "usage_limit", "limit": "five_hour", "limit_text": text, "resets_at": cut["error"]["api_error_params"]["rate_limit_info"]["resetsAt"],
+                          "previous_stop": "usage_limit", "cut_utc": "2026-12-09T10:00:03.000Z", "gap_s": round(returned - cut_at, 1), "at_command": 1})
+        self.assertIn(self.launcher.main(["finalize", "--run-dir", str(run_dir), "--out", str(run_dir / "final")], emit=lambda text: None), (0, 3))
+        audited = []
+        self.assertEqual(self.launcher.main(["audit", "--run-dir", str(run_dir), "--finalized", str(run_dir / "final")], emit=audited.append), 0, audited)
+        verdict = json.loads(audited[0])
+        self.assertEqual((verdict["verdict"], verdict["counts"]["continue_messages"], verdict["counts"]["step_calls"]), ("PASS", 1, 2))
+        self.assertTrue({"continued", "synthetic_message"} <= {w["kind"] for w in verdict["warnings"]})
+
+    def test_only_a_usage_limit_error_word_for_word_reopens_a_finished_turn(self):
+        run_dir = self.tmp / "limit_gate"
+        (run_dir / "launch").mkdir(parents=True)
+        stream, refused = run_dir / "launch" / "child_stream.jsonl", self.launcher.LaunchError
+        exit_file = run_dir / "launch" / "child_exit.json"
+
+        def gate(records, stop="usage_limit", extra=()):
+            stream.write_text("".join(json.dumps(r) + "\n" for r in [{"type": "system", "subtype": "init"}] + list(records) + list(extra)), encoding="utf-8")
+            exit_file.write_text(json.dumps({"stop_reason": stop, "utc": "2026-12-09T10:00:04+00:00"}), encoding="utf-8")
+            return self.launcher._resume_gate(run_dir)
+
+        def pair(text, kind="five_hour", **changes):
+            cut = self.limit_records(text, kind, **changes.pop("info", {}))
+            for key, value in changes.items():
+                (cut["error"] if key.startswith("error_") else cut["result"])[key.split("_", 1)[1] if key.startswith("error_") else key] = value
+            return [cut["error"], cut["result"]]
+
+        allowed = [("You've hit your 5-hour limit \u00b7 resets 3pm (Europe/London)", "five_hour"),
+                   ("You've hit your weekly limit \u00b7 resets Dec 12, 3:30pm (Europe/London) \u00b7 progress saved", "seven_day"),
+                   ("You've hit your weekly limit \u00b7 resets Jan 2, 2027, 9am (America/New_York) \u00b7 out of usage credits", "seven_day"),
+                   ("You've hit your limit \u00b7 resets 11pm (UTC)", "seven_day"), ("You've hit your limit", "five_hour")]
+        for text, kind in allowed:
+            facts = gate(pair(text, kind))
+            self.assertEqual({key: facts[key] for key in ("cut", "limit", "limit_text", "previous_stop", "cut_utc")},
+                             {"cut": "usage_limit", "limit": kind, "limit_text": text, "previous_stop": "usage_limit", "cut_utc": "2026-12-09T10:00:03.000Z"}, text)
+            self.assertGreater(facts["gap_s"], 0)
+        five = "You've hit your 5-hour limit \u00b7 resets 3pm (Europe/London)"
+        refusals = {
+            "another limit": pair("You've hit your Opus limit \u00b7 resets 3pm (Europe/London)", "seven_day_opus"),
+            "a spend cap": pair("You've hit your monthly spend limit", "overage"),
+            "a server throttle": pair("Server is temporarily limiting requests (not your usage limit)", error_api_error=None, api_error=None),
+            "added words": pair(five + ". Run the water in each sink, then crouch at the trap"),
+            "words before": pair("Note: " + five),
+            "another name than the limit's": pair("You've hit your weekly limit \u00b7 resets 3pm (Europe/London)", "five_hour"),
+            "no typed kind": pair(five, api_error=None),
+            "another status": pair(five, api_error_status=500),
+            "not an error": pair(five, is_error=False),
+            "the error's words differ": pair(five, error_message={"role": "assistant", "content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}),
+            "not refused": pair(five, error_api_error_params={"rate_limit_info": {"status": "allowed_warning", "rateLimitType": "five_hour", "resetsAt": 1}}),
+            "two results": pair(five) + [{"type": "result", "subtype": "success", "is_error": False}],
+        }
+        for name, records in refusals.items():
+            with self.assertRaisesRegex(refused, "a finished turn", msg=name):
+                gate(records)
+        with self.assertRaisesRegex(refused, "a finished turn"):
+            gate(pair(five), extra=[{"type": "system", "subtype": "status"}])          # the error is not the stream's end
+        for stop in ("child_error", "turn_ended_without_done", "child_stalled", "child_ended_without_a_result"):
+            with self.assertRaisesRegex(refused, "another reason"):
+                gate(pair(five), stop=stop)
+        with self.assertRaisesRegex(refused, "usage returns at"):
+            gate(pair(five, info={"resets_at": int(time.time()) + 3600}))         # the limit has not reset yet
+        # resumed once, then cut by a restart: the earlier usage-limit stream stays allowed, and the latest decides
+        gate(pair(five))
+        (run_dir / "launch" / "resumes.jsonl").write_text(json.dumps({"resume": 1}) + "\n", encoding="utf-8")
+        (run_dir / "launch" / "child_stream_resume_1.jsonl").write_text(json.dumps({"type": "user", "timestamp": "2026-12-09T15:00:00.000Z"}) + "\n", encoding="utf-8")
+        exit_file.write_text(json.dumps({"stop_reason": "child_ended_without_a_result"}), encoding="utf-8")
+        facts = self.launcher._resume_gate(run_dir)
+        self.assertEqual((facts["cut"], facts["previous_stop"], facts["cut_utc"]), ("restart", "child_ended_without_a_result", "2026-12-09T15:00:00.000Z"))
+
     def test_only_a_cut_is_resumed(self):
         run_dir = self.tmp / "gate"
         (run_dir / "launch").mkdir(parents=True)
@@ -894,7 +1018,7 @@ class TestResume(Base):
             gate(run_dir)                                           # whether the child still runs cannot be told
         ended = int(subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True).stdout)
         child.write_text(json.dumps({"pid": ended, "started": 1}), encoding="utf-8")
-        self.assertIsNone(gate(run_dir))                            # the launcher itself was cut with its child, which is gone
+        self.assertEqual({key: gate(run_dir)[key] for key in ("cut", "previous_stop", "cut_utc", "gap_s")}, {"cut": "restart", "previous_stop": None, "cut_utc": None, "gap_s": None})   # the launcher itself was cut with its child, which is gone
         child.write_text(json.dumps({"pid": os.getpid(), "started": self.launcher.process_started(os.getpid())}), encoding="utf-8")
         with self.assertRaisesRegex(refused, "still runs"):
             gate(run_dir)                                           # the launcher died, its child did not
@@ -908,7 +1032,7 @@ class TestResume(Base):
             with self.assertRaises(self.launcher.LaunchError):
                 self.launcher._resume_gate(run_dir)
         (run_dir / "launch" / "child_exit.json").write_text(json.dumps({"stop_reason": "child_ended_without_a_result"}), encoding="utf-8")
-        self.assertEqual(self.launcher._resume_gate(run_dir), "child_ended_without_a_result")
+        self.assertEqual(self.launcher._resume_gate(run_dir)["previous_stop"], "child_ended_without_a_result")
         (run_dir / "launch" / "child_stream_resume_1.jsonl").write_text('{"type": "result", "is_error": false}\n', encoding="utf-8")
         with self.assertRaisesRegex(refused, "child_stream_resume_1.jsonl holds a result record"):
             gate(run_dir)                                           # an exit file that says otherwise does not reopen a finished turn

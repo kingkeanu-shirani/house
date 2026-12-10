@@ -34,7 +34,11 @@ A run cut by a restart is resumed, never replaced: `resume` starts the same chil
 `--session-id ID`, and the single message "Continue." on stdin. Only a cut qualifies: the launcher itself never saw its child end (no
 child_exit.json) and that child no longer runs (launch/child_pid.json, written as each child starts: its process id and start time), or the child
 ended with no result record; the episode is not over; and no stream of the run holds a result record (a turn that ended is finalized, never resumed).
-A child that ended its turn, stalled, hit a limit or erred is not resumed. Each resume is a row of launch/resumes.jsonl (the cause the operator gives, the stored command count), its stream is
+The one exception is a run cut by a usage limit, the 5-hour or the weekly one (the owner's ruling of 2026-12-09): a result record that is Claude Code's
+own usage-limit error, word for word (USAGE_LIMIT_TEXT) with the fields its stream gives it, and the last record of its stream. That run is resumed the
+same way once the limit's reset time has passed, never replaced. A child that ended its turn otherwise, stalled, hit another limit or erred is not
+resumed. Each resume is a row of launch/resumes.jsonl (the cause the operator gives, the kind of cut, for a usage limit Claude Code's words, the limit and
+its reset time, when the cut came and the gap until the resume, and the stored command count), its stream is
 launch/child_stream_resume_K.jsonl, the earlier child_exit.json is kept as child_exit_before_resume_K.json, and the transcript is copied again
 after the resume. The audit counts each "Continue." and voids on any other message after the first.
 """
@@ -62,7 +66,14 @@ ROOT = Path(__file__).resolve().parent.parent
 WORK = "work"                           # the child's working directory
 MODEL = "claude-opus-5-5"               # frozen for the runs (default effort, so no --effort)
 ALLOWED_TOOLS = "Bash(python robot.py *)"
-CONTINUE_TEXT = "Continue."             # the single message a run cut by a restart is resumed with
+CONTINUE_TEXT = "Continue."             # the single message a cut run (a restart or a usage limit) is resumed with
+# A usage-limit cut, the only finished turn that is resumed. Claude Code 2.1.332's own words for a refused 5-hour or weekly limit (its rate-limit
+# message builder, read from the installed bundle): the limit's name, or the plain "limit" when usage credits were refused as well, its reset time as it
+# formats it, then its optional suffixes. Its stream marks that turn api_error "usage_limit_reached", status 429, and names the limit in rate_limit_info.
+USAGE_LIMITS = {"five_hour": "5-hour limit", "seven_day": "weekly limit"}
+_RESETS = r"(?: \u00b7 resets (?:[A-Z][a-z]{2} \d{1,2}, (?:\d{4}, )?)?\d{1,2}(?::\d{2})?[ap]m \([A-Za-z0-9_+/-]+\))"     # its time, then the IANA time zone
+USAGE_LIMIT_TEXT = re.compile(r"You've hit your (?:(?P<name>5-hour limit|weekly limit)" + _RESETS + r"?(?: \u00b7 progress saved)?(?: \u00b7 out of usage credits)?"
+                              r"|limit(?:" + _RESETS + r"(?: \u00b7 progress saved)?)?)")
 AUTOCOMPACT = "auto"                    # frozen: compaction is disclosed by audit check A7, an overflow would end the run
 ARCHIVE_PATHS = ("house_sim", "tools", "tasks")     # what a run needs of the commit; the fingerprints cover house_sim
 DEFAULT_ROOT = Path.home() / "robot_run"
@@ -444,7 +455,7 @@ def cmd_launch(args, resume=False):
     if resume:
         previous = _resume_gate(run_dir)
     elif _launched(run_dir) and not args.dry:
-        raise LaunchError("this run directory has been launched already: no retries (a run cut by a restart is resumed: `resume`)")
+        raise LaunchError("this run directory has been launched already: no retries (a run cut by a restart or a usage limit is resumed: `resume`)")
     if args.dry:
         return {"dry": True, "resume": resume, "cwd": (run_dir / WORK).as_posix(), "command": subprocess.list2cmdline(command) + ' < "{}"'.format(message), "argv": command,
                 "stdin": CONTINUE_TEXT if resume else message.name, "env_names": sorted(env), "env_fixed": FIXED_ENV, "commit": meta["commit"], "from_commit_alone": meta["from_commit_alone"],
@@ -459,7 +470,7 @@ def cmd_launch(args, resume=False):
             handle.write(CONTINUE_TEXT + "\n")
         if (run_dir / "launch" / "child_exit.json").exists():
             os.replace(str(run_dir / "launch" / "child_exit.json"), str(run_dir / "launch" / "child_exit_before{}.json".format(suffix)))
-        row = {"resume": number, "utc": _now(), "cause": args.cause, "at_command": _stored_commands(run_dir), "previous_stop": previous, "auth": auth}
+        row = dict({"resume": number, "utc": _now(), "cause": args.cause, "at_command": _stored_commands(run_dir)}, **previous, auth=auth)
         with open(run_dir / "launch" / "resumes.jsonl", "a", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     else:
@@ -489,21 +500,66 @@ def _stored_commands(run_dir):
     return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip()) if path.is_file() else 0
 
 
+def _records(stream):
+    records = []
+    for line in stream.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
+
+
+def usage_limit_cut(records):
+    """-> None when no turn of these stream records ended; the cut's facts when they end with Claude Code's own error for a 5-hour or weekly usage
+    limit, exactly as its stream gives it (the result the last record, and the error the last assistant record before it). Raises on any other result."""
+    results = [record for record in records if record.get("type") == "result"]
+    if not results:
+        return None
+    result = results[-1]
+    error = next((record for record in reversed(records) if record.get("type") == "assistant"), {})
+    info = (error.get("api_error_params") or {}).get("rate_limit_info") or {}
+    text = result.get("result")
+    words = USAGE_LIMIT_TEXT.fullmatch(text) if isinstance(text, str) else None
+    said = [block.get("text") for block in (error.get("message") or {}).get("content") or [] if isinstance(block, dict)]
+    if not (len(results) == 1 and records[-1] is result and words and said == [text] and info.get("status") == "rejected"
+            and info.get("rateLimitType") in USAGE_LIMITS and words.group("name") in (None, USAGE_LIMITS.get(info.get("rateLimitType")))
+            and (result.get("subtype"), result.get("is_error"), result.get("api_error"), result.get("api_error_status")) == ("success", True, "usage_limit_reached", 429)
+            and (error.get("error"), error.get("is_api_error_message"), error.get("api_error")) == ("rate_limit", True, "usage_limit_reached")):
+        raise LaunchError("a result record that is not Claude Code's own 5-hour or weekly usage-limit error ({!r}): the turn ended, and a finished turn is "
+                          "finalized, never resumed".format(str(text)[:200]))
+    return {"limit": info["rateLimitType"], "limit_text": text, "resets_at": info.get("resetsAt")}
+
+
 def _resume_gate(run_dir):
-    """Only a run cut by a restart is resumed: launched, not over, no turn of it ended, and the child either never seen to end and no longer
-    running, or ended with no result. -> the earlier stop, or None."""
+    """Only a cut run is resumed: launched, not over, and either cut by a restart (no turn of it ended, and the child either never seen to end and
+    no longer running, or ended with no result) or cut by a 5-hour or weekly usage limit (usage_limit_cut) whose reset time has passed.
+    -> the cut's facts: the earlier stop, the kind of cut, when it came (the last time stamp the child wrote, else its exit file's), the gap from
+    then to now and, for a usage limit, Claude Code's words, the limit and its reset time."""
     if not _launched(run_dir):
         raise LaunchError("this run directory was never launched: nothing to resume")
     if _episode_over(run_dir):
         raise LaunchError("the episode is over: nothing to resume")
-    for stream in sorted((run_dir / "launch").glob("child_stream*.jsonl")):
-        for line in stream.read_text(encoding="utf-8", errors="replace").splitlines():
-            try:
-                ended = json.loads(line).get("type") == "result"
-            except (ValueError, AttributeError):
-                continue
-            if ended:
-                raise LaunchError("{} holds a result record: the turn ended, and a finished turn is finalized, never resumed".format(stream.name))
+    streams = sorted((run_dir / "launch").glob("child_stream*.jsonl"))
+    resumes = len(_resumes(run_dir))
+    latest = run_dir / "launch" / "child_stream{}.jsonl".format("_resume_{}".format(resumes) if resumes else "")
+    cut, stamps = None, []
+    for stream in streams:
+        records = _records(stream)
+        try:
+            found = usage_limit_cut(records)
+        except LaunchError as exc:
+            raise LaunchError("{} holds {}".format(stream.name, exc))
+        if stream == latest:
+            cut, stamps = found, [record["timestamp"] for record in records if isinstance(record.get("timestamp"), str)]
+    facts = {"cut": "usage_limit" if cut else "restart", "previous_stop": None}
+    if cut:
+        if cut["resets_at"] is None or time.time() < cut["resets_at"]:
+            raise LaunchError("usage returns at {} (rate_limit_info resetsAt): a run cut by a usage limit is resumed once it has".format(
+                datetime.fromtimestamp(cut["resets_at"], timezone.utc).isoformat() if cut["resets_at"] else "an unknown time"))
+        facts.update(cut)
     path = run_dir / "launch" / "child_exit.json"
     if not path.is_file():                  # the launcher itself was cut: its child must be gone too
         child = run_dir / "launch" / "child_pid.json"
@@ -513,11 +569,19 @@ def _resume_gate(run_dir):
         now = process_started(started.get("pid"))
         if now is not None and (now == -1 or now == started.get("started")):
             raise LaunchError("the child (process {}) still runs: stop it, or wait for it to end, before a resume".format(started.get("pid")))
-        return None
-    stop = json.loads(path.read_text(encoding="utf-8")).get("stop_reason")
-    if stop != "child_ended_without_a_result":
-        raise LaunchError("the child ended for another reason ({}): only a run cut by a restart is resumed".format(stop))
-    return stop
+        return _gap(facts, stamps[-1] if stamps else None)
+    exit_info = json.loads(path.read_text(encoding="utf-8"))
+    stop = exit_info.get("stop_reason")
+    if stop != ("usage_limit" if cut else "child_ended_without_a_result"):
+        raise LaunchError("the child ended for another reason ({}): only a run cut by a restart or by a 5-hour or weekly usage limit is resumed".format(stop))
+    facts["previous_stop"] = stop
+    return _gap(facts, stamps[-1] if stamps else exit_info.get("utc"))
+
+
+def _gap(facts, cut_utc):
+    """The cut's time and the seconds from it to now, the resume (None when no time stamp says when it came)."""
+    at = datetime.fromisoformat(cut_utc.replace("Z", "+00:00")).timestamp() if cut_utc else None
+    return dict(facts, cut_utc=cut_utc, gap_s=None if at is None else round(time.time() - at, 1))
 
 
 def cmd_audit(args):
@@ -583,9 +647,9 @@ def _parser():
     launch.add_argument("--dry", action="store_true")
     launch.add_argument("--stall-s", type=float, default=STALL_S)
     launch.add_argument("--max-wall-s", type=float, default=MAX_WALL_S)
-    resume = sub.add_parser("resume", help='a run cut by a restart: the same child, --resume ID, stdin "Continue."')
+    resume = sub.add_parser("resume", help='a run cut by a restart or a 5-hour or weekly usage limit: the same child, --resume ID, stdin "Continue."')
     resume.add_argument("--run-dir", required=True)
-    resume.add_argument("--cause", required=True, help="why the run was cut, as published (for example: the app restarted)")
+    resume.add_argument("--cause", required=True, help="why the run was cut, as published (for example: the app restarted, or the weekly usage limit)")
     resume.add_argument("--dry", action="store_true")
     resume.add_argument("--stall-s", type=float, default=STALL_S)
     resume.add_argument("--max-wall-s", type=float, default=MAX_WALL_S)
