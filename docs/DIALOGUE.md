@@ -202,7 +202,7 @@ legacy topic in `ctx.args["topic"]`, so domain rules keyed on topics (an approva
 
 `report_delivered` runs once per recipient for the whole command: its `record` is the normalized command, not a
 report_log record, so its `subject` may be a list (a list subject) and so may a none_found's `scope` (a
-report_log record always holds one subject and one scope).
+report_log record holds at most one subject and at most one scope).
 
 ## Reporting
 
