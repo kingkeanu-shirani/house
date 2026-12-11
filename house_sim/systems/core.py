@@ -887,7 +887,7 @@ def report(ctx):
     store.setdefault(target, {})[field] = copy.deepcopy(ctx.args["value"])
     if to:
         store[target].setdefault("_to", {})[field] = to
-    if reports.stores_truth(ctx.env):
+    if reports.uses_as_of(ctx.env):
         # an episode scored on the truth at report time (as_of): an issue field keeps its last value's truth
         truth = reports.legacy_truth(w.s, target, field, ctx.args["value"])
         if truth is not None:

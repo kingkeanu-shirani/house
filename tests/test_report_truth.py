@@ -333,6 +333,11 @@ class ClaimHeldTests(unittest.TestCase):
         self.assertTrue(plain.step("report", target="sink_1", field="leak", value="drip")["ok"])
         self.assertNotIn("truth", log(plain)[0])
         self.assertEqual(plain.world.s["reports"]["sink_1"], {"leak": "drip"})
+        # a content-scoring task that does not read the truth at report time keeps no legacy truth either
+        scored = env_of()
+        scored.world.s["facts"]["inspected"] = {"sink_1": True}
+        self.assertTrue(scored.step("report", target="sink_1", field="leak", value="drip")["ok"])
+        self.assertEqual(scored.world.s["reports"]["sink_1"], {"leak": "drip"})
 
     def test_a_leak_claim_is_judged_by_the_truth_when_it_was_made(self):
         def guard_after(*steps, legacy=None):

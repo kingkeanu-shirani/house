@@ -1607,7 +1607,7 @@ footprints `Footprint.fields`, `Footprint.meets(eid, field, record=None)`.
 baseline=None, world=None, answers=None)`, `speech.truth(state, claim, answers=None, env=None)`,
 `speech.validate_said(body)`, `speech.validate_pattern(p)`, `speech.enabled(env)`; `reports.guards(task, state,
 baseline=None, world=None)`, `report(..., corrects=<n>)`, `reports.validate_expectation(exp)` (with `as_of` and
-`held`), `reports.stores_truth(env)` (content-scoring tasks and tasks whose report predicates use `as_of`),
+`held`), `reports.uses_as_of(env)` (a task whose report predicates use `as_of` also stores report truth),
 `reports.legacy_truth(state, target, field, value)` and `reports.legacy_denies(value, issue)` (a legacy issue field's
 truth at report time, kept in `reports.<target>._truth`); the truth tables' `$leak` pseudo-field reads a thing's hidden
 `_leak` record. Core

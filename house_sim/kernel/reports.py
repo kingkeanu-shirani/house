@@ -43,7 +43,7 @@ Report truth (docs/design/VERIFY_HARDENING.md 13.6, WP4), for an episode that sc
   quantities, cooling food), within "tol" in the expectation's unit; a finding, status or none_found holds when its
   claim held then (a claim that something is so once the truth confirmed it, a denial unless the truth showed what it
   denies); a record without a stored truth never matches. A task whose report predicates use "as_of" stores report
-  truth too (stores_truth), and there a legacy field that names an issue ("leak") keeps the truth of its last value in
+  truth too (uses_as_of), and there a legacy field that names an issue ("leak") keeps the truth of its last value in
   reports.<target>._truth (legacy_truth: "denies" when the value is a denial word, legacy_denies); its record then
   carries that issue unless the value denies it, so {"kind": "field", "issue": "leak"} selects the legacy leak claims.
 * "held": false matches a record that does not hold: with "as_of", a claim that did not hold when made; else a value
@@ -705,7 +705,7 @@ def _legacy_records(state):
                     "value": fields[field], "to": [to] if to else [], "channel": None, "delivered": {},
                     "location": root_room(state, target), "legacy": True}
             if isinstance(truths.get(field), dict):
-                item["truth"] = truths[field]           # stored with the last value (stores_truth episodes)
+                item["truth"] = truths[field]           # stored with the last value (uses_as_of tasks)
                 if item["t"] is None:
                     item["t"] = truths[field].get("t")
                 if not truths[field].get("denies"):
@@ -1105,11 +1105,15 @@ def perceivability_gaps(env, records, notices=None, granted=None):
 # truth at report time and the report guards (VERIFY_HARDENING 13.6, WP4)
 
 def _content_on(env):
-    """Whether report truth is stored: an episode that scores content (speech.enabled), or one whose report
-    predicates compare with the truth at report time (a `report` or `report_set` with "as_of")."""
+    """Whether typed records store their truth: an episode that scores content (speech.enabled), or one whose report
+    predicates compare with the truth at report time (uses_as_of)."""
     from . import speech
-    if speech.enabled(env):
-        return True
+    return speech.enabled(env) or uses_as_of(env)
+
+
+def uses_as_of(env):
+    """Whether the episode's task has a `report` or `report_set` predicate with "as_of" (then a legacy issue field also
+    keeps its truth at report time: legacy_truth)."""
     task = getattr(env, "_task", None) if env is not None else None
     if not isinstance(task, dict):
         return False
@@ -1135,11 +1139,6 @@ def _uses_as_of(node, depth=0):
     if isinstance(node, list):
         return any(_uses_as_of(v, depth + 1) for v in node)
     return False
-
-
-def stores_truth(env):
-    """Whether this episode stores report truth (typed records' "truth", legacy issue fields' "_truth")."""
-    return _content_on(env)
 
 
 # a legacy issue field's value that says the issue is not there (allow-list: any other value, a part's name or a
