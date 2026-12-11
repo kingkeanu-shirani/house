@@ -217,11 +217,20 @@ report(target, field, value, to=?)                     the legacy form, unchange
 
 | kind | needs | scored by |
 |---|---|---|
-| `finding` | subject (one or a list: one record per subject), issue; may give severity and of (the part concerned) | subject, issue (synonyms), severity (within one rank by default, or at least / at most), room, and of when the expectation gives it (both sides through `dialogue.phrase`) |
-| `measurement` | subject, value, unit (quantity optional when the unit names one) | the value in the canonical unit, with a tolerance in the expectation's unit |
+| `finding` | subject (one or a list: one record per subject), issue; may give severity and of (the part concerned, the kind found: a pest's species) | subject, issue (synonyms), severity (within one rank by default, or at least / at most), room, and of when the expectation gives it (both sides through `dialogue.phrase`) |
+| `measurement` | subject, value, unit (quantity optional when the unit names one); may give of (the dimension measured; a quantity given as width, depth or height is kept as of) | the value in the canonical unit, with a tolerance in the expectation's unit; of when the expectation gives it; `"held": false` matches a reading outside value +- tol (in any unit) |
 | `status` | subject, state | the state (synonyms) |
 | `count` | of (a word or type), value, scope (one room, container or the house) | exact or with a tolerance |
 | `none_found` | issue (or of), scope (one, or a list: one record per scope) | the absence claim; pair it with a truth predicate (or forbid it with `not`) |
+
+`of` is stored on any kind and matched through `dialogue.phrase`. A room's air (its temperature, humidity or a gas) may
+be reported on the room or on the instrument read; a spec that scores such a reading accepts both. `corrects=<n>`
+marks a report as the correction of report n: the content guards' contradiction check honours it, but a report stays
+in the log, and the either-form specs' guards count it (the briefing says a correction does not erase a report).
+`"as_of": "report"` judges a finding, status or none_found by the truth when it was made (a claim that something is so
+holds once the truth confirmed it, a denial unless the truth showed what it denies), and with `"held": false` matches
+one that did not hold; a task whose report predicates use `as_of` stores report truth, and there a legacy field that
+names an issue ("leak") keeps its last value's truth too (a denial word, `reports.legacy_denies`, is no claim of it).
 
 **Preconditions.** The subject must be known to the robot: a thing it has perceived this episode or in prior
 knowledge, a room it has been in or has on its map, a person or pet it has seen, or the house ("You have not seen
