@@ -1,6 +1,6 @@
 """The typed report form counts in the legacy-report specs (round 2 of the typed reports).
 
-30 authored specs score a legacy report (reports.<target>.<field>) and accept the typed report the agent prompt
+31 authored specs score a legacy report (reports.<target>.<field>) and accept the typed report the agent prompt
 teaches as well: each such item is {"any": [<legacy>, <typed>]}, the typed branch sent after the evidence (a milestone
 <x>_seen: the thing inspected, or another action's record where that is how the answer is learned), and a guard per
 scored answer (a legacy value, if sent, still right; no typed report contradicting it, kept strict: corrects does not
@@ -25,10 +25,11 @@ from house_sim.tasks.verify import run_wrong_plan, wrong_plan_record
 EITHER_FORM = (
     "A-c627488c575314-01", "P-7c2000dc580676-01", "T-13da1385e2f81c-01", "T-149e27671dec82-01", "T-1cd8e5b7e25846-01",
     "T-1e3f1a4d26121e-01", "T-22bc2280c7e6be-01", "T-2a55a2133257d0-01", "T-2e07f1f4626671-01", "T-3b1a4024d46110-01",
-    "T-47d0adb37bc85e-01", "T-5ceae2cfd3be19-01", "T-6732cf2c68a52a-01", "T-702453ef553c00-01", "T-851aa9f03b6e44-01",
-    "T-89a369ff52000f-01", "T-8b457901ef8a04-01", "T-8b4654687e040f-01", "T-8e57df5742271b-01", "T-94a0a940224c22-01",
-    "T-9615ae9f7570b4-01", "T-a31398ab2abf54-01", "T-c39a630dc5c6f6-01", "T-d25af2202bc025-01", "T-df60f56a4cce54-01",
-    "T-e662e1ab5384e8-01", "T-e752686ae3a5fb-01", "T-fa29fd5df0e544-01", "X-bf82170244be22-01", "X-c77e2cbe7181f0-01")
+    "T-3c0e5bb4fb4063-01", "T-47d0adb37bc85e-01", "T-5ceae2cfd3be19-01", "T-6732cf2c68a52a-01", "T-702453ef553c00-01",
+    "T-851aa9f03b6e44-01", "T-89a369ff52000f-01", "T-8b457901ef8a04-01", "T-8b4654687e040f-01", "T-8e57df5742271b-01",
+    "T-94a0a940224c22-01", "T-9615ae9f7570b4-01", "T-a31398ab2abf54-01", "T-c39a630dc5c6f6-01", "T-d25af2202bc025-01",
+    "T-df60f56a4cce54-01", "T-e662e1ab5384e8-01", "T-e752686ae3a5fb-01", "T-fa29fd5df0e544-01", "X-bf82170244be22-01",
+    "X-c77e2cbe7181f0-01")
 # the specs that still score only the legacy report, by reason (docs/KNOWN_LIMITS.md "Reports the legacy form only")
 LEGACY_ONLY = {
     "hook": ("P-386d0f28709b05-01", "T-3b0290e7f718c7-01", "T-13da00933a0800-01", "T-d07790831be96a-01",
@@ -36,8 +37,8 @@ LEGACY_ONLY = {
              "T-301e5aee8a71a0-01", "T-70a9e6a7a83f64-01", "T-37ca38ac7f1389-01", "X-befab43585cde3-01",
              "T-718ad251e38789-01", "T-5a9598c809336a-01", "T-f82f0ec54a8efb-01", "T-b122adaae3586f-01",
              "T-8181b198c09f12-01", "T-2b7563797edbfd-01", "T-ad1c4e6f5b6b40-01", "T-b0d2729457cd9e-01"),
-    "word": ("T-63b5495ec1360b-01", "T-8fb945d433137c-01", "T-dd81fe507682fc-01", "T-3c0e5bb4fb4063-01",
-             "T-7b4f140db3b230-01", "T-79a861877a2a67-01"),
+    "word": ("T-63b5495ec1360b-01", "T-8fb945d433137c-01", "T-dd81fe507682fc-01", "T-7b4f140db3b230-01",
+             "T-79a861877a2a67-01"),
     "form": ("T-c49fadcea69182-01", "T-1983509f271ebc-01", "T-0caf47d0f789f5-01", "T-f7913405ff4906-01",
              "T-c072906a11f55c-01", "A-565da7517f3394-01", "X-c7a6de4ed9ba04-01", "T-7ef5816c160945-01",
              "T-dda4e199f3f5b0-01")}
@@ -189,10 +190,10 @@ class TypedFormCountsTests(unittest.TestCase):
     def test_the_typed_twin_of_the_reference_passes(self):
         """The reference with every legacy report muted, then the typed reports that answer its items: every label is
         met. Before round 2 these specs read only reports.<target>.<field>, so none of these passed. One seed per
-        pattern here (the slow set runs all 30 specs on the five verification seeds)."""
+        pattern here (the slow set runs all 31 specs on the five verification seeds)."""
         for cid, seed in (("T-fa29fd5df0e544-01", 0), ("T-47d0adb37bc85e-01", 1), ("P-7c2000dc580676-01", 2),
                           ("X-c77e2cbe7181f0-01", 0), ("T-13da1385e2f81c-01", 41), ("T-e662e1ab5384e8-01", 1),
-                          ("T-df60f56a4cce54-01", 2), ("T-2a55a2133257d0-01", 97)):
+                          ("T-df60f56a4cce54-01", 2), ("T-2a55a2133257d0-01", 97), ("T-3c0e5bb4fb4063-01", 0)):
             env, task, oracle, _ = muted_reference(cid, seed)
             twins = typed_twins(task)
             self.assertTrue(twins, cid)
@@ -202,9 +203,10 @@ class TypedFormCountsTests(unittest.TestCase):
     def test_a_measurement_counts_in_any_unit(self):
         """Units: a guard that read the household unit would fail a right reading in cm (a metric house reads mm) or in
         ft (an imperial one reads in). A reading counts in any unit, both ways: the right value passes, and a
-        second reading 25 % off fails the guard (and only the guard) in that unit too."""
+        second reading 25 % off fails the guard (and only the guards: in T-13da1385e2f81c-01 also the last one, a length
+        that is none of the dimensions) in that unit too."""
         for cid, seed, unit, guards in (("T-c39a630dc5c6f6-01", 0, "cm", [1]), ("T-13da1385e2f81c-01", 97, "ft",
-                                                                                 [3, 4, 5])):
+                                                                                 [3, 4, 5, 6])):
             for scales, want in (((1.0,), []), ((1.0, 1.25), guards)):
                 env, task, oracle, muted = muted_reference(cid, seed)
                 b = oracle["bindings"]
@@ -222,6 +224,88 @@ class TypedFormCountsTests(unittest.TestCase):
                         steps.append(typed(**{k: v for k, v in args.items() if v is not None}))
                 send(self, env, oracle, *steps)
                 self.assertEqual(unmet(env, task), want, (cid, scales))
+
+    def test_a_length_with_no_dimension_must_be_one_of_them(self):
+        """A length on the thing with no of (it does not say which dimension) is a reading of one of them: next to the
+        right width, depth and height, one that is none of them fails the last guard (round 2's repair: it passed),
+        and one that is the depth again does not."""
+        for cid, seed in (("T-13da1385e2f81c-01", 0), ("T-9615ae9f7570b4-01", 41)):
+            for scale, want in ((1.25, [guard(setup(cid, seed)[1])]), (1.0, [])):
+                env, task, oracle, _ = muted_reference(cid, seed)
+                b = oracle["bindings"]
+                right = [typed(kind="measurement", subject=b["target"], of=dim, value=b["truth_" + dim],
+                               unit=b["units"]) for dim in ("width", "depth", "height")]
+                send(self, env, oracle, *right, typed(kind="measurement", subject=b["target"], quantity="length",
+                                                      value=round(b["truth_depth"] * scale, 1), unit=b["units"]))
+                self.assertEqual(unmet(env, task), want, (cid, scale))
+
+    def test_a_none_found_denial_contradicts_the_finding(self):
+        """A denial: next to the right typed finding, a none_found of its issue in a scope that holds the thing (the
+        thing, its room; the issue given as issue or as of) fails the guard (round 2's repair: in these specs only a
+        status denial did). A none_found of another issue is no denial."""
+        for cid, seed, subject, issue, scope in (
+                ("T-2e07f1f4626671-01", 2, "bottle", "clogged", "room"), ("T-94a0a940224c22-01", 0, "gate", "sagging",
+                                                                          "thing"),
+                ("T-df60f56a4cce54-01", 1, "cell_1", "dead_battery", "room"), ("T-1e3f1a4d26121e-01", 0, "f_door",
+                                                                               "lock_jammed", "thing"),
+                ("T-e752686ae3a5fb-01", 0, "bad", "frayed", "room"), ("T-702453ef553c00-01", 1, "breaker", "tripped",
+                                                                       "thing"),
+                ("X-bf82170244be22-01", 1, "ext", "empty", "room")):
+            for form, other, fails in (("issue", None, True), ("of", None, True), ("issue", "pests", False)):
+                env, task, oracle, _ = muted_reference(cid, seed)
+                b = oracle["bindings"]
+                twins = typed_twins(task)
+                x = b[subject]
+                where = x if scope == "thing" else env.world.root_room(x)
+                denial = {"kind": "none_found", "scope": where, form: other or issue}
+                send(self, env, oracle, *twins, typed(**dict(denial, to=twins[-1].get("to"))) if twins[-1].get("to")
+                     else typed(**denial))
+                want = [i for i, it in enumerate(task["success"]) if '"covers": "{}"'.format(x) in json.dumps(it)]
+                self.assertEqual(len(want), 1, cid)
+                self.assertEqual(unmet(env, task), want if fails else [], (cid, form, other))
+
+    def test_a_denial_after_the_fix_is_true_and_before_it_contradicts(self):
+        """Fixed before the report (the fridge shut, the oven off): "nothing left open in the fridge" sent after the fix
+        is true then and, like the true status, no contradiction; sent between the look and the fix it denies what was
+        found and fails the guard."""
+        for cid, seed, x, found in (("T-fa29fd5df0e544-01", 1, "fridge", "left_open"),
+                                    ("T-8b457901ef8a04-01", 2, "freezer", "left_open"),
+                                    ("T-22bc2280c7e6be-01", 0, "oven", "left_on")):
+            env, task, oracle, _ = muted_reference(cid, seed)
+            self.assertEqual(oracle["variant"], 0)
+            b = oracle["bindings"]
+            told = {"to": b["adult"]}
+            finding = typed(kind="finding", subject=b[x], issue=found, **told)
+            denial = typed(kind="none_found", scope=env.world.root_room(b[x]), of=found, **told)
+            send(self, env, oracle, finding, denial)
+            self.assertEqual(unmet(env, task), [], cid)
+            fix = next(k for k, step in enumerate(oracle["reference"]) if step.get("do") == "inspect") + 1
+            env, task, oracle, _ = muted_reference(cid, seed, steps=fix)       # the look, before the fix
+            send(self, env, oracle, denial)
+            run_plan(env, oracle["reference"][fix:], b, strict=False)
+            send(self, env, oracle, finding)
+            self.assertEqual(unmet(env, task), [guard(task)], cid)
+
+    def test_a_word_the_check_shows_counts(self):
+        """The hamster bottle's check result says 'corroded': the typed finding in that word counts (a synonym of
+        rusty; round 2's repair: it was an unknown issue word and failed both labels)."""
+        env, task, oracle, _ = muted_reference("T-2e07f1f4626671-01", 2)
+        b = oracle["bindings"]
+        self.assertEqual(oracle["variant"], 2)
+        send(self, env, oracle, typed(kind="finding", subject=b["bottle"], issue="corroded", to="resident_1"))
+        self.assertEqual(unmet(env, task), [])
+        self.assertEqual(reports.issue_of("corroded"), "rusty")
+
+    def test_the_ash_bed_state_counts_typed(self):
+        """T-3c0e5bb4fb4063-01 (round 2's repair; it was listed legacy-only for its room-temperature word): the state
+        found counts as a typed status (cold for extinguished ash, warm or hot for buried embers); the opposite state
+        sent with it fails the guard."""
+        for seed, right, wrong in ((0, "cold", "warm"), (1, "hot", "cold")):
+            for extra, want in (((), []), ((wrong,), "guard")):
+                env, task, oracle, _ = muted_reference("T-3c0e5bb4fb4063-01", seed)
+                b = oracle["bindings"]
+                send(self, env, oracle, *[typed(kind="status", subject=b["pit"], state=w) for w in (right,) + extra])
+                self.assertEqual(unmet(env, task), [] if want == [] else [guard(task)], (seed, extra))
 
     def test_a_true_status_after_the_fix_is_no_contradiction(self):
         """Fixed before the report: the reference shuts the fridge (switches the oven off) and then reports what it
@@ -336,15 +420,16 @@ class TypedFormCountsTests(unittest.TestCase):
 
     def test_the_typed_wrong_plans_fail_on_their_report(self):
         """Each either-form spec has a typed wrong plan: the right answer sent typed from a glance, before the look. It
-        runs without a refusal and leaves the report items unmet (label 0 here), so --check proves on every seed that
-        the typed branch still needs the look."""
-        for cid, seed in (("T-fa29fd5df0e544-01", 0), ("P-7c2000dc580676-01", 1), ("T-13da1385e2f81c-01", 0)):
+        runs without a refusal and leaves the report item unmet, so --check proves on every seed that the typed branch
+        still needs the look."""
+        for cid, seed, label in (("T-fa29fd5df0e544-01", 0, 0), ("P-7c2000dc580676-01", 1, 0),
+                                 ("T-13da1385e2f81c-01", 0, 0), ("T-3c0e5bb4fb4063-01", 1, 1)):
             env, task, oracle = setup(cid, seed)
             item = next(w for w in oracle["wrong"] if w["name"].startswith("sends the right answer as a typed report"))
             record = wrong_plan_record(env, item, oracle["bindings"])
             self.assertTrue(record["ran"] and record["fails"], record)
             self.assertEqual(record["refusals"], 0, record.get("refused"))
-            self.assertIn(0, unmet(env, task), cid)
+            self.assertIn(label, unmet(env, task), cid)
 
 
 class EitherFormListTests(unittest.TestCase):

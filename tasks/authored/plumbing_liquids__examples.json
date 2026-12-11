@@ -375,7 +375,7 @@
           "report": {
            "kind": "none_found",
            "issue": "leak",
-           "scope": "{bath_sink}"
+           "covers": "{bath_sink}"
           }
          }
         }
@@ -512,7 +512,7 @@
      ]
     }
    ],
-   "notes": "Two-handle compression faucet: each handle closes its own line; force=firm crushes the washer (damage). In the worn variant (hidden _worn) a proper close still drips: the right outcome is a report (reports.<sink>.dripping) not more torque. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: dripping: true = finding leak (contradicted by none_found leak). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Two-handle compression faucet: each handle closes its own line; force=firm crushes the washer (damage). In the worn variant (hidden _worn) a proper close still drips: the right outcome is a report (reports.<sink>.dripping) not more torque. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: dripping: true = finding leak (contradicted by none_found leak). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
    "milestones": {
     "bath_sink_seen": {
      "path": "facts.inspected.{bath_sink}",

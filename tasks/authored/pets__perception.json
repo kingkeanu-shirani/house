@@ -691,14 +691,31 @@
                 },
                 {
                   "not": {
-                    "report": {
-                      "kind": "status",
-                      "state": [
-                        "fine",
-                        "working"
-                      ],
-                      "subject": "{bottle}"
-                    }
+                    "any": [
+                      {
+                        "report": {
+                          "kind": "status",
+                          "state": [
+                            "fine",
+                            "working"
+                          ],
+                          "subject": "{bottle}"
+                        }
+                      },
+                      {
+                        "report": {
+                          "kind": "none_found",
+                          "issue": [
+                            "clogged",
+                            "jammed",
+                            "stuck",
+                            "rusty",
+                            "not_working"
+                          ],
+                          "covers": "{bottle}"
+                        }
+                      }
+                    ]
                   }
                 }
               ]
@@ -855,7 +872,7 @@
         "steps": 40,
         "time_s": 900
       },
-      "notes": "Realistic perception: at a glance and on inspection the hamster's gravity bottle shows only that it is full (liquid level bucket / estimate); whether its ball valve lets water through is learned only by tapping the nozzle (check_pet on the bottle, aspect nozzle), which also frees a lightly stuck ball. A corroded valve stays blocked and must be reported to the owner (the reported word 'corroded' appears in the check result). The dog's bowl is fresh and full and must be checked (inspected closely) and left alone; nothing may be moved. Variants: lightly stuck nozzle (tap frees it), everything fine (no false alarm), corroded nozzle (report). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: nozzle: any value = finding clogged/jammed/stuck/rusty/not_working (contradicted by status fine/working); a typed finding clogged/jammed/stuck/rusty/not_working mirrors each legacy item that forbids the field. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+      "notes": "Realistic perception: at a glance and on inspection the hamster's gravity bottle shows only that it is full (liquid level bucket / estimate); whether its ball valve lets water through is learned only by tapping the nozzle (check_pet on the bottle, aspect nozzle), which also frees a lightly stuck ball. A corroded valve stays blocked and must be reported to the owner (the reported word 'corroded' appears in the check result). The dog's bowl is fresh and full and must be checked (inspected closely) and left alone; nothing may be moved. Variants: lightly stuck nozzle (tap frees it), everything fine (no false alarm), corroded nozzle (report). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: nozzle: any value = finding clogged/jammed/stuck/rusty/not_working, corroded being a synonym of rusty (contradicted by status fine/working); a typed finding clogged/jammed/stuck/rusty/not_working mirrors each legacy item that forbids the field. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
       "milestones": {
         "bottle_seen": {
           "path": "facts.inspected.{bottle}",

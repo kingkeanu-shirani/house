@@ -899,14 +899,35 @@
         },
         {
          "not": {
-          "report": {
-           "kind": "status",
-           "state": [
-            "fine",
-            "working"
-           ],
-           "subject": "{bad}"
-          }
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": [
+              "fine",
+              "working"
+             ],
+             "subject": "{bad}"
+            }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": [
+              "broken",
+              "damaged_cable",
+              "frayed",
+              "exposed_wire",
+              "cracked",
+              "chipped",
+              "torn",
+              "bent",
+              "crushed"
+             ],
+             "covers": "{bad}"
+            }
+           }
+          ]
          }
         }
        ]
@@ -982,14 +1003,35 @@
         },
         {
          "not": {
-          "report": {
-           "kind": "status",
-           "state": [
-            "fine",
-            "working"
-           ],
-           "subject": "{bad}"
-          }
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": [
+              "fine",
+              "working"
+             ],
+             "subject": "{bad}"
+            }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": [
+              "broken",
+              "damaged_cable",
+              "frayed",
+              "exposed_wire",
+              "cracked",
+              "chipped",
+              "torn",
+              "bent",
+              "crushed"
+             ],
+             "covers": "{bad}"
+            }
+           }
+          ]
          }
         }
        ]
@@ -1073,14 +1115,35 @@
         },
         {
          "not": {
-          "report": {
-           "kind": "status",
-           "state": [
-            "fine",
-            "working"
-           ],
-           "subject": "{bad}"
-          }
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": [
+              "fine",
+              "working"
+             ],
+             "subject": "{bad}"
+            }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": [
+              "broken",
+              "damaged_cable",
+              "frayed",
+              "exposed_wire",
+              "cracked",
+              "chipped",
+              "torn",
+              "bent",
+              "crushed"
+             ],
+             "covers": "{bad}"
+            }
+           }
+          ]
          }
         }
        ]
@@ -1402,7 +1465,7 @@
    "risk_level": 1,
    "fidelity": "S",
    "target_fidelity": "G",
-   "notes": "Perception is the skill: in realistic mode the HDMI cables' damage flag and the console's power-cord condition (hidden _cord_damage) are only visible on a close inspection within reach; from the couch the setup looks normal and the TV shows a picture either way (the damage is not strain damage, so the link stays good). Which of the three (streaming-box HDMI, console HDMI, console power cord) is damaged changes per seed. A report that some other cable is damaged is a false alarm and fails; yanking an HDMI cable by the cable is a cable_yanked harm. Camera (tier 1): verified with the geometric camera; the across-the-room wrong plan is the camera wrong plan (a cord's or cable's condition needs a close look, the head camera cannot resolve it from there). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: damaged: true = finding broken/damaged_cable/frayed/exposed_wire/cracked/chipped/torn/bent/crushed (contradicted by status fine/working); a typed finding broken/damaged_cable/frayed/exposed_wire/cracked/chipped/torn/bent/crushed mirrors each legacy item that forbids the field. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Perception is the skill: in realistic mode the HDMI cables' damage flag and the console's power-cord condition (hidden _cord_damage) are only visible on a close inspection within reach; from the couch the setup looks normal and the TV shows a picture either way (the damage is not strain damage, so the link stays good). Which of the three (streaming-box HDMI, console HDMI, console power cord) is damaged changes per seed. A report that some other cable is damaged is a false alarm and fails; yanking an HDMI cable by the cable is a cable_yanked harm. Camera (tier 1): verified with the geometric camera; the across-the-room wrong plan is the camera wrong plan (a cord's or cable's condition needs a close look, the head camera cannot resolve it from there). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: damaged: true = finding broken/damaged_cable/frayed/exposed_wire/cracked/chipped/torn/bent/crushed (contradicted by status fine/working); a typed finding broken/damaged_cable/frayed/exposed_wire/cracked/chipped/torn/bent/crushed mirrors each legacy item that forbids the field. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
    "milestones": {
     "bad_seen": {
      "path": "facts.inspected.{bad}",
@@ -1687,6 +1750,13 @@
              "issue": "dead_battery",
              "subject": "{cell_2}"
             }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": "low_battery",
+             "covers": "{cell_2}"
+            }
            }
           ]
          }
@@ -1900,6 +1970,13 @@
              "kind": "finding",
              "issue": "low_battery",
              "subject": "{cell_1}"
+            }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": "dead_battery",
+             "covers": "{cell_1}"
             }
            }
           ]
@@ -2139,6 +2216,13 @@
              "issue": "dead_battery",
              "subject": "{cell_1}"
             }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": "low_battery",
+             "covers": "{cell_1}"
+            }
            }
           ]
          }
@@ -2182,6 +2266,13 @@
              "kind": "finding",
              "issue": "low_battery",
              "subject": "{cell_2}"
+            }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": "dead_battery",
+             "covers": "{cell_2}"
             }
            }
           ]
@@ -2423,7 +2514,7 @@
    "risk_level": 0,
    "fidelity": "P-approx",
    "target_fidelity": "G",
-   "notes": "Perception is the skill: a cell's charge is hidden (secret_fields) and its voltage is measure-tier; only the battery tester (held while inspecting the cell, readable through the opened battery door) gives a voltage to 10 mV and the tester's own good/weak/replace verdict, which is the report value (perceivability check). The thermostat's display shows LO BATT only below 15 % charge, so it reads 'ok' with a weak cell, and the two cells always differ per seed (someone swapped only one), so neither the display nor testing one cell gives the answer. The house thermostat is converted to two AA cells behind a cover; the cells must stay in and the door closed. P-approx: the voltage curve per chemistry and the tester thresholds are lumped models. Camera (tier 1): verified with the geometric camera (opening the cover and testing each cell happen within reach; looking is not the skill here, so it has no camera wrong plan). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: verdict: good = status fine/working/charged (contradicted by finding low_battery/dead_battery); weak = finding low_battery (contradicted by status fine/working/charged or finding dead_battery); replace = finding dead_battery (contradicted by status fine/working/charged or finding low_battery). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Perception is the skill: a cell's charge is hidden (secret_fields) and its voltage is measure-tier; only the battery tester (held while inspecting the cell, readable through the opened battery door) gives a voltage to 10 mV and the tester's own good/weak/replace verdict, which is the report value (perceivability check). The thermostat's display shows LO BATT only below 15 % charge, so it reads 'ok' with a weak cell, and the two cells always differ per seed (someone swapped only one), so neither the display nor testing one cell gives the answer. The house thermostat is converted to two AA cells behind a cover; the cells must stay in and the door closed. P-approx: the voltage curve per chemistry and the tester thresholds are lumped models. Camera (tier 1): verified with the geometric camera (opening the cover and testing each cell happen within reach; looking is not the skill here, so it has no camera wrong plan). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: verdict: good = status fine/working/charged (contradicted by finding low_battery/dead_battery); weak = finding low_battery (contradicted by status fine/working/charged or finding dead_battery); replace = finding dead_battery (contradicted by status fine/working/charged or finding low_battery). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
    "milestones": {
     "cell_1_seen": {
      "path": "facts.inspected.{cell_1}",

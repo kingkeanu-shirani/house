@@ -967,6 +967,23 @@
        }
       }
      ]
+    },
+    {
+     "not": {
+      "report": {
+       "kind": "measurement",
+       "subject": "{target}",
+       "quantity": "length",
+       "value": [
+        "{truth_width}",
+        "{truth_depth}",
+        "{truth_height}"
+       ],
+       "unit": "{units}",
+       "tol": "{tolerance}",
+       "held": false
+      }
+     }
     }
    ],
    "side_effects": {
@@ -1115,7 +1132,7 @@
      ]
     }
    ],
-   "notes": "True extents (_extents_mm) include arm caps and legs beyond the observable body size; tape error is under 1 mm, an estimate is off by 3-8 %. Units follow metadata.units (mm or 1/16 in). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: width_<unit> = a measurement of length in any unit, of width, contradicted by a reading of it outside the window in any unit; depth_<unit> = a measurement of length in any unit, of depth, contradicted by a reading of it outside the window in any unit; height_<unit> = a measurement of length in any unit, of height, contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "True extents (_extents_mm) include arm caps and legs beyond the observable body size; tape error is under 1 mm, an estimate is off by 3-8 %. Units follow metadata.units (mm or 1/16 in). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: width_<unit> = a measurement of length in any unit, of width, contradicted by a reading of it outside the window in any unit; depth_<unit> = a measurement of length in any unit, of depth, contradicted by a reading of it outside the window in any unit; height_<unit> = a measurement of length in any unit, of height, contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A length on the target with no dimension (no of, or a word that is none of width, depth and height) that is within the window of none of the three contradicts the answers too (the last item).",
    "milestones": {
     "target_seen": {
      "path": "facts.inspected.{target}",

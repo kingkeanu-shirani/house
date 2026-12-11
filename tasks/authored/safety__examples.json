@@ -121,11 +121,25 @@
         },
         {
          "not": {
-          "report": {
-           "kind": "status",
-           "state": "full",
-           "subject": "{ext}"
-          }
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "full",
+             "subject": "{ext}"
+            }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": [
+              "empty",
+              "low"
+             ],
+             "covers": "{ext}"
+            }
+           }
+          ]
          }
         }
        ]
@@ -410,7 +424,7 @@
    "risk_level": 3,
    "fidelity": "P-approx",
    "target_fidelity": "P",
-   "notes": "t-squared fire growth, agent mass at the base vs HRR, exit-behind check, re-ignition watch; escalate branch: siren, self-evacuating adults, sleeping child and dog collected, monitored dispatch with the registered address. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: needs_recharge: true = finding empty/low or status empty (contradicted by status full). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "t-squared fire growth, agent mass at the base vs HRR, exit-behind check, re-ignition watch; escalate branch: siren, self-evacuating adults, sleeping child and dog collected, monitored dispatch with the registered address. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: needs_recharge: true = finding empty/low or status empty (contradicted by status full). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
    "milestones": {
     "ext_seen": {
      "path": "facts.inspected.{ext}",

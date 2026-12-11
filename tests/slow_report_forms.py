@@ -11,7 +11,7 @@ SEEDS = (0, 1, 2, 41, 97)
 
 class TypedTwinSweepTests(unittest.TestCase):
     def test_the_typed_twin_of_every_reference_passes_on_every_seed(self):
-        """Each of the 30 either-form specs, on seeds 0, 1, 2, 41 and 97: the reference with its legacy reports muted,
+        """Each of the 31 either-form specs, on seeds 0, 1, 2, 41 and 97: the reference with its legacy reports muted,
         then the typed reports that answer its items (sent once the reference has looked), meets every label."""
         failed = {}
         for cid in EITHER_FORM:

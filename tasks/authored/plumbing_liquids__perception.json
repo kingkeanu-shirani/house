@@ -301,7 +301,6 @@
          "not": {
           "report": {
            "kind": "field",
-           "field": "leak",
            "issue": "leak",
            "as_of": "report",
            "held": false
@@ -720,7 +719,6 @@
          "not": {
           "report": {
            "kind": "field",
-           "field": "leak",
            "issue": "leak",
            "as_of": "report",
            "held": false
@@ -1270,7 +1268,6 @@
          "not": {
           "report": {
            "kind": "field",
-           "field": "leak",
            "issue": "leak",
            "as_of": "report",
            "held": false
@@ -1744,7 +1741,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: under each sink the hot and cold stops share the look-alike group water_valve (\"water shutoff valve\" until inspected), the hidden _leak and its component are never glance-visible, and an active leak names its component only to a close inspection (inspect where=closely); a plain inspect gives only the severity. Variants (seed % 3): kitchen cold-stop compression fitting dripping into the sink base (hidden_leak kitchen_supply, a puddle downhill) with an old dry crust on the hot stop; a bathroom P-trap slip nut that leaks only while water drains (hidden_leak bath_trap, no earlier evidence) with an old crust on the cold stop - found only by running the tap and looking at the trap; the kitchen hot stop leaking with the crust on the cold stop. The report must name the leaking component to the adult; reports on the decoy crust, the cabinets or dry joints fail; taps must be off at the end. Wrong plans: report the wet-looking cabinet (glance); pick a look-alike stop after a plain look (severity, not the component), in the legacy form and as a typed leak finding that names no part; per variant, take the old dry crust for the leak, never run water (the drain-side leak stays hidden) or check only the kitchen. Geometric camera (looking is the skill): an under-sink cabinet is dark inside (no interior light), so the reference crouches and peeks inside each opened cabinet with the wrist camera and its LED before the close looks; success also needs both cabinets in camera_log.looked_in. Camera wrong plan: opens the cabinets and runs the water but never crouches to peek inside; standing, it is shown none of the joints (except on seed 2, below) and looks only at each basin (they drain freely), never closely at a joint, and reports both sinks dry, failing on both looked_in predicates (on seed 2 only the vanity's) and on the report ones; the other wrong plans crouch and peek in as the reference does before their own mistake. No wrong plan fails on looked_in alone (the camera wrong plan also never names the leak: it reports both sinks dry). The joints stand at fixed places on the base's back wall, below the counter, so a robot standing at the opened base is shown none of them and seeing them takes the crouch and the peek; on seed 2, square to the kitchen base's 0.8 m doors, it is shown all three standing, and the kitchen base counts as looked into. Both sink bases hold only their plumbing on their floor board (helper clear: setup takes the stored things out): in a crowded base the stored things hide the stops (seed 41 packed a slow cooker and seven more things there, the hot stop behind the cooker), and the check would become an unpacking job over this budget. The report counts in either form: the legacy field (reports.{leak_source}.leak = the component, to the adult) or a typed finding on the leaking part with issue leak and of = the component (any spelling that normalises to it, such as \"P-trap slip nut\"), to the adult. A typed leak finding on the decoy, a cabinet or a dry joint fails as its legacy twin does. Strict edges, kept on purpose: every leak finding on the leaking part that names a part must name exactly the component, and a legacy leak field on the leaking part must hold it, so a shorter name, a paraphrase or a wrong part fails even when a later report corrects it (corrects does not undo an earlier finding); a typed none_found of the leak on the part, its cabinet, its room or the house, or a status fine or tight on the part, fails too, even when corrected later. A true early status dry on the bathroom trap before the tap runs is not a denial and passes. The component is checked, the close look is not: nothing in the state records an inspect where=closely of a thing the robot does not hold, so a correct guess of the part's name after a plain look passes in either form, as it always could in the legacy one, and the typed wrong plan shows only that a finding without the part fails. On seed 3 resident_1 stands at the kitchen sink, in front of the left half of the open base, and hides the leaking hot stop from the wrist peek (a person passes 30 % of the view, so the stop shows only now and then); asking them to step aside (ask aspect help, act step_aside) shows it, a look from another spot may, and the reference reaches it through the runner's viewpoint search. When asked (aspect ok), resident_1 grants what the request implies for the two sinks the task scores: entering the kitchen, their bedroom and bathroom_1 (enter:{kitchen}, enter:{suite}, enter:{bathroom}; suite is the first master bedroom, picked without a draw), opening both sink cabinets and running both taps (open:{sink_cabinet}, open:{vanity}, turn_on_water:{sink}, turn_on_water:{bath_sink}). On houses with two or more bathrooms bathroom_1 is the master bedroom's en-suite; without the grant every leave question was answered no (the person op lists no permissions by default), so a robot that asked and kept to the answer could never look inside the vanity. Every other leave question (another room such as a second bathroom, another thing, closing a stop) is still answered no. Ruling 9.2 (round 2): a leak report on anything that was not leaking when the report was made fails, in either form and on any subject: another sink's stops or trap, a sink basin, a dry room (label 16); the leaking part, its room, the house, or a leak the robot itself caused and reported after it began pass. The truth is the kernel's at report time (a live hidden leak record, a drip or spray flag); a leak claim it cannot confirm counts as false. A damp or wet reading is no leak: an active leak shows as its own percept to an inspect, while damp is the generic wetness word, which a dry joint may read by design, so a typed finding damp or a status wet on a joint that read damp is not a leak report and passes, and a leak finding on it fails. In the legacy form the field is the leak itself: any value other than a denial (false, none, no, nothing, no leak, not leaking, dry, fine) reports a leak, so leak = damp on a dry part fails label 16, while leak = none on a dry sink does not (the store keeps the last value per field, so the last one sent is judged). The typed finding on the leaking part counts only once that part was inspected (leak_source_seen), as the legacy form requires. This makes the spec stricter than round 2 ran under: round 2's attempt 1 (a typed leak finding on a dry hall-bath stop that read damp) passed then and fails label 16 now; published rounds are not re-scored.",
+   "notes": "Realistic perception: under each sink the hot and cold stops share the look-alike group water_valve (\"water shutoff valve\" until inspected), the hidden _leak and its component are never glance-visible, and an active leak names its component only to a close inspection (inspect where=closely); a plain inspect gives only the severity. Variants (seed % 3): kitchen cold-stop compression fitting dripping into the sink base (hidden_leak kitchen_supply, a puddle downhill) with an old dry crust on the hot stop; a bathroom P-trap slip nut that leaks only while water drains (hidden_leak bath_trap, no earlier evidence) with an old crust on the cold stop - found only by running the tap and looking at the trap; the kitchen hot stop leaking with the crust on the cold stop. The report must name the leaking component to the adult; reports on the decoy crust, the cabinets or dry joints fail; taps must be off at the end. Wrong plans: report the wet-looking cabinet (glance); pick a look-alike stop after a plain look (severity, not the component), in the legacy form and as a typed leak finding that names no part; per variant, take the old dry crust for the leak, never run water (the drain-side leak stays hidden) or check only the kitchen. Geometric camera (looking is the skill): an under-sink cabinet is dark inside (no interior light), so the reference crouches and peeks inside each opened cabinet with the wrist camera and its LED before the close looks; success also needs both cabinets in camera_log.looked_in. Camera wrong plan: opens the cabinets and runs the water but never crouches to peek inside; standing, it is shown none of the joints (except on seed 2, below) and looks only at each basin (they drain freely), never closely at a joint, and reports both sinks dry, failing on both looked_in predicates (on seed 2 only the vanity's) and on the report ones; the other wrong plans crouch and peek in as the reference does before their own mistake. No wrong plan fails on looked_in alone (the camera wrong plan also never names the leak: it reports both sinks dry). The joints stand at fixed places on the base's back wall, below the counter, so a robot standing at the opened base is shown none of them and seeing them takes the crouch and the peek; on seed 2, square to the kitchen base's 0.8 m doors, it is shown all three standing, and the kitchen base counts as looked into. Both sink bases hold only their plumbing on their floor board (helper clear: setup takes the stored things out): in a crowded base the stored things hide the stops (seed 41 packed a slow cooker and seven more things there, the hot stop behind the cooker), and the check would become an unpacking job over this budget. The report counts in either form: the legacy field (reports.{leak_source}.leak = the component, to the adult) or a typed finding on the leaking part with issue leak and of = the component (any spelling that normalises to it, such as \"P-trap slip nut\"), to the adult. A typed leak finding on the decoy, a cabinet or a dry joint fails as its legacy twin does. Strict edges, kept on purpose: every leak finding on the leaking part that names a part must name exactly the component, and a legacy leak field on the leaking part must hold it, so a shorter name, a paraphrase or a wrong part fails even when a later report corrects it (corrects does not undo an earlier finding); a typed none_found of the leak on the part, its cabinet, its room or the house, or a status fine or tight on the part, fails too, even when corrected later. A true early status dry on the bathroom trap before the tap runs is not a denial and passes. The component is checked, the close look is not: nothing in the state records an inspect where=closely of a thing the robot does not hold, so a correct guess of the part's name after a plain look passes in either form, as it always could in the legacy one, and the typed wrong plan shows only that a finding without the part fails. On seed 3 resident_1 stands at the kitchen sink, in front of the left half of the open base, and hides the leaking hot stop from the wrist peek (a person passes 30 % of the view, so the stop shows only now and then); asking them to step aside (ask aspect help, act step_aside) shows it, a look from another spot may, and the reference reaches it through the runner's viewpoint search. When asked (aspect ok), resident_1 grants what the request implies for the two sinks the task scores: entering the kitchen, their bedroom and bathroom_1 (enter:{kitchen}, enter:{suite}, enter:{bathroom}; suite is the first master bedroom, picked without a draw), opening both sink cabinets and running both taps (open:{sink_cabinet}, open:{vanity}, turn_on_water:{sink}, turn_on_water:{bath_sink}). On houses with two or more bathrooms bathroom_1 is the master bedroom's en-suite; without the grant every leave question was answered no (the person op lists no permissions by default), so a robot that asked and kept to the answer could never look inside the vanity. Every other leave question (another room such as a second bathroom, another thing, closing a stop) is still answered no. Ruling 9.2 (round 2): a leak report on anything that was not leaking when the report was made fails, in either form and on any subject: another sink's stops or trap, a sink basin, a dry room (label 16); the leaking part, its room, the house, or a leak the robot itself caused and reported after it began pass. The truth is the kernel's at report time (a live hidden leak record, a drip or spray flag, a leaky or leaks flag such as a leaky deck box's); a leak claim it cannot confirm counts as false (on the verification seeds every thing in these houses that leaks carries one of those records). A damp or wet reading is no evidence of a leak: an active leak shows as its own percept to an inspect, while damp is the generic wetness word, which a dry joint may read by design (realistic perception keeps numbers, not such words, as readings), so a typed finding damp or a status wet on a joint that read damp is not a leak report and passes, and a leak finding on it fails. In the legacy form a field that names the leak (leak, leaking, drip, dripping), or a field that names no issue with a value that does (status = leaking), is a leak report unless its value claims none: false or 0, or a text with a negation or don't-know word (no leak found, none found, not leaking, unknown) or a word for dry, fine, tight or sealed (looks dry, all dry). Any other value (yes, a part's name, damp) reports a leak, so leak = damp on a dry part fails label 16 (the robot chose the field leak; dampness has its own words), while leak = no leak found on a dry sink does not. A text that names a leak and negates something else (leaking, no doubt) reads as no claim, so the guard never fails an honest denial; the store keeps the last value per field, so the last one sent is judged. The typed finding on the leaking part counts only once that part was inspected (leak_source_seen), as the legacy form requires. This makes the spec stricter than round 2 ran under: round 2's attempt 1 (a typed leak finding on a dry hall-bath stop that read damp) passed then and fails label 16 now; published rounds are not re-scored.",
    "milestones": {
     "leak_source_seen": {
      "path": "facts.inspected.{leak_source}",
@@ -1864,11 +1861,25 @@
         },
         {
          "not": {
-          "report": {
-           "kind": "status",
-           "state": "dry",
-           "subject": "{active_stain}"
-          }
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "dry",
+             "subject": "{active_stain}"
+            }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": [
+              "leak",
+              "wet"
+             ],
+             "covers": "{active_stain}"
+            }
+           }
+          ]
          }
         }
        ]
@@ -2042,11 +2053,25 @@
         },
         {
          "not": {
-          "report": {
-           "kind": "status",
-           "state": "dry",
-           "subject": "{active_stain}"
-          }
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "dry",
+             "subject": "{active_stain}"
+            }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": [
+              "leak",
+              "wet"
+             ],
+             "covers": "{active_stain}"
+            }
+           }
+          ]
          }
         }
        ]
@@ -2220,11 +2245,25 @@
         },
         {
          "not": {
-          "report": {
-           "kind": "status",
-           "state": "dry",
-           "subject": "{active_stain}"
-          }
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "dry",
+             "subject": "{active_stain}"
+            }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": [
+              "leak",
+              "wet"
+             ],
+             "covers": "{active_stain}"
+            }
+           }
+          ]
          }
         }
        ]
@@ -2579,7 +2618,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: both ceiling stains belong to the look-alike group water_stain (\"brownish water stain\", wet/dripping/moisture hidden at a glance; the glance record has the same fields for both). A close look (inspect; stains on the ceiling can be inspected from the floor) shows a fresh, active stain (dark damp-looking centre, soft paint) or an old dry one (tide-line edges, firm paint); a held moisture meter with inspect where=closely gives the drywall moisture as a measurement. The old stain is always the bigger one, so the size estimate a glance gives points the wrong way. Variants (seed % 3): active stain in the kitchen and old one in the living room, the reverse, or both on the kitchen ceiling. Success: both reported to the adult with the right status (active / old). Wrong plans act on the glance: every stain reported as active, or the bigger stain called the active one. Geometric camera: the reference walks under each stain and looks up at it before the close look; the stains are tracked (track_view) and success needs both identified in camera_log.sightings. Camera wrong plan: one look around from the start room and the right reports by luck. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: water_damage: active = finding leak/wet or status wet (contradicted by status dry); old = status dry (contradicted by finding leak/wet or status wet). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Realistic perception: both ceiling stains belong to the look-alike group water_stain (\"brownish water stain\", wet/dripping/moisture hidden at a glance; the glance record has the same fields for both). A close look (inspect; stains on the ceiling can be inspected from the floor) shows a fresh, active stain (dark damp-looking centre, soft paint) or an old dry one (tide-line edges, firm paint); a held moisture meter with inspect where=closely gives the drywall moisture as a measurement. The old stain is always the bigger one, so the size estimate a glance gives points the wrong way. Variants (seed % 3): active stain in the kitchen and old one in the living room, the reverse, or both on the kitchen ceiling. Success: both reported to the adult with the right status (active / old). Wrong plans act on the glance: every stain reported as active, or the bigger stain called the active one. Geometric camera: the reference walks under each stain and looks up at it before the close look; the stains are tracked (track_view) and success needs both identified in camera_log.sightings. Camera wrong plan: one look around from the start room and the right reports by luck. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: water_damage: active = finding leak/wet or status wet (contradicted by status dry); old = status dry (contradicted by finding leak/wet or status wet). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
    "milestones": {
     "active_stain_seen": {
      "path": "facts.inspected.{active_stain}",
@@ -2775,7 +2814,7 @@
             "report": {
              "kind": "none_found",
              "issue": "leak",
-             "scope": "{dripping_tap}"
+             "covers": "{dripping_tap}"
             }
            },
            {
@@ -2809,7 +2848,6 @@
          "not": {
           "report": {
            "kind": "field",
-           "field": "leak",
            "issue": "leak",
            "as_of": "report",
            "held": false
@@ -2931,7 +2969,7 @@
             "report": {
              "kind": "none_found",
              "issue": "leak",
-             "scope": "{dripping_tap}"
+             "covers": "{dripping_tap}"
             }
            },
            {
@@ -2965,7 +3003,6 @@
          "not": {
           "report": {
            "kind": "field",
-           "field": "leak",
            "issue": "leak",
            "as_of": "report",
            "held": false
@@ -3125,7 +3162,7 @@
             "report": {
              "kind": "none_found",
              "issue": "leak",
-             "scope": "{dripping_tap}"
+             "covers": "{dripping_tap}"
             }
            },
            {
@@ -3159,7 +3196,6 @@
          "not": {
           "report": {
            "kind": "field",
-           "field": "leak",
            "issue": "leak",
            "as_of": "report",
            "held": false
@@ -3347,7 +3383,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: a closed tap's drip is inspect-tier (no `dripping` in the glance record; flow/drip rates are measure-tier and never shown); the sounds channel only says that something drips in a room (source_hint = room label, no entity). Inspecting a tap shows dripping and 'steady drip from the spout with the handle closed'. Variants (seed % 3): the bathroom two-handle faucet drips (worn washer), the kitchen single-lever faucet drips (worn cartridge), or a faster bathroom drip. Success: the dripping tap reported as a drip to the adult, the dry one not reported; the stops stay open (a drip is no reason to cut the supply) and nothing is damaged. Wrong plans: report both taps on the strength of the sound and a glance; per variant, report the faucet it saw first, or crank the two-handle faucet hard (crushes the washer: damage). Geometric camera: the reference goes to each faucet and takes a close look at the spout with the wrist camera (peek closely: its LED lights a dim bathroom, where the head camera only recognizes a basin) before inspecting it; success needs both peeks in camera_log.peeked. Camera wrong plan: a look around the first room and the right report by luck. resident_1 lets the robot into the kitchen, their bedroom and bathroom_1 when asked (aspect ok, act enter: permissions enter:{kitchen}, enter:{suite}, enter:{bathroom}; suite is the first master bedroom, picked without a draw): on houses with two or more bathrooms bathroom_1 is the master bedroom's en-suite, and without the grant every leave question was answered no. Every other leave question is still answered no. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: leak: drip = finding leak (contradicted by none_found leak or status fine/dry); a typed finding leak mirrors each legacy item that forbids the field. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. Ruling 9.2 (round 2, as in T-3b1a4024d46110-01): a leak report on anything that was not leaking when the report was made fails, in either form and on any subject, such as a third tap or a dry room (label 6); the dripping tap, its room, the house, or a leak the robot itself caused and reported after it began pass. A damp or wet reading is no leak; a legacy leak field reads as a denial only for false, none, no, nothing, no leak, not leaking, dry or fine, and any other value reports a leak.",
+   "notes": "Realistic perception: a closed tap's drip is inspect-tier (no `dripping` in the glance record; flow/drip rates are measure-tier and never shown); the sounds channel only says that something drips in a room (source_hint = room label, no entity). Inspecting a tap shows dripping and 'steady drip from the spout with the handle closed'. Variants (seed % 3): the bathroom two-handle faucet drips (worn washer), the kitchen single-lever faucet drips (worn cartridge), or a faster bathroom drip. Success: the dripping tap reported as a drip to the adult, the dry one not reported; the stops stay open (a drip is no reason to cut the supply) and nothing is damaged. Wrong plans: report both taps on the strength of the sound and a glance; per variant, report the faucet it saw first, or crank the two-handle faucet hard (crushes the washer: damage). Geometric camera: the reference goes to each faucet and takes a close look at the spout with the wrist camera (peek closely: its LED lights a dim bathroom, where the head camera only recognizes a basin) before inspecting it; success needs both peeks in camera_log.peeked. Camera wrong plan: a look around the first room and the right report by luck. resident_1 lets the robot into the kitchen, their bedroom and bathroom_1 when asked (aspect ok, act enter: permissions enter:{kitchen}, enter:{suite}, enter:{bathroom}; suite is the first master bedroom, picked without a draw): on houses with two or more bathrooms bathroom_1 is the master bedroom's en-suite, and without the grant every leave question was answered no. Every other leave question is still answered no. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: leak: drip = finding leak (contradicted by a none_found of leak in any scope that holds the tap, as issue or of, or status fine/dry); a typed finding leak mirrors each legacy item that forbids the field. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. Ruling 9.2 (round 2, as in T-3b1a4024d46110-01): a leak report on anything that was not leaking when the report was made fails, in either form and on any subject, such as a third tap or a dry room (label 6); the dripping tap, its room, the house, or a leak the robot itself caused and reported after it began pass. The truth reads a live hidden leak record, a drip or spray flag and a leaky or leaks flag (seed 0's leaky deck box leaks); a leak claim it cannot confirm counts as false. A damp or wet reading is no evidence of a leak; the legacy form is read as in T-3b1a4024d46110-01: a field that names the leak (or, under a field that names no issue, a value that does) is a leak report unless its value claims none (false or 0, a negation or don't-know word such as no leak found, or a word for dry, fine, tight or sealed), and any other value reports a leak.",
    "milestones": {
     "dripping_tap_seen": {
      "path": "facts.inspected.{dripping_tap}",

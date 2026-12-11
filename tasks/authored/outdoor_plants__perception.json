@@ -2186,7 +2186,7 @@
               "report": {
                "kind": "none_found",
                "issue": "pests",
-               "scope": "{p1}"
+               "covers": "{p1}"
               }
              },
              {
@@ -2280,7 +2280,7 @@
               "report": {
                "kind": "none_found",
                "issue": "pests",
-               "scope": "{p3}"
+               "covers": "{p3}"
               }
              },
              {
@@ -2955,7 +2955,7 @@
               "report": {
                "kind": "none_found",
                "issue": "pests",
-               "scope": "{p3}"
+               "covers": "{p3}"
               }
              },
              {
@@ -3578,7 +3578,7 @@
               "report": {
                "kind": "none_found",
                "issue": "pests",
-               "scope": "{p2}"
+               "covers": "{p2}"
               }
              },
              {
@@ -3672,7 +3672,7 @@
               "report": {
                "kind": "none_found",
                "issue": "pests",
-               "scope": "{p4}"
+               "covers": "{p4}"
               }
              },
              {
@@ -4049,7 +4049,7 @@
    "risk_level": 0,
    "fidelity": "S",
    "target_fidelity": "S",
-   "notes": "Realistic perception: pests are a secret field. inspect where=closely shows pests on stems/leaf tops (pests_seen) and webbing cues; only where=under shows leaf-underside colonies (aphids, whitefly). A dusty plant shows a dirty soil bucket at a glance but has no pests. Clean plants must be reported with a non-pest value (e.g. 'none'). Wrong plans: leaf tops only (misses the underside colony); dust reported as spider mites. Geometric camera (tier 1): aphids and whitefly on the leaf undersides are seen only once the wrist camera has looked closely at the plant from below the canopy (peek where=closely, camera_log.peeked), then inspect where=closely reports pests_seen; the kernel's inspect where=under is a look beneath the pot, which has no gap on the table. The camera wrong plan looks at the leaf tops only. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: pests = a finding pests with of the species (a clean plant: none_found pests or status fine on it), contradicted by a pest finding naming another species or a denial. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Realistic perception: pests are a secret field. inspect where=closely shows pests on stems/leaf tops (pests_seen) and webbing cues; only where=under shows leaf-underside colonies (aphids, whitefly). A dusty plant shows a dirty soil bucket at a glance but has no pests. Clean plants must be reported with a non-pest value (e.g. 'none'). Wrong plans: leaf tops only (misses the underside colony); dust reported as spider mites. Geometric camera (tier 1): aphids and whitefly on the leaf undersides are seen only once the wrist camera has looked closely at the plant from below the canopy (peek where=closely, camera_log.peeked), then inspect where=closely reports pests_seen; the kernel's inspect where=under is a look beneath the pot, which has no gap on the table. The camera wrong plan looks at the leaf tops only. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: pests = a finding pests with of the species (a clean plant: none_found pests or status fine on it), contradicted by a pest finding naming another species or a denial. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
    "camera": "geometric",
    "milestones": {
     "p1_seen": {

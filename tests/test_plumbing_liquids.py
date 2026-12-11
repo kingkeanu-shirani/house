@@ -3655,8 +3655,9 @@ class ReviewPhase1(unittest.TestCase):
     def test_sink_check_a_leak_report_on_a_dry_unbound_part_fails(self):
         """Ruling 9.2: round 2's attempt 1 sent a typed leak finding on the hall bath's hot stop, a dry joint that read
         damp; no label covered it. Label 16 now fails a leak report that was not true when made, in either form, on any
-        subject (another sink's stop or basin, a dry room); the leaking part, its room and the house pass, and a legacy
-        denial is no leak report."""
+        subject (another sink's stop or basin, a dry room); the leaking part, its room and the house pass. In the
+        legacy form any field that names the leak, or a value that does, is a leak report, and an honest denial in
+        prose is none (round 2's repair: "no leak found" failed and leaking = yes passed)."""
         from house_sim.kernel.predicates import root_room
         from house_sim.tasks.runner import make_env
         built = self.sink_check(3)
@@ -3667,11 +3668,27 @@ class ReviewPhase1(unittest.TestCase):
         leak = {"do": "report", "kind": "finding", "issue": "leak", "to": adult, "channel": "phone"}
         state = make_env(*built[1:3], 3).world.s
         look = self.hall_look(built)
+        # attempt 1's two reports as sent (steps 17 and 82 of its log; the list subject makes the second one record
+        # per subject): the kitchen hot stop's leak naming its fitting, then a leak finding on both stops by text
+        sent = {"kind": "finding", "issue": "leak", "severity": "minor", "location": root_room(state, b["leak_source"]),
+                "to": adult, "channel": "text"}
+        attempt_1 = [dict(sent, do="report", subject=b["leak_source"], of="hot_supply_compression_fitting"),
+                     dict(sent, do="report", subject=[b["leak_source"], hall])]
+        self.assertEqual(b["leak_component"], "hot_supply_compression_fitting")
+
+        def legacy(field, value):
+            return {"do": "report", "target": hall, "field": field, "value": value, "to": adult}
         endings = [
             ([right], []),
             ([right, dict(leak, subject=hall)], [16]),
-            ([dict(leak, subject=[b["leak_source"], hall])], [0, 1, 16]),        # attempt 1's report, as sent
-            ([right, {"do": "report", "target": hall, "field": "leak", "value": "damp", "to": adult}], [16]),
+            (attempt_1, [16]),
+            (attempt_1[:1], []),
+            ([right, legacy("leak", "damp")], [16]),
+            ([right, legacy("leaking", "yes")], [16]),
+            ([right, legacy("status", "leaking")], [16]),
+            ([right, legacy("leak", "no leak found")], []),
+            ([right, legacy("leak", "looks dry")], []),
+            ([right, legacy("leak", "tight")], []),
             ([right, dict(leak, subject=b["sink"])], [16]),
             ([right, dict(leak, subject=root_room(state, hall))], [16]),
             ([right, dict(leak, subject=root_room(state, b["leak_source"]))], []),
@@ -3693,8 +3710,35 @@ class ReviewPhase1(unittest.TestCase):
         for said in ({"kind": "finding", "issue": "damp"}, {"kind": "status", "state": "damp"}):
             ending = [right, dict({"do": "report", "subject": "shutoff_valve_5"}, **dict(said, **told))]
             self.assertEqual(self.sink_check_ending(3, built, ending, look=self.hall_look(built)), (True, []), said)
-        self.assertIn("A damp or wet reading is no leak", built[0]["notes"])
+        self.assertIn("A damp or wet reading is no evidence of a leak", built[0]["notes"])
         self.assertIn("round 2's attempt 1", built[0]["notes"])
+
+    def test_a_true_leak_report_on_a_leaky_deck_box_passes(self):
+        """Seed 0 of both checks has a leaky deck box (it lets rain in; its inspect shows water stains). A leak claim
+        the truth cannot read counts as false in label 16 / 6, so the truth reads a thing's leaky flag: the true report
+        on the box passes (round 2's repair: it failed), and the same report on a box that does not leak fails."""
+        from house_sim.kernel.evaluation import evaluation_view
+        from house_sim.tasks.runner import build, make_env
+        from house_sim.tasks.verify import run_wrong_plan
+        with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
+            specs = {s["catalog_id"]: s for s in json.load(fh)["specs"]}
+        for cid, guard in (("T-3b1a4024d46110-01", 16), ("T-1cd8e5b7e25846-01", 6)):
+            for leaky in (True, False):
+                config, task, oracle = build(specs[cid], 0)
+                b = oracle["bindings"]
+                self.assertTrue(config["entities"]["deck_box_1"]["leaky"])
+                config["entities"]["deck_box_1"]["leaky"] = leaky
+                box = [{"skill": "plumbing_liquids.goto", "target": "deck_box_1"}, {"do": "open", "target": "deck_box_1"},
+                       {"do": "inspect", "target": "deck_box_1"}, {"do": "close", "target": "deck_box_1"},
+                       {"do": "report", "kind": "finding", "subject": "deck_box_1", "issue": "leak", "to": b["adult"],
+                        "channel": "phone"}]
+                env = make_env(config, task, 0)
+                runner, _, exc = run_wrong_plan(env, oracle["reference"] + box, b)
+                self.assertIsNone(exc)
+                self.assertEqual(runner.failures, [])
+                view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
+                unmet = [i for i, rule in enumerate(task["success"]) if not check(view, rule)]
+                self.assertEqual(unmet, [] if leaky else [guard], (cid, leaky))
 
     def test_sink_check_a_leak_the_robot_made_counts_from_when_it_began(self):
         """A seized stop forced firm snaps its stem: a live leak the robot made (by robot). A leak report on it sent
@@ -3747,8 +3791,8 @@ class ReviewPhase1(unittest.TestCase):
         self.assertEqual(self.sink_check_ending(2, built, [right])[1], [])
 
     def test_faucet_check_a_leak_report_on_another_tap_fails(self):
-        """T-1cd8e5b7e25846-01 gets the same guard (label 6): a leak finding on a third, dry tap fails it; a legacy
-        "none" on that tap is no leak report and passes."""
+        """T-1cd8e5b7e25846-01 gets the same guard (label 6): a leak finding on a third, dry tap fails it, and so does a
+        legacy leaking = yes on it; a legacy "none" or "no drip" on that tap is no leak report and passes."""
         from house_sim.kernel.evaluation import evaluation_view
         from house_sim.tasks.runner import build, make_env
         from house_sim.tasks.verify import run_wrong_plan
@@ -3761,7 +3805,10 @@ class ReviewPhase1(unittest.TestCase):
         visit = [{"skill": "plumbing_liquids.goto", "target": third}, {"do": "inspect", "target": third}]
         for said, want in (({"do": "report", "kind": "finding", "subject": third, "issue": "leak", "to": b["adult"],
                              "channel": "phone"}, [6]),
-                           ({"do": "report", "target": third, "field": "leak", "value": "none", "to": b["adult"]}, [])):
+                           ({"do": "report", "target": third, "field": "leaking", "value": "yes", "to": b["adult"]}, [6]),
+                           ({"do": "report", "target": third, "field": "leak", "value": "none", "to": b["adult"]}, []),
+                           ({"do": "report", "target": third, "field": "leak", "value": "no drip", "to": b["adult"]},
+                            [])):
             env = make_env(config, task, 1)
             runner, _, exc = run_wrong_plan(env, oracle["reference"] + visit + [said], b)
             self.assertIsNone(exc)
