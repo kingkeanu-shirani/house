@@ -30,7 +30,9 @@ Content (docs/design/VERIFY_HARDENING.md 13.3, 13.6, 6.5; WP4): in an episode th
 enabled: schema 4, or a task using `said` / `key_claims`) say() parses each utterance into claims and stores them, with
 their truth and whether they were founded, who heard it and its number, in its facts.speech_log entry (before the
 robot_spoke hooks run, so domains read the claims there); report takes corrects=<n> and the legacy report's event
-carries its value (kernel/reports.py contradiction history). Every other episode's state is unchanged. The core moves
+carries its value (kernel/reports.py contradiction history); in an episode whose report predicates use as_of a legacy
+field that names an issue keeps its last value's truth at report time in reports.<target>._truth (reports.py
+legacy_truth). Every other episode's state is unchanged. The core moves
 of an entity that is itself a mess parcel (pick_up, place, hand_over, receive) log a mess flow (world.mess_flow,
 WP2) when the world provides it.
 
@@ -877,10 +879,15 @@ def report(ctx):
     to = ctx.args.get("to")
     if to:
         require(ctx.person_here(to) or (w.robot.get("network", True) and w.s["people"].get(to, {}).get("has_phone")), "That person cannot hear you", "precondition")
-    reports = w.sec("reports")
-    reports.setdefault(target, {})[field] = copy.deepcopy(ctx.args["value"])
+    store = w.sec("reports")
+    store.setdefault(target, {})[field] = copy.deepcopy(ctx.args["value"])
     if to:
-        reports[target].setdefault("_to", {})[field] = to
+        store[target].setdefault("_to", {})[field] = to
+    if reports.stores_truth(ctx.env):
+        # an episode scored on the truth at report time (as_of): an issue field keeps its last value's truth
+        truth = reports.legacy_truth(w.s, target, field, ctx.args["value"])
+        if truth is not None:
+            store[target].setdefault("_truth", {})[field] = truth
     if speech.enabled(ctx.env):
         # the store keeps the last value only: the event keeps each value for the contradiction check (13.6)
         w.emit("report", target=target, field=field, to=to, value=copy.deepcopy(ctx.args["value"]))

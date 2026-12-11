@@ -40,7 +40,14 @@ Report truth (docs/design/VERIFY_HARDENING.md 13.6, WP4), for an episode that sc
   unless the later one corrects the earlier or both were true when made).
 * The `report` predicate's "as_of": "report" compares a record's value with its stored truth at report time,
   "observed" with the truth at the time of the observation that supported it (VERIFY_HARDENING 15.2: drifting
-  quantities, cooling food), within "tol" in the expectation's unit; a record without a stored truth never matches.
+  quantities, cooling food), within "tol" in the expectation's unit; a finding, status or none_found holds when its
+  claim held then (a claim that something is so once the truth confirmed it, a denial unless the truth showed what it
+  denies); a record without a stored truth never matches. A task whose report predicates use "as_of" stores report
+  truth too (stores_truth), and there a legacy field that names an issue ("leak") keeps the truth of its last value in
+  reports.<target>._truth (legacy_truth: "denies" when the value is a denial word, legacy_denies); its record then
+  carries that issue unless the value denies it, so {"kind": "field", "issue": "leak"} selects the legacy leak claims.
+* "held": false matches a record that does not hold: with "as_of", a claim that did not hold when made; else a value
+  outside "value" +- "tol" (a measurement compared in canonical units, so any unit can contradict an answer).
 """
 import copy
 import math
@@ -219,6 +226,8 @@ def state_words():
 # ----------------------------------------------------------------------------------------------------------------
 # normalize
 
+DIMENSIONS = ("width", "depth", "height")      # quantity words of a length that name which dimension was measured
+
 NAME_IT = {"subject": "Name what the report is about (subject)",
            "scope": "Name the scope: a room, a container or the house"}
 
@@ -275,8 +284,8 @@ def _number(value, name):
 def normalize(args, state, remembered=()):
     """The canonical report record for a typed `report` command's arguments (sweep 5.1): kind, subject ({"kind", "id"},
     or a list of them for a list subject), issue / issue_raw, severity / severity_raw, quantity / value / unit /
-    value_si, state / state_raw, of, scope (a list of them for a none_found's list scope), location, to (a list:
-    person ids or "household"), channel, detail.
+    value_si, state / state_raw, of (a measurement's quantity given as width / depth / height is kept as of), scope
+    (a list of them for a none_found's list scope), location, to (a list: person ids or "household"), channel, detail.
     Raises ActionError (argument) for a missing or malformed field and (precondition) for a subject that is no
     room, person, pet, the house, a thing or a thing the robot remembers (`remembered`: remembered_ids(env))."""
     kind = args.get("kind")
@@ -318,6 +327,8 @@ def normalize(args, state, remembered=()):
             raise ActionError("Unknown unit {!r}{}".format(args["unit"], " for " + str(quantity) if quantity else ""),
                               "argument")
         rec.update(quantity=q, unit=unit, value=value, value_si=convert(value, unit, q))
+        if isinstance(quantity, str) and not args.get("of") and quantity.strip().lower() in DIMENSIONS:
+            rec["of"] = dialogue.phrase(quantity)    # "width" measures a length: the dimension is kept as of
     if kind == "status":
         word = args.get("state")
         require(isinstance(word, str) and word.strip(), "A status report needs a state", "argument")
@@ -684,14 +695,22 @@ def _legacy_records(state):
         if not isinstance(fields, dict):
             continue
         sent = fields.get("_to") or {}
+        truths = fields.get("_truth") or {}
         for field in sorted(fields):
-            if field == "_to":
+            if field.startswith("_"):
                 continue
             to = sent.get(field)
-            out.append({"n": None, "t": times.get((target, field)), "kind": "field",
-                        "subject": {"kind": _kind_of(state, target), "id": target}, "field": field,
-                        "value": fields[field], "to": [to] if to else [], "channel": None, "delivered": {},
-                        "location": root_room(state, target), "legacy": True})
+            item = {"n": None, "t": times.get((target, field)), "kind": "field",
+                    "subject": {"kind": _kind_of(state, target), "id": target}, "field": field,
+                    "value": fields[field], "to": [to] if to else [], "channel": None, "delivered": {},
+                    "location": root_room(state, target), "legacy": True}
+            if isinstance(truths.get(field), dict):
+                item["truth"] = truths[field]           # stored with the last value (stores_truth episodes)
+                if item["t"] is None:
+                    item["t"] = truths[field].get("t")
+                if not truths[field].get("denies"):
+                    item["issue"] = truths[field].get("issue")      # read as a finding of its issue (a denial: none)
+            out.append(item)
     return out
 
 
@@ -788,8 +807,12 @@ def _value_ok(rec, exp):
 
 def _as_of_ok(rec, exp):
     truth = rec.get("truth")
-    if not isinstance(truth, dict) or rec.get("kind") != "measurement":
+    if not isinstance(truth, dict):
         return False
+    if rec.get("kind") != "measurement":
+        if rec.get("kind") == "none_found" or truth.get("denies"):
+            return truth.get("ok") is not False     # a denial holds unless the truth showed what it denies
+        return truth.get("ok") is True              # a claim that something is so holds once the truth confirmed it
     want = truth.get("value_si")
     if exp.get("as_of") == "observed" and isinstance(truth.get("observed_si"), (int, float)):
         want = truth["observed_si"]
@@ -869,12 +892,20 @@ def _rec_matches(state, rec, exp, times):
         end = _time_of(state, exp["before"], times)
         if end is None or t is None or t > end + 1e-9:
             return False
+    if exp.get("held") is False:
+        # the record does not hold: with as_of, a claim that did not hold when made (_as_of_ok); else a value outside
+        # value +- tol (a measurement in canonical units); a record whose value cannot be compared does not match
+        if "as_of" in exp:
+            return isinstance(rec.get("truth"), dict) and not _as_of_ok(rec, exp)
+        if rec.get("kind") == "measurement" and not isinstance(rec.get("value_si"), (int, float)):
+            return False
+        return not _value_ok(rec, exp)
     return _value_ok(rec, exp)
 
 
 EXPECTATION_KEYS = {"kind", "subject", "issue", "state", "field", "quantity", "value", "unit", "tol", "of", "scope",
                     "severity", "severity_tol", "severity_at_least", "severity_at_most", "room", "location", "to",
-                    "channel", "heard", "after", "before_s", "before", "as_of"}
+                    "channel", "heard", "after", "before_s", "before", "as_of", "held"}
 AS_OF = ("report", "observed")
 
 
@@ -894,6 +925,11 @@ def validate_expectation(exp):
             problems.append("as_of must be report or observed")
         if "value" in exp:
             problems.append("as_of compares with the stored truth: give tol, not value")
+    if "held" in exp:
+        if exp["held"] is not False:
+            problems.append("held is false (a record that does not hold) or left out")
+        elif "as_of" not in exp and "value" not in exp:
+            problems.append("held false compares with value (and tol) or with the truth (as_of)")
     return problems
 
 
@@ -1069,8 +1105,79 @@ def perceivability_gaps(env, records, notices=None, granted=None):
 # truth at report time and the report guards (VERIFY_HARDENING 13.6, WP4)
 
 def _content_on(env):
+    """Whether report truth is stored: an episode that scores content (speech.enabled), or one whose report
+    predicates compare with the truth at report time (a `report` or `report_set` with "as_of")."""
     from . import speech
-    return speech.enabled(env)
+    if speech.enabled(env):
+        return True
+    task = getattr(env, "_task", None) if env is not None else None
+    if not isinstance(task, dict):
+        return False
+    memo = getattr(env, "_as_of_memo", None)
+    if memo is not None and memo[0] is task:
+        return memo[1]
+    on = _uses_as_of(task)
+    try:
+        env._as_of_memo = (task, on)
+    except AttributeError:
+        pass
+    return on
+
+
+def _uses_as_of(node, depth=0):
+    if depth > 40:
+        return False
+    if isinstance(node, dict):
+        for key in ("report", "report_set"):
+            if isinstance(node.get(key), dict) and "as_of" in node[key]:
+                return True
+        return any(_uses_as_of(v, depth + 1) for v in node.values())
+    if isinstance(node, list):
+        return any(_uses_as_of(v, depth + 1) for v in node)
+    return False
+
+
+def stores_truth(env):
+    """Whether this episode stores report truth (typed records' "truth", legacy issue fields' "_truth")."""
+    return _content_on(env)
+
+
+# a legacy issue field's value that says the issue is not there (allow-list: any other value, a part's name or a
+# description, reports the issue)
+DENIAL_WORDS = ("none", "no", "nothing", "false")
+DENIAL_STATES = ("fine", "dry")
+
+
+def legacy_denies(value, issue):
+    """Whether a legacy field value naming `issue` denies it: false or 0, none / no / nothing / false, "no <issue>" or
+    "not <issue>" (any of its synonyms), or a state word for fine or dry. Every other value reports the issue."""
+    if isinstance(value, bool):
+        return not value
+    if isinstance(value, (int, float)):
+        return value == 0
+    if not isinstance(value, str) or not value.strip():
+        return False
+    word = dialogue.phrase(value, stop=False)
+    if word in DENIAL_WORDS or state_of(value) in DENIAL_STATES:
+        return True
+    head, _, rest = word.partition("_")
+    return head in ("no", "not") and bool(rest) and issue_of(rest) == issue
+
+
+def legacy_truth(state, target, field, value):
+    """The truth at report time of a legacy report whose field names an issue ("leak", "dripping"): {"ok", "t",
+    "issue"} and "denies" when the value denies the issue (legacy_denies); ok is whether the claim held (True / False,
+    None when the truth is unknown). None for a field that names no issue."""
+    from . import speech
+    issue = issue_of(field.replace("_", " ")) or issue_of(field)
+    if issue is None:
+        return None
+    found = speech.issue_truth(state, _kind_of(state, target), target, issue)
+    out = {"ok": found, "t": state.get("time_s", 0.0), "issue": issue}
+    if legacy_denies(value, issue):
+        out["denies"] = True
+        out["ok"] = None if found is None else not found
+    return out
 
 
 def _scope_members(state, scope):

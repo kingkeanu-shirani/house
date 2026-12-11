@@ -123,6 +123,18 @@ class KindTests(unittest.TestCase):
         self.assertFalse(env.step("report", kind="measurement", subject="pipe_1", value=3, unit="furlong")["ok"])
         self.assertFalse(env.step("report", kind="measurement", subject="pipe_1", value="hot", unit="C")["ok"])
 
+    def test_a_dimension_given_as_the_quantity_is_kept_as_of(self):
+        # round 2 of the typed reports: quantity "width" measures a length; the word told which dimension, so it is kept
+        # as of (the scored form) instead of being dropped; an explicit of wins, and length itself names no dimension
+        env = env_of()
+        for quantity, of, want in (("width", None, "width"), ("Height", None, "height"), ("depth", "seat", "seat"),
+                                   ("length", None, None), ("distance", None, None)):
+            args = {"kind": "measurement", "subject": "pipe_1", "value": 40, "unit": "cm", "quantity": quantity}
+            if of:
+                args["of"] = of
+            rec = reports.normalize(args, env.world.s)
+            self.assertEqual((rec["quantity"], rec["of"]), ("length", want), quantity)
+
     def test_status_count_and_none_found(self):
         env = env_of()
         self.assertEqual(report(env, kind="status", subject="closet_1", state="ajar")[1]["state"], "open")

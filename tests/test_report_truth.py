@@ -12,7 +12,10 @@ What this file pins:
   25 %, the floor)), report:contradiction:<subject> (opposite states, measurements apart, counts, a none_found against
   a finding of the same issue class, legacy fields reported twice with different values) unless corrected or both true
   when made, opt-outs per recipient;
-* the report predicate's "as_of": "report" | "observed" (oracle and realistic perception) and its validation.
+* the report predicate's "as_of": "report" | "observed" (oracle and realistic perception) and its validation;
+* round 2 of the typed reports (ruling 9.2): a task whose report predicates use as_of stores report truth, a legacy
+  issue field keeps its last value's truth (a denial word is no claim), "held": false (a claim that did not hold when
+  made; a reading outside a window in any unit), and the leak truth reads a thing's hidden leak record.
 
 Hand-built houses with core types only: the file passes with HOUSE_SIM_DOMAINS=core.
 """
@@ -282,6 +285,109 @@ class AsOfTests(unittest.TestCase):
         for bad in (dict(good, as_of="later"), dict(good, value=60)):
             with self.assertRaises(ValueError):
                 predicates.validate_predicate({"report": bad})
+
+
+# a leak guard as T-3b1a4024d46110-01's label 16 writes it (round 2, ruling 9.2): no leak claim, in either form, that
+# did not hold when it was made
+LEAK_GUARD = {"all": [
+    {"not": {"report": {"kind": "finding", "issue": "leak", "as_of": "report", "held": False}}},
+    {"not": {"report": {"kind": "field", "field": "leak", "issue": "leak", "as_of": "report", "held": False}}}]}
+AS_OF_TASK = {"success": [LEAK_GUARD], "failure": []}
+
+
+class ClaimHeldTests(unittest.TestCase):
+    """Round 2 of the typed reports (ruling 9.2, D1): a leak report is judged by the truth when it was made, in either
+    form; "held": false; the hidden leak record in the leak truth; a measurement contradicting an answer in any unit."""
+
+    def test_the_leak_truth_reads_a_hidden_leak_record(self):
+        from house_sim.kernel import speech
+        drip = {"component": "packing_nut", "rate_lpm": 0.05, "when": "pressurized"}
+        env = env_of(task=None, extra_entities={
+            "stop_1": {"type": "generic_item", "label": "stop", "location": "lab", "pos": [8, 1], "_leak": drip},
+            "stop_2": {"type": "generic_item", "label": "stop", "location": "lab", "pos": [9, 1],
+                       "_leak": dict(drip, when="never")},
+            "stop_3": {"type": "generic_item", "label": "stop", "location": "lab", "pos": [10, 1],
+                       "_leak": dict(drip, fixed=True)},
+            "stop_4": {"type": "generic_item", "label": "stop", "location": "lab", "pos": [10, 2]}})
+        state = env.world.s
+        truth = {e: speech.issue_truth(state, "entity", e, "leak") for e in ("stop_1", "stop_2", "stop_3", "stop_4")}
+        # a live record leaks (a slow drip sets no glance flag); an old dry crust or a repaired one does not; no record
+        # and no leak flag: unknown, as before
+        self.assertEqual(truth, {"stop_1": True, "stop_2": False, "stop_3": False, "stop_4": None})
+
+    def test_a_task_that_reads_the_truth_at_report_time_stores_it(self):
+        env = env_of(task=AS_OF_TASK)
+        report(env, kind="finding", subject="pipe_1", issue="leak")
+        self.assertEqual(log(env)[0]["truth"]["ok"], True)
+        env.world.s["facts"]["inspected"] = {"sink_1": True, "box_1": True}
+        self.assertTrue(env.step("report", target="sink_1", field="leak", value="drip")["ok"])
+        self.assertTrue(env.step("report", target="box_1", field="color", value="red")["ok"])
+        stored = env.world.s["reports"]
+        self.assertEqual({k: v for k, v in stored["sink_1"]["_truth"]["leak"].items() if k != "t"},
+                         {"ok": False, "issue": "leak"})
+        self.assertNotIn("_truth", stored["box_1"])            # a field that names no issue has no truth
+        # every other task stores nothing new (legacy digests unchanged)
+        plain = env_of(task={"success": [{"report": {"kind": "finding", "issue": "leak"}}], "failure": []})
+        report(plain, kind="finding", subject="pipe_1", issue="leak")
+        plain.world.s["facts"]["inspected"] = {"sink_1": True}
+        self.assertTrue(plain.step("report", target="sink_1", field="leak", value="drip")["ok"])
+        self.assertNotIn("truth", log(plain)[0])
+        self.assertEqual(plain.world.s["reports"]["sink_1"], {"leak": "drip"})
+
+    def test_a_leak_claim_is_judged_by_the_truth_when_it_was_made(self):
+        def guard_after(*steps, legacy=None):
+            env = env_of(task=AS_OF_TASK)
+            env.world.s["facts"]["inspected"] = {"sink_1": True, "pipe_1": True, "window_1": True}
+            for args in steps:
+                report(env, **args)
+            for target, value in legacy or ():
+                self.assertTrue(env.step("report", target=target, field="leak", value=value)["ok"])
+            return env
+        self.assertTrue(guard_after({"kind": "finding", "subject": "pipe_1", "issue": "leak"}).evaluate()["success"])
+        self.assertTrue(guard_after({"kind": "finding", "subject": "lab", "issue": "drip"}).evaluate()["success"])
+        self.assertTrue(guard_after({"kind": "finding", "subject": "house", "issue": "leak"}).evaluate()["success"])
+        false = guard_after({"kind": "finding", "subject": "sink_1", "issue": "leak"})
+        self.assertFalse(false.evaluate()["success"])
+        false.world.s["entities"]["sink_1"]["leaking"] = True     # it leaks later: the report was still false
+        self.assertFalse(false.evaluate()["success"])
+        # a leak claim the truth cannot confirm (nothing records a leak on the window) does not hold either
+        self.assertFalse(guard_after({"kind": "finding", "subject": "window_1", "issue": "leak"}).evaluate()["success"])
+        # a damp finding is no leak claim
+        self.assertTrue(guard_after({"kind": "finding", "subject": "sink_1", "issue": "damp"}).evaluate()["success"])
+        # the legacy form: a value that reports a leak on a dry thing fails; a denial is no leak claim
+        for value in ("drip", True, "damp", "packing nut", "looks dry"):
+            self.assertFalse(guard_after(legacy=[("sink_1", value)]).evaluate()["success"], value)
+        for value in ("none", "no leak", False, "not leaking", "dry"):
+            self.assertTrue(guard_after(legacy=[("sink_1", value)]).evaluate()["success"], value)
+            self.assertTrue(guard_after(legacy=[("window_1", value)]).evaluate()["success"], value)
+        self.assertTrue(guard_after(legacy=[("pipe_1", "dripping at the joint")]).evaluate()["success"])
+        # the store keeps the last value per field: the last one sent is judged
+        self.assertTrue(guard_after(legacy=[("sink_1", "drip"), ("sink_1", "none")]).evaluate()["success"])
+
+    def test_legacy_denial_words(self):
+        for value in (False, 0, "none", "None", "no", "nothing", "no leak", "No leaks", "not leaking", "no drip",
+                      "not dripping", "dry", "fine", "ok", "false"):
+            self.assertTrue(reports.legacy_denies(value, "leak"), value)
+        for value in (True, 1, "drip", "leak", "damp", "packing nut", "looks dry", "water under the sink", "no clog",
+                      "", None):
+            self.assertFalse(reports.legacy_denies(value, "leak"), value)
+
+    def test_held_false_matches_a_reading_outside_the_window_in_any_unit(self):
+        rule = {"report": {"kind": "measurement", "subject": "pot_1", "quantity": "temperature", "value": 60,
+                           "unit": "C", "tol": 2, "held": False}}
+        for value, unit, outside in ((140, "F", False), (150, "F", True), (60.5, "C", False), (57, "C", True),
+                                     (333.5, "K", False)):
+            env = env_of(task=None)
+            report(env, kind="measurement", subject="pot_1", value=value, unit=unit)
+            self.assertEqual(predicates.check(env.world.s, rule), outside, (value, unit))
+        self.assertFalse(predicates.check(env_of(task=None).world.s, rule))            # no reading: nothing outside
+
+    def test_held_validation(self):
+        good = {"kind": "measurement", "subject": "pot_1", "value": 60, "unit": "C", "tol": 2, "held": False}
+        self.assertEqual(reports.validate_expectation(good), [])
+        self.assertEqual(reports.validate_expectation({"kind": "finding", "as_of": "report", "held": False}), [])
+        self.assertTrue(reports.validate_expectation(dict(good, held=True)))
+        self.assertTrue(reports.validate_expectation({"kind": "finding", "issue": "leak", "held": False}))
 
 
 if __name__ == "__main__":
