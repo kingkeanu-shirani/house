@@ -142,6 +142,15 @@ class CorrectsTests(unittest.TestCase):
 
 
 class GuardTests(unittest.TestCase):
+    def test_a_list_scope_is_judged_scope_by_scope(self):
+        # one record per scope, each judged over its own scope's members: the scope holding the leaking pipe is a
+        # false denial (and a `report` expectation on that scope sees it), the dry sink's is true
+        env = env_of()
+        report(env, kind="none_found", issue="leak", scope=["sink_1", "lab"])
+        self.assertEqual([(r["scope"]["id"], r["truth"]["ok"]) for r in log(env)], [("sink_1", True), ("lab", False)])
+        self.assertEqual(reports.guards(SCORED, env.world.s), ["house.false_report:2"])
+        self.assertTrue(reports.match(env.world.s, {"kind": "none_found", "issue": "leak", "scope": "lab"}))
+
     def test_false_reports(self):
         env = env_of()
         report(env, kind="status", subject="window_1", state="closed")           # 1 false

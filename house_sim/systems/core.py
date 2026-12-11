@@ -848,7 +848,7 @@ REPORT_TYPED = ("kind", "subject", "issue", "severity", "quantity", "unit", "sta
 REPORT_DOC = ("Report (kind finding/measurement/status/count/none_found; subject; issue/state/quantity+value+unit; "
               "to+channel). A finding needs subject and issue (severity and of, the part concerned, optional); "
               "measurement subject, value, unit (quantity optional); status subject and state; count of, value, scope; "
-              "none_found issue or of, and scope. "
+              "none_found issue or of, and scope (or a list of scopes: one record per scope, sent once). "
               "subject: a handle (or a list), room, person, pet or house. to: a person or household; channel: in_person "
               "(default, they must be here), phone, text, intercom, note (hold a note or stand at a whiteboard) or app. "
               "Words are matched to a vocabulary (synonyms allowed); an unknown word is kept and suggestions are "
@@ -904,11 +904,13 @@ def _typed_report(ctx):
     args.setdefault("value", None)
     first = out["records"][0] if out["records"] else {}
     message = {"reported": rec["kind"], "records": len(out["records"]),
-               "subject": [r["subject"]["id"] for r in out["records"] if r.get("subject")]}
+               "subject": list(dict.fromkeys(r["subject"]["id"] for r in out["records"] if r.get("subject")))}
     for key in ("issue", "severity", "state", "quantity", "unit", "value", "of"):
         if first.get(key) is not None:
             message[key] = first[key]
-    if first.get("scope"):
+    if isinstance(rec.get("scope"), list):
+        message["scope"] = [r["id"] for r in rec["scope"]]
+    elif first.get("scope"):
         message["scope"] = first["scope"]["id"]
     if rec.get("to"):
         message["to"] = list(first.get("to") or rec["to"])

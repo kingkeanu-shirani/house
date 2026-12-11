@@ -1508,7 +1508,10 @@ handles of things that have gone) as an entity, like one out of view; core's typ
 `reports._label` names such a subject by the Mind's `label_seen`, its location is the room it was last seen in, and
 `_perceived_category` reads the belief's new `kind_seen` (the category it showed when seen, "object" while
 unidentified). `dialogue.resolve_subject` resolves `about` the same way. The people domain's `owner` answerer still
-says "Which one?" for a missing record (breakages.json).
+says "Which one?" for a missing record (breakages.json). A none_found's `scope` may be a list: `normalize` keeps
+the list (one ref per scope), `reports.record` stores one report_log record per scope and delivers the command once,
+so the `report_delivered` hook (docs/DIALOGUE.md) gets the normalized command with a list scope, while every
+report_log record holds one scope.
 
 **Physics.** `impact.uncontained(w, eid, by=None, cmap=None)`: containment ended (the wrap or packaging of a broken
 item came off): a shattered sharp break shows, gets the sharp floor hazard on a floor, runs the `phys.uncontained`
