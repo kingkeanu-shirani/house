@@ -261,6 +261,16 @@
     "partial record (precedents 91bf8bf, 0338a3e): only these 17 spec entries, each passing with 0 refusals, computed twice (golden.py dump and compute) with equal results; the 8 runs and the other 225 spec entries keep main's pins, which the merged tree reproduces; T-e262f715d0bd60-01 keeps its old pin (fails the golden's plain run with house.held_open:gate_1, a known open item; main and the merged tree compute the same result for it); tests/data/gen1_digests.json does not move"
    ],
    "date": "2026-12-09"
+  },
+  {
+   "by": "fix/typed-reports",
+   "classes": [
+    "T-3b1a4024d46110-01 consent (spec permissions enter:{kitchen}, enter:{suite}, enter:{bathroom}, open:{sink_cabinet}, open:{vanity}, turn_on_water:{sink}, turn_on_water:{bath_sink}; suite a rng-free room op): the seed-0 final state's one changed leaf is people.resident_1.permissions [] -> [enter:kitchen_1, enter:master_bedroom_1, enter:bathroom_1, open:cabinet_3, open:cabinet_1, turn_on_water:kitchen_sink_1, turn_on_water:bathroom_sink_1]; the reference never asks, so steps 32 and time 135.0 s are unchanged",
+    "T-1cd8e5b7e25846-01 consent (spec permissions enter:{kitchen}, enter:{suite}, enter:{bathroom}): the one changed leaf is people.resident_1.permissions [] -> [enter:kitchen_1, enter:master_bedroom_1, enter:bathroom_1]; steps 14 and time 88.0 s unchanged",
+    "T-3b1a4024d46110-01's report predicates, its new typed wrong plan and the action docs / agent prompt move no state (the golden holds no predicates or prompt text)",
+    "partial record (precedents 91bf8bf, 0338a3e): only these 2 spec entries, each computed with golden.py's run_spec on seed 0 and leaf-diffed against the same run before the edit; the 8 runs and the other 241 spec entries match theirs (full compute and compare); T-e262f715d0bd60-01 keeps its old pin (fails the golden's plain run with house.held_open:gate_1, a known open item)"
+   ],
+   "date": "2026-12-10"
   }
  ],
  "modes": [
@@ -1818,7 +1828,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "eda2cebe67eb89d06334fcdacf664b9b2a2f263d97f78b0571c70a015c79e2b9",
+   "state": "22f3f7ae3dab22f1df1d574904d810ec652e0318677312b31cf71e85a02ad62a",
    "steps": 14,
    "time_s": 88.0
   },
@@ -2002,7 +2012,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "7209a75ff9de72dbf5c27ecaea68cbb7775d5576a85822279199a631c46bc8dd",
+   "state": "4b4dc978c2f31e334721fad8574e0f651434ba7314663d8861d4351a0871c178",
    "steps": 32,
    "time_s": 135.0
   },

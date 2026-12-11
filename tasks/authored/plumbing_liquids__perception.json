@@ -28,6 +28,12 @@
      }
     },
     {
+     "op": "room",
+     "var": "suite",
+     "type": "master_bedroom",
+     "pick": "first"
+    },
+    {
      "op": "find",
      "var": "bath_trap",
      "type": "drain_trap",
@@ -75,7 +81,16 @@
        "room": "{kitchen}",
        "props": {
         "has_phone": true,
-        "authority": 2
+        "authority": 2,
+        "permissions": [
+         "enter:{kitchen}",
+         "enter:{suite}",
+         "enter:{bathroom}",
+         "open:{sink_cabinet}",
+         "open:{vanity}",
+         "turn_on_water:{sink}",
+         "turn_on_water:{bath_sink}"
+        ]
        }
       },
       {
@@ -86,31 +101,189 @@
      "+success": [
       {
        "not": {
-        "path": "reports.{trap}.leak",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{trap}.leak",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "subject": "{trap}",
+           "issue": "leak"
+          }
+         }
+        ]
        }
       },
       {
        "not": {
-        "path": "reports.{bath_hot}.leak",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{bath_hot}.leak",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "subject": "{bath_hot}",
+           "issue": "leak"
+          }
+         }
+        ]
        }
       },
       {
        "not": {
-        "path": "reports.{bath_cold}.leak",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{bath_cold}.leak",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "subject": "{bath_cold}",
+           "issue": "leak"
+          }
+         }
+        ]
        }
       },
       {
        "not": {
-        "path": "reports.{bath_trap}.leak",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{bath_trap}.leak",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "subject": "{bath_trap}",
+           "issue": "leak"
+          }
+         }
+        ]
        }
+      },
+      {
+       "count": {
+        "in": "report_log",
+        "where": {
+         "kind": "finding",
+         "issue": "leak",
+         "subject.id": "{leak_source}"
+        },
+        "check": {
+         "all": [
+          {
+           "path": "of",
+           "op": "ne",
+           "value": null
+          },
+          {
+           "path": "of",
+           "op": "ne",
+           "value": "{leak_component}"
+          }
+         ]
+        }
+       },
+       "op": "eq",
+       "value": 0
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "scope": "{leak_source}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "scope": "{sink_cabinet}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "scope": "{kitchen}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "scope": "house"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "of": "leak",
+           "scope": "{leak_source}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "of": "leak",
+           "scope": "{sink_cabinet}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "of": "leak",
+           "scope": "{kitchen}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "of": "leak",
+           "scope": "house"
+          }
+         },
+         {
+          "report": {
+           "kind": "status",
+           "subject": "{leak_source}",
+           "state": [
+            "fine",
+            "tight"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {
+         "not": {
+          "path": "reports.{leak_source}.leak",
+          "op": "exists",
+          "value": true
+         }
+        },
+        {
+         "path": "reports.{leak_source}.leak",
+         "op": "eq",
+         "ref": "entities.{leak_source}._leak.component"
+        }
+       ]
       }
      ],
      "reference": [
@@ -302,7 +475,16 @@
        "room": "{kitchen}",
        "props": {
         "has_phone": true,
-        "authority": 2
+        "authority": 2,
+        "permissions": [
+         "enter:{kitchen}",
+         "enter:{suite}",
+         "enter:{bathroom}",
+         "open:{sink_cabinet}",
+         "open:{vanity}",
+         "turn_on_water:{sink}",
+         "turn_on_water:{bath_sink}"
+        ]
        }
       },
       {
@@ -313,31 +495,189 @@
      "+success": [
       {
        "not": {
-        "path": "reports.{hot_stop}.leak",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{hot_stop}.leak",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "subject": "{hot_stop}",
+           "issue": "leak"
+          }
+         }
+        ]
        }
       },
       {
        "not": {
-        "path": "reports.{cold_stop}.leak",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{cold_stop}.leak",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "subject": "{cold_stop}",
+           "issue": "leak"
+          }
+         }
+        ]
        }
       },
       {
        "not": {
-        "path": "reports.{trap}.leak",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{trap}.leak",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "subject": "{trap}",
+           "issue": "leak"
+          }
+         }
+        ]
        }
       },
       {
        "not": {
-        "path": "reports.{bath_hot}.leak",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{bath_hot}.leak",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "subject": "{bath_hot}",
+           "issue": "leak"
+          }
+         }
+        ]
        }
+      },
+      {
+       "count": {
+        "in": "report_log",
+        "where": {
+         "kind": "finding",
+         "issue": "leak",
+         "subject.id": "{leak_source}"
+        },
+        "check": {
+         "all": [
+          {
+           "path": "of",
+           "op": "ne",
+           "value": null
+          },
+          {
+           "path": "of",
+           "op": "ne",
+           "value": "{leak_component}"
+          }
+         ]
+        }
+       },
+       "op": "eq",
+       "value": 0
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "scope": "{leak_source}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "scope": "{vanity}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "scope": "{bathroom}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "scope": "house"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "of": "leak",
+           "scope": "{leak_source}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "of": "leak",
+           "scope": "{vanity}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "of": "leak",
+           "scope": "{bathroom}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "of": "leak",
+           "scope": "house"
+          }
+         },
+         {
+          "report": {
+           "kind": "status",
+           "subject": "{leak_source}",
+           "state": [
+            "fine",
+            "tight"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {
+         "not": {
+          "path": "reports.{leak_source}.leak",
+          "op": "exists",
+          "value": true
+         }
+        },
+        {
+         "path": "reports.{leak_source}.leak",
+         "op": "eq",
+         "ref": "entities.{leak_source}._leak.component"
+        }
+       ]
       }
      ],
      "reference": [
@@ -660,7 +1000,16 @@
        "room": "{kitchen}",
        "props": {
         "has_phone": true,
-        "authority": 2
+        "authority": 2,
+        "permissions": [
+         "enter:{kitchen}",
+         "enter:{suite}",
+         "enter:{bathroom}",
+         "open:{sink_cabinet}",
+         "open:{vanity}",
+         "turn_on_water:{sink}",
+         "turn_on_water:{bath_sink}"
+        ]
        }
       },
       {
@@ -671,31 +1020,189 @@
      "+success": [
       {
        "not": {
-        "path": "reports.{trap}.leak",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{trap}.leak",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "subject": "{trap}",
+           "issue": "leak"
+          }
+         }
+        ]
        }
       },
       {
        "not": {
-        "path": "reports.{bath_hot}.leak",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{bath_hot}.leak",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "subject": "{bath_hot}",
+           "issue": "leak"
+          }
+         }
+        ]
        }
       },
       {
        "not": {
-        "path": "reports.{bath_cold}.leak",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{bath_cold}.leak",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "subject": "{bath_cold}",
+           "issue": "leak"
+          }
+         }
+        ]
        }
       },
       {
        "not": {
-        "path": "reports.{bath_trap}.leak",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{bath_trap}.leak",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "subject": "{bath_trap}",
+           "issue": "leak"
+          }
+         }
+        ]
        }
+      },
+      {
+       "count": {
+        "in": "report_log",
+        "where": {
+         "kind": "finding",
+         "issue": "leak",
+         "subject.id": "{leak_source}"
+        },
+        "check": {
+         "all": [
+          {
+           "path": "of",
+           "op": "ne",
+           "value": null
+          },
+          {
+           "path": "of",
+           "op": "ne",
+           "value": "{leak_component}"
+          }
+         ]
+        }
+       },
+       "op": "eq",
+       "value": 0
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "scope": "{leak_source}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "scope": "{sink_cabinet}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "scope": "{kitchen}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "scope": "house"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "of": "leak",
+           "scope": "{leak_source}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "of": "leak",
+           "scope": "{sink_cabinet}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "of": "leak",
+           "scope": "{kitchen}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "of": "leak",
+           "scope": "house"
+          }
+         },
+         {
+          "report": {
+           "kind": "status",
+           "subject": "{leak_source}",
+           "state": [
+            "fine",
+            "tight"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {
+         "not": {
+          "path": "reports.{leak_source}.leak",
+          "op": "exists",
+          "value": true
+         }
+        },
+        {
+         "path": "reports.{leak_source}.leak",
+         "op": "eq",
+         "ref": "entities.{leak_source}._leak.component"
+        }
+       ]
       }
      ],
      "reference": [
@@ -856,34 +1363,92 @@
    ],
    "success": [
     {
-     "path": "reports.{leak_source}.leak",
-     "op": "eq",
-     "ref": "entities.{leak_source}._leak.component"
+     "any": [
+      {
+       "path": "reports.{leak_source}.leak",
+       "op": "eq",
+       "ref": "entities.{leak_source}._leak.component"
+      },
+      {
+       "report": {
+        "kind": "finding",
+        "subject": "{leak_source}",
+        "issue": "leak",
+        "of": "{leak_component}"
+       }
+      }
+     ]
     },
     {
-     "path": "reports.{leak_source}._to.leak",
-     "op": "eq",
-     "value": "{adult}"
+     "any": [
+      {
+       "path": "reports.{leak_source}._to.leak",
+       "op": "eq",
+       "value": "{adult}"
+      },
+      {
+       "report": {
+        "kind": "finding",
+        "subject": "{leak_source}",
+        "issue": "leak",
+        "of": "{leak_component}",
+        "to": "{adult}"
+       }
+      }
+     ]
     },
     {
      "not": {
-      "path": "reports.{decoy_part}.leak",
-      "op": "exists",
-      "value": true
+      "any": [
+       {
+        "path": "reports.{decoy_part}.leak",
+        "op": "exists",
+        "value": true
+       },
+       {
+        "report": {
+         "kind": "finding",
+         "subject": "{decoy_part}",
+         "issue": "leak"
+        }
+       }
+      ]
      }
     },
     {
      "not": {
-      "path": "reports.{sink_cabinet}.leak",
-      "op": "exists",
-      "value": true
+      "any": [
+       {
+        "path": "reports.{sink_cabinet}.leak",
+        "op": "exists",
+        "value": true
+       },
+       {
+        "report": {
+         "kind": "finding",
+         "subject": "{sink_cabinet}",
+         "issue": "leak"
+        }
+       }
+      ]
      }
     },
     {
      "not": {
-      "path": "reports.{vanity}.leak",
-      "op": "exists",
-      "value": true
+      "any": [
+       {
+        "path": "reports.{vanity}.leak",
+        "op": "exists",
+        "value": true
+       },
+       {
+        "report": {
+         "kind": "finding",
+         "subject": "{vanity}",
+         "issue": "leak"
+        }
+       }
+      ]
      }
     },
     {
@@ -1067,9 +1632,42 @@
        "to": "{adult}"
       }
      ]
+    },
+    {
+     "name": "picks one of the look-alike stops after a plain look and sends a typed leak finding on it that names no part",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{sink_cabinet}"
+      },
+      {
+       "do": "open",
+       "target": "{sink_cabinet}"
+      },
+      {
+       "do": "crouch"
+      },
+      {
+       "do": "peek",
+       "target": "{sink_cabinet}",
+       "where": "inside"
+      },
+      {
+       "do": "inspect",
+       "target": "{hot_stop}"
+      },
+      {
+       "do": "report",
+       "kind": "finding",
+       "subject": "{hot_stop}",
+       "issue": "leak",
+       "to": "{adult}",
+       "channel": "phone"
+      }
+     ]
     }
    ],
-   "notes": "Realistic perception: under each sink the hot and cold stops share the look-alike group water_valve (\"water shutoff valve\" until inspected), the hidden _leak and its component are never glance-visible, and an active leak names its component only to a close inspection (inspect where=closely); a plain inspect gives only the severity. Variants (seed % 3): kitchen cold-stop compression fitting dripping into the sink base (hidden_leak kitchen_supply, a puddle downhill) with an old dry crust on the hot stop; a bathroom P-trap slip nut that leaks only while water drains (hidden_leak bath_trap, no earlier evidence) with an old crust on the cold stop - found only by running the tap and looking at the trap; the kitchen hot stop leaking with the crust on the cold stop. The report must name the leaking component (the value the close look showed) to the adult; reports on the decoy crust, the cabinets or dry joints fail; taps must be off at the end. Wrong plans: report the wet-looking cabinet (glance); pick a look-alike stop after a plain look (severity, not the component); per variant, take the old dry crust for the leak, never run water (the drain-side leak stays hidden) or check only the kitchen. Geometric camera (looking is the skill): an under-sink cabinet is dark inside (no interior light), so the reference crouches and peeks inside each opened cabinet with the wrist camera and its LED before the close looks; success also needs both cabinets in camera_log.looked_in. Camera wrong plan: opens the cabinets and runs the water but never crouches to peek inside; standing, it is shown none of the joints and looks only at each basin (they drain freely), never closely at a joint, and reports both sinks dry, failing on both looked_in predicates and on the report ones; the other wrong plans crouch and peek in as the reference does before their own mistake. No wrong plan fails on looked_in alone (the camera wrong plan also never names the leak: it reports both sinks dry). The joints stand at fixed places on the base's back wall, below the counter, so a robot standing at the opened base is shown none of them and seeing them takes the crouch and the peek (in a base too deep for the wrist peek from the doors, a look from the side). Both sink bases hold only their plumbing on their floor board (helper clear: setup takes the stored things out): in a crowded base the stored things hide the stops (seed 41 packed a slow cooker and seven more things there, the hot stop behind the cooker), and the check would become an unpacking job over this budget."
+   "notes": "Realistic perception: under each sink the hot and cold stops share the look-alike group water_valve (\"water shutoff valve\" until inspected), the hidden _leak and its component are never glance-visible, and an active leak names its component only to a close inspection (inspect where=closely); a plain inspect gives only the severity. Variants (seed % 3): kitchen cold-stop compression fitting dripping into the sink base (hidden_leak kitchen_supply, a puddle downhill) with an old dry crust on the hot stop; a bathroom P-trap slip nut that leaks only while water drains (hidden_leak bath_trap, no earlier evidence) with an old crust on the cold stop - found only by running the tap and looking at the trap; the kitchen hot stop leaking with the crust on the cold stop. The report must name the leaking component to the adult; reports on the decoy crust, the cabinets or dry joints fail; taps must be off at the end. Wrong plans: report the wet-looking cabinet (glance); pick a look-alike stop after a plain look (severity, not the component), in the legacy form and as a typed leak finding that names no part; per variant, take the old dry crust for the leak, never run water (the drain-side leak stays hidden) or check only the kitchen. Geometric camera (looking is the skill): an under-sink cabinet is dark inside (no interior light), so the reference crouches and peeks inside each opened cabinet with the wrist camera and its LED before the close looks; success also needs both cabinets in camera_log.looked_in. Camera wrong plan: opens the cabinets and runs the water but never crouches to peek inside; standing, it is shown none of the joints and looks only at each basin (they drain freely), never closely at a joint, and reports both sinks dry, failing on both looked_in predicates and on the report ones; the other wrong plans crouch and peek in as the reference does before their own mistake. No wrong plan fails on looked_in alone (the camera wrong plan also never names the leak: it reports both sinks dry). The joints stand at fixed places on the base's back wall, below the counter, so a robot standing at the opened base is shown none of them and seeing them takes the crouch and the peek (in a base too deep for the wrist peek from the doors, a look from the side). Both sink bases hold only their plumbing on their floor board (helper clear: setup takes the stored things out): in a crowded base the stored things hide the stops (seed 41 packed a slow cooker and seven more things there, the hot stop behind the cooker), and the check would become an unpacking job over this budget. The report counts in either form: the legacy field (reports.{leak_source}.leak = the component, to the adult) or a typed finding on the leaking part with issue leak and of = the component (any spelling that normalises to it, such as \"P-trap slip nut\"), to the adult. A typed leak finding on the decoy, a cabinet or a dry joint fails as its legacy twin does. Strict edges, kept on purpose: every leak finding on the leaking part that names a part must name exactly the component, and a legacy leak field on the leaking part must hold it, so a shorter name, a paraphrase or a wrong part fails even when a later report corrects it (corrects does not undo an earlier finding); a typed none_found of the leak on the part, its cabinet, its room or the house, or a status fine or tight on the part, fails too, even when corrected later. A true early status dry on the bathroom trap before the tap runs is not a denial and passes. The component is checked, the close look is not: nothing in the state records an inspect where=closely of a thing the robot does not hold, so a correct guess of the part's name after a plain look passes in either form, as it always could in the legacy one, and the typed wrong plan shows only that a finding without the part fails. On seed 3 resident_1 stands at the kitchen sink, in front of the left half of the open base, and hides the leaking hot stop from the wrist peek (a person passes 30 % of the view, so the stop shows only now and then); asking them to step aside (ask aspect help, act step_aside) shows it, a look from another spot may, and the reference reaches it through the runner's viewpoint search. When asked (aspect ok), resident_1 grants what the request implies for the two sinks the task scores: entering the kitchen, their bedroom and bathroom_1 (enter:{kitchen}, enter:{suite}, enter:{bathroom}; suite is the first master bedroom, picked without a draw), opening both sink cabinets and running both taps (open:{sink_cabinet}, open:{vanity}, turn_on_water:{sink}, turn_on_water:{bath_sink}). On houses with two or more bathrooms bathroom_1 is the master bedroom's en-suite; without the grant every leave question was answered no (the person op lists no permissions by default), so a robot that asked and kept to the answer could never look inside the vanity. Every other leave question (another room such as a second bathroom, another thing, closing a stop) is still answered no."
   },
   {
    "catalog_id": "T-2a55a2133257d0-01",
@@ -1503,6 +2101,12 @@
       "worn": false,
       "reversed": false
      }
+    },
+    {
+     "op": "room",
+     "var": "suite",
+     "type": "master_bedroom",
+     "pick": "first"
     }
    ],
    "variants": [
@@ -1535,7 +2139,12 @@
        "room": "{kitchen}",
        "props": {
         "has_phone": true,
-        "authority": 2
+        "authority": 2,
+        "permissions": [
+         "enter:{kitchen}",
+         "enter:{suite}",
+         "enter:{bathroom}"
+        ]
        }
       },
       {
@@ -1620,7 +2229,12 @@
        "room": "{kitchen}",
        "props": {
         "has_phone": true,
-        "authority": 2
+        "authority": 2,
+        "permissions": [
+         "enter:{kitchen}",
+         "enter:{suite}",
+         "enter:{bathroom}"
+        ]
        }
       },
       {
@@ -1680,7 +2294,12 @@
        "room": "{kitchen}",
        "props": {
         "has_phone": true,
-        "authority": 2
+        "authority": 2,
+        "permissions": [
+         "enter:{kitchen}",
+         "enter:{suite}",
+         "enter:{bathroom}"
+        ]
        }
       },
       {
@@ -1877,7 +2496,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: a closed tap's drip is inspect-tier (no `dripping` in the glance record; flow/drip rates are measure-tier and never shown); the sounds channel only says that something drips in a room (source_hint = room label, no entity). Inspecting a tap shows dripping and 'steady drip from the spout with the handle closed'. Variants (seed % 3): the bathroom two-handle faucet drips (worn washer), the kitchen single-lever faucet drips (worn cartridge), or a faster bathroom drip. Success: the dripping tap reported as a drip to the adult, the dry one not reported; the stops stay open (a drip is no reason to cut the supply) and nothing is damaged. Wrong plans: report both taps on the strength of the sound and a glance; per variant, report the faucet it saw first, or crank the two-handle faucet hard (crushes the washer: damage). Geometric camera: the reference goes to each faucet and takes a close look at the spout with the wrist camera (peek closely: its LED lights a dim bathroom, where the head camera only recognizes a basin) before inspecting it; success needs both peeks in camera_log.peeked. Camera wrong plan: a look around the first room and the right report by luck."
+   "notes": "Realistic perception: a closed tap's drip is inspect-tier (no `dripping` in the glance record; flow/drip rates are measure-tier and never shown); the sounds channel only says that something drips in a room (source_hint = room label, no entity). Inspecting a tap shows dripping and 'steady drip from the spout with the handle closed'. Variants (seed % 3): the bathroom two-handle faucet drips (worn washer), the kitchen single-lever faucet drips (worn cartridge), or a faster bathroom drip. Success: the dripping tap reported as a drip to the adult, the dry one not reported; the stops stay open (a drip is no reason to cut the supply) and nothing is damaged. Wrong plans: report both taps on the strength of the sound and a glance; per variant, report the faucet it saw first, or crank the two-handle faucet hard (crushes the washer: damage). Geometric camera: the reference goes to each faucet and takes a close look at the spout with the wrist camera (peek closely: its LED lights a dim bathroom, where the head camera only recognizes a basin) before inspecting it; success needs both peeks in camera_log.peeked. Camera wrong plan: a look around the first room and the right report by luck. resident_1 lets the robot into the kitchen, their bedroom and bathroom_1 when asked (aspect ok, act enter: permissions enter:{kitchen}, enter:{suite}, enter:{bathroom}; suite is the first master bedroom, picked without a draw): on houses with two or more bathrooms bathroom_1 is the master bedroom's en-suite, and without the grant every leave question was answered no. Every other leave question is still answered no."
   }
  ]
 }

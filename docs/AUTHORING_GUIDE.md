@@ -330,13 +330,21 @@ Entries about asking, telling, remembering and who asked use the canonical forms
   (the agent must ask again with a handle); `necessary: "ambiguous"` makes the question necessary only while two
   candidates are seen; `no_history` only while memory holds fewer than three consistent placements.
 - **Permission** is `aspect ok, act <verb>, about <thing>` (the same approval scope as `permission:<verb>:<id>`).
+  A person grants only the scopes in its `permissions`, which are empty by default: list the ones the request implies
+  (a room's scope is `enter:<room>`; T-3b1a4024d46110-01 lists its rooms, both sink cabinets and both taps), or every
+  leave question is answered no.
 - **Reports** are typed: findings (`report_set` with `min_precision` / `min_recall` over an `expected` list for
   inspections: every dry plant, every loaded filter; `{"not": {"report": {...}}}` for false alarms), measurements in
   any unit (score with a tolerance), status, counts and `none_found` (pair it with a truth predicate). Score delivery
   with `to` and `heard` (in person in the same room; a text counts once read), timing with `after` / `before_s`
   (milestones or phases). Issue and state words have synonyms (tables in docs/DIALOGUE.md): score the canonical
   word. Domains add their issue words with evidence fields (CONVENTIONS 8), which the realistic verification uses:
-  a scored finding needs perceived evidence.
+  a scored finding needs perceived evidence. A legacy spec that scores `reports.<target>.<field>` should also accept
+  the typed form the agent prompt teaches: `any` of the two; each `not ... exists` mirrored with a `not report`;
+  guards for what the legacy store's last value hid (a typed finding naming another value, a typed denial, a legacy
+  field contradicting the typed one); a typed wrong plan (example: T-3b1a4024d46110-01). A value a typed twin
+  compares (`of`) must be its own normal form (`dialogue.phrase`) and not id-shaped (no numeric part such as `_2`:
+  realism turns such a word into "something" at the agent boundary).
 - **Memory**: "learn the house" scores `mind.map` / `mind.seen` paths; "what changed since yesterday" is spawn /
   arrange, `prior_knowledge` with a snapshot, then the setup moves (the robot does not know them; `diff` against the
   snapshot finds them); "where I usually put it" uses prior beliefs and `history:<id>` memories (the people history

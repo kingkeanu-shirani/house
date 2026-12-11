@@ -592,9 +592,9 @@ PEEK_MESSAGES = {"under": "You look under it", "behind": "You look behind it", "
 @action("peek", params={"target": "entity", "where": "str:under|behind|inside|top|closely"},
         duration=lambda ctx: ctx.data.get("seconds", camera.PEEK_S), energy=0.005, category="perception",
         doc="Look with the wrist camera at a reachable thing (geometric camera): under it (crouch or kneel first; a "
-            "light cushion, rug or mat is lifted instead), behind it, inside it (open), on top of it, or closely (a "
-            "held thing: every side). Things it sees under or behind are revealed; 6 s, +2 s under or behind, +1 s "
-            "lifting.")
+            "light cushion, rug or mat is lifted instead), behind it, inside it (open; into a front opening it sees "
+            "about 0.8 m in), on top of it, or closely (a held thing: every side). Things it sees under or behind are "
+            "revealed; 6 s, +2 s under or behind, +1 s lifting.")
 def peek(ctx):
     require_access(ctx.camera_mode == "geometric", camera.ROOM_MODE_TEXT, "capability")
     where = ctx.args["where"]
@@ -634,8 +634,10 @@ def wrist_peek(ctx, target, where):
 
 @action("inspect", params={"target": "target", "where": "?str:inside|under|behind|label|closely"}, duration=3.0,
         energy=0.005, category="perception",
-        doc="Examine an entity, person or pet closely; where=under/behind reveals concealed items. Needs the colour "
-            "cameras.")
+        doc="Examine an entity, person or pet; where=closely shows what a plain look can miss, under/behind reveals "
+            "concealed items. A close look can show faults and where they are, how a thing feels (within reach) or a "
+            "held thermometer's or meter's reading; a detail a plain inspect leaves out may still be there. Needs the "
+            "colour cameras.")
 def inspect(ctx):
     w, target = ctx.w, ctx.args["target"]
     state = w.s
@@ -844,13 +846,15 @@ def read(ctx):
 REPORT_TYPED = ("kind", "subject", "issue", "severity", "quantity", "unit", "state", "of", "scope", "location", "channel",
                 "detail", "corrects")
 REPORT_DOC = ("Report (kind finding/measurement/status/count/none_found; subject; issue/state/quantity+value+unit; "
-              "to+channel). A finding needs subject and issue (severity optional); measurement subject, value, unit "
-              "(quantity optional); status subject and state; count of, value, scope; none_found issue or of, and scope. "
+              "to+channel). A finding needs subject and issue (severity and of, the part concerned, optional); "
+              "measurement subject, value, unit (quantity optional); status subject and state; count of, value, scope; "
+              "none_found issue or of, and scope. "
               "subject: a handle (or a list), room, person, pet or house. to: a person or household; channel: in_person "
               "(default, they must be here), phone, text, intercom, note (hold a note or stand at a whiteboard) or app. "
               "Words are matched to a vocabulary (synonyms allowed); an unknown word is kept and suggestions are "
-              "listed. corrects: the number of an earlier report this one corrects. Legacy form: target (an inspected "
-              "entity), field, value, to.")
+              "listed. corrects: the number of an earlier report this one corrects. Legacy form, without kind: target (a "
+              "handle you inspected), field (a lower-case word for what you report), value, to (someone here, or by "
+              "phone); it records value as that thing's field.")
 
 
 @action("report", params={"target": "?target", "field": "?str", "value": "?any", "to": "?person",

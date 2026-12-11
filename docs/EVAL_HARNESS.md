@@ -118,11 +118,13 @@ Each step is one **stateless** request: a static system prompt plus one user tur
 or edited, so there are no history-editing or thinking-block replay issues, and the static prefix stays cacheable.
 
 * **System prompt** (static, prompt-cached): robot role; perception (handles, inspect/read/measure, look-alikes);
-  norms (safety first, privacy, permission/authority via `ask` with aspect `ok`, `act` and `about` -- the older topic
-  `permission:<action>:<handle>` also works -- ask when ambiguous but not unnecessarily, minimal side effects); an
-  "Asking, reporting, waiting, memory" section (kernel v3.1, about 2 KB: the question aspects and subjects,
-  clarify-back, what counts against the agent, typed reports and their delivery channels, waits that end on what the
-  robot perceives and auto standing orders, recall forms, `obs.request` and `obs.notices`; docs/DIALOGUE.md); the
+  norms (safety first, privacy, permission/authority via `ask` with aspect `ok`, `act` and `about`, act `enter` about
+  a room to enter it -- the older topic `permission:<action>:<handle>` also works -- ask when ambiguous but not
+  unnecessarily, minimal side effects); an "Asking, reporting, waiting, memory" section (kernel v3.1, about 2 KB: the
+  question aspects and subjects, clarify-back, what counts against the agent, typed reports (a finding may name the part
+  concerned, `of`) and their delivery channels, the older report form (`target`, `field`, `value`) and that the two do
+  not mix, waits that end on what the robot perceives and auto standing orders, recall forms, `obs.request` and
+  `obs.notices`; docs/DIALOGUE.md); the
   command format; the `done` protocol (judged at that moment, do not undo work, do not stop early); the compact
   action catalog (`name(param:type, opt?:type, choice:a|b, n[min..max]) - doc`, docs cut to `doc_chars`, 120: a doc
   whose sentence ends within the last quarter of the limit is cut there, so the schema sentence of `ask`, `report`,
