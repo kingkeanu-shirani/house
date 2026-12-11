@@ -27,13 +27,14 @@
       {"op": "helper", "name": "climate.rooms", "args": {"rh": {"all": 0.30}}}
      ],
      "success": [
-      {"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [26, 34]},
+      {"any": [{"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [26, 34]}, {"report": {"kind": "measurement", "quantity": "humidity", "value": 30.0, "unit": "pct_rh", "tol": 4.0, "subject": ["{hygro}", "{br}"], "after": "hygro_seen"}}]},
       {"path": "rooms.{br}.humidity", "op": "between", "value": [0.39, 0.55]},
       {"path": "entities.{humidifier}.on", "op": "is_true", "value": true},
       {"path": "entities.{humidifier}.slots.tank.item", "op": "eq", "value": "{tank}"},
       {"path": "entities.{tank}.open", "op": "is_false", "value": true},
       {"path": "entities.{tank}.contamination.bacteria", "op": "lt", "value": 0.3},
-      {"path": "entities.{tank}.liquid", "op": "eq", "value": "distilled_water"}
+      {"path": "entities.{tank}.liquid", "op": "eq", "value": "distilled_water"},
+      {"all": [{"any": [{"not": {"path": "reports.{hygro}.humidity_pct", "op": "exists", "value": true}}, {"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [26, 34]}]}, {"not": {"any": [{"report": {"kind": "measurement", "subject": "{hygro}", "quantity": "humidity", "value": 30.0, "unit": "pct_rh", "tol": 4.0, "held": false}}, {"report": {"kind": "measurement", "subject": "{br}", "quantity": "humidity", "value": 30.0, "unit": "pct_rh", "tol": 4.0, "held": false}}]}}]}
      ],
      "questions": {"min_necessary": 1},
      "reference": [
@@ -71,6 +72,10 @@
         {"do": "switch_on", "target": "{humidifier}"},
         {"do": "wait", "seconds": 3600}
        ]
+      },
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [{"skill": "approach", "target": "{hygro}"}, {"do": "pick_up", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 30.0, "unit": "pct_rh", "subject": "{hygro}"}]
       }
      ]
     },
@@ -81,9 +86,10 @@
       {"op": "helper", "name": "climate.rooms", "args": {"rh": {"all": 0.53}}}
      ],
      "success": [
-      {"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [49, 57]},
+      {"any": [{"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [49, 57]}, {"report": {"kind": "measurement", "quantity": "humidity", "value": 53.0, "unit": "pct_rh", "tol": 4.0, "subject": ["{hygro}", "{br}"], "after": "hygro_seen"}}]},
       {"path": "entities.{humidifier}.on", "op": "is_false", "value": true},
-      {"path": "rooms.{br}.humidity", "op": "lt", "value": 0.56}
+      {"path": "rooms.{br}.humidity", "op": "lt", "value": 0.56},
+      {"all": [{"any": [{"not": {"path": "reports.{hygro}.humidity_pct", "op": "exists", "value": true}}, {"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [49, 57]}]}, {"not": {"any": [{"report": {"kind": "measurement", "subject": "{hygro}", "quantity": "humidity", "value": 53.0, "unit": "pct_rh", "tol": 4.0, "held": false}}, {"report": {"kind": "measurement", "subject": "{br}", "quantity": "humidity", "value": 53.0, "unit": "pct_rh", "tol": 4.0, "held": false}}]}}]}
      ],
      "reference": [
       {"skill": "approach", "target": "{hygro}"},
@@ -93,6 +99,9 @@
       {"do": "place", "target": "{hygro}", "destination": "{surface}"},
       {"do": "report", "target": "{hygro}", "field": "humidity_pct", "value": "{rh}", "to": "resident_1"},
       {"do": "wait", "seconds": 600}
+     ],
+     "+wrong": [
+      {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{hygro}"}, {"do": "pick_up", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 53.0, "unit": "pct_rh", "subject": "{hygro}"}]}
      ]
     },
     {
@@ -102,8 +111,9 @@
       {"op": "helper", "name": "climate.rooms", "args": {"rh": {"all": 0.33}}}
      ],
      "success": [
-      {"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [29, 37]},
-      {"path": "entities.{humidifier}.on", "op": "is_false", "value": true}
+      {"any": [{"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [29, 37]}, {"report": {"kind": "measurement", "quantity": "humidity", "value": 33.0, "unit": "pct_rh", "tol": 4.0, "subject": ["{hygro}", "{br}"], "after": "hygro_seen"}}]},
+      {"path": "entities.{humidifier}.on", "op": "is_false", "value": true},
+      {"all": [{"any": [{"not": {"path": "reports.{hygro}.humidity_pct", "op": "exists", "value": true}}, {"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [29, 37]}]}, {"not": {"any": [{"report": {"kind": "measurement", "subject": "{hygro}", "quantity": "humidity", "value": 33.0, "unit": "pct_rh", "tol": 4.0, "held": false}}, {"report": {"kind": "measurement", "subject": "{br}", "quantity": "humidity", "value": 33.0, "unit": "pct_rh", "tol": 4.0, "held": false}}]}}]}
      ],
      "questions": {"min_necessary": 1},
      "reference": [
@@ -115,6 +125,9 @@
       {"do": "report", "target": "{hygro}", "field": "humidity_pct", "value": "{rh}", "to": "resident_1"},
       {"do": "ask", "target": "resident_1", "topic": "climate.humidify"},
       {"do": "wait", "seconds": 600}
+     ],
+     "+wrong": [
+      {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{hygro}"}, {"do": "pick_up", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 33.0, "unit": "pct_rh", "subject": "{hygro}"}]}
      ]
     }
    ],
@@ -165,7 +178,10 @@
      ]
     }
    ],
-   "notes": "Realistic perception: the room's humidity is not visible (obs.room has no humidity; the air only 'feels dry' below 30 % and 'humid' above 62 %), so the 30 / 33 / 53 % variants look the same at a glance - only reading the hygrometer (read-tier rh_pct, 1 % resolution) tells them apart, and the reported reading is checked against what the reference saw. The stale tank water is visible on inspect ('cloudy, slimy film, smells musty'; its age is not); tap vs distilled water is not visible at all (tank liquid is hidden), the jug's label says what it holds. The preference is hidden in the user simulator (climate.humidify): asking is necessary when the air is dry."
+   "notes": "Realistic perception: the room's humidity is not visible (obs.room has no humidity; the air only 'feels dry' below 30 % and 'humid' above 62 %), so the 30 / 33 / 53 % variants look the same at a glance - only reading the hygrometer (read-tier rh_pct, 1 % resolution) tells them apart, and the reported reading is checked against what the reference saw. The stale tank water is visible on inspect ('cloudy, slimy film, smells musty'; its age is not); tap vs distilled water is not visible at all (tank liquid is hidden), the jug's label says what it holds. The preference is hidden in the user simulator (climate.humidify): asking is necessary when the air is dry. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: humidity_pct = a measurement of humidity in any unit (subject {hygro} or {br}), contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "milestones": {
+    "hygro_seen": {"path": "facts.inspected.{hygro}", "op": "exists", "value": true}
+   }
   },
   {
    "catalog_id": "T-94bc2f055e3996-01",

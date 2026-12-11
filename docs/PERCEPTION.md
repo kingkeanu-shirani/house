@@ -139,6 +139,13 @@ spec that scores a reported reading accepts the robot's own readings beside its 
 the robot was not shown -- empty, full, a bucket's middle, a near miss of the reading -- is judged against the truth as
 before, and a reading of a value that has changed since no longer counts.
 
+Realism keeps numbers, not words, as readings. A word's slip (a bucket word one step off, such as the wetness word
+"damp" shown for a dry joint) leaves no `mind.readings` entry, so a spec protects it by scoring the word the robot was
+shown, never a claim the word suggests: in T-3b1a4024d46110-01 a finding damp or a status wet on a joint that read damp
+passes, while a leak finding on it fails (label 16), because an active leak shows as its own percept to an inspect
+(`leak` on the part; `leak_evidence` for an old one). If realism ever slips a domain's own percept like `leak`, such a
+spec would need a record of that slip.
+
 ## Detection, look-alikes, novel objects, reflections
 
 * Small objects (< 15 cm) can be missed at a glance; the chance rises with distance, clutter on the same surface,

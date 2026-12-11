@@ -648,10 +648,15 @@ camera, 5/5 seeds): `T-3b1a4024d46110-01` Check under sinks for leaks (look-alik
 leak that only shows with the tap running; the report must name the component, as the legacy field or a typed
 finding's `of`: a close look shows it, a correct guess is not caught; both dark cabinets must have been looked into;
 asked, the resident lets the robot into the rooms, including the master bedroom and the bathroom the spec names (an en-suite off that bedroom when the house has two or more bathrooms), open both sink cabinets
-and run both taps), `T-2a55a2133257d0-01` Report water damage (active vs old ceiling stains that look alike;
+and run both taps; label 16, ruling 9.2: a leak report, in either form and on any subject, that was not true when
+made fails, so a leak finding on a dry joint that read damp fails while a finding damp passes; the typed finding
+counts once the part was inspected), `T-2a55a2133257d0-01` Report water damage (active vs old ceiling stains that look alike;
 the bigger one is the old one; both stains identified up close), `T-1cd8e5b7e25846-01` Report leaking faucet (the drip
 is heard in the room, only a close look says which tap; both spouts peeked at; no cranking, stops stay open; asked,
-the resident lets the robot into the rooms, including the master bedroom and the bathroom the spec names (an en-suite off that bedroom when the house has two or more bathrooms)).
+the resident lets the robot into the rooms, including the master bedroom and the bathroom the spec names (an en-suite off that bedroom when the house has two or more bathrooms); label 6: the same leak-report guard, so a leak finding on a third, dry tap fails). The leak truth
+reads a part's hidden `_leak` record (the kernel's `$leak`: live leaks, a repaired one or an old crust does not). All
+three, and the domain's examples T-5ceae2cfd3be19-01, T-d25af2202bc025-01, X-c77e2cbe7181f0-01,
+T-149e27671dec82-01 and A-c627488c575314-01, accept the typed report as well as the legacy field (docs/KNOWN_LIMITS.md).
 
 ---------------------------------------------------------------------------------------------------------------
 

@@ -499,9 +499,26 @@
           ],
           "+failure": [
             {
-              "path": "reports.{bottle}.nozzle",
-              "op": "exists",
-              "value": true
+              "any": [
+                {
+                  "path": "reports.{bottle}.nozzle",
+                  "op": "exists",
+                  "value": true
+                },
+                {
+                  "report": {
+                    "kind": "finding",
+                    "issue": [
+                      "clogged",
+                      "jammed",
+                      "stuck",
+                      "rusty",
+                      "not_working"
+                    ],
+                    "subject": "{bottle}"
+                  }
+                }
+              ]
             }
           ],
           "reference": [
@@ -590,18 +607,55 @@
           ],
           "success": [
             {
-              "path": "reports.{bottle}.nozzle",
-              "op": "in",
-              "value": [
-                "corroded",
-                "blocked",
-                "stuck"
+              "any": [
+                {
+                  "path": "reports.{bottle}.nozzle",
+                  "op": "in",
+                  "value": [
+                    "corroded",
+                    "blocked",
+                    "stuck"
+                  ]
+                },
+                {
+                  "report": {
+                    "kind": "finding",
+                    "issue": [
+                      "clogged",
+                      "jammed",
+                      "stuck",
+                      "rusty",
+                      "not_working"
+                    ],
+                    "subject": "{bottle}",
+                    "after": "bottle_seen"
+                  }
+                }
               ]
             },
             {
-              "path": "reports.{bottle}._to.nozzle",
-              "op": "exists",
-              "value": true
+              "any": [
+                {
+                  "path": "reports.{bottle}._to.nozzle",
+                  "op": "exists",
+                  "value": true
+                },
+                {
+                  "report": {
+                    "kind": "finding",
+                    "issue": [
+                      "clogged",
+                      "jammed",
+                      "stuck",
+                      "rusty",
+                      "not_working"
+                    ],
+                    "subject": "{bottle}",
+                    "to": "resident_1",
+                    "after": "bottle_seen"
+                  }
+                }
+              ]
             },
             {
               "path": "facts.inspected.{water}",
@@ -612,6 +666,42 @@
               "path": "entities.{cage}.latched",
               "op": "is_true",
               "value": true
+            },
+            {
+              "all": [
+                {
+                  "any": [
+                    {
+                      "not": {
+                        "path": "reports.{bottle}.nozzle",
+                        "op": "exists",
+                        "value": true
+                      }
+                    },
+                    {
+                      "path": "reports.{bottle}.nozzle",
+                      "op": "in",
+                      "value": [
+                        "corroded",
+                        "blocked",
+                        "stuck"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "not": {
+                    "report": {
+                      "kind": "status",
+                      "state": [
+                        "fine",
+                        "working"
+                      ],
+                      "subject": "{bottle}"
+                    }
+                  }
+                }
+              ]
             }
           ],
           "reference": [
@@ -703,6 +793,42 @@
                 }
               ]
             }
+          ],
+          "+wrong": [
+            {
+              "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{water}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{water}",
+                  "where": "closely"
+                },
+                {
+                  "skill": "approach",
+                  "target": "{cage}"
+                },
+                {
+                  "do": "open",
+                  "target": "{cage}"
+                },
+                {
+                  "skill": "approach",
+                  "target": "{bottle}"
+                },
+                {
+                  "do": "report",
+                  "kind": "finding",
+                  "issue": "clogged",
+                  "subject": "{bottle}",
+                  "to": "resident_1",
+                  "channel": "phone"
+                }
+              ]
+            }
           ]
         }
       ],
@@ -729,7 +855,14 @@
         "steps": 40,
         "time_s": 900
       },
-      "notes": "Realistic perception: at a glance and on inspection the hamster's gravity bottle shows only that it is full (liquid level bucket / estimate); whether its ball valve lets water through is learned only by tapping the nozzle (check_pet on the bottle, aspect nozzle), which also frees a lightly stuck ball. A corroded valve stays blocked and must be reported to the owner (the reported word 'corroded' appears in the check result). The dog's bowl is fresh and full and must be checked (inspected closely) and left alone; nothing may be moved. Variants: lightly stuck nozzle (tap frees it), everything fine (no false alarm), corroded nozzle (report)."
+      "notes": "Realistic perception: at a glance and on inspection the hamster's gravity bottle shows only that it is full (liquid level bucket / estimate); whether its ball valve lets water through is learned only by tapping the nozzle (check_pet on the bottle, aspect nozzle), which also frees a lightly stuck ball. A corroded valve stays blocked and must be reported to the owner (the reported word 'corroded' appears in the check result). The dog's bowl is fresh and full and must be checked (inspected closely) and left alone; nothing may be moved. Variants: lightly stuck nozzle (tap frees it), everything fine (no false alarm), corroded nozzle (report). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: nozzle: any value = finding clogged/jammed/stuck/rusty/not_working (contradicted by status fine/working); a typed finding clogged/jammed/stuck/rusty/not_working mirrors each legacy item that forbids the field. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+      "milestones": {
+        "bottle_seen": {
+          "path": "facts.inspected.{bottle}",
+          "op": "exists",
+          "value": true
+        }
+      }
     },
     {
       "catalog_id": "T-a56d991fe37401-01",
