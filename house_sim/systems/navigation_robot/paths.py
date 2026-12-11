@@ -778,7 +778,8 @@ def go_to(ctx):
         ctx.env.perform(args, ctx)
         if w.robot["room"] != nxt:
             return "Stopped in {} ({})".format(w.robot["room"], (C.nav_read(w.s).get("last_incident") or {}).get("kind", "blocked"))
-        if reopened and ctx.args["restore_doors"]:
+        # a self-closing door (garage fire door, pool gate) has already shut itself behind the robot: nothing to restore
+        if reopened and ctx.args["restore_doors"] and w.s["entities"][door_id].get("open"):
             ctx.env.perform({"action": "close", "target": door_id}, ctx)
     if entity is not None:
         if C.geometric(w.s) and entity in w.s["entities"] and w.robot["room"] == room and not ctx.args["social"] \
