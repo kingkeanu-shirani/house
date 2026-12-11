@@ -496,7 +496,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | condition | `illegible` | smudged_label, unreadable, label_smudged | field label_smudged, field faded |
 | condition | `frost_buildup` | iced_up, ice_buildup, frosted_up, needs_defrosting, frost | field frost_mm |
 | condition | `burnt_food` | burnt, burned, charred, blackened, overcooked, burnt_on | field charred, field cook_state, field smoking |
-| condition | `rusty` | rust, rusted, rusting | field soil, field damage |
+| condition | `rusty` | rust, rusted, rusting, corroded, corrosion | field soil, field damage |
 | condition | `etched` | etching, acid_etched, dull_spot, dulled_finish | field damage |
 | condition | `dirty_filter` | filter_dirty, clogged_filter, change_filter, filter_needs_changing | field filter_indicator, field soil |
 | condition | `cracked_screen` | screen_cracked, smashed_screen, broken_screen, shattered_screen | field screen_cracked |
