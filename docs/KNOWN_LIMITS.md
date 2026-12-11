@@ -417,8 +417,8 @@ Approximations to know about:
   not judged, so one on the house (or on the leaking part) whose location is a dry room passes.
   This made T-3b1a4024d46110-01 stricter than round 2 ran under: round 2's attempt 1 (a typed leak finding on a dry
   hall-bath stop that read damp) passed then and fails label 16 now; published rounds are not re-scored.
-* Reports the legacy form only. 34 specs still need `reports.<target>.<field>` (`tests/test_report_forms.py`
-  LEGACY_ONLY pins the list):
+* Reports the legacy form only. 34 specs still need the legacy report (`tests/test_report_forms.py` LEGACY_ONLY
+  pins the list): 23 score `reports.<target>.<field>`, and 11 are scored only by a domain hook that judges it:
   * A domain report hook judges only the legacy target, field and value (a typed report gives it nothing), so the
     typed form cannot pass until the hook also reads `report_log` (one change per domain; safety's also carries the
     warning to the person told): safety's `score_report` (`safety.findings`) in T-89530941a65283-01,
