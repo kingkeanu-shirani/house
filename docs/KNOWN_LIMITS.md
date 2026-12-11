@@ -365,7 +365,11 @@ Approximations to know about:
   typed reports that answer it, what contradicts it). What they share, and what they do not catch:
   * A typed report counts only when sent after the evidence (`after` an `<x>_seen` milestone): the thing inspected,
     the legacy form's own precondition, or the record of the action that gives the answer where that is how it is
-    learned (the temperature taken, the alarm tested). Measuring and reading set the inspect record too.
+    learned (the temperature taken, the alarm tested), or the state the robot itself set when that is what it reports
+    (the rain delay in T-149e27671dec82-01, the main closed in X-c77e2cbe7181f0-01, the extinguisher discharged in
+    X-bf82170244be22-01). Measuring and reading set the inspect record too. Not counted yet: an action's result that
+    shows a fault the robot found, not a state it set (the lock that will not turn in T-1e3f1a4d26121e-01, the tap
+    that still drips when turned off in T-5ceae2cfd3be19-01); there the typed report still needs the inspect.
   * A guard per scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict
     the answer (another value; a denial: a status of the state found's opposite, or a none_found of a found issue in
     any scope that holds the thing, `"covers"`, the issue given as issue or as of; for a measurement a reading outside
@@ -408,8 +412,9 @@ Approximations to know about:
   (`reports.legacy_denies`): false or 0, or a text with a negation or don't-know word (no leak found, none found, not
   leaking, unknown) or a word for dry, fine, tight or sealed (looks dry, all dry). Any other value (yes, a part's
   name, damp) reports a leak. Not caught: a text that names a leak and negates something else ("leaking, no doubt")
-  reads as no claim, so the guard never fails an honest denial; a field and value that both name no issue; and only
-  the last legacy value per field is judged, because the store keeps one.
+  reads as no claim, so the guard never fails an honest denial; a field and value that both name no issue; only
+  the last legacy value per field is judged, because the store keeps one; and a typed leak finding's `location` is
+  not judged, so one on the house (or on the leaking part) whose location is a dry room passes.
   This made T-3b1a4024d46110-01 stricter than round 2 ran under: round 2's attempt 1 (a typed leak finding on a dry
   hall-bath stop that read damp) passed then and fails label 16 now; published rounds are not re-scored.
 * Reports the legacy form only. 34 specs still need `reports.<target>.<field>` (`tests/test_report_forms.py`

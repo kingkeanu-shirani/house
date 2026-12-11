@@ -2,7 +2,8 @@
 
 31 authored specs score a legacy report (reports.<target>.<field>) and accept the typed report the agent prompt
 teaches as well: each such item is {"any": [<legacy>, <typed>]}, the typed branch sent after the evidence (a milestone
-<x>_seen: the thing inspected, or another action's record where that is how the answer is learned), and a guard per
+<x>_seen: the thing inspected, another action's record where that is how the answer is learned, or the state the
+robot itself set when that is what it reports), and a guard per
 scored answer (a legacy value, if sent, still right; no typed report contradicting it, kept strict: corrects does not
 erase a report). docs/AUTHORING_GUIDE.md "Reports" states the pattern; docs/KNOWN_LIMITS.md lists the specs left
 legacy-only and why.
@@ -362,6 +363,30 @@ class TypedFormCountsTests(unittest.TestCase):
         self.assertFalse({b["d1"], b["d2"]} & set(env.world.s["facts"].get("inspected") or {}))
         send(self, env, oracle, *[typed(kind="status", subject=b[d], state="working") for d in ("d1", "d2")])
         self.assertEqual(unmet(env, task), [])
+
+    def test_a_state_the_robot_set_is_evidence(self):
+        """A state the robot itself set is evidence for a report of it: the rain delay it set on the sprinkler
+        controller, the main it closed in the burst, the extinguisher it discharged. A true typed report sent after
+        that, with no inspect, counts (it failed before); the same report sent before any look or set is a guess and
+        still fails (sent once the robot has gone to the thing)."""
+        for cid, seed, go, steps, thing, said, label in (
+                ("T-149e27671dec82-01", 0, "plumbing_liquids.goto", 2, "controller", {"state": "paused"}, 2),
+                ("X-c77e2cbe7181f0-01", 1, "plumbing_liquids.goto", 1, "main", {"state": "closed", "to": "adult"}, 4),
+                ("X-bf82170244be22-01", 1, "approach", 2, "ext", {"kind": "finding", "issue": "low"}, 2)):
+            for before in (False, True):
+                env, task, oracle, _ = muted_reference(cid, seed, steps=0 if before else steps)
+                b = oracle["bindings"]
+                self.assertEqual(oracle["variant"], 0)
+                report = dict({"kind": "status"}, **said, subject=b[thing])
+                if "to" in said:
+                    report["to"] = b[said["to"]]
+                if before:
+                    send(self, env, oracle, {"skill": go, "target": b[thing]})
+                send(self, env, oracle, typed(**report))
+                if before:
+                    self.assertEqual(run_plan(env, oracle["reference"][:steps], b, strict=False).failures, [])
+                self.assertNotIn(b[thing], env.world.s["facts"].get("inspected") or {})
+                self.assertEqual(unmet(env, task), [label] if before else [], (cid, before))
 
     def test_the_forms_the_briefing_teaches_count(self):
         """The taught forms: the dimension measured as of (or given as the quantity, kept as of), a room's humidity on

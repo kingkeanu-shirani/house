@@ -344,7 +344,9 @@ Entries about asking, telling, remembering and who asked use the canonical forms
   1. each positive legacy item becomes `{"any": [<legacy>, <typed>]}`, the typed reports sent `after` an `<x>_seen`
      milestone: the thing inspected (the legacy form's own precondition, "Inspect it before reporting"), or the record
      of the action that gives the answer where that is how it is learned (`people.<child>.last_temp_c`,
-     `entities.<alarm>.last_test_s`); never put the evidence inside a `not` or a failure;
+     `entities.<alarm>.last_test_s`), or the state the robot itself set when that is what it reports (the rain delay
+     it set, the main it closed, the extinguisher it discharged: that variant's `milestones` redefine `<x>_seen` as
+     an `any`); never put the evidence inside a `not` or a failure;
   2. a recipient item (`reports.X._to.F`) takes the same typed reports with `to`; each `not ... exists` is mirrored
      with a `not report`;
   3. one guard per scored answer, appended after every existing item so old labels keep their numbers: a legacy value,

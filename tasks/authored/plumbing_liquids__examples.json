@@ -968,6 +968,20 @@
        "path": "facts.action_times.{sink}.turn_on_water",
        "op": "exists",
        "value": true
+      },
+      "main_seen": {
+       "any": [
+        {
+         "path": "facts.inspected.{main}",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "path": "entities.{main}.valve_open",
+         "op": "is_false",
+         "value": true
+        }
+       ]
       }
      },
      "order": [
@@ -1242,7 +1256,7 @@
      ]
     }
    ],
-   "notes": "Supply model (supply.py): main gate valve (6 turns cw; partial closure barely throttles a gate valve; ccw is the open direction); the heater inlet stop only stops hot water. A leak with its own fixture stop is isolated there - closing the main cuts the whole house. Flood is allowed (the burst floods from the start); the floor-water budget per source bounds the response time. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The burst variant uses a gate main (its wrong plan is the half-turned gate); generated houses give 40 % ball mains. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: state (who was told) = any status on it, to the person; leak (who was told) = finding leak/burst_pipe/flooding on it, to the person. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Supply model (supply.py): main gate valve (6 turns cw; partial closure barely throttles a gate valve; ccw is the open direction); the heater inlet stop only stops hot water. A leak with its own fixture stop is isolated there - closing the main cuts the whole house. Flood is allowed (the burst floods from the start); the floor-water budget per source bounds the response time. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The burst variant uses a gate main (its wrong plan is the half-turned gate); generated houses give 40 % ball mains. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: state (who was told) = any status on it, to the person; leak (who was told) = finding leak/burst_pipe/flooding on it, to the person. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. In the burst variant the robot's own closing of the main is evidence too (main_seen also holds once the main is closed, which only the robot does): a status on it sent after that counts without an inspect, and one sent before any look or close does not. Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
    "milestones": {
     "main_seen": {
      "path": "facts.inspected.{main}",
@@ -1830,6 +1844,22 @@
        ]
       }
      ],
+     "milestones": {
+      "controller_seen": {
+       "any": [
+        {
+         "path": "facts.inspected.{controller}",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "path": "entities.{controller}.settings.mode",
+         "op": "eq",
+         "value": "rain_delay"
+        }
+       ]
+      }
+     },
      "reference": [
       {
        "skill": "plumbing_liquids.goto",
@@ -2094,7 +2124,7 @@
      ]
     }
    ],
-   "notes": "Controller (outdoor.py, driver plumbing_liquids): rain_delay resumes automatically after rain_delay_h; off never resumes. plumbing.irrigated_in_rain_min counts zone minutes while it rains or the lawn is still saturated (wet_until_s). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: rain_delay: true = status paused or status on of rain delay (contradicted by status off of rain delay or status running); false = status off of rain delay or status running/idle (contradicted by status paused or status on of rain delay). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Controller (outdoor.py, driver plumbing_liquids): rain_delay resumes automatically after rain_delay_h; off never resumes. plumbing.irrigated_in_rain_min counts zone minutes while it rains or the lawn is still saturated (wet_until_s). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: rain_delay: true = status paused or status on of rain delay (contradicted by status off of rain delay or status running); false = status off of rain delay or status running/idle (contradicted by status paused or status on of rain delay). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. In the rain variant the robot's own set of the rain_delay mode is evidence too (controller_seen also holds once the mode is rain_delay, which only the robot sets): a status paused sent after that set counts without an inspect, and one sent before any look or set does not. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
    "milestones": {
     "controller_seen": {
      "path": "facts.inspected.{controller}",
