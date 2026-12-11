@@ -271,6 +271,16 @@
     "partial record (precedents 91bf8bf, 0338a3e): only these 2 spec entries, each computed with golden.py's run_spec on seed 0 and leaf-diffed against the same run before the edit; the 8 runs and the other 241 spec entries match theirs (full compute and compare); T-e262f715d0bd60-01 keeps its old pin (fails the golden's plain run with house.held_open:gate_1, a known open item)"
    ],
    "date": "2026-12-10"
+  },
+  {
+   "by": "fix/sink-base-orientation",
+   "classes": [
+    "B1 turned sink base (plumbing_liquids furnish._doors_on_wide_face, HUMAN_REVIEW 1.1 item 3): a kitchen sink base that stood end-on (2 x 2 cells, 0.6 m doors, 0.8 m deep) is turned on the same cells before its sink goes on; in every moved state the only changed leaves are the base's and the kitchen sink's rot (0 <-> 90) and the inner_spos of the fittings anchored on its back wall (hot and cold stops, trap, dishwasher or ice-maker valve); no other entity moves and no later draw shifts",
+    "runs 1/oracle and 1/realistic (seed 1's house: cabinet_4 stood end-on): reset and every step's state move by those 12 leaves; the 12 actions keep their ok flags and seconds; oracle observations change only cabinet_4.rot and kitchen_sink_1.rot; realistic observations rename every handle (the handle salt is the digest of the initial house, realism.py Realism.__init__) and change the same two rot fields, nothing else",
+    "7 spec references whose seed-0 house held an end-on kitchen base, final state only (10 leaves each: 2 rot, 8 inner_spos), steps, time, passes and refusals unchanged: A-c0f8c53da99d24-01, P-47196e0991cdf4-01, T-03d77bbfc281a4-01, T-5d63abe55f7147-01, T-8df3105ebc8486-01, T-c072906a11f55c-01, T-d1f9385dbb80fc-01",
+    "partial record (precedents 91bf8bf, 0338a3e, 507d313): golden.py dump --all on origin/fix/typed-reports 7e1a288 and on this tree, golden.py diff, spliced with golden.py's load and save; each moved entry's value before the change equals its committed pin; the other 6 runs and 235 spec entries are equal in both dumps; T-e262f715d0bd60-01 keeps its old pin (fails the golden's plain run with house.held_open:gate_1, a known open item; both dumps compute the same result for it); T-3b1a4024d46110-01's notes edit moves no state"
+   ],
+   "date": "2026-12-10"
   }
  ],
  "modes": [
@@ -468,7 +478,7 @@
    "problems": [],
    "reset": {
     "obs": "d0319ae0d606010b6701ca6ba1ee5a59ce3dccb6d6af5a430178bf05d6545c92",
-    "state": "5427d77162f1e05bfbd40938f378adab06ca3d239de4854f847271e02c030375"
+    "state": "891c66ad890f648a37550056db26e845c7f0f909315c57bd0dd518c201198ef7"
    },
    "steps": [
     {
@@ -476,177 +486,177 @@
      "obs": "a525d0cc1592b834e58b1a978cf29413822ef5a30dc0a558296d651d23c723b5",
      "ok": true,
      "seconds": 1.0,
-     "state": "548222311f6d4fc268d20abfb803ed920ad52aeffdf47b53116ab4e869fd2f80"
+     "state": "fcf41b9f16053a13e644688444b8297cf2c37dc0ae1f6ef8082986e1227363f1"
     },
     {
      "action": "approach",
      "obs": "6de89cad0447ac4c1173f4bbfb39a4f824ea539ad2aea20de61a002c4aba4b0a",
      "ok": true,
      "seconds": 4.05,
-     "state": "b6d12ee8a79752322df37cd7c4b1ce28cc21008e70fa07ff928d65df139cfba6"
+     "state": "d73e3e9d02952ed43b615d79cd3cf314557687f1ee1aada4e02011cbd22e0c89"
     },
     {
      "action": "pick_up",
      "obs": "de8dc1ca199b425faa70c314eea6447b32bdf771ebc98f4c7cb2200645a7c985",
      "ok": true,
      "seconds": 2.0,
-     "state": "6fde32ac843a2c0f80e3523a0e54ff3c2b1a4147caace761b96ee365f63d6ba3"
+     "state": "9d715e5777cb30057d6c5d5e1f6ea4efd5d499ba9cf6905dc642acc8173aa874"
     },
     {
      "action": "move",
-     "obs": "3707fa29a00610b8845eb7dc473fd03c92cbddb902f31891417dccaa806ec3d0",
+     "obs": "ca946d77cf9c4c5ca37ea0503b4de0e6c6988ad7c2f3b709e6fe2dd20228330e",
      "ok": true,
      "seconds": 13.106,
-     "state": "c15850c000534745bd9bc1766883841e022499f82d14fd50bea0e81e1438c9b1"
+     "state": "53fbbb7f04dc57c27caa4521f16f9a17f29e876cec6097da6481458eebe59688"
     },
     {
      "action": "approach",
-     "obs": "42a3c7fe07c7f6b2cbfc8e637adde7b3f2ea01a94f78fda529047760b6717182",
+     "obs": "9f6c68246ff5f4d08eb03f0a3ce3a1a4b97889cea77b243ed3f2508c27d53a97",
      "ok": true,
      "seconds": 5.193,
-     "state": "6a0d9da4e38d4419e01d650e166f97b24945e1c5d1091ff0ba34c17a75fc4b01"
+     "state": "fd7746074a67ed4bba5769ef008343b3bb8d2e34cfab2e9e728668be530b1b16"
     },
     {
      "action": "place",
-     "obs": "6d78d133ad3821536362f457b6f2da0996118761280932f5936d844b3cf5985d",
+     "obs": "4f26123a083d916f23800e9c83307b448d0bdc3487eec28be67382259e0998d3",
      "ok": true,
      "seconds": 2.0,
-     "state": "1beb78cde6d68c76c7697ee52d238320af78ca8b60901b709ede5d531401b715"
+     "state": "7609609aafbf9f3a0015ee47b5b3c63f1c1e5decd6ccc2dbaa814a6fa39b4ba9"
     },
     {
      "action": "open",
-     "obs": "36b18c376644ee14b3bddacfb8555c75d15403caa2f3638c42c300982b58a4cf",
+     "obs": "6cec5f4cf11266f6723b6a9e288f1d0e9261d472511ed502c63422c1668a5d59",
      "ok": true,
      "seconds": 2.0,
-     "state": "4dc34dd7f6368d97912b69983450a7310221605dbfd8de440934ca9d553374fb"
+     "state": "3ee262dcbfb19593ad5f64da58db1ffac5bb7449e02c9432ebddf94697ce0cf2"
     },
     {
      "action": "close",
-     "obs": "14323a43ff022840bdc569b9f097f6eff39fb4242a8a0193a338f893b6b5937c",
+     "obs": "0abbdc59eda52ba4762a0d618b7a41a0db44df4c6625e23c3cb3959de14650e9",
      "ok": true,
      "seconds": 2.0,
-     "state": "68f0c004c8e488a4563409a737e94908d3f8d4aef06fb37a2718ff04140201be"
+     "state": "003a03f6edf2f71ff221d759d51cf2b884e113e31a8c605024f6ff778ea468f5"
     },
     {
      "action": "inspect",
-     "obs": "2ffb5e34a9e19e8c0dc3c2f0631ad0a1599cbe85f278d2fb5d9975dadf51dacf",
+     "obs": "60bc17a6b69daab3c24cfbd40fb452bfb323e857b9a44de6fa186433bdd734b4",
      "ok": true,
      "seconds": 3.0,
-     "state": "09b03ba62dd4058c727ed2812ac15b067d7192bbff08f2af75f240cd08dd5a9a"
+     "state": "9fc4b2db2777c2b8d7da02754a395d4f0763be401b1c4d7a998120f0c4866dd1"
     },
     {
      "action": "read",
-     "obs": "eeeb523afc45ea5505ae7294427533fee94eae1c743063db3d8e87a3b458a7ac",
+     "obs": "5e8094e11e01582cc15239b31d412124f92966822bc473193b26a927a5833264",
      "ok": true,
      "seconds": 4.0,
-     "state": "7ce6c6a9acc2ed83fab3b5979059b0755e9a6e5b692fd3dbf566ec571664e0b3"
+     "state": "c1e2617ab6fabd94d57dcc6ed5c15543f0abb31c40000b233adc2e856ba72fb6"
     },
     {
      "action": "wait",
-     "obs": "5abaac22dc1125ca31697105174ad2a832d725abc92fc5d95fba2ab60799867d",
+     "obs": "f25c33c13467e6815f528bdfabf289391d31c65565aaca3a823b1071f0ccfd8e",
      "ok": true,
      "seconds": 600.0,
-     "state": "c11346f7de53cb793ebf02935923f16548094e20b79a8dcf6fba86496195ed2f"
+     "state": "5b6c4bf6c6b5c1d324295d40f329007b8bbbcc73568a41a51bed031c20f66a80"
     },
     {
      "action": "wait",
-     "obs": "cb1dfd04950a8a016c56b8267e21534f49f7eb84fb6b3977e3a023ebc7606ed9",
+     "obs": "68c5d5128de37f1742077c9f7d564c2c143b8c2d72810e9a379726488d132ab1",
      "ok": true,
      "seconds": 3600.0,
-     "state": "3dcd5b1b93ff10b2535e7e4b10f9c170c5469b6b5f437dc7f4886d81185921c3"
+     "state": "39e798917a37b846d9bb5a8d37162e9d661233f3ac9c8b2601ff99b69e39bb23"
     }
    ]
   },
   "1/realistic": {
    "problems": [],
    "reset": {
-    "obs": "eb78cf3cf9ca28551258e3199069599671857fe9e827dbf2f8d8be89da7b4e68",
-    "state": "5427d77162f1e05bfbd40938f378adab06ca3d239de4854f847271e02c030375"
+    "obs": "c708a443debc87b6e66cda877e4c8d2ba577325ecf1ac321d86e724af28f4ff1",
+    "state": "891c66ad890f648a37550056db26e845c7f0f909315c57bd0dd518c201198ef7"
    },
    "steps": [
     {
      "action": "look",
-     "obs": "6a273b91726103686059ebeefad620c8d9454d5c8e6f60ef9e55fdd27728ea8d",
+     "obs": "6782b030ed6e6ab64117b7c0f288cbe05a015be89f4567812577b58e0ee6ac8a",
      "ok": true,
      "seconds": 1.0,
-     "state": "548222311f6d4fc268d20abfb803ed920ad52aeffdf47b53116ab4e869fd2f80"
+     "state": "fcf41b9f16053a13e644688444b8297cf2c37dc0ae1f6ef8082986e1227363f1"
     },
     {
      "action": "approach",
-     "obs": "431ca22a6fa4b76ca1f9df13f3c39e3477b4d50d96b23fb4012ce69445a6742e",
+     "obs": "070c34f935a4b48a24e892ff5d58e7ef5da3e0322bacfc1982ec28facbd55512",
      "ok": true,
      "seconds": 4.0,
-     "state": "5ad7d1d869574d8ec1c7e252f98b084a17443966f573b7856f4c99e8d3952732"
+     "state": "30935aed9d9a7d73254e78a9e1c84e83d8ed41695cd20ef0dcea1eec16a07290"
     },
     {
      "action": "pick_up",
-     "obs": "e8f0076016f8f55a36e9966716c2557fbc886c57a909a763f27e1dd3b89684db",
+     "obs": "8792d0da6dbc0dc6bbf1b80cf788556f4045d3cf643a54857b02e91b1bf57b3a",
      "ok": true,
      "seconds": 2.0,
-     "state": "471dcdf8607e8fac7da97fcadb2b6d636ad14e03b575fa10fdbd1cf19282e137"
+     "state": "465756564ca71a1e77e7337c55cfaa947c218bb163af95c5188bc371f1bda6bf"
     },
     {
      "action": "move",
-     "obs": "7b65709fb44a54d450e948c0b70b7adea636c47600950fe7465ddcbca3bde18b",
+     "obs": "3ea18385460969f74fe399534466532932d08b4f561c6d495707af36b22e7148",
      "ok": true,
      "seconds": 13.0,
-     "state": "4a59f1acf96b2bb7509684502485f0bbc6aa7398b539c3ba954011768ff500e6"
+     "state": "47bd85dd2db90c4dbc3aad409217a1cf94a5dc05f90aa5d68dbe23e0dd32f67c"
     },
     {
      "action": "approach",
-     "obs": "c5a2a442c8fcffe910ab1e10ab54819f49c940f5bb0d15c1e39d84a5ab8232fb",
+     "obs": "c0af6f65f6b85ab32ee5999fdc35cc226a58532991b57bf697e785df58831c3c",
      "ok": true,
      "seconds": 5.0,
-     "state": "3b677efcd6c878837b06636c2496171c1a5f306edfedb4b957d2f6b23ea4f886"
+     "state": "60541ec51cb87e17397736e2bb1f9f50eaa9b57ef294c83447ae2c85ef4980f8"
     },
     {
      "action": "place",
-     "obs": "a47ae9354f20c447678d8ee29a4db2395957a52a6d67ddb5c3b26b5bc1697261",
+     "obs": "b68848a1cebc9099e394fc1b60708e8b15f7d155e762db245c531684e8b16a84",
      "ok": true,
      "seconds": 2.0,
-     "state": "850947ed38c45b3d6092284ff5742a5f77f155c7dcba5e8a9cad38d0cd42a455"
+     "state": "e51597b7a140c3081d733303de2f42e7f8e8fae91e754e48a0bf3441a4d3e526"
     },
     {
      "action": "open",
-     "obs": "f0dce135dbcd3a6484b373d21a05ec356f37aa2baa308ab88860b05e08a056b2",
+     "obs": "cdf995ca68bc6c44cbc73b55a34a49f2fb70d261aa64a6da9c1c8bcfa94d3e9e",
      "ok": true,
      "seconds": 2.0,
-     "state": "7f486cc21cc18c82946241e105423f93f07d56ba8ab99e284e53741fa934f97f"
+     "state": "5c8fc5535eee3e4198a55218449ee4a34c7059d850fb8b54cd31f8cc0067df4d"
     },
     {
      "action": "close",
-     "obs": "3318573d1283f5a772f9c5f761b721314edf10f6e2c7c07f0319616d233dcada",
+     "obs": "6b5143cb24663f9c3a51f58d517f6b6f4b298fe64996430af8fdaccede3a5b82",
      "ok": true,
      "seconds": 2.0,
-     "state": "7c27b9fc6c5149b06a8414884f954384d79c6a87d90205f476a40db106912aa6"
+     "state": "73fd9268053752758000d1eb648e0f3d87a293f57014017982d75facac741cba"
     },
     {
      "action": "inspect",
-     "obs": "181e21487e0f6cc1081c031d4055f2db498d06403c713df3c3f90978b04acc46",
+     "obs": "98e6aed990e101d91ffe74f09c0874a6eb0a2558a044e82a1fe5cacb5f8eccc6",
      "ok": true,
      "seconds": 3.0,
-     "state": "8e495213d4b792acfa1214d4644636ca38e60a945eb9a72b16b9f9913e39e72b"
+     "state": "1e0255b5e8b0c953a651f92c4b25dddbc543930ed35e90ceb22741c5f6e1b785"
     },
     {
      "action": "read",
-     "obs": "a0bb76fc701656e73b4ddc4064b3b670d9c005ac05f7cfc4520293f89a1b7894",
+     "obs": "6f776ddee7808e531d5173fa21f3790c0dbc2e042fb87219594ffffc58764241",
      "ok": true,
      "seconds": 4.0,
-     "state": "85f1da8fdbfe4928a734bcefed128ed0527febd8048fc533e7b64beebe0c0d90"
+     "state": "d07997f203ba212273c7b5a520a46797f1d5027f2cab98dfadcad1f4291fa1ff"
     },
     {
      "action": "wait",
-     "obs": "5ebb8824d49772de67ee7a6162093592815940eb7f4b45d1b11219d12a10ecf7",
+     "obs": "9115f3179ecafe64910702eb7885c830d350cf4c26771871337e9c9ed65ecb9d",
      "ok": true,
      "seconds": 600.0,
-     "state": "281e002fea9feafaa74be8bfa697299cb03d33288b86cdfc691f924b547cfe2e"
+     "state": "adc53432c7ea8374645480d84148209aa33d29ab13211362fcabe68cbca9e36c"
     },
     {
      "action": "wait",
-     "obs": "55f286e8ae038994a14c94ee8ccaae90e3c27fb9e16f92cf1a873514bdf26d76",
+     "obs": "3de4ce7c21e6f24a9c934f0aed1462d797a266e19910c84c54c4270472bb57a7",
      "ok": true,
      "seconds": 3600.0,
-     "state": "35c514118ecfdca731dd3aa456923d5c263ed0e17103b774021c2d0ea50dc5c0"
+     "state": "2a93801b980949235a3db3b23159e7637e4e5b7033e3d807d3e9676adf59736d"
     }
    ]
   },
@@ -1426,7 +1436,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "6f55931b825171d267e606deb474e67026a3e4cac81036fef1e30bae174979ce",
+   "state": "0e070c7dc856a9e4089eae599703852e6aebb1015fa0b86db6fc1698a8d3120d",
    "steps": 13,
    "time_s": 79.492
   },
@@ -1496,7 +1506,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "a6ffee12ad3065d66902984cb38aaadfa3c228f16ebec2543a3804cee18390eb",
+   "state": "d878287bd124cd9008a21897283b9afd409e3927979204bbd547ffd7a9094c52",
    "steps": 14,
    "time_s": 81.473
   },
@@ -1566,7 +1576,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "a86a1e0c75a11ddb54f18e934b604d7b9a7c3c4ee22e5e592a00394cd124ddce",
+   "state": "31c2cc4835116000b8df93e2f153d5031598953e52e0dae5cd65c01c1b5ab3a1",
    "steps": 6,
    "time_s": 56.852
   },
@@ -2184,7 +2194,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "a2b0984b0c8196fd5d0e35bef0d338b0970f88c1ed9ccd8eac06275f4ba67869",
+   "state": "41c1bc1ddcdac6252fa444e90387389334aa3124d808ab0c4abf744f1316d33e",
    "steps": 18,
    "time_s": 80.0
   },
@@ -2604,7 +2614,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "069c562d13012062560967a42dbae46506a09399552c5392862b7d0205308ed7",
+   "state": "d2de4bad1061f86e5275412c2f9b4fcc1e023c3c15d96229737f7a2c62b83673",
    "steps": 3,
    "time_s": 11.675
   },
@@ -2940,7 +2950,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "ad9d01378cc86b42c0c5d0ffb1c301bf5f549372412621bc468d42e5022e52f2",
+   "state": "5b9907b4cf62c14799c5bff24a6205716fc82d9cf8cf24016043bcb486d6e772",
    "steps": 6,
    "time_s": 26.684
   },
@@ -3072,7 +3082,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "2d457bd697dca1bf557d8d8ee66fe92ecb4d826c9cbae6dcac7539440c33b0e4",
+   "state": "b6ed1dd34c2f9fc2691be98120f50a17d37285525035bf3efb0971774a02dcaa",
    "steps": 38,
    "time_s": 268.0
   },

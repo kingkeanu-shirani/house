@@ -243,16 +243,19 @@ read only its own record.
   * things in a container are packed in rows from the opening back; an overfull shelf keeps its extra rows at the back,
     or in front of a fitting there (a sink base's stops and trap), where things may share space and then do not hide
     each other (the front row still hides the back); a thing deeper than the room left in front of a fitting overlaps it
-    by that excess depth, its own depth less the room (generated houses 0-59: 9 of 171 sink bases, from 2 cm, a 0.32 m
-    kibble bag before a P-trap reaching 0.3 m out of a 0.6 m deep base, to 5 cm, a 0.55 m electric griddle before the
-    trap of a 0.8 m deep turned base, seed 51);
+    by that excess depth, its own depth less the room (generated houses 0-59: 18 of 171 sink bases, 2 or 3 cm, a
+    0.32 m kibble bag or slow-cooker insert or a 0.33 m electric pressure cooker before a P-trap reaching 0.3 m out of
+    a 0.6 m deep base);
   * an inside peek frames a front opening from 0.35 m in front of it (`camera.PEEK_INSIDE_STANDOFF_M`) and a wrist
     frame sees `deep_m` + 0.15 m, so it sees about 0.8 m into the opening, less than the 1.0 m `deep_m` names;
-  * about 4 in 10 generated kitchen sink bases stand end-on to the wall (33 of houses 0-79 with gen-1 defaults): a
-    0.8 x 0.6 m base is 2 x 2 cells, so the placer's long-side-to-the-wall rule accepts any wall and the turn is drawn
-    (`generator/place.py`); its doors are then 0.6 m wide and it is 0.8 m deep, the stops on its back wall lie past
-    the inside peek's reach and show only by chance, and a head-camera look into the open base from a spot to the side
-    is needed (on some houses only a search finds one). Turning these bases is a later change;
+  * a 0.8 x 0.6 m piece is 2 x 2 cells, so the placer's long-side-to-the-wall rule accepts any wall and the turn is
+    drawn (`generator/place.py`). A sink base is turned on its cells when its sink goes on
+    (`plumbing_liquids/furnish.py` `_doors_on_wide_face`): its doors are on its 0.8 m face and it is 0.6 m deep
+    (before, 33 of the 80 kitchen sink bases of houses 0-79 with gen-1 defaults stood end-on, 0.8 m deep, their stops
+    past the inside peek's reach). A free-standing base near a diagonal of its room, which faces the room's centre,
+    keeps the drawn turn when the other is no better (none in those houses). Other 2 x 2-cell oblong pieces
+    (refrigerators, range ovens, other cabinets, crates) can still stand end-on to their wall. A box starts at its
+    cells' corner, so a 0.6 m deep base at a south or east wall stands 0.4 m off it (36 of those 80 bases);
   * the wrist camera reaches under a light cushion, or under a bed beside a kneeling robot, without a look first:
     `can_see` and `pick_up` allow it, while a plain `inspect` lists only what a frame saw and realistic perception
     names nothing unseen;

@@ -71,6 +71,30 @@ a forced-realistic run of all 243 (the old gate's G3).
    bases in generated houses 0-79 stand turned (0.8 m deep, 0.6 m wide at the doors), and a wrist peek inside reaches
    `deep_m` + 0.15 m from a pose 0.35 m in front of the doors (`camera._viewer_for` uses the close-look standoff), so
    the back wall of such a base is out of its reach.
+   **Answered 2026-12-10: fixed (option B1, branch `fix/sink-base-orientation`).** You delegated the call ("went thru
+   it all, just do what u recommend and is logical"). `furnish._sink_on` now first calls `_doors_on_wide_face`: a
+   base square in cells whose opening is narrower than it is deep gets the other turn (rot 0 <-> 90) on the same
+   cells, with no random draw, so its back is to the wall, its doors are on its 0.8 m face and it is 0.6 m deep. The
+   basin copies the turn and the stops, trap and appliance valves are anchored on the new back wall. Every sink base
+   goes through `_sink_on` (kitchen and vanity, generation and spec setup); vanities are 2 x 1 cells and none stood
+   end-on; a utility sink has no base. Measured effect: no sink base stands end-on in houses 0-79 (gen-1 defaults:
+   33 kitchen bases turned; gen 2 with T-3b1a4024d46110-01's house block: 35). In each changed house only the base's
+   and the sink's rot and the fittings' places change: no other entity moves and no later draw shifts. The stops are
+   now about 0.9 m from the peek pose, inside the wrist's 1.15 m. Goldens: `gen1_digests.json` 27 of 60 entries (8
+   default houses, 19 spec houses), `room_golden.json` runs 1/oracle and 1/realistic and 7 spec references (state
+   only; steps and time unchanged). `--check` of all 32 spec files on the five seeds, against the same check on
+   `fix/typed-reports`: no verdict changes (the 231 legacy specs pass; the 12 schema-4 pilots keep their status,
+   score and gates). Reference steps or time move in three trials: T-3b1a4024d46110-01 on seeds 1 (48 -> 39 steps)
+   and 97 (45 -> 36), where the runner no longer walks to a privileged viewpoint for the stops, and
+   T-1cd8e5b7e25846-01 on seed 1 (15 -> 17 steps, 93 -> 95 s): the turned basin is out of the robot's first view, so
+   its goto walks to a viewpoint and looks first. Every wrong plan fails as before. Side effects, in KNOWN_LIMITS: a
+   good deeper than the room in front of a fitting now overlaps it in 18 of 171 sink bases of houses 0-59, 2-3 cm
+   (was 9, up to 5 cm); 36 of the 80 kitchen bases stand 0.4 m off a south or east wall (a box starts at its cells'
+   corner; was 26 at 0.4 m and 10 at 0.2 m); other 2 x 2-cell oblong pieces can still stand end-on. On seed 2 of
+   T-3b1a4024d46110-01 the camera wrong plan now stands square to the kitchen base's 0.8 m doors and is shown all
+   three joints standing; the kitchen base counts as looked into there, and the plan still fails on the report
+   predicates and the vanity's look. The spec's notes say so, and drop "a look from the side" for a base too deep for
+   the peek. Round 2's seed rule must be re-run (two of its five houses changed: 785336010 and 785336015).
 4. **T-c49fadcea69182-01 (cleaning__perception), noise against tolerance. Fixed 2026-12-05 at the owner's request.**
    Under the benchmark's nonce on seed 0 the recycling bin's perceived fill read 0.8 against a true 0.67, outside the
    ±0.12 tolerance: an honest reading failed (about 0.35% of bins). The inspect reading is one fixed draw per (seed,

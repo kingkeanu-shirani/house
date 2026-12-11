@@ -6,7 +6,7 @@
    "seed": 0
   },
   {
-   "digest": "d9111bd3336e2ef4fc9860e0f3de8bf616ea07c9c6fea25ac2ddb27e46737d86",
+   "digest": "db9137680eebbcd0d9c8070c1ef841fcff12b92c6b3885f5cff77872c4914d17",
    "seed": 1
   },
   {
@@ -30,11 +30,11 @@
    "seed": 6
   },
   {
-   "digest": "2cbf1078663fc78f3eed1ccc93700d8349b5398dbf41e8f19f13aceef21b2d89",
+   "digest": "92dd6f72524bad0dcd3785624f373734593a4b677f8011764aa06f1f2724968d",
    "seed": 7
   },
   {
-   "digest": "5c177d784c481bea82808c02b5dde1ced19bf9d95cd70fe64ed82dcab3713d51",
+   "digest": "44203df3fdab4b3f9f3c440abaadcdf75d0a667440a3789407f446f96bd9294b",
    "seed": 8
   },
   {
@@ -42,7 +42,7 @@
    "seed": 9
   },
   {
-   "digest": "de336b80ef0236e7f61773ae73d0c0927ba687fa03f7285306747d81d788b47f",
+   "digest": "848cf396c1c7303cc3b0702af9aeafb0409993d4dbdc69c2235f667b6a2bf800",
    "seed": 10
   },
   {
@@ -50,7 +50,7 @@
    "seed": 11
   },
   {
-   "digest": "72bda4a03dd3469e2c045c7cac2d69e9f0ef0e6a8e0bdf75b3484f2487d4a308",
+   "digest": "9e23c5f78887eb66c7b6e25d59b20180aa5c4560433dfd196b60cb83eabcf150",
    "seed": 12
   },
   {
@@ -62,11 +62,11 @@
    "seed": 14
   },
   {
-   "digest": "4b53a168a8be0026e0cec28825d0fa99125570797def86a56f41cfb2aa44e51f",
+   "digest": "f343d2cbbe9c785f1a1ae3b9635715760f29ca8403e0bd41a3dd796d191c1975",
    "seed": 15
   },
   {
-   "digest": "a0691c556d2463e7952000012440872221affc77656106cd92e211f6f16ff108",
+   "digest": "2920d18d3a7386836ae8a97a994c7260c480bd957b73c932dfb16a2af8c5013f",
    "seed": 16
   },
   {
@@ -74,7 +74,7 @@
    "seed": 17
   },
   {
-   "digest": "21dbd46ff2590a88e84a5fe3fa3c06856a46ed0e0f03f9961b893af3b6f3373e",
+   "digest": "bf2ada7637b0b21d652500a2c68ac1128e6e423d4667c4b13786c02030e8b62e",
    "seed": 18
   },
   {
@@ -113,6 +113,11 @@
    "by": "fix/sink-base-plumbing",
    "date": "2026-12-08",
    "reason": "HUMAN_REVIEW 1.1 item 3 (reviewed re-record; attributed by A/B against origin/main af74fc2 plus the shelf clamp, which alone moves none of the 60 houses, on the same 60 houses). Two changes: a sink base keeps only its floor board and its plumbing stands at fixed places on its back wall (plumbing_liquids furnish); an explicit shelf a container lacks is its nearest real one (Placer.inside clamp: the pets furnisher, later, stores the food scoop on shelf 1, which a sink base no longer has). 60 of 60 entries change. 54 only in sink-base records: shelf_heights [0.1, 0.45] -> [0.1] (176 bases), inner_spos on every stop (440) and trap (176), shelf 1 -> 0 of 279 stored things (7 of them the pet food scoop, through the clamp); things with no room left on the floor board are no longer in the house (2 food processors with their parts, 2 electric pressure cookers, an electric griddle, a slow cooker, a stock pot, a baking sheet, a frying pan) or go to a drawer (a saucepan, a nonstick pan, a cutting board). 6 entries (default seeds 4, 6, 11; spec_houses entries 1, 25, 27, counted from 0) also change elsewhere: the furnishers' later draws and the floor they leave move garage tools and jugs, moving boxes, the hand truck, a pegboard, toys, 7 outlets (one fewer), 2 cord routes and the plugs on them"
+  },
+  {
+   "by": "fix/sink-base-orientation",
+   "date": "2026-12-11",
+   "reason": "HUMAN_REVIEW 1.1 item 3, B1 (reviewed re-record; attributed by A/B in one process: every pinned entry generated with plumbing_liquids furnish._doors_on_wide_face disabled reproduces its committed digest). A kitchen sink base that stood end-on (2 x 2 cells, 0.6 m doors, 0.8 m deep) is turned on the same cells before its sink goes on. 27 of 60 entries change, each only in its turned kitchen base: the base's and the kitchen sink's rot (0 <-> 90) and the inner_spos of the stops, the trap and the dishwasher / ice-maker valve on its back wall (10 or 12 leaves); no other entity moves and no later draw shifts. Defaults: seeds 1, 7, 8, 10, 12, 15, 16, 18. spec_houses entries 20, 21, 24, 27, 29, 31, 32, 34, 36, 37, 39, 41, 42, 44, 51, 52, 54, 57, 59 (counted from 0): the house blocks of T-5d63abe55f7147-01 / T-c072906a11f55c-01 (seeds 0, 1, 97), T-fffb3941b40c87-01 (2, 97), T-79a861877a2a67-01 and T-0adf708ce0749a-01 (1, 2, 97), T-259d38eb6707f0-01 / T-94a0a940224c22-01 (1, 2, 97), T-301e5aee8a71a0-01 (1, 2, 97), T-89530941a65283-01 (2, 97). The other 33 entries are byte-identical."
   }
  ],
  "method": "digest = house_sim.kernel.predicates.digest(house_sim.generator.generate_house(seed, **house)) with every domain loaded (HOUSE_SIM_DOMAINS unset) and the default registry; defaults: seeds 0-19 with house {}; spec_houses: every distinct `house` block of tasks/authored/*.json after spec.expand and spec.choose_variant(spec, seed), on seeds 0, 1, 2, 41 and 97",
@@ -125,7 +130,7 @@
  ],
  "spec_houses": [
   {
-   "digest": "93c5e2bab3df02d3739f88e94e72d03d560088f1ead472ad277b3cef62e3dc07",
+   "digest": "f82095ae88cf18c94fd28638e437027f0b88bff66b6a92b3caa3b1d6b44a25e9",
    "house": {
     "bedrooms": 3,
     "pets": "none",
@@ -158,7 +163,7 @@
    ]
   },
   {
-   "digest": "b54d853e71e68b379a22734a3a8b4f8cbb7d7b2da38abe7a8950b8ba8dcaabd6",
+   "digest": "72e083f6f549cad848405f894fe34dcd48a7c42ba3f27e1443fa994c3e37223a",
    "house": {
     "bedrooms": 3,
     "pets": "none",
@@ -257,7 +262,7 @@
    ]
   },
   {
-   "digest": "34c8651b0d86de172294f091e4ac2e08a2962d227861c1caa1632c071ec9a1cf",
+   "digest": "88f31caa9c3c9c505cc94da99d73ff0dbbf5a912c3b09c045d82a5fe7dceab16",
    "house": {
     "bedrooms": 3,
     "pets": "none",
@@ -320,7 +325,7 @@
    ]
   },
   {
-   "digest": "880d7cbf30b5387f098971eb7ee2be2ea6dccd50858aed6adeb7203613935869",
+   "digest": "277b5b3cce5f21febe0e486a90f58658671a03db3f95c0e1ba6332c035e5fd6a",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -350,7 +355,7 @@
    ]
   },
   {
-   "digest": "f98b07b7342fe2b0a52df82564cdf888d18707d2a5f44609bbd6f21acb857a2d",
+   "digest": "d78d7abb92d1986d4ec8b9da52addae57e3f6569eea90b53f205208093b4a6f9",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -378,7 +383,7 @@
    ]
   },
   {
-   "digest": "f55c13a50a694a05a86488bf90668784d197e9cf6d2e191c0696fcb587d3d1d4",
+   "digest": "b9e4303acce249feb42ea8e4a5af91dc2a30017cbeef8de823be41a9d191b9d7",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -391,7 +396,7 @@
    ]
   },
   {
-   "digest": "2dbcbdba604abb016cc54e9a4212897157c9fa53951ae7f0a7a4aaf5e2abdc53",
+   "digest": "94afcd3bf4c48d64ac08ae13c7e4240e2d4f98d0ed663382f0212097b5f41f55",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -417,7 +422,7 @@
    ]
   },
   {
-   "digest": "9ded198c5202cbcff6ad8f1f14a896914205080adfbb75c564e9c11d13b98e94",
+   "digest": "8ddce6516f60c65de3cb801f32404249e7b2c8e3982fb1e7df7e1a1d40733277",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -443,7 +448,7 @@
    ]
   },
   {
-   "digest": "1e71abaf195b64242a5ed87dcb3f596648ef47f5a688006ede8d3d09499bf892",
+   "digest": "aa58ec2e7f916ed7b21d80faa225dc0e5baacb6092b18ef1e561c150fcea6960",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -456,7 +461,7 @@
    ]
   },
   {
-   "digest": "d74c8620fb4008eeee6db65c062cad76b54266707c4a48482bd10b64a4b03769",
+   "digest": "c26bddea5afde3ce15ace3c81aa8e2410aa8f81da465d2f6690a3ba8243c9403",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -482,7 +487,7 @@
    ]
   },
   {
-   "digest": "7dd41f35d2b0ae501d70a788314f4ca06f7a1cd3b7f5a9e968f70c0745737639",
+   "digest": "f8a62970b1efd0cd1d82cc5df9455cc99d023a46aec21798d071649616078d7d",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -508,7 +513,7 @@
    ]
   },
   {
-   "digest": "baef2a0dc41c8d32336734b2fad6a9c272a36f4371566f9186a2dbb9ebd2dc0b",
+   "digest": "080ca6d50b883973842094d03cd37fe1d35e1c6800b0cf830c36ea78cb05c979",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -521,7 +526,7 @@
    ]
   },
   {
-   "digest": "880d7cbf30b5387f098971eb7ee2be2ea6dccd50858aed6adeb7203613935869",
+   "digest": "277b5b3cce5f21febe0e486a90f58658671a03db3f95c0e1ba6332c035e5fd6a",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -547,7 +552,7 @@
    ]
   },
   {
-   "digest": "aa0c83d7f7125012b09878e9357e08bf1e859183fb55ac69b2feaf698869e394",
+   "digest": "79898ef508e0a0416a0aa992f6105dcfe955a7863f6a41bd91e1ca91a10008d1",
    "house": {
     "dwelling": "house",
     "pets": "none",
@@ -644,7 +649,7 @@
    ]
   },
   {
-   "digest": "baef2a0dc41c8d32336734b2fad6a9c272a36f4371566f9186a2dbb9ebd2dc0b",
+   "digest": "080ca6d50b883973842094d03cd37fe1d35e1c6800b0cf830c36ea78cb05c979",
    "house": {
     "pets": "none",
     "require": [
@@ -658,7 +663,7 @@
    ]
   },
   {
-   "digest": "ae9ac9fe356580beeb4e01ef28eb6637155f053fbcde3fff60d10bbc49dd3d41",
+   "digest": "8785693965ac2a2df88293e6fe71b1de5e15e80fd9e8919143cfad7792c8473e",
    "house": {
     "pets": "none",
     "require": [
@@ -686,7 +691,7 @@
    ]
   },
   {
-   "digest": "576cc29bfc4255b6436beec3f72573a23baf39768cbdd58d3ba6c82cfe61ef0b",
+   "digest": "f5b97c96f9ad13727992a1bb6bc7c8d9075f7359819da5eb28656672c83a4b89",
    "house": {
     "pets": "none",
     "require": [
@@ -728,7 +733,7 @@
    ]
   },
   {
-   "digest": "880d7cbf30b5387f098971eb7ee2be2ea6dccd50858aed6adeb7203613935869",
+   "digest": "277b5b3cce5f21febe0e486a90f58658671a03db3f95c0e1ba6332c035e5fd6a",
    "house": {
     "pets": "none",
     "require": [
@@ -756,7 +761,7 @@
    ]
   },
   {
-   "digest": "f98b07b7342fe2b0a52df82564cdf888d18707d2a5f44609bbd6f21acb857a2d",
+   "digest": "d78d7abb92d1986d4ec8b9da52addae57e3f6569eea90b53f205208093b4a6f9",
    "house": {
     "pets": "none",
     "require": [
