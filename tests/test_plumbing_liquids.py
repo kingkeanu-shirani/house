@@ -1387,6 +1387,40 @@ class Furnishing(unittest.TestCase):
                 env.step("wait", seconds=600)
             self.assertEqual(env.world.s["stats"]["flood"], 0)
 
+    def test_no_generated_kitchen_sink_base_stands_end_on(self):
+        """A 0.8 x 0.6 m base is 2 x 2 cells, so the placer draws its turn, and 8 of houses 0-19 stood it end-on (0.6 m
+        doors, 0.8 m deep, the stops past the inside peek's reach). _sink_on turns such a base on the same cells: every
+        sink base opens on its wide face, and those 8 keep the cells (pos) they had."""
+        from house_sim.generator import generate_house
+        from house_sim.generator.place import Placer
+        from house_sim.kernel import sight
+        was_end_on = {1: ("cabinet_4", [6, 6]), 7: ("cabinet_3", [0, 6]), 8: ("cabinet_3", [0, 3]), 10: ("cabinet_3", [0, 7]),
+                      12: ("cabinet_3", [6, 4]), 15: ("cabinet_4", [0, 4]), 16: ("cabinet_4", [7, 2]), 18: ("cabinet_4", [4, 0])}
+        for seed in range(20):
+            c = generate_house(seed)
+            state = Placer(c, default_registry(), None).state()
+            bases = sorted(e for e, r in c["entities"].items() if r.get("sink_base"))
+            kitchen = [e for e in bases if c["rooms"][c["entities"][e]["location"]]["type"] == "kitchen"]
+            self.assertEqual(len(kitchen), 1, seed)
+            for eid in bases:
+                info = sight._container_info(state, eid, sight.entity_box(state, eid))
+                self.assertGreaterEqual(info.lat_w, info.dep_d - 1e-6, (seed, eid, info.front))
+            if seed in was_end_on:
+                self.assertEqual((kitchen[0], c["entities"][kitchen[0]]["pos"]), was_end_on[seed], seed)
+
+    def test_an_end_on_base_turns_only_when_the_other_turn_opens_wider(self):
+        """Against the west wall only, rot 0 stands the base end-on and rot 90 puts its doors on the 0.8 m face. Free
+        standing near a diagonal of the room's centre (it faces the centre), both turns stand it end-on: the drawn
+        turn stays."""
+        from house_sim.generator.place import Placer
+        from house_sim.systems.plumbing_liquids.furnish import _doors_on_wide_face
+        reg = default_registry()
+        for pos, rot in (([0, 3], 90), ([4, 4], 0)):
+            c = {"rooms": {"kitchen": {"type": "kitchen", "size_m": [4.0, 4.0]}}, "connections": {}, "people": {}, "pets": {},
+                 "entities": {"base": dict(reg.make("cabinet", "kitchen"), pos=list(pos), rot=0)}}
+            _doors_on_wide_face(Placer(c, reg, None), "base")
+            self.assertEqual((c["entities"]["base"]["rot"], c["entities"]["base"]["pos"]), (rot, pos))
+
     def _closet(self, size=(2.0, 1.5), shelving=((0, 2), 1.0), outlet=(3, 2)):
         reg = default_registry()
         c = {"rooms": {"closet": {"type": "utility_closet", "size_m": list(size)}, "hall": {"type": "hallway", "size_m": [3.0, 1.5]}},
@@ -3457,24 +3491,26 @@ class ReviewPhase1(unittest.TestCase):
     def test_the_sink_check_camera_wrong_plan_says_what_the_house_shows_it(self):
         """The notes said a standing close look reads the leak 'without the wrist light', and that the camera wrong plan
         is shown the joints from where it stands. Since the plumbing stands on the base's back wall (HUMAN_REVIEW 1.1
-        item 3), a robot standing at the opened base is shown none of them; the crouch and the peek inside show them all,
-        and a close look is made with the wrist camera (and its LED). What the camera wrong plan skips is the crouch and
-        the peek."""
+        item 3), a robot standing at the opened base is shown none of them (seed 97); the crouch and the peek inside show
+        them all, and a close look is made with the wrist camera (and its LED). What the camera wrong plan skips is the
+        crouch and the peek. Since the base opens on its 0.8 m face, the robot the plan leaves square to the kitchen
+        base's doors on seed 2 is shown all three standing, and the notes say so."""
         from house_sim.kernel import camera
         from house_sim.tasks.runner import Runner, build, make_env
         with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
             spec = next(s for s in json.load(fh)["specs"] if s["catalog_id"] == "T-3b1a4024d46110-01")
-        config, task, oracle = build(spec, 2)          # seed 2: the kitchen cold stop leaks
-        b = oracle["bindings"]
-        wrong = next(w for w in oracle["wrong"] if w.get("camera"))
-        env = make_env(config, task, 2)
-        Runner(env, b, strict=True).run(wrong["plan"][:2])        # goto and open the sink cabinet, standing
-        self.assertEqual(env.world.s["robot"].get("posture", "standing"), "standing")
-        joints = [b[j] for j in ("hot_stop", "cold_stop", "trap")]
-        shown = json.dumps(env.observe())
-        self.assertEqual([j for j in joints if env.realism.handles.handle(j) in shown], [])
+        for seed in (2, 97):                           # variant 0: the kitchen cold stop leaks; then seed 97 crouches
+            config, task, oracle = build(spec, seed)
+            b = oracle["bindings"]
+            wrong = next(w for w in oracle["wrong"] if w.get("camera"))
+            env = make_env(config, task, seed)
+            Runner(env, b, strict=True).run(wrong["plan"][:2])        # goto and open the sink cabinet, standing
+            self.assertEqual(env.world.s["robot"].get("posture", "standing"), "standing")
+            joints = [b[j] for j in ("hot_stop", "cold_stop", "trap")]
+            h = env.realism.handles.handle
+            shown = json.dumps(env.observe())
+            self.assertEqual([j for j in joints if h(j) in shown], joints if seed == 2 else [], seed)
         self.assertEqual(camera.inspect_check(env.world.s, b["leak_source"]), (True, None, "wrist"))
-        h = env.realism.handles.handle
         ok(self, env.step("crouch"))
         shown = json.dumps(ok(self, env.step("peek", h(b["sink_cabinet"]), where="inside")))
         self.assertEqual([j for j in joints if h(j) in shown], joints)
@@ -3482,6 +3518,7 @@ class ReviewPhase1(unittest.TestCase):
         for claim in ("shown the joints", "shows a standing robot the joints"):     # a standing robot is shown none
             self.assertNotIn(claim, spec["notes"])
         self.assertIn("standing, it is shown none of the joints", spec["notes"])
+        self.assertIn("on seed 2, square to the kitchen base's 0.8 m doors, it is shown all three", spec["notes"])
 
     # --- T-3b1a4024d46110-01 round 1: the typed report the agent prompt teaches never counted -------------------------
 

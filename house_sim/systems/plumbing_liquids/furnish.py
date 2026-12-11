@@ -582,9 +582,34 @@ def _stops(p, cab, fixture, rng, hot=True):
     return out
 
 
+def _doors_on_wide_face(p, cab):
+    """A 0.8 x 0.6 m base is 2 x 2 cells, so the placer's long-side-to-the-wall rule accepts any wall and draws the
+    turn (generator/place.py): standing end-on, its doors are on a 0.6 m end and its back-wall fittings 0.8 m in, past
+    the inside peek's reach. Such a base (square in cells, opening narrower than it is deep) gets the other turn, on
+    the same cells and with no draw, so its back is to the wall and its doors are on its wide face."""
+    from ...kernel import sight
+    rec = p.c["entities"][cab]
+    rot = rec.get("rot", 0)
+    cols, rows = geometry.footprint_size(rec)
+    if rot not in (0, 90) or cols != rows:
+        return
+
+    def end_on():
+        state = p.state()
+        box = sight.entity_box(state, cab)
+        info = sight._container_info(state, cab, box) if box is not None else None
+        return info is not None and info.dep_d > info.lat_w + 1e-6
+    if end_on():
+        rec["rot"] = 90 - rot
+        if end_on():        # the other turn is no better (a free-standing base faces the room's centre): keep the drawn one
+            rec["rot"] = rot
+
+
 def _sink_on(p, rid, cab, type_name, rng, **props):
     """The basin is mounted at counter height over its base cabinet (same floor cells): items in the basin stay
-    visible while the cabinet doors (and the stops, trap and disposal behind them) are closed."""
+    visible while the cabinet doors (and the stops, trap and disposal behind them) are closed. An end-on base is
+    turned first (_doors_on_wide_face): the basin copies its turn and the back-wall fittings follow its front."""
+    _doors_on_wide_face(p, cab)
     cabrec = p.c["entities"][cab]
     height = float(cabrec.get("surface_height_m") or (cabrec.get("size_m") or [0, 0, 0.9])[2])
     sink = p.mount(rid, type_name, height=height, cell=list(cabrec.get("pos") or [0, 0]), cabinet=cab, rot=cabrec.get("rot", 0), **props)
