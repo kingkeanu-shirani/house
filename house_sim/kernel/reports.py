@@ -10,7 +10,7 @@ vocabulary's synonyms (an unknown word is kept as issue_raw / state_raw with iss
 their aliases, a measurement converted to its quantity's canonical unit (value_si, the original value and unit kept).
 record(ctx, record) checks that the subject is known to the robot and that the recipients are reachable over the
 channel, delivers it (kernel default rules, refined by the people hook `report_delivered`) and appends one record per
-subject to the list section report_log:
+subject (and per scope of a none_found's list scope) to the list section report_log:
 
     {"n", "t", "kind", "subject": {"kind", "id"}, "issue", "issue_raw", "severity", "quantity", "value_si", "value",
      "unit", "state", "state_raw", "of", "scope", "location", "to", "channel", "delivered", "detail"}
@@ -219,12 +219,16 @@ def state_words():
 # ----------------------------------------------------------------------------------------------------------------
 # normalize
 
-def _subject_ref(state, value, remembered=()):
-    """{"kind", "id"} of one report subject: an entity, room, person or pet id, "house", or a thing the robot
-    perceived this episode that no longer exists (`remembered`, remembered_ids: reported like one out of view, so the
-    refusal does not tell what was destroyed out of sight -- phase-1 red team)."""
+NAME_IT = {"subject": "Name what the report is about (subject)",
+           "scope": "Name the scope: a room, a container or the house"}
+
+
+def _subject_ref(state, value, remembered=(), name="subject"):
+    """{"kind", "id"} of one report subject (or scope, `name`): an entity, room, person or pet id, "house", or a thing
+    the robot perceived this episode that no longer exists (`remembered`, remembered_ids: reported like one out of view,
+    so the refusal does not tell what was destroyed out of sight -- phase-1 red team)."""
     if not isinstance(value, str) or not value.strip():
-        raise ActionError("Name what the report is about (subject)", "argument")
+        raise ActionError(NAME_IT[name], "argument")
     text = value.strip()
     if text.lower() in ("house", "home", "household"):
         return {"kind": "house", "id": "house"}
@@ -249,17 +253,17 @@ def remembered_belief(env, eid):
     return belief if isinstance(belief, dict) else None
 
 
-def _subjects(state, value, remembered=()):
+def _subjects(state, value, remembered=(), name="subject"):
     if isinstance(value, list):
-        require(0 < len(value) <= 50, "List 1..50 subjects", "argument")
-        refs = [_subject_ref(state, v, remembered) for v in value]
+        require(0 < len(value) <= 50, "List 1..50 {}s".format(name), "argument")
+        refs = [_subject_ref(state, v, remembered, name) for v in value]
         seen, out = set(), []
         for ref in refs:
             if ref["id"] not in seen:
                 seen.add(ref["id"])
                 out.append(ref)
         return out
-    return [_subject_ref(state, value, remembered)]
+    return [_subject_ref(state, value, remembered, name)]
 
 
 def _number(value, name):
@@ -271,7 +275,8 @@ def _number(value, name):
 def normalize(args, state, remembered=()):
     """The canonical report record for a typed `report` command's arguments (sweep 5.1): kind, subject ({"kind", "id"},
     or a list of them for a list subject), issue / issue_raw, severity / severity_raw, quantity / value / unit /
-    value_si, state / state_raw, of, scope, location, to (a list: person ids or "household"), channel, detail.
+    value_si, state / state_raw, of, scope (a list of them for a none_found's list scope), location, to (a list:
+    person ids or "household"), channel, detail.
     Raises ActionError (argument) for a missing or malformed field and (precondition) for a subject that is no
     room, person, pet, the house, a thing or a thing the robot remembers (`remembered`: remembered_ids(env))."""
     kind = args.get("kind")
@@ -332,8 +337,18 @@ def normalize(args, state, remembered=()):
     if args.get("of"):
         require(isinstance(args["of"], str), "of must be a word or a type", "argument")
         rec["of"] = dialogue.phrase(args["of"]) or args["of"].strip().lower()
-    if args.get("scope") not in (None, "", []):
-        rec["scope"] = _subject_ref(state, args["scope"], remembered)
+    scope = args.get("scope")
+    if scope not in (None, "", []):
+        if isinstance(scope, list):
+            # "none in A or B" is "none in A" and "none in B": one record per scope; a count or a finding over several
+            # places is not the same claim about each, so it stays one scope
+            require(kind == "none_found", "Only none_found takes a list of scopes: send one {} per scope".format(kind),
+                    "argument")
+            # the parsed subject: an empty list subject is no subject
+            require(not isinstance(rec["subject"], list), "Give a list of subjects or a list of scopes, not both",
+                    "argument")
+        scopes = _subjects(state, scope, remembered, "scope")
+        rec["scope"] = scopes if isinstance(scope, list) else scopes[0]
     elif kind == "none_found":
         raise ActionError("none_found needs a scope (a room, a container or the house)", "argument")
     if args.get("location"):
@@ -451,7 +466,8 @@ def render_text(env, rec, refs):
             text += " in " + _label(env, rec["scope"])
     else:
         what = (rec.get("issue") or rec.get("issue_raw") or rec.get("of") or "nothing").replace("_", " ")
-        text = "No {} found in {}".format(what, _label(env, rec["scope"]))
+        where = ", ".join(_label(env, ref) for ref in _as_list(rec["scope"]))       # a none_found may list scopes
+        text = "No {} found in {}".format(what, where)
     if rec.get("detail"):
         text += ". " + rec["detail"]
     return text[:NOTE_TEXT_CAP]
@@ -587,16 +603,16 @@ def _report_log(w):
 def record(ctx, rec):
     """Store a normalized report (sweep 5.3): the subjects must be known to the robot ("You have not seen that"), the
     recipients reachable over the channel; one report_log record per subject (a list subject is one finding per
-    subject); the note's text is written for the note channel; stats.reports_unclassified counts an unknown issue or
-    state word. Returns {"records": [...], "channel", "note", "suggest": [...] or None, "text"}."""
+    subject) and per scope (a none_found's list scope is one none_found per scope), delivered once; the note's text is
+    written for the note channel; stats.reports_unclassified counts an unknown issue or state word. Returns
+    {"records": [...], "channel", "note", "suggest": [...] or None, "text"}."""
     w = ctx.w
     env = ctx.env
     state = w.s
     refs = rec["subject"] if isinstance(rec["subject"], list) else ([rec["subject"]] if rec["subject"] else [])
-    for ref in refs:
+    scopes = _as_list(rec.get("scope")) or []
+    for ref in refs + scopes:
         require(subject_known(env, ref), "You have not seen that")
-    if rec.get("scope"):
-        require(subject_known(env, rec["scope"]), "You have not seen that")
     channel, delivered, note = deliver(ctx, rec)
     text = render_text(env, rec, refs)
     if note is not None:
@@ -605,9 +621,10 @@ def record(ctx, rec):
     number = (log[-1].get("n", len(log)) + 1) if log else 1
     stored = []
     scored = _content_on(env)
-    for ref in refs or [None]:
+    for ref, scope in [(ref, scope) for ref in refs or [None] for scope in scopes or [None]]:
         item = {k: copy.deepcopy(v) for k, v in rec.items()}
         item["subject"] = copy.deepcopy(ref)
+        item["scope"] = copy.deepcopy(scope)
         item.update(n=number, t=state.get("time_s", 0.0), channel=channel, delivered=copy.deepcopy(delivered))
         if item.get("location") is None:
             anchor = ref["id"] if ref and ref["kind"] in ("entity", "person", "pet") else None
@@ -617,8 +634,8 @@ def record(ctx, rec):
                 item["location"] = (remembered_belief(env, anchor) or {}).get("room")   # where it was last seen
             elif anchor is not None:
                 item["location"] = root_room(state, anchor)
-            elif rec.get("scope") and rec["scope"]["kind"] == "room":
-                item["location"] = rec["scope"]["id"]
+            elif scope and scope["kind"] == "room":
+                item["location"] = scope["id"]
         if scored:
             item["truth"] = report_truth(env, state, item)
         log.append(item)
@@ -631,7 +648,7 @@ def record(ctx, rec):
         w.stat("reports_unclassified")
         if rec.get("issue_raw") is not None:
             category = _perceived_category(env, refs[0]) if refs else (
-                _perceived_category(env, rec["scope"]) if rec.get("scope") else "default")
+                _perceived_category(env, scopes[0]) if scopes else "default")
             suggest = issue_words(category)[:SUGGESTIONS]
         else:
             suggest = state_words()[:SUGGESTIONS]

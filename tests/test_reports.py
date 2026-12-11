@@ -2,8 +2,9 @@
 
 What this file pins:
 
-* every kind (finding, measurement, status, count, none_found), list subjects (one record per subject), the
-  report_log record, the message (how the report was understood and delivered, never whether it is right);
+* every kind (finding, measurement, status, count, none_found), list subjects (one record per subject), a
+  none_found's list scope (one record per scope, sent once) and the list-scope refusals, the report_log record,
+  the message (how the report was understood and delivered, never whether it is right);
 * the vocabulary: issue and state synonyms, severities and their aliases, unknown words kept as issue_raw /
   state_raw with stats.reports_unclassified and suggestions -- a static list per perceived category, identical for
   every member of a look-alike group;
@@ -139,6 +140,52 @@ class KindTests(unittest.TestCase):
         self.assertEqual(msg["records"], 2)
         self.assertEqual([r["subject"]["id"] for r in log(env)], ["jar_1", "jar_2"])
         self.assertEqual([r["n"] for r in log(env)], [1, 2])
+
+    def test_a_none_found_list_scope_is_one_record_per_scope(self):
+        # "no leak in A or B" is "none in A" and "none in B": one none_found per scope (as a list subject is one record
+        # per subject), duplicates dropped, delivered once with every scope in its text (round-2 ruling 9.1)
+        env = env_of()
+        result, msg = report(env, kind="none_found", issue="leak", scope=["closet_1", "lab", "lab"], to="sam",
+                             channel="text")
+        self.assertTrue(result["ok"], result["message"])
+        self.assertEqual((msg["records"], msg["scope"], msg["subject"]), (2, ["closet_1", "lab"], []))
+        self.assertEqual([(r["n"], r["scope"]["id"], r["location"]) for r in log(env)],
+                         [(1, "closet_1", None), (2, "lab", "lab")])
+        self.assertEqual(log(env)[0]["delivered"], log(env)[1]["delivered"])
+        msg = report(env, kind="none_found", issue="leak", subject="house", scope=["closet_1", "lab"])[1]
+        self.assertEqual((msg["records"], msg["subject"]), (2, ["house"]))
+        result, msg = report(env, kind="none_found", issue="leak", subject=[], scope=["closet_1", "lab"])  # [] is none
+        self.assertTrue(result["ok"], result["message"])
+        self.assertEqual((msg["records"], msg["subject"]), (2, []))
+        rec = reports.normalize({"kind": "none_found", "issue": "leak", "scope": ["closet_1", "lab"]}, env.world.s)
+        self.assertEqual(reports.render_text(env, rec, []), "No leak found in closet, Kitchen")
+        # delivered once: one report event, one note naming every scope, an unknown word counted once
+        env = env_of()
+        env.step("approach", "note_1")
+        self.assertTrue(env.step("pick_up", "note_1")["ok"])
+        report(env, kind="none_found", issue="zorbled", scope=["closet_1", "lab"], to="sam", channel="note")
+        self.assertEqual(len([e for e in env.world.s["event_log"] if e.get("kind") == "report"]), 1)
+        self.assertEqual(env.world.s["entities"]["note_1"]["text"], "No zorbled found in closet, Kitchen")
+        self.assertEqual(env.world.s["stats"]["reports_unclassified"], 1)
+
+    def test_a_list_scope_is_refused_where_the_claim_does_not_split(self):
+        # a count or a finding over several places is not the same claim about each place; a refusal names scope,
+        # never subject
+        env = env_of()
+        for args, words in (({"kind": "count", "of": "towel", "value": 2, "scope": ["closet_1", "lab"]},
+                             "Only none_found takes a list of scopes: send one count per scope"),
+                            ({"kind": "finding", "subject": "pipe_1", "issue": "leak", "scope": ["lab", "house"]},
+                             "Only none_found takes a list of scopes: send one finding per scope"),
+                            ({"kind": "none_found", "issue": "leak", "subject": ["jar_1", "jar_2"],
+                              "scope": ["lab", "house"]}, "Give a list of subjects or a list of scopes, not both"),
+                            ({"kind": "none_found", "issue": "leak", "scope": 5},
+                             "Name the scope: a room, a container or the house"),
+                            ({"kind": "none_found", "issue": "leak", "scope": ["lab", 5]},
+                             "Name the scope: a room, a container or the house"),
+                            ({"kind": "none_found", "issue": "leak", "scope": ["lab"] * 51}, "List 1..50 scopes")):
+            result = env.step("report", **args)
+            self.assertEqual((result["ok"], result["message"], result["category"]), (False, words, "argument"))
+        self.assertEqual(log(env), [])
 
     def test_unknown_words_are_kept_with_suggestions(self):
         env = env_of()

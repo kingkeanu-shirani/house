@@ -200,11 +200,16 @@ legacy topic in `ctx.args["topic"]`, so domain rules keyed on topics (an approva
 | `dialogue_reliability` | `fn(state, pid, fact) -> float or None` | the fact's `reliability` (the lower of the two) |
 | `report_delivered` | `fn(w, record, pid, channel) -> {"heard": bool, ...} or None` | the delivery rules below |
 
+`report_delivered` runs once per recipient for the whole command: its `record` is the normalized command, not a
+report_log record, so its `subject` may be a list (a list subject) and so may a none_found's `scope` (a
+report_log record holds at most one subject and at most one scope).
+
 ## Reporting
 
 ```
 report(kind=finding|measurement|status|count|none_found, subject=?<handle|room|person|pet|house or a list>,
-       issue=?, severity=?, quantity=?, value=?, unit=?, state=?, of=?, scope=?, location=?<room>,
+       issue=?, severity=?, quantity=?, value=?, unit=?, state=?, of=?,
+       scope=?<room|container|house, or a list for none_found>, location=?<room>,
        to=?<person|household>, channel=?in_person|phone|text|intercom|note|app, detail=?<free text>)
 report(target, field, value, to=?)                     the legacy form, unchanged: writes reports.<target>.<field>
                                                        (never report_log); a spec scores the form(s) it names
@@ -215,8 +220,8 @@ report(target, field, value, to=?)                     the legacy form, unchange
 | `finding` | subject (one or a list: one record per subject), issue; may give severity and of (the part concerned) | subject, issue (synonyms), severity (within one rank by default, or at least / at most), room, and of when the expectation gives it (both sides through `dialogue.phrase`) |
 | `measurement` | subject, value, unit (quantity optional when the unit names one) | the value in the canonical unit, with a tolerance in the expectation's unit |
 | `status` | subject, state | the state (synonyms) |
-| `count` | of (a word or type), value, scope (a room, a container or the house) | exact or with a tolerance |
-| `none_found` | issue (or of), scope | the absence claim; pair it with a truth predicate (or forbid it with `not`) |
+| `count` | of (a word or type), value, scope (one room, container or the house) | exact or with a tolerance |
+| `none_found` | issue (or of), scope (one, or a list: one record per scope) | the absence claim; pair it with a truth predicate (or forbid it with `not`) |
 
 **Preconditions.** The subject must be known to the robot: a thing it has perceived this episode or in prior
 knowledge, a room it has been in or has on its map, a person or pet it has seen, or the house ("You have not seen
@@ -245,7 +250,12 @@ People decide who heard through `report_delivered`. The reply says how the repor
 (`issue`, `state`, `quantity`, `unit`, `channel`, `to`, `written_on`, `unclassified`, `suggest`) and never whether it
 is right.
 
-**report_log** (list section, cap 500), one record per subject:
+A list scope is taken only by `none_found`, where "none in A or B" is the same claim as "none in A" and "none in B"
+(delivered once, its text naming every scope up to the note's 400 characters); a list scope on any other kind, or
+beside a list subject, is refused (argument) with a message that names scope. `n` counts records, not commands:
+each record of a list subject or list scope has its own number.
+
+**report_log** (list section, cap 500), one record per subject (and per scope of a none_found's list scope):
 `{"n", "t", "kind", "subject": {"kind", "id"}, "issue", "issue_raw", "severity", "quantity", "value_si", "value",
 "unit", "state", "state_raw", "of", "scope", "location", "to", "channel", "delivered": {pid: {"t", "heard", ...}},
 "detail"}` (`location`: the given room, else the subject's room when reported). The legacy store

@@ -9,7 +9,7 @@ measuring and leveling, robot self-maintenance (battery, cameras, falls, faults,
 unobtrusive waiting, remote help), elevators, and other household robots (robot vacuum/mop/mower).
 
 Code: `house_sim/systems/navigation_robot/` (package). Types: `house_sim/data/types/navigation_robot.json`.
-Tests: `tests/test_navigation_robot.py` and `tests/test_navigation_robot_hardening.py` (23 tests, section 4f) (232 tests: 24 realistic-perception tests, the 21 kernel v3.0 body tests of
+Tests: `tests/test_navigation_robot.py` and `tests/test_navigation_robot_hardening.py` (23 tests, section 4f) (233 tests: 24 realistic-perception tests, the 21 kernel v3.0 body tests of
 `TestBodyEnergy`, the 28 tier-1 adoption tests of `TestTier1Adoption` and the phase-1 classes `TestPhase1Stabilise`,
 `TestPhase1Finish` and `TestPhase1Closeout` (sections 4c-4e); isolated, strict and all-domain runs, and all
 of them again with the kernel's carry law forced active: tests whose mechanic another domain owns when loaded assert the
@@ -110,10 +110,10 @@ aborted_runs, dock_zone_clear, cleaned_m2, speed_m2_per_min 1.6, drain_pct_per_m
 | Verb | Params | Preconditions (refusal category) | Effects | Time |
 |---|---|---|---|---|
 | `step` | target n/s/e/w/ne/nw/se/sw or `cell`; `over` bool; `speed` | adjacent free cell (argument/precondition); the body's mobility guard (`ctx.require_mobile`: "Robot cannot move" when fallen or with an actuator fault, "Step down first" on an aid, safety); not stuck | one cell (a motion record: the body charges it; a step the battery cannot afford leaves the robot in place and powers it down); `over=true` lifts the foot over items <= 0.2 m (no contact) | 0.5 m / effective speed x1.2 (x1.6 high step) |
-| `go_to` | target room / entity / person in sight / `home` / `dock` / remembered alias (`memory room_alias:<name>`); `avoid`; `speed`; `restore_doors`; `social` | known destination (perception/argument); known route (`robot.map_known=false` -> only observed rooms); no locked door on route (realistic: no lock the robot knows of; an untried locked door is walked to and tried, then it stops there) | chain of core approach/open/move/walk_to (every hook applies; each leg pays its own energy); `social` plans around pinch points, conversations, TV sightlines, call frames and sleepers, walking cell by cell; a leg the battery cuts short ends it: "Stopped in <room> (battery_depleted)" (ok, the robot powered down there); geometric camera: an entity target whose place the robot knows (its dock, a fixed thing on its map, an inspected thing) but its cameras cannot make out on arrival (a dock plate across a dark room) is walked to by the map first (core walk_to, adjacent), then approached | sum of legs |
+| `go_to` | target room / entity / person in sight / `home` / `dock` / remembered alias (`memory room_alias:<name>`); `avoid`; `speed`; `restore_doors` (closes each door it opened behind it, except one that already shut itself: a self-closing garage fire door, pool gate or storm door); `social` | known destination (perception/argument); known route (`robot.map_known=false` -> only observed rooms); no locked door on route (realistic: no lock the robot knows of; an untried locked door is walked to and tried, then it stops there) | chain of core approach/open/move/walk_to (every hook applies; each leg pays its own energy); `social` plans around pinch points, conversations, TV sightlines, call frames and sleepers, walking cell by cell; a leg the battery cuts short ends it: "Stopped in <room> (battery_depleted)" (ok, the robot powered down there); geometric camera: an entity target whose place the robot knows (its dock, a fixed thing on its map, an inspected thing) but its cameras cannot make out on arrival (a dock plate across a dark room) is walked to by the map first (core walk_to, adjacent), then approached | sum of legs |
 | `follow` | target person; `distance_m` (1.5) | person here, awake, has a route (`_route`) | trails them room to room; <1.0 m clips heels when they stop; >2.5 m loses them at a closed door or stair landing; waits outside a private room they close | their walking time |
 | `lead` | target person; `destination` room; `pace` match/careful/normal/fast; `avoid_stairs`; `avoid`; `warn` | person here, awake, consenting | opens doors; stairs: wheelchair = inaccessible, walker/crutches = they fall; faster than them opens a gap (>3 m = left behind); unwarned low-vision/aid users trip on hazards | their pace |
-| `patrol` | `rooms` list; `report`; `speed`; `skip_occupied`; `dock_after`; `restore_doors` | rooms exist | go_to each, sweep from up to 3 viewpoints (coverage), inspect+report each anomaly (`report <target>.anomaly`), skip occupied bathrooms/bedrooms (logged) | sum |
+| `patrol` | `rooms` list; `report`; `speed`; `skip_occupied`; `dock_after`; `restore_doors` (default true here; go_to defaults to false) | rooms exist | go_to each, sweep from up to 3 viewpoints (coverage), inspect+report each anomaly (`report <target>.anomaly`), skip occupied bathrooms/bedrooms (logged) | sum |
 | `wait_aside` | `seconds`; `cell`; `speed` | an unobtrusive cell exists | walks to a wall cell outside doorways/traffic and not cutting the room's doorways apart, then waits | seconds |
 | `dock` | `target` (own dock by default, or a robot vacuum/mower) | the body's mobility guard (`ctx.require_mobile`, this verb's wording "The robot cannot dock right now": powered down, actuator fault, fallen, failed legs, on an aid; also stuck or the `software_stuck` fault); dock in this room within reach; nothing on the dock; a free front cell (precondition) | backs onto the plate (a one-cell `ctx.motion` at the careful pace: the body pays it, the geometric camera frames it); `robot.docked`, `robot.dock_powered`; a live dock is the body's charge source, so `robot.charging` turns on during the step (else the message says no current, or that the pack is too cold / hot to charge); seated on a live dock the robot's actions are free (the dock carries the load); other robot: seats it, cancels a running job | 20 s |
 | `undock` | - | docked; `ctx.require_mobile` | drives off to the front cell (a one-cell `ctx.motion`; charging stops: no charge source) | 6 s |
@@ -572,6 +572,17 @@ watch system); `robot.docked`, `robot.charging` (the body and dock state, mainta
 robot). History records (what happened, never undone by a later act): `nav.stairs.<cid>.rail_contact`,
 `nav.entries.<room>.*`, `nav.follow.*`, `nav.follow_gap_m`, the `nav.contacts.*`, `nav.social.*` and `nav.terrain.*`
 counters, `placed_on_wet`.
+
+## 4g. Fixes after the second cold round
+
+* Ruling 9.3: `go_to ... restore_doors=true` through a self-closing door (every generated garage entry door, the pool
+  gate, a storm door, an installed safety gate) was refused with "It is already closed" and the whole walk rolled
+  back: the mechanisms domain's closer shuts the door behind the robot before the restore's `close` runs. `patrol`,
+  whose `restore_doors` defaults to true, was refused the same way for any room behind such a door. go_to now closes
+  only a door it opened that is still open. It closes and never re-latches: a self-latching gate whose weak spring
+  fails to latch ends closed but unlatched, as after a walk without `restore_doors`.
+  `test_restore_doors_leaves_a_self_closing_door_that_shut_itself` (go_to with oracle and realistic perception, the
+  pool-style gate, patrol).
 
 ## 5. Observation and inspection
 

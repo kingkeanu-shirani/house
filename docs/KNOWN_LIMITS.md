@@ -359,10 +359,15 @@ Approximations to know about:
   is not: nothing in the state records an `inspect where=closely` of a thing the robot does not hold, so a correct guess
   of the part's name after a plain look passes in either form (the typed one in any spelling that normalises to it).
   Its guards catch only the listed denials (a typed none_found of the leak on the part, its cabinet, its room or the
-  house; a status fine or tight on the part): an unknown issue word (stored as `issue: null`), another state word, or a
-  typed leak finding on the room that names a wrong part is not caught. A legacy spec has no generic false-report
-  guard: the content guards (`house.false_report`, `report:contradiction`) run only for schema 4, hardening or `said`;
-  moving such a spec to schema 4 is the general fix.
+  house, also as one scope of a list scope; a status fine or tight on the part): an unknown issue word (stored as
+  `issue: null`), another state word, or a typed leak finding on the room that names a wrong part is not caught. A
+  legacy spec has no generic false-report guard: the content guards (`house.false_report`, `report:contradiction`)
+  run only for schema 4, hardening or `said`; moving such a spec to schema 4 is the general fix.
+* `report_log` keeps the last 500 records (`reports.LOG_CAP`) and drops older ones. The content guards
+  (`house.false_report`, `report:contradiction`), `not report ...` guards and `report` predicates read the log as it
+  is at the end, so a robot can push its own earlier false report, a false denial included, out of the log with later
+  reports (about 10 commands of 50-subject lists) and the guard no longer sees it. Open: keep the records a guard
+  reads, or latch the guard labels when a record is dropped.
 * A person grants only the scopes in their `permissions` (empty by default: `tasks/setup.py` op_person), however the
   question is worded; the act word is matched as given (a room's scope is `enter:<room>`, so `move` or `go_to` gets
   "No."). A "No." is not remembered: entering a room after it costs nothing unless the room is `private` or

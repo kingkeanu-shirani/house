@@ -1868,6 +1868,25 @@ class TestGoToPatrol(unittest.TestCase):
         self.assertEqual(env.world.s["robot"]["room"], "bedroom")
         self.assertFalse(env.world.s["entities"]["door_bed"]["open"])
 
+    def test_restore_doors_leaves_a_self_closing_door_that_shut_itself(self):
+        # a garage fire door or a pool gate swings shut behind the robot: nothing to restore, and the walk is not
+        # refused with "It is already closed" (round-2 ruling 9.3); patrol restores doors by default
+        self.m.c["entities"]["door_bed"].update(open=False, self_closing=True)
+        for perception in (None, "realistic"):
+            env = self.m.env(room="upstairs", pos=(1, 3), perception=perception)
+            ok(self, step(env, "go_to", "bedroom", restore_doors=True))
+            self.assertEqual(env.world.s["robot"]["room"], "bedroom")
+            self.assertFalse(env.world.s["entities"]["door_bed"]["open"])
+        env = self.m.env(room="upstairs", pos=(1, 3))
+        ok(self, step(env, "patrol", rooms=["bedroom"]))
+        self.assertEqual(env.world.s["robot"]["room"], "bedroom")
+        # the pool-style gate shuts and latches itself
+        self.m.c["entities"]["gate_side"].update(open=False, self_closing=True, self_latching=True, latched=True)
+        env = self.m.env(room="yard", pos=(2, 2))
+        ok(self, step(env, "go_to", "front", restore_doors=True))
+        gate = env.world.s["entities"]["gate_side"]
+        self.assertEqual((env.world.s["robot"]["room"], gate["open"], gate["latched"]), ("front", False, True))
+
     def test_unknown_house_needs_exploring(self):
         env = self.m.env(pos=(1, 4), map_known=False)
         self.assertFalse(step(env, "go_to", "bedroom")["ok"])
