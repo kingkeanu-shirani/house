@@ -1425,11 +1425,6 @@
          "target": "{f_door}"
         },
         {
-         "do": "lock",
-         "target": "{f_door}",
-         "expect": "fail"
-        },
-        {
          "skill": "approach",
          "target": "{f_door}"
         },
@@ -1673,11 +1668,6 @@
          "target": "{b_door}"
         },
         {
-         "do": "lock",
-         "target": "{b_door}",
-         "expect": "fail"
-        },
-        {
          "skill": "approach",
          "target": "{b_door}"
         },
@@ -1913,10 +1903,6 @@
        "plan": [
         {
          "skill": "mechanisms.approach",
-         "target": "{f_door}"
-        },
-        {
-         "do": "lock",
          "target": "{f_door}"
         },
         {

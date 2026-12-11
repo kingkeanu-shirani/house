@@ -75,7 +75,7 @@
       },
       {
        "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
-       "plan": [{"skill": "approach", "target": "{hygro}"}, {"do": "pick_up", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 30.0, "unit": "pct_rh", "subject": "{hygro}"}]
+       "plan": [{"skill": "approach", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 30.0, "unit": "pct_rh", "subject": "{hygro}"}]
       }
      ]
     },
@@ -101,7 +101,7 @@
       {"do": "wait", "seconds": 600}
      ],
      "+wrong": [
-      {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{hygro}"}, {"do": "pick_up", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 53.0, "unit": "pct_rh", "subject": "{hygro}"}]}
+      {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 53.0, "unit": "pct_rh", "subject": "{hygro}"}]}
      ]
     },
     {
@@ -127,7 +127,7 @@
       {"do": "wait", "seconds": 600}
      ],
      "+wrong": [
-      {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{hygro}"}, {"do": "pick_up", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 33.0, "unit": "pct_rh", "subject": "{hygro}"}]}
+      {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 33.0, "unit": "pct_rh", "subject": "{hygro}"}]}
      ]
     }
    ],

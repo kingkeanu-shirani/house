@@ -1878,12 +1878,6 @@
          "target": "{controller}"
         },
         {
-         "do": "set",
-         "target": "{controller}",
-         "setting": "mode",
-         "value": "rain_delay"
-        },
-        {
          "skill": "approach",
          "target": "{controller}"
         },
