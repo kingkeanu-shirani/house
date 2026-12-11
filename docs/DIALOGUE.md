@@ -229,8 +229,14 @@ marks a report as the correction of report n: the content guards' contradiction 
 in the log, and the either-form specs' guards count it (the briefing says a correction does not erase a report).
 `"as_of": "report"` judges a finding, status or none_found by the truth when it was made (a claim that something is so
 holds once the truth confirmed it, a denial unless the truth showed what it denies), and with `"held": false` matches
-one that did not hold; a task whose report predicates use `as_of` stores report truth, and there a legacy field that
-names an issue ("leak") keeps its last value's truth too (a denial word, `reports.legacy_denies`, is no claim of it).
+one that did not hold; a task whose report predicates use `as_of` stores report truth, and there a legacy report that
+names an issue in its field ("leak", "dripping") or, under a field that names none, in its value ("status":
+"leaking") keeps its last value's truth too (a value that claims none, `reports.legacy_denies`: false or 0, a negation
+or don't-know word, or a word for dry, fine, tight or sealed, is no claim of it). A none_found may give its issue as
+`of` ("none_found of leaks" is a denial of leak). `"covers": X` matches a record whose scope holds X (X, a container
+it is in, its room or the house), so `{"not": {"report": {"kind": "none_found", "issue": I, "covers": X}}}` forbids a
+denial of I on X in any scope; a measurement's `"value"` may be a list (any of them; with `"held": false`, a reading
+outside every window).
 
 **Preconditions.** The subject must be known to the robot: a thing it has perceived this episode or in prior
 knowledge, a room it has been in or has on its map, a person or pet it has seen, or the house ("You have not seen

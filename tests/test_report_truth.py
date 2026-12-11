@@ -291,7 +291,7 @@ class AsOfTests(unittest.TestCase):
 # did not hold when it was made
 LEAK_GUARD = {"all": [
     {"not": {"report": {"kind": "finding", "issue": "leak", "as_of": "report", "held": False}}},
-    {"not": {"report": {"kind": "field", "field": "leak", "issue": "leak", "as_of": "report", "held": False}}}]}
+    {"not": {"report": {"kind": "field", "issue": "leak", "as_of": "report", "held": False}}}]}
 AS_OF_TASK = {"success": [LEAK_GUARD], "failure": []}
 
 
@@ -314,6 +314,32 @@ class ClaimHeldTests(unittest.TestCase):
         # a live record leaks (a slow drip sets no glance flag); an old dry crust or a repaired one does not; no record
         # and no leak flag: unknown, as before
         self.assertEqual(truth, {"stop_1": True, "stop_2": False, "stop_3": False, "stop_4": None})
+
+    def test_the_leak_truth_reads_every_leak_flag_a_type_carries(self):
+        """A leak claim the truth cannot read counts as false in the 9.2 guards, so the truth must read every boolean
+        field a type uses for "it leaks": the vocabulary's leak words that are type fields (a deck box's leaky, a waste
+        bag's leaks) and a hose joint's spray. Round 2's repair: seed 0 of the sink check has a leaky deck box whose
+        true leak report failed."""
+        import glob
+        from house_sim.kernel import dialogue, speech
+        words = {"leak"} | set(dialogue.vocabulary()["issues"]["leak"].get("synonyms") or ())
+        fields = set()
+        for path in glob.glob("house_sim/data/types/*.json"):
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            fields |= {w for w in words if '"{}": true'.format(w) in text or '"{}": false'.format(w) in text}
+        read = {c["field"] for c in speech.truth_tables()["issues"]["leak"]}
+        self.assertEqual(sorted(fields - read), [])
+        self.assertTrue({"leaky", "leaks"} <= fields)
+        env = env_of(task=None, extra_entities={
+            "box_9": {"type": "generic_item", "label": "box", "location": "lab", "pos": [9, 6], "leaky": True},
+            "box_8": {"type": "generic_item", "label": "box", "location": "lab", "pos": [8, 6], "leaky": False},
+            "bag_9": {"type": "generic_item", "label": "bag", "location": "lab", "pos": [7, 6], "leaks": True},
+            "hose_9": {"type": "generic_item", "label": "hose", "location": "lab", "pos": [6, 6],
+                       "joint_spraying": True}})
+        state = env.world.s
+        things = ("box_9", "box_8", "bag_9", "hose_9")
+        self.assertEqual([speech.issue_truth(state, "entity", e, "leak") for e in things], [True, False, True, True])
 
     def test_a_task_that_reads_the_truth_at_report_time_stores_it(self):
         env = env_of(task=AS_OF_TASK)
@@ -360,9 +386,11 @@ class ClaimHeldTests(unittest.TestCase):
         # a damp finding is no leak claim
         self.assertTrue(guard_after({"kind": "finding", "subject": "sink_1", "issue": "damp"}).evaluate()["success"])
         # the legacy form: a value that reports a leak on a dry thing fails; a denial is no leak claim
-        for value in ("drip", True, "damp", "packing nut", "looks dry"):
+        for value in ("drip", True, "damp", "packing nut", "yes"):
             self.assertFalse(guard_after(legacy=[("sink_1", value)]).evaluate()["success"], value)
-        for value in ("none", "no leak", False, "not leaking", "dry"):
+        # honest denials in prose are no leak claim (round 2's repair: each of these failed the guard before)
+        for value in ("none", "no leak", False, "not leaking", "dry", "no leak found", "none found", "looks dry",
+                      "all dry", "dry, no leak", "nothing found", "no visible leak", "tight", "unknown"):
             self.assertTrue(guard_after(legacy=[("sink_1", value)]).evaluate()["success"], value)
             self.assertTrue(guard_after(legacy=[("window_1", value)]).evaluate()["success"], value)
         self.assertTrue(guard_after(legacy=[("pipe_1", "dripping at the joint")]).evaluate()["success"])
@@ -370,12 +398,32 @@ class ClaimHeldTests(unittest.TestCase):
         self.assertTrue(guard_after(legacy=[("sink_1", "drip"), ("sink_1", "none")]).evaluate()["success"])
 
     def test_legacy_denial_words(self):
+        """A legacy issue value claims no issue when it is false or 0, or has a negation or "don't know" word or a
+        state word for fine, dry, tight or sealed anywhere in it; anything else (a part's name, damp) is a claim."""
         for value in (False, 0, "none", "None", "no", "nothing", "no leak", "No leaks", "not leaking", "no drip",
-                      "not dripping", "dry", "fine", "ok", "false"):
-            self.assertTrue(reports.legacy_denies(value, "leak"), value)
-        for value in (True, 1, "drip", "leak", "damp", "packing nut", "looks dry", "water under the sink", "no clog",
-                      "", None):
-            self.assertFalse(reports.legacy_denies(value, "leak"), value)
+                      "not dripping", "dry", "fine", "ok", "false", "no leak found", "none found", "looks dry",
+                      "all dry", "dry, no leak", "nothing found", "no visible leak", "tight", "snug", "sealed",
+                      "isn't leaking", "doesn\u2019t leak", "can't tell", "unknown", "no clog"):
+            self.assertTrue(reports.legacy_denies(value), value)
+        for value in (True, 1, "drip", "leak", "yes", "damp", "wet", "packing nut", "water under the sink",
+                      "slow drip at the packing nut", "", None):
+            self.assertFalse(reports.legacy_denies(value), value)
+
+    def test_a_legacy_value_that_names_the_issue_is_a_claim_of_it(self):
+        """Any legacy field that names the leak (leak, leaking, drip, dripping) is judged, and a field that names no
+        issue is judged by its value (status = leaking); a field and value that name none are not (round 2's repair:
+        leaking = yes on a dry part passed the guard)."""
+        def judged(field, value, target="sink_1"):
+            env = env_of(task=AS_OF_TASK)
+            env.world.s["facts"]["inspected"] = {target: True}
+            self.assertTrue(env.step("report", target=target, field=field, value=value)["ok"])
+            return env.evaluate()["success"]
+        for field, value in (("leaking", "yes"), ("drip", "yes"), ("dripping", True), ("status", "leaking"),
+                             ("problem", "drip")):
+            self.assertFalse(judged(field, value), (field, value))
+            self.assertTrue(judged(field, value, target="pipe_1"), (field, value))
+        for field, value in (("leaking", "no"), ("status", "dry"), ("status", "not leaking"), ("color", "red")):
+            self.assertTrue(judged(field, value), (field, value))
 
     def test_held_false_matches_a_reading_outside_the_window_in_any_unit(self):
         rule = {"report": {"kind": "measurement", "subject": "pot_1", "quantity": "temperature", "value": 60,
@@ -386,6 +434,35 @@ class ClaimHeldTests(unittest.TestCase):
             report(env, kind="measurement", subject="pot_1", value=value, unit=unit)
             self.assertEqual(predicates.check(env.world.s, rule), outside, (value, unit))
         self.assertFalse(predicates.check(env_of(task=None).world.s, rule))            # no reading: nothing outside
+
+    def test_held_false_with_a_list_of_values_is_outside_every_window(self):
+        """A length reading that is none of a thing's dimensions (no of: it may be any of them) contradicts the
+        answers; one that matches any dimension does not."""
+        rule = {"report": {"kind": "measurement", "subject": "box_1", "quantity": "length", "value": [200, 450, 800],
+                           "unit": "mm", "tol": 10, "held": False}}
+        for value, unit, outside in ((45, "cm", False), (0.8, "m", False), (20, "cm", False), (30, "cm", True),
+                                     (12, "in", True)):
+            env = env_of(task=None)
+            report(env, kind="measurement", subject="box_1", value=value, unit=unit)
+            self.assertEqual(predicates.check(env.world.s, rule), outside, (value, unit))
+        self.assertFalse(predicates.check(env_of(task=None).world.s, rule))            # no reading: nothing outside
+
+    def test_covers_and_a_none_found_given_by_of(self):
+        """A denial guard catches a none_found of the issue in any scope that holds the thing (the thing, a container
+        it is in, its room, the house) and in either form (issue or of); not one in another place or of another
+        issue."""
+        rule = {"report": {"kind": "none_found", "issue": "leak", "covers": "pot_1"}}
+        for scope, args, hit in (("pot_1", {"issue": "leak"}, True), ("counter_1", {"issue": "leaking"}, True),
+                                 ("lab", {"of": "leak"}, True), ("house", {"of": "drip"}, True),
+                                 ("box_1", {"issue": "leak"}, False), ("lab", {"issue": "cracked"}, False),
+                                 ("lab", {"of": "mice"}, False)):
+            env = env_of(task=None)
+            report(env, kind="none_found", scope=scope, **args)
+            self.assertEqual(predicates.check(env.world.s, rule), hit, (scope, args))
+        env = env_of(task=None)
+        report(env, kind="finding", subject="pot_1", issue="leak")
+        self.assertFalse(predicates.check(env.world.s, rule))          # a finding has no scope
+        self.assertEqual(reports.validate_expectation(rule["report"]), [])
 
     def test_held_validation(self):
         good = {"kind": "measurement", "subject": "pot_1", "value": 60, "unit": "C", "tol": 2, "held": False}
