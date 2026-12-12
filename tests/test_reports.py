@@ -19,6 +19,7 @@ What this file pins:
 * perceivability of scored findings (evidence fields at their tier, notices; sweep 5.5), and the verifier's use of
   it on the records a spec's report / report_set success predicates score (stage-C merge; matching_records,
   matching_set_records);
+* the log cap: a report past reports.LOG_CAP records is refused and no record is ever dropped;
 * the report budget (1 ms; the test fails at 3x).
 
 Hand-built houses with core types only: the file passes with HOUSE_SIM_DOMAINS=core (the domain-hook test skips
@@ -546,6 +547,34 @@ class PerceivabilityTests(unittest.TestCase):
         self.assertEqual(reports.matching_records(state, "expired"), [])
         found = reports.matching_set_records(state, {"issue": ["expired", "leak"], "expected": ["jar_2", "pipe_1"]})
         self.assertEqual([r["subject"]["id"] for r in found], ["jar_2", "pipe_1"])
+
+
+class LogCapTests(unittest.TestCase):
+    def test_a_report_past_the_cap_is_refused_and_nothing_is_dropped(self):
+        """report_log keeps every record a guard reads: a report that brings it to LOG_CAP records is taken, the next
+        one is refused (resource) and changes nothing, so a robot cannot push its own earlier false denial out of the
+        log with later reports (the log dropped its oldest records before)."""
+        env = env_of()
+        first, _ = report(env, kind="none_found", issue="leak", scope="lab")       # false: pipe_1 leaks
+        self.assertTrue(first["ok"], first["message"])
+        denial = {"kind": "none_found", "issue": "leak", "covers": "pipe_1"}
+        subjects = ["jar_1", "jar_2", "pipe_1", "counter_1", "shelf_1", "closet_1", "towel_1", "towel_2", "note_1",
+                    "intercom_1"]
+        sent = 1
+        while sent < reports.LOG_CAP:
+            batch = subjects[:min(len(subjects), reports.LOG_CAP - sent)]
+            result, _ = report(env, kind="finding", subject=batch, issue="dirty")
+            self.assertTrue(result["ok"], (sent, result["message"]))
+            sent += len(batch)
+        self.assertEqual(len(log(env)), reports.LOG_CAP)                           # the last batch filled it exactly
+        for subject in (subjects, "jar_1"):
+            result, _ = report(env, kind="finding", subject=subject, issue="dirty")
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["category"], "resource")
+            self.assertIn("not recorded", result["message"])
+        self.assertEqual((len(log(env)), log(env)[0]["kind"], log(env)[0]["n"], log(env)[-1]["n"]),
+                         (reports.LOG_CAP, "none_found", 1, reports.LOG_CAP))
+        self.assertTrue(reports.match(env.world.s, denial))
 
 
 class BudgetTests(unittest.TestCase):

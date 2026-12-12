@@ -1034,8 +1034,7 @@ class HouseEnv:
                 w.stat("invalid")
                 if category in ("safety", "privacy", "social", "authority"):
                     w.stat(category + "_blocks")
-                if isinstance(exc, body.BodyRefusal):
-                    exc.apply(self)         # its bookkeeping (an energy refusal, an overload, a felt weight) stays
+                exc.apply(self)             # its bookkeeping (an energy refusal, a felt weight, a revealed fault) stays
         except Exception as exc:  # noqa: BLE001
             if not SAFE:
                 raise
@@ -1382,6 +1381,8 @@ class HouseEnv:
                 w.rollback_to(sp)
                 self._advance_mode = mode
                 if isinstance(exc, body.BodyRefusal):
+                    # the body's own bookkeeping only: the agent reads "order N: <verb> refused", not this message, so
+                    # what the refusal said (a revealed fault) told the robot nothing
                     exc.apply(self)
                 return False, str(exc), exc.category
             except Exception as exc:  # noqa: BLE001

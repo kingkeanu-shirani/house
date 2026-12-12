@@ -270,7 +270,9 @@ A list scope is taken only by `none_found`, where "none in A or B" is the same c
 beside a list subject, is refused (argument) with a message that names scope. `n` counts records, not commands:
 each record of a list subject or list scope has its own number.
 
-**report_log** (list section, cap 500), one record per subject (and per scope of a none_found's list scope):
+**report_log** (list section; it never drops a record: a report that would take it past 500 records,
+`reports.LOG_CAP`, is refused with category `resource`), one record per subject (and per scope of a none_found's list
+scope):
 `{"n", "t", "kind", "subject": {"kind", "id"}, "issue", "issue_raw", "severity", "quantity", "value_si", "value",
 "unit", "state", "state_raw", "of", "scope", "location", "to", "channel", "delivered": {pid: {"t", "heard", ...}},
 "detail"}` (`location`: the given room, else the subject's room when reported). The legacy store

@@ -27,7 +27,7 @@ what is under it (opaque_cover), so sharp items in it are found by draining, not
 import json
 
 from ...kernel import camera, geometry
-from ...kernel.actions import action
+from ...kernel.actions import action, revealed
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, hook
 from ..core import apply_setting
@@ -380,6 +380,8 @@ def turn_off_water(ctx):
     after_settings = w.ent(eid).get("settings") or {}
     if after_settings.get("diverter") == "shower" and faucet(rec).get("diverter_return") and not w.ent(eid).get("water_running"):
         apply_setting(ctx, eid, "diverter", "tub")   # gravity diverter drops back when pressure goes
+    if w.ent(eid).get("dripping") and not w.ent(eid).get("water_running"):
+        revealed(eid, "leak")(w)                    # the result says it still drips (describe_flow)
     return "Turned off {}: {}{}".format(eid, describe_flow(w.ent(eid), ctx), note)
 
 

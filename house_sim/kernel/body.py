@@ -22,7 +22,8 @@ docs/design/TIER1_EMBODIMENT.md sections 3-5, with the binding changes of TIER1_
 Refusals the body raises are BodyRefusal (kernel_access). Bookkeeping that must survive the step's rollback (an
 overload attempt, a detected weak arm, an energy refusal) is applied before raising and carried on the exception:
 the engine calls exc.apply(env) after it rolls the step back (never on the partial-commit path, where nothing is
-rolled back).
+rolled back). It does so for an auto standing order's refusal too, which no other refusal's effects get
+(errors.ActionError: those are what the step's message told the robot).
 
 Registration (TIER1_INTEGRATION 1.16): importing this module registers nothing in kernel.plugins (the robot field
 declarations below are a plain dict). kernel/engine.py calls register_plugins() once, which registers system_tick as
@@ -109,19 +110,18 @@ GASP_TEXT = {"battery": "Robot powered down: battery depleted"}
 class BodyRefusal(ActionError):
     """A refusal by the body's own checks (kernel_access: it reveals only robot state or what a touch revealed).
 
-    effects: fn(w) callables already applied before raising; the engine re-applies them after rolling the step back.
+    effects: fn(w) callables already applied before raising; the engine re-applies them after rolling the step back
+    (a refused step, and unlike other refusals also an auto standing order's: the robot's own body bookkeeping).
     grants: (eid, level, fields) the attempt let the robot learn, given to realistic perception by apply()."""
     kernel_access = True
 
     def __init__(self, message, category="capability", effects=(), grants=()):
-        super().__init__(message, category)
-        self.effects = tuple(effects)
+        super().__init__(message, category, effects)
         self.grants = tuple(grants)
 
     def apply(self, env):
         """Re-apply the refusal's bookkeeping after the engine rolled the step back."""
-        for fn in self.effects:
-            fn(env.world)
+        super().apply(env)
         realism = getattr(env, "realism", None)
         if realism is not None and self.grants:
             from .realism import LEVELS
