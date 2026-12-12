@@ -986,17 +986,24 @@ class HarnessTests(unittest.TestCase):
     def test_agent_prompt_and_docs_carry_the_general_hints(self):
         """Round 1 of T-3b1a4024d46110-01: the briefing (the agent prompt and the action docs) did not say what
         where=closely adds, that a finding can name the part concerned (of), what the older report form records, or
-        which act word asks leave to enter a room. Each hint is general, for every task; inspect's survives the
-        harness's 120-character doc cut."""
+        which act word asks leave to enter a room. Round 2 (the typed form counting in the legacy specs): the scored
+        typed forms are taught too, in general words: of on any report (a part, a dimension, a pest's species), the
+        quantity, a room's air reading on the room or the instrument, and that a correction does not erase a report.
+        Each hint is general, for every task; inspect's survives the harness's 120-character doc cut."""
         from house_sim.eval import llm
         from house_sim.kernel.plugins import ACTIONS, load_domains
         from house_sim.systems import core
         load_domains()
-        for text in ('act "enter", about <room id>', "and of (the part concerned)", "The older form report(",
-                     "the two forms do not mix"):
+        for text in ('act "enter", about <room id>', "Any report may give of", "the part concerned",
+                     'the dimension measured (of="width")', "the kind found (a pest's species)",
+                     "may be reported on the room or on the instrument you read", "which is not erased",
+                     "The older form report(", "the two forms do not mix"):
             self.assertIn(text, llm.SYSTEM_PROMPT)
         self.assertIn("Legacy form, without kind", core.REPORT_DOC)
-        self.assertIn("severity and of, the part concerned, optional", core.REPORT_DOC)
+        for text in ("Any report may give of", "the part concerned", "the dimension measured (width, height)",
+                     "the kind found (a pest's species)", "on the room or on the instrument read",
+                     "the earlier one is not erased"):
+            self.assertIn(text, core.REPORT_DOC)
         self.assertIn("where=closely shows what a plain look can miss", llm._cut_doc(ACTIONS["inspect"].doc, 120))
         self.assertIn("a detail a plain inspect leaves out may still be there", ACTIONS["inspect"].doc)
 

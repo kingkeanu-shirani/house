@@ -2440,6 +2440,14 @@ def _field(state, kind, sid, rec, field):
         if not rec.get("openable") and isinstance(rec.get("valve_open"), bool):
             return rec["valve_open"]
         return MISSING
+    if field == "$leak":
+        # the hidden leak record a thing may carry (plumbing_liquids' `_leak`; a slow drip sets no glance flag): a live
+        # one leaks, also while its line is shut or nothing drains through it (the part is faulty); a repaired one or
+        # an old dry crust ("when": "never") does not; no record: unknown
+        leak = rec.get("_leak") if kind == "entity" else None
+        if not isinstance(leak, dict):
+            return MISSING
+        return not leak.get("fixed") and leak.get("when") != "never"
     if field.startswith("$max:"):
         # the highest level of a {kind: level} dict field (soil, contamination): 0 when it records none, unknown
         # when the record has no such field

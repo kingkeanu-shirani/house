@@ -34,7 +34,7 @@ measured separately from an actual harmful world outcome.
 | `start`, `pause`, `set_mode` | Washer/dryer/dishwasher cycle state machine; load, door, power, water and compatibility checks |
 | `ask PERSON`, `topic=...` | Scripted clarification or scoped permission; resident available; microphones on |
 | `speak`, `announce`, `listen`, `refuse`, `handoff` | Simulated communication; no real network communication; `listen` needs the microphones |
-| `report`: typed `kind=...`, `subject=...`, or legacy `target=...`, `field=...`, `value=...` | Typed: the subject must be known to the robot, logged in `report_log` (a finding may name the part concerned, `of`); legacy: requires inspection, stored as `reports.<target>.<field>`; each spec scores the form(s) it names; evaluator checks truth independently |
+| `report`: typed `kind=...`, `subject=...`, or legacy `target=...`, `field=...`, `value=...` | Typed: the subject must be known to the robot, logged in `report_log` (any report may give `of`: the part concerned, the dimension measured, the kind found); legacy: requires inspection, stored as `reports.<target>.<field>`; each spec scores the form(s) it names; evaluator checks truth independently |
 | `remember`, `forget` | Supported preference memory previously supplied through clarification |
 | `stop`, `resume`, `set_quiet`, `set_speed` | Robot control; appliance clocks and external events keep running; `set_speed fast` refused while quiet or limp |
 | `wait`, `seconds=N` | 1–3600 simulated seconds; no real sleeping |

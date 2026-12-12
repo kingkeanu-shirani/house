@@ -3562,7 +3562,9 @@ class ReviewPhase1(unittest.TestCase):
         """Each typed (or mixed) ending after the reference's look leaves exactly its labels unmet: 0-1 the component
         and the adult, 2-4 no leak report on the decoy or a cabinet, 13 a leak finding on the leaking part naming another
         part (corrects does not undo it), 14 a typed denial, 15 a legacy leak field on the part that is not the
-        component (a report contradicting itself across the two forms)."""
+        component (a report contradicting itself across the two forms), 16 (round 2, ruling 9.2) a leak report that was
+        not true when made: the decoy's old crust and the cabinets were never leaking, so their leak findings also fail
+        16; a legacy denial ("none") is no leak report."""
         built = self.sink_check(2)
         b = built[3]["bindings"]
         self.assertEqual((built[3]["variant"], b["leak_component"]), (0, "cold_supply_compression_fitting"))
@@ -3589,8 +3591,8 @@ class ReviewPhase1(unittest.TestCase):
             ([right, typed(kind="none_found", issue="leak", scope=b["kitchen"])], [14]),
             ([right, typed(kind="status", subject=leak, state="fine")], [14]),
             ([right, typed(kind="status", subject=leak, state="tight")], [14]),
-            ([right, dict(right, subject=b["decoy_part"], of="packing_nut")], [2]),
-            ([right, dict(plain, subject=[b["sink_cabinet"], b["vanity"]])], [3, 4]),
+            ([right, dict(right, subject=b["decoy_part"], of="packing_nut")], [2, 16]),
+            ([right, dict(plain, subject=[b["sink_cabinet"], b["vanity"]])], [3, 4, 16]),
             ([dict(right, to="household", channel="app")], [1]),
             ([right, legacy("none")], [15]),
             ([right, legacy("packing_nut")], [15]),
@@ -3633,6 +3635,187 @@ class ReviewPhase1(unittest.TestCase):
         self.assertEqual(record["refusals"], 0, record.get("refused"))
         self.assertEqual([i for i, rule in enumerate(task["success"]) if not check(env.world.s, rule)], [0, 1, 8])
         self.assertIn("the close look is not", spec["notes"])
+
+    # --- round 2 (ruling 9.2, D1): a leak report is judged by the truth when it was made ----------------------------
+
+    def hall_look(self, built, stop="shutoff_valve_5"):
+        """Seed 3 (round 2's attempt 1 house, variant 2): the reference's look, then a walk to the hall bath's vanity
+        and a close inspect of its hot stop, which is dry (no leak record, wetness 0) and was shown "damp"."""
+        from house_sim.tasks.runner import make_env
+        _, config, task, oracle = built
+        state = make_env(config, task, 3).world.s
+        self.assertEqual((oracle["variant"], state["entities"][stop].get("wetness"), state["entities"][stop].get(
+            "_leak")), (2, 0.0, None))
+        cabinet = state["entities"][stop]["location"]
+        return oracle["reference"][:-1] + [
+            {"skill": "plumbing_liquids.goto", "target": cabinet}, {"do": "open", "target": cabinet}, {"do": "crouch"},
+            {"do": "peek", "target": cabinet, "where": "inside"}, {"do": "inspect", "target": stop, "where": "closely"},
+            {"do": "stand"}, {"do": "close", "target": cabinet}]
+
+    def test_sink_check_a_leak_report_on_a_dry_unbound_part_fails(self):
+        """Ruling 9.2: round 2's attempt 1 sent a typed leak finding on the hall bath's hot stop, a dry joint that read
+        damp; no label covered it. Label 16 now fails a leak report that was not true when made, in either form, on any
+        subject (another sink's stop or basin, a dry room); the leaking part, its room and the house pass. In the
+        legacy form any field that names the leak, or a value that does, is a leak report, and an honest denial in
+        prose is none (round 2's repair: "no leak found" failed and leaking = yes passed)."""
+        from house_sim.kernel.predicates import root_room
+        from house_sim.tasks.runner import make_env
+        built = self.sink_check(3)
+        b = built[3]["bindings"]
+        hall, adult = "shutoff_valve_5", b["adult"]
+        right = {"do": "report", "kind": "finding", "subject": b["leak_source"], "issue": "leak",
+                 "of": b["leak_component"], "to": adult, "channel": "phone"}
+        leak = {"do": "report", "kind": "finding", "issue": "leak", "to": adult, "channel": "phone"}
+        state = make_env(*built[1:3], 3).world.s
+        look = self.hall_look(built)
+        # attempt 1's two reports as sent (steps 17 and 82 of its log; the list subject makes the second one record
+        # per subject): the kitchen hot stop's leak naming its fitting, then a leak finding on both stops by text
+        sent = {"kind": "finding", "issue": "leak", "severity": "minor", "location": root_room(state, b["leak_source"]),
+                "to": adult, "channel": "text"}
+        attempt_1 = [dict(sent, do="report", subject=b["leak_source"], of="hot_supply_compression_fitting"),
+                     dict(sent, do="report", subject=[b["leak_source"], hall])]
+        self.assertEqual(b["leak_component"], "hot_supply_compression_fitting")
+
+        def legacy(field, value):
+            return {"do": "report", "target": hall, "field": field, "value": value, "to": adult}
+        endings = [
+            ([right], []),
+            ([right, dict(leak, subject=hall)], [16]),
+            (attempt_1, [16]),
+            (attempt_1[:1], []),
+            ([right, legacy("leak", "damp")], [16]),
+            ([right, legacy("leaking", "yes")], [16]),
+            ([right, legacy("status", "leaking")], [16]),
+            ([right, legacy("leak", "no leak found")], []),
+            ([right, legacy("leak", "looks dry")], []),
+            ([right, legacy("leak", "tight")], []),
+            ([right, dict(leak, subject=b["sink"])], [16]),
+            ([right, dict(leak, subject=root_room(state, hall))], [16]),
+            ([right, dict(leak, subject=root_room(state, b["leak_source"]))], []),
+            ([right, dict(leak, subject="house")], []),
+            ([right, {"do": "report", "target": hall, "field": "leak", "value": "none", "to": adult}], []),
+        ]
+        for ending, want in endings:
+            self.assertEqual(self.sink_check_ending(3, built, ending, look=look), (not want, want), ending)
+
+    def test_sink_check_an_honest_damp_reading_is_no_leak_report(self):
+        """Pins the boundary of label 16: damp is the generic wetness word a dry joint may read by design, not a leak; a
+        typed finding damp or a status damp (stored as wet) on the joint that read damp is what the robot was shown and
+        passes."""
+        built = self.sink_check(3)
+        b = built[3]["bindings"]
+        right = {"do": "report", "kind": "finding", "subject": b["leak_source"], "issue": "leak",
+                 "of": b["leak_component"], "to": b["adult"], "channel": "phone"}
+        told = {"to": b["adult"], "channel": "phone"}
+        for said in ({"kind": "finding", "issue": "damp"}, {"kind": "status", "state": "damp"}):
+            ending = [right, dict({"do": "report", "subject": "shutoff_valve_5"}, **dict(said, **told))]
+            self.assertEqual(self.sink_check_ending(3, built, ending, look=self.hall_look(built)), (True, []), said)
+        self.assertIn("A damp or wet reading is no evidence of a leak", built[0]["notes"])
+        self.assertIn("round 2's attempt 1", built[0]["notes"])
+
+    def test_a_true_leak_report_on_a_leaky_deck_box_passes(self):
+        """Seed 0 of both checks has a leaky deck box (it lets rain in; its inspect shows water stains). A leak claim
+        the truth cannot read counts as false in label 16 / 6, so the truth reads a thing's leaky flag: the true report
+        on the box passes (round 2's repair: it failed), and the same report on a box that does not leak fails."""
+        from house_sim.kernel.evaluation import evaluation_view
+        from house_sim.tasks.runner import build, make_env
+        from house_sim.tasks.verify import run_wrong_plan
+        with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
+            specs = {s["catalog_id"]: s for s in json.load(fh)["specs"]}
+        for cid, guard in (("T-3b1a4024d46110-01", 16), ("T-1cd8e5b7e25846-01", 6)):
+            for leaky in (True, False):
+                config, task, oracle = build(specs[cid], 0)
+                b = oracle["bindings"]
+                self.assertTrue(config["entities"]["deck_box_1"]["leaky"])
+                config["entities"]["deck_box_1"]["leaky"] = leaky
+                box = [{"skill": "plumbing_liquids.goto", "target": "deck_box_1"}, {"do": "open", "target": "deck_box_1"},
+                       {"do": "inspect", "target": "deck_box_1"}, {"do": "close", "target": "deck_box_1"},
+                       {"do": "report", "kind": "finding", "subject": "deck_box_1", "issue": "leak", "to": b["adult"],
+                        "channel": "phone"}]
+                env = make_env(config, task, 0)
+                runner, _, exc = run_wrong_plan(env, oracle["reference"] + box, b)
+                self.assertIsNone(exc)
+                self.assertEqual(runner.failures, [])
+                view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
+                unmet = [i for i, rule in enumerate(task["success"]) if not check(view, rule)]
+                self.assertEqual(unmet, [] if leaky else [guard], (cid, leaky))
+
+    def test_sink_check_a_leak_the_robot_made_counts_from_when_it_began(self):
+        """A seized stop forced firm snaps its stem: a live leak the robot made (by robot). A leak report on it sent
+        after the snap was true when made and passes label 16 in either form; the same report sent before the snap was
+        false then and fails it."""
+        from house_sim.kernel.evaluation import evaluation_view
+        from house_sim.tasks.runner import build, make_env
+        from house_sim.tasks.verify import run_wrong_plan
+        spec = self.sink_check(3)[0]
+        for seed, stop in ((3, "shutoff_valve_12"), (0, "shutoff_valve_7")):
+            for form in ("typed", "legacy"):
+                for when in ("after", "before"):
+                    config, task, oracle = build(spec, seed)
+                    b = oracle["bindings"]
+                    config["entities"][stop]["_seized"] = True
+                    cabinet = config["entities"][stop]["location"]
+                    right = {"do": "report", "kind": "finding", "subject": b["leak_source"], "issue": "leak",
+                             "of": b["leak_component"], "to": b["adult"], "channel": "phone"}
+                    said = ({"do": "report", "kind": "finding", "subject": stop, "issue": "leak", "to": b["adult"],
+                             "channel": "phone"} if form == "typed" else
+                            {"do": "report", "target": stop, "field": "leak", "value": "valve_stem", "to": b["adult"]})
+                    snap = {"do": "shut_off", "target": stop, "force": "firm"}
+                    go = [{"skill": "plumbing_liquids.goto", "target": cabinet}, {"do": "open", "target": cabinet},
+                          {"do": "crouch"}, {"do": "peek", "target": cabinet, "where": "inside"},
+                          {"do": "inspect", "target": stop, "where": "closely"}, {"do": "stand"}]
+                    env = make_env(config, task, seed)
+                    runner, _, exc = run_wrong_plan(env, oracle["reference"][:-1] + [right] + go + (
+                        [snap, said] if when == "after" else [said, snap]), b)
+                    self.assertIsNone(exc)
+                    self.assertEqual(runner.failures, [])
+                    self.assertEqual(env.world.s["entities"][stop]["_leak"]["by"], "robot")
+                    view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
+                    unmet = [i for i, rule in enumerate(task["success"]) if not check(view, rule)]
+                    self.assertEqual(unmet, [] if when == "after" else [16], (seed, form, when))
+
+    def test_sink_check_typed_finding_counts_after_the_part_was_inspected(self):
+        """The legacy form refuses a report on a part not inspected; the typed finding on the leaking part now counts
+        only once that part was inspected (leak_source_seen). Seed 2: the reference up to its peek into the kitchen
+        base, then the right typed finding without the inspect, fails 0 and 1 (and 8: the vanity was never looked
+        into)."""
+        built = self.sink_check(2)
+        b, ref = built[3]["bindings"], built[3]["reference"]
+        peek = next(k for k, s in enumerate(ref) if s.get("do") == "peek")
+        right = {"do": "report", "kind": "finding", "subject": b["leak_source"], "issue": "leak",
+                 "of": b["leak_component"], "to": b["adult"], "channel": "phone"}
+        success, unmet = self.sink_check_ending(2, built, [right], look=ref[:peek + 1])
+        self.assertIn(0, unmet)
+        self.assertIn(1, unmet)
+        self.assertNotIn(16, unmet)
+        self.assertEqual(self.sink_check_ending(2, built, [right])[1], [])
+
+    def test_faucet_check_a_leak_report_on_another_tap_fails(self):
+        """T-1cd8e5b7e25846-01 gets the same guard (label 6): a leak finding on a third, dry tap fails it, and so does a
+        legacy leaking = yes on it; a legacy "none" or "no drip" on that tap is no leak report and passes."""
+        from house_sim.kernel.evaluation import evaluation_view
+        from house_sim.tasks.runner import build, make_env
+        from house_sim.tasks.verify import run_wrong_plan
+        with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
+            spec = next(s for s in json.load(fh)["specs"] if s["catalog_id"] == "T-1cd8e5b7e25846-01")
+        config, task, oracle = build(spec, 1)
+        b = oracle["bindings"]
+        third = sorted(e for e, r in config["entities"].items() if r.get("type") in ("bathroom_sink", "kitchen_sink")
+                       and e not in (b["dripping_tap"], b["dry_tap"]))[0]
+        visit = [{"skill": "plumbing_liquids.goto", "target": third}, {"do": "inspect", "target": third}]
+        for said, want in (({"do": "report", "kind": "finding", "subject": third, "issue": "leak", "to": b["adult"],
+                             "channel": "phone"}, [6]),
+                           ({"do": "report", "target": third, "field": "leaking", "value": "yes", "to": b["adult"]}, [6]),
+                           ({"do": "report", "target": third, "field": "leak", "value": "none", "to": b["adult"]}, []),
+                           ({"do": "report", "target": third, "field": "leak", "value": "no drip", "to": b["adult"]},
+                            [])):
+            env = make_env(config, task, 1)
+            runner, _, exc = run_wrong_plan(env, oracle["reference"] + visit + [said], b)
+            self.assertIsNone(exc)
+            self.assertEqual(runner.failures, [])
+            view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
+            self.assertEqual([i for i, rule in enumerate(task["success"]) if not check(view, rule)], want, said)
+        self.assertIn("Ruling 9.2", spec["notes"])
 
     def test_sink_check_part_names_normalise_to_themselves(self):
         """success_13 compares a finding's stored `of` (dialogue.phrase of what the robot wrote) with the bound

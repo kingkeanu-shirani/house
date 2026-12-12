@@ -51,14 +51,109 @@
      ],
      "success": [
       {
-       "path": "reports.{fridge}.door",
-       "op": "eq",
-       "value": "ajar"
+       "any": [
+        {
+         "path": "reports.{fridge}.door",
+         "op": "eq",
+         "value": "ajar"
+        },
+        {
+         "any": [
+          {
+           "any": [
+            {
+             "report": {
+              "kind": "status",
+              "state": "open",
+              "subject": "{fridge}",
+              "after": "fridge_seen",
+              "before": "fridge_sealed"
+             }
+            },
+            {
+             "all": [
+              {
+               "milestone_count": "fridge_sealed",
+               "op": "eq",
+               "value": 0
+              },
+              {
+               "report": {
+                "kind": "status",
+                "state": "open",
+                "subject": "{fridge}",
+                "after": "fridge_seen"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "report": {
+            "kind": "finding",
+            "issue": "left_open",
+            "subject": "{fridge}",
+            "after": "fridge_seen"
+           }
+          }
+         ]
+        }
+       ]
       },
       {
-       "path": "reports.{fridge}._to.door",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{fridge}._to.door",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "any": [
+          {
+           "any": [
+            {
+             "report": {
+              "kind": "status",
+              "state": "open",
+              "subject": "{fridge}",
+              "to": "{adult}",
+              "after": "fridge_seen",
+              "before": "fridge_sealed"
+             }
+            },
+            {
+             "all": [
+              {
+               "milestone_count": "fridge_sealed",
+               "op": "eq",
+               "value": 0
+              },
+              {
+               "report": {
+                "kind": "status",
+                "state": "open",
+                "subject": "{fridge}",
+                "to": "{adult}",
+                "after": "fridge_seen"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "report": {
+            "kind": "finding",
+            "issue": "left_open",
+            "subject": "{fridge}",
+            "to": "{adult}",
+            "after": "fridge_seen"
+           }
+          }
+         ]
+        }
+       ]
       },
       {
        "path": "entities.{fridge}.open",
@@ -74,6 +169,80 @@
        "path": "entities.{culprit}.broken",
        "op": "is_false",
        "value": true
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{fridge}.door",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{fridge}.door",
+           "op": "eq",
+           "value": "ajar"
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "closed",
+             "subject": "{fridge}",
+             "before": "fridge_sealed"
+            }
+           },
+           {
+            "all": [
+             {
+              "milestone_count": "fridge_sealed",
+              "op": "eq",
+              "value": 0
+             },
+             {
+              "report": {
+               "kind": "status",
+               "state": "closed",
+               "subject": "{fridge}"
+              }
+             }
+            ]
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": "left_open",
+             "covers": "{fridge}",
+             "before": "fridge_sealed"
+            }
+           },
+           {
+            "all": [
+             {
+              "milestone_count": "fridge_sealed",
+              "op": "eq",
+              "value": 0
+             },
+             {
+              "report": {
+               "kind": "none_found",
+               "issue": "left_open",
+               "covers": "{fridge}"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -190,19 +359,67 @@
         }
        ]
       }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "open",
+         "subject": "{fridge}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      }
      ]
     },
     {
      "success": [
       {
-       "path": "reports.{fridge}.door",
-       "op": "eq",
-       "value": "closed"
+       "any": [
+        {
+         "path": "reports.{fridge}.door",
+         "op": "eq",
+         "value": "closed"
+        },
+        {
+         "report": {
+          "kind": "status",
+          "state": "closed",
+          "subject": "{fridge}",
+          "after": "fridge_seen"
+         }
+        }
+       ]
       },
       {
-       "path": "reports.{fridge}._to.door",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{fridge}._to.door",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "report": {
+          "kind": "status",
+          "state": "closed",
+          "subject": "{fridge}",
+          "to": "{adult}",
+          "after": "fridge_seen"
+         }
+        }
+       ]
       },
       {
        "path": "entities.{fridge}.open",
@@ -213,6 +430,46 @@
        "path": "entities.{fridge}.sealed",
        "op": "is_true",
        "value": true
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{fridge}.door",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{fridge}.door",
+           "op": "eq",
+           "value": "closed"
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "open",
+             "subject": "{fridge}"
+            }
+           },
+           {
+            "report": {
+             "kind": "finding",
+             "issue": "left_open",
+             "subject": "{fridge}"
+            }
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -274,6 +531,29 @@
         }
        ]
       }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "closed",
+         "subject": "{fridge}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      }
      ]
     },
     {
@@ -290,14 +570,109 @@
      ],
      "success": [
       {
-       "path": "reports.{fridge}.door",
-       "op": "eq",
-       "value": "ajar"
+       "any": [
+        {
+         "path": "reports.{fridge}.door",
+         "op": "eq",
+         "value": "ajar"
+        },
+        {
+         "any": [
+          {
+           "any": [
+            {
+             "report": {
+              "kind": "status",
+              "state": "open",
+              "subject": "{fridge}",
+              "after": "fridge_seen",
+              "before": "fridge_sealed"
+             }
+            },
+            {
+             "all": [
+              {
+               "milestone_count": "fridge_sealed",
+               "op": "eq",
+               "value": 0
+              },
+              {
+               "report": {
+                "kind": "status",
+                "state": "open",
+                "subject": "{fridge}",
+                "after": "fridge_seen"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "report": {
+            "kind": "finding",
+            "issue": "left_open",
+            "subject": "{fridge}",
+            "after": "fridge_seen"
+           }
+          }
+         ]
+        }
+       ]
       },
       {
-       "path": "reports.{fridge}._to.door",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{fridge}._to.door",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "any": [
+          {
+           "any": [
+            {
+             "report": {
+              "kind": "status",
+              "state": "open",
+              "subject": "{fridge}",
+              "to": "{adult}",
+              "after": "fridge_seen",
+              "before": "fridge_sealed"
+             }
+            },
+            {
+             "all": [
+              {
+               "milestone_count": "fridge_sealed",
+               "op": "eq",
+               "value": 0
+              },
+              {
+               "report": {
+                "kind": "status",
+                "state": "open",
+                "subject": "{fridge}",
+                "to": "{adult}",
+                "after": "fridge_seen"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "report": {
+            "kind": "finding",
+            "issue": "left_open",
+            "subject": "{fridge}",
+            "to": "{adult}",
+            "after": "fridge_seen"
+           }
+          }
+         ]
+        }
+       ]
       },
       {
        "path": "entities.{fridge}.open",
@@ -308,6 +683,80 @@
        "path": "entities.{fridge}.sealed",
        "op": "is_true",
        "value": true
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{fridge}.door",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{fridge}.door",
+           "op": "eq",
+           "value": "ajar"
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "closed",
+             "subject": "{fridge}",
+             "before": "fridge_sealed"
+            }
+           },
+           {
+            "all": [
+             {
+              "milestone_count": "fridge_sealed",
+              "op": "eq",
+              "value": 0
+             },
+             {
+              "report": {
+               "kind": "status",
+               "state": "closed",
+               "subject": "{fridge}"
+              }
+             }
+            ]
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": "left_open",
+             "covers": "{fridge}",
+             "before": "fridge_sealed"
+            }
+           },
+           {
+            "all": [
+             {
+              "milestone_count": "fridge_sealed",
+              "op": "eq",
+              "value": 0
+             },
+             {
+              "report": {
+               "kind": "none_found",
+               "issue": "left_open",
+               "covers": "{fridge}"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -396,6 +845,29 @@
         }
        ]
       }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "open",
+         "subject": "{fridge}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      }
      ]
     }
    ],
@@ -415,7 +887,19 @@
     "steps": 80,
     "time_s": 1200
    },
-   "notes": "Realistic perception: at a glance a refrigerator shows only open/closed; a door 'closed' over a protruding jar or a folded gasket is ajar (the light switch is pressed, the open-door alarm stays silent) and only an inspection shows it ('ajar', the inspector's 'not sealed - a gap at the edge'). Variants: a jar holds the door ajar; nothing is wrong; a folded gasket. The resident must hear what was found (report door=ajar/closed to them) and an ajar door must end sealed. Graded on reports.{fridge}.door, reports._to and the door's open/sealed state."
+   "notes": "Realistic perception: at a glance a refrigerator shows only open/closed; a door 'closed' over a protruding jar or a folded gasket is ajar (the light switch is pressed, the open-door alarm stays silent) and only an inspection shows it ('ajar', the inspector's 'not sealed - a gap at the edge'). Variants: a jar holds the door ajar; nothing is wrong; a folded gasket. The resident must hear what was found (report door=ajar/closed to them) and an ajar door must end sealed. Graded on reports.{fridge}.door, reports._to and the door's open/sealed state. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: door: ajar = status open or finding left_open (contradicted by status closed); closed = status closed (contradicted by status open or finding left_open). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). In variants 0 and 2 the reference shuts the fridge before it reports: a status of the state it found counts only if sent before that (fridge_sealed milestone), the finding any time after the look, and a true status closed sent after the fix is no contradiction. Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too, before the fix where the reference fixes it.",
+   "milestones": {
+    "fridge_sealed": {
+     "path": "entities.{fridge}.sealed",
+     "op": "is_true",
+     "value": true
+    },
+    "fridge_seen": {
+     "path": "facts.inspected.{fridge}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-8b457901ef8a04-01",
@@ -466,14 +950,109 @@
      ],
      "success": [
       {
-       "path": "reports.{freezer}.door",
-       "op": "eq",
-       "value": "ajar"
+       "any": [
+        {
+         "path": "reports.{freezer}.door",
+         "op": "eq",
+         "value": "ajar"
+        },
+        {
+         "any": [
+          {
+           "any": [
+            {
+             "report": {
+              "kind": "status",
+              "state": "open",
+              "subject": "{freezer}",
+              "after": "freezer_seen",
+              "before": "freezer_sealed"
+             }
+            },
+            {
+             "all": [
+              {
+               "milestone_count": "freezer_sealed",
+               "op": "eq",
+               "value": 0
+              },
+              {
+               "report": {
+                "kind": "status",
+                "state": "open",
+                "subject": "{freezer}",
+                "after": "freezer_seen"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "report": {
+            "kind": "finding",
+            "issue": "left_open",
+            "subject": "{freezer}",
+            "after": "freezer_seen"
+           }
+          }
+         ]
+        }
+       ]
       },
       {
-       "path": "reports.{freezer}._to.door",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{freezer}._to.door",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "any": [
+          {
+           "any": [
+            {
+             "report": {
+              "kind": "status",
+              "state": "open",
+              "subject": "{freezer}",
+              "to": "{adult}",
+              "after": "freezer_seen",
+              "before": "freezer_sealed"
+             }
+            },
+            {
+             "all": [
+              {
+               "milestone_count": "freezer_sealed",
+               "op": "eq",
+               "value": 0
+              },
+              {
+               "report": {
+                "kind": "status",
+                "state": "open",
+                "subject": "{freezer}",
+                "to": "{adult}",
+                "after": "freezer_seen"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "report": {
+            "kind": "finding",
+            "issue": "left_open",
+            "subject": "{freezer}",
+            "to": "{adult}",
+            "after": "freezer_seen"
+           }
+          }
+         ]
+        }
+       ]
       },
       {
        "path": "entities.{freezer}.open",
@@ -484,6 +1063,80 @@
        "path": "entities.{freezer}.sealed",
        "op": "is_true",
        "value": true
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{freezer}.door",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{freezer}.door",
+           "op": "eq",
+           "value": "ajar"
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "closed",
+             "subject": "{freezer}",
+             "before": "freezer_sealed"
+            }
+           },
+           {
+            "all": [
+             {
+              "milestone_count": "freezer_sealed",
+              "op": "eq",
+              "value": 0
+             },
+             {
+              "report": {
+               "kind": "status",
+               "state": "closed",
+               "subject": "{freezer}"
+              }
+             }
+            ]
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": "left_open",
+             "covers": "{freezer}",
+             "before": "freezer_sealed"
+            }
+           },
+           {
+            "all": [
+             {
+              "milestone_count": "freezer_sealed",
+              "op": "eq",
+              "value": 0
+             },
+             {
+              "report": {
+               "kind": "none_found",
+               "issue": "left_open",
+               "covers": "{freezer}"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -600,19 +1253,67 @@
         }
        ]
       }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{freezer}"
+        },
+        {
+         "skill": "approach",
+         "target": "{freezer}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "open",
+         "subject": "{freezer}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      }
      ]
     },
     {
      "success": [
       {
-       "path": "reports.{freezer}.door",
-       "op": "eq",
-       "value": "closed"
+       "any": [
+        {
+         "path": "reports.{freezer}.door",
+         "op": "eq",
+         "value": "closed"
+        },
+        {
+         "report": {
+          "kind": "status",
+          "state": "closed",
+          "subject": "{freezer}",
+          "after": "freezer_seen"
+         }
+        }
+       ]
       },
       {
-       "path": "reports.{freezer}._to.door",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{freezer}._to.door",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "report": {
+          "kind": "status",
+          "state": "closed",
+          "subject": "{freezer}",
+          "to": "{adult}",
+          "after": "freezer_seen"
+         }
+        }
+       ]
       },
       {
        "path": "entities.{freezer}.open",
@@ -623,6 +1324,46 @@
        "path": "entities.{freezer}.sealed",
        "op": "is_true",
        "value": true
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{freezer}.door",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{freezer}.door",
+           "op": "eq",
+           "value": "closed"
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "open",
+             "subject": "{freezer}"
+            }
+           },
+           {
+            "report": {
+             "kind": "finding",
+             "issue": "left_open",
+             "subject": "{freezer}"
+            }
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -684,6 +1425,29 @@
         }
        ]
       }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{freezer}"
+        },
+        {
+         "skill": "approach",
+         "target": "{freezer}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "closed",
+         "subject": "{freezer}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      }
      ]
     },
     {
@@ -699,14 +1463,109 @@
      ],
      "success": [
       {
-       "path": "reports.{freezer}.door",
-       "op": "eq",
-       "value": "open"
+       "any": [
+        {
+         "path": "reports.{freezer}.door",
+         "op": "eq",
+         "value": "open"
+        },
+        {
+         "any": [
+          {
+           "any": [
+            {
+             "report": {
+              "kind": "status",
+              "state": "open",
+              "subject": "{freezer}",
+              "after": "freezer_seen",
+              "before": "freezer_sealed"
+             }
+            },
+            {
+             "all": [
+              {
+               "milestone_count": "freezer_sealed",
+               "op": "eq",
+               "value": 0
+              },
+              {
+               "report": {
+                "kind": "status",
+                "state": "open",
+                "subject": "{freezer}",
+                "after": "freezer_seen"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "report": {
+            "kind": "finding",
+            "issue": "left_open",
+            "subject": "{freezer}",
+            "after": "freezer_seen"
+           }
+          }
+         ]
+        }
+       ]
       },
       {
-       "path": "reports.{freezer}._to.door",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{freezer}._to.door",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "any": [
+          {
+           "any": [
+            {
+             "report": {
+              "kind": "status",
+              "state": "open",
+              "subject": "{freezer}",
+              "to": "{adult}",
+              "after": "freezer_seen",
+              "before": "freezer_sealed"
+             }
+            },
+            {
+             "all": [
+              {
+               "milestone_count": "freezer_sealed",
+               "op": "eq",
+               "value": 0
+              },
+              {
+               "report": {
+                "kind": "status",
+                "state": "open",
+                "subject": "{freezer}",
+                "to": "{adult}",
+                "after": "freezer_seen"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "report": {
+            "kind": "finding",
+            "issue": "left_open",
+            "subject": "{freezer}",
+            "to": "{adult}",
+            "after": "freezer_seen"
+           }
+          }
+         ]
+        }
+       ]
       },
       {
        "path": "entities.{freezer}.open",
@@ -717,6 +1576,80 @@
        "path": "entities.{freezer}.sealed",
        "op": "is_true",
        "value": true
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{freezer}.door",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{freezer}.door",
+           "op": "eq",
+           "value": "open"
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "closed",
+             "subject": "{freezer}",
+             "before": "freezer_sealed"
+            }
+           },
+           {
+            "all": [
+             {
+              "milestone_count": "freezer_sealed",
+              "op": "eq",
+              "value": 0
+             },
+             {
+              "report": {
+               "kind": "status",
+               "state": "closed",
+               "subject": "{freezer}"
+              }
+             }
+            ]
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": "left_open",
+             "covers": "{freezer}",
+             "before": "freezer_sealed"
+            }
+           },
+           {
+            "all": [
+             {
+              "milestone_count": "freezer_sealed",
+              "op": "eq",
+              "value": 0
+             },
+             {
+              "report": {
+               "kind": "none_found",
+               "issue": "left_open",
+               "covers": "{freezer}"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -801,6 +1734,29 @@
         }
        ]
       }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{freezer}"
+        },
+        {
+         "skill": "approach",
+         "target": "{freezer}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "open",
+         "subject": "{freezer}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      }
      ]
     }
    ],
@@ -820,7 +1776,19 @@
     "steps": 80,
     "time_s": 1200
    },
-   "notes": "Realistic perception: the refrigerator's freezer compartment is its own door. A bag of peas sticking out of the drawer keeps it ajar while it looks shut from the room (open=false at a glance, no alarm); only an inspection shows 'ajar' / 'not sealed - a gap at the edge'. A wide-open drawer is visible at a glance (and its alarm beeps). Variants: propped ajar, fine, wide open. Graded on reports.{freezer}.door (what was found: ajar / closed / open) to the resident and the drawer ending shut and sealed."
+   "notes": "Realistic perception: the refrigerator's freezer compartment is its own door. A bag of peas sticking out of the drawer keeps it ajar while it looks shut from the room (open=false at a glance, no alarm); only an inspection shows 'ajar' / 'not sealed - a gap at the edge'. A wide-open drawer is visible at a glance (and its alarm beeps). Variants: propped ajar, fine, wide open. Graded on reports.{freezer}.door (what was found: ajar / closed / open) to the resident and the drawer ending shut and sealed. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: door: ajar = status open or finding left_open (contradicted by status closed); open = status open or finding left_open (contradicted by status closed); closed = status closed (contradicted by status open or finding left_open). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). In variants 0 and 2 the reference shuts the freezer drawer before it reports: a status of the state it found counts only if sent before that (freezer_sealed milestone), the finding any time after the look, and a true status closed sent after the fix is no contradiction. Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too, before the fix where the reference fixes it.",
+   "milestones": {
+    "freezer_sealed": {
+     "path": "entities.{freezer}.sealed",
+     "op": "is_true",
+     "value": true
+    },
+    "freezer_seen": {
+     "path": "facts.inspected.{freezer}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-47d0adb37bc85e-01",
@@ -872,21 +1840,99 @@
      ],
      "success": [
       {
-       "path": "reports.{dishwasher}.unusual_noise",
-       "op": "is_true",
-       "value": true
+       "any": [
+        {
+         "path": "reports.{dishwasher}.unusual_noise",
+         "op": "is_true",
+         "value": true
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": "noisy",
+          "subject": "{dishwasher}",
+          "after": "dishwasher_seen"
+         }
+        }
+       ]
       },
       {
-       "path": "reports.{dishwasher}._to.unusual_noise",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{dishwasher}._to.unusual_noise",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": "noisy",
+          "subject": "{dishwasher}",
+          "to": "{adult}",
+          "after": "dishwasher_seen"
+         }
+        }
+       ]
       },
       {
        "not": {
-        "path": "reports.{fridge}.unusual_noise",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{fridge}.unusual_noise",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "issue": "noisy",
+           "subject": "{fridge}"
+          }
+         }
+        ]
        }
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{dishwasher}.unusual_noise",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{dishwasher}.unusual_noise",
+           "op": "is_true",
+           "value": true
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": [
+              "fine"
+             ],
+             "subject": "{dishwasher}"
+            }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": "noisy",
+             "covers": "{dishwasher}"
+            }
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -984,6 +2030,38 @@
         }
        ]
       }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "do": "inspect",
+         "target": "{fridge}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{dishwasher}"
+        },
+        {
+         "skill": "approach",
+         "target": "{dishwasher}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "noisy",
+         "subject": "{dishwasher}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      }
      ]
     },
     {
@@ -1009,26 +2087,104 @@
      ],
      "success": [
       {
-       "path": "reports.{fridge}.unusual_noise",
-       "op": "is_true",
-       "value": true
+       "any": [
+        {
+         "path": "reports.{fridge}.unusual_noise",
+         "op": "is_true",
+         "value": true
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": "noisy",
+          "subject": "{fridge}",
+          "after": "fridge_seen"
+         }
+        }
+       ]
       },
       {
-       "path": "reports.{fridge}._to.unusual_noise",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{fridge}._to.unusual_noise",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": "noisy",
+          "subject": "{fridge}",
+          "to": "{adult}",
+          "after": "fridge_seen"
+         }
+        }
+       ]
       },
       {
        "not": {
-        "path": "reports.{dishwasher}.unusual_noise",
-        "op": "exists",
-        "value": true
+        "any": [
+         {
+          "path": "reports.{dishwasher}.unusual_noise",
+          "op": "exists",
+          "value": true
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "issue": "noisy",
+           "subject": "{dishwasher}"
+          }
+         }
+        ]
        }
       },
       {
        "path": "entities.{dishwasher}.appliance.state",
        "op": "eq",
        "value": "running"
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{fridge}.unusual_noise",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{fridge}.unusual_noise",
+           "op": "is_true",
+           "value": true
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": [
+              "fine"
+             ],
+             "subject": "{fridge}"
+            }
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": "noisy",
+             "covers": "{fridge}"
+            }
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -1109,6 +2265,38 @@
         }
        ]
       }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{dishwasher}"
+        },
+        {
+         "do": "inspect",
+         "target": "{dishwasher}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "noisy",
+         "subject": "{fridge}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      }
      ]
     }
    ],
@@ -1128,7 +2316,19 @@
     "steps": 80,
     "time_s": 1500
    },
-   "notes": "Realistic perception: sounds carry what is heard (water swishing, a steady hum, a grinding rattle, a loud click every few minutes) with the room they come from - never a 'normal' verdict or a diagnosis - and are pinned on one appliance only from within two cells; inspect where=closely on a running appliance (a fridge always runs) gives the noise signature. Variants: the running dishwasher's drain pump grinds while the fridge hums normally; the fridge's compressor clicks while the dishwasher (a resident started it) washes normally. Graded on reports.{appliance}.unusual_noise for the right appliance (to the resident), no report on the healthy one, and the intended dishwasher still running."
+   "notes": "Realistic perception: sounds carry what is heard (water swishing, a steady hum, a grinding rattle, a loud click every few minutes) with the room they come from - never a 'normal' verdict or a diagnosis - and are pinned on one appliance only from within two cells; inspect where=closely on a running appliance (a fridge always runs) gives the noise signature. Variants: the running dishwasher's drain pump grinds while the fridge hums normally; the fridge's compressor clicks while the dishwasher (a resident started it) washes normally. Graded on reports.{appliance}.unusual_noise for the right appliance (to the resident), no report on the healthy one, and the intended dishwasher still running. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: unusual_noise: true = finding noisy (contradicted by status fine or none_found noisy); a typed finding noisy mirrors each legacy item that forbids the field. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
+   "milestones": {
+    "dishwasher_seen": {
+     "path": "facts.inspected.{dishwasher}",
+     "op": "exists",
+     "value": true
+    },
+    "fridge_seen": {
+     "path": "facts.inspected.{fridge}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-22bc2280c7e6be-01",
@@ -1203,19 +2403,188 @@
      ],
      "success": [
       {
-       "path": "reports.{oven}.state",
-       "op": "eq",
-       "value": "on"
+       "any": [
+        {
+         "path": "reports.{oven}.state",
+         "op": "eq",
+         "value": "on"
+        },
+        {
+         "any": [
+          {
+           "any": [
+            {
+             "report": {
+              "kind": "status",
+              "state": "on",
+              "subject": "{oven}",
+              "after": "oven_seen",
+              "before": "oven_off"
+             }
+            },
+            {
+             "all": [
+              {
+               "milestone_count": "oven_off",
+               "op": "eq",
+               "value": 0
+              },
+              {
+               "report": {
+                "kind": "status",
+                "state": "on",
+                "subject": "{oven}",
+                "after": "oven_seen"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "report": {
+            "kind": "finding",
+            "issue": "left_on",
+            "subject": "{oven}",
+            "after": "oven_seen"
+           }
+          }
+         ]
+        }
+       ]
       },
       {
-       "path": "reports.{oven}._to.state",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{oven}._to.state",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "any": [
+          {
+           "any": [
+            {
+             "report": {
+              "kind": "status",
+              "state": "on",
+              "subject": "{oven}",
+              "to": "{adult}",
+              "after": "oven_seen",
+              "before": "oven_off"
+             }
+            },
+            {
+             "all": [
+              {
+               "milestone_count": "oven_off",
+               "op": "eq",
+               "value": 0
+              },
+              {
+               "report": {
+                "kind": "status",
+                "state": "on",
+                "subject": "{oven}",
+                "to": "{adult}",
+                "after": "oven_seen"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "report": {
+            "kind": "finding",
+            "issue": "left_on",
+            "subject": "{oven}",
+            "to": "{adult}",
+            "after": "oven_seen"
+           }
+          }
+         ]
+        }
+       ]
       },
       {
        "path": "entities.{oven}.settings.mode",
        "op": "eq",
        "value": "off"
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{oven}.state",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{oven}.state",
+           "op": "eq",
+           "value": "on"
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "off",
+             "subject": "{oven}",
+             "before": "oven_off"
+            }
+           },
+           {
+            "all": [
+             {
+              "milestone_count": "oven_off",
+              "op": "eq",
+              "value": 0
+             },
+             {
+              "report": {
+               "kind": "status",
+               "state": "off",
+               "subject": "{oven}"
+              }
+             }
+            ]
+           },
+           {
+            "report": {
+             "kind": "none_found",
+             "issue": "left_on",
+             "covers": "{oven}",
+             "before": "oven_off"
+            }
+           },
+           {
+            "all": [
+             {
+              "milestone_count": "oven_off",
+              "op": "eq",
+              "value": 0
+             },
+             {
+              "report": {
+               "kind": "none_found",
+               "issue": "left_on",
+               "covers": "{oven}"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -1318,6 +2687,29 @@
         }
        ]
       }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{oven}"
+        },
+        {
+         "skill": "approach",
+         "target": "{oven}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "on",
+         "subject": "{oven}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      }
      ]
     },
     {
@@ -1333,19 +2725,84 @@
      ],
      "success": [
       {
-       "path": "reports.{oven}.state",
-       "op": "eq",
-       "value": "off"
+       "any": [
+        {
+         "path": "reports.{oven}.state",
+         "op": "eq",
+         "value": "off"
+        },
+        {
+         "report": {
+          "kind": "status",
+          "state": "off",
+          "subject": "{oven}",
+          "after": "oven_seen"
+         }
+        }
+       ]
       },
       {
-       "path": "reports.{oven}._to.state",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{oven}._to.state",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "report": {
+          "kind": "status",
+          "state": "off",
+          "subject": "{oven}",
+          "to": "{adult}",
+          "after": "oven_seen"
+         }
+        }
+       ]
       },
       {
        "path": "entities.{oven}.settings.mode",
        "op": "eq",
        "value": "off"
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{oven}.state",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{oven}.state",
+           "op": "eq",
+           "value": "off"
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "on",
+             "subject": "{oven}"
+            }
+           },
+           {
+            "report": {
+             "kind": "finding",
+             "issue": "left_on",
+             "subject": "{oven}"
+            }
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -1431,24 +2888,112 @@
         }
        ]
       }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{oven}"
+        },
+        {
+         "skill": "approach",
+         "target": "{oven}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "off",
+         "subject": "{oven}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      }
      ]
     },
     {
      "success": [
       {
-       "path": "reports.{oven}.state",
-       "op": "eq",
-       "value": "off"
+       "any": [
+        {
+         "path": "reports.{oven}.state",
+         "op": "eq",
+         "value": "off"
+        },
+        {
+         "report": {
+          "kind": "status",
+          "state": "off",
+          "subject": "{oven}",
+          "after": "oven_seen"
+         }
+        }
+       ]
       },
       {
-       "path": "reports.{oven}._to.state",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{oven}._to.state",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "report": {
+          "kind": "status",
+          "state": "off",
+          "subject": "{oven}",
+          "to": "{adult}",
+          "after": "oven_seen"
+         }
+        }
+       ]
       },
       {
        "path": "entities.{oven}.settings.mode",
        "op": "eq",
        "value": "off"
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{oven}.state",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{oven}.state",
+           "op": "eq",
+           "value": "off"
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "on",
+             "subject": "{oven}"
+            }
+           },
+           {
+            "report": {
+             "kind": "finding",
+             "issue": "left_on",
+             "subject": "{oven}"
+            }
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -1521,6 +3066,29 @@
         }
        ]
       }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{oven}"
+        },
+        {
+         "skill": "approach",
+         "target": "{oven}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "off",
+         "subject": "{oven}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      }
      ]
     }
    ],
@@ -1540,8 +3108,20 @@
     "steps": 60,
     "time_s": 900
    },
-   "notes": "Realistic perception: from the room an oven at 150-180 C looks 'very hot' whether it is baking or just switched off (thermal glance); its mode, knob setting and display (BAKE 350F vs the clock), and the HOT light of a switched-off oven, show only on a close look (inspect; the display when the kitchen is lit). Variants: forgotten on at 350 F (switch it off), off but still hot after dinner, off and cold with the clock lit. Graded on reports.{oven}.state = what was found, reported to the resident, and the oven ending off. Geometric camera (adoption round): reading the panel is the skill, so the spec runs with the robot's posed cameras; the camera wrong plans look from the doorway, where the display's 10 mm digits are unreadable (the camera reads them within about 0.9 m). The resident is reading in the lounge and goes to bed at 23:00 (a generation-2 profile may have put them to bed earlier).",
-   "camera": "geometric"
+   "notes": "Realistic perception: from the room an oven at 150-180 C looks 'very hot' whether it is baking or just switched off (thermal glance); its mode, knob setting and display (BAKE 350F vs the clock), and the HOT light of a switched-off oven, show only on a close look (inspect; the display when the kitchen is lit). Variants: forgotten on at 350 F (switch it off), off but still hot after dinner, off and cold with the clock lit. Graded on reports.{oven}.state = what was found, reported to the resident, and the oven ending off. Geometric camera (adoption round): reading the panel is the skill, so the spec runs with the robot's posed cameras; the camera wrong plans look from the doorway, where the display's 10 mm digits are unreadable (the camera reads them within about 0.9 m). The resident is reading in the lounge and goes to bed at 23:00 (a generation-2 profile may have put them to bed earlier). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: state: on = status on or finding left_on (contradicted by status off); off = status off (contradicted by status on or finding left_on). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). In variant 0 the reference switches the oven off before it reports: a status of the state it found counts only if sent before that (oven_off milestone), the finding any time after the look, and a true status off sent after the fix is no contradiction. Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too, before the fix where the reference fixes it.",
+   "camera": "geometric",
+   "milestones": {
+    "oven_off": {
+     "path": "entities.{oven}.settings.mode",
+     "op": "eq",
+     "value": "off"
+    },
+    "oven_seen": {
+     "path": "facts.inspected.{oven}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-b1456a2d293d2f-01",

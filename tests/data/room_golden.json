@@ -281,6 +281,16 @@
     "partial record (precedents 91bf8bf, 0338a3e, 507d313): golden.py dump --all on origin/fix/typed-reports 7e1a288 and on this tree, golden.py diff, spliced with golden.py's load and save; each moved entry's value before the change equals its committed pin; the other 6 runs and 235 spec entries are equal in both dumps; T-e262f715d0bd60-01 keeps its old pin (fails the golden's plain run with house.held_open:gate_1, a known open item; both dumps compute the same result for it); T-3b1a4024d46110-01's notes edit moves no state"
    ],
    "date": "2026-12-10"
+  },
+  {
+   "by": "fix/report-forms",
+   "classes": [
+    "T-3b1a4024d46110-01 ruling 9.2 (label 16 reads the truth at report time with as_of, so the legacy report keeps its leak field's truth): the seed-0 final state's one changed leaf is reports.drain_trap_2._truth: absent -> {\"leak\": {\"ok\": true, \"t\": 133.0, \"issue\": \"leak\"}}; steps 32, time 135.0 s, passes and 0 refusals unchanged",
+    "T-1cd8e5b7e25846-01 ruling 9.2 (label 6, the same guard): the one changed leaf is reports.bathroom_sink_1._truth: absent -> {\"leak\": {\"ok\": true, \"t\": 86.0, \"issue\": \"leak\"}}; steps 14, time 88.0 s, passes and 0 refusals unchanged",
+    "the either-form report predicates, notes and typed wrong plans of the 30 specs, the $leak truth, the dimension kept as of and the briefing text move no other pinned state (golden.py check --all: only these two and T-e262f715d0bd60-01)",
+    "partial record (precedents 91bf8bf, 0338a3e, 507d313): only these 2 spec entries, each computed with golden.py's run_spec on seed 0 and leaf-diffed against the same run on the branch base 85c36a7; the 8 runs and the other 241 spec entries match theirs; T-e262f715d0bd60-01 keeps its old pin (fails the golden's plain run with house.held_open:gate_1, a known open item)"
+   ],
+   "date": "2026-12-11"
   }
  ],
  "modes": [
@@ -1838,7 +1848,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "22f3f7ae3dab22f1df1d574904d810ec652e0318677312b31cf71e85a02ad62a",
+   "state": "854218dcda645b14b862f31620512cbb119580f5f333ca5d15a793dcc82691e4",
    "steps": 14,
    "time_s": 88.0
   },
@@ -2022,7 +2032,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "4b4dc978c2f31e334721fad8574e0f651434ba7314663d8861d4351a0871c178",
+   "state": "be7138c04af13b25a4edb98c214c25b46a7e31ddb87a7c3564479275350ee865",
    "steps": 32,
    "time_s": 135.0
   },

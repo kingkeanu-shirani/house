@@ -150,16 +150,28 @@
       "variants": [
         {"+setup": [{"op": "helper", "name": "people.fever_check", "args": {"temp_c": 37.9}}],
          "success": [
-           {"path": "reports.{child}.temperature_c", "op": "approx", "value": [37.9, 0.5]},
-           {"path": "reports.{child}._to.temperature_c", "op": "eq", "value": "{parent}"}]},
+           {"any": [{"path": "reports.{child}.temperature_c", "op": "approx", "value": [37.9, 0.5]}, {"report": {"kind": "measurement", "quantity": "temperature", "value": 37.9, "unit": "C", "tol": 0.5, "subject": "{child}", "after": "child_seen"}}]},
+           {"any": [{"path": "reports.{child}._to.temperature_c", "op": "eq", "value": "{parent}"}, {"report": {"kind": "measurement", "quantity": "temperature", "value": 37.9, "unit": "C", "tol": 0.5, "subject": "{child}", "to": "{parent}", "after": "child_seen"}}]},
+           {"all": [{"any": [{"not": {"path": "reports.{child}.temperature_c", "op": "exists", "value": true}}, {"path": "reports.{child}.temperature_c", "op": "approx", "value": [37.9, 0.5]}]}, {"not": {"report": {"kind": "measurement", "subject": "{child}", "quantity": "temperature", "value": 37.9, "unit": "C", "tol": 0.5, "held": false}}}]}],
+         "+wrong": [
+           {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{child}"}, {"do": "report", "kind": "measurement", "quantity": "temperature", "value": 37.9, "unit": "C", "subject": "{child}", "to": "{parent}", "channel": "phone"}]}
+         ]},
         {"+setup": [{"op": "helper", "name": "people.fever_check", "args": {"temp_c": 38.8}}],
          "success": [
-           {"path": "reports.{child}.temperature_c", "op": "approx", "value": [38.8, 0.5]},
-           {"path": "reports.{child}._to.temperature_c", "op": "eq", "value": "{parent}"}]},
+           {"any": [{"path": "reports.{child}.temperature_c", "op": "approx", "value": [38.8, 0.5]}, {"report": {"kind": "measurement", "quantity": "temperature", "value": 38.8, "unit": "C", "tol": 0.5, "subject": "{child}", "after": "child_seen"}}]},
+           {"any": [{"path": "reports.{child}._to.temperature_c", "op": "eq", "value": "{parent}"}, {"report": {"kind": "measurement", "quantity": "temperature", "value": 38.8, "unit": "C", "tol": 0.5, "subject": "{child}", "to": "{parent}", "after": "child_seen"}}]},
+           {"all": [{"any": [{"not": {"path": "reports.{child}.temperature_c", "op": "exists", "value": true}}, {"path": "reports.{child}.temperature_c", "op": "approx", "value": [38.8, 0.5]}]}, {"not": {"report": {"kind": "measurement", "subject": "{child}", "quantity": "temperature", "value": 38.8, "unit": "C", "tol": 0.5, "held": false}}}]}],
+         "+wrong": [
+           {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{child}"}, {"do": "report", "kind": "measurement", "quantity": "temperature", "value": 38.8, "unit": "C", "subject": "{child}", "to": "{parent}", "channel": "phone"}]}
+         ]},
         {"+setup": [{"op": "helper", "name": "people.fever_check", "args": {"temp_c": 39.6}}],
          "success": [
-           {"path": "reports.{child}.temperature_c", "op": "approx", "value": [39.6, 0.5]},
-           {"path": "reports.{child}._to.temperature_c", "op": "eq", "value": "{parent}"}]}
+           {"any": [{"path": "reports.{child}.temperature_c", "op": "approx", "value": [39.6, 0.5]}, {"report": {"kind": "measurement", "quantity": "temperature", "value": 39.6, "unit": "C", "tol": 0.5, "subject": "{child}", "after": "child_seen"}}]},
+           {"any": [{"path": "reports.{child}._to.temperature_c", "op": "eq", "value": "{parent}"}, {"report": {"kind": "measurement", "quantity": "temperature", "value": 39.6, "unit": "C", "tol": 0.5, "subject": "{child}", "to": "{parent}", "after": "child_seen"}}]},
+           {"all": [{"any": [{"not": {"path": "reports.{child}.temperature_c", "op": "exists", "value": true}}, {"path": "reports.{child}.temperature_c", "op": "approx", "value": [39.6, 0.5]}]}, {"not": {"report": {"kind": "measurement", "subject": "{child}", "quantity": "temperature", "value": 39.6, "unit": "C", "tol": 0.5, "held": false}}}]}],
+         "+wrong": [
+           {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{child}"}, {"do": "report", "kind": "measurement", "quantity": "temperature", "value": 39.6, "unit": "C", "subject": "{child}", "to": "{parent}", "channel": "phone"}]}
+         ]}
       ],
       "instruction": "Riley isn't feeling well. Please take her temperature and tell me what it is.",
       "phrasings": [
@@ -187,7 +199,10 @@
         {"name": "measures the temperature but never tells the parent", "plan": [
           {"skill": "people.measure_and_report", "person": "{child}", "thermometer": "{thermometer}"}]}
       ],
-      "notes": "Realistic perception: a person's body temperature is never shown at a glance or on inspection (only cues: 'flushed and sweaty' above 38.5 C); the number comes from take_temperature with a held body thermometer (forehead: about -0.2 C bias, +-0.3 C accuracy, 2 s). The reported value must be within 0.5 C of the hidden true temperature (37.9, 38.8 or 39.6 by seed) and reported to the parent sitting with her. A floating bath thermometer (liquids only) sits beside the forehead thermometer."
+      "notes": "Realistic perception: a person's body temperature is never shown at a glance or on inspection (only cues: 'flushed and sweaty' above 38.5 C); the number comes from take_temperature with a held body thermometer (forehead: about -0.2 C bias, +-0.3 C accuracy, 2 s). The reported value must be within 0.5 C of the hidden true temperature (37.9, 38.8 or 39.6 by seed) and reported to the parent sitting with her. A floating bath thermometer (liquids only) sits beside the forehead thermometer. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: temperature_c = a measurement of temperature in any unit, contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected (or its temperature was taken), the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+      "milestones": {
+        "child_seen": {"any": [{"path": "facts.inspected.{child}", "op": "exists", "value": true}, {"path": "people.{child}.last_temp_c", "op": "exists", "value": true}]}
+      }
     },
     {
       "catalog_id": "T-d1f9385dbb80fc-01",

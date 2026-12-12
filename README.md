@@ -83,7 +83,7 @@ python3 -m house_sim --describe look                              # an action's 
 | Actions | 427 | registered once every domain is loaded |
 | Object types | 2,043 | from 17 type files (core and the 16 domains) |
 | Verification seeds | 5 | 0, 1, 2, 41, 97 per spec, plus a schema-4 spec's coverage seeds; CI checks every spec on seed 41 |
-| Unit tests | ~6,500 | test methods in 110 `tests/test_*.py` files, plus 10 in the 5 `tests/slow_*.py` files (the slow set); each file runs normally and in strict mode |
+| Unit tests | ~6,500 | test methods in 111 `tests/test_*.py` files, plus 11 in the 6 `tests/slow_*.py` files (the slow set); each file runs normally and in strict mode |
 | Sample demos | 5 | replays on the held-out seed 701 ([demos/](demos)) |
 
 Counted from the repository (December 2026). DONE (fully verified) status is generated, not committed: see [status](#project-status-and-limits).

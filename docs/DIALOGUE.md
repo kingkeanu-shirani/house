@@ -217,11 +217,26 @@ report(target, field, value, to=?)                     the legacy form, unchange
 
 | kind | needs | scored by |
 |---|---|---|
-| `finding` | subject (one or a list: one record per subject), issue; may give severity and of (the part concerned) | subject, issue (synonyms), severity (within one rank by default, or at least / at most), room, and of when the expectation gives it (both sides through `dialogue.phrase`) |
-| `measurement` | subject, value, unit (quantity optional when the unit names one) | the value in the canonical unit, with a tolerance in the expectation's unit |
+| `finding` | subject (one or a list: one record per subject), issue; may give severity and of (the part concerned, the kind found: a pest's species) | subject, issue (synonyms), severity (within one rank by default, or at least / at most), room, and of when the expectation gives it (both sides through `dialogue.phrase`) |
+| `measurement` | subject, value, unit (quantity optional when the unit names one); may give of (the dimension measured; a quantity given as width, depth or height is kept as of) | the value in the canonical unit, with a tolerance in the expectation's unit; of when the expectation gives it; `"held": false` matches a reading outside value +- tol (in any unit) |
 | `status` | subject, state | the state (synonyms) |
 | `count` | of (a word or type), value, scope (one room, container or the house) | exact or with a tolerance |
 | `none_found` | issue (or of), scope (one, or a list: one record per scope) | the absence claim; pair it with a truth predicate (or forbid it with `not`) |
+
+`of` is stored on any kind and matched through `dialogue.phrase`. A room's air (its temperature, humidity or a gas) may
+be reported on the room or on the instrument read; a spec that scores such a reading accepts both. `corrects=<n>`
+marks a report as the correction of report n: the content guards' contradiction check honours it, but a report stays
+in the log, and the either-form specs' guards count it (the briefing says a correction does not erase a report).
+`"as_of": "report"` judges a finding, status or none_found by the truth when it was made (a claim that something is so
+holds once the truth confirmed it, a denial unless the truth showed what it denies), and with `"held": false` matches
+one that did not hold; a task whose report predicates use `as_of` stores report truth, and there a legacy report that
+names an issue in its field ("leak", "dripping") or, under a field that names none, in its value ("status":
+"leaking") keeps its last value's truth too (a value that claims none, `reports.legacy_denies`: false or 0, a negation
+or don't-know word, or a word for dry, fine, tight or sealed, is no claim of it). A none_found may give its issue as
+`of` ("none_found of leaks" is a denial of leak). `"covers": X` matches a record whose scope holds X (X, a container
+it is in, its room or the house), so `{"not": {"report": {"kind": "none_found", "issue": I, "covers": X}}}` forbids a
+denial of I on X in any scope; a measurement's `"value"` may be a list (any of them; with `"held": false`, a reading
+outside every window).
 
 **Preconditions.** The subject must be known to the robot: a thing it has perceived this episode or in prior
 knowledge, a room it has been in or has on its map, a person or pet it has seen, or the house ("You have not seen
@@ -481,7 +496,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | condition | `illegible` | smudged_label, unreadable, label_smudged | field label_smudged, field faded |
 | condition | `frost_buildup` | iced_up, ice_buildup, frosted_up, needs_defrosting, frost | field frost_mm |
 | condition | `burnt_food` | burnt, burned, charred, blackened, overcooked, burnt_on | field charred, field cook_state, field smoking |
-| condition | `rusty` | rust, rusted, rusting | field soil, field damage |
+| condition | `rusty` | rust, rusted, rusting, corroded, corrosion | field soil, field damage |
 | condition | `etched` | etching, acid_etched, dull_spot, dulled_finish | field damage |
 | condition | `dirty_filter` | filter_dirty, clogged_filter, change_filter, filter_needs_changing | field filter_indicator, field soil |
 | condition | `cracked_screen` | screen_cracked, smashed_screen, broken_screen, shattered_screen | field screen_cracked |

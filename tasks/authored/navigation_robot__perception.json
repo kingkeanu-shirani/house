@@ -32,28 +32,204 @@
    ],
    "success": [
     {
-     "path": "reports.{target}.width_{unit_suffix}",
-     "op": "approx",
-     "value": [
-      "{truth_width}",
-      "{tolerance}"
+     "any": [
+      {
+       "path": "reports.{target}.width_{unit_suffix}",
+       "op": "approx",
+       "value": [
+        "{truth_width}",
+        "{tolerance}"
+       ]
+      },
+      {
+       "report": {
+        "kind": "measurement",
+        "quantity": "length",
+        "value": "{truth_width}",
+        "unit": "{units}",
+        "tol": "{tolerance}",
+        "of": "width",
+        "subject": "{target}",
+        "after": "target_seen"
+       }
+      }
      ]
     },
     {
-     "path": "reports.{target}.depth_{unit_suffix}",
-     "op": "approx",
-     "value": [
-      "{truth_depth}",
-      "{tolerance}"
+     "any": [
+      {
+       "path": "reports.{target}.depth_{unit_suffix}",
+       "op": "approx",
+       "value": [
+        "{truth_depth}",
+        "{tolerance}"
+       ]
+      },
+      {
+       "report": {
+        "kind": "measurement",
+        "quantity": "length",
+        "value": "{truth_depth}",
+        "unit": "{units}",
+        "tol": "{tolerance}",
+        "of": "depth",
+        "subject": "{target}",
+        "after": "target_seen"
+       }
+      }
      ]
     },
     {
-     "path": "reports.{target}.height_{unit_suffix}",
-     "op": "approx",
-     "value": [
-      "{truth_height}",
-      "{tolerance}"
+     "any": [
+      {
+       "path": "reports.{target}.height_{unit_suffix}",
+       "op": "approx",
+       "value": [
+        "{truth_height}",
+        "{tolerance}"
+       ]
+      },
+      {
+       "report": {
+        "kind": "measurement",
+        "quantity": "length",
+        "value": "{truth_height}",
+        "unit": "{units}",
+        "tol": "{tolerance}",
+        "of": "height",
+        "subject": "{target}",
+        "after": "target_seen"
+       }
+      }
      ]
+    },
+    {
+     "all": [
+      {
+       "any": [
+        {
+         "not": {
+          "path": "reports.{target}.width_{unit_suffix}",
+          "op": "exists",
+          "value": true
+         }
+        },
+        {
+         "path": "reports.{target}.width_{unit_suffix}",
+         "op": "approx",
+         "value": [
+          "{truth_width}",
+          "{tolerance}"
+         ]
+        }
+       ]
+      },
+      {
+       "not": {
+        "report": {
+         "kind": "measurement",
+         "subject": "{target}",
+         "quantity": "length",
+         "value": "{truth_width}",
+         "unit": "{units}",
+         "tol": "{tolerance}",
+         "held": false,
+         "of": "width"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "all": [
+      {
+       "any": [
+        {
+         "not": {
+          "path": "reports.{target}.depth_{unit_suffix}",
+          "op": "exists",
+          "value": true
+         }
+        },
+        {
+         "path": "reports.{target}.depth_{unit_suffix}",
+         "op": "approx",
+         "value": [
+          "{truth_depth}",
+          "{tolerance}"
+         ]
+        }
+       ]
+      },
+      {
+       "not": {
+        "report": {
+         "kind": "measurement",
+         "subject": "{target}",
+         "quantity": "length",
+         "value": "{truth_depth}",
+         "unit": "{units}",
+         "tol": "{tolerance}",
+         "held": false,
+         "of": "depth"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "all": [
+      {
+       "any": [
+        {
+         "not": {
+          "path": "reports.{target}.height_{unit_suffix}",
+          "op": "exists",
+          "value": true
+         }
+        },
+        {
+         "path": "reports.{target}.height_{unit_suffix}",
+         "op": "approx",
+         "value": [
+          "{truth_height}",
+          "{tolerance}"
+         ]
+        }
+       ]
+      },
+      {
+       "not": {
+        "report": {
+         "kind": "measurement",
+         "subject": "{target}",
+         "quantity": "length",
+         "value": "{truth_height}",
+         "unit": "{units}",
+         "tol": "{tolerance}",
+         "held": false,
+         "of": "height"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "not": {
+      "report": {
+       "kind": "measurement",
+       "subject": "{target}",
+       "quantity": "length",
+       "value": [
+        "{truth_width}",
+        "{truth_depth}",
+        "{truth_height}"
+       ],
+       "unit": "{units}",
+       "tol": "{tolerance}",
+       "held": false
+      }
+     }
     }
    ],
    "side_effects": {
@@ -205,9 +381,61 @@
        "tool": "{tape}"
       }
      ]
+    },
+    {
+     "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{tape}"
+      },
+      {
+       "do": "read",
+       "target": "{tape}",
+       "note": "the label: case length 76 mm, add it for inside readings"
+      },
+      {
+       "skill": "approach",
+       "target": "{target}"
+      },
+      {
+       "do": "report",
+       "kind": "measurement",
+       "quantity": "length",
+       "value": "{truth_width}",
+       "unit": "{units}",
+       "of": "width",
+       "subject": "{target}"
+      },
+      {
+       "do": "report",
+       "kind": "measurement",
+       "quantity": "length",
+       "value": "{truth_depth}",
+       "unit": "{units}",
+       "of": "depth",
+       "subject": "{target}"
+      },
+      {
+       "do": "report",
+       "kind": "measurement",
+       "quantity": "length",
+       "value": "{truth_height}",
+       "unit": "{units}",
+       "of": "height",
+       "subject": "{target}"
+      }
+     ]
     }
    ],
-   "notes": "Realistic perception: the camera sees the alcove's size only to about 5 cm (size_m estimate) and its width narrows toward the top by 12-35 mm (hidden _measure profile). Only a tape reading taken at the narrowest point with the case length added (the tape's label says so; read it) is within 3 mm / 1/8 in. Units follow metadata.units."
+   "notes": "Realistic perception: the camera sees the alcove's size only to about 5 cm (size_m estimate) and its width narrows toward the top by 12-35 mm (hidden _measure profile). Only a tape reading taken at the narrowest point with the case length added (the tape's label says so; read it) is within 3 mm / 1/8 in. Units follow metadata.units. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: width_<unit> = a measurement of length in any unit, of width, contradicted by a reading of it outside the window in any unit; depth_<unit> = a measurement of length in any unit, of depth, contradicted by a reading of it outside the window in any unit; height_<unit> = a measurement of length in any unit, of height, contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A length on the target that is within the window of none of the three dimensions contradicts the answers too (the last item), so a reading that gives no dimension (no of, or a word that is none of width, depth and height) must still be one of them.",
+   "milestones": {
+    "target_seen": {
+     "path": "facts.inspected.{target}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-c39a630dc5c6f6-01",
@@ -241,11 +469,80 @@
    ],
    "success": [
     {
-     "path": "reports.{target}.distance_{unit_suffix}",
-     "op": "approx",
-     "value": [
-      "{truth_distance}",
-      "{tolerance}"
+     "any": [
+      {
+       "path": "reports.{target}.distance_{unit_suffix}",
+       "op": "approx",
+       "value": [
+        "{truth_distance}",
+        "{tolerance}"
+       ]
+      },
+      {
+       "report": {
+        "kind": "measurement",
+        "quantity": "length",
+        "value": "{truth_distance}",
+        "unit": "{units}",
+        "tol": "{tolerance}",
+        "subject": [
+         "{target}",
+         "{destination}"
+        ],
+        "after": "target_seen"
+       }
+      }
+     ]
+    },
+    {
+     "all": [
+      {
+       "any": [
+        {
+         "not": {
+          "path": "reports.{target}.distance_{unit_suffix}",
+          "op": "exists",
+          "value": true
+         }
+        },
+        {
+         "path": "reports.{target}.distance_{unit_suffix}",
+         "op": "approx",
+         "value": [
+          "{truth_distance}",
+          "{tolerance}"
+         ]
+        }
+       ]
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "report": {
+           "kind": "measurement",
+           "subject": "{target}",
+           "quantity": "length",
+           "value": "{truth_distance}",
+           "unit": "{units}",
+           "tol": "{tolerance}",
+           "held": false
+          }
+         },
+         {
+          "report": {
+           "kind": "measurement",
+           "subject": "{destination}",
+           "quantity": "length",
+           "value": "{truth_distance}",
+           "unit": "{units}",
+           "tol": "{tolerance}",
+           "held": false
+          }
+         }
+        ]
+       }
+      }
      ]
     }
    ],
@@ -307,9 +604,42 @@
        "tool": "{tape}"
       }
      ]
+    },
+    {
+     "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{tape}"
+      },
+      {
+       "do": "read",
+       "target": "{tape}",
+       "note": "the label: case length 76 mm, add it for inside readings"
+      },
+      {
+       "skill": "approach",
+       "target": "{target}"
+      },
+      {
+       "do": "report",
+       "kind": "measurement",
+       "quantity": "length",
+       "value": "{truth_distance}",
+       "unit": "{units}",
+       "subject": "{target}"
+      }
+     ]
     }
    ],
-   "notes": "Realistic perception: the map only gives the cells both pieces stand on; the true surface-to-surface gap is hidden (_measure to:<id>). A camera estimate is off by 3-8 %; a tape between two surfaces reads 76 mm short unless the case length printed on its label is added; tape error is under 1 mm. Units follow metadata.units."
+   "notes": "Realistic perception: the map only gives the cells both pieces stand on; the true surface-to-surface gap is hidden (_measure to:<id>). A camera estimate is off by 3-8 %; a tape between two surfaces reads 76 mm short unless the case length printed on its label is added; tape error is under 1 mm. Units follow metadata.units. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: distance_<unit> = a measurement of length in any unit (subject {target} or {destination}), contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "milestones": {
+    "target_seen": {
+     "path": "facts.inspected.{target}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "A-926bc611ae9158-01",

@@ -5,7 +5,7 @@
   "water_spots": {"class": "soil", "synonyms": ["water_spotted", "hard_water_spots", "spotty", "water_marks"], "evidence": [{"field": "soil"}]},
   "fingerprints": {"class": "soil", "synonyms": ["fingerprint", "smudges", "smudged", "prints", "fingermarks"], "evidence": [{"field": "soil"}]},
   "crumbs": {"class": "soil", "synonyms": ["crumb", "crumbly", "food_bits"], "evidence": [{"field": "soil"}, {"field": "dirty_cells"}]},
-  "rusty": {"class": "condition", "synonyms": ["rust", "rusted", "rusting"], "evidence": [{"field": "soil"}, {"field": "damage"}]},
+  "rusty": {"class": "condition", "synonyms": ["rust", "rusted", "rusting", "corroded", "corrosion"], "evidence": [{"field": "soil"}, {"field": "damage"}]},
   "etched": {"class": "condition", "synonyms": ["etching", "acid_etched", "dull_spot", "dulled_finish"], "evidence": [{"field": "damage"}]},
   "wrong_bin": {"class": "order", "synonyms": ["wrong_stream", "missorted", "mis_sorted", "in_the_wrong_bin", "sorting_error"], "evidence": [{"field": "stream_ok"}, {"field": "in_stream"}]},
   "lid_blocked": {"class": "function", "synonyms": ["lid_will_not_close", "lid_wont_close", "lid_does_not_close"], "evidence": [{"field": "lid_blocked"}]},

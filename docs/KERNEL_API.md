@@ -1606,7 +1606,12 @@ footprints `Footprint.fields`, `Footprint.meets(eid, field, record=None)`.
 `speech.match(state, spec, times=None)` (the `said` predicate), `speech.match_detail`, `speech.guards(task, state,
 baseline=None, world=None, answers=None)`, `speech.truth(state, claim, answers=None, env=None)`,
 `speech.validate_said(body)`, `speech.validate_pattern(p)`, `speech.enabled(env)`; `reports.guards(task, state,
-baseline=None, world=None)`, `report(..., corrects=<n>)`, `reports.validate_expectation(exp)` (with `as_of`). Core
+baseline=None, world=None)`, `report(..., corrects=<n>)`, `reports.validate_expectation(exp)` (with `as_of` and
+`held`), `reports.uses_as_of(env)` (a task whose report predicates use `as_of` also stores report truth),
+`reports.legacy_truth(state, target, field, value)` and `reports.legacy_denies(value)` (a legacy issue report's
+truth at report time, kept in `reports.<target>._truth`; whether its value claims no issue); the `report` predicate's
+`covers` key (a scope that holds the thing) and a measurement's list of values; the truth tables' `$leak`
+pseudo-field reads a thing's hidden `_leak` record. Core
 `say` stores the utterance's claims with their truth in `facts.speech_log` only for content-scoring tasks; core moves
 of a mess entity log flows.
 

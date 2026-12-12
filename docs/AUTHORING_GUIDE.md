@@ -340,11 +340,38 @@ Entries about asking, telling, remembering and who asked use the canonical forms
   (milestones or phases). Issue and state words have synonyms (tables in docs/DIALOGUE.md): score the canonical
   word. Domains add their issue words with evidence fields (CONVENTIONS 8), which the realistic verification uses:
   a scored finding needs perceived evidence. A legacy spec that scores `reports.<target>.<field>` should also accept
-  the typed form the agent prompt teaches: `any` of the two; each `not ... exists` mirrored with a `not report`;
-  guards for what the legacy store's last value hid (a typed finding naming another value, a typed denial, a legacy
-  field contradicting the typed one); a typed wrong plan (example: T-3b1a4024d46110-01). A value a typed twin
-  compares (`of`) must be its own normal form (`dialogue.phrase`) and not id-shaped (no numeric part such as `_2`:
-  realism turns such a word into "something" at the agent boundary).
+  the typed form the agent prompt teaches (31 specs do; tests/test_report_forms.py):
+  1. each positive legacy item becomes `{"any": [<legacy>, <typed>]}`, the typed reports sent `after` an `<x>_seen`
+     milestone: the thing inspected (the legacy form's own precondition, "Inspect it before reporting"), or the record
+     of the action that gives the answer where that is how it is learned (`people.<child>.last_temp_c`,
+     `entities.<alarm>.last_test_s`), or the state the robot itself set when that is what it reports (the rain delay
+     it set, the main it closed, the extinguisher it discharged: that variant's `milestones` redefine `<x>_seen` as
+     an `any`); never put the evidence inside a `not` or a failure;
+  2. a recipient item (`reports.X._to.F`) takes the same typed reports with `to`; each `not ... exists` is mirrored
+     with a `not report`;
+  3. one guard per scored answer, appended after every existing item so old labels keep their numbers: a legacy value,
+     if sent, still passes its item, and no typed report contradicts the answer (another value; a denial: a status of
+     the opposite state, and for a finding `{"report": {"kind": "none_found", "issue": I, "covers": "{x}"}}`, a
+     none_found of its issue in any scope that holds the thing; for a measurement `{"report": {..., "value", "unit",
+     "tol", "held": false}}`, a reading outside the window compared in canonical units, so any unit counts both ways,
+     and where a reading may leave out which dimension it is, a list of values for "none of them"). The guard reads
+     every record, so it is strict about corrections (corrects does not erase a report): say so in the notes;
+  4. where the reference fixes the reported thing before it reports, a status of the state found counts only
+     `before` the fix milestone (so does a none_found of the found issue), and the fixed state sent after it is no
+     contradiction;
+  5. a spec that says nothing else is X guards every thing, not only the bound ones (T-3b1a4024d46110-01 label 16:
+     no leak report that was not true when made, `"as_of": "report", "held": false`, in either form; the legacy
+     half selects the leak claims with `"kind": "field", "issue": "leak"`: any field that names the leak, or a value
+     that does, and a value that claims none, such as "no leak found" or "looks dry", is no claim). Such a guard counts
+     a claim the truth cannot read as false, so the truth tables must read every flag a type uses for the issue
+     (tests/test_report_truth.py checks the type data for leak);
+  6. a typed wrong plan: the right answer sent typed from a glance, before the look;
+  7. a spec that also scores a domain hook's state (`safety.findings`, `_report_check`, `_report_ok`) stays
+     legacy-only until the hook reads `report_log`; docs/KNOWN_LIMITS.md lists those and the ones a word or a typed
+     form is missing for.
+  The notes give the map (the legacy value, the typed reports that answer it, what contradicts it). A value a typed
+  twin compares (`of`) must be its own normal form (`dialogue.phrase`) and not id-shaped (no numeric part such as
+  `_2`: realism turns such a word into "something" at the agent boundary).
 - **Memory**: "learn the house" scores `mind.map` / `mind.seen` paths; "what changed since yesterday" is spawn /
   arrange, `prior_knowledge` with a snapshot, then the setup moves (the robot does not know them; `diff` against the
   snapshot finds them); "where I usually put it" uses prior beliefs and `history:<id>` memories (the people history

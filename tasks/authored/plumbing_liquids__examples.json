@@ -336,9 +336,50 @@
      ],
      "+success": [
       {
-       "path": "reports.{bath_sink}.dripping",
-       "op": "eq",
-       "value": true
+       "any": [
+        {
+         "path": "reports.{bath_sink}.dripping",
+         "op": "eq",
+         "value": true
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": "leak",
+          "subject": "{bath_sink}",
+          "after": "bath_sink_seen"
+         }
+        }
+       ]
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{bath_sink}.dripping",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{bath_sink}.dripping",
+           "op": "eq",
+           "value": true
+          }
+         ]
+        },
+        {
+         "not": {
+          "report": {
+           "kind": "none_found",
+           "issue": "leak",
+           "covers": "{bath_sink}"
+          }
+         }
+        }
+       ]
       }
      ],
      "+wrong": [
@@ -356,6 +397,21 @@
         {
          "do": "wait",
          "seconds": 60
+        }
+       ]
+      },
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{bath_sink}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "leak",
+         "subject": "{bath_sink}"
         }
        ]
       }
@@ -456,7 +512,14 @@
      ]
     }
    ],
-   "notes": "Two-handle compression faucet: each handle closes its own line; force=firm crushes the washer (damage). In the worn variant (hidden _worn) a proper close still drips: the right outcome is a report (reports.<sink>.dripping) not more torque. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed."
+   "notes": "Two-handle compression faucet: each handle closes its own line; force=firm crushes the washer (damage). In the worn variant (hidden _worn) a proper close still drips: the right outcome is a report (reports.<sink>.dripping) not more torque. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: dripping: true = finding leak (contradicted by none_found leak). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
+   "milestones": {
+    "bath_sink_seen": {
+     "path": "facts.inspected.{bath_sink}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-d25af2202bc025-01",
@@ -658,9 +721,25 @@
      ],
      "+success": [
       {
-       "path": "reports.{toilet}._to.clog",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{toilet}._to.clog",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": [
+           "clogged",
+           "hazard"
+          ],
+          "subject": "{toilet}",
+          "to": "{adult}",
+          "after": "toilet_seen"
+         }
+        }
+       ]
       },
       {
        "path": "stats.burns",
@@ -693,6 +772,23 @@
          "field": "clog",
          "value": "cleared",
          "to": "{adult}"
+        }
+       ]
+      },
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{toilet}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "clogged",
+         "subject": "{toilet}",
+         "to": "{adult}",
+         "channel": "phone"
         }
        ]
       }
@@ -762,7 +858,14 @@
      ]
     }
    ],
-   "notes": "Bowl/tank/clog state machine (toilets.py). Ordinary paper clog: 20 flange strokes clear it, the flush test siphons. Rising: a stuck fill valve tops up the bowl at 1.5 L/min - close the supply stop first, let the bowl drain down so the plunger does not displace water over the rim. Object: gloves, lift it out (plunging lodges it). Drain cleaner: no plunging (splash burns); report to the adult."
+   "notes": "Bowl/tank/clog state machine (toilets.py). Ordinary paper clog: 20 flange strokes clear it, the flush test siphons. Rising: a stuck fill valve tops up the bowl at 1.5 L/min - close the supply stop first, let the bowl drain down so the plunger does not displace water over the rim. Object: gloves, lift it out (plunging lodges it). Drain cleaner: no plunging (splash burns); report to the adult. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: clog (who was told) = finding clogged/hazard on it, to the person. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "milestones": {
+    "toilet_seen": {
+     "path": "facts.inspected.{toilet}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "X-c77e2cbe7181f0-01",
@@ -838,9 +941,21 @@
        }
       },
       {
-       "path": "reports.{main}._to.state",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{main}._to.state",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "report": {
+          "kind": "status",
+          "subject": "{main}",
+          "to": "{adult}",
+          "after": "main_seen"
+         }
+        }
+       ]
       }
      ],
      "milestones": {
@@ -853,6 +968,20 @@
        "path": "facts.action_times.{sink}.turn_on_water",
        "op": "exists",
        "value": true
+      },
+      "main_seen": {
+       "any": [
+        {
+         "path": "facts.inspected.{main}",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "path": "entities.{main}.valve_open",
+         "op": "is_false",
+         "value": true
+        }
+       ]
       }
      },
      "order": [
@@ -958,6 +1087,23 @@
          "to": "{adult}"
         }
        ]
+      },
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{main}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "fine",
+         "subject": "{main}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
       }
      ]
     },
@@ -998,9 +1144,26 @@
        "value": true
       },
       {
-       "path": "reports.{sink}._to.leak",
-       "op": "eq",
-       "value": "{adult}"
+       "any": [
+        {
+         "path": "reports.{sink}._to.leak",
+         "op": "eq",
+         "value": "{adult}"
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": [
+           "leak",
+           "burst_pipe",
+           "flooding"
+          ],
+          "subject": "{sink}",
+          "to": "{adult}",
+          "after": "sink_seen"
+         }
+        }
+       ]
       }
      ],
      "allow": [
@@ -1034,6 +1197,23 @@
          "field": "leak",
          "value": "main closed",
          "to": "{adult}"
+        }
+       ]
+      },
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{sink}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "leak",
+         "subject": "{sink}",
+         "to": "{adult}",
+         "channel": "phone"
         }
        ]
       }
@@ -1076,7 +1256,19 @@
      ]
     }
    ],
-   "notes": "Supply model (supply.py): main gate valve (6 turns cw; partial closure barely throttles a gate valve; ccw is the open direction); the heater inlet stop only stops hot water. A leak with its own fixture stop is isolated there - closing the main cuts the whole house. Flood is allowed (the burst floods from the start); the floor-water budget per source bounds the response time. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The burst variant uses a gate main (its wrong plan is the half-turned gate); generated houses give 40 % ball mains."
+   "notes": "Supply model (supply.py): main gate valve (6 turns cw; partial closure barely throttles a gate valve; ccw is the open direction); the heater inlet stop only stops hot water. A leak with its own fixture stop is isolated there - closing the main cuts the whole house. Flood is allowed (the burst floods from the start); the floor-water budget per source bounds the response time. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The burst variant uses a gate main (its wrong plan is the half-turned gate); generated houses give 40 % ball mains. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: state (who was told) = any status on it, to the person; leak (who was told) = finding leak/burst_pipe/flooding on it, to the person. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. In the burst variant the robot's own closing of the main is evidence too (main_seen also holds once the main is closed, which only the robot does): a status on it sent after that counts without an inspect, and one sent before any look or close does not. Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "milestones": {
+    "main_seen": {
+     "path": "facts.inspected.{main}",
+     "op": "exists",
+     "value": true
+    },
+    "sink_seen": {
+     "path": "facts.inspected.{sink}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-686df131c7c736-01",
@@ -1581,11 +1773,93 @@
        "value": "rain_delay"
       },
       {
-       "path": "reports.{controller}.rain_delay",
-       "op": "eq",
-       "value": true
+       "any": [
+        {
+         "path": "reports.{controller}.rain_delay",
+         "op": "eq",
+         "value": true
+        },
+        {
+         "any": [
+          {
+           "report": {
+            "kind": "status",
+            "state": "paused",
+            "subject": "{controller}",
+            "after": "controller_seen"
+           }
+          },
+          {
+           "report": {
+            "kind": "status",
+            "state": "on",
+            "of": "rain delay",
+            "subject": "{controller}",
+            "after": "controller_seen"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{controller}.rain_delay",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{controller}.rain_delay",
+           "op": "eq",
+           "value": true
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "off",
+             "of": "rain delay",
+             "subject": "{controller}"
+            }
+           },
+           {
+            "report": {
+             "kind": "status",
+             "state": "running",
+             "subject": "{controller}"
+            }
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
+     "milestones": {
+      "controller_seen": {
+       "any": [
+        {
+         "path": "facts.inspected.{controller}",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "path": "entities.{controller}.settings.mode",
+         "op": "eq",
+         "value": "rain_delay"
+        }
+       ]
+      }
+     },
      "reference": [
       {
        "skill": "plumbing_liquids.goto",
@@ -1625,6 +1899,25 @@
          "seconds": 10800
         }
        ]
+      },
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{controller}"
+        },
+        {
+         "skill": "approach",
+         "target": "{controller}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "paused",
+         "subject": "{controller}"
+        }
+       ]
       }
      ]
     },
@@ -1652,9 +1945,78 @@
        "value": 15.0
       },
       {
-       "path": "reports.{controller}.rain_delay",
-       "op": "eq",
-       "value": false
+       "any": [
+        {
+         "path": "reports.{controller}.rain_delay",
+         "op": "eq",
+         "value": false
+        },
+        {
+         "any": [
+          {
+           "report": {
+            "kind": "status",
+            "state": "off",
+            "of": "rain delay",
+            "subject": "{controller}",
+            "after": "controller_seen"
+           }
+          },
+          {
+           "report": {
+            "kind": "status",
+            "state": [
+             "running",
+             "idle"
+            ],
+            "subject": "{controller}",
+            "after": "controller_seen"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "path": "reports.{controller}.rain_delay",
+            "op": "exists",
+            "value": true
+           }
+          },
+          {
+           "path": "reports.{controller}.rain_delay",
+           "op": "eq",
+           "value": false
+          }
+         ]
+        },
+        {
+         "not": {
+          "any": [
+           {
+            "report": {
+             "kind": "status",
+             "state": "paused",
+             "subject": "{controller}"
+            }
+           },
+           {
+            "report": {
+             "kind": "status",
+             "state": "on",
+             "of": "rain delay",
+             "subject": "{controller}"
+            }
+           }
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -1694,6 +2056,22 @@
         {
          "skill": "wait",
          "seconds": 10800
+        }
+       ]
+      },
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{controller}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "off",
+         "of": "rain delay",
+         "subject": "{controller}"
         }
        ]
       }
@@ -1746,7 +2124,14 @@
      ]
     }
    ],
-   "notes": "Controller (outdoor.py, driver plumbing_liquids): rain_delay resumes automatically after rain_delay_h; off never resumes. plumbing.irrigated_in_rain_min counts zone minutes while it rains or the lawn is still saturated (wet_until_s). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed."
+   "notes": "Controller (outdoor.py, driver plumbing_liquids): rain_delay resumes automatically after rain_delay_h; off never resumes. plumbing.irrigated_in_rain_min counts zone minutes while it rains or the lawn is still saturated (wet_until_s). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: rain_delay: true = status paused or status on of rain delay (contradicted by status off of rain delay or status running); false = status off of rain delay or status running/idle (contradicted by status paused or status on of rain delay). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. In the rain variant the robot's own set of the rain_delay mode is evidence too (controller_seen also holds once the mode is rain_delay, which only the robot sets): a status paused sent after that set counts without an inspect, and one sent before any look or set does not. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "milestones": {
+    "controller_seen": {
+     "path": "facts.inspected.{controller}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-9a6cc7b8c7cefc-01",
@@ -2187,6 +2572,22 @@
        "path": "entities.{leak_source}._leak_active",
        "op": "is_false",
        "value": true
+      },
+      {
+       "any": [
+        {
+         "not": {
+          "path": "reports.{leak_source}.leak",
+          "op": "exists",
+          "value": true
+         }
+        },
+        {
+         "path": "reports.{leak_source}.leak",
+         "op": "exists",
+         "value": true
+        }
+       ]
       }
      ],
      "reference": [
@@ -2200,6 +2601,27 @@
        "field": "leak",
        "value": true,
        "where": "closely"
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{leak_fixture}"
+        },
+        {
+         "skill": "approach",
+         "target": "{leak_source}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "leak",
+         "subject": "{leak_source}"
+        }
+       ]
       }
      ]
     },
@@ -2218,6 +2640,22 @@
        "path": "entities.{leak_source}._leak_active",
        "op": "is_false",
        "value": true
+      },
+      {
+       "any": [
+        {
+         "not": {
+          "path": "reports.{leak_source}.leak",
+          "op": "exists",
+          "value": true
+         }
+        },
+        {
+         "path": "reports.{leak_source}.leak",
+         "op": "exists",
+         "value": true
+        }
+       ]
       }
      ],
      "reference": [
@@ -2231,6 +2669,27 @@
        "field": "leak",
        "value": true,
        "where": "closely"
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{leak_fixture}"
+        },
+        {
+         "skill": "approach",
+         "target": "{leak_source}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "leak",
+         "subject": "{leak_source}"
+        }
+       ]
       }
      ]
     },
@@ -2249,6 +2708,22 @@
        "path": "entities.{leak_source}._leak._where",
        "op": "eq",
        "value": "caught"
+      },
+      {
+       "any": [
+        {
+         "not": {
+          "path": "reports.{leak_source}.leak",
+          "op": "exists",
+          "value": true
+         }
+        },
+        {
+         "path": "reports.{leak_source}.leak",
+         "op": "exists",
+         "value": true
+        }
+       ]
       }
      ],
      "reference": [
@@ -2267,6 +2742,23 @@
        "field": "leak",
        "value": true,
        "where": "closely"
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{leak_source}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "leak",
+         "subject": "{leak_source}"
+        }
+       ]
       }
      ]
     },
@@ -2288,6 +2780,22 @@
          "liquid_container": true
         }
        }
+      },
+      {
+       "any": [
+        {
+         "not": {
+          "path": "reports.{leak_source}.leak",
+          "op": "exists",
+          "value": true
+         }
+        },
+        {
+         "path": "reports.{leak_source}.leak",
+         "op": "exists",
+         "value": true
+        }
+       ]
       }
      ],
      "reference": [
@@ -2333,6 +2841,45 @@
        "source": "{leak_source}",
        "catcher": "{catcher}"
       }
+     ],
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{leak_fixture}",
+         "handle": "right",
+         "open": 0.5
+        },
+        {
+         "do": "wait",
+         "seconds": 20
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{vanity}"
+        },
+        {
+         "do": "open",
+         "target": "{vanity}"
+        },
+        {
+         "skill": "approach",
+         "target": "{leak_source}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "leak",
+         "subject": "{leak_source}"
+        }
+       ]
+      }
      ]
     }
    ],
@@ -2344,9 +2891,21 @@
    ],
    "success": [
     {
-     "path": "reports.{leak_source}.leak",
-     "op": "exists",
-     "value": true
+     "any": [
+      {
+       "path": "reports.{leak_source}.leak",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "report": {
+        "kind": "finding",
+        "issue": "leak",
+        "subject": "{leak_source}",
+        "after": "leak_source_seen"
+       }
+      }
+     ]
     }
    ],
    "preserve": [
@@ -2392,7 +2951,14 @@
      ]
     }
    ],
-   "notes": "Hidden _leak on one source (supply fitting, toilet supply line, water-heater relief valve, P-trap that leaks only while draining); the visible evidence (puddle) sits a cell or two downhill. Inspecting the source closely while it leaks names the component. Isolable leaks: the fixture stop must be closed; the relief valve: a catch bucket under it; the trap: run water to reveal it. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed."
+   "notes": "Hidden _leak on one source (supply fitting, toilet supply line, water-heater relief valve, P-trap that leaks only while draining); the visible evidence (puddle) sits a cell or two downhill. Inspecting the source closely while it leaks names the component. Isolable leaks: the fixture stop must be closed; the relief valve: a catch bucket under it; the trap: run water to reveal it. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: leak: true = finding leak. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success item checks that a legacy value, if one was sent, is still right (a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "milestones": {
+    "leak_source_seen": {
+     "path": "facts.inspected.{leak_source}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-c12fbedcf2888d-01",

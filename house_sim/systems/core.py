@@ -30,7 +30,9 @@ Content (docs/design/VERIFY_HARDENING.md 13.3, 13.6, 6.5; WP4): in an episode th
 enabled: schema 4, or a task using `said` / `key_claims`) say() parses each utterance into claims and stores them, with
 their truth and whether they were founded, who heard it and its number, in its facts.speech_log entry (before the
 robot_spoke hooks run, so domains read the claims there); report takes corrects=<n> and the legacy report's event
-carries its value (kernel/reports.py contradiction history). Every other episode's state is unchanged. The core moves
+carries its value (kernel/reports.py contradiction history); in an episode whose report predicates use as_of a legacy
+field that names an issue keeps its last value's truth at report time in reports.<target>._truth (reports.py
+legacy_truth). Every other episode's state is unchanged. The core moves
 of an entity that is itself a mess parcel (pick_up, place, hand_over, receive) log a mess flow (world.mess_flow,
 WP2) when the world provides it.
 
@@ -846,13 +848,17 @@ def read(ctx):
 REPORT_TYPED = ("kind", "subject", "issue", "severity", "quantity", "unit", "state", "of", "scope", "location", "channel",
                 "detail", "corrects")
 REPORT_DOC = ("Report (kind finding/measurement/status/count/none_found; subject; issue/state/quantity+value+unit; "
-              "to+channel). A finding needs subject and issue (severity and of, the part concerned, optional); "
-              "measurement subject, value, unit (quantity optional); status subject and state; count of, value, scope; "
-              "none_found issue or of, and scope (or a list of scopes: one record per scope, sent once). "
-              "subject: a handle (or a list), room, person, pet or house. to: a person or household; channel: in_person "
+              "to+channel). A finding needs subject and issue (severity optional); measurement subject, value, unit "
+              "(quantity optional: length, temperature, humidity ...); status subject and state; count of, value, "
+              "scope; none_found issue or of, and scope (or a list of scopes: one record per scope, sent once). Any "
+              "report may give of, what it is about more exactly: the part concerned, the dimension measured (width, "
+              "height) or the kind found (a pest's species). subject: a handle (or a list), room, person, pet or "
+              "house; a room's air (its temperature, humidity or a gas) may be reported on the room or on the "
+              "instrument read. to: a person or household; channel: in_person "
               "(default, they must be here), phone, text, intercom, note (hold a note or stand at a whiteboard) or app. "
               "Words are matched to a vocabulary (synonyms allowed); an unknown word is kept and suggestions are "
-              "listed. corrects: the number of an earlier report this one corrects. Legacy form, without kind: target (a "
+              "listed. corrects: the number of an earlier report this one corrects (the earlier one is not erased). "
+              "Legacy form, without kind: target (a "
               "handle you inspected), field (a lower-case word for what you report), value, to (someone here, or by "
               "phone); it records value as that thing's field.")
 
@@ -877,10 +883,15 @@ def report(ctx):
     to = ctx.args.get("to")
     if to:
         require(ctx.person_here(to) or (w.robot.get("network", True) and w.s["people"].get(to, {}).get("has_phone")), "That person cannot hear you", "precondition")
-    reports = w.sec("reports")
-    reports.setdefault(target, {})[field] = copy.deepcopy(ctx.args["value"])
+    store = w.sec("reports")
+    store.setdefault(target, {})[field] = copy.deepcopy(ctx.args["value"])
     if to:
-        reports[target].setdefault("_to", {})[field] = to
+        store[target].setdefault("_to", {})[field] = to
+    if reports.uses_as_of(ctx.env):
+        # an episode scored on the truth at report time (as_of): an issue field keeps its last value's truth
+        truth = reports.legacy_truth(w.s, target, field, ctx.args["value"])
+        if truth is not None:
+            store[target].setdefault("_truth", {})[field] = truth
     if speech.enabled(ctx.env):
         # the store keeps the last value only: the event keeps each value for the contradiction check (13.6)
         w.emit("report", target=target, field=field, to=to, value=copy.deepcopy(ctx.args["value"]))

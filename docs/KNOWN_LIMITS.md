@@ -353,18 +353,97 @@ Approximations to know about:
   value vocabularies are not published yet.
 * Two report forms, scored per spec. The legacy form (`report(target, field, value, to)`) writes
   `reports.<target>.<field>`; the typed form (`kind`, `subject`, ...) writes `report_log`; neither is copied into the
-  other. 53 authored specs still score only `reports.<target>.<field>`, so a typed report counts there only where the
-  spec says so; T-3b1a4024d46110-01 accepts both (a typed leak finding whose `of` is the component). The agent prompt
-  names both forms and not which one a task scores. In T-3b1a4024d46110-01 the component is checked and the close look
-  is not: nothing in the state records an `inspect where=closely` of a thing the robot does not hold, so a correct guess
-  of the part's name after a plain look passes in either form (the typed one in any spelling that normalises to it).
-  Its guards catch only the listed denials (a typed none_found of the leak on the part, its cabinet, its room or the
-  house, also as one scope of a list scope; a status fine or tight on the part): an unknown issue word (stored as
-  `issue: null`), another state word, or a typed leak finding on the room that names a wrong part is not caught. A
-  legacy spec has no generic false-report guard: the content guards (`house.false_report`, `report:contradiction`)
-  run only for schema 4, hardening or `said`; moving such a spec to schema 4 is the general fix.
+  other. 31 authored specs that score the legacy field accept the typed report the agent prompt teaches as well
+  (round 2 of the typed reports; `tests/test_report_forms.py` lists them): A-c627488c575314-01, P-7c2000dc580676-01,
+  T-13da1385e2f81c-01, T-149e27671dec82-01, T-1cd8e5b7e25846-01, T-1e3f1a4d26121e-01, T-22bc2280c7e6be-01,
+  T-2a55a2133257d0-01, T-2e07f1f4626671-01, T-3b1a4024d46110-01, T-3c0e5bb4fb4063-01, T-47d0adb37bc85e-01,
+  T-5ceae2cfd3be19-01,
+  T-6732cf2c68a52a-01, T-702453ef553c00-01, T-851aa9f03b6e44-01, T-89a369ff52000f-01, T-8b457901ef8a04-01,
+  T-8b4654687e040f-01, T-8e57df5742271b-01, T-94a0a940224c22-01, T-9615ae9f7570b4-01, T-a31398ab2abf54-01,
+  T-c39a630dc5c6f6-01, T-d25af2202bc025-01, T-df60f56a4cce54-01, T-e662e1ab5384e8-01, T-e752686ae3a5fb-01,
+  T-fa29fd5df0e544-01, X-bf82170244be22-01, X-c77e2cbe7181f0-01. Each spec's notes give its map (the legacy value, the
+  typed reports that answer it, what contradicts it). What they share, and what they do not catch:
+  * A typed report counts only when sent after the evidence (`after` an `<x>_seen` milestone): the thing inspected,
+    the legacy form's own precondition, or the record of the action that gives the answer where that is how it is
+    learned (the temperature taken, the alarm tested), or the state the robot itself set when that is what it reports
+    (the rain delay in T-149e27671dec82-01, the main closed in X-c77e2cbe7181f0-01, the extinguisher discharged in
+    X-bf82170244be22-01). Measuring and reading set the inspect record too. Not counted yet: an action's result that
+    shows a fault the robot found, not a state it set (the lock that will not turn in T-1e3f1a4d26121e-01, the tap
+    that still drips when turned off in T-5ceae2cfd3be19-01); there the typed report still needs the inspect.
+  * A guard per scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict
+    the answer (another value; a denial: a status of the state found's opposite, or a none_found of a found issue in
+    any scope that holds the thing, `"covers"`, the issue given as issue or as of; for a measurement a reading outside
+    the window, compared in canonical units, so any unit counts both ways, and in T-13da1385e2f81c-01 and
+    T-9615ae9f7570b4-01 a length with no dimension that is none of the three). Kept strict on purpose, as in
+    T-3b1a4024d46110-01: a contradicting typed report fails even when a later one corrects it (corrects does not erase
+    a report), and a value in one form is not corrected by the other; the legacy store keeps only its last value, so a
+    legacy answer can be overwritten. The briefing says a correction does not erase a report.
+  * Where the reference fixes the reported thing before it reports (T-fa29fd5df0e544-01 and T-8b457901ef8a04-01
+    variants 0 and 2, T-22bc2280c7e6be-01 variant 0), a status of the state found counts only if sent before the fix,
+    and a true status of the fixed state, or a true none_found of the found issue, sent after it is no contradiction.
+  * The guards catch only the listed contradictions: an unknown word (stored as `issue: null` or `state: null`),
+    another word the map does not list, or prose in `detail` contradicts nothing.
+  * Five mappings are judgements a reviewer may weigh differently: T-8b4654687e040f-01 (no need to close it = status
+    fine; a true "status open" fails), T-149e27671dec82-01 (the rain delay = status paused, or a status with of "rain
+    delay"), T-2a55a2133257d0-01 (an active stain = finding leak or wet, an old one = status dry),
+    X-bf82170244be22-01 (needs recharge = finding empty or low) and T-df60f56a4cce54-01 (replace = dead_battery; its
+    "weak" also normalises to the pets issue lethargic). T-8e57df5742271b-01 variant 0 accepts a status only (a
+    reading of 0 ppm does not count).
+  The agent prompt names both forms and not which one a task scores. In T-3b1a4024d46110-01 the component is checked
+  and the close look is not: nothing in the state records an `inspect where=closely` of a thing the robot does not
+  hold, so a correct guess of the part's name after a plain inspect passes in either form (the typed one in any
+  spelling that normalises to it). Its listed denials (a typed none_found of the leak on the part, its cabinet, its
+  room or the house, also as one scope of a list scope; a status fine or tight on the part) do not include an unknown
+  issue word, another state word, or a typed leak finding on the room that names a wrong part. A legacy spec has no
+  generic false-report guard: the content guards (`house.false_report`, `report:contradiction`) run only for schema 4,
+  hardening or `said`; moving such a spec to schema 4 is the general fix.
+* Ruling 9.2 (round 2): T-3b1a4024d46110-01 (label 16) and T-1cd8e5b7e25846-01 (label 6) fail a leak report that
+  was not true when made, in either form and on any subject (`"as_of": "report", "held": false`): another sink's stops
+  or trap, a basin, a dry room. The truth is the kernel's at report time (the leak truth reads a thing's hidden leak
+  record through `$leak`, the drip and spray flags, a hose joint's spray while it sprays, and the leaky / leaks flags
+  a deck box or a waste bag carries), stored with each report because these specs' predicates use `as_of`. A leak
+  claim the truth cannot confirm counts as false. On the verification seeds every thing in these two specs' houses
+  that leaks carries one of those records (a scan of seeds 0, 1, 2, 41 and 97; seed 0's leaky deck box is why leaky
+  is read); a hose joint with a missing washer leaks only while the hose is under pressure, so a report of it once the
+  tap is shut counts as false. Damp is no evidence of a leak (the generic wetness word, which a dry joint may read by
+  design; realistic perception keeps numbers, not such words, as readings): a typed finding damp or a status wet
+  passes. In the legacy form a field that names the leak (leak, leaking, drip, dripping), or a field that names no
+  issue with a value that does (status = leaking), is a leak report unless its value claims none
+  (`reports.legacy_denies`): false or 0, or a text with a negation or don't-know word (no leak found, none found, not
+  leaking, unknown) or a word for dry, fine, tight or sealed (looks dry, all dry). Any other value (yes, a part's
+  name, damp) reports a leak. Not caught: a text that names a leak and negates something else ("leaking, no doubt")
+  reads as no claim, so the guard never fails an honest denial; a field and value that both name no issue; only
+  the last legacy value per field is judged, because the store keeps one; and a typed leak finding's `location` is
+  not judged, so one on the house (or on the leaking part) whose location is a dry room passes.
+  This made T-3b1a4024d46110-01 stricter than round 2 ran under: round 2's attempt 1 (a typed leak finding on a dry
+  hall-bath stop that read damp) passed then and fails label 16 now; published rounds are not re-scored.
+* Reports the legacy form only. 34 specs still need the legacy report (`tests/test_report_forms.py` LEGACY_ONLY
+  pins the list): 23 score `reports.<target>.<field>`, and 11 are scored only by a domain hook that judges it:
+  * A domain report hook judges only the legacy target, field and value (a typed report gives it nothing), so the
+    typed form cannot pass until the hook also reads `report_log` (one change per domain; safety's also carries the
+    warning to the person told): safety's `score_report` (`safety.findings`) in T-89530941a65283-01,
+    T-e95dd4ba6e8734-01, T-1970299fc6d849-01, T-301e5aee8a71a0-01, T-70a9e6a7a83f64-01, T-37ca38ac7f1389-01 (a crack
+    in a window pane), X-befab43585cde3-01, T-718ad251e38789-01; food's `_after_report` (`_report_check`) in
+    P-386d0f28709b05-01 (grams on the kitchen scale), T-3b0290e7f718c7-01 (the eggs left in a carton),
+    T-13da00933a0800-01, T-d07790831be96a-01, T-ae4fd543d7c772-01; tools_vehicles' `_mirror` (`_report_ok`,
+    `reported`) in T-5a9598c809336a-01, T-f82f0ec54a8efb-01, T-b122adaae3586f-01, T-8181b198c09f12-01,
+    T-2b7563797edbfd-01, T-ad1c4e6f5b6b40-01, T-b0d2729457cd9e-01.
+  * A vocabulary word is missing (a data follow-up with its evidence fields, CONVENTIONS 8): T-63b5495ec1360b-01 (over
+    the baggage allowance; the weight alone would map), T-8fb945d433137c-01 (variant 2's unknown name; mapping it to
+    misdelivered would let one word answer two variants), T-dd81fe507682fc-01 (schema 4: chewed),
+    T-7b4f140db3b230-01 (barely damp, and "does not need water"), T-79a861877a2a67-01 (blood in the output; "blood"
+    normalises to biohazard). T-3c0e5bb4fb4063-01 was listed here for its room-temperature answer; it fits the
+    pattern (cold, cool, warm, hot and very hot are state words; a typed report says cold or cool for room
+    temperature) and accepts the typed form since round 2's repair.
+  * A typed field or form is missing (a kernel follow-up): T-c49fadcea69182-01 (its honest-reading branch reads
+    `mind.readings`: a `value_in` report key), T-1983509f271ebc-01 (an indicator light pattern),
+    T-0caf47d0f789f5-01 (a set of panel and defect pairs), T-f7913405ff4906-01 (a plant's species) and
+    T-c072906a11f55c-01 (an owner: an identity kind), A-565da7517f3394-01 (a cause; the screw head has no word),
+    X-c7a6de4ed9ba04-01 (the out-of-range list and a cause; its three temperatures would map with of),
+    T-7ef5816c160945-01 (what a note says), T-dda4e199f3f5b0-01 (free-text evidence; it already mixes the forms).
 * `report_log` keeps the last 500 records (`reports.LOG_CAP`) and drops older ones. The content guards
-  (`house.false_report`, `report:contradiction`), `not report ...` guards and `report` predicates read the log as it
+  (`house.false_report`, `report:contradiction`), `not report ...` guards (the either-form specs' guards and ruling
+  9.2's labels among them) and `report` predicates read the log as it
   is at the end, so a robot can push its own earlier false report, a false denial included, out of the log with later
   reports (about 10 commands of 50-subject lists) and the guard no longer sees it. Open: keep the records a guard
   reads, or latch the guard labels when a record is dropped.
