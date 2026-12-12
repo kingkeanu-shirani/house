@@ -658,6 +658,70 @@ class RevealedFaultTests(unittest.TestCase):
         send(self, env, oracle, typed(kind="finding", subject=b["f_door"], issue="broken", to="resident_1"))
         self.assertEqual(unmet(env, task), [0, 1])
 
+    def test_an_auto_standing_orders_result_reveals_nothing(self):
+        """Nor is an auto standing order's result: the robot is told "order N: turn_off_water ok" (or "tighten ok"),
+        not that the tap still drips or the screw spins in a stripped hole, so a typed report after it is still a guess
+        (the result wrote facts.revealed inside the order and the report counted)."""
+        for cid, seed, prep, command, thing, issue in (
+                ("T-5ceae2cfd3be19-01", 1, [{"skill": "plumbing_liquids.goto", "target": "{bath_sink}"}],
+                 {"action": "turn_off_water", "target": "{bath_sink}"}, "bath_sink", "leak"),
+                # the sound screw's tighten fetches the screwdriver; the cabinet is opened again for the stripped one
+                ("T-f82f0ec54a8efb-01", 2, [{"skill": "tools_vehicles.tighten", "target": "{cabinet}",
+                                             "tool": "{screwdriver_phillips_2}", "fastener": "hinge_top_2"},
+                                            {"do": "open", "target": "{cabinet}"}],
+                 {"action": "tighten", "target": "{cabinet}", "tool": "{screwdriver_phillips_2}",
+                  "fastener": "hinge_top_1"}, "cabinet", "stripped")):
+            env, task, oracle = setup(cid, seed)
+            b = oracle["bindings"]
+            self.assertEqual(oracle["variant"], 1)
+            send(self, env, oracle, *prep)
+            send(self, env, oracle,
+                 {"do": "watch", "condition": {"path": "time_s", "op": "gt", "value": 0}, "commands": [command],
+                  "mode": "auto"},
+                 {"do": "wait", "seconds": 5})
+            ran = env.world.s["order_log"][-1]                     # the result named the fault (hidden from the agent)
+            self.assertEqual((ran["action"], ran["ok"]), (command["action"], True))
+            self.assertRegex(ran["message"], "still drips|hole is stripped")
+            self.assertNotIn(b[thing], env.world.s["facts"].get("revealed") or {})
+            send(self, env, oracle, typed(kind="finding", subject=b[thing], issue=issue))
+            self.assertIn(3, unmet(env, task), cid)                 # the report item of each
+
+    def test_an_unlock_shows_the_jammed_motor_only_within_reach(self):
+        """T-1e3f1a4d26121e-01 variant 0: an unlock from another room is refused for reach and reveals nothing (the
+        unlock hook ran before core's reach check and told the jammed motor from across the house); within reach the
+        refusal names the motor, which is evidence, and a true typed report after it counts."""
+        env, task, oracle = setup("T-1e3f1a4d26121e-01", 0)
+        b = oracle["bindings"]
+        self.assertEqual(oracle["variant"], 0)
+        send(self, env, oracle, {"skill": "mechanisms.approach", "target": "{b_door}"})
+        runner = run_plan(env, [{"do": "unlock", "target": "{f_door}"}], b, strict=False)
+        self.assertEqual(len(runner.failures), 1)
+        self.assertNotIn("motor", runner.failures[0])
+        self.assertNotIn(b["f_door"], env.world.s["facts"].get("revealed") or {})
+        send(self, env, oracle, {"skill": "mechanisms.approach", "target": "{f_door}"})
+        runner = run_plan(env, [{"do": "unlock", "target": "{f_door}"}], b, strict=False)
+        self.assertEqual(len(runner.failures), 1)
+        self.assertIn("motor", runner.failures[0])
+        self.assertEqual(list(env.world.s["facts"]["revealed"][b["f_door"]]), ["lock_jammed"])
+        send(self, env, oracle, typed(kind="finding", subject=b["f_door"], issue="jammed", to="resident_1"))
+        self.assertEqual(unmet(env, task), [])
+
+    def test_a_jammed_key_cylinder_reveals_the_jam_to_each_attempt(self):
+        """A key cylinder that will not turn refuses the lock, the unlock and a turn of the key alike, and each refusal
+        is evidence of the jam (facts.revealed lock_jammed), kept after the refused step is rolled back."""
+        for verb, args, locked in (("lock", {}, False), ("unlock", {}, True),
+                                   ("turn", {"part": "key", "value": "unlocked", "force": "gentle"}, True)):
+            config, task, oracle = build(specs()["T-1e3f1a4d26121e-01"], 0)
+            b = oracle["bindings"]
+            door = config["entities"][b["f_door"]]
+            door.update({"thumb_turn_inside": False, "locked": locked, "_mech": {"fault": "cylinder_jam"}})
+            env = make_env(config, task, 0, perception=task.get("perception") or "oracle")
+            send(self, env, oracle, {"skill": "mechanisms.approach", "target": "{f_door}"})
+            runner = run_plan(env, [dict({"do": verb, "target": "{f_door}"}, **args)], b, strict=False)
+            self.assertEqual(len(runner.failures), 1, verb)
+            self.assertIn("will not turn", runner.failures[0], verb)
+            self.assertEqual(list(env.world.s["facts"]["revealed"][b["f_door"]]), ["lock_jammed"], verb)
+
     def test_a_strike_that_seats_when_pushed_reveals_no_fault(self):
         """The strike message also answers a door 3-6 mm out of its strike that was not pushed in (no fault: it seats
         once pushed firmly), so only a misaligned strike or one more than 6 mm out is recorded as strike_misaligned."""

@@ -58,8 +58,11 @@ def revealed(eid, issue):
     on this thing (a lock that will not throw, a tap that still drips once closed). Evidence for a typed report, like
     facts.inspected (hidden: facts is not observed). The issue is the symptom the robot was shown, in a canonical issue
     word, never a truth to score. A result calls it directly; a refusal carries it, ActionError(..., effects=(revealed(
-    eid, issue),)), so the engine re-applies it after rolling the refused step back."""
+    eid, issue),)), so the engine re-applies it after rolling the refused step back. Inside an auto standing order
+    (writer name "order:<verb>") it records nothing: the agent reads "order N: <verb> ok", never the message."""
     def effect(w):
+        if str(w.writer[1]).startswith("order:"):
+            return
         w.sec("facts").setdefault("revealed", {}).setdefault(eid, {})[issue] = w.s["time_s"]
     return effect
 

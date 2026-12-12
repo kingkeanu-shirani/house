@@ -349,7 +349,8 @@ Entries about asking, telling, remembering and who asked use the canonical forms
      an `any`), or `facts.revealed.<x>` where an action's result or refusal named the fault (the lock that will not
      throw, the tap that still drips once closed, the screw that spins in a stripped hole); never put the evidence
      inside a `not` or a failure. A domain whose result or refusal names a hidden fault records it with
-     `kernel.actions.revealed(eid, issue)` (a refusal carries it as an effect, so it survives the rollback);
+     `kernel.actions.revealed(eid, issue)` (a refusal carries it as an effect, so it survives the rollback; inside an
+     auto standing order it records nothing, since the agent reads only "order N: <verb> ok");
   2. a recipient item (`reports.X._to.F`, or a hook's `.to`) takes the same typed reports with `to` and `"heard":
      true` (the legacy form needed the person here or on the phone; a typed note or text reaches no one until it is
      read; the 31 specs of round 2 predate this and check the name only); each `not ... exists` is mirrored with a

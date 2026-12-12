@@ -376,8 +376,8 @@ Approximations to know about:
     in T-1e3f1a4d26121e-01, the tap that still drips once turned off in T-5ceae2cfd3be19-01 variant 1, the screw that
     spins in a stripped hole in T-f82f0ec54a8efb-01 variant 1). Measuring and reading set the inspect record too. The
     revealed record is written only where the action's own message is what the agent reads: an auto standing order's
-    refusal (the agent is told "order N: lock refused") and the power-down partial commit record nothing, so a true
-    report after them still needs the look. A lock is tried within reach only (the lock hooks check reach first, as
+    refusal or result (the agent is told "order N: lock refused" or "order N: turn_off_water ok") and the power-down
+    partial commit record nothing, so a true report after them still needs the look. A lock is tried within reach only (the lock hooks check reach first, as
     core's lock does; from another room the attempt told the jammed motor before).
   * A guard per scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict
     the answer (another value; a denial: a status of the state found's opposite, or a none_found of a found issue in

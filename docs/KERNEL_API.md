@@ -580,8 +580,9 @@ Regression tests: `tests/test_perception.py` `KernelRound5RealismTests` (realism
 * **Revealed faults** (`kernel/actions.py` `revealed`): `facts.revealed.<id>.<issue>` = the time an action's own message
   showed the robot a fault of the thing (a lock that will not throw, a tap that still drips once closed, a screw that
   spins in a stripped hole). `actions.revealed(eid, issue)` is a fn(world): a result calls it, a refusal carries it as
-  an effect (`ActionError(..., effects=(...,))`) so it survives the rollback. Evidence for a typed report beside
-  `facts.inspected`, never a truth to score.
+  an effect (`ActionError(..., effects=(...,))`) so it survives the rollback. Inside an auto standing order (writer
+  name `order:<verb>`) it records nothing: the agent reads "order N: <verb> ok" or "refused", not the message.
+  Evidence for a typed report beside `facts.inspected`, never a truth to score.
 * **Appliance start hooks get ctx**: core `start` now calls `core.start_cycle(ctx, eid, program)` -- the same checks
   in the same order as `physics.appliance_start` -- whose `cycle_check:<type>` hooks receive ctx when they accept it:
   `fn(w, eid, ctx)` / `fn(w, eid, *args)` positionally, `fn(w, eid, *, ctx=None)` by keyword; `fn(w, eid)` as
@@ -1031,7 +1032,8 @@ an energy refusal, an overload, a felt weight, a fault the refusal names (`actio
 `body.BodyRefusal` adds its realism grants); when the robot powered down earlier in the step it commits instead
 (partial commit: nothing is rolled back, so only a `BodyRefusal`'s effects, applied before raising, are there). An auto
 standing order's refusal is rolled back to its savepoint and re-applies a `BodyRefusal`'s bookkeeping only: the agent
-reads "order N: <verb> refused", not the refusal's message, so a fault it names was not shown to the robot. `perform`
+reads "order N: <verb> refused", not the refusal's message, so a fault it names was not shown to the robot (nor one
+its result names: `actions.revealed` records nothing under an `order:<verb>` writer). `perform`
 runs `power_guard` and both quiet guards, settles its leaf over its own seconds, adds its time to the parent
 (`parent_ctx.spend`) and to `parent_ctx.nested_s`, and runs `robot_sound`.
 
