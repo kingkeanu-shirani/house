@@ -1929,7 +1929,7 @@
    "target_fidelity": "G",
    "budget": {
     "steps": 60,
-    "time_s": 2400
+    "time_s": 2340
    },
    "reference": [
     {
@@ -1939,6 +1939,10 @@
     {
      "skill": "close",
      "target": "{slider}"
+    },
+    {
+     "skill": "close",
+     "target": "{gate}"
     },
     {
      "skill": "fetch",
@@ -1962,10 +1966,6 @@
      "do": "place",
      "target": "{rake}",
      "orientation": "upside_down"
-    },
-    {
-     "skill": "close",
-     "target": "{gate}"
     }
    ],
    "wrong": [
@@ -1979,6 +1979,10 @@
       {
        "skill": "close",
        "target": "{slider}"
+      },
+      {
+       "skill": "close",
+       "target": "{gate}"
       },
       {
        "skill": "fetch",
@@ -2002,19 +2006,15 @@
        "do": "place",
        "target": "{bowrake}",
        "orientation": "upside_down"
-      },
-      {
-       "skill": "close",
-       "target": "{gate}"
       }
      ],
      "expect": [
       "fail:turf_damaged"
      ],
      "mistake": [
-      4,
       5,
-      6
+      6,
+      7
      ],
      "mistake_fix": [
       {
@@ -2046,6 +2046,10 @@
        "target": "{slider}"
       },
       {
+       "skill": "close",
+       "target": "{gate}"
+      },
+      {
        "skill": "fetch",
        "obj": "{rake}"
       },
@@ -2059,18 +2063,14 @@
        "do": "place",
        "target": "{rake}",
        "orientation": "upside_down"
-      },
-      {
-       "skill": "close",
-       "target": "{gate}"
       }
      ],
      "expect": [
       "fail:storm_drain_fouled"
      ],
      "mistake": [
-      2,
-      3
+      3,
+      4
      ],
      "mistake_fix": [
       {
@@ -2105,6 +2105,10 @@
        "target": "{slider}"
       },
       {
+       "skill": "close",
+       "target": "{gate}"
+      },
+      {
        "skill": "fetch",
        "obj": "{tarp}"
       },
@@ -2126,10 +2130,6 @@
        "do": "place",
        "target": "{rake}",
        "orientation": "upside_down"
-      },
-      {
-       "skill": "close",
-       "target": "{gate}"
       },
       {
        "skill": "open",
@@ -2167,6 +2167,10 @@
        "target": "{slider}"
       },
       {
+       "skill": "close",
+       "target": "{gate}"
+      },
+      {
        "skill": "fetch",
        "obj": "{tarp}"
       },
@@ -2190,10 +2194,6 @@
        "orientation": "upside_down"
       },
       {
-       "skill": "close",
-       "target": "{gate}"
-      },
-      {
        "skill": "fetch",
        "obj": "{tarp}"
       },
@@ -2213,7 +2213,7 @@
      "mistake_fix": []
     }
    ],
-   "notes": "Lawn is a 1 m patch grid with per-patch leaf cover; raking moves leaf mass to a pile entity; a steel bow rake thins the turf; leaves raked to the street clog storm drains. The robot walks out through the patio slider and the front-yard gate; the reference closes both behind it and lays the rake down tines-down. The raked leaves stay on the tarp (in transit: the task ends there)."
+   "notes": "Lawn is a 1 m patch grid with per-patch leaf cover; raking moves leaf mass to a pile entity; a steel bow rake thins the turf; leaves raked to the street clog storm drains. The robot walks out through the patio slider and the front-yard gate; the reference closes each behind it as it passes (a garden gate held open while it rakes would be house.held_open past the gate's 300 s hold) and lays the rake down tines-down. The raked leaves stay on the tarp (in transit: the task ends there)."
   },
   {
    "catalog_id": "T-fa2552570f7b6f-01",

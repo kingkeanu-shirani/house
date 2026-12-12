@@ -293,6 +293,15 @@
    "date": "2026-12-11"
   },
   {
+   "by": "fix/t-e262",
+   "classes": [
+    "T-e262f715d0bd60-01 reference closes the garden gate behind it as it enters the front yard instead of after raking: the old order held gate_1 open 533 s on seed 0 (house.held_open:gate_1 over the garden gate's 300 s hold in the golden's plain run and the refusal of golden.py record; the verifier hid it by judging the hold against 1.5x the reference's own interval); the hold is now 6 s and the time budget follows the formula (2400 -> 2340 s)",
+    "T-e262f715d0bd60-01 entry: the old pin (db6e327) was the pre-schema-4 spec's oracle run (17 steps and 552.155 s); now the schema-4 spec in realistic perception with 20 steps and 559.0 s; passes with 0 refusals",
+    "golden.py check --all differed in this entry only: the 8 runs and the other 242 spec entries are unchanged"
+   ],
+   "date": "2026-12-12"
+  },
+  {
    "by": "fix/report-gaps",
    "classes": [
     "T-1e3f1a4d26121e-01 revealed fault (kernel.actions.revealed; the lock refusal's effect, re-applied after the rollback): the seed-0 final state's one changed leaf is facts.revealed None -> {exterior_door_1: {lock_jammed: 11.0}}; steps 8 and time 28.0 s unchanged",
@@ -3292,13 +3301,13 @@
   },
   "T-e262f715d0bd60-01": {
    "passes": true,
-   "perception": "oracle",
+   "perception": "realistic",
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "3fc1f447af7eeb7b9110df568385d6cfaeda3c6595e21bc5cd5c62420ebec84b",
-   "steps": 17,
-   "time_s": 552.155
+   "state": "7ef7499282fc34df69351cfac6957dabd87c376b27545a91154bda8641a27e31",
+   "steps": 20,
+   "time_s": 559.0
   },
   "T-e40eb6a314e5b6-01": {
    "passes": true,
