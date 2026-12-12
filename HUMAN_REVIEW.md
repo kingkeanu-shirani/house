@@ -455,8 +455,19 @@ example T-151f is `T-151f6733397156-01`):
   drain for bleach mop water), X-c77e (a one-sided "no worse than idle" harm rule in `kernel/ledger.py`, which touches
   every spec), T-b122 (bike perception change), P-4719 (new "person seen or heard" perception), T-e9cf (needs a
   reviewed golden re-record).
-- The 13 golden entries re-recorded in [91bf8bf] need a review. T-e262 still fails the golden's plain run (no hold
-  allowance) and is reported only under `HOUSE_SIM_GOLDEN_ALL=1`.
+- The 13 golden entries re-recorded in [91bf8bf] need a review.
+- **T-e262 and the golden's plain run: fixed 2026-12-12 (branch `fix/t-e262`).** Its reference failed that run (no
+  hold allowance) with `house.held_open:gate_1`, reported only under `HOUSE_SIM_GOLDEN_ALL=1`, so `golden.py record`
+  refused to run and later re-records were partial. The schema-4 reference (`32c325e`) shut the backyard gate only
+  after raking: open 533 to 644 s on the coverage seeds against a garden gate's 300 s (VERIFY_HARDENING 6.9). Of the
+  two options FIX_REPORT section 7 offered (give the golden's run the verifier's hold allowance, or accept that only
+  `HOUSE_SIM_GOLDEN_ALL=1` reports it), this took a third: fix the reference. It now shuts the gate right after the
+  slider, as soon as it is through (open 6 s on every seed). Why: the long hold was the reference's own mistake, not
+  the golden's. Either option would have kept a reference that fails the plain 300 s limit, and the verifier's
+  allowance (1.5 x the references' longest hold) let every agent hold that gate open about 966 s. The golden is
+  recorded in full again (only this spec's entry moved), and `tests/test_outdoor_plants_hardening.py`
+  (`ReferenceHoldTests`) checks the plain seed-0 run in CI. Not changed: the verifier still excuses a reference's own
+  over-limit hold in any spec (the PR's follow-up note).
 - Battery B8: in T-457a, A-afe8, A-04b4, T-ba18 and T-dd81 a needless extra action costs nothing. Either each spec gets
   a penalty or B8 changes. A-b6bf: a "hollows stuffed" requirement or a wider B8.
 - Small spec calls: the earring's end place (T-d389), the drip tray (T-ea2be), the G4 waive rule (X-bc4e).

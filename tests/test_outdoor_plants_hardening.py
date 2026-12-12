@@ -1036,6 +1036,25 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(a["entities"].keys(), b["entities"].keys())
 
 
+class ReferenceHoldTests(unittest.TestCase):
+    def test_the_leaf_raking_reference_shuts_the_garden_gate_within_its_hold_limit(self):
+        """T-e262f715d0bd60-01's reference run as tools/golden.py runs it (seed 0, the plain env.evaluate(): no reference
+        hold allowance) holds nothing open past its limit. The schema-4 reference (32c325e) shut the backyard gate only
+        after raking, 533 s against a garden gate's 300 s, and the verifier excused it with its own allowance."""
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        import golden
+        from house_sim.tasks.runner import run_plan
+        data = json.loads((ROOT / "tasks/authored/outdoor_plants__examples.json").read_text(encoding="utf-8"))
+        spec = next(s for s in data["specs"] if s["catalog_id"] == "T-e262f715d0bd60-01")
+        seed = golden.SPEC_SEED
+        config, task, oracle = build(spec, seed)
+        env = golden.spec_env(config, task, seed, task.get("perception") or "oracle", camera=golden.spec_camera(task))
+        run_plan(env, oracle["reference"], oracle["bindings"], strict=False)
+        held = [f for f in env.evaluate()["failures"] if f.startswith("house.held_open")]
+        self.assertEqual(held, [])
+
+
 class DocsTests(unittest.TestCase):
     def test_the_domain_doc_has_a_latched_fields_table(self):
         text = (ROOT / "docs/domains/outdoor_plants.md").read_text(encoding="utf-8")

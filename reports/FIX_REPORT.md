@@ -191,7 +191,8 @@ log of its suite run was not kept, which limits the suite comparison (section 3)
   seeds, the split key and reviews.
 - **5.1, the full-level verdicts** (final `--verify`, 37 min 42 s): 11 PROVISIONAL and 1 FAIL (T-e262f715d0bd60-01,
   score 47). All 12 pass G1, G2, G4, G5 and G7. G3 fails in 11, G6 in 8, G8 in 5 and G9 in 4. T-e262f715d0bd60-01
-  also fails the room golden's plain run; that is reported only under `HOUSE_SIM_GOLDEN_ALL=1`, which CI does not set.
+  also failed the room golden's plain run, reported only under `HOUSE_SIM_GOLDEN_ALL=1`, which CI does not set
+  (*fixed 2026-12-12*: its reference now shuts the garden gate in time, `HUMAN_REVIEW.md` Phase 5).
   `--verify` exits 1 by design while it lists failed entries, and it lists the 12 schema-4 specs.
 - **5.2, closed.** 35: 27 of the review's games in the 12 migrated specs, and N1-N8 from the pilot's own review. Six of
   the 27 (G019, G020, G027, G029, G037, G038) and N8 are floor games: a constant guess still wins on the one branch
@@ -437,7 +438,8 @@ The audit set eight ground rules. How each was kept:
    - two golden re-records, each with a line-by-line reason in its commit message: [47528c6] (Phase 1, merged with
      [#15]) and [91bf8bf] (Phase 5, merged with [#16]; its 13 entries still wait for the owner's review);
    - the perf job's headroom of 2 widens every absolute bound on CI, partly over a slowdown Phase 1 caused (2.3);
-   - T-e262f715d0bd60-01 fails the room golden's plain run, which CI's default runs do not show (5.1);
+   - T-e262f715d0bd60-01 failed the room golden's plain run, which CI's default runs did not show (5.1; *fixed
+     2026-12-12*: the reference shuts the gate in time, and a test checks that run);
    - the benchmark still prints one note (1.1).
 2. **No self sign-off.** No audit-fix commit wrote a sign-off row. The only commit that touched
    `tools/orchestration/gate_policy/signoffs/` is [#12]'s ([30e5a59]), which removed the folder with the local gate.
@@ -547,9 +549,10 @@ Each item points to a section of `HUMAN_REVIEW.md`.
    - Phase 4: none left. The memo branch has a test (`tests/test_perceive.py`, 2026-12-04) and the unused imports
      were removed in [#26].
    - Phase 5: the specs not migrated; the 13 golden entries of [91bf8bf]; battery B8; small spec choices; four
-     `scene_exception` escapes waiting for review records. For T-e262f715d0bd60-01: give the golden's run the
-     verifier's hold allowance, or accept that only `HOUSE_SIM_GOLDEN_ALL=1` reports it. Also decide what a migrated
-     spec whose full-level verdict is FAIL should do.
+     `scene_exception` escapes waiting for review records. For T-e262f715d0bd60-01 the choice was to give the
+     golden's run the verifier's hold allowance or to accept that only `HOUSE_SIM_GOLDEN_ALL=1` reports it (*fixed
+     2026-12-12* by a third option, fixing the reference: it held the garden gate open past its 300 s limit and now
+     shuts it in time). Also decide what a migrated spec whose full-level verdict is FAIL should do.
    - 6.2 to 6.5: where to archive the removed bloat, the next helper increments, the refactor candidates,
      `tasks/examples/`, the v1 docs and old local branches.
 

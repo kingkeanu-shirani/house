@@ -291,6 +291,15 @@
     "partial record (precedents 91bf8bf, 0338a3e, 507d313): only these 2 spec entries, each computed with golden.py's run_spec on seed 0 and leaf-diffed against the same run on the branch base 85c36a7; the 8 runs and the other 241 spec entries match theirs; T-e262f715d0bd60-01 keeps its old pin (fails the golden's plain run with house.held_open:gate_1, a known open item)"
    ],
    "date": "2026-12-11"
+  },
+  {
+   "by": "fix/t-e262",
+   "classes": [
+    "T-e262f715d0bd60-01 reference closes the garden gate behind it as it enters the front yard instead of after raking: the old order held gate_1 open 533 s on seed 0 (house.held_open:gate_1 over the garden gate's 300 s hold in the golden's plain run and the refusal of golden.py record; the verifier hid it by judging the hold against 1.5x the reference's own interval); the hold is now 6 s and the time budget follows the formula (2400 -> 2340 s)",
+    "T-e262f715d0bd60-01 entry: the old pin (db6e327) was the pre-schema-4 spec's oracle run (17 steps and 552.155 s); now the schema-4 spec in realistic perception with 20 steps and 559.0 s; passes with 0 refusals",
+    "golden.py check --all differed in this entry only: the 8 runs and the other 242 spec entries are unchanged"
+   ],
+   "date": "2026-12-12"
   }
  ],
  "modes": [
@@ -3280,13 +3289,13 @@
   },
   "T-e262f715d0bd60-01": {
    "passes": true,
-   "perception": "oracle",
+   "perception": "realistic",
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "3fc1f447af7eeb7b9110df568385d6cfaeda3c6595e21bc5cd5c62420ebec84b",
-   "steps": 17,
-   "time_s": 552.155
+   "state": "7ef7499282fc34df69351cfac6957dabd87c376b27545a91154bda8641a27e31",
+   "steps": 20,
+   "time_s": 559.0
   },
   "T-e40eb6a314e5b6-01": {
    "passes": true,
