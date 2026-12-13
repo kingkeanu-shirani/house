@@ -447,6 +447,29 @@ class GreenTestsTests(unittest.TestCase):
         self.assertEqual(subprocess.run(cmd, cwd=str(tree), env=env, capture_output=True, text=True).stdout.strip(),
                          "the source")
 
+    def test_workers_get_a_throwaway_home_no_network_and_no_split_key(self):
+        """A machine that holds the split key (~/.house_ai) runs the suite as CI does: every worker of the correctness
+        runs and of the perf job gets the run's throwaway HOME / USERPROFILE, never the caller's key or home."""
+        tree = Path(tempfile.mkdtemp(prefix="green_home_"))
+        self.addCleanup(shutil.rmtree, str(tree), True)
+        given = []
+
+        def worker(cmd, **kw):
+            given.append(kw["env"])
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        caller = {"HOUSE_AI_SPLIT_KEY": "ab" * 32, "HOMEDRIVE": "Q:", "HOMEPATH": "\\caller",
+                  "HOME": str(tree / "caller"), "USERPROFILE": str(tree / "caller"), "HOUSE_AI_FORBID_NETWORK": "0"}
+        with mock.patch.dict(os.environ, caller), mock.patch.object(green.subprocess, "run", worker):
+            green.run(str(tree / "test_x.py"), False, str(tree), work=str(tree))
+            green.run_perf({"test_x.py": ["tests.test_x.T.test_x"]}, ("normal",), 1, str(tree), str(tree / "perf"))
+        self.assertEqual(len(given), 2)
+        home = green.throwaway_home()
+        for env in given:
+            self.assertEqual((env["HOME"], env["USERPROFILE"], env["HOUSE_AI_FORBID_NETWORK"]), (home, home, "1"))
+            self.assertFalse({"HOUSE_AI_SPLIT_KEY", "HOMEDRIVE", "HOMEPATH"} & set(env))
+        with open(os.path.join(home, ".gitconfig"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "[core]\n\tautocrlf = false\n")      # line endings as committed, as in CI
+
     def marks_of(self, source):
         folder = Path(tempfile.mkdtemp(prefix="green_marks_"))
         self.addCleanup(shutil.rmtree, str(folder), True)
@@ -1043,7 +1066,10 @@ class RunCheckCiSeedsTests(unittest.TestCase):
         path, log = tmp / "batch.json", tmp / "log.jsonl"
         path.write_text(json.dumps({"specs": specs}), encoding="utf-8")
         out = io.StringIO()
-        with mock.patch.dict(os.environ, {"HOUSE_AI_CHECK_LOG_DIR": str(tmp / "domain_logs")}), \
+        # no split key from the developer's home or environment (the private stages would run): as on CI
+        with mock.patch.dict(os.environ, {"HOUSE_AI_CHECK_LOG_DIR": str(tmp / "domain_logs"),
+                                          "HOUSE_AI_SPLIT_KEY": ""}), \
+                mock.patch("house_sim.eval.splits.private_dir", return_value=tmp / "home" / ".house_ai"), \
                 contextlib.redirect_stdout(out):
             code = run_check.main(["run", str(path), "--seeds", "0", "--workers", "1", "--role", "ci", "--allowlist",
                                    "--log", str(log)])

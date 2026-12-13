@@ -1381,6 +1381,9 @@ class RegenScriptTests(unittest.TestCase):
         bash = shutil.which("bash")
         if bash is None or "system32" in bash.lower():      # no POSIX shell (the WSL launcher takes Linux paths)
             self.skipTest("no bash (Git Bash or a Unix shell)")
+        if "windowsapps" in bash.lower():                   # the same WSL launcher, as an app alias of the profile
+            self.skipTest("no bash (Git Bash or a Unix shell): WindowsApps\\bash.exe is the WSL launcher, which takes "
+                          "Linux paths and fails without an installed distribution")
         code = self.cd_line() + ' && "$PY" -c "import os; print(os.getcwd())"'
         with tempfile.TemporaryDirectory() as elsewhere:
             relative = "tools/regen_leaderboard.sh"

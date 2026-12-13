@@ -737,9 +737,12 @@ class AuditTests(unittest.TestCase):
                                                      "own/3": ["house.wet_room:b"]})
 
     def test_the_audit_row_reports_g2_as_expect_missing_and_writes_no_check_log(self):
-        tmp = tempfile.mkdtemp(prefix="audit_log_")
+        tmp, home = tempfile.mkdtemp(prefix="audit_log_"), tempfile.mkdtemp(prefix="audit_home_")
         self.addCleanup(shutil.rmtree, tmp, True)
-        with mock.patch.dict(os.environ, {checklog.DIR_ENV: tmp}):
+        self.addCleanup(shutil.rmtree, home, True)
+        # no split key from the developer's home or environment (the private stages would run): as on CI
+        with mock.patch.dict(os.environ, {checklog.DIR_ENV: tmp, splits.KEY_ENV: ""}), \
+                mock.patch.object(splits, "private_dir", return_value=Path(home) / ".house_ai"):
             row = audit.audit_spec({"spec": legacy_spec(), "level": "quick", "file": "books__a.json"})
         self.assertEqual(os.listdir(tmp), [])
         self.assertFalse(row.get("harness_errors"), row)
