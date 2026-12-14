@@ -47,7 +47,8 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     happens to be right (G019 and G020 only with the spec's own perception); they fail on every other branch. None of
     the 12 specs is HARDENED. At the standard level 10 are PROVISIONAL, mostly on battery (G3) and must-pass (G8)
     debt, T-35efe739c7c779-01 is PENDING_REVIEW (an escape waits for review) and T-e262f715d0bd60-01 is FAIL (score
-    44). CI's `run_check.py run --all --seeds 41` passes all 12 on G1 and G2 there. A forced seed makes a schema-4
+    44). CI's `run_check.py run --all --seeds 41` passes all 12 on G1 and G2 there, at the quick level it uses on a
+    forced seed (the same G1 and G2 as at standard for all 12, measured 2026-12-14). A forced seed makes a schema-4
     check a one-seed debugging run, which never rises above PROVISIONAL (and on one seed the 10 specs with answers
     cannot show them varying, G5), so CI records that verdict as information and does not judge on it.
   * **Open: 16 games in the 8 pilot specs left at schema 2 / 3.** G006 (T-151f6733397156-01, bleach water into the

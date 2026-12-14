@@ -412,16 +412,20 @@ CI stands between an edit and a spec counted as verified; it trusts no author's 
 * **CI** (`.github/workflows/ci.yml`): the Python 3.9 lint (`tools/py39_lint.py`), the unit suite
   (`tools/green_tests.py`: every test file in its own process, normally and with `HOUSE_SIM_STRICT=1`, a leg per mode),
   the slow set in a job of its own (`tools/green_tests.py 4 "slow_*.py"`; docs/CONVENTIONS.md section 9) and every
-  spec on one seed in the normal leg (`tools/run_check.py run --all --seeds 41 --allowlist`, which records the verdicts
-  itself in a hash-chained log), on Python 3.9 and 3.14, Windows and Linux, offline (`HOUSE_AI_FORBID_NETWORK=1`), no
-  secrets. A spec that an unexpired entry of the committed, dated allowlist `tests/data/known_failing.json` excuses on
-  its failing seeds does not fail the spec step. A schema-4 spec is held to the same bar there as a legacy one: on seed
-  41 gates G1 and G2 must hold (the reference passes in every mode the spec runs; the initial state, idle and every
-  wrong plan, each encoded cheat included, fail, each wrong plan for a label its `expect` names and attributed). A
-  forced seed makes the hardened run a debugging run that never rises above PROVISIONAL, so the step records its
-  hardening verdict and `level_passes` as information (`"judged_on": ["G1", "G2"]` in the log line) and does not
-  judge on them. The full grade (many seeds, the split key, reviews) stays a local run, and a schema-4 spec counts
-  as verified (DONE) only with a HARDENED record, never because CI passed it. The unit suite runs every wall-clock bound
+  spec on one seed in the sharded `specs` job (`tools/run_check.py run --all --seeds 41 --shard I/N --allowlist`, which
+  records the verdicts itself in a hash-chained log; the N shards are disjoint and together check every spec once per
+  configuration, docs/CONVENTIONS.md section 10), on Python 3.9 and 3.14, Windows and Linux, offline
+  (`HOUSE_AI_FORBID_NETWORK=1`), no secrets. A spec that an unexpired entry of the committed, dated allowlist
+  `tests/data/known_failing.json` excuses on its failing seeds does not fail the spec job. A schema-4 spec is held to
+  the same bar there as a legacy one: on seed 41 gates G1 and G2 must hold (the reference passes in every mode the spec
+  runs; the initial state, idle and every wrong plan, each encoded cheat included, fail, each wrong plan for a label its
+  `expect` names and attributed). A forced seed makes the hardened run a debugging run that never rises above
+  PROVISIONAL, so the step records its hardening verdict and `level_passes` as information (`"judged_on": ["G1", "G2"]`
+  in the log line) and does not judge on them. Stages S0-S4 decide G1 and G2 at every level, so on forced seeds
+  `run_check.py` runs a schema-4 spec at the quick level unless `--level` says otherwise: the same verdict without the
+  standard level's battery (`tests/test_ci_tools.py` and `tests/slow_spec_sample.py` compare the two). The full grade
+  (many seeds, the split key, reviews) stays a local run, and a schema-4 spec counts as verified (DONE) only with a
+  HARDENED record, never because CI passed it. The unit suite runs every wall-clock bound
   relaxed (its body and functional assertions run; `tools/wallclock.py`), because it runs four test processes at once on
   a shared runner, where a bound fails for reasons that are not regressions; it fails on a bound missing from the
   registry `tests/data/perf_tests.json` or one that skips its body, and on any other skip or expected failure whose
@@ -441,8 +445,9 @@ CI stands between an edit and a spec counted as verified; it trusts no author's 
 * **Locally** `python tools/run_ci_local.py` runs CI's steps on this machine, in CI's order and with CI's env (a
   throwaway home, no network, no inherited `HOUSE_SIM_*`, `HOUSE_AI_*` or `PYTHON*` variable, headroom 2 for the perf
   step, as in CI, so it does not assert the bounds as written either): `lint`, `unit-normal`, `unit-strict`,
-  `spec-sample`, `slow`, `perf`, each with a PASS / FAIL line and its time, exit status 1 when any failed (`--only
-  STEP`, `--skip STEP`, `--jobs N`; the whole run takes hours). `tests/test_ci_tools.py` fails when its commands or
+  `spec-sample` (every shard in turn), `slow`, `perf`, each with a PASS / FAIL line and its time, exit status 1 when
+  any failed (`--only STEP`, `--skip STEP`, `--jobs N` for the parallel processes of `green_tests.py` and
+  `run_check.py`; the whole run takes hours). `tests/test_ci_tools.py` fails when its commands or
   env and ci.yml's differ, or when a step does not get that env.
 
 ### Schema-4 specs (VERIFY_HARDENING; docs/EVALUATION.md "Verification hardening")

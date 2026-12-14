@@ -4,7 +4,7 @@ No author certifies their own specs: this tool runs the check after every author
 verdict is what the tool recorded, not the author's own `verified_passing` list (`--claimed`).
 
 usage:
-  python tools/run_check.py run FILE [FILE ...] | --all [--ids ID ...] [--seeds S ...] [--workers N]
+  python tools/run_check.py run FILE [FILE ...] | --all [--ids ID ...] [--shard I/N] [--seeds S ...] [--workers N]
              [--level quick|standard|full] [--perception oracle|realistic] [--camera room|geometric] [--gen 1|2]
              [--claimed ID ... | --claimed-file FILE] [--role ROLE] [--agent LABEL] [--batch LABEL]
              [--log PATH] [--json OUT] [--allowlist]
@@ -16,7 +16,7 @@ on every seed, each spec in its own perception and camera mode unless forced, ex
 --check` does), then appends one entry to the check log (default catalog/review/check_log/orchestrator.jsonl):
 
   {"format", "seq", "prev" (the previous entry's digest), "date", "role", "agent", "batch",
-   "files": [{"path", "sha256", "specs"}], "options": {"seeds", "perception", "camera", "gen", "ids"},
+   "files": [{"path", "sha256", "specs"}], "options": {"seeds", "perception", "camera", "gen", "ids"[, "shard"]},
    "code": {"code_fingerprint", "harness_fingerprint", "actions_fingerprint"}, "python", "platform",
    "results": [{"catalog_id", "file", "spec_hash", "verdict": "pass" | "fail", "failing_seeds", "reasons"}],
    "passing", "failing", "claimed", "mismatch": {"claimed_not_passing", "passing_not_claimed"}, "wall_s",
@@ -38,8 +38,15 @@ level, and `verify --rerun` re-runs a schema-4 entry at it and compares verdict,
 With --seeds (CI's sample, --seeds 41) a schema-4 run is a debugging run that never rises above PROVISIONAL, so there
 "verdict" is the bar legacy specs meet on those seeds: gates G1 and G2 hold (the reference passes in every mode the
 spec runs; initial, idle and every wrong plan fail, each wrong plan for an expected label and attributed). The line
-then has "judged_on": ["G1", "G2"], and its hardening verdict and level_passes are information. A schema-4 spec is
-DONE only with a HARDENED record (house_sim.audit); passing CI does not make it DONE.
+then has "judged_on": ["G1", "G2"], and its hardening verdict and level_passes are information. G1 and G2 are decided
+by stages S0-S4 (the core trials and the wrong plans), which every level runs alike; standard adds S5 (the batteries),
+which on forced seeds is information only. So with --seeds the default level is quick (FORCED_LEVEL; an explicit
+--level still wins): the verdict is the same and the battery's cost is saved (tests/test_ci_tools.py and
+tests/slow_spec_sample.py compare the two levels). A schema-4 spec is DONE only with a HARDENED record
+(house_sim.audit); passing CI does not make it DONE.
+--shard I/N (CI's sharded spec sample) checks every N-th spec of the list from the I-th (after --ids), so shards 1..N
+of one list are disjoint and together check every spec once; the entry records the shard and `verify --rerun` re-runs
+the same part.
 
 `digest` is the sha256 of the entry's canonical JSON without it, and `prev` chains every entry to the one before,
 so an entry edited, removed or inserted after the fact breaks the chain (`verify`). The chain is evidence of what
@@ -75,6 +82,7 @@ FORMAT = "house-check-log-v1"
 LOCK_WAIT_S = 120.0
 TRIAL_FLAGS = ("initial_fails", "idle_fails", "reference_passes", "wrong_fails", "wrong_ran")
 DEFAULT_LEVEL = "standard"      # the authoring check of a schema-4 spec (VERIFY_HARDENING 5.3, 24 item 2)
+FORCED_LEVEL = "quick"          # with --seeds: S0-S4 decide G1 and G2, the only gates judged there
 GATE_NAMES = ("G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9")
 CI_GATES = ("G1", "G2")         # a schema-4 spec's verdict on forced seeds: the legacy bar (core, wrong plans)
 KNOWN_FAILING = "tests/data/known_failing.json"
@@ -269,10 +277,28 @@ def hardened_result(record, name, level, forced=False):
     return out
 
 
-def check(paths, seeds=None, workers=None, perception=None, camera=None, gen=None, ids=None, level=None):
-    """Verify the specs of `paths` now. Returns (files, results, options): per-spec verdicts in file order. Legacy specs
-    run on `seeds` as before; schema-4 specs at `level` (default standard), with `seeds` only when given (a debugging
-    run the record marks, never above PROVISIONAL, judged on G1 and G2 there: hardened_result)."""
+def parse_shard(text):
+    """"I/N" -> (I, N), 1 <= I <= N: the part of the spec list --shard checks (shard_of)."""
+    match = re.fullmatch(r"(\d+)/(\d+)", str(text).strip())
+    if not match or not 1 <= int(match.group(1)) <= int(match.group(2)):
+        raise argparse.ArgumentTypeError("--shard is I/N with 1 <= I <= N (e.g. 2/6), not {!r}".format(text))
+    return int(match.group(1)), int(match.group(2))
+
+
+def shard_of(items, shard):
+    """Shard (I, N) of `items`: every N-th item from the I-th, in order (round robin, so a file's specs spread over the
+    shards). Shards 1..N partition the list exactly. None: every item."""
+    if not shard:
+        return list(items)
+    index, count = shard
+    return list(items)[index - 1::count]
+
+
+def check(paths, seeds=None, workers=None, perception=None, camera=None, gen=None, ids=None, level=None, shard=None):
+    """Verify the specs of `paths` now (only shard (I, N) of them when given: shard_of). Returns (files, results,
+    options): per-spec verdicts in file order. Legacy specs run on `seeds` as before; schema-4 specs at `level`
+    (default standard), with `seeds` only when given (a debugging run the record marks, never above PROVISIONAL,
+    judged on G1 and G2 there: hardened_result; its default level is then FORCED_LEVEL)."""
     sys.path.insert(0, str(ROOT))
     from house_sim.tasks.verify import SEEDS, is_hardened, verify_many
     files = load_files(paths)
@@ -280,9 +306,10 @@ def check(paths, seeds=None, workers=None, perception=None, camera=None, gen=Non
     if ids:
         wanted = set(ids)
         specs = [(spec, name) for spec, name in specs if spec.get("catalog_id") in wanted]
+    specs = shard_of(specs, shard)
     forced = tuple(seeds) if seeds else None
     seeds = forced or SEEDS
-    level = level or DEFAULT_LEVEL
+    level = level or (FORCED_LEVEL if forced else DEFAULT_LEVEL)
     kwargs = {"seeds": seeds, "workers": workers, "perception": perception, "camera": camera}
     if gen is not None:
         kwargs["gen"] = gen
@@ -303,6 +330,8 @@ def check(paths, seeds=None, workers=None, perception=None, camera=None, gen=Non
                         "reasons": [trial_reasons(t) for t in record.get("trials", []) if not t.get("passed")][:5]})
     options = {"seeds": list(seeds), "perception": perception, "camera": camera, "gen": gen,
                "ids": sorted(ids) if ids else None}
+    if shard:
+        options["shard"] = "{}/{}".format(*shard)
     if schema4:
         options["level"] = level
         options["schema4_seeds_forced"] = bool(forced)
@@ -440,7 +469,7 @@ def cmd_run(args):
     load_domains()
     start = time.perf_counter()
     files, results, options = check(paths, args.seeds, args.workers, args.perception, args.camera, args.gen, args.ids,
-                                    args.level)
+                                    args.level, args.shard)
     entry = {"format": FORMAT, "date": now_iso(), "role": args.role, "agent": args.agent, "batch": args.batch,
              "files": files, "options": options, "code": code_fingerprints(),
              "python": platform.python_version(), "platform": platform.platform(),
@@ -510,7 +539,7 @@ def cmd_verify(args):
             seeds = opts.get("seeds") if not opts.get("level") or opts.get("schema4_seeds_forced") else None
             _, results, _ = check([ROOT / f["path"] for f in entry["files"]], seeds, args.workers,
                                   opts.get("perception"), opts.get("camera"), opts.get("gen"), opts.get("ids"),
-                                  opts.get("level"))
+                                  opts.get("level"), parse_shard(opts["shard"]) if opts.get("shard") else None)
 
             def line(r):
                 return (r.get("verdict"), r.get("hardening"), r.get("level_passes"))
@@ -552,10 +581,14 @@ def build_parser():
     r.add_argument("files", nargs="*")
     r.add_argument("--all", action="store_true", help="every tasks/authored/*.json")
     r.add_argument("--ids", nargs="+")
+    r.add_argument("--shard", type=parse_shard, metavar="I/N",
+                   help="check only every N-th spec from the I-th (CI's sharded sample: shards 1..N check every spec "
+                        "once)")
     r.add_argument("--seeds", nargs="+", type=int)
     r.add_argument("--workers", type=int)
     r.add_argument("--level", choices=("quick", "standard", "full"),
-                   help="schema-4 specs: the verification level (default standard); legacy specs ignore it")
+                   help="schema-4 specs: the verification level (default standard; quick with --seeds, where only G1 "
+                        "and G2 are judged); legacy specs ignore it")
     r.add_argument("--perception", choices=("oracle", "realistic"))
     r.add_argument("--camera", choices=("room", "geometric"))
     r.add_argument("--gen", type=int, choices=(1, 2))
