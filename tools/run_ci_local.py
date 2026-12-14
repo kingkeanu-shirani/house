@@ -66,7 +66,7 @@ def main(arguments=None):
     p = argparse.ArgumentParser(description="run CI's steps on this machine")
     p.add_argument("--only", action="append", choices=names, help="run only this step (repeatable)")
     p.add_argument("--skip", action="append", choices=names, default=[], help="leave this step out (repeatable)")
-    p.add_argument("--jobs", type=int, help="green_tests.py's parallel processes (CI: 4)")
+    p.add_argument("--jobs", type=int, help="green_tests.py's parallel processes and run_check.py's --workers (CI: 4)")
     args = p.parse_args(arguments)
     out = tempfile.mkdtemp(prefix="house_ci_")
     home = os.path.join(out, "home")

@@ -334,11 +334,9 @@ git push origin --delete docs/fix-report
 ### 2.3 Protecting main
 
 On 2026-12-03, with your yes, the ruleset "Protect main" (id 28634961) was added: no force-push and no deletion of
-main, no bypass. It still has only those two rules (`deletion` and `non_fast_forward`).
+main, no bypass. On 2026-12-04 it gained a third rule, `required_status_checks`, with the 14 checks below.
 
-**Required status checks: not set yet, waiting on you.** No status check is required, so a red CI job blocks nothing.
-Phase 3 ([#22]) and Phase 2.3 ([#23]) are merged, so the job names are final. Require these 14 checks, named as in
-main's CI run on [3a53c1f]:
+**Required status checks: set (14).** These 14, named as in main's CI run on [3a53c1f]:
 
 ```text
 unit suite normal (ubuntu-24.04, Python 3.9)
@@ -366,6 +364,11 @@ gh api -X PUT repos/kingkeanu-shirani/house/rulesets/28634961 --input ruleset.js
 
 where `ruleset.json` holds all three rules: `deletion`, `non_fast_forward`, and `required_status_checks` with the 14
 checks above as contexts and `strict_required_status_checks_policy` false.
+
+**The sharded spec sample (your call, when its PR is ready).** CI's spec sample runs as its own job in 16 shards on
+each of the 4 configurations: 64 more checks, named `spec sample (<os>, Python <py>, shard <i>/16)` with `<os>`
+ubuntu-24.04 or windows-latest, `<py>` 3.9 or 3.14 and `<i>` 1 to 16 (docs/CONVENTIONS.md section 10). Until you add
+them to the contexts, a red shard blocks nothing.
 
 **The perf job's headroom ([#23], merged 2026-12-04): your call.** Since [#23], CI's perf job runs with headroom 2:
 every absolute bound is in effect doubled there (two ratio bounds keep their value; locally every bound is asserted

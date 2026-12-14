@@ -481,7 +481,7 @@ the cached idle rollout, `splits.verified_specs()` selecting `verdict == "HARDEN
 fingerprint (evidence v2 in `reports/verification.jsonl`), the hidden test manifest built in the evaluation mode, and
 the leaderboard's chance-corrected column (agent success rate minus the best constant policy's pass share, 19.4).
 12 authored specs are schema 4 (the pilot batch, docs/SCHEMA4_MIGRATION.md); none of them is HARDENED yet, so none
-counts as verified, although CI's spec step checks each on seed 41 (G1 and G2, above).
+counts as verified, although CI's spec sample checks each on seed 41 (G1 and G2, above).
 
 ## Results (`results/<run_id>/`)
 

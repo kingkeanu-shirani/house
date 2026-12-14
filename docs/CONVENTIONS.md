@@ -266,9 +266,10 @@ wear, take_off.
 
 ## 9. The slow set
 
-* **What.** `tests/slow_<topic>.py` holds tests too slow for the default suite (about 10 CPU seconds to 13 minutes each:
-  multi-day simulated waits, a full-level verification). The default suite keeps a fast form of the same check (a
-  smaller input or a twin); the slow test keeps the original. A check is moved, never dropped. Examples:
+* **What.** `tests/slow_<topic>.py` holds tests too slow for the default suite (about 10 CPU seconds to 35 minutes each:
+  multi-day simulated waits, a full-level verification, `tests/slow_spec_sample.py`'s two-level check of the authored
+  schema-4 specs). The default suite keeps a fast form of the same check (a smaller input or a twin); the slow test
+  keeps the original. A check is moved, never dropped. Examples:
   `tests/slow_eval_viewer.py` (a smaller input), `tests/slow_outdoor_plants_garden.py` and `_care.py`,
   `tests/slow_food.py`, `tests/slow_climate.py` (multi-day waits, with twins).
 * **Naming.** The default pattern `test_*.py` never matches `slow_*.py`, so `tools/green_tests.py N` and
@@ -313,13 +314,16 @@ wear, take_off.
 * **How many shards.** 16, sized from measured times so that no shard spends more than about an hour on spec checks once
   the catalog holds 743 authored specs (the core-500 wave's end: 231 legacy and 512 schema-4). On this repository's
   development machine, seed 41: a legacy spec costs 3.9 CPU-s on average (908 for the 231), a schema-4 pilot spec 100.4
-  at quick (1,205 for the 12; 1,977 at standard). Today's sample models at 897 s on 4 workers before the quick level and
-  636 s after; CI's slowest observed spec step, 45.5 minutes (Ubuntu, Python 3.9), makes a runner about 3.05 times this
-  machine, so that configuration drops to about 32 minutes. 743 specs cost 908 + 512 x 100.4 = 52,300 CPU-s, 665 minutes
-  of spec checks per configuration on 4 workers at that speed: 42 minutes per shard with 16 shards when balanced;
-  simulated with the measured costs (round robin, one schema-4 spec per worker, the last one's tail), the slowest of the
-  16 shards takes 54 minutes in the median catalog and 60 at the 95th percentile (14 shards: 60 and 66). The new specs
-  are assumed to cost like the 12 pilot specs; recount when they do not.
+  at quick (1,205 for the 12; 1,977 at standard: quick costs about 0.6 of standard). These absolute times depend on the
+  machine's load (an independent run measured 879 and 1,474 CPU-s for the 12, the same ratio); the runner factor below
+  is calibrated from the same measurements, so the projection holds as a ratio. Today's sample models at 897 s on 4
+  workers before the quick level and 636 s after; CI's slowest observed spec step, 45.5 minutes (Ubuntu, Python 3.9),
+  makes a runner about 3.05 times this machine, so that configuration drops to about 32 minutes. 743 specs cost 908 +
+  512 x 100.4 = 52,300 CPU-s, 665 minutes of spec checks per configuration on 4 workers at that speed; simulated with
+  the measured costs (round robin, one schema-4 spec per worker, the last one's tail), the slowest of the 16 shards
+  takes 54 minutes in the median catalog and 60 at the 95th percentile (14 shards: 60 and 66; the independent run's
+  recalibration gives 51 and 57, and 56 and 63). The new specs are assumed to cost like the 12 pilot specs; recount
+  when they do not.
 * **Adding a shard** changes the matrix list, the `/N` of the command and the job name together
   (`tests/test_ci_tools.py` fails otherwise) and adds four required checks: the owner adds them to the "Protect main"
   ruleset (an owner-only setting); until then the new shard runs but does not block a merge. Watch the slowest shard

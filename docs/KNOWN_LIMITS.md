@@ -48,9 +48,12 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     the 12 specs is HARDENED. At the standard level 10 are PROVISIONAL, mostly on battery (G3) and must-pass (G8)
     debt, T-35efe739c7c779-01 is PENDING_REVIEW (an escape waits for review) and T-e262f715d0bd60-01 is FAIL (score
     44). CI's `run_check.py run --all --seeds 41` passes all 12 on G1 and G2 there, at the quick level it uses on a
-    forced seed (the same G1 and G2 as at standard for all 12, measured 2026-12-14). A forced seed makes a schema-4
-    check a one-seed debugging run, which never rises above PROVISIONAL (and on one seed the 10 specs with answers
-    cannot show them varying, G5), so CI records that verdict as information and does not judge on it.
+    forced seed (the same G1 and G2 as at standard for all 12, measured 2026-12-14). So CI's spec sample no longer
+    runs the batteries and must-pass checks (S5) of any spec on any OS or Python; only the slow set's
+    `tests/slow_spec_sample.py` does, in the slow job's 4 configurations, for at most 12 schema-4 specs (all 12
+    today; an evenly spaced 12 once the wave adds more, so most specs then never run S5 in CI). A forced seed makes a
+    schema-4 check a one-seed debugging run, which never rises above PROVISIONAL (and on one seed the 10 specs with
+    answers cannot show them varying, G5), so CI records that verdict as information and does not judge on it.
   * **Open: 16 games in the 8 pilot specs left at schema 2 / 3.** G006 (T-151f6733397156-01, bleach water into the
     clean spare bucket): not attempted. G008-G010 (X-c77e2cbe7181f0-01): the draft reference's leak damages things
     outside its envelope and it acts on the valve before perceiving it. G049, G050 (T-b122adaae3586f-01): the draft

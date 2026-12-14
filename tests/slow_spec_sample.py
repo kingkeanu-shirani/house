@@ -2,11 +2,13 @@
 its forced seed (tools/run_check.py FORCED_LEVEL), because gates G1 and G2, the only ones judged there, are decided by
 stages S0-S4, which every level runs alike. This checks that on the authored specs: for every schema-4 spec of
 tasks/authored (the 12 pilot specs; past MAX_SPECS an evenly spaced sample of MAX_SPECS, so the cost stays bounded as
-the authoring wave adds specs), on seed 41, G1, G2 and CI's verdict are the same at quick and at standard. The
+the authoring wave adds specs), on seed 41, G1, G2 and CI's verdict are the same at quick and at standard; so that
+the equality cannot hold vacuously, both levels must decide G1 and G2, every spec must pass CI's bar at quick, and
+standard (only standard) must have run the batteries (S5). The
 standard run reuses the quick run's core trials through a run cache of its own (a hit is reused only when the spec,
 seeds, mode, code and environment are unchanged, and it is re-judged: house_sim/tasks/runcache.py), so it adds only
 what standard adds, the batteries (S5). tests/test_ci_tools.py (RunCheckCiSeedsTests) compares the two levels on specs
-that fail G1 or G2 too. About 19 minutes on the development machine (25 in strict mode). CI's slow job runs this
+that fail G1 or G2 too. About 25 minutes on the development machine (33 in strict mode). CI's slow job runs this
 file; locally: python tools/green_tests.py 4 "slow_*.py".
 """
 import glob
@@ -44,7 +46,7 @@ class QuickLevelOnForcedSeedsTests(unittest.TestCase):
         self.assertGreaterEqual(len(specs), 12)
         tmp = Path(tempfile.mkdtemp(prefix="slow_spec_sample_"))
         self.addCleanup(shutil.rmtree, str(tmp), True)
-        verdicts = {}
+        verdicts, ran = {}, {}
         # no split key from the developer's home or environment, as on CI (quick and standard never run the private
         # stages; this only keeps the key unread)
         with mock.patch.dict(os.environ, {"HOUSE_AI_SPLIT_KEY": ""}), \
@@ -56,8 +58,19 @@ class QuickLevelOnForcedSeedsTests(unittest.TestCase):
                     line = run_check.hardened_result(record, name, level, forced=True)
                     verdicts.setdefault(spec["catalog_id"], {})[level] = (
                         line["gates"]["G1"], line["gates"]["G2"], line["verdict"])
+                    ran.setdefault(spec["catalog_id"], {})[level] = (
+                        "S5" in (record.get("cpu_by_stage") or {}), (record.get("battery") or {}).get("ran") is True)
+        report = json.dumps({"verdicts": verdicts, "S5 and battery ran": ran}, indent=1, sort_keys=True)
+        self.assertEqual(len(verdicts), len(specs), report)
+        # not a vacuous equality (a crash gives None gates at both levels, a missing battery no S5 at standard): both
+        # levels decided G1 and G2, every spec passes CI's bar at quick, and only standard ran the batteries
+        for cid in sorted(verdicts):
+            with self.subTest(cid=cid):
+                self.assertTrue(all(isinstance(g, bool) for v in verdicts[cid].values() for g in v[:2]), report)
+                self.assertEqual(verdicts[cid]["quick"][2], "pass", report)
+                self.assertEqual(ran[cid], {"quick": (False, False), "standard": (True, True)}, report)
         differ = {cid: v for cid, v in sorted(verdicts.items()) if v["quick"] != v["standard"]}
-        self.assertEqual(differ, {}, json.dumps(verdicts, indent=1, sort_keys=True))
+        self.assertEqual(differ, {}, report)
 
 
 if __name__ == "__main__":

@@ -1215,7 +1215,7 @@ class RunCheckCiSeedsTests(unittest.TestCase):
         self.assertEqual(entry["failing"], ["T-run-check-52", "T-run-check-53", "T-run-check-54"])
         self.assertEqual(entry["allowlisted"], [])
         summary = json.loads(text.strip().splitlines()[-1])
-        self.assertIn(summary["hardening"]["T-run-check-51"], ("FAIL", "PROVISIONAL"))     # information, at most this
+        self.assertEqual(summary["hardening"]["T-run-check-51"], "FAIL")     # information (standard: PROVISIONAL)
         self.assertFalse(summary["ok"])
         self.assertEqual(json.loads(texts["standard"].strip().splitlines()[-1])["hardening"]["T-run-check-51"],
                          "PROVISIONAL")
