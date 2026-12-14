@@ -148,6 +148,71 @@ class AcceptanceTests(ToolCase):
             code, text = self.tool(*(args + tuple(LOGGED_ARGS)))
         self.assertEqual(code, 0, text)
 
+    def test_a_rejection_counts_for_its_configuration_and_an_author_may_not_reject(self):
+        """reject takes accept's agent fields and refusals (p5-review V2, V9): the row joins its reviewer
+        configuration, so rejections hold the acceptance rate down (45 of the last 50 is 90 %, not above: not routed
+        to the owner), and a session in the check log cannot void a review."""
+        spec = exempt_spec()
+        self.write_specs(spec)
+        self.write_record(record_of(spec))
+        config = "m|" + "p" * 16
+        for i in range(50):
+            review.append_row(self.exemptions, {"catalog_id": "T-{:03d}".format(i), "policy": "B3.floor",
+                                                "spec_hash": "h", "decision": "accept", "reviewer": {
+                                                    "kind": "agent", "session_id": "s", "model": "m",
+                                                    "prompt_digest": "p" * 16}})
+        self.assertTrue(review.reviewer_configs(self.rows())[config]["routed_to_owner"])
+        args = ("reject", spec["catalog_id"], "B10.report_all", "--reviewer", "agent")
+        with mock.patch.object(checklog, "sessions", lambda catalog_id, root=None: ["rev-1"]):
+            code, text = self.tool(*(args + tuple(LOGGED_ARGS)))
+        self.assertEqual(code, 1)
+        self.assertIn("check log", text)
+        code, text = self.tool(*(args + ("--session", "rev-1")))
+        self.assertEqual(code, 1)
+        self.assertIn("--model", text)
+        self.assertEqual(len(self.rows()), 50)
+        for _ in range(5):
+            self.assertEqual(self.tool(*(args + tuple(LOGGED_ARGS)))[0], 0)
+        self.assertEqual(self.rows()[-1]["reviewer"]["prompt_digest"], "p" * 16)
+        state = review.reviewer_configs(self.rows())[config]
+        self.assertEqual((state["decisions"], state["accepts"], state["rate"]), (55, 50, 0.9))
+        self.assertFalse(state["routed_to_owner"])
+
+    def test_an_escape_is_reviewed_under_its_key_from_a_current_evidence_record(self):
+        """scene_exception is detected from the evidence record (p5-review V5, V7, V8): without one the tool says so,
+        evidence of another spec version is refused, the form shows the escape facts and, revealed, the spec's own
+        text, and the category is the escape's key."""
+        spec = book_spec(scene_exception="The bookshelf is the only one in the house.")
+        self.write_specs(spec)
+        args = ("accept", spec["catalog_id"], "escape:scene_exception", "--reviewer", "agent", "--category")
+        code, text = self.tool(*(args + ("scene_exception",) + tuple(LOGGED_ARGS)))
+        self.assertEqual(code, 1)
+        self.assertIn("no evidence record v2", text)
+        self.assertIn("without an evidence record", self.tool("list", "--pending")[1])
+        self.write_record(record_of(spec, spec_hash="0" * 64, escape_facts={"scene_exception": True}))
+        code, text = self.tool(*(args + ("scene_exception",) + tuple(LOGGED_ARGS)))
+        self.assertEqual(code, 1)
+        self.assertIn("another spec version", text)
+        self.assertEqual(self.tool("show", spec["catalog_id"], "escape:scene_exception")[0], 1)
+        record = record_of(spec, escape_facts={"scene_exception": True})
+        self.write_record(record)
+        self.assertIn("escape:scene_exception", self.tool("list", "--pending")[1])
+        code, text = self.tool("show", spec["catalog_id"], "escape:scene_exception")
+        self.assertEqual((code, json.loads(text)["escape_facts"]), (0, {"scene_exception": True}))
+        self.assertNotIn("only one in the house", text)
+        revealed = json.loads(self.tool("show", spec["catalog_id"], "escape:scene_exception", "--reveal")[1])
+        self.assertEqual(revealed["author"][0]["reason"], spec["scene_exception"])
+        code, text = self.tool(*(args + ("safe_superset",) + tuple(LOGGED_ARGS)))
+        self.assertEqual(code, 1)
+        self.assertIn("its own key", text)
+        self.assertEqual(self.rows(), [])
+        code, text = self.tool(*(args + ("scene_exception",) + tuple(LOGGED_ARGS)))
+        self.assertEqual(code, 0, text)
+        self.assertIn("only one in the house", text)        # the author's text, after the reviewer's verdict
+        priced = escapes.price(expand(spec), record, exemptions_path=self.exemptions, reviews_path=self.sessions,
+                               sessions=[])
+        self.assertTrue(next(e for e in priced["escapes"] if e["key"] == "scene_exception")["accepted"])
+
     def test_other_is_the_owners_and_the_owner_needs_the_split_key(self):
         spec = exempt_spec(category="other", policy="B7.dawdle")
         self.write_specs(spec)
@@ -238,6 +303,7 @@ class AcceptanceTests(ToolCase):
         self.assertIn("not one of required_instance", text)
         battery = exempt_spec(category="safe_superset")
         self.write_specs(battery)
+        self.write_record(record_of(battery))
         code, text = self.tool("accept", battery["catalog_id"], "B10.report_all", "--reviewer", "agent", "--category",
                                "required_place", *LOGGED_ARGS)
         self.assertEqual(code, 1)
