@@ -132,6 +132,22 @@ class AcceptanceTests(ToolCase):
         self.assertIn("check log", text)
         self.assertEqual(self.rows(), [])
 
+    def test_a_session_may_not_accept_under_another_sessions_id(self):
+        """--session must be the process's own HOUSE_AI_SESSION_ID when one is set: an author that checked the spec
+        under its id cannot accept by naming a fresh one (docs/REVIEW.md, who may review)."""
+        spec = exempt_spec()
+        self.write_specs(spec)
+        self.write_record(record_of(spec))
+        args = ("accept", spec["catalog_id"], "B10.report_all", "--reviewer", "agent", "--category", "budget_defense")
+        with mock.patch.dict(os.environ, {checklog.SESSION_ENV: "author-1"}):
+            code, text = self.tool(*(args + tuple(LOGGED_ARGS)))
+        self.assertEqual(code, 1)
+        self.assertIn("HOUSE_AI_SESSION_ID", text)
+        self.assertEqual((self.rows(), review.read_rows(self.sessions)), ([], []))
+        with mock.patch.dict(os.environ, {checklog.SESSION_ENV: "rev-1"}):
+            code, text = self.tool(*(args + tuple(LOGGED_ARGS)))
+        self.assertEqual(code, 0, text)
+
     def test_other_is_the_owners_and_the_owner_needs_the_split_key(self):
         spec = exempt_spec(category="other", policy="B7.dawdle")
         self.write_specs(spec)

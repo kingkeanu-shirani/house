@@ -15,7 +15,8 @@ by the maintainer outside the public tree.
 | A reviewer agent | Its session is logged in `catalog/review/review_sessions.jsonl` with its session id, model, prompt digest and transcript digest. The session never appears in the catalog id's check log (`catalog/review/check_log/<domain>.jsonl`) and did not propose the exemption. Never for `other`. |
 
 `approval.author` in a spec is information, not evidence of independence. A session that wrote or iterated on a spec
-cannot accept for it. Run `--check` under your own `HOUSE_AI_SESSION_ID` only on specs you will not review.
+cannot accept for it. Run `--check` under your own `HOUSE_AI_SESSION_ID` only on specs you will not review. `accept`
+refuses a `--session` that differs from the process's `HOUSE_AI_SESSION_ID` when that is set.
 
 ## The blind review form
 

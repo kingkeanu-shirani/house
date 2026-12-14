@@ -22,7 +22,7 @@ which `house_sim.tasks.escapes` reads for gate G9. This tool is what writes them
 * **Who may sign**: `--reviewer owner` only where the split key is (the row is signed with `escapes.sign`, so a row
   written by hand does not count); otherwise an agent session, logged in catalog/review/review_sessions.jsonl with its
   model, prompt digest and transcript digest, that never appears in the catalog id's check log and did not propose the
-  exemption. Category `other` is the owner's only.
+  exemption; `--session` must equal HOUSE_AI_SESSION_ID when that is set. Category `other` is the owner's only.
 * **Blind review**: `show` prints the policy, its outcome, labels and charged deltas, the instruction and the analysis
   record, without the author's category and reason; `accept` takes the reviewer's own category and reason and refuses
   when the categories differ (`show --reveal` prints the author's text once the reviewer has written theirs).
@@ -736,7 +736,12 @@ def cmd_accept(args):
         if category == "other":
             print("refused: category 'other' is accepted only by the owner (decision 6)")
             return 1
-        session = (args.session or checklog.session_id() or "").strip()
+        own = checklog.session_id()
+        session = (args.session or own or "").strip()
+        if own != checklog.UNKNOWN and session != own:
+            # the check log knows a session by HOUSE_AI_SESSION_ID: a process may not review under another id
+            print("refused: --session {!r} is not this process's HOUSE_AI_SESSION_ID {!r}".format(session, own))
+            return 1
         missing = [name for name, value in (("--session", session if session != checklog.UNKNOWN else ""),
                                             ("--model", args.model), ("--prompt-digest", args.prompt_digest),
                                             ("--transcript-digest", args.transcript_digest)) if not value]
