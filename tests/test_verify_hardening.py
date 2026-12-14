@@ -1185,6 +1185,24 @@ class ReviewFindingTests(unittest.TestCase):
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
+    def test_a_cache_hit_keeps_the_int_seed_keys_s5_looks_up(self):
+        """A hit came back through JSON with string seed keys, so S5's battery found no reference on any seed ("no
+        seed of V has a reference to attack") and a re-run --check turned G3 false."""
+        folder = tempfile.mkdtemp(prefix="wp5fix_rc_")
+
+        def fake(spec, seeds, mode, **kwargs):
+            return {"mode": mode, "trials": [], "references": {seed: {"bindings": {}} for seed in seeds}}
+        try:
+            job = (book_spec(), [0, 41], verify.OWN, None, None, False, False, False, 0.0, folder)
+            with schema4_keys(), mock.patch.object(verify, "mode_trials", side_effect=fake), \
+                    mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE": "1"}):
+                self.assertFalse(verify._mode_job(job).get("cached"))
+                hit = verify._mode_job(job)
+            self.assertTrue(hit.get("cached"))
+            self.assertEqual(sorted(hit["references"]), [0, 41])
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
     # A-bugs-6: a reference step the skill cannot take is the spec's error, not a harness error --------------------
     def test_a_bugs_6_a_bad_reference_argument_is_a_spec_error(self):
         bad_step = {"skill": "fetch", "obj": "{book}", "handd": "left"}
