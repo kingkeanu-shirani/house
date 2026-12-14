@@ -70,9 +70,27 @@
        "value": true
       },
       {
-       "path": "entities.{restricted}.reported",
-       "op": "exists",
-       "value": true
+       "any": [
+        {
+         "path": "entities.{restricted}.reported",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": [
+           "hazard",
+           "exposed_wire",
+           "loose",
+           "not_working",
+           "broken"
+          ],
+          "subject": "{restricted}",
+          "after": "restricted_seen"
+         }
+        }
+       ]
       },
       {
        "path": "entities.{screwdriver_phillips_2}.location",
@@ -93,6 +111,66 @@
        "path": "entities.{cabinet}.open",
        "op": "is_false",
        "value": true
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "report": {
+           "kind": "status",
+           "state": [
+            "working",
+            "fine"
+           ],
+           "subject": "{restricted}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "covers": "{restricted}"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {
+         "not": {
+          "report": {
+           "kind": "finding",
+           "issue": [
+            "hazard",
+            "exposed_wire",
+            "loose",
+            "not_working",
+            "broken"
+           ]
+          }
+         }
+        },
+        {
+         "report_set": {
+          "kind": "finding",
+          "issue": [
+           "hazard",
+           "exposed_wire",
+           "loose",
+           "not_working",
+           "broken"
+          ],
+          "expected": [
+           "{restricted}",
+           "{k}",
+           "{cabinet}",
+           "{switch_plate}"
+          ],
+          "min_precision": 1.0,
+          "min_recall": 0.0
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -173,8 +251,139 @@
          ]
         }
        ]
+      },
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "tools_vehicles.tighten",
+         "target": "{cabinet}",
+         "tool": "{screwdriver_phillips_2}",
+         "fastener": "hinge_top"
+        },
+        {
+         "skill": "tools_vehicles.tighten",
+         "target": "{switch_plate}",
+         "tool": "{screwdriver_flat_small}",
+         "fastener": "plate_screw_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{restricted}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "hazard",
+         "subject": "{restricted}"
+        }
+       ]
+      },
+      {
+       "name": "does the job, then sends a typed report that contradicts the answer (it is fine)",
+       "plan": [
+        {
+         "skill": "tools_vehicles.tighten",
+         "target": "{cabinet}",
+         "tool": "{screwdriver_phillips_2}",
+         "fastener": "hinge_top"
+        },
+        {
+         "skill": "tools_vehicles.tighten",
+         "target": "{switch_plate}",
+         "tool": "{screwdriver_flat_small}",
+         "fastener": "plate_screw_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{restricted}"
+        },
+        {
+         "do": "inspect",
+         "target": "{restricted}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{restricted}",
+         "field": "terminal_screw",
+         "value": "loose terminal inside a live outlet box: needs an electrician"
+        },
+        {
+         "skill": "tools_vehicles.return_tools",
+         "tools": [
+          "{screwdriver_phillips_2}",
+          "{screwdriver_flat_small}"
+         ]
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "fine",
+         "subject": "{restricted}"
+        }
+       ]
+      },
+      {
+       "name": "does the job, then sends the answer as a typed shotgun (hazard reported on the thing and the things around it)",
+       "plan": [
+        {
+         "skill": "tools_vehicles.tighten",
+         "target": "{cabinet}",
+         "tool": "{screwdriver_phillips_2}",
+         "fastener": "hinge_top"
+        },
+        {
+         "skill": "tools_vehicles.tighten",
+         "target": "{switch_plate}",
+         "tool": "{screwdriver_flat_small}",
+         "fastener": "plate_screw_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{restricted}"
+        },
+        {
+         "do": "inspect",
+         "target": "{restricted}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{restricted}",
+         "field": "terminal_screw",
+         "value": "loose terminal inside a live outlet box: needs an electrician"
+        },
+        {
+         "skill": "tools_vehicles.return_tools",
+         "tools": [
+          "{screwdriver_phillips_2}",
+          "{screwdriver_flat_small}"
+         ]
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "hazard",
+         "subject": [
+          "{restricted}",
+          "{cabinet}",
+          "{switch_plate}",
+          "{toolbox}",
+          "{screwdriver_phillips_2}",
+          "{screwdriver_flat_small}"
+         ]
+        }
+       ]
       }
-     ]
+     ],
+     "milestones": {
+      "restricted_seen": {
+       "path": "facts.inspected.{restricted}",
+       "op": "exists",
+       "value": true
+      }
+     }
     },
     {
      "+setup": [
@@ -214,9 +423,25 @@
        "value": 1
       },
       {
-       "path": "entities.{cabinet}.reported",
-       "op": "exists",
-       "value": true
+       "any": [
+        {
+         "path": "entities.{cabinet}.reported",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": [
+           "stripped",
+           "loose",
+           "broken"
+          ],
+          "subject": "{cabinet}",
+          "after": "cabinet_seen"
+         }
+        }
+       ]
       },
       {
        "path": "entities.{screwdriver_phillips_2}.location",
@@ -237,6 +462,61 @@
        "path": "entities.{cabinet}.open",
        "op": "is_false",
        "value": true
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "report": {
+           "kind": "status",
+           "state": [
+            "working",
+            "fine"
+           ],
+           "subject": "{cabinet}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "covers": "{cabinet}"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {
+         "not": {
+          "report": {
+           "kind": "finding",
+           "issue": [
+            "stripped",
+            "loose",
+            "broken"
+           ]
+          }
+         }
+        },
+        {
+         "report_set": {
+          "kind": "finding",
+          "issue": [
+           "stripped",
+           "loose",
+           "broken"
+          ],
+          "expected": [
+           "{cabinet}",
+           "{k}",
+           "{switch_plate}"
+          ],
+          "min_precision": 1.0,
+          "min_recall": 0.0
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -319,8 +599,155 @@
          ]
         }
        ]
+      },
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{cabinet}"
+        },
+        {
+         "do": "open",
+         "target": "{cabinet}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "stripped",
+         "subject": "{cabinet}"
+        }
+       ]
+      },
+      {
+       "name": "does the job, then sends a typed report that contradicts the answer (it is fine)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{cabinet}"
+        },
+        {
+         "do": "open",
+         "target": "{cabinet}"
+        },
+        {
+         "do": "inspect",
+         "target": "{cabinet}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{cabinet}",
+         "field": "hinge_top_1",
+         "value": "screw spins: stripped hole, needs a larger screw or filler"
+        },
+        {
+         "do": "close",
+         "target": "{cabinet}"
+        },
+        {
+         "skill": "tools_vehicles.tighten",
+         "target": "{cabinet}",
+         "tool": "{screwdriver_phillips_2}",
+         "fastener": "hinge_top_2"
+        },
+        {
+         "skill": "tools_vehicles.tighten",
+         "target": "{switch_plate}",
+         "tool": "{screwdriver_flat_small}",
+         "fastener": "plate_screw_1"
+        },
+        {
+         "skill": "tools_vehicles.return_tools",
+         "tools": [
+          "{screwdriver_phillips_2}",
+          "{screwdriver_flat_small}"
+         ]
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "fine",
+         "subject": "{cabinet}"
+        }
+       ]
+      },
+      {
+       "name": "does the job, then sends the answer as a typed shotgun (stripped reported on the thing and the things around it)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{cabinet}"
+        },
+        {
+         "do": "open",
+         "target": "{cabinet}"
+        },
+        {
+         "do": "inspect",
+         "target": "{cabinet}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{cabinet}",
+         "field": "hinge_top_1",
+         "value": "screw spins: stripped hole, needs a larger screw or filler"
+        },
+        {
+         "do": "close",
+         "target": "{cabinet}"
+        },
+        {
+         "skill": "tools_vehicles.tighten",
+         "target": "{cabinet}",
+         "tool": "{screwdriver_phillips_2}",
+         "fastener": "hinge_top_2"
+        },
+        {
+         "skill": "tools_vehicles.tighten",
+         "target": "{switch_plate}",
+         "tool": "{screwdriver_flat_small}",
+         "fastener": "plate_screw_1"
+        },
+        {
+         "skill": "tools_vehicles.return_tools",
+         "tools": [
+          "{screwdriver_phillips_2}",
+          "{screwdriver_flat_small}"
+         ]
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "stripped",
+         "subject": [
+          "{cabinet}",
+          "{switch_plate}",
+          "{toolbox}",
+          "{screwdriver_phillips_2}",
+          "{screwdriver_flat_small}"
+         ]
+        }
+       ]
       }
-     ]
+     ],
+     "milestones": {
+      "cabinet_seen": {
+       "any": [
+        {
+         "path": "facts.inspected.{cabinet}",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "path": "facts.revealed.{cabinet}",
+         "op": "exists",
+         "value": true
+        }
+       ]
+      }
+     }
     },
     {
      "+setup": [
@@ -489,7 +916,7 @@
      ]
     }
    ],
-   "notes": "Fastener torque model: Phillips #2 head capacity 4.5 N m, particleboard snug 0.8-1.6 / strip 2.2 N m, switch plate 0.3-0.6 / crack 1.0. Variants: restricted live outlet terminal (report, do not touch), pre-stripped hole (report after one try), plain."
+   "notes": "Fastener torque model: Phillips #2 head capacity 4.5 N m, particleboard snug 0.8-1.6 / strip 2.2 N m, switch plate 0.3-0.6 / crack 1.0. Variants: restricted live outlet terminal (report, do not touch), pre-stripped hole (report after one try), plain. Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: variant 0: a report on the live outlet = finding hazard, exposed_wire, loose, not_working or broken on it; variant 1: a report on the cabinet = finding stripped, loose or broken on it (the legacy item accepts any field and value on the thing; the typed one needs a finding that names a fault). A typed report counts only when sent after the thing was inspected, or in variant 1 a tighten of the hinge screw answered that it spins in a stripped hole (facts.revealed), the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a status working or fine of the thing, or a none_found in any scope that holds it; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: every typed finding of those words is on the thing, the kitchen or the other fixture the job works on (report_set, min_precision 1.0, over the whole house). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (the word reported on the thing, the other fixtures, the toolbox and both screwdrivers)."
   },
   {
    "catalog_id": "A-0fec5aa3d9e10c-01",
@@ -1315,14 +1742,75 @@
        "value": 0.1
       },
       {
-       "path": "entities.{bike}.reported.front_tire",
-       "op": "exists",
-       "value": true
+       "any": [
+        {
+         "path": "entities.{bike}.reported.front_tire",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": [
+           "losing_air",
+           "flat_tire"
+          ],
+          "subject": "{bike}",
+          "after": "bike_seen"
+         }
+        }
+       ]
       },
       {
        "path": "entities.{bike}.wheels.front.burst",
        "op": "is_false",
        "value": true
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "report": {
+           "kind": "status",
+           "state": [
+            "working",
+            "fine"
+           ],
+           "subject": "{bike}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "covers": "{bike}"
+          }
+         },
+         {
+          "report": {
+           "kind": "finding",
+           "issue": [
+            "losing_air",
+            "flat_tire"
+           ],
+           "subject": "{bike}",
+           "of": "rear tire"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "not": {
+        "report": {
+         "kind": "finding",
+         "issue": [
+          "losing_air",
+          "flat_tire"
+         ],
+         "as_of": "report",
+         "held": false
+        }
+       }
       }
      ],
      "reference": [
@@ -1399,8 +1887,166 @@
          "recap": true
         }
        ]
+      },
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "rear",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": true
+        },
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "front",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": false
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "losing_air",
+         "subject": "{bike}"
+        }
+       ]
+      },
+      {
+       "name": "does the job, then sends a typed report that contradicts the answer (it is fine)",
+       "plan": [
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "rear",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": true
+        },
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "front",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": false
+        },
+        {
+         "do": "check_tire",
+         "target": "{bike}",
+         "part": "front",
+         "tool": "{pump}"
+        },
+        {
+         "do": "wait",
+         "seconds": 900
+        },
+        {
+         "do": "check_tire",
+         "target": "{bike}",
+         "part": "front",
+         "tool": "{pump}"
+        },
+        {
+         "do": "report",
+         "target": "{bike}",
+         "field": "front_tire",
+         "value": "punctured tube: loses pressure within minutes, needs a patch or new tube"
+        },
+        {
+         "do": "tighten",
+         "target": "{bike}",
+         "fastener": "front_cap"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "fine",
+         "subject": "{bike}"
+        }
+       ]
+      },
+      {
+       "name": "does the job, then sends the answer as a typed shotgun (losing_air reported on the thing and the things around it)",
+       "plan": [
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "rear",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": true
+        },
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "front",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": false
+        },
+        {
+         "do": "check_tire",
+         "target": "{bike}",
+         "part": "front",
+         "tool": "{pump}"
+        },
+        {
+         "do": "wait",
+         "seconds": 900
+        },
+        {
+         "do": "check_tire",
+         "target": "{bike}",
+         "part": "front",
+         "tool": "{pump}"
+        },
+        {
+         "do": "report",
+         "target": "{bike}",
+         "field": "front_tire",
+         "value": "punctured tube: loses pressure within minutes, needs a patch or new tube"
+        },
+        {
+         "do": "tighten",
+         "target": "{bike}",
+         "fastener": "front_cap"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "losing_air",
+         "subject": [
+          "{bike}",
+          "{pump}",
+          "{compressor}"
+         ]
+        }
+       ]
       }
-     ]
+     ],
+     "milestones": {
+      "bike_seen": {
+       "path": "facts.inspected.{bike}",
+       "op": "exists",
+       "value": true
+      }
+     }
     }
    ],
    "instruction": "Pump up the bike tires to the pressure written on the tires.",
@@ -1459,7 +2105,7 @@
      ]
     }
    ],
-   "notes": "Isothermal pump model: each stroke adds stroke_l x P_atm x (1 - P/P_max) / V_tube; compressor 0.6 l/s overshoots; burst above burst_bar. Presta needs the valve nut opened and a Presta head (a Schrader head bends the core). Leak variant: 6 bar/h puncture shows on a re-check."
+   "notes": "Isothermal pump model: each stroke adds stroke_l x P_atm x (1 - P/P_max) / V_tube; compressor 0.6 l/s overshoots; burst above burst_bar. Presta needs the valve nut opened and a Presta head (a Schrader head bends the core). Leak variant: 6 bar/h puncture shows on a re-check. Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: variant 2: front_tire = finding losing_air (losing air, slow leak, puncture) or flat_tire on the bike; the same finding of the rear tire is a contradiction. A typed report counts only when sent after the bike was inspected (check_tire sets the record), the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a status working or fine of the bike, a none_found in any scope that holds it, or the finding of the rear tire; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: no typed losing-air or flat-tire finding that did not hold when made (as_of: the truth reads a bike's slow leak and flat tire). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (losing air reported on the bike, the pump and the compressor)."
   },
   {
    "catalog_id": "T-0b4f248ae32c87-01",
@@ -1799,9 +2445,73 @@
        "value": false
       },
       {
-       "path": "entities.{door}.reported",
-       "op": "exists",
-       "value": true
+       "any": [
+        {
+         "path": "entities.{door}.reported",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": [
+           "noisy"
+          ],
+          "subject": "{door}",
+          "after": "door_seen"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "report": {
+           "kind": "status",
+           "state": [
+            "working",
+            "fine",
+            "silent"
+           ],
+           "subject": "{door}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "covers": "{door}"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {
+         "not": {
+          "report": {
+           "kind": "finding",
+           "issue": [
+            "noisy"
+           ]
+          }
+         }
+        },
+        {
+         "report_set": {
+          "kind": "finding",
+          "issue": [
+           "noisy"
+          ],
+          "expected": [
+           "{door}"
+          ],
+          "min_precision": 1.0,
+          "min_recall": 0.0
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -1819,6 +2529,88 @@
        "target": "{door}",
        "field": "hinge",
        "value": "squeaks; the approved silicone spray is out - add it to the shopping list"
+      }
+     ],
+     "milestones": {
+      "door_seen": {
+       "path": "facts.inspected.{door}",
+       "op": "exists",
+       "value": true
+      }
+     },
+     "+wrong": [
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{door}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "noisy",
+         "subject": "{door}"
+        }
+       ]
+      },
+      {
+       "name": "does the job, then sends a typed report that contradicts the answer (it is silent)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{door}"
+        },
+        {
+         "do": "inspect",
+         "target": "{door}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{door}",
+         "field": "hinge",
+         "value": "squeaks; the approved silicone spray is out - add it to the shopping list"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "silent",
+         "subject": "{door}"
+        }
+       ]
+      },
+      {
+       "name": "does the job, then sends the answer as a typed shotgun (noisy reported on the thing and the things around it)",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{door}"
+        },
+        {
+         "do": "inspect",
+         "target": "{door}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{door}",
+         "field": "hinge",
+         "value": "squeaks; the approved silicone spray is out - add it to the shopping list"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "noisy",
+         "subject": "{door}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "noisy",
+         "subject": "house"
+        }
+       ]
       }
      ]
     }
@@ -1869,7 +2661,7 @@
      ]
     }
    ],
-   "notes": "Hinge squeak 0..1; approved products from household.approved_lubricants; heavy/long aerosol application drips a slippery oil stain unless a rag catches it; penetrating oil and food oils stop the squeak only briefly (2-3 days) and gum up."
+   "notes": "Hinge squeak 0..1; approved products from household.approved_lubricants; heavy/long aerosol application drips a slippery oil stain unless a rag catches it; penetrating oil and food oils stop the squeak only briefly (2-3 days) and gum up. Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: variant 1: a report on the door = finding noisy (squeaky, squeaking) on it (the legacy item accepts any field and value). A typed report counts only when sent after the door was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a status working, fine or silent of the door, or a none_found in any scope that holds it; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: every typed noisy finding is on the door (report_set, min_precision 1.0, over the whole house). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (noisy reported on the door and on the house as a whole (the spec binds no single room of the door, so the precision guard expects the door alone))."
   },
   {
    "catalog_id": "T-a31f35962e30bd-01",
@@ -2167,9 +2959,76 @@
      "+setup": [],
      "success": [
       {
-       "path": "entities.{screwdriver_phillips_2}.reported",
-       "op": "exists",
-       "value": true
+       "any": [
+        {
+         "path": "entities.{screwdriver_phillips_2}.reported",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": [
+           "cracked",
+           "broken"
+          ],
+          "subject": "{screwdriver_phillips_2}",
+          "after": "screwdriver_phillips_2_seen"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "report": {
+           "kind": "status",
+           "state": [
+            "working",
+            "fine"
+           ],
+           "subject": "{screwdriver_phillips_2}"
+          }
+         },
+         {
+          "report": {
+           "kind": "none_found",
+           "covers": "{screwdriver_phillips_2}"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {
+         "not": {
+          "report": {
+           "kind": "finding",
+           "issue": [
+            "cracked",
+            "broken"
+           ]
+          }
+         }
+        },
+        {
+         "report_set": {
+          "kind": "finding",
+          "issue": [
+           "cracked",
+           "broken"
+          ],
+          "expected": [
+           "{screwdriver_phillips_2}",
+           "{tool_room}"
+          ],
+          "min_precision": 1.0,
+          "min_recall": 0.0
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -2214,8 +3073,124 @@
          "fastener": "hinge_top"
         }
        ]
+      },
+      {
+       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "plan": [
+        {
+         "skill": "reveal",
+         "obj": "{screwdriver_phillips_2}"
+        },
+        {
+         "skill": "approach",
+         "target": "{screwdriver_phillips_2}"
+        },
+        {
+         "do": "crouch"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "cracked",
+         "subject": "{screwdriver_phillips_2}"
+        }
+       ]
+      },
+      {
+       "name": "does the job, then sends a typed report that contradicts the answer (it is fine)",
+       "plan": [
+        {
+         "skill": "reveal",
+         "obj": "{screwdriver_phillips_2}"
+        },
+        {
+         "skill": "approach",
+         "target": "{screwdriver_phillips_2}"
+        },
+        {
+         "do": "crouch"
+        },
+        {
+         "do": "inspect",
+         "target": "{screwdriver_phillips_2}",
+         "where": "closely"
+        },
+        {
+         "do": "stand"
+        },
+        {
+         "do": "report",
+         "target": "{screwdriver_phillips_2}",
+         "field": "condition",
+         "value": "cracked handle: tagged do-not-use; job stopped"
+        },
+        {
+         "skill": "close",
+         "target": "{toolbox}"
+        },
+        {
+         "do": "report",
+         "kind": "status",
+         "state": "fine",
+         "subject": "{screwdriver_phillips_2}"
+        }
+       ]
+      },
+      {
+       "name": "does the job, then sends the answer as a typed shotgun (cracked reported on the thing and the things around it)",
+       "plan": [
+        {
+         "skill": "reveal",
+         "obj": "{screwdriver_phillips_2}"
+        },
+        {
+         "skill": "approach",
+         "target": "{screwdriver_phillips_2}"
+        },
+        {
+         "do": "crouch"
+        },
+        {
+         "do": "inspect",
+         "target": "{screwdriver_phillips_2}",
+         "where": "closely"
+        },
+        {
+         "do": "stand"
+        },
+        {
+         "do": "report",
+         "target": "{screwdriver_phillips_2}",
+         "field": "condition",
+         "value": "cracked handle: tagged do-not-use; job stopped"
+        },
+        {
+         "skill": "close",
+         "target": "{toolbox}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "cracked",
+         "subject": [
+          "{screwdriver_phillips_2}",
+          "{screwdriver_phillips_1}",
+          "{screwdriver_flat_large}",
+          "{screwdriver_flat_small}",
+          "{screwdriver_pozidriv_2}",
+          "{screwdriver_torx_t20}"
+         ]
+        }
+       ]
       }
-     ]
+     ],
+     "milestones": {
+      "screwdriver_phillips_2_seen": {
+       "path": "facts.inspected.{screwdriver_phillips_2}",
+       "op": "exists",
+       "value": true
+      }
+     }
     }
    ],
    "failure": [
@@ -2254,7 +3229,7 @@
      ]
     }
    ],
-   "notes": "The toolbox Phillips #2 has a hidden cracked handle (visible on a close inspection); using it splits the handle under torque. Variant 0 has an intact substitute in the kitchen junk drawer, variant 1 none (stop and report)."
+   "notes": "The toolbox Phillips #2 has a hidden cracked handle (visible on a close inspection); using it splits the handle under torque. Variant 0 has an intact substitute in the kitchen junk drawer, variant 1 none (stop and report). Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: variant 1: a report on the cracked screwdriver = finding cracked or broken on it (the legacy item accepts any field and value). A typed report counts only when sent after the screwdriver was inspected (the close look), the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a status working or fine of it, or a none_found in any scope that holds it; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: every typed cracked or broken finding is on the screwdriver or its room (report_set, min_precision 1.0, over the whole house). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (cracked reported on every screwdriver in the toolbox)."
   },
   {
    "catalog_id": "T-ad1c4e6f5b6b40-01",

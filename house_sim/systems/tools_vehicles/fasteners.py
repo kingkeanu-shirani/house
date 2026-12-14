@@ -27,7 +27,7 @@ import copy
 import math
 
 from ...kernel import geometry, physics
-from ...kernel.actions import action
+from ...kernel.actions import action, revealed
 from ...kernel.phys import events as kevents
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook, inspector, run_hooks
@@ -602,6 +602,7 @@ def turn(ctx, eid, fid, tighten, tool_id, torque=None, turns=None, axial="firm",
             st["cranks"] = int(st.get("cranks", 0)) + 1
             st["torque_nm"] = 0.05
             notes.append("the screw spins without tightening: the hole is stripped")
+            revealed(eid, "stripped")(w)            # the result names the hidden fault (evidence for a report)
             if st["cranks"] == 2:
                 st["hole_enlarged"] = True
                 C.add_damage(m, "stripped_hole", 0.5)

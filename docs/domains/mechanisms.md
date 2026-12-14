@@ -24,7 +24,7 @@ body; v3.1 sweep): section 16.
 | `closures.py` | hooks on core `open`/`close`/`move`; refusals the hardware imposes; latch catch physics; swing contacts; door dash; drawer tip-over; obstruction crushing; self-closing behind the robot |
 | `handles.py` | `pull_handle`, `push_handle` (extent, force, grip/contact point, hold, push/pull tests, screens, seals, re-seating, rims, runners) |
 | `latches.py` | `latch`, `unlatch` (gate latches and bolts, drop bolts, hasps and padlocks, child locks, window stops/guards, tiebacks, cords, clasps, snap tabs, high-chair parts, pet-door panels) |
-| `locks.py` | hooks on core `lock`/`unlock`: bolt seating vs strike offset, lock faults, lock points, smart locks, admission approval; code disclosure |
+| `locks.py` | hooks on core `lock`/`unlock`: the lock is tried within reach first (core's reach check), then bolt seating vs strike offset, lock faults (a refusal that names one records `facts.revealed`), lock points, smart locks, admission approval; code disclosure |
 | `coverings.py` | curtains/blinds/shutters, `raise`, `lower`, `tilt_slats`, window `covered` sync, privacy and sleep disturbance, sun/glare model |
 | `windows.py` | sash travel (lower/upper), casement crank, screens, stuck sashes, egress clear opening |
 | `lids.py` | hinged lids (detents), integral screw lids (torque model), press-fit lids, vacuum seals |

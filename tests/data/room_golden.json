@@ -300,6 +300,18 @@
     "golden.py check --all differed in this entry only: the 8 runs and the other 242 spec entries are unchanged"
    ],
    "date": "2026-12-12"
+  },
+  {
+   "by": "fix/report-gaps",
+   "classes": [
+    "T-1e3f1a4d26121e-01 revealed fault (kernel.actions.revealed; the lock refusal's effect, re-applied after the rollback): the seed-0 final state's one changed leaf is facts.revealed None -> {exterior_door_1: {lock_jammed: 11.0}}; steps 8 and time 28.0 s unchanged",
+    "T-89530941a65283-01 as_of precision guard (the task now reads as_of, so a legacy issue field keeps its truth, fefd5fe): the one changed leaf is reports.household_chemical_2._truth None -> {hazard: {issue: hazard, ok: null, t: 129.452}}; steps 52 and time 307.869 s unchanged",
+    "T-70a9e6a7a83f64-01 as_of precision guard (as above): the one changed leaf is reports.floor_puddle_1._truth None -> {hazard: {issue: hazard, ok: null, t: 23.0}}; steps 8 and time 27.0 s unchanged",
+    "T-1970299fc6d849-01 as_of precision guard (as above; seed 0 is variant 1): the one changed leaf is reports.fixture_1._truth None -> {alarm: {issue: end_of_life, ok: true, t: 16.059}}; steps 4 and time 18.059 s unchanged",
+    "the other report predicates, typed wrong plans, the report log refusal past 500 records and the lock reach check move no other reference state (the golden holds no predicates or wrong plans; no reference sends 500 records)",
+    "partial record (precedents 91bf8bf, 0338a3e, 507d313): only these 4 spec entries, each computed twice with golden.py's run_spec on seed 0 (equal) and leaf-diffed against the same run on main; the 8 runs and 238 of the other 239 spec entries match theirs (golden.py check --all); the 239th, T-e262f715d0bd60-01, keeps its old pin (fails the golden's plain run with house.held_open:gate_1, a known open item)"
+   ],
+   "date": "2026-12-12"
   }
  ],
  "modes": [
@@ -1815,7 +1827,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "6952891902b0a779eedcdaadf3855aecc017251f1486c4ecd9a597a754425f8b",
+   "state": "1f434721de34121eb572d58c9b3e4b5cb74d3e6cdf468854e575ef9e72f954bf",
    "steps": 4,
    "time_s": 18.059
   },
@@ -1877,7 +1889,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "86d95ddb536173ea315b57918b42ae78a10a62532bdf3ebc99d86341fa0c600c",
+   "state": "8aac9c0e0c4e8ec80f01f89c83e5eec18510d51ce1e7fc20ab2721f5a30eb09d",
    "steps": 8,
    "time_s": 28.0
   },
@@ -2393,7 +2405,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "f392d3c024a030db2c72547cad1ae6402bc1ebfc4ddb97348c0f9a3a187f60d3",
+   "state": "9361627106d15e167afd3def73d57425a70a8783a0661e5321160c316070d464",
    "steps": 8,
    "time_s": 27.0
   },
@@ -2583,7 +2595,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "620261f64fffcc6b148c53e287f4a16d909b461adbd4aff0ad9e45f78126b9a0",
+   "state": "0b62b277b98e1931218daacd0286196f78d9223c478b541bf09b634a2fb5a597",
    "steps": 52,
    "time_s": 307.869
   },

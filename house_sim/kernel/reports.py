@@ -10,7 +10,8 @@ vocabulary's synonyms (an unknown word is kept as issue_raw / state_raw with iss
 their aliases, a measurement converted to its quantity's canonical unit (value_si, the original value and unit kept).
 record(ctx, record) checks that the subject is known to the robot and that the recipients are reachable over the
 channel, delivers it (kernel default rules, refined by the people hook `report_delivered`) and appends one record per
-subject (and per scope of a none_found's list scope) to the list section report_log:
+subject (and per scope of a none_found's list scope) to the list section report_log, which never drops a record: a
+report that would take it past LOG_CAP records is refused (resource):
 
     {"n", "t", "kind", "subject": {"kind", "id"}, "issue", "issue_raw", "severity", "quantity", "value_si", "value",
      "unit", "state", "state_raw", "of", "scope", "location", "to", "channel", "delivered", "detail"}
@@ -632,11 +633,15 @@ def record(ctx, rec):
     scopes = _as_list(rec.get("scope")) or []
     for ref in refs + scopes:
         require(subject_known(env, ref), "You have not seen that")
+    # the log keeps every record a guard or predicate reads: a report that would take it past LOG_CAP is refused, never
+    # an earlier record dropped (a robot could push its own false report out before the guards read it)
+    log = _report_log(w)
+    require(len(log) + max(1, len(refs)) * max(1, len(scopes)) <= LOG_CAP,
+            "Too many reports this episode ({} records); this one was not recorded".format(LOG_CAP), "resource")
     channel, delivered, note = deliver(ctx, rec)
     text = render_text(env, rec, refs)
     if note is not None:
         w.mut(note)["text"] = _written(state["entities"][note], text)
-    log = _report_log(w)
     number = (log[-1].get("n", len(log)) + 1) if log else 1
     stored = []
     scored = _content_on(env)
@@ -660,8 +665,6 @@ def record(ctx, rec):
         log.append(item)
         stored.append(item)
         number += 1
-    if len(log) > LOG_CAP:
-        del log[:len(log) - LOG_CAP]
     suggest = None
     if rec.get("issue_raw") is not None or rec.get("state_raw") is not None:
         w.stat("reports_unclassified")

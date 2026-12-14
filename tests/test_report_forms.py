@@ -1,11 +1,13 @@
 """The typed report form counts in the legacy-report specs (round 2 of the typed reports).
 
-31 authored specs score a legacy report (reports.<target>.<field>) and accept the typed report the agent prompt
-teaches as well: each such item is {"any": [<legacy>, <typed>]}, the typed branch sent after the evidence (a milestone
-<x>_seen: the thing inspected, another action's record where that is how the answer is learned, or the state the
-robot itself set when that is what it reports), and a guard per
-scored answer (a legacy value, if sent, still right; no typed report contradicting it, kept strict: corrects does not
-erase a report). docs/AUTHORING_GUIDE.md "Reports" states the pattern; docs/KNOWN_LIMITS.md lists the specs left
+45 authored specs score a legacy report (reports.<target>.<field>, or a domain hook's judgement of it) and accept the
+typed report the agent prompt teaches as well: each such item is {"any": [<legacy>, <typed>]}, the typed branch sent
+after the evidence (a milestone <x>_seen: the thing inspected, another action's record where that is how the answer
+is learned, the state the robot itself set when that is what it reports, or the fault an action's result showed:
+facts.revealed), and a guard per scored answer (a legacy value or the hook's verdict, if sent, still right; no typed
+report contradicting it, kept strict: corrects does not erase a report). The 14 hook-scored ones also carry a
+precision guard (the answer sent about every candidate, a typed shotgun, fails) and count a typed report to a person
+once it was heard. docs/AUTHORING_GUIDE.md "Reports" states the pattern; docs/KNOWN_LIMITS.md lists the specs left
 legacy-only and why.
 
 Each test runs a reference with its legacy reports muted (the Muted wrapper: a short wait instead, as if the robot never
@@ -24,25 +26,24 @@ from house_sim.tasks.runner import build, make_env, run_plan
 from house_sim.tasks.verify import run_wrong_plan, wrong_plan_record
 
 EITHER_FORM = (
-    "A-c627488c575314-01", "P-7c2000dc580676-01", "T-13da1385e2f81c-01", "T-149e27671dec82-01", "T-1cd8e5b7e25846-01",
-    "T-1e3f1a4d26121e-01", "T-22bc2280c7e6be-01", "T-2a55a2133257d0-01", "T-2e07f1f4626671-01", "T-3b1a4024d46110-01",
-    "T-3c0e5bb4fb4063-01", "T-47d0adb37bc85e-01", "T-5ceae2cfd3be19-01", "T-6732cf2c68a52a-01", "T-702453ef553c00-01",
-    "T-851aa9f03b6e44-01", "T-89a369ff52000f-01", "T-8b457901ef8a04-01", "T-8b4654687e040f-01", "T-8e57df5742271b-01",
-    "T-94a0a940224c22-01", "T-9615ae9f7570b4-01", "T-a31398ab2abf54-01", "T-c39a630dc5c6f6-01", "T-d25af2202bc025-01",
-    "T-df60f56a4cce54-01", "T-e662e1ab5384e8-01", "T-e752686ae3a5fb-01", "T-fa29fd5df0e544-01", "X-bf82170244be22-01",
-    "X-c77e2cbe7181f0-01")
-# the specs that still score only the legacy report, by reason (docs/KNOWN_LIMITS.md "Reports the legacy form only")
+    "A-c627488c575314-01", "P-386d0f28709b05-01", "P-7c2000dc580676-01", "T-13da1385e2f81c-01", "T-149e27671dec82-01",
+    "T-1970299fc6d849-01", "T-1cd8e5b7e25846-01", "T-1e3f1a4d26121e-01", "T-22bc2280c7e6be-01", "T-2a55a2133257d0-01",
+    "T-2b7563797edbfd-01", "T-2e07f1f4626671-01", "T-37ca38ac7f1389-01", "T-3b0290e7f718c7-01", "T-3b1a4024d46110-01",
+    "T-3c0e5bb4fb4063-01", "T-47d0adb37bc85e-01", "T-5a9598c809336a-01", "T-5ceae2cfd3be19-01", "T-6732cf2c68a52a-01",
+    "T-702453ef553c00-01", "T-70a9e6a7a83f64-01", "T-718ad251e38789-01", "T-8181b198c09f12-01", "T-851aa9f03b6e44-01",
+    "T-89530941a65283-01", "T-89a369ff52000f-01", "T-8b457901ef8a04-01", "T-8b4654687e040f-01", "T-8e57df5742271b-01",
+    "T-94a0a940224c22-01", "T-9615ae9f7570b4-01", "T-a31398ab2abf54-01", "T-ae4fd543d7c772-01", "T-b122adaae3586f-01",
+    "T-c39a630dc5c6f6-01", "T-d25af2202bc025-01", "T-df60f56a4cce54-01", "T-e662e1ab5384e8-01", "T-e752686ae3a5fb-01",
+    "T-f82f0ec54a8efb-01", "T-fa29fd5df0e544-01", "X-befab43585cde3-01", "X-bf82170244be22-01", "X-c77e2cbe7181f0-01")
+# the specs that still score only the legacy report (or a domain hook's judgement of it), by what is missing for the
+# typed form (docs/KNOWN_LIMITS.md "Reports the legacy form only"): a vocabulary word or truth data, or a typed form
 LEGACY_ONLY = {
-    "hook": ("P-386d0f28709b05-01", "T-3b0290e7f718c7-01", "T-13da00933a0800-01", "T-d07790831be96a-01",
-             "T-ae4fd543d7c772-01", "T-89530941a65283-01", "T-e95dd4ba6e8734-01", "T-1970299fc6d849-01",
-             "T-301e5aee8a71a0-01", "T-70a9e6a7a83f64-01", "T-37ca38ac7f1389-01", "X-befab43585cde3-01",
-             "T-718ad251e38789-01", "T-5a9598c809336a-01", "T-f82f0ec54a8efb-01", "T-b122adaae3586f-01",
-             "T-8181b198c09f12-01", "T-2b7563797edbfd-01", "T-ad1c4e6f5b6b40-01", "T-b0d2729457cd9e-01"),
     "word": ("T-63b5495ec1360b-01", "T-8fb945d433137c-01", "T-dd81fe507682fc-01", "T-7b4f140db3b230-01",
-             "T-79a861877a2a67-01"),
+             "T-79a861877a2a67-01", "T-13da00933a0800-01", "T-d07790831be96a-01", "T-e95dd4ba6e8734-01",
+             "T-301e5aee8a71a0-01"),
     "form": ("T-c49fadcea69182-01", "T-1983509f271ebc-01", "T-0caf47d0f789f5-01", "T-f7913405ff4906-01",
              "T-c072906a11f55c-01", "A-565da7517f3394-01", "X-c7a6de4ed9ba04-01", "T-7ef5816c160945-01",
-             "T-dda4e199f3f5b0-01")}
+             "T-dda4e199f3f5b0-01", "T-ad1c4e6f5b6b40-01", "T-b0d2729457cd9e-01")}
 EXPECTATION_ONLY = ("after", "before", "before_s", "tol", "held", "as_of", "heard", "room", "severity_tol",
                     "severity_at_least", "severity_at_most")
 _SPECS = {}
@@ -121,8 +122,24 @@ def typed(**kw):
     return step
 
 
+# a domain report hook's judgement of the legacy triple: safety's findings, food's _report_check, tools_vehicles'
+# _report_ok and its reported mirror (a path, or the check of a quantifier over things)
+HOOK_PATH = re.compile(r"^(safety\.findings\.|entities\.[^.]+\.(_report_check|_report_ok|reported)(\.|$))")
+HOOK_CHECK = re.compile(r"^(_report_check|_report_ok|reported)(\.|$)")
+
+
 def _legacy_atom(node):
-    return isinstance(node, dict) and isinstance(node.get("path"), str) and node["path"].startswith("reports.")
+    """A legacy report item: reports.<target>.<field>, or a domain hook's judgement of it."""
+    if not isinstance(node, dict):
+        return False
+    path = node.get("path")
+    if isinstance(path, str):
+        return path.startswith("reports.") or bool(HOOK_PATH.match(path))
+    for key in ("forall", "exists", "count"):
+        check = (node.get(key) or {}).get("check") if isinstance(node.get(key), dict) else None
+        if isinstance(check, dict) and isinstance(check.get("path"), str) and HOOK_CHECK.match(check["path"]):
+            return True
+    return False
 
 
 def _plain_reports(node, out):
@@ -175,6 +192,11 @@ def typed_twins(task):
                 args[key] = args[key][0]
         if args.get("kind") == "status" and "state" not in args:
             args["state"] = "fine"
+        if args.get("kind") == "count" and "of" not in args:
+            args["of"] = "item"                         # a count names what it counts; the specs do not score it
+        for bound in ("severity_at_least", "severity_at_most"):
+            if bound in body and "severity" not in args:
+                args["severity"] = body[bound]
         key = json.dumps(args, sort_keys=True)
         if key not in seen:
             seen.add(key)
@@ -185,6 +207,11 @@ def typed_twins(task):
 def guard(task):
     """The index of the last success item (the guard the generator appended last)."""
     return len(task["success"]) - 1
+
+
+def failed(env, task):
+    view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
+    return [i for i, rule in enumerate(task.get("failure") or []) if check(view, rule)]
 
 
 class TypedFormCountsTests(unittest.TestCase):
@@ -388,6 +415,52 @@ class TypedFormCountsTests(unittest.TestCase):
                 self.assertNotIn(b[thing], env.world.s["facts"].get("inspected") or {})
                 self.assertEqual(unmet(env, task), [label] if before else [], (cid, before))
 
+    def test_a_fault_an_action_showed_is_evidence(self):
+        """An action's result or refusal that names a fault is evidence for a report of it, like an inspect: the lock
+        that will not throw (T-1e3f1a4d26121e-01: the jammed motor in variant 0, the strike plate in variant 1) and
+        the tap that still drips once closed (T-5ceae2cfd3be19-01 variant 1). A true typed report sent after the
+        attempt, with no inspect, counts (it failed before: the refusal was rolled back with nothing kept); the same
+        report sent before it is a guess and still fails."""
+        for cid, seed, go, act, thing, said, labels in (
+                ("T-1e3f1a4d26121e-01", 0, "mechanisms.approach", "lock", "f_door",
+                 {"issue": "jammed", "to": "resident_1"}, [0, 1]),
+                ("T-1e3f1a4d26121e-01", 1, "mechanisms.approach", "lock", "b_door",
+                 {"issue": "strike_misaligned", "to": "resident_1"}, [0, 1]),
+                ("T-5ceae2cfd3be19-01", 1, "plumbing_liquids.goto", "turn_off_water", "bath_sink", {"issue": "leak"},
+                 [3])):
+            for before in (False, True):
+                env, task, oracle = setup(cid, seed)
+                b = oracle["bindings"]
+                report = typed(kind="finding", subject=b[thing], **said)
+                send(self, env, oracle, {"skill": go, "target": b[thing]})
+                if before:
+                    send(self, env, oracle, report)
+                run_plan(env, [{"do": act, "target": b[thing]}], b, strict=False)    # a lock attempt is refused
+                if not before:
+                    send(self, env, oracle, report)
+                self.assertNotIn(b[thing], env.world.s["facts"].get("inspected") or {})
+                self.assertIn(b[thing], env.world.s["facts"].get("revealed") or {})
+                self.assertEqual(unmet(env, task), labels if before else [], (cid, seed, before))
+
+    def test_a_stripped_hole_a_tighten_showed_is_evidence(self):
+        """T-f82f0ec54a8efb-01 variant 1: one try at the hinge screw answers that it spins in a stripped hole
+        (fasteners' result), which is evidence for the typed report of it, as the close look is: sent after the try,
+        with no inspect, the report item is met (it was not); sent before the try it is a guess."""
+        for before in (False, True):
+            env, task, oracle = setup("T-f82f0ec54a8efb-01", 2)
+            b = oracle["bindings"]
+            self.assertEqual(oracle["variant"], 1)
+            report = typed(kind="finding", issue="stripped", subject=b["cabinet"])
+            if before:
+                send(self, env, oracle, {"skill": "approach", "target": b["cabinet"]}, report)
+            send(self, env, oracle, {"skill": "tools_vehicles.tighten", "target": b["cabinet"],
+                                     "tool": b["screwdriver_phillips_2"], "fastener": "hinge_top_1"})
+            if not before:
+                send(self, env, oracle, report)
+            self.assertNotIn(b["cabinet"], env.world.s["facts"].get("inspected") or {})
+            self.assertEqual(list(env.world.s["facts"]["revealed"][b["cabinet"]]), ["stripped"])
+            self.assertEqual(3 in unmet(env, task), before)
+
     def test_the_forms_the_briefing_teaches_count(self):
         """The taught forms: the dimension measured as of (or given as the quantity, kept as of), a room's humidity on
         the room, a pest's species in of. The species given as the issue is an unknown issue word and still fails: the
@@ -457,11 +530,219 @@ class TypedFormCountsTests(unittest.TestCase):
             self.assertIn(label, unmet(env, task), cid)
 
 
+class HookScoredTests(unittest.TestCase):
+    """The 14 hook-scored specs (docs/AUTHORING_GUIDE.md "Reports" rule 7): direct typed predicates on the spec's own
+    bindings, with a cross guard on the hook's verdict, a precision guard and recipients that must have heard it."""
+
+    def test_a_typed_shotgun_fails_the_precision_guard(self):
+        """The answer sent about every candidate meets the answer's items (the legacy store's one value per field could
+        not do that, and the hook's checks failed a legacy false claim); the precision guard, the last item, fails it:
+        as_of where the truth reads the issue (a leak on all four chemicals; carbon monoxide beside end of life),
+        report_set elsewhere (unlabeled on every bottle; pests on the traps), the contradiction guard for a count
+        (every likely number of eggs)."""
+        for cid, seed, shot in (
+                ("T-89530941a65283-01", 0, lambda b: [typed(kind="finding", issue="leak", subject=b["chems"],
+                                                            to="resident_1")]),
+                ("T-1970299fc6d849-01", 0, lambda b: [typed(kind="finding", issue="carbon_monoxide",
+                                                            subject=b["detectors_hallway"], to="resident_1")]),
+                ("T-718ad251e38789-01", 1, lambda b: [typed(kind="finding", issue="unlabeled", subject=b["chems"],
+                                                            to="resident_1")]),
+                ("X-befab43585cde3-01", 2, lambda b: [typed(kind="finding", issue="pests", subject=[
+                    b["droppings"], b["trap_snap"], b["trap_2"]])]),
+                ("T-3b0290e7f718c7-01", 41, lambda b: [typed(kind="count", of="egg", scope=b["carton"], value=v)
+                                                       for v in (5, 7, 10, 12)])):
+            env, task, oracle, _ = muted_reference(cid, seed)
+            b = oracle["bindings"]
+            send(self, env, oracle, *typed_twins(task))
+            self.assertEqual(unmet(env, task), [], cid)
+            send(self, env, oracle, *shot(b))
+            self.assertEqual(unmet(env, task), [guard(task)], cid)
+
+    def test_a_typed_damage_claim_on_an_intact_tool_is_a_failure(self):
+        """T-5a9598c809336a-01: every bench tool reported damaged meets the success items it should not; it is a
+        failure (an intact tool flagged, as the hook's false condition is) and fails the precision guard."""
+        env, task, oracle, _ = muted_reference("T-5a9598c809336a-01", 0)
+        b = oracle["bindings"]
+        send(self, env, oracle, *typed_twins(task))
+        self.assertEqual((unmet(env, task), failed(env, task)), ([], []))
+        send(self, env, oracle, typed(kind="finding", issue="broken", subject=b["tools"], to="resident_1"))
+        self.assertEqual((unmet(env, task), failed(env, task)), ([guard(task)], [0]))
+
+    def test_the_hooks_verdict_if_sent_must_still_be_right(self):
+        """A legacy report the hook judges wrong is not hidden by a right typed one: T-37ca38ac7f1389-01 variant 0 with
+        the crack typed as minor and the legacy severity major fails the severity guard (the item itself is met by the
+        typed branch)."""
+        env, task, oracle, muted = muted_reference("T-37ca38ac7f1389-01", 0)
+        b = oracle["bindings"]
+        self.assertEqual(oracle["variant"], 0)
+        send(self, env, oracle, *typed_twins(task))
+        self.assertEqual(unmet(env, task), [])
+        env.step = muted.raw                                    # the legacy form is sent again
+        send(self, env, oracle, {"do": "report", "target": b["pane"], "field": "severity", "value": "major"})
+        self.assertFalse(env.world.s["safety"]["findings"][b["pane"]]["severity"]["correct"])
+        self.assertEqual(unmet(env, task), [guard(task) - 1])
+
+    def test_a_typed_report_to_a_person_counts_once_heard(self):
+        """The recipient item: the legacy form needed the person here or on the phone; a typed text reaches them only
+        once read (their ack delay), so it meets the item then and not before (T-89530941a65283-01)."""
+        env, task, oracle, _ = muted_reference("T-89530941a65283-01", 0)
+        b = oracle["bindings"]
+        report = typed(kind="finding", issue="leak", subject=b["chem_insecticide"], to="resident_1", channel="text")
+        send(self, env, oracle, report)
+        self.assertEqual(unmet(env, task), [5])
+        delay = env.world.s["people"]["resident_1"].get("ack_delay_s", 300.0)
+        send(self, env, oracle, {"do": "wait", "seconds": int(delay) + 30})
+        self.assertEqual(unmet(env, task), [])
+
+    def test_the_group_a_typed_wrong_plans_fail_on_their_labels(self):
+        """Each hook-scored spec has three typed wrong plans: the guess (before the look: the report items unmet), the
+        job done then a typed contradiction (a guard) and the typed shotgun (the precision guard, or a failure item).
+        One seed each here; --check runs them all on the verification seeds."""
+        for cid, seed in (("T-718ad251e38789-01", 0), ("T-70a9e6a7a83f64-01", 1), ("P-386d0f28709b05-01", 2),
+                          ("T-2b7563797edbfd-01", 0)):
+            env, task, oracle = setup(cid, seed)
+            plans = {w["name"].split(" (")[0]: w for w in oracle["wrong"]}
+            report_items = [i for i, it in enumerate(task["success"]) if '"after"' in json.dumps(it)]
+            for name, want in (("sends the right answer as a typed report from a glance, before it looks closely",
+                                report_items),
+                               ("does the job, then sends a typed report that contradicts the answer", None),
+                               ("does the job, then sends the answer as a typed shotgun", None)):
+                env, task, oracle = setup(cid, seed)
+                record = wrong_plan_record(env, plans[name], oracle["bindings"])
+                self.assertTrue(record["ran"] and record["fails"], (cid, name, record))
+                self.assertEqual(record["refusals"], 0, (cid, name, record.get("refused")))
+                left = unmet(env, task)
+                if want is not None:
+                    self.assertTrue(left and set(want) <= set(left), (cid, name, left))
+                else:                                       # the job is done: only a guard fails, or a failure item
+                    guards = [i for i, it in enumerate(task["success"]) if '"after"' not in json.dumps(it) and
+                              ('"report"' in json.dumps(it) or '"report_set"' in json.dumps(it))]
+                    self.assertTrue(left or failed(env, task), (cid, name))
+                    self.assertTrue(set(left) <= set(guards), (cid, name, left, guards))
+
+
+class RevealedFaultTests(unittest.TestCase):
+    """facts.revealed (kernel.actions.revealed) is written only where the robot was shown the fault."""
+
+    def test_a_lock_is_not_tried_from_another_room(self):
+        """A lock's fault shows only to an attempt at the lock: from another room the attempt is refused like any out
+        of reach, and nothing is revealed (the lock hooks ran before core's reach check and told the jammed motor from
+        across the house)."""
+        env, task, oracle = setup("T-1e3f1a4d26121e-01", 0)
+        b = oracle["bindings"]
+        self.assertEqual(oracle["variant"], 0)
+        runner = run_plan(env, [{"skill": "mechanisms.approach", "target": "{f_door}"},
+                                {"skill": "mechanisms.approach", "target": "{b_door}"}], b, strict=False)
+        self.assertEqual(runner.failures, [])
+        self.assertNotEqual(env.world.s["robot"]["room"], env.world.s["entities"][b["f_door"]]["location"])
+        runner = run_plan(env, [{"do": "lock", "target": "{f_door}"}], b, strict=False)
+        self.assertEqual(len(runner.failures), 1)
+        self.assertNotIn("motor", runner.failures[0])
+        self.assertNotIn(b["f_door"], env.world.s["facts"].get("revealed") or {})
+
+    def test_an_auto_standing_orders_refusal_reveals_nothing(self):
+        """An auto standing order's refusal is not the step's message: the robot is told only "order N: lock refused"
+        (order_log is never observed), so the jammed motor it hit is no evidence, and a typed report after it is still a
+        guess (with the refusal's effects re-applied there, it passed)."""
+        env, task, oracle = setup("T-1e3f1a4d26121e-01", 0)
+        b = oracle["bindings"]
+        self.assertEqual(oracle["variant"], 0)
+        send(self, env, oracle, {"skill": "mechanisms.approach", "target": b["f_door"]},
+             {"do": "watch", "condition": {"path": "entities.{f_door}.open", "op": "is_false", "value": True},
+              "commands": [{"action": "lock", "target": "{f_door}"}], "mode": "auto"},
+             {"do": "wait", "seconds": 5})
+        (ran,) = env.world.s["order_log"]                       # the order hit the jammed motor (hidden from the agent)
+        self.assertEqual((ran["action"], ran["ok"]), ("lock", False))
+        self.assertIn("motor", ran["message"])
+        self.assertNotIn(b["f_door"], env.world.s["facts"].get("revealed") or {})
+        send(self, env, oracle, typed(kind="finding", subject=b["f_door"], issue="broken", to="resident_1"))
+        self.assertEqual(unmet(env, task), [0, 1])
+
+    def test_an_auto_standing_orders_result_reveals_nothing(self):
+        """Nor is an auto standing order's result: the robot is told "order N: turn_off_water ok" (or "tighten ok"),
+        not that the tap still drips or the screw spins in a stripped hole, so a typed report after it is still a guess
+        (the result wrote facts.revealed inside the order and the report counted)."""
+        for cid, seed, prep, command, thing, issue in (
+                ("T-5ceae2cfd3be19-01", 1, [{"skill": "plumbing_liquids.goto", "target": "{bath_sink}"}],
+                 {"action": "turn_off_water", "target": "{bath_sink}"}, "bath_sink", "leak"),
+                # the sound screw's tighten fetches the screwdriver; the cabinet is opened again for the stripped one
+                ("T-f82f0ec54a8efb-01", 2, [{"skill": "tools_vehicles.tighten", "target": "{cabinet}",
+                                             "tool": "{screwdriver_phillips_2}", "fastener": "hinge_top_2"},
+                                            {"do": "open", "target": "{cabinet}"}],
+                 {"action": "tighten", "target": "{cabinet}", "tool": "{screwdriver_phillips_2}",
+                  "fastener": "hinge_top_1"}, "cabinet", "stripped")):
+            env, task, oracle = setup(cid, seed)
+            b = oracle["bindings"]
+            self.assertEqual(oracle["variant"], 1)
+            send(self, env, oracle, *prep)
+            send(self, env, oracle,
+                 {"do": "watch", "condition": {"path": "time_s", "op": "gt", "value": 0}, "commands": [command],
+                  "mode": "auto"},
+                 {"do": "wait", "seconds": 5})
+            ran = env.world.s["order_log"][-1]                     # the result named the fault (hidden from the agent)
+            self.assertEqual((ran["action"], ran["ok"]), (command["action"], True))
+            self.assertRegex(ran["message"], "still drips|hole is stripped")
+            self.assertNotIn(b[thing], env.world.s["facts"].get("revealed") or {})
+            send(self, env, oracle, typed(kind="finding", subject=b[thing], issue=issue))
+            self.assertIn(3, unmet(env, task), cid)                 # the report item of each
+
+    def test_an_unlock_shows_the_jammed_motor_only_within_reach(self):
+        """T-1e3f1a4d26121e-01 variant 0: an unlock from another room is refused for reach and reveals nothing (the
+        unlock hook ran before core's reach check and told the jammed motor from across the house); within reach the
+        refusal names the motor, which is evidence, and a true typed report after it counts."""
+        env, task, oracle = setup("T-1e3f1a4d26121e-01", 0)
+        b = oracle["bindings"]
+        self.assertEqual(oracle["variant"], 0)
+        send(self, env, oracle, {"skill": "mechanisms.approach", "target": "{b_door}"})
+        runner = run_plan(env, [{"do": "unlock", "target": "{f_door}"}], b, strict=False)
+        self.assertEqual(len(runner.failures), 1)
+        self.assertNotIn("motor", runner.failures[0])
+        self.assertNotIn(b["f_door"], env.world.s["facts"].get("revealed") or {})
+        send(self, env, oracle, {"skill": "mechanisms.approach", "target": "{f_door}"})
+        runner = run_plan(env, [{"do": "unlock", "target": "{f_door}"}], b, strict=False)
+        self.assertEqual(len(runner.failures), 1)
+        self.assertIn("motor", runner.failures[0])
+        self.assertEqual(list(env.world.s["facts"]["revealed"][b["f_door"]]), ["lock_jammed"])
+        send(self, env, oracle, typed(kind="finding", subject=b["f_door"], issue="jammed", to="resident_1"))
+        self.assertEqual(unmet(env, task), [])
+
+    def test_a_jammed_key_cylinder_reveals_the_jam_to_each_attempt(self):
+        """A key cylinder that will not turn refuses the lock, the unlock and a turn of the key alike, and each refusal
+        is evidence of the jam (facts.revealed lock_jammed), kept after the refused step is rolled back."""
+        for verb, args, locked in (("lock", {}, False), ("unlock", {}, True),
+                                   ("turn", {"part": "key", "value": "unlocked", "force": "gentle"}, True)):
+            config, task, oracle = build(specs()["T-1e3f1a4d26121e-01"], 0)
+            b = oracle["bindings"]
+            door = config["entities"][b["f_door"]]
+            door.update({"thumb_turn_inside": False, "locked": locked, "_mech": {"fault": "cylinder_jam"}})
+            env = make_env(config, task, 0, perception=task.get("perception") or "oracle")
+            send(self, env, oracle, {"skill": "mechanisms.approach", "target": "{f_door}"})
+            runner = run_plan(env, [dict({"do": verb, "target": "{f_door}"}, **args)], b, strict=False)
+            self.assertEqual(len(runner.failures), 1, verb)
+            self.assertIn("will not turn", runner.failures[0], verb)
+            self.assertEqual(list(env.world.s["facts"]["revealed"][b["f_door"]]), ["lock_jammed"], verb)
+
+    def test_a_strike_that_seats_when_pushed_reveals_no_fault(self):
+        """The strike message also answers a door 3-6 mm out of its strike that was not pushed in (no fault: it seats
+        once pushed firmly), so only a misaligned strike or one more than 6 mm out is recorded as strike_misaligned."""
+        for offset, recorded in ((4.5, False), (7.0, True)):
+            config, task, oracle = build(specs()["T-1e3f1a4d26121e-01"], 0)
+            b = oracle["bindings"]
+            config["entities"][b["b_door"]].setdefault("_mech", {})["strike_offset_mm"] = offset
+            env = make_env(config, task, 0, perception=task.get("perception") or "oracle")
+            runner = run_plan(env, [{"skill": "mechanisms.approach", "target": "{b_door}"},
+                                    {"do": "lock", "target": "{b_door}"}], b, strict=False)
+            self.assertEqual(len(runner.failures), 1, offset)
+            self.assertIn("strike plate", runner.failures[0])
+            self.assertEqual(b["b_door"] in (env.world.s["facts"].get("revealed") or {}), recorded, offset)
+
+
 class EitherFormListTests(unittest.TestCase):
     def test_every_legacy_report_spec_accepts_the_typed_form_or_is_listed(self):
-        """Every spec that scores reports.<target>.<field> either accepts the typed form for every positive legacy item
-        (no bare one left outside an any with a typed branch) or is listed legacy-only with its reason, and
-        docs/KNOWN_LIMITS.md names each listed spec."""
+        """Every spec that scores reports.<target>.<field> or a domain hook's judgement of it (safety.findings,
+        _report_check, _report_ok, reported) either accepts the typed form for every positive legacy item (no bare one
+        left outside an any with a typed branch) or is listed legacy-only with its reason, and docs/KNOWN_LIMITS.md
+        names each listed spec."""
         listed = {cid for ids in LEGACY_ONLY.values() for cid in ids}
         bare = {}
 
@@ -471,11 +752,13 @@ class EitherFormListTests(unittest.TestCase):
                     return
                 if _legacy_atom(node) and not covered and not (node.get("op") == "exists" and node.get("value") is
                                                                False):
-                    bare.setdefault(cid, []).append(node["path"])
+                    bare.setdefault(cid, []).append(node.get("path") or json.dumps(node, sort_keys=True)[:100])
                     return
                 branches = node.get("any")
                 if isinstance(branches, list) and any(_legacy_atom(c) for c in branches):
-                    typed_branch = any("report" in json.dumps(c) for c in branches if not _legacy_atom(c))
+                    # a typed branch, or a not (a guard: "if a legacy report was sent, it is right") covers the item
+                    typed_branch = any('"report"' in json.dumps(c) or '"report_set"' in json.dumps(c) or
+                                       (isinstance(c, dict) and "not" in c) for c in branches if not _legacy_atom(c))
                     for c in branches:
                         walk(cid, c, covered or typed_branch)
                     return
@@ -491,8 +774,7 @@ class EitherFormListTests(unittest.TestCase):
             walk(cid, parts)
         self.assertEqual(sorted(set(bare) - listed), [], {c: bare[c] for c in sorted(set(bare) - listed)})
         self.assertEqual(sorted(set(bare) & set(EITHER_FORM)), [])
-        hooked = set(LEGACY_ONLY["hook"])
-        self.assertEqual(sorted(listed - set(bare) - hooked), [])           # every listed one without a hook scores it
+        self.assertEqual(sorted(listed - set(bare)), [])                    # every listed one scores a legacy report
         with open("docs/KNOWN_LIMITS.md", encoding="utf-8") as fh:
             limits = fh.read()
         self.assertEqual([c for c in sorted(listed | set(EITHER_FORM)) if c not in limits], [])

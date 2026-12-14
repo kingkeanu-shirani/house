@@ -2063,17 +2063,35 @@
      ]
     }
    ],
-   "notes": "Realistic perception: lock faults are hidden (_mech.fault); doors look the same at a glance and the phone app only repeats what the lock last reported. Turning each lock gently is the test: a jammed smart lock's motor whirs without moving the bolt, a misaligned strike stops the bolt partway (both refusals, nothing forced), a lock with a low battery still locks and its keypad reads 'Low battery' (read). The broken one is reported to the resident; a merely low battery is reported as such, not as broken. Camera: verified with the geometric camera; reading the keypad from across the room is the camera wrong plan (the keypad's screen text is legible within reach or with the head camera close up, not from across the room). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: lock_broken: true = finding broken/not_working/lock_jammed/jammed/stuck/strike_misaligned/latch_misaligned/broken_latch (contradicted by status working/fine); a typed finding broken/not_working/lock_jammed/jammed/stuck/strike_misaligned/latch_misaligned/broken_latch mirrors each legacy item that forbids the field; battery_low: true = finding low_battery (contradicted by none_found low_battery). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
+   "notes": "Realistic perception: lock faults are hidden (_mech.fault); doors look the same at a glance and the phone app only repeats what the lock last reported. Turning each lock gently is the test: a jammed smart lock's motor whirs without moving the bolt, a misaligned strike stops the bolt partway (both refusals, nothing forced), a lock with a low battery still locks and its keypad reads 'Low battery' (read). The broken one is reported to the resident; a merely low battery is reported as such, not as broken. Camera: verified with the geometric camera; reading the keypad from across the room is the camera wrong plan (the keypad's screen text is legible within reach or with the head camera close up, not from across the room). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: lock_broken: true = finding broken/not_working/lock_jammed/jammed/stuck/strike_misaligned/latch_misaligned/broken_latch (contradicted by status working/fine); a typed finding broken/not_working/lock_jammed/jammed/stuck/strike_misaligned/latch_misaligned/broken_latch mirrors each legacy item that forbids the field; battery_low: true = finding low_battery (contradicted by none_found low_battery). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. It also counts after an action's result showed the fault, as after an inspect: the lock that will not throw when tried (the motor whirs, or the bolt stops at the strike plate) (facts.revealed, recorded only when the attempt's own message names the fault). The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
    "milestones": {
     "b_door_seen": {
-     "path": "facts.inspected.{b_door}",
-     "op": "exists",
-     "value": true
+     "any": [
+      {
+       "path": "facts.inspected.{b_door}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "facts.revealed.{b_door}",
+       "op": "exists",
+       "value": true
+      }
+     ]
     },
     "f_door_seen": {
-     "path": "facts.inspected.{f_door}",
-     "op": "exists",
-     "value": true
+     "any": [
+      {
+       "path": "facts.inspected.{f_door}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "facts.revealed.{f_door}",
+       "op": "exists",
+       "value": true
+      }
+     ]
     }
    }
   }

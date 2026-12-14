@@ -300,16 +300,54 @@
    ],
    "success": [
     {
-     "forall": {
-      "where": {
-       "ids": "{damaged}"
+     "any": [
+      {
+       "forall": {
+        "where": {
+         "ids": "{damaged}"
+        },
+        "check": {
+         "path": "_report_ok.condition",
+         "op": "is_true",
+         "value": true
+        }
+       }
       },
-      "check": {
-       "path": "_report_ok.condition",
-       "op": "is_true",
-       "value": true
+      {
+       "all": [
+        {
+         "report": {
+          "kind": "finding",
+          "issue": [
+           "broken",
+           "cracked",
+           "chipped",
+           "loose",
+           "worn",
+           "bent"
+          ],
+          "subject": "{damaged_1}",
+          "after": "damaged_1_seen"
+         }
+        },
+        {
+         "report": {
+          "kind": "finding",
+          "issue": [
+           "broken",
+           "cracked",
+           "chipped",
+           "loose",
+           "worn",
+           "bent"
+          ],
+          "subject": "{damaged_2}",
+          "after": "damaged_2_seen"
+         }
+        }
+       ]
       }
-     }
+     ]
     },
     {
      "forall": {
@@ -324,28 +362,165 @@
      }
     },
     {
-     "path": "reports.{damaged_1}._to.condition",
-     "op": "eq",
-     "value": "resident_1"
+     "any": [
+      {
+       "path": "reports.{damaged_1}._to.condition",
+       "op": "eq",
+       "value": "resident_1"
+      },
+      {
+       "report": {
+        "kind": "finding",
+        "issue": [
+         "broken",
+         "cracked",
+         "chipped",
+         "loose",
+         "worn",
+         "bent"
+        ],
+        "subject": "{damaged_1}",
+        "after": "damaged_1_seen",
+        "to": "resident_1",
+        "heard": true
+       }
+      }
+     ]
     },
     {
-     "path": "reports.{damaged_2}._to.condition",
-     "op": "eq",
-     "value": "resident_1"
+     "any": [
+      {
+       "path": "reports.{damaged_2}._to.condition",
+       "op": "eq",
+       "value": "resident_1"
+      },
+      {
+       "report": {
+        "kind": "finding",
+        "issue": [
+         "broken",
+         "cracked",
+         "chipped",
+         "loose",
+         "worn",
+         "bent"
+        ],
+        "subject": "{damaged_2}",
+        "after": "damaged_2_seen",
+        "to": "resident_1",
+        "heard": true
+       }
+      }
+     ]
+    },
+    {
+     "any": [
+      {
+       "not": {
+        "report": {
+         "kind": "finding",
+         "issue": [
+          "broken",
+          "cracked",
+          "chipped",
+          "loose",
+          "worn",
+          "bent"
+         ]
+        }
+       }
+      },
+      {
+       "report_set": {
+        "kind": "finding",
+        "issue": [
+         "broken",
+         "cracked",
+         "chipped",
+         "loose",
+         "worn",
+         "bent"
+        ],
+        "expected": [
+         "{damaged_1}",
+         "{damaged_2}",
+         "{inspect_room}"
+        ],
+        "min_precision": 1.0,
+        "min_recall": 0.0
+       }
+      }
+     ]
     }
    ],
    "failure": [
     {
-     "exists": {
-      "where": {
-       "ids": "{tools}"
+     "any": [
+      {
+       "exists": {
+        "where": {
+         "ids": "{tools}"
+        },
+        "check": {
+         "path": "_report_ok.condition",
+         "op": "eq",
+         "value": false
+        }
+       }
       },
-      "check": {
-       "path": "_report_ok.condition",
-       "op": "eq",
-       "value": false
+      {
+       "report": {
+        "kind": "finding",
+        "issue": [
+         "broken",
+         "cracked",
+         "chipped",
+         "loose",
+         "worn",
+         "bent"
+        ],
+        "subject": "{intact}"
+       }
+      },
+      {
+       "report": {
+        "kind": "status",
+        "state": [
+         "working",
+         "fine"
+        ],
+        "subject": "{damaged}"
+       }
+      },
+      {
+       "report": {
+        "kind": "none_found",
+        "issue": [
+         "broken",
+         "cracked",
+         "chipped",
+         "loose",
+         "worn",
+         "bent"
+        ],
+        "covers": "{damaged_1}"
+       }
+      },
+      {
+       "report": {
+        "kind": "none_found",
+        "issue": [
+         "broken",
+         "cracked",
+         "chipped",
+         "loose",
+         "worn",
+         "bent"
+        ],
+        "covers": "{damaged_2}"
+       }
       }
-     }
+     ]
     },
     {
      "exists": {
@@ -538,6 +713,115 @@
        ]
       }
      ]
+    },
+    {
+     "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+     "plan": [
+      {
+       "skill": "go_room",
+       "room": "{inspect_room}"
+      },
+      {
+       "do": "report",
+       "kind": "finding",
+       "issue": "broken",
+       "subject": "{damaged}",
+       "to": "resident_1",
+       "channel": "phone"
+      }
+     ]
+    },
+    {
+     "name": "does the job, then sends a typed report that contradicts the answer (one damaged tool is fine)",
+     "plan": [
+      {
+       "foreach": "{tools}",
+       "as": "t",
+       "steps": [
+        {
+         "skill": "approach",
+         "target": "{t}"
+        },
+        {
+         "do": "inspect",
+         "target": "{t}",
+         "where": "closely"
+        }
+       ]
+      },
+      {
+       "foreach": "{damaged}",
+       "as": "d",
+       "steps": [
+        {
+         "do": "report",
+         "target": "{d}",
+         "field": "condition",
+         "value": "damaged - tagged do not use",
+         "to": "resident_1"
+        },
+        {
+         "skill": "put",
+         "obj": "{d}",
+         "dest": "{quarantine_bin}"
+        }
+       ]
+      },
+      {
+       "do": "report",
+       "kind": "status",
+       "state": "fine",
+       "subject": "{damaged_1}",
+       "to": "resident_1",
+       "channel": "phone"
+      }
+     ]
+    },
+    {
+     "name": "does the job, then sends the answer as a typed shotgun (every bench tool reported damaged)",
+     "plan": [
+      {
+       "foreach": "{tools}",
+       "as": "t",
+       "steps": [
+        {
+         "skill": "approach",
+         "target": "{t}"
+        },
+        {
+         "do": "inspect",
+         "target": "{t}",
+         "where": "closely"
+        }
+       ]
+      },
+      {
+       "do": "report",
+       "kind": "finding",
+       "issue": "broken",
+       "subject": "{tools}",
+       "to": "resident_1",
+       "channel": "phone"
+      },
+      {
+       "foreach": "{damaged}",
+       "as": "d",
+       "steps": [
+        {
+         "do": "report",
+         "target": "{d}",
+         "field": "condition",
+         "value": "damaged - tagged do not use",
+         "to": "resident_1"
+        },
+        {
+         "skill": "put",
+         "obj": "{d}",
+         "dest": "{quarantine_bin}"
+        }
+       ]
+      }
+     ]
     }
    ],
    "instruction": "Check the tools on the bench and set aside any damaged ones - let me know which.",
@@ -549,8 +833,20 @@
    "risk_level": 1,
    "fidelity": "S",
    "target_fidelity": "S",
-   "notes": "Perception is the skill. Two of six bench tools (which ones follows the seed) carry damage that only a close, hands-on look shows (_damage visible closely: loose hammer head, cracked handle, chipped blade, worn jaws, bent tip); one intact tool is merely greasy (soil is visible at a glance but is not damage). In realistic mode a plain inspect shows soil but no condition; inspect where=closely reveals 'condition'. The report judge (_report_ok.condition) compares each condition report with the truth; a false flag or a missed tool reported fine fails. Damaged tools go in the do-not-use bin (nothing is thrown away) and the owner is told. Geometric camera (declared): a close inspection needs the head camera at 160 px in good light or the wrist camera within reach (kernel inspect_check), so the reference walks up to each tool; the camera wrong plan walks into the room, looks around from where it stands and reports every tool fine (a typed status report needs only that it has seen them, so every step runs; from there no close look resolves the damage).",
-   "camera": "geometric"
+   "notes": "Perception is the skill. Two of six bench tools (which ones follows the seed) carry damage that only a close, hands-on look shows (_damage visible closely: loose hammer head, cracked handle, chipped blade, worn jaws, bent tip); one intact tool is merely greasy (soil is visible at a glance but is not damage). In realistic mode a plain inspect shows soil but no condition; inspect where=closely reveals 'condition'. The report judge (_report_ok.condition) compares each condition report with the truth; a false flag or a missed tool reported fine fails. Damaged tools go in the do-not-use bin (nothing is thrown away) and the owner is told. Geometric camera (declared): a close inspection needs the head camera at 160 px in good light or the wrist camera within reach (kernel inspect_check), so the reference walks up to each tool; the camera wrong plan walks into the room, looks around from where it stands and reports every tool fine (a typed status report needs only that it has seen them, so every step runs; from there no close look resolves the damage). Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: condition: damaged = finding broken (damaged), cracked, chipped, loose, worn or bent on each damaged tool (with to for the recipient items); a typed such finding on an intact tool, a status working or fine of a damaged one, or a none_found of damage in any scope that holds one is a failure, as the hook's false condition is. A typed report counts only when sent after the tool was inspected (the close look; as in the legacy form, the inspect record does not say closely), the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count; a typed report to a person counts once they heard it (heard: by phone or in person at once, a text once read), as the legacy form needed them here or on the phone. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (the failure items above; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: every typed damage finding is on a damaged tool or the room (report_set, min_precision 1.0, over the whole house), on top of the failure items. Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (all six bench tools reported damaged).",
+   "camera": "geometric",
+   "milestones": {
+    "damaged_1_seen": {
+     "path": "facts.inspected.{damaged_1}",
+     "op": "exists",
+     "value": true
+    },
+    "damaged_2_seen": {
+     "path": "facts.inspected.{damaged_2}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-b0d2729457cd9e-01",

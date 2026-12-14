@@ -20,6 +20,7 @@
 """
 import re
 
+from ...kernel.actions import revealed
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook
 from . import common as C
@@ -44,15 +45,20 @@ def bolt_check(ctx, eid, rec):
         smart = dict(C.mget(rec, "smart") or {})
         smart["display"] = "Jammed"
         mech["smart"] = smart
-        raise ActionError("The lock motor whirs but the bolt does not move", "precondition")
+        raise ActionError("The lock motor whirs but the bolt does not move", "precondition",
+                          effects=(revealed(eid, "lock_jammed"),))
     if fault == "cylinder_jam" and _using_key(ctx, rec):
-        raise ActionError("The key goes in but will not turn; do not force it", "precondition")
+        raise ActionError("The key goes in but will not turn; do not force it", "precondition",
+                          effects=(revealed(eid, "lock_jammed"),))
     offset = C.num(h.get("strike_offset_mm"))
     pressed = C.num(C.mget(rec, "pressed_until"), -1) >= w.s["time_s"]
     if fault == "strike_misaligned" or offset > 6.0 or (offset > 3.0 and not pressed):
         rm, mech = C.mut_mech(w, eid)
         mech["bolt_throw"] = 0.35
-        raise ActionError("The bolt stops partway: it is hitting the strike plate, so the door is not locked", "precondition")
+        # 3-6 mm with the door not pushed in is no fault (it seats once pushed firmly): no misaligned strike revealed
+        misaligned = fault == "strike_misaligned" or offset > 6.0
+        raise ActionError("The bolt stops partway: it is hitting the strike plate, so the door is not locked",
+                          "precondition", effects=(revealed(eid, "strike_misaligned"),) if misaligned else ())
 
 
 @before("lock", order=50)
@@ -62,6 +68,7 @@ def _before_lock(ctx):
     rec = w.s["entities"].get(eid)
     if not rec:
         return
+    ctx.obj(eid, touch=True)        # within reach first, as core's lock checks: no lock is tested from afar
     kind = C.kind_of(rec)
     if C.mget(rec, "hasp") and not rec.get("lockable"):
         raise ActionError("Lock it with its padlock through the hasp (latch target=<padlock> destination={})".format(eid), "precondition")
@@ -117,6 +124,7 @@ def _before_unlock(ctx):
     rec = w.s["entities"].get(eid)
     if not rec:
         return
+    ctx.obj(eid, touch=True)        # within reach first, as core's unlock checks
     hasp = C.mget(rec, "hasp") or {}
     if hasp.get("padlock") and hasp.get("through_staple", True) and not C.mget(rec, "own_lock_locked"):
         raise ActionError("It is padlocked; open the padlock (unlatch target={})".format(hasp["padlock"]), "precondition")
@@ -129,9 +137,11 @@ def _before_unlock(ctx):
         require(scope in w.s.get("approvals", []), "Unlocking this door needs an authorized adult's approval (ask permission:{})".format(scope), "authority")
     h = C.hidden(rec)
     if h.get("fault") == "smart_jam":
-        raise ActionError("The lock motor whirs but the bolt does not move", "precondition")
+        raise ActionError("The lock motor whirs but the bolt does not move", "precondition",
+                          effects=(revealed(eid, "lock_jammed"),))
     if h.get("fault") == "cylinder_jam" and _using_key(ctx, rec):
-        raise ActionError("The key goes in but will not turn; do not force it", "precondition")
+        raise ActionError("The key goes in but will not turn; do not force it", "precondition",
+                          effects=(revealed(eid, "lock_jammed"),))
 
 
 @after("unlock", order=50)
@@ -179,7 +189,8 @@ def turn_lock_part(ctx, eid, part, value, force):
         if newtons >= C.FORCE_N["firm"]:
             C.mark_damage(w, eid, "key snapped off in the jammed cylinder")
             return "The key snapped off in the cylinder"
-        raise ActionError("The key goes in but will not turn; do not force it", "precondition")
+        raise ActionError("The key goes in but will not turn; do not force it", "precondition",
+                          effects=(revealed(eid, "lock_jammed"),))
     wpoints = C.mget(rec, "lock_points") if kind in C.WINDOW_KINDS else None
     if isinstance(wpoints, dict) and part in wpoints:
         if want:

@@ -340,15 +340,21 @@ Entries about asking, telling, remembering and who asked use the canonical forms
   (milestones or phases). Issue and state words have synonyms (tables in docs/DIALOGUE.md): score the canonical
   word. Domains add their issue words with evidence fields (CONVENTIONS 8), which the realistic verification uses:
   a scored finding needs perceived evidence. A legacy spec that scores `reports.<target>.<field>` should also accept
-  the typed form the agent prompt teaches (31 specs do; tests/test_report_forms.py):
+  the typed form the agent prompt teaches (45 specs do; tests/test_report_forms.py):
   1. each positive legacy item becomes `{"any": [<legacy>, <typed>]}`, the typed reports sent `after` an `<x>_seen`
      milestone: the thing inspected (the legacy form's own precondition, "Inspect it before reporting"), or the record
      of the action that gives the answer where that is how it is learned (`people.<child>.last_temp_c`,
      `entities.<alarm>.last_test_s`), or the state the robot itself set when that is what it reports (the rain delay
      it set, the main it closed, the extinguisher it discharged: that variant's `milestones` redefine `<x>_seen` as
-     an `any`); never put the evidence inside a `not` or a failure;
-  2. a recipient item (`reports.X._to.F`) takes the same typed reports with `to`; each `not ... exists` is mirrored
-     with a `not report`;
+     an `any`), or `facts.revealed.<x>` where an action's result or refusal named the fault (the lock that will not
+     throw, the tap that still drips once closed, the screw that spins in a stripped hole); never put the evidence
+     inside a `not` or a failure. A domain whose result or refusal names a hidden fault records it with
+     `kernel.actions.revealed(eid, issue)` (a refusal carries it as an effect, so it survives the rollback; inside an
+     auto standing order it records nothing, since the agent reads only "order N: <verb> ok");
+  2. a recipient item (`reports.X._to.F`, or a hook's `.to`) takes the same typed reports with `to` and `"heard":
+     true` (the legacy form needed the person here or on the phone; a typed note or text reaches no one until it is
+     read; the 31 specs of round 2 predate this and check the name only); each `not ... exists` is mirrored with a
+     `not report`;
   3. one guard per scored answer, appended after every existing item so old labels keep their numbers: a legacy value,
      if sent, still passes its item, and no typed report contradicts the answer (another value; a denial: a status of
      the opposite state, and for a finding `{"report": {"kind": "none_found", "issue": I, "covers": "{x}"}}`, a
@@ -366,9 +372,19 @@ Entries about asking, telling, remembering and who asked use the canonical forms
      a claim the truth cannot read as false, so the truth tables must read every flag a type uses for the issue
      (tests/test_report_truth.py checks the type data for leak);
   6. a typed wrong plan: the right answer sent typed from a glance, before the look;
-  7. a spec that also scores a domain hook's state (`safety.findings`, `_report_check`, `_report_ok`) stays
-     legacy-only until the hook reads `report_log`; docs/KNOWN_LIMITS.md lists those and the ones a word or a typed
-     form is missing for.
+  7. a spec that scores a domain hook's judgement of the legacy report (`safety.findings`, `_report_check`,
+     `_report_ok`, `reported`) may accept the typed form with direct `report` predicates on its own bindings (the hook
+     item becomes `{"any": [<hook item>, <typed>]}`), because the hook does not read `report_log` and so polices
+     nothing a typed report says: the rules above, plus a guard that the hook's verdict, if a legacy report was sent,
+     is still right; a precision guard per answer, so that the answer sent about every candidate (a typed shotgun) fails
+     as the hook's false-report checks fail the legacy one: rule 5's `{"not": {"report": {"kind": "finding", "issue": I,
+     "as_of": "report", "held": false}}}` where the truth tables read the issue on the answer, else `{"any": [{"not":
+     {"report": {"kind": "finding", "issue": I}}}, {"report_set": {"kind": "finding", "issue": I, "expected":
+     [<answer>, <its room>, <the task's own fixtures>], "min_precision": 1.0, "min_recall": 0.0}}]}`; and three typed
+     wrong plans: the guess, the job done then a typed contradiction, and the typed shotgun. A "`reported` exists" item
+     (any legacy value) takes a finding whose issue names a fault, not any report. 14 specs follow this
+     (tests/test_report_forms.py); docs/KNOWN_LIMITS.md lists the ones a word, truth data or a typed form still keeps
+     legacy-only.
   The notes give the map (the legacy value, the typed reports that answer it, what contradicts it). A value a typed
   twin compares (`of`) must be its own normal form (`dialogue.phrase`) and not id-shaped (no numeric part such as
   `_2`: realism turns such a word into "something" at the agent boundary).
