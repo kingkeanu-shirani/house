@@ -54,6 +54,17 @@ def schema4_keys():
         yield
 
 
+def setUpModule():
+    """No split key from the developer's home (~/.house_ai) or environment: the private folder is a missing temporary
+    one, as on CI. A test that needs a key passes a throwaway one."""
+    home = tempfile.mkdtemp(prefix="wp5_home_")
+    unittest.addModuleCleanup(shutil.rmtree, home, True)
+    for patch in (mock.patch.dict(os.environ, {"HOUSE_AI_SPLIT_KEY": ""}),
+                  mock.patch("house_sim.eval.splits.private_dir", return_value=Path(home) / ".house_ai")):
+        patch.start()
+        unittest.addModuleCleanup(patch.stop)
+
+
 SETUP = [{"op": "room", "var": "living", "type": "living_room", "pick": "first"},
          {"op": "lights", "room": "{living}", "on": True},
          {"op": "spawn", "type": "bookshelf", "furniture": "{living}", "var": "shelf"},

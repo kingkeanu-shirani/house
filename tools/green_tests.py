@@ -22,7 +22,10 @@ outside its own guard (wallclock.mark_problems), or the committed registry lists
 Every correctness run is a full-domain run, and with HOUSE_SIM_PERF_TESTS=0 it also fails on any other skip or expected
 failure whose reason does not start with one of ENVIRONMENT_SKIPS (HUMAN_REVIEW 1.4): a guard that starts firing there
 hides a failure. Workers never read a bytecode file of the tree (PYTHONPYCACHEPREFIX, a fresh folder per run:
-closeout_REV 3, a planted unchecked-hash .pyc replaced the code every check ran). `--perf` is the perf job: the bounds
+closeout_REV 3, a planted unchecked-hash .pyc replaced the code every check ran). Every worker gets, as in CI
+(tools/run_ci_local.py), a throwaway HOME / USERPROFILE of the run (throwaway_home, removed at exit) and
+HOUSE_AI_FORBID_NETWORK=1, without the caller's HOUSE_AI_SPLIT_KEY, HOMEDRIVE or HOMEPATH: the split key in
+~/.house_ai is never read. `--perf` is the perf job: the bounds
 alone, one process at a time, HOUSE_SIM_PERF_TESTS=1, each bound passing when one of --attempts runs (default 3)
 meets it -- the tolerance for a machine that is busy for a moment. On a slower machine HOUSE_SIM_PERF_HEADROOM=h (1 to
 4; CI's perf job: 2) puts every absolute or difference limit in effect at h times its value (wallclock.slow_clocks; a
@@ -96,12 +99,35 @@ def pycache_prefix():
     return _PYCACHE[0]
 
 
+_HOME = []
+
+
+def throwaway_home():
+    """A throwaway home folder of this run (removed at exit), as tools/run_ci_local.py gives CI's steps: its git
+    config keeps line endings as committed; the caller's ~/.house_ai (the split key) and git config are never read."""
+    if not _HOME:
+        folder = tempfile.mkdtemp(prefix="house_ai_home_")
+        with open(os.path.join(folder, ".gitconfig"), "w", encoding="utf-8", newline="\n") as f:
+            f.write("[core]\n\tautocrlf = false\n")
+        atexit.register(shutil.rmtree, folder, True)
+        _HOME.append(folder)
+    return _HOME[0]
+
+
+def hermetic(env):
+    """`env` made a test process's: the run's throwaway HOME / USERPROFILE, no network, no split key of the caller."""
+    for name in ("HOUSE_AI_SPLIT_KEY", "HOMEDRIVE", "HOMEPATH"):
+        env.pop(name, None)
+    env.update(HOME=throwaway_home(), USERPROFILE=throwaway_home(), HOUSE_AI_FORBID_NETWORK="1")
+    return env
+
+
 def run(path, strict, cwd, plan_path=None, work=None, excused=()):
     """One correctness run of a test file through the _unittest worker. The row: file, strict, rc, ran,
     skipped, secs, outcomes (the ids of every outcome that is not "ok"), bounds_skipped (perf-marked tests that
     skipped their body without a registry exception: the run fails), skips_not_allowed ({test id: reason} of the other
     skips and expected failures outside ENVIRONMENT_SKIPS, with HOUSE_SIM_PERF_TESTS=0: the run fails) and tail."""
-    env = dict(os.environ)
+    env = hermetic(dict(os.environ))
     env.pop("HOUSE_SIM_DOMAINS", None)
     env.pop(wallclock().HEADROOM_ENV, None)    # only the perf job (run_perf) passes it to its workers
     env["PYTHONPYCACHEPREFIX"] = pycache_prefix()
@@ -267,7 +293,7 @@ def run_perf(ids_by_file, modes, attempts, cwd, work, base_env=None, timeout=180
     for name in sorted(ids_by_file):
         ids = sorted(set(ids_by_file[name]))
         for mode in modes:
-            env = dict(base_env if base_env is not None else os.environ)
+            env = hermetic(dict(base_env if base_env is not None else os.environ))
             env.pop("HOUSE_SIM_DOMAINS", None)
             env.pop(wallclock().PLAN_ENV, None)
             env.pop(wallclock().HEADROOM_ENV, None)

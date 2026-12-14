@@ -195,6 +195,8 @@ class SeedGuardTests(unittest.TestCase):
     def test_unreadable_private_manifest_refuses_every_seed(self):
         """Fail closed: when the private test manifest cannot be checked, no seed is accepted."""
         home = Path.home() / splits.PRIVATE_DIR
+        # it is written and removed below: only setUpModule's temporary home, never a real profile's private folder
+        self.assertIn(_SAVED["tmp"].resolve(), home.resolve().parents, "refusing to write or remove " + str(home))
         home.mkdir(parents=True, exist_ok=True)
         (home / "test_manifest.json").write_text("{not json", encoding="utf-8")
         splits._MANIFEST_CACHE.clear()
