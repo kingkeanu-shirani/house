@@ -36,7 +36,7 @@ STEPS = (
     ("lint", {}, "python tools/py39_lint.py", None),
     ("unit-normal", {"HOUSE_SIM_PERF_TESTS": "0"}, UNIT, "normal"),
     ("unit-strict", {"HOUSE_SIM_PERF_TESTS": "0"}, UNIT, "strict"),
-    ("spec-sample", {}, 'python tools/run_check.py run --all --seeds 41 --shard ${{ matrix.shard }}/16 '
+    ("spec-sample", {}, 'python tools/run_check.py run --all --seeds 41 --shard ${{ matrix.shard }}/4 '
                         '--workers 4 --role ci --allowlist --batch '
                         '"${{ matrix.os }}-py${{ matrix.python }}-shard${{ matrix.shard }}" '
                         '--log "$RUNNER_TEMP/check_log.jsonl" --json "$RUNNER_TEMP/check_entry.json"', None),

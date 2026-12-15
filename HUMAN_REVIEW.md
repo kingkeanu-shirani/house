@@ -365,10 +365,12 @@ gh api -X PUT repos/kingkeanu-shirani/house/rulesets/28634961 --input ruleset.js
 where `ruleset.json` holds all three rules: `deletion`, `non_fast_forward`, and `required_status_checks` with the 14
 checks above as contexts and `strict_required_status_checks_policy` false.
 
-**The sharded spec sample (your call, when its PR is ready).** CI's spec sample runs as its own job in 16 shards on
-each of the 4 configurations: 64 more checks, named `spec sample (<os>, Python <py>, shard <i>/16)` with `<os>`
-ubuntu-24.04 or windows-latest, `<py>` 3.9 or 3.14 and `<i>` 1 to 16 (docs/CONVENTIONS.md section 10). Until you add
-them to the contexts, a red shard blocks nothing.
+**One new required check: `spec sample` (your call, when its PR is ready).** CI's spec sample leaves the
+`unit suite normal` legs for jobs of its own, so the 14 checks above no longer cover it. It runs in 4 shards on each of
+the 4 configurations, `spec shard (<os>, Python <py>, <i>/4)`, and one more job, named exactly `spec sample`, waits for
+all 16 and fails unless every one passed (docs/CONVENTIONS.md section 10). Add that one context (15 in all); the
+shards' names stay out of the ruleset, so the shard count can change without touching it. Until you add it, a red
+shard blocks nothing. The same PR runs CI on a push only for main: a pull request still runs it, once.
 
 **The perf job's headroom ([#23], merged 2026-12-04): your call.** Since [#23], CI's perf job runs with headroom 2:
 every absolute bound is in effect doubled there (two ratio bounds keep their value; locally every bound is asserted

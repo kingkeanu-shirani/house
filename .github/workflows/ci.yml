@@ -7,8 +7,11 @@
 # fails when a step here and there differ (its command or env).
 name: ci
 
+# a pull request runs CI on its merge commit; a push runs it only on main (a push to a PR's branch would otherwise run
+# every job twice)
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -97,12 +100,13 @@ jobs:
   # committed allowlist tests/data/known_failing.json excuses on its failing seeds does not fail the job (--allowlist),
   # so a red job means a new regression. A schema-4 spec runs at the quick level (run_check.py's default with --seeds):
   # on a forced seed it is judged on G1 and G2, which stages S0-S4 decide at every level, so the standard level's
-  # battery would add only information. Every configuration checks every spec, split round robin into 16 shards
-  # (--shard I/16: disjoint, together every spec once), a job each with 4 workers, beside the unit suite. The
-  # count keeps every shard under about an hour of spec checks with the 743 specs the core-500 wave ends with
-  # (docs/CONVENTIONS.md "CI's spec sample"); each new shard adds required checks to the "Protect main" ruleset
+  # battery would add only information. Every configuration checks every spec, split round robin into 4 shards
+  # (--shard I/4: disjoint, together every spec once), a job each with 4 workers, beside the unit suite. Raise the
+  # count when the slowest shard nears 45 minutes (docs/CONVENTIONS.md "CI's spec sample"): the matrix list, the /4 of
+  # the name and the command, and tools/run_ci_local.py's copy (tests/test_ci_tools.py holds them equal); no ruleset
+  # change, as the ruleset requires only the "spec sample" job below
   specs:
-    name: spec sample (${{ matrix.os }}, Python ${{ matrix.python }}, shard ${{ matrix.shard }}/16)
+    name: spec shard (${{ matrix.os }}, Python ${{ matrix.python }}, ${{ matrix.shard }}/4)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -110,7 +114,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest]
         python: ["3.9", "3.14"]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        shard: [1, 2, 3, 4]
     env:
       HOUSE_AI_FORBID_NETWORK: "1"
       PYTHONIOENCODING: utf-8
@@ -143,7 +147,7 @@ jobs:
 
       - name: spec sample
         run: >
-          python tools/run_check.py run --all --seeds 41 --shard ${{ matrix.shard }}/16 --workers 4 --role ci
+          python tools/run_check.py run --all --seeds 41 --shard ${{ matrix.shard }}/4 --workers 4 --role ci
           --allowlist --batch "${{ matrix.os }}-py${{ matrix.python }}-shard${{ matrix.shard }}"
           --log "$RUNNER_TEMP/check_log.jsonl" --json "$RUNNER_TEMP/check_entry.json"
 
@@ -157,10 +161,22 @@ jobs:
             ${{ runner.temp }}/check_entry.json
           if-no-files-found: ignore
 
+  # the spec sample's one required check ("Protect main"): green only when every shard of every configuration passed
+  # (a failed, cancelled or skipped shard turns it red), so the shard count can change without touching the ruleset
+  sample:
+    name: spec sample
+    needs: specs
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: every spec shard passed
+        run: test "${{ needs.specs.result }}" = success
+
   # the slow set: every tests/slow_*.py (tests too slow for the default suite: multi-day waits, the viewer's schema-4
   # verification; docs/CONVENTIONS.md "The slow set"), every domain, normal and HOUSE_SIM_STRICT=1, one process per
-  # file and mode, on every push and pull request. Not informational (no continue-on-error): a red leg turns CI red,
-  # as the unit suite does
+  # file and mode, on every pull request and push to main. Not informational (no continue-on-error): a red leg turns CI
+  # red, as the unit suite does
   slow:
     name: slow set (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}

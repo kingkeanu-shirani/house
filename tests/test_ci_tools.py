@@ -12,7 +12,7 @@ tools/gen1_digests.py, the CI workflow that runs them and tools/run_ci_local.py,
 * run_check.py records the verdicts itself in a hash-chained log, on legacy and schema-4 specs; on CI's forced seed a
   schema-4 spec is judged on G1 and G2, the bar legacy specs meet there, at the quick level (the same verdicts as at
   standard); its shards partition the spec list exactly, and CI's sharded spec sample checks every spec once per
-  configuration;
+  configuration, behind one aggregate check that passes only when every shard did;
 * the golden never pins a failing reference the allowlist does not excuse; the fuzzer reports per-action coverage.
 Everything runs on temporary folders; nothing of the project is written.
 """
@@ -873,8 +873,23 @@ class ProcessToolTests(unittest.TestCase):
         shards = re.search(r"^ +shard: \[(.*)\]$", specs_job, flags=re.M).group(1).split(", ")
         count = len(shards)
         self.assertEqual(shards, [str(i) for i in range(1, count + 1)])
-        self.assertIn("name: spec sample (${{ matrix.os }}, Python ${{ matrix.python }}, shard ${{ matrix.shard }}/" +
-                      str(count) + ")\n", specs_job)
+        # the ruleset "Protect main" requires checks by name (HUMAN_REVIEW.md 2.3): the 14 of the tests, slow and perf
+        # jobs and the spec sample's one aggregate; a shard's name carries the count, which can change
+        names = {name: re.search(r"^    name: (.*)$", job, flags=re.M).group(1) for name, job in jobs.items()}
+        self.assertEqual(names, {
+            "tests": "unit suite ${{ matrix.mode }} (${{ matrix.os }}, Python ${{ matrix.python }})",
+            "specs": "spec shard (${{ matrix.os }}, Python ${{ matrix.python }}, ${{ matrix.shard }}/" + str(count) +
+                     ")",
+            "sample": "spec sample",
+            "slow": "slow set (${{ matrix.os }}, Python ${{ matrix.python }})",
+            "perf": "wall-clock bounds (${{ matrix.os }}, headroom 2)"})
+        # the aggregate runs after every shard whatever their outcome and is green only when the shard job's combined
+        # result is success: a failed, cancelled or skipped shard turns it red
+        for needle in ("    needs: specs\n", "    if: always()\n",
+                       '        run: test "${{ needs.specs.result }}" = success\n'):
+            self.assertIn(needle, jobs["sample"])
+        # a pull request runs CI on its merge commit, a push only on main: a push to a PR's branch runs nothing twice
+        self.assertIn("\non:\n  push:\n    branches: [main]\n  pull_request:\n", text)
         sample = step(specs_job, "spec sample")
         (command, _), = ci_checks(specs_job)
         prefix = "python tools/run_check.py run --all --seeds 41 --shard ${{ matrix.shard }}/"
