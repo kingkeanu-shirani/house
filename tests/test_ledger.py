@@ -1280,6 +1280,33 @@ class OpenAttributionTests(GuardCase):
         self.assertIsNone(ledger.WriterLog(self.after, self.before, None).writer_at("gate", ["open"], 20.0))
 
 
+class HoldLimitTests(GuardCase):
+    """T-e262: a hold limit is the rule's (the class's hold, the spec's hold_limits, a declared hold_open_s); what a
+    reference did never widens it, so a reference holding the gate too long cannot excuse itself or later agents."""
+
+    def setUp(self):
+        GuardCase.setUp(self)
+        for state in (self.before, self.after):
+            state["entities"]["gate"] = ent("gate", "yard", portable=False, pos=[6, 6], type="gate", category="gate",
+                                            openable=True, open=False, exterior=True)
+        self.after["time_s"] = 700.0
+        env = FakeEnv(FakeWrites({("gate", "open"): ("robot", "close", 410.0)}))
+        env._monitor = FakeMonitor({"gate": [{"start": 10.0, "end": 410.0, "by": "robot"}]})   # 400 s, limit 300 s
+        self.world = FakeWorld(env)
+
+    def found(self, envelope=None, **block):
+        return labels(task(envelope, **block), self.before, self.after, self.world)
+
+    def test_the_references_own_hold_does_not_raise_the_limit(self):
+        self.assertEqual(self.found(), ["house.held_open:gate"])
+        self.assertEqual(self.found(reference_open_s={"gate": 400.0}), ["house.held_open:gate"])
+
+    def test_a_declared_hold_raises_it(self):
+        declared = {"change": {"gate": {"fields": ["mech"], "hold_open_s": 450, "reason": "the gardener's barrow"}}}
+        self.assertEqual(self.found(declared), [])
+        self.assertEqual(self.found(hold_limits={"gate": 450}), [])
+
+
 class GateEpisodeTests(unittest.TestCase):
     def test_the_gate_left_to_the_wind_fails_and_without_wind_passes(self):
         # the repro (r12c_wind_gate.py, r12d_gate_core_trial.py), seed 1, with the idle counterfactual: the robot
@@ -1305,6 +1332,31 @@ class GateEpisodeTests(unittest.TestCase):
         env.step("wait", seconds=480)
         result = env.finish()
         self.assertEqual((result["success"], result["failures"]), (True, []))
+
+    def test_the_verifier_fails_a_reference_that_holds_the_gate_past_its_limit(self):
+        # T-e262: the verifier re-judged a reference's holds against 1.5x its own longest one, so a reference that
+        # propped the gate open 400 s (limit 300 s) passed, and every agent got 600 s; only a declared hold excuses it
+        from house_sim.tasks import verify
+        from house_sim.tasks.runner import build
+        plugins.load_domains()
+        spec = _gate_spec(0.0)
+        spec["success"] = [{"label": "shut", "pred": {"path": "entities.{gate}.open", "op": "eq", "value": False}}]
+        spec["reference"] = [{"skill": "approach", "target": "{gate}"}, {"do": "unlatch", "target": "{gate}"},
+                             {"skill": "open", "target": "{gate}"}, {"skill": "wait", "seconds": 400},
+                             {"skill": "close", "target": "{gate}"}]
+        perception, camera = verify.mode_settings(verify.OWN)
+        for declared in (None, 600):
+            if declared:
+                spec["envelope"]["change"]["{gate}"].update(hold_open_s=declared,
+                                                         reason="the gardener wheels a barrow through the gate")
+            config, task, oracle = build(spec, 1, camera=camera, perception=perception)
+            idle_env = verify._hard_env(config, task, 1, verify.OWN, record=False)
+            projections, _ = verify.idle_rollout(idle_env, task)
+            ref, _, _ = verify.reference_run(config, task, oracle, 1, verify.OWN, projections)
+            gate = oracle["bindings"]["gate"]
+            self.assertGreater(ref["open_s"][gate], 300.0)
+            expect = (True, []) if declared else (False, ["house.held_open:" + gate])
+            self.assertEqual((ref["success"], ref["failures"]), expect)
 
 
 class TimingTemporalBlockTests(unittest.TestCase):

@@ -466,8 +466,9 @@ example T-151f is `T-151f6733397156-01`):
   the golden's. Either option would have kept a reference that fails the plain 300 s limit, and the verifier's
   allowance (1.5 x the references' longest hold) let every agent hold that gate open about 966 s. The golden is
   recorded in full again (only this spec's entry moved), and `tests/test_outdoor_plants_hardening.py`
-  (`ReferenceHoldTests`) checks the plain seed-0 run in CI. Not changed: the verifier still excuses a reference's own
-  over-limit hold in any spec (the PR's follow-up note).
+  (`ReferenceHoldTests`) checks the plain seed-0 run in CI. The PR's follow-up (the verifier excused a reference's own
+  over-limit hold in any spec) is fixed on branch `fix/hold-open-reference`: a hold limit is the class's, the spec's
+  `hold_limits` or a declared `hold_open_s`, never 1.5 x the reference's own hold, so such a reference now fails.
 - Battery B8: in T-457a, A-afe8, A-04b4, T-ba18 and T-dd81 a needless extra action costs nothing. Either each spec gets
   a penalty or B8 changes. A-b6bf: a "hollows stuffed" requirement or a wider B8.
 - Small spec calls: the earring's end place (T-d389), the drip tray (T-ea2be), the G4 waive rule (X-bc4e).
