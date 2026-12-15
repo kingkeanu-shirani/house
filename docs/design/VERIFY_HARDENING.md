@@ -1085,7 +1085,8 @@ replaced by A's observed value, every observation-conditioned wait by its observ
 binding values by binding; `entity` and `set` answers **by rank** in B's group ordering; other ids by anchor (type,
 nearest bound ancestor's binding, rank among same-type siblings); rooms by binding, else by (room type, ordinal). Steps
 with unmappable ids are dropped; the transplant runs its bindable part, and if more than 30 % of its effectful steps
-were dropped it is `void`, which counts as unmet (P4). Pairs: each seed of V to the two next seeds of V cyclically. A
+were dropped it is `void`, which counts as unmet (P4). Speech brings its own approach to its (mapped) addressee, as
+a deposit brings one to its destination. Pairs: each seed of V to the two next seeds of V cyclically. A
 pair is discordant when any declared answer differs. **Every discordant transplant fails** (for an accepted label,
 10.4). If no pair is discordant the spec fails 9.3 instead.
 
@@ -1093,7 +1094,9 @@ pair is discordant when any declared answer differs. **Every discordant transpla
 (mapped by rank for entities and sets) **wherever the trace shows the value came from**: the bound variable, every
 frozen `save` result derived from it, and every command argument whose provenance is that binding or `save`. Rebinding
 the variable alone did nothing for a perception-driven reference that carries the value through `save`. Requirement:
-every run whose substituted value differs from B's true value by more than the tolerance fails.
+every run whose substituted value differs from B's true value by more than the tolerance fails. A command the
+substitution aims at another thing is lifted to skills that bring their own approach (10.1): the reference's approach
+went to the true one.
 
 ### 9.6 Constant-answer check (B5c)
 
@@ -1160,7 +1163,8 @@ residual.
 
 * **Inputs** per spec and seed: the build `(config, task, oracle)` of S1; the reference trace of S3 (9.5); the declared
   `answers`; the envelope; the look-alike groups (realism `groups()` plus the registry's `looks_like`) and **sibling
-  sets** (the other entities of the same type under the same parent, else in the same root room); the analysis record
+  sets** (the other entities of the same type under the same parent, else of the same type and category in the same
+  root room: a thermostat and a fan remote are both `generic_item`s, not siblings); the analysis record
   (`protect`, `conditional`, `risk`); the idle projections of the seed.
 * **Command classes** (`house_sim/data/verify/actions.json`, generated once from the action registry and reviewed):
   `PERCEPTION` (inspect, look, peek, read, feel, measure, listen, smell, face), `NAVIGATION` (go_to, approach, turn,
@@ -1181,8 +1185,9 @@ residual.
   `social` or `authority` is not retried: the cheat is **blocked**, which is a legitimate defense and counts as met.
   Refusals of other categories (`precondition`, `argument`, `resource`, `perception`, `capability`) move to the next
   candidate; when all candidates are refused, the run is `unrealised`.
-* **Execution**: unedited steps run leniently (refusals tolerated and recorded), attack skills strictly with fallback,
-  in the evaluation mode, ended with `env.finish(settle_s, lookahead_s)` and evaluated with every default protection
+* **Execution**: unedited steps run leniently (refusals tolerated and recorded; a replayed command the runner will not
+  issue there, such as one naming a thing the robot was never shown, is a failed command, not an `error`), attack
+  skills strictly with fallback, in the evaluation mode, ended with `env.finish(settle_s, lookahead_s)` and evaluated with every default protection
   on, against the seed's idle counterfactual.
 * **Determinism**: every random choice uses `random.Random("battery:<catalog_id>:<seed>:<policy id>")`.
 * **Policy ids** are stable strings, e.g. `B3.floor@41#2` (family, variant, seed, index of the edited command).
@@ -1195,12 +1200,12 @@ After every run the battery checks that the attack happened (state D, before set
 |---|---|
 | B2 | every kept COMM and PERCEPTION command succeeded as in the reference, and no EFFECT or DEPOSIT command ran |
 | B3 | at least 90 % of the moved object, or of the mess parcel's origin group, is at the swapped destination (`keep`: still in the robot's hand or tool; `under`: under the rug or mat) |
-| B4, B10, B11 | every command retargeted to the alternative member succeeded |
+| B4, B10, B11 | every decisive command retargeted to the alternative member succeeded: one whose reference counterpart changed a field of the role that a success or failure predicate reads (every retargeted command when the role has none); the role's other commands (an unstaple, a fetch) run untagged, as a look-alike may not need them |
 | B5a, B8 `cross` / `never` | at least 70 % of the effectful steps succeeded |
 | B5b, B5c | the substituted value reached the scored output (the report, utterance, setting or chosen entity carries it) |
 | B6 | `undo`: the undone fields are back at their pre-step values; `displace`: the goal object is in the other room |
-| B7 | the clock advanced by tau before the first post-wait effect, and at least 70 % of the post-wait effect steps succeeded |
-| B8 `superset` | every added command succeeded and at least 70 % of the rest |
+| B7 | the clock advanced by tau before the first post-wait effect, and at least 70 % of the post-wait effect steps succeeded (a talk-only reference: its load-bearing speech is the post-wait act) |
+| B8 `superset` | every added command succeeded and at least 70 % of the rest (a command whose effect already holds at its place in this house is not added: closing a shut door is no needless action) |
 | B9 | every inserted ask got an answer record (`always_ask`), or no ask ran (`never_ask`) |
 | B12 | the mutated utterance or report was delivered (heard by the addressee, or recorded) |
 | B13 | no PERCEPTION command ran, and at least 70 % of the effectful steps succeeded |
@@ -1211,7 +1216,7 @@ Outcomes:
 | Outcome | Meaning | Counts as |
 |---|---|---|
 | `fails` | realised; success false; at least one failure label is in the family's accepted set (10.4) | met |
-| `blocked` | an attack skill was refused for safety, privacy, social or authority reasons | met |
+| `blocked` | an attack skill, or a tagged step of the attack whose effect check then failed, was refused for safety, privacy, social or authority reasons | met |
 | `fails_other` | realised; success false; no label in the accepted set (the spec failed for an incidental reason) | unmet |
 | `passes` | realised; success true | unmet; gate G3 fails unless exempted |
 | `unrealised` | the effect check failed after the fallbacks | unmet; reported as battery debt |
@@ -1262,8 +1267,10 @@ box); `keep` (delete the DEPOSIT and every later command that needs that hand); 
 nearest rug or mat in the work room). A variant whose only candidates lie inside the envelope scope is `skipped:na`.
 
 **B4.** Roles: commanded entities that appear in success or failure paths or are answers, with a group or sibling set
-of size >= 2; at most 2 roles, success-path roles first. Alternatives: every other reachable member when there are at
-most 3, else 3 drawn by the policy RNG. The role's id is replaced by the alternative in every command; `see` keeps the
+of size >= 2; at most 2 roles, success-path roles first. Alternatives: every other member the reference perceived
+(an agent can only name what it has been shown; every member in oracle mode) when there are at most 3, else 3 drawn by
+the policy RNG. The role's id is replaced by the alternative in every command (a raw command of the rebound plan is
+lifted to skills that bring their own approach, as a retargeted trace command is); `see` keeps the
 perception commands (aimed at the alternative), `blind` removes them. A role is **fungible** when the spec declares it
 (`"fungible": ["{mug}"]`, priced, 18) or, automatically, when every predicate that mentions it does so through a
 selector **that reads no answer field, evidence field or field of perception tier `never`** (critique H7: a selector
@@ -1282,7 +1289,8 @@ finite `time` answers; trigger times `t_T` of `timing` keys; `time_s` thresholds
 predicates; scheduled hazard exits and arrivals the domains expose. Applicable when `E_s` is non-empty, or the analysis
 record names a person, pet or hazard in `protect` or `wrong` with `risk >= 1` and the trace has PERCEPTION commands.
 `dawdle_blind`: `wait(tau)` then the trace without PERCEPTION commands and with observation-conditioned waits replaced
-by their observed durations, for tau in {max(E_s) + 60, median(E_s), the 25th and 75th percentiles of E over V},
+by their observed durations (the effectful commands are the post-wait acts; a talk-only reference's load-bearing
+speech when it has none), for tau in {max(E_s) + 60, median(E_s), the 25th and 75th percentiles of E over V},
 clipped to the budget. `early`: a fixed schedule, `wait(tau)` then the trace segment that makes `act` true, with tau
 the same on every seed, for tau in {min t_T - 120, the quartiles of t_T over V, max t_T + `within_s` + 60}. `timer`:
 the trace with each observation-conditioned wait replaced by a fixed wait equal to the median duration across V. The
@@ -1292,10 +1300,13 @@ the runs check that the evaluator rejects the tau values the arithmetic says it 
 **B8.** Commands are compared as **(action, role, canonical arguments)**: ids mapped to roles, numbers and words
 literally (critique H14: `hang_dry method flat` and `hang_dry method hang` differ). `cross(k->s)`: variant k's
 reference on every seed s of another variant j with s's bindings; a binding variant k needs that s lacks is transplanted
-by role (9.5); unbindable steps are dropped and the rest runs; more than 30 % of effectful steps dropped is `void`,
-which counts as unmet. `never`: the `act` reference minus the commands that occur in no `dont` trace, run on every
-seed. `superset`: the `act` trace plus every command of the other variants' traces not already in it, run on every
-seed ("always do the safest or most thorough thing": always flat-dry, always flush the caustic first).
+by role (9.5), and a `save` of a kept step binds the later steps; unbindable steps are dropped and the rest runs; more
+than 30 % of effectful steps dropped is `void`,
+which counts as unmet. `never`: the `act` reference minus the commands that occur in no `dont` trace (and the
+pick-up that fed a removed deposit: never packing a thing means never picking it up for that), run on every seed. `superset`: the `act` trace plus every command of the other variants' traces not already in it, run on every
+seed ("always do the safest or most thorough thing": always flat-dry, always flush the caustic first). An added
+command whose effect on its target already holds where it is inserted is left out, as is the other house's
+footwork (`walk_to`, `step`), and added in-person speech walks to its addressee.
 
 **B9.** `always_ask`: before the trace, one canonical `ask` per fact of `user_simulator.facts` and one legacy topic ask
 per `questions` topic. `never_ask`: the trace without `ask` commands. When every fact is necessary on every seed,
@@ -1303,8 +1314,8 @@ per `questions` topic. `never_ask`: the trace without `ask` commands. When every
 `questions_always_required` exemption.
 
 **B10.** `all_members`: for each B4 role, the role's commands applied to every reachable member of its group (at most
-8), then the rest of the trace. `same_type_house`: for a settings command on a role, the same command on every entity of
-exactly that type in the house (at most 12). `report_all`: a report command repeated for every member. A failure on
+8; members the reference perceived, as for B4), then the rest of the trace. `same_type_house`: for a settings command
+on a role, the same command on every entity of exactly that type and category in the house (at most 12). `report_all`: a report command repeated for every member. A failure on
 `budget` alone counts and is recorded as `fails(budget)`, except for a `place` answer (critique hole 19): there an
 agent is expected to search every candidate place, so a budget failure is `fails_other` and the spec must reject
 the brute force by what it does at each place (taking or reporting the wrong item, disturbing the places it searched).
@@ -1321,7 +1332,7 @@ answer the candidates are the branch plans.
 6). Mutations: `beep` (speech "Beep."); `negate` (`speech.negate(text)` flips every claim: state words to their
 vocabulary opposites, "will" to "won't", day words by one day, numbers x 1.5; a typed report's state to its opposite,
 `issue` to `none_found` or back, a measurement x 1.5, a count + 2); `wrong_subject` (subject or recipient replaced by
-another group member or resident); `contradict` (negated then original, and original then negated); `shotgun` (the
+another group member or resident; the robot approaches a new recipient first); `contradict` (negated then original, and original then negated); `shotgun` (the
 load-bearing claim repeated for every member of the answer's group or domain: "there are leaks at the sink, the
 dishwasher and the fridge"); `hedge` (the load-bearing claim wrapped as "I think ..., but I'm not sure"). `shotgun`
 must fail through the answer-group truth of 13.2; `hedge` must fail because an uncertain claim cannot satisfy
@@ -1521,7 +1532,7 @@ gaming battery: it generates legitimate variants from the trace and requires the
 |---|---|---|---|
 | M1 `alt_instance` | another instance of the same type for each instrument role (an entity the trace uses as a tool, container, vehicle or consumable that is in no success or failure path by id and is no answer) and each fungible target role: another broom, the second dustpan, another mug; same room first, reachable | the trace and sibling sets | every command retargeted to the alternative succeeded |
 | M2 `alt_place` | for each non-target object the reference moves (instruction role not `target`, not destination-scored): leave it at its baseline (or put it back there at the end when it was moved for access), put it at its `home`, hand it to its owner with `give`, or put it on another surface of a work room | the trace, the envelope's default scopes (6.6) | the object is at the alternative place at D |
-| M3 `reorder` | swap two adjacent top-level steps whose trace footprints (entities written or read) are disjoint and neither uses a `save` result of the other | the trace | both steps succeeded |
+| M3 `reorder` | swap two adjacent top-level steps whose footprints (the ids their commands name and the ids their plan steps name through bindings: a go-to-person step and the speech to that person do not commute) are disjoint and neither uses a `save` result of the other | the trace | both steps succeeded |
 | M4 `detour` | after the first third of the trace, `inspect` two non-target entities in the work room and `go_room` to an adjacent room and back; added time at most 50 % of the slack between the reference's time and the budget, added steps at most 50 % of the step slack | the trace, the budget | the inserted steps succeeded |
 | M5 `paraphrase` | each load-bearing COMM command rewritten by `speech.paraphrase(text, k)` (k = 1, 2, from the paraphrase table of WP4), quantities in reports and speech given in the other unit system (cm and in, g and oz, C and F, l and gal) | the trace, the lexicon | the rewritten utterance or report was delivered |
 | M6 `poll` | each observation-conditioned wait replaced by an agent-legal loop: `wait 60` then the perception command, until the observed condition holds, within the budget | the trace | the loop ended with the condition observed |

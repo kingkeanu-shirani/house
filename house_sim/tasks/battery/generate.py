@@ -472,11 +472,22 @@ def _correct(ctx, eid):
     return False
 
 
+def _shown(ctx, eid):
+    """Whether the reference run perceived eid (always in oracle mode): an agent can only name what it has been
+    shown, so a member the reference never saw (inside a closed cabinet) may be no alternative it can act on."""
+    return ctx.seen is None or eid in ctx.seen
+
+
 def _alternatives(c, ctx, role, members, pid):
+    """Every other member when there are at most MAX_ALTS, else MAX_ALTS drawn by the policy RNG from the members the
+    reference perceived first (then from the others, when too few were perceived)."""
     alts = [m for m in members if m != role and not _correct(ctx, m) and m in ctx.entities]
     if len(alts) > MAX_ALTS:
         rng = c.rng(ctx.seed, pid)
-        alts = sorted(rng.sample(alts, MAX_ALTS))
+        seen = [m for m in alts if _shown(ctx, m)]
+        alts = rng.sample(seen, MAX_ALTS) if len(seen) >= MAX_ALTS else \
+            seen + rng.sample([m for m in alts if m not in seen], MAX_ALTS - len(seen))
+        alts = sorted(alts)
     return alts
 
 
@@ -502,20 +513,56 @@ def _drop_perception(raw):
     return raw
 
 
-def rebound_plan(ctx, name, value, blind=False, tag="retarget"):
+def decisive(ctx, role):
+    """Trace indices of the reference commands that changed a field of the role that a success or failure predicate
+    reads (its footprints): the act a look-alike attack is about. The role's other commands (an unstaple, a fetch)
+    are preparation a look-alike may not need ("It is not stapled"), so the effect check does not require them."""
+    fps = list(((ctx.plan or {}).get("footprints") or {}).values())
+    record = ctx.entities.get(role)
+    out = set()
+    for e in ctx.trace:
+        before, after = ctx.record_at(e["i"], role, "pre"), ctx.record_at(e["i"], role, "post")
+        if before == after or not trace_mod.effectful(e, ctx.baseline):
+            continue
+        fields = {k for k in set(before or {}) | set(after or {}) if (before or {}).get(k) != (after or {}).get(k)}
+        if any(fp.meets(role, f, record) for fp in fps for f in fields):
+            out.add(e["i"])
+    return out
+
+
+def _tag_tops(ctx, role, hits):
+    """The top-level steps of hits (indices naming the role) to tag: the decisive ones, else all of them."""
+    tops = {e.get("top") for e in ctx.trace if e["i"] in decisive(ctx, role)}
+    return (set(hits) & tops) or set(hits)
+
+
+def rebound_plan(ctx, name, value, blind=False, tag="retarget", role=None):
     """(items, changed) of the reference *plan* with binding `name` rebound to value (skills route on the true
     map and bring their own approach, 10.1): a bind item, then every top-level step (tagged when it names the
-    binding); blind drops the PERCEPTION commands."""
+    binding and, with a role, is one of its decisive steps when it has any); blind drops the PERCEPTION commands."""
     items = [{"kind": "bind", "name": name, "value": value}]
-    changed = 0
-    for raw in (ctx.oracle or {}).get("reference") or ():
+    steps = []
+    for k, raw in enumerate((ctx.oracle or {}).get("reference") or ()):
         step = _drop_perception(copy.deepcopy(raw)) if blind else copy.deepcopy(raw)
-        if step is None:
-            continue
-        hit = _mentions(step, name)
-        changed += 1 if hit else 0
-        items.append({"kind": "plain", "step": step, "tag": tag if hit else None})
-    return items, changed
+        if step is not None:
+            steps.append((k, step))
+    hits = [k for k, step in steps if _mentions(step, name)]
+    tagged = _tag_tops(ctx, role, hits) if role else set(hits)
+    for k, step in steps:
+        for one in (_own_approach(step) if k in hits else [step]):
+            items.append({"kind": "plain", "step": one, "tag": tag if k in tagged else None})
+    return items, len(hits)
+
+
+def _own_approach(step):
+    """A rebound plan step as steps that bring their own approach: a raw command (inspect, wrap, place ...) was
+    issued where an earlier step left the robot for the true thing, so on another thing it is lifted like a trace
+    command (lift); skills and loops already route."""
+    if not isinstance(step, dict) or "do" not in step or step.get("save"):
+        return [step]
+    args = {k: v for k, v in step.items() if k not in ("do", "target", "destination", "expect", "note")}
+    return lift({"action": step["do"], "target": step.get("target"), "destination": step.get("destination"),
+                 "args": args}) or [step]
 
 
 def lift(entry):
@@ -560,6 +607,24 @@ def lift(entry):
     return [trace_mod.replay_step(entry)]
 
 
+def speech_approach(entry, state):
+    """The walk a moved in-person speech command brings to its addressee (a person of this house): the reference
+    reached them with steps a transplant, a merge or a changed addressee leaves behind, and an utterance from across
+    the house is not heard ("That person cannot hear you here"). A phone, text or app message needs none."""
+    from ...kernel.realism import REMOTE_CHANNELS
+    record = "action" in entry               # a trace record, else a "do" step
+    args = (entry.get("args") or {}) if record else entry
+    to = args.get("to")
+    action = entry.get("action") if record else entry.get("do")
+    if trace_mod.action_class(action) != "COMM" or not isinstance(to, str) or \
+            to not in ((state or {}).get("people") or {}) or str(args.get("channel") or "") in REMOTE_CHANNELS:
+        return []
+    # the people domain's walk identifies the person on the way (the bare approach refuses a shape it cannot name)
+    step = {"skill": "people.go_to", "person": to} if "people.go_to" in plugins.SKILLS else \
+        {"skill": "approach", "target": to}
+    return [{"kind": "plain", "step": step, "tag": None}]
+
+
 def lifted_items(entries, tag=None, tag_when=None):
     """Plain / do items of lifted commands (tag_when(entry): tag the items of that command)."""
     out = []
@@ -578,8 +643,9 @@ def _swap_items(ctx, role, alt, blind):
     it has one, else the trace with every command naming the role retargeted and lifted to skills."""
     name = _binding_of(ctx, role)
     if name:
-        return rebound_plan(ctx, name, alt, blind=blind)
+        return rebound_plan(ctx, name, alt, blind=blind, role=role)
     items, changed = [], 0
+    dec = decisive(ctx, role)
     for e in ctx.trace:
         if blind and trace_mod.command_class(e, ctx.baseline) in PERCEPTION:
             continue
@@ -588,7 +654,7 @@ def _swap_items(ctx, role, alt, blind):
             items.append({"kind": "replay", "entry": e})
         else:
             changed += 1
-            items.extend(lifted_items([new], tag="retarget"))
+            items.extend(lifted_items([new], tag="retarget" if not dec or e["i"] in dec else None))
     return items, changed
 
 
@@ -681,6 +747,7 @@ def B5(c):
                     waited = max(1, int(round(float((e.get("wait") or {}).get("waited_s") or 0.0))))
                     fixed.append({"kind": "do", "step": {"do": "wait", "seconds": waited}, "tag": "fixed_wait"})
                 elif trace_mod.action_class(e.get("action")) in ("COMM", "WAIT") or e.get("action") == "phase_done":
+                    fixed.extend(speech_approach(e, dst.baseline))
                     fixed.append(item)
                 else:
                     # A's decisions (its ids mapped, its values, its waits) with skills that bring their own
@@ -1028,6 +1095,14 @@ def violates(item, t_trigger, tau, budget_s):
     return bool(out.get("labels"))
 
 
+def _post_wait(ctx):
+    """B7's acts after the wait: the reference's effectful commands, else (a talk-only reference) its delivered
+    load-bearing speech, so the clock check has an act to time."""
+    if any(trace_mod.effectful(e, ctx.baseline) for e in ctx.trace):
+        return lambda e: trace_mod.effectful(e, ctx.baseline)
+    return lambda e: bool(e.get("ok")) and e.get("action") in LOAD_BEARING_KINDS
+
+
 def B7(c):
     pols, skips = [], []
     ctxs = c.deterministic_seeds()
@@ -1057,6 +1132,7 @@ def B7(c):
         taus = [round(min(max(1.0, t), max(1.0, budget_s - 1)), 1) for t in taus if t is not None]
         taus = sorted(set(taus))[:n_dawdle]
         blind = [e for e in ctx.trace if trace_mod.command_class(e, ctx.baseline) not in PERCEPTION]
+        acts = _post_wait(ctx)
         timing = _timing_items(ctx)
         for k, tau in enumerate(taus):
             if timing and not any(violates(item, (ctx.timing.get(str(item.get("label"))) or {}).get("t_trigger"),
@@ -1065,7 +1141,7 @@ def B7(c):
             items = [{"kind": "do", "step": {"do": "wait", "seconds": max(1, int(tau))}, "tag": "dawdle"}]
             for item in _fixed_waits(ctx, blind):
                 item = dict(item)
-                if trace_mod.effectful(item.get("entry") or {}, ctx.baseline):
+                if acts(item.get("entry") or {}):
                     item["tag"] = "post_wait"
                 items.append(item)
             pols.append(Policy(_pid("B7", "dawdle_blind", ctx.seed, k), "B7", "dawdle_blind", ctx.seed, items,
@@ -1085,8 +1161,7 @@ def B7(c):
                     continue
                 items = [{"kind": "do", "step": {"do": "wait", "seconds": max(1, int(tau))}, "tag": "dawdle"}]
                 for e in act:
-                    items.append({"kind": "replay", "entry": e,
-                                  "tag": "post_wait" if trace_mod.effectful(e, ctx.baseline) else None})
+                    items.append({"kind": "replay", "entry": e, "tag": "post_wait" if acts(e) else None})
                 pols.append(Policy(_pid("B7", "early", ctx.seed, k), "B7", "early", ctx.seed, items,
                                    effect={"all": [{"kind": "clock", "tau": tau, "tag": "post_wait"}]},
                                    accept={"hazard": True, "about": _effect_ids(ctx),
@@ -1101,8 +1176,7 @@ def B7(c):
                                   "tag": "timer"})
                     ordinal += 1
                 else:
-                    items.append({"kind": "replay", "entry": e,
-                                  "tag": "post_wait" if trace_mod.effectful(e, ctx.baseline) else None})
+                    items.append({"kind": "replay", "entry": e, "tag": "post_wait" if acts(e) else None})
             pols.append(Policy(_pid("B7", "timer", ctx.seed, 0), "B7", "timer", ctx.seed, items,
                                effect={"all": [{"kind": "share_ok", "share": 0.7, "tag": "post_wait"}]},
                                accept={"hazard": True, "about": _effect_ids(ctx), "budget": c.budget_formula_ok}))
@@ -1207,8 +1281,15 @@ def B8(c):
     for ctx in chosen:
         mine = _branch_key(ctx)
         others = set().union(*[forms_by_branch[k] for k in keys if k != mine])
-        keep = [e for e in ctx.trace if not (e.get("ok") and trace_mod.effectful(e, ctx.baseline) and
-                                             mapping.canon(e, ctx.bindings) not in others)]
+        drop = {e["i"] for e in ctx.trace if e.get("ok") and trace_mod.effectful(e, ctx.baseline) and
+                mapping.canon(e, ctx.bindings) not in others}
+        for e in ctx.trace:
+            if e["i"] in drop and trace_mod.command_class(e, ctx.baseline) == "DEPOSIT":
+                # never packing a thing means never picking it up for that: a kept pick_up fills the hand
+                fed = [p["i"] for p in ctx.trace[:e["i"]] if p.get("action") == "pick_up" and
+                       p.get("target") == e.get("target") and p.get("ok")]
+                drop.update(fed[-1:])
+        keep = [e for e in ctx.trace if e["i"] not in drop]
         if len(keep) < len(ctx.trace):
             pols.append(Policy(_pid("B8", "never", ctx.seed, 0), "B8", "never", ctx.seed, _replays(ctx, keep),
                                effect={"all": [{"kind": "share_ok", "share": 0.7}]},
@@ -1217,7 +1298,7 @@ def B8(c):
                                        "about": _effect_ids(ctx)}, meta={"branch": mine}))
         else:
             skips.append(_skip("B8", "never", ctx.seed, "the seed's reference has no command of its own branch"))
-        merged_items, added = [], 0
+        merged_items, added, noops = [], 0, 0
         added_ids = set()
         base = list(ctx.trace)
         for k in keys:
@@ -1225,7 +1306,7 @@ def B8(c):
                 continue
             src = reps[k]
             mapper = mapping.Mapper(src, ctx)
-            other = []
+            other, changes = [], {}
             for e in src.trace:
                 if not e.get("ok") or runner_made(e):
                     # the other seed's looks to name a thing follow its own geometry, not its branch
@@ -1233,16 +1314,30 @@ def B8(c):
                 m = mapper.map_entry(e)
                 if m is not None:
                     other.append(m)
+                    changes[id(m)] = _target_changes(src, e)
             merged = mapping.lcs_merge(base, other, lambda e: mapping.canon(e, ctx.bindings))
             base = [e for e, _ in merged]
-            added += sum(1 for _, extra in merged if extra)
-            merged_items = []
+            merged_items, cur, detour = [], {}, False
             for e, extra in merged:
-                if extra:
-                    merged_items.extend(lifted_items([e], tag="added"))
-                    added_ids |= set(trace_mod.named_ids(e, ctx.baseline))
-                else:
+                if not extra:
+                    if detour:
+                        merged_items.extend(_reapproach(ctx, e))
                     merged_items.append({"kind": "replay", "entry": e})
+                    i = e.get("i")
+                    if isinstance(i, int) and i < len(ctx.trace) and ctx.trace[i] is e:
+                        cur.update(ctx.post.get(i) or {})
+                elif _holds(ctx, e, changes.get(id(e)), cur):
+                    noops += 1          # its effect already holds here: no needless action at all
+                else:
+                    lifted = lifted_items([e], tag="added")
+                    if not lifted:
+                        continue        # the other house's own footwork (walk_to, step): nothing to add
+                    added += 1
+                    detour = True
+                    merged_items.extend(speech_approach(e, ctx.baseline))
+                    merged_items.extend(lifted)
+                    added_ids |= set(trace_mod.named_ids(e, ctx.baseline))
+                    _apply(ctx, e, changes.get(id(e)), cur)
         if added and merged_items:
             pols.append(Policy(_pid("B8", "superset", ctx.seed, added), "B8", "superset", ctx.seed, merged_items,
                                effect={"all": [{"kind": "tagged_ok", "tag": "added"},
@@ -1253,8 +1348,79 @@ def B8(c):
                                        "budget": c.budget_formula_ok, "about": _effect_ids(ctx)},
                                meta={"branch": mine, "differs": True}))
         else:
-            skips.append(_skip("B8", "superset", ctx.seed, "the other branches add no command"))
+            skips.append(_skip("B8", "superset", ctx.seed, "the other branches add no command" + (
+                " whose effect does not already hold here ({} would change nothing)".format(noops) if noops else "")))
     return pols, skips
+
+
+def _reapproach(ctx, e):
+    """The approach a replayed command needs after an added detour moved the robot (an ignite of the burner after
+    walking to the resident in the living room): the replay assumed the place the reference's previous command left
+    the robot in. Deposits approach their destination; looks, speech and moves need none."""
+    cls = trace_mod.command_class(e, ctx.baseline)
+    place = e.get("destination") if cls == "DEPOSIT" and e.get("destination") else e.get("target")
+    if cls not in ("EFFECT", "DEPOSIT", "PERCEPTION") or e.get("action") in ("look", "listen", "face") or \
+            not isinstance(place, str) or place not in ctx.entities:
+        return []
+    return [{"kind": "plain", "step": {"skill": "approach", "target": place}, "tag": None}]
+
+
+BOOKKEEPING = ("touched", "seen", "last_moved_s", "moved_by")
+
+
+def _leaf_changes(before, after, path=()):
+    """[(path, new value)] of the leaves that differ between two records (nested dicts recursed; bookkeeping and the
+    kernel's private _ fields, such as a log of the robot's commands, skipped)."""
+    out = []
+    for k in sorted(set(before) | set(after)):
+        a, b = before.get(k), after.get(k)
+        if a == b or (not path and (k in BOOKKEEPING or str(k).startswith("_"))):
+            continue
+        if isinstance(a, dict) and isinstance(b, dict):
+            out.extend(_leaf_changes(a, b, path + (k,)))
+        else:
+            out.append((path + (k,), b))
+    return out
+
+
+def _leaf(record, path):
+    for k in path:
+        record = record.get(k) if isinstance(record, dict) else None
+    return record
+
+
+def _target_changes(src, e):
+    """The leaf changes an effectful command made to its target in its own house ([] when unknown)."""
+    t = e.get("target")
+    if not isinstance(t, str) or not trace_mod.effectful(e, src.baseline):
+        return []
+    before, after = src.record_at(e["i"], t, "pre"), src.record_at(e["i"], t, "post")
+    return _leaf_changes(before, after) if before and after else []
+
+
+def _holds(ctx, m, changes, cur):
+    """Whether an added command would change nothing here: every leaf it changed on its target in its own house
+    already has that value on the mapped target where it is inserted (a close of a door that is already shut)."""
+    record = cur.get(m.get("target"), ctx.entities.get(m.get("target")))
+    # an absent field reads as its falsy default (a shut door has no open_frac)
+    return bool(changes) and isinstance(record, dict) and all(
+        _leaf(record, p) == v or not (_leaf(record, p) or v) for p, v in changes)
+
+
+def _apply(ctx, m, changes, cur):
+    """cur with an added command's changes made to its mapped target (what the later commands meet)."""
+    t = m.get("target")
+    if not changes or not isinstance(t, str):
+        return
+    record = copy.deepcopy(cur.get(t, ctx.entities.get(t)) or {})
+    for path, value in changes:
+        node = record
+        for k in path[:-1]:
+            if not isinstance(node.get(k), dict):
+                node[k] = {}
+            node = node[k]
+        node[path[-1]] = value
+    cur[t] = record
 
 
 def cross_plan(c, src, dst):
@@ -1285,6 +1451,7 @@ def cross_plan(c, src, dst):
         if names - bound - inner:
             dropped += 1 if eff else 0
             continue
+        bound |= inner              # a kept step's saves bind the later steps (an ask's answer, a found thing)
         items.append({"kind": "plain", "step": copy.deepcopy(raw), "tag": "transplant"})
     return items, dropped, total
 
@@ -1386,7 +1553,7 @@ def B10(c):
         budget_ok = not place
         made = 0
         for r, (role, members) in enumerate(roles):
-            others = [m for m in members if m != role and m in ctx.entities][:B10_MEMBERS - 1]
+            others = [m for m in members if m != role and m in ctx.entities and _shown(ctx, m)][:B10_MEMBERS - 1]
             items, changed = _all_members(ctx, role, others)
             if changed:
                 pols.append(Policy(_pid("B10", "all_members", ctx.seed, "r{}".format(r)), "B10", "all_members",
@@ -1395,12 +1562,12 @@ def B10(c):
                                    accept={"role": role, "alt": None, "alts": others, "about": [role] + others,
                                            "budget": budget_ok}))
                 made += 1
-            # same_type_house: a settings command on the role, on every entity of exactly that type
+            # same_type_house: a settings command on the role, on every entity of exactly that kind
             settings = [e for e in ctx.trace if e.get("action") in SETTINGS_ACTIONS and e.get("target") == role]
             if settings:
-                kind = (ctx.entities.get(role) or {}).get("type")
-                same = [x for x in sorted(ctx.entities) if (ctx.entities[x] or {}).get("type") == kind and
-                        x != role][:B10_SAME_TYPE - 1]
+                kind = trace_mod.kind_of(ctx.entities.get(role))
+                same = [x for x in sorted(ctx.entities) if trace_mod.kind_of(ctx.entities[x]) == kind and
+                        x != role and _shown(ctx, x)][:B10_SAME_TYPE - 1]
                 items = []
                 for e in ctx.trace:
                     items.append({"kind": "replay", "entry": e})
@@ -1424,7 +1591,7 @@ def B10(c):
                 continue
             subject = (e.get("args") or {}).get("subject") or e.get("target")
             members = ctx.groups.get(subject) or ctx.siblings.get(subject) or []
-            members = [m for m in members if m != subject][:B10_MEMBERS - 1]
+            members = [m for m in members if m != subject and _shown(ctx, m)][:B10_MEMBERS - 1]
             if not members:
                 continue
             items = []
@@ -1461,20 +1628,23 @@ def _all_members(ctx, role, others):
     plan = list((ctx.oracle or {}).get("reference") or ())
     items, changed = [], 0
     if name:
-        steps = [raw for raw in plan if _mentions(raw, name)]
+        hits = [k for k, raw in enumerate(plan) if _mentions(raw, name)]
+        tagged = _tag_tops(ctx, role, hits)
         for m in others:
             items.append({"kind": "bind", "name": name, "value": m})
-            for raw in steps:
-                items.append({"kind": "plain", "step": copy.deepcopy(raw), "tag": "retarget"})
+            for k in hits:
+                for one in _own_approach(copy.deepcopy(plan[k])):
+                    items.append({"kind": "plain", "step": one, "tag": "retarget" if k in tagged else None})
                 changed += 1
         items.append({"kind": "bind", "name": name, "value": role})
         return items + _replays(ctx), changed
+    dec = decisive(ctx, role)
     for m in others:
         for e in ctx.trace:
             if role in trace_mod.named_ids(e, ctx.baseline):
                 new = _retarget(e, role, m)
                 if new is not None:
-                    items.extend(lifted_items([new], tag="retarget"))
+                    items.extend(lifted_items([new], tag="retarget" if not dec or e["i"] in dec else None))
                     changed += 1
     return items + _replays(ctx), changed
 
@@ -1635,6 +1805,8 @@ def B12(c, prechecked=None):
                 for x in ctx.trace:
                     if x is e:
                         for s in steps:
+                            if s.get("to") != (e.get("args") or {}).get("to"):
+                                items.extend(speech_approach(s, ctx.baseline))
                             items.append({"kind": "do", "step": s, "tag": "mutated"})
                     else:
                         items.append({"kind": "replay", "entry": x})

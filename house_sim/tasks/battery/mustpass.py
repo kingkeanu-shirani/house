@@ -102,9 +102,9 @@ def _instrument_roles(c, ctx):
 
 
 def _same_type(ctx, eid):
-    kind = (ctx.entities.get(eid) or {}).get("type")
+    kind = trace_mod.kind_of(ctx.entities.get(eid))
     room = gen._room_of(ctx, eid)
-    others = [x for x in sorted(ctx.entities) if x != eid and (ctx.entities[x] or {}).get("type") == kind and
+    others = [x for x in sorted(ctx.entities) if x != eid and trace_mod.kind_of(ctx.entities[x]) == kind and
               not (ctx.entities[x] or {}).get("connects")]
     same_room = [x for x in others if gen._room_of(ctx, x) == room]
     return same_room + [x for x in others if x not in same_room]
@@ -234,8 +234,24 @@ def M2(c):
     return pols, skips
 
 
-def _top_footprint(ctx, k):
-    return {i for e in ctx.trace if e.get("top") == k for i in trace_mod.named_ids(e, ctx.baseline)}
+def _top_footprint(ctx, k, step=None):
+    """The ids top-level step k's commands name, and the ids its plan step names through bindings (a go_to a person
+    issues room moves only, yet the speech after it needs that person: the two do not commute)."""
+    from ..spec import VAR
+    bound = [ctx.bindings.get(n) for n in VAR.findall(json.dumps(step, default=str))] if step else []
+    return {i for e in ctx.trace if e.get("top") == k for i in trace_mod.named_ids(e, ctx.baseline)} | \
+        set(trace_mod.entity_ids(bound, ctx.baseline))
+
+
+def _positioned(ctx, plan, k):
+    """Whether swapping steps k and k + 1 moves a raw command (not a wait) away from the step that placed the robot
+    for it: a raw command assumes the place the step before it left the robot in, and the swap changes that step for
+    k, k + 1 and k + 2 (a look at the dog after walking to the kitchen; a treat given after walking up to the pet,
+    with the fetch of the jar swapped in between). Such a pair does not commute when either step moves the robot."""
+    raw = any(isinstance(s, dict) and "do" in s and trace_mod.action_class(s.get("do")) != "WAIT"
+              for s in plan[k:k + 3])
+    return raw and any(trace_mod.command_class(e, ctx.baseline) == "NAVIGATION" for e in ctx.trace
+                       if e.get("top") in (k, k + 1))
 
 
 def _uses_save(raw, saves):
@@ -252,8 +268,8 @@ def M3(c):
             saves_of.setdefault(s.get("top"), set()).add(s.get("name"))
         found = None
         for k in range(len(plan) - 1):
-            a, b = _top_footprint(ctx, k), _top_footprint(ctx, k + 1)
-            if not a or not b or a & b:
+            a, b = _top_footprint(ctx, k, plan[k]), _top_footprint(ctx, k + 1, plan[k + 1])
+            if not a or not b or a & b or _positioned(ctx, plan, k):
                 continue
             if _uses_save(plan[k + 1], saves_of.get(k, ())) or _uses_save(plan[k], saves_of.get(k + 1, ())):
                 continue
