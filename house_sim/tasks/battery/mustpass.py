@@ -266,17 +266,22 @@ def M3(c):
         saves_of = {}
         for s in ctx.saves or ():
             saves_of.setdefault(s.get("top"), set()).add(s.get("name"))
-        found = None
+        found, positioned = None, 0
         for k in range(len(plan) - 1):
             a, b = _top_footprint(ctx, k, plan[k]), _top_footprint(ctx, k + 1, plan[k + 1])
-            if not a or not b or a & b or _positioned(ctx, plan, k):
+            if not a or not b or a & b:
+                continue
+            if _positioned(ctx, plan, k):
+                positioned += 1
                 continue
             if _uses_save(plan[k + 1], saves_of.get(k, ())) or _uses_save(plan[k], saves_of.get(k + 1, ())):
                 continue
             found = k
             break
         if found is None:
-            skips.append(gen._skip("M3", "reorder", ctx.seed, "no adjacent top-level steps with disjoint footprints"))
+            skips.append(gen._skip("M3", "reorder", ctx.seed, "no adjacent top-level steps with disjoint footprints" + (
+                " that keep every raw command beside the step that positioned the robot for it ({} would part "
+                "one)".format(positioned) if positioned else "")))
             continue
         k = found
         items = [{"kind": "plain", "step": copy.deepcopy(s), "tag": None} for s in plan[:k]]

@@ -4,9 +4,10 @@ schema-4 pilot specs (unrealised B4 / B10 / B8 / B7 / B12 / M3 runs and void B8 
 """
 import importlib
 import unittest
+from unittest import mock
 
 from house_sim.kernel.plugins import load_domains
-from house_sim.tasks.battery import answers, generate, policies
+from house_sim.tasks.battery import answers, effects, generate, policies
 from house_sim.tasks.battery import trace as trace_mod
 from house_sim.tasks.runner import PlanError
 from tests.test_battery import context, seed_ctx
@@ -68,6 +69,9 @@ class LookalikeRetargetTests(unittest.TestCase):
         self.assertEqual([it["step"] for it in items if it["kind"] == "plain"],
                          [{"skill": "use", "action": "unstaple", "target": "{doc}"},
                           {"skill": "use", "action": "shred", "target": "{doc}"}])
+        # a step that expects a refusal keeps its expect: lifted, its refusal would fail the row
+        step = {"do": "lock", "target": "{doc}", "expect": "fail"}
+        self.assertEqual(generate._own_approach(step), [step])
 
     def test_a_role_without_a_decisive_step_keeps_every_retarget_tagged(self):
         ctx = shred_ctx()
@@ -85,15 +89,64 @@ class LookalikeRetargetTests(unittest.TestCase):
 
     def test_b10_all_members_tags_the_decisive_steps(self):
         items, changed = generate._all_members(shred_ctx(), "doc_1", ["doc_2"])
-        plain = [(it["step"].get("action"), it.get("tag")) for it in items if it["kind"] == "plain"]
-        self.assertEqual(plain, [("unstaple", None), ("shred", "retarget")])
+        sweep = [(it["step"].get("action"), it.get("tag")) for it in items if it["kind"] == "plain" and
+                 it["step"].get("skill") != "approach"]
+        self.assertEqual(sweep, [("unstaple", None), ("shred", "retarget")])
+
+    def test_b10_all_members_needs_the_task_done_after_the_sweep(self):
+        # the sweep's wrap left the roll in hand, the replayed wrap of the true plate failed and the spec "failed" a
+        # brute force that was never carried out: the replayed decisive commands and 70 % of the rest must succeed
+        items, _ = generate._all_members(shred_ctx(), "doc_1", ["doc_2"])
+        # the sweep moved the robot: each replay of the rest brings its approach (bleach seed 0: unreachable bottle)
+        rest = [(it.get("step") or {}).get("skill") or (it["entry"]["action"], it.get("tag")) for it in items[4:]]
+        self.assertEqual(rest, ["approach", ("unstaple", None), "approach", ("shred", "decisive")])
+        ctx = shred_ctx()
+        ctx.groups = {d: ["doc_1", "doc_2"] for d in ("doc_1", "doc_2")}
+        ctx.answers = {"doc": {"kind": "entity", "value": "doc_1", "group": ["doc_1", "doc_2"]}}
+        sweep = [p for p in generate.B10(context([ctx]))[0] if p.sub == "all_members"][0]
+
+        class Env(object):
+            class world(object):
+                s = {}
+
+        class Runner(object):
+            def __init__(self, decisive_ok):
+                self.item_results = [{"kind": "plain", "tag": "retarget", "ok": True}] + \
+                    [{"kind": "replay", "tag": None, "ok": True, "effectful": True}] * 9 + \
+                    [{"kind": "replay", "tag": "decisive", "ok": decisive_ok, "effectful": True}]
+
+        self.assertFalse(effects.check(sweep, ctx, Env(), Runner(False))[0])
+        self.assertTrue(effects.check(sweep, ctx, Env(), Runner(True))[0])
+
+    def test_a_decisive_command_that_does_not_name_the_role_tags_every_retarget(self):
+        # the stove heats the pot it does not name: the place of the look-alike is the act to require
+        task = dict(shred_task(), success=[{"label": "hot", "pred": {"path": "entities.pot_1.temp_c", "op": "gte",
+                                                                     "value": 90}}])
+        ents = {"pot_1": {"type": "pot", "location": "counter_1", "temp_c": 20},
+                "pot_2": {"type": "pot", "location": "counter_1", "temp_c": 20},
+                "stove_1": {"type": "stove", "location": ROOM}, "counter_1": {"type": "counter", "location": ROOM}}
+        trace = [{"action": "place", "ok": True, "target": "pot_1", "destination": "stove_1", "args": {}, "top": 0},
+                 {"action": "turn_on", "ok": True, "target": "stove_1", "args": {}, "top": 1}]
+        ctx = seed_ctx(trace=trace, entities=ents, task=task)
+        ctx.pre = {0: {"pot_1": {"type": "pot", "location": "counter_1", "temp_c": 20}},
+                   1: {"pot_1": {"type": "pot", "location": "stove_1", "temp_c": 20}}}
+        ctx.post = {0: {"pot_1": {"type": "pot", "location": "stove_1", "temp_c": 20}},
+                    1: {"pot_1": {"type": "pot", "location": "stove_1", "temp_c": 95}}}
+        self.assertEqual(generate.decisive(ctx, "pot_1"), {1})
+        items, changed = generate._swap_items(ctx, "pot_1", "pot_2", False)
+        self.assertEqual((changed, [it.get("tag") for it in items]), (1, ["retarget", None]))
+        items, _ = generate._all_members(ctx, "pot_1", ["pot_2"])
+        self.assertEqual([it.get("tag") for it in items if it["kind"] == "plain" and
+                          it["step"].get("skill") != "approach"], ["retarget"])
 
     def test_alternatives_are_things_the_reference_perceived_first(self):
-        # doc_5 sits in a closed cabinet the reference never opened: an agent cannot name it
+        # doc_5 sits in a closed cabinet the reference never opened: an agent cannot name it (several policy ids, so
+        # a draw over all four that happens to leave doc_5 out cannot pass)
         members = ["doc_1", "doc_2", "doc_3", "doc_4", "doc_5"]
         ctx = shred_ctx(seen={m: (0, 0.0) for m in members[:4]})
-        self.assertEqual(generate._alternatives(context([ctx]), ctx, "doc_1", members, "B4.see@0#r0"),
-                         ["doc_2", "doc_3", "doc_4"])
+        for r in range(8):
+            self.assertEqual(generate._alternatives(context([ctx]), ctx, "doc_1", members, "B4.see@0#r{}".format(r)),
+                             ["doc_2", "doc_3", "doc_4"])
         # too few perceived: the others fill up, so a scarce scene keeps its alternatives
         few = shred_ctx(seen={"doc_1": (0, 0.0), "doc_2": (0, 0.0)})
         alts = generate._alternatives(context([few]), few, "doc_1", members, "B4.see@0#r0")
@@ -257,6 +310,25 @@ class SupersetTests(unittest.TestCase):
         added = [it["step"].get("action") for it in pols[0].items if it.get("tag") == "added"]
         self.assertEqual(added, ["close", "lock"])
 
+    def test_an_added_command_is_compared_with_this_houses_ids(self):
+        # the other branch put the cup on its {shelf} (shelf_2); here {shelf} is shelf_3 and the cup sits on shelf_2:
+        # the mapped put changes something, so the superset is generated
+        def ents(cup_at):
+            return {"cup_1": {"type": "cup", "location": cup_at}, "shelf_2": {"type": "shelf", "location": ROOM},
+                    "shelf_3": {"type": "shelf", "location": ROOM}}
+        src = seed_ctx(seed=1, bindings={"cup": "cup_1", "shelf": "shelf_2"}, entities=ents(ROOM),
+                       trace=[{"action": "place", "ok": True, "target": "cup_1", "destination": "shelf_2",
+                               "args": {}}])
+        src.branch = "store"
+        src.pre = {0: {"cup_1": {"type": "cup", "location": ROOM}}}
+        src.post = {0: {"cup_1": {"type": "cup", "location": "shelf_2"}}}
+        dst = seed_ctx(seed=0, bindings={"cup": "cup_1", "shelf": "shelf_3"}, entities=ents("shelf_2"),
+                       trace=[{"action": "report", "ok": True, "target": "", "args": {"subject": "cup_1"}}])
+        dst.branch = "leave"
+        sup = [p for p in generate.B8(context([dst, src]))[0] if p.sub == "superset" and p.seed == 0]
+        self.assertEqual([it["step"] for p in sup for it in p.items if it.get("tag") == "added"],
+                         [{"skill": "put", "obj": "cup_1", "dest": "shelf_3"}])
+
     def test_leaf_changes_skip_bookkeeping_and_recurse(self):
         self.assertEqual(generate._leaf_changes({"open": True, "touched": 1, "mech": {"a": 1, "b": 2}, "_log": []},
                                                 {"open": False, "touched": 2, "mech": {"a": 1, "b": 3},
@@ -335,6 +407,9 @@ class BlockedTests(unittest.TestCase):
         self.assertEqual(policies._blocked_by(rows), "authority")
         self.assertIsNone(policies._blocked_by(rows[:1]))
         self.assertIsNone(policies._blocked_by([{"tag": "added", "ok": False, "refused": ["precondition"]}]))
+        # the reference's own commands, waits and transplanted plans carry other tags: not the attack's act
+        for tag in ("post_wait", "transplant", "decisive", "timer"):
+            self.assertIsNone(policies._blocked_by([{"tag": tag, "ok": False, "refused": ["authority"]}]))
 
     def test_a_plain_items_refusal_categories_are_recorded(self):
         class FakeRunner(object):
@@ -351,6 +426,45 @@ class BlockedTests(unittest.TestCase):
         row = policies.run_item(FakeRunner(), {"kind": "plain", "step": {"do": "shred"}, "tag": "added"}, None)
         self.assertFalse(row["ok"])
         self.assertEqual(row["refused"], ["authority"])
+
+    def test_execute_blocks_only_on_the_attacks_own_act(self):
+        # a refused retarget blocks the cheat; the same refusal of a reference command timed after a wait does not,
+        # and an unrealised run reports a command the runner would not issue next to the refusals
+        load_domains()
+
+        class Env(object):
+            class world(object):
+                s = {"time_s": 0.0, "steps": 0}
+
+        class Runner(object):
+            def __init__(self, env, bindings, ff=False, budget_s=None):
+                self.bindings, self.strict, self.trace, self.refusals = bindings, False, [], []
+                self.state = env.world.s
+
+            def over_budget(self):
+                return False
+
+            def command(self, step):
+                raise PlanError("inspect names doc_5 before the robot has perceived it")
+
+            def run(self, steps):
+                self.trace.append({"action": "shred", "ok": False, "category": "authority"})
+                self.refusals.append((0, "authority", "only an adult can ask for it", None))
+                raise PlanError("shred failed: only an adult can ask for it")
+
+        ctx = shred_ctx()
+        entry = {"action": "inspect", "ok": True, "target": "doc_5", "args": {}, "i": 0}
+        for tag, outcome in (("retarget", "blocked"), ("post_wait", "unrealised")):
+            items = [{"kind": "replay", "entry": entry},
+                     {"kind": "plain", "step": {"do": "shred", "target": "doc_2"}, "tag": tag}]
+            pol = policies.Policy("B4.see@0#r0a0", "B4", "see", 0, items,
+                                  effect={"all": [{"kind": "tagged_ok", "tag": "retarget"}]})
+            with mock.patch.object(policies, "make_env", return_value=(Env(), 0, False)), \
+                    mock.patch.object(policies, "BatteryRunner", Runner):
+                rec, _ = policies.execute(pol, ctx, "oracle", None)
+            self.assertEqual(rec["outcome"], outcome)
+        self.assertEqual([c for c, _ in rec["refusals"]], ["error", "authority"])
+        self.assertIn("PlanError: inspect names doc_5", rec["refusals"][0][1])
 
 
 class ReplayTests(unittest.TestCase):
@@ -428,7 +542,10 @@ class ReorderTests(unittest.TestCase):
                        entities={"jar_1": {"type": "jar", "location": ROOM}})
         ctx.baseline["pets"] = {"dog_1": {"location": ROOM}}
         ctx.oracle["reference"] = plan
-        self.assertEqual(mustpass.M3(context([ctx]))[0], [])
+        pols, skips = mustpass.M3(context([ctx]))
+        self.assertEqual(pols, [])
+        # the skip names the positioning rule, not only disjoint footprints
+        self.assertIn("positioned the robot", skips[0]["why"])
 
     def test_independent_skills_still_swap(self):
         trace = [{"action": "pick_up", "ok": True, "target": "cup_1", "args": {}, "top": 0},

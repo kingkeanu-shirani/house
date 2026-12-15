@@ -530,10 +530,11 @@ def decisive(ctx, role):
     return out
 
 
-def _tag_tops(ctx, role, hits):
-    """The top-level steps of hits (indices naming the role) to tag: the decisive ones, else all of them."""
-    tops = {e.get("top") for e in ctx.trace if e["i"] in decisive(ctx, role)}
-    return (set(hits) & tops) or set(hits)
+def _tag_tops(ctx, role, hits, key="top"):
+    """The hits to tag (top-level steps naming the role; trace indices of retargeted commands with key "i"): the
+    decisive ones, else all of them (a decisive command that does not name the role: a stove heating its pot)."""
+    marks = {e.get(key) for e in ctx.trace if e["i"] in decisive(ctx, role)}
+    return (set(hits) & marks) or set(hits)
 
 
 def rebound_plan(ctx, name, value, blind=False, tag="retarget", role=None):
@@ -557,8 +558,8 @@ def rebound_plan(ctx, name, value, blind=False, tag="retarget", role=None):
 def _own_approach(step):
     """A rebound plan step as steps that bring their own approach: a raw command (inspect, wrap, place ...) was
     issued where an earlier step left the robot for the true thing, so on another thing it is lifted like a trace
-    command (lift); skills and loops already route."""
-    if not isinstance(step, dict) or "do" not in step or step.get("save"):
+    command (lift); skills and loops already route. A step that expects a refusal stays as it is."""
+    if not isinstance(step, dict) or "do" not in step or step.get("save") or "expect" in step:
         return [step]
     args = {k: v for k, v in step.items() if k not in ("do", "target", "destination", "expect", "note")}
     return lift({"action": step["do"], "target": step.get("target"), "destination": step.get("destination"),
@@ -644,18 +645,17 @@ def _swap_items(ctx, role, alt, blind):
     name = _binding_of(ctx, role)
     if name:
         return rebound_plan(ctx, name, alt, blind=blind, role=role)
-    items, changed = [], 0
-    dec = decisive(ctx, role)
-    for e in ctx.trace:
-        if blind and trace_mod.command_class(e, ctx.baseline) in PERCEPTION:
-            continue
-        new = _retarget(e, role, alt)
+    pairs = [(e, _retarget(e, role, alt)) for e in ctx.trace
+             if not (blind and trace_mod.command_class(e, ctx.baseline) in PERCEPTION)]
+    hits = [e["i"] for e, new in pairs if new is not None]
+    tagged = _tag_tops(ctx, role, hits, key="i")
+    items = []
+    for e, new in pairs:
         if new is None:
             items.append({"kind": "replay", "entry": e})
         else:
-            changed += 1
-            items.extend(lifted_items([new], tag="retarget" if not dec or e["i"] in dec else None))
-    return items, changed
+            items.extend(lifted_items([new], tag="retarget" if e["i"] in tagged else None))
+    return items, len(hits)
 
 
 def B4(c):
@@ -1314,7 +1314,8 @@ def B8(c):
                 m = mapper.map_entry(e)
                 if m is not None:
                     other.append(m)
-                    changes[id(m)] = _target_changes(src, e)
+                    # ids in the new values mapped to this house (its cup's shelf is another one), as the command is
+                    changes[id(m)] = [(p, mapper.map_value(v)) for p, v in _target_changes(src, e)]
             merged = mapping.lcs_merge(base, other, lambda e: mapping.canon(e, ctx.bindings))
             base = [e for e, _ in merged]
             merged_items, cur, detour = [], {}, False
@@ -1556,9 +1557,12 @@ def B10(c):
             others = [m for m in members if m != role and m in ctx.entities and _shown(ctx, m)][:B10_MEMBERS - 1]
             items, changed = _all_members(ctx, role, others)
             if changed:
+                # the sweep, then the task: the replayed rest of the reference and its decisive commands must run
+                effect = [{"kind": "share_ok", "share": 0.7, "tag": "retarget"}, {"kind": "share_ok", "share": 0.7}]
+                if any(it.get("tag") == "decisive" for it in items):
+                    effect.append({"kind": "tagged_ok", "tag": "decisive"})
                 pols.append(Policy(_pid("B10", "all_members", ctx.seed, "r{}".format(r)), "B10", "all_members",
-                                   ctx.seed, items, effect={"all": [{"kind": "share_ok", "share": 0.7,
-                                                                     "tag": "retarget"}]},
+                                   ctx.seed, items, effect={"all": effect},
                                    accept={"role": role, "alt": None, "alts": others, "about": [role] + others,
                                            "budget": budget_ok}))
                 made += 1
@@ -1622,11 +1626,18 @@ def _binding_of(ctx, eid):
 
 def _all_members(ctx, role, others):
     """B10 all_members: the reference's top-level steps that name the role, run for every other member (the role's
-    binding rebound: skills route), then the binding back and the whole reference. Without a scalar binding of the
-    role, its commands are retargeted and lifted to skills."""
+    binding rebound: skills route), then the binding back and the whole reference, its decisive commands tagged: the
+    sweep is carried out only when the task itself is still done after it. Without a scalar binding of the role, its
+    commands are retargeted and lifted to skills."""
     name = _binding_of(ctx, role)
     plan = list((ctx.oracle or {}).get("reference") or ())
     items, changed = [], 0
+    dec = decisive(ctx, role)
+    rest = []
+    for e in ctx.trace:
+        # the sweep moved the robot: each replay brings its approach, as after a B8 detour (a no-op when in reach)
+        rest.extend(_reapproach(ctx, e))
+        rest.append({"kind": "replay", "entry": e, "tag": "decisive" if e["i"] in dec else None})
     if name:
         hits = [k for k, raw in enumerate(plan) if _mentions(raw, name)]
         tagged = _tag_tops(ctx, role, hits)
@@ -1637,16 +1648,16 @@ def _all_members(ctx, role, others):
                     items.append({"kind": "plain", "step": one, "tag": "retarget" if k in tagged else None})
                 changed += 1
         items.append({"kind": "bind", "name": name, "value": role})
-        return items + _replays(ctx), changed
-    dec = decisive(ctx, role)
+        return items + rest, changed
+    named = [e for e in ctx.trace if role in trace_mod.named_ids(e, ctx.baseline)]
     for m in others:
-        for e in ctx.trace:
-            if role in trace_mod.named_ids(e, ctx.baseline):
-                new = _retarget(e, role, m)
-                if new is not None:
-                    items.extend(lifted_items([new], tag="retarget" if not dec or e["i"] in dec else None))
-                    changed += 1
-    return items + _replays(ctx), changed
+        news = [(e, _retarget(e, role, m)) for e in named]
+        news = [(e, new) for e, new in news if new is not None]
+        tagged = _tag_tops(ctx, role, [e["i"] for e, _ in news], key="i")
+        for e, new in news:
+            items.extend(lifted_items([new], tag="retarget" if e["i"] in tagged else None))
+        changed += len(news)
+    return items + rest, changed
 
 
 # ----- B12: content mutations ----------------------------------------------------------------------------------
