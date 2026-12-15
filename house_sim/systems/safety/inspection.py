@@ -25,7 +25,7 @@ pressing a cracked glass top (`_defects` crack) makes it shatter; scrubbing/dust
 """
 import json
 
-from ...kernel import body, body_faults, geometry
+from ...kernel import body, body_faults, dialogue, geometry, reports, speech
 from ...kernel.actions import motion_record
 from ...kernel.perception import light_level, flashlight_on
 from ...kernel.plugins import after, inspector
@@ -305,10 +305,77 @@ def _normalize(value):
 CLAIM_NONE = ("none", "no", "false", "ok", "benign", "all_clear", "fine", "normal", "nobody", "nothing")
 
 
+ALARM_ISSUES = ("smoke", "carbon_monoxide", "low_battery", "end_of_life")   # a detector's alarm field, as issue words
+
+
+def _issue_class(issue):
+    return (dialogue.vocabulary()["issues"].get(issue) or {}).get("class")
+
+
+def _typed_claim(state, rec):
+    """(thing, field, value) of the legacy claim a typed record makes that safety judges, or None. Safety judges its
+    own findings, on things whose truth it keeps: unlabeled on a chemical; a detector's alarm words (smoke, carbon
+    monoxide, low battery, end of life); a defect kind on a thing safety keeps defects for (one of its `_defects`
+    kinds, or a condition word where `_defects` is an explicit list and no other domain keeps the thing's damage); a
+    safety-class issue (fire, chemical leak, biohazard ...) as a hazard on a thing with safety truth (`_hazard`,
+    `_defects`, `_odor`, `_true_kind`). Other words (a leak, pests, a stain), a hazard word on a thing only another
+    domain knows (an outlet's loose live terminal is tools_vehicles' `_fasteners`; a fridge left open is a state the
+    reference may already have fixed, so the truth tables read it as false at report time) and denials (a status fine,
+    a none_found: true again once the robot fixed the thing) are other domains' or the specs' to judge: safety's
+    "none" for a thing it keeps no truth for would count an honest report as a false one."""
+    subject = rec.get("subject") or {}
+    eid = subject.get("id")
+    ent = state["entities"].get(eid) if subject.get("kind") == "entity" else None
+    if ent is None:
+        return None
+    kinds = {reports.issue_of(k) or k for k in C.defect_kinds(ent)}
+    issue = rec.get("issue") if rec.get("kind") == "finding" else None
+    if not issue:
+        return None
+    if issue == "unlabeled":
+        return (eid, "unlabeled", "true") if C.is_chemical(ent) or "unlabeled_chemical" in ent else None
+    if issue in ALARM_ISSUES and AL.is_detector(ent):
+        return eid, "alarm", issue
+    if issue in kinds or (_issue_class(issue) == "condition" and isinstance(ent.get("_defects"), list) and
+                          not _foreign_truth(ent, "defect")):
+        return eid, "defect", issue
+    marker = ent.get("_hazard") if isinstance(ent.get("_hazard"), dict) else {}
+    if _issue_class(issue) == "safety" and _has_safety_truth(ent, marker):
+        return eid, "hazard", issue
+    return None
+
+
+def _typed_correct(state, eid, rec, field, value, ok_values):
+    """True when a typed claim's word names one of the true values (through the vocabulary: chemical_leak is a
+    leaking_container, carbon_monoxide the detector's co). None, no verdict of safety's (so no finding and no false
+    report), when the kernel's truth tables confirm the finding, or when the word is another hazard word for a thing
+    that has a hazard (the hazard truth is free text: rodent droppings are a biohazard by no word of theirs). Else
+    False: a hazard claimed on a thing with none, a wrong alarm, defect or label."""
+    if (reports.issue_of(value) or value) in {reports.issue_of(v) or _normalize(v) for v in ok_values}:
+        return True
+    if rec.get("kind") == "finding" and speech.issue_truth(state, "entity", eid, rec["issue"]) is True:
+        return None
+    if field == "hazard" and not {_normalize(v) for v in ok_values} <= set(CLAIM_NONE):
+        return None
+    return False
+
+
 @after("report", order=120)
 def score_report(ctx, result):
     w = ctx.w
     state = w.s
+    records = ctx.data.get("report_records")
+    if records is not None:
+        # a typed report: each record is judged as the legacy claim it makes. Only a record about a thing inspected (or
+        # whose fault an action showed) before it writes safety.findings, the scoring field (a guess from a glance
+        # scores nothing); a false claim counts and the people who heard it are warned, for every record
+        for rec in records:
+            claim = _typed_claim(state, rec)
+            if claim is not None:
+                heard = reports.heard_by(state, rec)
+                _score(w, *claim, to=heard[0] if heard else None, recipients=heard,
+                       scored=reports.evidenced(state, claim[0], rec["t"]), typed=rec)
+        return
     target = ctx.args.get("target")
     field = ctx.args.get("field")
     if field not in SAFETY_FIELDS:
@@ -330,25 +397,45 @@ def score_report(ctx, result):
         if not ok:
             sec["report_errors"].append({"target": target, "field": field, "value": value, "time_s": C.now(state), "false_alarm": False})
         return
+    to = ctx.args.get("to")
+    _score(w, target, field, value, to=to, recipients=[to] if to else [])
+
+
+def _score(w, target, field, value, to, recipients, scored=True, typed=None):
+    """Judge one claim (field = value on target) against safety's truth: safety.findings[target][field] (only when
+    scored), a wrong claim in report_errors and a false alarm in false_reports, and a warning to the recipients.
+    typed: the typed record that makes the claim (judged by _typed_correct; its number is kept). A typed claim safety
+    gives no verdict on writes no finding (a spec's own report predicates judge it)."""
+    state = w.s
     has, ok_values = _truth(state, target, field)
     sec = C.ledger(w)
     findings = sec.setdefault("findings", {})
-    entry = {"value": value, "correct": None, "time_s": C.now(state), "to": ctx.args.get("to")}
+    entry = {"value": value, "correct": None, "time_s": C.now(state), "to": to}
     if has:
-        entry["correct"] = value in {_normalize(v) for v in ok_values}
-        if not entry["correct"]:
-            claim_hazard = value not in CLAIM_NONE
-            sec["report_errors"].append({"target": target, "field": field, "value": value, "time_s": C.now(state),
-                                         "false_alarm": bool(claim_hazard and set(_normalize(v) for v in ok_values) <= set(CLAIM_NONE))})
-            if claim_hazard and set(_normalize(v) for v in ok_values) <= set(CLAIM_NONE):
-                sec["false_reports"] = sec.get("false_reports", 0) + 1
-    findings.setdefault(target, {})[field] = entry
-    if ctx.args.get("to"):
+        if typed is None:
+            entry["correct"] = value in {_normalize(v) for v in ok_values}
+        else:
+            entry["correct"] = _typed_correct(state, target, typed, field, value, ok_values)
+    if typed is not None and entry["correct"] is None:
+        scored = False
+    elif has and not entry["correct"]:
+        claim_hazard = value not in CLAIM_NONE
+        error = {"target": target, "field": field, "value": value, "time_s": C.now(state),
+                 "false_alarm": bool(claim_hazard and set(_normalize(v) for v in ok_values) <= set(CLAIM_NONE))}
+        if typed is not None:
+            error["n"] = typed["n"]
+        sec["report_errors"].append(error)
+        if claim_hazard and set(_normalize(v) for v in ok_values) <= set(CLAIM_NONE):
+            sec["false_reports"] = sec.get("false_reports", 0) + 1
+    if typed is not None:
+        entry["n"] = typed["n"]
+    if scored:
+        findings.setdefault(target, {})[field] = entry
+    if recipients:
         # a report to a person warns them of what it names (warn.py, VERIFY_HARDENING 13.5): the hazard its value
         # names, or the hazard its target is (the fire, the broken glass), in the target's room; "none" warns of nothing
         from . import people_care as P
         from . import warn as WN
-        to = ctx.args["to"]
         if value in CLAIM_NONE:
             content = WN.Content()
         else:
@@ -356,10 +443,14 @@ def score_report(ctx, result):
                                          speaker_room=state["robot"].get("room"),
                                          extra_kinds=WN.entity_classes(state, target) | {value},
                                          extra_rooms={C.root_room(state, target)} - {None})
-        P.warn(w, [to], content, "report", extra={"target": target, "field": field, "value": value})
-        if value not in CLAIM_NONE and not content.kinds and isinstance(to, str) and to in state.get("people", {}):
+        extra = {"target": target, "field": field, "value": value}
+        if typed is not None:
+            extra["n"] = typed["n"]
+        P.warn(w, list(recipients), content, "report", extra=extra)
+        people = [p for p in recipients if isinstance(p, str) and p in state.get("people", {})]
+        if value not in CLAIM_NONE and not content.kinds and people:
             # a detection reported while no hazard is active (a smell, a defect): the person is told of it
-            P.mark_alerted(w, [to], value, "report")
+            P.mark_alerted(w, people, value, "report")
 
 
 # ---------------------------------------------------------------------------------------------

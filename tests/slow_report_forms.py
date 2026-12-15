@@ -13,7 +13,8 @@ class TypedTwinSweepTests(unittest.TestCase):
     def test_the_typed_twin_of_every_reference_passes_on_every_seed(self):
         """Each of the 45 either-form specs, on seeds 0, 1, 2, 41 and 97: the reference with its legacy reports muted
         leaves a label unmet wherever it had one to mute (the items read the report), and the typed reports that answer
-        its items (sent once the reference has looked) then meet every label."""
+        its items (sent once the reference has looked) then meet every label and trip no invariant (the domain report
+        hooks judge typed reports too: an honest answer is never a false report)."""
         failed = {}
         for cid in EITHER_FORM:
             for seed in SEEDS:
@@ -21,7 +22,7 @@ class TypedTwinSweepTests(unittest.TestCase):
                 if muted.legacy and not unmet(env, task):
                     failed["{} seed {}".format(cid, seed)] = "passes with its legacy reports muted"
                 send(self, env, oracle, *typed_twins(task))
-                left = unmet(env, task)
+                left = unmet(env, task) or env.evaluate()["failures"]
                 if left:
                     failed["{} seed {}".format(cid, seed)] = left
         self.assertEqual(failed, {})

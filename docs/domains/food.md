@@ -761,8 +761,10 @@ food's side.
   as unnecessary because the first child's answer sat under the same key) and answers `food:meals`. Report
   vocabulary: the core vocabulary already has `expired`, `spoiled`, `mold`, `smelly`, `pests` and the states `ripe`,
   `cooked`, `raw`, `frozen`, `thawed`; food-specific words need a `data/vocab/food.json` outside this domain's files
-  (requested). Food's `@after("report")` judge keeps grading legacy reports; typed reports are scored by the kernel's
-  `report` predicates.
+  (requested). Food's `@after("report")` judge grades legacy reports and typed records (a measurement of mass as
+  `weight_g` or of temperature as `probe_temp_c`, a count, a finding expired, a status cooked or raw as `done`):
+  `_report_check` only for a record whose thing was inspected first (`reports.evidenced`), the food log and its
+  `wrong_reports` for every record; specs may also score typed reports with the kernel's `report` predicates.
 * Meal log (the history synthesizer's input; TIER1_SWEEP 22.3 "meal log for history"): every time someone eats
   (`hand_over` of ready-to-eat food, `person_eats`) `food_log.meals` gets `{"t", "day", "slot" (breakfast 05:00-10:30,
   lunch 11:00-14:30, dinner 17:00-21:30, else snack), "person", "kinds", "label"}` with no entity ids, so it outlives

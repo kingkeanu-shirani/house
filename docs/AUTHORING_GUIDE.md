@@ -374,17 +374,19 @@ Entries about asking, telling, remembering and who asked use the canonical forms
   6. a typed wrong plan: the right answer sent typed from a glance, before the look;
   7. a spec that scores a domain hook's judgement of the legacy report (`safety.findings`, `_report_check`,
      `_report_ok`, `reported`) may accept the typed form with direct `report` predicates on its own bindings (the hook
-     item becomes `{"any": [<hook item>, <typed>]}`), because the hook does not read `report_log` and so polices
-     nothing a typed report says: the rules above, plus a guard that the hook's verdict, if a legacy report was sent,
-     is still right; a precision guard per answer, so that the answer sent about every candidate (a typed shotgun) fails
-     as the hook's false-report checks fail the legacy one: rule 5's `{"not": {"report": {"kind": "finding", "issue": I,
-     "as_of": "report", "held": false}}}` where the truth tables read the issue on the answer, else `{"any": [{"not":
-     {"report": {"kind": "finding", "issue": I}}}, {"report_set": {"kind": "finding", "issue": I, "expected":
-     [<answer>, <its room>, <the task's own fixtures>], "min_precision": 1.0, "min_recall": 0.0}}]}`; and three typed
-     wrong plans: the guess, the job done then a typed contradiction, and the typed shotgun. A "`reported` exists" item
-     (any legacy value) takes a finding whose issue names a fault, not any report. 14 specs follow this
+     item becomes `{"any": [<hook item>, <typed>]}`), because the hook judges a typed record only in its own words and
+     keeps one verdict per field (the hook bridge, docs/KNOWN_LIMITS.md), so the spec's predicates say which typed
+     reports answer it and police the rest: the rules above, plus a guard that the hook's verdict, if a legacy report
+     was sent, is still right; a precision guard per answer, so that the answer sent about every candidate (a typed
+     shotgun) fails as the hook's false-report checks fail the legacy one: rule 5's `{"not": {"report": {"kind":
+     "finding", "issue": I, "as_of": "report", "held": false}}}` where the truth tables read the issue on the answer,
+     else `{"any": [{"not": {"report": {"kind": "finding", "issue": I}}}, {"report_set": {"kind": "finding", "issue": I,
+     "expected": [<answer>, <its room>, <the task's own fixtures>], "min_precision": 1.0, "min_recall": 0.0}}]}`; and
+     three typed wrong plans: the guess, the job done then a typed contradiction, and the typed shotgun. A "`reported`
+     exists" item (any legacy value) takes a finding whose issue names a fault, not any report. 14 specs follow this
      (tests/test_report_forms.py); docs/KNOWN_LIMITS.md lists the ones a word, truth data or a typed form still keeps
-     legacy-only.
+     legacy-only. A spec scored only by a hook whose words cover every answer takes the typed form through the bridge
+     with no edit (T-d07790831be96a-01, tests/test_report_forms.py HOOK_BRIDGED).
   The notes give the map (the legacy value, the typed reports that answer it, what contradicts it). A value a typed
   twin compares (`of`) must be its own normal form (`dialogue.phrase`) and not id-shaped (no numeric part such as
   `_2`: realism turns such a word into "something" at the agent boundary).

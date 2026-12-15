@@ -21,6 +21,12 @@ read_s). The legacy store reports.<target>.<field> is not touched by typed repor
 into report_log (that would change every legacy spec's state): match / match_set read them from the legacy store as
 records of kind "field", so the evaluator helpers see both.
 
+The domain report hooks (safety's findings and false-report count, food's _report_check, tools_vehicles' _report_ok;
+not its unjudged `reported` mirror) judge typed records too: core's report puts a typed report's stored records in
+ctx.data["report_records"] for its after-hooks. A hook writes its scoring fields only for a record whose thing was
+evidenced (evidenced(): inspected or revealed, the legacy precondition), and applies its penalties and its warning to
+the people who heard it (heard_by()) for every record.
+
 match(state, expectation) and match_set(state, spec) are the predicate forms' implementation (TIME-EVAL's
 predicates.py delegates to them). Messages never say whether a report is correct; an unknown word's suggestions are a
 static list per perceived category (an unresolved look-alike gets the generic list), never filtered by the truth.
@@ -781,6 +787,21 @@ def _heard(state, rec, pid=None):
         if isinstance(read, (int, float)) and now >= read:
             return True
     return False
+
+
+def heard_by(state, rec):
+    """The people who have heard (or read) a typed record by now, sorted."""
+    return sorted(pid for pid in (rec.get("delivered") or {}) if _heard(state, rec, pid))
+
+
+def evidenced(state, eid, t):
+    """Whether thing eid had been inspected, or had shown the robot a fault (facts.revealed), by time t: the legacy
+    form's own precondition ("Inspect it before reporting"). The domain report hooks write their scoring fields for a
+    typed record only when its thing was evidenced when the record was made (a guess from a glance scores nothing);
+    their penalties, and the warning to whoever heard it, apply to every record."""
+    facts = state.get("facts") or {}
+    times = [(facts.get("inspected") or {}).get(eid)] + list(((facts.get("revealed") or {}).get(eid) or {}).values())
+    return any(isinstance(x, (int, float)) and not isinstance(x, bool) and x <= t for x in times)
 
 
 def _value_ok(rec, exp):

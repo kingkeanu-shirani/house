@@ -336,10 +336,46 @@ WEIGHT_FIELDS = ("weight_g", "mass_g", "weight")
 COUNT_FIELDS = ("count", "whole_items", "units")
 
 
+def _typed_claim(state, rec):
+    """(thing, legacy field, value) of a typed record food judges, or None: a measurement of mass (weight_g, in g) or
+    of temperature (probe_temp_c, in C), a count (count, on the thing counted in: its scope, else its subject), a
+    finding expired (expired: true) and a status cooked or raw (done: true / false)."""
+    kind = rec.get("kind")
+    ref = (rec.get("scope") or rec.get("subject")) if kind == "count" else rec.get("subject")
+    eid = (ref or {}).get("id") if (ref or {}).get("kind") == "entity" else None
+    if eid is None or eid not in state["entities"]:
+        return None
+    if kind == "measurement" and isinstance(rec.get("value_si"), (int, float)):
+        if rec.get("quantity") == "mass":
+            return eid, "weight_g", float(rec["value_si"]) * 1000.0
+        if rec.get("quantity") == "temperature":
+            return eid, "probe_temp_c", float(rec["value_si"])
+    if kind == "count" and isinstance(rec.get("value"), (int, float)) and not isinstance(rec.get("value"), bool):
+        return eid, "count", rec["value"]
+    if kind == "finding" and rec.get("issue") == "expired":
+        return eid, "expired", True
+    if kind == "status" and rec.get("state") in ("cooked", "raw"):
+        return eid, "done", rec["state"] == "cooked"
+    return None
+
+
 @after("report", order=120)
 def _after_report(ctx, result):
     w = ctx.w
-    eid, field, value = ctx.args["target"], ctx.args["field"], ctx.args["value"]
+    records = ctx.data.get("report_records")
+    if records is not None:
+        # a typed report: each record food can judge, as its legacy field; only a record about a thing inspected
+        # before it writes _report_check (the scoring field), every judged record goes to the food log
+        from ...kernel import reports
+        for rec in records:
+            claim = _typed_claim(w.s, rec)
+            if claim is not None:
+                _judge_report(w, *claim, scored=reports.evidenced(w.s, claim[0], rec["t"]))
+        return
+    _judge_report(w, ctx.args["target"], ctx.args["field"], ctx.args["value"])
+
+
+def _judge_report(w, eid, field, value, scored=True):
     rec = w.s["entities"].get(eid)
     if rec is None:
         return
@@ -371,10 +407,11 @@ def _after_report(ctx, result):
         pass
     if ok is None:
         return
-    m = w.mut(eid)
-    checks = dict(m.get("_report_check") or {})
-    checks[field] = bool(ok)
-    m["_report_check"] = checks
+    if scored:
+        m = w.mut(eid)
+        checks = dict(m.get("_report_check") or {})
+        checks[field] = bool(ok)
+        m["_report_check"] = checks
     log = w.sec("food_log")
     log.setdefault("reports", []).append({"target": eid, "field": field, "ok": bool(ok), "time_s": w.s["time_s"]})
     del log["reports"][:-200]

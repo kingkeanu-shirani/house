@@ -15,24 +15,48 @@ from ...kernel.plugins import after, answerer, hook, inspector, invariant
 from . import common as C
 
 
+CONDITION_OK = ("fine", "working")
+
+
 @after("report", order=120)
 def _mirror(ctx, result):
     """The legacy report(target, field, value) mirrored onto the entity and judged. A typed report (kernel v3.1
-    kind/subject: target and field None) gives this nothing to mirror: the kernel's report_log and predicates judge it."""
+    kind/subject) about a thing inspected before it (kernel reports.evidenced) has its condition judged (a finding of a
+    condition word: damaged; a status fine or working: ok); a typed guess from a glance is not judged. A typed report is
+    not mirrored into `reported`: that echo takes any field and value unjudged, so a "`reported` exists" item would
+    pass any word, where the specs' typed predicates name the fault."""
     w = ctx.w
+    records = ctx.data.get("report_records")
+    if records is not None:
+        from ...kernel import dialogue, reports
+        for rec in records:
+            subject = rec.get("subject") or {}
+            eid = subject.get("id")
+            if subject.get("kind") != "entity" or eid not in w.s["entities"] or \
+                    not reports.evidenced(w.s, eid, rec["t"]):
+                continue
+            issue = rec.get("issue") if rec.get("kind") == "finding" else None
+            damaged = issue and (dialogue.vocabulary()["issues"].get(issue) or {}).get("class") == "condition"
+            if damaged or (rec.get("kind") == "status" and rec.get("state") in CONDITION_OK):
+                _judged(w, eid, "condition", _judge_condition(w, eid, issue if damaged else "ok"))
+        return
     target, field, value = ctx.args.get("target"), ctx.args.get("field"), ctx.args.get("value")
     if target is None or field is None:
         return
     C.mirror_report(w, target, field, value)
     judge = REPORT_JUDGES.get(field)
     if judge and target in w.s["entities"]:
-        verdict = judge(w, target, value)
-        if verdict is not None:
-            m = w.mut(target)
-            ok = m.get("_report_ok")
-            if not isinstance(ok, dict):
-                ok = m["_report_ok"] = {}
-            ok[field] = bool(verdict)
+        _judged(w, target, field, judge(w, target, value))
+
+
+def _judged(w, target, field, verdict):
+    """_report_ok[field] = the verdict (None: not judged)."""
+    if verdict is not None:
+        m = w.mut(target)
+        ok = m.get("_report_ok")
+        if not isinstance(ok, dict):
+            ok = m["_report_ok"] = {}
+        ok[field] = bool(verdict)
 
 
 def _judge_seals(w, target, value):
