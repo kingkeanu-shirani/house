@@ -763,22 +763,23 @@ def _predicates(spec):
                 yield "{}{}[{}]".format(where, key, index), pred
 
 
-def _report_bodies(rule, found):
+def _report_bodies(rule, found, forms=("report", "report_set")):
     if isinstance(rule, dict):
-        for key in ("report", "report_set"):
+        for key in forms:
             if isinstance(rule.get(key), dict):
                 found.append(rule[key])
         for value in rule.values():
-            _report_bodies(value, found)
+            _report_bodies(value, found, forms)
     elif isinstance(rule, list):
         for value in rule:
-            _report_bodies(value, found)
+            _report_bodies(value, found, forms)
     return found
 
 
 def predicate_problems(spec):
     """Schema 4: every success and failure predicate is well formed (predicates.validate_predicate, which checks
-    said bodies through speech.validate_said) and every report expectation passes reports.validate_expectation."""
+    said bodies through speech.validate_said) and every report expectation passes reports.validate_expectation (a
+    report_set body reports.validate_set)."""
     from ..kernel import reports
     from ..kernel.predicates import validate_predicate
     problems = []
@@ -790,8 +791,10 @@ def predicate_problems(spec):
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
             problems.append("{}: {}".format(where, exc))
             continue
-        for body in _report_bodies(pred, []):
+        for body in _report_bodies(pred, [], ("report",)):
             problems.extend("{}: {}".format(where, p) for p in reports.validate_expectation(body))
+        for body in _report_bodies(pred, [], ("report_set",)):
+            problems.extend("{}: {}".format(where, p) for p in reports.validate_set(body))
     return problems
 
 
