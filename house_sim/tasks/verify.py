@@ -2425,8 +2425,6 @@ def _mode_job(args):
                                       "environment": runcache.environment()})
         hit = runcache.get(k, root)
         if hit is not None:
-            # JSON made the seed keys of "references" strings; every reader (S5's battery, S6, G5) looks up an int
-            hit["references"] = {int(seed): ref for seed, ref in (hit.get("references") or {}).items()}
             hit = rejudge(spec, hit)
             hit["cached"] = True
             hit["cpu_s"] = round(time.process_time() - started, 3)
