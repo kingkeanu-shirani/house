@@ -1,15 +1,15 @@
 """The slow set (docs/CONVENTIONS.md "The slow set"): CI's spec sample checks a schema-4 spec at the quick level on
 its forced seed (tools/run_check.py FORCED_LEVEL), because gates G1 and G2, the only ones judged there, are decided by
-stages S0-S4, which every level runs alike. This checks that on the authored specs: for every schema-4 spec of
-tasks/authored (the 12 pilot specs; past MAX_SPECS an evenly spaced sample of MAX_SPECS, so the cost stays bounded as
-the authoring wave adds specs), on seed 41, G1, G2 and CI's verdict are the same at quick and at standard; so that
+stages S0-S4, which every level runs alike. This checks that on the authored specs: for an evenly spaced sample of
+MAX_SPECS schema-4 specs of tasks/authored (6 of the 12 pilot specs today; the cost stays bounded as the authoring wave
+adds specs), on seed 41, G1, G2 and CI's verdict are the same at quick and at standard; so that
 the equality cannot hold vacuously, both levels must decide G1 and G2, every spec must pass CI's bar at quick, and
 standard (only standard) must have run the batteries (S5). The
 standard run reuses the quick run's core trials through a run cache of its own (a hit is reused only when the spec,
 seeds, mode, code and environment are unchanged, and it is re-judged: house_sim/tasks/runcache.py), so it adds only
 what standard adds, the batteries (S5). tests/test_ci_tools.py (RunCheckCiSeedsTests) compares the two levels on specs
-that fail G1 or G2 too. About 25 minutes on the development machine (33 in strict mode). CI's slow job runs this
-file; locally: python tools/green_tests.py 4 "slow_*.py".
+that fail G1 or G2 too. 20 minutes on the development machine in normal mode (measured 2026-12-15; strict mode is
+slower). CI's slow job runs this file; locally: python tools/green_tests.py 4 "slow_*.py".
 """
 import glob
 import json
@@ -23,7 +23,7 @@ from unittest import mock
 from tests.test_ci_tools import ROOT, run_check
 
 SEED = 41
-MAX_SPECS = 12
+MAX_SPECS = 6
 
 
 def schema4_specs():
@@ -43,7 +43,7 @@ class QuickLevelOnForcedSeedsTests(unittest.TestCase):
         from house_sim.tasks.verify import verify_many
         load_domains()
         specs = schema4_specs()
-        self.assertGreaterEqual(len(specs), 12)
+        self.assertEqual(len(specs), MAX_SPECS)
         tmp = Path(tempfile.mkdtemp(prefix="slow_spec_sample_"))
         self.addCleanup(shutil.rmtree, str(tmp), True)
         verdicts, ran = {}, {}

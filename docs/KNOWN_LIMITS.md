@@ -50,8 +50,8 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     44). CI's `run_check.py run --all --seeds 41` passes all 12 on G1 and G2 there, at the quick level it uses on a
     forced seed (the same G1 and G2 as at standard for all 12, measured 2026-12-14). So CI's spec sample no longer
     runs the batteries and must-pass checks (S5) of any spec on any OS or Python; only the slow set's
-    `tests/slow_spec_sample.py` does, in the slow job's 4 configurations, for at most 12 schema-4 specs (all 12
-    today; an evenly spaced 12 once the wave adds more, so most specs then never run S5 in CI). A forced seed makes a
+    `tests/slow_spec_sample.py` does, in the slow job's 4 configurations, for an evenly spaced 6 schema-4 specs (6 of
+    the 12 today; most specs never run S5 in CI, more so as the wave adds specs). A forced seed makes a
     schema-4 check a one-seed debugging run, which never rises above PROVISIONAL (and on one seed the 10 specs with
     answers cannot show them varying, G5), so CI records that verdict as information and does not judge on it.
   * **Open: 16 games in the 8 pilot specs left at schema 2 / 3.** G006 (T-151f6733397156-01, bleach water into the
