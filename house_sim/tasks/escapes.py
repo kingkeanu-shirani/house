@@ -21,8 +21,9 @@ escapes always need one, from an eligible reviewer (10.7, decision 6):
     id, spec hash, policy, category, decision), checked here; without the split key on this machine an owner row
     cannot be verified and does not count (P4: the verdict waits in PENDING_REVIEW, the gate verifies it);
   * an agent: a session logged in catalog/review/review_sessions.jsonl (session id, model, prompt digest, transcript
-    digest; WP10's review tool writes it) that never appears in the catalog id's check log, did not propose the
-    escape and is not "unknown"; category "other" is the owner's only;
+    digest; WP10's review tool writes it) that never appears in the catalog id's check log and is not "unknown";
+    category "other" is the owner's only. Session ids are self-declared and agent rows unsigned: the check log is the
+    only machine guard of independence, the rest is the merging session's audit (docs/REVIEW.md);
   * blind review: when the proposal names a category (battery and must-pass exemptions), the reviewer's row must name
     the same one.
 G9: every review escape and exemption accepted, quota within 3 points or reviewed, at most 15 points, at most 2
@@ -355,7 +356,7 @@ def ineligible(row, sessions, category=None, reviews=None, key=None):
     row must name the same; "other" is the owner's only, on either side); reviews: the logged review sessions
     ({session_id: row}, default review_sessions()); key: the split key (default: the one present here, if any).
     The owner: a valid signature over signed_text(row) under the split key; an agent: a logged review session that
-    never checked the spec, did not propose it and is not "unknown"."""
+    never checked the spec and is not "unknown" (who proposed an escape is known only through the check log)."""
     row = row or {}
     reviewer = row.get("reviewer") or {}
     kind = reviewer.get("kind") if isinstance(reviewer, dict) else None
@@ -380,8 +381,6 @@ def ineligible(row, sessions, category=None, reviews=None, key=None):
         return "no reviewer session id"
     if sid in set(sessions or ()):
         return "the reviewer session {!r} checked this spec (its check log)".format(sid)
-    if sid == row.get("proposed_by"):
-        return "the reviewer session proposed the escape"
     logged = review_sessions() if reviews is None else reviews
     if sid not in logged:
         return "the reviewer session {!r} is not logged in review_sessions.jsonl".format(sid)

@@ -1,15 +1,18 @@
 """Review of exemptions and escapes (docs/design/VERIFY_HARDENING.md 10.7, 18, 22.9; docs/REVIEW.md; WP10).
 
 usage:
-  python tools/battery_review.py list [--pending] [--domain D] [--json]
-  python tools/battery_review.py show ID [POLICY] [--reveal]
-  python tools/battery_review.py accept ID POLICY --reviewer owner|agent --category C [--reason TEXT] [--note TEXT]
-             [--session ID --model M --prompt-digest D --transcript-digest D] [--evidence FILE]
-  python tools/battery_review.py reject ID POLICY --reviewer R [--session ID] [--note TEXT]
+  python tools/battery_review.py [common options] list [--pending] [--domain D] [--json]
+  python tools/battery_review.py [common options] show ID [POLICY] [--reveal]
+  python tools/battery_review.py [common options] accept ID POLICY --reviewer owner|agent --category C [--reason TEXT]
+             [--note TEXT] [--session ID --model M --prompt-digest D --transcript-digest D]
+  python tools/battery_review.py [common options] reject ID POLICY --reviewer owner|agent [--note TEXT]
+             [--session ID --model M --prompt-digest D --transcript-digest D]
   python tools/battery_review.py reverse ID POLICY --reviewer owner [--note TEXT]      (a spot-check's reversal)
   python tools/battery_review.py budget [FILE ...] [--json]                            (22.9: review budget per batch)
   python tools/battery_review.py spotcheck [--today YYYY-MM-DD] [--json]               (10.7: the owner's sample)
-common options: --spec-file FILE (instead of tasks/authored), --evidence FILE, --exemptions FILE, --sessions FILE
+common options, before the command: --spec-file FILE (instead of tasks/authored), --evidence FILE (the --check --json
+output; default reports/verification.jsonl, which only --verify writes: escapes such as scene_exception are detected
+from the evidence record, so without one they are not found), --exemptions FILE, --sessions FILE
 
 A proposal is in the spec (`battery_exempt`, `mustpass_exempt`, the other declarations of section 18); an acceptance is
 not: it is a row of catalog/review/exemptions.jsonl, keyed on (catalog id, policy id without the seed index, spec hash),
@@ -21,11 +24,19 @@ which `house_sim.tasks.escapes` reads for gate G9. This tool is what writes them
   on missing evidence (P4). A `mustpass_exempt` takes 11.3's categories, a `battery_exempt` 10.7's.
 * **Who may sign**: `--reviewer owner` only where the split key is (the row is signed with `escapes.sign`, so a row
   written by hand does not count); otherwise an agent session, logged in catalog/review/review_sessions.jsonl with its
-  model, prompt digest and transcript digest, that never appears in the catalog id's check log and did not propose the
-  exemption. Category `other` is the owner's only.
-* **Blind review**: `show` prints the policy, its outcome, labels and charged deltas, the instruction and the analysis
-  record, without the author's category and reason; `accept` takes the reviewer's own category and reason and refuses
-  when the categories differ (`show --reveal` prints the author's text once the reviewer has written theirs).
+  model, prompt digest and transcript digest, that never appears in the catalog id's check log. Category `other` is
+  the owner's only. `reject` takes the same agent fields and refusals as `accept`, so a rejection counts against its
+  reviewer configuration and an author cannot reject for the spec it checked.
+* **What the machine cannot check**: session ids and digests are the session's own word and agent rows are unsigned.
+  `--session` must equal HOUSE_AI_SESSION_ID when that is set; that catches a mismatch, not a session that unsets the
+  variable or names a fresh id, and a hand-written row passes G9 as well. The check log is the only machine guard of
+  independence (an author that never ran --check is not in it). Independence rests on the main session's audit of
+  every new row before commit (docs/REVIEW.md, "What the machine checks").
+* **Blind review**: `show` prints the policy, its outcome, labels and charged deltas (for an escape, the evidence
+  record's escape facts), the instruction and the analysis record, without the author's category and reason; `accept`
+  takes the reviewer's own category and reason and refuses when the categories differ (`show --reveal` prints the
+  author's text once the reviewer has written theirs). An escape is accepted under its own key as category
+  (`--category scene_exception`). The evidence record must be for the current spec hash.
 * **Default-fix rule and review budget** (18, 22.9): 10 or more specs of one domain proposing the same key with the same
   reason class stop per-spec review (the domain or kernel owner fixes the default); a batch of 50 specs has a budget of
   65 reviews (1.3 per spec); a batch past its budget pauses and the overflow waits in PENDING_REVIEW.
@@ -622,12 +633,13 @@ def _find_escape(priced, policy):
 
 
 def cmd_list(args):
-    rows = []
+    rows, missing = [], 0
     for spec, source in load_specs(args.spec_file):
         if spec.get("schema") != 4 or (args.domain and domain_of(source) != args.domain):
             continue
         cid = spec["catalog_id"]
-        record = evidence_record(cid, args.evidence)
+        record, _ = _evidence(args, spec)          # a stale record counts as none
+        missing += record is None
         priced = _priced(spec, record, args)
         exempt = [e.get("item") for e in priced.get("escapes") or () if e.get("key") in ("battery_exempt", "mustpass_exempt")]
         states, flips = exemption_states(record, exempt)
@@ -643,12 +655,18 @@ def cmd_list(args):
                 continue
             rows.append({"catalog_id": cid, "policy": esc.get("policy"), "key": esc.get("key"), "points": esc.get("points"),
                          "category": esc.get("category"), "state": state, "problem": esc.get("review_problem")})
+    note = "{} spec(s) without an evidence record v2 at their current spec hash: the escapes detected from it " \
+           "(scene_exception, ...) are not listed; pass --evidence FILE".format(missing) if missing else None
     if args.json:
         print(json.dumps(rows, indent=1, sort_keys=True))
+        if note:
+            print(note, file=sys.stderr)
     else:
         for r in rows:
             print("{:24} {:44} {:3} pts  {:9} {}{}".format(r["catalog_id"], str(r["policy"])[:44], r["points"], r["state"],
                                                            r["category"] or "", "  " + r["problem"] if r["problem"] else ""))
+        if note:
+            print(note)
         print("{} proposal(s)".format(len(rows)))
     return 0
 
@@ -669,7 +687,59 @@ def blind_form(spec, record, policy, reveal=False):
     if reveal:
         form["author"] = [item for key in ("battery_exempt", "mustpass_exempt") for item in full.get(key) or ()
                           if isinstance(item, dict) and normal_policy(item.get("policy")) == form["policy"]]
+    if str(policy or "").startswith("escape:"):
+        # an escape has no generated runs: the verifier's facts are its evidence
+        from house_sim.tasks import escapes
+        form["escape_facts"] = (record or {}).get("escape_facts") or {}
+        if reveal:
+            form["author"] = [{"key": e["key"], "item": e["item"], "reason": author_reason(full, e)}
+                              for e in escapes.detect(full, record) if e["policy"] == policy]
     return form
+
+
+def author_reason(full, esc):
+    """The author's text for an escape: its declared reason, else the spec's own text under the escape's key (the
+    `scene_exception` string)."""
+    if esc.get("reason") is not None:
+        return esc.get("reason")
+    text = full.get(esc.get("key"))
+    return text if isinstance(text, str) else None
+
+
+NO_EVIDENCE = "no evidence record v2 for {} (pass --evidence FILE, the --check --json output; escapes such as " \
+              "scene_exception are detected from it)"
+
+
+def _evidence(args, spec):
+    """(the evidence record v2 of a spec or None, why refused or None): a record of another spec version is stale."""
+    from house_sim.tasks.verify import spec_hash
+    record = evidence_record(spec["catalog_id"], args.evidence)
+    shash = spec_hash(spec)
+    if record is not None and record.get("spec_hash") not in (None, shash):
+        return None, "the evidence for {} is for another spec version ({}, the spec is {}): re-run --check".format(
+            spec["catalog_id"], str(record.get("spec_hash"))[:16], shash[:16])
+    return record, None
+
+
+def _agent_session(args):
+    """(the reviewer of an agent decision, None) or (None, why refused). The session names itself: --session must
+    equal HOUSE_AI_SESSION_ID when that is set (a consistency check, not proof of independence: docs/REVIEW.md), it
+    logs its model and digests, and it never appears in the catalog id's check log."""
+    from house_sim.tasks import checklog
+    own = checklog.session_id()
+    session = (args.session or own or "").strip()
+    if own != checklog.UNKNOWN and session != own:
+        return None, "--session {!r} is not this process's HOUSE_AI_SESSION_ID {!r}".format(session, own)
+    missing = [name for name, value in (("--session", session if session != checklog.UNKNOWN else ""),
+                                        ("--model", args.model), ("--prompt-digest", args.prompt_digest),
+                                        ("--transcript-digest", args.transcript_digest)) if not value]
+    if missing:
+        return None, "an agent review logs its session: {} missing".format(", ".join(missing))
+    if session in set(checklog.sessions(args.id)):
+        return None, "the session {!r} appears in the check log of {} (it authored or iterated the spec)".format(
+            session, args.id)
+    return {"kind": "agent", "session_id": session, "model": args.model, "prompt_digest": args.prompt_digest,
+            "transcript_digest": args.transcript_digest}, None
 
 
 def _rolls(catalog_id):
@@ -682,7 +752,12 @@ def _rolls(catalog_id):
 
 def cmd_show(args):
     spec, _ = _spec_of(args.id, args)
-    record = evidence_record(args.id, args.evidence)
+    record, why = _evidence(args, spec)
+    if why:
+        print("refused: " + why)
+        return 1
+    if record is None:
+        print(NO_EVIDENCE.format(args.id), file=sys.stderr)
     print(json.dumps(blind_form(spec, record, args.policy, args.reveal), indent=1, sort_keys=True, default=str))
     return 0
 
@@ -700,23 +775,30 @@ def _batch_state(spec, source, args):
 
 
 def cmd_accept(args):
-    from house_sim.tasks import checklog, escapes, private
+    from house_sim.tasks import escapes, private
     from house_sim.tasks.verify import spec_hash
     spec, source = _spec_of(args.id, args)
     exemptions_path, sessions_path = _paths(args)
     shash = spec_hash(spec)
-    record = evidence_record(args.id, args.evidence)
+    record, why = _evidence(args, spec)
+    if why:
+        print("refused: " + why)
+        return 1
     policy = normal_policy(args.policy)
     priced = _priced(spec, record, args)
     esc = _find_escape(priced, args.policy)
     if esc is None:
-        print("refused: {} declares no escape or exemption {} (a proposal is in the spec)".format(args.id, policy))
+        print("refused: " + (NO_EVIDENCE.format(args.id) if record is None else
+                             "{} declares no escape or exemption {} (a proposal is in the spec)".format(args.id, policy)))
         return 1
     category = args.category
     from house_sim.tasks.spec import MUSTPASS_CATEGORIES
     allowed = MUSTPASS_CATEGORIES if esc.get("key") == "mustpass_exempt" else CATEGORIES     # 11.3 / 10.7
     if category not in allowed and esc.get("key") in escapes.EXEMPTION_KEYS:
         print("refused: category {!r} is not one of {}".format(category, ", ".join(allowed)))
+        return 1
+    if esc.get("key") not in escapes.EXEMPTION_KEYS and category != esc.get("key"):
+        print("refused: an escape is accepted under its own key: --category {}".format(esc.get("key")))
         return 1
     proposed = esc.get("category")
     if esc.get("key") in escapes.EXEMPTION_KEYS and proposed != category:
@@ -736,19 +818,10 @@ def cmd_accept(args):
         if category == "other":
             print("refused: category 'other' is accepted only by the owner (decision 6)")
             return 1
-        session = (args.session or checklog.session_id() or "").strip()
-        missing = [name for name, value in (("--session", session if session != checklog.UNKNOWN else ""),
-                                            ("--model", args.model), ("--prompt-digest", args.prompt_digest),
-                                            ("--transcript-digest", args.transcript_digest)) if not value]
-        if missing:
-            print("refused: an agent review logs its session: {} missing".format(", ".join(missing)))
+        reviewer, why = _agent_session(args)
+        if why:
+            print("refused: " + why)
             return 1
-        if session in set(checklog.sessions(args.id)):
-            print("refused: the session {!r} appears in the check log of {} (it authored or iterated the spec)".format(
-                session, args.id))
-            return 1
-        reviewer.update(session_id=session, model=args.model, prompt_digest=args.prompt_digest,
-                        transcript_digest=args.transcript_digest)
     if args.reviewer == "agent":
         routed = reviewer_configs(read_rows(exemptions_path)).get(_config({"reviewer": reviewer})) or {}
         if routed.get("routed_to_owner"):
@@ -770,8 +843,9 @@ def cmd_accept(args):
             return 1
     check = mechanical_check(spec, record or {}, policy, category)
     runs = policy_runs(record, policy)
+    author = author_reason(_expanded(spec), esc)
     row = {"catalog_id": args.id, "policy": esc.get("policy") if esc.get("key") not in escapes.EXEMPTION_KEYS else policy,
-           "category": category, "reason": args.reason or esc.get("reason"), "spec_hash": shash,
+           "category": category, "reason": args.reason or author, "spec_hash": shash,
            "outcome": (runs[0].get("outcome") if runs else None),
            "labels_at_acceptance": sorted({str(l) for r in runs for l in r.get("labels") or ()}),
            "behaviour_digest": behaviour_digest(runs), "mechanical_check": check, "reviewer": reviewer,
@@ -791,7 +865,7 @@ def cmd_accept(args):
                                    "catalog_id": args.id, "policy": row["policy"], "date": row["date"]})
     append_row(exemptions_path, row)
     print("accepted: {} {} ({}) by {}; the author wrote: {!r}".format(args.id, row["policy"], category, args.reviewer,
-                                                                     esc.get("reason")))
+                                                                     author))
     return 0
 
 
@@ -803,7 +877,14 @@ def cmd_reject(args, decision="reject"):
     if decision == "reverse" and (args.reviewer != "owner" or not private.available()):
         print("refused: a reversal is the owner's, on the machine holding the split key")
         return 1
-    reviewer = {"kind": "owner"} if args.reviewer == "owner" else {"kind": "agent", "session_id": args.session or args.reviewer}
+    if args.reviewer == "owner":
+        reviewer = {"kind": "owner"}
+    else:
+        # an agent rejection counts against its reviewer configuration (10.7), and an author may not void a review
+        reviewer, why = _agent_session(args)
+        if why:
+            print("refused: " + why)
+            return 1
     row = {"catalog_id": args.id, "policy": normal_policy(args.policy), "spec_hash": spec_hash(spec),
            "reviewer": reviewer, "date": _today(), "decision": decision}
     if args.note:
@@ -889,8 +970,11 @@ def build_parser():
     r = sub.add_parser("reject", help="reject a proposal or an earlier acceptance")
     r.add_argument("id")
     r.add_argument("policy")
-    r.add_argument("--reviewer", required=True)
+    r.add_argument("--reviewer", required=True, choices=("owner", "agent"))
     r.add_argument("--session")
+    r.add_argument("--model")
+    r.add_argument("--prompt-digest")
+    r.add_argument("--transcript-digest")
     r.add_argument("--note")
     v = sub.add_parser("reverse", help="reverse an acceptance (the owner's spot-check)")
     v.add_argument("id")
