@@ -372,9 +372,11 @@ Approximations to know about:
   once a level outside the window and a level that is none of the readings were sent, in one record or two) and
   X-c7a6de4ed9ba04-01 (the three temperatures as measurements of the enclosure with `of` the zone; the out-of-range
   zones as a `report_set` keyed by `of` over statuses cold or hot of the zones on the enclosure, exactly the zones out
-  of range, so none when all are in range, and a guard against a status cold or hot of a zone in range; variant 1's
-  cause a finding burnt_out on the lamp or the enclosure; not guarded: a status fine of a zone the set expects, or which
-  way a zone is out, which the legacy list does not give either). What they share, and what they do not catch:
+  of range, and when none is, a status fine of each zone (an empty set alone is no answer); a guard, zone by zone,
+  against a status cold or hot of a zone in range on the enclosure or anything in it; variant 1's cause a finding
+  burnt_out on the lamp or the enclosure; not guarded: a status fine of a zone the set expects, or which way a zone is
+  out, which the legacy list does not give either; the set counts a status cold or hot with any `of` on anything in the
+  enclosure, so one of another part fails the typed answer). What they share, and what they do not catch:
   * A typed report counts only when sent after the evidence (`after` an `<x>_seen` milestone): the thing inspected,
     the legacy form's own precondition, or the record of the action that gives the answer where that is how it is
     learned (the temperature taken, the alarm tested), or the state the robot itself set when that is what it reports

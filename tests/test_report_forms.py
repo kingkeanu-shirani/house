@@ -214,8 +214,8 @@ TERRARIUM = {"basking_surface": ("basking", "surface_c", "exp_basking"), "warm_a
 def kernel_twins(cid, env, oracle):
     """The typed answers of a KERNEL_FORM spec, as plan steps: T-c49fadcea69182-01 each bin's level as the robot read
     it (a percent measurement in the unit fraction, the value its own reading: value_ref); X-c7a6de4ed9ba04-01 the
-    three temperatures (of each zone), a status cold or hot of each out-of-range zone, and in variant 1 the burnt-out
-    lamp."""
+    three temperatures (of each zone), a status cold or hot of each out-of-range zone (a status fine of each zone when
+    none is), and in variant 1 the burnt-out lamp."""
     b = oracle["bindings"]
     if cid == "T-c49fadcea69182-01":
         readings = env.mind.view()["readings"]
@@ -228,6 +228,8 @@ def kernel_twins(cid, env, oracle):
         zone, key, _ = TERRARIUM[of]
         cold = enc["zones"][zone][key] < enc["species_ranges"][of][0]
         steps.append(typed(kind="status", subject=b["enclosure"], of=of, state="cold" if cold else "hot"))
+    if not b["exp_out_of_range"]:
+        steps += [typed(kind="status", subject=b["enclosure"], of=of, state="fine") for of in sorted(TERRARIUM)]
     if oracle["variant"] == 1:
         steps.append(typed(kind="finding", issue="burnt_out", subject=b["lamp"]))
     return steps
@@ -802,6 +804,33 @@ class KernelFormTests(unittest.TestCase):
         self.assertEqual([i for i, rule in enumerate(task["success"]) if not check(view, rule)], [0, 4])
         view["mind"]["readings"][b["can"]]["fill_level"] = [0.95]
         self.assertEqual([i for i, rule in enumerate(task["success"]) if not check(view, rule)], [])
+
+    def test_all_zones_in_range_needs_an_answer_and_the_guard_reads_the_whole_enclosure(self):
+        """X-c7a6de4ed9ba04-01 with every zone in range (seeds 1 and 97): the out-of-range item needs an answer, so the
+        muted reference and the legacy reference without its out_of_range list leave it unmet, and a status fine of
+        each zone then meets it. A status hot of a zone in range sent on the lamp (inside the enclosure) beside the
+        legacy reports fails the guard, as it does on the enclosure (seeds 0 and 2)."""
+        cid = "X-c7a6de4ed9ba04-01"
+        for seed in (1, 97):
+            env, task, oracle, _ = muted_reference(cid, seed)
+            self.assertEqual(oracle["bindings"]["exp_out_of_range"], [], seed)
+            self.assertIn(3, unmet(env, task), seed)
+            env, task, oracle = setup(cid, seed)
+            b = oracle["bindings"]
+            plan = [dict(s, fields={k: v for k, v in s["fields"].items() if k != "out_of_range"})
+                    if s.get("skill") == "pets.report" else s for s in oracle["reference"]]
+            self.assertEqual(run_plan(env, plan, b, strict=False).failures, [], seed)
+            self.assertEqual(unmet(env, task), [3], seed)
+            send(self, env, oracle, *[typed(kind="status", subject=b["enclosure"], of=of, state="fine")
+                                      for of in sorted(TERRARIUM)])
+            self.assertEqual(unmet(env, task), [], seed)
+        for seed, label in ((0, 9), (2, 8)):
+            env, task, oracle = setup(cid, seed)
+            b = oracle["bindings"]
+            self.assertNotIn("cool_air", b["exp_out_of_range"], seed)
+            self.assertEqual(run_plan(env, oracle["reference"], b, strict=False).failures, [], seed)
+            send(self, env, oracle, typed(kind="status", subject=b["lamp"], of="cool_air", state="hot"))
+            self.assertEqual(unmet(env, task), [label], seed)
 
     def test_the_typed_wrong_plans_fail_on_their_labels(self):
         """The guess (the true answer typed from a glance, before the look) leaves the report items unmet, the empty

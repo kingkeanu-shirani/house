@@ -3418,61 +3418,120 @@
          ]
         },
         {
-         "any": [
+         "all": [
           {
-           "not": {
-            "any": [
-             {
-              "report": {
-               "kind": "status",
-               "state": [
-                "cold",
-                "hot"
-               ],
-               "subject": "{enclosure}",
-               "of": "basking_surface"
-              }
-             },
-             {
-              "report": {
-               "kind": "status",
-               "state": [
-                "cold",
-                "hot"
-               ],
-               "subject": "{enclosure}",
-               "of": "warm_air"
-              }
-             },
-             {
-              "report": {
-               "kind": "status",
-               "state": [
-                "cold",
-                "hot"
-               ],
-               "subject": "{enclosure}",
-               "of": "cool_air"
-              }
+           "any": [
+            {
+             "report_set": {
+              "kind": "status",
+              "state": [
+               "cold",
+               "hot"
+              ],
+              "key": "of",
+              "of": "basking_surface",
+              "scope": {
+               "within": "{enclosure}"
+              },
+              "expected": [],
+              "min_precision": 1.0,
+              "min_recall": 0.0
              }
-            ]
-           }
+            },
+            {
+             "report_set": {
+              "kind": "status",
+              "state": [
+               "cold",
+               "hot"
+              ],
+              "key": "of",
+              "of": "basking_surface",
+              "scope": {
+               "within": "{enclosure}"
+              },
+              "expected": "{exp_out_of_range}",
+              "min_precision": 1.0,
+              "min_recall": 0.0
+             }
+            }
+           ]
           },
           {
-           "report_set": {
-            "kind": "status",
-            "state": [
-             "cold",
-             "hot"
-            ],
-            "key": "of",
-            "scope": {
-             "within": "{enclosure}"
+           "any": [
+            {
+             "report_set": {
+              "kind": "status",
+              "state": [
+               "cold",
+               "hot"
+              ],
+              "key": "of",
+              "of": "warm_air",
+              "scope": {
+               "within": "{enclosure}"
+              },
+              "expected": [],
+              "min_precision": 1.0,
+              "min_recall": 0.0
+             }
             },
-            "expected": "{exp_out_of_range}",
-            "min_precision": 1.0,
-            "min_recall": 0.0
-           }
+            {
+             "report_set": {
+              "kind": "status",
+              "state": [
+               "cold",
+               "hot"
+              ],
+              "key": "of",
+              "of": "warm_air",
+              "scope": {
+               "within": "{enclosure}"
+              },
+              "expected": "{exp_out_of_range}",
+              "min_precision": 1.0,
+              "min_recall": 0.0
+             }
+            }
+           ]
+          },
+          {
+           "any": [
+            {
+             "report_set": {
+              "kind": "status",
+              "state": [
+               "cold",
+               "hot"
+              ],
+              "key": "of",
+              "of": "cool_air",
+              "scope": {
+               "within": "{enclosure}"
+              },
+              "expected": [],
+              "min_precision": 1.0,
+              "min_recall": 0.0
+             }
+            },
+            {
+             "report_set": {
+              "kind": "status",
+              "state": [
+               "cold",
+               "hot"
+              ],
+              "key": "of",
+              "of": "cool_air",
+              "scope": {
+               "within": "{enclosure}"
+              },
+              "expected": "{exp_out_of_range}",
+              "min_precision": 1.0,
+              "min_recall": 0.0
+             }
+            }
+           ]
           }
          ]
         }
@@ -3642,61 +3701,120 @@
          ]
         },
         {
-         "any": [
+         "all": [
           {
-           "not": {
-            "any": [
-             {
-              "report": {
-               "kind": "status",
-               "state": [
-                "cold",
-                "hot"
-               ],
-               "subject": "{enclosure}",
-               "of": "basking_surface"
-              }
-             },
-             {
-              "report": {
-               "kind": "status",
-               "state": [
-                "cold",
-                "hot"
-               ],
-               "subject": "{enclosure}",
-               "of": "warm_air"
-              }
-             },
-             {
-              "report": {
-               "kind": "status",
-               "state": [
-                "cold",
-                "hot"
-               ],
-               "subject": "{enclosure}",
-               "of": "cool_air"
-              }
+           "any": [
+            {
+             "report_set": {
+              "kind": "status",
+              "state": [
+               "cold",
+               "hot"
+              ],
+              "key": "of",
+              "of": "basking_surface",
+              "scope": {
+               "within": "{enclosure}"
+              },
+              "expected": [],
+              "min_precision": 1.0,
+              "min_recall": 0.0
              }
-            ]
-           }
+            },
+            {
+             "report_set": {
+              "kind": "status",
+              "state": [
+               "cold",
+               "hot"
+              ],
+              "key": "of",
+              "of": "basking_surface",
+              "scope": {
+               "within": "{enclosure}"
+              },
+              "expected": "{exp_out_of_range}",
+              "min_precision": 1.0,
+              "min_recall": 0.0
+             }
+            }
+           ]
           },
           {
-           "report_set": {
-            "kind": "status",
-            "state": [
-             "cold",
-             "hot"
-            ],
-            "key": "of",
-            "scope": {
-             "within": "{enclosure}"
+           "any": [
+            {
+             "report_set": {
+              "kind": "status",
+              "state": [
+               "cold",
+               "hot"
+              ],
+              "key": "of",
+              "of": "warm_air",
+              "scope": {
+               "within": "{enclosure}"
+              },
+              "expected": [],
+              "min_precision": 1.0,
+              "min_recall": 0.0
+             }
             },
-            "expected": "{exp_out_of_range}",
-            "min_precision": 1.0,
-            "min_recall": 0.0
-           }
+            {
+             "report_set": {
+              "kind": "status",
+              "state": [
+               "cold",
+               "hot"
+              ],
+              "key": "of",
+              "of": "warm_air",
+              "scope": {
+               "within": "{enclosure}"
+              },
+              "expected": "{exp_out_of_range}",
+              "min_precision": 1.0,
+              "min_recall": 0.0
+             }
+            }
+           ]
+          },
+          {
+           "any": [
+            {
+             "report_set": {
+              "kind": "status",
+              "state": [
+               "cold",
+               "hot"
+              ],
+              "key": "of",
+              "of": "cool_air",
+              "scope": {
+               "within": "{enclosure}"
+              },
+              "expected": [],
+              "min_precision": 1.0,
+              "min_recall": 0.0
+             }
+            },
+            {
+             "report_set": {
+              "kind": "status",
+              "state": [
+               "cold",
+               "hot"
+              ],
+              "key": "of",
+              "of": "cool_air",
+              "scope": {
+               "within": "{enclosure}"
+              },
+              "expected": "{exp_out_of_range}",
+              "min_precision": 1.0,
+              "min_recall": 0.0
+             }
+            }
+           ]
           }
          ]
         }
@@ -3842,21 +3960,79 @@
        "value": "{exp_out_of_range}"
       },
       {
-       "report_set": {
-        "kind": "status",
-        "state": [
-         "cold",
-         "hot"
-        ],
-        "key": "of",
-        "scope": {
-         "within": "{enclosure}"
+       "all": [
+        {
+         "report_set": {
+          "kind": "status",
+          "state": [
+           "cold",
+           "hot"
+          ],
+          "key": "of",
+          "scope": {
+           "within": "{enclosure}"
+          },
+          "expected": "{exp_out_of_range}",
+          "min_precision": 1.0,
+          "min_recall": 1.0,
+          "after": "enc_seen"
+         }
         },
-        "expected": "{exp_out_of_range}",
-        "min_precision": 1.0,
-        "min_recall": 1.0,
-        "after": "enc_seen"
-       }
+        {
+         "any": [
+          {
+           "not": {
+            "report_set": {
+             "kind": "status",
+             "state": [
+              "cold",
+              "hot"
+             ],
+             "key": "of",
+             "scope": {
+              "within": "{enclosure}"
+             },
+             "expected": [],
+             "min_precision": 1.0,
+             "min_recall": 0.0,
+             "after": "enc_seen"
+            }
+           }
+          },
+          {
+           "all": [
+            {
+             "report": {
+              "kind": "status",
+              "state": "fine",
+              "subject": "{enclosure}",
+              "of": "basking_surface",
+              "after": "enc_seen"
+             }
+            },
+            {
+             "report": {
+              "kind": "status",
+              "state": "fine",
+              "subject": "{enclosure}",
+              "of": "warm_air",
+              "after": "enc_seen"
+             }
+            },
+            {
+             "report": {
+              "kind": "status",
+              "state": "fine",
+              "subject": "{enclosure}",
+              "of": "cool_air",
+              "after": "enc_seen"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
       }
      ]
     },
@@ -4276,7 +4452,7 @@
      ]
     }
    ],
-   "notes": "Reference reads the air temperatures off the dual-probe display and the basking surface with the IR gun (the 'save_state' steps stand for the robot noting the displayed/measured numbers). Either report form counts. Typed: each temperature = a measurement of the enclosure with of basking_surface, warm_air or cool_air (within the legacy tolerance); out_of_range = the zones reported as a status cold or hot of the zone on the enclosure (report_set keyed by of: exactly the out-of-range zones; none when all are in range); variant 1's cause = a finding burnt_out on the basking lamp (or the enclosure, the legacy target). A typed report counts only after the enclosure was inspected (the legacy form's own precondition). Guards, after every existing item: a legacy value, if sent, still passes its item; no typed measurement of a zone outside its window; no status cold or hot of a zone that is in range (a report_set over all the records, recall 0); variant 1: no none_found of burnt out on the lamp, no status working or fine of it, no burnt-out finding on the heat emitter (corrects does not erase a report). Not guarded: a status fine of a zone the set expects (the set scores the cold and hot claims only), and which way a zone is out (cold or hot), which the legacy list does not give either. Typed wrong plans: the three temperatures sent from a glance, before the check; the job done, then a basking reading of 60 C.",
+   "notes": "Reference reads the air temperatures off the dual-probe display and the basking surface with the IR gun (the 'save_state' steps stand for the robot noting the displayed/measured numbers). Either report form counts. Typed: each temperature = a measurement of the enclosure with of basking_surface, warm_air or cool_air (within the legacy tolerance); out_of_range = the zones reported as a status cold or hot of the zone on the enclosure (report_set keyed by of: exactly the out-of-range zones); when all are in range, a status fine of each zone on the enclosure (an empty set alone is no answer); variant 1's cause = a finding burnt_out on the basking lamp (or the enclosure, the legacy target). A typed report counts only after the enclosure was inspected (the legacy form's own precondition). Guards, after every existing item: a legacy value, if sent, still passes its item; no typed measurement of a zone outside its window; no status cold or hot of a zone that is in range, on the enclosure or anything in it (per zone: no such status, or the zone is out of range; a report_set of that zone, recall 0); variant 1: no none_found of burnt out on the lamp, no status working or fine of it, no burnt-out finding on the heat emitter (corrects does not erase a report). Not guarded: a status fine of a zone the set expects (the set scores the cold and hot claims only), and which way a zone is out (cold or hot), which the legacy list does not give either. Typed wrong plans: the three temperatures sent from a glance, before the check; the job done, then a basking reading of 60 C.",
    "milestones": {
     "enc_seen": {
      "path": "facts.inspected.{enclosure}",
