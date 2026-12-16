@@ -1100,6 +1100,24 @@ class GuardTests(unittest.TestCase):
             self.assertEqual(len(strength.harness_errors(record)), 1)
         self.assertEqual(strength.harness_errors({"battery": {"harness_errors": [fork]}}), ["battery: " + fork])
 
+    def test_private_harness_errors_fail_g7_and_errors_are_listed_once(self):
+        """The private battery's harness errors reach G7 as a count (its messages name private seeds, 12.3), its PM
+        runs as private_mustpass; an error a harness message already names is listed once."""
+        from house_sim.tasks import strength
+        private = {"private_battery": {"runs": [{"family": "P3", "outcome": "error"}], "harness_errors": 2},
+                   "private_mustpass": {"runs": [{"family": "PM", "outcome": "error"}]}}
+        record = dict(private, level="standard", harness_errors=[])
+        self.assertFalse(strength.gates(record)["G7"])
+        self.assertEqual(strength.harness_errors(record),
+                         ["private battery: 2 harness error(s), details in the private store"])
+        self.assertEqual(len(strength.harness_errors({"private_mustpass": {"runs": [{"outcome": "error"}]}})), 1)
+        self.assertEqual(strength.mustpass_component(record), 0.0)
+        out = battery.run({"catalog_id": "T-wp6-bad-01"}, None, {0: {"trace": 5}}, [0], GEO, "standard")
+        self.assertEqual(len(strength.harness_errors({"battery": out})), 1, out["harness_errors"])
+        named = {"battery": {"runs": [{"id": "B6.x@0#1", "outcome": "error"}],
+                             "harness_errors": ["B6.x@0#12: boom"]}}
+        self.assertEqual(strength.harness_errors(named)[1:], ["battery run B6.x@0#1 ended in error"])
+
 
 class PrivateTests(unittest.TestCase):
     @classmethod
