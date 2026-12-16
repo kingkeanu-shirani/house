@@ -492,6 +492,27 @@ class MatchTests(unittest.TestCase):
                          ["value_ref is a state path", "give value or value_ref, not both"])
         self.assertEqual(reports.validate_expectation(dict(temp, value_ref="a.b", held=False)), [])
 
+    def test_the_spec_and_load_validators_read_the_set_keys_and_value_ref(self):
+        """Schema 4 (spec.predicate_problems): a report_set body passes reports.validate_set (expected, min_precision,
+        key and as_of are set keys, refused before as report keys), an unknown set key or a bad as_of is a problem;
+        validate_predicate (every spec, at load) refuses an unknown key value and a value_ref that is no path."""
+        from house_sim.kernel.predicates import validate_predicate
+        from house_sim.tasks.spec import predicate_problems
+        body = {"kind": "status", "state": "hot", "key": "of", "scope": {"within": "{box}"}, "expected": "{zones}",
+                "min_precision": 1.0, "min_recall": 0.0, "as_of": "observed"}
+        reading = {"report": {"kind": "measurement", "subject": "{box}", "value_ref": "mind.readings.{box}.t"}}
+        spec = {"schema": 4, "success": [{"report_set": body}, reading], "failure": []}
+        self.assertEqual(predicate_problems(spec), [])
+        self.assertEqual(predicate_problems(dict(spec, success=[{"report_set": dict(body, bogus=1)}])),
+                         ["success[0]: unknown report_set keys: bogus"])
+        self.assertEqual(reports.validate_set(dict(body, as_of="later")), ["as_of must be report or observed"])
+        for rule, why in (({"report_set": dict(body, key="issue")}, "report_set key must be one of"),
+                          ({"report": {"kind": "measurement", "value_ref": 3}}, "value_ref is a state path")):
+            with self.assertRaisesRegex(ValueError, why):
+                validate_predicate(rule)
+            self.assertEqual([p.split(": ", 1)[0] for p in predicate_problems(dict(spec, success=[rule]))],
+                             ["success[0]"])
+
 
 class UnitTests(unittest.TestCase):
     def test_conversions(self):

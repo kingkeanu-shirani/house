@@ -939,7 +939,7 @@ AS_OF = ("report", "observed")
 SET_KEYS = ("subject", "subject_issue", "subject_of", "of")
 SET_SPEC_KEYS = {"kind", "issue", "state", "after", "before_s", "before", "to", "heard", "channel",
                  "severity_at_least", "severity", "severity_tol", "of", "scope", "expected", "min_precision",
-                 "min_recall", "key"}
+                 "min_recall", "key", "as_of"}
 
 
 def validate_expectation(exp):
@@ -972,7 +972,9 @@ def validate_expectation(exp):
 
 
 def validate_set(spec):
-    """Problems of a `report_set` predicate body (unknown keys, a kind outside the report kinds, an unknown key)."""
+    """Problems of a `report_set` predicate body (unknown keys, a kind outside the report kinds, an unknown key, an
+    as_of other than report or observed: the set is scored against its expected list, so as_of only reaches the
+    verifier's perceivability check of the records it scores, as validate_predicate allows)."""
     if not isinstance(spec, dict):
         return ["report_set expectation must be an object"]
     problems = []
@@ -984,6 +986,8 @@ def validate_set(spec):
             problems.append("unknown report kind {!r}".format(kind))
     if spec.get("key", "subject") not in SET_KEYS:
         problems.append("report_set key must be one of " + ", ".join(SET_KEYS))
+    if "as_of" in spec and spec["as_of"] not in AS_OF:
+        problems.append("as_of must be report or observed")
     return problems
 
 
