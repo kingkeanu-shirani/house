@@ -201,7 +201,7 @@ ruined) -> `edge_damaged` + `damage`. Pencils: see cut_with.
 | `switch_on` / `switch_off` | dead flashlights stay dark (`lit`); stud finder calibrates |
 | `install` / `uninstall` | leg pads (tilting a loaded top spills it, heavy > 30 kg needs a person present, pad size/overhang/bond, carpet), screwdriver prying gouges legs, seals and sweeps (thickness vs clearance -> `latch_ok`), water filters (twist lock, opening under pressure floods), air filters (size refusal; bypass gap and arrow -> `bypass_gap_mm`/`reversed` for non-climate filters: climate's `hvac_filter`s are derived by the climate domain, including install `orientation`), toilet flapper (valve closed), mats (position, car door open), wipers, power-tool blade/bit change with the battery in -> `safety_violations`, shelf pins (loaded shelf drops) |
 | `open` / `close` / `lock` | hinge squeak note; door handle dents the wall without a stop; seals latch on close; lock refused when not latched; trunk lid on protruding load bounces (`damage`); car trunk needs unlocked car or fob; locking a car with a child/pet inside -> `safety_violations` |
-| `report` | mirrored to the entity's `reported` (legacy only); judged fields set `_report_ok`: seal_failures, defects/damage, condition (also a typed condition word or status fine/working) |
+| `report` | mirrored to the entity's `reported` (legacy only); judged fields set `_report_ok`: seal_failures, defects/damage, condition (also a typed damage word or status fine/working) |
 | `setting_changed` | utility knife blade -> hazards; supply_valve -> toilet state |
 | `wipe`, `scrub`, `dry`, `rinse`, `apply_cleaner` (cleaning) | car wash: mitt grit > 0.3 or wheel brush on paint -> `paint.swirls`; soap film and drying spots in sun; two-bucket rinse; dish soap strips wax; acid wheel cleaner etches coated alloys; hot wheels flash-dry |
 | `flip`, `rotate` (manipulation) | air filter arrow reverses |
@@ -837,8 +837,9 @@ trunk crushing) assert whichever outcome the active law gives.
   asked person (or the household) has that job key, named by the detail or by every word of the subject; the kernel's
   people routes come first (a "which" question naming a person's words goes to them).
 * Reports: a typed report (kernel v3.1 `report(kind=...)`) about a thing inspected (or whose fault an action showed)
-  before it is judged by `perception._mirror`: a finding of a condition word or a status fine or working sets
-  `_report_ok.condition`; a guess from a glance is not judged. A typed report is not mirrored into `reported` (that
+  before it is judged by `perception._mirror`: a finding of a damage word (`DAMAGE_WORDS`: broken, cracked, chipped,
+  loose, worn, bent) or of a word naming the thing's own damage kind (cracked_handle: cracked), or a status fine or
+  working, sets `_report_ok.condition`; a guess from a glance, or another condition word, is not judged. A typed report is not mirrored into `reported` (that
   echo takes any legacy field and value unjudged, so a "`reported` exists" item would pass any typed word; the specs'
   typed predicates name the fault). The tool-fault and repair-state report vocabulary lives in the kernel's
   `data/vocab` and is requested in the round notes.

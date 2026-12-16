@@ -416,9 +416,10 @@ Approximations to know about:
     report stored), each in its own words on things whose truth it keeps: safety unlabeled on a chemical, a detector's
     alarm words, a defect word on a thing it keeps defects for and a safety-class issue as a hazard on a thing with
     safety truth (`_hazard`, `_defects`, `_odor`, `_true_kind`); food a measurement of mass or temperature, a count, a
-    finding expired and a status cooked or raw; tools_vehicles a condition word or a status fine or working (judged as
-    the condition; a typed report is not mirrored into `reported`, which takes any legacy word unjudged, so a
-    "`reported` exists" item keeps its typed branch's fault words). A hook writes its scoring field (`safety.findings`,
+    finding expired and a status cooked or raw; tools_vehicles a damage word (broken, cracked, chipped, loose, worn,
+    bent), a word naming the thing's own damage kind or a status fine or working (judged as the condition; another
+    condition word, such as wrinkled on a tool, is not judged; a typed report is not mirrored into `reported`, which
+    takes any legacy word unjudged, so a "`reported` exists" item keeps its typed branch's fault words). A hook writes its scoring field (`safety.findings`,
     `_report_check`, `_report_ok`) only for a record about a thing inspected, or whose fault an action
     showed, before the record was made (`reports.evidenced`, the legacy form's precondition), so a guess from a glance
     scores nothing; safety's report errors and false-report count (the `safety.false_hazard_report` invariant) and
@@ -472,7 +473,8 @@ Approximations to know about:
   pins the list): 16 score `reports.<target>.<field>`, and 3 are scored only by a domain hook that judges it. A hook
   is no longer the reason by itself (the 14 hook-scored specs above map with direct predicates, and
   T-d07790831be96a-01, scored only by food's hook, takes a typed temperature and a status cooked or raw through the
-  hook bridge with no spec edit: HOOK_BRIDGED); what is missing is:
+  hook bridge with no spec edit: HOOK_BRIDGED; it has no typed wrong plans, so tests/test_report_hook_bridge.py runs
+  the typed twin of its look-only wrong plan on the verification seeds); what is missing is:
   * A vocabulary word or truth data (a data follow-up with its evidence fields, CONVENTIONS 8): T-63b5495ec1360b-01
     (over the baggage allowance; the weight alone would map), T-8fb945d433137c-01 (variant 2's unknown name; mapping
     it to misdelivered would let one word answer two variants), T-dd81fe507682fc-01 (schema 4: chewed),

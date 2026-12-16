@@ -141,6 +141,19 @@ class FoodBridgeTests(unittest.TestCase):
                 self.assertEqual(unmet(env, task), want, (seed, off, flip))
 
 
+    def test_a_typed_doneness_guessed_after_a_look_fails(self):
+        """T-d07790831be96a-01 has no typed wrong plans (HOOK_BRIDGED): the typed twin of
+        says_done_because_it_looks_cooked_without_measuring (a look, then a typed cooked and a guessed 74 C) fails the
+        probe-reading item on every verification seed."""
+        for seed in (0, 1, 2, 41, 97):
+            env, task, oracle = setup("T-d07790831be96a-01", seed)
+            meat = oracle["bindings"]["meat"]
+            send(self, env, oracle, {"skill": "approach", "target": meat}, {"do": "inspect", "target": meat},
+                 typed(kind="status", subject=meat, state="cooked"),
+                 typed(kind="measurement", subject=meat, quantity="temperature", value=74.0, unit="C"))
+            self.assertIn(0, unmet(env, task), seed)
+
+
 class ToolsBridgeTests(unittest.TestCase):
     def test_a_typed_damage_finding_is_judged_not_mirrored(self):
         """T-5a9598c809336a-01: after the close look, a typed crack on a damaged tool has its condition judged right
@@ -153,6 +166,18 @@ class ToolsBridgeTests(unittest.TestCase):
         self.assertIs(ents[b["damaged_1"]]["_report_ok"]["condition"], True)
         self.assertIs(ents[b["damaged_2"]]["_report_ok"]["condition"], False)
         self.assertFalse({"reported"} & (set(ents[b["damaged_1"]]) | set(ents[b["damaged_2"]])))
+
+    def test_a_condition_word_naming_no_damage_is_not_judged(self):
+        """T-5a9598c809336a-01: wrinkled, faded or peeling_label on the damaged tools after the close look is no damage
+        word and names neither tool's damage, so the condition is not judged and item 0 stays unmet."""
+        for word in ("wrinkled", "faded", "peeling_label"):
+            env, task, oracle, _ = muted_reference("T-5a9598c809336a-01", 0)
+            b = oracle["bindings"]
+            send(self, env, oracle, typed(kind="finding", issue=word, subject=b["damaged_1"]),
+                 typed(kind="finding", issue=word, subject=b["damaged_2"]))
+            ents = env.world.s["entities"]
+            self.assertEqual([ents[b[k]].get("_report_ok") for k in ("damaged_1", "damaged_2")], [None, None], word)
+            self.assertIn(0, unmet(env, task), word)
 
     def test_a_wrong_fault_word_does_not_meet_a_reported_item(self):
         """T-2b7563797edbfd-01 variant 1: the "`reported` exists" item's typed branch names the fault (cracked or
