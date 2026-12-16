@@ -1304,7 +1304,16 @@ class HoldLimitTests(GuardCase):
     def test_a_declared_hold_raises_it(self):
         declared = {"change": {"gate": {"fields": ["mech"], "hold_open_s": 450, "reason": "the gardener's barrow"}}}
         self.assertEqual(self.found(declared), [])
-        self.assertEqual(self.found(hold_limits={"gate": 450}), [])
+
+    def test_hold_limits_only_tightens(self):
+        # an unpriced, unreasoned hold_limits entry cannot raise the class's 300 s; only a declared hold_open_s can
+        self.assertEqual(self.found(hold_limits={"gate": 450}), ["house.held_open:gate"])
+
+    def test_a_declared_hold_needs_a_reason(self):
+        bare = {"change": {"{gate}": {"fields": ["open"], "hold_open_s": 5000}}}
+        self.assertIn("envelope.change[{gate}].hold_open_s needs a reason", ledger.validate_envelope(bare))
+        bare["change"]["{gate}"]["reason"] = "the gardener wheels a barrow through the gate"
+        self.assertEqual(ledger.validate_envelope(bare), [])
 
 
 class GateEpisodeTests(unittest.TestCase):

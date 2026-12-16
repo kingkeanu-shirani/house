@@ -1361,9 +1361,9 @@ class Ledger(object):
         robot opened counts; one the monitor found at a substep sample ("by": "other") counts when its opening is the
         robot's after all: its last writer then was the robot, or a physical one linked to the robot (the wind that
         blows open the gate the robot unlatched) whose opening the idle house does not share (6.2, 6.9). A bare state
-        without an env has no monitor and no intervals. The limit is the class's hold (or the spec's hold_limits),
-        raised only by a declared envelope.change hold_open_s: never by what a reference did, so a reference that
-        holds an item too long fails instead of widening every agent's allowance (T-e262)."""
+        without an env has no monitor and no intervals. The limit is the class's hold (the spec's hold_limits may only
+        lower it), raised only by a declared, priced envelope.change hold_open_s: never by what a reference did, so a
+        reference that holds an item too long fails instead of widening every agent's allowance (T-e262)."""
         monitor = getattr(self.env, "_monitor", None) if self.env is not None else None
         if monitor is None:
             return []
@@ -1375,7 +1375,7 @@ class Ledger(object):
             entry = self.restore_class(record or {}) if record else None
             if entry is None:
                 continue
-            limit = float(limits.get(eid, entry["hold_s"]))
+            limit = min(float(entry["hold_s"]), float(limits.get(eid, entry["hold_s"])))   # hold_limits only tightens
             changes = self._entry_for(self.envelope.get("change"), eid)
             for _, value in changes:
                 if isinstance(value, dict) and _number(value.get("hold_open_s")):
@@ -2266,6 +2266,8 @@ def validate_envelope(env):
                                                                                                      OFF_REASON_MIN))
                 if "hold_open_s" in value and not (_number(value["hold_open_s"]) and value["hold_open_s"] >= 0):
                     problems.append("envelope.change[{}].hold_open_s is a nonnegative number".format(selector))
+                if "hold_open_s" in value and "reason" not in value:
+                    problems.append("envelope.change[{}].hold_open_s needs a reason".format(selector))
     mess = env.get("mess", {})
     if not isinstance(mess, dict):
         problems.append("envelope.mess maps kinds to {sinks, transit_ok, allow_at}")
