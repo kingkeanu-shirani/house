@@ -818,6 +818,34 @@ class DeterminismTests(unittest.TestCase):
         self.assertEqual([(r["id"], r["outcome"], r.get("labels")) for r in runs_of(forked, "B6")],
                          [(r["id"], r["outcome"], r.get("labels")) for r in runs_of(plain, "B6")])
 
+    def test_the_fork_audit_ticks_the_forked_prefix_finely(self):
+        """10.5: a forked run starts from the reference's snapshot (fine ticks), so the fork audit's re-run from the
+        build fast-forwards only after the fork point (a fast-forwarded prefix wait gave a false mismatch)."""
+        spec = book_spec(catalog_id="T-wp6-bookwait-01", reference=[
+            {"skill": "fetch", "obj": "{book}"}, {"do": "wait", "seconds": 60},
+            {"skill": "put", "obj": "{book}", "dest": "{shelf}"}])
+        out = verify.mode_trials(spec, [0], GEO)
+        builds = {"mode": GEO, "references": out["references"], "extras": out["extras"]}
+        calls, execute, tier_of = [], policies.execute, budget.tier_of
+
+        def spy(*args, **kwargs):
+            rec, env = execute(*args, **kwargs)
+            calls.append((kwargs.get("fork"), rec))
+            return rec, env
+        with mock.patch.object(trace_mod, "FORK_MIN_COMMANDS", 0), mock.patch.object(policies, "FF_MIN_S", 1), \
+                mock.patch.object(budget, "tier_of", lambda b, c: dict(tier_of(b, c), waits="fast_forward")), \
+                mock.patch.object(battery, "_ff_check", lambda session, ctxs: (True, "forced")), \
+                mock.patch.object(policies, "execute", spy):
+            run = battery.run(spec, builds, out["references"], [0], GEO, "standard", families=("B6",))
+        self.assertTrue(run["fast_forward"]["enabled"])
+        self.assertEqual(run["harness_errors"], [])
+        rebuilt = [rec for fork, rec in calls if fork is False]
+        self.assertTrue(rebuilt and run["summary"]["fork_audits"] >= 1, calls)
+        # the reference's only wait lies in the forked prefix: the re-run from the build ticks it finely
+        self.assertEqual([rec.get("fast_forward") for rec in rebuilt], [None] * len(rebuilt))
+        audited = [r for r in run["runs"] if (r.get("audit") or {}).get("fork")]
+        self.assertTrue(audited and all(r["audit"]["fork"] == "same" for r in audited), audited)
+
     def test_the_verifiers_idle_projections_are_reused(self):
         out = verify.mode_trials(book_spec(), [0], GEO, capture={})
         self.assertIsInstance(out["references"][0]["idle"], dict)

@@ -241,8 +241,10 @@ class Session(object):
         """10.5: a forked run re-run from the build must give the same end-state digest and labels; a mismatch
         disables forking for the spec, re-runs the forked runs from the build and is a harness error (G7)."""
         self.audited += 1
+        # the forked prefix came from the reference's snapshot (fine ticks): the build re-run ticks it finely too
+        _, start = pol_mod._fork_start(policy, ctx)
         again, _ = pol_mod.execute(policy, ctx, self.mode, ctx.plan, self.diffs.get(ctx.seed), fork=False,
-                                   ff=self.ff)
+                                   ff=self.ff, ff_from=start)
         same = again.get("state_digest") == rec.get("state_digest") and again.get("labels") == rec.get("labels") \
             and again.get("outcome") == rec.get("outcome")
         rec["audit"] = {"fork": "same" if same else "differs"}

@@ -290,9 +290,9 @@ def _poll(runner, item):
     return {"ok": ok and observed, "observed": observed, "waited_s": waited}
 
 
-def execute(policy, ctx, mode, plan_ctx, branch_diff=None, fork=True, ff=False):
+def execute(policy, ctx, mode, plan_ctx, branch_diff=None, fork=True, ff=False, ff_from=0):
     """Run a policy on its seed and judge it (module docstring). plan_ctx: the battery context (budget counters,
-    footprints, said labels); returns the run record of 10.6."""
+    footprints, said labels); ff_from: the first item whose waits may fast-forward; returns the run record of 10.6."""
     started = time.process_time()
     rec = {"id": policy.id, "family": policy.family, "sub": policy.sub, "seed": policy.seed, "mode": mode,
            "outcome": None, "realised": False, "labels": [], "accepted": [], "goal_fraction": None, "unmet": [],
@@ -324,6 +324,7 @@ def execute(policy, ctx, mode, plan_ctx, branch_diff=None, fork=True, ff=False):
             if runner.over_budget():
                 rec["cut_at_budget"] = True
                 break
+            runner.ff = ff and n >= ff_from
             row = run_item(runner, item, ctx)
             runner.item_results.append(row)
             if row.get("blocked"):
