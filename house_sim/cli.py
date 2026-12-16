@@ -418,7 +418,8 @@ def print_hardened(record, out=print):
     private = record.get("private") or {}
     if not private.get("ran"):
         out("  private  {}".format(private.get("status")))
-    for line in record.get("harness_errors") or []:
+    from .tasks.strength import harness_errors
+    for line in harness_errors(record):
         out("  harness  {}".format(str(line)[:300]))
     for gate, ok in sorted(gates.items()):
         if ok is False:

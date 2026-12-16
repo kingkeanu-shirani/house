@@ -131,6 +131,21 @@ def _runs(record, key):
     return [r for r in ((record.get(key) or {}).get("runs") or ()) if isinstance(r, dict)]
 
 
+def harness_errors(record):
+    """Every harness error of a record, G7's input (10.2 "error", 19.2 "no exception in any run"): the record's own,
+    the public and must-pass batteries' (their fork, fast-forward and perception audits included), and any battery,
+    must-pass or private battery run ending in "error" that none of them names (a private run keeps only its
+    outcome)."""
+    out = list(record.get("harness_errors") or ())
+    for key in ("battery", "mustpass"):
+        out.extend("{}: {}".format(key, e) for e in (record.get(key) or {}).get("harness_errors") or ())
+    named = "\n".join(str(e) for e in out)
+    out.extend("{} run {} ended in error".format(key, r.get("id") or _family(r))
+               for key in ("battery", "mustpass", "private_battery") for r in _runs(record, key)
+               if r.get("outcome") == "error" and not (r.get("id") and str(r["id"]) in named))
+    return out
+
+
 def _family(run):
     return str(run.get("family") or str(run.get("id", "")).split(".")[0].split("@")[0])
 
@@ -328,7 +343,7 @@ def gates(record):
     out["G5"] = not any(isinstance(p, dict) and p.get("severity", "error") == "error" for p in lint)
     held = record.get("heldout") or {}
     out["G6"] = bool(held.get("ok")) if held.get("ran") else (False if record.get("level") == "full" else None)
-    out["G7"] = not (record.get("harness_errors") or [])
+    out["G7"] = not harness_errors(record)
     mustpass = record.get("mustpass") or {}
     if not mustpass.get("ran"):
         out["G8"] = False if record.get("level") in ("standard", "full") else None

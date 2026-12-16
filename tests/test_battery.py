@@ -1058,6 +1058,20 @@ class GuardTests(unittest.TestCase):
         self.assertIn("fails", outcomes(result, "B6"))
         self.assertTrue(any("B2" in e and "boom" in e for e in result["harness_errors"]))
 
+    def test_battery_and_mustpass_harness_errors_fail_g7(self):
+        """10.2 / 19.2: a battery or must-pass harness error (a fork audit mismatch has no "error" run) or a private
+        run ending in "error" fails G7, though the record's own list is empty."""
+        from house_sim.tasks import strength
+        fork = "fork audit: B6.undo_last@0#12 forked fails / from the build fails_other (digest a != b)"
+        self.assertTrue(strength.gates({"level": "standard", "harness_errors": []})["G7"])
+        for record in ({"battery": {"ran": True, "runs": [], "harness_errors": [fork]}},
+                       {"mustpass": {"ran": True, "runs": [], "harness_errors": ["M3.x@0#1: boom"]}},
+                       {"private_battery": {"runs": [{"family": "B3", "outcome": "error"}]}}):
+            record = dict(record, level="standard", harness_errors=[])
+            self.assertFalse(strength.gates(record)["G7"], record)
+            self.assertEqual(len(strength.harness_errors(record)), 1)
+        self.assertEqual(strength.harness_errors({"battery": {"harness_errors": [fork]}}), ["battery: " + fork])
+
 
 class PrivateTests(unittest.TestCase):
     @classmethod

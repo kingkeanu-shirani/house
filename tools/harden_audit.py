@@ -223,6 +223,7 @@ def audit_spec(job):
 
 def summarise(record, static, notes, draft):
     """The per-spec row of 23.1 from an evidence record."""
+    from house_sim.tasks.strength import harness_errors
     gates = dict(record.get("gates") or {})
     errors = [p for p in list(static) + list(record.get("lint") or []) if p.get("severity") == "error" and
               p.get("id") != "L-EXPECT"]      # the stand-in expects and mistakes are G2's "expect missing", below
@@ -277,7 +278,7 @@ def summarise(record, static, notes, draft):
             "private": {"ran": bool((record.get("private") or {}).get("ran")),
                         "summary": (record.get("private") or {}).get("summary")},
             "battery_budget": (battery.get("summary") or {}).get("budget"),
-            "harness_errors": list(record.get("harness_errors") or [])[:5],
+            "harness_errors": harness_errors(record)[:5],
             "memorisation_candidates": (draft.get("answers") or {}).get("constant_success_values")}
 
 

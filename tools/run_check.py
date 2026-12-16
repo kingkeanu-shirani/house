@@ -258,7 +258,7 @@ def hardened_result(record, name, level, forced=False):
                     for f in (record.get("core") or {}).get("failing") or ()][:3]
         reasons += ["G2 " + str(w)[:300] for w in (record.get("wrong_summary") or {}).get("why") or ()][:3]
     reasons += ["{} {}".format(p.get("id"), str(p.get("message"))[:160]) for p in lint[:3]]
-    reasons += ["harness: {}".format(str(e)[:160]) for e in (record.get("harness_errors") or [])[:2]]
+    reasons += ["harness: {}".format(str(e)[:160]) for e in strength.harness_errors(record)[:2]]
     out = {"catalog_id": record.get("catalog_id"), "file": name, "spec_hash": record.get("spec_hash"),
            "schema": record.get("schema"), "level": level, "verdict": "pass" if ok else "fail",
            "hardening": hardening, "level_passes": bool(passes), "score": (record.get("strength") or {}).get("score"),
