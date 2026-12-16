@@ -6,6 +6,7 @@ State owned by this domain (all journaled through the World):
   safety                     top-level section (w.sec("safety")):
     log                      last 300 safety events {time_s, kind, ...}
     calls                    emergency calls / monitored-alarm dispatches {time_s, service, via, address_ok, ...}
+                             (never dropped; a robot call past people_care.CALLS_CAP is refused)
     alerts                   alerts to people (sound_alarm, alert, report-to-person) {time_s, kind, to, ...}
     status                   derived summary recomputed every tick (people/pets inside, fires, detectors...)
     audit                    opt-in audits configured by scenario helpers (chemicals, child, pool, unattended)

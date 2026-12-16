@@ -479,10 +479,13 @@ Approximations to know about:
   `report` and `report_set` predicates, quantifiers over the log) is ever dropped; a robot loses only its own later
   reports (authored plans send at most 8 report commands). The same holds for the other logs a scored check reads
   (`tests/test_log_caps.py`): an utterance past 500 `facts.speech_log` entries (`speech.SPEECH_LOG_CAP`, read by the
-  content guards and `said`) and an ask past 500 `dialogue_log` records (`dialogue.LOG_CAP`, read by the `questions`
-  block's `forbidden` and `max_total`) are refused (`resource`); both caps are above the largest step budget (400),
-  but an action that speaks on its own (people `assist` announces up to 6 hazards, `follow` warns of one) is refused
-  too once the speech log is full. The event log and the action trail are written by the world too, so they cannot
+  content guards and `said`), an ask past 500 `dialogue_log` records (`dialogue.LOG_CAP`, read by the `questions`
+  block's `forbidden` and `max_total`) and a call or panel dispatch past 500 `safety.calls` entries
+  (`people_care.CALLS_CAP`; two safety specs score entry 0, `tests/test_safety.py`) are refused (`resource`); the
+  caps are above the largest step budget (400), but an action that speaks on its own (people `assist` announces up to
+  6 hazards, `follow` warns of one) is refused too once the speech log is full. A tripped monitored panel's own
+  police dispatch is written by the world, so it is never refused or dropped (one per re-arm, after 90 s of exit and
+  entry delay). The event log and the action trail are written by the world too, so they cannot
   refuse: past 600 and 300 entries (`world.EVENT_LOG_CAP`, `engine.ACTION_LOG_CAP`) they drop their oldest entries
   except the evidence, which they keep however old (`world.trim_log`): a legacy report and a physics consequence
   charged to the robot (`evaluation.robot_moved`, the ledger), and an accepted action on a thing (the domains'

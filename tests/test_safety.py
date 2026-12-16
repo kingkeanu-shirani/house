@@ -550,6 +550,29 @@ class AlarmsAndDispatch(unittest.TestCase):
         res = lab.do("sound_alarm", "panel", kind="fire", dispatch=True)
         self.assertFalse(res["ok"])
 
+    def test_a_call_past_the_cap_is_refused_and_none_is_dropped(self):
+        """Two specs score safety.calls.0: before, the log kept the last 50 calls, so a robot whose first call was wrong
+        pushed it out with more dispatches and calls. Past CALLS_CAP a robot call or dispatch is refused instead."""
+        from house_sim.systems.safety import common as C
+        from house_sim.systems.safety import people_care as P
+        extra = fx({"panel": ("security_alarm_panel", "hall", {"pos": [1, 1]})}, BASKET)
+        lab = Lab(extra=extra, robot={"room": "hall", "pos": [1, 2]})
+        ignite(lab, "basket", 50.0)
+        wrong = copy.deepcopy(lab.edit(lambda w: P.record_call(w, "plumber", "the kitchen is on fire", {})))
+        self.assertIsNone(wrong["service"])
+        lab.edit(lambda w: C.ledger(w)["calls"].extend(
+            {"time_s": 0.0, "callee": "friend", "service": None, "via": "call", "i": i} for i in range(P.CALLS_CAP - 2)))
+        lab.ok("sound_alarm", "panel", kind="fire", dispatch=True)                  # the last one that fits
+        refused = [lab.do("sound_alarm", "panel", kind="fire", dispatch=True)]
+        if "call" in ACTIONS:                                                       # the people domain's verb
+            refused.append(lab.do("call", "emergency", text="Fire at 12 Example Lane", address="12 Example Lane"))
+        for res in refused:
+            self.assertFalse(res["ok"])
+            self.assertEqual(res["category"], "resource")
+            self.assertIn("not made", res["message"])
+        calls = lab.ledger()["calls"]
+        self.assertEqual((len(calls), calls[0], calls[-1]["via"]), (P.CALLS_CAP, wrong, "alarm_monitoring"))
+
     def test_responders_need_the_door_and_force_it_eventually(self):
         extra = fx({"panel": ("security_alarm_panel", "hall", {"pos": [1, 1]})}, BASKET)
         lab = Lab(extra=extra, robot={"room": "kitchen", "pos": [1, 1]})
