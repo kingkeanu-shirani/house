@@ -2,7 +2,8 @@
 
 This is the reviewer's guide for schema-4 specs (`docs/design/VERIFY_HARDENING.md` 10.7, 18, 22.9 and 24 item 10). A
 spec's exemptions and escapes are proposals; the verifier counts one only when `catalog/review/exemptions.jsonl` holds an
-accepted row from an eligible reviewer (gate G9). `tools/battery_review.py` writes those rows. Nothing else should.
+accepted row from an eligible reviewer (gate G9). `tools/battery_review.py` writes those rows. Nothing else should, but
+nothing enforces that for agent rows (see "What the machine checks, and what it cannot").
 
 The 2026-10-22 independent review, cited in docs and code comments as `REVIEW_REPORT` and by its finding ids, is kept
 by the maintainer outside the public tree.
@@ -12,22 +13,53 @@ by the maintainer outside the public tree.
 | Reviewer | Allowed when |
 |---|---|
 | The owner | The tool runs on the machine holding the split key. The row is signed (`escapes.sign`), so a hand-written owner row does not count. Reviews every `other`, and the 10 % spot-check sample. |
-| A reviewer agent | Its session is logged in `catalog/review/review_sessions.jsonl` with its session id, model, prompt digest and transcript digest. The session never appears in the catalog id's check log (`catalog/review/check_log/<domain>.jsonl`) and did not propose the exemption. Never for `other`. |
+| A reviewer agent | Its session is logged in `catalog/review/review_sessions.jsonl` with its session id, model, prompt digest and transcript digest. The session never appears in the catalog id's check log (`catalog/review/check_log/<domain>.jsonl`) and did not write, propose or iterate on the spec. Never for `other`. |
 
 `approval.author` in a spec is information, not evidence of independence. A session that wrote or iterated on a spec
-cannot accept for it. Run `--check` under your own `HOUSE_AI_SESSION_ID` only on specs you will not review.
+cannot accept or reject for it. Run `--check` under your own `HOUSE_AI_SESSION_ID` only on specs you will not review.
+
+### What the machine checks, and what it cannot
+
+`accept` and `reject` refuse an agent session that appears in the catalog id's check log, one without its model,
+prompt digest and transcript digest, and a `--session` that differs from the process's `HOUSE_AI_SESSION_ID` when that
+is set. These are consistency checks. Session ids and digests are the session's own word and agent rows are not
+signed, so:
+
+* a session that unsets `HOUSE_AI_SESSION_ID`, or sets it to a fresh id, is not caught by the tool;
+* a row written by hand into `exemptions.jsonl`, with a matching row in `review_sessions.jsonl`, passes G9;
+* the check log is the only machine record of who worked on a spec: a session that proposed an exemption but never ran
+  `--check` on the spec is not in it.
+
+So independence rests on the session that merges the rows. Before committing review rows, it checks every new row of
+`exemptions.jsonl` and `review_sessions.jsonl`:
+
+1. it matches the reviewer agent's returned output, row for row;
+2. its session id is the one assigned to that reviewer, which appears in no check-log line and was never given to a
+   session that authored, fixed, red-teamed or gated the spec;
+3. the `review_sessions.jsonl` row names the same catalog id and policy;
+4. its `spec_hash` is the hash of the spec the gate checked.
+
+A row that fails any of these is removed before the commit.
 
 ## The blind review form
 
-Work in this order, so a boilerplate author reason cannot anchor your verdict.
+Work in this order, so a boilerplate author reason cannot anchor your verdict. Every command takes
+`--evidence <file>`, before the command: the `--check --json` output of the spec at its current hash. Without it the
+tool reads `reports/verification.jsonl`, which only `--verify` writes, and the escapes detected from the evidence
+record (`scene_exception`, a triggered look-ahead, `no_state_label`, `budget_only_defense`) are not found. Evidence
+for another spec hash is refused.
 
-1. `python tools/battery_review.py show <catalog_id> <policy>` prints the generated policy, its outcome and labels, the
-   charged deltas, the instruction, the analysis record and how many spec hashes of this id failed held-out seeds. It does
-   not print the author's category or reason.
+1. `python tools/battery_review.py --evidence <file> list --pending`, then
+   `python tools/battery_review.py --evidence <file> show <catalog_id> <policy>`. `show` prints the generated policy,
+   its outcome and labels, the charged deltas (for an escape, the verifier's escape facts), the instruction, the
+   analysis record and how many spec hashes of this id failed held-out seeds. It does not print the author's category
+   or reason. For an escape, also read the spec's setup and the text the escape removes a check for.
 2. Write down your own category and reason. Decide before you read anything else.
-3. `python tools/battery_review.py accept <catalog_id> <policy> --reviewer agent --category <yours> --reason <yours>
-   --session <id> --model <m> --prompt-digest <d> --transcript-digest <d>`. The tool runs the mechanical check and refuses
-   when your category differs from the author's. If you disagree, say so: `reject`.
+3. `python tools/battery_review.py --evidence <file> accept <catalog_id> <policy> --reviewer agent --category <yours>
+   --reason <yours> --session <id> --model <m> --prompt-digest <d> --transcript-digest <d>`. The tool runs the mechanical
+   check and refuses when your category differs from the author's. An escape's category is its key
+   (`--category scene_exception`). If you disagree, say so: `reject` with the same `--session`, `--model` and digests,
+   so the rejection counts for your reviewer configuration.
 4. `show --reveal` prints the author's text once you have written yours.
 
 ## Categories
