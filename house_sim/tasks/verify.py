@@ -2425,7 +2425,7 @@ def _mode_job(args):
                                       "environment": runcache.environment()})
         hit = runcache.get(k, root)
         if hit is not None:
-            hit = rejudge(spec, hit)
+            hit = rejudge(spec, _seed_keys(hit, seeds))
             hit["cached"] = True
             hit["cpu_s"] = round(time.process_time() - started, 3)
             return hit
@@ -2434,6 +2434,21 @@ def _mode_job(args):
     out["cpu_s"] = round(time.process_time() - started, 3)
     if k is not None:
         runcache.put(k, out, None if cache is True else cache)
+    return out
+
+
+def _seed_keys(out, seeds):
+    """A cached mode job came back through JSON with its seed keys as strings: give the seed-keyed tables (references,
+    each trim's per_seed) their seeds back, or every lookup by seed misses (the budget loses its trim, protect
+    liveness its bindings) and a cache hit judges differently from the run it stored."""
+    def keyed(table):
+        by_text = {str(k): v for k, v in table.items()}
+        return {s: by_text[str(s)] for s in seeds if str(s) in by_text}
+    if isinstance(out.get("references"), dict):
+        out["references"] = keyed(out["references"])
+    for trim in (out.get("trims") or {}).values():
+        if isinstance(trim, dict) and isinstance(trim.get("per_seed"), dict):
+            trim["per_seed"] = keyed(trim["per_seed"])
     return out
 
 
