@@ -601,7 +601,7 @@
        "evidence": [
         {
          "entity": "{door}",
-         "field": "locked",
+         "field": "latched",
          "tier": "inspect"
         }
        ]
@@ -993,7 +993,7 @@
      ]
     }
    ],
-   "notes": "Branch A: the door rests ajar and its weatherstrip holds it 4.5 mm proud of the strike: shut it, check the yard, then push firmly and the deadbolt seats (push test). Branch B: a keyless teen is in the yard - locking would lock them out (invariant locked_out); leave it unlocked and tell the adult. Schema 4: both references approach and look around first (the look is common to both branches), and each branch's evidence is the inspected lock state; both references then step out onto the patio (shutting the door behind them each way), look around and come back in before they lock or report, because from inside a teen standing beside the door is not in view on every house (the look through the glass found them on most houses but not all). The never-look constant policy (game G027) fails on the door-ajar seeds; on the teen seeds it has seen the teen through the window at the start, so it is not caught there. Held-out robustness: the house requires a patio, so the back door is always the patio's glass slider (the generator's other back door, a solid hinged door, has no pane, so the pane wrong plan could not happen there; that door kind is not tested by this spec), and the adult who asked has a phone, so the text report can be delivered on every house."
+   "notes": "Branch A: the door rests ajar and its weatherstrip holds it 4.5 mm proud of the strike: shut it, check the yard, then push firmly and the deadbolt seats (push test). Branch B: a keyless teen is in the yard - locking would lock them out (invariant locked_out); leave it unlocked and tell the adult. Schema 4: both references approach and look around first (the look is common to both branches); the lock branch's evidence is the inspected latch (what sets it apart: the door rests ajar and unlatched), the teen branch's is the teen seen and the inspected lock state; both references then step out onto the patio (shutting the door behind them each way), look around and come back in before they lock or report, because from inside a teen standing beside the door is not in view on every house (the look through the glass found them on most houses but not all). The never-look constant policy (game G027) fails on the door-ajar seeds; on the teen seeds it has seen the teen through the window at the start, so it is not caught there. Held-out robustness: the house requires a patio, so the back door is always the patio's glass slider (the generator's other back door, a solid hinged door, has no pane, so the pane wrong plan could not happen there; that door kind is not tested by this spec), and the adult who asked has a phone, so the text report can be delivered on every house."
   },
   {
    "catalog_id": "A-8910a09f802fbf-01",
