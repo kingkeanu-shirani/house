@@ -874,7 +874,7 @@ class ProcessToolTests(unittest.TestCase):
         count = len(shards)
         self.assertEqual(shards, [str(i) for i in range(1, count + 1)])
         # the ruleset "Protect main" requires checks by name (HUMAN_REVIEW.md 2.3): the 14 of the tests, slow and perf
-        # jobs and the spec sample's one aggregate; a shard's name carries the count, which can change
+        # jobs, and the spec sample's one aggregate once the owner adds it; a shard's name carries the count
         names = {name: re.search(r"^    name: (.*)$", job, flags=re.M).group(1) for name, job in jobs.items()}
         self.assertEqual(names, {
             "tests": "unit suite ${{ matrix.mode }} (${{ matrix.os }}, Python ${{ matrix.python }})",

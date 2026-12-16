@@ -161,8 +161,9 @@ jobs:
             ${{ runner.temp }}/check_entry.json
           if-no-files-found: ignore
 
-  # the spec sample's one required check ("Protect main"): green only when every shard of every configuration passed
-  # (a failed, cancelled or skipped shard turns it red), so the shard count can change without touching the ruleset
+  # the check "Protect main" is to require for the spec sample (HUMAN_REVIEW.md 2.3): green only when every shard
+  # of every configuration passed (a failed, cancelled or skipped shard turns it red), so the shard count can change
+  # without touching the ruleset
   sample:
     name: spec sample
     needs: specs

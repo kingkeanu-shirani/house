@@ -319,8 +319,9 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every pull req
   <py>, <I>/4)`): `tools/run_check.py run --all --seeds 41 --shard <I>/4 --workers 4 --allowlist`. The shards are
   disjoint and together check every authored spec once per configuration (initial state, idle, reference and wrong
   plans); a schema-4 spec runs at the quick level there and is judged on G1 and G2. One job, `spec sample`, passes only
-  when every shard did: it is the spec sample's one required check, so the count can grow (once the slowest shard
-  nears 45 minutes) without a ruleset change ([docs/CONVENTIONS.md](docs/CONVENTIONS.md) section 10).
+  when every shard did: it is the check the ruleset is to require (HUMAN_REVIEW.md 2.3), so the count can grow
+  (once the slowest shard nears 45 minutes) without a ruleset change ([docs/CONVENTIONS.md](docs/CONVENTIONS.md)
+  section 10).
 - **slow** on the same systems and Pythons: `tools/green_tests.py 4 "slow_*.py"`, normal and strict. It fails the
   build like the unit suite.
 - **perf** on Ubuntu 24.04 and Windows, Python 3.14: `tools/green_tests.py --perf --attempts 3`, each wall-clock bound

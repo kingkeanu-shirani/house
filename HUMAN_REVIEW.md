@@ -424,7 +424,9 @@ Windows CI before that. So part of what the headroom absorbs is a slowdown in th
   the normal leg only, the unit suite runs one leg per mode (`green_tests.py 4 --modes <mode>`), and the slow set runs
   as `python tools/green_tests.py 4 "slow_*.py"`. Any green_tests run replaces `results/green_tests.json`; `--json
   FILE` keeps both. *Update 2026-12-04:* [#23] is merged, so the line that calls the perf jobs informational is out
-  of date (the perf job fails the build), and `tools/run_ci_local.py` runs CI's steps locally.
+  of date (the perf job fails the build), and `tools/run_ci_local.py` runs CI's steps locally. *Update 2026-12-15:*
+  the spec sample no longer runs in the normal leg: it is the sharded `specs` job (4 shards per configuration,
+  `--workers 4` each), gated by the one `spec sample` check (section 2.3).
 
 ## Phase 4: runtime hot spots (PR [#17])
 
