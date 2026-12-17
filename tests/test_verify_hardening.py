@@ -1053,6 +1053,23 @@ class CacheAndCliTests(unittest.TestCase):
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
+    def test_a_cache_hit_equals_the_run_it_stored(self):
+        """A hit came back through JSON with string seed keys, so the budget lost its trim and protect liveness its
+        bindings: the cached verdict of a spec differed from the uncached one (p5-review V6)."""
+        folder = tempfile.mkdtemp(prefix="wp5_runs_")
+        try:
+            with schema4_keys():
+                job = (book_spec(), [0], verify.OWN, None, None, False, False, True, 0.0, folder)
+                first = verify._mode_job(job)
+                second = verify._mode_job(job)
+            self.assertTrue(second.pop("cached"))
+            self.assertTrue(first["trims"])
+            for out in (first, second):
+                out.pop("cpu_s")
+            self.assertEqual(second, first)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
     def test_check_prints_the_block_of_21_2_and_legacy_specs_as_before(self):
         folder = tempfile.mkdtemp(prefix="wp5_cli_")
         try:

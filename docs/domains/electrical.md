@@ -277,9 +277,10 @@ flag nor a harm label, so no task fails for it; the physics is unchanged. A grid
 always exogenous (data loss, corrupted updates and interrupted jobs used to be charged for it). The rule is
 conservative: a robot that handled the hazard is charged (inspecting is perception and does not count). Whether failing
 to prevent an exogenous harm should fail a task is the owner's open question (VERIFY_HARDENING 27.3); the exogenous
-record keeps what such a rule needs. The action trail keeps the last 300 actions (kernel request for an uncapped
-record). The state invariants take the World as a third argument (kernel v2.2) and use static indexes plus
-once-per-episode baseline memos (about 0.07 ms per evaluation for all of them on 700-1000-entity houses, was 1.6 ms).
+record keeps what such a rule needs. The action trail keeps every accepted action on a thing (the kernel request
+for an uncapped record). The state invariants take the World as a third argument (kernel v2.2) and use static
+indexes plus once-per-episode baseline memos (about 0.07 ms per evaluation for all of them on 700-1000-entity houses,
+was 1.6 ms).
 
 ## 7. Skills and scenario helpers
 
@@ -861,7 +862,7 @@ bricks are not furnished). `tests/data/gen1_digests.json` needs the re-record th
 Requests (owner "kernel" unless named): the realism projection of an unfamiliar thing's inspect result onto a fixed key
 set and generic core refusals (core `switch_on` answers "No power" / "It has no supported switch" / "It is already on"
 by true type); `phys.wetted` passing the spill's own attribution (`by`); an uncapped record of what the robot acted on
-(the action trail keeps 300 actions); one kernel consequence API with an explicit cause and the owner's decision on
+(done: action_log keeps every one); one kernel consequence API with an explicit cause and the owner's decision on
 "failure to prevent" (VERIFY_HARDENING 27.3); a shared fire-ignition hook so electrical cord, outlet and battery fires
 start the fire model; app-level handles for the smart-home app (adoption request electrical-4: a seen smart bulb is
 listed by its camera handle, which names it among look-alike LED bulbs); `--gen 2` in the perception audit and fuzzer
@@ -881,7 +882,7 @@ under two sections and `catalog/entries.jsonl` records both as duplicate group c
 close-out (section 15): the kernel's unfamiliar projection and generic refusal are done (`realism.NOVEL_FIELDS`; an
 `operates` action refuses an unfamiliar target with `actions.NOVEL_OPERATE_MESSAGE` first); still open, deferred to the
 verifier-hardening phase (`catalog/analysis/phase1/finish_INT2.json` not_fixed): `phys.wetted` passing the spill's
-attribution, the uncapped acted-on record, one consequence API, the shared fire-ignition hook and app-level handles.
+attribution, one consequence API, the shared fire-ignition hook and app-level handles.
 
 Verification (phase 1): `tests/test_electrical.py` 170 tests pass with all domains, with `HOUSE_SIM_STRICT=1` and with
 `HOUSE_SIM_DOMAINS=core,electrical`; all 16 specs pass `--check` on seeds 0, 1, 2, 41, 97 in their own mode, the

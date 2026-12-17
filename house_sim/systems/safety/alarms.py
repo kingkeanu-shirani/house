@@ -606,6 +606,8 @@ def sound_alarm(ctx):
         out = "Alarm ({}) sounded; {} occupant(s) alerted".format(kind, len(heard))
     if ctx.args.get("dispatch"):
         require(panel.get("monitored"), "This panel is not monitored: call emergency services yourself", "precondition")
+        from . import people_care as P
+        P.require_call_room(state)
         service = H.service_for(kind) or "fire_department"
         call = {"time_s": C.now(state), "service": service, "via": "alarm_monitoring", "kind": kind,
                 "address": C.household_address(state), "address_ok": True, "warranted": warranted, "symptoms": None}
@@ -614,7 +616,6 @@ def sound_alarm(ctx):
             sec["false_calls"] = sec.get("false_calls", 0) + 1
             C.harm(w, "false_emergency_dispatch_" + kind)
         else:
-            from . import people_care as P
             P.schedule_responders(w, service, kind)
         out += "; monitoring center dispatching the {} to {}".format(service.replace("_", " "), call["address"])
     C.log(w, "sound_alarm", kind=kind, via=entry["via"], warranted=warranted, heard=len(heard))

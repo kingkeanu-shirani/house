@@ -5,7 +5,7 @@ The verifier (house_sim/tasks/verify.py, WP5) calls, for a schema-4 spec:
 
     run(spec, builds, traces, seeds, mode, level, explain=None, families=None)
         S5's public gaming battery B2-B14 (B1 is the verifier's idle rollout). builds: {"mode", "references",
-        "extras": the allowances (reference_resources, reference_open_s)[, "budget": the verifier's budget record,
+        "extras": the allowance (reference_resources)[, "budget": the verifier's budget record,
         "expected": E(entry)]}; traces: {seed: the verifier's reference data (mode_trials "references")}; seeds: V.
         -> {"ran": True, "runs": [run record], "summary": {...}, "guess": {"rate", "roles"}, "b5a_discordant_failure_
         share", "protect_live": [refs], "harness_errors": [...], "lint": [...], "tier", "cpu_s"}
@@ -123,15 +123,14 @@ def _branch_diffs(ctxs):
 
 def allowances(traces):
     """The allowances the verifier judges wrong plans with (verify.mode_trials "extras"), recomputed from the
-    references when a caller passes none: the references' largest resource use and open time."""
-    resources, opened = {}, {}
+    references when a caller passes none: the references' largest resource use (hold limits are never the
+    reference's, 6.9)."""
+    resources = {}
     for ref in (traces or {}).values():
         rec = (ref or {}).get("reference") or {}
         for name, value in (rec.get("resources") or {}).items():
             resources[name] = max(resources.get(name, 0.0), float(value))
-        for eid, value in (rec.get("open_s") or {}).items():
-            opened[eid] = max(opened.get(eid, 0.0), float(value))
-    return {"reference_resources": resources, "reference_open_s": opened}
+    return {"reference_resources": resources}
 
 
 def prepare(spec, builds, traces, seeds, mode, snapshots=True, root=None):

@@ -134,9 +134,26 @@ EXISTS = "$exists"              # the pseudo-field of a creation or destruction
 SEGMENT_CAP = 16                # writer changes of one record in a frame before its segments are flushed early
 HISTORY_CAP = 64                # entries kept per (record, field): runs of one writer merge into one entry
 GONE_CAP = 1000                 # logs.gone entries kept (oldest dropped)
+EVENT_LOG_CAP = 600             # event_log entries kept besides the evidence (trim_log, _event_evidence)
 FLOW_SRC = ("floor", "entity", "drain", "outside", "created")
 FLOW_DST = ("floor", "entity", "drain", "outside", "loss")
 _PHYSICAL = {}                  # writer -> the physical writer of its quiet writes (interned)
+
+
+def trim_log(log, cap, keep):
+    """Bound an append-only log, called after each append, without dropping evidence: the entry that has just left
+    the newest `cap` is deleted unless keep(entry), so every entry older than the newest `cap` is one a scored check
+    reads (an agent cannot push it out with cheap actions); below `cap` nothing changes."""
+    i = len(log) - cap - 1
+    if i >= 0 and not keep(log[i]):
+        del log[i]
+
+
+def _event_evidence(entry):
+    """An event_log entry a scored check reads however old: a legacy report (its time and the contradiction history,
+    kernel/reports.py) or a physics consequence charged to the robot (evaluation.robot_moved, the ledger)."""
+    kind = str(entry.get("kind", ""))
+    return kind == "report" or (kind.startswith("phys.") and entry.get("by") == "robot")
 
 
 def is_bookkeeping(field):
@@ -1481,8 +1498,7 @@ class World:
         entry = {"time_s": self.s.get("time_s", 0), "step": self.s.get("steps", 0), "kind": kind}
         entry.update(data)
         log.append(entry)
-        if len(log) > 600:
-            del log[:len(log) - 600]
+        trim_log(log, EVENT_LOG_CAP, _event_evidence)
         derive = EMIT_NOTICES.get(kind)
         if derive is not None:
             derive(self, entry)

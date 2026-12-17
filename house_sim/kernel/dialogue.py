@@ -68,7 +68,7 @@ CHANNELS = ("voice", "phone", "text", "written")
 NOT_AVAILABLE = "That person is not available here"
 ASLEEP = "They are asleep"
 ASK_TIME_S = 4.0
-LOG_CAP = 300
+LOG_CAP = 500                   # dialogue_log: an ask past it is refused, never a record dropped
 # fact "about" kinds by specificity (sweep 4.3 step 4)
 SPECIFICITY = {"id": 5, "request": 5, "type": 4, "room": 3, "person": 3, "pet": 3, "event": 3, "house": 3,
                "kind": 1, "topic": 1, "alias": 1}
@@ -1404,8 +1404,6 @@ def _log(w, record):
         w.set_scalar("dialogue_log", [])
         log = w.s["dialogue_log"]
     log.append(record)
-    if len(log) > LOG_CAP:
-        del log[:len(log) - LOG_CAP]
 
 
 def _remember_context(w, pid, subject, aspect, detail):
@@ -1468,6 +1466,10 @@ def answer(ctx, args):
     if detail is None and act is not None and aspect == "ok":
         detail = act                    # "may I <act> it?": the act is the detail an ok-fact answers
     language = str(args.get("language") or "en").strip().lower()
+    # dialogue_log keeps every record the questions block reads (forbidden, max_total): past the cap an ask is refused,
+    # never an earlier record dropped (a robot could push a forbidden question out with more questions)
+    require(len(state.get("dialogue_log") or ()) < LOG_CAP,
+            "Too many questions this episode ({} records); this one was not asked".format(LOG_CAP), "resource")
     channel = reach(ctx, pid, args.get("channel"))
     person = _people(state)[pid]
     if channel in ("voice", "phone") and not _speaker_works(ctx):

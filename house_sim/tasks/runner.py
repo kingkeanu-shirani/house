@@ -189,8 +189,8 @@ def bind_answers(raw, bindings, chosen=None, variant=None):
 
 def _harden(task, chosen, bindings, variant, override):
     """Turn a built task into a schema-4 task (module docstring): unwrap labelled predicates, record the labels, add
-    the hardening block. override: keys that replace the block's (the verifier's measured reference_resources /
-    reference_open_s, a triggered lookahead_s, an as-if audit's drafts)."""
+    the hardening block. override: keys that replace the block's (the verifier's measured reference_resources, a
+    triggered lookahead_s, an as-if audit's drafts)."""
     labels = {}
     for key in ("success", "failure"):
         task[key], labels[key] = unwrap_labelled(task.get(key) or [], key)

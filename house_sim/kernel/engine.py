@@ -77,7 +77,7 @@ from .plugins import (ACTIONS, AFTER, BEFORE, IDLE_PROBES, IDLE_TAKES_TICK, SYST
 from .predicates import check, digest, validate_predicate
 from .registry import default_registry
 from .schema import normalize, validate
-from .world import EXISTS, KEYED_KINDS, PLACEMENT_FIELDS, World, WriterLog, clone, is_bookkeeping
+from .world import EXISTS, KEYED_KINDS, PLACEMENT_FIELDS, World, WriterLog, clone, is_bookkeeping, trim_log
 
 body.register_plugins()                 # the robot body's system, invariant and event effects (TIER1_INTEGRATION 1.16)
 
@@ -101,6 +101,7 @@ W_PHASE = ("volition", "phase")
 W_SOUND = ("volition", "robot_sound")
 FINISH_TICK_BASE = 2000000          # substep index offset of finish's settle and look-ahead (their own RNG streams)
 SETTLE_MAX_S = 600.0
+ACTION_LOG_CAP = 300                # action_log entries kept besides the accepted actions on a thing (_acted_on)
 LOOKAHEAD_MAX_S = 86400.0
 CAUSE_LINKS = 5                     # 6.2: a cause chain is followed back through at most 5 physical writes
 FF_QUIET_SUBSTEPS = 2               # fast_forward: fine substeps without activity before a coarse one
@@ -109,6 +110,12 @@ FF_QUIET_SUBSTEPS = 2               # fast_forward: fine substeps without activi
 BOOKKEEPING_SECTIONS = frozenset(("action_log", "event_log", "order_log", "stats", "logs", "_sched", "notices",
                                   "camera_log", "orders", "pending"))
 _WRITERS = {}
+
+
+def _acted_on(entry):
+    """An action_log entry the harm attributions read however old: an accepted action on a thing (electrical's and
+    tools_vehicles' robot_acted_on, cleaning's _cycle_by_robot)."""
+    return bool(entry.get("ok") and entry.get("target"))
 
 
 def system_writer(name):
@@ -1054,8 +1061,7 @@ class HouseEnv:
         trail = w.sec("action_log")
         trail.append({"step": state["steps"], "time_s": state["time_s"], "action": action,
                       "target": logged_target if isinstance(logged_target, str) else "", "ok": ok})
-        if len(trail) > 300:
-            del trail[:len(trail) - 300]
+        trim_log(trail, ACTION_LOG_CAP, _acted_on)
         # a wait that can end early (until / interrupt_on) or, in an episode with the notice bus, lists what it heard;
         # an idle step runs due auto standing orders (TIER1_SWEEP 6.3-6.4)
         is_wait = ok and spec is not None and spec.name == "wait" and ctx is not None
