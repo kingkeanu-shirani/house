@@ -1272,7 +1272,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual([[c["action"] for c in d] for d in diffs], [[], ["place"], [], ["place"], ["place"]])
 
     def test_an_episode_is_judged_with_the_verifiers_allowances_and_look_ahead(self):
-        """B-bugs-1: the harness's task carries the allowances the verifier measured (6.8, 6.9) and the look-ahead it
+        """B-bugs-1: the harness's task carries the allowance the verifier measured (6.8) and the look-ahead it
         triggers (6.10), so an agent doing what the reference does is judged as the reference was."""
         spec = book_spec(title="allowances")
         seen = {}
@@ -1281,7 +1281,7 @@ class HarnessTests(unittest.TestCase):
         def spy(env, task, mode, branch_diff=None):
             out = real(env, task, mode, branch_diff=branch_diff)
             seen.update(look=(out.get("lookahead") or {}).get("s"), block={k: task["hardening"].get(k) for k in (
-                "lookahead_s", "reference_resources", "reference_open_s")})
+                "lookahead_s", "reference_resources")})
             return out
         R._HARDENING.clear()
         with mock.patch("house_sim.tasks.seeds.coverage", lambda s: {"seeds": [0]}):
@@ -1323,7 +1323,7 @@ class HarnessTests(unittest.TestCase):
             block = R.episode_hardening(book_spec(title="operates"), "realistic")
         default = float(verify.budget_table()["lookahead"]["default_s"])
         self.assertEqual(looks, [0.0, 0.0, default, default])
-        self.assertEqual(block, {"reference_resources": {"energy": default}, "reference_open_s": {}, "lookahead_s": default})
+        self.assertEqual(block, {"reference_resources": {"energy": default}, "lookahead_s": default})
         R._HARDENING.clear()
 
     def test_a_legacy_episode_is_as_it_was(self):

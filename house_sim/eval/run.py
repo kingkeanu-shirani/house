@@ -450,9 +450,10 @@ _HARDENING = {}
 def episode_hardening(raw_spec, mode):
     """The hardening block the verifier judges a schema-4 spec with (B-bugs-1; verify.mode_trials and verify_hardened):
     the look-ahead (6.10: the spec's own, else triggered by the analysis record, a plan naming a restore-class appliance
-    or a reference that opened or operated one) and the allowances (6.8, 6.9: the references' largest resource use and
-    open time over the spec's verification seeds), from the verifier's own reference runs in the mode the episode is
-    judged in (episode_end: realistic -> eval-geom, else own). build(..., hardening=) takes it. None for a legacy spec.
+    or a reference that opened or operated one) and the allowance (6.8: the references' largest resource use over the
+    spec's verification seeds; hold limits are never the reference's, 6.9), from the verifier's own reference runs in
+    the mode the episode is judged in (episode_end: realistic -> eval-geom, else own). build(..., hardening=) takes it.
+    None for a legacy spec.
     Kept in this process (coverage seeds only: nothing of a hidden seed)."""
     if not is_hardened(raw_spec):
         return None
