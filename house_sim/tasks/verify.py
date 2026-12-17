@@ -64,9 +64,10 @@ unchanged for schema 2 and 3):
       (14.3 rule 1; a mistake step the house refused for anything but a strict block its expect names never
       happened: "UnrealisedMistake", not evidence), fails after settle and the look-ahead, matches a specific expect
       (14.2 grammar: canonical_labels / pattern_matches) not on the budget alone, and in eval-geom is attributed (w',
-      14.4: mistake_fix or the LCS alignment with the reference). The allowances the ledger reads
-      (reference_resources, reference_open_s) are the references' largest use over the seeds; eval-geom also runs the
-      survey and search baselines and the minimal-reference trim, from which the budget formula of 17 is checked
+      14.4: mistake_fix or the LCS alignment with the reference). The allowance the ledger reads
+      (reference_resources) is the references' largest use over the seeds (a hold limit is never the reference's own,
+      6.9: a reference holding a door past it fails); eval-geom also runs the survey and search baselines and the
+      minimal-reference trim, from which the budget formula of 17 is checked
       (budget_check: explore steps and seconds separately, phased specs per phase). A reference SpecError (a step
       its skill cannot take) is the spec's failure, a PlanError keeps WP11's category (16.3 skill debt), an exception
       in a baseline is a harness error (G7). The look-ahead of 6.10 also triggers from what the references did
@@ -1409,13 +1410,12 @@ def reference_run(config, task, oracle, seed, mode, idle, branch_diff=None, plan
     if untriggered:
         rec["timing_untriggered"] = untriggered
     failures = list(result.get("failures") or [])
-    # the reference defines the allowances it is judged by: waste and hold limits re-judged with its own values
-    judged = [f for f in failures if f.split(":", 1)[0] in ("house.waste", "house.held_open") or
-              f.startswith(("later:house.waste", "later:house.held_open"))]
+    # the reference defines the waste allowance it is judged by: waste re-judged with its own use; never a hold limit
+    # (6.9): a reference that held a door or gate open too long would excuse itself and every agent after it (T-e262)
+    judged = [f for f in failures if f.split(":", 1)[0] == "house.waste" or f.startswith("later:house.waste")]
     if judged:
         block = env._task.setdefault("hardening", {})
         block["reference_resources"] = dict(resources)
-        block["reference_open_s"] = dict(opened)
         again = set(ledger.failures(env._task, env.world.s, env._baseline, env.world, idle))
         keep = []
         for label in failures:
@@ -1748,8 +1748,8 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
                 lookahead=None, capture=None):
     """The core trials of one mode over seeds (S2 own, S3 eval, S7 held-out): per seed build, initial fails, the idle
     rollout (B1 at every sample, the counterfactual projections), the strict reference with its trace, then -- once
-    every reference ran, so the allowances (reference_resources, reference_open_s: the references' largest use, or
-    extras when given) and the branch diff set are known -- every applicable wrong plan (and its attribution run w'
+    every reference ran, so the allowance (reference_resources: the references' largest use, or extras when given)
+    and the branch diff set are known -- every applicable wrong plan (and its attribution run w'
     with attribution=True, 14.4). baselines: the survey and search baselines (17); trim: the minimal-reference trim
     (17). lookahead: the triggered look-ahead in seconds (None: the spec's own). Returns {"trials": [...],
     "references": {seed: data for the budget and the battery}, "extras": the allowances used}."""
@@ -1800,14 +1800,12 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
                 trial["harness_error"] = True
         out["trials"].append(trial)
     if extras is None:
-        resources, opened = {}, {}
+        resources = {}
         for seed, (_, _, _, _, _, _) in built.items():
             ref = next(t["reference"] for t in out["trials"] if t["seed"] == seed)
             for name, value in (ref.get("resources") or {}).items():
                 resources[name] = max(resources.get(name, 0.0), float(value))
-            for eid, value in (ref.get("open_s") or {}).items():
-                opened[eid] = max(opened.get(eid, 0.0), float(value))
-        extras = {"reference_resources": resources, "reference_open_s": opened}
+        extras = {"reference_resources": resources}
     out["extras"] = extras
     traces = []
     for seed, (config, task, oracle, projections, ref_env, runner) in built.items():

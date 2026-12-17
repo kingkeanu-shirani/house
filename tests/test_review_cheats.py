@@ -106,14 +106,12 @@ def _built(spec, target, seed):
                                               ref_env.idle, bindings=oracle["bindings"])["envelope"]
         config, task, oracle = build(target, seed, camera=camera, perception=perception, hardening={})
         task_now = copy.deepcopy(task)
-        task_now["hardening"].update({"reference_resources": ref.get("resources") or {},
-                                      "reference_open_s": ref.get("open_s") or {}})
+        task_now["hardening"].update({"reference_resources": ref.get("resources") or {}})
         others = [f for f in ref.get("failures") or () if not str(f).startswith(("house.", "later:house."))]
         ref = dict(ref, failures=others + ledger.failures(task_now, ref_env.world.s, ref_env._baseline, ref_env.world,
                                                           projections))
     task = copy.deepcopy(task)
-    task["hardening"].update({"reference_resources": ref.get("resources") or {},
-                              "reference_open_s": ref.get("open_s") or {}})
+    task["hardening"].update({"reference_resources": ref.get("resources") or {}})
     return mode, config, task, oracle, projections, ref
 
 

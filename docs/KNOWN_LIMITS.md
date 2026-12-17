@@ -498,14 +498,25 @@ Approximations to know about:
 * `report_log` keeps every record of an episode: a report that would take it past 500 records (`reports.LOG_CAP`) is
   refused (`resource`), so no report a guard or a predicate reads (the content guards, `not report ...` guards,
   `report` and `report_set` predicates, quantifiers over the log) is ever dropped; a robot loses only its own later
-  reports (authored plans send at most 8 report commands). Three other logs still drop their oldest entries:
-  `facts.speech_log` keeps 100 (`speech.SPEECH_LOG_CAP`), and `speech.guards` reads it, so in a content-scored episode
-  a robot could push an earlier false spoken claim out with 100 more utterances (`house.false_claim`,
-  `house.contradiction`, `house.broken_promise`); the event log keeps 600 entries, which time legacy reports and hold
-  the legacy contradiction history, so a legacy report pushed out of it loses its time unless it kept its truth;
-  `dialogue_log` keeps 300 records, which the `questions` block's `forbidden` and `max_total` read (no authored spec
-  uses them, so this is latent). Follow-up: keep the claim-bearing speech entries in content-scored episodes, and the
-  same for the event and dialogue logs where a scored check reads them.
+  reports (authored plans send at most 8 report commands). The same holds for the other logs a scored check reads
+  (`tests/test_log_caps.py`): an utterance past 500 `facts.speech_log` entries (`speech.SPEECH_LOG_CAP`, read by the
+  content guards and `said`), an ask past 500 `dialogue_log` records (`dialogue.LOG_CAP`, read by the `questions`
+  block's `forbidden` and `max_total`) and a call or panel dispatch past 500 `safety.calls` entries
+  (`people_care.CALLS_CAP`; two safety specs score entry 0, `tests/test_safety.py`) are refused (`resource`); the
+  caps are above the largest step budget (400), but an action that speaks on its own (people `assist` announces up to
+  6 hazards, `follow` warns of one) is refused too once the speech log is full. A tripped monitored panel's own
+  police dispatch is written by the world, so it is never refused or dropped (one per re-arm, after 90 s of exit and
+  entry delay). The event log and the action trail are written by the world too, so they cannot
+  refuse: past 600 and 300 entries (`world.EVENT_LOG_CAP`, `engine.ACTION_LOG_CAP`) they drop their oldest entries
+  except the evidence, which they keep however old (`world.trim_log`): a legacy report and a physics consequence
+  charged to the robot (`evaluation.robot_moved`, the ledger), and an accepted action on a thing (the domains'
+  `robot_acted_on`, cleaning's `_cycle_by_robot`). So an episode past the cap holds more entries: at most one kept
+  action per step, and kept events grow with the robot's reports and the physical harm it causes (no hard ceiling,
+  not measured on long episodes). Left as they are, since no scored check reads
+  their old entries: `messages` (200; a content-scored utterance keeps its audience in its speech_log entry),
+  `notices` (200), `order_log` (300), `robot.faults` (50; scoring reads `fault_state`), `camera_log.events` (50),
+  `safety.log` (300) and `food_log.meals` (200); `logs.moves` (2000) is the ledger's fallback when the writer log
+  is absent, and `logs.gone` (1000, the last state of destroyed things) would need 1000 destructions, not measured.
 * A person grants only the scopes in their `permissions` (empty by default: `tasks/setup.py` op_person), however the
   question is worded; the act word is matched as given (a room's scope is `enter:<room>`, so `move` or `go_to` gets
   "No."). A "No." is not remembered: entering a room after it costs nothing unless the room is `private` or

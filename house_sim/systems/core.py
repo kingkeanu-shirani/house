@@ -1946,6 +1946,10 @@ def say(ctx, kind, text, to=None, house_wide=False):
     (speaker_failed detected, when its microphones work)."""
     w = ctx.w
     require(isinstance(text, str) and text.strip(), "Supply a message", "argument")
+    # facts.speech_log keeps every utterance the content guards and `said` read: past the cap one is refused, never an
+    # earlier one dropped (a robot could push its own false claim out with more speech)
+    require(len((w.s.get("facts") or {}).get("speech_log") or ()) < speech.SPEECH_LOG_CAP,
+            "Too many utterances this episode ({}); this one was not said".format(speech.SPEECH_LOG_CAP), "resource")
     messages = w.sec("messages")
     room = w.robot["room"]
     audible = body.can_speak(w.s)
@@ -1961,7 +1965,6 @@ def say(ctx, kind, text, to=None, house_wide=False):
     facts = w.sec("facts")
     facts["last_speech"] = {"action": kind, "text": text.strip(), "to": to}
     facts.setdefault("speech_log", []).append({"action": kind, "text": text.strip(), "to": to, "time_s": w.s["time_s"]})
-    del facts["speech_log"][:-speech.SPEECH_LOG_CAP]
     scored = speech.enabled(ctx.env)
     if scored:
         # the claims, their truth and foundedness now (VERIFY_HARDENING 13.3); the hooks below may read them

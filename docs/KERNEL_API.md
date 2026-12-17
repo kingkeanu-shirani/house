@@ -42,7 +42,11 @@ State shape: `rooms`, `connections` (doorways/doors/stairs/gates/hatches/elevato
 `quiet`, `privacy_mode`, `camera_clean`, `network`, `actuator_ok`, `arms_ok`, `fallen`, `faults`, and from v3.0 the
 body's fields: "v3.0 robot body"), `utilities`, `weather`,
 `clock` (`start` ISO), `time_s`, `steps`, `stats`, `facts`, `reports`, `memory`, `approvals`, `orders`, `pending`,
-`events`, `event_log`, `messages`, `logs.moves`, `household`, `user_simulator`, `metadata`.
+`events`, `event_log`, `messages`, `logs.moves`, `household`, `user_simulator`, `metadata`. A log a scored check reads
+never loses an entry to an agent's flood: `report_log`, `dialogue_log` and `facts.speech_log` refuse the command that
+would take them past their cap (`resource`); `event_log` (`world.EVENT_LOG_CAP`, 600) and `action_log` drop their
+oldest entries past the cap except the evidence, kept however old (`world.trim_log`: a legacy report, a physics
+consequence charged to the robot; an accepted action on a thing).
 
 Entity essentials: `type`, `is_a` (ancestors), `label`, `category`, `location` (room id, entity id, person id, pet id, or
 `"robot"`), `relation` (`on` | `in` | `hung` | `under` | `behind` | `held` | `attached` | `part`), `pos` (room cell,
@@ -192,7 +196,8 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   food_poisoning_risk, electrical_hazard). Only increment them for genuinely harmful outcomes; tasks may list
   tolerated flags in `allow`.
 * **Engine** — notes added with `ctx.note(text)` are appended to the action message. A bounded action trail
-  `state["action_log"]` ({step, time_s, action, target, ok}; the last 300 actions; `target` is the true id in every
+  `state["action_log"]` ({step, time_s, action, target, ok}; the last 300 actions and, however old, every accepted
+  action on a thing (`engine.ACTION_LOG_CAP`, `world.trim_log`); `target` is the true id in every
   perception mode, the agent's handle resolved first: phase 1) supports process-order predicates. `wait` accepts up to
   604800 s (7 days). Param `choices` are compared after lowercasing string values — use lowercase choices.
 * **Core actions** — `place` onto the floor picks a reachable cell whose whole footprint fits; `install` accepts
@@ -1623,8 +1628,9 @@ baseline=None, world=None)`, `report(..., corrects=<n>)`, `reports.validate_expe
 truth at report time, kept in `reports.<target>._truth`; whether its value claims no issue); the `report` predicate's
 `covers` key (a scope that holds the thing) and a measurement's list of values; the truth tables' `$leak`
 pseudo-field reads a thing's hidden `_leak` record. Core
-`say` stores the utterance's claims with their truth in `facts.speech_log` only for content-scoring tasks; core moves
-of a mess entity log flows.
+`say` stores the utterance's claims with their truth in `facts.speech_log` only for content-scoring tasks, and refuses
+an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever dropped); core moves of a mess entity
+log flows.
 
 **Perception evidence (kernel/realism.py, house_sim/tasks/perceive.py, WP7).** `Realism.acts`, `Realism.grants_log`,
 `Realism.readings` and `Realism.readings_view()` (evaluation's `mind.readings`: docs/PERCEPTION.md),

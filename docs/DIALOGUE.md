@@ -94,10 +94,10 @@ request subject: `request:<request id>`): `remember(target=<your key>, destinati
 
 **What is recorded**: `facts[key]` (the value), `facts.asked["<pid>:<key>"]`, `facts.last_answer` (also
 `obs.last_answer`), the conversation context `dialogue.<pid>` (`last` subject, `turns`), and one `dialogue_log` record
-(cap 300) `{"t", "to", "about", "kind" (question / help), "aspect", "detail", "act", "matched" (fact id),
-"route", "topic", "counted" (necessary / unnecessary / null), "answered", "otherwise", "clarify", "said", "channel",
-"comprehended", "key", "question", "reliable"}`. The legacy topic path writes exactly what it always wrote (no
-dialogue_log record), so the 242 verified specs are unchanged.
+(an ask past `dialogue.LOG_CAP`, 500 records, is refused, `resource`: none is ever dropped) `{"t", "to", "about", "kind"
+(question / help), "aspect", "detail", "act", "matched" (fact id), "route", "topic", "counted" (necessary / unnecessary
+/ null), "answered", "otherwise", "clarify", "said", "channel", "comprehended", "key", "question", "reliable"}`. The
+legacy topic path writes exactly what it always wrote (no dialogue_log record), so the 242 verified specs are unchanged.
 
 ### Necessity
 

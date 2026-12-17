@@ -1125,7 +1125,7 @@ landing regenerates evidence (as every kernel round does).
 | `notices` (list, cap 200) | 6.1 | kernel |
 | `order_log` (list, cap 300) | 6.4 | engine |
 | `report_log` (list) | `{"n", "t", "kind", "subject": {"kind", "id"}, "issue", "issue_raw", "severity", "quantity", "value_si", "value", "unit", "state", "of", "scope", "location", "to", "channel", "delivered", "detail"}` | core `report` |
-| `dialogue_log` (list, cap 300) | `{"t", "to", "about", "aspect", "detail", "act", "matched", "route", "counted", "said", "channel", "comprehended"}` | core `ask` |
+| `dialogue_log` (list; an ask past `dialogue.LOG_CAP` (500) is refused, never a record dropped) | `{"t", "to", "about", "aspect", "detail", "act", "matched", "route", "counted", "said", "channel", "comprehended"}` | core `ask` |
 | `dialogue` (dict) | `{pid: {"last": {...}, "turns": n}}` | core `ask` |
 | `requests` (list) | 10.1 | runner/engine |
 | `phase` (dict) | `{"active": id, "started_s", "history": [...]}` | phases |
