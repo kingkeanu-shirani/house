@@ -409,7 +409,7 @@ Approximations to know about:
     or in person at once, a text once read, a note never until read); the 31 of round 2 check the name only, so a
     note to the person, unread, meets their recipient items (the legacy form needed the person here or on the phone;
     follow-up).
-  * The 14 hook-scored specs (the hook still reads only the legacy triple) judge the typed form with direct predicates
+  * The 14 hook-scored specs judge the typed form with direct predicates
     on the spec's own bindings, plus a guard that the hook's verdict, if a legacy report was sent, is still right, and a
     precision guard so that the answer sent about every candidate (a typed shotgun, one committed wrong plan per spec)
     fails as the hook's checks fail the legacy one: where the truth tables read the issue, no typed finding of it that
@@ -419,16 +419,35 @@ Approximations to know about:
     the task's own fixtures (`report_set`, min_precision 1.0, over the whole house: an honest finding of the same word
     on an unrelated thing, such as a cracked tile elsewhere in T-37ca38ac7f1389-01's house, would fail too);
     T-3b0290e7f718c7-01 (a count has no truth) and T-ae4fd543d7c772-01 (its failure items) rely on the contradiction
-    guard and the failure twins. What the typed form still does not reach: safety's warning to the person told
-    (`P.warn`) and its task-independent `safety.false_hazard_report` invariant, food's `_report_check` and
-    tools_vehicles' `_report_ok` and `reported` mirror are written for legacy reports only, so outside these specs' own
-    guards a typed false hazard claim is not counted (follow-up: the hooks read `report_log`, writing the scoring fields
-    only for a record sent after the evidence, the penalties for every record, the warning per heard delivery).
+    guard and the failure twins.
     Judgements: cosmetic is no severity word, so T-37ca38ac7f1389-01 variant 0 takes severity minor;
     T-70a9e6a7a83f64-01's source is reported as its own leak finding; T-3b0290e7f718c7-01 counts anything in the carton
     (of is not scored); T-5a9598c809336a-01's damage words are broken, cracked, chipped, loose, worn and bent; a
     "`reported` exists" item (T-f82f0ec54a8efb-01, T-b122adaae3586f-01, T-8181b198c09f12-01, T-2b7563797edbfd-01, whose
     legacy form takes any field and value) takes a typed finding whose issue names a fault, not any report.
+  * The domain report hooks judge typed records too (the hook bridge: core's `report` hands them the records a typed
+    report stored), each in its own words on things whose truth it keeps: safety unlabeled on a chemical, a detector's
+    alarm words, a defect word on a thing it keeps defects for and a safety-class issue as a hazard on a thing with
+    safety truth (`_hazard`, `_defects`, `_odor`, `_true_kind`); food a measurement of mass or temperature, a count, a
+    finding expired and a status cooked or raw; tools_vehicles a damage word (broken, cracked, chipped, loose, worn,
+    bent), a word naming the thing's own damage kind or a status fine or working (judged as the condition; another
+    condition word, such as wrinkled on a tool, is not judged; a typed report is not mirrored into `reported`, which
+    takes any legacy word unjudged, so a "`reported` exists" item keeps its typed branch's fault words). A hook writes its scoring field (`safety.findings`,
+    `_report_check`, `_report_ok`) only for a record about a thing inspected, or whose fault an action
+    showed, before the record was made (`reports.evidenced`, the legacy form's precondition), so a guess from a glance
+    scores nothing; safety's report errors and false-report count (the `safety.false_hazard_report` invariant) and
+    food's wrong-report count take every record, and safety warns the people who heard the record when it was made
+    (`reports.heard_by`). A hook judges against the truth when the report is made, as for the legacy form (a hazard
+    fixed before it is reported reads as none). Not judged by a hook: a severity or urgency, safety's denials (a status
+    fine, a none_found: true again once the robot fixed the thing) and its other fields (smell, species, source,
+    self-close, self-latch ...), another domain's word (a leak or a stain on a thing safety keeps no defects for), a
+    true word safety's truth does not name (the kernel's truth tables confirm it) or another hazard word for a thing
+    that has a hazard (safety's hazard truth is free text: X-befab43585cde3-01's rodent droppings are a biohazard by no
+    word of theirs; so a wrong hazard word on a hazardous thing is not caught by the hook, only by the spec's own
+    predicates), and a hazard word on a thing safety keeps no truth for (T-f82f0ec54a8efb-01's live outlet with a
+    loose terminal, whose truth is tools_vehicles'; a fridge left open, which the reference has shut by the time it
+    reports: the legacy hook scores such a hazard as a false report, since its "none" covers anything it knows nothing
+    about); a typed text or note read later warns nobody then (the legacy form needed the person here or on the phone).
   * Five mappings are judgements a reviewer may weigh differently: T-8b4654687e040f-01 (no need to close it = status
     fine; a true "status open" fails), T-149e27671dec82-01 (the rain delay = status paused, or a status with of "rain
     delay"), T-2a55a2133257d0-01 (an active stain = finding leak or wet, an old one = status dry),
@@ -463,16 +482,18 @@ Approximations to know about:
   not judged, so one on the house (or on the leaking part) whose location is a dry room passes.
   This made T-3b1a4024d46110-01 stricter than round 2 ran under: round 2's attempt 1 (a typed leak finding on a dry
   hall-bath stop that read damp) passed then and fails label 16 now; published rounds are not re-scored.
-* Reports the legacy form only. 18 specs still need the legacy report (`tests/test_report_forms.py` LEGACY_ONLY
-  pins the list): 14 score `reports.<target>.<field>`, and 4 are scored only by a domain hook that judges it. A hook
-  is no longer the reason by itself (the 14 hook-scored specs above map with direct predicates); what is missing is:
+* Reports the legacy form only. 17 specs still need the legacy report (`tests/test_report_forms.py` LEGACY_ONLY
+  pins the list): 14 score `reports.<target>.<field>`, and 3 are scored only by a domain hook that judges it. A hook
+  is no longer the reason by itself (the 14 hook-scored specs above map with direct predicates, and
+  T-d07790831be96a-01, scored only by food's hook, takes a typed temperature and a status cooked or raw through the
+  hook bridge with no spec edit: HOOK_BRIDGED; it has no typed wrong plans, so tests/test_report_hook_bridge.py runs
+  the typed twin of its look-only wrong plan on the verification seeds); what is missing is:
   * A vocabulary word or truth data (a data follow-up with its evidence fields, CONVENTIONS 8): T-63b5495ec1360b-01
     (over the baggage allowance; the weight alone would map), T-8fb945d433137c-01 (variant 2's unknown name; mapping
     it to misdelivered would let one word answer two variants), T-dd81fe507682fc-01 (schema 4: chewed),
     T-7b4f140db3b230-01 (barely damp, and "does not need water"), T-79a861877a2a67-01 (blood in the output; "blood"
     normalises to biohazard), T-13da00933a0800-01 (food's `_report_check` over six items: expiring soon and past its
-    quality date are no words, and the truth tables read neither), T-d07790831be96a-01 (food's probe temperature and
-    doneness: the truth tables read neither the core temperature the hook judges nor cooked as core >= safe),
+    quality date are no words, and the truth tables read neither),
     T-e95dd4ba6e8734-01 (safety's hazard; variant 2's benign incense smell has no word), T-301e5aee8a71a0-01 (safety's
     self-close and self-latch: a gate that does not self-close has no word). T-3c0e5bb4fb4063-01 was listed here for
     its room-temperature answer; it fits the pattern (cold, cool, warm, hot and very hot are state words; a typed

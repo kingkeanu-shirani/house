@@ -3127,7 +3127,9 @@ class Tier1AdoptionTests(unittest.TestCase):
         self.assertEqual(env.world.s["facts"].get("tools_vehicles.spot"), "left of the coat hooks")
         self.assertGreaterEqual(stat(env, "necessary_questions"), 2)
 
-    def test_a_typed_report_is_not_mirrored_or_judged_here(self):
+    def test_a_typed_report_after_the_look_is_judged_not_mirrored(self):
+        """The hook bridge (kernel/reports.py): after the close look a typed status is judged as the condition and a
+        typed crack on the sound hammer judged wrong; neither is mirrored into `reported` (it would pass any word)."""
         m = Mini()
         m.add("hammer", "claw_hammer", "living", pos=[2, 2])
         m.person("mom", "living", [3, 3])
@@ -3135,7 +3137,10 @@ class Tier1AdoptionTests(unittest.TestCase):
         ok(self, env.step("inspect", "hammer", where="closely"))
         ok(self, env.step("report", kind="status", subject="hammer", state="ok", to="mom"))
         self.assertNotIn("reported", ent(env, "hammer"))
-        self.assertNotIn("_report_ok", ent(env, "hammer"))
+        self.assertEqual(ent(env, "hammer")["_report_ok"], {"condition": True})
+        ok(self, env.step("report", kind="finding", subject="hammer", issue="cracked", to="mom"))
+        self.assertNotIn("reported", ent(env, "hammer"))
+        self.assertEqual(ent(env, "hammer")["_report_ok"], {"condition": False})
 
     def test_generation2_vehicles_follow_the_household(self):
         from house_sim.generator import generate_house

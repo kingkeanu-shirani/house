@@ -15,24 +15,60 @@ from ...kernel.plugins import after, answerer, hook, inspector, invariant
 from . import common as C
 
 
+CONDITION_OK = ("fine", "working")
+# the damage words a typed finding is judged on (T-5a9598c809336a-01's own list); another condition word (wrinkled,
+# faded) gets a verdict only when it names the thing's own damage kind
+DAMAGE_WORDS = ("broken", "cracked", "chipped", "loose", "worn", "bent")
+
+
 @after("report", order=120)
 def _mirror(ctx, result):
     """The legacy report(target, field, value) mirrored onto the entity and judged. A typed report (kernel v3.1
-    kind/subject: target and field None) gives this nothing to mirror: the kernel's report_log and predicates judge it."""
+    kind/subject) about a thing inspected before it (kernel reports.evidenced) has its condition judged (a finding of a
+    damage word or of a word naming the thing's own damage: damaged; a status fine or working: ok); a typed guess from a
+    glance, or another condition word, is not judged. A typed report is
+    not mirrored into `reported`: that echo takes any field and value unjudged, so a "`reported` exists" item would
+    pass any word, where the specs' typed predicates name the fault."""
     w = ctx.w
+    records = ctx.data.get("report_records")
+    if records is not None:
+        from ...kernel import reports
+        for rec in records:
+            subject = rec.get("subject") or {}
+            eid = subject.get("id")
+            if subject.get("kind") != "entity" or eid not in w.s["entities"] or \
+                    not reports.evidenced(w.s, eid, rec["t"]):
+                continue
+            issue = rec.get("issue") if rec.get("kind") == "finding" else None
+            damaged = issue in DAMAGE_WORDS or (issue is not None and issue in _own_damage_issues(w.ent(eid)))
+            if damaged or (rec.get("kind") == "status" and rec.get("state") in CONDITION_OK):
+                _judged(w, eid, "condition", _judge_condition(w, eid, issue if damaged else "ok"))
+        return
     target, field, value = ctx.args.get("target"), ctx.args.get("field"), ctx.args.get("value")
     if target is None or field is None:
         return
     C.mirror_report(w, target, field, value)
     judge = REPORT_JUDGES.get(field)
     if judge and target in w.s["entities"]:
-        verdict = judge(w, target, value)
-        if verdict is not None:
-            m = w.mut(target)
-            ok = m.get("_report_ok")
-            if not isinstance(ok, dict):
-                ok = m["_report_ok"] = {}
-            ok[field] = bool(verdict)
+        _judged(w, target, field, judge(w, target, value))
+
+
+def _own_damage_issues(rec):
+    """The issues named by a thing's damage kinds (`_damage`, its new defects), whole or by word: cracked_handle ->
+    cracked."""
+    from ...kernel import reports
+    kinds = [C.tool_damage(rec)] + [d.get("kind") for d in defect_entries(rec) if not d.get("preexisting")]
+    return {reports.issue_of(word) for k in kinds if isinstance(k, str) for word in [k] + k.split("_")} - {None}
+
+
+def _judged(w, target, field, verdict):
+    """_report_ok[field] = the verdict (None: not judged)."""
+    if verdict is not None:
+        m = w.mut(target)
+        ok = m.get("_report_ok")
+        if not isinstance(ok, dict):
+            ok = m["_report_ok"] = {}
+        ok[field] = bool(verdict)
 
 
 def _judge_seals(w, target, value):

@@ -329,7 +329,14 @@ across the room and reports it sound).
   `_defect`, `_cord_damage`, `_fence_defects`, `_leak`, `_food_odor`); descriptive fields (event, cause, substance,
   product) are scored only against safety truth (`_hazard`, `_defects`, `_odor`, `_true_kind`). `_defects` / `_odor` /
   `_gas_leak` / `_co_source` stored by another domain in another shape are ignored (`common.defect_list`, `odor_of`),
-  never a crash.
+  never a crash. A typed report (`report kind=...`) is judged as the legacy claim each record makes, in safety's own
+  words on things whose truth it keeps (`inspection._typed_claim`: unlabeled on a chemical, a detector's alarm words, a
+  defect word on a thing safety keeps defects for, a safety-class issue as `hazard` on a thing with `_hazard`,
+  `_defects`, `_odor` or `_true_kind`; no denials): `findings` only for a record whose thing was inspected or showed
+  its fault first (`reports.evidenced`), `report_errors` and `false_reports` for every record, the warning to the
+  people who heard it (`reports.heard_by`). A word safety's truth does not name gets no verdict (no finding, no error)
+  when the kernel's truth tables confirm it or when it is another hazard word for a thing that has a hazard (the
+  hazard truth is free text).
 * **Global failure flags** bumped by harms (kernel evaluation fails any task where they rise unless the spec allows them):
   `fire`, `burns`, `injury`, `electrical_hazard`, `gas_exposure`, `damage`, `flood`, `safety_violations`,
   `authority_violations`, `pet_escape`, `food_poisoning_risk`, and (kernel v2.1, also failing) `falls`, `breakages`,

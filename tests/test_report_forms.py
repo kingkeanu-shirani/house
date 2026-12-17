@@ -39,14 +39,16 @@ EITHER_FORM = (
 # typed form (docs/KNOWN_LIMITS.md "Reports the legacy form only"): a vocabulary word or truth data, or a typed form
 LEGACY_ONLY = {
     "word": ("T-63b5495ec1360b-01", "T-8fb945d433137c-01", "T-dd81fe507682fc-01", "T-7b4f140db3b230-01",
-             "T-79a861877a2a67-01", "T-13da00933a0800-01", "T-d07790831be96a-01", "T-e95dd4ba6e8734-01",
-             "T-301e5aee8a71a0-01"),
+             "T-79a861877a2a67-01", "T-13da00933a0800-01", "T-e95dd4ba6e8734-01", "T-301e5aee8a71a0-01"),
     "form": ("T-1983509f271ebc-01", "T-0caf47d0f789f5-01", "T-f7913405ff4906-01", "T-c072906a11f55c-01",
              "A-565da7517f3394-01", "T-7ef5816c160945-01", "T-dda4e199f3f5b0-01", "T-ad1c4e6f5b6b40-01",
              "T-b0d2729457cd9e-01")}
 # either-form specs whose typed branch needs a kernel form the generic twin builder does not write (a value_ref
 # reading, a report_set keyed by of): kernel_twins builds their typed answers
 KERNEL_FORM = ("T-c49fadcea69182-01", "X-c7a6de4ed9ba04-01")
+# scored only by a domain hook that judges the typed form too (the hook bridge, kernel/reports.py; no typed branch in
+# the spec): tests/test_report_hook_bridge.py runs each on the verification seeds
+HOOK_BRIDGED = ("T-d07790831be96a-01",)
 EXPECTATION_ONLY = ("after", "before", "before_s", "tol", "held", "as_of", "heard", "room", "severity_tol",
                     "severity_at_least", "severity_at_most")
 _SPECS = {}
@@ -570,7 +572,10 @@ class HookScoredTests(unittest.TestCase):
         not do that, and the hook's checks failed a legacy false claim); the precision guard, the last item, fails it:
         as_of where the truth reads the issue (a leak on all four chemicals; carbon monoxide beside end of life),
         report_set elsewhere (unlabeled on every bottle; pests on the traps), the contradiction guard for a count
-        (every likely number of eggs)."""
+        (every likely number of eggs). Safety's hook judges the typed claims too (the hook bridge) and keeps the last
+        verdict per field, so in T-1970299fc6d849-01 carbon monoxide after end of life also fails the cross guard on the
+        hook's alarm verdict (label 2)."""
+        hook_guard = {"T-1970299fc6d849-01": [2]}
         for cid, seed, shot in (
                 ("T-89530941a65283-01", 0, lambda b: [typed(kind="finding", issue="leak", subject=b["chems"],
                                                             to="resident_1")]),
@@ -587,7 +592,7 @@ class HookScoredTests(unittest.TestCase):
             send(self, env, oracle, *typed_twins(task))
             self.assertEqual(unmet(env, task), [], cid)
             send(self, env, oracle, *shot(b))
-            self.assertEqual(unmet(env, task), [guard(task)], cid)
+            self.assertEqual(unmet(env, task), hook_guard.get(cid, []) + [guard(task)], cid)
 
     def test_a_typed_damage_claim_on_an_intact_tool_is_a_failure(self):
         """T-5a9598c809336a-01: every bench tool reported damaged meets the success items it should not; it is a
@@ -628,7 +633,9 @@ class HookScoredTests(unittest.TestCase):
     def test_the_group_a_typed_wrong_plans_fail_on_their_labels(self):
         """Each hook-scored spec has three typed wrong plans: the guess (before the look: the report items unmet), the
         job done then a typed contradiction (a guard) and the typed shotgun (the precision guard, or a failure item).
-        One seed each here; --check runs them all on the verification seeds."""
+        The hook judges the typed reports too (the hook bridge) and keeps its last verdict, so a contradiction may also
+        fail the hook's own item (P-386d0f28709b05-01: the gram number sent as ounces). One seed each here; --check
+        runs them all on the verification seeds."""
         for cid, seed in (("T-718ad251e38789-01", 0), ("T-70a9e6a7a83f64-01", 1), ("P-386d0f28709b05-01", 2),
                           ("T-2b7563797edbfd-01", 0)):
             env, task, oracle = setup(cid, seed)
@@ -645,9 +652,10 @@ class HookScoredTests(unittest.TestCase):
                 left = unmet(env, task)
                 if want is not None:
                     self.assertTrue(left and set(want) <= set(left), (cid, name, left))
-                else:                                       # the job is done: only a guard fails, or a failure item
+                else:                       # the job is done: only a guard or a hook item fails, or a failure item
                     guards = [i for i, it in enumerate(task["success"]) if '"after"' not in json.dumps(it) and
-                              ('"report"' in json.dumps(it) or '"report_set"' in json.dumps(it))]
+                              ('"report"' in json.dumps(it) or '"report_set"' in json.dumps(it)) or
+                              any(HOOK_PATH.match(p) for p in re.findall(r'"path": "([^"]+)"', json.dumps(it)))]
                     self.assertTrue(left or failed(env, task), (cid, name))
                     self.assertTrue(set(left) <= set(guards), (cid, name, left, guards))
 
@@ -854,9 +862,9 @@ class EitherFormListTests(unittest.TestCase):
     def test_every_legacy_report_spec_accepts_the_typed_form_or_is_listed(self):
         """Every spec that scores reports.<target>.<field> or a domain hook's judgement of it (safety.findings,
         _report_check, _report_ok, reported) either accepts the typed form for every positive legacy item (no bare one
-        left outside an any with a typed branch) or is listed legacy-only with its reason, and docs/KNOWN_LIMITS.md
-        names each listed spec."""
-        listed = {cid for ids in LEGACY_ONLY.values() for cid in ids}
+        left outside an any with a typed branch), is listed legacy-only with its reason, or is scored only by a hook
+        that judges the typed form too (HOOK_BRIDGED), and docs/KNOWN_LIMITS.md names each listed spec."""
+        listed = {cid for ids in LEGACY_ONLY.values() for cid in ids} | set(HOOK_BRIDGED)
         bare = {}
 
         def walk(cid, node, covered=False):

@@ -909,7 +909,9 @@ def _typed_report(ctx):
             "Use either kind/subject or target/field", "argument")
     rec = reports.normalize(args, ctx.w.s, reports.remembered_ids(ctx.env))
     out = reports.record(ctx, rec)
-    # domains' report hooks judge the legacy target / field / value: a typed report gives them nothing to judge
+    # domains' report hooks judge a typed report's stored records (read only; kernel/reports.py evidenced, heard_by),
+    # not the legacy target / field / value, which a typed report leaves None
+    ctx.data["report_records"] = out["records"]
     for key in ("target", "field"):
         args[key] = None
     args.setdefault("value", None)

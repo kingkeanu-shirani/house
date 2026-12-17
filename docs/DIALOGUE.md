@@ -278,8 +278,10 @@ scope):
 "detail"}` (`location`: the given room, else the subject's room when reported). The legacy store
 `reports.<target>.<field>` is untouched by typed reports and legacy reports are not copied into report_log (that
 would change every legacy spec's state); the evaluator helpers read both, the legacy ones as `{"kind": "field",
-"subject", "field", "value", "to"}`. A typed report gives the domains' legacy report hooks nothing to judge (its
-`target` and `field` are None).
+"subject", "field", "value", "to"}`. A typed report leaves `target` and `field` None; the domains' report hooks
+(safety, food, tools_vehicles) judge its stored records instead (`ctx.data["report_records"]`), each in its own words,
+writing their scoring fields only for a record whose thing was inspected or showed its fault first
+(`reports.evidenced`) and warning only the people who heard it (`reports.heard_by`; docs/KNOWN_LIMITS.md).
 
 **Predicates** (TIME-EVAL's `predicates.py` delegates to `reports.match` / `match_set`):
 

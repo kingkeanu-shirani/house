@@ -257,8 +257,12 @@ wear, take_off.
   `report_delivered` (signatures in docs/DIALOGUE.md); `mind_seen` `fn(state, eid, record, belief) -> belief` lets a
   domain add a glance field to a last-seen belief (e.g. a bucket's fill).
 * **Report hooks.** `@after("report")` hooks that judge a legacy field report keep working: a typed report leaves
-  `ctx.args["target"]` and `["field"]` None. A domain that wants to judge typed reports reads `report_log` (or
-  `reports.match`), never the message.
+  `ctx.args["target"]` and `["field"]` None and puts the records it stored in `ctx.data["report_records"]` (read
+  only). A domain that judges typed reports reads those records, never the message: it judges only its own words on
+  things whose truth it knows (a "none" it assumes for anything else would count an honest report as false),
+  writes its scoring fields only for a record whose thing was evidenced when it was made (`reports.evidenced`, the
+  legacy form's "Inspect it before reporting"), counts its penalties for every record and warns only
+  `reports.heard_by` (safety, food and tools_vehicles do; docs/KNOWN_LIMITS.md).
 * **Memory.** Domains never write `env.mind`; they read beliefs only for evaluation helpers (`mind.*` paths). Robot
   memories a helper seeds go through the `memory` / `prior_knowledge` setup ops.
 * **Speech to the robot** is marked `to: "robot"` (or `addressed_robot`) so privacy-mode hearing and the `addressed`
