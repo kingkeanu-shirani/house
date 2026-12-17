@@ -378,10 +378,17 @@ def seen_ids(env):
     return out
 
 
+def kind_of(record):
+    """The kind a room-wide sibling set or a same-type sweep compares: type and category (a generic_item's type says
+    nothing: a thermostat and a fan remote are both generic_items)."""
+    return (record or {}).get("type"), (record or {}).get("category")
+
+
 def lookalikes(env, baseline):
     """({eid: look-alike group members}, {eid: sibling set}) at B: the realism group of every portable thing (its
     looks_like prop, else the registry's groups; realistic runs only, else explicit looks_like props), and the other
-    entities of the same type under the same parent (else in the same root room)."""
+    entities of the same type under the same parent (things set out together: a bar of soap beside the chocolate bar),
+    else of the same kind (kind_of) in the same root room."""
     from ...kernel.predicates import root_room
     entities = baseline.get("entities") or {}
     realism = getattr(env, "realism", None)
@@ -407,7 +414,7 @@ def lookalikes(env, baseline):
             room = root_room(baseline, eid)
         except Exception:                   # noqa: BLE001
             room = None
-        by_room.setdefault((kind, room), []).append(eid)
+        by_room.setdefault((kind_of(record), room), []).append(eid)
     groups = {}
     for members in by_group.values():
         if len(members) >= 2:

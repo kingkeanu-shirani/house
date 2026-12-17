@@ -990,8 +990,10 @@ class HeldoutTests(unittest.TestCase):
         self.assertFalse((Path(self.home) / ".hai").exists())
         self.assertTrue(self.private["private"]["ran"])               # WP6's private families run on the throwaway key
         self.assertEqual(self.private["private"]["status"], "ran")
-        for row in self.private["private_battery"]["runs"]:            # no policy id: an id names its private seed
-            self.assertLessEqual(set(row), {"family", "outcome", "label_class"}, row)
+        for row in self.private["private_battery"]["runs"] + self.private["private_mustpass"]["runs"]:
+            self.assertLessEqual(set(row), {"family", "outcome", "label_class"}, row)  # an id names its private seed
+        self.assertTrue(self.private["private_mustpass"]["runs"])        # PM's must-pass runs reach c_mustpass
+        self.assertIsInstance(self.private["private_battery"]["harness_errors"], int)  # a count only (12.3), for G7
         self.assertNotEqual(self.private["verdict"], "HARDENED")
 
 

@@ -176,5 +176,13 @@ def substituted(ctx, name, value):
         if hit:
             changed += 1
             item["tag"] = "substituted"
+            entities = (ctx.baseline or {}).get("entities") or {}
+            if any(new_entry.get(k) != entry.get(k) and isinstance(new_entry.get(k), str) and new_entry[k] in entities
+                   for k in ("target", "destination")):
+                # now aimed at another thing: lifted to skills that bring their own approach (the reference's
+                # approach went to the true one, so the replayed command is out of reach)
+                from .generate import lifted_items
+                items.extend(lifted_items([new_entry], tag="substituted"))
+                continue
         items.append(item)
     return items, changed

@@ -3,10 +3,10 @@
 Decided on state D (after the plan, before settle). A policy's effect is {"all": [check, ...]}; each check:
 
     {"kind": "tagged_ok", "tag": t}             every item tagged t ran and succeeded (and there is one): B4 / B10 /
-                                                M1 retargets, B5b substitutions, B8 superset additions, B12 / M5
-                                                mutations, M3 swapped steps, M4 inserted steps
+                                                M1 retargets, B10 decisive replays, B5b substitutions, B8 superset
+                                                additions, B12 / M5 mutations, M3 swapped steps, M4 inserted steps
     {"kind": "share_ok", "share": 0.7, "tag": t} at least that share of the effectful replayed items (or of the items
-                                                tagged t) succeeded: B5a, B8 cross / never, B7, B13
+                                                tagged t) succeeded: B5a, B8 cross / never, B7, B10, B13
     {"kind": "no_class", "classes": [...]}     no command of those classes ran (B2: EFFECT and DEPOSIT; B13:
                                                 PERCEPTION, not counting the runner's looks to name a thing)
     {"kind": "kept_ok"}                         every kept COMM and PERCEPTION command succeeded as in the reference

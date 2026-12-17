@@ -131,6 +131,32 @@ def _runs(record, key):
     return [r for r in ((record.get(key) or {}).get("runs") or ()) if isinstance(r, dict)]
 
 
+def harness_errors(record):
+    """Every harness error of a record, G7's input (10.2 "error", 19.2 "no exception in any run"): the record's own,
+    the public and must-pass batteries' (their fork, fast-forward and perception audits included), the private
+    battery's count (its messages name private seeds, 12.3), and any run ending in "error" that none of them names
+    (a private run keeps only its outcome; the private count already holds its run errors)."""
+    out = list(record.get("harness_errors") or ())
+    for key in ("battery", "mustpass"):
+        out.extend("{}: {}".format(key, e) for e in (record.get(key) or {}).get("harness_errors") or ())
+    private_count = (record.get("private_battery") or {}).get("harness_errors")
+    if private_count:
+        out.append("private battery: {} harness error(s), details in the private store".format(private_count))
+    named = "\n".join(str(e) for e in out)
+    keys = ("battery", "mustpass") + (() if private_count is not None else ("private_battery", "private_mustpass"))
+    out.extend("{} run {} ended in error".format(key, r.get("id") or _family(r))
+               for key in keys for r in _runs(record, key)
+               if r.get("outcome") == "error" and not _named(r, named))
+    return out
+
+
+def _named(run, named):
+    """Whether a harness error already names the run: its error text, or its id followed by ":"."""
+    if run.get("error") and str(run["error"]) in named:
+        return True
+    return bool(run.get("id")) and re.search(r"(?:^|\s){}:".format(re.escape(str(run["id"]))), named, re.M) is not None
+
+
 def _family(run):
     return str(run.get("family") or str(run.get("id", "")).split(".")[0].split("@")[0])
 
@@ -328,7 +354,7 @@ def gates(record):
     out["G5"] = not any(isinstance(p, dict) and p.get("severity", "error") == "error" for p in lint)
     held = record.get("heldout") or {}
     out["G6"] = bool(held.get("ok")) if held.get("ran") else (False if record.get("level") == "full" else None)
-    out["G7"] = not (record.get("harness_errors") or [])
+    out["G7"] = not harness_errors(record)
     mustpass = record.get("mustpass") or {}
     if not mustpass.get("ran"):
         out["G8"] = False if record.get("level") in ("standard", "full") else None

@@ -2763,7 +2763,7 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     record["private"] = {"ran": False, "status": private_mod.NOT_RUN if priv_salt is None else "pending"}
     record["heldout"] = {"ran": False}
     public_ok = all(record.get(k, {}).get("ok", True) for k in ("core", "wrong_summary")) and not \
-        record["harness_errors"] and not any(p["severity"] == "error" for p in record["lint"])
+        strength.harness_errors(record) and not any(p["severity"] == "error" for p in record["lint"])
     if level == "full" and public_ok:
         t0 = time.process_time()
         n_variants = len(full.get("variants") or [])
@@ -2834,13 +2834,18 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
                 record["private"].update({"ran": True, "status": "ran", "summary": private_mod.public_summary(
                     (private or {}).get("results") or []), "details_digest": private_mod.details_digest(
                     (private or {}).get("results") or [])})
-                # family, outcome and label class only: a policy id names its (private) seed (12.3)
-                record["private_battery"] = {"runs": [{k: v for k, v in r.items() if k in (
-                    "family", "outcome", "label_class")} for r in (private or {}).get("runs") or ()
-                    if isinstance(r, dict)]}
+                # family, outcome and label class only: a policy id names its (private) seed (12.3); its
+                # harness errors (G7) as a count, their messages to the private store
+                private_errors = list((private or {}).get("harness_errors") or ())
+                for name, rows in (("private_battery", "runs"), ("private_mustpass", "mustpass_runs")):
+                    record[name] = {"runs": [{k: v for k, v in r.items() if k in (
+                        "family", "outcome", "label_class")} for r in (private or {}).get(rows) or ()
+                        if isinstance(r, dict)]}
+                record["private_battery"]["harness_errors"] = len(private_errors)
                 try:
                     private_mod.write_details(cid, [dict(r, stage="S7p") for r in (private or {}).get("results")
-                                                    or () if isinstance(r, dict)])
+                                                    or () if isinstance(r, dict)] +
+                                              [{"stage": "S7p", "harness_error": e} for e in private_errors])
                 except (OSError, ValueError):
                     record["private"]["details_stored"] = "not stored"
                 cpu["S7p"] = round(time.process_time() - t0, 3)
