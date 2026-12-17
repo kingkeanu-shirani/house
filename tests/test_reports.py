@@ -440,6 +440,79 @@ class MatchTests(unittest.TestCase):
                                                   "scope": {"within": "shelf_1"}})
         self.assertEqual((p, r), (1.0, 1.0))
 
+    def test_match_set_keys(self):
+        """key subject_issue / subject_of / of: the set is of thing and defect pairs, thing and part pairs or parts,
+        each expected entry in its normal form (issue synonyms, dialogue.phrase); a list of findings that names the
+        right things with a wrong part or defect fails precision and recall alike."""
+        report(self.env, kind="finding", subject="closet_1", issue="torn", of="Latch side")
+        report(self.env, kind="finding", subject="closet_1", issue="torn", of="head")
+        report(self.env, kind="status", subject="pipe_1", state="cold", of="basking surface")
+        report(self.env, kind="count", of="towel", value=2)
+        state = self.env.world.s
+        ms = lambda spec: reports.match_set(state, spec)                   # noqa: E731
+        torn = {"issue": "torn"}
+        self.assertEqual(ms(dict(torn, key="subject_of", expected=["closet_1:latch_side", "closet_1:Head"]))[:2],
+                         (1.0, 1.0))
+        p, r, d = ms(dict(torn, key="subject_of", expected=["closet_1:latch_side", "closet_1:sweep"]))
+        self.assertEqual((p, r, d["false"], d["missed"]), (0.5, 0.5, ["closet_1:head"], ["closet_1:sweep"]))
+        self.assertEqual(ms(dict(torn, key="subject", expected=["closet_1"]))[:2], (1.0, 1.0))
+        self.assertEqual(ms({"key": "subject_issue", "expected": ["jar_1:out of date", "jar_2:expired",
+                                                                 "pipe_1:leaking", "closet_1:torn"]})[:2], (1.0, 1.0))
+        self.assertEqual(ms({"key": "subject_issue", "expected": ["jar_1:expired", "pipe_1:broken"]})[:2],
+                         (0.25, 0.5))
+        # key of counts records without a subject (the count of towels) and leaves records without an of out
+        self.assertEqual(ms({"kind": "status", "state": "cold", "key": "of", "expected": ["basking_surface"]})[:2],
+                         (1.0, 1.0))
+        self.assertEqual(ms({"kind": "status", "state": "hot", "key": "of", "expected": []})[:2], (1.0, 1.0))
+        self.assertEqual(ms({"kind": ["count", "status"], "key": "of", "expected": ["towel"]})[:2], (0.5, 1.0))
+        self.assertEqual([r["of"] for r in reports.matching_set_records(state, dict(
+            torn, key="subject_of", expected=["closet_1:head"]))], ["head"])
+        self.assertEqual(reports.validate_set({"key": "issue", "expected": [], "min_precision": 1.0, "bogus": 1}),
+                         ["unknown report_set keys: bogus", "report_set key must be one of subject, subject_issue, "
+                          "subject_of, of"])
+        self.assertEqual(reports.validate_set(dict(torn, key="subject_of", expected=[], min_recall=0.0)), [])
+
+    def test_value_ref(self):
+        """value_ref compares a record with each value a state path holds at evaluation, as value does (a list: any
+        of them; a robot's own readings, as the legacy ref): no value there matches nothing, and so every record is
+        outside it (held false)."""
+        state = dict(self.state, readings={"pipe_1": {"t": [12.0, 10.0]}, "closet_1": {"n": 2}, "none": None})
+        m = lambda exp: reports.match(state, exp)                          # noqa: E731
+        temp = {"kind": "measurement", "subject": "pipe_1", "unit": "C", "tol": 0.01}
+        self.assertTrue(m(dict(temp, value_ref="readings.pipe_1.t")))      # 50 F is one of the readings
+        self.assertFalse(m(dict(temp, value_ref="readings.pipe_1.t", held=False)))
+        state["readings"]["pipe_1"]["t"] = [11.0]
+        self.assertFalse(m(dict(temp, value_ref="readings.pipe_1.t")))
+        self.assertTrue(m(dict(temp, value_ref="readings.pipe_1.t", held=False)))
+        for missing in ("readings.nowhere", "readings.none"):
+            self.assertFalse(m(dict(temp, value_ref=missing)))
+            self.assertTrue(m(dict(temp, value_ref=missing, held=False)))
+        self.assertTrue(m({"kind": "count", "of": "towel", "value_ref": "readings.closet_1.n"}))
+        self.assertEqual(reports.validate_expectation(dict(temp, value=1, value_ref=3)),
+                         ["value_ref is a state path", "give value or value_ref, not both"])
+        self.assertEqual(reports.validate_expectation(dict(temp, value_ref="a.b", held=False)), [])
+
+    def test_the_spec_and_load_validators_read_the_set_keys_and_value_ref(self):
+        """Schema 4 (spec.predicate_problems): a report_set body passes reports.validate_set (expected, min_precision,
+        key and as_of are set keys, refused before as report keys), an unknown set key or a bad as_of is a problem;
+        validate_predicate (every spec, at load) refuses an unknown key value and a value_ref that is no path."""
+        from house_sim.kernel.predicates import validate_predicate
+        from house_sim.tasks.spec import predicate_problems
+        body = {"kind": "status", "state": "hot", "key": "of", "scope": {"within": "{box}"}, "expected": "{zones}",
+                "min_precision": 1.0, "min_recall": 0.0, "as_of": "observed"}
+        reading = {"report": {"kind": "measurement", "subject": "{box}", "value_ref": "mind.readings.{box}.t"}}
+        spec = {"schema": 4, "success": [{"report_set": body}, reading], "failure": []}
+        self.assertEqual(predicate_problems(spec), [])
+        self.assertEqual(predicate_problems(dict(spec, success=[{"report_set": dict(body, bogus=1)}])),
+                         ["success[0]: unknown report_set keys: bogus"])
+        self.assertEqual(reports.validate_set(dict(body, as_of="later")), ["as_of must be report or observed"])
+        for rule, why in (({"report_set": dict(body, key="issue")}, "report_set key must be one of"),
+                          ({"report": {"kind": "measurement", "value_ref": 3}}, "value_ref is a state path")):
+            with self.assertRaisesRegex(ValueError, why):
+                validate_predicate(rule)
+            self.assertEqual([p.split(": ", 1)[0] for p in predicate_problems(dict(spec, success=[rule]))],
+                             ["success[0]"])
+
 
 class UnitTests(unittest.TestCase):
     def test_conversions(self):

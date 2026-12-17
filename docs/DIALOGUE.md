@@ -300,7 +300,11 @@ A `report` holds when one record matches every given key (`subject` and `kind` m
 `after` / `before_s` / `before` bound the record time by seconds, a milestone or a phase). `report_set` compares the
 reported subjects R (records of the kind and issue inside the scope: `{"rooms": [...]}` or `{"within": id}`) with the
 expected set E: precision |R & E| / |R| (1.0 when both are empty, 0.0 when only E is not), recall |R & E| / |E| (1.0
-when E is empty).
+when E is empty). With `"key"` R and E hold thing and issue pairs `"<id>:<issue>"` (`subject_issue`), thing and part
+pairs `"<id>:<of>"` (`subject_of`) or parts (`of`, which counts records without a subject too) instead of subjects,
+each expected entry in its normal form (issue synonyms, `dialogue.phrase`). A `report` may give `"value_ref": <state
+path>` instead of `value`: the value, or any of the list of values, the path holds at evaluation (the robot's own
+readings, `mind.readings.<id>.<field>`, as the legacy `ref`).
 
 **Units.** Every quantity has a canonical unit; `canonical = value x a + b` from the unit's `[a, b]` (tables below):
 72 F is 22.2 C, 10 lb is 4.536 kg, 1 gal is 3.785 l. `reports.format_quantity(state, value, quantity)` shows a

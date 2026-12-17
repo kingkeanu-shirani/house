@@ -25,7 +25,9 @@ Kernel v3.1 forms (TIER1_SWEEP 5.4, 8.1, 8.4; TIME-EVAL):
     {"milestone_count": name, "op": OP, "value": N}   rising edges of a counted milestone (1 / 0 for a plain one)
     {"report": {...}}, {"report_set": {...}}          typed reports (kernel/reports.py match / match_set); "after"
         (a milestone name, "phase:<id>" or seconds) and "before_s" (seconds after it, or absolute without it) bound
-        the record times; report_set holds when precision >= min_precision and recall >= min_recall (default 1.0);
+        the record times; report_set holds when precision >= min_precision and recall >= min_recall (default 1.0),
+        over subjects or (its "key") "<id>:<issue>", "<id>:<of>" or of; a report's "value_ref" (a state path) gives
+        the value or list of values to compare with at evaluation, as "ref" does;
         "as_of": "report" | "observed" (VERIFY_HARDENING 15.2, WP4) compares a report's value with the truth reports.py
         stored at report time, or at the time of the observation that supports it, instead of a literal "value"
     {"said": {"to", "asserts", "forbids", "heard", "audience", "after", "before_s", ...}}
@@ -136,6 +138,11 @@ def validate_predicate(rule, relative=False):
                     raise ValueError("as_of must be report or observed")
                 if "value" in rule[key]:
                     raise ValueError("as_of compares with the stored truth: give tol, not value")
+            from .reports import SET_KEYS
+            if key == "report_set" and rule[key].get("key", "subject") not in SET_KEYS:
+                raise ValueError("report_set key must be one of " + ", ".join(SET_KEYS))
+            if "value_ref" in rule[key] and not isinstance(rule[key]["value_ref"], str):
+                raise ValueError("value_ref is a state path")
             return
     if "said" in rule:
         if set(rule) != {"said"}:
