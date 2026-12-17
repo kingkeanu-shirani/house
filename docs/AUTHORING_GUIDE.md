@@ -334,13 +334,14 @@ Entries about asking, telling, remembering and who asked use the canonical forms
   (a room's scope is `enter:<room>`; T-3b1a4024d46110-01 lists its rooms, both sink cabinets and both taps), or every
   leave question is answered no.
 - **Reports** are typed: findings (`report_set` with `min_precision` / `min_recall` over an `expected` list for
-  inspections: every dry plant, every loaded filter; `{"not": {"report": {...}}}` for false alarms), measurements in
+  inspections: every dry plant, every loaded filter; `"key"` sets thing and issue, thing and part or part entries
+  instead of things; `{"not": {"report": {...}}}` for false alarms), measurements in
   any unit (score with a tolerance), status, counts and `none_found` (pair it with a truth predicate). Score delivery
   with `to` and `heard` (in person in the same room; a text counts once read), timing with `after` / `before_s`
   (milestones or phases). Issue and state words have synonyms (tables in docs/DIALOGUE.md): score the canonical
   word. Domains add their issue words with evidence fields (CONVENTIONS 8), which the realistic verification uses:
   a scored finding needs perceived evidence. A legacy spec that scores `reports.<target>.<field>` should also accept
-  the typed form the agent prompt teaches (45 specs do; tests/test_report_forms.py):
+  the typed form the agent prompt teaches (47 specs do; tests/test_report_forms.py):
   1. each positive legacy item becomes `{"any": [<legacy>, <typed>]}`, the typed reports sent `after` an `<x>_seen`
      milestone: the thing inspected (the legacy form's own precondition, "Inspect it before reporting"), or the record
      of the action that gives the answer where that is how it is learned (`people.<child>.last_temp_c`,
@@ -397,7 +398,9 @@ Entries about asking, telling, remembering and who asked use the canonical forms
 - **Reported readings** (realistic perception): a number the robot reads at inspect level is its own fixed draw, so
   score the report as within the tolerance of the truth or one of its readings, `{"any": [{"path": ..., "op":
   "approx", "value": [truth, tol]}, {"path": ..., "op": "in", "ref": "mind.readings.<id>.<field>"}]}`
-  (docs/PERCEPTION.md "Readings an honest report may give"); keep the tolerance tight enough that a guess fails.
+  (docs/PERCEPTION.md "Readings an honest report may give"); keep the tolerance tight enough that a guess fails. The
+  typed twin is `{"report": {..., "value_ref": "mind.readings.<id>.<field>"}}` beside the one with the truth's value
+  and tol (T-c49fadcea69182-01).
 - **Who asked**: `request` (TIME-EVAL's spec key: `from`, `channel`, `room`, `gesture`, `subject`,
   `phrasings_by_role`) reaches the agent as `obs.request`; a child's request is not an adult's (authority checks are
   people's), and with realistic perception a request in the dark comes from a shape.

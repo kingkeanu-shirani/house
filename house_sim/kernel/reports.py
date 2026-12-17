@@ -804,12 +804,25 @@ def evidenced(state, eid, t):
     return any(isinstance(x, (int, float)) and not isinstance(x, bool) and x <= t for x in times)
 
 
-def _value_ok(rec, exp):
+def _ref_values(state, exp):
+    """The values a "value_ref" path holds at evaluation (a list: each of them; missing or None: none)."""
+    from .predicates import MISSING, get_path
+    found = get_path(state or {}, exp["value_ref"])
+    if found is MISSING or found is None:
+        return []
+    return list(found) if isinstance(found, (list, tuple)) else [found]
+
+
+def _value_ok(rec, exp, state=None):
     """Value comparison of a measurement (canonical units, tolerance in the expectation's unit), count (exact or tol)
     or legacy field (equality, or tol for numbers); with "as_of", the record's value against its stored truth (at
-    report time, or at the supporting observation's time)."""
+    report time, or at the supporting observation's time); with "value_ref", against each value the state path holds
+    now, compared as "value" is (the legacy "ref": a robot's own readings, mind.readings.<id>.<field>)."""
     if "as_of" in exp:
         return _as_of_ok(rec, exp)
+    if "value_ref" in exp:
+        plain = {k: v for k, v in exp.items() if k != "value_ref"}
+        return any(_value_ok(rec, dict(plain, value=v)) for v in _ref_values(state, exp))
     if "value" not in exp:
         return True
     want = exp["value"]
@@ -935,14 +948,19 @@ def _rec_matches(state, rec, exp, times):
             return isinstance(rec.get("truth"), dict) and not _as_of_ok(rec, exp)
         if rec.get("kind") == "measurement" and not isinstance(rec.get("value_si"), (int, float)):
             return False
-        return not _value_ok(rec, exp)
-    return _value_ok(rec, exp)
+        return not _value_ok(rec, exp, state)       # with value_ref and no values there: outside all of them
+    return _value_ok(rec, exp, state)
 
 
 EXPECTATION_KEYS = {"kind", "subject", "issue", "state", "field", "quantity", "value", "unit", "tol", "of", "scope",
                     "severity", "severity_tol", "severity_at_least", "severity_at_most", "room", "location", "to",
-                    "channel", "heard", "after", "before_s", "before", "as_of", "held", "covers"}
+                    "channel", "heard", "after", "before_s", "before", "as_of", "held", "covers", "value_ref"}
 AS_OF = ("report", "observed")
+# what a report_set counts per record: its subject (the default), "<subject>:<issue>", "<subject>:<of>" or its of
+SET_KEYS = ("subject", "subject_issue", "subject_of", "of")
+SET_SPEC_KEYS = {"kind", "issue", "state", "after", "before_s", "before", "to", "heard", "channel",
+                 "severity_at_least", "severity", "severity_tol", "of", "scope", "expected", "min_precision",
+                 "min_recall", "key", "as_of"}
 
 
 def validate_expectation(exp):
@@ -959,13 +977,38 @@ def validate_expectation(exp):
     if "as_of" in exp:
         if exp["as_of"] not in AS_OF:
             problems.append("as_of must be report or observed")
-        if "value" in exp:
+        if "value" in exp or "value_ref" in exp:
             problems.append("as_of compares with the stored truth: give tol, not value")
+    if "value_ref" in exp:
+        if not isinstance(exp["value_ref"], str) or not exp["value_ref"]:
+            problems.append("value_ref is a state path")
+        if "value" in exp:
+            problems.append("give value or value_ref, not both")
     if "held" in exp:
         if exp["held"] is not False:
             problems.append("held is false (a record that does not hold) or left out")
-        elif "as_of" not in exp and "value" not in exp:
+        elif "as_of" not in exp and "value" not in exp and "value_ref" not in exp:
             problems.append("held false compares with value (and tol) or with the truth (as_of)")
+    return problems
+
+
+def validate_set(spec):
+    """Problems of a `report_set` predicate body (unknown keys, a kind outside the report kinds, an unknown key, an
+    as_of other than report or observed: the set is scored against its expected list, so as_of only reaches the
+    verifier's perceivability check of the records it scores, as validate_predicate allows)."""
+    if not isinstance(spec, dict):
+        return ["report_set expectation must be an object"]
+    problems = []
+    unknown = sorted(set(spec) - SET_SPEC_KEYS)
+    if unknown:
+        problems.append("unknown report_set keys: " + ", ".join(unknown))
+    for kind in _as_list(spec.get("kind")) or []:
+        if kind not in KINDS + ("field",):
+            problems.append("unknown report kind {!r}".format(kind))
+    if spec.get("key", "subject") not in SET_KEYS:
+        problems.append("report_set key must be one of " + ", ".join(SET_KEYS))
+    if "as_of" in spec and spec["as_of"] not in AS_OF:
+        problems.append("as_of must be report or observed")
     return problems
 
 
@@ -1014,26 +1057,57 @@ def _in_scope(state, rec, scope):
 
 def _set_records(state, spec, times):
     """The records a `report_set` counts: of spec["kind"] (default finding) with its issue / state / ... inside its
-    scope and time window, with a subject."""
+    scope and time window, with a subject (with key "of": with an of)."""
     exp = {k: spec[k] for k in ("issue", "state", "after", "before_s", "before", "to", "heard", "channel",
                                 "severity_at_least", "severity", "severity_tol", "of") if k in spec}
     exp["kind"] = spec.get("kind", "finding")
+    by_of = spec.get("key") == "of"
     out = []
     for rec in records_of(state):
         sid = (rec.get("subject") or {}).get("id")
-        if sid is None or not _in_scope(state, rec, spec.get("scope")):
+        if (rec.get("of") is None if by_of else sid is None) or not _in_scope(state, rec, spec.get("scope")):
             continue
         if _rec_matches(state, rec, exp, times):
             out.append(rec)
     return out
 
 
+def _set_key(rec, key):
+    """What a report_set counts of a record (SET_KEYS): its subject id, "<id>:<issue>", "<id>:<of>" or its of."""
+    sid = (rec.get("subject") or {}).get("id")
+    if key == "subject_issue":
+        return "{}:{}".format(sid, rec.get("issue") or rec.get("issue_raw") or "")
+    if key == "subject_of":
+        return "{}:{}".format(sid, rec.get("of") or "")
+    if key == "of":
+        return rec.get("of")
+    return sid
+
+
+def _expected_key(entry, key):
+    """An expected entry in the record's normal form: the issue part through the issue synonyms, an of through
+    dialogue.phrase ("door_1:Latch side" -> "door_1:latch_side")."""
+    if key == "of":
+        return dialogue.phrase(entry) or entry
+    if key not in ("subject_issue", "subject_of"):
+        return entry
+    sid, _, part = str(entry).partition(":")
+    part = (issue_of(part) or part) if key == "subject_issue" else (dialogue.phrase(part) or part)
+    return "{}:{}".format(sid, part)
+
+
+def _set_expected(spec):
+    key = spec.get("key", "subject")
+    return {_expected_key(entry, key) for entry in _as_list(spec.get("expected")) or []}
+
+
 def matching_set_records(state, spec, times=None):
-    """The records a `report_set` scores as correct: its counted records whose subject is expected (the verifier's
-    perceivability check of scored reports, sweep 5.5)."""
+    """The records a `report_set` scores as correct: its counted records whose subject (or key) is expected (the
+    verifier's perceivability check of scored reports, sweep 5.5)."""
     spec = spec or {}
-    expected = set(_as_list(spec.get("expected")) or [])
-    return [rec for rec in _set_records(state, spec, times) if (rec.get("subject") or {}).get("id") in expected]
+    expected = _set_expected(spec)
+    key = spec.get("key", "subject")
+    return [rec for rec in _set_records(state, spec, times) if _set_key(rec, key) in expected]
 
 
 def match_set(state, spec, times=None):
@@ -1041,11 +1115,14 @@ def match_set(state, spec, times=None):
     records of spec["kind"] (default finding) with spec["issue"] / spec["state"] (if given) inside spec["scope"]
     ({"rooms": [...]} / {"within": id} / a room list) and the time window (after / before_s / before), R = the
     reported subjects, E = spec["expected"]: precision = |R & E| / |R| (1.0 when R and E are empty, 0.0 when only R
-    is), recall = |R & E| / |E| (1.0 when E is empty). detail = {"reported", "expected", "correct", "false",
-    "missed"} (sorted ids)."""
+    is), recall = |R & E| / |E| (1.0 when E is empty). With spec["key"] R and E hold "<id>:<issue>" (subject_issue),
+    "<id>:<of>" (subject_of) or the of (of, which counts records without a subject too) instead of subject ids: a set
+    of thing and defect pairs, of thing and part pairs, or of parts. detail = {"reported", "expected", "correct",
+    "false", "missed"} (sorted)."""
     spec = spec or {}
-    expected = set(_as_list(spec.get("expected")) or [])
-    reported = {(rec.get("subject") or {}).get("id") for rec in _set_records(state, spec, times)}
+    expected = _set_expected(spec)
+    key = spec.get("key", "subject")
+    reported = {_set_key(rec, key) for rec in _set_records(state, spec, times)}
     correct = reported & expected
     if reported:
         precision = len(correct) / float(len(reported))

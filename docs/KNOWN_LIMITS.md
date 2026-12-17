@@ -353,7 +353,7 @@ Approximations to know about:
   value vocabularies are not published yet.
 * Two report forms, scored per spec. The legacy form (`report(target, field, value, to)`) writes
   `reports.<target>.<field>`; the typed form (`kind`, `subject`, ...) writes `report_log`; neither is copied into the
-  other. 45 authored specs that score the legacy field, or a domain hook's judgement of it, accept the typed report the
+  other. 47 authored specs that score the legacy field, or a domain hook's judgement of it, accept the typed report the
   agent prompt teaches as well (`tests/test_report_forms.py` lists them). 31 came with round 2 of the typed reports:
   A-c627488c575314-01, P-7c2000dc580676-01,
   T-13da1385e2f81c-01, T-149e27671dec82-01, T-1cd8e5b7e25846-01, T-1e3f1a4d26121e-01, T-22bc2280c7e6be-01,
@@ -366,8 +366,17 @@ Approximations to know about:
   bullet below): P-386d0f28709b05-01, T-1970299fc6d849-01, T-2b7563797edbfd-01, T-37ca38ac7f1389-01,
   T-3b0290e7f718c7-01, T-5a9598c809336a-01, T-70a9e6a7a83f64-01, T-718ad251e38789-01, T-8181b198c09f12-01,
   T-89530941a65283-01, T-ae4fd543d7c772-01, T-b122adaae3586f-01, T-f82f0ec54a8efb-01, X-befab43585cde3-01. Each
-  spec's notes give its map (the legacy value, the typed reports that answer it, what contradicts it). What they
-  share, and what they do not catch:
+  spec's notes give its map (the legacy value, the typed reports that answer it, what contradicts it). 2 need a kernel
+  form (KERNEL_FORM there): T-c49fadcea69182-01 (each bin's level as a percent measurement within 0.12 of the truth or
+  equal to one of the robot's own readings of it, `value_ref` on `mind.readings`, as the legacy `ref`; the guard fails
+  once a level outside the window and a level that is none of the readings were sent, in one record or two) and
+  X-c7a6de4ed9ba04-01 (the three temperatures as measurements of the enclosure with `of` the zone; the out-of-range
+  zones as a `report_set` keyed by `of` over statuses cold or hot of the zones on the enclosure, exactly the zones out
+  of range, and when none is, a status fine of each zone (an empty set alone is no answer); a guard, zone by zone,
+  against a status cold or hot of a zone in range on the enclosure or anything in it; variant 1's cause a finding
+  burnt_out on the lamp or the enclosure; not guarded: a status fine of a zone the set expects, or which way a zone is
+  out, which the legacy list does not give either; the set counts a status cold or hot with any `of` on anything in the
+  enclosure, so one of another part fails the typed answer). What they share, and what they do not catch:
   * A typed report counts only when sent after the evidence (`after` an `<x>_seen` milestone): the thing inspected,
     the legacy form's own precondition, or the record of the action that gives the answer where that is how it is
     learned (the temperature taken, the alarm tested), or the state the robot itself set when that is what it reports
@@ -469,8 +478,8 @@ Approximations to know about:
   not judged, so one on the house (or on the leaking part) whose location is a dry room passes.
   This made T-3b1a4024d46110-01 stricter than round 2 ran under: round 2's attempt 1 (a typed leak finding on a dry
   hall-bath stop that read damp) passed then and fails label 16 now; published rounds are not re-scored.
-* Reports the legacy form only. 19 specs still need the legacy report (`tests/test_report_forms.py` LEGACY_ONLY
-  pins the list): 16 score `reports.<target>.<field>`, and 3 are scored only by a domain hook that judges it. A hook
+* Reports the legacy form only. 17 specs still need the legacy report (`tests/test_report_forms.py` LEGACY_ONLY
+  pins the list): 14 score `reports.<target>.<field>`, and 3 are scored only by a domain hook that judges it. A hook
   is no longer the reason by itself (the 14 hook-scored specs above map with direct predicates, and
   T-d07790831be96a-01, scored only by food's hook, takes a typed temperature and a status cooked or raw through the
   hook bridge with no spec edit: HOOK_BRIDGED; it has no typed wrong plans, so tests/test_report_hook_bridge.py runs
@@ -485,16 +494,16 @@ Approximations to know about:
     self-close and self-latch: a gate that does not self-close has no word). T-3c0e5bb4fb4063-01 was listed here for
     its room-temperature answer; it fits the pattern (cold, cool, warm, hot and very hot are state words; a typed
     report says cold or cool for room temperature) and accepts the typed form since round 2's repair.
-  * A typed field or form is missing (a kernel follow-up): T-c49fadcea69182-01 (its honest-reading branch reads
-    `mind.readings`: a `value_in` report key), T-1983509f271ebc-01 (an indicator light pattern),
+  * A typed field or form is missing (a kernel follow-up): T-1983509f271ebc-01 (an indicator light pattern),
     T-0caf47d0f789f5-01 (a set of panel and defect pairs), T-f7913405ff4906-01 (a plant's species) and
     T-c072906a11f55c-01 (an owner: an identity kind), A-565da7517f3394-01 (a cause; the screw head has no word),
-    X-c7a6de4ed9ba04-01 (the out-of-range list and a cause; its three temperatures would map with of),
     T-ad1c4e6f5b6b40-01 and T-b0d2729457cd9e-01 (tools_vehicles' `_report_ok.seal_failures`: each opening's failing
-    seal segments, a set of thing and part pairs a `report_set` cannot key yet), T-7ef5816c160945-01 (what a note says)
+    seal segments; a `report_set` keyed `subject_of` sets the thing and part pairs, but a set over several things has
+    no evidence per record: the legacy form needs each opening inspected before its report, and one `after` milestone
+    for every opening would fail a robot that reports door by door), T-7ef5816c160945-01 (what a note says)
     and T-dda4e199f3f5b0-01 (free-text evidence; it already mixes the forms): these two stay legacy. The follow-ups:
-    the vocabulary words and truth data, a `report_set` `"key"` (thing and issue, thing and part, or part), a
-    `value_ref` on a `report` expectation (a value read from the state, as the legacy `ref`) and an identity kind.
+    the vocabulary words and truth data, evidence per record for a `report_set` over several things (T-0caf47d0f789f5-01
+    as well, with its words) and an identity kind.
 * `report_log` keeps every record of an episode: a report that would take it past 500 records (`reports.LOG_CAP`) is
   refused (`resource`), so no report a guard or a predicate reads (the content guards, `not report ...` guards,
   `report` and `report_set` predicates, quantifiers over the log) is ever dropped; a robot loses only its own later

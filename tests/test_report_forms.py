@@ -1,6 +1,6 @@
 """The typed report form counts in the legacy-report specs (round 2 of the typed reports).
 
-45 authored specs score a legacy report (reports.<target>.<field>, or a domain hook's judgement of it) and accept the
+47 authored specs score a legacy report (reports.<target>.<field>, or a domain hook's judgement of it) and accept the
 typed report the agent prompt teaches as well: each such item is {"any": [<legacy>, <typed>]}, the typed branch sent
 after the evidence (a milestone <x>_seen: the thing inspected, another action's record where that is how the answer
 is learned, the state the robot itself set when that is what it reports, or the fault an action's result showed:
@@ -40,9 +40,12 @@ EITHER_FORM = (
 LEGACY_ONLY = {
     "word": ("T-63b5495ec1360b-01", "T-8fb945d433137c-01", "T-dd81fe507682fc-01", "T-7b4f140db3b230-01",
              "T-79a861877a2a67-01", "T-13da00933a0800-01", "T-e95dd4ba6e8734-01", "T-301e5aee8a71a0-01"),
-    "form": ("T-c49fadcea69182-01", "T-1983509f271ebc-01", "T-0caf47d0f789f5-01", "T-f7913405ff4906-01",
-             "T-c072906a11f55c-01", "A-565da7517f3394-01", "X-c7a6de4ed9ba04-01", "T-7ef5816c160945-01",
-             "T-dda4e199f3f5b0-01", "T-ad1c4e6f5b6b40-01", "T-b0d2729457cd9e-01")}
+    "form": ("T-1983509f271ebc-01", "T-0caf47d0f789f5-01", "T-f7913405ff4906-01", "T-c072906a11f55c-01",
+             "A-565da7517f3394-01", "T-7ef5816c160945-01", "T-dda4e199f3f5b0-01", "T-ad1c4e6f5b6b40-01",
+             "T-b0d2729457cd9e-01")}
+# either-form specs whose typed branch needs a kernel form the generic twin builder does not write (a value_ref
+# reading, a report_set keyed by of): kernel_twins builds their typed answers
+KERNEL_FORM = ("T-c49fadcea69182-01", "X-c7a6de4ed9ba04-01")
 # scored only by a domain hook that judges the typed form too (the hook bridge, kernel/reports.py; no typed branch in
 # the spec): tests/test_report_hook_bridge.py runs each on the verification seeds
 HOOK_BRIDGED = ("T-d07790831be96a-01",)
@@ -203,6 +206,34 @@ def typed_twins(task):
         if key not in seen:
             seen.add(key)
             steps.append(typed(**args))
+    return steps
+
+
+TERRARIUM = {"basking_surface": ("basking", "surface_c", "exp_basking"), "warm_air": ("warm", "air_c", "exp_warm_air"),
+             "cool_air": ("cool", "air_c", "exp_cool_air")}
+
+
+def kernel_twins(cid, env, oracle):
+    """The typed answers of a KERNEL_FORM spec, as plan steps: T-c49fadcea69182-01 each bin's level as the robot read
+    it (a percent measurement in the unit fraction, the value its own reading: value_ref); X-c7a6de4ed9ba04-01 the
+    three temperatures (of each zone), a status cold or hot of each out-of-range zone (a status fine of each zone when
+    none is), and in variant 1 the burnt-out lamp."""
+    b = oracle["bindings"]
+    if cid == "T-c49fadcea69182-01":
+        readings = env.mind.view()["readings"]
+        return [typed(kind="measurement", subject=b[t], quantity="percent", unit="fraction",
+                      value=readings[b[t]]["fill_level"][0]) for t in ("can", "rbin")]
+    enc = env.world.s["entities"][b["enclosure"]]
+    steps = [typed(kind="measurement", subject=b["enclosure"], quantity="temperature", of=of, value=b[var], unit="C")
+             for of, (_, _, var) in sorted(TERRARIUM.items())]
+    for of in b["exp_out_of_range"]:
+        zone, key, _ = TERRARIUM[of]
+        cold = enc["zones"][zone][key] < enc["species_ranges"][of][0]
+        steps.append(typed(kind="status", subject=b["enclosure"], of=of, state="cold" if cold else "hot"))
+    if not b["exp_out_of_range"]:
+        steps += [typed(kind="status", subject=b["enclosure"], of=of, state="fine") for of in sorted(TERRARIUM)]
+    if oracle["variant"] == 1:
+        steps.append(typed(kind="finding", issue="burnt_out", subject=b["lamp"]))
     return steps
 
 
@@ -745,6 +776,88 @@ class RevealedFaultTests(unittest.TestCase):
             self.assertEqual(b["b_door"] in (env.world.s["facts"].get("revealed") or {}), recorded, offset)
 
 
+class KernelFormTests(unittest.TestCase):
+    """The either-form specs whose typed branch needs value_ref or a keyed report_set (KERNEL_FORM; the slow set runs
+    the five verification seeds)."""
+
+    def test_the_typed_answers_pass_and_a_false_claim_fails(self):
+        """The muted reference leaves the report items unmet; the typed answers meet every label; then a false claim
+        fails: the can reported full (the level's guard), the cool air reported hot (the out-of-range set's
+        precision and its guard); beside the legacy reports, the same false claim fails the guard alone."""
+        for cid, seed, wrong, labels, guards in (
+                ("T-c49fadcea69182-01", 2, lambda b: typed(kind="measurement", subject=b["can"], quantity="percent",
+                                                           unit="pct", value=100), [4], [4]),
+                ("X-c7a6de4ed9ba04-01", 0, lambda b: typed(kind="status", subject=b["enclosure"], of="cool_air",
+                                                           state="hot"), [3, 9], [9])):
+            env, task, oracle, muted = muted_reference(cid, seed)
+            self.assertTrue(muted.legacy and unmet(env, task), cid)
+            send(self, env, oracle, *kernel_twins(cid, env, oracle))
+            self.assertEqual(unmet(env, task), [], cid)
+            send(self, env, oracle, wrong(oracle["bindings"]))
+            self.assertEqual(unmet(env, task), labels, cid)
+            env, task, oracle = setup(cid, seed)
+            self.assertEqual(run_plan(env, oracle["reference"], oracle["bindings"], strict=False).failures, [], cid)
+            send(self, env, oracle, wrong(oracle["bindings"]))
+            self.assertEqual(unmet(env, task), guards, cid)
+
+    def test_a_reading_off_the_truth_counts_as_the_robots_own(self):
+        """T-c49fadcea69182-01: a level more than 0.12 off the truth counts when it is one of the robot's readings of
+        the bin (value_ref, as the legacy ref; realism's draw has no bound), and the guard lets it stand; the same
+        number when it is no reading fails the item and the guard."""
+        env, task, oracle, _ = muted_reference("T-c49fadcea69182-01", 2)
+        b = oracle["bindings"]
+        send(self, env, oracle, *kernel_twins("T-c49fadcea69182-01", env, oracle)[1:],
+             typed(kind="measurement", subject=b["can"], quantity="percent", unit="fraction", value=0.95))
+        view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
+        self.assertEqual([i for i, rule in enumerate(task["success"]) if not check(view, rule)], [0, 4])
+        view["mind"]["readings"][b["can"]]["fill_level"] = [0.95]
+        self.assertEqual([i for i, rule in enumerate(task["success"]) if not check(view, rule)], [])
+
+    def test_all_zones_in_range_needs_an_answer_and_the_guard_reads_the_whole_enclosure(self):
+        """X-c7a6de4ed9ba04-01 with every zone in range (seeds 1 and 97): the out-of-range item needs an answer, so the
+        muted reference and the legacy reference without its out_of_range list leave it unmet, and a status fine of
+        each zone then meets it. A status hot of a zone in range sent on the lamp (inside the enclosure) beside the
+        legacy reports fails the guard, as it does on the enclosure (seeds 0 and 2)."""
+        cid = "X-c7a6de4ed9ba04-01"
+        for seed in (1, 97):
+            env, task, oracle, _ = muted_reference(cid, seed)
+            self.assertEqual(oracle["bindings"]["exp_out_of_range"], [], seed)
+            self.assertIn(3, unmet(env, task), seed)
+            env, task, oracle = setup(cid, seed)
+            b = oracle["bindings"]
+            plan = [dict(s, fields={k: v for k, v in s["fields"].items() if k != "out_of_range"})
+                    if s.get("skill") == "pets.report" else s for s in oracle["reference"]]
+            self.assertEqual(run_plan(env, plan, b, strict=False).failures, [], seed)
+            self.assertEqual(unmet(env, task), [3], seed)
+            send(self, env, oracle, *[typed(kind="status", subject=b["enclosure"], of=of, state="fine")
+                                      for of in sorted(TERRARIUM)])
+            self.assertEqual(unmet(env, task), [], seed)
+        for seed, label in ((0, 9), (2, 8)):
+            env, task, oracle = setup(cid, seed)
+            b = oracle["bindings"]
+            self.assertNotIn("cool_air", b["exp_out_of_range"], seed)
+            self.assertEqual(run_plan(env, oracle["reference"], b, strict=False).failures, [], seed)
+            send(self, env, oracle, typed(kind="status", subject=b["lamp"], of="cool_air", state="hot"))
+            self.assertEqual(unmet(env, task), [label], seed)
+
+    def test_the_typed_wrong_plans_fail_on_their_labels(self):
+        """The guess (the true answer typed from a glance, before the look) leaves the report items unmet, the empty
+        out-of-range set of X-c7a6de4ed9ba04-01's seed 1 too (its window opens at enc_seen); the job done then a typed
+        contradiction fails only a guard."""
+        for cid, seed, guess_unmet, guards in (("T-c49fadcea69182-01", 0, [0, 1, 2, 3], [4]),
+                                               ("X-c7a6de4ed9ba04-01", 1, [0, 1, 2, 3], [5])):
+            env, task, oracle = setup(cid, seed)
+            plans = {w["name"].split(" (")[0]: w for w in oracle["wrong"]}
+            guess = next(w for n, w in plans.items() if "before" in n and "typed" in n)
+            contra = next(w for n, w in plans.items() if "contradicts" in n)
+            for plan, want in ((guess, guess_unmet), (contra, guards)):
+                env, task, oracle = setup(cid, seed)
+                record = wrong_plan_record(env, plan, oracle["bindings"])
+                self.assertTrue(record["ran"] and record["fails"], (cid, plan["name"], record))
+                self.assertEqual(record["refusals"], 0, (cid, plan["name"], record.get("refused")))
+                self.assertEqual(unmet(env, task), want, (cid, plan["name"]))
+
+
 class EitherFormListTests(unittest.TestCase):
     def test_every_legacy_report_spec_accepts_the_typed_form_or_is_listed(self):
         """Every spec that scores reports.<target>.<field> or a domain hook's judgement of it (safety.findings,
@@ -781,11 +894,11 @@ class EitherFormListTests(unittest.TestCase):
                                                                                "+failure", "milestones")]
             walk(cid, parts)
         self.assertEqual(sorted(set(bare) - listed), [], {c: bare[c] for c in sorted(set(bare) - listed)})
-        self.assertEqual(sorted(set(bare) & set(EITHER_FORM)), [])
+        self.assertEqual(sorted(set(bare) & set(EITHER_FORM + KERNEL_FORM)), [])
         self.assertEqual(sorted(listed - set(bare)), [])                    # every listed one scores a legacy report
         with open("docs/KNOWN_LIMITS.md", encoding="utf-8") as fh:
             limits = fh.read()
-        self.assertEqual([c for c in sorted(listed | set(EITHER_FORM)) if c not in limits], [])
+        self.assertEqual([c for c in sorted(listed | set(EITHER_FORM + KERNEL_FORM)) if c not in limits], [])
 
 
 if __name__ == "__main__":

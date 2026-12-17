@@ -102,8 +102,11 @@ descendant of an id; entities only), `room` (root room), and any field compared 
 
 `report` holds when any `report_log` record matches its expectations; `"after"` (a milestone, `"phase:<id>"` or
 seconds) and `"before_s"` (seconds after `after`, or absolute without it) bound the record times. `report_set` holds
-when precision >= `min_precision` and recall >= `min_recall` (default 1.0 each). The matching itself is
-`kernel/reports.py` (docs/DIALOGUE.md).
+when precision >= `min_precision` and recall >= `min_recall` (default 1.0 each), over the reported subjects, or with
+`"key"` over thing and issue pairs (`"subject_issue"`: `"<id>:<issue>"`), thing and part pairs (`"subject_of"`:
+`"<id>:<of>"`) or parts (`"of"`, which also counts records without a subject); `expected` entries are compared in
+their normal form (issue synonyms, `dialogue.phrase` for an of). The matching itself is `kernel/reports.py`
+(docs/DIALOGUE.md).
 
 ## Temporal keys (kernel v3.1, `kernel/monitor.py`)
 
@@ -348,8 +351,10 @@ writes the git-ignored `catalog/analysis/batches/`).
 | `expect`, `mistake`, `mistake_fix`, `variants`, `modes`, `expect_budget` | wrong plans | required `expect` (failure patterns) and `mistake` (top-level step indices); `mistake_fix` (default: the aligned reference steps); the variants (indices) and modes (`own`, `eval`) the plan applies to; `expect_budget` a reason for a budget-only failure (14.1) |
 | `key_claims` | user-simulator messages (setup) | claim patterns replacing keyword `key_facts` for relays (13.4) |
 | `said` | predicate form | speech content `{"said": {"to", "asserts": [claim patterns], "forbids": [...], "heard", "audience", "after", "before_s", "same_utterance", "founded"}}` (13.2, kernel/speech.py); a claim pattern names `kind` (state, issue, none_found, quantity, time, commit, directive, refusal, attribution, location), `subject`, `value` and, for location claims and placement commits, `place`, `relation` (in, on), `place_kind` (room, entity); a factual claim (state, issue, none_found, quantity, location) counts only when founded (perceived first, 15.3); a denied ("it is not true that X"), voided or retracted claim asserts nothing |
-| `"as_of": "observed"` | `report` / `report_set` bodies | compare with the truth at the supporting observation's time (15.2) |
+| `"as_of": "observed"` | `report` / `report_set` bodies | compare with the truth at the supporting observation's time (15.2); a `report_set` is scored against its `expected` list, so there it reaches only the verifier's perceivability check of the records the set scores |
 | `"held": false` | `report` bodies | a record that does not hold: with `value` / `tol`, a reading outside the window (canonical units, any unit; a list of values: outside every window); with `"as_of": "report"`, a claim not true when made (a finding or status the truth did not confirm, a denial the truth refuted); a task using `as_of` stores report truth, legacy issue reports included (docs/DIALOGUE.md) |
+| `"value_ref": path` | `report` bodies | the value, or list of values (any of them), a state path holds at evaluation, compared as `value` is (the legacy `ref`: a robot's own readings, `mind.readings.<id>.<field>`); with `"held": false`, a record outside every one of them (no value there: every record) |
+| `"key"` | `report_set` bodies | what the set counts per record: `subject` (default), `subject_issue`, `subject_of` or `of` (above) |
 | `"covers": X` | `report` bodies | a record whose scope holds X (X itself, a container it is in, its room or the house): `{"not": {"report": {"kind": "none_found", "issue": I, "covers": X}}}` forbids a denial of I on X in any scope (a none_found's issue may be given as `of`) |
 
 **Timing items** (kernel/monitor.py, WP3): `trigger` and `act` are predicates or milestone names (a phase's item names

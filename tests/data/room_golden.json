@@ -312,6 +312,13 @@
     "partial record (precedents 91bf8bf, 0338a3e, 507d313): only these 4 spec entries, each computed twice with golden.py's run_spec on seed 0 (equal) and leaf-diffed against the same run on main; the 8 runs and 238 of the other 239 spec entries match theirs (golden.py check --all); the 239th, T-e262f715d0bd60-01, keeps its old pin (fails the golden's plain run with house.held_open:gate_1, a known open item)"
    ],
    "date": "2026-12-12"
+  },
+  {
+   "by": "fix/pilot-mechanisms",
+   "classes": [
+    "the seed-0 reference pin of T-35efe739c7c779-01 after its pilot fix (patio house and adult phone pinned and the yard checked from the patio before locking or reporting) and no other path (golden.py diff of dump --all before and after: 1 of 275 files changed)"
+   ],
+   "date": "2026-12-14"
   }
  ],
  "modes": [
@@ -2021,9 +2028,9 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "1a23f599043c6651dce7c0e5aaed26613217ad2fb59cce0d83eb996e4acc5337",
-   "steps": 4,
-   "time_s": 14.0
+   "state": "ccae5fcb69867ad488125c6cf48d0509fb1db2a5104614641c92685650c38555",
+   "steps": 7,
+   "time_s": 32.0
   },
   "T-37ca38ac7f1389-01": {
    "passes": true,
