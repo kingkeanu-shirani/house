@@ -266,9 +266,10 @@ wear, take_off.
 
 ## 9. The slow set
 
-* **What.** `tests/slow_<topic>.py` holds tests too slow for the default suite (about 10 CPU seconds to 13 minutes each:
-  multi-day simulated waits, a full-level verification). The default suite keeps a fast form of the same check (a
-  smaller input or a twin); the slow test keeps the original. A check is moved, never dropped. Examples:
+* **What.** `tests/slow_<topic>.py` holds tests too slow for the default suite (about 10 CPU seconds to 35 minutes each:
+  multi-day simulated waits, a full-level verification, `tests/slow_spec_sample.py`'s two-level check of the authored
+  schema-4 specs). The default suite keeps a fast form of the same check (a smaller input or a twin); the slow test
+  keeps the original. A check is moved, never dropped. Examples:
   `tests/slow_eval_viewer.py` (a smaller input), `tests/slow_outdoor_plants_garden.py` and `_care.py`,
   `tests/slow_food.py`, `tests/slow_climate.py` (multi-day waits, with twins).
 * **Naming.** The default pattern `test_*.py` never matches `slow_*.py`, so `tools/green_tests.py N` and
@@ -288,8 +289,8 @@ wear, take_off.
   no equality check, and the file's docstring says why. `only_systems` cuts `plugins.SYSTEMS` in place and restores it
   in a `finally`. outdoor_plants' "is cleaning.drying registered" is not cached: it is read from the list as it is,
   so inside a cut that leaves cleaning.drying out it says no.
-* **CI.** The `slow` job of `.github/workflows/ci.yml` runs `python tools/green_tests.py 4 "slow_*.py"` on every push
-  and pull request: every domain, normal and strict, Python 3.9 and 3.14, Linux and Windows, fail-fast off. It is not
+* **CI.** The `slow` job of `.github/workflows/ci.yml` runs `python tools/green_tests.py 4 "slow_*.py"` on every pull
+  request and push to main: every domain, normal and strict, Python 3.9 and 3.14, Linux and Windows, fail-fast off. It is not
   informational (no `continue-on-error`): a red leg turns CI red, as the unit suite and the perf job do.
   `tests/test_ci_tools.py` pins it.
 * **No perf marks.** A slow file never reads `HOUSE_SIM_PERF_TESTS` or calls `wall_clock_bound`: the perf registry
@@ -297,3 +298,38 @@ wear, take_off.
 * **Run it.** `python tools/green_tests.py 4 "slow_*.py"` (both modes), or one file with
   `python -m unittest tests.slow_eval_viewer`. Every `green_tests.py` run writes `results/green_tests.json` and replaces
   the last one; add `--json FILE` to keep both.
+
+## 10. CI's spec sample
+
+* **What.** The `specs` job of `.github/workflows/ci.yml` checks every authored spec on seed 41 (`python
+  tools/run_check.py run --all --seeds 41 --shard I/N --workers 4 --role ci --allowlist`), on Ubuntu and Windows,
+  Python 3.9 and 3.14, in N shards, a job each (`spec shard (<os>, Python <py>, <i>/<N>)`), beside the unit suite.
+  `--shard I/N` takes every N-th spec of the list from the I-th: the shards are disjoint and together check every spec
+  once per configuration (`tests/test_ci_tools.py` pins both). The job keeps each shard's hash-chained check log as an
+  artifact. One more job, `spec sample` (`sample`: `needs` the shard job, `if: always()`), passes only when the shard
+  job's combined result is `success`, so a failed, cancelled or skipped shard turns it red; it is the check the
+  "Protect main" ruleset is to require for the spec sample (HUMAN_REVIEW.md 2.3: until the owner adds it, a red
+  shard blocks nothing).
+* **Level.** On a forced seed a schema-4 spec is judged on G1 and G2 only (the bar legacy specs meet there). Stages
+  S0-S4 decide both at every level, so `run_check.py` runs it at the quick level when `--seeds` is given and
+  `--level` is not: the same verdict without the standard level's batteries (S5), which are information only there.
+  `tests/slow_spec_sample.py` compares the two levels on the authored schema-4 specs, `tests/test_ci_tools.py` on
+  specs that fail G1 or G2.
+* **How many shards.** 4 today. Raise N when the slowest shard nears 45 minutes of spec checks; watch it after a batch
+  of specs merges. On this repository's development machine, seed 41: a legacy spec costs 3.9 CPU-s on average (908 for
+  the 231), a schema-4 pilot spec 100.4 at quick (1,205 for the 12; 1,977 at standard: quick costs about 0.6 of
+  standard). These absolute times depend on the machine's load (an independent run measured 879 and 1,474 CPU-s for the
+  12, the same ratio); the runner factor below is calibrated from the same measurements, so the projection holds as a
+  ratio. Today's sample models at 897 s on 4 workers before the quick level and 636 s after; CI's slowest observed spec
+  step, 45.5 minutes (Ubuntu, Python 3.9), makes a runner about 3.05 times this machine, so that configuration drops to
+  about 32 minutes (a model, not a CI measurement). The shards are not even: round robin puts 0, 4, 5 and 3 of the 12
+  schema-4 specs in shards 1 to 4, and measured here shard 3 takes 1.4 to 1.5 times the mean (389 of 1,065 s; another
+  run 484 of 1,381), so the slowest shard models at 11 to 12 minutes, not 8. The catalog the core-500 wave ends with
+  (743 authored specs: 231 legacy and 512 schema-4) costs 908 + 512 x 100.4 = 52,300 CPU-s, 665 minutes of spec checks
+  per configuration on 4 workers at that speed; simulated with the measured costs (round robin, one schema-4 spec per
+  worker, the last one's tail), the slowest of 16 shards takes 54 minutes in the median catalog and 60 at the 95th
+  percentile (14 shards: 60 and 66), so that catalog needs more than 16 to stay under 45. The new specs are assumed to
+  cost like the 12 pilot specs; recount when they do not.
+* **Changing the count** edits N where ci.yml has it (the matrix list, the `/N` of the command and of the job name)
+  and in `tools/run_ci_local.py`'s copy of the command; `tests/test_ci_tools.py` fails until all agree. No ruleset
+  change: the ruleset is to require `spec sample`, not the shards, whose names change with N.

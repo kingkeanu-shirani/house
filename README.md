@@ -303,10 +303,10 @@ waits ([docs/CONVENTIONS.md](docs/CONVENTIONS.md) section 9). Every run except `
 
 `run_ci_local.py` runs CI's steps in order with CI's environment (a throwaway home, `HOUSE_AI_FORBID_NETWORK=1`, no
 inherited `HOUSE_SIM_*`, `HOUSE_AI_*` or `PYTHON*` variable; perf with headroom 2). `--only STEP` and `--skip STEP`
-pick steps (lint, unit-normal, unit-strict, spec-sample, slow, perf); it exits 1 if any failed and prints where the
-results are.
+pick steps (lint, unit-normal, unit-strict, spec-sample, slow, perf; spec-sample runs every shard in turn), `--jobs N`
+sets the parallel processes (CI: 4); it exits 1 if any failed and prints where the results are.
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and pull request, offline
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every pull request and push to main, offline
 (`HOUSE_AI_FORBID_NETWORK=1`), with a throwaway home and no secrets. Its allowlist of known spec failures,
 [tests/data/known_failing.json](tests/data/known_failing.json), is empty.
 
@@ -314,9 +314,14 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and
   1. `tools/py39_lint.py`;
   2. `tools/green_tests.py 4 --modes <mode>`: every `tests/test_*.py` in its own process, wall-clock bounds relaxed;
      a skip or expected failure fails it unless its reason is an environment reason listed in the tool's
-     `ENVIRONMENT_SKIPS` (no `/proc`, setuptools, git or bash, the 3.12 tokenizer, mujoco);
-  3. in the normal leg only, `tools/run_check.py run --all --seeds 41 --workers 4 --allowlist`: every authored spec
-     (initial state, idle, reference and wrong plans).
+     `ENVIRONMENT_SKIPS` (no `/proc`, setuptools, git or bash, the 3.12 tokenizer, mujoco).
+- **specs**, the spec sample, on the same systems and Pythons in 4 shards, a job each (`spec shard (<os>, Python
+  <py>, <I>/4)`): `tools/run_check.py run --all --seeds 41 --shard <I>/4 --workers 4 --allowlist`. The shards are
+  disjoint and together check every authored spec once per configuration (initial state, idle, reference and wrong
+  plans); a schema-4 spec runs at the quick level there and is judged on G1 and G2. One job, `spec sample`, passes only
+  when every shard did: it is the check the ruleset is to require (HUMAN_REVIEW.md 2.3), so the count can grow
+  (once the slowest shard nears 45 minutes) without a ruleset change ([docs/CONVENTIONS.md](docs/CONVENTIONS.md)
+  section 10).
 - **slow** on the same systems and Pythons: `tools/green_tests.py 4 "slow_*.py"`, normal and strict. It fails the
   build like the unit suite.
 - **perf** on Ubuntu 24.04 and Windows, Python 3.14: `tools/green_tests.py --perf --attempts 3`, each wall-clock bound

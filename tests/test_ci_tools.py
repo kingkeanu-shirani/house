@@ -10,12 +10,16 @@ tools/gen1_digests.py, the CI workflow that runs them and tools/run_ci_local.py,
   bytecode file of the tree;
 * the allowlist counts only as committed, its entries are validated and dated, and it excuses only the seeds it names;
 * run_check.py records the verdicts itself in a hash-chained log, on legacy and schema-4 specs; on CI's forced seed a
-  schema-4 spec is judged on G1 and G2, the bar legacy specs meet there;
+  schema-4 spec is judged on G1 and G2, the bar legacy specs meet there, at the quick level (the same verdicts as at
+  standard); its shards partition the spec list exactly, and CI's sharded spec sample checks every spec once per
+  configuration, behind one aggregate check that passes only when every shard did;
 * the golden never pins a failing reference the allowlist does not excuse; the fuzzer reports per-action coverage.
 Everything runs on temporary folders; nothing of the project is written.
 """
+import collections
 import contextlib
 import copy
+import glob
 import importlib.util
 import io
 import json
@@ -772,6 +776,28 @@ class RunCheckTests(unittest.TestCase):
                                                   "mismatch": None}, self.log))
         self.assertTrue(line["ok"])
 
+    def test_the_shards_partition_the_spec_list_exactly(self):
+        """CI's sharded spec sample: shards 1..N of the real list (every tasks/authored spec, in the order check() reads
+        them) are disjoint, together are the list, keep its order and differ in size by at most one, for any N; a
+        malformed --shard is refused."""
+        paths = sorted(glob.glob(str(ROOT / "tasks" / "authored" / "*.json")))
+        items = [(spec["catalog_id"], name) for _, specs in run_check.load_files(paths) for spec, name in specs]
+        self.assertGreater(len(items), 200)
+        for count in (1, 2, 3, 5, 6, 7, 8, len(items), len(items) + 3):
+            with self.subTest(count=count):
+                parts = [run_check.shard_of(items, (index, count)) for index in range(1, count + 1)]
+                self.assertEqual(collections.Counter(item for part in parts for item in part),
+                                 collections.Counter(items))
+                self.assertEqual(sum(len(part) for part in parts), len(items))
+                for part in parts:
+                    self.assertEqual(part, sorted(part, key=items.index))
+                self.assertLessEqual(max(map(len, parts)) - min(map(len, parts)), 1)
+        self.assertEqual(run_check.shard_of(items, None), items)
+        self.assertEqual(run_check.parse_shard(" 2/6 "), (2, 6))
+        for bad in ("0/3", "4/3", "3", "1/0", "a/b", "-1/2", "1/2/3"):
+            with self.subTest(bad=bad), self.assertRaises(run_check.argparse.ArgumentTypeError):
+                run_check.parse_shard(bad)
+
     def test_an_edited_entry_breaks_the_chain(self):
         self.run_tool("run", str(self.file), "--ids", "T-run-check-01", "--seeds", "0", "--workers", "1", "--log",
                       str(self.log))
@@ -818,7 +844,8 @@ class ProcessToolTests(unittest.TestCase):
             self.assertIn(needle, text)
         self.assertNotIn("secrets.", text)                  # no secrets, no paid services
         # each job's checks read only that job's own lines, comments left out (ci_jobs)
-        tests_job, slow_job, perf_job = (jobs.get(name, "") for name in ("tests", "slow", "perf"))
+        tests_job, specs_job, slow_job, perf_job = (jobs.get(name, "") for name in ("tests", "specs", "slow", "perf"))
+        self.assertTrue(specs_job, "no specs job")
         self.assertTrue(slow_job, "no slow job")
         self.assertTrue(perf_job, "no perf job")
 
@@ -833,13 +860,43 @@ class ProcessToolTests(unittest.TestCase):
         self.assertIn('run: python tools/green_tests.py 4 --modes ${{ matrix.mode }} --json',
                       step(tests_job, "unit suite"))
         self.assertNotIn("slow_", tests_job)
-        # the spec sample runs once per configuration: in the normal leg, with 4 workers; each leg keeps its results
-        # under its own name (upload-artifact refuses a name that exists)
-        sample = step(tests_job, "spec sample")
-        self.assertIn("if: always() && matrix.mode == 'normal'", sample)
-        self.assertIn("python tools/run_check.py run --all --seeds 41 --workers 4 --role ci --allowlist", sample)
+        self.assertNotIn("run_check.py", tests_job)
         self.assertIn("name: results-${{ matrix.os }}-py${{ matrix.python }}-${{ matrix.mode }}",
                       step(tests_job, "keep the results"))
+        # the spec sample is a job of its own: every configuration (both Pythons, both systems) checks every spec on
+        # seed 41, split into shards 1..N (--shard I/N, the same N in the matrix, the command and the job name: the
+        # shards partition the list, RunCheckTests), each shard a job with 4 workers that keeps its results under its
+        # own name (upload-artifact refuses a name that exists)
+        for needle in ('os: [ubuntu-24.04, windows-latest]', 'python: ["3.9", "3.14"]', "fail-fast: false",
+                       "core.autocrlf false", 'USERPROFILE=$RUNNER_TEMP/home', 'HOUSE_AI_FORBID_NETWORK: "1"'):
+            self.assertIn(needle, specs_job)
+        shards = re.search(r"^ +shard: \[(.*)\]$", specs_job, flags=re.M).group(1).split(", ")
+        count = len(shards)
+        self.assertEqual(shards, [str(i) for i in range(1, count + 1)])
+        # the ruleset "Protect main" requires checks by name (HUMAN_REVIEW.md 2.3): the 14 of the tests, slow and perf
+        # jobs, and the spec sample's one aggregate once the owner adds it; a shard's name carries the count
+        names = {name: re.search(r"^    name: (.*)$", job, flags=re.M).group(1) for name, job in jobs.items()}
+        self.assertEqual(names, {
+            "tests": "unit suite ${{ matrix.mode }} (${{ matrix.os }}, Python ${{ matrix.python }})",
+            "specs": "spec shard (${{ matrix.os }}, Python ${{ matrix.python }}, ${{ matrix.shard }}/" + str(count) +
+                     ")",
+            "sample": "spec sample",
+            "slow": "slow set (${{ matrix.os }}, Python ${{ matrix.python }})",
+            "perf": "wall-clock bounds (${{ matrix.os }}, headroom 2)"})
+        # the aggregate runs after every shard whatever their outcome and is green only when the shard job's combined
+        # result is success: a failed, cancelled or skipped shard turns it red
+        for needle in ("    needs: specs\n", "    if: always()\n",
+                       '        run: test "${{ needs.specs.result }}" = success\n'):
+            self.assertIn(needle, jobs["sample"])
+        # a pull request runs CI on its merge commit, a push only on main: a push to a PR's branch runs nothing twice
+        self.assertIn("\non:\n  push:\n    branches: [main]\n  pull_request:\n", text)
+        sample = step(specs_job, "spec sample")
+        (command, _), = ci_checks(specs_job)
+        prefix = "python tools/run_check.py run --all --seeds 41 --shard ${{ matrix.shard }}/"
+        self.assertTrue(command.startswith(prefix + "{} --workers 4 --role ci --allowlist ".format(count)), command)
+        self.assertNotIn("--level", command)                # quick: run_check.py's default on forced seeds
+        self.assertIn("name: specs-${{ matrix.os }}-py${{ matrix.python }}-shard${{ matrix.shard }}",
+                      step(specs_job, "keep the results"))
         # the slow set: not informational (no continue-on-error), both Pythons and both systems, both modes, every leg
         # runs to the end (fail-fast off) within the unit suite's time limit
         for needle in ('python tools/green_tests.py 4 "slow_*.py" --json', "fail-fast: false", "timeout-minutes: 180",
@@ -851,12 +908,12 @@ class ProcessToolTests(unittest.TestCase):
         # nothing turns a job or its main step off: no condition on the job or on that step, no matrix leg dropped or
         # added, no job informational (the "keep the results" steps carry their own `if: always()`)
         perf_step = step(perf_job, "wall-clock bounds (best of 3, alone, headroom 2)")
-        for job in (tests_job, slow_job, perf_job):
+        for job in (tests_job, specs_job, slow_job, perf_job):
             self.assertIsNone(re.search(r"^    if:", job, flags=re.M))
             self.assertNotIn("exclude:", job)
             self.assertNotIn("include:", job)
             self.assertNotIn("continue-on-error", job)
-        for main_step in (step(tests_job, "unit suite"), step(slow_job, "slow set"), perf_step):
+        for main_step in (step(tests_job, "unit suite"), sample, step(slow_job, "slow set"), perf_step):
             self.assertNotIn("if:", main_step)
         # K-GATE2: the wall-clock bounds are a separate perf job (best of 3, alone), not a step of the correctness job
         # filtered by test-name fragments. Audit fix, Phase 2.3: it fails the build, on both systems (dropping a leg
@@ -868,35 +925,42 @@ class ProcessToolTests(unittest.TestCase):
             self.assertIn(needle, perf_job)
         self.assertEqual([env.get("HOUSE_SIM_PERF_HEADROOM") for _, env in ci_checks(perf_job)], ["2"])
         header = re.sub(r"^ *#.*\n", "", text.split("\njobs:\n", 1)[0], flags=re.M)
-        for elsewhere in (tests_job, slow_job, header):
+        for elsewhere in (tests_job, specs_job, slow_job, header):
             self.assertNotIn("HOUSE_SIM_PERF_HEADROOM", elsewhere)
         self.assertNotIn("--perf", tests_job)
         self.assertNotIn("-k budget", text)
         self.assertNotIn("\t", text)
 
     def test_run_ci_local_runs_cis_own_lines(self):
-        """tools/run_ci_local.py runs on this machine every `python tools/...` step of ci.yml's tests, slow and perf
-        jobs: each command as ci.yml has it, with that job's and step's env (the perf job's headroom 2 included), the
-        unit suite once per matrix mode, after the empty folders every job makes. A ci.yml change without the same
-        change there fails here."""
+        """tools/run_ci_local.py runs on this machine every `python tools/...` step of ci.yml's tests, specs, slow and
+        perf jobs: each command as ci.yml has it, with that job's and step's env (the perf job's headroom 2 included),
+        the unit suite once per matrix mode and the spec sample once per shard, after the empty folders every job makes.
+        A ci.yml change without the same change there fails here."""
         _, jobs = ci_jobs()
         local = _load("run_ci_local_under_test", "tools/run_ci_local.py")
-        ci = {(cmd, tuple(sorted(env.items()))) for name in ("tests", "slow", "perf")
+        ci = {(cmd, tuple(sorted(env.items()))) for name in ("tests", "specs", "slow", "perf")
               for cmd, env in ci_checks(jobs[name])}
         mine = {(cmd, tuple(sorted(dict(local.ENV, **env).items()))) for _, env, cmd, _ in local.STEPS}
         self.assertEqual(len(ci), 5)                        # lint, unit suite, spec sample, slow set, perf
         self.assertEqual(mine, ci)
         modes = re.search(r"^ +mode: \[(.*)\]$", jobs["tests"], flags=re.M).group(1).split(", ")
         self.assertEqual(sorted(m for _, _, cmd, m in local.STEPS if "${{ matrix.mode }}" in cmd), sorted(modes))
-        for name in ("tests", "slow", "perf"):
+        shards = re.search(r"^ +shard: \[(.*)\]$", jobs["specs"], flags=re.M).group(1).split(", ")
+        self.assertEqual([int(local.SHARDS.search(cmd).group(1)) for _, _, cmd, _ in local.STEPS
+                          if local.SHARDS.search(cmd)], [len(shards)])
+        for name in ("tests", "specs", "slow", "perf"):
             self.assertIn("run: mkdir -p " + " ".join(local.FOLDERS) + "\n", jobs[name])
-        # a command as the process gets it: this interpreter, the matrix values, the results folder, --jobs
+        # a command as the process gets it: this interpreter, the matrix values, the results folder, --jobs (for
+        # green_tests.py's count and run_check.py's --workers alike)
         unit = [sys.executable, "tools/green_tests.py", "2", "--modes", "strict", "--json", "/r/green_tests.json"]
         self.assertEqual(local.argv(local.UNIT, "strict", "/r", 2), unit)
-        sample = local.argv(local.STEPS[3][2], None, "/r", 2)
+        sample = local.argv(local.STEPS[3][2], None, "/r", None, 3)
         self.assertEqual(sample[sample.index("--batch"):sample.index("--batch") + 2],
-                         ["--batch", "local-py{}.{}".format(*sys.version_info[:2])])
-        self.assertIn("4", sample)                          # --workers 4: run_check's, not green_tests'
+                         ["--batch", "local-py{}.{}-shard3".format(*sys.version_info[:2])])
+        self.assertEqual(sample[sample.index("--shard") + 1], "3/{}".format(len(shards)))
+        self.assertEqual(sample[sample.index("--workers") + 1], "4")
+        two = local.argv(local.STEPS[3][2], None, "/r", 2, 3)
+        self.assertEqual(two[two.index("--workers") + 1], "2")
 
     def test_run_ci_local_gives_every_step_cis_env_and_reports_a_failure(self):
         """run_ci_local.main() as the processes see it: each step runs from the project folder with a throwaway HOME /
@@ -927,6 +991,31 @@ class ProcessToolTests(unittest.TestCase):
             self.assertEqual(set(planted) & set(env), set())
             self.assertEqual({k: env[k] for k in local.ENV}, local.ENV)
         self.assertEqual([kw["env"].get("HOUSE_SIM_PERF_HEADROOM") for _, kw in steps], [None, "2"])
+
+    def test_run_ci_local_runs_every_shard_of_the_spec_sample(self):
+        """The spec-sample step runs ci.yml's specs command once per shard (I = 1..N), each in its own results folder,
+        so every spec is checked once; a failing shard fails the step and names itself; --jobs sets run_check.py's
+        --workers."""
+        local = _load("run_ci_local_shards_under_test", "tools/run_ci_local.py")
+        count = int(local.SHARDS.search(local.STEPS[3][2]).group(1))
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 1 if "2/{}".format(count) in cmd else 0)
+        out = io.StringIO()
+        with mock.patch.object(local.subprocess, "run", fake_run), mock.patch.object(local, "FOLDERS", ()), \
+                contextlib.redirect_stdout(out):
+            status = local.main(["--only", "spec-sample", "--jobs", "2"])
+        results = re.search(r"^results: (.*)$", out.getvalue(), flags=re.M).group(1)
+        self.addCleanup(shutil.rmtree, results, True)
+        self.assertEqual(status, 1, out.getvalue())
+        self.assertIn("FAILED: spec-sample 2/{}".format(count), out.getvalue())
+        runs = [cmd for cmd in calls if cmd[0] == sys.executable]
+        self.assertEqual([cmd[cmd.index("--shard") + 1] for cmd in runs],
+                         ["{}/{}".format(i, count) for i in range(1, count + 1)])
+        self.assertEqual({cmd[cmd.index("--workers") + 1] for cmd in runs}, {"2"})
+        self.assertEqual(len({cmd[cmd.index("--json") + 1] for cmd in runs}), count)
 
 
 class RunCheckHardenedTests(unittest.TestCase):
@@ -1036,19 +1125,52 @@ class RunCheckHardenedTests(unittest.TestCase):
         self.assertIn("VERDICTS DIFFER", text)
 
     def test_debug_seeds_reach_schema_4_only_when_given_and_the_log_says_so(self):
+        """Forced seeds reach the schema-4 run, which then defaults to the quick level (only G1 and G2 are judged
+        there; S0-S4 decide them); an explicit --level still wins."""
         from house_sim.tasks import verify
-        with mock.patch.object(verify, "verify_many", self.fake_verify_many([("FAIL", {})])):
+        with mock.patch.object(verify, "verify_many", self.fake_verify_many([("FAIL", {}), ("FAIL", {})])):
             self.run_tool("run", str(self.file), "--seeds", "7", "--workers", "1", "--log", str(self.log))
-        self.assertEqual(self.calls[0]["hard_seeds"], [7])
-        self.assertTrue(run_check.read_log(self.log)[0]["options"]["schema4_seeds_forced"])
+            self.run_tool("run", str(self.file), "--seeds", "7", "--level", "standard", "--workers", "1", "--log",
+                          str(self.log))
+        self.assertEqual([(c["hard_seeds"], c["level"]) for c in self.calls], [([7], "quick"), ([7], "standard")])
+        entries = run_check.read_log(self.log)
+        self.assertEqual([(e["options"]["schema4_seeds_forced"], e["options"]["level"]) for e in entries],
+                         [(True, "quick"), (True, "standard")])
+        self.assertEqual(entries[0]["results"][0]["level"], "quick")
+
+    def test_a_shard_checks_its_part_and_rerun_checks_the_same_part(self):
+        """--shard I/N checks every N-th spec from the I-th, records the shard, and `verify --rerun` re-runs that
+        part."""
+        from house_sim.tasks import verify
+        checked = []
+
+        def many(specs, **kwargs):
+            checked.append([spec["catalog_id"] for spec in specs])
+            return [{"catalog_id": spec["catalog_id"], "spec_hash": "h", "passed": True,
+                     "trials": [{"seed": 41, "passed": True}]} for spec in specs]
+        legacy = [dict(copy.deepcopy(self.legacy), catalog_id="T-run-check-6{}".format(i)) for i in range(5)]
+        self.file.write_text(json.dumps({"specs": legacy}), encoding="utf-8")
+        with mock.patch.object(verify, "verify_many", many):
+            code, text = self.run_tool("run", str(self.file), "--seeds", "41", "--shard", "2/3", "--workers", "1",
+                                       "--log", str(self.log))
+            self.assertEqual(code, 0, text)
+            code, text = self.run_tool("verify", "--log", str(self.log), "--rerun", "1", "--workers", "1")
+        self.assertEqual(code, 0, text)
+        self.assertEqual(checked, [["T-run-check-61", "T-run-check-64"]] * 2)
+        entry = run_check.read_log(self.log)[0]
+        self.assertEqual((entry["options"]["shard"], entry["passing"]), ("2/3", ["T-run-check-61", "T-run-check-64"]))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            run_check.build_parser().parse_args(["run", "--all", "--shard", "4/3"])
 
 
 class RunCheckCiSeedsTests(unittest.TestCase):
-    """CI's spec sample (`run --seeds 41`) on schema 4, through the real pipeline at the default (standard) level: a
-    forced seed caps the hardening verdict at PROVISIONAL, so the spec passes on the bar legacy specs meet there, G1 and
-    G2 (the reference passes in every mode; idle and every wrong plan fail for their expected label), and fails when a
-    wrong plan passes, fails for another label or the reference fails. The verdict stays information; legacy specs are
-    judged as before."""
+    """CI's spec sample (`run --seeds 41`) on schema 4, through the real pipeline at its default level on forced seeds
+    (quick): a forced seed caps the hardening verdict at PROVISIONAL, so the spec passes on the bar legacy specs meet
+    there, G1 and G2 (the reference passes in every mode; idle and every wrong plan fail for their expected label), and
+    fails when a wrong plan passes, fails for another label or the reference fails. The verdict stays information;
+    legacy specs are judged as before. At standard every spec gets the same G1, G2 and verdict (S0-S4 decide them; the
+    batteries standard adds are information there), which is why CI runs quick (tests/slow_spec_sample.py: the same
+    on the authored specs)."""
 
     def test_forced_seeds_judge_a_schema_4_spec_on_g1_and_g2(self):
         from tests.test_verify_hardening import HOLDS, TO_TABLE, book_spec, legacy_spec
@@ -1063,27 +1185,38 @@ class RunCheckCiSeedsTests(unittest.TestCase):
                            wrong=[dict(copy.deepcopy(TO_TABLE), expect=["fail:book_broken"]), copy.deepcopy(HOLDS)]),
                  book_spec(catalog_id="T-run-check-54", reference=copy.deepcopy(TO_TABLE["plan"])),
                  dict(legacy_spec(), catalog_id="T-run-check-55")]
-        path, log = tmp / "batch.json", tmp / "log.jsonl"
+        path = tmp / "batch.json"
         path.write_text(json.dumps({"specs": specs}), encoding="utf-8")
-        out = io.StringIO()
-        # no split key from the developer's home or environment (the private stages would run): as on CI
-        with mock.patch.dict(os.environ, {"HOUSE_AI_CHECK_LOG_DIR": str(tmp / "domain_logs"),
-                                          "HOUSE_AI_SPLIT_KEY": ""}), \
-                mock.patch("house_sim.eval.splits.private_dir", return_value=tmp / "home" / ".house_ai"), \
-                contextlib.redirect_stdout(out):
-            code = run_check.main(["run", str(path), "--seeds", "0", "--workers", "1", "--role", "ci", "--allowlist",
-                                   "--log", str(log)])
-        text = out.getvalue()
-        self.assertEqual(code, 1, text)
-        entry = run_check.read_log(log)[0]
-        self.assertEqual((entry["options"]["level"], entry["options"]["schema4_seeds_forced"]), ("standard", True))
+        entries, texts = {}, {}
+        for level in ("quick", "standard"):
+            out, log = io.StringIO(), tmp / "{}.jsonl".format(level)
+            # no split key from the developer's home or environment (the private stages would run): as on CI
+            with mock.patch.dict(os.environ, {"HOUSE_AI_CHECK_LOG_DIR": str(tmp / "domain_logs"),
+                                              "HOUSE_AI_SPLIT_KEY": ""}), \
+                    mock.patch("house_sim.eval.splits.private_dir", return_value=tmp / "home" / ".house_ai"), \
+                    contextlib.redirect_stdout(out):
+                code = run_check.main(["run", str(path), "--seeds", "0", "--workers", "1", "--role", "ci",
+                                       "--allowlist", "--log", str(log)] +
+                                      (["--level", level] if level == "standard" else []))
+            self.assertEqual(code, 1, out.getvalue())
+            entries[level], texts[level] = run_check.read_log(log)[0], out.getvalue()
+        entry, text = entries["quick"], texts["quick"]     # CI's run: no --level
+        self.assertEqual((entry["options"]["level"], entry["options"]["schema4_seeds_forced"]), ("quick", True))
+        self.assertEqual(entries["standard"]["options"]["level"], "standard")
+
+        def judged(e):
+            return {r["catalog_id"]: (r["verdict"], (r.get("gates") or {}).get("G1"), (r.get("gates") or {}).get("G2"))
+                    for r in e["results"]}
+        self.assertEqual(judged(entry), judged(entries["standard"]))
         results = {r["catalog_id"]: r for r in entry["results"]}
         good = results["T-run-check-51"]
         self.assertEqual((good["verdict"], good["judged_on"], good["gates"]["G1"], good["gates"]["G2"]),
                          ("pass", ["G1", "G2"], True, True))
-        self.assertEqual((good["hardening"], good["level_passes"]), ("PROVISIONAL", False))   # information only
         self.assertIn("PASS T-run-check-51  G1 and G2 on the forced seeds hold;", text)
-        self.assertIn("verdict PROVISIONAL", text)
+        self.assertIn("(information)", text)
+        standard = next(r for r in entries["standard"]["results"] if r["catalog_id"] == "T-run-check-51")
+        self.assertEqual((standard["hardening"], standard["level_passes"]), ("PROVISIONAL", False))   # information
+        self.assertIn("verdict PROVISIONAL", texts["standard"])
         for cid, gate in (("T-run-check-52", "G2"), ("T-run-check-53", "G2"), ("T-run-check-54", "G1")):
             with self.subTest(cid=cid):
                 self.assertEqual((results[cid]["verdict"], results[cid]["gates"][gate]), ("fail", False))
@@ -1097,8 +1230,10 @@ class RunCheckCiSeedsTests(unittest.TestCase):
         self.assertEqual(entry["failing"], ["T-run-check-52", "T-run-check-53", "T-run-check-54"])
         self.assertEqual(entry["allowlisted"], [])
         summary = json.loads(text.strip().splitlines()[-1])
-        self.assertEqual(summary["hardening"]["T-run-check-51"], "PROVISIONAL")
+        self.assertEqual(summary["hardening"]["T-run-check-51"], "FAIL")     # information (standard: PROVISIONAL)
         self.assertFalse(summary["ok"])
+        self.assertEqual(json.loads(texts["standard"].strip().splitlines()[-1])["hardening"]["T-run-check-51"],
+                         "PROVISIONAL")
 
 
 class Gen1DigestsTests(unittest.TestCase):
