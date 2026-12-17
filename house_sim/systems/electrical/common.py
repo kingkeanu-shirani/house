@@ -142,8 +142,7 @@ def robot_acted_on(w, ids):
     """True when the robot physically acted on one of `ids` this episode: a successful physical, non-walking action of
     the engine's action trail targeted it, the kernel's _robot_moved marker sits on it or its supports, or the robot
     wetted it (WET_BY_ROBOT, physical.py: a spill from its pour reaching a kettle base whose ground fault then trips
-    the kitchen circuit). The trail keeps the last 300 actions (kernel request: an uncapped record of what the robot
-    acted on)."""
+    the kitchen circuit). The trail keeps every accepted action on a thing (engine._acted_on), however old."""
     want = {i for i in ids if isinstance(i, str) and i}
     if not want:
         return False
