@@ -54,6 +54,8 @@ ASSUMED = {
     "release_s": (0.5, "MuJoCo probe"), "settle_s": (1.0, "MuJoCo probe"),
     "settle_max_s": (3.0, "extra settling until the target is at rest, at most this long"),
     "rest_speed_mps": (0.01, "at rest below this speed"),
+    "tilt_wrist": ("task C: the fingers (not the palm) hang from a hinge about MuJoCo x through the pads, +-150 deg, damping 0.5 N m s, position servo kp 60 "
+                   "N m/rad, kv 4, +-15 N m", "the gantry has no wrist; a carton held at its centre needs about 1 N m"),
     "moved_m": (0.01, "an item that moves more than this during a simulated verb was struck by the robot or what it "
                       "carries: a HOUSE collision"),
     "pose_tol_m": (0.01, "HOUSE's spot of the target and the measured one agree within this; more is a disagreement"),
@@ -177,19 +179,23 @@ def shell(s, room):
     return out
 
 
-def hand(width, depth, side_yaw=None, close_to=None):
+def hand(width, depth, side_yaw=None, close_to=None, tilt=False):
     """The gantry hand and the rest of the MJCF (it closes the document). side_yaw None: top-down, the palm 0.15 m
     above the pads; a yaw in degrees: the side hand of house_physics/fridge.py, the same pads, links and palm turned
     so the palm stands 0.15 m beside the pads, toward MuJoCo yaw side_yaw (0 = +x), the pads still closing across.
-    close_to: the fingers' lower joint limit (default ASSUMED close_to_m)."""
+    close_to: the fingers' lower joint limit (default ASSUMED close_to_m). tilt (task C): the fingers hang from a wrist
+    hinge robot_tilt about MuJoCo x through the pads, driven by a fifth actuator robot_at (ASSUMED tilt_wrist)."""
     q = value("close_to_m") if close_to is None else close_to
     wrist = [] if side_yaw is None else ['<body name="robot_yaw" euler="0 0 {}">'.format(f(side_yaw)),
                                          '<body name="robot_wrist" euler="0 90 0">']
+    tilted = ['<body name="robot_tilt_body"><joint name="robot_tilt" type="hinge" axis="1 0 0" range="-150 150" '
+              'damping="0.5"/><geom name="robot_tilt_hub" type="sphere" size="0.01" mass="0.05" contype="0" '
+              'conaffinity="0"/>'] if tilt else []
     return ['<body name="robot_hand" gravcomp="1">',
             '<joint name="robot_x" type="slide" axis="1 0 0" range="0 {}"/>'.format(f(width)),
             '<joint name="robot_y" type="slide" axis="0 1 0" range="{} 0"/>'.format(f(-depth)),
             '<joint name="robot_z" type="slide" axis="0 0 1" range="0.3 2.0"/>'] + wrist + [
-            '<geom name="robot_palm" type="box" pos="0 0 0.15" size="0.03 0.21 0.01" mass="2"/>',
+            '<geom name="robot_palm" type="box" pos="0 0 0.15" size="0.03 0.21 0.01" mass="2"/>'] + tilted + [
             '<body name="robot_finger_l" gravcomp="1">',
             '<joint name="robot_fl" type="slide" axis="0 -1 0" range="{} 0.3"/>'.format(f(q)),
             '<geom name="robot_pad_l" type="box" pos="0 0 0.01" size="0.015 0.005 0.01" mass="0.05"/>',
@@ -198,13 +204,14 @@ def hand(width, depth, side_yaw=None, close_to=None):
             '<joint name="robot_fr" type="slide" axis="0 1 0" range="{} 0.3"/>'.format(f(q)),
             '<geom name="robot_pad_r" type="box" pos="0 0 0.01" size="0.015 0.005 0.01" mass="0.05"/>',
             '<geom name="robot_link_r" type="box" pos="0 0.004 0.08" size="0.01 0.005 0.06" mass="0.05"/></body>'] + [
-            "</body>"] * (len(wrist) + 1) + ["</worldbody>",
+            "</body>"] * (len(wrist) + len(tilted) + 1) + ["</worldbody>",
             '<equality><joint joint1="robot_fr" joint2="robot_fl" polycoef="0 1 0 0 0" solref="0.004 1"/></equality>',
             "<actuator>",
             '<position name="robot_ax" joint="robot_x" kp="2000" kv="120" forcerange="-150 150"/>',
             '<position name="robot_ay" joint="robot_y" kp="2000" kv="120" forcerange="-150 150"/>',
             '<position name="robot_az" joint="robot_z" kp="2000" kv="120" forcerange="-150 150"/>',
-            '<position name="robot_grip" joint="robot_fl" kp="2000" kv="40" forcerange="-20 20"/>',
+            '<position name="robot_grip" joint="robot_fl" kp="2000" kv="40" forcerange="-20 20"/>'] + (
+            ['<position name="robot_at" joint="robot_tilt" kp="60" kv="4" forcerange="-15 15"/>'] if tilt else []) + [
             "</actuator>", "</mujoco>"]
 
 

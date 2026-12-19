@@ -3,6 +3,7 @@ its one-room setup override and its plans. HOUSE's check of each spec is unchang
 
 Task A: put the milk away (T-ea2be64edfb17d-01, verb place, relation in, a fridge shelf), house_physics/fridge.py.
 Task B: shut the fridge over a protruding jar (T-946704aff89ecf-01, seam verb close), house_physics/door_provider.py.
+Task C: pour a measured amount of broth (T-686df131c7c736-01, seam verb pour), house_physics/carton_provider.py.
 Each task's pre-registration (house_physics/prereg_<task>_r1.json, anchored by its sha256 file) was committed alone,
 before the code that runs its HOUSE plans with the engine (house_physics/run4.py).
 """
@@ -110,6 +111,20 @@ def b_seed():
 
 B_SEED = 0                              # b_seed(), pinned (tests/test_physics_door.py recomputes it)
 
+# ----- task C: pour a measured amount of broth ----------------------------------------------------------------------
+C_SPEC = "T-686df131c7c736-01"          # "Pour a measured amount of broth" (plumbing_liquids)
+C_WRONG = ("pours fast from the full carton (it glugs and splashes)", "pours with the carton's spout on the low side",
+           "leaves the carton open on the counter")
+
+
+def c_spec():
+    """Task C's spec: the authored spec unchanged (its setup already puts the robot in the kitchen)."""
+    specs, _ = load_authored()
+    return _override(C_SPEC, copy.deepcopy(specs[C_SPEC]["setup"]))
+
+
+C_SEED = 0                              # the first gen-2 house (seeds 0-99): the spec builds at every seed
+
 TASKS = {
     "A": {"spec": A_SPEC, "seed": A_SEED, "make": a_spec, "target": "g_milk_carton", "source": "counter",
           "unit": "fridge", "plans": ("reference", A_DOOR_PLAN), "prereg": "prereg_A_r1.json",
@@ -119,6 +134,10 @@ TASKS = {
           "plans": ("reference",) + B_WRONG, "prereg": "prereg_B_r1.json",
           "notes": {B_WRONG[0]: "HOUSE refuses its close (the door is recorded shut, only ajar), so it never reaches "
                                 "the seam: nothing physical is measured"}},
+    "C": {"spec": C_SPEC, "seed": C_SEED, "make": c_spec, "target": "carton", "source": "counter", "unit": "cup",
+          "plans": ("reference",) + C_WRONG, "prereg": "prereg_C_r1.json",
+          "notes": {C_WRONG[1]: "its error, glugging, is HOUSE's rule (rule: approximate)",
+                    C_WRONG[2]: "its error, the open carton, is HOUSE's check alone"}},
 }
 
 

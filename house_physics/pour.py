@@ -24,19 +24,39 @@ def volume_below(s, tilt, length, height, depth, n=400):
     return depth * dx * sum(column(-length / 2.0 + (k + 0.5) * dx, s, tilt, height) for k in range(n))
 
 
-def head_m(volume_m3, tilt_deg, length, height, depth):
+def head_m(volume_m3, tilt_deg, length, height, depth, n=400, steps=60):
     """Head (m) of the liquid above the opening at the box's top edge on the side that goes down: negative when the
     liquid is below it. tilt_deg from upright, 0-89."""
     tilt = math.radians(min(max(tilt_deg, 0.0), 89.0))
     lo, hi = -(length + height), length + height
-    for _ in range(60):                     # bisection on the surface height
+    for _ in range(steps):                  # bisection on the surface height
         mid = (lo + hi) / 2.0
-        if volume_below(mid, tilt, length, height, depth) < volume_m3:
+        if volume_below(mid, tilt, length, height, depth, n) < volume_m3:
             lo = mid
         else:
             hi = mid
     spout = (height / 2.0) * math.cos(tilt) - (length / 2.0) * math.sin(tilt)
     return lo - spout
+
+
+def head_for(lps, neck_mm, cd=CD):
+    """The head (m) at which Torricelli's outflow through the neck is lps."""
+    area = math.pi * (neck_mm / 2000.0) ** 2
+    return (lps / 1000.0 / (cd * area)) ** 2 / (2.0 * G)
+
+
+def tilt_for(head, volume_m3, length, height, depth, n=100):
+    """The smallest tilt (deg, 0-89) at which the liquid stands `head` above the opening (89 when it never does)."""
+    lo, hi = 0.0, 89.0
+    if head_m(volume_m3, hi, length, height, depth, n, 40) < head:
+        return hi
+    for _ in range(20):
+        mid = (lo + hi) / 2.0
+        if head_m(volume_m3, mid, length, height, depth, n, 40) < head:
+            lo = mid
+        else:
+            hi = mid
+    return hi
 
 
 def outflow_lps(head, neck_mm, cap_lps, cd=CD):

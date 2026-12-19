@@ -239,6 +239,7 @@ class Reader:
 
 class MujocoProvider:
     close_to = V("close_to_m")      # the fingers' close target (scene ASSUMED close_to_m)
+    held_above = 0.0                # how far above pad_clear over its base the hand holds the target (the plate: 0)
 
     def __init__(self, env, target, supports, mu=None, offset=(0.0, 0.0), z_err=0.0, frames=None, h_open=0.0,
                  arm=None, readers=True):
@@ -366,7 +367,7 @@ class MujocoProvider:
 
     def _place(self, ctx, plan, acc):
         x, y, _ = scene.mj_pose(ctx.w, self.target)     # the spot HOUSE's place chose (already written)
-        z1 = geometry.height_m(ctx.w.s, self.target) + V("pad_clear_m") + self.z_err + self.h_open
+        z1 = geometry.height_m(ctx.w.s, self.target) + V("pad_clear_m") + self.z_err + self.h_open + self.held_above
         self._go(acc, x, y, self.travel)
         self._go(acc, x, y, z1)
         self._go(acc, x, y, z1, None, V("hold_s"))
