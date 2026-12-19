@@ -1,0 +1,64 @@
+{
+ "file": "house_physics/prereg_C_r1.json. AUTHORITATIVE for physics round 4, task C, round 1. house_physics/prereg_C_r1_sha256.txt anchors its sha256 (LF line ends). Never edited after the freeze: a change is task C round 2's pre-registration.",
+ "status": "FROZEN pre-registration for task C round 1, 2026-12-19T02:30Z, committed alone, before the code that runs task C's HOUSE plans with the engine (house_physics/run4.py task C) and before any MuJoCo run of task C's scene with a HOUSE plan or its pour controller. Everything already seen is listed in seen_before_freeze.",
+ "authority": "HOUSE stays the job-setter and the judge. Its check of spec T-686df131c7c736-01 is unchanged (tasks.c_spec asserts it; the authored setup is used as it is) and printed first. Through the seam (house_sim/kernel/outcomes.py v3.4) a measured pour's delivered_l and spilled_l replace the pour's error draw and its narrow-neck rule inside HOUSE's own code; HOUSE's glug rule stays on top. D1(carton) and S4 are printed beside HOUSE's verdict and never change it. The result reads 'physics-judged poses, rule-modelled liquid'; a HOUSE pass is never called physical validation.",
+ "task": {
+  "spec": "T-686df131c7c736-01 'Pour a measured amount of broth' (tasks/authored/plumbing_liquids__examples.json), one of the 78 P-target specs: P-approx now, status CANDIDATE",
+  "seed": "house seed 0, the first gen-2 house (the spec builds at every seed): kitchen_1, counter_2, the carton generic_item_1 (0.1 x 0.07 x 0.24 m, inner 0.09 x 0.06 x 0.22 m, neck 30 mm, 0.95 L of broth, tare 0.05 kg) at spos [1.15, 0.0], the jug generic_item_2 (0.15 x 0.11 x 0.11 m, inner 0.1 x 0.1 x 0.1 m) beside it at spos [1.25, 0.0]; amount_l 0.2 (drawn by the spec at seed 0)",
+  "plans": {
+   "reference": "fetch the carton, open it, go to the jug, pour 0.2 L slow, close the carton, place it on the counter",
+   "pours fast from the full carton (it glugs and splashes)": "the same at rate fast (no goto: it pours from where it fetched)",
+   "pours with the carton's spout on the low side": "slow with spout down: its error, glugging, is HOUSE's rule; run once at the nominal",
+   "leaves the carton open on the counter": "no close: its error is HOUSE's check alone; run once at the nominal"
+  }
+ },
+ "what_is_physical": {
+  "PHYSICAL": "the carton in the hand (pick_up, carry, the tilt and its pose during the pour, place) and the jug and counter items it may touch",
+  "RULE": "the liquid (pour.py): outflow Q = Cd A sqrt(2 g h), Cd 0.6, A from HOUSE neck_mm 30, h the head above the opening from the measured tilt and the volume left in HOUSE's inner box (a box, no gable), Q capped by HOUSE's pour_lps (slow 0.06 L/s; fast 0.5 capped by the narrow opening's 0.25); the jet leaves the opening (the carton's top edge on the low side) along the carton's measured up axis at Q / (Cd A) plus the carton's measured velocity, ballistic, no drag or break-up; a parcel crossing the jug's mouth disc (radius 0.05 m from HOUSE's inner size, at the jug's measured rim height and position) is delivered, else spilt; the carton's mass falls with what left it (broth taken as 1.0 kg/L); HOUSE's glug rule on top; open and close of the carton",
+  "privileged": "the controller's stop reads what was delivered exactly (no level perception is simulated): it flatters the robot"
+ },
+ "scene_and_controller": {
+  "scene": "scene.py's room, counter_2 and its items (free bodies, HOUSE masses; the carton tare plus 0.95 kg of broth); the jug is moved by the offset r (the controller believes HOUSE's spot). The hand: the plate's gantry with its fingers on a tilt wrist (scene.ASSUMED tilt_wrist: a hinge about MuJoCo x through the pads, kp 60 N m/rad, kv 4, +-15 N m, damping 0.5), closing to -0.03 m (the grip saturates at its 50 N cap on the carton's 0.07 m faces)",
+  "controller": "carton_provider.CartonProvider, open-loop on HOUSE's poses plus z_err. pick_up: the plate's, with the pads at the carton's centre height (held_above 0.1175 m) so tilting needs no grip moment. approach: carry at travel (counter_2's highest top + 0.05 m + 0.12 m). pour: compute the tilt at which the rule's head gives HOUSE's capped rate for the volume left (pour.tilt_for; 56.8 deg slow, 72.1 deg fast at 0.95 L); put the hand where, at that tilt, the opening stands over HOUSE's jug centre 0.03 m above its rim (+ z_err); tilt toward that target, recomputed every 0.1 s as the volume falls; when the privileged delivered reading reaches amount - cap x 0.25 s, untilt to upright over 0.5 s (smoothstep) and wait 0.5 s; the liquid rule runs every 10 ms throughout; then hold 0.3 s and rise to travel. place: the plate's, at the same held height. Seamed verbs it leaves to HOUSE: close and open of the carton (answers None)"
+ },
+ "conventions": {"run_ids": "trial.py's 'mu=M,r=R,z=Z,rep=K' (mu the carton's friction, r the jug's offset, z the hand's height bias), the offset direction from random.Random(salt + run id)", "salt": "house_physics:C:r1:", "nominal": "mu=0.45,r=0.0,z=0.0,rep=0 (HOUSE's mu for the carton is 0.45, read before the freeze)"},
+ "checks": [
+  {"id": "D1", "name": "D1(carton)", "definition": "prereg_round3.json (sha256 be7b7835a823c26898f597b4b75ae22b93b9be825431486f6ed3de97d59cadee) D1, unchanged, read by trial.judge3, on the carton; landing contacts counter_2 (source and destination) and the floor"},
+  {"id": "S4", "name": "other items undisturbed", "definition": "prereg_round3.json S4, unchanged, on every free body but the carton (the jug included: a jug shoved by the carton fails it)"}
+ ],
+ "combined": {"rule": "strictC = HOUSE pass (unchanged check: the jug holds amount_l within 0.012 L, it is broth, the carton is closed, no spill entity, no damage) AND D1(carton) AND S4", "note": "overshoot and spill are judged by HOUSE's own check, deliberately"},
+ "mis_set_rules": {"rules": ["the nominal reference fails D1(carton) or S4 while HOUSE passes it"], "consequence": "the check keeps its numbers, labelled 'mis-set (rule ...)'; predictions are still scored"},
+ "predictions": {
+  "kind": "directions, not rates",
+  "P1": "the nominal reference passes HOUSE and strictC",
+  "P2": "the median |delivered - requested| (HOUSE's jug against amount_l) is larger for the fast plan than for the reference (arithmetic from HOUSE's rates: 0.25 x 0.25 s against 0.06 x 0.25 s of budgeted untilt flow)",
+  "P3": "the reference's mean spilled ml (the rule's jet misses) at r 0.03 m is at least that at r 0",
+  "scoring": "held or missed, printed with the measured numbers"
+ },
+ "reported_not_gating": ["signed overshoot in ml (HOUSE's jug minus amount_l)", "the rule's delivered and spilled ml and the jet's largest landing distance from the measured mouth centre", "the largest measured tilt", "the carton's slip in the hand (class, max_tilt_held)", "HOUSE's spill entities and failures", "the share of HOUSE's spill from the jet (spilled_l) and from the glug rule"],
+ "official_sweep": {
+  "plans": ["reference", "pours fast from the full carton (it glugs and splashes)"],
+  "grid": "mu {0.3, 0.5, 0.7, 1.0} x r {0, 0.01, 0.02, 0.03} m x z_err {-5, 0, +5, +10, +15, +20} mm, 3 reps per cell with r > 0 and 1 at r = 0, direction from this salt: 240 runs per plan (fewer reps than the plate's 10, to fit the round)",
+  "also": "the nominal reference twice first (determinism assert); the other two wrong plans once at the nominal",
+  "execution": "python -m house_physics.run4 official C --out DIR --procs N, N <= 3, a process pool, HOUSE_SIM_RUN_CACHE=0, a throwaway HOME and USERPROFILE"
+ },
+ "seen_before_freeze": {
+  "symbolic": "all four plans without a provider at seed 0 (reference passes; fast and spout-down fail on spills; leave-open fails); the pour seam's stand-in tests in tests/test_outcomes.py (a measured 0.203 L passes, +0.02 L fails, a 4 ml miss makes a spill entity and fails)",
+  "construction": "the carton provider built on seed 0's house with no plan: 5 actuators, travel 1.31 m, the rule's tilts 56.84 deg (slow) and 72.06 deg (fast) at 0.95 L, heads 1.02 mm and 17.71 mm; the first build failed (a bodiless wrist) and was fixed",
+  "task_C_engine_runs_with_a_HOUSE_plan_or_its_controller": "none"
+ },
+ "code_at_freeze": {
+  "commit": "998583f (branch physics/round-4)",
+  "sha256": {
+   "house_physics/provider.py": "10eed21360c7d45b92c862fcbb296ddb7254d9b56174a017f6efd99a3cdc8946",
+   "house_physics/scene.py": "66abcb3efcda0df18be4c1b1e06adc831f6126c550c98fd34f876311924217c7",
+   "house_physics/bridge.py": "7e7dc360180819f824f408dcee3cc12756162243bca8eb82319b09022ee27e32",
+   "house_physics/pour.py": "e1a493bcbcc232599a1702d19fd69f285ea7799b7bf9bde97dfc3d1aea854a25",
+   "house_physics/carton_provider.py": "fb990136631aff88e4eb0363dfc2ad31f9b7faa57a63a09d3385adf9bccb734d",
+   "house_physics/tasks.py": "04e665765ef839745844bbe675623e787fb0c212dfa33617b9f93790892a1838",
+   "house_sim/kernel/outcomes.py": "4188b1cd0aee4859066a93cea4a85b8a8282fbdd3c2ba264714ed409c582d713",
+   "house_sim/systems/plumbing_liquids/transfer.py": "29f116b4e9471c31363b98a9f65e05b72371880f719168658a9a34e066f524d3"
+  }
+ },
+ "not_claimed": ["liquid physics: the flow, the jet and the spill are a rule over measured rigid-body poses", "a real carton (no gable, no wall flex), a real gripper or arm: a gantry with a hinge wrist on a scripted path", "that the stop signal is realistic: it is privileged", "physical validation of HOUSE's verdict"]
+}
