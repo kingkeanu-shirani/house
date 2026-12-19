@@ -1,0 +1,4 @@
+fd5ea525963de04cf4f3da0c4f136519a5f76df5e9b5056c3294d432d96cff96  prereg_B_r2.json
+
+Physics round 4, task B, round 2 pre-registration, frozen 2026-12-19T02:50Z and committed here alone, before any
+round-2 run. run4.prereg_sha256 recomputes this hash with LF line ends.
