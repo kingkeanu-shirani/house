@@ -62,6 +62,7 @@ python3 house_env.py --demo T-ce25a2474ffb3d-01 --replay-out cup_replay.json
 python3 house_env.py --replay cup_replay.json                     # re-run and re-score a replay
 python3 house_env.py --load-state state.json                      # resume after `save state.json`
 python3 tools/show_house.py 0                                     # ASCII room grids of seed 0
+python3 tools/wrong_plans.py T-902505feb41f4e-01                  # one spec's wrong plans and why each fails
 python3 -m house_sim --describe look                              # an action's parameters and doc
 ```
 
