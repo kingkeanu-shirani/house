@@ -1,4 +1,4 @@
-"""What physically happened, apart from what was asked (owner's decision 2026-11-05; docs/KERNEL_API.md v3.3).
+"""What physically happened, apart from what was asked (owner's decision 2026-11-05; docs/KERNEL_API.md v3.3, v3.4).
 
 Core pick_up, approach and place validate the command and plan it -- what was asked -- then call
 measured(ctx, verb, plan) once, before they write or report. HouseEnv.outcome_provider is None by default: the
