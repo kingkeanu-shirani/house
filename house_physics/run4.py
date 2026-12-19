@@ -6,6 +6,7 @@ usage (from the project root, with mujoco on Python >= 3.10):
                                                                 every other plan once at the nominal
   python -m house_physics.run4 official A --out DIR [--procs 3]  the official sweep, control C1 and the scoring
   python -m house_physics.run4 sensitivity A --out DIR [--procs 3]   the sensitivity arm (after official)
+  python -m house_physics.run4 nominal B / official B --out DIR [--procs 3]   task B (its gasket arm is in official)
 """
 import argparse
 import hashlib
@@ -21,7 +22,7 @@ from house_sim.tasks.runner import capture_run, make_env
 from . import PHYSICAL, RULE, bridge, fridge, scene, tasks, trial
 
 ROOT = Path(__file__).resolve().parent
-SALT = {"A": "house_physics:A:r1:"}
+SALT = {"A": "house_physics:A:r1:", "B": None}       # task B draws nothing (prereg_B_r1.json conventions)
 C1_H_OPEN = (0.01, 0.03, 0.05)
 LABELS = {"verdict": "HOUSE check, unchanged (printed first)",
           "open_close": RULE + " (HOUSE's open and close; the door stands static at its assumed angle)",
@@ -280,6 +281,200 @@ def headline(rec):
         rec["sim_s"], rec["wall_s"], rec["state_sha256"][:16])
 
 
+# ----- task B: the close --------------------------------------------------------------------------------------------
+B_P = (0.005, 0.01, 0.02, 0.04)
+B_NOMINAL = "mu=0.4,r=0.0,z=0.0,rep=0,p=0.02"
+B_GASKET_ARM = (20.0, 80.0)
+
+
+def b_run_ids():
+    for p in B_P:
+        for mu in trial.GRID["mu"]:
+            for z in trial.GRID["z"]:
+                yield "mu={},r=0.0,z={},rep=0,p={}".format(mu, z, p)
+
+
+def run_one_b(b, plan, run_id, gasket_n=None, arm=None, frames=None):
+    """One task B episode: HOUSE's verdict, the measured close and D1(jar), S4 (prereg_B_r1.json)."""
+    from .door_provider import DoorProvider
+    q = dict(kv.split("=") for kv in run_id.split(","))
+    mu, z, pp = float(q["mu"]), float(q["z"]), float(q["p"])
+    t0 = time.perf_counter()
+    env = make_env(b["config"], b["task"], b["seed"])
+    bb = b["bindings"]
+    prov = DoorProvider(env, bb["culprit"], bb["counter"], bb["fridge"], pp, mu=mu, z_err=z, gasket_n=gasket_n,
+                        arm=arm, frames=frames)
+    env.outcome_provider = prov
+    _, reached, exc = capture_run(env, b["plans"][plan], b["bindings"])
+    final = prov.finish(env)
+    ev, left = trial.verdict(env, exc)
+    closes = [e for e in prov.log if e["verb"] == "close" and e["label"] == PHYSICAL and not e.get("undone")]
+    c = closes[-1] if closes else None
+    fx = c["facts"] if c else {}
+    rec = {"task": "B", "plan": plan, "run": run_id, "mu": mu, "z_err": z, "p": pp, "gasket_n": prov.gasket_n,
+           "arm": arm, "house_success": ev["success"], "failures": ev["failures"], "unmet": left,
+           "class": "unmapped" if any("unmapped" in e for e in prov.log) else "closed" if c else "not_simulated",
+           "error": None if exc is None or isinstance(exc, bridge.Unmapped) else "{}: {}".format(
+               type(exc).__name__, exc)[:300],
+           "steps": [{"step": i + 1, "action": h["command"]["action"], "ok": h["ok"], "message": str(h.get("message"))[:80]}
+                     for i, h in enumerate(env._history)],
+           "events": [{k: e.get(k) for k in ("step", "verb", "label", "target", "outcome", "unmapped", "undone",
+                                             "theta0_deg", "jar_moved_by_rule")} for e in prov.log],
+           "close": None if c is None else {k: fx.get(k) for k in ("theta_rest_deg", "gap_m", "gasket_engaged",
+                                                                     "edge_speed_at_gasket_mps", "jar_peak_contact_n",
+                                                                     "jar_xy", "rest_on", "hits")},
+           "status": (c.get("outcome") or {}).get("status") if c else None,
+           "fridge": {k: env.world.s["entities"][bb["fridge"]].get(k) for k in ("open", "ajar", "sealed")},
+           "sim_s": round(float(prov.d.time), 3), "state_sha256": prov.state_sha256(), "reached": reached}
+    if rec["error"]:
+        rec["class"] = "provider_error"
+    if c and fx.get("gap_m") is not None:
+        g, en = fx["gap_m"], fx["gasket_engaged"]
+        rec["reclassified"] = {"seal_0.001": bridge.close_status(g, en, 0.001), "seal_0.004": bridge.close_status(g, en, 0.004),
+                               "ajar_0.015": bridge.close_status(g, en, 0.002, 0.015),
+                               "ajar_0.05": bridge.close_status(g, en, 0.002, 0.05)}
+    if prov.teleported and c:
+        rec["jar_roll_m"] = round(math.dist(prov.teleported[:2], fx["jar_xy"]), 5)
+    qq, rest = prov.round2(), prov.r2.at_rest(prov.d)
+    checks = trial.judge3(qq, rest, False, ev["success"], prov.bin, prov.dest_geom, prov.room)
+    checks["strictB"] = bool(ev["success"]) and checks["D1"] and checks["S4"]
+    rec["checks"] = trial._rounded(checks)
+    rec["identity_mps"] = qq["identity_mps"]
+    rec["wall_s"] = round(time.perf_counter() - t0, 3)
+    return rec, prov
+
+
+def summarize_b(rows):
+    out = {}
+    for plan in sorted({r["plan"] for r in rows}):
+        for pp in sorted({r["p"] for r in rows if r["plan"] == plan}):
+            rs = [r for r in rows if r["plan"] == plan and r["p"] == pp and "checks" in r]
+            passed = [r for r in rs if r["house_success"]]
+            out["{} | p={}".format(plan, pp)] = {
+                "runs": len(rs), "house_pass": len(passed), "strictB_pass": sum(r["checks"]["strictB"] for r in rs),
+                "status": trial._tally(str(r["status"]) for r in rs), "classes": trial._tally(r["class"] for r in rs),
+                "fail": {k: sum(r["checks"][k] is False for r in rs) for k in ("D1", "S4")},
+                "fail_of_house_passes": {k: sum(r["checks"][k] is False for r in passed) for k in ("D1", "S4")},
+                "D1_by_surface_fails": trial._tally(x for r in rs for x in r["checks"]["D1_fails_on"]),
+                "S4_items": trial._tally(n for r in rs for n in r["checks"]["S4_items"]),
+                "theta_rest_deg_median": trial._median([r["close"]["theta_rest_deg"] for r in rs if r["close"]]),
+                "gap_m_max": max([r["close"]["gap_m"] for r in rs if r["close"]] or [None], key=lambda v: -1 if v is None else v),
+                "edge_speed_median": trial._median([r["close"]["edge_speed_at_gasket_mps"] for r in rs if r["close"] and
+                                                    r["close"]["edge_speed_at_gasket_mps"] is not None]),
+                "jar_peak_contact_n_max": max([r["close"]["jar_peak_contact_n"] for r in rs if r["close"]] or [0.0]),
+                "jar_roll_m_max": max([r.get("jar_roll_m", 0.0) for r in rs] or [0.0]),
+                "reclassified": {k: trial._tally(r["reclassified"][k] for r in rs if "reclassified" in r)
+                                 for k in ("seal_0.001", "seal_0.004", "ajar_0.015", "ajar_0.05")},
+                "strictB_by_mu_z": {"mu={} z={}".format(mu, z): "{}/{}".format(
+                    sum(r["checks"]["strictB"] for r in rs if r["mu"] == mu and r["z_err"] == z),
+                    sum(1 for r in rs if r["mu"] == mu and r["z_err"] == z)) for mu in trial.GRID["mu"] for z in trial.GRID["z"]},
+                "identity_max_mps": max([r["identity_mps"] for r in rs] or [0.0]),
+                "wall_s_median": trial._median([r["wall_s"] for r in rs]),
+            }
+    return out
+
+
+def score_b(rows, nominal, wrong1):
+    w2 = tasks.B_WRONG[1]
+    by = {pp: [r for r in rows if r["plan"] == w2 and r["p"] == pp and "checks" in r] for pp in B_P}
+    ref = {pp: [r for r in rows if r["plan"] == "reference" and r["p"] == pp and "checks" in r] for pp in B_P}
+    bad = lambda rs: sum(r["status"] in ("ajar", "open") for r in rs)      # noqa: E731
+    out = [("P1", bool(nominal["house_success"] and nominal["checks"]["strictB"]),
+            "nominal: HOUSE {}, strictB {}, status {}".format(nominal["house_success"], nominal["checks"]["strictB"],
+                                                             nominal["status"]))]
+    out.append(("P2", all(bad(by[pp]) == len(by[pp]) for pp in (0.01, 0.02, 0.04)), "ajar or open: " + ", ".join(
+        "p {} {}/{}".format(pp, bad(by[pp]), len(by[pp])) for pp in (0.01, 0.02, 0.04))))
+    sealed = {pp: sum(r["status"] == "success" for r in by[pp]) for pp in B_P}
+    opened = {pp: sum(r["status"] == "open" for r in by[pp]) for pp in B_P}
+    out.append(("P3", all(sealed[pp] == len(by[pp]) for pp in (0.005, 0.01)) and
+                all(bad(by[pp]) == len(by[pp]) for pp in (0.02, 0.04)) and opened[0.04] > opened[0.02],
+                "sealed {}; ajar or open {}; open {}".format(
+                    {pp: "{}/{}".format(sealed[pp], len(by[pp])) for pp in B_P},
+                    {pp: "{}/{}".format(bad(by[pp]), len(by[pp])) for pp in B_P}, opened)))
+    out.append(("P4", wrong1["class"] == "not_simulated" and not wrong1["house_success"],
+                "class {}, HOUSE {}".format(wrong1["class"], wrong1["house_success"])))
+    out.append(("P5", all(r["status"] == "success" for pp in B_P for r in ref[pp]),
+                "reference success " + ", ".join("p {} {}/{}".format(pp, sum(r["status"] == "success" for r in ref[pp]),
+                                                                     len(ref[pp])) for pp in B_P)))
+    return out
+
+
+def headline_b(r):
+    c = r["checks"]
+    return ("{} {}: HOUSE check {} (failures {}, unmet {}), class {}, measured close {} {}, fridge {}, strictB {} "
+            "[D1 {} by {}, S4 {} {}], jar roll {} m, sim {} s, wall {} s, state {}").format(
+        r["plan"], r["run"], "PASS" if r["house_success"] else "FAIL", r["failures"], r["unmet"], r["class"],
+        r["status"], r["close"], r["fridge"], c["strictB"], c["D1"], c["D1_by_surface_m"], c["S4"], c["S4_items"],
+        r.get("jar_roll_m"), r["sim_s"], r["wall_s"], r["state_sha256"][:16])
+
+
+def _job_b(args):
+    plan, run_id, opts = args
+    try:
+        return run_one_b(_B, plan, run_id, **opts)[0]
+    except Exception as exc:  # noqa: BLE001  (a crash is a result, never a silent success)
+        return {"task": "B", "plan": plan, "run": run_id, "class": "provider_error",
+                "error": "{}: {}".format(type(exc).__name__, exc)[:300], **opts}
+
+
+def official_b(out_dir, procs):
+    import multiprocessing
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    b = tasks.built("B")
+    t = time.perf_counter()
+    first, _ = run_one_b(b, "reference", B_NOMINAL)
+    again, _ = run_one_b(b, "reference", B_NOMINAL)
+    assert first["state_sha256"] == again["state_sha256"], "the nominal run is not deterministic"
+    wrong1, _ = run_one_b(b, tasks.B_WRONG[0], B_NOMINAL)
+    jobs = [(plan, rid, {}) for plan in ("reference", tasks.B_WRONG[1]) for rid in b_run_ids()]
+    jobs += [(plan, "mu=0.4,r=0.0,z=0.0,rep=0,p={}".format(pp), {"gasket_n": g}) for g in B_GASKET_ARM
+             for plan in ("reference", tasks.B_WRONG[1]) for pp in B_P]
+    with multiprocessing.Pool(procs, initializer=_init, initargs=(b,), maxtasksperchild=1) as pool:
+        rows = pool.map(_job_b, jobs, chunksize=1)
+    wall = time.perf_counter() - t
+    _write(out / "runs.jsonl", [first, again, wrong1] + rows)
+    grid = [r for r in rows if not r.get("gasket_n") or r.get("gasket_n") == fridge.value("gasket_n")]
+    grid = [r for r in grid if "checks" in r and r["run"] in set(b_run_ids())]
+    arm = [r for r in rows if r.get("gasket_n") in B_GASKET_ARM]
+    summary = summarize_b(grid)
+    scored = score_b(grid, first, wrong1)
+    mis = []
+    if first["house_success"] and not (first["checks"]["D1"] and first["checks"]["S4"]):
+        mis.append("the nominal reference fails D1(jar) or S4 while HOUSE passes")
+    ref_pass = [r for r in grid if r["plan"] == "reference" and r["house_success"]]
+    if ref_pass and 100.0 * sum(r["checks"]["D1"] is False for r in ref_pass) / len(ref_pass) > 2.0:
+        mis.append("more than 2 % of the reference's HOUSE passes fail D1(jar)")
+    p = dict(pins("B", b), wall_s=round(wall, 1), procs=procs, nominal_state_sha256=first["state_sha256"],
+             runs=len(rows) + 3, crashed=sum("checks" not in r for r in rows))
+    lines = ["Task B round 1 (prereg prereg_B_r1.json sha256 {}): HOUSE's check of {} (variant 0) unchanged, printed "
+             "first; the measured close decides open, ajar and sealed through HOUSE's code; D1(jar) and S4 beside it".format(
+                 p["prereg_sha256"], tasks.B_SPEC), "pins " + json.dumps(p, sort_keys=True), "",
+             "nominal: " + headline_b(first), "wrong plan 1 at the nominal: " + headline_b(wrong1), ""]
+    for key, s in summary.items():
+        lines += ["{}: HOUSE {}/{}, strictB {}/{}, measured close {}, classes {}".format(
+            key, s["house_pass"], s["runs"], s["strictB_pass"], s["runs"], json.dumps(s["status"]), json.dumps(s["classes"])),
+            "  fails {} (among HOUSE passes {}); D1 fails by surface {}; S4 items {}".format(
+                json.dumps(s["fail"]), json.dumps(s["fail_of_house_passes"]), json.dumps(s["D1_by_surface_fails"]),
+                json.dumps(s["S4_items"])),
+            "  reported: theta_rest median {} deg, largest gap {} m, edge speed at the gasket median {} m/s, jar peak "
+            "contact {} N (HOUSE crush force 40 N), jar roll max {} m, reclassified {}, identity max {} m/s, wall median "
+            "{} s".format(s["theta_rest_deg_median"], s["gap_m_max"], s["edge_speed_median"], s["jar_peak_contact_n_max"],
+                          s["jar_roll_m_max"], json.dumps(s["reclassified"]), s["identity_max_mps"], s["wall_s_median"])]
+    lines += ["", "gasket arm (mu 0.4, z 0):"] + ["  gasket {} N: {}".format(r.get("gasket_n"), headline_b(r) if "checks" in r
+                                                                         else r) for r in arm]
+    lines += ["", "mis-set rules (prereg): " + (json.dumps(mis) if mis else "none fired"), "",
+              "predictions (prereg, directions):"] + ["  {} {}: {}".format(i, "held" if ok else "MISSED", m)
+                                                     for i, ok, m in scored]
+    lines += ["", "crashed runs: {}; {} runs in {:.1f} s wall on {} processes".format(p["crashed"], p["runs"], wall, procs)]
+    text = "\n".join(lines) + "\n"
+    with open(out / "summary.json", "w", encoding="utf-8", newline="\n") as handle:
+        json.dump({"pins": p, "summary": summary, "predictions": scored, "mis_set": mis, "nominal": first,
+                   "wrong1": wrong1, "gasket_arm": arm}, handle, indent=1, sort_keys=True)
+    (out / "summary.txt").write_text(text, encoding="utf-8", newline="\n")
+    print(text)
+
+
 # ----- commands -------------------------------------------------------------------------------------------------------
 def pins(task, b):
     import mujoco
@@ -294,6 +489,16 @@ def pins(task, b):
 
 def nominal(task):
     b = tasks.built(task)
+    if task == "B":
+        first, _ = run_one_b(b, "reference", B_NOMINAL)
+        again, _ = run_one_b(b, "reference", B_NOMINAL)
+        print("prereg prereg_B_r1.json sha256 {}; add-on {}".format(prereg_sha256("B"), addon_sha256()))
+        print(headline_b(first))
+        print("determinism: second run state {} ({})".format(again["state_sha256"][:16], "same" if again[
+            "state_sha256"] == first["state_sha256"] else "DIFFERENT"))
+        for plan in tasks.B_WRONG:
+            print(headline_b(run_one_b(b, plan, B_NOMINAL)[0]))
+        return None
     first, _ = run_one(task, b, "reference", trial.NOMINAL)
     again, _ = run_one(task, b, "reference", trial.NOMINAL)
     print("prereg {} sha256 {}; add-on {}".format(tasks.TASKS[task]["prereg"], prereg_sha256(task), addon_sha256()))
@@ -418,7 +623,7 @@ def main(argv=None):
     if a.cmd == "nominal":
         nominal(a.task)
     elif a.cmd == "official":
-        official(a.task, a.out, a.procs)
+        (official_b(a.out, a.procs) if a.task == "B" else official(a.task, a.out, a.procs))
     else:
         sensitivity(a.task, a.out, a.procs)
 
