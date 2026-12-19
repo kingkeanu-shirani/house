@@ -1,0 +1,5 @@
+a1a368ebc7525736cd28a20b1dc0870089d69ace607c39be2398d025ed49df7c  prereg_B_r1.json
+
+Physics round 4, task B, round 1 pre-registration, frozen 2026-12-19T02:10Z and committed here alone, before the
+code that runs task B's HOUSE plans with the engine and before any engine run of its scene with a HOUSE plan or its
+controller. run4.prereg_sha256 recomputes this hash with LF line ends.
