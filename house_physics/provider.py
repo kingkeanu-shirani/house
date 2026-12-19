@@ -238,6 +238,8 @@ class Reader:
 
 
 class MujocoProvider:
+    close_to = V("close_to_m")      # the fingers' close target (scene ASSUMED close_to_m)
+
     def __init__(self, env, target, supports, mu=None, offset=(0.0, 0.0), z_err=0.0, frames=None, h_open=0.0,
                  arm=None, readers=True):
         w = env.world
@@ -293,7 +295,7 @@ class MujocoProvider:
             raise RuntimeError("house_physics: only {} is simulated in this room".format(self.target))
         source = ctx.w.s["entities"][self.target].get("location")     # pick_up runs before HOUSE writes "held"
         # HOUSE's pose of the target (place: the spot it chose); a carried one has none
-        aim = None if verb == "approach" else scene.mj_pose(ctx.w, self.target)[:2]
+        aim = None if verb == "approach" else self._aim(ctx)
         t0, acc = self.d.time, self._acc()
         getattr(self, "_" + verb)(ctx, plan, acc)
         facts = self._facts(acc)
@@ -309,11 +311,16 @@ class MujocoProvider:
             raise
         if verb == "place":
             entry["planned_xy"] = list(aim)
-        if (verb, out["status"]) in (("place", "success"), ("pick_up", "slip")):     # where it measurably rests
+        if (verb, out["status"]) in (("place", "success"), ("pick_up", "slip")) and \
+                ctx.w.s["entities"][self.target].get("relation") == "on":     # where it measurably rests on a surface
             surface = plan["destination"] if verb == "place" else source
             out["spos"] = bridge.spos_on(ctx.w, surface, self.target, *facts["xy"])
         entry["outcome"] = out
         return out
+
+    def _aim(self, ctx):
+        """MuJoCo (x, y) where HOUSE has the target (place: the spot it chose)."""
+        return scene.mj_pose(ctx.w, self.target)[:2]
 
     def finish(self, env):
         """Commit the last step and return the final measured facts of the target."""
@@ -336,8 +343,8 @@ class MujocoProvider:
         cap = bridge.pad_force_n(ctx.w, plan["grip"], plan["hands"])
         self.m.actuator_forcerange[3] = (-2.0 * cap, 2.0 * cap)    # two pads through the coupling: cap each
         x, y, _ = scene.mj_pose(ctx.w, self.target)
-        z0 = geometry.height_m(ctx.w.s, self.target) + V("pad_clear_m") + self.z_err
-        q = V("close_to_m")
+        z0 = self._grasp_z(ctx)
+        q = self.close_to
         if float(self.m.actuator_gainprm[3][0]) * (scene.radius(ctx.w, self.target) - q) < 2.0 * cap:
             raise RuntimeError("house_physics: the grip cannot squeeze {} at the commanded {} N".format(self.target, cap))
         self._go(acc, x, y, self.travel, self.open_q)    # open on the way: a retry after a slip starts closed
@@ -345,6 +352,10 @@ class MujocoProvider:
         self._go(acc, x, y, z0, q, V("close_s"))
         self._go(acc, x, y, z0, q, V("squeeze_s"))
         self._go(acc, x, y, self.travel)
+
+    def _grasp_z(self, ctx):
+        """The pads' height for a grasp: they believe HOUSE's base of the target, plus z_err."""
+        return geometry.height_m(ctx.w.s, self.target) + V("pad_clear_m") + self.z_err
 
     def _approach(self, ctx, plan, acc):
         x, y, _ = scene.mj_pose(ctx.w, ctx.args["target"])

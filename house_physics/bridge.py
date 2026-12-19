@@ -106,3 +106,29 @@ class StepSync:
         else:
             self.restore(self.saved)
         self.open = None
+
+
+def fridge_rest(name, fridge, bins, shelf):
+    """The HOUSE id an item resting on a fridge-scene geom rests in: a door bin's geoms are the bin, the planned shelf
+    (<fridge>_shelf_<shelf>) is the fridge; any other geom keeps its name (another shelf, the door, a cabinet wall:
+    HOUSE's place said otherwise, so outcome_for finds it unmapped)."""
+    for b in bins:
+        if name == b or name.startswith(b + "_"):
+            return b
+    return fridge if shelf is not None and name == "{}_shelf_{}".format(fridge, shelf) else name
+
+
+def fridge_struck(name, fridge, bins):
+    """The HOUSE id the robot struck when it touched a fridge-scene geom: a bin's geoms are the bin, every other
+    fridge geom (<fridge>_*) the fridge; other names are unchanged (walls, items)."""
+    for b in bins:
+        if name == b or name.startswith(b + "_"):
+            return b
+    return fridge if name == fridge or name.startswith(fridge + "_") else name
+
+
+def h1(contacts, limit):
+    """Task A's H1 (prereg_A_r1.json): no robot geom meets a fridge geom faster than `limit` m/s along the contact
+    normal. contacts: {fridge geom: the largest approach speed seen}. (passes, the geoms over the limit)."""
+    over = sorted(g for g, v in contacts.items() if v > limit)
+    return not over, over

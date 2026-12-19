@@ -122,6 +122,42 @@ def build(w, target, supports, mu=None, offset=(0.0, 0.0)):
     s = w.s
     room = s["entities"][supports[0]]["location"]
     width, depth = (float(v) for v in s["rooms"][room]["size_m"][:2])
+    out = shell(s, room)
+    out += [support_body(w, eid) for eid in supports]
+    out += [free_body(w, eid, mj_pose(w, eid), geometry.height_m(s, eid), target, mu, offset)
+            for eid in modelled(w, supports)]
+    return "\n".join(out + hand(width, depth)) + "\n"
+
+
+def support_body(w, eid):
+    """A static support (named by its entity id) of HOUSE's size at its HOUSE pose."""
+    rec = w.s["entities"][eid]
+    x, y, yaw = mj_pose(w, eid)
+    base = geometry.height_m(w.s, eid)
+    return '<body name="{}" pos="{} {} {}" euler="0 0 {}">{}</body>'.format(
+        eid, f(x), f(y), f(base + mcommon.dims(rec)[2] / 2.0), f(yaw), _geom(eid, rec))
+
+
+def free_body(w, eid, pose, base, target=None, mu=None, offset=(0.0, 0.0), mass=None):
+    """A free body (named by its entity id) at pose (MuJoCo x, y, yaw) standing on height `base`; the target gets
+    friction mu (default HOUSE's) and is moved by `offset`. mass: default HOUSE's mass_kg."""
+    s = w.s
+    rec = s["entities"][eid]
+    x, y, yaw = pose
+    z = base + mcommon.dims(rec)[2] / 2.0
+    extra = 'mass="{}"'.format(f(mass or rec.get("mass_kg") or 0.1))
+    if eid == target:
+        tor, roll = value("torsional_rolling")
+        x, y = x + offset[0], y + offset[1]
+        m = kprops.props(s, eid).mu if mu is None else mu
+        extra += ' friction="{} {} {}" priority="1" condim="{}"'.format(f(m), tor, roll, value("condim_target"))
+    return '<body name="{}" pos="{} {} {}" euler="0 0 {}"><freejoint name="{}"/>{}</body>'.format(
+        eid, f(x), f(y), f(z), f(yaw), eid, _geom(eid, rec, extra))
+
+
+def shell(s, room):
+    """The MJCF head, the room's floor plane (named by the room id) and its walls (<room>_wall_n, _s, _w, _e)."""
+    width, depth = (float(v) for v in s["rooms"][room]["size_m"][:2])
     out = ['<mujoco model="house_one_room">', '<compiler autolimits="true" angle="degree"/>',
            '<option timestep="{}" integrator="{}" cone="{}" impratio="{}"/>'.format(
                value("timestep_s"), value("integrator"), value("cone"), value("impratio")),
@@ -138,39 +174,31 @@ def build(w, target, supports, mu=None, offset=(0.0, 0.0)):
                                      ("e", width + t / 2, -depth / 2, t / 2, depth / 2)):
             out.append('<geom name="{}_wall_{}" type="box" pos="{} {} {}" size="{} {} {}"/>'.format(
                 room, side, f(cx), f(cy), f(h), f(hx), f(hy), f(h)))
-    for eid in supports:
-        rec = s["entities"][eid]
-        x, y, yaw = mj_pose(w, eid)
-        base = geometry.height_m(s, eid)
-        h = mcommon.dims(rec)[2]
-        out.append('<body name="{}" pos="{} {} {}" euler="0 0 {}">{}</body>'.format(
-            eid, f(x), f(y), f(base + h / 2.0), f(yaw), _geom(eid, rec)))
-    tor, roll = value("torsional_rolling")
-    for eid in modelled(w, supports):
-        rec = s["entities"][eid]
-        x, y, yaw = mj_pose(w, eid)
-        z = geometry.height_m(s, eid) + mcommon.dims(rec)[2] / 2.0
-        extra = 'mass="{}"'.format(f(rec.get("mass_kg") or 0.1))
-        if eid == target:
-            x, y = x + offset[0], y + offset[1]
-            m = kprops.props(s, eid).mu if mu is None else mu
-            extra += ' friction="{} {} {}" priority="1" condim="{}"'.format(f(m), tor, roll, value("condim_target"))
-        out.append('<body name="{}" pos="{} {} {}" euler="0 0 {}"><freejoint name="{}"/>{}</body>'.format(
-            eid, f(x), f(y), f(z), f(yaw), eid, _geom(eid, rec, extra)))
-    out += ['<body name="robot_hand" gravcomp="1">',
+    return out
+
+
+def hand(width, depth, side_yaw=None, close_to=None):
+    """The gantry hand and the rest of the MJCF (it closes the document). side_yaw None: top-down, the palm 0.15 m
+    above the pads; a yaw in degrees: the side hand of house_physics/fridge.py, the same pads, links and palm turned
+    so the palm stands 0.15 m beside the pads, toward MuJoCo yaw side_yaw (0 = +x), the pads still closing across.
+    close_to: the fingers' lower joint limit (default ASSUMED close_to_m)."""
+    q = value("close_to_m") if close_to is None else close_to
+    wrist = [] if side_yaw is None else ['<body name="robot_yaw" euler="0 0 {}">'.format(f(side_yaw)),
+                                         '<body name="robot_wrist" euler="0 90 0">']
+    return ['<body name="robot_hand" gravcomp="1">',
             '<joint name="robot_x" type="slide" axis="1 0 0" range="0 {}"/>'.format(f(width)),
             '<joint name="robot_y" type="slide" axis="0 1 0" range="{} 0"/>'.format(f(-depth)),
-            '<joint name="robot_z" type="slide" axis="0 0 1" range="0.3 2.0"/>',
+            '<joint name="robot_z" type="slide" axis="0 0 1" range="0.3 2.0"/>'] + wrist + [
             '<geom name="robot_palm" type="box" pos="0 0 0.15" size="0.03 0.21 0.01" mass="2"/>',
             '<body name="robot_finger_l" gravcomp="1">',
-            '<joint name="robot_fl" type="slide" axis="0 -1 0" range="{} 0.3"/>'.format(f(value("close_to_m"))),
+            '<joint name="robot_fl" type="slide" axis="0 -1 0" range="{} 0.3"/>'.format(f(q)),
             '<geom name="robot_pad_l" type="box" pos="0 0 0.01" size="0.015 0.005 0.01" mass="0.05"/>',
             '<geom name="robot_link_l" type="box" pos="0 -0.004 0.08" size="0.01 0.005 0.06" mass="0.05"/></body>',
             '<body name="robot_finger_r" gravcomp="1">',
-            '<joint name="robot_fr" type="slide" axis="0 1 0" range="{} 0.3"/>'.format(f(value("close_to_m"))),
+            '<joint name="robot_fr" type="slide" axis="0 1 0" range="{} 0.3"/>'.format(f(q)),
             '<geom name="robot_pad_r" type="box" pos="0 0 0.01" size="0.015 0.005 0.01" mass="0.05"/>',
-            '<geom name="robot_link_r" type="box" pos="0 0.004 0.08" size="0.01 0.005 0.06" mass="0.05"/></body>',
-            "</body>", "</worldbody>",
+            '<geom name="robot_link_r" type="box" pos="0 0.004 0.08" size="0.01 0.005 0.06" mass="0.05"/></body>'] + [
+            "</body>"] * (len(wrist) + 1) + ["</worldbody>",
             '<equality><joint joint1="robot_fr" joint2="robot_fl" polycoef="0 1 0 0 0" solref="0.004 1"/></equality>',
             "<actuator>",
             '<position name="robot_ax" joint="robot_x" kp="2000" kv="120" forcerange="-150 150"/>',
@@ -178,7 +206,6 @@ def build(w, target, supports, mu=None, offset=(0.0, 0.0)):
             '<position name="robot_az" joint="robot_z" kp="2000" kv="120" forcerange="-150 150"/>',
             '<position name="robot_grip" joint="robot_fl" kp="2000" kv="40" forcerange="-20 20"/>',
             "</actuator>", "</mujoco>"]
-    return "\n".join(out) + "\n"
 
 
 def sha256(text):
