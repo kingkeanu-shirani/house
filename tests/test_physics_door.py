@@ -107,6 +107,20 @@ class DoorWithEngineTests(unittest.TestCase):
             mujoco.mj_step(m, d)
         return math.degrees(float(d.qpos[0])), 0.84 * math.sin(float(d.qpos[0])) <= 0.005
 
+    def test_the_providers_build(self):
+        """Both round-4 providers construct on their task's house (no HOUSE plan is run): task B's door stands at
+        100 deg, task A's fridge has no hinge."""
+        from house_physics.door_provider import DoorProvider
+        from house_physics.fridge_provider import FridgeProvider
+        b = task_b()
+        env = make_env(b["config"], b["task"], b["seed"])
+        prov = DoorProvider(env, JAR, COUNTER, FRIDGE, 0.02)
+        self.assertAlmostEqual(prov.angle(), 100.0)
+        a = tasks.built("A")
+        env = make_env(a["config"], a["task"], a["seed"])
+        prov = FridgeProvider(env, "milk_carton_2", COUNTER, FRIDGE)
+        self.assertNotIn(FRIDGE + "_hinge", prov.xml)
+
     def test_the_gasket_pulls_a_door_shut_from_within_reach(self):
         import math
         shut, engaged = self.settle(tiny_door(), 0.3, 40.0)       # 4.4 mm at the free edge
