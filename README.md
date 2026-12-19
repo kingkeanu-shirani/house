@@ -346,9 +346,17 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
   HOUSE's unchanged check with physical checks beside it; it is a one-room trial, not physical validation of the rest.
   Round 4 adds three pre-registered one-room scenes (`python -m house_physics.run4`): milk set on a fridge shelf
   (`place` in), a fridge door shut over a protruding jar (seam verb `close`) and broth poured into a jug (seam verb
-  `pour`, the liquid a rule over measured poses). In their first runs the scripted controllers failed at the nominal
-  (the carton tipped in the grasp, the door pushed from its top edge was dragged ajar, the wrist jammed), and those
-  failures are the published round-1 results.
+  `pour`, the liquid a rule over measured poses). The scripted controllers failed at the nominal in round 1 (the carton
+  tipped in the grasp, the door pushed from its top edge measured open, the wrist jammed). They failed again in round 2,
+  frozen before its runs: the carton ended on its side on the shelf, the door measured open, and the reference poured
+  nothing. HOUSE's check passes that carton because it reads where HOUSE has the carton, not its pose. The door also
+  measured open with the jar taken out, so the wrong plan's open door says nothing about the jar. Round 2 stopped
+  passing task B's door-bin items to HOUSE as robot collisions, a change made after round 1's nominal had been seen.
+  Task C's fast pour blew up numerically in 192 of its 240 round-2 sweep runs (MuJoCo flagged the run unstable, or a
+  free body passed 10 m/s). Such runs are now classed `diverged`: they get no HOUSE verdict and are kept out of every
+  rate, an exclusion added after the results had been seen. Not run yet: task A's official sweep and sensitivity arm
+  (either round), task C's round-1 sweep, and the dt1 and solref001 arms for any task. The freeze times written inside
+  the prereg files are 1.6 to 16.4 minutes later than the commits that froze them; the commit times are the real ones.
 - **Perception gap**: episodes use realistic perception by default while most specs verify under oracle perception,
   so a verified spec's reference plan can still fail under realistic perception (22 of 192 specs on 2026-10-09, 1 of
   243 on 2026-10-28). At commit 2d356b2, with realistic perception, the privileged oracle replay passed all 1,155 dev
@@ -374,7 +382,7 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 | [tasks/](tasks) | `authored/` specs, compiled `specs.jsonl`, `id_to_family.jsonl` |
 | [tests/](tests) | Unit tests (`test_*.py`) and the slow set (`slow_*.py`); `tests/data/` holds pinned digests and goldens, the perf registry and the CI allowlist |
 | [tools/](tools) | CI runners (`green_tests.py`, `run_check.py`), `run_ci_local.py` (CI's steps on your machine), the Python 3.9 lint, benchmarks, audits, `show_house.py` |
-| [house_physics/](house_physics) | Optional MuJoCo add-on (needs `mujoco`, Python 3.10+; left out of the wheel): an outcome provider for the kernel seam `house_sim/kernel/outcomes.py` and the one-room trial `python -m house_physics.trial`; round 4's fridge scene (`fridge.py`), its providers (`fridge_provider.py`, `door_provider.py`, `carton_provider.py`), the liquid rule (`pour.py`), the task table (`tasks.py`), the driver `python -m house_physics.run4` and one frozen `prereg_<task>_r1.json` per task |
+| [house_physics/](house_physics) | Optional MuJoCo add-on (needs `mujoco`, Python 3.10+; left out of the wheel): an outcome provider for the kernel seam `house_sim/kernel/outcomes.py` and the one-room trial `python -m house_physics.trial`; round 4's fridge scene (`fridge.py`), its providers (`fridge_provider.py`, `door_provider.py`, `carton_provider.py`), the liquid rule (`pour.py`), the task table (`tasks.py`), the driver `python -m house_physics.run4` and each task's frozen pre-registrations `prereg_<task>_r1.json` and `prereg_<task>_r2.json` (round 2 is current) |
 | [training/](training) | Example trainers and their `requirements.txt` (optional, not part of the simulator) |
 | [demos/](demos), [datasets/sample/](datasets/sample), [reports/](reports) | `demos/`: the five sample replays and their manifest. `datasets/sample/`: a small exported dataset (a test fixture). `reports/`: generated output, git-ignored ([reports/README.md](reports/README.md)) |
 | [setup.py](setup.py) | Optional pip packaging; [setup_project.py](setup_project.py) is the offline health check |
