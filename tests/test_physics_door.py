@@ -71,6 +71,24 @@ class DoorWithoutEngineTests(unittest.TestCase):
         flat = fridge.build(w, JAR, COUNTER, FRIDGE, side_yaw=None)           # task A's door: no hinge, no gasket
         self.assertNotIn("_hinge", flat)
 
+    def test_p2_and_p3_are_not_informative_when_the_reference_never_seals(self):
+        """The reference takes the jar out first: if it never seals either, the wrong plan's ajar or open says nothing
+        about the jar (P2 and P3 keep their held or missed and say so)."""
+        from house_physics import run4
+        rows = [{"plan": plan, "p": pp, "status": "open", "checks": {}} for plan in ("reference", tasks.B_WRONG[1])
+                for pp in run4.B_P]
+        nominal = {"house_success": False, "checks": {"strictB": False}, "status": "open"}
+        wrong1 = {"class": "not_simulated", "house_success": False}
+        out = {i: (ok, m) for i, ok, m in run4.score_b(rows, nominal, wrong1)}
+        self.assertTrue(out["P2"][0])
+        self.assertFalse(out["P3"][0])
+        for i in ("P2", "P3"):
+            self.assertIn("not informative", out[i][1])
+        self.assertNotIn("not informative", out["P1"][1])
+        rows[0]["status"] = "success"
+        out = {i: m for i, _, m in run4.score_b(rows, nominal, wrong1)}
+        self.assertNotIn("not informative", out["P2"])
+
     def test_the_gasket_pull(self):
         import math
         self.assertEqual(bridge.gasket_torque(math.radians(1.0), 0.84, 40.0, 0.005), 0.0)    # 14.7 mm: out of reach

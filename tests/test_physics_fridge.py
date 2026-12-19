@@ -1,7 +1,6 @@
 """house_physics round 4, task A: the milk carton set on a fridge shelf by a simulated side-grasp hand, judged by
 HOUSE's unchanged groceries check (house_physics/tasks.py, fridge.py, fridge_provider.py). The first class is standard
 library and runs everywhere (CI included); the second needs mujoco (Python >= 3.10) and skips cleanly without it."""
-import math
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -11,7 +10,6 @@ from house_sim.tasks.runner import capture_run, make_env
 
 try:
     import mujoco  # noqa: F401
-    import numpy as np
     HAVE_MUJOCO = True
 except ImportError:
     HAVE_MUJOCO = False
@@ -95,6 +93,32 @@ class FridgeWithoutEngineTests(unittest.TestCase):
     def test_h1(self):
         self.assertEqual(bridge.h1({FRIDGE + "_side_l": 0.04}, 0.05), (True, []))
         self.assertEqual(bridge.h1({FRIDGE + "_side_l": 0.06, FRIDGE + "_top": 0.0}, 0.05), (False, [FRIDGE + "_side_l"]))
+
+    def test_p3_is_scored_as_written(self):
+        """P3: every door-plan run whose place maps fails HOUSE by the zone rule (warm_door_zone); a carton that fell
+        to the floor fails HOUSE otherwise, so it counts against P3; nothing mapped is not tested."""
+        from house_physics import run4
+        nominal = {"house_success": False, "checks": {"strictA": False}}
+
+        def p3(mapped, by_zone):
+            z = {"mapped": mapped, "fail_by_zone": by_zone, "in_door_bin": by_zone, "in_door_bin_fail_by_zone": by_zone,
+                 "storage_issues": {}}
+            return next(ok for i, ok, _ in run4.score({tasks.A_DOOR_PLAN: {"zone_rule": z}}, nominal, []) if i == "P3")
+        self.assertIsNone(p3(0, 0))
+        self.assertFalse(p3(2, 1))
+        self.assertTrue(p3(2, 2))
+
+    def test_mis_set_says_when_the_carton_tipped(self):
+        from house_physics import run4
+        s_ref = {"house_pass": 1, "fail_of_house_passes": dict.fromkeys(run4.GATE, 0),
+                 "tilted_among_failing_passes": dict.fromkeys(run4.GATE, 0), "reader_identity_max_mps": 0.0}
+        nominal = {"house_success": True, "checks": {"D1": False, "S3": False, "S4": True, "H1": True},
+                   "final": {"tilt_deg": 90.0}}
+        fired = run4.mis_set(s_ref, nominal)
+        self.assertEqual(sorted(fired), ["D1", "S3"])
+        self.assertIn("real tip-over", fired["S3"][0])
+        nominal["final"]["tilt_deg"] = 2.0
+        self.assertNotIn("tip-over", run4.mis_set(s_ref, nominal)["D1"][0])
 
     def test_the_insertion_clears_the_cabinet(self):
         """Geometry only: the carton's leading face stands outside the opening before insertion, it fits the
