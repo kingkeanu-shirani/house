@@ -344,6 +344,11 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
   are scalar volumes; fire, gas, flooding and power faults are rule models. The optional `house_physics/` add-on
   simulates one task in MuJoCo (a plate moved from a counter to a table in one kitchen, by a gantry hand), judged by
   HOUSE's unchanged check with physical checks beside it; it is a one-room trial, not physical validation of the rest.
+  Round 4 adds three pre-registered one-room scenes (`python -m house_physics.run4`): milk set on a fridge shelf
+  (`place` in), a fridge door shut over a protruding jar (seam verb `close`) and broth poured into a jug (seam verb
+  `pour`, the liquid a rule over measured poses). In their first runs the scripted controllers failed at the nominal
+  (the carton tipped in the grasp, the door pushed from its top edge was dragged ajar, the wrist jammed), and those
+  failures are the published round-1 results.
 - **Perception gap**: episodes use realistic perception by default while most specs verify under oracle perception,
   so a verified spec's reference plan can still fail under realistic perception (22 of 192 specs on 2026-10-09, 1 of
   243 on 2026-10-28). At commit 2d356b2, with realistic perception, the privileged oracle replay passed all 1,155 dev
@@ -369,7 +374,7 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 | [tasks/](tasks) | `authored/` specs, compiled `specs.jsonl`, `id_to_family.jsonl` |
 | [tests/](tests) | Unit tests (`test_*.py`) and the slow set (`slow_*.py`); `tests/data/` holds pinned digests and goldens, the perf registry and the CI allowlist |
 | [tools/](tools) | CI runners (`green_tests.py`, `run_check.py`), `run_ci_local.py` (CI's steps on your machine), the Python 3.9 lint, benchmarks, audits, `show_house.py` |
-| [house_physics/](house_physics) | Optional MuJoCo add-on (needs `mujoco`, Python 3.10+; left out of the wheel): an outcome provider for the kernel seam `house_sim/kernel/outcomes.py` and the one-room trial `python -m house_physics.trial` |
+| [house_physics/](house_physics) | Optional MuJoCo add-on (needs `mujoco`, Python 3.10+; left out of the wheel): an outcome provider for the kernel seam `house_sim/kernel/outcomes.py` and the one-room trial `python -m house_physics.trial`; round 4's fridge scene (`fridge.py`), its providers (`fridge_provider.py`, `door_provider.py`, `carton_provider.py`), the liquid rule (`pour.py`), the task table (`tasks.py`), the driver `python -m house_physics.run4` and one frozen `prereg_<task>_r1.json` per task |
 | [training/](training) | Example trainers and their `requirements.txt` (optional, not part of the simulator) |
 | [demos/](demos), [datasets/sample/](datasets/sample), [reports/](reports) | `demos/`: the five sample replays and their manifest. `datasets/sample/`: a small exported dataset (a test fixture). `reports/`: generated output, git-ignored ([reports/README.md](reports/README.md)) |
 | [setup.py](setup.py) | Optional pip packaging; [setup_project.py](setup_project.py) is the offline health check |
