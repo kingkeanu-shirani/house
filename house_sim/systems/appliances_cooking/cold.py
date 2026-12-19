@@ -415,7 +415,7 @@ def _cold_closed(ctx, result):
     w = ctx.w
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
-    if not is_cold(rec):
+    if not is_cold(rec) or rec.get("open"):     # still open: a measured close swung back (kernel/outcomes.py v3.4)
         return
     obs = obstructions(w.s, target)
     users = [pid for pid in sorted(w.s.get("people", {})) if w.s["people"][pid].get("using") == target
@@ -426,9 +426,11 @@ def _cold_closed(ctx, result):
         m["ajar"] = True
         m["sealed"] = False
         return
-    m["ajar"] = bool(obs)
-    m["sealed"] = not obs
-    if obs:
+    seal = ctx.data.get("measured_seal")    # a provider's measured close; None: the obstruction rule decides
+    leak = bool(obs) if seal is None else not seal
+    m["ajar"] = leak
+    m["sealed"] = not leak
+    if obs and leak:
         C.log(w, "door_did_not_seal", unit=target, cause=obs[0][0], item=obs[0][1])
         force = ctx.args.get("force")
         if force in ("firm", "slam"):

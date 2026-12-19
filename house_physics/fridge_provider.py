@@ -23,17 +23,18 @@ class FridgeProvider(MujocoProvider):
     close_to = SIDE_CLOSE_TO_M
 
     def __init__(self, env, target, source, unit, mu=None, offset=(0.0, 0.0), z_err=0.0, frames=None, h_open=0.0,
-                 arm=None, side_yaw=None, grasp_frac=None, door_deg=None, door_joint="", readers=True):
+                 arm=None, side_yaw=None, grasp_frac=None, door_deg=None, hinged=False, protrude=None, gasket_n=None,
+                 readers=True, top_down=False):
         w = env.world
         self.target, self.source, self.unit, self.z_err = target, source, unit, float(z_err)
         self.supports = (source,)
         self.room = w.s["entities"][unit]["location"]
         self.bins = fridge.parts(w, unit, "door_bin")
         self.door_deg = V("door_open_deg") if door_deg is None else door_deg
-        self.side_yaw = fridge.frame(w, unit)[2] if side_yaw is None else float(side_yaw)
+        self.side_yaw = None if top_down else fridge.frame(w, unit)[2] if side_yaw is None else side_yaw
         self.grasp = V("grasp_frac") if grasp_frac is None else float(grasp_frac)
-        self.xml = fridge.build(w, target, source, unit, mu, offset, self.side_yaw, self.door_deg, door_joint,
-                                self.close_to)
+        self.xml = fridge.build(w, target, source, unit, mu, offset, self.side_yaw, self.door_deg, hinged,
+                                self.close_to, protrude, gasket_n)
         self.m = mujoco.MjModel.from_xml_string(self.xml)
         self.d = mujoco.MjData(self.m)
         self.names = [mujoco.mj_id2name(self.m, mujoco.mjtObj.mjOBJ_GEOM, g) for g in range(self.m.ngeom)]
@@ -56,7 +57,7 @@ class FridgeProvider(MujocoProvider):
         start = cell(w) + (self.travel, self.open_q)
         for adr, v in zip(self.jq, start + (self.open_q,)):
             self.d.qpos[adr] = v
-        self.d.ctrl[:] = start
+        self.d.ctrl[:4] = start
         mujoco.mj_forward(self.m, self.d)
         free = [mujoco.mj_id2name(self.m, mujoco.mjtObj.mjOBJ_BODY, b) for b in range(1, self.m.nbody)
                 if self.m.body_jntnum[b] == 1 and self.m.jnt_type[self.m.body_jntadr[b]] == mujoco.mjtJoint.mjJNT_FREE]

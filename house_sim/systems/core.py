@@ -1660,6 +1660,12 @@ def _open_close(ctx, opening):
     require(not record.get("obstructed"), "Something is obstructing it")
     if not record.get("hands_free_operable"):
         require(hands_free_count(w) >= 1 or record.get("push_operable"), "You need a free hand to operate it", "capability")
+    out = None if opening else outcomes.measured(ctx, "close", {"target": target})
+    if out is not None:             # what physically happened (kernel/outcomes.py v3.4)
+        outcomes.consequences(ctx, out, target)
+        ctx.data["measured_seal"] = out["status"] == "success"
+        if out["status"] == "open":
+            return "It swung back open"
     m = w.mut(target)
     m["open"] = opening
     return "{} {}".format("Opened" if opening else "Closed", target)

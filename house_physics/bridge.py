@@ -132,3 +132,19 @@ def h1(contacts, limit):
     normal. contacts: {fridge geom: the largest approach speed seen}. (passes, the geoms over the limit)."""
     over = sorted(g for g, v in contacts.items() if v > limit)
     return not over, over
+
+
+def close_status(gap_m, engaged, seal_m=0.002, ajar_m=0.025):
+    """Task B's measured close (prereg_B_r1.json bridge): "success" when the door's free-edge gap is within seal_m
+    and the gasket is engaged, "ajar" up to ajar_m, "open" beyond it."""
+    if gap_m <= seal_m and engaged:
+        return "success"
+    return "ajar" if gap_m <= ajar_m else "open"
+
+
+def gasket_torque(angle_rad, width_m, pull_n, reach_m):
+    """The gasket's closing torque on the hinge (N m, toward shut, signed against the hinge angle): pull_n at the door's
+    mid-width while its free edge is within reach_m of shut (fridge.ASSUMED gasket), else 0."""
+    if width_m * abs(math.sin(angle_rad)) > reach_m or angle_rad == 0.0:
+        return 0.0
+    return -math.copysign(pull_n * width_m / 2.0, angle_rad)

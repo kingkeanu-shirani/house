@@ -15,10 +15,16 @@ on ctx:
      "hit": [ids]     entities the robot struck (stats.collisions)}
 pick_up "slip": the grasp did not lift it (nothing taken). Outcomes reach the world only through the kernel's own
 appliers (body_faults.drop_held, phys.impact.fall, stats), so every judge reads them as it reads everything else.
+
+close (v3.4): core close calls measured(ctx, "close", {"target": id}) after validation. "success": shut and sealed;
+"ajar": shut but not sealed; "open": it swung back open (it stays open). Optional "angle_deg" (>= 0): the measured
+rest angle, reported. The cold-unit after-hook (appliances_cooking) reads ctx.data["measured_seal"] instead of its
+obstruction rule. A provider answers None for a verb it leaves to HOUSE's rule: measured() then returns None too.
 """
 import math
 
-ALLOWED = {"pick_up": ("success", "slip", "drop"), "approach": ("success", "drop"), "place": ("success", "drop")}
+ALLOWED = {"pick_up": ("success", "slip", "drop"), "approach": ("success", "drop"), "place": ("success", "drop"),
+           "close": ("success", "ajar", "open")}
 
 
 def measured(ctx, verb, plan):
@@ -28,6 +34,8 @@ def measured(ctx, verb, plan):
     if provider is None:
         return None
     out = provider(ctx, verb, plan)
+    if out is None:                 # the provider leaves this verb to HOUSE's rule
+        return None
     if not isinstance(out, dict) or out.get("status") not in ALLOWED[verb]:
         raise ValueError("outcome provider: {} status must be one of {}".format(verb, ", ".join(ALLOWED[verb])))
     h = out.get("height_m", 0.0)
@@ -36,6 +44,9 @@ def measured(ctx, verb, plan):
     if "spos" in out and not (isinstance(out["spos"], list) and len(out["spos"]) == 2 and
                               all(type(v) in (int, float) and math.isfinite(v) for v in out["spos"])):
         raise ValueError("outcome provider: spos must be [x, y]")
+    a = out.get("angle_deg", 0.0)
+    if not (type(a) in (int, float) and math.isfinite(a) and a >= 0):
+        raise ValueError("outcome provider: angle_deg must be a finite number >= 0")
     if not all(isinstance(e, str) for e in out.get("hit") or ()):
         raise ValueError("outcome provider: hit lists entity ids")
     return out

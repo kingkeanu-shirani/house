@@ -41,6 +41,23 @@ ASSUMED = {
     "standoff_m": (0.05, "before and after an insertion the carried item's leading face stands this far outside the "
                          "opening"),
     "insert_at": ("the planned shelf's centre, across and front to back", "HOUSE has no spot inside (round-4 plan)"),
+    # task B (a hinged door that closes): used only when build() is asked for a hinge
+    "shelf_setback_m": (0.13, "task B: shelves end this far behind the opening (a door bin's 0.12 m depth plus 0.01 m), "
+                              "so the door closes over bins whose items stand taller than their gap to the shelf above; "
+                              "with shelves flush (task A's frozen round 1) no bin item over 0.15 m lets the door shut"),
+    "door_mass_kg": (9.0, "task B's door plate; HOUSE has the whole fridge's 110 kg only (round-4 plan)"),
+    "hinge_range_deg": (110.0, "the hinge opens 0-110 deg (round-4 plan)"),
+    "hinge_damping": (1.0, "N m s per rad at the hinge; HOUSE has none"),
+    "gasket": ("a closing torque on the hinge of gasket_n at the door's mid-width (bridge.gasket_torque) while its free "
+               "edge is within gasket_reach_m of shut: a magnetic gasket's pull", "uncited (round-4 plan). The plan's MuJoCo "
+               "adhesion actuator on margin contacts was tried in a tiny door before the freeze: the margin contacts "
+               "pushed the door open (8.9 kN at 1 deg) instead, so the pull is applied as a force"),
+    "gasket_n": (40.0, "the gasket's total pull (round-4 plan; sensitivity arm x0.5 and x2)"),
+    "gasket_reach_m": (0.005, "the gasket pulls once the free edge is within 5 mm of shut (round-4 plan)"),
+    "protrusion": ("an item HOUSE flags protrudes stands p past its bin's inner face: that bin's floor runs p further in "
+                   "and its lip is open over the item's width", "HOUSE's protrudes is a flag set by the scenario, not "
+                   "geometry: by HOUSE's sizes the 0.10 m jar fits the 0.11 m bin (round-4 plan)"),
+    "handle_height_m": (1.0, "the pad presses the door's free edge at this height (round-4 plan)"),
 }
 
 
@@ -173,10 +190,12 @@ def _box(name, x, y, z, hx, hy, hz, extra=""):
         name, f(x), f(y), f(z), f(hx), f(hy), f(hz), (" " + extra) if extra else "")
 
 
-def cabinet(w, fridge):
-    """The static cabinet body: back, sides, top, the base block and the shelves (<fridge>_shelf_<k>)."""
+def cabinet(w, fridge, setback=0.0):
+    """The static cabinet body: back, sides, top, the base block and the shelves (<fridge>_shelf_<k>), which end
+    `setback` behind the opening."""
     fr, dm = frame(w, fridge), dims(w, fridge)
     W, D, H, iw, xf, xb = dm["W"], dm["D"], dm["H"], dm["iw"], dm["x_front"], dm["x_back"]
+    sf = xf - setback
     t, top, z0 = value("shelf_thickness_m"), value("top_m"), dm["shelves"][0]
     side = (W - iw) / 2.0
     base = next(iter(parts(w, fridge, "freezer")), fridge + "_base")
@@ -185,44 +204,69 @@ def cabinet(w, fridge):
          _box(fridge + "_side_r", (xf - D / 2.0) / 2.0 + 0.0, (iw + side) / 2.0, H / 2.0, (xf + D / 2.0) / 2.0, side / 2.0, H / 2.0),
          _box(fridge + "_top", (xb + xf) / 2.0, 0, H - top / 2.0, (xf - xb) / 2.0, iw / 2.0, top / 2.0),
          _box(base, (xb + xf) / 2.0, 0, (z0 - t) / 2.0, (xf - xb) / 2.0, iw / 2.0, (z0 - t) / 2.0)]
-    g += [_box("{}_shelf_{}".format(fridge, k), (xb + xf) / 2.0, 0, h - t / 2.0, (xf - xb) / 2.0, iw / 2.0, t / 2.0)
+    g += [_box("{}_shelf_{}".format(fridge, k), (xb + sf) / 2.0, 0, h - t / 2.0, (sf - xb) / 2.0, iw / 2.0, t / 2.0)
           for k, h in enumerate(dm["shelves"])]
     return '<body name="{}" pos="{} {} 0" euler="0 0 {}">{}</body>'.format(fridge, f(fr[0]), f(fr[1]), f(fr[2]),
                                                                           "".join(g))
 
 
-def door(w, fridge, source, angle_deg, joint=""):
+def door(w, fridge, source, angle_deg, hinged=False, protrude=None):
     """The door body at its hinge, turned angle_deg open: the door plate (<fridge>_door) and its bins (the bin's
-    floor named by its entity id; its lip and ends <bin>_lip, <bin>_end_l, <bin>_end_r). joint: extra MJCF inside
-    the body (task B's hinge)."""
+    floor named by its entity id; its lip and ends <bin>_lip, <bin>_end_l, <bin>_end_r). hinged (task B): a hinge
+    joint <fridge>_hinge (its angle 0 shut, angle_deg as built) and the door's mass (the gasket is a force the provider
+    applies, bridge.gasket_torque). protrude {item: p}: the item's bin runs p further in and its lip opens over it."""
     dm, s = dims(w, fridge), hinge_side(w, fridge, source)
     W, td, z0, H = dm["W"], value("door_thickness_m"), dm["shelves"][0] - 0.05, dm["H"]
     hx, hy, yaw = door_pose(w, fridge, source, angle_deg)
-    g = [_box(fridge + "_door", -td / 2.0, -s * W / 2.0, (z0 + H) / 2.0, td / 2.0, W / 2.0, (H - z0) / 2.0)]
-    wall = value("bin_wall_m")
+    heavy = ' mass="{}"'.format(f(value("door_mass_kg"))) if hinged else ""
+    g = [_box(fridge + "_door", -td / 2.0, -s * W / 2.0, (z0 + H) / 2.0, td / 2.0, W / 2.0, (H - z0) / 2.0, heavy.strip())]
+    wall, light = value("bin_wall_m"), 'mass="0.01"' if hinged else ""
     for b in parts(w, fridge, "door_bin"):
-        bw, bd, bh = mcommon.dims(w.s["entities"][b])
-        x, y, z = -td - bd / 2.0, -s * W / 2.0, bin_floor(w, fridge, b)
-        g += [_box(b, x, y, z - wall / 2.0, bd / 2.0, bw / 2.0, wall / 2.0),
-              _box(b + "_lip", x - bd / 2.0 + wall / 2.0, y, z + bh / 2.0 - wall, wall / 2.0, bw / 2.0, bh / 2.0),
-              _box(b + "_end_l", x, y - bw / 2.0 + wall / 2.0, z + bh / 2.0 - wall, bd / 2.0, wall / 2.0, bh / 2.0),
-              _box(b + "_end_r", x, y + bw / 2.0 - wall / 2.0, z + bh / 2.0 - wall, bd / 2.0, wall / 2.0, bh / 2.0)]
+        rec = w.s["entities"][b]
+        bw, bd, bh = mcommon.dims(rec)
+        p = max([float((protrude or {}).get(e, 0.0)) for e in _inside(w, b)] + [0.0])
+        x, y, z = -td - (bd + p) / 2.0, -s * W / 2.0, bin_floor(w, fridge, b)
+        floor_mass = 'mass="{}"'.format(f(rec.get("mass_kg") or 0.1)) if hinged else ""
+        g += [_box(b, x, y, z - wall / 2.0, (bd + p) / 2.0, bw / 2.0, wall / 2.0, floor_mass)]
+        xl, zl = -td - bd + wall / 2.0, z + bh / 2.0 - wall
+        lo = -bw / 2.0
+        for eid, across, _, _ in row(w, _inside(w, b), float(rec["inner_size_m"][0])):
+            if (protrude or {}).get(eid):
+                half = max(mcommon.dims(w.s["entities"][eid])[:2]) / 2.0 + 0.005
+                if across - half > lo:
+                    g.append(_box(b + "_lip" + ("" if lo == -bw / 2.0 else "_2"), xl, y + (lo + across - half) / 2.0,
+                                  zl, wall / 2.0, (across - half - lo) / 2.0, bh / 2.0, light))
+                lo = across + half
+        g += [_box(b + "_lip" + ("" if lo == -bw / 2.0 else "_2"), xl, y + (lo + bw / 2.0) / 2.0, zl, wall / 2.0,
+                   (bw / 2.0 - lo) / 2.0, bh / 2.0, light),
+              _box(b + "_end_l", x, y - bw / 2.0 + wall / 2.0, zl, (bd + p) / 2.0, wall / 2.0, bh / 2.0, light),
+              _box(b + "_end_r", x, y + bw / 2.0 - wall / 2.0, zl, (bd + p) / 2.0, wall / 2.0, bh / 2.0, light)]
+    joint = ""
+    if hinged:
+        hi = value("hinge_range_deg")
+        joint = '<joint name="{}_hinge" type="hinge" axis="0 0 1" range="{} {}" ref="{}" damping="{}"/>'.format(
+            fridge, f(min(0.0, s * hi)), f(max(0.0, s * hi)), f(s * angle_deg), f(value("hinge_damping")))
     return '<body name="{}_door" pos="{} {} 0" euler="0 0 {}">{}{}</body>'.format(
         fridge, f(hx), f(hy), f(yaw), joint, "".join(g))
 
 
-def build(w, target, source, fridge, mu=None, offset=(0.0, 0.0), side_yaw=0.0, door_deg=None, door_joint="",
-          close_to=None):
+def _inside(w, container):
+    return sorted(e for e, r in w.s["entities"].items() if r.get("location") == container)
+
+
+def build(w, target, source, fridge, mu=None, offset=(0.0, 0.0), side_yaw=0.0, door_deg=None, hinged=False,
+          close_to=None, protrude=None):
     """MJCF text: scene.py's room, the source support and the items on it, the fridge cabinet, its door (static at
-    door_deg, default ASSUMED door_open_deg, unless door_joint makes it a hinge), the items inside on their shelves
-    and in its door bins (free bodies named by their entity ids), and the side hand turned side_yaw (its fingers
-    closing to close_to, scene.hand)."""
+    door_deg, default ASSUMED door_open_deg; hinged: task B's hinge and shelf setback, door()), the items inside on
+    their shelves and in its door bins (free bodies named by their entity ids; protrude {item: p}, door()), and the hand: turned side_yaw
+    (None: top-down), its fingers closing to close_to (scene.hand)."""
     s = w.s
     room = s["entities"][fridge]["location"]
     width, depth = (float(v) for v in s["rooms"][room]["size_m"][:2])
     angle = value("door_open_deg") if door_deg is None else door_deg
-    out = scene.shell(s, room) + [scene.support_body(w, source), cabinet(w, fridge),
-                                  door(w, fridge, source, angle, door_joint)]
+    out = scene.shell(s, room) + [scene.support_body(w, source),
+                                  cabinet(w, fridge, value("shelf_setback_m") if hinged else 0.0),
+                                  door(w, fridge, source, angle, hinged, protrude)]
     out += [scene.free_body(w, e, scene.mj_pose(w, e), scene.top_of(w, source), target, mu, offset)
             for e in scene.modelled(w, (source,))]
     fr = frame(w, fridge)
@@ -232,10 +276,12 @@ def build(w, target, source, fridge, mu=None, offset=(0.0, 0.0), side_yaw=0.0, d
                                    mass_with_contents(w, eid)))
     hx, hy, dyaw = door_pose(w, fridge, source, angle)
     for b in parts(w, fridge, "door_bin"):
-        bx = -value("door_thickness_m") - mcommon.dims(s["entities"][b])[1] / 2.0
+        bd = mcommon.dims(s["entities"][b])[1]
         by = -hinge_side(w, fridge, source) * dims(w, fridge)["W"] / 2.0
-        inside = [e for e, r in s["entities"].items() if r.get("location") == b]
-        for eid, across, _, yaw in row(w, inside, float(s["entities"][b]["inner_size_m"][0])):
+        for eid, across, deep, yaw in row(w, _inside(w, b), float(s["entities"][b]["inner_size_m"][0])):
+            p = float((protrude or {}).get(eid, 0.0))
+            bx = -value("door_thickness_m") - bd / 2.0 if not p else \
+                -value("door_thickness_m") - (bd - value("bin_wall_m")) - p + deep / 2.0
             x, y = to_world((hx, hy, dyaw), bx, by + across)
             out.append(scene.free_body(w, eid, (x, y, dyaw + yaw), bin_floor(w, fridge, b), target, mu, offset,
                                        mass_with_contents(w, eid)))

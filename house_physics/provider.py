@@ -283,6 +283,9 @@ class MujocoProvider:
     # ----- the seam ---------------------------------------------------------------------------------------------
     def __call__(self, ctx, verb, plan):
         env = ctx.env
+        if not hasattr(self, "_" + verb):           # a verb this provider leaves to HOUSE's rule (seam v3.4)
+            self.log.append({"step": env.world.s["steps"], "verb": verb, "label": RULE})
+            return None
         if getattr(env.world, "_layers", None):
             raise RuntimeError("house_physics: a seamed verb under a world savepoint (a standing order) is not supported")
         if not self.sync.begin(env):
@@ -377,7 +380,7 @@ class MujocoProvider:
 
     def _go(self, acc, x, y, z, q=None, seconds=None):
         """Smoothstep the actuator targets from where they are to (x, y, z, q), stepping and measuring."""
-        a = [float(v) for v in self.d.ctrl]
+        a = [float(v) for v in self.d.ctrl[:4]]        # the hand's four actuators (a scene may add others after)
         b = [x, y, z, a[3] if q is None else q]
         if seconds is None:
             seconds = scene.transfer_s(math.dist(a[:3], b[:3]))
@@ -385,7 +388,7 @@ class MujocoProvider:
         for k in range(1, n + 1):
             s = k / n
             s = s * s * (3 - 2 * s)
-            self.d.ctrl[:] = [p + (r - p) * s for p, r in zip(a, b)]
+            self.d.ctrl[:4] = [p + (r - p) * s for p, r in zip(a, b)]
             mujoco.mj_step(self.m, self.d)
             self._measure(acc)
 

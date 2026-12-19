@@ -1,7 +1,8 @@
 """The outcome seam (kernel/outcomes.py): without a provider nothing changes (tools/golden.py dump/diff proves it on
 every golden run and authored spec); with one, what physically happened to a pick_up, approach or place reaches the
 world through the kernel's own appliers. The house and targets are the room golden's seed-0 script
-(tests/data/room_golden.json): book_9 in living_room_1, counter_1 in kitchen_1."""
+(tests/data/room_golden.json): book_9 in living_room_1, counter_1 in kitchen_1; the close seam (v3.4) shuts seed 0's
+refrigerator_1."""
 import unittest
 
 from house_sim.generator import generate_house
@@ -110,6 +111,63 @@ class OutcomeSeamTests(unittest.TestCase):
             env = env_with({"approach": bad})
             with self.assertRaises(ValueError, msg=bad):
                 env.step("approach", "book_9")
+
+
+
+def shut(outcomes, fridge="refrigerator_1"):
+    """Seed 0's fridge opened and closed with a provider answering outcomes (v3.4 close seam)."""
+    env = env_with(outcomes)
+    assert env.step("move", "kitchen_1")["ok"]
+    assert env.step("approach", fridge)["ok"]
+    assert env.step("open", fridge)["ok"]
+    return env, env.step("close", fridge)
+
+
+class CloseSeamTests(unittest.TestCase):
+    def fridge(self, env):
+        rec = env.world.s["entities"]["refrigerator_1"]
+        return rec.get("open"), rec.get("ajar"), rec.get("sealed")
+
+    def test_success_seals(self):
+        env, result = shut({})
+        self.assertTrue(result["ok"])
+        self.assertEqual(self.fridge(env), (False, False, True))
+        self.assertIn("close", env.calls)
+
+    def test_ajar_shuts_without_a_seal(self):
+        env, result = shut({"close": {"status": "ajar", "angle_deg": 1.2}})
+        self.assertTrue(result["ok"])
+        self.assertEqual(self.fridge(env), (False, True, False))
+
+    def test_open_swings_back(self):
+        env, result = shut({"close": {"status": "open", "angle_deg": 12.0}})
+        self.assertIn("It swung back open", result["message"])
+        self.assertTrue(self.fridge(env)[0])
+
+    def test_none_leaves_the_rule(self):
+        env, _ = shut({})
+        env2 = env_with({})
+        env2.outcome_provider = lambda ctx, verb, plan: None if verb == "close" else {"status": "success"}
+        for cmd in (("move", "kitchen_1"), ("approach", "refrigerator_1"), ("open", "refrigerator_1"),
+                    ("close", "refrigerator_1")):
+            self.assertTrue(env2.step(*cmd)["ok"])
+        plain = HouseEnv(generate_house(seed=0), None, 0, camera="room")
+        for cmd in (("move", "kitchen_1"), ("approach", "refrigerator_1"), ("open", "refrigerator_1"),
+                    ("close", "refrigerator_1")):
+            self.assertTrue(plain.step(*cmd)["ok"])
+        from house_sim.kernel.predicates import digest
+        self.assertEqual(digest(plain.world.s), digest(env2.world.s))
+
+    def test_a_struck_door_is_a_collision(self):
+        env, result = shut({"close": {"status": "success", "hit": ["refrigerator_1"]}})
+        self.assertIn("Struck refrigerator_1", result["message"])
+        self.assertEqual(env.world.s["stats"]["collisions"], 1)
+
+    def test_a_malformed_close_is_never_a_success(self):
+        for bad in ({"status": "slip"}, {"status": "success", "angle_deg": -1.0},
+                    {"status": "ajar", "angle_deg": float("inf")}):
+            with self.assertRaises(ValueError, msg=bad):
+                shut({"close": bad})
 
 
 if __name__ == "__main__":

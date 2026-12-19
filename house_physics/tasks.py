@@ -2,6 +2,7 @@
 its one-room setup override and its plans. HOUSE's check of each spec is unchanged (asserted) and stays the judge.
 
 Task A: put the milk away (T-ea2be64edfb17d-01, verb place, relation in, a fridge shelf), house_physics/fridge.py.
+Task B: shut the fridge over a protruding jar (T-946704aff89ecf-01, seam verb close), house_physics/door_provider.py.
 Each task's pre-registration (house_physics/prereg_<task>_r1.json, anchored by its sha256 file) was committed alone,
 before the code that runs its HOUSE plans with the engine (house_physics/run4.py).
 """
@@ -73,11 +74,51 @@ def a_seed():
 
 A_SEED = 0                              # a_seed(), pinned (tests/test_physics_fridge.py recomputes it)
 
+
+# ----- task B: shut the fridge over a protruding jar ----------------------------------------------------------------
+B_SPEC = "T-946704aff89ecf-01"          # "Make sure the fridge is properly shut before leaving"
+B_VARIANT = 0                           # its protruding-jar variant: the only authored check reading ajar and sealed
+B_WRONG = ("pushes the door again and leaves (the jar still holds it ajar)",
+           "opens it and shuts it again without moving the jar")
+
+
+def b_spec():
+    """Task B's spec: the authored spec merged with its protruding-jar variant (spec.select_variant), the robot put in
+    the kitchen beside the fridge (the gantry lives in one room)."""
+    from house_sim.tasks.spec import select_variant
+    specs, _ = load_authored()
+    base, _ = select_variant(specs[B_SPEC], B_VARIANT)
+    spec = copy.deepcopy(base)
+    spec["setup"] = spec["setup"] + [{"op": "robot", "room": "{kitchen}", "near": "{fridge}"}]
+    for key in CHECK_KEYS:
+        assert spec.get(key) == base.get(key), key
+    return spec
+
+
+def b_seed():
+    """The first gen-2 house in SEEDS whose kitchen has a refrigerator (type refrigerator) whose door bin holds the
+    protruding jar."""
+    for seed in SEEDS:
+        config, _, oracle = build(b_spec(), seed=seed)
+        ents, b = config["entities"], oracle["bindings"]
+        jar = ents[b["culprit"]]
+        if ents[b["fridge"]].get("type") == "refrigerator" and ents.get(jar.get("location"), {}).get("ac_kind") == \
+                "door_bin":
+            return seed
+    raise LookupError("no house in seeds 0-99 has the jar in a refrigerator's door bin")
+
+
+B_SEED = 0                              # b_seed(), pinned (tests/test_physics_door.py recomputes it)
+
 TASKS = {
     "A": {"spec": A_SPEC, "seed": A_SEED, "make": a_spec, "target": "g_milk_carton", "source": "counter",
           "unit": "fridge", "plans": ("reference", A_DOOR_PLAN), "prereg": "prereg_A_r1.json",
           "notes": {A_DOOR_PLAN: "its error, the warm door zone, is HOUSE's zone rule (rule: approximate): physics "
                                  "measures only the handling"}},
+    "B": {"spec": B_SPEC, "seed": B_SEED, "make": b_spec, "target": "culprit", "source": "counter", "unit": "fridge",
+          "plans": ("reference",) + B_WRONG, "prereg": "prereg_B_r1.json",
+          "notes": {B_WRONG[0]: "HOUSE refuses its close (the door is recorded shut, only ajar), so it never reaches "
+                                "the seam: nothing physical is measured"}},
 }
 
 
