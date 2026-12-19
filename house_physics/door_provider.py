@@ -79,6 +79,7 @@ class DoorProvider(FridgeProvider):
         entry = {"step": step, "verb": verb, "label": PHYSICAL, "t0": round(t0, 4), "t1": round(self.d.time, 4),
                  "facts": facts, "r2": acc["r2"], "theta0_deg": round(theta0, 3), "jar_moved_by_rule": moved}
         self.log.append(entry)
+        self._check_stable(entry)
         where = ctx.w.s["entities"][self.target]
         expected = self.bin if where.get("location") == self.bin else self.unit
         if expected not in facts["rest_on"]:

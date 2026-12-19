@@ -15,7 +15,6 @@ import mujoco
 import numpy as np
 
 from house_sim.kernel import geometry
-from house_sim.systems.manipulation import common as mcommon
 
 from . import PHYSICAL, RULE, bridge, scene
 
@@ -24,6 +23,17 @@ G = 9.81
 FPS = 50
 V_EVAL = 0.05       # m/s: a target contact with a non-robot geom approaching faster makes an S1 step (prereg conventions)
 LANDING_COS = math.cos(math.radians(45.0))   # round 3's D1: a landing contact's normal is within 45 deg of vertical
+# Added after round 4's round-2 sweeps (a post-hoc validity rule, not a pass rule): no free body in these one-room scenes
+# comes near 10 m/s (a fall from 3 m reaches 7.7 m/s; the hand's transfers peak near 1 m/s), so a faster one is
+# blown-up numerics. MuJoCo's own warnings (UNSTABLE) fire only near 1e10 and then reset the state and run on.
+V_DIVERGED = 10.0
+UNSTABLE = ("mjWARN_BADQPOS", "mjWARN_BADQVEL", "mjWARN_BADQACC")
+
+
+def unstable(d):
+    """MuJoCo's instability warnings on d (NaN, Inf or huge qpos, qvel or qacc): {warning: count}, empty if none."""
+    counts = {name[7:]: int(d.warning[int(getattr(mujoco.mjtWarning, name))].number) for name in UNSTABLE}
+    return {k: n for k, n in counts.items() if n}
 
 
 def cell(w):
@@ -240,6 +250,8 @@ class Reader:
 class MujocoProvider:
     close_to = V("close_to_m")      # the fingers' close target (scene ASSUMED close_to_m)
     held_above = 0.0                # how far above pad_clear over its base the hand holds the target (the plate: 0)
+    v_peak = 0.0                    # the fastest free body's linear speed so far, m/s (_measure; read-only)
+    _free_lin = None
 
     def __init__(self, env, target, supports, mu=None, offset=(0.0, 0.0), z_err=0.0, frames=None, h_open=0.0,
                  arm=None, readers=True):
@@ -308,6 +320,7 @@ class MujocoProvider:
         if aim is not None:                     # no arm: how far the gantry reached from the robot's cell (a rule)
             entry["reach_m"] = round(math.dist(aim, cell(ctx.w)), 3)
         self.log.append(entry)
+        self._check_stable(entry)
         try:
             out = bridge.outcome_for(verb, facts, source, plan.get("destination"), self.room)
         except bridge.Unmapped as exc:
@@ -321,6 +334,15 @@ class MujocoProvider:
             out["spos"] = bridge.spos_on(ctx.w, surface, self.target, *facts["xy"])
         entry["outcome"] = out
         return out
+
+    def _check_stable(self, entry):
+        """Blown-up numerics never reach HOUSE as an outcome: raise bridge.Diverged when MuJoCo flagged the episode
+        unstable or a free body outran V_DIVERGED during it."""
+        bad = unstable(self.d)
+        if bad or self.v_peak > V_DIVERGED:
+            entry["diverged"] = "MuJoCo instability warnings {}, fastest free body {:.4g} m/s (bound {} m/s)".format(
+                bad or "none", self.v_peak, V_DIVERGED)
+            raise bridge.Diverged(entry["diverged"])
 
     def _aim(self, ctx):
         """MuJoCo (x, y) where HOUSE has the target (place: the spot it chose)."""
@@ -437,6 +459,12 @@ class MujocoProvider:
         if now & self.sides.keys():
             acc["hand_peak"] = max(acc["hand_peak"], self._hand_force())
         acc["steps"] += 1
+        if self._free_lin is None:                  # every free joint's three linear dofs
+            m = self.m
+            self._free_lin = np.array([int(m.jnt_dofadr[j]) + k for j in range(m.njnt)
+                                       if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE for k in range(3)], dtype=int)
+        if self._free_lin.size:
+            self.v_peak = max(self.v_peak, float(np.linalg.norm(self.d.qvel[self._free_lin].reshape(-1, 3), axis=1).max()))
         if self.r2:
             self.r2.step(self.d, acc["r2"])
         if self.frames is not None and acc["steps"] % int(round(1.0 / FPS / self.m.opt.timestep)) == 0:

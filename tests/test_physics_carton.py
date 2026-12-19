@@ -3,7 +3,7 @@ judged by HOUSE's unchanged check (house_physics/tasks.py, carton_provider.py, p
 standard library; the second needs mujoco (Python >= 3.10) and skips cleanly without it."""
 import unittest
 
-from house_physics import scene, tasks
+from house_physics import PHYSICAL, bridge, scene, tasks, trial
 from house_sim.compiler import load_authored
 from house_sim.tasks.runner import capture_run, make_env
 
@@ -39,6 +39,14 @@ class CartonWithoutEngineTests(unittest.TestCase):
             capture_run(env, b["plans"][plan], b["bindings"])
             self.assertEqual(env.evaluate()["success"], ok, plan)
 
+    def test_a_diverged_run_gets_no_verdict_and_its_own_class(self):
+        """bridge.Diverged stops the plan like an unmapped result (no verdict), but the run is classed apart."""
+        self.assertTrue(issubclass(bridge.Diverged, bridge.Unmapped))
+        self.assertEqual(trial.verdict(None, bridge.Diverged("x"))[0]["failures"], ["no_verdict:Diverged"])
+        log = [{"verb": "pick_up", "label": PHYSICAL, "outcome": {"status": "success"}},
+               {"verb": "pour", "label": PHYSICAL, "diverged": "MuJoCo instability warnings {'BADQVEL': 1}"}]
+        self.assertEqual(trial.classify(log, {"tilt_deg": 0.0}, None), "diverged")
+
     def test_the_tilting_hand_leaves_the_plate_alone(self):
         self.assertNotIn("robot_tilt", "\n".join(scene.hand(3.0, 3.0)))
         tilted = "\n".join(scene.hand(3.0, 3.0, None, -0.03, tilt=True))
@@ -58,3 +66,27 @@ class CartonWithEngineTests(unittest.TestCase):
         self.assertEqual(prov.m.nu, 5)
         self.assertAlmostEqual(float(prov.m.body_mass[prov.body]), 0.05 + 0.95, places=6)
         self.assertAlmostEqual(prov.held_above, 0.12 - scene.value("pad_clear_m"))
+
+    def test_blown_up_numerics_never_reach_house(self):
+        """The peak free-body speed is read each step; past V_DIVERGED, or once MuJoCo warns of bad qpos/qvel/qacc
+        (it then resets the state and runs on), the verb raises bridge.Diverged before any outcome is mapped."""
+        from house_physics import provider
+        from house_physics.carton_provider import CartonProvider
+        b = task_c()
+        bb = b["bindings"]
+        env = make_env(b["config"], b["task"], b["seed"])
+        prov = CartonProvider(env, bb["carton"], bb["cup"], bb["counter"])
+        prov._check_stable({})                              # as built: stable
+        prov.d.qvel[prov.va:prov.va + 3] = (3.0, 0.0, -4.0)
+        prov._measure(prov._acc())
+        self.assertAlmostEqual(prov.v_peak, 5.0)
+        prov._check_stable({})                              # 5 m/s: a fall, not a blow-up
+        prov.v_peak = provider.V_DIVERGED + 0.1
+        with self.assertRaises(bridge.Diverged):
+            prov._check_stable({})
+        prov.v_peak = 0.0
+        prov.d.warning[int(mujoco.mjtWarning.mjWARN_BADQVEL)].number = 1
+        entry = {}
+        with self.assertRaises(bridge.Diverged):
+            prov._check_stable(entry)
+        self.assertIn("BADQVEL", entry["diverged"])

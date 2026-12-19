@@ -16,6 +16,11 @@ class Unmapped(Exception):
     else): the run is reported as unmapped, never as a success."""
 
 
+class Diverged(Unmapped):
+    """MuJoCo's numerics blew up during a simulated verb (provider.unstable, or a free body past provider.V_DIVERGED):
+    no outcome reaches HOUSE, the run gets no verdict and is counted apart as diverged, never in a rate."""
+
+
 def outcome_for(verb, facts, source, dest, floor):
     """The seam outcome (kernel/outcomes.py) of one simulated verb from measured facts:
     facts = {"held": both pads touch the target, "rest_on": sorted non-robot geom names it touches, "speed": m/s,

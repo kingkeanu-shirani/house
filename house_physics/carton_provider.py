@@ -102,6 +102,7 @@ class CartonProvider(MujocoProvider):
         entry = {"step": step, "verb": verb, "label": PHYSICAL, "t0": round(t0, 4), "t1": round(self.d.time, 4),
                  "facts": facts, "r2": acc["r2"], "liquid": liquid}
         self.log.append(entry)
+        self._check_stable(entry)
         out = {"status": "success" if facts["held"] else "drop", "delivered_l": round(liquid["delivered_l"], 6),
                "spilled_l": round(liquid["spilled_l"], 6)}
         if facts["hits"]:

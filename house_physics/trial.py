@@ -138,6 +138,8 @@ def verdict(env, exc):
 
 def classify(log, final, disagree):
     for e in log:
+        if "diverged" in e:                     # bridge.Diverged: no verdict, counted apart from every rate
+            return "diverged"
         if "unmapped" in e:
             return "unmapped"
     if disagree:
