@@ -15,7 +15,6 @@ import mujoco
 import numpy as np
 
 from house_sim.kernel import geometry
-from house_sim.systems.manipulation import common as mcommon
 
 from . import PHYSICAL, RULE, bridge, scene
 
@@ -24,6 +23,17 @@ G = 9.81
 FPS = 50
 V_EVAL = 0.05       # m/s: a target contact with a non-robot geom approaching faster makes an S1 step (prereg conventions)
 LANDING_COS = math.cos(math.radians(45.0))   # round 3's D1: a landing contact's normal is within 45 deg of vertical
+# Added after round 4's round-2 sweeps (a post-hoc validity rule, not a pass rule): no free body in these one-room scenes
+# comes near 10 m/s (a fall from 3 m reaches 7.7 m/s; the hand's transfers peak near 1 m/s), so a faster one is
+# blown-up numerics. MuJoCo's own warnings (UNSTABLE) fire only near 1e10 and then reset the state and run on.
+V_DIVERGED = 10.0
+UNSTABLE = ("mjWARN_BADQPOS", "mjWARN_BADQVEL", "mjWARN_BADQACC")
+
+
+def unstable(d):
+    """MuJoCo's instability warnings on d (NaN, Inf or huge qpos, qvel or qacc): {warning: count}, empty if none."""
+    counts = {name[7:]: int(d.warning[int(getattr(mujoco.mjtWarning, name))].number) for name in UNSTABLE}
+    return {k: n for k, n in counts.items() if n}
 
 
 def cell(w):
@@ -238,6 +248,11 @@ class Reader:
 
 
 class MujocoProvider:
+    close_to = V("close_to_m")      # the fingers' close target (scene ASSUMED close_to_m)
+    held_above = 0.0                # how far above pad_clear over its base the hand holds the target (the plate: 0)
+    v_peak = 0.0                    # the fastest free body's linear speed so far, m/s (_measure; read-only)
+    _free_lin = None
+
     def __init__(self, env, target, supports, mu=None, offset=(0.0, 0.0), z_err=0.0, frames=None, h_open=0.0,
                  arm=None, readers=True):
         w = env.world
@@ -281,6 +296,9 @@ class MujocoProvider:
     # ----- the seam ---------------------------------------------------------------------------------------------
     def __call__(self, ctx, verb, plan):
         env = ctx.env
+        if not hasattr(self, "_" + verb):           # a verb this provider leaves to HOUSE's rule (seam v3.4)
+            self.log.append({"step": env.world.s["steps"], "verb": verb, "label": RULE})
+            return None
         if getattr(env.world, "_layers", None):
             raise RuntimeError("house_physics: a seamed verb under a world savepoint (a standing order) is not supported")
         if not self.sync.begin(env):
@@ -293,7 +311,7 @@ class MujocoProvider:
             raise RuntimeError("house_physics: only {} is simulated in this room".format(self.target))
         source = ctx.w.s["entities"][self.target].get("location")     # pick_up runs before HOUSE writes "held"
         # HOUSE's pose of the target (place: the spot it chose); a carried one has none
-        aim = None if verb == "approach" else scene.mj_pose(ctx.w, self.target)[:2]
+        aim = None if verb == "approach" else self._aim(ctx)
         t0, acc = self.d.time, self._acc()
         getattr(self, "_" + verb)(ctx, plan, acc)
         facts = self._facts(acc)
@@ -302,6 +320,7 @@ class MujocoProvider:
         if aim is not None:                     # no arm: how far the gantry reached from the robot's cell (a rule)
             entry["reach_m"] = round(math.dist(aim, cell(ctx.w)), 3)
         self.log.append(entry)
+        self._check_stable(entry)
         try:
             out = bridge.outcome_for(verb, facts, source, plan.get("destination"), self.room)
         except bridge.Unmapped as exc:
@@ -309,11 +328,25 @@ class MujocoProvider:
             raise
         if verb == "place":
             entry["planned_xy"] = list(aim)
-        if (verb, out["status"]) in (("place", "success"), ("pick_up", "slip")):     # where it measurably rests
+        if (verb, out["status"]) in (("place", "success"), ("pick_up", "slip")) and \
+                ctx.w.s["entities"][self.target].get("relation") == "on":     # where it measurably rests on a surface
             surface = plan["destination"] if verb == "place" else source
             out["spos"] = bridge.spos_on(ctx.w, surface, self.target, *facts["xy"])
         entry["outcome"] = out
         return out
+
+    def _check_stable(self, entry):
+        """Blown-up numerics never reach HOUSE as an outcome: raise bridge.Diverged when MuJoCo flagged the episode
+        unstable or a free body outran V_DIVERGED during it."""
+        bad = unstable(self.d)
+        if bad or self.v_peak > V_DIVERGED:
+            entry["diverged"] = "MuJoCo instability warnings {}, fastest free body {:.4g} m/s (bound {} m/s)".format(
+                bad or "none", self.v_peak, V_DIVERGED)
+            raise bridge.Diverged(entry["diverged"])
+
+    def _aim(self, ctx):
+        """MuJoCo (x, y) where HOUSE has the target (place: the spot it chose)."""
+        return scene.mj_pose(ctx.w, self.target)[:2]
 
     def finish(self, env):
         """Commit the last step and return the final measured facts of the target."""
@@ -336,8 +369,8 @@ class MujocoProvider:
         cap = bridge.pad_force_n(ctx.w, plan["grip"], plan["hands"])
         self.m.actuator_forcerange[3] = (-2.0 * cap, 2.0 * cap)    # two pads through the coupling: cap each
         x, y, _ = scene.mj_pose(ctx.w, self.target)
-        z0 = geometry.height_m(ctx.w.s, self.target) + V("pad_clear_m") + self.z_err
-        q = V("close_to_m")
+        z0 = self._grasp_z(ctx)
+        q = self.close_to
         if float(self.m.actuator_gainprm[3][0]) * (scene.radius(ctx.w, self.target) - q) < 2.0 * cap:
             raise RuntimeError("house_physics: the grip cannot squeeze {} at the commanded {} N".format(self.target, cap))
         self._go(acc, x, y, self.travel, self.open_q)    # open on the way: a retry after a slip starts closed
@@ -346,13 +379,17 @@ class MujocoProvider:
         self._go(acc, x, y, z0, q, V("squeeze_s"))
         self._go(acc, x, y, self.travel)
 
+    def _grasp_z(self, ctx):
+        """The pads' height for a grasp: they believe HOUSE's base of the target, plus z_err."""
+        return geometry.height_m(ctx.w.s, self.target) + V("pad_clear_m") + self.z_err
+
     def _approach(self, ctx, plan, acc):
         x, y, _ = scene.mj_pose(ctx.w, ctx.args["target"])
         self._go(acc, x, y, self.travel)
 
     def _place(self, ctx, plan, acc):
         x, y, _ = scene.mj_pose(ctx.w, self.target)     # the spot HOUSE's place chose (already written)
-        z1 = geometry.height_m(ctx.w.s, self.target) + V("pad_clear_m") + self.z_err + self.h_open
+        z1 = geometry.height_m(ctx.w.s, self.target) + V("pad_clear_m") + self.z_err + self.h_open + self.held_above
         self._go(acc, x, y, self.travel)
         self._go(acc, x, y, z1)
         self._go(acc, x, y, z1, None, V("hold_s"))
@@ -366,7 +403,7 @@ class MujocoProvider:
 
     def _go(self, acc, x, y, z, q=None, seconds=None):
         """Smoothstep the actuator targets from where they are to (x, y, z, q), stepping and measuring."""
-        a = [float(v) for v in self.d.ctrl]
+        a = [float(v) for v in self.d.ctrl[:4]]        # the hand's four actuators (a scene may add others after)
         b = [x, y, z, a[3] if q is None else q]
         if seconds is None:
             seconds = scene.transfer_s(math.dist(a[:3], b[:3]))
@@ -374,7 +411,7 @@ class MujocoProvider:
         for k in range(1, n + 1):
             s = k / n
             s = s * s * (3 - 2 * s)
-            self.d.ctrl[:] = [p + (r - p) * s for p, r in zip(a, b)]
+            self.d.ctrl[:4] = [p + (r - p) * s for p, r in zip(a, b)]
             mujoco.mj_step(self.m, self.d)
             self._measure(acc)
 
@@ -422,6 +459,12 @@ class MujocoProvider:
         if now & self.sides.keys():
             acc["hand_peak"] = max(acc["hand_peak"], self._hand_force())
         acc["steps"] += 1
+        if self._free_lin is None:                  # every free joint's three linear dofs
+            m = self.m
+            self._free_lin = np.array([int(m.jnt_dofadr[j]) + k for j in range(m.njnt)
+                                       if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE for k in range(3)], dtype=int)
+        if self._free_lin.size:
+            self.v_peak = max(self.v_peak, float(np.linalg.norm(self.d.qvel[self._free_lin].reshape(-1, 3), axis=1).max()))
         if self.r2:
             self.r2.step(self.d, acc["r2"])
         if self.frames is not None and acc["steps"] % int(round(1.0 / FPS / self.m.opt.timestep)) == 0:

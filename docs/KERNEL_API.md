@@ -1844,3 +1844,15 @@ lists each verb's statuses; `measured` raises ValueError on an outcome off contr
 target=None)` applies one through the kernel's own appliers (body_faults.drop_held, phys.impact.fall, the collisions
 stat, the spot write). The contract is the outcomes.py docstring. The optional MuJoCo provider is the top-level package
 house_physics/ (outside house_sim/, so not in audit.fingerprint).
+
+## v3.4 close and pour join the seam (physics round 4; house_sim/kernel/outcomes.py)
+
+`outcomes.ALLOWED` gains `close` ("success", "ajar", "open"; optional `angle_deg` >= 0) and `pour` ("success", "drop";
+`delivered_l` and `spilled_l` required, finite, >= 0). Core close (`_open_close`, closing only) calls
+`measured(ctx, "close", {"target": id})` after validation: "open" leaves it open ("It swung back open"), "ajar" and
+"success" shut it and set `ctx.data["measured_seal"]`, which appliances_cooking's cold-unit after-hook reads in place of
+its obstruction rule (a still-open unit is left alone). plumbing_liquids' pour (verb "pour" only, not fill or empty)
+calls `measured(ctx, "pour", {"target", "destination", "want_l", "rate", "spout"})` after its plan: the measured
+amounts replace the error draw (still drawn, so the random stream is unchanged) and the narrow-neck miss; the glug rule
+stays. A provider may answer None for any verb it leaves to HOUSE's rule. With no provider `measured` returns None before
+any write: tools/golden.py check --all and tools/determinism_hashes.py are the evidence that nothing changed.

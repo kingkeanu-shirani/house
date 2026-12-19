@@ -16,6 +16,11 @@ class Unmapped(Exception):
     else): the run is reported as unmapped, never as a success."""
 
 
+class Diverged(Unmapped):
+    """MuJoCo's numerics blew up during a simulated verb (provider.unstable, or a free body past provider.V_DIVERGED):
+    no outcome reaches HOUSE, the run gets no verdict and is counted apart as diverged, never in a rate."""
+
+
 def outcome_for(verb, facts, source, dest, floor):
     """The seam outcome (kernel/outcomes.py) of one simulated verb from measured facts:
     facts = {"held": both pads touch the target, "rest_on": sorted non-robot geom names it touches, "speed": m/s,
@@ -106,3 +111,45 @@ class StepSync:
         else:
             self.restore(self.saved)
         self.open = None
+
+
+def fridge_rest(name, fridge, bins, shelf):
+    """The HOUSE id an item resting on a fridge-scene geom rests in: a door bin's geoms are the bin, the planned shelf
+    (<fridge>_shelf_<shelf>) is the fridge; any other geom keeps its name (another shelf, the door, a cabinet wall:
+    HOUSE's place said otherwise, so outcome_for finds it unmapped)."""
+    for b in bins:
+        if name == b or name.startswith(b + "_"):
+            return b
+    return fridge if shelf is not None and name == "{}_shelf_{}".format(fridge, shelf) else name
+
+
+def fridge_struck(name, fridge, bins):
+    """The HOUSE id the robot struck when it touched a fridge-scene geom: a bin's geoms are the bin, every other
+    fridge geom (<fridge>_*) the fridge; other names are unchanged (walls, items)."""
+    for b in bins:
+        if name == b or name.startswith(b + "_"):
+            return b
+    return fridge if name == fridge or name.startswith(fridge + "_") else name
+
+
+def h1(contacts, limit):
+    """Task A's H1 (prereg_A_r1.json): no robot geom meets a fridge geom faster than `limit` m/s along the contact
+    normal. contacts: {fridge geom: the largest approach speed seen}. (passes, the geoms over the limit)."""
+    over = sorted(g for g, v in contacts.items() if v > limit)
+    return not over, over
+
+
+def close_status(gap_m, engaged, seal_m=0.002, ajar_m=0.025):
+    """Task B's measured close (prereg_B_r1.json bridge): "success" when the door's free-edge gap is within seal_m
+    and the gasket is engaged, "ajar" up to ajar_m, "open" beyond it."""
+    if gap_m <= seal_m and engaged:
+        return "success"
+    return "ajar" if gap_m <= ajar_m else "open"
+
+
+def gasket_torque(angle_rad, width_m, pull_n, reach_m):
+    """The gasket's closing torque on the hinge (N m, toward shut, signed against the hinge angle): pull_n at the door's
+    mid-width while its free edge is within reach_m of shut (fridge.ASSUMED gasket), else 0."""
+    if width_m * abs(math.sin(angle_rad)) > reach_m or angle_rad == 0.0:
+        return 0.0
+    return -math.copysign(pull_n * width_m / 2.0, angle_rad)

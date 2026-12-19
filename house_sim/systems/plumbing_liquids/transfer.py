@@ -27,6 +27,7 @@ container the robot holds stops where its hand reaches its holding limit (body.h
 the kernel's absorption capacity (absorb_l = absorption x dry mass) where it has one.
 """
 from ...kernel import body as KB
+from ...kernel import outcomes
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import liquids as PL
@@ -565,6 +566,12 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
         sigma *= 0.5
     actual = want * (1.0 + _clipped_error(ctx, sigma)) if amount is not None or to_frac is not None or until else want
     actual = C.clamp(actual, 0.0, have)
+    # what physically left the source (kernel/outcomes.py v3.4): it replaces the error draw (still drawn, so the
+    # symbolic world's random stream is unchanged) and the narrow-neck miss below
+    out = outcomes.measured(ctx, "pour", {"target": src, "destination": dest, "want_l": want, "rate": rate,
+                                          "spout": spout}) if verb == "pour" else None
+    if out is not None:
+        actual = C.clamp(out["delivered_l"] + out["spilled_l"], 0.0, have)
     room = hand_room_l(w, dest, name, source=src) if dest in w.s["entities"] else None
     hand_full = room is not None and actual > room
     if hand_full:
@@ -594,9 +601,14 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
     if glug > 0:
         spilled += parcel["liters"] * glug
         notes.append("it glugged and splashed")
-    # narrow destination neck without a funnel
+    # narrow destination neck without a funnel (a measured pour says itself what missed)
     funnel = through if through and (w.ent(through).get("funnel") or "funnel" in (w.ent(through).get("capabilities") or [])) else None
-    if dest in w.s["entities"] and C.num(drec.get("neck_mm"), 999) < 30 and not funnel:
+    if out is not None:
+        missed = min(out["spilled_l"], max(0.0, parcel["liters"] - spilled))
+        if missed > 0:
+            spilled += missed
+            notes.append("some missed the {}".format(dest))
+    elif dest in w.s["entities"] and C.num(drec.get("neck_mm"), 999) < 30 and not funnel:
         miss = {"slow": 0.04, "normal": 0.10, "fast": 0.25}[rate]
         spilled += parcel["liters"] * miss
         notes.append("some missed the narrow neck")
@@ -675,6 +687,8 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
         notes.append("it overflowed" if V.realistic(ctx) else "it overflowed ({:.2f} L)".format(over["liters"]))
         if holder and C.num(srec.get("temperature_c"), 21.0) >= 50.0:
             C.harm(w, "burns", src)
+    if out is not None:
+        outcomes.consequences(ctx, out, src)
     seconds = 2.0 + parcel["liters"] / max(0.01, flow)
     if V.realistic(ctx):
         # the clock must not tell more than the message: the estimated amount at the pour rate the robot can know

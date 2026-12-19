@@ -1,4 +1,4 @@
-"""What physically happened, apart from what was asked (owner's decision 2026-11-05; docs/KERNEL_API.md v3.3).
+"""What physically happened, apart from what was asked (owner's decision 2026-11-05; docs/KERNEL_API.md v3.3, v3.4).
 
 Core pick_up, approach and place validate the command and plan it -- what was asked -- then call
 measured(ctx, verb, plan) once, before they write or report. HouseEnv.outcome_provider is None by default: the
@@ -15,10 +15,21 @@ on ctx:
      "hit": [ids]     entities the robot struck (stats.collisions)}
 pick_up "slip": the grasp did not lift it (nothing taken). Outcomes reach the world only through the kernel's own
 appliers (body_faults.drop_held, phys.impact.fall, stats), so every judge reads them as it reads everything else.
+
+close (v3.4): core close calls measured(ctx, "close", {"target": id}) after validation. "success": shut and sealed;
+"ajar": shut but not sealed; "open": it swung back open (it stays open). Optional "angle_deg" (>= 0): the measured
+rest angle, reported. The cold-unit after-hook (appliances_cooking) reads ctx.data["measured_seal"] instead of its
+obstruction rule. A provider answers None for a verb it leaves to HOUSE's rule: measured() then returns None too.
+
+pour (v3.4): plumbing_liquids' pour calls measured(ctx, "pour", {"target", "destination", "want_l", "rate", "spout"})
+once its request is planned. "delivered_l" and "spilled_l" (both required, finite, >= 0): what reached the destination
+and what missed it; they replace the pour's error draw and its narrow-neck miss rule (the glug rule stays). "drop": the
+source fell from the hand after the pour.
 """
 import math
 
-ALLOWED = {"pick_up": ("success", "slip", "drop"), "approach": ("success", "drop"), "place": ("success", "drop")}
+ALLOWED = {"pick_up": ("success", "slip", "drop"), "approach": ("success", "drop"), "place": ("success", "drop"),
+           "close": ("success", "ajar", "open"), "pour": ("success", "drop")}
 
 
 def measured(ctx, verb, plan):
@@ -28,6 +39,8 @@ def measured(ctx, verb, plan):
     if provider is None:
         return None
     out = provider(ctx, verb, plan)
+    if out is None:                 # the provider leaves this verb to HOUSE's rule
+        return None
     if not isinstance(out, dict) or out.get("status") not in ALLOWED[verb]:
         raise ValueError("outcome provider: {} status must be one of {}".format(verb, ", ".join(ALLOWED[verb])))
     h = out.get("height_m", 0.0)
@@ -36,6 +49,13 @@ def measured(ctx, verb, plan):
     if "spos" in out and not (isinstance(out["spos"], list) and len(out["spos"]) == 2 and
                               all(type(v) in (int, float) and math.isfinite(v) for v in out["spos"])):
         raise ValueError("outcome provider: spos must be [x, y]")
+    for key in ("delivered_l", "spilled_l") if verb == "pour" else ():
+        v = out.get(key)
+        if not (type(v) in (int, float) and math.isfinite(v) and v >= 0):
+            raise ValueError("outcome provider: pour needs {} as a finite number >= 0".format(key))
+    a = out.get("angle_deg", 0.0)
+    if not (type(a) in (int, float) and math.isfinite(a) and a >= 0):
+        raise ValueError("outcome provider: angle_deg must be a finite number >= 0")
     if not all(isinstance(e, str) for e in out.get("hit") or ()):
         raise ValueError("outcome provider: hit lists entity ids")
     return out

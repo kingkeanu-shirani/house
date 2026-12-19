@@ -1,0 +1,144 @@
+{
+ "file": "house_physics/prereg_A_r2.json. AUTHORITATIVE for physics round 4, task A, round 2. house_physics/prereg_A_r2_sha256.txt anchors its sha256 (LF line ends). Never edited after the freeze.",
+ "status": "FROZEN pre-registration for task A round 2, 2026-12-19T02:50Z, committed alone after the round-2 code (45584cf) and before any round-2 run. It differs from round 1 (prereg_A_r1.json sha256 981554f6e87f17e8e35f6610c5d229987dc3d550783fc0b55e06797472d78ee1) only in round2_changes; every other entry is round 1's, restated by copy so this file stands alone.",
+ "authority": "HOUSE stays the job-setter and the judge. Its check of spec T-ea2be64edfb17d-01 is unchanged (house_physics/tasks.py asserts success, failure, side_effects, budget and risk_level equal the authored ones) and is printed first in every result. D1, S3, S4 and H1 are physical checks printed beside it; they never replace it, never change a HOUSE verdict and never enter HOUSE's world, stats or replays. A HOUSE pass is never called physical validation.",
+ "task": {
+  "spec": "T-ea2be64edfb17d-01, 'Put groceries away by cold chain and storage zones' (tasks/authored/food__examples.json), one of the 78 P-target specs: P-approx now, status CANDIDATE",
+  "seed": "tasks.a_seed(): the first gen-2 house in seeds 0-99 whose kitchen has a refrigerator (type refrigerator) with a fridge door bin (type fridge_door_bin): house seed 0, kitchen_1, refrigerator_1, counter_2, door bin refrigerator_1_door_bin_1",
+  "setup_override": "tasks.a_spec(): food.groceries' items reduced to ['milk_carton']; the carton is moved out of its grocery bag onto counter_2 at spos [1.75, 0.25] (HOUSE has no position inside a bag; the plan's 'pick the carton off the counter' assumed it was on the counter); the robot is put in kitchen_1 beside counter_2 (the gantry hand lives in one room). The rest of the authored setup is unchanged (the leftovers box of soup on shelf 0).",
+  "check_scope_note": "printed with every result: with one item the clause 'forall g_frozen' ranges over nothing (vacuous) and 'forall g_all_groceries: _storage_ok' over the carton alone. The check's text is unchanged; the reduction narrows what it quantifies over.",
+  "plans": {
+   "reference": "the authored reference, food.put_groceries_away: pick_up the carton (normal grip, 50 N per pad, one hand), approach refrigerator_1, open it, crouch, place it in refrigerator_1 shelf 1, stand, close it",
+   "milk_in_the_door": "the authored wrong plan with its chilled list emptied (the three other chilled items were removed by the reduction): pick_up, approach, open, place in refrigerator_1_door_bin_1, close. Its error, the warm door zone, is decided only by HOUSE's zone rule; physics measures only the handling (note printed beside every rate of it)."
+  },
+  "left_out": "the other authored wrong plans (pantry_goods_first is the reference with nothing frozen or pantry here; raw_chicken_on_top_shelf needs the removed chicken)"
+ },
+ "scene": {
+  "builder": "house_physics/fridge.py build(): scene.py's room shell and counter_2 with its items, the refrigerator cabinet, its door, the items inside and the side hand. Every number not from HOUSE is in fridge.ASSUMED or scene.ASSUMED with its reason; fridge.ASSUMED at freeze: front (away from the nearest wall), door_thickness_m 0.05, top_m 0.03, shelf_thickness_m 0.006, no shelf lip, the base block under shelf 0, door_open_deg 100 (static, open throughout: HOUSE's open and close are rules in task A), hinge on the side farther from the source support (the plan said left; at house seed 0 a left hinge swings the open door across the carry path), door span, bin_floor_below_shelf_m 0.15, bin_wall_m 0.005, contents in one row along the back inner wall, contents_mass, not_modelled_inside (crispers, gasket, freezer contents), grasp_frac 0.4, standoff_m 0.05, insert_at the planned shelf's centre",
+  "hand": "the plate's gantry and its pads, links and palm, turned by a fixed wrist (scene.hand side_yaw): the palm 0.15 m beside the pads instead of above them, the pads closing horizontally across. Fingers close to -0.03 m (fridge_provider.SIDE_CLOSE_TO_M, past centre) so the grip saturates at the commanded force on a 0.095 m item; gains and force caps unchanged. The reference turns it to the fridge's outward normal (palm behind the carton as it goes in), the door-bin plan to the door's inner-face normal reversed (palm away from the door) with grasp_frac 0.6 (its links 1.75 cm above the bin's 0.13 m sides at set-down).",
+  "controller": "open-loop, believing HOUSE's poses plus z_err (fridge_provider.FridgeProvider). pick_up: over the carton at travel height (counter_2's highest modelled top + 0.05 m + grasp_frac x 0.25 m), pads open; down to HOUSE's base + grasp_frac x height + z_err; close 0.6 s; squeeze 0.4 s; up to travel. approach refrigerator_1: at travel height to the outside point (the carton's leading face 0.05 m outside the opening, on the shelf centre's line). place on a shelf: to the outside point; down to pads at shelf top + pad_clear_m 0.0025 + z_err + h_open + grasp_frac x height; in along the fridge's depth to the shelf's centre; hold 0.3 s; open 0.5 s; back out; up; settle 1 s then until the carton is under 0.01 m/s, at most 3 s more. place in the door bin: over the bin centre at travel, down to the same height above the bin floor, hold, open, up, settle. Every other verb is HOUSE's rule.",
+  "geometry_at_freeze": "house seed 0: fridge frame (0.37, -1.42) yaw 0 (opening east), inner 0.72 x 0.6 m, shelves' tops 0.8, 1.1, 1.4 m (6 mm glass, so the gap above shelf 1 is 0.294 m; HOUSE's shelf_clearance_m says 0.28), insert point (0.39, -1.42, 1.1), outside point (0.7875, -1.42), hinge at (0.74, -1.0) on the north side, door bin 1's floor 0.95 m and centre (1.173, -1.035) with the door at 100 deg, travel 1.43 m (reference) and 1.48 m (door-bin plan)"
+ },
+ "conventions": {
+  "labels": "PHYSICAL (MuJoCo rigid bodies) or RULE (approximate), on every fact",
+  "run_ids": "trial.py's: 'mu=M,r=R,z=Z,rep=K'; the offset direction is random.Random(salt + run id).uniform(0, 2 pi)",
+  "salt": "house_physics:A:r2:",
+  "nominal": "mu=0.5,r=0.0,z=0.0,rep=0 (HOUSE's mu for the carton is 0.5)",
+  "window": "round 3's: every kept step of pick_up, approach and place, settle included; a HOUSE step HOUSE rolled back has its physics undone and its readings dropped"
+ },
+ "checks": [
+  {
+   "id": "D1",
+   "name": "no drop and no hard strike (round 3's check, unchanged)",
+   "definition": "house_physics/prereg_round3.json (sha256 be7b7835a823c26898f597b4b75ae22b93b9be825431486f6ed3de97d59cadee) checks D1: quantity, threshold h_max_m and pass rule read from that file by trial.judge3. Its landing contacts here: counter_2 (source), the planned shelf geom refrigerator_1_shelf_1 or the bin floor geom refrigerator_1_door_bin_1 (destination), and the kitchen_1 floor plane; reported by surface as table (destination), source, floor and other.",
+   "known_limit": "a strike judged by all of the carton's kinetic energy reads h = v^2/2g: at the controller's insertion speed (peak about 0.4 m/s) a strike on the shelf above reads about 0.008 m, under the 0.0213 m threshold. D1 does not catch a slow strike; S3, S4 and the class do."
+  },
+  {
+   "id": "S3",
+   "name": "upright and carried by the destination at rest (round 3's check, unchanged)",
+   "definition": "prereg_round3.json checks S3, read by trial.judge3: the tilt and the destination's share of m g at the end; the destination is the planned shelf geom or the bin floor geom; not applicable when the carton does not rest on it"
+  },
+  {
+   "id": "S4",
+   "name": "other items undisturbed (round 3's check, unchanged)",
+   "definition": "prereg_round3.json checks S4: every other free body (counter_2's items, the fridge's contents on its three shelves and in its door bins) moved at most its limit and tilted at most its limit since the episode start"
+  },
+  {
+   "id": "H1",
+   "name": "no strike on the fridge",
+   "quantity": "over every kept step: for each contact between any robot geom (robot_*) and any fridge geom (refrigerator_1 and every geom named refrigerator_1_*: back, sides, top, base block, shelves, door, door bins), the approach speed along the contact normal (-efc_vel at the contact's first row, the Reader's convention); the largest per fridge geom (fridge_provider.h1_speeds)",
+   "threshold": {
+    "v_max_mps": 0.05
+   },
+   "threshold_basis": "round 2's evaluated-step speed V_EVAL (0.05 m/s); the carried carton's own contacts are D1's",
+   "pass": "every fridge geom's largest approach speed <= 0.05 m/s; a run with no such contact passes"
+  }
+ ],
+ "combined": {
+  "rule": "strictA = HOUSE pass (unchanged check) AND D1 AND S3 AND S4 AND H1",
+  "reported": "per plan: HOUSE k/n first; strictA k/n; each check's fails over all runs and over HOUSE passes, D1 by surface; unique removals; the cross-tab of failing checks per removed pass; classes; strictA by mu x z_err and by r; the reported_not_gating columns; the control C1 and the sensitivity arm in their own tables",
+  "door_plan_note": "printed beside every rate of milk_in_the_door: its authored error, the warm door zone, is decided only by HOUSE's zone rule; D1, S3, S4 and H1 measure handling, not that error"
+ },
+ "mis_set_rules": {
+  "rules": [
+   "the nominal reference fails a gate check (D1, S3, S4 or H1) while HOUSE passes it",
+   "more than 2 % of the reference's HOUSE passes in the official sweep fail D1, or fail S3 (at the shelf)",
+   "more than 1 % of them fail S4",
+   "more than 2 % of them fail H1",
+   "reader identity above 0.001 m/s at any evaluated step (round 2's rule)"
+  ],
+  "consequence": "a check whose rule fires keeps its numbers, published labelled 'mis-set (rule ...)'; its predictions are still scored; nothing is changed in place (a fix is task A round 2's pre-registration)"
+ },
+ "predictions": {
+  "kind": "directions, not rates: no prior exists for this scene, so round 1 freezes the pass rule, thresholds, controls, mis-set rules and these directions; rates are reported and become round 2's prior",
+  "P1": "the nominal reference passes HOUSE and strictA",
+  "P2": "control C1 (reference, r 0, z 0, mu 0.3/0.5/0.7/1.0): at h_open 0.01 m every run passes D1; at h_open 0.03 m every run fails D1 (a 0.0325 m drop onto the shelf); at h_open 0.05 m every run fails strictA. The 0.05 m case is not a clean set-down test: the carton's top would stand 0.3025 m above the shelf, over the scene's 0.294 m gap, so it strikes the shelf above going in",
+  "P3": "every run of milk_in_the_door whose place maps (no Unmapped) fails HOUSE, by the zone rule",
+  "P4": "the reference's H1 fails at z_err +20 mm are at least those at z_err 0 (the plan's draft). The geometric expectation at freeze is that both are 0: z_err biases the grasp and the set-down alike, so the carton's base meets the shelf at pad_clear either way and the hand rides z_err higher in a 0.294 m gap. If both are 0 the prediction is reported 'held, trivially'",
+  "scoring": "each prediction held or missed, printed with the measured counts; a miss is a result, never tuned away",
+  "note_r2": "P1-P4 as in round 1; with the grasp above the centre of mass, P1 (the nominal reference passes HOUSE and strictA) is the round's main test"
+ },
+ "reported_not_gating": {
+  "shelf_load_kg": "the summed world +z contact force on the planned shelf geom over g at the end, in kg. HOUSE's support rating for this shelf is None (kernel/phys/support.rating: not rated) and the overload law is deferred in house_sim/data/physics/laws.json, so no HOUSE check reads it; this is as far as 'shelf with a load limit' goes in round 1",
+  "clearance_m": "during insertion, the smallest vertical gap between the carton's top and the shelf above's underside while the carton is inside the opening (from MuJoCo poses)",
+  "S2": "round 3's carried tilt (prereg_round3.json reported S2)",
+  "placement_err_m": "the carton's final centre against the insert point",
+  "classes": "trial.classify's classes; an unmapped place (resting on another shelf, the door, still held) is class unmapped and gets no HOUSE verdict (no_verdict)"
+ },
+ "official_sweep": {
+  "plans": [
+   "reference",
+   "milk_in_the_door"
+  ],
+  "grid": "trial.GRID unchanged: mu {0.3, 0.5, 0.7, 1.0} x r {0, 0.01, 0.02, 0.03} m x z_err {-5, 0, +5, +10, +15, +20} mm, 10 reps per cell with r > 0 and 1 at r = 0, direction from this salt: 744 runs per plan",
+  "also": "the nominal reference twice first (determinism assert on state_sha256) and printed first; control C1: h_open {0.01, 0.03, 0.05} m x mu {0.3, 0.5, 0.7, 1.0} at r 0, z 0 (12 runs, reference)",
+  "execution": "python -m house_physics.run4 official A --out DIR --procs N: a process pool, one episode per process, never threads, N <= 3 under the owner's RAM budget; HOUSE_SIM_RUN_CACHE=0; HOME and USERPROFILE a throwaway folder; this file's sha256 and the add-on sha printed in summary.txt",
+  "incomplete": "if the sweep cannot be run in full, the runs made are reported as a partial set with their count and how they were chosen; a partial set is never called the confirmatory set"
+ },
+ "sensitivity_arm": {
+  "status": "pre-registered, outside the rates; run after the official sweep on the same commit",
+  "sample": "per plan random.Random('A-r1-sensitivity:' + plan).sample(sorted(run ids), 100) at this salt",
+  "arms": {
+   "dt1": "timestep 0.001 s",
+   "solref001": "every geom's contact solref time constant 0.02 -> 0.01 s (the fingers' equality unchanged)"
+  },
+  "reading_rule": "if an arm moves a plan's strictA rate on its sample by more than 5 points, that plan's strictA rate is published as 'solver-dependent in this model' with the arm and the shift"
+ },
+ "seen_before_freeze": {
+  "symbolic": "both plans run without a provider at house seed 0 (HOUSE: reference pass, milk_in_the_door fail on _storage_ok); the seam calls of the reference with an always-success stand-in provider (pick_up with grip None and one hand, so pad_force_n 50 N; approach while carrying; place into refrigerator_1); HOUSE's mu 0.5 for the carton; HOUSE's support rating None for the fridge shelves",
+  "scene_static": "task A's scene compiled from house seed 0 with the hand parked at (1.75, -2.8, 1.95) and stepped 1 s with no HOUSE plan and no controller: first with all door-bin contents at the bin centre (overlapping, fixed by packing them in a row), then with the row: no initial penetration, every free body moved at most 0.12 mm",
+  "tests": "tiny MuJoCo states in tests/test_physics_fridge.py (no HOUSE episode, no salt): a carton released 2 mm above a glass shelf (D1 passes at the shelf); a carton thrown at 1.2 m/s into the shelf above (D1 fails, 'other'; the first draft threw it from 3 cm above the lower shelf and it also hit the table and floor); a palm driven 0.4 m into a cabinet wall (H1 fails); a side grasp at 40 % height, 50 N per pad, mu 0.5 lifting the 1.99 kg carton 0.3 m (held)",
+  "task_A_salt_runs_seen": "none",
+  "task_A_engine_runs_with_a_HOUSE_plan": "none",
+  "round1": "round 1's nominal at add-on 5f7c9ef9... (house_physics/run4.py nominal A at 527c6d9): reference HOUSE PASS, class disagree, strictA False (D1 0.0385 m at the shelf, S3 False: tilt 90 deg, the carton carried at 93.8 deg), placement error 0.0245 m, shelf load 7.02 kg, clearance 0.0487 m, deterministic; milk_in_the_door HOUSE FAIL (collisions, zone), fell to the floor (D1 1.227 m), H1 False on refrigerator_1_door_bin_2_lip. One diagnostic rerun of that reference nominal (same numbers). Round 1's official sweep had not run at this freeze (queued for 7 GB free RAM).",
+  "round2_runs": "none"
+ },
+ "code_at_freeze": {
+  "commit": "45584cf (branch physics/round-4)",
+  "sha256": {
+   "house_physics/provider.py": "10eed21360c7d45b92c862fcbb296ddb7254d9b56174a017f6efd99a3cdc8946",
+   "house_physics/scene.py": "ac2072bfd9cbd9b558a7064c65ce0f1c9eded8a6af062f87523413cfbad235ee",
+   "house_physics/bridge.py": "7e7dc360180819f824f408dcee3cc12756162243bca8eb82319b09022ee27e32",
+   "house_physics/fridge.py": "b02fbae2f6d96b51d6d6cd415643a1faf0693b7c9d941b2886f2a3f8260fe15f",
+   "house_physics/fridge_provider.py": "80c477820e47a6ce4156dffc3dc23bf5e66154824b1ca6cd98dd40b86bd9df25",
+   "house_physics/door_provider.py": "f0d88b9756df3283d33d5bf4a614ebe30fa50a8b58b90d1d83f81e084e55eb42",
+   "house_physics/carton_provider.py": "fb990136631aff88e4eb0363dfc2ad31f9b7faa57a63a09d3385adf9bccb734d",
+   "house_physics/pour.py": "e1a493bcbcc232599a1702d19fd69f285ea7799b7bf9bde97dfc3d1aea854a25",
+   "house_physics/tasks.py": "5430b7fdf51bcb6d8bd6fb88a3a694956ae0cf559c67406d6adda528a5a8627a",
+   "house_physics/run4.py": "1e5408e4637b5747082a6308730dec1411cc6865935ee90afbb302e304a17a7c"
+  }
+ },
+ "not_claimed": [
+  "physical validation of HOUSE's verdict, of cold-chain reasoning (HOUSE's zone rule) or of the fridge",
+  "that the shelf positions inside the fridge, the door, its bins, the hinge side or the missing shelf lip are HOUSE data: they are assumptions",
+  "a real gripper, arm or fridge: a gantry on a scripted open-loop path in one room",
+  "that a shelf load limit is judged: the overload law is deferred and HOUSE does not rate this shelf; the load is reported only"
+ ],
+ "round2_changes": {
+  "controller": "the side grasp closes at grasp_frac 0.6 of the item's height (above its centre of mass) for both plans; r1 used the plan's 0.4 for the reference",
+  "classification": "a place 'in' a container is never classed 'disagree' (HOUSE keeps no spot inside one; r1's nominal was classed disagree against HOUSE's spos [0.0, 0.0])",
+  "salt": "house_physics:A:r2:",
+  "everything_else": "unchanged from prereg_A_r1.json: spec, seed, override, plans, scene, checks (D1, S3, S4 from round 3; H1 0.05 m/s), strictA, mis-set rules, grid, control C1, sensitivity arm, not_claimed"
+ },
+ "round1_result_so_far": "round 1's nominal at add-on 5f7c9ef9... (house_physics/run4.py nominal A at 527c6d9): reference HOUSE PASS, class disagree, strictA False (D1 0.0385 m at the shelf, S3 False: tilt 90 deg, the carton carried at 93.8 deg), placement error 0.0245 m, shelf load 7.02 kg, clearance 0.0487 m, deterministic; milk_in_the_door HOUSE FAIL (collisions, zone), fell to the floor (D1 1.227 m), H1 False on refrigerator_1_door_bin_2_lip. One diagnostic rerun of that reference nominal (same numbers). Round 1's official sweep had not run at this freeze (queued for 7 GB free RAM)."
+}

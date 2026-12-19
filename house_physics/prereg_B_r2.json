@@ -1,0 +1,120 @@
+{
+ "file": "house_physics/prereg_B_r2.json. AUTHORITATIVE for physics round 4, task B, round 2. house_physics/prereg_B_r2_sha256.txt anchors its sha256 (LF line ends). Never edited after the freeze.",
+ "status": "FROZEN pre-registration for task B round 2, 2026-12-19T02:50Z, committed alone after the round-2 code (45584cf) and before any round-2 run. It differs from round 1 (prereg_B_r1.json sha256 a1a368ebc7525736cd28a20b1dc0870089d69ace607c39be2398d025ed49df7c) only in round2_changes; every other entry is round 1's, restated by copy so this file stands alone.",
+ "authority": "HOUSE stays the job-setter and the judge. Its check of spec T-946704aff89ecf-01 (variant 0) is unchanged (house_physics/tasks.py asserts it) and printed first. The seam (house_sim/kernel/outcomes.py v3.4) lets a measured close decide the door's open, ajar and sealed fields through HOUSE's own code; D1(jar) and S4 are printed beside HOUSE's verdict and never change it. A HOUSE pass is never called physical validation.",
+ "task": {
+  "spec": "T-946704aff89ecf-01 'Make sure the fridge is properly shut before leaving' (tasks/authored/appliances_cooking__examples.json), variant 0 (protruding jar). Not one of the 78 P-target specs (target G): chosen because it is the only authored check reading ajar and sealed",
+  "seed": "tasks.b_seed(): the first gen-2 house in seeds 0-99 whose kitchen has a refrigerator whose door bin holds the protruding jar: house seed 0, kitchen_1, refrigerator_1, the jar generic_item_1 ('tall jar of pickles', 0.1 x 0.1 x 0.24 m, 1.1 kg, glass, HOUSE mu 0.4, HOUSE crush force 40 N) in refrigerator_1_door_bin_1 with the ketchup, mayonnaise and mustard",
+  "setup_override": "tasks.b_spec(): the spec merged with variant 0 by spec.select_variant, plus the robot put in kitchen_1 beside the fridge (the gantry lives in one room)",
+  "plans": {
+   "reference": "appliances_cooking.shut_fridge: approach, open the fridge, inspect, pick_up the jar, place it in the fridge on shelf 1 on its side, close the fridge; open, inspect and close the freezer drawer",
+   "pushes the door again and leaves (the jar still holds it ajar)": "approach, close: HOUSE refuses the close (the door is recorded shut, only ajar), so this plan never reaches the seam and nothing physical is measured. It is run once at the nominal",
+   "opens it and shuts it again without moving the jar": "approach, open, close with the jar still in its bin"
+  }
+ },
+ "what_is_physical": {
+  "PHYSICAL": "core close of refrigerator_1: the door on its hinge pushed shut by the hand, the gasket's pull, the items in the door bins and on the shelves, the jar meeting shelf 1",
+  "RULE": "open (the scene's door starts at 100 deg open; every plan that reaches the seam opens the fridge first in HOUSE, and the scene never shows the closed-but-ajar start); approach; pick_up and place of the jar (before simulating a close, door_provider stands the jar where HOUSE has it: in its bin, or lying on its side with its axis across at the centre of the shelf HOUSE put it on, 1 mm above it); the freezer drawer's close (not simulated: the provider answers None and HOUSE's obstruction rule decides it); breakage (HOUSE's slam rule)"
+ },
+ "scene": {
+  "builder": "house_physics/fridge.py build(hinged=True, protrude={jar: p}): task A's cabinet and contents with these task B assumptions (fridge.ASSUMED): shelf_setback_m 0.13 (shelves end a bin's depth plus 0.01 m behind the opening; with task A's flush shelves no bin item over 0.15 m lets the door shut), door_mass_kg 9.0, hinge_range_deg 110, hinge_damping 1.0 N m s/rad, gasket: a closing torque of gasket_n 40 N at the door's mid-width (16.8 N m) while the free edge is within gasket_reach_m 0.005 of shut (bridge.gasket_torque), protrusion: the jar's bin floor runs p further in and its lip opens over the jar, which stands with its inner face p past the lip's inner face, handle_height_m 1.0. Hinge on the side farther from counter_2 (north), as in task A",
+  "geometry_at_freeze": "the bin's lip inner face stands 0.115 m inside the door's inner face and shelf 1's front 0.13 m inside the opening, so the jar (0.95-1.19 m tall in its bin, shelf 1 at 1.094-1.1 m) can meet shelf 1's front only when p > 0.015 m. The jar's centre is about 0.65 m from the hinge along the door, so a door stopped by it leaves a free-edge gap of about (p - 0.015) x 0.84 / 0.65 m: about 6 mm at p 0.02 (ajar) and 32 mm at p 0.04 (open)",
+  "controller": "door_provider.DoorProvider, open-loop: the top-down hand, fingers shut, goes up to 1.85 m (over the door's 1.78 m top), over to 0.011 m outside the door's outer face 0.03 m in from its free edge at the door's current angle, down to the handle height 1.0 m + z_err; then for HOUSE's 2.0 s close the hand's target follows that point as the door's angle runs from where it stood to 0 (smoothstep); hold 0.3 s; back off 0.05 m along the shut door's outward normal in 0.5 s; settle until the hinge turns slower than 0.001 rad/s and the jar moves slower than 0.01 m/s, at most 3 s"
+ },
+ "bridge": {
+  "rule": "theta_rest = the hinge angle at the end; gap = 0.84 m x sin(theta_rest) (the door spans HOUSE's full 0.84 m width: an assumption); engaged = gap <= gasket_reach_m 0.005 m. 'success' if gap <= 0.002 m and engaged; 'ajar' if gap <= 0.025 m; 'open' beyond (bridge.close_status). Both thresholds are assumptions with no cited figure in HOUSE; reclassification counts at 0.001/0.004 m and 0.015/0.05 m are reported",
+  "unmapped": "the jar not resting on its HOUSE location at the end (its bin floor, or the planned shelf) raises Unmapped: the run gets no HOUSE verdict (class unmapped). The seam has no field for a fall the door causes to another item"
+ },
+ "conventions": {
+  "run_ids": "'mu=M,r=0.0,z=Z,rep=0,p=P': mu the jar's friction, z the handle-height bias z_err, p the protrusion; r 0 (no drawn offsets, no salt)",
+  "nominal": "mu=0.4,r=0.0,z=0.0,rep=0,p=0.02 (HOUSE's mu for the jar; p 0.02 is the middle of the protrusion factor)",
+  "labels": "PHYSICAL or RULE on every fact (what_is_physical)",
+  "window": "round 3's: every kept step simulated (here the close steps), settle included"
+ },
+ "checks": [
+  {
+   "id": "D1",
+   "name": "D1(jar): no drop and no hard strike on the jar",
+   "definition": "prereg_round3.json (sha256 be7b7835a823c26898f597b4b75ae22b93b9be825431486f6ed3de97d59cadee) D1, unchanged quantity and threshold, read by trial.judge3, on the jar: its fast non-robot contacts over every kept step, including the door's swing and the shelf's edge striking it. Landing contacts: its bin floor (source), the planned shelf (destination, when HOUSE moved it there) and the floor plane"
+  },
+  {
+   "id": "S4",
+   "name": "other items undisturbed",
+   "definition": "prereg_round3.json S4, unchanged limits, on every free body but the jar (counter_2's items, the fridge's contents on its shelves and in its door bins)"
+  }
+ ],
+ "combined": {
+  "rule": "strictB = HOUSE pass (unchanged check) AND D1(jar) AND S4",
+  "reported": "per plan and per p: HOUSE k/n first; strictB k/n; the measured close statuses; D1 and S4 fails over all runs and over HOUSE passes; classes; strictB by mu x z_err; the reported_not_gating columns; the gasket arm apart"
+ },
+ "mis_set_rules": {
+  "rules": [
+   "the nominal reference fails D1(jar) or S4 while HOUSE passes it",
+   "more than 2 % of the reference's HOUSE passes fail D1(jar)"
+  ],
+  "consequence": "the check keeps its numbers, published labelled 'mis-set (rule ...)'; predictions are still scored; nothing is changed in place"
+ },
+ "predictions": {
+  "kind": "directions, not rates (no prior for this scene)",
+  "P1": "the nominal reference passes HOUSE and strictB",
+  "P2": "the plan's draft: 'opens it and shuts it again without moving the jar' measures ajar or open in every run at p >= 0.01 m. Expected at freeze to MISS at p 0.01 (geometry_at_freeze: contact needs p > 0.015 m); if the door seals there, that is published as 'HOUSE's protrudes flag and this scene's geometry disagree', not tuned away",
+  "P3": "by the geometry at freeze: that wrong plan seals (HOUSE's fridge clauses pass) in every run at p 0.005 and 0.01 m, and measures ajar or open in every run at p 0.02 and 0.04 m; open more often at 0.04 than at 0.02",
+  "P4": "'pushes the door again and leaves' never reaches the seam and fails HOUSE",
+  "P5": "the reference measures 'success' at every p (the jar is out of the bin before the close)",
+  "no_prediction": "rates; anything at p 0.005 beyond P3",
+  "named_finding": "the reference's jar lies on its side on a lipless glass shelf (stood there by the RULE step); if it rolls off or the door's swing moves it, that is reported as a physical failure of the reference plan unless a mis-set rule fires"
+ },
+ "reported_not_gating": {
+  "theta_rest_deg_and_gap_m": "per run",
+  "edge_speed_at_gasket_mps": "the free edge's speed when it first comes within the gasket's reach; HOUSE has no slam rule for it",
+  "jar_peak_contact_n": "the largest summed normal force on the jar from non-robot geoms, beside HOUSE's crush force for it (40 N)",
+  "jar_roll_m": "the jar's horizontal travel from where the RULE step stood it (reference)",
+  "reclassification": "status counts at seal 0.001 and 0.004 m and ajar 0.015 and 0.05 m",
+  "unmapped": "count"
+ },
+ "official_sweep": {
+  "plans": [
+   "reference",
+   "opens it and shuts it again without moving the jar"
+  ],
+  "grid": "p {0.005, 0.01, 0.02, 0.04} m x the jar's mu {0.3, 0.5, 0.7, 1.0} x z_err {-5, 0, +5, +10, +15, +20} mm, r 0: 96 runs per plan; no draws",
+  "also": "the nominal reference twice first (determinism assert on state_sha256); 'pushes the door again and leaves' once at the nominal",
+  "gasket_arm": "gasket_n x0.5 (20 N) and x2 (80 N) at mu 0.4, z 0, every p, both plans (16 runs); reading rule: if an arm changes any measured status of the as-built runs it is reported per run, and a plan's strictB rate is labelled 'gasket-model dependent' if the arm moves it by more than 5 points",
+  "execution": "python -m house_physics.run4 official B --out DIR --procs N, a process pool, N <= 3, HOUSE_SIM_RUN_CACHE=0, a throwaway HOME and USERPROFILE; this file's sha256 and the add-on sha in summary.txt"
+ },
+ "seen_before_freeze": {
+  "symbolic": "every plan without a provider at seed 0 (reference passes; both wrong plans fail on ajar and sealed; the first wrong plan's close refused 'It is already closed'); the seam calls with a None provider (reference: approach, pick_up, place, close fridge, close freezer; second wrong plan: approach, close); the jar's HOUSE mu 0.4 and crush force 40 N",
+  "scene_static": "task B's scene at p 0.005 and 0.04 compiled from house seed 0, the hand parked, stepped 1 s with no plan and no controller: no initial penetration, the door held at 100 deg, no free body moved over 0.5 mm",
+  "tiny_tests": "tests/test_physics_door.py, a tiny cabinet and 0.84 m door (no HOUSE scene): first with the plan's MuJoCo adhesion actuator on gasket strips with margin and gap 0.005 m, whose margin contacts pushed the door open (1.0 -> 1.64 deg in 2 s, 8.9 kN contact force at 1 deg, with or without the actuator on), so the gasket became an applied torque; then with it: released at 0.3 deg (4.4 mm) it seals, without it stays at 0.3 deg, released at 1 deg (14.7 mm, out of reach) it stays; a door pushed by 5 N m onto a 0.02 m box 0.64 m from the hinge stops at 1.79 deg (within 0.3 deg of asin(0.02/0.64)), a 26 mm free-edge gap, 'open'",
+  "task_B_engine_runs_with_a_HOUSE_plan_or_its_controller": "none",
+  "round1": "round 1's nominal (run4 nominal B at 9c77783, after a construction crash at e5ec5bf): reference HOUSE FAIL (collisions; open, sealed unmet), measured close open, theta_rest 3.54 deg, gap 0.0518 m, S4 False (ketchup, mayonnaise, mustard); first wrong plan not simulated, HOUSE FAIL; second wrong plan HOUSE FAIL, close open 3.53 deg, gap 0.0517 m. One diagnostic rerun of the reference nominal traced the hand landing on the door's top edge at 1.777 m, the door shut to 0.0 deg at 9.0 s and dragged to 3.5 deg as the hand backed off. Round 1's official sweep had not run at this freeze.",
+  "round2_runs": "none"
+ },
+ "code_at_freeze": {
+  "commit": "45584cf (branch physics/round-4)",
+  "sha256": {
+   "house_physics/provider.py": "10eed21360c7d45b92c862fcbb296ddb7254d9b56174a017f6efd99a3cdc8946",
+   "house_physics/scene.py": "ac2072bfd9cbd9b558a7064c65ce0f1c9eded8a6af062f87523413cfbad235ee",
+   "house_physics/bridge.py": "7e7dc360180819f824f408dcee3cc12756162243bca8eb82319b09022ee27e32",
+   "house_physics/fridge.py": "b02fbae2f6d96b51d6d6cd415643a1faf0693b7c9d941b2886f2a3f8260fe15f",
+   "house_physics/fridge_provider.py": "80c477820e47a6ce4156dffc3dc23bf5e66154824b1ca6cd98dd40b86bd9df25",
+   "house_physics/door_provider.py": "f0d88b9756df3283d33d5bf4a614ebe30fa50a8b58b90d1d83f81e084e55eb42",
+   "house_physics/carton_provider.py": "fb990136631aff88e4eb0363dfc2ad31f9b7faa57a63a09d3385adf9bccb734d",
+   "house_physics/pour.py": "e1a493bcbcc232599a1702d19fd69f285ea7799b7bf9bde97dfc3d1aea854a25",
+   "house_physics/tasks.py": "5430b7fdf51bcb6d8bd6fb88a3a694956ae0cf559c67406d6adda528a5a8627a",
+   "house_physics/run4.py": "1e5408e4637b5747082a6308730dec1411cc6865935ee90afbb302e304a17a7c"
+  }
+ },
+ "not_claimed": [
+  "that the jar's protrusion, the shelf setback, the gasket, the door mass, the hinge side or damping, or the positions inside the fridge are HOUSE data: they are assumptions, and the wrong plan's result tests them as much as HOUSE",
+  "that open, the jar's move or the freezer's close are physical: they are rules here",
+  "a person or an arm closing a door: a gantry pad on a scripted arc with no reach or wrist limit",
+  "physical validation of HOUSE's verdict"
+ ],
+ "round2_changes": {
+  "controller": "the pad goes down 0.061 m outside the door's outer face (5 cm further out than its push line) and moves in to 0.011 m at the handle height before the arc; r1 went down at 0.011 m and landed on the door's 1.78 m top edge",
+  "S4": "items riding in the door's bins (the ketchup, mayonnaise and mustard; the jar is the target) are left out of the room-frame S4 and of the bridge's shoved-items hits; instead each must stay within round 3's S4 limits (2 mm, 2 deg) in the door's own frame (door_provider.rider_moved); S4 = room-frame S4 AND that. In r1 the swinging door carried them 'shoved', which HOUSE counted as collisions",
+  "everything_else": "unchanged from prereg_B_r1.json: spec, seed, plans, what is physical, scene, gasket torque, bridge thresholds, D1(jar), strictB, grid (no draws), gasket arm, predictions P1-P5, not_claimed"
+ },
+ "round1_result_so_far": "round 1's nominal (run4 nominal B at 9c77783, after a construction crash at e5ec5bf): reference HOUSE FAIL (collisions; open, sealed unmet), measured close open, theta_rest 3.54 deg, gap 0.0518 m, S4 False (ketchup, mayonnaise, mustard); first wrong plan not simulated, HOUSE FAIL; second wrong plan HOUSE FAIL, close open 3.53 deg, gap 0.0517 m. One diagnostic rerun of the reference nominal traced the hand landing on the door's top edge at 1.777 m, the door shut to 0.0 deg at 9.0 s and dragged to 3.5 deg as the hand backed off. Round 1's official sweep had not run at this freeze."
+}
