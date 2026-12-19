@@ -127,15 +127,15 @@ C_SEED = 0                              # the first gen-2 house (seeds 0-99): th
 
 TASKS = {
     "A": {"spec": A_SPEC, "seed": A_SEED, "make": a_spec, "target": "g_milk_carton", "source": "counter",
-          "unit": "fridge", "plans": ("reference", A_DOOR_PLAN), "prereg": "prereg_A_r1.json",
+          "unit": "fridge", "plans": ("reference", A_DOOR_PLAN), "prereg": "prereg_A_r2.json",
           "notes": {A_DOOR_PLAN: "its error, the warm door zone, is HOUSE's zone rule (rule: approximate): physics "
                                  "measures only the handling"}},
     "B": {"spec": B_SPEC, "seed": B_SEED, "make": b_spec, "target": "culprit", "source": "counter", "unit": "fridge",
-          "plans": ("reference",) + B_WRONG, "prereg": "prereg_B_r1.json",
+          "plans": ("reference",) + B_WRONG, "prereg": "prereg_B_r2.json",
           "notes": {B_WRONG[0]: "HOUSE refuses its close (the door is recorded shut, only ajar), so it never reaches "
                                 "the seam: nothing physical is measured"}},
     "C": {"spec": C_SPEC, "seed": C_SEED, "make": c_spec, "target": "carton", "source": "counter", "unit": "cup",
-          "plans": ("reference",) + C_WRONG, "prereg": "prereg_C_r1.json",
+          "plans": ("reference",) + C_WRONG, "prereg": "prereg_C_r2.json",
           "notes": {C_WRONG[1]: "its error, glugging, is HOUSE's rule (rule: approximate)",
                     C_WRONG[2]: "its error, the open carton, is HOUSE's check alone"}},
 }

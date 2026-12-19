@@ -37,7 +37,9 @@ ASSUMED = {
     "contents_mass": ("an item's HOUSE mass plus its contents' (a box of soup)", "the contents are not simulated"),
     "not_modelled_inside": ("crisper drawers, gaskets, the freezer's contents and the room's other furniture",
                             "away from the task's shelf; the crispers sit on shelf 0"),
-    "grasp_frac": (0.4, "the side grasp closes at this fraction of the item's height above its base (round-4 plan)"),
+    "grasp_frac": (0.6, "the side grasp closes at this fraction of the item's height above its base: above the centre "
+                        "of mass, so the item hangs below the pads' axis (task A r2; r1 froze the plan's 0.4, below it, "
+                        "and the carton turned 94 deg about the pads' axis during the carry)"),
     "standoff_m": (0.05, "before and after an insertion the carried item's leading face stands this far outside the "
                          "opening"),
     "insert_at": ("the planned shelf's centre, across and front to back", "HOUSE has no spot inside (round-4 plan)"),

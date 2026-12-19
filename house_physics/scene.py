@@ -54,7 +54,7 @@ ASSUMED = {
     "release_s": (0.5, "MuJoCo probe"), "settle_s": (1.0, "MuJoCo probe"),
     "settle_max_s": (3.0, "extra settling until the target is at rest, at most this long"),
     "rest_speed_mps": (0.01, "at rest below this speed"),
-    "tilt_wrist": ("task C: the fingers (not the palm) hang from a hinge about MuJoCo x through the pads, +-150 deg, damping 0.5 N m s, position servo kp 60 "
+    "tilt_wrist": ("task C: the fingers and the palm (r2; r1 left the palm on the hand) hang from a hinge about MuJoCo x through the pads, +-150 deg, damping 0.5 N m s, position servo kp 60 "
                    "N m/rad, kv 4, +-15 N m", "the gantry has no wrist; a carton held at its centre needs about 1 N m"),
     "moved_m": (0.01, "an item that moves more than this during a simulated verb was struck by the robot or what it "
                       "carries: a HOUSE collision"),
@@ -188,14 +188,15 @@ def hand(width, depth, side_yaw=None, close_to=None, tilt=False):
     q = value("close_to_m") if close_to is None else close_to
     wrist = [] if side_yaw is None else ['<body name="robot_yaw" euler="0 0 {}">'.format(f(side_yaw)),
                                          '<body name="robot_wrist" euler="0 90 0">']
-    tilted = ['<body name="robot_tilt_body"><joint name="robot_tilt" type="hinge" axis="1 0 0" range="-150 150" '
-              'damping="0.5"/><geom name="robot_tilt_hub" type="sphere" size="0.01" mass="0.05" contype="0" '
-              'conaffinity="0"/>'] if tilt else []
+    # round 4 task C r2: the palm tilts with the fingers (in r1 it stayed on the hand body and the links jammed on it)
+    tilted = ['<geom name="robot_hub" type="sphere" size="0.01" mass="0.05" contype="0" conaffinity="0"/>',
+              '<body name="robot_tilt_body"><joint name="robot_tilt" type="hinge" axis="1 0 0" range="-150 150" '
+              'damping="0.5"/>'] if tilt else []
     return ['<body name="robot_hand" gravcomp="1">',
             '<joint name="robot_x" type="slide" axis="1 0 0" range="0 {}"/>'.format(f(width)),
             '<joint name="robot_y" type="slide" axis="0 1 0" range="{} 0"/>'.format(f(-depth)),
-            '<joint name="robot_z" type="slide" axis="0 0 1" range="0.3 2.0"/>'] + wrist + [
-            '<geom name="robot_palm" type="box" pos="0 0 0.15" size="0.03 0.21 0.01" mass="2"/>'] + tilted + [
+            '<joint name="robot_z" type="slide" axis="0 0 1" range="0.3 2.0"/>'] + wrist + tilted + [
+            '<geom name="robot_palm" type="box" pos="0 0 0.15" size="0.03 0.21 0.01" mass="2"/>'] + [
             '<body name="robot_finger_l" gravcomp="1">',
             '<joint name="robot_fl" type="slide" axis="0 -1 0" range="{} 0.3"/>'.format(f(q)),
             '<geom name="robot_pad_l" type="box" pos="0 0 0.01" size="0.015 0.005 0.01" mass="0.05"/>',
@@ -204,7 +205,7 @@ def hand(width, depth, side_yaw=None, close_to=None, tilt=False):
             '<joint name="robot_fr" type="slide" axis="0 1 0" range="{} 0.3"/>'.format(f(q)),
             '<geom name="robot_pad_r" type="box" pos="0 0 0.01" size="0.015 0.005 0.01" mass="0.05"/>',
             '<geom name="robot_link_r" type="box" pos="0 0.004 0.08" size="0.01 0.005 0.06" mass="0.05"/></body>'] + [
-            "</body>"] * (len(wrist) + len(tilted) + 1) + ["</worldbody>",
+            "</body>"] * (len(wrist) + (1 if tilt else 0) + 1) + ["</worldbody>",
             '<equality><joint joint1="robot_fr" joint2="robot_fl" polycoef="0 1 0 0 0" solref="0.004 1"/></equality>',
             "<actuator>",
             '<position name="robot_ax" joint="robot_x" kp="2000" kv="120" forcerange="-150 150"/>',

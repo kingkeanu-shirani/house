@@ -47,6 +47,16 @@ class DoorProvider(FridgeProvider):
         self.travel = max(self.travel, fridge.dims(w, unit)["H"] + V("travel_margin_m") + 0.02)
         self.r2 = Reader(m, jar, self.bin, None)
         self.teleported, self.world = None, w
+        # r2: items riding in the door's bins move with the door by design: no shove, no S4 in the room frame; their
+        # pose in the door's frame is checked instead (rider_moved)
+        bins = set(self.bins)
+        self.riders = sorted(e for e, r in w.s["entities"].items() if r.get("location") in bins and e != jar)
+        for e in self.riders:
+            self.start_xy.pop(e, None)
+        rid = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, e) for e in self.riders}
+        self.r2.others = {b: n for b, n in self.r2.others.items() if b not in rid}
+        self.door_body = door
+        self.rider0 = self._riders_in_door()
         mujoco.mj_forward(m, self.d)
 
     # ----- the seam ---------------------------------------------------------------------------------------------
@@ -120,9 +130,11 @@ class DoorProvider(FridgeProvider):
         self.world = ctx.w
         th0, z = self.angle(), V("handle_height_m") + self.z_err
         x, y = self._edge_point(th0)
+        ox, oy = self._edge_point(th0, out=BACK_OFF_M)                  # r2: down 5 cm clear of the door, then in
         self._go(acc, *self.d.ctrl[:2], self.travel, self.close_to)     # up, over the door, the fingers shut
-        self._go(acc, x, y, self.travel)
-        self._go(acc, x, y, z)                                          # down beside its free edge
+        self._go(acc, ox, oy, self.travel)
+        self._go(acc, ox, oy, z)
+        self._go(acc, x, y, z)                                          # beside its free edge
         n = max(1, int(round(CLOSE_S / self.m.opt.timestep)))
         for k in range(1, n + 1):                                       # along the arc to shut, smoothstep
             u = k / n
@@ -153,6 +165,31 @@ class DoorProvider(FridgeProvider):
                 f += float(self.f6[0])
         if "jar_peak_n" in acc:
             acc["jar_peak_n"] = max(acc["jar_peak_n"], f)
+
+    def _acc(self):
+        acc = super()._acc()
+        for e in getattr(self, "riders", ()):
+            acc["xy0"].pop(e, None)
+        return acc
+
+    def _riders_in_door(self):
+        """Each rider's position in the door's frame and its up axis there."""
+        rot, pos = self.d.xmat[self.door_body].reshape(3, 3), self.d.xpos[self.door_body]
+        out = {}
+        for e in self.riders:
+            b = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, e)
+            out[e] = (rot.T @ (self.d.xpos[b] - pos), rot.T @ self.d.xmat[b].reshape(3, 3)[:, 2])
+        return out
+
+    def rider_moved(self, moved_m=0.002, tilt_deg=2.0):
+        """S4 for the riders (r2): those that moved or tipped in the door's frame past round 3's S4 limits."""
+        now = self._riders_in_door()
+        out = []
+        for e, (p0, u0) in self.rider0.items():
+            p1, u1 = now[e]
+            if np.linalg.norm(p1 - p0) > moved_m or math.degrees(math.acos(max(-1.0, min(1.0, float(u0 @ u1))))) > tilt_deg:
+                out.append(e)
+        return out
 
     def _engaged(self):
         """The gasket is engaged: the free edge is within its reach of shut (its pull is on)."""

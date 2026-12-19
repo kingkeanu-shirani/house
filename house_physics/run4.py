@@ -1,5 +1,5 @@
 """Physics round 4's driver: runs a task's HOUSE plans with the MuJoCo provider, prints HOUSE's unchanged verdict first
-and the task's pre-registered physical checks beside it (house_physics/prereg_<task>_r1.json, read, never restated).
+and the task's pre-registered physical checks beside it (house_physics/prereg_<task>_r<ROUND>.json, read, never restated).
 
 usage (from the project root, with mujoco on Python >= 3.10):
   python -m house_physics.run4 nominal A                        the nominal reference, twice (determinism), and
@@ -23,7 +23,8 @@ from house_sim.tasks.runner import capture_run, make_env
 from . import PHYSICAL, RULE, bridge, fridge, scene, tasks, trial
 
 ROOT = Path(__file__).resolve().parent
-SALT = {"A": "house_physics:A:r1:", "B": None, "C": "house_physics:C:r1:"}   # task B draws nothing
+ROUND = 2                               # round 1's runs came from commits 527c6d9 (A), 9c77783 (B), f4cb5d9 (C)
+SALT = {"A": "house_physics:A:r2:", "B": None, "C": "house_physics:C:r2:"}   # task B draws nothing
 C1_H_OPEN = (0.01, 0.03, 0.05)
 LABELS = {"verdict": "HOUSE check, unchanged (printed first)",
           "open_close": RULE + " (HOUSE's open and close; the door stands static at its assumed angle)",
@@ -48,7 +49,7 @@ def h1_limit(task):
 
 
 def plan_options(w, b, plan):
-    """Task A's controller settings per plan (prereg_A_r1.json scene.hand): the reference turns the wrist to the
+    """Task A's controller settings per plan (prereg_A_r1.json and r2 scene.hand): the reference turns the wrist to the
     fridge's outward normal at grasp_frac 0.4; the door-bin plan away from the door at 0.6."""
     if plan != tasks.A_DOOR_PLAN:
         return {}
@@ -112,6 +113,8 @@ def run_one(task, b, plan, run_id, salt=None, h_open=0.0, arm=None, frames=None)
     final = prov.finish(env)
     ev, left = trial.verdict(env, exc)
     disagree = bridge.disagreement(env.world, prov.target, final)
+    if env.world.s["entities"][prov.target].get("relation") == "in":
+        disagree = None             # r2: HOUSE keeps no spot inside a container; r1 compared one and called it disagree
     simulated = {e["step"] for e in prov.log if e["label"] == PHYSICAL}
     steps = []
     for i, h in enumerate(env._history):
@@ -203,7 +206,7 @@ def summarize(rows):
 
 
 def mis_set(s_ref, nominal):
-    """prereg_A_r1.json mis_set_rules on the reference's summary: {check: [rules that fired]}."""
+    """prereg_A_r1/r2.json mis_set_rules on the reference's summary: {check: [rules that fired]}."""
     fired = {c: [] for c in GATE}
     for c in GATE:
         if nominal["house_success"] and nominal["checks"][c] is not True:
@@ -219,7 +222,7 @@ def mis_set(s_ref, nominal):
 
 
 def score(summary, nominal, controls):
-    """prereg_A_r1.json predictions P1-P4: (id, held, measured)."""
+    """prereg_A_r1/r2.json predictions P1-P4: (id, held, measured)."""
     ref, door = summary.get("reference"), summary.get(tasks.A_DOOR_PLAN)
     rows = [("P1", bool(nominal["house_success"] and nominal["checks"]["strictA"]),
              "nominal: HOUSE {}, strictA {}".format(nominal["house_success"], nominal["checks"]["strictA"]))]
@@ -296,7 +299,7 @@ def b_run_ids():
 
 
 def run_one_b(b, plan, run_id, gasket_n=None, arm=None, frames=None):
-    """One task B episode: HOUSE's verdict, the measured close and D1(jar), S4 (prereg_B_r1.json)."""
+    """One task B episode: HOUSE's verdict, the measured close and D1(jar), S4 (prereg_B_r1/r2.json)."""
     from .door_provider import DoorProvider
     q = dict(kv.split("=") for kv in run_id.split(","))
     mu, z, pp = float(q["mu"]), float(q["z"]), float(q["p"])
@@ -338,6 +341,8 @@ def run_one_b(b, plan, run_id, gasket_n=None, arm=None, frames=None):
         rec["jar_roll_m"] = round(math.dist(prov.teleported[:2], fx["jar_xy"]), 5)
     qq, rest = prov.round2(), prov.r2.at_rest(prov.d)
     checks = trial.judge3(qq, rest, False, ev["success"], prov.bin, prov.dest_geom, prov.room)
+    checks["S4_riders"] = prov.rider_moved()            # r2: the door's riders in the door's frame
+    checks["S4"] = bool(checks["S4"]) and not checks["S4_riders"]
     checks["strictB"] = bool(ev["success"]) and checks["D1"] and checks["S4"]
     rec["checks"] = trial._rounded(checks)
     rec["identity_mps"] = qq["identity_mps"]
@@ -448,9 +453,9 @@ def official_b(out_dir, procs):
         mis.append("more than 2 % of the reference's HOUSE passes fail D1(jar)")
     p = dict(pins("B", b), wall_s=round(wall, 1), procs=procs, nominal_state_sha256=first["state_sha256"],
              runs=len(rows) + 3, crashed=sum("checks" not in r for r in rows))
-    lines = ["Task B round 1 (prereg prereg_B_r1.json sha256 {}): HOUSE's check of {} (variant 0) unchanged, printed "
+    lines = ["Task B round {} ({} sha256 {}): HOUSE's check of {} (variant 0) unchanged, printed "
              "first; the measured close decides open, ajar and sealed through HOUSE's code; D1(jar) and S4 beside it".format(
-                 p["prereg_sha256"], tasks.B_SPEC), "pins " + json.dumps(p, sort_keys=True), "",
+                 ROUND, tasks.TASKS["B"]["prereg"], p["prereg_sha256"], tasks.B_SPEC), "pins " + json.dumps(p, sort_keys=True), "",
              "nominal: " + headline_b(first), "wrong plan 1 at the nominal: " + headline_b(wrong1), ""]
     for key, s in summary.items():
         lines += ["{}: HOUSE {}/{}, strictB {}/{}, measured close {}, classes {}".format(
@@ -608,9 +613,9 @@ def official_c(out_dir, procs):
         first["checks"]["D1"] and first["checks"]["S4"]) else []
     p = dict(pins("C", b), wall_s=round(wall, 1), procs=procs, nominal_state_sha256=first["state_sha256"],
              runs=len(rows) + 4, crashed=sum("checks" not in r for r in rows))
-    lines = ["Task C round 1 (prereg prereg_C_r1.json sha256 {}): HOUSE's check of {} unchanged, printed first; the "
-             "poses are physics-judged, the liquid is a rule; D1(carton) and S4 beside it".format(p["prereg_sha256"],
-                                                                                               tasks.C_SPEC),
+    lines = ["Task C round {} ({} sha256 {}): HOUSE's check of {} unchanged, printed first; the "
+             "poses are physics-judged, the liquid is a rule; D1(carton) and S4 beside it".format(
+                 ROUND, tasks.TASKS["C"]["prereg"], p["prereg_sha256"], tasks.C_SPEC),
              "pins " + json.dumps(p, sort_keys=True), "", "nominal: " + headline_c(first)] + [
         "once at the nominal: " + headline_c(r) for r in once]
     for plan, s in summary.items():
@@ -656,7 +661,7 @@ def nominal(task):
     if task == "C":
         first, _ = run_one_c(b, "reference", C_NOMINAL)
         again, _ = run_one_c(b, "reference", C_NOMINAL)
-        print("prereg prereg_C_r1.json sha256 {}; add-on {}".format(prereg_sha256("C"), addon_sha256()))
+        print("prereg {} sha256 {}; add-on {}".format(tasks.TASKS["C"]["prereg"], prereg_sha256("C"), addon_sha256()))
         print(headline_c(first))
         print("determinism: second run state {} ({})".format(again["state_sha256"][:16], "same" if again[
             "state_sha256"] == first["state_sha256"] else "DIFFERENT"))
@@ -666,7 +671,7 @@ def nominal(task):
     if task == "B":
         first, _ = run_one_b(b, "reference", B_NOMINAL)
         again, _ = run_one_b(b, "reference", B_NOMINAL)
-        print("prereg prereg_B_r1.json sha256 {}; add-on {}".format(prereg_sha256("B"), addon_sha256()))
+        print("prereg {} sha256 {}; add-on {}".format(tasks.TASKS["B"]["prereg"], prereg_sha256("B"), addon_sha256()))
         print(headline_b(first))
         print("determinism: second run state {} ({})".format(again["state_sha256"][:16], "same" if again[
             "state_sha256"] == first["state_sha256"] else "DIFFERENT"))
@@ -737,8 +742,8 @@ def official(task, out_dir, procs):
     scored = score(summary, first, [c for c in controls if "checks" in c])
     p = dict(pins(task, b), wall_s=round(wall, 1), procs=procs, nominal_state_sha256=first["state_sha256"],
              runs=len(rows), crashed=len(rows) - len([r for r in rows if "checks" in r]))
-    head = ["Task {} round 1 (prereg {} sha256 {}): HOUSE's check of {} unchanged, printed first; D1, S3, S4 and H1 "
-            "beside it, never changing it".format(task, tasks.TASKS[task]["prereg"], p["prereg_sha256"],
+    head = ["Task {} round {} (prereg {} sha256 {}): HOUSE's check of {} unchanged, printed first; D1, S3, S4 and H1 "
+            "beside it, never changing it".format(task, ROUND, tasks.TASKS[task]["prereg"], p["prereg_sha256"],
                                                  tasks.TASKS[task]["spec"]),
             "pins " + json.dumps(p, sort_keys=True), "", "nominal: " + headline(first),
             "check scope: with one item 'forall g_frozen' is vacuous and 'forall g_all_groceries' covers the carton alone",
@@ -758,13 +763,13 @@ def sensitivity(task, out_dir, procs):
     out.mkdir(parents=True, exist_ok=True)
     b = tasks.built(task)
     arms = tuple(tasks.prereg(task)["sensitivity_arm"]["arms"])
-    sample = {plan: random.Random("{}-r1-sensitivity:{}".format(task, plan)).sample(sorted(trial.run_ids()), 100)
+    sample = {plan: random.Random("{}-r{}-sensitivity:{}".format(task, ROUND, plan)).sample(sorted(trial.run_ids()), 100)
               for plan in b["plans"]}
     jobs = [(task, plan, rid, {"arm": arm}) for arm in (None,) + arms for plan in b["plans"] for rid in sample[plan]]
     rows = _pool(b, jobs, procs)
     _write(out / "runs.jsonl", rows)
-    lines = ["Task {} round 1 sensitivity arm (prereg sha256 {}): strictA on each plan's 100-run sample".format(
-        task, prereg_sha256(task))]
+    lines = ["Task {} round {} sensitivity arm (prereg sha256 {}): strictA on each plan's 100-run sample".format(
+        task, ROUND, prereg_sha256(task))]
     for plan in b["plans"]:
         base = {r["run"]: r for r in rows if r["plan"] == plan and r.get("arm") is None and "checks" in r}
         n0 = sum(r["checks"]["strictA"] for r in base.values())
