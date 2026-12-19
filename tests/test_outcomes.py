@@ -170,5 +170,51 @@ class CloseSeamTests(unittest.TestCase):
                 shut({"close": bad})
 
 
+
+POUR_SPEC = "T-686df131c7c736-01"       # "Pour a measured amount of broth" (plumbing_liquids)
+
+
+def pour_run(answer, plan="reference", seed=0):
+    """The pour spec's plan at a seed with a provider answering pour (None: no provider); (env, bindings)."""
+    from house_sim.compiler import load_authored
+    from house_sim.tasks.runner import build, capture_run, make_env
+    config, task, oracle = build(load_authored()[0][POUR_SPEC], seed=seed)
+    env = make_env(config, task, seed)
+    if answer is not None:
+        env.outcome_provider = lambda ctx, verb, p: (answer(p) if verb == "pour" else None)
+    steps = oracle["reference"] if plan == "reference" else next(x["plan"] for x in oracle["wrong"] if x["name"] == plan)
+    env.pour_exc = capture_run(env, steps, oracle["bindings"])[2]
+    return env, oracle["bindings"]
+
+
+class PourSeamTests(unittest.TestCase):
+    def test_none_is_the_rule(self):
+        from house_sim.kernel.predicates import digest
+        plain, _ = pour_run(None)
+        leave, _ = pour_run(lambda p: None)
+        self.assertIsNone(plain.pour_exc)
+        self.assertEqual(digest(plain.world.s), digest(leave.world.s))
+
+    def test_the_measured_amount_is_delivered(self):
+        env, b = pour_run(lambda p: {"status": "success", "delivered_l": round(p["want_l"] + 0.003, 6),
+                                     "spilled_l": 0.0})
+        self.assertAlmostEqual(env.world.s["entities"][b["cup"]]["liquid_l"], b["amount_l"] + 0.003, places=4)
+        self.assertTrue(env.evaluate()["success"], env.pour_exc)
+        env, b = pour_run(lambda p: {"status": "success", "delivered_l": p["want_l"] + 0.02, "spilled_l": 0.0})
+        self.assertFalse(env.evaluate()["success"])                  # 20 ml over HOUSE's 12 ml band
+
+    def test_a_measured_miss_is_a_spill(self):
+        env, b = pour_run(lambda p: {"status": "success", "delivered_l": p["want_l"], "spilled_l": 0.004})
+        spills = [e for e, r in env.world.s["entities"].items() if r.get("category") == "spill"]
+        self.assertTrue(spills)
+        self.assertFalse(env.evaluate()["success"])
+
+    def test_a_malformed_pour_is_never_a_success(self):
+        for bad in ({"status": "success", "delivered_l": 0.2}, {"status": "success", "delivered_l": -0.1, "spilled_l": 0},
+                    {"status": "slip", "delivered_l": 0.2, "spilled_l": 0.0}):
+            env, _ = pour_run(lambda p, bad=bad: dict(bad))
+            self.assertIsInstance(env.pour_exc, ValueError, bad)      # the plan stops: no verdict is a success
+
+
 if __name__ == "__main__":
     unittest.main()

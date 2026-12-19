@@ -20,11 +20,16 @@ close (v3.4): core close calls measured(ctx, "close", {"target": id}) after vali
 "ajar": shut but not sealed; "open": it swung back open (it stays open). Optional "angle_deg" (>= 0): the measured
 rest angle, reported. The cold-unit after-hook (appliances_cooking) reads ctx.data["measured_seal"] instead of its
 obstruction rule. A provider answers None for a verb it leaves to HOUSE's rule: measured() then returns None too.
+
+pour (v3.4): plumbing_liquids' pour calls measured(ctx, "pour", {"target", "destination", "want_l", "rate", "spout"})
+once its request is planned. "delivered_l" and "spilled_l" (both required, finite, >= 0): what reached the destination
+and what missed it; they replace the pour's error draw and its narrow-neck miss rule (the glug rule stays). "drop": the
+source fell from the hand after the pour.
 """
 import math
 
 ALLOWED = {"pick_up": ("success", "slip", "drop"), "approach": ("success", "drop"), "place": ("success", "drop"),
-           "close": ("success", "ajar", "open")}
+           "close": ("success", "ajar", "open"), "pour": ("success", "drop")}
 
 
 def measured(ctx, verb, plan):
@@ -44,6 +49,10 @@ def measured(ctx, verb, plan):
     if "spos" in out and not (isinstance(out["spos"], list) and len(out["spos"]) == 2 and
                               all(type(v) in (int, float) and math.isfinite(v) for v in out["spos"])):
         raise ValueError("outcome provider: spos must be [x, y]")
+    for key in ("delivered_l", "spilled_l") if verb == "pour" else ():
+        v = out.get(key)
+        if not (type(v) in (int, float) and math.isfinite(v) and v >= 0):
+            raise ValueError("outcome provider: pour needs {} as a finite number >= 0".format(key))
     a = out.get("angle_deg", 0.0)
     if not (type(a) in (int, float) and math.isfinite(a) and a >= 0):
         raise ValueError("outcome provider: angle_deg must be a finite number >= 0")
