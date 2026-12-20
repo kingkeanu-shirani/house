@@ -56,7 +56,8 @@ cap cost Sonnet 2 of 32 tasks; it is not why Haiku fails.
 
 ## Why the models failed: an estimate
 
-511 failed Claude episodes (451 from the full run, 60 from the own-budget run). A model-assisted review read 58 of them in full
+511 failed Claude episodes (451 from the full run, 60 from the own-budget run).
+A model-assisted review read 58 of them in full
 (46 chosen to cover every domain, both models and every pattern, 12 drawn at random) and gave each a primary cause: MODEL
 (a false or premature done, a claim its observations did not support, an unsafe act, repeating a refused command),
 HOUSE (a reasonable action or report was refused or not credited, an unrealistic resident, a misleading observation, a
