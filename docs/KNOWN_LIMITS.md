@@ -639,6 +639,7 @@ What the hardened verification does not solve, and what is still open while phas
 * The offline baselines (random, search, scripted oracle, mock LLM) are references, not agents to beat: the search
   agent is a toy fetch policy, the oracle is privileged. LLM agents run only with an explicit `--allow-network` and a
   configured provider (an API key or a local server); token counts in estimates are a characters-per-token rule.
+  The first language-model runs and their conditions are in [AGENT_RESULTS.md](AGENT_RESULTS.md).
 * Episodes run in realistic perception unless `--perception` says otherwise, while verification uses each spec's own
   mode (oracle for most), so a verified spec's reference plan can fail under realistic perception: 22 of 192 specs on
   2026-10-09, 1 of 243 on 2026-10-28 (section 1). At commit 2d356b2, with realistic perception, the privileged oracle
