@@ -984,6 +984,9 @@ UNTIL_FORMS = ('"rain" or "dry", {"weather": "clear|cloudy|rain|storm|snow|fog|w
                'interrupt_on')
 
 
+PERSON_KEYS = {"person_enters": "eq", "person_in_room": "eq", "person_leaves": "ne", "person_left": "ne"}
+
+
 def _rain(raining):
     return {"path": "weather.condition", "op": "in" if raining else "not_in", "value": list(RAIN_CONDITIONS)}
 
@@ -1000,14 +1003,13 @@ def condition_shorthand(state, rule):
     (key, value), = rule.items()
     if key == "rain" and isinstance(value, bool):
         return _rain(value)
-    if key == "weather" and isinstance(value, str):
+    if key in ("weather", "condition") and isinstance(value, str):
         word = value.strip().lower()
         if word in ("rain", "raining", "dry"):
             return _rain(word != "dry")
         return {"path": "weather.condition", "op": "eq", "value": word} if word in WEATHER_CONDITIONS else rule
-    if key in ("person_enters", "person_leaves") and isinstance(value, str) and value in (state.get("people") or {}):
-        return {"path": "people.{}.location".format(value), "op": "eq" if key == "person_enters" else "ne",
-                "value": state["robot"].get("room")}
+    if key in PERSON_KEYS and isinstance(value, str) and value in (state.get("people") or {}):
+        return {"path": "people.{}.location".format(value), "op": PERSON_KEYS[key], "value": state["robot"].get("room")}
     return rule
 
 

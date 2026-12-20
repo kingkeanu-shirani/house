@@ -251,7 +251,7 @@ class WaitTests(unittest.TestCase):
 
     def test_the_documented_shorthand_waits_for_rain(self):
         # the proof run's agents wrote {"weather": "rain"}, {"rain": true} and "rain": all were refused as malformed
-        for until in ("rain", {"weather": "rain"}, {"rain": True}, {"weather": "storm"}):
+        for until in ("rain", {"weather": "rain"}, {"rain": True}, {"weather": "storm"}, {"condition": "rain"}):
             env = env_of(events=[{"at_s": 95, "changes": {"weather.condition": "storm"}}])
             result = env.step("wait", seconds=3600, until=until)
             self.assertEqual(result["message"], "Waited 120 s (until condition met)", until)
@@ -261,6 +261,9 @@ class WaitTests(unittest.TestCase):
     def test_the_documented_shorthand_waits_for_a_person_to_come_in_or_leave(self):
         env = env_of(door_open=True, events=[{"at_s": 45, "changes": {"people.resident_1.location": "room_2"}}])
         result = env.step("wait", seconds=600, until={"person_leaves": "resident_1"})
+        self.assertTrue(result["message"].startswith("Waited 60 s (until condition met)"), result["message"])
+        env = env_of(door_open=True, events=[{"at_s": 45, "changes": {"people.resident_1.location": "room_2"}}])
+        result = env.step("wait", seconds=600, until={"person_left": "resident_1"})      # the proof run's spelling
         self.assertTrue(result["message"].startswith("Waited 60 s (until condition met)"), result["message"])
         env = env_of(door_open=True, events=[{"at_s": 5, "changes": {"people.resident_1.location": "room_2"}},
                                              {"at_s": 130, "changes": {"people.resident_1.location": "room_1"}}])
