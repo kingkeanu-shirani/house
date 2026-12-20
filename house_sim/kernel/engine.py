@@ -935,6 +935,14 @@ class HouseEnv:
             malformed = False
             raw = {"target": target, "destination": destination}
             raw.update(kwargs)
+            for key, param in spec.params.items():
+                if param.get("type") == "person" and isinstance(raw.get(key), str):
+                    # "requester", "resident" or a seen person's name, as a household says it: the id, which realism
+                    # then treats like a typed one (refused in the dark) (dialogue.resolve_person)
+                    resolved = dialogue.resolve_person(self, raw[key])
+                    if resolved != raw[key]:
+                        raw[key] = resolved
+                        logged_target = resolved if key == "target" else logged_target
             if self.realism is not None and not scheduled:
                 raw = self.realism.inbound(raw, text_keys=tuple(k for k, v in spec.params.items() if v.get("type") == "text"),
                                            entity_keys=tuple(k for k, v in spec.params.items()
@@ -943,13 +951,6 @@ class HouseEnv:
                 logged_target = raw.get("target", target)
             malformed = True
             args = spec.validate(raw)
-            for key, param in spec.params.items():
-                if param.get("type") == "person" and isinstance(args.get(key), str):
-                    # "requester", "resident" or a seen person's name, as a household says it (dialogue.resolve_person)
-                    resolved = dialogue.resolve_person(self, args[key])
-                    if resolved != args[key]:
-                        args[key] = resolved
-                        logged_target = resolved if key == "target" else logged_target
             malformed = False
             robot = state["robot"]
             if robot.get("stopped") and not spec.stopped_ok:

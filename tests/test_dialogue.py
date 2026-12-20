@@ -261,6 +261,15 @@ class HouseholdRealismTests(unittest.TestCase):
         env = task_env("Tidy the living room", extra={"requester": "sam"})
         self.assertEqual(env.step("speak", text="hi", to="requester")["message"], "That person cannot hear you here")
 
+    def test_a_role_in_the_dark_is_refused_like_the_id_it_stands_for(self):
+        from house_sim.kernel import realism as realism_module
+        env = task_env("Tidy the living room", perception="realistic", light=False,
+                       extra={"clock": {"start": "2026-10-09T23:30:00", "hemisphere": "north"}})
+        self.assertTrue(env.observe()["dark"])
+        for name in ("ann", "requester", "resident"):
+            self.assertEqual(env.step("ask", name, aspect="how", about="house")["message"], realism_module.DARK_WHO,
+                             name)
+
     def test_an_absent_requester_is_phoned_or_the_robot_is_told_how_to_reach_them(self):
         # T-d25af2202bc025-01: the resident who asked was never in view, so no id to phone them by
         env = task_env("Tidy the living room", extra={"requester": "sam"}, perception="realistic")
