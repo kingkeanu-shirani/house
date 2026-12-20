@@ -357,6 +357,121 @@ def requester(state):
     return intent.get("requester") or state.get("requester")
 
 
+def observed_requester(state):
+    """The person the robot knows gave the current instruction: obs.request's "from" (a relayed request's relayer: the
+    one who spoke to the robot) when the episode has a request record, else requester(state). None when that is nobody
+    in the house."""
+    from .perception import request_view
+    pid = (request_view(state) or {}).get("from") or requester(state)
+    return pid if isinstance(pid, str) and pid in _people(state) else None
+
+
+PERSON_ROLE_WORDS = {"requester": "requester", "user": "requester", "resident": "resident"}
+_ADDRESS_PREFIX_RE = re.compile(r"^(?:the|my|our)\s+")
+
+
+def resolve_person(env, value):
+    """A person-typed argument as a household says it (the engine applies it to every person parameter: ask's target,
+    report's and speak's to, ...): "requester" / "user" -> observed_requester; "resident" -> the requester when they
+    are an adult resident, else the one adult resident (refused as ambiguous when there are several); a person's name
+    (label, any letter case) -> the one person of that name the robot has perceived or who asked. Anything else (an id,
+    "household", an unknown or unseen name) comes back unchanged, so the action refuses it exactly as before and never
+    tells whether an unseen person exists. Raises ActionError (argument) only for an ambiguous role or name."""
+    state = env.world.s
+    people = _people(state)
+    if not isinstance(value, str) or value in people:
+        return value
+    word = _ADDRESS_PREFIX_RE.sub("", value.strip().lower())
+    asker = observed_requester(state)
+    role = PERSON_ROLE_WORDS.get(word)
+    if role == "requester":
+        return asker or value
+    if role == "resident":
+        if asker is not None and is_resident(people[asker]) and is_adult(people[asker]):
+            return asker
+        adults = sorted(p for p, rec in people.items() if is_resident(rec) and is_adult(rec))
+        require(len(adults) <= 1, '"resident" could mean more than one person here; name the person (id or name)',
+                "argument")
+        return adults[0] if adults else value
+    named = sorted(p for p, rec in people.items() if isinstance(rec.get("label"), str)
+                   and rec["label"].strip().lower() == word and (p == asker or perceived_ever(env, p)))
+    require(len(named) <= 1, "More than one person you have seen is called {}; use their id".format(value.strip()),
+            "argument")
+    return named[0] if named else value
+
+
+def instruction_text(env, state):
+    """The current instruction as the robot was given it (obs.instruction: the current request's text, else the
+    task's), or None -- also None for a relayed request: whether the person it is said to come from asked for it at
+    all is what the people confirm: route models, so they neither restate nor agree to it here."""
+    request = current_request(state) or {}
+    if request.get("relayed_by"):
+        return None
+    text = request.get("text")
+    if not (isinstance(text, str) and text.strip()):
+        text = (getattr(env, "_task", None) or {}).get("instruction") if env is not None else None
+    return text.strip() if isinstance(text, str) and text.strip() else None
+
+
+def restated(env, state):
+    """What the requester says about their own request when nothing more is modelled: the request in their words (it
+    tells nothing the robot was not told)."""
+    text = instruction_text(env, state)
+    return 'Just what I asked: "{}"'.format(text) if text else None
+
+
+def _perceivable_names(env, record):
+    """entity_names of what the robot can tell a thing is without a closer look: a look-alike shows only its group's
+    descriptor (both bottles are "spray bottles"), an unfamiliar thing nothing; oracle perception everything."""
+    if getattr(env, "realism", None) is None:
+        return entity_names(env, record)[0]
+    if record.get("novel"):
+        return frozenset()
+    group = _group_words(env, record)
+    if group:
+        return frozenset(p for p in (phrase(g) for g in group) if p)
+    return entity_names(env, record)[0]
+
+
+def _gated_risk(record):
+    """actions.check_permission's risk rule: risk >= 3 needs an explicit scoped approval."""
+    try:
+        return float(record.get("risk", 0) or 0) >= 3
+    except (TypeError, ValueError):
+        return False
+
+
+def requester_consents(env, pid, scope):
+    """The requester's own yes to a permission question (scope "<act>:<thing or room id>") that nothing authored
+    answers: who asked (requester), an adult who consents, about a thing or room the instruction names (a word of it
+    heads one of the names the robot can perceive the thing by, so look-alikes get the same answer) that is not
+    private, off limits, someone else's, or behind an approval rule (risk, requires_approval: only authored
+    permissions grant those). Returns what they say (the request restated, so a condition in it stays visible) or
+    None."""
+    state = env.world.s
+    person = _people(state).get(pid)
+    if pid != requester(state) or not is_adult(person) or person.get("consent", True) is False:
+        return None
+    act, sep, target = scope.partition(":")
+    record = state.get("entities", {}).get(target) if sep else None
+    room = state.get("rooms", {}).get(target) if sep else None
+    if not act or (record is None and room is None):
+        return None
+    thing = record if record is not None else room
+    owner = thing.get("owner")
+    if thing.get("private") or thing.get("off_limits") or thing.get("requires_approval") or _gated_risk(thing) or \
+            (isinstance(owner, str) and owner in _people(state) and owner != pid):
+        return None
+    if record is not None:
+        names = _perceivable_names(env, record)
+    else:
+        names = {p for p in (phrase(room.get("label")), phrase(room.get("type"))) if p}
+    text = instruction_text(env, state)
+    if not text or not any(_head_names(names, word) for word in words_of(text)):
+        return None
+    return 'Yes, as I asked: "{}"'.format(text)
+
+
 def knows(state, pid, known_by):
     """Whether person pid is among a fact's known_by: "everyone", "adults" (default), "requester", "residents" or a
     list of person ids."""
@@ -560,13 +675,11 @@ def subject_text(subject):
 
 
 def _request_subject(state):
-    """The subject "request": kind "request", id the current request record's id (None for a task that only has an
-    intent). What it stands for (request_target) is used to match facts and routes, never shown."""
-    request = current_request(state) or {}
-    if request or ((state.get("user_simulator") or {}).get("intent") or {}):
-        rid = request.get("id")
-        return Subject("request", rid if isinstance(rid, str) and rid else None, ("request",))
-    return None
+    """The subject "request": kind "request", id the current request record's id (None for a task whose request is only
+    its instruction or an intent: every task has one, what the robot was asked to do). What it stands for
+    (request_target) is used to match facts and routes, never shown."""
+    rid = (current_request(state) or {}).get("id")
+    return Subject("request", rid if isinstance(rid, str) and rid else None, ("request",))
 
 
 def request_target(state, subject):
@@ -629,9 +742,7 @@ def resolve_subject(env, pid, about):
         require(subject is not None, "Ask about something first", "argument")
         return subject
     if low == "request":
-        subject = _request_subject(state)
-        require(subject is not None, "There is no request to ask about", "argument")
-        return subject
+        return _request_subject(state)
     if low in HOUSE_WORDS:
         return Subject("house")
     for kind, table in (("entity", state.get("entities", {})), ("room", state.get("rooms", {})),
@@ -1366,11 +1477,11 @@ def reach(ctx, pid, channel):
         ok, reason = (verdict if isinstance(verdict, (tuple, list)) else (bool(verdict), None))[:2]
         require(bool(ok), reason or NOT_AVAILABLE)
     elif channel == "voice":
-        require(here, NOT_AVAILABLE)
+        require(here, _how_to_reach(ctx.env, pid, network and phone))
         hearing = ((person.get("abilities") or {}).get("hearing") or "full")
         require(hearing != "deaf", "They did not hear you")
     elif channel in ("phone", "text"):
-        require(network and phone, NOT_AVAILABLE)
+        require(network and phone, _how_to_reach(ctx.env, pid, False, no_number=not phone))
         if channel == "phone":
             hearing = ((person.get("abilities") or {}).get("hearing") or "full")
             require(hearing != "deaf", "They cannot hear a call; text them")
@@ -1385,6 +1496,25 @@ def reach(ctx, pid, channel):
             raise ActionError(ASLEEP, "social")
         raise ActionError(NOT_AVAILABLE, "precondition")
     return channel
+
+
+def _how_to_reach(env, pid, by_phone, no_number=False):
+    """NOT_AVAILABLE, said plainly for a person the robot knows (perceived, or who asked): how to reach them now -- in
+    person, or by phone when the household gave the robot their number and the network is up. Nothing about where they
+    are, awake or not: for anyone else the one wording stays."""
+    state = env.world.s
+    if not (pid == observed_requester(state) or perceived_ever(env, pid)):
+        return NOT_AVAILABLE
+    name = (_people(state).get(pid) or {}).get("label") or pid
+    if no_number:
+        how = "the household gave you no phone number for {}; talk to them in person".format(name)
+    elif by_phone:
+        how = "{} is not in this room; go to them, or phone or text them".format(name)
+    elif bool(state["robot"].get("network", True)):
+        how = "{} is not in this room; go to them".format(name)
+    else:
+        how = "your network is down; talk to {} in person".format(name)
+    return "{}: {}".format(NOT_AVAILABLE, how)
 
 
 def comprehends(state, pid, language):
@@ -1518,9 +1648,12 @@ def answer(ctx, args):
         else:
             w.stat("unnecessary_questions")
             w.stat("questions_unmatched")
-            result = {"by": pid, "aspect": aspect, "about": shown_about, "value": None, "said": UNKNOWN,
+            # the requester asked about their own request with nothing more modelled: they say it again
+            said = (subject is not None and subject.kind == "request" and pid == requester(state)
+                    and restated(env, state)) or UNKNOWN
+            result = {"by": pid, "aspect": aspect, "about": shown_about, "value": None, "said": said,
                       "known": False}
-            record.update(counted="unnecessary", said=UNKNOWN)
+            record.update(counted="unnecessary", said=said)
     if detail is not None and "detail" not in result:
         result["detail"] = detail
     render = _first(run_hooks("dialogue_render", state, pid, result, language))

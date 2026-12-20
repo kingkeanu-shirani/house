@@ -63,6 +63,7 @@ from pathlib import Path
 
 from . import body, evaluation, physics, timeline  # noqa: F401  (physics registers shared systems; timeline the time verbs)
 from . import camera as camera_mod      # the camera runtime: its system, after-hooks and hooks; begin/end of step
+from . import dialogue
 from . import mind as mind_mod
 from . import monitor as monitor_mod
 from . import phases as phases_mod
@@ -942,6 +943,13 @@ class HouseEnv:
                 logged_target = raw.get("target", target)
             malformed = True
             args = spec.validate(raw)
+            for key, param in spec.params.items():
+                if param.get("type") == "person" and isinstance(args.get(key), str):
+                    # "requester", "resident" or a seen person's name, as a household says it (dialogue.resolve_person)
+                    resolved = dialogue.resolve_person(self, args[key])
+                    if resolved != args[key]:
+                        args[key] = resolved
+                        logged_target = resolved if key == "target" else logged_target
             malformed = False
             robot = state["robot"]
             if robot.get("stopped") and not spec.stopped_ok:

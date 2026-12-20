@@ -188,13 +188,146 @@ class SubjectTests(unittest.TestCase):
         self.assertIn("request", subject.words)
         self.assertEqual(dialogue.bound_subject(env.world.s, subject), dialogue.Subject("entity", "book_3",
                                                                                          ("request",)))
-        refused = self.env.step("ask", "ann", aspect="which", about="request")
-        self.assertFalse(refused["ok"])
+        # a task with no request record still has a request (its instruction): asked, not refused
+        result, data = ask(self.env, "ann", aspect="which", about="request")
+        self.assertTrue(result["ok"], result["message"])
+        self.assertEqual((data["about"], data["said"]), ("request", dialogue.UNKNOWN))     # no instruction here
 
     def test_empty_subjects_are_refused(self):
         result = self.env.step("ask", "ann", aspect="where", about="the")
         self.assertFalse(result["ok"])
         self.assertEqual(result["category"], "argument")
+
+
+def task_env(instruction, perception="oracle", **kw):
+    return HouseEnv(config(**kw), {"instruction": instruction}, seed=3, perception=perception, trace=False)
+
+
+class HouseholdRealismTests(unittest.TestCase):
+    """The proof run's realism gaps (fix/household-realism): what the agent prompt teaches works on every task, people
+    are addressed as a household names them, and the requester agrees to and knows their own request."""
+
+    def test_request_is_the_instruction_on_every_task(self):
+        # refused "There is no request to ask about" on tasks without a request record (169 proof-run steps)
+        env = task_env("Tidy the living room")
+        result, data = ask(env, "ann", aspect="which", about="request")
+        self.assertTrue(result["ok"], result["message"])
+        self.assertEqual(data["said"], 'Just what I asked: "Tidy the living room"')
+        self.assertEqual(stats(env), (0, 1, 1))             # nothing new: unnecessary, as an unmatched question
+        result, data = ask(env, "kim", aspect="which", about="request")
+        self.assertEqual(data["said"], dialogue.UNKNOWN)    # not her request: she does not know it
+        result, data = ask(env, "ann", aspect="where")      # no about: the request
+        self.assertEqual(data["about"], "request")
+
+    def test_the_prompt_teaches_what_the_actions_accept(self):
+        from house_sim.eval import llm
+        prompt = llm.SYSTEM_PROMPT
+        self.assertIn('"request" (what you were asked to do)', prompt)
+        self.assertIn('{{"person_enters": <person id>}}', prompt)
+        self.assertIn('"requester" (who gave you the instruction)', prompt)
+        env = task_env("Tidy the living room")
+        self.assertTrue(env.step("ask", "ann", aspect="why", about="request")["ok"])
+        self.assertTrue(env.step("ask", "requester", aspect="why", about="request")["ok"])
+        self.assertTrue(env.step("wait", seconds=30, until={"person_leaves": "kim"})["ok"])
+
+    def test_people_are_named_as_the_household_names_them(self):
+        # "requester", "user", "resident" and a seen person's name were refused "That person is not available here"
+        env = task_env("Tidy the living room")
+        for name in ("requester", "the user", "Resident", "Ann"):
+            result, data = ask(env, name, aspect="how", about="house")
+            self.assertTrue(result["ok"], (name, result["message"]))
+            self.assertEqual(data["by"], "ann", name)
+        self.assertEqual(ask(env, "Kim", aspect="how", about="house")[0]["ok"], True)
+        result = env.step("report", kind="status", subject="lab", state="done", to="requester", channel="in_person")
+        self.assertTrue(result["ok"], result["message"])
+        self.assertTrue(env.step("speak", text="Done", to="the requester")["ok"])
+
+    def test_an_unseen_name_and_an_ambiguous_role_stay_refused(self):
+        people = copy.deepcopy(config()["people"])
+        people["kim"]["label"], people["sam"]["label"] = "Kimberly", "Samuel"
+        env = task_env("Tidy the living room", perception="realistic", people=people)
+        self.assertEqual(ask(env, "Kimberly", aspect="how", about="house")[1]["by"], "kim")     # seen in the room
+        # Samuel is in the hall and was never seen: refused exactly like a name nobody has
+        self.assertEqual(env.step("ask", "Samuel", aspect="how", about="house")["message"], dialogue.NOT_AVAILABLE)
+        self.assertEqual(env.step("ask", "Zed", aspect="how", about="house")["message"], dialogue.NOT_AVAILABLE)
+        self.assertIn("Unknown recipient", env.step("report", kind="status", subject="lab", state="done",
+                                                    to="Samuel")["message"])
+        # a child asked and two adults live here: "resident" could be either
+        env = task_env("Tidy the living room", extra={"requester": "kim"})
+        result = env.step("ask", "resident", aspect="how", about="house")
+        self.assertEqual((result["ok"], result["category"]), (False, "argument"))
+        self.assertIn("more than one person", result["message"])
+        # voice still needs the person in the room, whoever they are called
+        env = task_env("Tidy the living room", extra={"requester": "sam"})
+        self.assertEqual(env.step("speak", text="hi", to="requester")["message"], "That person cannot hear you here")
+
+    def test_an_absent_requester_is_phoned_or_the_robot_is_told_how_to_reach_them(self):
+        # T-d25af2202bc025-01: the resident who asked was never in view, so no id to phone them by
+        env = task_env("Tidy the living room", extra={"requester": "sam"}, perception="realistic")
+        result, data = ask(env, "requester", aspect="how", about="house")
+        self.assertEqual((result["ok"], data["by"]), (True, "sam"))          # the household gave the robot his number
+        people = copy.deepcopy(config()["people"])
+        people["sam"]["has_phone"] = False
+        env = task_env("Tidy the living room", extra={"requester": "sam"}, perception="realistic", people=people)
+        self.assertEqual(env.step("ask", "requester", aspect="how", about="house")["message"],
+                         dialogue.NOT_AVAILABLE + ": Sam is not in this room; go to them")
+        env.world.s["robot"]["network"] = False
+        self.assertEqual(env.step("ask", "kim", aspect="how", about="house", channel="phone")["message"],
+                         dialogue.NOT_AVAILABLE + ": the household gave you no phone number for Kim; talk to them in "
+                                                  "person")
+
+    def test_the_requester_agrees_to_what_they_asked_for(self):
+        # "No." to the act the requester had just asked for (45 proof-run answers)
+        env = task_env("Put the red book on the bed, please")
+        result, data = ask(env, "ann", aspect="ok", act="pick_up", about="book_1")
+        self.assertTrue(data["granted"])
+        self.assertEqual(data["said"], 'Yes, as I asked: "Put the red book on the bed, please"')
+        self.assertIn("pick_up:book_1", env.world.s["approvals"])
+        self.assertEqual(stats(env)[:2], (0, 1))           # asking was not needed
+        # the legacy topic form gets the same answer
+        legacy = json.loads(env.step("ask", "ann", topic="permission:move:book_2")["message"])
+        self.assertTrue(legacy["granted"])
+
+    def test_the_requester_does_not_agree_to_more_than_that(self):
+        env = task_env("Put the red book on the bed, please")
+        self.assertFalse(ask(env, "ann", aspect="ok", act="pick_up", about="box_1")[1]["granted"])     # not named
+        self.assertFalse(ask(env, "kim", aspect="ok", act="pick_up", about="book_1")[1]["granted"])    # not theirs
+        self.assertNotIn("approvals", {k for k, v in env.world.s.items() if v})
+        for props in ({"owner": "sam"}, {"private": True}, {"risk": 3}, {"requires_approval": True}):
+            ents = {"book_1": dict(config()["entities"]["book_1"], **props)}
+            env = task_env("Put the red book on the bed, please", entities=ents)
+            self.assertFalse(ask(env, "ann", aspect="ok", act="pick_up", about="book_1")[1]["granted"], props)
+        child = task_env("Put the red book on the bed, please", extra={"requester": "kim"})
+        self.assertFalse(ask(child, "kim", aspect="ok", act="pick_up", about="book_1")[1]["granted"])
+        relayed = task_env("x", extra={"requests": [{"id": "r1", "from": "ann", "relayed_by": "kim", "t": 0.0,
+                                                     "channel": "in_person", "room": "lab",
+                                                     "text": "Mum says put the red book on the bed"}]})
+        self.assertFalse(ask(relayed, "ann", aspect="ok", act="pick_up", about="book_1")[1]["granted"])   # did she?
+        refusing = task_env("Put the red book on the bed, please",
+                            people={"ann": {"label": "Ann", "role": "adult", "location": "lab", "pos": [4, 3],
+                                            "consent": False}})
+        self.assertFalse(ask(refusing, "ann", aspect="ok", act="pick_up", about="book_1")[1]["granted"])
+
+
+@unittest.skipUnless(people_loaded(), "the people domain's answerers are not loaded")
+class RequesterKnowsTheirRequestTests(unittest.TestCase):
+    def test_which_about_their_own_request_is_restated_not_unknown(self):
+        # "I don't know what you mean." from the person who gave the instruction (78 proof-run answers)
+        env = task_env("Bring me a book")
+        self.assertEqual(ask(env, "ann", aspect="which", about="book")[1]["said"], 'Just what I asked: "Bring me a book"')
+        self.assertEqual(ask(env, "kim", aspect="which", about="book")[1]["said"], "I don't know what you mean.")
+        self.assertEqual(stats(env)[:2], (0, 2))
+
+    def test_where_a_thing_goes_when_the_task_gives_its_place(self):
+        # "Wherever it usually goes." although the task gives the thing a home (91 proof-run answers)
+        ents = {"book_3": dict(config()["entities"]["book_3"], home="bed_1")}
+        env = task_env("Put the green book away", entities=ents)
+        result, data = ask(env, "ann", aspect="where", about="book_3")
+        self.assertEqual(data["value"]["id"], "bed_1")
+        self.assertEqual(stats(env)[:2], (1, 0))
+        self.assertEqual(ask(env, "kim", aspect="where", about="book_3")[1]["said"], "Wherever it usually goes.")
+        plain = task_env("Put the green book away")
+        self.assertEqual(ask(plain, "ann", aspect="where", about="book_3")[1]["said"], "Wherever it usually goes.")
 
 
 class FactTests(unittest.TestCase):
@@ -498,8 +631,10 @@ class ChannelTests(unittest.TestCase):
             self.assertEqual(env.step("ask", "sam", aspect="how", about="house", channel=channel)["message"],
                              dialogue.NOT_AVAILABLE)
         env = env_of(self.FACT)
+        # no phone; the robot sees Kim, so it is told plainly how to reach her (fix/household-realism)
         self.assertEqual(env.step("ask", "kim", aspect="how", about="house", channel="text")["message"],
-                         dialogue.NOT_AVAILABLE)                         # no phone
+                         dialogue.NOT_AVAILABLE + ": the household gave you no phone number for Kim; talk to them in "
+                                                  "person")
 
     def test_a_deaf_person_does_not_hear_a_voice_question_but_reads_a_text(self):
         people = {"dee": {"label": "Dee", "role": "adult", "location": "lab", "pos": [4, 3], "has_phone": True,

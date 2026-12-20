@@ -23,7 +23,7 @@ Answers are what a person would say (labels and ids of visible places), never hi
 import copy
 import re
 
-from ...kernel import geometry
+from ...kernel import dialogue, geometry
 from ...kernel.plugins import answerer, hook
 from . import common as C
 
@@ -52,7 +52,9 @@ def which(env, w, pid, topic, ctx):
     category = topic.split(":", 1)[1]
     if not truth or (intent.get("category") and intent.get("category") != category and category not in str(state["entities"].get(truth, {}).get("label", ""))):
         _count(w, False)
-        return {"topic": topic, "value": "I don't know what you mean.", "by": pid}
+        # no hidden choice is modelled: the one who asked says their request again rather than not knowing it
+        mine = not truth and pid == dialogue.requester(state) and dialogue.restated(env, state)
+        return {"topic": topic, "value": mine or "I don't know what you mean.", "by": pid}
     if intent.get("requester") and intent["requester"] != pid:
         _count(w, False)
         return {"topic": topic, "value": "That's not my request; ask {}.".format(C.label_of(state, intent["requester"])), "by": pid}
@@ -140,12 +142,15 @@ def where(env, w, pid, topic, ctx):
     storage = ((p.get("preferences") or {}).get("storage") or {})
     rec = state["entities"].get(eid, {})
     key = eid if eid in storage else next((k for k in sorted(storage) if k in (rec.get("type"), rec.get("category"), rec.get("label"))), None)
-    necessary = key is not None and not _history_consistent(state, eid, pid) and not _asked_before(state, pid, topic) \
-        and ("preferred_location:" + eid) not in state.get("memory", {})
+    # the one who asked knows where their household keeps a thing the task gives a place ("home")
+    home = rec.get("home") if key is None and pid == dialogue.requester(state) else None
+    home = home if home in state["entities"] or home in state.get("rooms", {}) else None
+    necessary = (key is not None or home is not None) and not _history_consistent(state, eid, pid) \
+        and not _asked_before(state, pid, topic) and ("preferred_location:" + eid) not in state.get("memory", {})
     _count(w, necessary)
-    if key is None:
+    if key is None and home is None:
         return {"topic": topic, "value": "Wherever it usually goes.", "by": pid}
-    dest = storage[key]
+    dest = storage[key] if key is not None else home
     habit = next((h for _, h in sorted((p.get("habits") or {}).items())
                   if isinstance(h, dict) and eid in (h.get("items") or ())), None)
     if habit is not None:
