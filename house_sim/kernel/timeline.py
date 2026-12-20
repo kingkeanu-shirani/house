@@ -7,8 +7,11 @@ imports this module (which registers the time verbs) and systems/core.py re-expo
 
 Actions (registration names as before; the new parameters are additive and default to today's behaviour):
 
-    wait(seconds, until=?<predicate>, interrupt_on=?[kinds])
-        today's fixed-length wait unless until / interrupt_on are given. `until` ends the wait at the first 30 s substep
+    wait(seconds, until=?<predicate or shorthand>, interrupt_on=?[kinds])
+        today's fixed-length wait unless until / interrupt_on are given. `until` also takes the shorthand of
+        UNTIL_FORMS (condition_shorthand: "rain" / "dry", {"weather": <condition>}, {"rain": true|false},
+        {"person_enters": <person>} / {"person_leaves": <person>} against the robot's room when the wait is given);
+        watch's condition and guard take the same dict forms. `until` ends the wait at the first 30 s substep
         boundary (or at once) where it holds AND the robot observes it holding (holds_perceived: per referenced id,
         realism and the camera included, TIER1_INTEGRATION 1.3); a condition the robot cannot watch when the wait is
         issued is refused ("Wait only on what the robot can observe").
@@ -973,14 +976,61 @@ def describe_notice(record):
 # ----------------------------------------------------------------------
 # time verbs and standing orders
 
+RAIN_CONDITIONS = ("rain", "storm")
+WEATHER_CONDITIONS = ("clear", "cloudy", "rain", "storm", "snow", "fog", "wind")    # clock.daylight's conditions
+UNTIL_FORMS = ('"rain" or "dry", {"weather": "clear|cloudy|rain|storm|snow|fog|wind"}, {"rain": true|false}, '
+               '{"person_enters": "<person id>"}, {"person_leaves": "<person id>"} (your room now), or '
+               '{"path": ..., "op": ..., "value": ...} on something you observe; sounds (doorbell, alarm, speech) go in '
+               'interrupt_on')
+
+
+def _rain(raining):
+    return {"path": "weather.condition", "op": "in" if raining else "not_in", "value": list(RAIN_CONDITIONS)}
+
+
+def condition_shorthand(state, rule):
+    """The predicate an observable-condition shorthand names (UNTIL_FORMS: what an agent writes for a wait or a standing
+    order); any other rule as it is (validate_predicate then judges it). A person condition compares their location
+    with the robot's room now; perceivable() still decides whether the robot can watch it."""
+    if isinstance(rule, str):
+        word = rule.strip().lower()
+        return _rain(True) if word in ("rain", "raining") else _rain(False) if word in ("dry", "no rain") else rule
+    if not isinstance(rule, dict) or len(rule) != 1:
+        return rule
+    (key, value), = rule.items()
+    if key == "rain" and isinstance(value, bool):
+        return _rain(value)
+    if key == "weather" and isinstance(value, str):
+        word = value.strip().lower()
+        if word in ("rain", "raining", "dry"):
+            return _rain(word != "dry")
+        return {"path": "weather.condition", "op": "eq", "value": word} if word in WEATHER_CONDITIONS else rule
+    if key in ("person_enters", "person_leaves") and isinstance(value, str) and value in (state.get("people") or {}):
+        return {"path": "people.{}.location".format(value), "op": "eq" if key == "person_enters" else "ne",
+                "value": state["robot"].get("room")}
+    return rule
+
+
+def _valid_condition(state, rule, what):
+    """condition_shorthand, then validate_predicate; a malformed one is refused with the accepted forms."""
+    rule = condition_shorthand(state, rule)
+    try:
+        require(isinstance(rule, dict), "{} must be an object".format(what), "argument")
+        validate_predicate(rule)
+    except (ValueError, ActionError) as exc:
+        raise ActionError("{}. {} takes: {}".format(exc, what, UNTIL_FORMS), "argument")
+    return rule
+
+
 # idle / power_off_ok (BODY-ENGINE, TIER1_EMBODIMENT 5.5): the body system integrates a wait's idle drain (awake for
 # the profile's auto_standby_s, then parked standby), and wait is the one action a powered-down robot can take
 @action("wait", params={"seconds": {"type": "int", "default": 1, "min": 1, "max": 604800},
-                        "until": "?dict", "interrupt_on": "?list"},
+                        "until": "?any", "interrupt_on": "?list"},
         energy=0.0, duration=lambda ctx: 0.0 if (ctx.data.get("wait") or {}).get("met") else float(ctx.args["seconds"]),
         category="control", stopped_ok=True, idle=True, power_off_ok=True,
-        doc="Let time pass; until=observable condition, interrupt_on=[urgent, doorbell, addressed, ...] ends it early. "
-            "Appliances, people, pets and weather keep running; pass interrupt_on=[\"urgent\"] for unattended waits.")
+        doc="Let time pass; until=observable condition (\"rain\", {\"weather\": \"rain\"}, {\"person_enters\": <person>}, "
+            "{\"person_leaves\": <person>} or {path, op, value}), interrupt_on=[urgent, doorbell, addressed, ...] ends it "
+            "early. Appliances, people, pets and weather keep running; pass interrupt_on=[\"urgent\"] for unattended waits.")
 def wait(ctx):
     seconds = ctx.args["seconds"]
     until, kinds = ctx.args.get("until"), ctx.args.get("interrupt_on")
@@ -988,10 +1038,7 @@ def wait(ctx):
         return "Waited {} s".format(seconds)
     plan = {"seconds": seconds}
     if until is not None:
-        try:
-            validate_predicate(until)
-        except ValueError as exc:
-            raise ActionError(str(exc), "argument")
+        until = _valid_condition(ctx.w.s, until, "until")
         require(perceivable(ctx.w, until, getattr(ctx.env, "realism", None), ctx.env),
                 "Wait only on what the robot can observe")
         plan["until"] = copy.deepcopy(until)
@@ -1024,12 +1071,9 @@ DEFAULT_COOLDOWN_S = 60.0
         doc="Standing order on an observable condition; mode auto runs the commands itself while idle, queue needs "
             "run_pending. persistent=true re-arms after the condition clears; guard, max_runs, cooldown_s, expires_s.")
 def watch(ctx):
-    condition, commands = ctx.args["condition"], ctx.args["commands"]
+    commands = ctx.args["commands"]
+    condition = _valid_condition(ctx.w.s, ctx.args["condition"], "condition")
     mode = ctx.args.get("mode", "queue")
-    try:
-        validate_predicate(condition)
-    except ValueError as exc:
-        raise ActionError(str(exc), "argument")
     require(0 < len(commands) <= MAX_COMMANDS, "Supply 1..20 commands", "argument")
     realism = getattr(ctx.env, "realism", None)
     require(perceivable(ctx.w, condition, realism, ctx.env),
@@ -1042,10 +1086,7 @@ def watch(ctx):
                     "allowed)".format(command["action"], ", ".join(AUTO_FORBIDDEN)), "argument")
     guard = ctx.args.get("guard")
     if guard is not None:
-        try:
-            validate_predicate(guard)
-        except ValueError as exc:
-            raise ActionError(str(exc), "argument")
+        guard = _valid_condition(ctx.w.s, guard, "guard")
         require(perceivable(ctx.w, guard, realism, ctx.env), "Guard only on what the robot can observe")
     orders = ctx.w.sec("orders")
     order = {"condition": copy.deepcopy(condition), "commands": copy.deepcopy(commands), "fired": False,
