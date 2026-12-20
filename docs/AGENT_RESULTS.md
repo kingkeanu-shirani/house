@@ -56,7 +56,7 @@ cap cost Sonnet 2 of 32 tasks; it is not why Haiku fails.
 
 ## Why the models failed: an estimate
 
-511 failed Claude episodes (451 from the full run, 60 from the own-budget run). One person read 58 of them by hand
+511 failed Claude episodes (451 from the full run, 60 from the own-budget run). A model-assisted review read 58 of them in full
 (46 chosen to cover every domain, both models and every pattern, 12 drawn at random) and gave each a primary cause: MODEL
 (a false or premature done, a claim its observations did not support, an unsafe act, repeating a refused command),
 HOUSE (a reasonable action or report was refused or not credited, an unrealistic resident, a misleading observation, a
@@ -71,7 +71,8 @@ harm label). The sample verdicts were 34 / 16 / 8. Extrapolated over all 511 by 
 
 The uncertainty is large. The stated sampling error is about 5 to 6 points, but the sample was partly chosen on purpose,
 so treat each share as plus or minus 10 points. If the budget rule is replaced by judging each episode by its first
-mistake, the split becomes 51% / 26% / 23%. One reader judged all of it, once.
+mistake, the split becomes 51% / 26% / 23%. A single model-assisted review pass judged all of it, once, and its
+numbers were then re-derived independently from the run files.
 
 Plainly: some of these failures were HOUSE's fault, roughly one in five by this estimate and up to about one in four. The
 fixes are in progress (see the realism gaps below). The model failures are real too: unsafe acts, premature done and
