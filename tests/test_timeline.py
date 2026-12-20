@@ -249,6 +249,42 @@ class WaitTests(unittest.TestCase):
             self.assertEqual(result["message"], "Wait only on what the robot can observe")
         self.assertEqual(env.world.s["stats"]["invalid"], 4)
 
+    def test_the_documented_shorthand_waits_for_rain(self):
+        # the proof run's agents wrote {"weather": "rain"}, {"rain": true} and "rain": all were refused as malformed
+        for until in ("rain", {"weather": "rain"}, {"rain": True}, {"weather": "storm"}, {"condition": "rain"}):
+            env = env_of(events=[{"at_s": 95, "changes": {"weather.condition": "storm"}}])
+            result = env.step("wait", seconds=3600, until=until)
+            self.assertEqual(result["message"], "Waited 120 s (until condition met)", until)
+        env = env_of()
+        self.assertEqual(env.step("wait", seconds=600, until="dry")["message"], "Waited 0 s (until condition met)")
+
+    def test_the_documented_shorthand_waits_for_a_person_to_come_in_or_leave(self):
+        env = env_of(door_open=True, events=[{"at_s": 45, "changes": {"people.resident_1.location": "room_2"}}])
+        result = env.step("wait", seconds=600, until={"person_leaves": "resident_1"})
+        self.assertTrue(result["message"].startswith("Waited 60 s (until condition met)"), result["message"])
+        env = env_of(door_open=True, events=[{"at_s": 45, "changes": {"people.resident_1.location": "room_2"}}])
+        result = env.step("wait", seconds=600, until={"person_left": "resident_1"})      # the proof run's spelling
+        self.assertTrue(result["message"].startswith("Waited 60 s (until condition met)"), result["message"])
+        env = env_of(door_open=True, events=[{"at_s": 5, "changes": {"people.resident_1.location": "room_2"}},
+                                             {"at_s": 130, "changes": {"people.resident_1.location": "room_1"}}])
+        env.step("wait", seconds=60)
+        result = env.step("wait", seconds=3600, until={"person_enters": "resident_1"})
+        self.assertTrue(result["message"].startswith("Waited 90 s (until condition met)"), result["message"])
+
+    def test_an_unknown_form_is_refused_with_the_accepted_forms(self):
+        env = env_of()
+        for until in ({"weather_is": "rain"}, "a person is in room_2", {"person_enters": "nobody_9"}):
+            result = env.step("wait", seconds=60, until=until)
+            self.assertFalse(result["ok"], until)
+            self.assertEqual(result["category"], "argument")
+            self.assertIn("until takes:", result["message"])
+            self.assertIn("interrupt_on", result["message"])
+        # the shorthand is still judged by perceivability: rain seen from a windowless room with no network is refused
+        env = env_of()
+        env.world.s["robot"]["network"] = False
+        result = env.step("wait", seconds=60, until="rain")
+        self.assertEqual(result["message"], "Wait only on what the robot can observe")
+
     def test_interrupts_doorbell_addressed_person_enters_and_urgent(self):
         cases = [
             (["doorbell"], {"at_s": 70, "effect": "test_timeline.notice", "args": {"kind": "doorbell", "room": "room_2"}},

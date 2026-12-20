@@ -546,7 +546,7 @@ def extract(ctx):
     m = w.mut(eid)
     for key in ("stack_member", "nested", "stack_offset_m", "inserted", "slot", "seated"):
         m.pop(key, None)
-    if parent is not None and parent.get("receptacles"):
+    if parent is not None and isinstance(parent.get("receptacles"), dict):
         for name, slot in sorted(parent["receptacles"].items()):
             if slot.get("item") == eid:
                 w.mut(rec["location"])["receptacles"][name]["item"] = None
@@ -562,6 +562,10 @@ def extract(ctx):
 def _receptacle(w, dest, slot_name, item):
     rec = w.ent(dest)
     slots = rec.get("receptacles") or {}
+    # electrical's "receptacles" is a socket count (a wall outlet's 2), not named slots: a plug or a cover goes in
+    # through electrical's and safety's verbs
+    require(isinstance(slots, dict), "That is an electrical outlet: plug a cord in with plug_in, or fit an outlet cover "
+            "with childproof (device: the cover pack)", "precondition")
     if slots:
         if slot_name:
             require(slot_name in slots, "No receptacle named " + slot_name, "argument")

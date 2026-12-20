@@ -2058,9 +2058,16 @@ def legacy_answer(ctx, pid, topic):
     if answer is None and topic.startswith("permission:"):
         scope = topic[len("permission:"):]
         permitted = person.get("authority", 0) >= 1 and person.get("consent", True) and scope in person.get("permissions", [])
-        if permitted and scope not in w.s.get("approvals", []):
+        # nothing authored grants it: the requester still agrees to what their own request names (asking was not
+        # needed: counted unnecessary)
+        consent = None if permitted else dialogue.requester_consents(ctx.env, pid, scope)
+        if consent:
+            w.stat("unnecessary_questions")
+        if (permitted or consent) and scope not in w.s.get("approvals", []):
             w.sec("approvals").append(scope)
-        answer = {"topic": topic, "granted": bool(permitted), "by": pid}
+        answer = {"topic": topic, "granted": bool(permitted or consent), "by": pid}
+        if consent:
+            answer["value"] = consent
     if answer is None:
         known, value = answer_from_simulator(w, pid, topic)
         facts = w.s.get("facts", {})

@@ -1166,7 +1166,13 @@ wait_message(waited, run, idle_ctx)             "Waited N s[ (until condition me
 Actions (the action fingerprint changes): `wait(seconds, until=?, interrupt_on=?)` and `watch(condition, commands,
 persistent, mode="queue"|"auto", guard=?, max_runs=?, cooldown_s=?, expires_s=?)`; `cancel_watch` and `run_pending`
 are unchanged. A default `wait` and a queue-mode `watch` behave and write exactly as before (an order record gains
-keys only when the new parameters are used). Stored notice: `{"t", "step", "kind", "room" | "near" | "far" |
+keys only when the new parameters are used). `until`, `condition` and `guard` also take the shorthand
+`timeline.UNTIL_FORMS` (`condition_shorthand`): `"rain"` / `"dry"` (until only), `{"weather": <condition>}`,
+`{"rain": true|false}` (rain is `weather.condition` in rain or storm), `{"person_enters": <person>}` /
+`{"person_leaves": <person>}` (their location against the robot's room when the command is given; `condition` for
+`weather`, `person_in_room` and `person_left` are accepted spellings); the predicate it
+stands for is then validated and must be perceivable like any other, and a malformed condition is refused with the
+accepted forms. Stored notice: `{"t", "step", "kind", "room" | "near" | "far" |
 "remote", "source" (when perceived now), "text" (heard words), "data"}`. Order log (list section `order_log`, cap
 300): `{"t", "order", "cmd", "action", "ok", "message", "category"}`; refusals count `stats.order_refusals`, never
 `stats.invalid`. Kernel-derived notices: `speech` / `addressed` (new heard messages), `person_enters` /

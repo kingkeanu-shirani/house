@@ -1112,6 +1112,19 @@ class InsertTests(unittest.TestCase):
         self.assertFalse(ent(e, "ram")["seated"])
         self.assertTrue(ent(e, "ram")["protruding"])
 
+    def test_inserting_into_a_wall_outlet_is_refused_with_the_right_verbs(self):
+        # electrical's "receptacles" is a socket count: insert used to iterate the int and crash (TypeError, the proof
+        # run's A-b4642738e5e520-01 baby-proofing episode, 76 times)
+        m = Mini()
+        m.add("outlet", "wall_outlet", "living", pos=[1, 1])
+        m.add("covers", "outlet_cover_pack", "living")
+        e = m.env(pos=(1, 2), hold={"right": "covers"})
+        r = e.step("insert", "covers", "outlet")
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["category"], "precondition")
+        self.assertIn("childproof", r["message"])
+        self.assertEqual(ent(e, "covers")["location"], "robot")
+
     def test_book_into_a_full_row(self):
         m = Mini()
         m.add("case", "bookshelf", "living", pos=[2, 1])

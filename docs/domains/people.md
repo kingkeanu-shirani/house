@@ -351,8 +351,10 @@ bottles, homes, bottle_a/b/p, room_a/b/p, charger); `people.fever_check` {temp_c
 `offered` so core `receive` works), `wellbeing` / `are_you_ok`, `hint:<item>` (child who hid it: hot/warmer/cold),
 `intent:<key>`. `schedule:<person>` without a user-simulator entry answers with the person's household.calendar
 entries for the week (necessary only when no calendar in the house or the app shows them); `visitor:<pid>` grants
-admission only for an identity the robot established (section 11.4); `where:<id>` answers from the item's day or night
-habit; `owner:<id>` of a thing that has gone since the robot saw it (eaten, thrown out) answers from the record the
+admission only for an identity the robot established (section 11.4); `where:<id>` answers from the asked person's
+storage preference and the item's day or night habit, and the requester also from the item's `home` when the task
+gives one (else "Wherever it usually goes."); `which:<category>` with no intent modelled is the requester's own request
+said again (`Just what I asked: "..."`), "I don't know what you mean." from anyone else; `owner:<id>` of a thing that has gone since the robot saw it (eaten, thrown out) answers from the record the
 household knew (its episode-start record), like one out of view (phase-1 finish, red_leaks 6: "Which one?" was an
 existence oracle). Each one counts the question as necessary only when the world is really ambiguous for the asker
 (see the module docstring of `knowledge.py`), otherwise unnecessary; specs use `questions` {max_unnecessary,

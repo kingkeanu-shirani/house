@@ -21,12 +21,21 @@ ask(target=<person>, aspect=<aspect>, about=<subject>, detail=?, act=?, options=
 ask(target=<person>, topic=<legacy topic>)            the legacy form, unchanged byte for byte
 ```
 
+* **target** (and every person parameter: report's and speak's `to`, ...) is a person id, or what a household calls
+  someone (`dialogue.resolve_person`, applied by the engine before realistic perception's translation, so in the dark
+  a role or name is refused like the id it stands for): `requester` / `user` is who gave the current instruction
+  (obs.request's `from`, else the task's requester); `resident` is the requester when they are an adult resident, else
+  the one adult resident (several: refused "could mean more than one person"); a name (any letter case) is the one
+  person of that label the robot has perceived or who asked. An unseen or unknown name is left as it is and refused as
+  before, so a refusal never tells whether such a person exists.
 * **aspect** is one of 14 questions -- which, owner, where, preference, amount, when, ok, keep, intended, why, how,
   status, who, said (table below; synonyms such as "whose" or "how many" are accepted) -- or the request `help`
   (`act` step_aside: "could you step aside?", never counted as a question).
 * **about** is what the robot can name: an entity handle (realistic perception turns it into the thing), a room,
   person or pet id, a calendar event id, `it` / `that` (the last subject discussed with this person; refused "Ask
-  about something first" when there is none), `request` (the current request), `house`, or words ("comfort blanket",
+  about something first" when there is none), `request` (the current request: every task has one, its instruction; a requester asked about it with nothing more
+  modelled says it again, `Just what I asked: "..."`, counted unnecessary; anyone else says "I don't know."), `house`,
+  or words ("comfort blanket",
   "the couch"). A word phrase naming exactly one room by its label or type, or one person or pet by its label, is that
   room, person or pet. Omitted: the asked person for `status`, else the request. `request` stays "the request": facts
   and routes match it as the thing it stands for (the request's `subject`, else the intent's target), but the answer's
@@ -36,7 +45,12 @@ ask(target=<person>, topic=<legacy topic>)            the legacy form, unchanged
   not a bed pillow; the other words must be the thing's modifiers, colour or material ("blue mug").
 * **detail** names a preference slot or the specific point (`fold_style`, `pillow_layout`, `strength`, `care`,
   `rules`, a claim for `said`...). **act** is the verb of an `ok` question: `aspect ok, act pick_up, about <knife>` is
-  the canonical form of `permission:pick_up:knife_1` and grants the same approval. **options** lists candidate
+  the canonical form of `permission:pick_up:knife_1` and grants the same approval. With no authored permission
+  (`people.<pid>.permissions`) the answer is "No." -- except from the requester, an adult who consents, about a thing or
+  room their instruction names (a word of it heads one of the names the robot can perceive the thing by; a look-alike
+  only by its group's descriptor), which is not private, off limits, someone else's (`owner`) or behind an approval
+  rule (`requires_approval`, risk >= 3): they say `Yes, as I asked: "<instruction>"` (the condition of a conditional
+  request stays in it), the approval is granted and the question counts unnecessary (`dialogue.requester_consents`). **options** lists candidate
   subjects for `which`; the answer's `picked` is the index of the one meant (null: "Neither of those"). For the other
   aspects, options narrow words naming several things: one thing left, the question is about it; several, the person
   asks back among those.

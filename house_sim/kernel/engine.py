@@ -63,6 +63,7 @@ from pathlib import Path
 
 from . import body, evaluation, physics, timeline  # noqa: F401  (physics registers shared systems; timeline the time verbs)
 from . import camera as camera_mod      # the camera runtime: its system, after-hooks and hooks; begin/end of step
+from . import dialogue
 from . import mind as mind_mod
 from . import monitor as monitor_mod
 from . import phases as phases_mod
@@ -934,6 +935,14 @@ class HouseEnv:
             malformed = False
             raw = {"target": target, "destination": destination}
             raw.update(kwargs)
+            for key, param in spec.params.items():
+                if param.get("type") == "person" and isinstance(raw.get(key), str):
+                    # "requester", "resident" or a seen person's name, as a household says it: the id, which realism
+                    # then treats like a typed one (refused in the dark) (dialogue.resolve_person)
+                    resolved = dialogue.resolve_person(self, raw[key])
+                    if resolved != raw[key]:
+                        raw[key] = resolved
+                        logged_target = resolved if key == "target" else logged_target
             if self.realism is not None and not scheduled:
                 raw = self.realism.inbound(raw, text_keys=tuple(k for k, v in spec.params.items() if v.get("type") == "text"),
                                            entity_keys=tuple(k for k, v in spec.params.items()
