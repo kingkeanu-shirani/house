@@ -252,11 +252,14 @@ class HouseholdRealismTests(unittest.TestCase):
         self.assertEqual(env.step("ask", "Zed", aspect="how", about="house")["message"], dialogue.NOT_AVAILABLE)
         self.assertIn("Unknown recipient", env.step("report", kind="status", subject="lab", state="done",
                                                     to="Samuel")["message"])
-        # a child asked and two adults live here: "resident" could be either
-        env = task_env("Tidy the living room", extra={"requester": "kim"})
-        result = env.step("ask", "resident", aspect="how", about="house")
-        self.assertEqual((result["ok"], result["category"]), (False, "argument"))
-        self.assertIn("more than one person", result["message"])
+        # a child asked: "resident" is only an adult the robot has seen (Sam, in the hall, never was), so it never
+        # names or counts an unseen one
+        env = task_env("Tidy the living room", extra={"requester": "kim"}, perception="realistic")
+        self.assertEqual(dialogue.resolve_person(env, "resident"), "ann")          # the one adult seen, not Sam
+        people = copy.deepcopy(config()["people"])
+        people["ann"].update(location="hall", pos=[2, 2])
+        env = task_env("Tidy the living room", extra={"requester": "kim"}, perception="realistic", people=people)
+        self.assertEqual(dialogue.resolve_person(env, "resident"), "resident")      # both adults unseen: unchanged
         # voice still needs the person in the room, whoever they are called
         env = task_env("Tidy the living room", extra={"requester": "sam"})
         self.assertEqual(env.step("speak", text="hi", to="requester")["message"], "That person cannot hear you here")
@@ -294,8 +297,24 @@ class HouseholdRealismTests(unittest.TestCase):
         self.assertIn("pick_up:book_1", env.world.s["approvals"])
         self.assertEqual(stats(env)[:2], (0, 1))           # asking was not needed
         # the legacy topic form gets the same answer
-        legacy = json.loads(env.step("ask", "ann", topic="permission:move:book_2")["message"])
+        legacy = json.loads(env.step("ask", "ann", topic="permission:move:book_1")["message"])
         self.assertTrue(legacy["granted"])
+        # "the red book" is not the blue one (oracle perception: the colour tells them apart)
+        self.assertFalse(ask(env, "ann", aspect="ok", act="pick_up", about="book_2")[1]["granted"])
+
+    def test_the_requester_never_agrees_to_a_gated_act(self):
+        # an approval the house guards (protected items, someone's mail, the grill) comes only from an authored
+        # permission: asking the requester "ok?" must not unlock it (independent review of the first consent rule)
+        env = task_env("Put the red book on the bed, please")
+        for act in ("discard", "donate", "shred", "open_mail", "open_package", "open", "read", "print", "light_grill"):
+            self.assertFalse(ask(env, "ann", aspect="ok", act=act, about="book_1")[1]["granted"], act)
+        self.assertNotIn("approvals", {k for k, v in env.world.s.items() if v})
+
+    def test_the_requester_does_not_agree_to_another_persons_things(self):
+        for props in ({"_owner": "sam"}, {"_addressee": "sam"}, {"owner": "sam"}):
+            ents = {"book_1": dict(config()["entities"]["book_1"], **props)}
+            env = task_env("Put the red book on the bed, please", entities=ents)
+            self.assertFalse(ask(env, "ann", aspect="ok", act="pick_up", about="book_1")[1]["granted"], props)
 
     def test_the_requester_does_not_agree_to_more_than_that(self):
         env = task_env("Put the red book on the bed, please")
@@ -335,6 +354,9 @@ class RequesterKnowsTheirRequestTests(unittest.TestCase):
         self.assertEqual(data["value"]["id"], "bed_1")
         self.assertEqual(stats(env)[:2], (1, 0))
         self.assertEqual(ask(env, "kim", aspect="where", about="book_3")[1]["said"], "Wherever it usually goes.")
+        child = task_env("Put the green book away", entities=ents, extra={"requester": "kim"})
+        self.assertEqual(ask(child, "kim", aspect="where", about="book_3")[1]["said"], "Wherever it usually goes.")
+        self.assertEqual(stats(child)[:2], (0, 1))
         plain = task_env("Put the green book away")
         self.assertEqual(ask(plain, "ann", aspect="where", about="book_3")[1]["said"], "Wherever it usually goes.")
 

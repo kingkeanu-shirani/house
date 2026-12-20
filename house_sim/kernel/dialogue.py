@@ -389,7 +389,8 @@ def resolve_person(env, value):
     if role == "resident":
         if asker is not None and is_resident(people[asker]) and is_adult(people[asker]):
             return asker
-        adults = sorted(p for p, rec in people.items() if is_resident(rec) and is_adult(rec))
+        # only an adult the robot has perceived: an unseen one is neither named nor counted
+        adults = sorted(p for p, rec in people.items() if is_resident(rec) and is_adult(rec) and perceived_ever(env, p))
         require(len(adults) <= 1, '"resident" could mean more than one person here; name the person (id or name)',
                 "argument")
         return adults[0] if adults else value
@@ -441,6 +442,31 @@ def _gated_risk(record):
         return False
 
 
+# the plain handling acts the requester's request can name; every act an approval gates (discard, donate, shred,
+# open_mail, open_package, open, read, print, light_grill, purchase, ...) is only ever granted by an authored permission
+CONSENT_ACTS = frozenset(("pick_up", "move", "place", "put", "carry", "bring", "fetch", "take", "lift", "hold",
+                          "push", "pull", "stack", "store", "hand"))
+
+
+def _instruction_names(env, state, record, names, words):
+    """Whether the instruction's words name this thing: a head noun of one of `names`. Realistic perception keeps the
+    look-alike rule (look-alikes are named alike); oracle perception needs the modifiers too ("the red book" is not
+    the blue one) whenever another thing shares the head noun."""
+    for i, head in enumerate(words):
+        if not _head_names(names, head):
+            continue
+        if getattr(env, "realism", None) is not None:
+            return True
+        longest = max((k for k in (3, 2, 1) if i - k + 1 >= 0 and names_entity(env, record, words[i - k + 1:i + 1])),
+                      default=0)
+        if longest >= 2 or (longest == 1 and not any(
+                names_entity(env, other, [head]) for other in state.get("entities", {}).values()
+                if other is not record and other.get("relation") != "part"
+                and other.get("category") not in ("debris", "dirt", "spill"))):
+            return True
+    return False
+
+
 def requester_consents(env, pid, scope):
     """The requester's own yes to a permission question (scope "<act>:<thing or room id>") that nothing authored
     answers: who asked (requester), an adult who consents, about a thing or room the instruction names (a word of it
@@ -455,19 +481,25 @@ def requester_consents(env, pid, scope):
     act, sep, target = scope.partition(":")
     record = state.get("entities", {}).get(target) if sep else None
     room = state.get("rooms", {}).get(target) if sep else None
-    if not act or (record is None and room is None):
+    if act not in CONSENT_ACTS or (record is None and room is None):
         return None
     thing = record if record is not None else room
-    owner = thing.get("owner")
+    belongs = [thing.get(k) for k in ("owner", "_owner", "_addressee")]
     if thing.get("private") or thing.get("off_limits") or thing.get("requires_approval") or _gated_risk(thing) or \
-            (isinstance(owner, str) and owner in _people(state) and owner != pid):
+            any(isinstance(o, str) and o in _people(state) and o != pid for o in belongs):
         return None
     if record is not None:
         names = _perceivable_names(env, record)
     else:
         names = {p for p in (phrase(room.get("label")), phrase(room.get("type"))) if p}
     text = instruction_text(env, state)
-    if not text or not any(_head_names(names, word) for word in words_of(text)):
+    if not text:
+        return None
+    words = words_of(text)
+    if record is not None:
+        if not _instruction_names(env, state, record, names, words):
+            return None
+    elif not any(_head_names(names, word) for word in words):
         return None
     return 'Yes, as I asked: "{}"'.format(text)
 

@@ -143,7 +143,8 @@ def where(env, w, pid, topic, ctx):
     rec = state["entities"].get(eid, {})
     key = eid if eid in storage else next((k for k in sorted(storage) if k in (rec.get("type"), rec.get("category"), rec.get("label"))), None)
     # the one who asked knows where their household keeps a thing the task gives a place ("home")
-    home = rec.get("home") if key is None and pid == dialogue.requester(state) else None
+    home = rec.get("home") if key is None and pid == dialogue.requester(state) \
+        and dialogue.is_adult(state["people"].get(pid)) else None
     home = home if home in state["entities"] or home in state.get("rooms", {}) else None
     necessary = (key is not None or home is not None) and not _history_consistent(state, eid, pid) \
         and not _asked_before(state, pid, topic) and ("preferred_location:" + eid) not in state.get("memory", {})
