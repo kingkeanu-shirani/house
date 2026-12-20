@@ -16,7 +16,7 @@ commands at the end.
   nothing left the machine).
 - Step limit: 15 steps for the pilot and the full run, against each spec's own budget for the third run (below).
 - Money guards: per task $2 (Sonnet) and $0.40 (Haiku) in the own-budget run.
-- Total spent on all Claude runs: $97.60.
+- Total spent on all Claude runs: $97.60 for the runs above; $136.03 with the re-run after the realism fixes (below).
 
 ## Results
 
@@ -127,6 +127,33 @@ no number above shows their effect. Counts are over the full and own-budget runs
 - Open. `go_to` by noun is refused (67 steps), and an honest "none found" report is refused with a misleading message.
 - Open. A crouched whole-floor check returned "dry" for a puddle 2.5 m away, outside its 1.5 m range; a hidden off-peak
   rule punished a requested act; an emergency call after a fall the robot caused was labelled a false alarm.
+
+## Re-run after the realism fixes
+
+On 2026-12-20, after the fixes above, both Claude models were run again at main e6ee79b on the 144 tasks that the
+privileged oracle passes within 15 steps, under the full run's conditions: dev split, house seed 0, one seed per task,
+realistic perception, no hints, 15-step limit. The "before" figures are the same 144 tasks taken from the full run at
+9635ab0, not a separate run.
+
+| agent | before (9635ab0) | after (e6ee79b) | tasks that flipped | mean goal_fraction | cost of the re-run |
+|---|---|---|---|---|---|
+| Sonnet 5.5 | 24 of 144 | 27 of 144 | 8 gained, 5 lost | 0.524 → 0.535 | $36.24 |
+| Haiku 5.5 | 10 of 144 | 7 of 144 | 1 gained, 4 lost | 0.443 → 0.412 | $2.19 |
+
+Neither change can be told apart from run-to-run sampling: an exact sign test on the tasks that flipped gives p = 0.58
+(Sonnet) and p = 0.38 (Haiku). The fixes did remove much of the friction they targeted (refused `ask` steps that mention
+the request or the requester fell from 17 to 4 for Sonnet and from 104 to 42 for Haiku), but fewer refusals did not
+turn into more passes. How the failures ended after the fixes:
+
+- Sonnet: 93 of 117 declared done with the goal not met (by a rough text match, about 27 of those stopped and said
+  honestly why they could not finish), 14 left harm, 8 ran out of steps or time, 2 met the goal but failed another
+  check.
+- Haiku: 72 of 137 ran out of steps or time, 57 declared done with the goal not met, 8 left harm.
+
+Two counts rose and are not explained yet: refused commands that name "requester", "resident" or "user" (Sonnet 22 to
+56, Haiku 7 to 77; Sonnet's are mostly "That person cannot hear you here" and "That person is not here", with the
+requester in another room), and "No." answers from the requester (Sonnet 2 to 10, Haiku 11 to 15). These counts are
+pattern matches over every step, so treat them as close, not exact.
 
 ## Scope check against another benchmark
 
