@@ -22,7 +22,8 @@ ask(target=<person>, topic=<legacy topic>)            the legacy form, unchanged
 ```
 
 * **target** (and every person parameter: report's and speak's `to`, ...) is a person id, or what a household calls
-  someone (`dialogue.resolve_person`, applied by the engine): `requester` / `user` is who gave the current instruction
+  someone (`dialogue.resolve_person`, applied by the engine before realistic perception's translation, so in the dark
+  a role or name is refused like the id it stands for): `requester` / `user` is who gave the current instruction
   (obs.request's `from`, else the task's requester); `resident` is the requester when they are an adult resident, else
   the one adult resident (several: refused "could mean more than one person"); a name (any letter case) is the one
   person of that label the robot has perceived or who asked. An unseen or unknown name is left as it is and refused as
