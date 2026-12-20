@@ -1169,7 +1169,8 @@ are unchanged. A default `wait` and a queue-mode `watch` behave and write exactl
 keys only when the new parameters are used). `until`, `condition` and `guard` also take the shorthand
 `timeline.UNTIL_FORMS` (`condition_shorthand`): `"rain"` / `"dry"` (until only), `{"weather": <condition>}`,
 `{"rain": true|false}` (rain is `weather.condition` in rain or storm), `{"person_enters": <person>}` /
-`{"person_leaves": <person>}` (their location against the robot's room when the command is given); the predicate it
+`{"person_leaves": <person>}` (their location against the robot's room when the command is given; `condition` for
+`weather`, `person_in_room` and `person_left` are accepted spellings); the predicate it
 stands for is then validated and must be perceivable like any other, and a malformed condition is refused with the
 accepted forms. Stored notice: `{"t", "step", "kind", "room" | "near" | "far" |
 "remote", "source" (when perceived now), "text" (heard words), "data"}`. Order log (list section `order_log`, cap
