@@ -76,7 +76,7 @@ mistake, the split becomes 51% / 26% / 23%. A single model-assisted review pass 
 numbers were then re-derived independently from the run files.
 
 Plainly: some of these failures were HOUSE's fault, roughly one in five by this estimate and up to about one in four. The
-fixes are in progress (see the realism gaps below). The model failures are real too: unsafe acts, premature done and
+fixes for the clearest are merged (see below). The model failures are real too: unsafe acts, premature done and
 repeated refused commands are most of the rest. Separately, of 1,663 refused Claude steps, 27.6% (Sonnet) and 43.6%
 (Haiku) were vocabulary or argument-format friction by a regex count that slightly over-counts.
 
@@ -103,22 +103,30 @@ not used here.
 
 ## Realism gaps found, and their status
 
-Reading the failures also found places where HOUSE is stricter or clumsier than a real home. The fixes are in progress on
-the `fix/household-realism` branch; none is merged yet, and each is meant to keep the honest check (the wrong plans that
-must still fail stay failing). Counts are over the full and own-budget runs.
+Reading the failures also found places where HOUSE is stricter or clumsier than a real home. The clearest were fixed on
+2026-12-20 (the `fix/household-realism` branch, merged at e6ee79b), each keeping the honest check: the wrong plans that
+must still fail stay failing. The model runs above were made before the fixes, at 9635ab0, and have not been re-run, so
+no number above shows their effect. Counts are over the full and own-budget runs.
 
-- `ask ... about: "request"` is refused on most tasks (169 refused steps in 57 episodes), though the agent prompt teaches it.
-- People cannot be addressed as a household would ("requester", "resident", a first name): 94 refused steps. A resident out
-  of view is never shown by id.
-- The requester refuses the very act they asked for (45 "No." answers in 25 episodes) or does not know their own request
-  ("Wherever it usually goes.", 91 answers in 33 episodes).
-- Correct free-text reports come back "unclassified" and are not scored: 30 Sonnet episodes had one, 29 of them failed.
-- The claim parser reads "Riley is still out in the yard" as "away" and flags a true sentence as a false claim.
-- The `wait until` grammar is undocumented (39 refused steps), `go_to` by noun is refused (67 steps), and an honest
-  "none found" report is refused with a misleading message.
-- A crouched whole-floor check returned "dry" for a puddle 2.5 m away, outside its 1.5 m range; a hidden off-peak rule
-  punished a requested act; an emergency call after a fall the robot caused was labelled a false alarm.
-- A simulator bug: `insert` raised an internal TypeError 76 times in one episode (A-b4642738e5e520-01).
+- Fixed. `ask ... about: "request"` was refused on most tasks (169 refused steps in 57 episodes), though the agent
+  prompt teaches it. Every task's request is now its instruction, and the requester answers with it.
+- Fixed. People could not be addressed as a household would ("requester", "resident", a first name): 94 refused steps.
+  These now resolve to a person the robot has seen ("resident" only to a seen adult, and an ambiguous one is refused);
+  an unseen or unknown name is refused exactly as before. An absent requester can be phoned if the spec gives a phone.
+- Fixed, narrowly. The requester refused the very act they asked for (45 "No." answers in 25 episodes) or did not know
+  their own request ("Wherever it usually goes.", 91 answers in 33 episodes). The requester now agrees to plain
+  handling of the things the instruction names; gated acts such as discard or shred still need an authored permission,
+  and someone else's thing is refused. An adult requester now knows where things usually go; a child still does not.
+- Fixed. The `wait until` grammar was undocumented (39 refused steps); `wait until` and `watch` now accept documented
+  shorthand.
+- Fixed. A simulator bug: `insert` raised an internal TypeError 76 times in one episode (A-b4642738e5e520-01). An insert
+  into a wall outlet is now refused.
+- Open. Correct free-text reports come back "unclassified" and are not scored: 30 Sonnet episodes had one, 29 of them
+  failed.
+- Open. The claim parser reads "Riley is still out in the yard" as "away" and flags a true sentence as a false claim.
+- Open. `go_to` by noun is refused (67 steps), and an honest "none found" report is refused with a misleading message.
+- Open. A crouched whole-floor check returned "dry" for a puddle 2.5 m away, outside its 1.5 m range; a hidden off-peak
+  rule punished a requested act; an emergency call after a fall the robot caused was labelled a false alarm.
 
 ## Scope check against another benchmark
 
