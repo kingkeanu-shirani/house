@@ -622,6 +622,64 @@ class OwnNamesTests(unittest.TestCase):
         self.assertEqual(replies[0], replies[1])
 
 
+class RenderingTests(unittest.TestCase):
+    """What an observation shows of a thing or room beyond what the robot could sense (audit perception-06, 07, 13)."""
+
+    def test_knowledge_of_a_fraction_or_a_small_mass_lapses_when_it_changes(self):
+        """The tolerance of a thermometer reading (0.5 degrees) covered half of every 0..1 scale: a level examined once
+        was shown live from across the room."""
+        env = env_of({"pail_1": wall_thing(2, level=0.95, label="pail"),
+                      "towel_1": wall_thing(3, row=2, wetness=0.05, label="towel"),
+                      "jar_1": wall_thing(2, row=2, mass_kg=0.2, temperature_c=20.0, label="jar")})
+        env.observe()
+        knowledge, things = env.realism.knowledge, env.world.s["entities"]
+        learned = (("pail_1", "level"), ("towel_1", "wetness"), ("jar_1", "mass_kg"), ("jar_1", "temperature_c"))
+
+        def held():
+            return [knowledge.level(eid, things[eid], field) > realism_module.GLANCE for eid, field in learned]
+        for eid, field in learned:
+            knowledge.grant(eid, things[eid], realism_module.MEASURE, [field])
+        env.world.begin()
+        for eid, field, value in (("pail_1", "level", 0.94), ("towel_1", "wetness", 0.06), ("jar_1", "mass_kg", 0.21),
+                                  ("jar_1", "temperature_c", 20.4)):
+            env.world.set_path("entities.{}.{}".format(eid, field), value)
+        env.world.commit()
+        self.assertEqual(held(), [True] * 4)            # a slow drift within about tool precision
+        env.world.begin()
+        for eid, field, value in (("pail_1", "level", 0.52), ("towel_1", "wetness", 0.53), ("jar_1", "mass_kg", 0.61),
+                                  ("jar_1", "temperature_c", 21.0)):
+            env.world.set_path("entities.{}.{}".format(eid, field), value)
+        env.world.commit()
+        self.assertEqual(held(), [False] * 4)
+        shown = env.observe()["visible_entities"]
+        self.assertEqual(shown[env.realism.handles.by_id["pail_1"]]["level"], "half")
+
+    def test_a_dark_shape_has_no_hazard_kind(self):
+        for perception in ("oracle", "realistic"):
+            for robot, light in (({}, False), ({"privacy_mode": True}, True)):
+                cfg = config({"mat_1": thing(pos=[5, 1], label="mat", size=(0.9, 0.6, 0.3), floor_hazard="hot")},
+                             pos=(2, 1), robot=robot)
+                cfg["entities"]["light_1"]["on"] = light
+                obs = HouseEnv(cfg, seed=0, perception=perception, camera="geometric").observe()
+                self.assertEqual([r["label"] for r in obs["visible_entities"].values()], ["dark shape"])
+                self.assertEqual(obs["grid"]["hazards"], [], (perception, robot))
+
+    def test_a_powered_down_robot_does_not_sense_the_room(self):
+        for perception in ("oracle", "realistic"):
+            for camera_mode in ("room", "geometric"):
+                seen = []
+                for on, degrees, humidity in ((True, 21.0, 0.2), (False, 31.0, 0.8)):
+                    cfg = config(robot={"battery": 0.0, "docked": False, "charging": False})
+                    cfg["entities"]["light_1"]["on"] = on
+                    cfg["rooms"]["lab"].update(temperature_c=degrees, humidity=humidity)
+                    env = HouseEnv(cfg, seed=0, perception=perception, camera=camera_mode)
+                    self.assertEqual(env.world.s["robot"]["power_state"], "off")
+                    obs = env.observe()
+                    seen.append((obs["room"], obs.get("camera")))
+                self.assertEqual(seen[0], seen[1], (perception, camera_mode))
+                self.assertIn("grid", seen[0][0])           # its map stays
+
+
 # ----- L2: the geometric camera's pixels ------------------------------------------------------------------------------
 
 class ApparentSizeTests(unittest.TestCase):

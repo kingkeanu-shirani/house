@@ -464,6 +464,13 @@ class Handles:
             self.by_id[eid], self.by_handle[handle] = handle, eid
 
 
+def drift_slack(field, value):
+    """How far a continuous value may drift while what the robot learned of it still holds: about tool precision --
+    0.5 degrees for a temperature (a field ending in _c), 0.02 for anything else (a fraction, kilograms, litres) -- or
+    2 % of what was learned."""
+    return max(0.5 if field.endswith("_c") else 0.02, 0.02 * abs(value))
+
+
 # the placement fields of a knowledge entry's signature (a change of any of them is a move)
 SIGNATURE_KEYS = ("location", "pos", "spos", "relation", "shelf")
 
@@ -530,12 +537,12 @@ class Knowledge:
         return known[0], known[3]
 
     @staticmethod
-    def _holding(known, current):
+    def _holding(field, known, current):
         """The level of grant `known` for the field's current value: its level while the value is what was learned
-        (continuous values drift: knowledge holds while within ~tool precision of it), else GLANCE."""
+        (continuous values drift: knowledge holds within drift_slack of it), else GLANCE."""
         if known[1] != _digest(current):
             if len(known) > 2 and isinstance(current, float) and isinstance(known[2], float) and \
-                    abs(current - known[2]) <= max(0.5, 0.02 * abs(known[2])):
+                    abs(current - known[2]) <= drift_slack(field, known[2]):
                 return known[0]
             return GLANCE
         return known[0]
@@ -547,7 +554,7 @@ class Knowledge:
         known = entry["fields"].get(field)
         if known is None:
             return GLANCE
-        return self._holding(known, record[field] if field in record else _field_value(record, field))
+        return self._holding(field, known, record[field] if field in record else _field_value(record, field))
 
     def levels(self, eid, record):
         """{field: level} of every grant of eid above a glance that still holds where it is now (level's rule, the
@@ -559,7 +566,7 @@ class Knowledge:
         for name in sorted(entry["fields"]):
             if name.startswith("_"):
                 continue
-            lvl = self._holding(entry["fields"][name], record[name] if name in record else _field_value(record, name))
+            lvl = self._holding(name, entry["fields"][name], record[name] if name in record else _field_value(record, name))
             if lvl > GLANCE:
                 out[name] = lvl
         return out

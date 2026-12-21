@@ -29,8 +29,7 @@
     "default": 0.006
   },
   "drift": {
-    "about": "an observation stays valid while the true value has changed by at most max(the predicate's tolerance, this) since; the rule realism's knowledge applies to continuous values (max(0.5, 2 %) of what was learned) is used for evidence gating of acts",
-    "absolute": 0.5, "relative": 0.02
+    "about": "an observation founds a report while the true value has changed by at most the predicate's tolerance since; evidence gating of acts uses the rule of realism's knowledge instead (house_sim/kernel/realism.py drift_slack: 0.5 degrees for a temperature, 0.02 for anything else, or 2 % of what was learned)"
   },
   "quantity_fields": {
     "about": "the entity fields a measurement or a quantity claim of each quantity reads, with the factor from the field's unit to the quantity's canonical unit (reports' vocabulary)",

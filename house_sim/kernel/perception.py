@@ -65,9 +65,6 @@ DARK = 0.2
 SHAPE_M = 0.4               # the smallest thing seen as a shape in the dark or by the depth camera alone
 DIRTY_LENS = 0.4            # below this lens clarity, small things (< 8 cm) and text are not seen
 WEATHER_HIDDEN = ("process", "override_until_s", "forecast_state", "seed_key")   # weather bookkeeping, never perceived
-# obs.robot's keys before the body (kernel v3.0): proprio.LEGACY_KEYS plus the camera's facing_deg. obs.robot is built
-# by proprio.render now; kept for tools that list the legacy keys.
-ROBOT_KEYS = proprio.LEGACY_KEYS + ("facing_deg",)
 SOUND_CHANNELS = ("sounds", "mechanism_sounds")
 _CAMERA = []
 
@@ -475,10 +472,12 @@ class Perception:
             groups[group] = out
         seen = sv.seen.get(rid, set())
         detected = set(visible) | set(groups["people"]) | set(groups["pets"])
+        # a depth shape is no wet, hot or lying thing: what makes it a hazard is not seen
+        shapes = {i for table in (sv.entities, sv.people, sv.pets) for i, info in table.items() if info["level"] == "shape"}
         hazards = []
         for cell, items in sorted(geometry.hazard_cells(state, rid).items()):
             for kind, source in items:
-                if tuple(cell) in seen or source in detected:
+                if source not in shapes and (tuple(cell) in seen or source in detected):
                     hazards.append({"cell": list(cell), "kind": kind, "source": source})
         return visible, groups["people"], groups["pets"], hazards
 
@@ -615,6 +614,9 @@ class Perception:
         cols, rows = geometry.grid_size(room)
         public_room["grid"] = {"cols": cols, "rows": rows, "cell_m": geometry.CELL}
         public_room["light_level"] = level
+        if not powered:             # its map stays (size, grid); light, air temperature and humidity are sensed
+            for key in ("light_level", "temperature_c", "humidity"):
+                public_room.pop(key, None)
         conns = []
         for cid, conn in sorted(state.get("connections", {}).items()):
             if rid in conn["rooms"]:
@@ -672,6 +674,8 @@ class Perception:
         if sv is not None:
             camera = _camera()
             obs["camera"] = camera.camera_block(state, sv)
+            if not powered:
+                obs["camera"].pop("light", None)
             if "pos" in own:
                 obs["camera"]["pose"]["cell"] = copy.deepcopy(own["pos"])   # mirrors obs.robot.pos (None unlocalized)
             lidar = camera.lidar_block(sv)

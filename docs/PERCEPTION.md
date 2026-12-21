@@ -99,7 +99,8 @@ The robot's knowledge is tracked per entity and field (glance < inspect < touch 
 state, derived from the actions that succeeded, so replays and saved states reproduce it. Handlers record what an
 action revealed with `ctx.grant(eid, "inspect" | "touch" | "read" | "measure", fields=None)` (core `inspect`, `read`
 and `pick_up` do this; measuring actions grant their fields). If the object moves, or a field's value changes, that
-knowledge lapses back to glance: it may have changed since. Knowledge of things the robot carried, set down, or
+knowledge lapses back to glance: it may have changed since. A continuous value may drift by about tool precision first
+(`realism.drift_slack`: 0.5 degrees for a temperature, 0.02 for anything else, or 2 %). Knowledge of things the robot carried, set down, or
 displaced itself during the step (a `"displaced": true` marker the step set, e.g. navigation_robot kicking a toy
 aside) survives the move.
 
@@ -559,7 +560,8 @@ remain a type-data issue for the registry's look-alike lint (review L4).
 mirrors `obs.robot.pos`), this step's frame count, sun glare, the light at the eye (realistic: a word), the current
 room's floor coverage (realistic: 2 decimals), the agents the head tracks and the visual events seen this step
 (realistic: bearings to 5 degrees, ids as handles or "something"). `obs.lidar` = `{"height_m", "sector_deg",
-"ranges_m"}` (24 sectors, 0.25 m steps, null beyond 8 m), present while the depth sensors work. Grid hazards are
+"ranges_m"}` (24 sectors, 0.25 m steps, null beyond 8 m), present while the depth sensors work. A dark shape has no hazard
+kind (hot, wet, lying: a depth image does not show it); other grid hazards are
 listed only on cells a frame of this step surveyed or with a detected source (realistic: after the band). An
 un-inspected mirror looks like a doorway only while it is in frame. `camera_log` (coverage maps, looked-in containers,
 peeks, sightings, captures, events) is world state for evaluators and never appears in observations.
@@ -617,7 +619,7 @@ hide such a drain. Hold power and the walking work's load term now follow each h
 (`proprio.felt_load_kg`: the middle of the word's band of the hand's believed capacity, the capacity itself for
 `at_limit`; `body.felt_load_kg`), so two loads the robot feels alike drain the pack alike; physics (stairs, floors,
 the hold safety net) keeps the exact mass (`motion` records carry `load_kg` and the energy's `energy_kg`). P-approx:
-the power is at most about an eighth of a hand's capacity times `hold_per_kg` off. `tests/test_leaks_review.py`
+the power is at most 17.5 % of a hand's capacity times `hold_per_kg` off. `tests/test_leaks_review.py`
 BatteryScaleTests checks waits and walks.
 
 **Sensor gates.**
@@ -625,7 +627,7 @@ BatteryScaleTests checks waits and walks.
 | robot state | what the observation and the actions' visibility checks do |
 |---|---|
 | imaging off: privacy mode, `camera_on: false`, a failed camera, a room `privacy_policy` naming the room under `camera_off` (`when` "always", or "occupied" while a person is there) | the depth camera alone. Room mode applies the darkness rule to the whole room: things of 0.4 m and up are `"dark shape"` records, smaller ones are not listed, people and pets are shapes keyed per dark spell in realistic mode (naming one by id is refused: "With the cameras off it is too dark to tell who is who: address the shape you see"), no grid hazards, no weather through a window. What the robot holds stays visible; the room's map fixtures (non-portable furniture and fixtures standing in it, its doors) stay targetable by actions without being listed. `look`, `inspect`, `read` and `peek` are refused ("Cameras are off; turn privacy mode off to look closely", or "Camera fault: request help" for a failed camera: docs/ACTION_API.md "Robot body"). The geometric camera lists IR depth shapes (TIER1_CAMERA 9.3) and keeps the lidar |
-| powered down | only what the robot holds or wears is visible or targetable; no people, pets, hazards, weather, sounds, messages, lidar or observer channels. The map (room, exits, connections, blocked cells) and `obs.robot` stay; every action but `wait` is refused |
+| powered down | only what the robot holds or wears is visible or targetable; no people, pets, hazards, weather, sounds, messages, lidar or observer channels, nor the room's light, air temperature and humidity. The map (room, exits, connections, blocked cells) and `obs.robot` stay; every action but `wait` is refused |
 | hearing "addressed": privacy mode, a `mic_off` policy | `obs.messages` keeps only speech addressed to the robot (`to == "robot"`, or marked `addressed_robot`); non-speech sounds stay, in `obs.sounds` and as notices (glass breaking, a crash, an alarm: the notice bus drops only speech to others); `listen` returns only that speech and the notices as perceived, and `ask` still works (an answer is addressed speech) |
 | hearing "none": `mic_on: false`, a failed microphone, powered down | `obs.messages` is empty and every sounds channel is dropped (`sounds`, `mechanism_sounds`, a channel's own `sounds` list); `listen` and `ask` are refused ("Microphone is off" / "Microphone fault: request help") |
 | a dirty or scratched lens | clarity = `camera_clean` capped by 1 - `lens_scratch` (`body.clarity`, the `sensors_view` clarity): below 0.4 small things (< 8 cm) and text are not seen in room mode, and realism's lens noise term uses it |

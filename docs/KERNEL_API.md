@@ -33,7 +33,7 @@ and the strict-mode test (`HOUSE_SIM_STRICT=1`) passes:
 | `w.get("weather")`, `w.s["utilities"]` | `w.sec("weather")` (whole top-level section journaled) |
 | | `w.create(eid, record)`, `w.spawn(type, location, **props)`, `w.destroy(eid)` |
 | | `w.set_scalar("time_s", v)`, `w.set_path("entities.x.open", True)` |
-| `w.children(p)`, `w.descendants(e)`, `w.ancestors(e)`, `w.root_room(e)`, `w.within(e, a)`, `w.find(type=, room=, within=, tag=, where=)`, `w.held_items()`, `w.is_a(e, t)` | `w.emit(kind, **data)` (event log), `w.stat(name, n)`, `w.fact(k, v)`, `w.log_move(e, a, b)` |
+| `w.children(p)`, `w.descendants(e)`, `w.ancestors(e)`, `w.root_room(e)`, `w.within(e, a)`, `w.find(type=, room=, within=, tag=, where=)`, `w.held_items()`, `w.is_a(e, t)` | `w.emit(kind, **data)` (event log), `w.stat(name, n)`, `w.log_move(e, a, b)` |
 
 Never keep a reference across steps; never mutate dicts obtained from `ent()`/`room()`/`w.s[...]` directly.
 
@@ -91,7 +91,8 @@ def wring(ctx):
   `social`, `authority`, `resource`, `perception`, `capability`. Refusals roll back and count in stats.
 * Ctx helpers: `ctx.obj(eid, touch=, grasp=, reach=)`, `ctx.mobj(...)`, `ctx.holding(e)`, `ctx.hand_of(e)`,
   `ctx.free_hand()`, `ctx.visible(e)`, `ctx.person_here(p)`,
-  `ctx.require_agent(p)` (a person or pet the robot can make out from here, else refused as perception), `ctx.rng` (deterministic), `ctx.data` (scratch, e.g. path),
+  `ctx.require_agent(p)` (a person or pet the robot can make out from here, else refused as perception),
+  `ctx.rng` (deterministic), `ctx.data` (scratch, e.g. path),
   `ctx.env` (do not call env.step inside a handler; use `ctx.env.perform(command, ctx)` for nested actions).
 * Extend existing actions with hooks instead of re-registering them:
   `@before("open")` (raise to refuse) and `@after("move")` (apply effects, e.g. stepping on a wet floor).
@@ -380,7 +381,7 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 * Wall, ceiling and floor surface entities are never floor obstacles (a wall face mounted at 0 m no longer blocks the
   perimeter row).
 * Grants are committed after the action's own duration, and numeric knowledge holds while the value stays within
-  about tool precision (max(0.5, 2 %)) of what was learned: a thermometer reading shows in the next observation.
+  about tool precision (`realism.drift_slack`: 0.5 degrees, 0.02 for other fields, or 2 %) of what was learned: a thermometer reading shows in the next observation.
 * An explicit type tier ("read"/"glance"/"inspect") for a special field (battery_pct, mass_kg, ...) wins over the
   kernel heuristics; entities may carry `"_perception"` (same shape as a type block) for per-entity tiers.
 * Underscore keys are stripped at every nesting level of rendered dict/list fields; glance dict fields honour dotted
