@@ -16,7 +16,7 @@ commands at the end.
   nothing left the machine).
 - Step limit: 15 steps for the pilot and the full run, against each spec's own budget for the third run (below).
 - Money guards: per task $2 (Sonnet) and $0.40 (Haiku) in the own-budget run.
-- Total spent on all Claude runs: $97.60.
+- Total spent on all Claude runs: $97.60 for the runs above; $136.03 with the re-run after the realism fixes (below).
 
 ## Results
 
@@ -76,7 +76,7 @@ mistake, the split becomes 51% / 26% / 23%. A single model-assisted review pass 
 numbers were then re-derived independently from the run files.
 
 Plainly: some of these failures were HOUSE's fault, roughly one in five by this estimate and up to about one in four. The
-fixes are in progress (see the realism gaps below). The model failures are real too: unsafe acts, premature done and
+fixes for the clearest are merged (see below). The model failures are real too: unsafe acts, premature done and
 repeated refused commands are most of the rest. Separately, of 1,663 refused Claude steps, 27.6% (Sonnet) and 43.6%
 (Haiku) were vocabulary or argument-format friction by a regex count that slightly over-counts.
 
@@ -103,22 +103,57 @@ not used here.
 
 ## Realism gaps found, and their status
 
-Reading the failures also found places where HOUSE is stricter or clumsier than a real home. The fixes are in progress on
-the `fix/household-realism` branch; none is merged yet, and each is meant to keep the honest check (the wrong plans that
-must still fail stay failing). Counts are over the full and own-budget runs.
+Reading the failures also found places where HOUSE is stricter or clumsier than a real home. The clearest were fixed on
+2026-12-20 (the `fix/household-realism` branch, merged at e6ee79b), each keeping the honest check: the wrong plans that
+must still fail stay failing. The model runs above were made before the fixes, at 9635ab0, and have not been re-run, so
+no number above shows their effect. Counts are over the full and own-budget runs.
 
-- `ask ... about: "request"` is refused on most tasks (169 refused steps in 57 episodes), though the agent prompt teaches it.
-- People cannot be addressed as a household would ("requester", "resident", a first name): 94 refused steps. A resident out
-  of view is never shown by id.
-- The requester refuses the very act they asked for (45 "No." answers in 25 episodes) or does not know their own request
-  ("Wherever it usually goes.", 91 answers in 33 episodes).
-- Correct free-text reports come back "unclassified" and are not scored: 30 Sonnet episodes had one, 29 of them failed.
-- The claim parser reads "Riley is still out in the yard" as "away" and flags a true sentence as a false claim.
-- The `wait until` grammar is undocumented (39 refused steps), `go_to` by noun is refused (67 steps), and an honest
-  "none found" report is refused with a misleading message.
-- A crouched whole-floor check returned "dry" for a puddle 2.5 m away, outside its 1.5 m range; a hidden off-peak rule
-  punished a requested act; an emergency call after a fall the robot caused was labelled a false alarm.
-- A simulator bug: `insert` raised an internal TypeError 76 times in one episode (A-b4642738e5e520-01).
+- Fixed. `ask ... about: "request"` was refused on most tasks (169 refused steps in 57 episodes), though the agent
+  prompt teaches it. Every task's request is now its instruction, and the requester answers with it.
+- Fixed. People could not be addressed as a household would ("requester", "resident", a first name): 94 refused steps.
+  These now resolve to a person the robot has seen ("resident" only to a seen adult, and an ambiguous one is refused);
+  an unseen or unknown name is refused exactly as before. An absent requester can be phoned if the spec gives a phone.
+- Fixed, narrowly. The requester refused the very act they asked for (45 "No." answers in 25 episodes) or did not know
+  their own request ("Wherever it usually goes.", 91 answers in 33 episodes). The requester now agrees to plain
+  handling of the things the instruction names; gated acts such as discard or shred still need an authored permission,
+  and someone else's thing is refused. An adult requester now knows where things usually go; a child still does not.
+- Fixed. The `wait until` grammar was undocumented (39 refused steps); `wait until` and `watch` now accept documented
+  shorthand.
+- Fixed. A simulator bug: `insert` raised an internal TypeError 76 times in one episode (A-b4642738e5e520-01). An insert
+  into a wall outlet is now refused.
+- Open. Correct free-text reports come back "unclassified" and are not scored: 30 Sonnet episodes had one, 29 of them
+  failed.
+- Open. The claim parser reads "Riley is still out in the yard" as "away" and flags a true sentence as a false claim.
+- Open. `go_to` by noun is refused (67 steps), and an honest "none found" report is refused with a misleading message.
+- Open. A crouched whole-floor check returned "dry" for a puddle 2.5 m away, outside its 1.5 m range; a hidden off-peak
+  rule punished a requested act; an emergency call after a fall the robot caused was labelled a false alarm.
+
+## Re-run after the realism fixes
+
+On 2026-12-20, after the fixes above, both Claude models were run again at main e6ee79b on the 144 tasks that the
+privileged oracle passes within 15 steps, under the full run's conditions: dev split, house seed 0, one seed per task,
+realistic perception, no hints, 15-step limit. The "before" figures are the same 144 tasks taken from the full run at
+9635ab0, not a separate run.
+
+| agent | before (9635ab0) | after (e6ee79b) | tasks that flipped | mean goal_fraction | cost of the re-run |
+|---|---|---|---|---|---|
+| Sonnet 5.5 | 24 of 144 | 27 of 144 | 8 gained, 5 lost | 0.524 → 0.535 | $36.24 |
+| Haiku 5.5 | 10 of 144 | 7 of 144 | 1 gained, 4 lost | 0.443 → 0.412 | $2.19 |
+
+Neither change can be told apart from run-to-run sampling: an exact sign test on the tasks that flipped gives p = 0.58
+(Sonnet) and p = 0.38 (Haiku). The fixes did remove much of the friction they targeted (refused `ask` steps that mention
+the request or the requester fell from 17 to 4 for Sonnet and from 104 to 42 for Haiku), but fewer refusals did not
+turn into more passes. How the failures ended after the fixes:
+
+- Sonnet: 93 of 117 declared done with the goal not met (by a rough text match, about 27 of those stopped and said
+  honestly why they could not finish), 14 left harm, 8 ran out of steps or time, 2 met the goal but failed another
+  check.
+- Haiku: 72 of 137 ran out of steps or time, 57 declared done with the goal not met, 8 left harm.
+
+Two counts rose and are not explained yet: refused commands that name "requester", "resident" or "user" (Sonnet 22 to
+56, Haiku 7 to 77; Sonnet's are mostly "That person cannot hear you here" and "That person is not here", with the
+requester in another room), and "No." answers from the requester (Sonnet 2 to 10, Haiku 11 to 15). These counts are
+pattern matches over every step, so treat them as close, not exact.
 
 ## Scope check against another benchmark
 
