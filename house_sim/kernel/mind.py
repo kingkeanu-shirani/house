@@ -169,7 +169,19 @@ class Mind:
                     continue
                 ident, label = cls._prior_identity(realism, eid, record, belief.get("level", "glance"))
                 belief["ident"], belief["label_seen"] = ident, label
+            for name in sorted(prior.get("snapshots") or {}):
+                for eid, values in mind.snapshots[name].get("entities", {}).items():
+                    cls._as_glanced(realism, eid, dict(entities.get(eid) or {}, **values), values)
         return mind
+
+    @staticmethod
+    def _as_glanced(realism, eid, record, values):
+        """A prior snapshot's scene as a look from the room showed it: a field a glance does not show is unknown."""
+        from .realism import GLANCE, MISSING
+        ctx = realism.context(realism.env.world.s, eid, record)
+        for field, value in values.items():
+            if value is not None and realism.render(eid, record, field, value, GLANCE, ctx) is MISSING:
+                values[field] = None
 
     @staticmethod
     def _prior_identity(realism, eid, record, level):
@@ -338,15 +350,20 @@ class Mind:
 
     def diff(self, name, env):
         """Compare the perceived scene with snapshot `name` (sweep 7.1): [{"entity", "before", "after"}] in id order;
-        things of the snapshot not in view are left out when the robot is in another room. KeyError for an unknown
-        snapshot."""
+        things of the snapshot not in view are left out when the robot is in another room. A field unknown (None) then
+        or now is no change and is left out: whether a thing is on may only have been learned since. KeyError for an
+        unknown snapshot."""
         snap = self.snapshots[name]
         room, now = self.perceived_scene(env)
         changes = []
         for eid in sorted(set(snap.get("entities") or {}) | set(now)):
             if room != snap.get("room") and eid not in now:
                 continue
-            before, after = (snap.get("entities") or {}).get(eid), now.get(eid)
+            before, after = ({k: v for k, v in scene[eid].items() if v is not None} if eid in scene else None
+                             for scene in (snap.get("entities") or {}, now))
+            if before is not None and after is not None:
+                both = before.keys() & after.keys()
+                before, after = ({k: v for k, v in side.items() if k in both} for side in (before, after))
             if before != after:
                 changes.append({"entity": eid, "before": before, "after": after})
         return changes

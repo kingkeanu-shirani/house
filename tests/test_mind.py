@@ -235,6 +235,19 @@ class RecallTests(unittest.TestCase):
         self.assertNotIn("crate_1", message)
 
 
+    def test_looking_closer_is_no_change(self):
+        """Whether a thing is on and how it lies are seen by inspecting it: a field learned since the snapshot was
+        listed as a change."""
+        cfg = config()
+        cfg["entities"]["crate_1"].update(on=False, orientation="upright")
+        env = make("realistic", cfg=cfg)
+        crate = env.realism.handles.by_id["crate_1"]
+        env.step("approach", crate)
+        env.step("snapshot", "s")
+        self.assertTrue(env.step("inspect", crate)["ok"])
+        self.assertEqual(json.loads(env.step("diff", "s")["message"]), [])
+
+
 class PriorKnowledgeTests(unittest.TestCase):
     def build(self, ops, perception_mode="oracle"):
         cfg = config()
@@ -266,6 +279,30 @@ class PriorKnowledgeTests(unittest.TestCase):
         self.assertIn("crate_1", [c["entity"] for c in changes])
         stored = json.loads(env.step("recall", "rule:")["message"])
         self.assertTrue(stored["rule:no_vacuum_after_21"]["stored"].startswith("3 days ago"))
+
+    def test_a_prior_snapshot_lists_only_what_changed_and_what_a_look_shows(self):
+        """The setup op stored the raw config (no `open`, no relation), so every thing differed from the scene; and in
+        realistic mode the entry showed the true `on` and `orientation`, which no look from the room shows."""
+        tidy = {"op": "prior_knowledge", "snapshots": {"tidy": {"room": "lab", "at": "-1d"}}}
+        for mode in ("oracle", "realistic"):
+            _cfg, env = self.build([tidy], mode)
+            changed = json.loads(env.step("diff", "tidy")["message"])
+            self.assertEqual([c for c in changed if c["before"] and c["after"]], [], mode)
+            if mode == "oracle":
+                self.assertEqual(changed, [])
+            cfg = config()
+            cfg["entities"]["tote_1"] = {"type": "generic_item", "label": "tote", "location": "lab", "pos": [5, 1],
+                                         "size_m": [0.4, 0.4, 0.4], "on": True, "orientation": "on_side"}
+            apply_setup(cfg, [tidy], default_registry(), 4, {"catalog_id": "test", "setup": [tidy]})
+            for where in ({"pos": [7, 7]}, {"location": "hall"}):
+                moved = copy.deepcopy(cfg)
+                moved["entities"]["tote_1"].update(where)
+                env = make(mode, cfg=moved)
+                name = env.realism.handles.by_id["tote_1"] if env.realism else "tote_1"
+                entry, = [c for c in json.loads(env.step("diff", "tidy")["message"]) if c["entity"] == name]
+                self.assertEqual(entry["before"]["pos"], [5, 1])
+                if mode == "realistic":
+                    self.assertFalse({"on", "orientation"} & (set(entry["before"]) | set(entry["after"] or ())))
 
     def test_realistic_prior_knowledge_issues_handles_and_lapsing_grants(self):
         ops = [{"op": "prior_knowledge", "seen": [{"entity": "jar_1", "level": "read"},
