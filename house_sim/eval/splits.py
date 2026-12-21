@@ -954,26 +954,6 @@ def _test_episodes(specs, seeds_per_entry, seeds, perception, strict, key, manif
     return out
 
 
-def apply_phrasing(task, phrasing, bindings):
-    """task with task["instruction"] replaced by the episode's phrasing (placeholders bound like runner.build)."""
-    if not phrasing:
-        return task
-    from ..tasks.spec import substitute
-    task = dict(task)
-    task["instruction"] = substitute(phrasing, bindings)
-    return task
-
-
-def build_episode(spec, episode):
-    """(config, task, oracle) for an episode from episodes(): runner.build(spec, seed) plus the held-out phrasing.
-    Run it with HouseEnv(config, task, seed, perception=episode["perception"], trace=False, observe_on_step=True)."""
-    from ..tasks.runner import build
-    if episode["split"] != "test":
-        guard_not_test(episode["catalog_id"], episode["seed"])
-    config, task, oracle = build(spec, episode["seed"])
-    return config, apply_phrasing(task, episode.get("phrasing"), oracle["bindings"]), oracle
-
-
 # ----------------------------------------------------------------------------------------------------------------
 # Verified specs (schema 4: VERIFY_HARDENING 5.2, 15.5, 19.4, 21.3)
 
@@ -1476,13 +1456,6 @@ def packaging_audit(root=None):
             reasons[path] = reason
     return {"sdist": [f for f in listing["sdist"] if f in reasons],
             "wheel": [f for f in listing["wheel"] if f in reasons], "reasons": reasons}
-
-
-def private_files_in_package(root=None):
-    """{"sdist": [...], "wheel": [...]} private files that would be packaged (see packaging_audit for what counts).
-    Both lists must be empty."""
-    audit = packaging_audit(root)
-    return {"sdist": audit["sdist"], "wheel": audit["wheel"]}
 
 
 # ----------------------------------------------------------------------------------------------------------------

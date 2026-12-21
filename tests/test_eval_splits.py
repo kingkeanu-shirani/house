@@ -522,10 +522,11 @@ class ManifestBuildTests(Isolated):
         self.assertEqual(len(S.episodes("dev_extra", self.specs[:1])), 10)
         self.assertTrue(all(e["perception"] == "realistic" for e in S.episodes("train", self.specs, 2, perception="realistic")))
 
-    def test_build_episode_applies_held_out_phrasing_and_tags_resolve(self):
+    def test_the_harness_applies_the_held_out_phrasing_and_tags_resolve(self):
+        from house_sim.eval import run as R
         ep = [e for e in S.episodes("test", self.specs[1:]) if e["phrasing"]][0]
-        config, task, oracle = S.build_episode(self.specs[1], ep)
-        self.assertEqual(task["instruction"], ep["phrasing"])
+        config, task, oracle = R.episode_build(self.specs[1], ep["seed"], None, ep["perception"])
+        self.assertEqual(R.apply_phrasing(task, ep["phrasing"], oracle["bindings"])["instruction"], ep["phrasing"])
         self.assertEqual(S.resolve_test_tag(PAPER, ep["seed_tag"]), ep["seed"])
         self.assertIsNone(S.resolve_test_tag(PAPER, "test:000000000000"))
 
@@ -728,8 +729,7 @@ class PackagingTests(Isolated):
     of the (temporary) home directory, never the user's real ~/.house_ai."""
 
     def test_repository_package_lists_contain_no_private_files(self):
-        self.assertEqual(S.private_files_in_package(ROOT), {"sdist": [], "wheel": []})
-        self.assertEqual(S.packaging_audit(ROOT)["reasons"], {})
+        self.assertEqual(S.packaging_audit(ROOT), {"sdist": [], "wheel": [], "reasons": {}})
         listing = S.packaged_files(ROOT)
         data_file = next((ROOT / "house_sim" / "data").rglob("*.json")).relative_to(ROOT).as_posix()
         for name in ("house_sim/eval/splits.py", "setup.py", "MANIFEST.in", "tests/test_eval_splits.py",
@@ -762,9 +762,10 @@ class PackagingTests(Isolated):
             for name in ("reports/ok.json", "reports/test_commitment.json", "tasks/authored/x.json",
                          "house_sim/data/types.json", "house_sim/__init__.py", "tests/test_a.py", "docs/x.md"):
                 self.assertIn(name, sdist)
-            self.assertEqual(S.private_files_in_package(root)["sdist"], [])
+            audit = S.packaging_audit(root)
+            self.assertEqual(audit["sdist"], [])
             # setup.py's build step copies catalog/tasks/reports wholesale into the wheel; the audit catches that
-            wheel = S.private_files_in_package(root)["wheel"]
+            wheel = audit["wheel"]
             for name in ("reports/test_manifest.json", "reports/T-x__test-abc__PRIVATE.json",
                          "reports/private_results/run1/transcripts/t.json", "tasks/.house_ai/test_phrasings.json",
                          "demos/private_results/run1/replays/r.jsonl"):
@@ -804,9 +805,9 @@ class PackagingTests(Isolated):
                      "docs/SPLITS.md"):
             self.assertFalse(gitignored(path, rules), path)
 
-    # Regression (red team): _private_file matched only split_key, test_manifest.json, test_phrasings.json, results/
+    # Regression (red team): the audit matched only split_key, test_manifest.json, test_phrasings.json, results/
     # and .house_ai/, so a private test replay (raw seed embedded) or a "PRIVATE - test split" viewer page copied
-    # into reports/ was listed for the sdist and the wheel while private_files_in_package stayed empty.
+    # into reports/ was listed for the sdist and the wheel while the audit's lists stayed empty.
     def test_audit_flags_private_replays_viewer_pages_and_directories(self):
         seed, listed = S.PRIVATE_BASE + 1234567, 123457
         replay = {"format": "house-replay-v2", "seed": seed, "perception": "realistic",
@@ -864,7 +865,6 @@ class PackagingTests(Isolated):
             shutil.copy2(ROOT / "setup.py", root / "setup.py")
             listing = S.packaged_files(root)
             audit = S.packaging_audit(root)
-            self.assertEqual(S.private_files_in_package(root), {"sdist": audit["sdist"], "wheel": audit["wheel"]})
             self.assertEqual(sorted(audit["reasons"]), sorted(private))
             for path, in_sdist in private.items():
                 self.assertIn(path, listing["wheel"], path)

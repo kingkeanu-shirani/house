@@ -194,7 +194,7 @@ callers can rely on (details in docs/SPLITS.md, docs/EVAL_HARNESS.md, docs/DATAS
 * `commitment_file()`: `reports/test_commitment.json`, or the file named by env `HOUSE_AI_COMMITMENT_FILE`
   (sandboxes and tests). `commitment_root()` returns its root (recorded in `run.json`).
 * `episodes(split, specs, seeds_per_entry=None, seeds=None, perception=None, strict=True, key=None, manifest=None)`;
-  `build_episode(spec, episode) -> (config, task, oracle)` with the held-out phrasing applied.
+  the harness builds one with `run.episode_build` and `run.apply_phrasing` (the held-out phrasing).
 
 **B. agents.py + run.py**
 

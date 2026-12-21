@@ -40,7 +40,7 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
    realistic unless `--perception` says otherwise, always on the test split (the run's modes, as the verifier passes
    them: a spec's geometric camera setup ops apply only in a geometric episode; the
    oracle's shadow, re-scoring, leaderboard replays and the viewer rebuild the same way); a test phrasing replaces the
-   instruction (placeholders bound like `runner.build`, as `splits.apply_phrasing`). Non-test episodes pass
+   instruction (placeholders bound like `runner.build`: `run.apply_phrasing`). Non-test episodes pass
    `splits.guard_not_test`.
 2. The episode's secret nonce goes into the task (`task["episode_nonce"]`, `run.episode_nonce`; harness version 3,
    review H8): handles and every fixed draw follow it, so nothing public recomputes them and another episode of the

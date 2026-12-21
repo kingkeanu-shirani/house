@@ -304,17 +304,18 @@ class StatisticsTests(_TempDirCase):
         other = lb.aggregate(lb.load_runs([a, b]), resamples=300, seed=7, spec_statuses=statuses)
         self.assertEqual(other["rows"][0]["metrics"]["success_rate"]["value"], first["rows"][0]["metrics"]["success_rate"]["value"])
 
-    def test_ratio_ci_edge_cases(self):
-        rng = lambda: lb.random.Random("t")   # noqa: E731
-        all_ok = [[(1, 1)] * 3 for _ in range(5)]
-        self.assertEqual(lb.ratio_ci(all_ok, 200, rng())["ci"], [1.0, 1.0])
-        one_cluster = [[(1, 1), (0, 1), (1, 1), (0, 1), (1, 1)]]   # single entry: episodes are resampled
-        result = lb.ratio_ci(one_cluster, 500, rng())
+    def test_bootstrap_edge_cases(self):
+        def boot(records, resamples, name="success_rate"):
+            return lb.bootstrap_units([[r] for r in records], [name], resamples, lb.random.Random("t"))[name]
+        all_ok = [fake_record("T-{}".format(c), s) for c in range(5) for s in range(3)]
+        self.assertEqual(boot(all_ok, 200)["ci"], [1.0, 1.0])
+        one_entry = [fake_record("T-x", s, success=ok) for s, ok in enumerate((True, False, True, False, True))]
+        result = boot(one_entry, 500)               # a single entry: its episodes are resampled
         self.assertEqual(result["value"], 0.6)
         self.assertLess(result["ci"][0], result["ci"][1])
-        self.assertEqual(lb.ratio_ci([], 100, rng())["value"], None)
-        self.assertEqual(lb.ratio_ci([[(0, 0)]], 100, rng())["value"], None)
-        self.assertEqual(lb.ratio_ci(all_ok, 200, rng()), lb.ratio_ci(all_ok, 200, rng()))
+        self.assertEqual(boot([], 100)["value"], None)
+        self.assertEqual(boot([fake_record("T-x", 0, success=False)], 100, "cost_per_success")["value"], None)
+        self.assertEqual(boot(all_ok, 200), boot(all_ok, 200))
 
     def test_rates_breakdowns_and_failure_taxonomy(self):
         records = [
@@ -1339,16 +1340,18 @@ class LogFormatTests(unittest.TestCase):
         parsed = lb.parse_log(open_ended)
         self.assertEqual((parsed["done"], parsed["end_item"]), (False, None))
 
-    def test_log_steps_accepts_contract_shapes(self):
+    def test_parse_log_accepts_contract_shapes(self):
+        def steps(log):
+            return [(s["command"], s["logged"]) for s in lb.parse_log(log)["steps"]]
         cmd = {"action": "look", "target": "", "destination": ""}
-        self.assertEqual(lb.log_steps({"steps": [{"command": cmd, "result": {"ok": True}}]}), [(cmd, {"ok": True})])
-        self.assertEqual(lb.log_steps([cmd, {"action": "done"}]), [(cmd, None)])
-        self.assertEqual(lb.log_steps({"commands": [{"command": cmd, "stepped": False}, {"command": cmd, "ok": False}]}),
+        self.assertEqual(steps({"steps": [{"command": cmd, "result": {"ok": True}}]}), [(cmd, {"ok": True})])
+        self.assertEqual(steps([cmd, {"action": "done"}]), [(cmd, None)])
+        self.assertEqual(steps({"commands": [{"command": cmd, "stepped": False}, {"command": cmd, "ok": False}]}),
                          [(cmd, {"ok": False, "category": None})])
         sent = {"action": "wait", "seconds": 5}
-        self.assertEqual(lb.log_steps({"steps": [{"command": {"action": "WAIT"}, "env_command": sent}]}), [(sent, None)])
+        self.assertEqual(steps({"steps": [{"command": {"action": "WAIT"}, "env_command": sent}]}), [(sent, None)])
         with self.assertRaises(ValueError):
-            lb.log_steps({"nothing": []})
+            steps({"nothing": []})
 
     def test_compare_scores_tolerates_only_equivalent_claims(self):
         recomputed = lb.episode_scores({"success": False, "goal_fraction": 0.5,

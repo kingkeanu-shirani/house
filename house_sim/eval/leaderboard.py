@@ -1254,25 +1254,9 @@ def _bootstrap_core(clusters, columns, resamples, rng):
     return out
 
 
-def ratio_ci(clusters, resamples=DEFAULT_RESAMPLES, rng=None):
-    """Point estimate sum(num)/sum(den) with a two-stage percentile-bootstrap 95% CI.
-
-    clusters: list of clusters (catalog entries), each a list of (num, den) per episode, in a deterministic order."""
-    nums, dens, index = [], [], []
-    for cluster in clusters:
-        members = []
-        for num, den in cluster:
-            members.append(len(nums))
-            nums.append(float(num))
-            dens.append(float(den))
-        if members:
-            index.append(members)
-    return _bootstrap_core(index, {"metric": (nums, dens)}, resamples, rng)["metric"]
-
-
 def bootstrap_units(units, names, resamples=DEFAULT_RESAMPLES, rng=None):
-    """Like bootstrap_metrics over episodes that may have several trials: units is a list of episodes, each the list of
-    its trial records (same catalog_id and seed tag). Each metric's numerator and denominator are averaged over an
+    """The named METRICS with their CIs (_bootstrap_core, one cluster per catalog entry): units is a list of episodes, each
+    the list of its trial records (same catalog_id and seed tag). Each metric's numerator and denominator are averaged over an
     episode's trials, so every episode weighs the same however many trials it has and the trial order never matters."""
     groups = OrderedDict()
     for i, unit in enumerate(units):
@@ -1862,11 +1846,6 @@ def parse_log(log):
     require_done = bool(log.get("require_done", True)) if isinstance(log, dict) else True
     return {"steps": steps, "done": done, "require_done": require_done, "meta": meta, "end_item": end_item,
             "after_end": after_end}
-
-
-def log_steps(log):
-    """[(command or None, logged result or None)] sent to the simulator, in order (see parse_log)."""
-    return [(s["command"], s["logged"]) for s in parse_log(log)["steps"]]
 
 
 @contextmanager
