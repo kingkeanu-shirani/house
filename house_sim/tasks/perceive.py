@@ -965,7 +965,7 @@ def _legacy_gap(idx, env, state, rule, path, answers, get_path, missing):
         return None
     target, field = parts[1], ".".join(parts[2:])
     reported = get_path(state, path)
-    if reported is missing or reported is None or isinstance(reported, bool):
+    if reported is missing or reported is None:
         return None
     expected = get_path(state, rule["ref"]) if "ref" in rule else rule.get("value", missing)
     tol = float(rule.get("tolerance", rule.get("tol", 0.0)) or 0.0)

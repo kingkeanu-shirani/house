@@ -497,6 +497,20 @@ class ReportSupportTests(unittest.TestCase):
             labels = perceive.agent_labels(env, task, {})
             self.assertEqual(labels, [] if read else ["perceive:report_unperceived:b_1.label_text"])
 
+    def test_a_boolean_report_needs_its_evidence_too(self):
+        """A yes or no is one coin flip: a guessed True or False was never reported as unperceived, while the same
+        guess as a word or a number was."""
+        for value in (True, False):
+            task = {"success": [{"path": "reports.b_1." + field, "op": "eq", "value": value}
+                                for field in ("plugged_in", "warning")]}
+            env = env_of({"b_1": bottle(None, looks_like=None, label="lamp", plugged_in=value, warning=value)})
+            hb = h(env, "b_1")
+            env.step("approach", hb)
+            env.step("inspect", hb)             # shows that it is plugged in, not the print (a read field)
+            for field in ("plugged_in", "warning"):
+                self.assertTrue(env.step("report", hb, field=field, value=value)["ok"])
+            self.assertEqual(perceive.agent_labels(env, task, {}), ["perceive:report_unperceived:b_1.warning"], value)
+
     def test_typed_measurements_need_the_measurement_first(self):
         task = {"success": [{"report": {"kind": "measurement", "subject": "b_1", "value": 500, "unit": "g",
                                         "tol": 10}}]}
