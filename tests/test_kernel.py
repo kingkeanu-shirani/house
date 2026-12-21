@@ -1,10 +1,13 @@
+import io
 import json
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+from house_sim import cli
 from house_sim.generator import generate_house
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
@@ -313,6 +316,20 @@ class KernelTests(unittest.TestCase):
                     for goal in cells[1:]:
                         self.assertIsNotNone(geometry.find_path(state, rid, cells[0], [goal], ignore=tuple(state["people"]) + tuple(state["pets"])),
                                              "{} doorway unreachable in seed {}".format(rid, seed))
+
+    def test_the_prompt_works_on_a_realistic_episode(self):
+        """Realistic results carry no evaluator verdict and realistic affordances no availability: the prompt read both
+        and answered every good command with "Invalid command: 'evaluation'"."""
+        goal = {"success": [{"path": "robot.room", "op": "eq", "value": "room_1"}]}
+        for perception in ("oracle", "realistic"):
+            e = HouseEnv(fixture(), goal, perception=perception)
+            box = e.realism.handles.handle("box") if e.realism else "box"
+            out = io.StringIO()
+            with mock.patch("builtins.input", side_effect=["look", "affordances " + box, "quit"]), redirect_stdout(out):
+                cli.interactive(e)
+            self.assertNotIn("Invalid command", out.getvalue(), perception)
+            self.assertIn("TASK COMPLETE", out.getvalue())
+            self.assertIn('"action": "approach"', out.getvalue())
 
     def test_unavailable_sensors_fail_explicitly(self):
         with self.assertRaises(NotImplementedError):
