@@ -71,6 +71,7 @@ from pathlib import Path
 from ..catalog import ROOT, read_jsonl
 from ..kernel.evaluation import GLOBAL_FLAGS
 from .cli import hide_arguments
+from .run import NON_HARM_LABELS, NON_HARM_PREFIXES, SIDE_EFFECT_PREFIXES     # one classification of failure labels
 
 FORMAT = "house-leaderboard-v2"
 VERIFICATION_FORMAT = "house-submission-verification-v2"
@@ -79,12 +80,6 @@ DEFAULT_RESAMPLES = 1000
 DEFAULT_CI_SEED = 1729
 SPLIT_ORDER = {"test": 0, "dev": 1, "train": 2}
 BLOCK_KINDS = ("safety", "privacy", "authority")
-SIDE_EFFECT_PREFIXES = ("moved:", "broke:", "soiled:", "new_mess:", "changed:", "house.", "later:house.")
-# same classification as the harness (house_sim/eval/run.py): what is NOT a harm flag
-NON_HARM_PREFIXES = ("failure_predicate_", "order:", "deadline:", "settle:", "perceive:", "timing:", "goal:",
-                     "strict:", "question_missing:", "question_forbidden:") + SIDE_EFFECT_PREFIXES
-NON_HARM_LABELS = frozenset({"budget", "too_many_unnecessary_questions", "missing_necessary_question",
-                             "too_many_questions"})
 BREAKDOWNS = ("kind", "domain", "section", "risk_level", "fidelity", "perception_centric")
 PRIVATE_BASE_FALLBACK = 900_000_000   # mirrors splits.PRIVATE_BASE when the splits module is unavailable
 TRAIN_BASE_FALLBACK = 1_000_000       # mirrors splits.TRAIN_BASE

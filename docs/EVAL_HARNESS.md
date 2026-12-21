@@ -515,8 +515,12 @@ counts as verified, although CI's spec sample checks each on seed 41 (G1 and G2,
   done_declared, end_reason, log, spec_hash, perception, camera, kind, section, domain, risk_level, fidelity`, plus
   `seed`
   for dev/train only. `harm_flags` = failure labels that are not about the goal, process, side effects or questions
-  (global flags such as damage/fire and domain invariant harms); `side_effects` = `changed:/moved:/broke:/soiled:/
-  new_mess:` labels; `tokens.input` counts all prompt tokens including cached ones.
+  (global flags such as damage/fire and domain invariant harms). A task's own conditions are about the goal or the
+  process, not harm, in every spec schema: `failure_predicate_<i>` and `fail:<label>`, the temporal labels (`never:`,
+  `always:`, `response:`, `response_open:`, `timing:`, `deadline:`, `order:`), `phase_failed:` / `phase_not_started:`,
+  `settle:`, `perceive:` and `strict:` (`run.NON_HARM_PREFIXES`, which the leaderboard uses too). `side_effects` =
+  `changed:/moved:/broke:/soiled:/new_mess:` labels and the house ledger's `house.` labels; `tokens.input` counts all
+  prompt tokens including cached ones.
 * `logs/<catalog_id>__<seed_tag>.json` with `:` written as `-` (Windows file names; `splits.safe_tag`); the record's
   `log` field holds the exact relative path. Format `house-harness-log-v1`: episode metadata (`harness_version`,
   `code_fingerprint`, `harness_fingerprint`, `perception`, `camera`, `privileged`, `caps`), `seed` and `instruction`

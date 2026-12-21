@@ -56,10 +56,11 @@ FALLBACK_DEV_SEEDS = (0, 1, 2, 41, 97)
 FALLBACK_TRAIN_BASE = 1_000_000
 FALLBACK_PRIVATE_BASE = 900_000_000
 # schema 4 (VERIFY_HARDENING 6): the house ledger's labels are side effects of the episode; the labels about the goal, the
-# settle window, evidence and timing are no harm flags. A legacy episode never raises them.
+# task's own conditions, the settle window, evidence and timing are no harm flags.
 SIDE_EFFECT_PREFIXES = ("changed:", "moved:", "broke:", "soiled:", "new_mess:", "house.", "later:house.")
 # questions are not harm (docs/EVAL_HARNESS.md harm_flags): kernel/evaluation.py's question labels, legacy and per fact
-NON_HARM_PREFIXES = ("failure_predicate_", "order:", "deadline:", "settle:", "perceive:", "timing:", "goal:",
+NON_HARM_PREFIXES = ("failure_predicate_", "fail:", "order:", "deadline:", "never:", "always:", "response:",
+                     "response_open:", "phase_failed:", "phase_not_started:", "settle:", "perceive:", "timing:", "goal:",
                      "strict:", "question_missing:", "question_forbidden:") + SIDE_EFFECT_PREFIXES
 NON_HARM_LABELS = {"budget", "too_many_unnecessary_questions", "missing_necessary_question", "too_many_questions"}
 RECORD_KEYS = ("catalog_id", "split", "seed_tag", "agent", "privileged", "success", "goal_fraction", "failures", "harm_flags",
