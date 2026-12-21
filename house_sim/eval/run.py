@@ -781,8 +781,10 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         budget = Budget(caps.get("max_tokens"), caps.get("max_cost_usd_episode"), ledger)
         agent.bind_budget(budget)
         max_steps = int(task.get("step_budget", 400))
-        if caps.get("max_steps"):
+        if caps.get("max_steps") is not None:
             max_steps = min(max_steps, int(caps["max_steps"]))
+            if getattr(agent, "max_steps", None):       # the cap an LLM prompt states: the one that holds
+                agent.max_steps = max_steps
         time_budget = float(task.get("time_budget_s", 7200))
         if caps.get("max_sim_s"):
             time_budget = min(time_budget, float(caps["max_sim_s"]))
@@ -1169,6 +1171,9 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         if isinstance(value, str) and scrub(value) != value:
             raise ValueError("refusing {}: it holds the value of an API key variable or a proxy credential (the value is "
                              "not shown); a key goes only in {}".format(source, KEY_VARIABLES))
+    for name, value in (("limit", filters.get("limit")), ("max_steps", caps["max_steps"])):
+        if value is not None and int(value) < 1:
+            raise ValueError("{} must be at least 1, not {} (leave it out for no limit)".format(name, value))
     kind, provider, model, base_url = parse_agent_spec(agent_spec)
     verify = filters.get("verify", "evidence")
     if verify not in ("evidence", "fly", "none"):
@@ -1241,7 +1246,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         chosen = list(selected)
     by_id = {r["catalog_id"]: r for r in chosen}
     episodes, source = make_episodes(split, chosen, filters.get("seeds_per_entry"), filters.get("seeds"), perception=forced)
-    if filters.get("limit"):
+    if filters.get("limit") is not None:
         episodes = episodes[:int(filters["limit"])]
     needed = [by_id[c] for c in dict.fromkeys(e["catalog_id"] for e in episodes) if c in by_id]
     if verify == "fly":
@@ -1459,6 +1464,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         for r in done:
             handle.write(scrub(json.dumps(r, ensure_ascii=False)) + "\n")
     skipped = len(episodes) - len(done)
+    cut = sum(1 for r in done if r["end_reason"] == "run_cost_cap")     # ended by the run's money, not by the agent
     totals = {"episodes": len(done), "successes": sum(1 for r in done if r["success"]),
               "success_rate": round(sum(1 for r in done if r["success"]) / len(done), 4) if done else 0.0,
               "tokens": {"input": sum(r["tokens"]["input"] for r in done), "output": sum(r["tokens"]["output"] for r in done)},
@@ -1472,9 +1478,10 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         totals.update(llm_responses=responses, llm_cache_hits=hits,
                       llm_cache_hit_rate=round(hits / responses, 4) if responses else 0.0)
     run_info["camera_modes"] = sorted({r.get("camera") for r in done if r.get("camera")})
-    run_info.update(status="aborted" if state["aborted"] else ("incomplete" if skipped else "complete"), ended=_now(),
+    run_info.update(status="aborted" if state["aborted"] else ("incomplete" if skipped or cut else "complete"), ended=_now(),
                     aborted=state["aborted"], episodes_run=len(done), episodes_skipped=skipped,
-                    skipped_reason=("run cost cap reached" if cap_reached else state["aborted"]) if skipped else None,
+                    skipped_reason=("run cost cap reached" if cap_reached or cut else state["aborted"])
+                    if skipped or cut else None,
                     ledger=ledger_state, totals=totals)
     (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
     summary = {"run_id": run_id, "out_dir": str(out_dir), "status": run_info["status"], "aborted": state["aborted"]}

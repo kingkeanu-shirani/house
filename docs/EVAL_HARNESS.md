@@ -67,7 +67,7 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
 | `step_budget` | the task's step budget (or `--max-steps`, whichever is lower) is used up. The agent still gets one more turn in which only `done` is accepted ("done" costs no step) |
 | `time_budget` | simulated time passed the task's time budget (or `--max-sim-s`) |
 | `wall_clock` | `--max-wall-s` per episode (default 3600 s) |
-| `token_cap` / `cost_cap` / `run_cost_cap` | per-episode tokens, per-episode estimated USD, per-run estimated USD |
+| `token_cap` / `cost_cap` / `run_cost_cap` | per-episode tokens, per-episode estimated USD, per-run estimated USD (the run is then `incomplete`: its money, not the agent, ended the episode) |
 | `invalid_limit` | `--max-consecutive-invalid` refused steps in a row (off by default) |
 | `agent_error` | the agent raised (for LLM agents: provider errors after retries, network disabled, missing key) |
 | `sim_error` | `env.step` raised (simulator defect; the CLI sets `HOUSE_SIM_SAFE=1` so such defects become refused steps), or a schema-4 spec's settle window, look-ahead or perception rule raised after the episode ended, even after a declared done: such an episode is never a success (the rule could have failed it), and submission verification requires the replay to raise too |
@@ -133,8 +133,8 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   (`llm.CAMERA_PROMPT`) explains framing, the view levels ("object", category, full description), the `view` dict,
   `face` / `look around` (`rows` 2) / `look up|down|left|right` / `peek`, `obs.camera` and `obs.lidar`.
 * **User turn**: instruction (the observation's `instruction` when it has one -- the current request of a
-  multi-phase episode -- else the episode's), step number (`of at most N` when `--max-steps` is set), the memory note, the last
-  `history` (8) steps as `command -> ok|refused[category]: message`, and the compacted observation: empty fields
+  multi-phase episode -- else the episode's), step number (`of at most N` when `--max-steps` is set: N is the limit that
+  holds, the lower of the cap and the task's own budget), the memory note, the last `history` (8) steps as `command -> ok|refused[category]: message`, and the compacted observation: empty fields
   and unremarkable defaults (clean, looks dry, room temperature) dropped, lists capped at `max_list` (25), at most
   `max_entities` (80) entities, nearest first, every handle verbatim, at most `max_obs_chars` (12000).
 * **Answer**: `{"action", "target", "destination", "params": {...}, "note"}`. `params` (and any other top-level
@@ -299,7 +299,8 @@ environment, and replaces the secret values it knows wherever it writes or print
   worker processes, with reservations so parallel workers cannot overshoot together) against a worst case (prompt estimated
   at 3 characters per token at the higher of the input and cache-write prices, plus `max_output_tokens` of output).
   After each step the harness also checks the recorded totals. When the run ledger is exhausted, remaining episodes
-  are skipped (`run.json`: `episodes_skipped`, `skipped_reason`).
+  are skipped (`run.json`: `episodes_skipped`, `skipped_reason`). A run that skipped episodes, or whose cap cut a running
+  one short (`end_reason` `run_cost_cap`), has `status` `incomplete`.
 * **Response cache**: on disk (`--cache-dir`, `--no-cache`), so a rerun makes no calls (`usage.cache_hits`): the
   cache directory also keeps the secret `episode_nonce.key` from which a rerun's episodes get the same nonces and so
   the same handles (deleting it, or a fresh cache, gives new ones); it is written like the split key
@@ -371,7 +372,9 @@ python -m house_sim --run-agent "llm:openai-compatible:llama3.1:8b@http://localh
   every selected spec is estimated (with a warning when evidence is stale). Example, the whole dev split:
   `python -m house_sim --run-agent llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
 * Real LLM runs require `--allow-network` and the provider's key in the environment. Exit codes: 0 run complete
-  (or skipped by the cost cap), 1 aborted, 2 configuration error.
+  (or cut by the cost cap), 1 aborted, 2 configuration error.
+* `--limit` and `--max-steps` must be at least 1: leave them out for no limit. Explicit `--seeds` must belong to the split
+  (dev: the published dev seeds, train: the train range).
 * `--perception` defaults to `realistic` (the evaluation mode; the test split is always realistic). `oracle` forces
   oracle perception for dev/train debugging; `episode` uses each episode's own field from `splits.episodes`.
 * `--camera room|geometric` forces the camera mode of every episode (kernel v3.0); without it each spec's own
@@ -696,7 +699,8 @@ run.json, the records and the logs together, and any one of them can only make i
 * done protocol: run.json `caps.require_done`, off if any log says so;
 * the protocol caps that differ from the harness defaults (`max_steps`, `max_sim_s`, `max_wall_s`, `max_tokens`,
   `max_cost_usd_episode`, `max_consecutive_invalid`), a digest of `agent_options`, and whether the run is complete
-  (`status` complete, nothing skipped, `episodes_run` == the records in episodes.jsonl).
+  (`status` complete, nothing skipped, no episode ended by `run_cost_cap`, `episodes_run` == the records in
+  episodes.jsonl).
 
 Every deviation is a label on the row (`random [oracle perception]`, `mock [no require_done, max_steps=4]`,
 `oracle [privileged, incomplete run]`, `llm:... [options 1a2b3c4d]`), so runs of one agent under different configs

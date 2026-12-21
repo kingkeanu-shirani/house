@@ -27,6 +27,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim.eval import agents as A
+from house_sim.eval import leaderboard as LB
 from house_sim.eval import llm as L
 from house_sim.eval import run as R
 from house_sim.kernel import replays
@@ -438,9 +439,46 @@ class TestCaps(Temp):
         self.assertLessEqual(total, 0.3 + 0.105 + 1e-9)
         self.assertIn(records[0]["end_reason"], ("run_cost_cap",))
         info = json.loads((self.tmp / "run" / "run.json").read_text(encoding="utf-8"))
-        self.assertIn(info["status"], ("incomplete", "complete"))
+        self.assertEqual(info["status"], "incomplete")
         self.assertEqual(info["episodes_run"] + info["episodes_skipped"], 2)
         self.assertEqual(summary["episodes"], info["episodes_run"])
+
+    def test_a_run_whose_money_cap_only_cut_running_episodes_is_incomplete(self):
+        """Nothing was skipped, but the run's money ended the last episode, not the agent: never a complete, ranked run."""
+        # a request reserves about $0.035 (95 KB prompt) and costs $0.105 once: the first episode ends on its second turn
+        out = self.tmp / "run"
+        summary = R.run("mock", "dev", [record(WET)], out, caps={"max_cost_usd": 0.12}, verify="none", seeds=[0], emit=None,
+                        agent_options={"responses": [{"action": "look"}] * 50, "usage": self.BIG, "max_output_tokens": 1000})
+        info = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual((summary["end_reasons"], info["episodes_skipped"]), ({"run_cost_cap": 1}, 0))
+        self.assertEqual((info["status"], info["skipped_reason"]), ("incomplete", "run cost cap reached"))
+        for status in ("incomplete", "complete"):       # also a run recorded as complete before this rule
+            (out / "run.json").write_text(json.dumps(dict(info, status=status)), encoding="utf-8")
+            row = LB.aggregate(LB.load_runs([out]), resamples=0)["rows"][0]
+            self.assertEqual(row["track"], "non-standard")
+            self.assertIn("incomplete run", row["tags"])
+
+    def test_a_limit_or_step_cap_below_one_is_refused(self):
+        """0 read as "no limit" would start the whole selection of a paid agent."""
+        for filters, caps in (({"limit": 0}, None), ({"limit": -1}, None), ({}, {"max_steps": 0})):
+            with self.assertRaisesRegex(ValueError, "at least 1"):
+                R.run("mock", "dev", [record(WET)], self.tmp / "run", caps=caps, verify="none", seeds=[0], emit=None, **filters)
+        self.assertFalse((self.tmp / "run").exists())
+        self.assertEqual(R.run_episode(record(WET), episode(WET), ScriptAgent([{"action": "look"}]),
+                                       caps={"max_steps": 0})["steps"], 0)
+
+    def test_the_prompt_states_the_step_limit_that_holds(self):
+        """--max-steps above the task's own budget never raises it, so the prompt names the budget."""
+        prompts = []
+
+        def look(url, headers, body):
+            prompts.append(body["messages"][0]["content"])
+            return L.anthropic_response({"action": "done"})
+        budget = record(WET)["spec"]["budget"]["steps"]
+        for cap, stated in ((1000, budget), (3, 3)):
+            R.run("mock", "dev", [record(WET)], self.tmp / str(cap), caps={"max_steps": cap}, verify="none", seeds=[0],
+                  emit=None, transport=L.FakeTransport(look), use_cache=False)
+            self.assertEqual(prompts[-1].split("\n")[1], "STEP: 1 of at most {}".format(stated))
 
     def test_wall_clock_cap(self):
         rec = R.run_episode(record(WET), episode(WET), ScriptAgent([{"action": "look"}] * 10), caps={"max_wall_s": 1e-9})
