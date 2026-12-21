@@ -241,6 +241,17 @@ class GuardTests(Isolated):
                 with self.assertRaises(ValueError):
                     S.episodes(split, example_specs(PAPER), seeds=[5, S.PRIVATE_BASE + 1])
 
+    def test_an_explicit_seed_must_belong_to_the_split(self):
+        """A run labelled dev never holds train houses, nor the reverse (as the dataset exporter and the leaderboard)."""
+        with fresh_home(self.tmp):
+            specs = example_specs(PAPER)
+            for split, seed in (("dev", S.TRAIN_BASE + 5), ("dev", 5), ("dev_extra", 5), ("train", 0), ("train", 5)):
+                with self.assertRaisesRegex(ValueError, "seed {} is not a (dev|train) seed".format(seed)):
+                    S.episodes(split, specs, seeds=[seed])
+            for split, seed in (("dev", 0), ("dev", S.DEV_EXTRA[0]), ("train", S.TRAIN_BASE + 5)):
+                self.assertEqual([e["seed_tag"] for e in S.episodes(split, specs, seeds=[seed])],
+                                 ["{}:{}".format(split, seed)])
+
     def test_manifest_listed_seed_refused(self):
         with fresh_home(self.tmp):
             doc = {"format": S.MANIFEST_FORMAT, "key_digest": S.key_digest(self.key),

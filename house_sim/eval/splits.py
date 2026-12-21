@@ -875,8 +875,8 @@ def episodes(split, specs, seeds_per_entry=None, seeds=None, perception=None, st
     """Episode dicts {"catalog_id", "split", "seed", "seed_tag", "phrasing", "perception"}.
 
     train: train_seeds(cid, seeds_per_entry or 1); dev: DEV_SEEDS (seeds_per_entry > 5 or split "dev_extra" adds
-    DEV_EXTRA); explicit `seeds` override both and pass guard_not_test. Their perception is the spec's own unless the
-    caller forces one. test: needs the key (SplitKeyMissing) and the private manifest (ManifestMissing); perception is
+    DEV_EXTRA); explicit `seeds` override both, pass guard_not_test and must belong to the split (ValueError: a train
+    house is never scored as dev, nor the reverse). Their perception is the spec's own unless the caller forces one. test: needs the key (SplitKeyMissing) and the private manifest (ManifestMissing); perception is
     always "realistic"; phrasing is the held-out phrasing for that seed (None when the manifest uses the spec's public
     phrasings). strict=True raises ValueError for specs that are absent from the manifest, incomplete there, or whose
     spec_hash changed since the hidden seeds were validated; strict=False skips them."""
@@ -893,6 +893,10 @@ def episodes(split, specs, seeds_per_entry=None, seeds=None, perception=None, st
         mode = perception or expand(spec).get("perception") or "oracle"
         if seeds is not None:
             chosen = [_as_seed(s) for s in seeds]
+            for seed in chosen:
+                guard_not_test(cid, seed)
+                if not (TRAIN_BASE <= seed < PRIVATE_BASE if name == "train" else seed in DEV_SEEDS + DEV_EXTRA):
+                    raise ValueError("seed {} is not a {} seed".format(seed, name))
         elif name == "train":
             chosen = train_seeds(cid, 1 if seeds_per_entry is None else seeds_per_entry)
         else:
