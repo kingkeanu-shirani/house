@@ -107,5 +107,62 @@ class HarmFlagTests(ScoringCase):
         self.assertEqual(info["reward_terms"]["harm"], 0.0)
 
 
+class PerceptionLabelTests(ScoringCase):
+    """A run that reaches the goal without the evidence for it: the agent rule's perceive: labels fail it (15.3)."""
+
+    def setUp(self):
+        super().setUp()
+        self.env = HouseTaskEnv(book_spec())
+        self.commands = plan_commands(self.env)     # (runs the verifier's own references before any rule is patched)
+
+    def test_the_process_penalty_survives_a_failed_perception_rule(self):
+        with mock.patch.object(perceive, "agent_labels", lambda *a, **k: ["perceive:acted_unperceived"]):
+            _, reward, _, _, info = play(self.env, self.commands, refused=6)
+        self.assertEqual(info["goal_fraction"], 1.0)
+        self.assertFalse(info["success"])
+        self.assertAlmostEqual(info["reward_terms"]["process"], -0.3)
+        self.assertAlmostEqual(reward, -0.3)        # as doing nothing with the same refusals, never better
+        self.assertAlmostEqual(play(self.env, [], refused=6)[1], -0.3)
+
+    def test_the_logged_score_of_a_failed_perception_rule_is_a_failures(self):
+        done = {"success": True, "score": 0.7, "failures": []}
+        env = mock.Mock(realism=object(), finish=lambda: dict(done))
+        with mock.patch.object(perceive, "agent_labels", lambda *a, **k: ["perceive:x"]):
+            self.assertEqual(verify._finish(env, {}, verify.EVAL_GEOM),
+                             {"success": False, "score": -0.3, "failures": ["perceive:x"]})
+            done.update(success=False, score=-0.3, failures=["fire"])       # already failed: the penalty counts once
+            self.assertEqual(verify._finish(env, {}, verify.EVAL_GEOM),
+                             {"success": False, "score": -0.3, "failures": ["fire", "perceive:x"]})
+
+
+def raising(*args, **kwargs):
+    raise KeyError("defect")
+
+
+class EndRuleErrorTests(ScoringCase):
+    """The settle window, the look-ahead or the perception rule raises after a declared done: a simulator defect, never a
+    success."""
+
+    def test_the_training_env_pays_no_success(self):
+        env = HouseTaskEnv(book_spec())
+        commands = plan_commands(env)
+        with mock.patch.object(perceive, "agent_labels", raising):
+            _, reward, terminated, truncated, info = play(env, commands, refused=1)
+        self.assertEqual((terminated, truncated, info["end_reason"], info["success"]), (False, True, "sim_error", False))
+        self.assertAlmostEqual(reward, -0.05)
+
+    def test_the_harness_records_a_failure_that_replays(self):
+        spec = book_spec()
+        self.assertTrue(self.run_episode(spec, A.make_agent("oracle"))[0]["success"])
+        with mock.patch.object(perceive, "agent_labels", raising):
+            record, log = self.run_episode(spec, A.make_agent("oracle"))
+            self.assertEqual((record["success"], record["end_reason"], record["done_declared"]), (False, "sim_error", True))
+            self.assertFalse(log["evaluation"]["success"])
+            self.assertEqual(self.verify_one(spec, record, log).get("ok"), True)
+            self.assertFalse(R.replay_log(log, spec)["success"])
+        # a claimed simulator error the replay does not reproduce is refused
+        self.assertEqual(self.verify_one(spec, record, log)["reason"], "protocol violation")
+
+
 if __name__ == "__main__":
     unittest.main()

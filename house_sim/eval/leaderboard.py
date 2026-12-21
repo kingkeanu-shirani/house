@@ -1898,7 +1898,7 @@ def replay_episode(spec, seed, log, perception="realistic", phrasing=None, safe=
     the log's own field for the done protocol of the returned scores."""
     from ..kernel.engine import HouseEnv
     parsed = parse_log(log)
-    from .run import episode_build, episode_end, episode_start
+    from .run import episode_build, episode_start, episode_verdict
     config, task, oracle = episode_build(spec, seed, camera, perception)
     if phrasing:   # EVAL_CONTRACTS shared facts / the harness: the test phrasing, placeholders bound like runner.build
         from ..tasks.spec import substitute
@@ -1974,7 +1974,8 @@ def replay_episode(spec, seed, log, perception="realistic", phrasing=None, safe=
             if limits["max_consecutive_invalid"] and consecutive >= limits["max_consecutive_invalid"]:
                 stopped = "{} consecutive refused steps (caps.max_consecutive_invalid)".format(consecutive)
         info["final_time_s"] = _sim_time(env)
-        evaluation = episode_end(env, spec, task, perception, seed)
+        evaluation, defect = episode_verdict(env, spec, task, perception, seed)
+        info["sim_error"] = info["sim_error"] or defect is not None
     info["trailing_invalid"] = consecutive
     if caps is not None and not issues and not protocol:
         end = parsed["end_item"]
@@ -2136,9 +2137,11 @@ def _protocol_issues(log, parsed, rec, ctx, perception):
                                                                                            rec.get("end_reason")))
     end = parsed.get("end_item")
     expected = END_ITEM_REASON.get(end)
-    if expected and rec.get("end_reason") != expected:
+    # sim_error can follow any ending: a settle, look-ahead or perception rule that raised (_verify_one: the replay must
+    # raise too)
+    if expected and rec.get("end_reason") not in (expected, "sim_error"):
         out.append("the log ends with a {} item but end_reason is {!r}".format(end, rec.get("end_reason")))
-    if not expected and rec.get("end_reason") in END_ITEM_REASON.values():
+    if not expected and rec.get("end_reason") in ("done", "step_budget"):
         out.append("end_reason {!r} without the matching final log item".format(rec.get("end_reason")))
     if parsed.get("after_end"):
         out.append("{} log item(s) after the episode ended ({} item); the harness ends an episode there".format(
@@ -2252,6 +2255,8 @@ def _verify_one(job):
     caps = ctx.get("caps") or {}
     if reason == "time_budget" and info.get("final_time_s", 0.0) <= info["limits"]["time_budget_s"]:
         protocol.append("end_reason time_budget but the simulated time never passed the budget")
+    if reason == "sim_error" and not info.get("sim_error"):
+        protocol.append("end_reason sim_error but the replay raised no simulator error")
     if reason == "invalid_limit" and not (caps.get("max_consecutive_invalid")
                                           and info.get("trailing_invalid", 0) >= int(caps["max_consecutive_invalid"])):
         protocol.append("end_reason invalid_limit without that many consecutive refused steps")

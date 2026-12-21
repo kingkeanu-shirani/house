@@ -182,10 +182,9 @@ class HouseTaskEnv(object):
 
     def _end(self, reason, done=False):
         env = self._env
-        try:
-            evaluation = run.episode_end(env, self.spec, self._task, PERCEPTION, self._seed)
-        except Exception:  # noqa: BLE001  (a settle or look-ahead that raises: a simulator defect, as in the harness)
-            reason, evaluation = "sim_error", env.evaluate()
+        evaluation, defect = run.episode_verdict(env, self.spec, self._task, PERCEPTION, self._seed)
+        if defect is not None:
+            reason = "sim_error"
         self._over = True
         success = bool(evaluation.get("success")) and done
         harms, side = run._classify(list(evaluation.get("failures") or []))

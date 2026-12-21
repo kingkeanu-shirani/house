@@ -545,6 +545,16 @@ def episode_end(env, raw_spec, task, mode, seed=None):
     return verify._finish(env, task, verify.EVAL_GEOM, branch_diff=diff)
 
 
+def episode_verdict(env, raw_spec, task, mode, seed=None):
+    """(episode_end's evaluation, None). When a settle, look-ahead or perception rule raises (a simulator defect, as in a
+    step), (the evaluation as the env stands, never a success: that rule could have failed it, the exception)."""
+    from ..tasks.verify import fail_result
+    try:
+        return episode_end(env, raw_spec, task, mode, seed), None
+    except Exception as exc:  # noqa: BLE001
+        return fail_result(env.evaluate()), exc
+
+
 def select(records, ids=None, sections=None, kinds=None, domains=None):
     out = []
     for r in records:
@@ -886,12 +896,10 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             end_reason = "time_budget"
             break
 
-    try:
-        evaluation = episode_end(env, raw_spec, task, mode, seed)
-    except Exception as exc:  # noqa: BLE001  (a settle or look-ahead that raises is a simulator defect, as in a step)
+    evaluation, defect = episode_verdict(env, raw_spec, task, mode, seed)
+    if defect is not None:
         end_reason = "sim_error"
-        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
-        evaluation = env.evaluate()
+        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(defect).__name__, defect))[:1000]
     usage = agent.usage() or {}
     metrics = evaluation.get("metrics", {})
     failures = list(evaluation.get("failures", []))
@@ -1044,7 +1052,7 @@ def replay_log(log, spec, seed=None, phrasing=None, perception=None, camera=None
             env.phase_done()
         elif step.get("sent") is not None and "result" in step:
             env.step(**step["sent"])
-    evaluation = episode_end(env, raw, task, mode, seed)
+    evaluation, _ = episode_verdict(env, raw, task, mode, seed)
     done = bool(log.get("done_declared"))
     current = versions()
     matches = {k + "_match": (log.get(k) == current[k]) if log.get(k) else None for k in ("code_fingerprint", "harness_fingerprint")}

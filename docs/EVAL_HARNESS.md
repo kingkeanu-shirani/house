@@ -70,7 +70,7 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
 | `token_cap` / `cost_cap` / `run_cost_cap` | per-episode tokens, per-episode estimated USD, per-run estimated USD |
 | `invalid_limit` | `--max-consecutive-invalid` refused steps in a row (off by default) |
 | `agent_error` | the agent raised (for LLM agents: provider errors after retries, network disabled, missing key) |
-| `sim_error` | `env.step` raised (simulator defect; the CLI sets `HOUSE_SIM_SAFE=1` so such defects become refused steps) |
+| `sim_error` | `env.step` raised (simulator defect; the CLI sets `HOUSE_SIM_SAFE=1` so such defects become refused steps), or a schema-4 spec's settle window, look-ahead or perception rule raised after the episode ended, even after a declared done: such an episode is never a success (the rule could have failed it), and submission verification requires the replay to raise too |
 | `harness_error` | the episode could not be built |
 
 **Success** is the environment's evaluation at the end of the episode **and** a declared done
@@ -529,8 +529,9 @@ counts as verified, although CI's spec sample checks each on seed 41 (G1 and G2,
   turn with `command` (as the agent issued it; for test episodes only what reaches the simulator, see below), `sent`
   (the kwargs given to `env.step`), `parse`, `result` (what
   the agent saw), `t_agent_s`, `t_env_s`, `sim_time_s`, per-step `usage`; a `done: true` item; a `discarded` item when
-  the final turn after the step budget was not done; an `error` item for `sim_error`. Then `end_reason`,
-  `done_declared`, `evaluation`, `usage`, `unparseable`, `unknown_actions`, `agent_info`, `replay`, `transcript`.
+  the final turn after the step budget was not done; an `error` item for a step that raised (`sim_error`). Then
+  `end_reason`, `done_declared`, `evaluation`, `usage`, `unparseable`, `unknown_actions`, `agent_info`, `replay`,
+  `transcript`.
 * `replays/<name>.replay.json`: `env.save_replay` for the viewer (`HouseEnv.replay` reproduces it exactly). Each is
   a compact `house-replay-v3` file (kernel/replays.py: the start state, the baseline and the command log exactly, the
   bulky parts compressed together) of about 60-95 KB, i.e. about 4-5 MB for 55 episodes (the `house-replay-v2` files
