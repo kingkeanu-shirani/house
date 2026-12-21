@@ -357,6 +357,27 @@ class TestDoneProtocol(Temp):
         self.assertTrue(R.replay_log(prefix, record(WET))["success"])
         self.assertFalse(R.replay_log(log, record(WET))["success"])
 
+    def test_a_command_with_half_a_surrogate_pair_or_a_nan_is_a_refused_step(self):
+        """Such a command (a model cut an emoji in two) raised when the finished episode was written, and run() then
+        dropped the rest of the run."""
+        class CutText(OracleThenUndo):
+            extra = [{"action": "speak", "text": "Done \ud83d"}, {"action": "remember", "target": "x", "value": float("nan")}]
+
+            def act(self, observation, last_result):
+                if self.index == len(self.commands) and self.extra:
+                    self.extra = self.extra[1:]
+                    return CutText.extra[-1 - len(self.extra)]
+                self.undone = True
+                return super().act(observation, last_result)
+        rec = R.run_episode(record(WET), episode(WET), CutText(), out_dir=self.tmp)
+        self.assertTrue(rec["success"], rec)
+        self.assertEqual(rec["invalid_steps"], 2)
+        log = json.loads((self.tmp / rec["log"]).read_text(encoding="utf-8"))
+        self.assertIn("Done \ud83d", [s.get("sent", {}).get("text") for s in log["steps"]])
+        self.assertTrue(R.replay_log(log, record(WET))["success"])
+        from house_sim.kernel.engine import HouseEnv
+        HouseEnv.replay(self.tmp / log["replay"])
+
     def test_success_requires_a_declared_done(self):
         rec = R.run_episode(record(WET), episode(WET), OracleNoDone(), caps={"max_steps": 6})
         self.assertEqual(rec["end_reason"], "step_budget")

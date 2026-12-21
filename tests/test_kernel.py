@@ -235,6 +235,42 @@ class KernelTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 HouseEnv.load(state)
 
+    def test_a_command_that_cannot_be_stored_is_refused_and_the_episode_can_be_written(self):
+        """json.loads reads NaN, Infinity, a surrogate pair cut in half and integers no float can hold. Each was accepted
+        (or raised out of step), and then the episode's replay, saved state or digests could not be written."""
+        commands = ('{"action": "remember", "target": "x", "value": NaN}',
+                    '{"action": "remember", "target": "x", "value": {"a": [1, 1e999]}}',
+                    '{"action": "remember", "target": "x", "value": "cut \\ud83d"}',
+                    '{"action": "announce", "text": "Done \\ud83d"}', '{"action": "approach", "target": "\\ud83d"}',
+                    '{"action": "spe\\ud83d"}', '{"action": "look", "pan": 1%s}' % ("0" * 400))
+        for perception in ("oracle", "realistic"):
+            e = HouseEnv(fixture(), perception=perception)
+            for text in commands:
+                result = e.step(**json.loads(text))
+                self.assertEqual((result["ok"], result["category"]), (False, "argument"), (perception, text))
+            self.assertTrue(e.step("wait", seconds=5)["ok"])
+            self.assertEqual(len(e._history), e.world.s["steps"])
+            with tempfile.TemporaryDirectory() as directory:
+                state, replay = Path(directory) / "state.json", Path(directory) / "replay.json"
+                e.save(state)
+                self.assertEqual(digest(HouseEnv.load(state).world.s), digest(e.world.s))
+                for compact in (True, False):
+                    e.save_replay(replay, compact=compact)
+                    self.assertEqual(digest(HouseEnv.replay(replay).world.s), digest(e.world.s))
+
+    def test_a_non_string_target_is_a_refused_step_like_any_other(self):
+        """It returned before the step began: no step or second spent, and with realistic perception the evaluator's
+        verdict, reward and termination went back to the agent."""
+        for perception in ("oracle", "realistic"):
+            e = HouseEnv(fixture(), perception=perception)
+            named = e.step("approach", "nothing")
+            for command in (("approach", 5), (None,), ("look", "", ["x"])):
+                steps, time_s = e.world.s["steps"], e.world.s["time_s"]
+                result = e.step(*command)
+                self.assertEqual((result["ok"], result["category"]), (False, "argument"))
+                self.assertEqual(set(result), set(named))
+                self.assertEqual((e.world.s["steps"], e.world.s["time_s"]), (steps + 1, time_s + 1.0))
+
     def test_generated_houses_are_valid_and_connected(self):
         for seed in range(25):
             with self.subTest(seed=seed):

@@ -160,6 +160,28 @@ def _parse_param(name, spec):
 TIMINGS = ("fixed", "speed", "commanded")
 
 
+def _storable(value):
+    """True for a command value the world, the history and a replay file can hold: every number finite (an integer too
+    large for a float is not) and every text valid Unicode (a model can cut a surrogate pair in half)."""
+    pending = [value]
+    try:
+        while pending:
+            item = pending.pop()
+            if isinstance(item, str):
+                item.encode("utf-8")
+            elif isinstance(item, (int, float)):
+                if not math.isfinite(item):
+                    return False
+            elif isinstance(item, dict):
+                pending.extend(item)
+                pending.extend(item.values())
+            elif isinstance(item, (list, tuple)):
+                pending.extend(item)
+    except (UnicodeEncodeError, OverflowError):
+        return False
+    return True
+
+
 class ActionSpec:
     def __init__(self, name, fn, params, duration, energy, noise, category, reversible, inverse, stopped_ok, doc, irreversible,
                  arms=None, idle=False, power_off_ok=False, noise_db=None, timing="fixed", operates=False):
@@ -211,13 +233,15 @@ class ActionSpec:
 
     def _coerce(self, key, spec, value):
         kind = spec["type"]
+        require(kind in ("float", "number") or _storable(value), "{} must hold valid text and finite numbers only".format(key),
+                "argument")
         if kind in ("str", "entity", "room", "person", "pet", "agent", "target", "text"):
             require(isinstance(value, str), "{} must be text".format(key), "argument")
             value = value.strip()
             if kind != "text":
                 value = value.lower()
         elif kind in ("float", "number"):
-            require(type(value) in (int, float) and math.isfinite(value), "{} must be a finite number".format(key), "argument")
+            require(type(value) in (int, float) and _storable(value), "{} must be a finite number".format(key), "argument")
             value = float(value)
         elif kind == "int":
             require(type(value) is int, "{} must be an integer".format(key), "argument")

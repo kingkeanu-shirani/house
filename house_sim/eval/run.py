@@ -973,6 +973,7 @@ def _is_fatal(exc):
 def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub):
     if out_dir is None:
         return
+    lenient = {"encoding": "utf-8", "errors": "backslashreplace"}   # half a surrogate pair as its JSON escape
     out_dir = Path(out_dir)
     (out_dir / "logs").mkdir(parents=True, exist_ok=True)
     side_dir = out_dir
@@ -1000,16 +1001,16 @@ def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir,
             if entry.get("kind") == "asset":
                 asset = tdir / re.sub(r"[^A-Za-z0-9._-]", "-", entry["name"])
                 if not asset.exists():
-                    asset.write_text(scrub(entry.get("text", "")), encoding="utf-8")
+                    asset.write_text(scrub(entry.get("text", "")), **lenient)
                 lines.append(json.dumps({"kind": "asset_ref", "name": asset.name}, ensure_ascii=False))
             else:
                 lines.append(scrub(json.dumps(entry, ensure_ascii=False, default=str)))
         tpath = tdir / (name + ".jsonl")
-        tpath.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        tpath.write_text("\n".join(lines) + "\n", **lenient)
         log["transcript"] = None if private else tpath.relative_to(out_dir).as_posix()
         log["transcript_private"] = bool(private)
     path = out_dir / "logs" / (name + ".json")
-    path.write_text(scrub(json.dumps(log, ensure_ascii=False, indent=1, default=str)), encoding="utf-8")
+    path.write_text(scrub(json.dumps(log, ensure_ascii=False, indent=1, default=str)), **lenient)
     record["log"] = path.relative_to(out_dir).as_posix()
 
 

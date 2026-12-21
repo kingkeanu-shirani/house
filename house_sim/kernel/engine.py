@@ -891,17 +891,13 @@ class HouseEnv:
             w._writer, w._wcause = saved
 
     def step(self, action, target="", destination="", **kwargs):
-        if not all(isinstance(v, str) for v in (action, target, destination)):
-            evaluation_now = self.evaluate()
-            return {"ok": False, "message": "Action arguments must be strings", "category": "argument",
-                    "observation": self.observe() if self.observe_on_step else None, "evaluation": evaluation_now,
-                    "reward": 0.0, "terminated": evaluation_now["success"], "truncated": evaluation_now["budget_exceeded"]}
+        worded = all(isinstance(v, str) for v in (action, target, destination))
         w = self.world
         state = w.s
         strict_copy = clone(state) if STRICT else None
         if self.realism is not None:
             self.realism.begin_step()
-        action = action.strip().lower()
+        action = action.strip().lower() if isinstance(action, str) else action
         command = {"action": action, "target": target, "destination": destination}
         command.update(kwargs)
         w.begin()                       # also clears the touch log, the physics scratch and the power-down stamp
@@ -918,9 +914,8 @@ class HouseEnv:
         camera_mod.begin_step(w)        # this step's frames and seen events start empty (no-op in room mode)
         self._advance_mode = "covered"  # the action pays for its own seconds at settlement
         self._tick_index = 0
-        spec = ACTIONS.get(action)
+        spec = ACTIONS.get(action) if worded else None
         ok, category, message, seconds = False, "", "", 1.0
-        rng = random.Random("{}:{}:{}".format(self.seed, state["steps"], action))
         undo_record = None
         ctx, popped = None, False
         logged_target = target          # the action trail's target: the true id once realistic handles are resolved
@@ -931,6 +926,8 @@ class HouseEnv:
         self.last_step_effect = None
         malformed = True
         try:
+            if not worded:
+                raise ActionError("Action arguments must be strings", "argument")
             if spec is None:
                 raise ActionError("Unknown action: " + action, "argument")
             malformed = False
@@ -958,7 +955,7 @@ class HouseEnv:
                 raise ActionError("Robot is stopped; resume first", "precondition")
             body.power_guard(state, spec)           # PowerOff unless the action may run powered down (wait)
             body.quiet_guard(state, spec)           # quiet mode: a declared noise_db over the quiet limit
-            ctx = Ctx(self, spec, args, rng)
+            ctx = Ctx(self, spec, args, random.Random("{}:{}:{}".format(self.seed, state["steps"], action)))
             self._refuse_novel_operate(spec, args)
             before_state = None
             if spec.reversible or spec.inverse:
@@ -1069,7 +1066,7 @@ class HouseEnv:
         # mode: in realistic episodes the agent's handle is resolved first (phase 1, climate's and tools_vehicles'
         # kernel request: domain attribution that reads the trail never matched a handle against its ids)
         trail = w.sec("action_log")
-        trail.append({"step": state["steps"], "time_s": state["time_s"], "action": action,
+        trail.append({"step": state["steps"], "time_s": state["time_s"], "action": action if worded else "",
                       "target": logged_target if isinstance(logged_target, str) else "", "ok": ok})
         trim_log(trail, ACTION_LOG_CAP, _acted_on)
         # a wait that can end early (until / interrupt_on) or, in an episode with the notice bus, lists what it heard;
@@ -1883,8 +1880,10 @@ class HouseEnv:
                    # 0.5-1 MB per snapshot): HouseEnv.load attaches the caller's after checking it
                    "idle": self._idle_pending if self._idle_pending is not None else
                    (idle_record(self._idle) if self._idle is not None else None)}
-        envelope = {"payload": payload, "sha256": digest(payload)}
-        Path(path).write_text(json.dumps(envelope, ensure_ascii=False), encoding="utf-8")
+        # the history keeps refused commands as given: a NaN in one is written as NaN, half a surrogate pair as its
+        # JSON escape
+        envelope = {"payload": payload, "sha256": digest(payload, allow_nan=True)}
+        Path(path).write_text(json.dumps(envelope, ensure_ascii=False), encoding="utf-8", errors="backslashreplace")
 
     @classmethod
     def load(cls, path, idle=None):
@@ -1894,7 +1893,7 @@ class HouseEnv:
         Passing one for a snapshot saved without one is a ValueError."""
         envelope = json.loads(Path(path).read_text(encoding="utf-8"))
         payload = envelope["payload"]
-        if envelope.get("sha256") != digest(payload) or payload.get("format") != "house-state-v2":
+        if envelope.get("sha256") != digest(payload, allow_nan=True) or payload.get("format") != "house-state-v2":
             raise ValueError("Corrupt or unsupported state file")
         env = cls(payload["initial"], payload["task"], payload["seed"], payload["sensors"], perception=payload.get("perception"),
                   camera=payload.get("camera") or "room")
