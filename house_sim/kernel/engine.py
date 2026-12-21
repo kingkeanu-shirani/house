@@ -448,7 +448,7 @@ class Tick:
 
 
 class HouseEnv:
-    def __init__(self, config=None, task=None, seed=0, sensors=None, action_file=None, registry=None,
+    def __init__(self, config=None, task=None, seed=0, sensors=None, registry=None,
                  trace=True, observe_on_step=True, perception=None, camera=None):
         """perception: "oracle" (exact records of everything visible; the verification default) or "realistic"
         (opaque handles, field tiers, knowledge levels, noise and look-alikes; see kernel/realism.py). Defaults to
@@ -511,7 +511,6 @@ class HouseEnv:
         # reset. A snapshot records its digest, not the projections (env.save; the idle property)
         self._idle_pending = None
         self.idle = None
-        self.action_file = action_file
         self.reset()
 
     # ------------------------------------------------------------------
@@ -528,18 +527,11 @@ class HouseEnv:
     def steps(self):
         return self.world.s["steps"]
 
-    def reset(self, preserve_world=False):
-        if preserve_world and hasattr(self, "world"):
-            state = self.world.s
-            state["steps"] = 0
-            state["stats"] = empty_stats()
-            state["reports"] = {}
-            state["facts"] = {}
-        else:
-            state = normalize(self._initial, self.registry)
-            state.update(steps=0, time_s=float(state.get("time_s", 0.0)), stats=empty_stats(), facts={}, reports={},
-                         approvals=list(state.get("approvals", [])), memory=copy.deepcopy(state.get("memory", {})),
-                         orders=[], pending=[], event_log=[], messages=[], logs={"moves": []})
+    def reset(self):
+        state = normalize(self._initial, self.registry)
+        state.update(steps=0, time_s=float(state.get("time_s", 0.0)), stats=empty_stats(), facts={}, reports={},
+                     approvals=list(state.get("approvals", [])), memory=copy.deepcopy(state.get("memory", {})),
+                     orders=[], pending=[], event_log=[], messages=[], logs={"moves": []})
         # the camera mode is the env's: install or strip the camera state before the episode starts (1.9)
         if self.camera_mode == "geometric":
             camera_mod.install(state)
@@ -550,10 +542,9 @@ class HouseEnv:
         if self.perception_mode == "realistic":
             from .realism import Realism
             self.realism = Realism(self)
-        if not preserve_world:
-            self.world.begin()
-            run_hooks("episode_start", self.world, self)
-            self.world.commit()
+        self.world.begin()
+        run_hooks("episode_start", self.world, self)
+        self.world.commit()
         if self.camera_mode == "geometric":
             self.world.begin()
             camera_mod.note_start(self)         # the reset view's sightings (geometric camera only)
@@ -1487,10 +1478,6 @@ class HouseEnv:
         """Standing orders (timeline.fire_orders): queue orders fill `pending`, auto orders become due; the condition
         must hold and be perceivable now, realism included (TIER1_SWEEP 6.5)."""
         timeline.fire_orders(self)
-
-    def _update_milestones(self):
-        """The monitor's end-of-step sample (milestones are sampled at every sample point since kernel v3.1)."""
-        self._monitor.sample(self, "end")
 
     # ----- the end of an episode: declared done, settle, look-ahead (VERIFY_HARDENING 8.1, 6.10; WP2) ----------
     def finish(self, settle_s=None, lookahead_s=None, process=None):

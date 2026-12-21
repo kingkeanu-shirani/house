@@ -1233,14 +1233,6 @@ class World:
         self._snap(("people", pid), self.s["people"].get(pid, MISSING))
         self.s["people"][pid] = record
 
-    def add_pet(self, pid, record):
-        self._snap(("pets", pid), self.s["pets"].get(pid, MISSING))
-        self.s["pets"][pid] = record
-
-    def remove_person(self, pid):
-        self._snap(("people", pid), self.s["people"][pid])
-        del self.s["people"][pid]
-
     def sec(self, name):
         value = self.s.get(name, MISSING)
         if value is MISSING:
@@ -1516,9 +1508,6 @@ class World:
     def stat(self, name, amount=1):
         stats = self.sec("stats")
         stats[name] = stats.get(name, 0) + amount
-
-    def fact(self, name, value):
-        self.sec("facts")[name] = value
 
     def log_move(self, eid, before, after, by="robot"):
         logs = self.sec("logs")

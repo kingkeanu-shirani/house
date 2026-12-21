@@ -67,8 +67,8 @@ def bucket_load(ratio):
 # follow each hand's load word, never the exact mass. With the exact mass the gauge's drain weighed what the robot
 # held (1.30 and 2.71 kg recovered while touch said "medium" for both): any monotone readout of the true charge times
 # the drain, so no readout change could hide it. A hand's share counts as the middle of its word's band of the hand's
-# believed capacity (at_limit: the capacity itself); P-approx, at most about an eighth of a hand's capacity times
-# hold_per_kg off the true power.
+# believed capacity (at_limit: the capacity itself); P-approx, at most 17.5 % of a hand's capacity times
+# hold_per_kg off the true power (a load at 25 %, the lower edge of "moderate").
 FELT_LOAD_FRAC = {"none": 0.0, "light": 0.125, "moderate": 0.425, "heavy": 0.75, "at_limit": 1.0}
 
 
