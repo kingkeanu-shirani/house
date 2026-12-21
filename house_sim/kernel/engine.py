@@ -69,6 +69,7 @@ from . import monitor as monitor_mod
 from . import phases as phases_mod
 from . import plugins as plugins_mod
 from . import replays as replays_mod
+from . import speech
 from .actions import NOVEL_OPERATE_MESSAGE, Ctx, motion_records
 from .errors import ActionError
 from .phys import settle
@@ -1965,7 +1966,9 @@ class HouseEnv:
         the plain house-replay-v2 with compact=False. HouseEnv.replay and the viewer read both."""
         data = {"format": replays_mod.FORMAT_V2, "initial": self._initial, "start_state": self._replay_start,
                 "baseline": self._baseline, "task": self._task, "seed": self.seed, "perception": self.perception_mode,
-                "camera": self.camera_mode,
+                "camera": self.camera_mode, "sensors": self.sensors,
+                # a claim's founded verdict (facts.speech_log) is judged on the observation log: a re-run needs it too
+                "record_observations": self.realism is not None and self.realism.record_observations,
                 "actions_hash": actions_fingerprint(), "steps": self._history, "final_hash": digest(self.world.s),
                 "evaluation": self.evaluate(), "metadata": {"physics_version": physics.physics_version()}}
         replays_mod.write(path, data, compact=compact, keep_changes=keep_changes)
@@ -1974,7 +1977,7 @@ class HouseEnv:
     def replay(cls, path):
         """Re-run a replay file (house-replay-v2 or v3) and check every recorded step digest and the final one."""
         data = replays_mod.read(path)
-        env = cls(data["initial"], data["task"], data["seed"], perception=data.get("perception"),
+        env = cls(data["initial"], data["task"], data["seed"], data.get("sensors"), perception=data.get("perception"),
                   camera=data.get("camera") or "room")
         if actions_fingerprint() != data["actions_hash"]:
             raise ValueError("Replay action definitions differ")
@@ -1983,36 +1986,9 @@ class HouseEnv:
             import warnings
             warnings.warn("Replay recorded with physics data {} (now {}): outcomes may differ".format(
                 recorded or "from before kernel v3.0", physics.physics_version()), RuntimeWarning, stacklevel=2)
-        env.world = World(clone(data["start_state"]), env.registry)
-        env.writes = WriterLog()            # rebuilt by the re-run (WP2)
-        env.world.track(env.writes)
-        env._camera_view = None
-        timeline.start(env)
-        env._sync_instruction()
-        if env.realism is not None:
-            from .realism import Realism
-            env.realism = Realism(env)
-            # as at the recorded episode's reset: the view noted, the Mind started against this Realism (prior knowledge
-            # issues its handles and grants its knowledge there, kernel/mind.py from_config), and the observation
-            # reset() returned (it issued the handles of what was seen then and started a dark spell; with the
-            # geometric camera those things may never be in view again)
-            env._note_view()
-            env._start_mind()
-            env.observe()
-        env._baseline = data["baseline"]
-        env._replay_start = clone(env.world.s)
-        env._last_score = env.evaluate()["score"]
+        env.begin_replay(data)
         for number, record in enumerate(data["steps"], 1):
-            command = dict(record["command"])
-            if record.get("phase_done"):
-                result = env.phase_done()
-            elif record.get("finish"):
-                env.finish(**record["finish"])
-                result = {"ok": True}
-            elif record.get("fast_forward"):
-                result = env.fast_forward(command.get("seconds", 1), tick=record["fast_forward"])
-            else:
-                result = env.step(**command)
+            result = env.replay_step(record)
             if result["ok"] != record["ok"]:
                 raise ValueError("Replay diverged at step {} (ok {} vs {})".format(number, result["ok"], record["ok"]))
             if record.get("state_hash") and digest(env.world.s) != record["state_hash"]:
@@ -2020,6 +1996,46 @@ class HouseEnv:
         if digest(env.world.s) != data["final_hash"]:
             raise ValueError("Replay final state differs")
         return env
+
+    def begin_replay(self, data):
+        """Put this fresh env at the start of a recorded episode (save_replay's start_state, baseline and
+        record_observations); replay_step then re-runs its records. For HouseEnv.replay and the viewer."""
+        self.world = World(clone(data["start_state"]), self.registry)
+        self.writes = WriterLog()           # rebuilt by the re-run (WP2)
+        self.world.track(self.writes)
+        self._camera_view = None
+        timeline.start(self)
+        self._sync_instruction()
+        if self.realism is not None:
+            from .realism import Realism
+            self.realism = Realism(self)
+            recorded = data.get("record_observations")
+            # a file from before the key does not say: the harness and the verifier record every schema-4 episode
+            self.realism.record_observations = speech.enabled(self) if recorded is None else bool(recorded)
+            # as at the recorded episode's reset: the view noted, the Mind started against this Realism (prior knowledge
+            # issues its handles and grants its knowledge there, kernel/mind.py from_config), and the observation
+            # reset() returned (it issued the handles of what was seen then and started a dark spell; with the
+            # geometric camera those things may never be in view again)
+            self._note_view()
+            self._start_mind()
+            self.observe()
+        self._baseline = data["baseline"]
+        self._replay_start = clone(self.world.s)
+        self._last_score = self.evaluate()["score"]
+
+    def replay_step(self, record):
+        """Re-run one history record: an action, a phase end (phase_done), the declared end (finish) or a fast-forwarded
+        wait. Returns its result (finish has no step result: {"ok", "message", "category", "evaluation",
+        "observation"})."""
+        command = dict(record["command"])
+        if record.get("phase_done"):
+            return self.phase_done()
+        if record.get("finish"):
+            return {"evaluation": self.finish(**record["finish"]), "ok": True, "message": "finished", "category": "",
+                    "observation": self.observe() if self.observe_on_step else None}
+        if record.get("fast_forward"):
+            return self.fast_forward(command.get("seconds", 1), tick=record["fast_forward"])
+        return self.step(**command)
 
 
 def actions_fingerprint():
