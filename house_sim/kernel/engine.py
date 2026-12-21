@@ -84,9 +84,10 @@ from .world import EXISTS, KEYED_KINDS, PLACEMENT_FIELDS, World, WriterLog, clon
 body.register_plugins()                 # the robot body's system, invariant and event effects (TIER1_INTEGRATION 1.16)
 
 STRICT = os.environ.get("HOUSE_SIM_STRICT") == "1"
-# HOUSE_SIM_SAFE=1 (for evaluating external agents): a defect inside a handler, hook or system becomes a refused
-# step (category "internal", stat internal_errors, which fails the task) instead of an exception. Off by default so
-# development, tests, the verifier and tools/fuzz.py see defects.
+# HOUSE_SIM_SAFE=1 (for evaluating external agents): a defect inside a handler or hook becomes a refused step
+# (category "internal", stat internal_errors, which fails the task) instead of an exception. One in a system or an
+# event still raises out of step: it runs while time passes, after the action (the harness ends the episode as
+# sim_error). Off by default so development, tests, the verifier and tools/fuzz.py see defects.
 SAFE = os.environ.get("HOUSE_SIM_SAFE") == "1" and not STRICT
 RUNTIME_DEFAULTS = {"steps": 0, "time_s": 0.0}
 SENSORS = {"symbolic", "language", "audio", "olfactory", "thermal", "proprioception"}
@@ -1021,7 +1022,7 @@ class HouseEnv:
                 if inverse:
                     changed = [d for d in w.changes() if d["path"].startswith(("entities.", "robot.room", "robot.hands", "robot.pos", "rooms."))]
                     if changed:
-                        undo_record = {"inverse": inverse, "changes": changed}
+                        undo_record = {"inverse": inverse, "changes": clone(changed)}
             self._robot_sound(ctx)
             ok = True
         except ActionError as exc:
@@ -1095,7 +1096,7 @@ class HouseEnv:
             if self._phases.active() is not before:
                 timeline.derive_notices(self)               # a new phase's request reaches the robot now
         outcome = self.evaluate()
-        changes = w.changes() if self.trace else []
+        changes = clone(w.changes()) if self.trace else []      # a created value in it is the live object
         if STRICT:
             self._strict_check(strict_copy)
         w.commit()
@@ -1182,7 +1183,7 @@ class HouseEnv:
             self.realism.commit_grants(True)
         self._end_of_step()
         outcome = self.evaluate()
-        changes = w.changes() if self.trace else []
+        changes = clone(w.changes()) if self.trace else []      # a created value in it is the live object
         if STRICT:
             self._strict_check(strict_copy)
         w.commit()
@@ -1448,13 +1449,24 @@ class HouseEnv:
             events[i]["fired"] = True
             if event.get("repeat_s"):
                 events[i]["next_s"] = state["time_s"] + event["repeat_s"]
-            for path, value in event.get("changes", {}).items():
-                w.set_path(path, value)
+            changes = event.get("changes", {})
+            gone = [path for path in changes if self._gone_path(state, path)]
+            for path, value in changes.items():
+                if path not in gone:
+                    w.set_path(path, value)
             if event.get("effect"):
                 results = run_hooks("event:" + event["effect"], w, event.get("args", {}), self)
                 if not results:
                     raise RuntimeError("No handler for event effect " + event["effect"])
-            w.emit(event.get("kind", event.get("effect", "event")), **{k: v for k, v in event.get("log", {}).items()})
+            log = dict(event.get("log", {}), gone=gone) if gone else event.get("log", {})
+            w.emit(event.get("kind", event.get("effect", "event")), **log)
+
+    @staticmethod
+    def _gone_path(state, path):
+        """True for an event change of a thing, person, pet, room or connection that no longer exists (eaten, thrown
+        away, broken before the event fired)."""
+        parts = path.split(".")
+        return parts[0] in ("entities",) + KEYED_KINDS and len(parts) > 2 and parts[1] not in state.get(parts[0], {})
 
     def _fire_orders(self):
         """Standing orders (timeline.fire_orders): queue orders fill `pending`, auto orders become due; the condition

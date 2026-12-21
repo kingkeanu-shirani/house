@@ -976,7 +976,8 @@ class World:
                  "scratch": scratch, "heard": len(self._heard)}
         if self._wtrack:
             layer["wlog"] = ({key: (len(segs), segs[-1][2], segs[-1][1]) for key, segs in self._wseg.items()},
-                             dict(self._wquiet), dict(self._wsec), len(self._wpend))
+                             dict(self._wquiet), dict(self._wsec), len(self._wpend),
+                            {eid: set(fields) for eid, fields in self._wqfields.items()})
         self._layers.append(layer)
         return len(self._layers)
 
@@ -1025,7 +1026,7 @@ class World:
         # the writer log: drop what was logged after sp (segments opened after it, the quiet and section writes)
         marks = first.get("wlog")
         if marks is not None and self._wtrack:
-            counts, quiet, sections, pending = marks
+            counts, quiet, sections, pending, self._wqfields = marks
             for key in list(self._wseg):
                 mark = counts.get(key)
                 if mark is None:
@@ -1047,9 +1048,12 @@ class World:
             return
         parent = self._layers[-1]
         for layer in merged:
+            held = {name for kind, name in parent["journal"] if kind == "entities"}
             for key, value in layer["journal"].items():
                 parent["journal"].setdefault(key, value)
             for eid, fields in layer["quiet"].items():
+                if eid in held:
+                    continue                    # the layer below holds the whole record from before this quiet write
                 target = parent["quiet"].setdefault(eid, {})
                 for field, value in fields.items():
                     target.setdefault(field, value)

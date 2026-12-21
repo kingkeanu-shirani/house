@@ -3,10 +3,12 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from house_sim.generator import generate_house
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.plugins import AFTER
 from house_sim.kernel.predicates import check, digest, pred
 from house_sim.world import make_house, object_record
 
@@ -124,6 +126,36 @@ class KernelTests(unittest.TestCase):
         self.assertFalse(e.step("undo")["ok"])
         self.assertEqual(e.room, dest)
         self.assertGreater(e.privileged_state()["time_s"], t)
+
+    def test_change_records_keep_what_a_step_did(self):
+        """A created dict or list was recorded as the live object, so a later step rewrote the recorded history and the
+        undo record: undo then found nothing changed and reverted, where a run forked from a snapshot refused."""
+        def note(ctx, result):
+            ctx.w.mut("box").setdefault("handled", {})["times"] = 1
+        e = HouseEnv(fixture())
+        near(e, "box")
+        with mock.patch.dict(AFTER, {"open": AFTER.get("open", []) + [(99, "test", note)]}):
+            self.assertTrue(e.step("open", "box")["ok"])
+        recorded = digest([e._history, e._undo])
+        history, undo = len(e._history), len(e._undo)
+        e.world.begin()
+        e.world.mut("box")["handled"]["times"] = 2
+        e.world.commit()
+        e.step("wait", seconds=5)
+        self.assertEqual(digest([e._history[:history], e._undo[:undo]]), recorded)
+        self.assertIn("State changed since that action", e.step("undo")["message"])
+
+    def test_an_event_about_a_thing_that_is_gone_changes_nothing(self):
+        """The toy was destroyed before its event fired: the write raised out of env.step."""
+        c = fixture()
+        c["events"] = [{"at_s": 60, "changes": {"entities.toy.label": "old toy", "entities.box.label": "old box"}}]
+        e = HouseEnv(c)
+        e.world.begin()
+        e.world.destroy("toy")
+        e.world.commit()
+        self.assertTrue(e.step("wait", seconds=120)["ok"])
+        self.assertEqual(e.world.s["entities"]["box"]["label"], "old box")
+        self.assertEqual([x.get("gone") for x in e.world.s["event_log"] if x["kind"] == "event"], [["entities.toy.label"]])
 
     def test_stop_resume_and_world_keeps_running(self):
         c = fixture(); c["events"] = [{"at_step": 2, "changes": {"weather.condition": "rain"}}]

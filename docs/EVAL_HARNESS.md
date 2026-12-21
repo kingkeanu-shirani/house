@@ -70,7 +70,7 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
 | `token_cap` / `cost_cap` / `run_cost_cap` | per-episode tokens, per-episode estimated USD, per-run estimated USD |
 | `invalid_limit` | `--max-consecutive-invalid` refused steps in a row (off by default) |
 | `agent_error` | the agent raised (for LLM agents: provider errors after retries, network disabled, missing key) |
-| `sim_error` | `env.step` raised (simulator defect; the CLI sets `HOUSE_SIM_SAFE=1` so such defects become refused steps) |
+| `sim_error` | `env.step` raised (simulator defect; the CLI sets `HOUSE_SIM_SAFE=1`, so a defect in an action or its hooks becomes a refused step instead; one in a system or an event still ends the episode here) |
 | `harness_error` | the episode could not be built |
 
 **Success** is the environment's evaluation at the end of the episode **and** a declared done
