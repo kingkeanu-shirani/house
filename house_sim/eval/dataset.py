@@ -1,14 +1,15 @@
 """Trajectory and preference-pair dataset exporter and validator (docs/EVAL_CONTRACTS.md section D, docs/DATASET.md).
 
 export() takes every selected spec with *current* verification (passing evidence in reports/verification.jsonl for
-the current code fingerprint and spec hash, or, with verify_now=True, verify_many on the dev seeds right now), and
-for each train (or dev) seed runs the reference plan and every wrong plan in fresh realistic-perception environments, built
-and judged as a harness episode (run.episode_build, episode_start, episode_end; run_plan translates plan ids into
-handles). Every primitive step is recorded: the observation the agent saw before the step, the command exactly as issued (opaque
-handles) and what came back (ok / message / category). A seed is exported only when, on that seed, the initial state
-and waiting both fail and the reference succeeds with perceivable reports; a wrong plan only when it ran, issued
-commands and fails. Every observation, command and message is audited with tools/perception_audit.py while the
-episode runs; episodes with a true id, a secret/underscore field or a never-tier field are dropped.
+the current code fingerprint and spec hash, or, with verify_now=True, verify_many on the dev seeds right now; a
+schema-4 spec only when HARDENED), and for each train (or dev) seed runs the reference plan and every wrong plan in
+fresh realistic-perception environments, built and judged as a harness episode (run.episode_build, episode_start,
+episode_end; run_plan translates plan ids into handles). Every primitive step is recorded: the observation the agent saw
+before the step, the command exactly as issued (opaque handles) and what came back (ok / message / category). A seed is
+exported only when, on that seed, the initial state and waiting both fail and the reference succeeds with perceivable
+reports; a wrong plan only when it ran, issued commands and fails. Every observation, command and message is audited
+with tools/perception_audit.py while the episode runs; episodes with a true id, a secret/underscore field or a
+never-tier field are dropped.
 
 Formats (one JSONL file per format plus manifest.json):
 

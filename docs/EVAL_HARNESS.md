@@ -138,7 +138,8 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   and unremarkable defaults (clean, looks dry, room temperature) dropped, lists capped at `max_list` (25), at most
   `max_entities` (80) entities, nearest first, every handle verbatim, at most `max_obs_chars` (12000).
 * **Answer**: `{"action", "target", "destination", "params": {...}, "note"}`. `params` (and any other top-level
-  keys) become named parameters; `note` replaces the running memory note (`max_note_chars` 1500). On a parse
+  keys) become named parameters; the top-level `note` replaces the running memory note (`max_note_chars` 1500), while a
+  `note` inside `params` is the action's own (`add_to_list`, `cross_off`, `record_inventory`). On a parse
   failure there is `parse_retries` (1) retry with the problem quoted back; still unusable -> an invalid step. A
   `refusal` stop reason is not retried.
 
@@ -155,7 +156,8 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   Thinking is left at the model default (adaptive); `effort=low|medium|high|xhigh|max` sets `output_config.effort`.
   `fallbacks` (server-side refusal fallback, `"default"` or `[{"model": ...}]`) is **off by default** because a
   fallback model would silently answer under another model's name in the results; when enabled, transcripts record
-  `served_model`. Any other form, or a fallback model that is not a plain model name, is refused before anything is
+  `served_model`, each answer is booked at the price of the model that served it, and each request reserves at the
+  dearest price among the model and its fallbacks (`"default"`: the provider's `default` tier). Any other form, or a fallback model that is not a plain model name, is refused before anything is
   written. Usage: `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`.
 * **openai-compatible**: `POST {base_url}/chat/completions`, `Authorization: Bearer $OPENAI_API_KEY` when set;
   `model`, `messages` (system + user), `temperature` (0.0 default), `max_tokens` (2000), `seed` when given,
@@ -289,7 +291,9 @@ environment, and replaces the secret values it knows wherever it writes or print
 * **Cost** of a response = uncached input x input + cache writes x cache_write + cache reads x cache_read + output x
   output. `cost_usd` in a record is this estimate for every response the agent used, whether it came from the
   network or the cache, so caps trip at the same step on reruns; `spent_usd` in the log's usage counts network
-  responses only.
+  responses only. An answer that reports no token counts (some gateways leave `usage` out) is booked at the worst case
+  its request reserved, tokens included, and marked `usage_estimated` in the transcript: read as zero, no cap would
+  ever trip.
 * **Caps**: before each request the agent checks the per-episode token cap (`--max-tokens`), per-episode cost cap
   (`--max-episode-cost-usd`) and the per-run cost cap (`--max-cost-usd`, one ledger shared by all episodes and
   worker processes, with reservations so parallel workers cannot overshoot together) against a worst case (prompt estimated
@@ -320,9 +324,10 @@ environment, and replaces the secret values it knows wherever it writes or print
   `--cache-dir` (or `--agent-opt cache_dir=...`) inside the repository, the results root or the run's `--out`
   directory is refused before anything is written; pass a private directory outside the repository to share a cache
   between test runs. `run.json` then records `"llm_cache_dir": null` and `"llm_cache_private": true`.
-* **Retries**: 408/409/425/429/5xx/529 and connection errors, up to `max_retries` (4) with exponential backoff
-  (`backoff_base` 1 s doubling, jitter, `backoff_max` 30 s; `retry-after` honoured). Other 4xx are fatal: the episode
-  ends with `agent_error` and the run stops scheduling new episodes (`status: aborted`).
+* **Retries**: 408/409/425/429/5xx/529, connection errors and a 200 answer that is not a JSON object, up to
+  `max_retries` (4) with exponential backoff (`backoff_base` 1 s doubling, jitter, `backoff_max` 30 s; `retry-after`
+  honoured). Other 4xx are fatal: the episode ends with `agent_error` and the run stops scheduling new episodes
+  (`status: aborted`).
 * **Rate limit**: `--rpm N` request starts per minute shared by all workers.
 * **Parallel episodes**: `--workers N` runs N episodes at once, each worker a separate process (spawned, cap 61),
   with one fresh agent per episode; `episodes.jsonl` is written in episode order. The simulator keeps per-episode

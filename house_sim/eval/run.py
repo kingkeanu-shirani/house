@@ -1527,6 +1527,8 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
                 turn = probe.render_turn(observation)
                 info["est"] = estimate_call(probe.system_text, turn, probe.provider.name, probe.model, probe.provider.max_output_tokens,
                                             expected_out, price_doc, "mock" if kind == "mock" else None, price=probe.price)
+                info["est"]["worst_cost"] = probe.worst_case(info["est"]["system_tokens"] + info["est"]["turn_tokens"],
+                                                             probe.provider.max_output_tokens)      # fallbacks included
             per_spec[cid] = info
         info = per_spec[cid]
         steps = info["step_budget"] if not caps.get("max_steps") else min(info["step_budget"], int(caps["max_steps"]))

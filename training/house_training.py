@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # run from a checkout without installing
 
 from house_sim.eval.gym_env import HouseTaskEnv  # noqa: E402
-from house_sim.eval.llm import FakeTransport, LLMAgent  # noqa: E402
+from house_sim.eval.llm import RESERVED_COMMAND_KEYS, FakeTransport, LLMAgent  # noqa: E402
 
 LOOPBACK = "http://127.0.0.1:8000/v1"       # never contacted: the transport answers in this process
 
@@ -88,7 +88,13 @@ def _records(path):
 
 
 def _reply(command):
-    return [{"role": "assistant", "content": json.dumps(command, ensure_ascii=False, sort_keys=True)}]
+    """The command as the JSON reply the agent parses back unchanged: a parameter named like one of the reply's own keys
+    (add_to_list's note; the reply's note is the memory note) goes under params."""
+    nested = {k: v for k, v in command.items() if k in RESERVED_COMMAND_KEYS and k not in ("action", "target", "destination")}
+    reply = {k: v for k, v in command.items() if k not in nested}
+    if nested:
+        reply["params"] = nested
+    return [{"role": "assistant", "content": json.dumps(reply, ensure_ascii=False, sort_keys=True)}]
 
 
 def sft_examples(path, **options):

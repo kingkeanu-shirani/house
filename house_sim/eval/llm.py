@@ -37,7 +37,8 @@ Safety rails
     use"); a request is made only if the per-episode and per-run caps hold even if it used max_output_tokens. A model
     with no price at all ("unpriced": an openai-compatible model that is not listed, on a host that is not loopback)
     is refused when a cost cap is set or the host is not loopback, unless price_free=True declares it free: a $0
-    estimate would make every cap a no-op against a paid endpoint.
+    estimate would make every cap a no-op against a paid endpoint. For the same reason an answer without token counts
+    is booked at the worst case, and with fallbacks a request reserves at the dearest price among the models.
   * Responses are cached on disk keyed by a hash of (cache namespace, transport source, URL, request body), so reruns
     make no calls. The transport source ("network" for UrllibTransport, "mock", "fake", ...) is part of the key and
     of the stored record, so canned or injected answers are never served to a real run.
@@ -519,7 +520,7 @@ class ResponseCache:
                 return None
             if provider is not None and meta.get("provider") != provider:
                 return None
-            return doc["response"]
+            return doc["response"] if isinstance(doc["response"], dict) else None
         except (OSError, ValueError, KeyError, AttributeError):
             return None
 
@@ -791,7 +792,7 @@ def to_command(data):
     extras = {k: v for k, v in data.items() if k not in RESERVED_COMMAND_KEYS}
     command.update(extras)
     if isinstance(params, dict):
-        command.update({k: v for k, v in params.items() if k not in ("action", "note")})
+        command.update({k: v for k, v in params.items() if k != "action"})      # a "note" here is the action's own
     return command, note
 
 
@@ -964,8 +965,13 @@ class LLMAgent(Agent):
         self.model = check_model(self.provider.model, "the model name")
         self.transport = transport if transport is not None else make_transport(provider, allow_network, getattr(self.provider, "base_url", None))
         self.price_provider = price_provider or provider
-        self.price = price_for(self.price_provider, self.model, prices if prices is not None else load_prices(prices_path),
-                               base_url=getattr(self.provider, "base_url", None), price_free=price_free)
+        self._price_table = prices if prices is not None else load_prices(prices_path)
+        self._price_free = price_free
+        self.price = self._price_of(self.model)
+        # every price a request may be billed at: the model's and its fallbacks' ("default": the provider's dearest tier)
+        fallbacks = getattr(self.provider, "fallbacks", None) or []
+        self._prices = [self.price] + [self._price_of(m) for m in (
+            [None] if isinstance(fallbacks, str) else [f["model"] for f in fallbacks])]
         if cache is None and use_cache and cache_dir:
             cache = ResponseCache(cache_dir)
         self.cache = cache if use_cache else None
@@ -1029,17 +1035,47 @@ class LLMAgent(Agent):
             return None
         return self.cache.nonce_key("|".join(str(part) for part in self._cache_ids()))
 
+    def _price_of(self, model):
+        return price_for(self.price_provider, model, self._price_table, base_url=getattr(self.provider, "base_url", None),
+                         price_free=self._price_free)
+
+    def _served_price(self, response):
+        """The price an answer is booked at: the requested model's, or with fallbacks on that of the model that served it
+        (its name may carry a release date)."""
+        served = response.get("model")
+        if len(self._prices) == 1 or not isinstance(served, str):
+            return self.price
+        price = self._price_of(served)
+        return self._price_of(re.sub(r"-\d{8}$", "", served)) if price.get("unknown") else price
+
+    def worst_case(self, prompt_tokens, max_output_tokens):
+        """The most one request can cost, whichever model answers it."""
+        return max(worst_case_cost(prompt_tokens, max_output_tokens, price) for price in self._prices)
+
+    def _usage_of(self, response, prompt_est, max_out):
+        """(usage, estimated): the token counts an answer reports. Without any (a gateway that leaves them out still
+        bills), the most the request can have used, or no cost or token cap could ever trip."""
+        try:
+            usage = self.provider.usage(response)
+        except (AttributeError, TypeError, ValueError):
+            usage = {}
+        if any(usage.values()):
+            return usage, False
+        return {"input_tokens": prompt_est, "output_tokens": max_out, "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 0}, True
+
     def _price_guard(self):
         """Refuse a request whose cost cannot be estimated when a cost cap is set, or when it would go to a real,
         non-loopback endpoint (price_problem); LLMConfigError is fatal, so the run stops."""
-        if not self.price.get("unpriced"):
+        price = next((p for p in self._prices if p.get("unpriced")), None)
+        if price is None:
             return
         budget = self.budget
         capped = budget is not None and (budget.max_cost_usd is not None or
                                          (budget.ledger is not None and budget.ledger.snapshot()["max_cost_usd"] is not None))
         base_url = getattr(self.provider, "base_url", None)
         networked = transport_kind(self.transport) == "network"
-        problem = price_problem(self.price, self.price_provider, self.model, base_url, capped)
+        problem = price_problem(price, self.price_provider, self.model, base_url, capped)
         if problem and (capped or networked):
             raise LLMConfigError(problem)
 
@@ -1105,7 +1141,7 @@ class LLMAgent(Agent):
         max_out = int(body.get("max_tokens") or 0)
         reservation = 0.0
         if self.budget is not None:
-            reservation = self.budget.check(prompt_est + max_out, worst_case_cost(prompt_est, max_out, self.price))
+            reservation = self.budget.check(prompt_est + max_out, self.worst_case(prompt_est, max_out))
         started = time.monotonic()
         hit, response, error, retries = False, None, None, 0
         scrub = secret_scrubber()
@@ -1124,7 +1160,7 @@ class LLMAgent(Agent):
                     response = json.loads(scrub(text))
                 parsed = json.dumps(self.provider.parse(response)[:3], ensure_ascii=False, default=str)
                 if scrub(parsed) != parsed:     # a key spelled with escapes in the answer's own JSON: the answer is dropped
-                    clean, response = False, {"usage": response.get("usage")} if isinstance(response, dict) else None
+                    clean, response = False, {k: response.get(k) for k in ("model", "usage")}
                 if clean and key is not None:
                     self.cache.put(key, response, {"provider": namespace, "source": source, "model": scrub(self.model),
                                                    "transport": transport_kind(self.transport)})
@@ -1135,8 +1171,8 @@ class LLMAgent(Agent):
             self._transcript.append({"kind": "call", "step": self.step, "request": self._redact(body), "error": error[:1000],
                                      "latency_s": round(time.monotonic() - started, 3)})
             raise
-        usage = self.provider.usage(response)
-        cost = cost_of(usage, self.price)
+        usage, estimated = self._usage_of(response, prompt_est, max_out)
+        cost = self.worst_case(prompt_est, max_out) if estimated else cost_of(usage, self._served_price(response))
         prompt_tokens = usage["input_tokens"] + usage["cache_creation_input_tokens"] + usage["cache_read_input_tokens"]
         u = self._usage
         u["calls"] += 1
@@ -1151,9 +1187,12 @@ class LLMAgent(Agent):
         u["spent_usd"] += 0.0 if hit else cost
         if self.budget is not None:
             self.budget.record(prompt_tokens + usage["output_tokens"], cost, reservation)
-        self._transcript.append({"kind": "call", "step": self.step, "request": self._redact(body), "response": response,
-                                 "usage": usage, "cost_usd": round(cost, 6), "cache_hit": hit, "retries": retries,
-                                 "latency_s": round(time.monotonic() - started, 3), "served_model": (response or {}).get("model")})
+        call = {"kind": "call", "step": self.step, "request": self._redact(body), "response": response,
+                "usage": usage, "cost_usd": round(cost, 6), "cache_hit": hit, "retries": retries,
+                "latency_s": round(time.monotonic() - started, 3), "served_model": response.get("model")}
+        if estimated:
+            call["usage_estimated"] = True
+        self._transcript.append(call)
         return response
 
     def _redact(self, body):
@@ -1179,7 +1218,10 @@ class LLMAgent(Agent):
             self.rate_limiter.wait()
             headers = self.provider.headers()
             try:
-                return self.transport.post(url, headers, body, self.timeout_s), retries
+                response = self.transport.post(url, headers, body, self.timeout_s)
+                if not isinstance(response, dict):
+                    raise TransportError("the answer is not a JSON object")
+                return response, retries
             except LLMFatalError:
                 raise
             # a provider or proxy may echo the request: known secrets replaced (secret_scrubber) before the text is cut,

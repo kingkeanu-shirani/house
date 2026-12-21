@@ -1101,7 +1101,95 @@ class TestRetriesAndRateLimit(unittest.TestCase):
         self.assertEqual(L.RateLimiter(None).wait(), 0.0)
 
 
+class TestBookedCost(Temp):
+    """What a request is booked at and what it reserves: never less than the model that answers bills."""
+    HAIKU, OPUS = "claude-haiku-5-5", "claude-opus-5-5"
+    USAGE = {"input_tokens": 1000000, "output_tokens": 100000}
+    GATEWAY = {"provider": "openai-compatible", "model": "gpt-x", "base_url": "https://gw.example.com/v1",
+               "max_output_tokens": 100, "prices": {"providers": {"openai-compatible": {"gpt-x": {"input": 10.0, "output": 30.0}}}}}
+
+    def play(self, handler, calls=1, cap=None, **options):
+        """-> (agent, ledger, the error that stopped it): `calls` turns against an injected transport."""
+        ledger, error = A.CostLedger(cap), None
+        options.setdefault("use_cache", False)
+        agent = L.LLMAgent(transport=L.FakeTransport(handler), sleep=lambda s: None, **options)
+        agent.bind_budget(A.Budget(None, None, ledger))
+        agent.reset("do it", {}, [])
+        try:
+            for _ in range(calls):
+                agent.act({}, None)
+        except Exception as exc:  # noqa: BLE001
+            error = exc
+        return agent, ledger, error
+
+    def answer(self, served, usage=None):
+        return lambda url, headers, body: L.anthropic_response({"action": "look"}, usage or self.USAGE, served)
+
+    def cost(self, model):
+        return L.cost_of(self.USAGE, L.price_for("anthropic", model))
+
+    def test_a_fallback_answer_is_booked_at_the_price_of_the_model_that_served_it(self):
+        listed = [{"model": self.OPUS}]
+        for fallbacks, served, want in ((listed, self.OPUS, self.OPUS), (listed, self.OPUS + "-20260801", self.OPUS),
+                                        (listed, self.HAIKU, self.HAIKU), (listed, self.HAIKU + "-20260801", self.HAIKU),
+                                        ("default", self.OPUS, self.OPUS), (listed, "claude-new-9", "default"),
+                                        (None, "gateway-alias", self.HAIKU)):
+            agent, ledger, error = self.play(self.answer(served), model=self.HAIKU, fallbacks=fallbacks)
+            self.assertIsNone(error)
+            self.assertAlmostEqual(ledger.spent, self.cost(want), msg=(fallbacks, served))
+            self.assertAlmostEqual(agent.usage()["cost_usd"], self.cost(want), places=6)
+
+    def test_a_request_with_fallbacks_reserves_at_the_dearest_price(self):
+        cap = 0.1           # above a haiku answer's worst case (8000 output tokens: $0.004), below an opus one's ($0.16)
+        self.assertIsNone(self.play(self.answer(self.HAIKU, {"input_tokens": 1}), model=self.HAIKU, cap=cap)[2])
+        for fallbacks in ([{"model": self.OPUS}], "default"):
+            agent, _, error = self.play(self.answer(self.HAIKU), model=self.HAIKU, cap=cap, fallbacks=fallbacks)
+            self.assertIsInstance(error, A.BudgetExceeded)
+            self.assertEqual(agent.transport.calls, [])
+
+    def test_an_answer_without_usage_is_booked_at_the_worst_case_it_reserved(self):
+        answer = {"choices": [{"message": {"content": '{"action": "look"}'}, "finish_reason": "stop"}]}
+        for missing in ({}, {"usage": None}, {"usage": {}}, {"usage": {"prompt_tokens": 0, "completion_tokens": 0}},
+                        {"usage": "n/a"}, {"usage": {"prompt_tokens": "many"}}):
+            agent, ledger, error = self.play(lambda u, h, b: dict(answer, **missing), calls=200, cap=0.05, **self.GATEWAY)
+            self.assertIsInstance(error, A.BudgetExceeded, missing)
+            self.assertLess(agent.usage()["calls"], 20)
+            self.assertAlmostEqual(ledger.reserved, 0.0)
+            self.assertGreater(ledger.spent, 0.0)
+            self.assertLessEqual(ledger.spent, 0.05)
+            call = agent.transcript()[0]
+            self.assertTrue(call["usage_estimated"])
+            self.assertEqual(call["usage"]["output_tokens"], 100)
+        known = dict(answer, usage={"prompt_tokens": 10, "completion_tokens": 2})
+        self.assertNotIn("usage_estimated", self.play(lambda u, h, b: known, **self.GATEWAY)[0].transcript()[0])
+
+    def test_a_json_answer_that_is_no_object_is_a_transport_error(self):
+        """It is retried like a body that is no JSON, never cached, and its reservation is released."""
+        sent = []
+
+        def busy_once(url, headers, body):
+            sent.append(1)
+            return [{"error": "busy"}] if len(sent) == 1 else L.anthropic_response({"action": "look"})
+        agent, ledger, error = self.play(busy_once, model=self.OPUS, cap=10.0, use_cache=True, cache_dir=self.tmp / "cache")
+        self.assertIsNone(error)
+        self.assertEqual((len(sent), agent.usage()["retries"]), (2, 1))
+        agent, ledger, error = self.play(lambda u, h, b: ["busy"], model=self.OPUS, cap=10.0, max_retries=1)
+        self.assertIsInstance(error, L.LLMError)
+        self.assertEqual((ledger.reserved, ledger.spent), (0.0, 0.0))
+        cache = L.ResponseCache(self.tmp / "old")       # an entry written before this check is a miss, not a crash
+        cache.put("ab" * 32, [{"error": "busy"}])
+        self.assertIsNone(cache.get("ab" * 32))
+
+
 class TestPromptingAndPrices(unittest.TestCase):
+    def test_an_actions_own_note_parameter_reaches_the_command(self):
+        """add_to_list, cross_off and record_inventory take a note; the top-level note is the agent's memory."""
+        command = {"action": "add_to_list", "target": "shopping", "item": "dish soap", "note": "refill for the pump"}
+        reply = {"action": "add_to_list", "target": "shopping", "note": "buy it today",
+                 "params": {"item": "dish soap", "note": "refill for the pump"}}
+        self.assertEqual(L.to_command(reply), (command, "buy it today"))
+        self.assertEqual(L.to_command(dict(command)), ({k: v for k, v in command.items() if k != "note"}, command["note"]))
+
     def test_compact_observation(self):
         obs = {"instruction": "x", "perception": "realistic", "robot": {"pos": [0, 0]}, "pending": [], "last_answer": None,
                "grid": {"blocked": [[i, i] for i in range(40)]},

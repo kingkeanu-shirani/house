@@ -319,6 +319,12 @@ class TestTrainingHelpers(unittest.TestCase):
         self.assertEqual(ht.group_advantages([0.5, 0.5]), [0.0, 0.0])
         self.assertEqual(ht.parse_opts(["doc_chars=0", "model=x"]), {"doc_chars": 0, "model": "x"})
 
+    def test_a_completion_parses_back_to_its_command_even_with_a_note_parameter(self):
+        ht = training_helpers()
+        for command in ({"action": "add_to_list", "target": "shopping", "item": "dish soap", "note": "refill for the pump"},
+                        {"action": "wait", "seconds": 5}):
+            self.assertEqual(llm.to_command(ht._reply(command)[0]["content"]), (command, None))
+
     def test_sft_and_dpo_examples_from_the_sample_export(self):
         ht = training_helpers()
         folder = ROOT / "datasets" / "sample"
