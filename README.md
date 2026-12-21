@@ -291,6 +291,7 @@ python3 tools/report.py         # rebuild coverage.csv and the reports/ summarie
 
 ```bash
 python3 tools/py39_lint.py                                # Python 3.9 grammar and stdlib (~15 s)
+python3 tools/quality_scan.py                             # dead code, lost tests, do-nothing branches (~30 s)
 python3 -m unittest tests.test_clock -v                   # one test file (23 tests, about a second)
 HOUSE_SIM_STRICT=1 python3 -m unittest tests.test_clock   # the same file in strict mode
 python3 tools/green_tests.py 4                            # the default suite, normal and strict (slow)
