@@ -203,9 +203,6 @@ class Seed(object):
         table = self.pre if when == "pre" else self.post
         return (table.get(i) or {}).get(eid)
 
-    def effectful_indices(self):
-        return [e["i"] for e in self.trace if effectful(e, self.baseline)]
-
     def time_budget(self):
         return float((self.task or {}).get("time_budget_s") or 0.0)
 
@@ -516,11 +513,6 @@ def pre_pickup(ctx, i, obj):
             break
     rec = ctx.record_at(i, obj, "pre") or (ctx.entities.get(obj) or {})
     return placement_of(rec)
-
-
-def conditioned_waits(ctx):
-    """[{"ordinal", "top", "kind", "waited_s"}] of the reference's observation-conditioned waits (Runner.waits)."""
-    return [dict(w) for w in ctx.waits or ()]
 
 
 def work_room(ctx):

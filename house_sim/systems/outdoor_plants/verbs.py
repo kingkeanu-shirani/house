@@ -1926,7 +1926,7 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
         return json.dumps({"grams": round(grams, 1)}, sort_keys=True)
     if Y.is_surface(drec):
         require(per_pass is not None, "Give rate_g_m2", "argument")
-        grams = Y.deice(ctx, dest, source if not spreader else source, float(per_pass)) if not spreader else _spreader_deice(ctx, source, dest, float(per_pass), pinfo)
+        grams = Y.deice(ctx, dest, source, float(per_pass)) if not spreader else _spreader_deice(ctx, source, dest, float(per_pass), pinfo)
         return json.dumps({"grams": round(grams, 1)}, sort_keys=True)
     if C.is_type(drec, "broadcast_spreader"):
         require(not spreader, "Pour from the bag into the spreader", "argument")

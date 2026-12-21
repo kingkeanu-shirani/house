@@ -585,10 +585,6 @@ def robot_distance_m(state, eid):
     return math.sqrt((x - rx) ** 2 + (y - ry) ** 2)
 
 
-def agent_cell_distance(a, b):
-    return geometry.chebyshev(tuple(a), tuple(b))
-
-
 def reachable_cells(state, rid, start=None, extra_blocked=None, include_agents=False):
     """Free cells reachable on foot from the room's first doorway (or start); extra_blocked cells (e.g. loose floor
     items) are treated as impassable. include_agents: the people and pets standing in the room are obstacles too, as
@@ -693,13 +689,6 @@ def pet_reach_m(pet):
 
 def pets_in(state, rid):
     return sorted(pid for pid, p in state.get("pets", {}).items() if p.get("location") == rid)
-
-
-def occupant_rooms(state):
-    rooms = {}
-    for pid in sorted(state.get("people", {})):
-        rooms.setdefault(state["people"][pid].get("location"), []).append(pid)
-    return rooms
 
 
 VISITOR_ROLES = ("visitor", "stranger", "delivery", "courier", "contractor", "responder", "paramedic", "solicitor", "police",

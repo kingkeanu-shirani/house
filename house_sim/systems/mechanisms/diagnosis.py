@@ -10,7 +10,7 @@ take heavy contents out, tighten the screw (turn part=screw with a held screwdri
 tighten), remove the caught item (inspect where=behind, pick_up). Reports are checked against
 the hidden cause name.
 """
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after
 from ..core import subtree_mass
 from . import common as C

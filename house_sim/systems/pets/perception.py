@@ -14,7 +14,7 @@ pets.move, pets.counter_jump.
 import copy
 
 from ...kernel import geometry
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import ActionError
 from ...kernel.plugins import ACTIONS, after, answerer, before, hook, inspector, invariant, observer
 from ...kernel.predicates import root_room
 from . import behavior as B

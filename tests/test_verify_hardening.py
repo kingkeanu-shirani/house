@@ -29,7 +29,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim.kernel.errors import SpecError
-from house_sim.kernel.plugins import SKILLS, load_domains
+from house_sim.kernel.plugins import load_domains
 from house_sim.tasks import checklog, escapes, private, runcache, seeds, strength, verify
 from house_sim.tasks import spec as spec_mod
 from house_sim.tasks.runner import Runner, build, capture_run, make_env, run_plan

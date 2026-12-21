@@ -7,7 +7,6 @@ Entries without a spec remain TODO with an explicit reason.
 """
 import json
 from collections import Counter
-from pathlib import Path
 
 from .catalog import ROOT, parse_catalog, write_catalog, write_jsonl
 from .kernel.errors import SpecError

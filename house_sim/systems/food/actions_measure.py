@@ -7,7 +7,6 @@ approximate bowl_ml (a soup spoon holds ~10 ml, not 14.8). Liquids read from abo
 tilted cup read ~6-7 % high. The kitchen scale shows net mass = load - tare in its unit setting;
 switching it on zeroes it with whatever is already on the platform; overload shows O-Ld.
 """
-import math
 
 from ...kernel import geometry
 from ...kernel.actions import action
@@ -715,7 +714,6 @@ def thaw(ctx):
         else:
             if rec.get("location") == dest:
                 pass
-            from ...kernel import geometry as G
         moving = fid if method == "fridge" or rec.get("package") or rec.get("location") == "robot" else rec.get("location")
         if w.ent(moving).get("location") != dest:
             require(ctx.holding(moving) or ctx.free_hand() is not None, "You need a free hand", "capability")

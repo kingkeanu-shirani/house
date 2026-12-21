@@ -339,11 +339,6 @@ def reachable_wall_spot(p, rid, rng, record=None, exclude=(), avoid_combustibles
     return None
 
 
-def reachable_wall_cell(p, rid, rng, record=None, exclude=(), avoid_combustibles=False):
-    spot = reachable_wall_spot(p, rid, rng, record=record, exclude=exclude, avoid_combustibles=avoid_combustibles)
-    return spot[0] if spot else None
-
-
 def conceal_if_under_furniture(config, eid):
     """A floor register whose cell lies inside a furniture footprint is hidden under/behind that furniture."""
     rec = config["entities"][eid]

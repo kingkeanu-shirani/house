@@ -17,7 +17,7 @@ from house_sim.kernel.plugins import ACTIONS, DERIVED_FIELDS, MESS_KINDS, SKILLS
 from house_sim.kernel.registry import default_registry
 
 from tests import test_climate as TC          # by module: a TestCase imported by name would run here a second time
-from tests.test_climate import House, ent, hold, near, no, ok, room, wait
+from tests.test_climate import House, ent, hold, near, ok, room, wait
 
 load_domains()
 

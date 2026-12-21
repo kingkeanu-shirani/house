@@ -8,7 +8,7 @@ import math
 
 from ...kernel import geometry, physics
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from . import engine as E
 from . import model as M
 from . import state as S

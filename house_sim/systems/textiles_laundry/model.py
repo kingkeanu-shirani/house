@@ -8,7 +8,6 @@ come from common care practice (ISO 3758 / ASTM D5489 care symbols, appliance ma
     * damp laundry smells after ~8-12 h bunched or enclosed and grows mildew after ~24 h.
 Every function here is pure or mutates only through the journaled World API.
 """
-import math
 
 from ...kernel import clock, geometry, physics
 from ...kernel.actions import lookalike_group
@@ -621,11 +620,6 @@ def season(w):
     return clock.season(w.s)
 
 
-def parent_of(w, eid):
-    rec = w.s["entities"].get(eid)
-    return rec.get("location") if rec else None
-
-
 def chain(w, eid):
     """Entity ancestors (nearest first), stopping at rooms/people/pets/robot."""
     result, seen = [], {eid}
@@ -673,10 +667,6 @@ def anchor_cell(w, eid):
                 return tuple(state[group][loc].get("pos") or (0, 0))
         current = loc
     return None
-
-
-def textile_children(w, parent):
-    return [c for c in w.children(parent) if is_textile(w.ent(c))]
 
 
 def load_of(w, appliance_id):
@@ -745,12 +735,6 @@ def require_both_arms(ctx, message):
         raise ActionError(message, "capability")
 
 
-def person_pref(w, pid, key, default=None):
-    person = w.s.get("people", {}).get(pid, {})
-    prefs = person.get("preferences") or {}
-    return prefs.get(key, default)
-
-
 # ---------------------------------------------------------------------------
 # realistic perception helpers (all False / identity in oracle mode)
 
@@ -802,13 +786,3 @@ def quantized_seconds(seconds, step=30.0):
     """Durations derived from a hidden continuous quantity (an item's exact flat size, a split's exact length) are
     rounded so the clock does not read the quantity out (realistic mode)."""
     return max(step, round(float(seconds) / step) * step)
-
-
-def fragrance_free_people(w):
-    result = []
-    for pid in sorted(w.s.get("people", {})):
-        person = w.s["people"][pid]
-        prefs = person.get("preferences") or {}
-        if prefs.get("fragrance_free") or "fragrance" in (person.get("allergies") or []):
-            result.append(pid)
-    return result

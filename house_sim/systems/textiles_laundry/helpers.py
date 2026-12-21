@@ -16,7 +16,6 @@ import copy
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
 from ...kernel.predicates import root_room
-from . import model as M
 from .fold import fold_dims
 from .furnish import basket_on_floor, dress_bed, find_station, fit_lint_screen, install_station, place_dryer, stow_folded
 

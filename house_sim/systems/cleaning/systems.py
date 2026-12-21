@@ -25,10 +25,6 @@ KILL_LOG = {"bleach": 3.0, "disinfectant": 3.0, "disinfecting_wipes": 3.0, "isop
 ORGANIC = ("food", "protein", "biohazard", "grease", "garbage_juice", "urine", "mud", "vomit", "bird_droppings")
 
 
-def _cont_target(w, eid, face):
-    return eid
-
-
 def _face_soil_for(w, eid, face):
     rec = w.ent(eid)
     if face.startswith("cell:"):

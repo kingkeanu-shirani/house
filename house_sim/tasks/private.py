@@ -26,7 +26,6 @@ HMAC(salt, "pool:<i>") mod PRIVATE_SPAN, test candidates skipped.
 import hashlib
 import hmac
 import json
-import os
 import random
 import re
 from pathlib import Path

@@ -22,7 +22,6 @@
   or below 1.2 m outside a child-locked cabinet, when that was not already so at the start.
 """
 from ...kernel import body_faults, geometry
-from ...kernel.errors import ActionError, require
 from ...kernel.phys import thermal as kthermal
 from ...kernel.plugins import after, before, hook, invariant
 from . import common as C

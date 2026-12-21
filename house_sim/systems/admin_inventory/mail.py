@@ -3,13 +3,13 @@
 curbside/apartment mailboxes with a flag, and a mail carrier that collects ready outgoing
 mail and delivers scheduled incoming mail at the route time.
 """
-from ...kernel import clock, geometry
+from ...kernel import clock
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook
 from ..core import subtree_mass
-from .common import (address_matches, admin_facts, authority, household, mass_text, need_tool, requester,
-                     require_readable, resolve_name, slug, units_metric, visual_event)
+from .common import (admin_facts, authority, household, need_tool, requester, require_readable, resolve_name, slug,
+                     visual_event)
 from .hardening import derived_window_address_ok, writing
 from .perceive import count_seen, dumps, order_ids, privacy_violation, was_read
 
@@ -41,10 +41,6 @@ def required_postage(w, eid):
     if not rec.get("machinable", True) or rec.get("rigid"):
         cents += int(table["nonmachinable"])
     return cents
-
-
-def is_mail(record):
-    return bool(record) and (record.get("mail_piece") or record.get("envelope"))
 
 
 def printed_face(record):

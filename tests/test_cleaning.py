@@ -2829,10 +2829,6 @@ SCENE_FUMES = {"kitchen": {"cl_air": {"fumes": 2.0}}}
 class Phase1Review(unittest.TestCase):
     """Independent review 2026-10-22 and the adoption round's open items (docs/domains/cleaning.md section 16)."""
 
-    def _hold_and(self, lab, item, action, **args):
-        lab.hold(item)
-        return lab.do(action, target=item, **args)
-
     # --- the spray_bottle look-alike group (adopt_status breakage: shake and heft told the members apart) ----------
     def _spray_twins(self):
         twins = {"glass": ("glass_cleaner", {}),

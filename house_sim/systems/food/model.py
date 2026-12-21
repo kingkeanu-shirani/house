@@ -16,7 +16,6 @@ import datetime
 import math
 
 from ...kernel import clock, geometry
-from ...kernel.errors import ActionError, require
 from ...kernel.predicates import root_room
 from . import data as D
 
@@ -1700,30 +1699,6 @@ def shelf_spot(state, container, item, shelf=None, want=None, step=0.02):
 
 def product_key(rec):
     return rec.get("product") or kind(rec)
-
-
-def fifo_flags(state, container, shelf):
-    """{eid: ok} for food on one shelf level: earlier-expiring units must sit in front of later ones."""
-    items = []
-    for eid in sorted(state["entities"]):
-        rec = state["entities"][eid]
-        if rec.get("location") == container and rec.get("relation") == "in" and rec.get("shelf") == shelf and food(rec) and rec.get("spos") is not None:
-            exp = expires(rec)
-            if exp is not None:
-                items.append((eid, rec, exp))
-    flags = {}
-    for eid, rec, exp in items:
-        ok = True
-        for oid, orec, oexp in items:
-            if oid == eid or product_key(orec) != product_key(rec):
-                continue
-            # the soonest-expiring unit of a product must be at least as far forward as the later ones
-            if oexp < exp and orec["spos"][1] > rec["spos"][1] + 0.01:
-                ok = False
-            if oexp > exp and orec["spos"][1] < rec["spos"][1] - 0.01:
-                ok = False
-        flags[eid] = ok
-    return flags
 
 
 def stack_fifo_ok(state, eid):

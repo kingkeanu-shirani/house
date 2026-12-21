@@ -10,9 +10,9 @@ import copy
 
 from ...kernel import camera, geometry
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.realism import INSPECT
-from .common import admin_facts, authority, household, need_tool, slug
+from .common import admin_facts, household, need_tool, slug
 from .perceive import dumps, opaque_amount, order_ids, ordered, render
 
 LEVEL_FIELDS = ("remaining", "level", "fill_level")

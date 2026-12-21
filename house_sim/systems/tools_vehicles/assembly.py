@@ -29,7 +29,7 @@ import re
 from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, before, hook, inspector, invariant
+from ...kernel.plugins import before, hook, inspector, invariant
 from . import common as C
 from . import fasteners as F
 

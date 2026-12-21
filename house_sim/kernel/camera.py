@@ -1127,14 +1127,6 @@ class StepView(object):
     __slots__ = ("key", "rid", "eye", "frames", "current", "entities", "people", "pets", "seen", "glare", "light",
                  "lidar", "imaging", "depth", "looked_in", "sightings", "captures", "scene", "beyond")
 
-    def detected_ids(self):
-        """Ids of the entities, people and pets observe() lists."""
-        out = set()
-        for table in (self.entities, self.people, self.pets):
-            out.update(k for k, v in table.items() if v.get("detected"))
-        return out
-
-
 def _current_viewers(state, sc, frames=None):
     """[(frame index or None, Viewer, beams)] of the stationary frames at the current eye, or the implicit frame at
     the current pose when there is none (C4)."""
@@ -2301,12 +2293,6 @@ def _people_domain_loaded():
 
 
 # ----- per-substep watch (8.3) -------------------------------------------------------------------------------------
-def _agent_level(state, sc, viewer, beams, aid):
-    """The acuity level of an agent detected (oracle rule) in the current head frame, or None."""
-    frame = _frame(viewer.rid, viewer.x, viewer.y, viewer.z, viewer.yaw, viewer.tilt)
-    return _level_in_frame(state, sc, frame, viewer, sc.geom, sc.vs, beams, aid)
-
-
 def _note_sighting(log, aid, level, first_s, last_s, faces=()):
     """Record a sighting in camera_log.sightings: first_s the first time the agent (or tracked thing) was seen,
     last_s the latest, best the best level, faces the faces seen (end_step's frames; the watch's substeps between

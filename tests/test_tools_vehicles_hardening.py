@@ -19,7 +19,7 @@ from house_sim.kernel import evaluation, ledger, speech
 from house_sim.kernel.plugins import DERIVED_FIELDS, MESS_KINDS, SYSTEM_WRITERS, load_domains, run_hooks, settings_steps
 from house_sim.kernel.predicates import MISSING
 from tests import test_tools_vehicles as TV   # by module: a TestCase imported by name would run here a second time
-from tests.test_tools_vehicles import Mini, bike_mini, ent, grab, ok, refused, screws, stat
+from tests.test_tools_vehicles import Mini, bike_mini, ent, grab, ok, refused, screws
 
 load_domains()
 

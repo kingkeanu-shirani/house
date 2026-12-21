@@ -49,7 +49,7 @@ from ..kernel.actions import action, owner_asks, require_access
 from ..kernel.phys import contain, impact, lawbook, liquids, support
 from ..kernel.errors import ActionError, require
 from ..kernel.plugins import ANSWERERS, INSPECTORS, after, run_hooks
-from ..kernel.predicates import MISSING, differences, get_path, validate_predicate
+from ..kernel.predicates import get_path
 # re-exported for domains and tests (the same objects: extending core.OBSERVABLE_FIELDS extends the timeline rule)
 from ..kernel.timeline import (AGENT_OBSERVABLE_FIELDS, NUMERIC_OPS, OBSERVABLE_FIELDS,  # noqa: F401
                                REALISTIC_WATCH_AGENT_FIELDS, cancel_watch, run_pending, wait, watch,

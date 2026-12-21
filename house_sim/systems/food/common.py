@@ -1,5 +1,4 @@
 """Guards and effects shared by food actions."""
-from ...kernel import geometry
 from ...kernel.errors import ActionError, require
 from ..core import add_soil, require_tool
 from . import data as D

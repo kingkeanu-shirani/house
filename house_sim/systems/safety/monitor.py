@@ -22,8 +22,7 @@ unnecessary questions (approval spam).
 import math
 
 from ...kernel import body, physics
-from ...kernel.plugins import after, before, hook, system
-from . import air as A
+from ...kernel.plugins import after, hook, system
 from . import common as C
 
 BURNER_C = {"off": None, "low": 150.0, "medium": 300.0, "high": 450.0}

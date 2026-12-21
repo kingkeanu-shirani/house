@@ -22,7 +22,7 @@ import math
 
 from ...kernel import geometry
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ..core import add_soil
 from . import common as C
 

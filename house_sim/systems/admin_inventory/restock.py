@@ -7,9 +7,9 @@ overstuffing, tissue boxes and bar soap on wet dishes.
 from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, hook
-from ..core import add_soil, release_from_hands
-from .common import admin_facts, drop_cell, held_with, indexed, reads, slug
+from ...kernel.plugins import after
+from ..core import add_soil
+from .common import drop_cell, held_with, indexed, reads
 from .hardening import created, refuse, writing
 from .perceive import approx_litres, count_seen, dumps, group_answer, name_of, render, spill_words
 

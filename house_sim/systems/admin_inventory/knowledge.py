@@ -15,13 +15,12 @@ Answers come from ground truth fields (_home_hint, _intentional, _decision, _las
 _sentimental) and household tables; question necessity is scored like the core simulator.
 """
 import copy
-import json
 
 from ...kernel import geometry
 from ...kernel.actions import motion_records
 from ...kernel.perception import light_level
 from ...kernel.plugins import answerer, inspector, observer
-from .common import admin_facts, authority, resolve_name, slug
+from .common import admin_facts, authority, resolve_name
 from .perceive import approx_litres, count_seen, has_read, opaque_amount
 
 

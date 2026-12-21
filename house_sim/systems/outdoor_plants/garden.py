@@ -16,11 +16,11 @@ Fidelity G/P-approx:
 """
 import math
 
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after, inspector, system
 from . import common as C
 from . import plants as P
-from .species import medium_params, profile, rwc, theta_for
+from .species import medium_params, profile, rwc
 
 MULCH_CELL = 0.25
 RUNOFF = {"trickle": 0.0, "gentle": 0.1, "full": 0.45, "mist": 0.0, "can": 0.05, "rose": 0.0}

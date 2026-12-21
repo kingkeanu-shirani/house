@@ -405,10 +405,6 @@ def first(p, type_name, room):
     return found[0] if found else None
 
 
-def floor_near(p, rid, near):
-    return p.floor_item(rid, "power_strip", near=near)
-
-
 def add_cells(p, device, condition="in use", charge=None):
     config = p.c
     rec = config["entities"][device]
@@ -1165,13 +1161,6 @@ def preplug(config, registry, device, outlet=None, rng=None, route=None):
     if not rec.get("plug_type"):
         rec.update(plug_props(config, grounded=C.num(rec.get("power_w"), 0) >= 500))
     return connect(p, config, device, outlet=outlet, route=route)
-
-
-def nearest_outlet(config, eid, cord_m, exclude=(), reachable=False, avoid_hazards=False):
-    """Best receptacle in the device's room with a free socket whose cord run reaches (rank_outlets; kept for
-    callers that only want the choice). exclude: receptacles to skip."""
-    ranked = [t for t in rank_outlets(config, eid, reachable=reachable) if t[1] not in exclude]
-    return ranked[0][1] if ranked else None
 
 
 def plug_at_config(config, device, outlet, route="along_wall", obstruct=False):

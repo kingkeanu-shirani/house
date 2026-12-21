@@ -38,7 +38,7 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import impact as kimpact, statics as kstatics, support as ksupport
 from ...kernel.plugins import hook
-from ..core import check_handling, place_item, release_from_hands
+from ..core import place_item, release_from_hands
 from . import common as C
 from .handling import after_placement, edge_margin
 

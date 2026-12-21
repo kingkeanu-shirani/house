@@ -25,7 +25,6 @@ safety.detectors); this module then only maintains the device-side fields it rea
 Derived hidden `_electrical_status` (ok / low_battery / end_of_life / no_power / not_mounted /
 dead_sounder / alarm) is the ground truth reports are compared with.
 """
-import datetime
 import re
 
 from ...kernel import clock, geometry

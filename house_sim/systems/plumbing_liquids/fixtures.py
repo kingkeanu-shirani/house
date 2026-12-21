@@ -26,7 +26,7 @@ what is under it (opaque_cover), so sharp items in it are found by draining, not
 """
 import json
 
-from ...kernel import camera, geometry
+from ...kernel import camera
 from ...kernel.actions import action, revealed
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, hook

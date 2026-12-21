@@ -56,10 +56,6 @@ SYS = M.SYS              # food-owned bookkeeping section (thermal_full_t; air: 
 QUIET_CLOCKS = frozenset(("_spoil", "_time_out_s", "_abuse_s"))
 
 
-def _boundary(now, dt):
-    return math.floor(now / FULL_PASS_S) != math.floor((now - dt) / FULL_PASS_S)
-
-
 def thermal_ids(w):
     """Entities whose temperature food owns (static candidates; re-check `food`/`food_thermal` on the record)."""
     return w.static_index("food.thermal", lambda r: isinstance(r.get("food"), dict) or bool(r.get("latent_pack")))
@@ -114,16 +110,6 @@ def thermal_idle(w):
         elif abs(float(rec.get("heat_load_w", 0.0) or 0.0)) > 0.5:
             return False
     return True
-
-
-def thermal_items(state):
-    """Full-scan variant for callers without a World."""
-    out = []
-    for eid in sorted(state["entities"]):
-        rec = state["entities"][eid]
-        if (M.food(rec) is not None and rec.get("food_thermal", True)) or rec.get("latent_pack"):
-            out.append(eid)
-    return out
 
 
 def _vessel_area(rec):

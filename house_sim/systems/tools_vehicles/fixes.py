@@ -12,12 +12,11 @@ over); a clogged basin that starts running over posts a "splash" notice and is a
 are scalding spray from a hot radiator and a staple fired while clearing a jam; the drain, toilet and disposal systems
 have exact idle probes (nothing running into a clogged drain, every toilet calm, every disposal switched off or idle).
 """
-import copy
 
 from ...kernel import geometry, physics
 from ...kernel.phys import liquids
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after, before, hook, inspector, observer, system
 from . import common as C
 

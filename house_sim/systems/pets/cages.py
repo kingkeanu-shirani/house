@@ -10,12 +10,11 @@ Chickens: hens lay ~0.8 eggs/day, mostly 07-11 h, into the nest box; they go in 
 door left open after dark lets the scheduled predator (hidden time) take hens. collect_eggs moves eggs into
 a held basket (cracked eggs are noticed; reaching under a broody hen gets a peck).
 """
-import datetime
 import math
 
-from ...kernel import clock, geometry
+from ...kernel import clock
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after, system
 from ...kernel.predicates import root_room
 from ..core import add_soil

@@ -1515,12 +1515,6 @@ def robot_near(state, target, cells=1):
     return min(geometry.chebyshev(rpos, c) for c in anchor_cells) <= cells
 
 
-def adults_here(state, rid):
-    return sorted(pid for pid, p in state.get("people", {}).items()
-                  if p.get("location") == rid and p.get("authority", 2 if p.get("role", "adult") == "adult" else 0) >= 2
-                  and p.get("awake", True) and p.get("consent", True))
-
-
 # ----------------------------------------------------------------------
 # action guards
 

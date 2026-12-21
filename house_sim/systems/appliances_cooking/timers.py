@@ -5,7 +5,6 @@ running refuses a new timer unless replace=true - and replacing someone else's r
 violation. At zero a timer rings (audible in the room and next door) until acknowledged (set_timer with the label and
 duration 0) or for 10 minutes. Ground truth per timer: label, duration_s, ends_s, owner, state, rang_s, acked_s.
 """
-import json
 
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require

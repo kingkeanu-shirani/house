@@ -133,11 +133,6 @@ def templates():
     return _TEMPLATES
 
 
-def reset_templates():
-    global _TEMPLATES
-    _TEMPLATES = None
-
-
 def _fill_params(value, params):
     if isinstance(value, str):
         whole = PARAM.fullmatch(value)

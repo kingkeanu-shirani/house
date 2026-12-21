@@ -11,7 +11,7 @@ from unittest import mock
 
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.phys import contain, forces, props as P
+from house_sim.kernel.phys import contain, forces
 from house_sim.kernel.registry import BASE_PROPS, default_registry
 from house_sim.kernel.schema import normalize
 from house_sim.kernel.world import World

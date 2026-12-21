@@ -16,7 +16,6 @@ from ...kernel import body
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.physics import is_powered
-from ..core import add_soil
 from . import common as C
 from . import data as D
 from . import model as M

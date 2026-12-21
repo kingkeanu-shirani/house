@@ -452,22 +452,6 @@ def space_heater_helper(ctx, room="bedroom", heater_type="ceramic_heater", near=
 
 # ---------------------------------------------------------------------------------------------
 # water fixtures, humidifiers, dehumidifiers
-
-def _combustible_within_cells(state, hid, rid, cell, radius):
-    for oid in sorted(state["entities"]):
-        if oid == hid:
-            continue
-        orec = state["entities"][oid]
-        if orec.get("category") in ("floor", "wall", "window", "light", "switch") or not C.is_combustible(orec):
-            continue
-        if C.room_of(state, oid) != rid or orec.get("relation") in ("part",):
-            continue
-        r_, cells = geometry.anchor(state, oid)
-        if cells and min(geometry.chebyshev(tuple(cell), c) for c in cells) <= radius:
-            return True
-    return False
-
-
 CLUTTER = {"clothes": dict(label="pile of clothes", category="clothing", material="cotton", size_m=[0.45, 0.4, 0.2], mass_kg=2.0),
            "box": dict(label="cardboard box of papers", category="box", material="cardboard", size_m=[0.4, 0.3, 0.3], mass_kg=3.0),
            "blanket": dict(label="throw blanket", category="blanket", material="wool", size_m=[0.5, 0.4, 0.1], mass_kg=1.2)}

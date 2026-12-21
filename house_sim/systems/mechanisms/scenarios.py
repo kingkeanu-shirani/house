@@ -171,11 +171,6 @@ def door_helper(ctx, door=None, kind="interior", room=None, mech=None, hidden=No
     rooms = c["rooms"]
     if rooms[a].get("outdoor") and not rooms[b].get("outdoor"):
         inside, outside = b, a
-    elif rooms[b].get("outdoor") and not rooms[a].get("outdoor"):
-        inside, outside = a, b
-    elif rooms[b].get("type") in ("coat_closet", "linen_closet", "utility_closet", "pantry", "shed", "garage", "bedroom", "master_bedroom",
-                                   "bathroom", "office", "laundry_room", "half_bath", "nursery", "guest_room"):
-        inside, outside = a, b
     else:
         inside, outside = a, b
     _merge_mech(rec, mech, hidden)

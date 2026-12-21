@@ -24,7 +24,6 @@ no_go           a time-window no-go rule on a room
 leveling        an appliance/furniture on leveling feet over an uneven floor; binds corrective feet
 """
 import copy
-import math
 
 from ...generator.place import Placer  # noqa: F401
 from ...kernel import geometry

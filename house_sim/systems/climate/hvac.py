@@ -150,11 +150,6 @@ def household_limits(state, tid=None):
 
 # ---------------------------------------------------------------------------------------------
 # guards and setting semantics
-
-def _thermo_like(rec):
-    return C.is_kind(rec, "thermostat", "mini_split")
-
-
 @before("set", order=45)
 def _validate_climate_set(ctx):
     w = ctx.w

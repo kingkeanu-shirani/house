@@ -25,7 +25,6 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import system
 from ...kernel.predicates import root_room
-from ..core import add_soil, release_from_hands
 from . import common as C
 from . import hardening as H
 

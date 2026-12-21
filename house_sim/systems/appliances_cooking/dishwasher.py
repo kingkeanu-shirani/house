@@ -20,14 +20,12 @@ crystal etches, gold trim fades, aluminium discolours), plastics on the bottom r
 rack hold pooled water that drips onto the bottom rack if it is unloaded first. A clean load stays "clean" until it
 is emptied; loading dirty dishes into it mixes the load (hidden _dw.mixed).
 """
-import json
 import math
 
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook
-from ..core import place_item, release_from_hands
 from . import common as C
 from . import hardening as H
 from . import percept as P

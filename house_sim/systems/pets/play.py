@@ -17,7 +17,7 @@ import math
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.phys import impact
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after, before
 from ...kernel.predicates import root_room
 from ..core import release_from_hands

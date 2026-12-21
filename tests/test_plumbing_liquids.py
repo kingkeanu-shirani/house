@@ -12,7 +12,7 @@ import re
 import unittest
 
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import ACTIONS, FURNISHERS, INVARIANTS, SCENARIO_HELPERS, SKILLS, load_domains
+from house_sim.kernel.plugins import ACTIONS, FURNISHERS, INVARIANTS, SCENARIO_HELPERS, load_domains
 from house_sim.kernel.predicates import check
 from house_sim.kernel.registry import default_registry
 

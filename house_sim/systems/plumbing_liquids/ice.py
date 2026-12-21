@@ -34,13 +34,6 @@ CUBE_G = 25.0
 FREEZE_K = 20140.0
 
 
-def is_ice_source(rec):
-    if rec.get("ice_bin") or rec.get("ice_maker") or rec.get("ice_tray"):
-        return True
-    food = rec.get("food") or {}
-    return food.get("kind") == "ice"
-
-
 def ice_available(rec):
     if rec.get("ice_tray"):
         return C.num(rec.get("ice_g")) if C.num(rec.get("frozen_frac")) >= 1.0 or rec.get("released") else 0.0

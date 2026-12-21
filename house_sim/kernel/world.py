@@ -398,10 +398,6 @@ class WriterLog(Mapping):
         entry = self._placement.get(eid)
         return clone(entry[1]) if entry is not None else None
 
-    def placement_time(self, eid):
-        entry = self._placement.get(eid)
-        return entry[0] if entry is not None else None
-
     def created_by(self, rid):
         """(class, name, t) of rid's creation during the episode, or None (it existed at the baseline)."""
         return self._created.get(rid)
@@ -1489,9 +1485,6 @@ class World:
                 continue
             result.append(eid)
         return result
-
-    def rooms_of_type(self, room_type):
-        return sorted(r for r, room in self.s["rooms"].items() if room.get("type") == room_type)
 
     def emit(self, kind, **data):
         log = self.sec("event_log")

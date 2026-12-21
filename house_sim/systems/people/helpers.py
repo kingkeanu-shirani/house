@@ -98,11 +98,6 @@ def _occupied(ctx, rid):
     return set(ctx.placer._occupied(rid))
 
 
-def _free(ctx, rid, cell):
-    cols, rows = geometry.grid_size(ctx.config["rooms"][rid])
-    return 0 <= cell[0] < cols and 0 <= cell[1] < rows and tuple(cell) not in _occupied(ctx, rid)
-
-
 def _place_at(ctx, rid, type_name, cell, eid=None, check=True, **props):
     """Put a furniture-like entity with its top-left cell at `cell` (None if cells are taken or it cuts a doorway off)."""
     record = ctx.reg.make(type_name, rid, **props)
@@ -265,13 +260,6 @@ def _event(ctx, at_s, effect, args):
 
 def _memory(ctx, key, value):
     ctx.config.setdefault("memory", {})[key] = {"value": copy.deepcopy(value), "time_s": -1, "scope": "household"}
-
-
-def _door_between(ctx, a, b):
-    for cid, conn in sorted(ctx.config.get("connections", {}).items()):
-        if set(conn["rooms"]) == {a, b} and conn.get("door"):
-            return conn["door"]
-    return None
 
 
 def _lights_on(ctx, rooms):

@@ -26,7 +26,7 @@ import math
 
 from ...kernel import geometry
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from . import common as C
 from . import hardening as H
 from . import percept

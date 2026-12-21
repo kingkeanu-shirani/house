@@ -822,13 +822,6 @@ def agents_in_room(state, rid):
     return out
 
 
-def connection_for_move(state, a, b, cid=None):
-    if cid and cid in state.get("connections", {}):
-        return cid
-    from ..core import connection_between
-    return connection_between(_W(state), a, b)
-
-
 class _W:
     """Minimal read-only world facade for helpers that only read state."""
 

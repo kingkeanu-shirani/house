@@ -21,13 +21,12 @@ Models (P-approx):
   flat after its seams are open, pressing air out; crushing full packages or pressurised cans
   is a hazard.
 """
-import math
 
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook
-from ..core import add_soil, check_handling, release_from_hands
+from ..core import add_soil, release_from_hands
 from . import common as C
 
 WRAP_PADDING_MM = {"bubble_wrap": 4.8, "packing_paper": 3.0, "newspaper": 2.0, "towel": 5.0, "blanket": 10.0, "moving_blanket": 10.0,
@@ -191,7 +190,7 @@ def unwrap(ctx):
         loc = rec.get("location")
         for child in C.id_order(ctx, hidden):
             cm = w.mut(child)
-            cm["relation"] = "on" if loc in w.s["entities"] else "on"
+            cm["relation"] = "on"
             cm["location"] = loc if loc not in ("robot",) else w.robot["room"]
             if cm["location"] in w.s["rooms"]:
                 cm["pos"] = C.landing_cell(w, cm["location"])

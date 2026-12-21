@@ -59,7 +59,6 @@ the command itself, not Runner.do, whose perception commands come first.
 """
 import copy
 import json
-import re
 
 from ..generator import generate_house
 from ..kernel import camera as camera_mod

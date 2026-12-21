@@ -1980,8 +1980,7 @@ def _probe(c, ctx, guard, body, room):
             options = plugins.settings_steps(ctx.final_state or ctx.baseline, t, f)
             if options:
                 value, step = options[0]
-                return [[step]], [{"kind": "field_is", "entity": t, "field": f if not f.startswith("settings.")
-                                   else f, "value": value}], None
+                return [[step]], [{"kind": "field_is", "entity": t, "field": f, "value": value}], None
         return None, None, "no settings skill knows another value of {}".format(narrowed or "any field")
     if guard in ("removed", "lost"):
         items = _portable_outside(ctx, room)

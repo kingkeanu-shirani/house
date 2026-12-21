@@ -13,7 +13,6 @@ from ...kernel.plugins import skill
 from ...tasks import skills as base
 from ...tasks.skills import held_items as _held, plan_error as _err
 from . import common as C
-from . import fasteners as F
 
 
 TRIP_KINDS = ("trip",)

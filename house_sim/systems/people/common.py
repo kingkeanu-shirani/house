@@ -403,10 +403,6 @@ def side_of(facing_deg, origin, point):
     return "right" if cross > 0 else "left"
 
 
-def chebyshev_cells(a, b):
-    return geometry.chebyshev(tuple(a), tuple(b))
-
-
 # people's static indexes (kernel World.static_index): name -> (predicate over static fields, every field it reads).
 # The declared reads let the kernel evaluate a build on the plain records while a step's journal is empty (it then
 # needs no read views), and strict mode checks them; the content is the same as without them.

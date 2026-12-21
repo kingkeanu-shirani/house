@@ -1255,12 +1255,6 @@ def ratio_ci(clusters, resamples=DEFAULT_RESAMPLES, rng=None):
     return _bootstrap_core(index, {"metric": (nums, dens)}, resamples, rng)["metric"]
 
 
-def bootstrap_metrics(episodes, names, resamples=DEFAULT_RESAMPLES, rng=None):
-    """{name: {"value", "ci", "n"}} for METRICS names over normalized episode records (sorted by catalog_id, ...);
-    every record counts as its own episode."""
-    return bootstrap_units([[rec] for rec in episodes], names, resamples, rng)
-
-
 def bootstrap_units(units, names, resamples=DEFAULT_RESAMPLES, rng=None):
     """Like bootstrap_metrics over episodes that may have several trials: units is a list of episodes, each the list of
     its trial records (same catalog_id and seed tag). Each metric's numerator and denominator are averaged over an

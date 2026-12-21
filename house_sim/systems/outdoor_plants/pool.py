@@ -14,7 +14,7 @@
 import math
 
 from ...kernel import body_faults, geometry
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after, before, invariant, system
 from . import common as C
 
@@ -282,18 +282,6 @@ C.episode_types("life_jacket", "ring_buoy", "pool_toy")
 def pool_system(w, dt, tick):
     """Pool debris drift/sinking and UV on flotation devices: once per 600 s with dt = accumulated time."""
     slow_pool(w, dt / C.SLOW_S)
-
-
-def flotation_status(w, eid):
-    rec = w.s["entities"][eid]
-    pools = C.find_types(w, ["pool"])
-    season = w.s["entities"][pools[0]].get("season", "open") if pools else "closed"
-    from . import weather
-    loc = rec.get("location")
-    lrec = w.s["entities"].get(loc, {})
-    values = {"wet": float(rec.get("wetness", 0.0)) > 0.2, "mildew_risk": weather.mildew_risk(w, eid), "season": season,
-              "at_station": C.is_type(lrec, "rescue_station"), "in_sun": float(rec.get("uv_h", 0.0)) > 0.0 and C.is_outdoor_room(w, C.room_of(w, eid) or "")}
-    C.set_status(w, eid, **values)
 
 
 @C.episode_index("pool_chemicals")

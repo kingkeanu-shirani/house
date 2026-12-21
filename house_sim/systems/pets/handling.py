@@ -20,7 +20,6 @@ from ...kernel import clock, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after
-from ...kernel.predicates import root_room
 from ..core import release_from_hands
 from . import behavior as B
 from . import common as C

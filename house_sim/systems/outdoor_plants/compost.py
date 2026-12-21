@@ -15,7 +15,7 @@ covered with browns or buried by turning.
 """
 import math
 
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after, inspector, observer, system
 from . import common as C
 

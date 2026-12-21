@@ -13,7 +13,6 @@
                                                                           domain's verbs: the plan step of the settings
                                                                           skills (verify.py, VERIFY_HARDENING 10.3)
 """
-import json
 
 from ...kernel import geometry
 from ...kernel.plugins import skill

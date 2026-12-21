@@ -20,7 +20,7 @@ from ...kernel.phys import impact as phys_impact, lawbook, statics as phys_stati
 from ...kernel.phys import props as phys_props, thermal as phys_thermal
 from ...kernel.plugins import after, before, hook
 from ..core import subtree_mass
-from .common import admin_facts, drop_cell, sheet_count, visual_event
+from .common import admin_facts, drop_cell, visual_event
 from .common import require_readable
 from .perceive import dumps, hide_on, order_ids, realism_of, tier_on
 

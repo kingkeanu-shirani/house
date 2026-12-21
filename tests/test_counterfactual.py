@@ -5,7 +5,7 @@ import copy
 import json
 import unittest
 
-from house_sim.kernel import counterfactual, ledger
+from house_sim.kernel import ledger
 from house_sim.kernel.counterfactual import Projections, diverges, interval_for, project, rollout, value_at
 from house_sim.kernel.engine import HouseEnv
 from house_sim.world import make_house, object_record

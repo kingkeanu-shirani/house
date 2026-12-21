@@ -2,7 +2,6 @@
 
 Nothing here mutates state except through the World passed in (journaled).
 """
-import datetime
 import re
 
 from ...kernel import body, camera, clock, geometry, timeline
@@ -58,29 +57,8 @@ def child_reach_m(age):
     return ADULT_REACH_M
 
 
-def person_reach_m(p):
-    """Comfortable reach height for a resident (used for 'within the owner's reach')."""
-    if p is None:
-        return ADULT_REACH_M
-    if p.get("reach_m"):
-        return float(p["reach_m"])
-    if is_child(p):
-        return child_reach_m(p.get("age"))
-    mobility = (p.get("abilities") or {}).get("mobility")
-    if mobility in ("wheelchair", "seated"):
-        return SEATED_REACH_M
-    if p.get("role") == "elderly" or mobility in ("cane", "walker"):
-        return ELDER_NO_CLIMB_M
-    return ADULT_REACH_M
-
-
 def children(state):
     return sorted(pid for pid, p in state.get("people", {}).items() if is_child(p))
-
-
-def youngest_child_age(state):
-    ages = [float(p.get("age", 6)) for p in state.get("people", {}).values() if is_child(p)]
-    return min(ages) if ages else None
 
 
 def ancestors(state, eid):
@@ -155,15 +133,6 @@ def geometry_room(state, eid):
 def today(state):
     """The household's date by its wall clock (clock.wall: daylight saving time where the clock keeps it)."""
     return clock.wall(state).date()
-
-
-def parse_date(text):
-    if not text:
-        return None
-    try:
-        return datetime.date.fromisoformat(str(text)[:10])
-    except ValueError:
-        return None
 
 
 def weekday(state):
@@ -425,17 +394,6 @@ def units_metric(state):
     return state.get("metadata", {}).get("units", "metric") != "imperial"
 
 
-def mass_text(kg, metric, resolution_kg=0.001):
-    if metric:
-        if kg < 1.0:
-            return "{} g".format(int(round(kg * 1000)))
-        return "{:.2f} kg".format(round(kg / resolution_kg) * resolution_kg)
-    oz = kg * 35.274
-    if oz < 16:
-        return "{:.1f} oz".format(oz)
-    return "{:.2f} lb".format(kg * 2.20462)
-
-
 def deny(message, category="precondition"):
     raise ActionError(message, category)
 
@@ -512,10 +470,6 @@ def refresh_paper(record):
     record["mass_kg"] = round(grammage * area * n, 5)
     record["volume_l"] = round(area * 0.0001 * n * 1000.0, 5)
     return record
-
-
-def new_eid(w, stem):
-    return w.new_id(stem)
 
 
 # ----------------------------------------------------------------------

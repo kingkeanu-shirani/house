@@ -23,8 +23,8 @@ import unittest
 from house_sim.kernel import ledger, speech
 from house_sim.kernel.actions import NOVEL_OPERATE_MESSAGE
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import (BEFORE, DERIVED_FIELDS, HOOKS, MESS_KINDS, load_domains, mess_kind,
-                                      run_hooks, settings_steps)
+from house_sim.kernel.plugins import (BEFORE, DERIVED_FIELDS, MESS_KINDS, load_domains, mess_kind, run_hooks,
+                                      settings_steps)
 from house_sim.kernel.predicates import MISSING
 
 load_domains()

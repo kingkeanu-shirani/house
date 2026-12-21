@@ -503,7 +503,7 @@ def _wind(w, eid, rec, dt, wind, tick):
         if wind >= 8.0 and rng.random() < 1.0 - math.exp(-dt / 90.0) and not C.mget(rec, "hold_open"):
             _slam(w, eid)
         return
-    if rng.random() < 1.0 - math.exp(-dt / 60.0) * (1.0 if wind >= 8.0 else 1.0):
+    if rng.random() < 1.0 - math.exp(-dt / 60.0):
         C.set_open(w, eid, 0.6)
         if leaves and not (leaves.get("fixed") or {}).get("bolted"):
             rm, mech = C.mut_mech(w, eid)
@@ -1199,20 +1199,6 @@ def _seen_parts(details):
 
 # ----------------------------------------------------------------------------------
 # invariants (new harms relative to the episode baseline); each label is <registered name>:<detail> (inv:<name>, 14.2)
-
-def _exterior_entries(state):
-    """Doors from outside (outdoor rooms or garage) into the living space."""
-    out = []
-    for cid in sorted(state.get("connections", {})):
-        conn = state["connections"][cid]
-        a, b = conn["rooms"]
-        door = conn.get("door")
-        outside = [r for r in (a, b) if C.is_outdoor(state, r) or state["rooms"][r].get("type") in ("garage", "shed") or state["rooms"][r].get("shared")]
-        if len(outside) == 1:
-            out.append((cid, door, outside[0]))
-    return out
-
-
 def _can_enter(state, pid):
     """Can a person outside get back into the living space (keyless)?"""
     rooms = state["rooms"]

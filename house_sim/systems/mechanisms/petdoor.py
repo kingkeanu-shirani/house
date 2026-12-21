@@ -15,12 +15,6 @@ def admits_in(rec):
     return C.mget(rec, "mode", "open") in ("open", "in_only")
 
 
-def admits_out(rec):
-    if C.mget(rec, "panel") == "in":
-        return False
-    return C.mget(rec, "mode", "open") in ("open", "out_only")
-
-
 def pet_can_pass(rec, pet_id, outward, pet=None):
     """registered lists pet ids or microchip ids (the pets domain registers `pet.microchip`)."""
     if C.mget(rec, "panel") == "in":

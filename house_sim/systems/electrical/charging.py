@@ -24,7 +24,6 @@ from ...kernel.errors import ActionError, require
 from ...kernel.plugins import before, hook, system
 from . import common as C
 from . import hardening as H
-from . import percept
 from . import power as P
 from . import cables as K
 
@@ -545,12 +544,6 @@ def _ev_lock(ctx):
     if car and (state["entities"].get(car) or {}).get("charge_session") == "active":
         m = w.mut(car)
         m["charge_session"] = "stopped"
-
-
-def unit_status(state, eid):
-    rec = state["entities"][eid]
-    return {"battery_level_pct": int(round(C.num(rec.get("battery_level"), 0) * 100)), "charging": bool(rec.get("charging")),
-            "status": rec.get("charge_status")}
 
 
 @hook("setting_changed")

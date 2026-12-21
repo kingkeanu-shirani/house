@@ -750,11 +750,6 @@ def carry_after_walk_to(ctx, result):
 
 # ----------------------------------------------------------------------------------
 # throw / catch
-
-def _throw_inverse(ctx, before):
-    return None
-
-
 REF_PRECISION_MM = 2.0       # a humanoid hand's positioning precision (profiles.json grippers.hand): throw errors scale with it
 CATCH_PRECISION_MM = 6.0     # a hand that cannot place itself within this (dark, dirty lens, weak arm) fumbles a catch
 

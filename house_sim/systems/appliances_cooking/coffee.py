@@ -19,7 +19,7 @@ import math
 
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, before, hook
+from ...kernel.plugins import after, hook
 from . import common as C
 from . import percept as P
 

@@ -6,7 +6,7 @@ Derived ``mech`` fields refreshed whenever a window moves: clear_opening_m2 (low
 fully opens half the frame; a casement opens all of it; a guard blocks it), egress_ready (clear
 opening >= 0.53 m2 = 5.7 sq ft, IRC R310, guard released, screen out of the way).
 """
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import hook
 from . import closures as K
 from . import common as C

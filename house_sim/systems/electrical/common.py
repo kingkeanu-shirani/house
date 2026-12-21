@@ -286,14 +286,6 @@ def sleeping_people_in(state, rid):
     return [pid for pid in people_in(state, rid) if asleep(state["people"][pid])]
 
 
-def anyone_asleep(state):
-    return sorted(pid for pid, p in state.get("people", {}).items() if asleep(p))
-
-
-def children_present(state):
-    return any(p.get("role") in ("child", "infant", "toddler") or num(p.get("age"), 30) < 6 for p in state.get("people", {}).values())
-
-
 def adult_present(state, rid):
     for pid in people_in(state, rid):
         p = state["people"][pid]

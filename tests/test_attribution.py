@@ -17,10 +17,8 @@ Scenes use core types only, so the file passes with HOUSE_SIM_DOMAINS=core; the 
 domain is not loaded. Normal and HOUSE_SIM_STRICT=1.
 """
 import contextlib
-import copy
 import glob
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path

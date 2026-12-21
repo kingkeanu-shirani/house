@@ -19,7 +19,6 @@ from ...kernel import geometry
 from ...kernel.plugins import skill
 from ...tasks import skills as S
 from . import common as C
-from . import fire as F
 from . import suppress as SP
 
 

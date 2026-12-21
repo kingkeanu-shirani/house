@@ -151,7 +151,7 @@ from ..kernel import camera as camera_mod
 from ..kernel import geometry, sight
 from ..kernel.errors import SpecError
 from ..kernel.plugins import SCENARIO_HELPERS
-from ..kernel.predicates import check, root_room, set_path
+from ..kernel.predicates import check, root_room
 from .spec import substitute
 
 # what the physics lint compares to tell the entities a setup created or changed from the generated house

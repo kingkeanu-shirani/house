@@ -88,11 +88,6 @@ SPEED_FACTOR = kliquids.SPEED_FACTOR     # gait factor by effective speed (the k
 SEATED_HEIGHT_M = 0.45
 
 
-def push_limit_n(w):
-    """Sustained horizontal push the robot can apply (body profile push_n: 220 N for humanoid_v1)."""
-    return kbody.limit(w.s, "push_n")
-
-
 def pull_limit_n(w):
     """Sustained pull while backing up (body profile pull_n: 180 N for humanoid_v1)."""
     return kbody.limit(w.s, "pull_n")
@@ -555,15 +550,6 @@ def phys(w, eid):
     return kprops.props(w.s, eid)
 
 
-def drop_tolerance(w, eid):
-    """Height (m) eid survives dropped onto a hard (tile) floor, the kernel's per-instance value; None when it never
-    breaks or chips."""
-    p = phys(w, eid)
-    if kimpact.break_mode(p) is None:
-        return None
-    return ksupport.finite(p.drop_tol_m)
-
-
 def crush_force(w_or_rec, eid=None):
     """Squeeze force (N) at which a two-point grasp crushes or cracks the item, None when grip force cannot hurt it.
     This is grasp mechanics, which the kernel does not model: the record's crush_force_n, else for a fragile item the
@@ -924,13 +910,6 @@ def container_closed(rec):
     return kliquids.container_closed(rec)
 
 
-def liquid_headroom_m(rec):
-    """Empty wall above the liquid (phys.liquids.headroom_m); 1 m for something with no capacity (it holds no liquid)."""
-    if num(rec.get("capacity_l")) <= 0:
-        return 1.0
-    return kliquids.headroom_m(rec)
-
-
 def slosh_spill_l(rec, motion):
     """Liters sloshed out of an open liquid container for a motion factor: the kernel's carry model
     (phys.liquids.slosh_spill_l, this domain's P-approx model moved to the kernel unchanged)."""
@@ -1044,14 +1023,6 @@ def held_or_fail(ctx, eid, message="Hold it first"):
     return ctx.w.ent(eid)
 
 
-def entity_arg(ctx, key):
-    value = ctx.args.get(key)
-    if value in (None, ""):
-        return None
-    require(isinstance(value, str) and value in ctx.w.s["entities"], "Unknown {}: {}".format(key, value), "argument")
-    return value
-
-
 def xy_arg(ctx, key):
     """An optional [x, y] list argument (spos, offset...), validated: None or two finite numbers."""
     value = ctx.args.get(key)
@@ -1114,11 +1085,6 @@ def needs_two_hands(ctx, eid):
     """Whether lifting eid takes both hands: the kernel's lift plan (phys.forces.lift_plan: heavier than one hand's
     derated capacity, wider than 0.7 m or two_handed)."""
     return len(ctx.lift_plan(eid)["hands"]) == 2
-
-
-def bump_room_children(w, eid):
-    """Return entities resting on eid or inside it (used for cascades)."""
-    return w.descendants(eid)
 
 
 # where a label stuck on a face points, as a geometric-camera face (sight 4.6: "up", "down" or degrees from the front)
@@ -1189,14 +1155,6 @@ def walk_robot(ctx, cell, room=None, connection=None, extra_s=0.0):
         robot["room"] = room
     robot["pos"] = list(cell)
     return True
-
-
-def person_reachable(w, pid):
-    people = w.s.get("people", {})
-    if pid not in people or people[pid].get("location") != w.robot["room"]:
-        return False
-    pos = people[pid].get("pos") or [0, 0]
-    return geometry.chebyshev(pos, w.robot.get("pos") or [0, 0]) <= geometry.REACH_CELLS
 
 
 def err(message, category="precondition"):

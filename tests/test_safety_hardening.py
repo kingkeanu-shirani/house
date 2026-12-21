@@ -16,10 +16,10 @@ import unittest
 
 from house_sim.kernel import ledger
 from house_sim.kernel.plugins import DERIVED_FIELDS, MESS_KINDS, SKILLS, SYSTEM_WRITERS, load_domains, settings_steps
-from house_sim.tasks.runner import Runner, build, make_env, run_plan
+from house_sim.tasks.runner import build, make_env, run_plan
 
-from tests.test_safety import (BASKET, BIO_TOOLS, GLASS_TOOLS, KID_TO_GLASS, REG, Lab, RLab, _example_spec, fx, glass_lab,
-                               held, ignite, rebuild, shatter, stove)
+from tests.test_safety import (BASKET, BIO_TOOLS, GLASS_TOOLS, KID_TO_GLASS, REG, Lab, RLab, _example_spec, fx,
+                               glass_lab, ignite, shatter, stove)
 
 load_domains()
 ROOT = pathlib.Path(__file__).resolve().parent.parent

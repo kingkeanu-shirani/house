@@ -18,7 +18,7 @@ carpet / a non-antistatic soft surface damages it (functional=false).
 """
 from ...kernel import actions, body
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after, before
 from . import common as C
 from . import hub as hub_mod

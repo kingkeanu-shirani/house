@@ -14,7 +14,7 @@ bed_state (visible on the bed) summarises the layers for authors and agents.
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ..core import release_from_hands, place_item
+from ..core import release_from_hands
 from . import model as M
 from . import signals as S
 from .dry import TEXTILE_TICKERS

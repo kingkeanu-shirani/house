@@ -201,7 +201,6 @@ class RegistrationTests(unittest.TestCase):
 
     def test_generated_houses_valid_and_daylight_unchanged(self):
         from house_sim.generator import generate_house
-        from house_sim.kernel.perception import light_level
         for seed in (0, 1, 2, 41, 97):
             env = HouseEnv(generate_house(seed), seed=seed)
             state = env.world.s
@@ -2134,7 +2133,7 @@ class IntegrationRoundTests(unittest.TestCase):
         self.assertIsNone(plugins.SYSTEM_PERIODS.get("mechanisms.tick"))
 
     def test_reference_routing_reaches_a_window_behind_a_sofa(self):
-        from house_sim.tasks.runner import PlanError, Runner
+        from house_sim.tasks.runner import Runner
         h = House()
         h.mech("win_living", {"kind": "sash_window", "open_frac": 0.5}, open=True, locked=False, mount_height_m=0.9)
         h.add("sofa", "generic_item", "living", pos=[1, 1], label="sofa", size_m=[2.0, 0.9, 0.8], blocks_path=True, portable=False)

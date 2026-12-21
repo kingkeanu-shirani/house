@@ -16,11 +16,10 @@ Invariant appliances_cooking.always_on_off: an always-on appliance (fridge, free
 start is off or unpowered now.
 """
 import copy
-import json
 
-from ...kernel import geometry, timeline
+from ...kernel import timeline
 from ...kernel.actions import NOVEL_OPERATE_MESSAGE
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import ActionError
 from ...kernel.plugins import after, answerer, before, inspector, invariant, observer
 from . import common as C
 from . import percept as P
