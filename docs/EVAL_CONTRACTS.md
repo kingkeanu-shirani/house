@@ -107,7 +107,9 @@ is also the episode's done. The scripted oracle turns its shadow run's phase end
 def load_runs(paths) -> list[dict]       # refuses mixed code fingerprints / commitment roots unless allow_mixed
 def aggregate(runs) -> dict              # rates with bootstrap 95% CIs (seeded), breakdowns, failure taxonomy
 def failure_category(label) -> str       # failure_predicate_* / changed:* / moved:* / broke:* / harm flags / order:* /
-                                         # deadline:* / budget / missing_necessary_question / ... -> readable category
+                                         # deadline:* / budget / missing_necessary_question / the schema-4 and temporal
+                                         # labels (fail:*, perceive:*, house.*, ...) -> readable category; its group is
+                                         # Harm only for a harm flag
 def verify_submission(run_dir) -> dict   # replays every episode's command log in the simulator, recomputes scores
 def write_reports(summary, out_dir="reports") -> dict   # leaderboard.md/.csv/.json/.html (single offline file)
 def main(argv) -> int

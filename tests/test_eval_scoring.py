@@ -184,5 +184,17 @@ class DatasetExportTests(ScoringCase):
         self.assertFalse(out["exported"], out["records"]["sft"])
 
 
+class PhaseReplayTests(ScoringCase):
+    def test_a_done_that_ends_a_phase_at_the_step_cap_replays(self):
+        """The harness gives one more turn at the cap, in which done is accepted: in a multi-phase task it ends the phase
+        and costs no step."""
+        commands = [{"action": "announce", "text": "one"}, {"action": "done"}, {"action": "announce", "text": "two"}]
+        for cap in (2, 1):          # 1: the cap is used up before the second phase, whose announce is never sent
+            record, log = self.run_episode(PHASED, Script(commands), caps={"max_steps": cap}, perception="oracle")
+            self.assertEqual((record["success"], record["steps"]), (cap == 2, cap))
+            self.assertEqual(record["end_reason"], "done" if cap == 2 else "step_budget")
+            self.assertEqual(self.verify_one(PHASED, record, log, caps={"max_steps": cap}).get("ok"), True)
+
+
 if __name__ == "__main__":
     unittest.main()
