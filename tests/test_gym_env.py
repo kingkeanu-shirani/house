@@ -198,7 +198,8 @@ class TestProtocol(unittest.TestCase):
         """The harness's own prompt asks for named parameters under "params"; prose and a memory note are allowed."""
         env = HouseTaskEnv(sample_ids()[0])
         env.reset(seed=1)
-        for text in ('{"action": "wait", "params": {"seconds": 5}, "note": "waiting"}', '{"action": "wait", "seconds": 5}',
+        for text in ('{"action": "wait", "params": {"seconds": 5}, "note": "waiting"}',
+                     '{"action": "wait", "seconds": 5}',
                      'I will wait.\n```json\n{"action": "wait", "params": {"seconds": 5}}\n```'):
             obs, reward, terminated, truncated, info = env.step(text)
             self.assertTrue(obs["last_result"]["ok"], (text, obs["last_result"]))
@@ -347,7 +348,7 @@ class TestTrainingHelpers(unittest.TestCase):
 
     def test_a_completion_parses_back_to_its_command_even_with_a_note_parameter(self):
         ht = training_helpers()
-        for command in ({"action": "add_to_list", "target": "shopping", "item": "dish soap", "note": "refill for the pump"},
+        for command in ({"action": "add_to_list", "target": "shopping", "item": "dish soap", "note": "for the pump"},
                         {"action": "wait", "seconds": 5}):
             self.assertEqual(llm.to_command(ht._reply(command)[0]["content"]), (command, None))
 

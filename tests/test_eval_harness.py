@@ -444,11 +444,12 @@ class TestCaps(Temp):
         self.assertEqual(summary["episodes"], info["episodes_run"])
 
     def test_a_run_whose_money_cap_only_cut_running_episodes_is_incomplete(self):
-        """Nothing was skipped, but the run's money ended the last episode, not the agent: never a complete, ranked run."""
-        # a request reserves about $0.035 (95 KB prompt) and costs $0.105 once: the first episode ends on its second turn
+        """Nothing was skipped, but the run's money, not the agent, ended the last episode: no complete, ranked run."""
+        # a request reserves about $0.035 (95 KB prompt) and costs $0.105: the episode ends on its second turn
         out = self.tmp / "run"
-        summary = R.run("mock", "dev", [record(WET)], out, caps={"max_cost_usd": 0.12}, verify="none", seeds=[0], emit=None,
-                        agent_options={"responses": [{"action": "look"}] * 50, "usage": self.BIG, "max_output_tokens": 1000})
+        summary = R.run("mock", "dev", [record(WET)], out, caps={"max_cost_usd": 0.12}, verify="none", seeds=[0],
+                        emit=None, agent_options={"responses": [{"action": "look"}] * 50, "usage": self.BIG,
+                                                  "max_output_tokens": 1000})
         info = json.loads((out / "run.json").read_text(encoding="utf-8"))
         self.assertEqual((summary["end_reasons"], info["episodes_skipped"]), ({"run_cost_cap": 1}, 0))
         self.assertEqual((info["status"], info["skipped_reason"]), ("incomplete", "run cost cap reached"))
@@ -462,7 +463,8 @@ class TestCaps(Temp):
         """0 read as "no limit" would start the whole selection of a paid agent."""
         for filters, caps in (({"limit": 0}, None), ({"limit": -1}, None), ({}, {"max_steps": 0})):
             with self.assertRaisesRegex(ValueError, "at least 1"):
-                R.run("mock", "dev", [record(WET)], self.tmp / "run", caps=caps, verify="none", seeds=[0], emit=None, **filters)
+                R.run("mock", "dev", [record(WET)], self.tmp / "run", caps=caps, verify="none", seeds=[0], emit=None,
+                      **filters)
         self.assertFalse((self.tmp / "run").exists())
         self.assertEqual(R.run_episode(record(WET), episode(WET), ScriptAgent([{"action": "look"}]),
                                        caps={"max_steps": 0})["steps"], 0)
@@ -1144,7 +1146,8 @@ class TestBookedCost(Temp):
     HAIKU, OPUS = "claude-haiku-5-5", "claude-opus-5-5"
     USAGE = {"input_tokens": 1000000, "output_tokens": 100000}
     GATEWAY = {"provider": "openai-compatible", "model": "gpt-x", "base_url": "https://gw.example.com/v1",
-               "max_output_tokens": 100, "prices": {"providers": {"openai-compatible": {"gpt-x": {"input": 10.0, "output": 30.0}}}}}
+               "max_output_tokens": 100,
+               "prices": {"providers": {"openai-compatible": {"gpt-x": {"input": 10.0, "output": 30.0}}}}}
 
     def play(self, handler, calls=1, cap=None, **options):
         """-> (agent, ledger, the error that stopped it): `calls` turns against an injected transport."""
@@ -1168,17 +1171,18 @@ class TestBookedCost(Temp):
 
     def test_a_fallback_answer_is_booked_at_the_price_of_the_model_that_served_it(self):
         listed = [{"model": self.OPUS}]
-        for fallbacks, served, want in ((listed, self.OPUS, self.OPUS), (listed, self.OPUS + "-20260801", self.OPUS),
-                                        (listed, self.HAIKU, self.HAIKU), (listed, self.HAIKU + "-20260801", self.HAIKU),
-                                        ("default", self.OPUS, self.OPUS), (listed, "claude-new-9", "default"),
-                                        (None, "gateway-alias", self.HAIKU)):
+        for fallbacks, served, want in (
+                (listed, self.OPUS, self.OPUS), (listed, self.OPUS + "-20260801", self.OPUS),
+                (listed, self.HAIKU, self.HAIKU), (listed, self.HAIKU + "-20260801", self.HAIKU),
+                ("default", self.OPUS, self.OPUS), (listed, "claude-new-9", "default"),
+                (None, "gateway-alias", self.HAIKU)):
             agent, ledger, error = self.play(self.answer(served), model=self.HAIKU, fallbacks=fallbacks)
             self.assertIsNone(error)
             self.assertAlmostEqual(ledger.spent, self.cost(want), msg=(fallbacks, served))
             self.assertAlmostEqual(agent.usage()["cost_usd"], self.cost(want), places=6)
 
     def test_a_request_with_fallbacks_reserves_at_the_dearest_price(self):
-        cap = 0.1           # above a haiku answer's worst case (8000 output tokens: $0.004), below an opus one's ($0.16)
+        cap = 0.1       # above a haiku answer's worst case (8000 output tokens: $0.004), below an opus one's ($0.16)
         self.assertIsNone(self.play(self.answer(self.HAIKU, {"input_tokens": 1}), model=self.HAIKU, cap=cap)[2])
         for fallbacks in ([{"model": self.OPUS}], "default"):
             agent, _, error = self.play(self.answer(self.HAIKU), model=self.HAIKU, cap=cap, fallbacks=fallbacks)
@@ -1189,7 +1193,8 @@ class TestBookedCost(Temp):
         answer = {"choices": [{"message": {"content": '{"action": "look"}'}, "finish_reason": "stop"}]}
         for missing in ({}, {"usage": None}, {"usage": {}}, {"usage": {"prompt_tokens": 0, "completion_tokens": 0}},
                         {"usage": "n/a"}, {"usage": {"prompt_tokens": "many"}}):
-            agent, ledger, error = self.play(lambda u, h, b: dict(answer, **missing), calls=200, cap=0.05, **self.GATEWAY)
+            agent, ledger, error = self.play(lambda u, h, b: dict(answer, **missing), calls=200, cap=0.05,
+                                             **self.GATEWAY)
             self.assertIsInstance(error, A.BudgetExceeded, missing)
             self.assertLess(agent.usage()["calls"], 20)
             self.assertAlmostEqual(ledger.reserved, 0.0)
@@ -1208,7 +1213,8 @@ class TestBookedCost(Temp):
         def busy_once(url, headers, body):
             sent.append(1)
             return [{"error": "busy"}] if len(sent) == 1 else L.anthropic_response({"action": "look"})
-        agent, ledger, error = self.play(busy_once, model=self.OPUS, cap=10.0, use_cache=True, cache_dir=self.tmp / "cache")
+        agent, ledger, error = self.play(busy_once, model=self.OPUS, cap=10.0, use_cache=True,
+                                         cache_dir=self.tmp / "cache")
         self.assertIsNone(error)
         self.assertEqual((len(sent), agent.usage()["retries"]), (2, 1))
         agent, ledger, error = self.play(lambda u, h, b: ["busy"], model=self.OPUS, cap=10.0, max_retries=1)
@@ -1226,7 +1232,8 @@ class TestPromptingAndPrices(unittest.TestCase):
         reply = {"action": "add_to_list", "target": "shopping", "note": "buy it today",
                  "params": {"item": "dish soap", "note": "refill for the pump"}}
         self.assertEqual(L.to_command(reply), (command, "buy it today"))
-        self.assertEqual(L.to_command(dict(command)), ({k: v for k, v in command.items() if k != "note"}, command["note"]))
+        plain = {k: v for k, v in command.items() if k != "note"}
+        self.assertEqual(L.to_command(command), (plain, command["note"]))
 
     def test_compact_observation(self):
         obs = {"instruction": "x", "perception": "realistic", "robot": {"pos": [0, 0]}, "pending": [], "last_answer": None,

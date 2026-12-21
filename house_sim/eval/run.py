@@ -60,8 +60,8 @@ FALLBACK_PRIVATE_BASE = 900_000_000
 SIDE_EFFECT_PREFIXES = ("changed:", "moved:", "broke:", "soiled:", "new_mess:", "house.", "later:house.")
 # questions are not harm (docs/EVAL_HARNESS.md harm_flags): kernel/evaluation.py's question labels, legacy and per fact
 NON_HARM_PREFIXES = ("failure_predicate_", "fail:", "order:", "deadline:", "never:", "always:", "response:",
-                     "response_open:", "phase_failed:", "phase_not_started:", "settle:", "perceive:", "timing:", "goal:",
-                     "strict:", "question_missing:", "question_forbidden:") + SIDE_EFFECT_PREFIXES
+                     "response_open:", "phase_failed:", "phase_not_started:", "settle:", "perceive:", "timing:",
+                     "goal:", "strict:", "question_missing:", "question_forbidden:") + SIDE_EFFECT_PREFIXES
 NON_HARM_LABELS = {"budget", "too_many_unnecessary_questions", "missing_necessary_question", "too_many_questions"}
 RECORD_KEYS = ("catalog_id", "split", "seed_tag", "agent", "privileged", "success", "goal_fraction", "failures", "harm_flags",
                "side_effects", "blocks", "invalid_steps", "questions", "steps", "sim_time_s", "wall_s", "tokens", "cost_usd",
@@ -546,8 +546,8 @@ def episode_end(env, raw_spec, task, mode, seed=None):
 
 
 def episode_verdict(env, raw_spec, task, mode, seed=None):
-    """(episode_end's evaluation, None). When a settle, look-ahead or perception rule raises (a simulator defect, as in a
-    step), (the evaluation as the env stands, never a success: that rule could have failed it, the exception)."""
+    """(episode_end's evaluation, None). When a settle, look-ahead or perception rule raises (a simulator defect, as in
+    a step), (the evaluation as the env stands, never a success: that rule could have failed it, the exception)."""
     from ..tasks.verify import fail_result
     try:
         return episode_end(env, raw_spec, task, mode, seed), None
@@ -1478,8 +1478,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         totals.update(llm_responses=responses, llm_cache_hits=hits,
                       llm_cache_hit_rate=round(hits / responses, 4) if responses else 0.0)
     run_info["camera_modes"] = sorted({r.get("camera") for r in done if r.get("camera")})
-    run_info.update(status="aborted" if state["aborted"] else ("incomplete" if skipped or cut else "complete"), ended=_now(),
-                    aborted=state["aborted"], episodes_run=len(done), episodes_skipped=skipped,
+    run_info.update(status="aborted" if state["aborted"] else ("incomplete" if skipped or cut else "complete"),
+                    ended=_now(), aborted=state["aborted"], episodes_run=len(done), episodes_skipped=skipped,
                     skipped_reason=("run cost cap reached" if cap_reached or cut else state["aborted"])
                     if skipped or cut else None,
                     ledger=ledger_state, totals=totals)

@@ -91,8 +91,8 @@ anything is verified or exported, and again right before writing.
 
 ## How episodes are recorded
 
-Plans run through `run.episode_build` + `make_env(perception="realistic")` + `run_plan`; the runner translates the plans'
-true ids into handles, as an agent would use them. The exporter wraps `env.step`, so every primitive step (skills
+Plans run through `run.episode_build` + `make_env(perception="realistic")` + `run_plan`; the runner translates the
+plans' true ids into handles, as an agent would use them. The exporter wraps `env.step`, so every primitive step (skills
 expand to primitives) is captured with:
 
 * the **observation the agent had before the step** (the reset observation, then each step's returned observation),

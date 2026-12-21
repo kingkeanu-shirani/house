@@ -315,8 +315,8 @@ def _trial_why(result):
 
 
 def verify_records_now(records, seeds=None, workers=None):
-    """verify_many on the dev seeds in each spec's own perception mode, judged by splits.filter_verified (a schema-4 spec
-    must be HARDENED); (verified, {catalog_id: reason})."""
+    """verify_many on the dev seeds in each spec's own perception mode, judged by splits.filter_verified (a schema-4
+    spec must be HARDENED); (verified, {catalog_id: reason})."""
     if not records:
         return [], OrderedDict()
     sp = splits_module()[0]

@@ -300,7 +300,7 @@ class EvidenceTests(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_verifying_now_keeps_a_schema_4_spec_only_when_hardened(self):
-        """As splits.filter_verified and the harness: PENDING_REVIEW and PENDING_GATE pass --check, they are not HARDENED."""
+        """As splits.filter_verified and the harness: a PENDING_REVIEW spec passes --check, it is not HARDENED."""
         from house_sim.tasks import verify
         records = [{"catalog_id": "T-{}".format(v), "spec": {"catalog_id": "T-{}".format(v), "schema": schema}}
                    for v, schema in (("HARDENED", 4), ("PENDING_REVIEW", 4), ("legacy", 3))]

@@ -134,8 +134,9 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   `face` / `look around` (`rows` 2) / `look up|down|left|right` / `peek`, `obs.camera` and `obs.lidar`.
 * **User turn**: instruction (the observation's `instruction` when it has one -- the current request of a
   multi-phase episode -- else the episode's), step number (`of at most N` when `--max-steps` is set: N is the limit that
-  holds, the lower of the cap and the task's own budget), the memory note, the last `history` (8) steps as `command -> ok|refused[category]: message`, and the compacted observation: empty fields
-  and unremarkable defaults (clean, looks dry, room temperature) dropped, lists capped at `max_list` (25), at most
+  holds, the lower of the cap and the task's own budget), the memory note, the last `history` (8) steps as
+  `command -> ok|refused[category]: message`, and the compacted observation: empty fields and
+  unremarkable defaults (clean, looks dry, room temperature) dropped, lists capped at `max_list` (25), at most
   `max_entities` (80) entities, nearest first, every handle verbatim, at most `max_obs_chars` (12000).
 * **Answer**: `{"action", "target", "destination", "params": {...}, "note"}`. `params` (and any other top-level
   keys) become named parameters; the top-level `note` replaces the running memory note (`max_note_chars` 1500), while a
@@ -157,8 +158,9 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   `fallbacks` (server-side refusal fallback, `"default"` or `[{"model": ...}]`) is **off by default** because a
   fallback model would silently answer under another model's name in the results; when enabled, transcripts record
   `served_model`, each answer is booked at the price of the model that served it, and each request reserves at the
-  dearest price among the model and its fallbacks (`"default"`: the provider's `default` tier). Any other form, or a fallback model that is not a plain model name, is refused before anything is
-  written. Usage: `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`.
+  dearest price among the model and its fallbacks (`"default"`: the provider's `default` tier). Any other form, or a
+  fallback model that is not a plain model name, is refused before anything is written. Usage:
+  `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`.
 * **openai-compatible**: `POST {base_url}/chat/completions`, `Authorization: Bearer $OPENAI_API_KEY` when set;
   `model`, `messages` (system + user), `temperature` (0.0 default), `max_tokens` (2000), `seed` when given,
   `response_format: {"type": "json_object"}` unless `json_mode=false`. Usage `prompt_tokens`,
@@ -299,8 +301,8 @@ environment, and replaces the secret values it knows wherever it writes or print
   worker processes, with reservations so parallel workers cannot overshoot together) against a worst case (prompt estimated
   at 3 characters per token at the higher of the input and cache-write prices, plus `max_output_tokens` of output).
   After each step the harness also checks the recorded totals. When the run ledger is exhausted, remaining episodes
-  are skipped (`run.json`: `episodes_skipped`, `skipped_reason`). A run that skipped episodes, or whose cap cut a running
-  one short (`end_reason` `run_cost_cap`), has `status` `incomplete`.
+  are skipped (`run.json`: `episodes_skipped`, `skipped_reason`). A run that skipped episodes, or whose cap cut a
+  running one short (`end_reason` `run_cost_cap`), has `status` `incomplete`.
 * **Response cache**: on disk (`--cache-dir`, `--no-cache`), so a rerun makes no calls (`usage.cache_hits`): the
   cache directory also keeps the secret `episode_nonce.key` from which a rerun's episodes get the same nonces and so
   the same handles (deleting it, or a fresh cache, gives new ones); it is written like the split key
@@ -373,8 +375,8 @@ python -m house_sim --run-agent "llm:openai-compatible:llama3.1:8b@http://localh
   `python -m house_sim --run-agent llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
 * Real LLM runs require `--allow-network` and the provider's key in the environment. Exit codes: 0 run complete
   (or cut by the cost cap), 1 aborted, 2 configuration error.
-* `--limit` and `--max-steps` must be at least 1: leave them out for no limit. Explicit `--seeds` must belong to the split
-  (dev: the published dev seeds, train: the train range).
+* `--limit` and `--max-steps` must be at least 1: leave them out for no limit. Explicit `--seeds` must belong to the
+  split (dev: the published dev seeds, train: the train range).
 * `--perception` defaults to `realistic` (the evaluation mode; the test split is always realistic). `oracle` forces
   oracle perception for dev/train debugging; `episode` uses each episode's own field from `splits.episodes`.
 * `--camera room|geometric` forces the camera mode of every episode (kernel v3.0); without it each spec's own

@@ -242,7 +242,7 @@ class GuardTests(Isolated):
                     S.episodes(split, example_specs(PAPER), seeds=[5, S.PRIVATE_BASE + 1])
 
     def test_an_explicit_seed_must_belong_to_the_split(self):
-        """A run labelled dev never holds train houses, nor the reverse (as the dataset exporter and the leaderboard)."""
+        """A run labelled dev never holds train houses, nor the reverse (as in the exporter and the leaderboard)."""
         with fresh_home(self.tmp):
             specs = example_specs(PAPER)
             for split, seed in (("dev", S.TRAIN_BASE + 5), ("dev", 5), ("dev_extra", 5), ("train", 0), ("train", 5)):

@@ -14,9 +14,9 @@ docs/EVAL_HARNESS.md) one command at a time, so a trainer can drive it:
   keys or secret_fields: the environment's own realistic perception already redacts them, and this module adds
   nothing from the evaluator but the scalar reward and the numeric terms in the final info.
 * action is a command the harness accepts: a dict such as {"action": "approach", "target": "obj_1a2b3c4d"}, or an LLM's
-  reply as text, read as the harness's LLMAgent reads it (llm.to_command). Anything unusable is sent as the unknown action "__unparseable__" and refused, as in the
-  harness. {"action": "done"} declares the task complete: it ends the episode (or, in a multi-phase task, the active
-  phase) and costs no step.
+  reply as text, read as the harness's LLMAgent reads it (llm.to_command). Anything unusable is sent as the unknown
+  action "__unparseable__" and refused, as in the harness. {"action": "done"} declares the task complete: it ends the
+  episode (or, in a multi-phase task, the active phase) and costs no step.
 * The episode ends like a harness episode: done (terminated=True), the step budget used up and the next command not a
   done (truncated, end_reason "step_budget"), the simulated time budget passed ("time_budget"), or the simulator
   raised ("sim_error", truncated).
@@ -208,8 +208,8 @@ class HouseTaskEnv(object):
 
 def _command(action):
     """An action as the harness's command dict: text is read as an LLM's reply (llm.to_command: named parameters under
-    "params" or beside the action, a top-level note dropped); anything unusable stays unusable (normalize_command turns it
-    into the refused unknown action)."""
+    "params" or beside the action, a top-level note dropped); anything unusable stays unusable (normalize_command turns
+    it into the refused unknown action)."""
     if isinstance(action, str):
         return to_command(action)[0] or {"action": None, "_invalid": "unparseable"}
     return action

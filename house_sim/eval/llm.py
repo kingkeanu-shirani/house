@@ -968,7 +968,7 @@ class LLMAgent(Agent):
         self._price_table = prices if prices is not None else load_prices(prices_path)
         self._price_free = price_free
         self.price = self._price_of(self.model)
-        # every price a request may be billed at: the model's and its fallbacks' ("default": the provider's dearest tier)
+        # every price a request may be billed at: the model's and its fallbacks' ("default": its default tier)
         fallbacks = getattr(self.provider, "fallbacks", None) or []
         self._prices = [self.price] + [self._price_of(m) for m in (
             [None] if isinstance(fallbacks, str) else [f["model"] for f in fallbacks])]
@@ -1036,12 +1036,12 @@ class LLMAgent(Agent):
         return self.cache.nonce_key("|".join(str(part) for part in self._cache_ids()))
 
     def _price_of(self, model):
-        return price_for(self.price_provider, model, self._price_table, base_url=getattr(self.provider, "base_url", None),
-                         price_free=self._price_free)
+        return price_for(self.price_provider, model, self._price_table,
+                         base_url=getattr(self.provider, "base_url", None), price_free=self._price_free)
 
     def _served_price(self, response):
-        """The price an answer is booked at: the requested model's, or with fallbacks on that of the model that served it
-        (its name may carry a release date)."""
+        """The price an answer is booked at: the requested model's, or with fallbacks on that of the model that served
+        it (its name may carry a release date)."""
         served = response.get("model")
         if len(self._prices) == 1 or not isinstance(served, str):
             return self.price

@@ -64,7 +64,7 @@ class ScoringCase(unittest.TestCase):
 
 
 def play(env, commands, refused=0):
-    """The final step's (observation, reward, terminated, truncated, info) of `refused` refused steps, the commands, done."""
+    """What the final step returns after `refused` refused steps, the commands and a done."""
     env.reset(seed=0)
     for command in [{"action": "no_such_action"}] * refused + list(commands) + [{"action": "done"}]:
         out = env.step(command)
@@ -140,15 +140,16 @@ def raising(*args, **kwargs):
 
 
 class EndRuleErrorTests(ScoringCase):
-    """The settle window, the look-ahead or the perception rule raises after a declared done: a simulator defect, never a
-    success."""
+    """The settle window, the look-ahead or the perception rule raises after a declared done: a simulator defect, never
+    a success."""
 
     def test_the_training_env_pays_no_success(self):
         env = HouseTaskEnv(book_spec())
         commands = plan_commands(env)
         with mock.patch.object(perceive, "agent_labels", raising):
             _, reward, terminated, truncated, info = play(env, commands, refused=1)
-        self.assertEqual((terminated, truncated, info["end_reason"], info["success"]), (False, True, "sim_error", False))
+        self.assertEqual((terminated, truncated, info["end_reason"]), (False, True, "sim_error"))
+        self.assertFalse(info["success"])
         self.assertAlmostEqual(reward, -0.05)
 
     def test_the_harness_records_a_failure_that_replays(self):
@@ -156,7 +157,8 @@ class EndRuleErrorTests(ScoringCase):
         self.assertTrue(self.run_episode(spec, A.make_agent("oracle"))[0]["success"])
         with mock.patch.object(perceive, "agent_labels", raising):
             record, log = self.run_episode(spec, A.make_agent("oracle"))
-            self.assertEqual((record["success"], record["end_reason"], record["done_declared"]), (False, "sim_error", True))
+            self.assertEqual((record["end_reason"], record["done_declared"]), ("sim_error", True))
+            self.assertFalse(record["success"])
             self.assertFalse(log["evaluation"]["success"])
             self.assertEqual(self.verify_one(spec, record, log).get("ok"), True)
             self.assertFalse(R.replay_log(log, spec)["success"])
@@ -178,7 +180,8 @@ class DatasetExportTests(ScoringCase):
         out = dataset._run_job(job)
         self.assertEqual(out["skipped"], [])
         self.assertTrue(out["exported"])
-        self.assertEqual([c["reasons"]["failures"] for c in out["records"]["critique"]], [["perceive:claim_unperceived:1"]])
+        self.assertEqual([c["reasons"]["failures"] for c in out["records"]["critique"]],
+                         [["perceive:claim_unperceived:1"]])
         blind_reference = dict(record, spec=dict(spec, reference=blind))
         out = dataset._run_job(dict(job, record=blind_reference))
         self.assertFalse(out["exported"], out["records"]["sft"])
@@ -186,8 +189,8 @@ class DatasetExportTests(ScoringCase):
 
 class PhaseReplayTests(ScoringCase):
     def test_a_done_that_ends_a_phase_at_the_step_cap_replays(self):
-        """The harness gives one more turn at the cap, in which done is accepted: in a multi-phase task it ends the phase
-        and costs no step."""
+        """The harness gives one more turn at the cap, in which done is accepted: in a multi-phase task it ends the
+        phase and costs no step."""
         commands = [{"action": "announce", "text": "one"}, {"action": "done"}, {"action": "announce", "text": "two"}]
         for cap in (2, 1):          # 1: the cap is used up before the second phase, whose announce is never sent
             record, log = self.run_episode(PHASED, Script(commands), caps={"max_steps": cap}, perception="oracle")

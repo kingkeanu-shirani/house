@@ -90,7 +90,8 @@ def _records(path):
 def _reply(command):
     """The command as the JSON reply the agent parses back unchanged: a parameter named like one of the reply's own keys
     (add_to_list's note; the reply's note is the memory note) goes under params."""
-    nested = {k: v for k, v in command.items() if k in RESERVED_COMMAND_KEYS and k not in ("action", "target", "destination")}
+    nested = {k: v for k, v in command.items()
+              if k in RESERVED_COMMAND_KEYS and k not in ("action", "target", "destination")}
     reply = {k: v for k, v in command.items() if k not in nested}
     if nested:
         reply["params"] = nested

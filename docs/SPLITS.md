@@ -208,7 +208,8 @@ episodes(split, specs, seeds_per_entry=None, seeds=None, perception=None, strict
   `{"specs": [...]}`.
 * **train** gives `seeds_per_entry or 1` train seeds per entry. **dev** is described above. Explicit `seeds` override
   both and must belong to the split (dev: `DEV_SEEDS` or `DEV_EXTRA`, train: the train range), else `ValueError`: a run
-  labelled dev never holds train houses, nor the reverse. The perception is the spec's own (`"oracle"` by default) unless `perception=` forces one.
+  labelled dev never holds train houses, nor the reverse. The perception is the spec's own (`"oracle"` by default)
+  unless `perception=` forces one.
 * **test** requires the key (otherwise `SplitKeyMissing`) and the manifest (otherwise `ManifestMissing`, a
   `FileNotFoundError`). The manifest must have been built with this key.
   * Perception is always `"realistic"`; forcing `"oracle"` raises `ValueError`.
