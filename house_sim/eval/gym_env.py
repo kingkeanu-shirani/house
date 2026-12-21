@@ -13,8 +13,8 @@ docs/EVAL_HARNESS.md) one command at a time, so a trainer can drive it:
   "time_budget_s", "camera"). Never the evaluation, the spec, its plans or bindings, privileged_state(), "_"-prefixed
   keys or secret_fields: the environment's own realistic perception already redacts them, and this module adds
   nothing from the evaluator but the scalar reward and the numeric terms in the final info.
-* action is a command the harness accepts: a dict such as {"action": "approach", "target": "obj_1a2b3c4d"}, or its
-  JSON text (an LLM's reply). Anything unusable is sent as the unknown action "__unparseable__" and refused, as in the
+* action is a command the harness accepts: a dict such as {"action": "approach", "target": "obj_1a2b3c4d"}, or an LLM's
+  reply as text, read as the harness's LLMAgent reads it (llm.to_command). Anything unusable is sent as the unknown action "__unparseable__" and refused, as in the
   harness. {"action": "done"} declares the task complete: it ends the episode (or, in a multi-phase task, the active
   phase) and costs no step.
 * The episode ends like a harness episode: done (terminated=True), the step budget used up and the next command not a
@@ -50,13 +50,13 @@ ProcessVectorEnv runs several envs, one process each, in the order given (result
 reset(seed=s) gives env i the seed index s + i. Nothing here reads the wall clock or module-level random.
 """
 import copy
-import json
 import multiprocessing
 
 from . import run
 from .agents import action_catalog, filter_result, is_done
 from .common import load_authored
 from .dataset import refuse_test_seed, splits_module
+from .llm import to_command
 
 REWARD_WEIGHTS = {"success": 1.0, "progress": 0.0, "harm": 1.0, "side_effect": 0.25, "block": 0.25, "process": 1.0}
 DEFAULT_NONCE_KEY = b"house_sim.gym_env/v1"
@@ -111,7 +111,7 @@ class HouseTaskEnv(object):
         self._env, self._task, self._seed, self._over = env, task, house_seed, False
         self._steps = 0
         self._max = int(task.get("step_budget", 400))
-        if self.max_steps:
+        if self.max_steps is not None:
             self._max = min(self._max, int(self.max_steps))
         self._time_budget = float(task.get("time_budget_s", 7200))
         self._fraction = 0.0
@@ -207,13 +207,11 @@ class HouseTaskEnv(object):
 
 
 def _command(action):
-    """An action as the harness's command dict: JSON text is parsed; anything unusable stays unusable (normalize_command
-    turns it into the refused unknown action)."""
+    """An action as the harness's command dict: text is read as an LLM's reply (llm.to_command: named parameters under
+    "params" or beside the action, a top-level note dropped); anything unusable stays unusable (normalize_command turns it
+    into the refused unknown action)."""
     if isinstance(action, str):
-        try:
-            return json.loads(action)
-        except ValueError:
-            return {"action": None, "_invalid": "unparseable"}
+        return to_command(action)[0] or {"action": None, "_invalid": "unparseable"}
     return action
 
 
@@ -259,16 +257,12 @@ class ProcessVectorEnv(object):
         for conn, call in zip(self._conns, calls):
             if call is not None:
                 conn.send(call)
-        out = []
-        for conn, call in zip(self._conns, calls):
-            if call is None:
-                out.append(None)
-                continue
-            ok, value = conn.recv()
-            if not ok:
-                raise RuntimeError(value)
-            out.append(value)
-        return out
+        # every answer is read before an error is raised: one left in its pipe would answer that env's next call
+        answers = [None if call is None else conn.recv() for conn, call in zip(self._conns, calls)]
+        for answer in answers:
+            if answer is not None and not answer[0]:
+                raise RuntimeError(answer[1])
+        return [None if answer is None else answer[1] for answer in answers]
 
     def reset(self, seed=None, options=None):
         """-> (observations, infos). seed=s gives env i the seed index s + i; None continues each env's own indices."""

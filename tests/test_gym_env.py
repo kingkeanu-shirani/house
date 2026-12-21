@@ -194,6 +194,32 @@ class TestProtocol(unittest.TestCase):
         self.assertEqual((terminated, truncated, info["end_reason"]), (True, False, "done"))
 
 
+    def test_a_text_action_is_read_as_the_harness_reads_an_llms_reply(self):
+        """The harness's own prompt asks for named parameters under "params"; prose and a memory note are allowed."""
+        env = HouseTaskEnv(sample_ids()[0])
+        env.reset(seed=1)
+        for text in ('{"action": "wait", "params": {"seconds": 5}, "note": "waiting"}', '{"action": "wait", "seconds": 5}',
+                     'I will wait.\n```json\n{"action": "wait", "params": {"seconds": 5}}\n```'):
+            obs, reward, terminated, truncated, info = env.step(text)
+            self.assertTrue(obs["last_result"]["ok"], (text, obs["last_result"]))
+        for text in ("[1, 2]", '"done"', '{"target": "x"}'):
+            self.assertFalse(env.step(text)[0]["last_result"]["ok"], text)
+        self.assertEqual(env.step('{"action": "done", "note": "finished"}')[4]["end_reason"], "done")
+
+
+class TestVectorEnv(unittest.TestCase):
+    def test_an_env_that_raises_leaves_the_others_answers_in_step(self):
+        cid = sample_ids()[0]
+        with ProcessVectorEnv([cid, cid]) as vec:
+            vec.reset(seed=0)
+            vec.step([{"action": "done"}, {"action": "look"}])          # env 0 is over
+            with self.assertRaisesRegex(RuntimeError, "episode is over"):
+                vec.step([{"action": "look"}, {"action": "wait", "seconds": 5}])
+            obs, infos = vec.reset(seed=1)
+            self.assertEqual([o["last_result"] for o in obs], [None, None])
+            self.assertEqual([i["catalog_id"] for i in infos], [cid, cid])
+
+
 class TestNoLeaks(unittest.TestCase):
     def test_observations_and_info_pass_the_perception_audit(self):
         evaluator = set(agents.EVALUATOR_KEYS) | {"failures", "privileged", "spec", "bindings", "reference", "wrong"}
