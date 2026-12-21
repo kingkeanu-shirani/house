@@ -240,6 +240,18 @@ class TaxonomyTests(unittest.TestCase):
             self.assertIn(category, lb.TAXONOMY)
 
 
+class TranscriptUsageTests(_TempDirCase):
+    def test_an_answer_with_a_unicode_line_separator_keeps_its_usage(self):
+        """run._write_outputs writes one transcript record per \\n and leaves U+2028, U+2029 and U+0085 as they are."""
+        calls = [{"kind": "call", "response": text, "usage": {"input_tokens": 1000, "output_tokens": 50}, "cost_usd": 0.5}
+                 for text in ("I will look.\u2028{}", "\u2029 \x85", "plain")]
+        (self.tmp / "t.jsonl").write_text("\n".join(json.dumps(c, ensure_ascii=False) for c in calls) + "\n",
+                                          encoding="utf-8")
+        usage = {"input": 3000, "output": 150, "cost_usd": 1.5}
+        record = {"tokens": {"input": 3000, "output": 150}, "cost_usd": 1.5}
+        self.assertEqual(lb._usage_issues(record, {"usage": usage, "steps": [], "transcript": "t.jsonl"}, self.tmp), [])
+
+
 class StatisticsTests(_TempDirCase):
     def test_bootstrap_cis_are_deterministic_and_order_independent(self):
         a = write_run(self.tmp, "run_a", mixed_outcomes(agent="alpha"), agent="alpha")

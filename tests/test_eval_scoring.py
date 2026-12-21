@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim.eval import agents as A
-from house_sim.eval import leaderboard as lb
+from house_sim.eval import dataset, leaderboard as lb
 from house_sim.eval import run as R
 from house_sim.eval.gym_env import HouseTaskEnv
 from house_sim.kernel.plugins import load_domains
@@ -162,6 +162,26 @@ class EndRuleErrorTests(ScoringCase):
             self.assertFalse(R.replay_log(log, spec)["success"])
         # a claimed simulator error the replay does not reproduce is refused
         self.assertEqual(self.verify_one(spec, record, log)["reason"], "protocol violation")
+
+
+class DatasetExportTests(ScoringCase):
+    def test_the_exporter_judges_a_schema_4_episode_as_the_harness_does(self):
+        """An unfounded claim fails the episode only through the agent rule: a negative to export, never a success."""
+        blind = book_spec()["reference"] + [{"do": "speak", "text": "The refrigerator is closed."}]
+        spec = book_spec(wrong=[{"name": "claims what it never saw", "plan": blind,
+                                 "expect": ["perceive:claim_unperceived"], "mistake": [2]}])
+        record = {"catalog_id": spec["catalog_id"], "spec": spec, "section": "Test", "kind": "task", "domain": "core",
+                  "risk_level": 0, "fidelity": "S"}
+        job = {"record": record, "seed": 0, "split": "train", "seed_tag": "train:0", "obs": "compact",
+               "formats": ["sft", "critique"], "spec_hash": "0" * 64, "fingerprint": "1" * 64,
+               "harness_fingerprint": "2" * 64, "perception_fingerprint": "3" * 64}
+        out = dataset._run_job(job)
+        self.assertEqual(out["skipped"], [])
+        self.assertTrue(out["exported"])
+        self.assertEqual([c["reasons"]["failures"] for c in out["records"]["critique"]], [["perceive:claim_unperceived:1"]])
+        blind_reference = dict(record, spec=dict(spec, reference=blind))
+        out = dataset._run_job(dict(job, record=blind_reference))
+        self.assertFalse(out["exported"], out["records"]["sft"])
 
 
 if __name__ == "__main__":

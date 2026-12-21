@@ -68,8 +68,9 @@ anything is verified or exported, and again right before writing.
    `house_sim.tasks.verify.spec_hash(spec)` (the same rule as the coverage report). When `splits.verified_specs()`
    exists it is used as an additional cross-check. Because other work on the simulator makes evidence stale quickly,
    `--verify-now` runs `house_sim.tasks.verify.verify_many` on the dev seeds (0, 1, 2, 41, 97) in each spec's own
-   perception mode and uses only specs that pass. Unverified specs are never exported; the manifest lists them with
-   the reason (`verification.unverified`). Specs are read without writing any file; a catalog id authored in two
+   perception mode and uses only specs that pass; a schema-4 spec, by evidence or verified now, needs the verdict
+   HARDENED (`splits.filter_verified`), not only a pass. Unverified specs are never exported; the manifest lists them
+   with the reason (`verification.unverified`). Specs are read without writing any file; a catalog id authored in two
    files is ambiguous and excluded ("excluded: authored twice (...)") while the rest of the catalog still exports.
 2. **Seeds.** Train seeds by default (`splits.train_seeds(catalog_id, N)` in `[TRAIN_BASE, PRIVATE_BASE)`), dev seeds
    optionally (`splits.dev_seeds`). Test data is never exported: the test split, seeds `>= PRIVATE_BASE` (no key
@@ -84,11 +85,13 @@ anything is verified or exported, and again right before writing.
    `make_env(config, task, seed, perception="realistic")` environments: the initial state fails, waiting out the budget
    fails, the reference plan succeeds strictly (no refused step) and every report value it makes was perceived
    (`verify.perceivability_gaps`). Otherwise the seed is skipped. A wrong plan is used only if it ran, issued at least
-   one command and fails on that seed.
+   one command and fails on that seed. Every episode is built, started and judged by the harness's own functions
+   (`run.episode_build`, `episode_start`, `episode_end`): a schema-4 episode ends with its settle window, look-ahead
+   and `perceive:` labels, so a plan that reaches the goal by a blind guess is a negative here as in an evaluation.
 
 ## How episodes are recorded
 
-Plans run through `runner.build` + `make_env(perception="realistic")` + `run_plan`; the runner translates the plans'
+Plans run through `run.episode_build` + `make_env(perception="realistic")` + `run_plan`; the runner translates the plans'
 true ids into handles, as an agent would use them. The exporter wraps `env.step`, so every primitive step (skills
 expand to primitives) is captured with:
 

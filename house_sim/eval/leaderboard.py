@@ -2178,7 +2178,7 @@ def _usage_issues(rec, log, run_dir):
         t_in = t_out = calls = 0
         t_cost = 0.0
         try:
-            lines = path.read_text(encoding="utf-8").splitlines()
+            lines = path.read_text(encoding="utf-8").split("\n")     # as written: splitlines() also cuts at U+2028
         except OSError:
             lines = []
         for line in lines:
