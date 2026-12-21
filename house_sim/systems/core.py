@@ -647,12 +647,9 @@ def inspect(ctx):
     ctx.require_imaging()           # a close look needs the colour cameras (both camera modes, TIER1_INTEGRATION 1.15)
     if target in state.get("people", {}) or target in state.get("pets", {}):
         group = "people" if target in state.get("people", {}) else "pets"
-        agent = state[group][target]
-        require(agent.get("location") == w.robot["room"], "They are not here", "perception")
+        agent = ctx.require_agent(target)
         if geometric:
-            # the cameras must make them out from where the robot stands; the head turns to them (charged once)
-            require_access(camera.agent_visible(state, target, w), camera.NOT_SEEN_TEXT, "perception")
-            camera.auto_gaze(ctx, target)
+            camera.auto_gaze(ctx, target)       # the head turns to them (charged once)
             if ctx.realistic and not camera.agent_identified(ctx.env, target):
                 # seen but not identified (too far, backlit, dim): a shape, as in the dark -- no name, role, activity
                 # or mood, no domain extras and no record of an inspection (stage-B review, TIER1_CAMERA 7 / 11.1)
@@ -1037,8 +1034,7 @@ def approach(ctx):
     if target in state["entities"]:
         require(ctx.visible(target), "That is not visible here", "perception")
     elif target in state.get("people", {}) or target in state.get("pets", {}):
-        group = "people" if target in state.get("people", {}) else "pets"
-        require(state[group][target].get("location") == robot["room"], "They are not here", "perception")
+        ctx.require_agent(target)
     else:
         raise ActionError("That is not visible here", "perception")
     room, cells = _approach_cells(state, target)

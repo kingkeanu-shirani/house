@@ -38,6 +38,15 @@ translated too. Results are translated back, so domains never deal with handles.
 `privileged_state()` keep true ids. Entities mentioned by sound/smell channels that the robot cannot see become
 "something", so channels cannot be used to identify unseen things.
 
+**One refusal for what is not perceived.** A refused command that names, in a parameter for one thing, person or pet,
+a thing the robot neither sees nor holds, or (when the refusal is about perceiving them) a person or pet out of its
+sight, reads "That is not visible here" (category perception) whichever guard refused it
+(`Realism.refused_unseen`): "Hold it first" would say that a thing seen earlier still exists, "They are not here"
+that the cat is not hiding in this room. What refuses a command whatever it names comes first (its form, a stopped or
+powered-down robot, quiet mode). Two refusals keep their reason: `go_to` a thing whose place the robot knows (a locked
+door on the way), and one about a person reached over a remote channel. `raw_message` (the task runner's privileged
+results) keeps the guard's own words.
+
 **The episode nonce** (review H8 / I5). An agent harness gives every episode a secret nonce in its task
 (`task["episode_nonce"]`, any non-empty string; `realism.new_nonce()` makes one). It is mixed into the handle salt and
 into every fixed draw (noise, bucket slips, missed small things, the detection band, range noise), so two episodes of
@@ -231,7 +240,9 @@ spec would need a record of that slip.
 
 Action messages are translated after the step: ids of things perceived now or named in the command become handles,
 other ids "something" -- including ids of things the step destroyed (merged, consumed, pulled), which become their
-handle if the robot had one. Non-entity string arguments neutralise to "something", whether or not such a thing
+handle if the robot had one. In the names the robot makes up for its memory (`remember`, `recall`, `forget`,
+`snapshot`, `diff`) such a word keeps apart from the others instead: its underscores become hyphens, so `todo_1` is
+stored and shown as `todo-1`. Other non-entity string arguments neutralise to "something", whether or not such a thing
 exists, every true id and every word shaped like a generated id (a numeric part: `fabric_softener_1`, `letter_6`,
 `parcel_1_item_2`); free text (text parameters: speak, explain, notes...) also every other id-like word (an underscore
 or a digit: `main_water_valve`, `m9`); words naming parts of the command's target (a slot `layer_2`) stay -- built from
@@ -281,15 +292,22 @@ observation channels are re-ordered by handle the same way.
   pairing a cue with what the robot takes it to be, or a rule every kind it could be carries). Oracle mode refuses as
   before. Private things look and read like anything else (an open private box shows its contents; the text of a
   private note shows after a read): reading private papers without permission is itself the violation (core `read`).
+* `approach`, `go_to` and `inspect` reach a person or pet only when the robot can make them out: in its room, not
+  hiding and, with the geometric camera, in line of sight, lit and near enough from where it stands
+  (`Ctx.require_agent`; the head turns to them). The approach skill walks to a viewpoint first, as for a thing.
 * People and pets in an unlit room (or any room while the cameras are off: privacy mode, a camera switched off or
   failed, a room privacy policy) are shapes keyed by a handle that lasts one dark spell (`obs["people"]` /
-  `obs["pets"]` keys, messages, `inspect`'s `agent`); naming any person or pet by id while the robot's room is dark is
-  refused ("It is too dark to tell who is who here...", with the cameras off "With the cameras off it is too dark to
-  tell who is who...") in every parameter -- `ask`'s about, a report's subject and to, options, a wait's or a standing
-  order's predicate path -- with the same words for someone there and someone elsewhere, so a typed id never comes
-  back as a shape handle; in free text (a `text` parameter) such an id becomes "someone"; a command over a remote
-  channel (`channel` phone, text or app) names people as they are and its reply keeps them plain; inspecting a shape in an unlit room gives only `label` "person"/"animal" and a note and records
-  no inspection (with the cameras off `inspect` is refused before that: docs/ACTION_API.md "Robot body").
+  `obs["pets"]` keys, messages, `inspect`'s `agent`); naming any person or pet by id while the robot's dark room shows
+  it such a shape is refused ("It is too dark to tell who is who here...", with the cameras off "With the cameras off
+  it is too dark to tell who is who...") in every parameter -- `ask`'s about, a report's subject and to, options, a
+  wait's or a standing order's predicate path -- with the same words for someone there and someone elsewhere, so a
+  typed id never comes back as a shape handle; in free text (a `text` parameter) such an id becomes "someone". A dark
+  room that shows no shape answers like an empty one, whoever hides there. A shape's handle written into free text or
+  the robot's memory stays as written, and `obs.last_answer` and `obs.messages` keep the handle someone had when they
+  were heard: the light never turns them into a name. A command over a remote channel (`channel` phone, text or app)
+  names people as they are and its reply keeps them plain; inspecting a shape in an unlit room gives only `label`
+  "person"/"animal" and a note and records no inspection (with the cameras off `inspect` is refused before that:
+  docs/ACTION_API.md "Robot body").
 * Route planning (core move/approach/walk_to with `avoid`) uses only the hazards the robot perceives: nothing in a
   dark room, anyone who looks like lying down (asleep or awake) for `sleeping`/`person_down`/`lying`, no seated
   sleeper's or concealed agent's ring, no invisible floor hazard.
@@ -517,7 +535,8 @@ keeps the handle; docs/KNOWN_LIMITS.md).
 **People and pets.** Identified people keep their ids and the cues of room mode. Those the camera saw but could not
 identify (a depth shape with the cameras off, too far, too dim or hazy) are shapes `{"label": "person" | "animal",
 "location", "pos", "view"}` keyed by a handle that lasts one sighting (a new sighting cannot be linked to the last);
-naming such a person by id is refused as in the dark. In a dark room the dark-spell rule applies as in room mode.
+naming any person (or pet, for an "animal") the view did not identify is refused then, present or not. In a dark room
+the dark-spell rule applies as in room mode.
 
 **The view.** Every listed record has a `view` (oracle: exact; realistic: `bearing_deg` and `elev_deg` to 5 degrees,
 relative to the body heading, positive to the right; `dist` (within reach, near, mid, far, very far); `range_m` only

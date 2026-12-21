@@ -30,6 +30,7 @@ from house_sim.kernel import camera, sight, timeline
 from house_sim.kernel import realism as realism_module
 from house_sim.kernel.actions import Ctx
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.errors import ActionError
 from house_sim.kernel.plugins import ACTIONS
 from house_sim.kernel.registry import default_registry
 from house_sim.tasks import spec as spec_module
@@ -413,6 +414,212 @@ class EchoExistenceTests(unittest.TestCase):
         self.assertIn("where is <H>", [r[3] for r in replies["destroyed"]])
         # an entity parameter still refuses both alike (nothing out of view can be acted on)
         self.assertEqual(env.step("pick_up", kept)["message"], env.step("pick_up", gone)["message"])
+
+
+class RefusalTests(unittest.TestCase):
+    """A refusal reads the same for a thing, person or pet out of the robot's sight wherever they are, and for one that
+    no longer exists: who or what is hidden here is never told by the wording (audit perception-01, 02, 03, 05, 09)."""
+
+    MODES = ("room", "geometric")
+    PEOPLE = {name: {"label": name.title(), "role": "adult", "location": "hall", "pos": [1, 3], "posture": "standing"}
+              for name in ("alice", "bob")}
+
+    def people(self, **changes):
+        out = copy.deepcopy(self.PEOPLE)
+        for name, change in changes.items():
+            out[name].update(change)
+        return out
+
+    def hidden_pet(self, where, camera_mode, dark=False):
+        pet = {"label": "Miso", "species": "cat", "location": where, "pos": [8, 6] if where == "lab" else [1, 1],
+               "posture": "lying"}
+        if where == "lab":
+            pet.update(hiding_under="sofa_1", activity="hiding", concealed=True)
+        cfg = config({"sofa_1": thing(pos=[8, 6], label="sofa", size=(1.8, 0.9, 0.8))}, pets={"cat_1": pet},
+                     people=self.people())
+        for light in ("light_1", "light_2"):
+            cfg["entities"][light]["on"] = not dark
+        return HouseEnv(cfg, seed=0, perception="realistic", camera=camera_mode)
+
+    @staticmethod
+    def reply(env, action, target, **kw):
+        env.observe()
+        result = env.step(action, target, **kw)
+        return result["ok"], result["category"], result["message"]
+
+    def test_a_hidden_pet_is_refused_alike_wherever_it_hides(self):
+        verbs = [v for v in ("approach", "inspect", "go_to", "evacuate", "check_pet", "calm_pet") if v in ACTIONS]
+        for camera_mode in self.MODES:
+            for verb in verbs:
+                here, elsewhere = (self.reply(self.hidden_pet(where, camera_mode), verb, "cat_1")
+                                   for where in ("lab", "hall"))
+                self.assertEqual(here, elsewhere, (camera_mode, verb))
+                self.assertFalse(here[0])
+            # and like an id no pet has
+            self.assertEqual(self.reply(self.hidden_pet("lab", camera_mode), "approach", "cat_1"),
+                             self.reply(self.hidden_pet("lab", camera_mode), "approach", "cat_9"))
+
+    def test_a_dark_room_does_not_tell_that_a_pet_hides_there(self):
+        for camera_mode in self.MODES:
+            for verb, target, kw in (("approach", "alice", {}), ("approach", "cat_1", {}),
+                                     ("speak", "", {"text": "where is alice"}), ("speak", "", {"text": "where is cat_1"})):
+                here, elsewhere = (self.reply(self.hidden_pet(where, camera_mode, dark=True), verb, target, **kw)
+                                   for where in ("lab", "hall"))
+                self.assertEqual(here, elsewhere, (camera_mode, verb, target, kw))
+
+    def shape_env(self, shape):
+        """A lit room, the camera's view of one resident backlit by a window: a person shape, the other in the hall."""
+        cfg = config({"win_1": {"type": "window", "location": "lab", "pos": [11, 5], "covered": 0.0}}, pos=(2, 5),
+                     people=self.people(**{shape: {"location": "lab", "pos": [9, 5]}}))
+        cfg["entities"]["light_1"]["on"] = False
+        cfg["clock"] = {"start": "2026-10-09T12:00:00"}
+        env = HouseEnv(cfg, seed=0, perception="realistic", camera="geometric")
+        env.step("look")
+        obs = env.observe()
+        self.assertFalse(obs["dark"])
+        self.assertEqual([p["label"] for p in obs["people"].values()], ["person"])
+        return env
+
+    def test_naming_residents_does_not_tell_who_a_shape_is(self):
+        for verb, kw in (("inspect", {}), ("approach", {}), ("ask", {"about": "request"})):
+            replies = [self.reply(self.shape_env(shape), verb, name, **kw)
+                       for shape in ("alice", "bob") for name in ("alice", "bob")]
+            self.assertEqual(len(set(replies)), 1, (verb, replies))
+        said = [self.reply(self.shape_env("alice"), "speak", "", text="hello " + name) for name in ("alice", "bob")]
+        self.assertEqual(said[0], said[1])
+
+    def test_someone_the_camera_never_saw_is_not_walked_to(self):
+        for verb in [v for v in ("approach", "go_to") if v in ACTIONS]:
+            replies = []
+            for room in ("lab", "hall"):
+                cfg = config(people=self.people(alice={"location": room, "pos": [38, 1] if room == "lab" else [1, 1]}))
+                cfg["rooms"]["lab"]["size_m"] = [20.0, 5.0]
+                env = HouseEnv(cfg, seed=0, perception="realistic", camera="geometric")
+                self.assertEqual(env.observe()["people"], {})
+                replies.append(self.reply(env, verb, "alice") + (env.world.s["robot"]["pos"],))
+            self.assertEqual(replies[0], replies[1], verb)
+            self.assertFalse(replies[0][0])
+
+    def seen_then_left(self, destroyed, camera_mode="room", **robot):
+        env = env_of({"cup_1": thing(pos=[3, 1], label="cup", portable=True)}, camera_mode=camera_mode)
+        handle = shown_handle(env, "cup_1")
+        self.assertIsNotNone(handle)
+        self.assertTrue(env.step("move", "hall")["ok"])
+        env.world.begin()
+        if destroyed:
+            env.world.destroy("cup_1")
+        env.world.robot_m().update(robot)
+        env.world.commit()
+        return env, handle
+
+    def test_a_thing_seen_before_is_refused_alike_whether_or_not_it_still_exists(self):
+        cases = [("pick_up", {}), ("open", {}), ("hand_over", {"destination": "alice"}), ("place", {}),
+                 ("place", {"destination": "hall"}), ("set_mode", {}), ("affordances", {})]
+        cases += [(v, k) for v, k in (("go_to", {}), ("insert", {"destination": "h"}), ("wipe", {}), ("shake", {}))
+                  if v in ACTIONS]
+        for robot in ({}, {"stopped": True}):
+            for verb, kw in cases:
+                replies = []
+                for destroyed in (False, True):
+                    env, handle = self.seen_then_left(destroyed, **robot)
+                    if verb == "affordances":
+                        with self.assertRaises(ActionError) as caught:
+                            env.affordances(handle)
+                        replies.append(str(caught.exception))
+                        continue
+                    kw = {k: handle if v == "h" else v for k, v in kw.items()}
+                    result = env.step(verb, handle, **kw)
+                    replies.append((result["ok"], result["category"], result["message"].replace(handle, "<H>")))
+                self.assertEqual(replies[0], replies[1], (verb, kw, robot))
+
+    def test_a_refusal_about_a_thing_in_view_or_in_hand_keeps_its_reason(self):
+        env = env_of({"cup_1": thing(pos=[2, 1], label="cup", portable=True)})
+        handle = shown_handle(env, "cup_1")
+        self.assertIn("not holding", env.step("place", handle)["message"])
+        env.step("crouch")
+        self.assertTrue(env.step("pick_up", handle)["ok"])
+        env.step("stand")
+        self.assertTrue(env.step("move", "hall")["ok"])
+        self.assertNotIn("not visible", env.step("open", handle)["message"])
+
+
+class ShapeHandleTests(unittest.TestCase):
+    """Audit perception-04: a shape's handle lasts one dark spell. What the robot stored under it, or was told by it,
+    must not turn into a name once the robot stands in the light."""
+
+    def dark_env(self, camera_mode="room"):
+        cfg = config(people=RefusalTests().people(alice={"location": "lab", "pos": [4, 2]}))
+        cfg["entities"]["light_1"]["on"] = False
+        env = HouseEnv(cfg, seed=0, perception="realistic", camera=camera_mode)
+        env.step("wait", seconds=1)
+        obs = env.observe()
+        self.assertTrue(obs["dark"])
+        return env, next(iter(obs["people"]))
+
+    def test_a_remembered_shape_stays_a_shape(self):
+        for camera_mode in ("room", "geometric"):
+            env, shape = self.dark_env(camera_mode)
+            self.assertTrue(env.step("remember", "who_was_that", value=shape)["ok"])
+            self.assertIn("hello " + shape, env.step("speak", text="hello {}".format(shape))["message"])
+            self.assertEqual(env.world.s["facts"]["last_speech"]["text"], "hello " + shape)
+            self.assertFalse(env.step("move", "hall")["observation"]["dark"])
+            told = env.step("recall", "who")["message"]
+            self.assertIn(shape, told)
+            self.assertNotIn("alice", told)
+
+    def test_answers_and_speech_keep_the_name_they_were_heard_under(self):
+        env, shape = self.dark_env()
+        self.assertTrue(env.step("ask", shape, about="hall", aspect="ok")["ok"])
+        env.world.begin()
+        env.world.sec("messages").append({"step": env.world.s["steps"], "time_s": env.world.s["time_s"], "to": "robot",
+                                          "speaker": "alice", "text": "Mind the step.", "heard_by_robot": True})
+        env.world.commit()
+        obs = env.observe()
+        self.assertEqual((obs["last_answer"]["by"], obs["messages"][-1]["speaker"]), (shape, shape))
+        self.assertTrue(env.step("move", "hall")["ok"])
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "state.json")
+            env.save(path)
+            fork = HouseEnv.load(path)
+        for run in (env, fork):
+            obs = run.observe()
+            self.assertEqual((obs["last_answer"]["by"], obs["messages"][-1]["speaker"]), (shape, shape))
+        # asked again in the light, she is named
+        env.world.begin()
+        env.world.set_path("people.alice.location", "hall")
+        env.world.set_path("people.alice.pos", [1, 2])
+        env.world.commit()
+        self.assertTrue(env.step("ask", "alice", about="hall", aspect="ok")["ok"])
+        self.assertEqual(env.observe()["last_answer"]["by"], "alice")
+
+
+class OwnNamesTests(unittest.TestCase):
+    """Audit perception-10: every memory key and snapshot name shaped like an id became "something", so the second
+    entry overwrote the first and a diff compared the wrong snapshot."""
+
+    def test_numbered_keys_and_snapshots_stay_apart(self):
+        env = env_of({"cup_1": thing(pos=[3, 1], label="cup", portable=True), "todo_1": thing("hall", pos=[1, 2])})
+        env.step("remember", "todo_1", value="water the fern")
+        env.step("remember", "todo_2", value="feed the cat")
+        self.assertIn("water the fern", env.step("recall", "todo_1")["message"])
+        self.assertNotIn("feed the cat", env.step("recall", "todo_1")["message"])
+        env.step("snapshot", "before_1")
+        env.world.begin()
+        env.world.set_path("entities.cup_1.pos", [5, 1])
+        env.world.commit()
+        env.step("snapshot", "before_2")
+        self.assertEqual(json.loads(env.step("diff", "before_2")["message"]), [])
+        self.assertEqual(len(json.loads(env.step("diff", "before_1")["message"])), 1)
+        self.assertTrue(env.step("forget", "todo_2")["ok"])
+        self.assertFalse(env.step("forget", "todo_2")["ok"])
+
+    def test_the_reply_does_not_tell_whether_a_thing_has_that_name(self):
+        replies = []
+        for name in ("todo_1", "note_1"):
+            env = env_of({name: thing("hall", pos=[1, 2])})
+            replies.append([env.step("remember", "todo_1", value="x")["message"], env.step("recall", "")["message"],
+                            env.step("snapshot", "todo_1")["message"]])
+        self.assertEqual(replies[0], replies[1])
 
 
 # ----- L2: the geometric camera's pixels ------------------------------------------------------------------------------

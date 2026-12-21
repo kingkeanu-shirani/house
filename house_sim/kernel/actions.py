@@ -38,6 +38,7 @@ from .plugins import ACTIONS, OWNERS, _owner
 
 TYPES = {"str", "int", "float", "number", "bool", "entity", "room", "person", "pet", "agent",
          "target", "list", "dict", "any", "cell", "text"}
+ENTITY_PARAMS = ("entity", "target", "agent", "person", "pet")      # the types that name one thing, person or pet
 
 # ActionError.kernel_access (kernel v2.9): True on refusals raised by the kernel's own access checks -- Ctx.obj
 # visibility, robot state and reach (geometry.reach_problem), Ctx.check_permission / Ctx.forbid -- so a domain
@@ -518,6 +519,19 @@ class Ctx:
         "room")."""
         from . import camera
         return camera.inspect_check(self.w.s, eid, self.w)
+
+    def require_agent(self, aid, message="They are not here"):
+        """The person or pet aid, whom the robot can make out from where it stands (Ctx.visible's rule for agents): in
+        its room, not hiding and, with the geometric camera, in line of sight, lit and near enough (the head turns to
+        them). Refused as perception otherwise."""
+        from . import camera
+        state = self.w.s
+        agent = (state.get("people") or {}).get(aid) or state["pets"][aid]
+        require(agent.get("location") == self.robot["room"] and not (agent.get("concealed") and not agent.get("revealed")),
+                message, "perception")
+        if self.camera_mode == "geometric":
+            require_access(camera.agent_visible(state, aid, self.w, as_shape=True), camera.NOT_SEEN_TEXT, "perception")
+        return agent
 
     def person_here(self, pid):
         people = self.w.s.get("people", {})

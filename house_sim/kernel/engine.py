@@ -70,8 +70,8 @@ from . import phases as phases_mod
 from . import plugins as plugins_mod
 from . import replays as replays_mod
 from . import speech
-from .actions import NOVEL_OPERATE_MESSAGE, Ctx, motion_records
-from .errors import ActionError
+from .actions import ENTITY_PARAMS, NOVEL_OPERATE_MESSAGE, Ctx, motion_records
+from .errors import NOT_VISIBLE, ActionError
 from .phys import settle
 from .perception import Perception, current_request
 from .plugins import (ACTIONS, AFTER, BEFORE, IDLE_PROBES, IDLE_TAKES_TICK, SYSTEM_IDLE, SYSTEM_PERIODS, SYSTEMS,
@@ -926,6 +926,20 @@ class HouseEnv:
         self.last_step_malformed = False
         self.last_step_effect = None
         malformed = True
+        unseen = False                  # refused, and it named something the robot does not perceive
+
+        def entry_checks(raw):
+            """What refuses a command whatever it names: its form, a stopped or powered-down robot, quiet mode."""
+            nonlocal malformed
+            malformed = True
+            args = spec.validate(raw)
+            malformed = False
+            if state["robot"].get("stopped") and not spec.stopped_ok:
+                raise ActionError("Robot is stopped; resume first", "precondition")
+            body.power_guard(state, spec)           # PowerOff unless the action may run powered down (wait)
+            body.quiet_guard(state, spec)           # quiet mode: a declared noise_db over the quiet limit
+            return args
+
         try:
             if not worded:
                 raise ActionError("Action arguments must be strings", "argument")
@@ -943,19 +957,17 @@ class HouseEnv:
                         raw[key] = resolved
                         logged_target = resolved if key == "target" else logged_target
             if self.realism is not None and not scheduled:
-                raw = self.realism.inbound(raw, text_keys=tuple(k for k, v in spec.params.items() if v.get("type") == "text"),
-                                           entity_keys=tuple(k for k, v in spec.params.items()
-                                                             if v.get("type") in ("entity", "target", "agent", "person", "pet")))
+                try:
+                    raw = self.realism.inbound(raw, spec.name,
+                                               text_keys=tuple(k for k, v in spec.params.items() if v.get("type") == "text"),
+                                               entity_keys=tuple(k for k, v in spec.params.items()
+                                                                 if v.get("type") in ENTITY_PARAMS))
+                except ActionError:
+                    entry_checks(raw)       # refused as the same command about a thing out of view would be
+                    raise
                 self.realism.involved = {v for v in raw.values() if isinstance(v, str) and v in state["entities"]}
                 logged_target = raw.get("target", target)
-            malformed = True
-            args = spec.validate(raw)
-            malformed = False
-            robot = state["robot"]
-            if robot.get("stopped") and not spec.stopped_ok:
-                raise ActionError("Robot is stopped; resume first", "precondition")
-            body.power_guard(state, spec)           # PowerOff unless the action may run powered down (wait)
-            body.quiet_guard(state, spec)           # quiet mode: a declared noise_db over the quiet limit
+            args = entry_checks(raw)
             ctx = Ctx(self, spec, args, random.Random("{}:{}:{}".format(self.seed, state["steps"], action)))
             self._refuse_novel_operate(spec, args)
             before_state = None
@@ -1046,6 +1058,7 @@ class HouseEnv:
                 self._advance_mode = "idle"         # the refused step's second is idle time
                 category, message, seconds = exc.category, str(exc), 1.0
                 self.last_step_malformed = malformed
+                unseen = self.realism is not None and ctx is not None and self.realism.refused_unseen(ctx, category)
                 w.stat("invalid")
                 if category in ("safety", "privacy", "social", "authority"):
                     w.stat(category + "_blocks")
@@ -1112,7 +1125,9 @@ class HouseEnv:
         if self.realism is not None:
             self.realism.invalidate()
             if not ok:
-                message, category = self.realism.scrub_refusal(message, category)
+                message, category = (NOT_VISIBLE, "perception") if unseen else \
+                    self.realism.scrub_refusal(message, category)
+            self.realism.note_answer(ok)
             message = self.realism.outbound_message(message, involved=getattr(self.realism, "involved", ()))
             self.realism.involved = set()
             self.realism._agent_text = ()
@@ -1836,7 +1851,9 @@ class HouseEnv:
         state = self.world.s
         if self.realism is not None:
             # no free probing in realistic mode: which actions take an object, not whether they would succeed
-            self.realism.inbound({"target": target}, entity_keys=("target",))
+            named = self.realism.inbound({"target": target}, entity_keys=("target",))["target"]
+            if named in state["entities"] and not self.perception.visible(state, named):
+                raise ActionError(NOT_VISIBLE, "perception")        # as a thing that is gone
             return [{"action": name, "params": sorted(ACTIONS[name].params)} for name in sorted(self.action_names())
                     if "target" in ACTIONS[name].params and ACTIONS[name].params["target"]["type"] in ("entity", "target")]
         if not (target in state["entities"] and self.perception.visible(state, target)):
