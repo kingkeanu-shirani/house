@@ -4,8 +4,9 @@ usage: python tools/quality_scan.py [--notes] [--root DIR]
 
 Findings (exit status 1 when there is any; tests/test_quality_scan.py keeps the tree at zero):
 * unused import: the name is used nowhere in the file, not exported, and no other file takes it from this module;
-* dead function: a function or method whose name appears in no tracked source, spec, doc or workflow. A name built at
-  run time (`getattr(self, "_" + verb)`) counts as a use of every function of that file with the prefix;
+* dead function: a function or method whose name appears in no tracked source (code run from a string included), spec,
+  doc or workflow. A name built at run time (`getattr(self, "_" + verb)`) counts as a use of every function of that
+  file with the prefix;
 * redefined: a second def or class of the same name in one scope, so the first never runs (a lost test, usually);
 * same branches: an if/else whose two sides are equal; repeated condition: an elif that can never be reached;
 * unreachable code, a repeated dict key, an assert on a tuple, `is` with a literal, the same operand twice in and/or.
@@ -52,6 +53,13 @@ def import_base(path, node):
 
 def same(a, b):
     return [ast.dump(x) for x in a] == [ast.dump(x) for x in b]
+
+
+def docstrings(tree):
+    """ids of the docstring nodes: prose about a name is no use of it."""
+    scopes = (ast.Module, ast.ClassDef, ast.FunctionDef)
+    return {id(n.body[0].value) for n in ast.walk(tree)
+            if isinstance(n, scopes) and n.body and isinstance(n.body[0], ast.Expr)}
 
 
 def built_prefixes(tree):
@@ -122,7 +130,7 @@ def scan(root):
     taken = collections.defaultdict(set)            # module -> names other files take from it
     used = {}                                       # file -> names it reads
     for f, tree in trees.items():
-        alias, used[f] = {}, set()
+        alias, used[f], docs = {}, set(), docstrings(tree)
         for n in ast.walk(tree):
             if isinstance(n, ast.ImportFrom):
                 base = import_base(f, n)
@@ -137,8 +145,8 @@ def scan(root):
                 used[f].add(n.id)
             elif isinstance(n, ast.Attribute):
                 words.add(n.attr)
-            elif isinstance(n, ast.Constant) and isinstance(n.value, str) and re.match(r"[A-Za-z_][\w.]*$", n.value):
-                words.update(n.value.split("."))
+            elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs:
+                words.update(re.findall(r"[A-Za-z_]\w*", n.value))      # also code run by `python -c`
                 head, _, tail = n.value.rpartition(".")
                 taken[head].add(tail)               # mock.patch("package.module.name")
         for n in ast.walk(tree):

@@ -28,6 +28,10 @@ class Case:
         return self._pick()
 
 
+def in_a_child():
+    return ["-c", "from bad import in_a_child; in_a_child()"]
+
+
 def orphan(x):
     if x:
         return {"a": 1, "a": 2}
@@ -46,7 +50,7 @@ class QualityScanTests(unittest.TestCase):
         findings, _ = quality_scan.scan(ROOT)
         self.assertEqual(findings, [])
 
-    def test_each_pattern_is_found_and_a_built_name_counts_as_a_use(self):
+    def test_each_pattern_is_found_and_names_in_strings_count_as_uses(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "bad.py").write_text(BAD, encoding="utf-8")
@@ -58,6 +62,7 @@ class QualityScanTests(unittest.TestCase):
                         "repeated condition", "the same operand twice", "unreachable code", "same branches"):
             self.assertIn(message, text)
         self.assertNotIn("_do_wipe", text)
+        self.assertNotIn("in_a_child", text)
         self.assertEqual(len(findings), 8)
 
 

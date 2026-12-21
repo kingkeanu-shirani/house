@@ -746,6 +746,28 @@ def coverage_pass2(job):
             "noops": noops}
 
 
+def replay_episode_file(path):
+    """Replay every episode of a JSON file ({"episodes": [{"file", "index", "seed", "calls"}]}) in this process and
+    print their final digests as one JSON list (the cross-process determinism check of --coverage)."""
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    specs = {}
+    out = []
+    for ep in data["episodes"]:
+        key = (ep["file"], ep["index"])
+        if key not in specs:
+            with open(ROOT / "tasks" / "authored" / ep["file"], encoding="utf-8") as f:
+                raw = json.load(f)
+            specs[key] = (raw.get("specs", []) if isinstance(raw, dict) else raw)[ep["index"]]
+        try:
+            env, _ = _spec_env(specs[key], ep["seed"])
+            replay_calls(env, ep["calls"])
+            out.append(_final_digest(env))
+        except Exception as exc:  # noqa: BLE001
+            out.append("ERROR {}: {} at {}".format(type(exc).__name__, str(exc)[:200], _frame(exc.__traceback__)))
+    print(json.dumps(out))
+
+
 def _replay_chunks(chunks, workers, tag):
     """Run each chunk of episodes in a fresh process (another PYTHONHASHSEED per chunk); returns digests per chunk."""
     tmp = Path(tempfile.mkdtemp(prefix="house_fuzz_replay_"))
