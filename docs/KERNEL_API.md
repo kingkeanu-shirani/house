@@ -1285,11 +1285,14 @@ remove; realism's read of the current room's entry, whose door handles it issues
 under `"known_map"`; `env.load` of a state saved before the Mind existed seeds `mind.map` from it.
 
 **Replays** (`kernel/replays.py`): `env.save_replay(path, compact=True, keep_changes=False)` writes the compact
-`house-replay-v3` (plain: `task`, `seed`, `perception`, `camera`, `actions_hash`, `final_hash`, `evaluation`,
+`house-replay-v3` (plain: `task`, `seed`, `perception`, `camera`, `sensors`, `record_observations`, `actions_hash`,
+`final_hash`, `evaluation`,
 `metadata`, `summary`; packed: `initial`, `start_state`, `baseline`, `steps` compressed together, xz + base85 with a
 sha256), about 60-95 KB for a typical episode instead of about 3 MB; the traced steps' change lists only with
 `keep_changes=True` (a traced re-run computes them again; every step keeps its state digest). `compact=False` writes
-the plain `house-replay-v2`. `HouseEnv.replay(path)` and the viewer read both; a damaged file (checksum, codec,
+the plain `house-replay-v2`. `HouseEnv.replay(path)` and the viewer read both and re-run them alike
+(`env.begin_replay(data)`, then `env.replay_step(record)` for every action, phase end, declared end and fast-forwarded
+wait); a damaged file (checksum, codec,
 truncation) is refused. Module API: `write(path, data, compact=True, keep_changes=False)`, `read(path)` (the v2-shaped
 dict), `encode(data, keep_changes=False)`, `decode(obj)`, `pack(value)`, `unpack(codec, text, sha256=None)`,
 `is_replay(obj)`, `FORMATS`. `python tools/compact_replays.py PATH... [--drop-changes] [--check]` converts v2 files in
