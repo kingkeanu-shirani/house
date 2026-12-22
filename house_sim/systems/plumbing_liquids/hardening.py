@@ -46,7 +46,7 @@ its basin, a drip what drips), so the ledger charges a physical consequence only
 
 Derived fields (8.2): coiled (a garden hose is coiled while it rests on a hose hanger or reel, or still lies where it
 was coiled), drained (a standard spigot is drained while its interior valve stays closed). Both were latched by
-action hooks (outdoor.hose_stored on place, outdoor.spigot_drained on the valve verbs).
+hooks (outdoor.hose_stored on place, outdoor.spigot_drained on setting_changed).
 
 Settings skills (10.3, B14 probes): a faucet's handles (settings.flow / left / right / valve), a valve's
 settings.position, a toilet's settings.supply_valve, a basin's plug, a hose nozzle's settings.trigger; and this domain's
@@ -374,7 +374,7 @@ def derived_coiled(state, eid):
 @derived_field("drained", types=SPIGOT_TYPES)
 def derived_drained(state, eid):
     """A standard spigot is drained while its interior valve stays closed after its stub was opened to drain
-    (outdoor.spigot_drain_open); opening the interior valve by any path refills it (the stored flag was cleared only
+    (outdoor.spigot_drained); opening the interior valve by any path refills it (the stored flag was cleared only
     by the robot's valve verbs)."""
     entities = state.get("entities") or {}
     rec = entities.get(eid) or {}

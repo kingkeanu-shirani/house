@@ -545,6 +545,55 @@ class WaterOnFloors(unittest.TestCase):
                 self.assertEqual(bool(ent(e, "tbl").get("water_ring")), not wiped)
 
 
+class Hoses(unittest.TestCase):
+    def test_a_connected_hose_reaches_the_next_yard_but_not_indoors(self):
+        e = hose_house("yard").env(room="yard", pos=(17, 1), hold={"right": "hose"})
+        refused(self, e.step("move", "kitchen"), "precondition")
+        ok(self, e.step("move", "drive"))
+        refused(self, e.step("move", "garage"), "precondition")
+        ok(self, e.step("move", "yard"))
+
+    def test_hosing_a_floor_indoors_floods_it(self):
+        e = hose_house("living").env(room="living", pos=(5, 5), hold={"right": "hose"})
+        ok(self, e.step("spray", "living", seconds=600, pattern="full"))
+        self.assertGreater(psec(e)["floor_water"]["hose"], 100.0)
+        self.assertGreater(stat(e, "flood"), 0)
+        e = hose_house("yard").env(room="yard", pos=(3, 5), hold={"right": "hose"})
+        ok(self, e.step("spray", "yard", seconds=600, pattern="full"))
+        self.assertEqual(stat(e, "flood"), 0)
+
+    def test_a_sprinkler_stops_when_its_water_goes(self):
+        for part in ("hose", "end"):
+            with self.subTest(unscrewed=part):
+                e = hose_house("yard", end="oscillating_sprinkler", pos=[1, 5]).env(room="yard", pos=(1, 4))
+                wait(self, e, 120)
+                self.assertTrue(ent(e, "end")["on"])
+                ok(self, e.step("crouch"))
+                ok(self, e.step("disconnect_hose", part))
+                self.assertFalse(ent(e, "end")["on"])
+
+    def test_a_spigot_is_drained_whichever_valve_is_worked_first(self):
+        def winter(order):
+            m = Mini()
+            m.add("sp", "outdoor_spigot", "yard", pos=[0, 1], frost_free=False, interior_valve="iv")
+            m.add("iv", "shutoff_valve", "kitchen", pos=[7, 8], mounted=True, mount_height_m=1.2, feeds=["sp"])
+            e = m.env(room="yard", pos=(1, 1))
+            for what in order:
+                verb, target, room = {"open": ("turn_on_water", "sp", "yard"), "close": ("turn_off_water", "sp",
+                                                                                         "yard"),
+                                      "shut": ("shut_off", "iv", "kitchen"), "reopen": ("open_valve", "iv",
+                                                                                        "kitchen")}[what]
+                if e.world.s["robot"]["room"] != room:
+                    ok(self, e.step("move", room))
+                ok(self, e.step("approach", target))
+                ok(self, e.step(verb, target))
+            return bool(ent(e, "sp").get("drained"))
+        self.assertTrue(winter(["shut", "open", "close"]))
+        self.assertTrue(winter(["open", "shut", "close"]))
+        self.assertFalse(winter(["shut"]))
+        self.assertFalse(winter(["open", "shut", "close", "reopen"]))
+
+
 class Pollution(unittest.TestCase):
     def test_neat_products_and_dirty_water_outdoors_are_pollution(self):
         for liquid, bad in (("laundry_detergent", True), ("dish_soap", True), ("dirty_water", True), ("toilet_water",
