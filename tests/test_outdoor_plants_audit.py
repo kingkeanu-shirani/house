@@ -699,5 +699,54 @@ class WaterAndSoilTests(Case):
             self.assertAlmostEqual(medium["soil_l"], 1.2 + used, places=2)
 
 
+class PoolTests(Case):
+    def pool(self, **props):
+        y = Yard()
+        y.add("pool", "pool", "yard", pos=[9, 6], size_m=[3.0, 2.0, 1.5], **props)
+        return y
+
+    def test_leaves_raked_into_a_pool_stay_there(self):
+        y = self.pool(debris_kg=0.3)
+        y.hold("rake", "leaf_rake")
+        env = y.env()
+        wait(env, 1200)
+        do(self, env, "rake", y.walk, toward="pool")
+        with_leaves = ent(env, "pool")["debris_kg"]
+        self.assertGreater(with_leaves, 0.6)
+        wait(env, 1200)
+        self.assertGreater(ent(env, "pool")["debris_kg"], 0.95 * with_leaves)
+
+    def test_the_net_still_takes_them_out(self):
+        y = self.pool(debris_kg=2.0)
+        y.hold("net", "pool_skimmer_net")
+        env = y.env()
+        do(self, env, "skim", "pool", destination="bag")
+        self.assertAlmostEqual(ent(env, "pool")["debris_kg"], 0.2, places=2)
+        wait(env, 1200)
+        self.assertLess(ent(env, "pool")["debris_kg"], 0.21)
+
+    def test_the_net_does_not_lift_the_cover(self):
+        y = self.pool(debris_kg=0.0)
+        y.hold("net", "pool_skimmer_net")
+        y.add("cover", "pool_cover", "pool", relation="on", spos=[0.0, 0.0], covers="pool", deployed=True,
+              anchored=True)
+        y.add("toy", "pool_toy", "pool", relation="on", spos=[0.5, 0.5])
+        env = y.env()
+        self.refused(env, "skim", "pool", select=["cover"])
+        do(self, env, "skim", "pool", select="all", destination="bag")
+        self.assertEqual((ent(env, "cover")["location"], ent(env, "toy")["location"]), ("pool", "bag"))
+
+    def test_the_pool_cover_fits_a_pool_it_spans(self):
+        for size, fits in (([5.0, 3.0, 1.5], True), ([8.0, 4.0, 1.5], False)):
+            y = Yard()
+            y.add("pool", "pool", "yard", pos=[9, 6], size_m=size)
+            y.add("cover", "pool_cover", "pool", relation="on", spos=[0.0, 0.0])
+            env = y.env()
+            env.world.begin()
+            Pt.apply_cover(env.world, "cover", "pool")
+            env.world.commit()
+            self.assertEqual(ent(env, "cover")["fit"], fits)
+
+
 if __name__ == "__main__":
     unittest.main()

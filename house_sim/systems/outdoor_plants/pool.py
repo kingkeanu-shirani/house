@@ -79,6 +79,20 @@ def swimmers(w, pid):
     return found
 
 
+def debris_cells(pool):
+    """(columns, rows, kilograms of surface debris per 1 m cell). `debris_kg` is what lies on the water; whatever fell
+    in since the grid was last written (raked leaves, a cover's load, ash) lies evenly on top of it."""
+    size = pool.get("size_m") or [5.0, 3.0]
+    cols, rows = max(1, int(math.ceil(float(size[0])))), max(1, int(math.ceil(float(size[1]))))
+    grid = list(pool.get("debris_grid") or [])
+    if len(grid) != cols * rows:
+        grid = [0.0] * (cols * rows)
+    fresh = float(pool.get("debris_kg", 0.0)) - sum(grid)
+    if abs(fresh) > 0.005 or not any(grid):          # less is the rounding of the cells
+        grid = [max(0.0, v + fresh / len(grid)) for v in grid]
+    return cols, rows, grid
+
+
 def skim(ctx, pid, tool_id, select, destination, depth):
     w = ctx.w
     pool = w.ent(pid)
@@ -100,12 +114,7 @@ def skim(ctx, pid, tool_id, select, destination, depth):
             C.stat(w, "safety_violations")
             C.note(w, "pole_near_swimmer", swimmer=s)
     px, py = C.top_left_m(w, pid)
-    size = pool.get("size_m") or [5.0, 3.0]
-    cols, rows = max(1, int(math.ceil(float(size[0])))), max(1, int(math.ceil(float(size[1]))))
-    grid = list(pool.get("debris_grid") or [])
-    if len(grid) != cols * rows:
-        total = float(pool.get("debris_kg", 0.0))
-        grid = [total / (cols * rows)] * (cols * rows)
+    cols, rows, grid = debris_cells(pool)
     removed = 0.0
     if select in (None, "debris", "all"):
         for r in range(rows):
@@ -119,10 +128,12 @@ def skim(ctx, pid, tool_id, select, destination, depth):
     if isinstance(select, list):
         targets = [t for t in select if t in w.s["entities"]]
     elif select == "all":
-        targets = [c for c in w.children(pid) if w.s["entities"][c].get("relation") in ("on", "in") and w.s["entities"][c].get("portable")]
+        targets = [c for c in w.children(pid) if w.s["entities"][c].get("relation") in ("on", "in")
+                   and nettable(w.s["entities"][c])]
     for t in targets:
         rec = w.ent(t)
         require(rec.get("location") == pid, "{} is not in the pool".format(t), "argument")
+        require(nettable(rec), "The net cannot lift that", "capability")
         if rec.get("relation") == "in" and depth != "bottom":
             continue
         tx, ty = item_xy(w, t)
@@ -160,9 +171,14 @@ def skim(ctx, pid, tool_id, select, destination, depth):
     return {"removed_kg": round(removed, 3), "caught": caught}
 
 
+def nettable(record):
+    """A loose thing in the water, not the cover over it or the cover's pump."""
+    return bool(record.get("portable")) and not any(C.is_type(record, t) for t in ("furniture_cover", "cover_pump"))
+
+
 def pool_status(w, pid):
     pool = w.s["entities"][pid]
-    items = [c for c in w.children(pid) if w.s["entities"][c].get("portable") and not C.is_type(w.s["entities"][c], "furniture_cover") and not C.is_type(w.s["entities"][c], "cover_pump")]
+    items = [c for c in w.children(pid) if nettable(w.s["entities"][c])]
     C.set_status(w, pid, items_in_pool=items, debris_kg=round(float(pool.get("debris_kg", 0.0)), 3),
                  clean_surface=float(pool.get("debris_kg", 0.0)) <= 0.2, contaminated=bool((pool.get("contamination") or {}).get("cover_water_l")))
 
@@ -243,14 +259,9 @@ def slow_pool(w, periods):
     wind = float(C.weather(w).get("wind_mps", 2.0))
     for pid in C.each_caused(w, C.find_types(w, ["pool"])):
         pool = w.s["entities"][pid]
-        size = pool.get("size_m") or [5.0, 3.0]
-        cols, rows = max(1, int(math.ceil(float(size[0])))), max(1, int(math.ceil(float(size[1]))))
-        grid = list(pool.get("debris_grid") or [])
-        total = float(pool.get("debris_kg", 0.0))
-        if total <= 1e-4:
+        if float(pool.get("debris_kg", 0.0)) <= 1e-4:
             continue
-        if len(grid) != cols * rows:
-            grid = [total / (cols * rows)] * (cols * rows)
+        cols, rows, grid = debris_cells(pool)
         if wind > 1.0:
             frac = min(0.6, 0.15 * wind * days * 24.0)
             new = [0.0] * len(grid)

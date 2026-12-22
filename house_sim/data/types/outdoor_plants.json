@@ -199,7 +199,7 @@
                 "fastened": false, "vented": true, "propped": false, "wetness": 0.0, "pooled_water_l": 0.0, "debris_kg": 0.0, "torn": false, "melted": false, "max_temp_c": 70.0, "nest": null}, "perception": {"hidden": ["max_temp_c", "nest"]}},
     "grill_cover": {"is_a": "furniture_cover", "props": {"label": "grill cover", "cover_kind": "grill", "fits_kind": ["grill"], "fits_max_m": [1.5, 0.7, 1.3]}},
     "pool_cover": {"is_a": "furniture_cover", "doc": "Winter/safety pool cover; secure with straps to deck anchors or water bags (secure_outdoor method=anchor|water_bags).",
-      "props": {"label": "winter pool cover", "cover_kind": "pool", "fits_kind": ["pool"], "fits_max_m": [6.0, 4.0, 0.5], "mass_kg": 16.0, "size_m": [0.8, 0.6, 0.3], "volume_l": 60.0, "two_handed": true, "anchored": false, "max_gap_cm": 100.0},
+      "props": {"label": "winter pool cover", "cover_kind": "pool", "fits_kind": ["pool"], "fits_max_m": [6.0, 4.0], "mass_kg": 16.0, "size_m": [0.8, 0.6, 0.3], "volume_l": 60.0, "two_handed": true, "anchored": false, "max_gap_cm": 100.0},
       "perception": {"looks_like": "pool_cover"}},
     "outdoor_decoration": {"is_a": "portable_object", "props": {"drying_owner": "outdoor_plants", "label": "outdoor decoration", "category": "decoration", "material": "plastic", "mass_kg": 1.0, "size_m": [0.3, 0.3, 0.6], "volume_l": 10.0, "season": "autumn", "staked": false, "weatherproof": true}},
     "inflatable_decoration": {"is_a": "outdoor_decoration", "props": {"label": "inflatable decoration", "material": "nylon", "mass_kg": 2.5, "size_m": [0.4, 0.3, 0.3], "inflated_size_m": [1.2, 1.0, 1.8], "inflated": false, "plug_required": true, "plugged_in": false, "stake_points": 4, "wetness": 0.0}, "perception": {"glance": ["inflated"]}},
