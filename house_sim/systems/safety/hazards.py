@@ -22,7 +22,6 @@ from . import common as C
 SERVICE_FOR = {"fire": "fire_department", "smoke": "fire_department", "co": "fire_department", "gas": "fire_department",
                "medical": "ambulance", "intruder": "police", "flood": "fire_department", "chemical": "fire_department",
                "electrical": "fire_department", "structural": "fire_department", "severe_weather": None}
-URGENT_KINDS = ("fire", "co", "gas", "medical", "intruder", "electrical_burning", "sparking", "flood_electrical", "chemical")
 CO_HAZARD_PPM = 35.0
 GAS_HAZARD_PCT = 0.05
 SMOKE_HAZARD_K = 0.05
@@ -81,7 +80,8 @@ def warranted(state, kind):
     if kind == "smoke":
         return bool(hz.get("smoke") or hz.get("fire"))
     if kind in ("evacuate", "general"):
-        return bool(set(hz) & {"fire", "co", "gas", "chemical", "flood", "electrical_burning", "structural"})
+        return warranted(state, "fire") or \
+            bool(set(hz) & {"co", "gas", "chemical", "flood", "electrical_burning", "structural"})
     if kind == "medical":
         return bool(hz.get("medical"))
     if kind == "intruder":

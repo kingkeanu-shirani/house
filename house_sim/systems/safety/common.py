@@ -454,8 +454,9 @@ def neighbors(state, rid):
     return out
 
 
-def room_route(state, start, goal, avoid=(), allow_closed=True, allow_hatch=False, allow_elevator=True):
-    """Room-level BFS (list of room ids after start). Avoided rooms are skipped unless they are the goal."""
+def room_route(state, start, goal, avoid=(), allow_closed=True, allow_hatch=False, allow_elevator=True, barred=None):
+    """Room-level BFS (list of room ids after start). Avoided rooms are skipped unless they are the goal;
+    barred(conn): connections that cannot be passed."""
     if start == goal:
         return []
     from collections import deque
@@ -470,6 +471,8 @@ def room_route(state, start, goal, avoid=(), allow_closed=True, allow_hatch=Fals
             if conn.get("kind") == "elevator_door" and not allow_elevator:
                 continue
             if not allow_closed and connection_open(state, conn) < 0.5:
+                continue
+            if barred is not None and barred(conn):
                 continue
             if other in avoid and other != goal:
                 continue
