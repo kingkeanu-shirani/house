@@ -771,12 +771,14 @@ def gutter_seen_from_above(ctx, eid):
 
 
 def roof_sightline(record):
-    """clear | partial | blocked: how much of this roof face the yard sees (sightline; generation-1 houses still carry
-    the pre-tier-1 word in `view`, the camera's per-entity view properties are dicts)."""
-    line = record.get("sightline")
-    if line is None and isinstance(record.get("view"), str):
-        line = record["view"]
-    return line or "clear"
+    """clear | partial | blocked: how much of this roof face the yard sees."""
+    return record.get("sightline") or "clear"
+
+
+def smallest_dog_cm(pets):
+    """The narrowest gap (cm) a dog of the household gets through: the smallest dog's; 0 without a dog."""
+    return min([{"small": 10.0, "medium": 15.0, "large": 22.0}.get(p.get("size", "medium"), 15.0)
+                for p in (pets or {}).values() if p.get("species") == "dog"] or [0.0])
 
 
 @inspector("outdoor_plants.yard", order=63)

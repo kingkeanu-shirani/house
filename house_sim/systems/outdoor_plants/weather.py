@@ -42,8 +42,6 @@ from ...kernel.phys import environment as kenv, impact as phys_impact, lawbook, 
 from ...kernel.plugins import after, hook, observer, system
 from . import common as C
 
-DEFAULTS = {"condition": "clear", "temperature_c": 18.0, "wind_mps": 2.0, "wind_from_deg": 270.0, "rain_mm_h": 0.0,
-            "snow_cm_h": 0.0, "uv_index": 4, "humidity": 0.55}
 RAIN_DEFAULT = {"rain": 4.0, "storm": 15.0}
 FIELDS = ("condition", "temperature_c", "wind_mps", "gust_mps", "wind_from_deg", "rain_mm_h", "snow_cm_h", "uv_index",
           "humidity", "forecast", "alerts", "rain_24h_mm", "rain_7d_mm", "dry_days")

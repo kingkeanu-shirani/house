@@ -211,9 +211,7 @@ def _after_uninstall_basket(ctx, result):
     rec = w.s["entities"].get(device or "", {})
     if not C.is_type(rec, "skimmer"):
         return
-    rid = C.room_of(w, device)
-    pumps = [p for p in C.find_types(w, ["pool_pump"]) if C.room_of(w, p) == rid or True]
-    for p in pumps:
+    for p in C.find_types(w, ["pool_pump"]):        # the pump may stand in another room
         if w.s["entities"][p].get("on"):
             m = w.mut(p)
             m["air_locked"] = True

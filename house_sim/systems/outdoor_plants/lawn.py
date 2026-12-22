@@ -23,7 +23,6 @@ FIELDS_NUM = ("height_mm", "ring_mm", "moisture", "moisture_top", "leaves", "cli
               "holes", "thin", "slope", "shade", "edge", "soil_cm", "bump_cm", "stray", "weeds", "protected", "mowed", "raked", "salt")
 AVAILABLE_MM = 27.0
 GROWTH_MM_DAY = {"spring": 4.0, "summer": 2.0, "autumn": 3.0, "winter": 0.2}
-SEED_RATE = {"new": 30.0, "overseed": 15.0}
 SMOTHER_CLIPPINGS = 150.0
 LEAF_KG_M2 = 0.15
 

@@ -27,7 +27,6 @@ SLOW_S = 600.0
 RHO_AIR = kenv.RHO_AIR          # the kernel's drag model (TIER1_PHYSICS 5.10): one air density for every wind force
 G = 9.81
 DAY = 86400.0
-HOUR = 3600.0
 WOOD = {"wood", "hardwood", "oak", "walnut", "pine", "teak", "bamboo", "wicker", "rattan"}
 COMBUSTIBLE = {"plastic", "polyethylene", "paper", "cardboard", "wood", "resin", "recycled_plastic", "fabric", "wicker",
                "nylon", "polyester_vinyl", "polyester_foam", "thin_plastic", "canvas", "rubber", "pvc", "foam"}

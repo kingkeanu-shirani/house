@@ -312,7 +312,8 @@ def _side_cell(ctx, rid, rec):
 # lawn
 
 @scenario_helper("outdoor_plants.lawn")
-def lawn(ctx, room="backyard", height_mm=None, moisture=None, leaves=None, leaf_cells=None, clippings=None, issues=None, slopes=None, buried=None, flags=None,
+def lawn(ctx, room="backyard", height_mm=None, moisture=None, leaves=None, clippings=None, issues=None, slopes=None,
+         buried=None, flags=None,
          thin=None, compaction=None, seed=None, target=None, rebuild=True, weeds=None, shade=None, hidden=None):
     rid = _room(ctx, room)
     cfg = ctx.config

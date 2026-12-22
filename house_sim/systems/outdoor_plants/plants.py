@@ -30,7 +30,6 @@ WINDOW_DLI = {"south": 22.0, "west": 16.0, "east": 13.0, "north": 5.0}
 SEASON_LIGHT = {"summer": 1.2, "spring": 0.95, "autumn": 0.85, "winter": 0.55}
 OUTDOOR_DLI = {"summer": 45.0, "spring": 32.0, "autumn": 25.0, "winter": 12.0}
 PET_REACH_M = {"dog": 1.0, "cat": 1.7, "rabbit": 0.4, "bird": 2.5}
-FLOW_LPS = {"trickle": 0.035, "gentle": 0.1, "full": 0.35, "mist": 0.01, "can": 0.15}
 
 
 # ---------------------------------------------------------------------------
