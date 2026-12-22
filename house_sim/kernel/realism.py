@@ -2491,6 +2491,8 @@ class Realism:
             if named in state["entities"]:
                 if not self.env.perception.visible(state, named):
                     return True
+            elif named in self._ever:
+                return True             # gone since a standing order queued this command
             elif not remote and (named in (state.get("pets") or {}) or
                                  category == "perception" and named in (state.get("people") or {})) and \
                     not self.makes_out(named):

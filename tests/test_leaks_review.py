@@ -590,6 +590,19 @@ class RefusalTests(unittest.TestCase):
                     replies.append((result["ok"], result["category"], result["message"].replace(handle, "<H>")))
                 self.assertEqual(replies[0], replies[1], (verb, kw, robot))
 
+    def test_a_queued_command_about_a_thing_that_is_gone_reads_the_same(self):
+        for verb, kw in (("place", {}), ("hand_over", {"destination": "alice"}), ("go_to", {}), ("open", {})):
+            if verb not in ACTIONS:
+                continue
+            for destroyed in (False, True):
+                env, _handle = self.seen_then_left(destroyed)
+                env.world.begin()
+                env.world.sec("pending").append(dict(kw, action=verb, target="cup_1"))      # as a fired order leaves it
+                env.world.commit()
+                result = env.step("run_pending")
+                self.assertEqual((result["ok"], result["category"], result["message"]),
+                                 (False, "perception", "That is not visible here"), (verb, destroyed))
+
     def test_measuring_does_not_reach_a_thing_out_of_view(self):
         """The distance to a cup seen earlier was read from any room, wherever the cup was by then."""
         if "measure" not in ACTIONS:
