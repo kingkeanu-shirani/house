@@ -315,5 +315,27 @@ class CompostTests(Case):
         self.assertEqual(stat(env, "compost_contamination"), 1)
 
 
+class ShallowFingerTests(Case):
+    def advice(self, moisture, depth, perception="realistic"):
+        y = Yard()
+        y.c["entities"]["pot"]["medium"].update(moisture=moisture, moisture_top=0.13)
+        y.c["entities"]["fern"]["species"] = "pothos"
+        env = y.env(perception=perception)
+        env.world.s.setdefault("facts", {})["identified"] = {"fern": "pothos"}
+        target = env.realism.handles.by_id.get("fern", "fern") if perception else "fern"
+        return json.loads(do(self, env, "check_moisture", target, depth_cm=depth)["message"])
+
+    def test_a_finger_in_the_crust_tells_nothing_of_the_root_zone(self):
+        wet, dry = self.advice(0.6, 1.0), self.advice(0.14, 1.0)
+        for out in (wet, dry):
+            out.pop("target")
+        self.assertEqual(wet, dry)
+        self.assertNotIn("advice", wet)
+
+    def test_a_finger_below_the_crust_does(self):
+        self.assertIn("too wet", self.advice(0.6, 5.0)["advice"])
+        self.assertEqual(self.advice(0.14, 5.0)["advice"], "needs water")
+
+
 if __name__ == "__main__":
     unittest.main()

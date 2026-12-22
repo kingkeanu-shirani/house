@@ -433,7 +433,8 @@ def check_moisture(ctx):
                 else:
                     p = profile(identified)
                     r = reading["rwc"] if depth > 3 else P.container_rwc(crec)
-                    out["advice"] = "needs water" if r < p["water_at"] else ("too wet: let it dry" if r > p["band"][1] else "fine, do not water")
+                    if depth > 3 or not C.realistic(ctx):       # a finger in the crust feels nothing of the root zone
+                        out["advice"] = "needs water" if r < p["water_at"] else ("too wet: let it dry" if r > p["band"][1] else "fine, do not water")
             w.sec("facts").setdefault("inspected", {})[plant or target] = w.s["time_s"]
     else:
         raise ActionError("That has no soil to check", "argument")
