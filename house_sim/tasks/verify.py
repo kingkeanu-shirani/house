@@ -75,7 +75,8 @@ unchanged for schema 2 and 3):
       into one): the core trials then run again with it (record "lookahead")
   S5  the public and must-pass batteries (WP6, house_sim/tasks/battery: battery.run / battery.mustpass; recorded
       "not run" until it is installed: a test that did not happen is not a pass, P4)
-  S6  the variation requirements of 9.3 over V (variation); the 200-build audits are WP6's battery.audit
+  S6  the variation requirements of 9.3 over V (variation) and, at the full level, WP6's 200-build audits
+      (battery.audit): their errors are G5's
   S7  held-out (full level): the core trial on every public held-out seed (seeds.heldout_public, plus up to 2
       house-feature seeds) in eval-geom, infeasible seeds replaced, skill debt classified (16.3), the tolerances of
       16.4; the private held-out seeds (private.heldout) replace them when a split key is present
@@ -2211,7 +2212,7 @@ def variation(spec, mode_out):
     return out
 
 
-# ----- protect liveness (7.5, 7.6; the verifier's part until WP8's lint and WP6's probes land) -------------------
+# ----- protect liveness (7.5, 7.6) -------------------------------------------------------------------------------
 
 def _normalise_item(text):
     return re.sub(r"[^a-z0-9 ]+", "", str(text).lower()).strip()
@@ -2230,10 +2231,11 @@ def _ref_forms(ref, bindings):
     return ref
 
 
-def protect_record(spec, analysis, mode_outs):
-    """Protect items against the spec's protect_map (7.2, 7.5 rule 1) and their liveness from the verified wrong plans
-    (7.6 source a; battery runs and probes are WP6's sources b and c): {"items", "mapped", "live", "waived",
-    "unmapped", "duplicated", "unlive", "risk_unlive", "lint"}."""
+def protect_record(spec, analysis, mode_outs, proven=None):
+    """Protect items against the spec's protect_map (7.2, 7.5 rule 1) and their liveness (7.6) from the verified wrong
+    plans (source a) and proven, the references the battery's realised runs and probes raised (sources b and c:
+    battery.run's "protect_live"; None: it did not run): {"items", "mapped", "live", "waived", "unmapped",
+    "duplicated", "unlive", "risk_unlive", "lint"}."""
     items = [i for i in (analysis or {}).get("protect") or () if isinstance(i, str)]
     mapping = [m for m in spec.get("protect_map") or () if isinstance(m, dict)]
     by_text = {}
@@ -2261,8 +2263,8 @@ def protect_record(spec, analysis, mode_outs):
         if not checkable:
             live.append(item)       # flag-only items are not checked for liveness (7.6)
             continue
-        hit = False
-        for bindings, canon in runs:
+        hit = any(r.split("@", 1)[0] in (proven or ()) for r in checkable)
+        for bindings, canon in runs if not hit else ():
             for ref in checkable:
                 form = _ref_forms(ref, bindings)
                 if form and pattern_matches(form, canon):
@@ -2280,7 +2282,7 @@ def protect_record(spec, analysis, mode_outs):
     return {"items": len(items), "mapped": len(items) - len(unmapped), "live": len(live), "waived": len(waived),
             "unmapped": unmapped, "duplicated": duplicated, "unlive": unlive,
             "risk_unlive": bool(unlive) and isinstance(risk, (int, float)) and risk >= 2, "lint": lint,
-            "sources": "wrong plans (battery and probes: WP6)"}
+            "sources": "wrong plans" + ("" if proven is None else ", battery runs and probes")}
 
 
 # ----- static checks of S0 ---------------------------------------------------------------------------------------
@@ -2435,6 +2437,19 @@ def _dormant_exemptions(full, record):
     return sorted(out)
 
 
+def _scene_randomised(full, dynamic, expected):
+    """c_random's facts for a spec without answers (19.1): whether a success role has a look-alike group on V (unknown:
+    yes), whether the setup shuffles a placement (arrange in its default order, shuffle), whether the entry expects a
+    group (B4)."""
+    from .escapes import variant_views
+    ops = [op for scope in variant_views(full) for op in scope.get("setup") or () if isinstance(op, dict)]
+    return {"groups": dynamic is None or any(int(size or 0) >= 2 for sizes in (dynamic.get("scene") or {}).values()
+                                             for size in sizes.values()),
+            "shuffled": any(op.get("op") == "shuffle" or (op.get("op") == "arrange" and
+                                                          op.get("order", "shuffled") == "shuffled") for op in ops),
+            "expects_group": "B4" in expected}
+
+
 # ----- the orchestrator (5.1) ------------------------------------------------------------------------------------
 
 def _mode_job(args):
@@ -2459,7 +2474,7 @@ def _mode_job(args):
             return hit
     out = mode_trials(spec, seeds, mode, gen=gen, extras=extras, attribution=attribution, baselines=baselines,
                       trim=trim, lookahead=lookahead)
-    out["cpu_s"] = round(time.process_time() - started, 3)
+    out["cpu_s"] = out["run_cpu_s"] = round(time.process_time() - started, 3)       # a hit keeps what the run took
     if k is not None:
         runcache.put(k, out, None if cache is True else cache)
     return out
@@ -2716,6 +2731,8 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
                     ", ".join(operated[:4]), int(lookahead)))
             outs = _run_jobs(jobs, workers)
     record["lookahead"] = {"s": lookahead, "triggered": bool(triggered), "operated": operated}
+    # 22.6: what the core trials took counts towards the battery's CPU cap, the same whether they ran or came cached
+    core_cpu = cpu["S1"] + sum(out.get("run_cpu_s", 0.0) for out in outs)
     merged = {}
     for out in outs:
         m = merged.setdefault(out["mode"], {"mode": out["mode"], "trials": [], "references": {}, "cpu_s": 0.0})
@@ -2747,8 +2764,9 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     dynamic, notes = dynamic_facts(spec, V, gen, cover, record["budget"], mode_outs, triggered)
     record["lint"].extend(notes)
     record["_dynamic"] = dynamic
-    record["randomisation"] = {"answers": variation(spec, geo), "b5a_discordant_failure_share": None,
-                               "basis": "V (the 200-build audits are WP6's)"}
+    record["randomisation"] = {"answers": variation(spec, geo), "b5a_discordant_failure_share": None, "basis": "V"}
+    if not record["randomisation"]["answers"]:
+        record["randomisation"].update(_scene_randomised(full, dynamic, expected))
     record["attribution"] = {"counterfactual_charges_on_reference": sum(
         len((t.get("reference") or {}).get("envelope_violations") or ()) for o in mode_outs
         for t in o.get("trials") or ())}
@@ -2763,13 +2781,16 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
             record["mustpass"]["why"] = record["battery"]["why"]
         elif battery != "none":
             t0 = time.process_time()
-            builds = {"mode": EVAL_GEOM, "references": geo.get("references"), "extras": geo.get("extras")}
+            builds = {"mode": EVAL_GEOM, "references": geo.get("references"), "extras": geo.get("extras"),
+                      "budget": record["budget"], "expected": expected, "cpu_s": core_cpu}
             runs = battery_mod.run(spec, builds, geo.get("references"), V, EVAL_GEOM, level)
             record["battery"] = runs if isinstance(runs, dict) else {"ran": True, "runs": list(runs or ())}
             record["battery"].setdefault("ran", True)
             # c_random's factor (19.1): the battery's B5a discordant-failure share, None when B5a did not run
             record["randomisation"]["b5a_discordant_failure_share"] = record["battery"].get(
                 "b5a_discordant_failure_share")
+            record["guess"] = record["battery"].get("guess")            # c_guess (B11)
+            record["protect"] = protect_record(full, analysis, mode_outs, record["battery"].get("protect_live") or ())
             if mustpass != "none" and callable(getattr(battery_mod, "mustpass", None)):
                 mp = battery_mod.mustpass(spec, builds, geo.get("references"), V, EVAL_GEOM, level)
                 record["mustpass"] = mp if isinstance(mp, dict) else {"ran": True, "runs": list(mp or ())}
@@ -2781,7 +2802,15 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     # S6: audits (standard: variation only; full: the 200-build audits, WP6)
     if level == "full" and not stop and battery_mod is not None and callable(getattr(battery_mod, "audit", None)):
         t0 = time.process_time()
-        record["randomisation"]["audit"] = battery_mod.audit(spec, n=seeds_mod.AUDIT_N)
+        audit = record["randomisation"]["audit"] = battery_mod.audit(spec, n=seeds_mod.AUDIT_N)
+        record["lint"].extend(audit.get("lint") or ())                  # G5 (9.7)
+        if audit.get("ran"):
+            record["randomisation"]["basis"] = "the audit builds"
+        # what a constant answer or a fixed timer wins (19.4: the leaderboard's chance correction)
+        shares = [a["best_constant_share"] for a in (audit.get("answers") or {}).values()
+                  if a.get("best_constant_share") is not None]
+        shares += [e["best_share"] for e in (audit.get("exposure") or {}).values()]
+        record["randomisation"]["best_constant_share"] = max(shares) if shares else None
         cpu["S6"] = round(time.process_time() - t0, 3)
     variation_bad = [n for n, a in record["randomisation"]["answers"].items() if not a.get("ok")]
     if variation_bad:

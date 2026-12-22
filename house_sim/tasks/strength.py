@@ -16,7 +16,7 @@ Components (19.1), each in [0, 1]:
   c_wrong 0.10     min(1, verified wrong plans / 3) x the share of wrong plans attributed
   c_random 0.10    with answers: mean normalised entropy of their values over the audit builds (numbers min(1, cv /
                    0.3); over V until the audits ran) x the B5a discordant-failure share; without answers 1.0 when the
-                   look-alike placement is shuffled or there is no group and the entry expects none, else 0.5
+                   look-alike placement is shuffled or there is no group and the entry expects none (B4), else 0.5
   c_coverage 0.10  #(applicable public families n E) / #E (1.0 when E is empty)
   c_heldout 0.10   1 - reference failure share on H - 2 x (idle, wrong-plan or battery pass share on H), clipped; 0
                    when S7 did not run at the full level; at the quick and standard levels, where S7 never runs,
@@ -240,9 +240,10 @@ def random_component(record):
         if rand.get("shuffled") or (not rand.get("groups") and not rand.get("expects_group")):
             return 1.0
         return 0.5
+    audited = (rand.get("audit") or {}).get("answers") or {}
     parts = []
     for name, body in sorted(answers.items()):
-        values = body.get("audit_values") or body.get("values") or []
+        values = (audited.get(name) or {}).get("audit_values") or body.get("values") or []
         if body.get("kind") == "number":
             parts.append(min(1.0, _cv(values) / 0.3))
         else:

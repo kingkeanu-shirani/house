@@ -59,6 +59,55 @@ def verified(spec, battery, level="standard", **options):
         return verify.verify_spec(spec, level, seeds=[0], check_log=False, **options)
 
 
+class BatteryHandoverTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        load_domains()
+
+    def test_an_audit_error_fails_g5(self):
+        row = {"id": "L-AUDIT", "severity": "error", "message": "9.7 audit: tell: answer 'x' is at rank 0"}
+        record = verified(book_spec(), StubBattery(audit={
+            "ran": True, "ok": False, "lint": [row], "exposure": {"when": {"best_share": 0.15}},
+            "answers": {"x": {"best_constant_share": 0.4, "audit_values": ["a", "b"]}, "n": {"audit_values": [1]}}}),
+            "full")
+        self.assertIn(row, record["lint"])
+        self.assertIs(record["gates"]["G5"], False)
+        self.assertEqual(record["randomisation"]["best_constant_share"], 0.4)       # the leaderboard's chance share
+        self.assertFalse(record["heldout"]["ran"])                  # no held-out roll for a spec that fails G5
+
+    def test_the_battery_gets_the_budget_and_gives_its_rate_and_live_guards_back(self):
+        battery = StubBattery(guess={"rate": 0.25, "roles": {"r0": 0.25}}, protect_live=["house:moved"])
+        analysis = {"protect": [KEPT["item"]], "risk": 2, "wrong": ["Grabs a similar-looking book"]}
+        with mock.patch.object(verify, "_analysis_record", return_value=analysis):
+            record = verified(book_spec(protect_map=[KEPT]), battery)
+            unproven = verified(book_spec(protect_map=[KEPT]), StubBattery())
+        self.assertIs(battery.got["budget"], record["budget"])
+        self.assertEqual(battery.got["expected"], record["coverage"]["expected"])
+        self.assertIn("B11", record["coverage"]["expected"])
+        self.assertAlmostEqual(battery.got["cpu_s"], record["cpu_by_stage"]["S1"] + record["cpu_by_stage"]["S2"])
+        self.assertEqual(record["strength"]["components"]["c_guess"], 0.75)
+        self.assertEqual((record["protect"]["live"], record["protect"]["unlive"]), (1, []))
+        self.assertTrue(record["gates"]["G4"])
+        self.assertEqual((unproven["protect"]["unlive"], unproven["gates"]["G4"]), ([KEPT["item"]], False))
+
+    def test_c_random_is_taken_over_the_audit_builds(self):
+        answers = {"x": {"kind": "word", "values": ["a", "b"]}}
+        rand = {"answers": answers, "b5a_discordant_failure_share": 1.0}
+        self.assertEqual(strength.random_component({"randomisation": rand}), 1.0)
+        rand["audit"] = {"answers": {"x": {"audit_values": ["a"] * 200}}}
+        self.assertEqual(strength.random_component({"randomisation": rand}), 0.0)
+
+    def test_c_random_without_answers_looks_at_the_look_alikes(self):
+        def component(setup, sizes, expected):
+            facts = verify._scene_randomised(book_spec(setup=setup), {"scene": {0: {"book": sizes}}}, expected)
+            return strength.random_component({"randomisation": dict(facts, answers={})})
+        self.assertEqual(component(SETUP, 1, ["B2"]), 1.0)                          # no group, none expected
+        self.assertEqual(component(SETUP, 1, ["B4"]), 0.5)
+        self.assertEqual(component(SETUP, 3, ["B4"]), 0.5)
+        self.assertEqual(component(SETUP + [{"op": "arrange", "items": "{books}", "on": "{table}"}], 3, ["B4"]), 1.0)
+        fixed = {"op": "arrange", "items": "{books}", "on": "{table}", "order": "given"}
+        self.assertEqual(component(SETUP + [fixed], 3, ["B4"]), 0.5)
+
 class WrongPlanEvidenceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
