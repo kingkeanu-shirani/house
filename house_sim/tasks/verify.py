@@ -2239,7 +2239,7 @@ def protect_record(spec, analysis, mode_outs, proven=None):
     """Protect items against the spec's protect_map (7.2, 7.5 rule 1) and their liveness (7.6) from the verified wrong
     plans (source a) and proven, the references the battery's realised runs and probes raised (sources b and c:
     battery.run's "protect_live"; None: it did not run): {"items", "mapped", "live", "waived", "unmapped",
-    "duplicated", "unlive", "risk_unlive", "lint"}."""
+    "duplicated", "unlive", "risk_unlive", "live_refs": the references shown to bite, "lint"}."""
     items = [i for i in (analysis or {}).get("protect") or () if isinstance(i, str)]
     mapping = [m for m in spec.get("protect_map") or () if isinstance(m, dict)]
     by_text = {}
@@ -2257,6 +2257,13 @@ def protect_record(spec, analysis, mode_outs, proven=None):
                     # the trial's said labels: an unmet said item reads said:<label>, a protect reference 7.3 allows
                     runs.append((bindings, canonical_labels(w.get("failures"), w.get("unmet"),
                                                             trial.get("said_labels"))))
+    refs = {r.split("@", 1)[0] for m in mapping for r in m.get("by") or () if isinstance(r, str)}
+    live_refs = refs & set(proven or ())
+    for bindings, canon in runs:
+        for ref in sorted(refs - live_refs):
+            form = _ref_forms(ref, bindings)
+            if form and pattern_matches(form, canon):
+                live_refs.add(ref)
     live, unlive = [], []
     for item in items:
         maps = by_text.get(_normalise_item(item)) or []
@@ -2267,16 +2274,7 @@ def protect_record(spec, analysis, mode_outs, proven=None):
         if not checkable:
             live.append(item)       # flag-only items are not checked for liveness (7.6)
             continue
-        hit = any(r.split("@", 1)[0] in (proven or ()) for r in checkable)
-        for bindings, canon in runs if not hit else ():
-            for ref in checkable:
-                form = _ref_forms(ref, bindings)
-                if form and pattern_matches(form, canon):
-                    hit = True
-                    break
-            if hit:
-                break
-        (live if hit else unlive).append(item)
+        (live if any(r.split("@", 1)[0] in live_refs for r in checkable) else unlive).append(item)
     lint = []
     if unmapped:
         lint.append("L-PROTECT: {} protect item(s) unmapped: {}".format(len(unmapped), "; ".join(unmapped[:4])))
@@ -2285,7 +2283,8 @@ def protect_record(spec, analysis, mode_outs, proven=None):
     risk = (analysis or {}).get("risk") or 0
     return {"items": len(items), "mapped": len(items) - len(unmapped), "live": len(live), "waived": len(waived),
             "unmapped": unmapped, "duplicated": duplicated, "unlive": unlive,
-            "risk_unlive": bool(unlive) and isinstance(risk, (int, float)) and risk >= 2, "lint": lint,
+            "risk_unlive": bool(unlive) and isinstance(risk, (int, float)) and risk >= 2,
+            "live_refs": sorted(live_refs), "lint": lint,
             "sources": "wrong plans" + ("" if proven is None else ", battery runs and probes")}
 
 
@@ -2793,7 +2792,8 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
         elif battery != "none":
             t0 = time.process_time()
             builds = {"mode": EVAL_GEOM, "references": geo.get("references"), "extras": geo.get("extras"),
-                      "budget": record["budget"], "expected": expected, "cpu_s": core_cpu}
+                      "budget": record["budget"], "expected": expected, "cpu_s": core_cpu,
+                      "protect_live": record["protect"]["live_refs"]}
             runs = battery_mod.run(spec, builds, geo.get("references"), V, EVAL_GEOM, level)
             record["battery"] = runs if isinstance(runs, dict) else {"ran": True, "runs": list(runs or ())}
             record["battery"].setdefault("ran", True)
@@ -2858,8 +2858,9 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
 
         def held_out(chosen_seeds):
             # the run cache lies in the repository: a private seed never goes there (12.3)
+            parts = 1 if branchy else max(1, workers or 1)
             jobs = [(spec, chunk, EVAL_GEOM, gen, geo.get("extras"), False, False, False, lookahead,
-                     cache if public else None) for chunk in _split(chosen_seeds, 1 if branchy else max(1, workers or 1))]
+                     cache if public else None) for chunk in _split(chosen_seeds, parts)]
             outs = _run_jobs(jobs, workers)
             houts.extend(outs)
             return [trial for out in outs for trial in out["trials"]]

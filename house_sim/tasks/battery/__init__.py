@@ -6,7 +6,8 @@ The verifier (house_sim/tasks/verify.py, WP5) calls, for a schema-4 spec:
     run(spec, builds, traces, seeds, mode, level, explain=None, families=None)
         S5's public gaming battery B2-B14 (B1 is the verifier's idle rollout). builds: {"mode", "references",
         "extras": the allowance (reference_resources)[, "budget": the verifier's budget record,
-        "expected": E(entry)]}; traces: {seed: the verifier's reference data (mode_trials "references")}; seeds: V.
+        "expected": E(entry), "cpu_s": the core trials' CPU, "protect_live": the references the wrong plans raised]};
+        traces: {seed: the verifier's reference data (mode_trials "references")}; seeds: V.
         -> {"ran": True, "runs": [run record], "summary": {...}, "guess": {"rate", "roles"}, "b5a_discordant_failure_
         share", "protect_live": [refs], "harness_errors": [...], "lint": [...], "tier", "cpu_s"}
     mustpass(spec, builds, traces, seeds, mode, level, prechecked=None)
@@ -500,6 +501,7 @@ def run(spec, builds, traces, seeds, mode, level, explain=None, families=None, r
         if "B14" in wanted:
             refs = gen.mapped_refs(c.full)
             live = gen.live_refs(refs, records, {x.seed: x.bindings for x in ctxs})
+            live |= set(builds.get("protect_live") or ())
             try:
                 policies, skips = gen.B14(c, live)
             except Exception as exc:        # noqa: BLE001

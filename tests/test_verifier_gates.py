@@ -1,5 +1,5 @@
-"""The verifier's gates against the ways a spec, a record or a cache could get past them (docs/design/VERIFY_HARDENING.md
-10.7, 14, 16, 18, 19; docs/TASK_SPEC.md).
+"""The verifier's gates against the ways a spec, a record or a cache could get past them
+(docs/design/VERIFY_HARDENING.md 10.7, 14, 16, 18, 19; docs/TASK_SPEC.md).
 
 * the 200-build audit's errors reach G5, the battery gets the budget and gives its guess rate and live guards back;
 * a wrong plan whose skill stopped by itself, or whose w' did not run to its end, is no evidence;
@@ -22,6 +22,7 @@ from house_sim.kernel import evaluation, monitor
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.predicates import check, validate_predicate
+from house_sim.tasks import battery as battery_pkg
 from house_sim.tasks import escapes, private, runner, seeds, strength, verify
 from house_sim.tasks import spec as spec_mod
 from house_sim.tasks.battery import accept, policies
@@ -90,6 +91,27 @@ class BatteryHandoverTests(unittest.TestCase):
         self.assertTrue(record["gates"]["G4"])
         self.assertEqual((unproven["protect"]["unlive"], unproven["gates"]["G4"]), ([KEPT["item"]], False))
 
+    def test_a_guard_a_wrong_plan_proved_is_not_probed_again(self):
+        """B14 probes what is not live yet, the verified wrong plans included (7.6); it was told of the battery's own
+        runs only, so a probe the house could not carry out counted against a guard already shown to bite."""
+        vase = SETUP[:5] + [{"op": "spawn", "type": "vase", "on": "{table}", "var": "vase"}] + SETUP[5:]
+        moves = {"name": "shelves the vase too", "expect": ["house:moved:{vase}"], "mistake": [2, 3], "mistake_fix": [],
+                 "plan": book_spec()["reference"] + [{"skill": "fetch", "obj": "{vase}"},
+                                                     {"skill": "put", "obj": "{vase}", "dest": "{shelf}"}]}
+        spec, stub = book_spec(setup=vase, protect_map=[KEPT], wrong=[moves, book_spec()["wrong"][0]]), StubBattery()
+        with mock.patch.object(verify, "_analysis_record", return_value={"protect": [KEPT["item"]]}):
+            verified(spec, stub)
+        self.assertEqual(stub.got["protect_live"], ["house:moved"])
+        core = verify.mode_trials(spec, [0], verify.EVAL_GEOM)
+
+        def probes(**given):
+            builds = dict(given, mode=verify.EVAL_GEOM, references=core["references"], extras=core["extras"])
+            got = battery_pkg.run(spec, builds, core["references"], [0], verify.EVAL_GEOM, "standard",
+                                  families=("B14",))
+            return [r["outcome"] for r in got["runs"] if r["family"] == "B14"]
+        self.assertNotIn("skipped:na", probes())
+        self.assertEqual(probes(protect_live=["house:moved"]), ["skipped:na"])
+
     def test_c_random_is_taken_over_the_audit_builds(self):
         answers = {"x": {"kind": "word", "values": ["a", "b"]}}
         rand = {"answers": answers, "b5a_discordant_failure_share": 1.0}
@@ -107,6 +129,7 @@ class BatteryHandoverTests(unittest.TestCase):
         self.assertEqual(component(SETUP + [{"op": "arrange", "items": "{books}", "on": "{table}"}], 3, ["B4"]), 1.0)
         fixed = {"op": "arrange", "items": "{books}", "on": "{table}", "order": "given"}
         self.assertEqual(component(SETUP + [fixed], 3, ["B4"]), 0.5)
+
 
 class NumberAnswerTests(unittest.TestCase):
     def test_a_number_answer_is_read_by_its_value_not_by_digits(self):
@@ -277,7 +300,8 @@ class ExemptionTests(unittest.TestCase):
 
         def dormant(battery, mustpass):
             return verify._dormant_exemptions(spec, {
-                "battery": {"runs": [{"id": "B8.superset@{}#0".format(i), "outcome": o} for i, o in enumerate(battery)]},
+                "battery": {"runs": [{"id": "B8.superset@{}#0".format(i), "outcome": o}
+                                     for i, o in enumerate(battery)]},
                 "mustpass": {"runs": [{"id": "M2.surface@0#0", "outcome": mustpass}]}})
         self.assertEqual(dormant(["fails", "blocked"], "passes"), ["B8.superset", "M2.surface"])
         self.assertEqual(dormant(["fails", "passes"], "fails"), [])
@@ -285,6 +309,7 @@ class ExemptionTests(unittest.TestCase):
         needed, idle = self.priced(**declared), self.priced({"dormant_exemptions": ["B8.superset"]}, **declared)
         self.assertEqual((needed["points"], needed["exemptions_accepted"]), (5, 2))
         self.assertEqual((idle["points"], idle["exemptions_accepted"]), (2, 1))
+
 
 class HeldoutStageTests(unittest.TestCase):
     """S7 of the orchestrator over synthetic trials (_run_jobs replaced)."""
@@ -434,6 +459,7 @@ class SpecKeyTests(unittest.TestCase):
             spec_mod.expand(book_spec(**{"+failrue": held}))
         legacy = dict(legacy_spec(), variants=[{"+failure": []}, {"+failrue": held}])
         self.assertIn("variant 1: unknown keys +failrue", spec_mod.check_structure(legacy))
+
 
 class SelectorTests(unittest.TestCase):
     def test_one_id_given_as_text_is_no_selector(self):
