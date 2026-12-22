@@ -23,8 +23,6 @@ vessel's body and what it already holds against the incoming liquid, phys.therma
 into a 21 C ceramic mug settles near 72 C), unless a domain owns the receiver's temperature; only the unfrozen part of
 a liquid (ice_frac, the kernel's phase law) pours, and taking liquid out of a partly frozen holder keeps its ice.
 """
-import copy
-
 from ...kernel.phys import thermal as PT
 from . import common as C
 
@@ -177,13 +175,26 @@ def fill_frac(rec):
     return liters(rec) / cap if cap > 0 else 0.0
 
 
+MIX_ROUNDING_L = 2e-4        # liquid_l is kept to 4 digits and _mix to 5: closer than this they agree
+
+
 def mix_of(rec):
-    mix = rec.get("_mix")
-    if isinstance(mix, dict) and mix:
-        return {k: float(v) for k, v in mix.items() if C.num(v) > 0}
-    if liters(rec) > 0 and rec.get("liquid"):
-        return {rec["liquid"]: liters(rec)}
-    return {}
+    """{liquid: liters} of what a holder holds. liquid_l is the truth: the kernel and other domains move litres without
+    touching _mix (a plant watered, a cup tipped over, a kettle boiled down), so a composition that disagrees is scaled
+    to it, and litres added under a name it does not derive (coffee brewed onto a splash of water) are that liquid."""
+    have = liters(rec)
+    if have <= 0:
+        return {}
+    known = rec.get("_mix")
+    mix = {k: float(v) for k, v in known.items() if C.num(v) > 0} if isinstance(known, dict) else {}
+    total = sum(mix.values())
+    if mix and abs(total - have) <= MIX_ROUNDING_L:
+        return mix
+    name = rec.get("liquid")
+    if name and (not mix or have > total and name != derive_name(mix, rec.get("cl_chem"), total)):
+        mix[name] = mix.get(name, 0.0) + have - total
+        return mix
+    return {k: v * have / total for k, v in mix.items()}
 
 
 def material_volume_l(rec):
@@ -410,14 +421,15 @@ def residue(w, eid, mix):
 
 
 def split_parcel(parcel, frac):
-    """(part, rest): a parcel divided by volume, frac of it in part (composition, dissolved products and the products
-    a pour hook moves scaled alike; solids stay with the rest). Pure: the parcel itself is not changed."""
+    """(part, rest): a parcel divided by volume, frac of it in part (composition, dissolved products, dirt, ice and the
+    products a pour hook moves scaled alike; solids stay with the rest). Pure: the parcel itself is not changed."""
     frac = C.clamp(C.num(frac), 0.0, 1.0)
     out = []
     for share in (frac, 1.0 - frac):
         piece = dict(parcel, liters=C.num(parcel.get("liters")) * share,
                      mix={k: v * share for k, v in (parcel.get("mix") or {}).items()},
-                     chem={k: C.num(v) * share for k, v in (parcel.get("chem") or {}).items()})
+                     chem={k: C.num(v) * share for k, v in (parcel.get("chem") or {}).items()},
+                     soil_g=C.num(parcel.get("soil_g")) * share, ice_g=C.num(parcel.get("ice_g")) * share)
         if parcel.get("named_chem"):
             piece["named_chem"] = {k: C.num(v) * share for k, v in parcel["named_chem"].items()}
         out.append(piece)
@@ -479,13 +491,7 @@ def add(w, eid, parcel, now_s=None, limit=None):
             extra["filled_s"] = parcel["filled_s"]
     write_state(w, eid, mix, chem=chem if (chem or rec.get("cl_chem")) else None, temp=temp, extra=extra)
     if amount - into > 1e-6:
-        over = dict(parcel)
-        scale = (amount - into) / amount
-        over.update(liters=amount - into, mix={k: v * scale for k, v in parcel.get("mix", {}).items()},
-                    chem={k: C.num(v) * scale for k, v in parcel.get("chem", {}).items()}, solids={})
-        if parcel.get("named_chem"):
-            over["named_chem"] = {k: C.num(v) * scale for k, v in parcel["named_chem"].items()}
-        return over
+        return dict(split_parcel(parcel, (amount - into) / amount)[0], liters=amount - into)
     return None
 
 
@@ -534,7 +540,3 @@ def is_drinking_water(rec, now_s=None, max_age_s=86400.0):
     if now_s is not None and rec.get("filled_s") is not None and now_s - C.num(rec.get("filled_s")) > max_age_s:
         return False
     return True
-
-
-def snapshot(rec):
-    return {k: copy.deepcopy(rec.get(k)) for k in ("liquid", "liquid_l", "_mix", "cl_chem", "temperature_c", "potable")}

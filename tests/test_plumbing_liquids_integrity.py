@@ -154,5 +154,68 @@ class WaterNearPower(unittest.TestCase):
                                                  **outlet), 0)
 
 
+class Mixes(unittest.TestCase):
+    def test_a_composition_follows_the_litres_another_domain_left(self):
+        rec = {"liquid": "soapy_water", "liquid_l": 0.5, "_mix": {"water": 1.6, "dish_soap": 0.4}}
+        self.assertEqual({k: round(v, 6) for k, v in L.mix_of(rec).items()}, {"water": 0.4, "dish_soap": 0.1})
+        self.assertEqual(L.mix_of(dict(rec, liquid_l=0.0)), {})
+        # coffee brewed onto a splash of water is coffee
+        cup = {"liquid": "coffee", "liquid_l": 0.25, "_mix": {"water": 0.02}}
+        self.assertEqual({k: round(v, 6) for k, v in L.mix_of(cup).items()}, {"water": 0.02, "coffee": 0.23})
+        # within the rounding of the record the composition is returned as it is written
+        self.assertEqual(L.mix_of({"liquid": "water", "liquid_l": 0.2, "_mix": {"water": 0.20004}}), {"water": 0.20004})
+
+    def test_a_pitcher_flipped_out_and_refilled_holds_the_refill_only(self):
+        m = standing()
+        vessel(m, "jug", "kitchen", liters=0)
+        e = m.env(room="kitchen", pos=(3, 2), hold={"right": "jug"})
+        ok(self, e.step("approach", "ksink"))
+        ok(self, e.step("fill", "jug", source="ksink", amount_l=1.5))
+        e.world.mut("jug")["liquid_l"] = 0.0        # a flip, a fall: the kernel moves litres, not the composition
+        ok(self, e.step("fill", "jug", source="ksink", amount_l=0.1))
+        self.assertAlmostEqual(ent(e, "jug")["liquid_l"], 0.1, delta=0.01)
+
+    def test_ice_and_dirt_split_with_the_liquid(self):
+        parcel = dict(L.make_parcel("water", 1.0), ice_g=100.0, soil_g=10.0)
+        part, rest = L.split_parcel(parcel, 0.25)
+        self.assertEqual([(p["ice_g"], p["soil_g"]) for p in (part, rest)], [(25.0, 2.5), (75.0, 7.5)])
+        m = standing(plug="closed")
+        vessel(m, "jug", "kitchen", "lemonade", 1.5, ice_g=300.0, ice_cubes=12, temperature_c=2.0)
+        glass(m, "g", "ksink", relation="in")
+        e = m.env(room="kitchen", pos=(3, 2), hold={"right": "jug"})
+        ok(self, e.step("approach", "ksink"))
+        ok(self, e.step("pour", "jug", destination="g", amount_l=1.2, rate="slow"))
+        ice = sum(C.num(ent(e, x).get("ice_g")) for x in ("jug", "g", "ksink"))
+        self.assertLessEqual(ice, 300.0)
+        self.assertGreater(ice, 290.0)
+
+    def test_wringing_takes_the_cleaner_out_of_the_cloth(self):
+        m = Mini()
+        m.add("b", "utility_bucket", "kitchen", pos=[4, 4])
+        m.add("rag", "generic_item", "kitchen", cl_chem={"bleach": 4.0}, **CLOTH)
+        e = m.env(room="kitchen", pos=(4, 3), hold={"right": "rag"})
+        for _ in range(3):
+            ok(self, e.step("wring", "rag", destination="b"))
+            e.world.mut("rag")["wetness"] = 1.0
+        self.assertAlmostEqual(ent(e, "b")["cl_chem"]["bleach"] + ent(e, "rag")["cl_chem"]["bleach"], 4.0, delta=0.01)
+        self.assertGreater(ent(e, "b")["cl_chem"]["bleach"], 3.0)
+
+    def test_a_fill_from_a_running_tap_is_metered_once(self):
+        drawn = {}
+        for running in (False, True):
+            m = standing()
+            vessel(m, "jug", "kitchen", liters=0)
+            e = m.env(room="kitchen", pos=(3, 2), hold={"right": "jug"})
+            ok(self, e.step("approach", "ksink"))
+            if running:
+                ok(self, e.step("turn_on_water", "ksink", flow=0.35, temp="cold"))
+            before, t0 = e.world.s["utilities"]["water_l"], e.world.s["time_s"]
+            ok(self, e.step("fill", "jug", source="ksink", amount_l=1.5, flow=0.35))
+            drawn[running] = before - e.world.s["utilities"]["water_l"]
+            flowed = ent(e, "ksink")["flow_lpm"] * (e.world.s["time_s"] - t0) / 60.0
+        self.assertAlmostEqual(drawn[False], 1.5, delta=0.08)
+        self.assertAlmostEqual(drawn[True], flowed, delta=0.02)
+
+
 if __name__ == "__main__":
     unittest.main()

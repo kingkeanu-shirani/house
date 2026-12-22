@@ -654,15 +654,7 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
         notes.append("poured hot liquid into a cup someone is holding")
         C.plog(w, "hot_pour_into_hand", person=holder)
     if spilled > 0:
-        scale = min(1.0, spilled / max(1e-9, parcel["liters"]))
-        lost = dict(parcel, liters=parcel["liters"] * scale, mix={k: v * scale for k, v in parcel["mix"].items()},
-                    chem={k: v * scale for k, v in parcel.get("chem", {}).items()}, solids={})
-        if parcel.get("named_chem"):
-            lost["named_chem"] = {k: v * scale for k, v in parcel["named_chem"].items()}
-        for key in ("mix", "chem", "named_chem"):
-            if key in parcel:
-                parcel[key] = {k: v * (1.0 - scale) for k, v in parcel.get(key, {}).items()}
-        parcel["liters"] *= (1.0 - scale)
+        lost, parcel = L.split_parcel(parcel, spilled / max(1e-9, parcel["liters"]))
         spill_near(w, dest if dest in w.s["entities"] else src, lost, "pour")
         if holder and C.num(srec.get("temperature_c"), 21.0) >= 60.0:
             C.harm(w, "burns", src)
@@ -984,10 +976,14 @@ def fill_from_fixture(ctx, target, fixture):
     hot_l = C.num(frec.get("_hot_lpm"))
     cold_l = C.num(frec.get("_cold_lpm"))
     temp_c = ((hot_l * (tc + (th - tc) * warm)) + cold_l * tc) / max(1e-6, hot_l + cold_l)
-    C.use_water(w, actual)
-    S.draw_hot(w, hot_l / max(1e-6, hot_l + cold_l) * actual)
-    m = w.mut(fixture)
-    m["_hot_run_s"] = C.rnd(min(C.num(F.faucet(frec).get("warm_up_s"), 20.0) * 2, C.num(frec.get("_hot_run_s")) + seconds) if hot_l > 0 else C.num(frec.get("_hot_run_s")), 2)
+    closes = not was_running and not ctx.args.get("keep_running")
+    if closes:          # a tap that goes on running draws and warms its pipe in the water system (outlet_step)
+        C.use_water(w, actual)
+        S.draw_hot(w, hot_l / max(1e-6, hot_l + cold_l) * actual)
+        run_s = C.num(frec.get("_hot_run_s"))
+        if hot_l > 0:
+            run_s = min(C.num(F.faucet(frec).get("warm_up_s"), 20.0) * 2, run_s + seconds)
+        w.mut(fixture)["_hot_run_s"] = C.rnd(run_s, 2)
     parcel = L.make_parcel(name, actual, temp_c=temp_c, flags=flags, source=fixture)
     notes = [HAND_FULL_NOTE] if hand_full else []
     if not L.is_basin(target_rec):
@@ -1013,8 +1009,7 @@ def fill_from_fixture(ctx, target, fixture):
             F.basin_inflow(w, fixture, over)
         else:
             spill_near(w, target if not ctx.holding(target) else fixture, over, "fill_overflow")
-    keep = ctx.args.get("keep_running")
-    if not was_running and not keep:
+    if closes:
         _close_after_fill(ctx, fixture)
     else:
         w.mut(fixture)["_intercept_until_s"] = C.now(w) + seconds
@@ -1182,14 +1177,16 @@ def wring(ctx):
     cap = absorb_capacity(rec, w.s, target)
     liters_ = max(0.0, (wetness - residual) * cap)
     soil = C.num(rec.get("soil_load"))
-    chem = dict(rec.get("cl_carried") or rec.get("cl_chem") or {})
+    held = "cl_carried" if rec.get("cl_carried") else "cl_chem"
+    chem = dict(rec.get(held) or {})
     dirty = soil > 0.05 or sum(C.num(v) for v in (rec.get("soil") or {}).values() if isinstance(v, (int, float))) > 0.1
     name = "mop_water" if chem else ("dirty_water" if dirty else "water")
     parcel = L.make_parcel(name, liters_, temp_c=C.num(rec.get("temperature_c"), 21.0), source=target)
-    if chem:
-        parcel["chem"] = {k: C.num(v) * 0.5 for k, v in chem.items()}
     m = w.mut(target)
     m["wetness"] = residual
+    if chem:            # half the cleaner goes with the water, half stays in the cloth
+        parcel["chem"] = {k: C.num(v) * 0.5 for k, v in chem.items()}
+        m[held] = {k: C.rnd(C.num(v) * 0.5, 3) for k, v in sorted(chem.items())}
     if soil:
         m["soil_load"] = C.rnd(soil * 0.6, 3)
     over = deliver(ctx, dest, parcel, source=target, how="wring")
