@@ -24,8 +24,10 @@ evidence leaves a candidate STUB. TODO means no fully grounded scenario, not
 verified coverage.
 A schema-4 candidate is DONE only with a current HARDENED record; a passing
 PENDING_GATE or PENDING_REVIEW record makes it PENDING, and the `evidence` column
-of the generated `coverage.csv` (current, code-changed, spec-changed, missing,
-failing) shows stale rows.
+of the generated `coverage.csv` (current, code-changed, spec-changed,
+review-changed -- the analysis record or the accepted exemptions a schema-4
+verdict rests on --, missing, failing) shows stale rows. `--verify` refuses to
+write evidence under `HOUSE_SIM_DOMAINS`.
 
 Regression tests exercise private/hidden objects, copied observations, invalid
 arguments, graph/containment cycles, parent mass, liquid conservation, capacity,

@@ -404,5 +404,31 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(hit["run_cpu_s"], again["run_cpu_s"])          # what the battery's CPU cap counts (22.6)
 
 
+class EvidenceTests(unittest.TestCase):
+    def test_evidence_lapses_with_the_review_it_rests_on(self):
+        folder = Path(tempfile.mkdtemp(prefix="gates_review_"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        rows = folder / "exemptions.jsonl"
+        spec = book_spec(catalog_id="T-gates-01")
+        digest = verify.spec_hash(spec)
+        row = {"catalog_id": spec["catalog_id"], "spec_hash": digest, "policy": "B2.x", "decision": "accept"}
+        proof = {"catalog_id": spec["catalog_id"], "format": verify.EVIDENCE_FORMAT, "spec_hash": digest,
+                 "implementation_hash": "code", "passed": True, "verdict": "HARDENED"}
+        self.assertEqual(audit._state(proof, "code", spec), "review-changed")       # it names no review state at all
+        with mock.patch.object(escapes, "EXEMPTIONS", rows):
+            rows.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            proof["inputs"] = audit.bound_inputs(spec["catalog_id"], digest)
+            self.assertEqual(audit._state(proof, "code", spec), "current")
+            with mock.patch.object(verify, "_analysis_record", return_value={"protect": ["one more thing"]}):
+                self.assertEqual(audit._state(proof, "code", spec), "review-changed")
+            rows.write_text(json.dumps(row) + "\n" + json.dumps(dict(row, decision="revoke")) + "\n", encoding="utf-8")
+            self.assertEqual(audit._state(proof, "code", spec), "review-changed")
+
+    def test_no_evidence_with_part_of_the_domains(self):
+        with mock.patch.dict(os.environ, {"HOUSE_SIM_DOMAINS": "cleaning"}), \
+                self.assertRaisesRegex(ValueError, "HOUSE_SIM_DOMAINS"):
+            audit.verify(root=Path(tempfile.gettempdir()) / "nowhere")
+
+
 if __name__ == "__main__":
     unittest.main()
