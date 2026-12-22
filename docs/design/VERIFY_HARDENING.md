@@ -2020,12 +2020,12 @@ test set and listed as skill debt.
 The core trial on every held-out seed (initial fails; idle fails at every sample; strict reference with ledger, settle,
 look-ahead, perceivability and gating; every wrong plan ran fully, fails, matches `expect`). The seeds of a spec with a
 branch answer run as one job, since the branch diff set (15.3) compares the references of every branch. Not built: the
-rate-based families (B4 `blind`, B5a, B5b, B5c, B7, B8 `cross`, B11) on `max(3, number of variants)` held-out seeds, at most 4 (the
-variant-covering ones first), with a cap of 60 runs. The draft ran them on every held-out seed outside any cap, which
-is 300-450 runs for a 3-4 variant spec with 12-18 held-out seeds (critique cost concern C2); the shares those runs
-estimated are now computed over the 200 audit builds (9.7), so the held-out runs only confirm the deterministic part
-on houses the author did not tune to. H2 and H3 specs use the reduced plans of 22.2 (fewer held-out seeds for H3,
-with the tolerance of 16.4 on those seeds).
+rate-based families (B4 `blind`, B5a, B5b, B5c, B7, B8 `cross`, B11) on `max(3, number of variants)` held-out seeds, at
+most 4 (the variant-covering ones first), with a cap of 60 runs. The draft ran them on every held-out seed outside any
+cap, which is 300-450 runs for a 3-4 variant spec with 12-18 held-out seeds (critique cost concern C2); the shares
+those runs estimated are now computed over the 200 audit builds (9.7), so the held-out runs only confirm the
+deterministic part on houses the author did not tune to. H2 and H3 specs use the reduced plans of 22.2 (fewer held-out
+seeds for H3, with the tolerance of 16.4 on those seeds).
 
 ### 16.3 Skill debt is classified automatically
 
