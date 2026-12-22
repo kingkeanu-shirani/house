@@ -325,6 +325,8 @@ def _in_sight(r, target):
     """What core approach asks of its target: a thing in view, a person or pet the cameras can make out."""
     if target in r.state["entities"]:
         return r.env.perception.visible(r.state, target)
+    if r.env.realism is not None:
+        return r.env.realism.makes_out(target)
     return camera.agent_visible(r.state, target, r.env.world, as_shape=True)
 
 

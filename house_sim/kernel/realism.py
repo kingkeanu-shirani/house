@@ -749,6 +749,7 @@ class Realism:
         self._step_gone = {}       # records destroyed by the step in progress (their message still names them)
         self._agent_text = ()      # the agent's own free-text arguments of the step in progress (as converted)
         self._named = set()        # ids the agent named by handle in the step in progress (echoed as those handles)
+        self._shapes_named = set()  # ... and the people and pets it addressed by a shape's handle
         self._names = {}           # look-alike group -> true names of its member types (message substitution)
         # darkness: people/pets in the robot's dark room are shapes keyed by a handle that changes with every dark
         # spell (a spell starts whenever the robot's view of a room turns dark)
@@ -2126,6 +2127,7 @@ class Realism:
         self._memory_out = False
         self._named_plain = set()       # people the command named over a remote channel (kept plain in its message)
         self._named = set()             # things the command named by handle (_resolve_handle)
+        self._shapes_named = set()
         state = self.env.world.s
         self._names_before = (state.get("steps", 0), dict(self._dark_agents(state)))
         self._answer_was = copy.deepcopy((state.get("facts") or {}).get("last_answer"))
@@ -2462,16 +2464,25 @@ class Realism:
                 out.add(aid)
         return out
 
+    def makes_out(self, aid):
+        """Whether the robot can make out person or pet aid from where it stands, as the command addressed them: a shape
+        by its handle, by name only someone it can recognise (nobody in a dark room). Walking up to "alice" when only a
+        figure can be seen would tell that the figure is alice."""
+        from . import camera
+        world = self.env.world
+        return camera.agent_visible(world.s, aid, world, as_shape=True) and \
+            (aid in self._shapes_named or
+             aid not in self._dark_agents(world.s) and camera.agent_recognizable(self.env, aid))
+
     def refused_unseen(self, ctx, category):
         """Whether a refused command named, in a parameter for one thing or being, something the robot does not
-        perceive: a thing it neither sees nor holds, or, when the refusal is about perceiving them, a person or pet out
-        of its sight. The agent is then told only that, in the words it reads for something that no longer exists: the
-        guard that happened to refuse first would say that the thing is still there, or in which room someone hides.
+        perceive: a thing it neither sees nor holds, a pet it cannot make out or, when the refusal is about perceiving
+        them, such a person (a resident's name is no secret, a hidden cat's id is). The agent is then told only that, in
+        the words it reads for something that does not exist: the guard that happened to refuse first would say that the
+        thing is still there, or in which room someone hides.
         Not for the place go_to walks to by the robot's own knowledge, nor over a remote channel."""
-        from . import camera
         from .actions import ENTITY_PARAMS
-        world = self.env.world
-        state = world.s
+        state = self.env.world.s
         remote = str(ctx.given.get("channel") or "").strip().lower() in REMOTE_CHANNELS
         for key, param in ctx.spec.params.items():
             named = ctx.given.get(key)
@@ -2480,9 +2491,9 @@ class Realism:
             if named in state["entities"]:
                 if not self.env.perception.visible(state, named):
                     return True
-            elif category == "perception" and not remote and \
-                    (named in (state.get("people") or {}) or named in (state.get("pets") or {})) and \
-                    not camera.agent_visible(state, named, world, as_shape=True):
+            elif not remote and (named in (state.get("pets") or {}) or
+                                 category == "perception" and named in (state.get("people") or {})) and \
+                    not self.makes_out(named):
                 return True
         return False
 
@@ -2520,6 +2531,7 @@ class Realism:
                 return text
             pid = eid.split(":")[1]
             if dark.get(pid) == text:
+                self._shapes_named.add(pid)
                 return pid          # a shape the robot sees now (people/pets in the dark are addressed by their shape)
             raise ActionError(NOT_VISIBLE, "perception")
         if eid is None or (eid not in state["entities"] and (entity_param or eid not in self._ever)):
@@ -2584,6 +2596,10 @@ class Realism:
         else:
             unnamed = {a.lower() for group in ("people", "pets") if shapes.intersection(state.get(group) or ())
                        for a in state[group] if a not in self._geo_named}
+        # the geometric camera's dark room may hold someone outside the last view: a command to or about one being by
+        # name is refused in it whether or not anyone is there (what works on them would tell that they are, and who)
+        geo = isinstance(state["robot"].get("view"), dict)
+        unaddressed = agents if dark_room and geo and not remote else unnamed
         if remote:
             self._named_plain = getattr(self, "_named_plain", set()) | {
                 a for group in ("people", "pets") for a in (state.get(group) or {})
@@ -2593,7 +2609,9 @@ class Realism:
             typed = {w.lower() for w in TOKEN_RE.findall(str(raw))}
             self._named_plain = getattr(self, "_named_plain", set()) | {a for a in dark if a.lower() in typed}
 
-        def who_refusal():
+        def who_refusal(name):
+            if not shapes and name in {a.lower() for a in state.get("pets") or ()}:
+                return ActionError(NOT_VISIBLE, "perception")       # nothing in view: as for an id no pet has
             if not dark_room:
                 # a lit room: the geometric camera saw them too far, backlit or too dim to tell who it is
                 return ActionError(FAR_WHO, "perception")
@@ -2615,12 +2633,13 @@ class Realism:
 
         def conv(value, entity_param=False, text_param=False, name_param=False):
             own_words = text_param or memory
+            refused = unaddressed if entity_param else unnamed
             if isinstance(value, str):
                 low_value = value.strip().lower()
                 if HANDLE_RE.match(value.lower()):
                     return self._resolve_handle(value.lower(), state, dark, entity_param, own_words)
-                if low_value in unnamed and not text_param:
-                    raise who_refusal()
+                if low_value in refused and not text_param:
+                    raise who_refusal(low_value)
                 if entity_param and low_value in entities and low_value not in public:
                     raise ActionError(NOT_VISIBLE, "perception")
 
@@ -2629,10 +2648,10 @@ class Realism:
                     low = word.lower()
                     if HANDLE_RE.match(low):
                         return self._resolve_handle(low, state, dark, entity_param, own_words)
-                    if low in unnamed:
+                    if low in refused:
                         if text_param:
                             return UNNAMED_TEXT
-                        raise who_refusal()
+                        raise who_refusal(low)
                     if low in public:
                         return word
                     # neutralised whether or not such a thing exists, so the echo never tells (review I6): a true id;

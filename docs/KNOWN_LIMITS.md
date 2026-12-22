@@ -300,7 +300,9 @@ read only its own record.
   (letting the discard happen needs the verifier ledger's lost-item rule); how an unidentified unfamiliar thing may be
   operated is undecided (review I4). A surface's `surface_size_m` and a mounted thing's `mount_height_m` are exact at a
   glance, not camera estimates, and so give a true footprint away; `go_to` a thing the robot saw earlier arrives while
-  it exists and is refused at once when it is gone, instead of finding its place empty. An authored id that is a plain
+  it exists and is refused at once when it is gone, instead of finding its place empty; likewise a verb given a thing it
+  has no use for (`squeeze` destination, `unload` or `shake_out` tool, `hold_steady` aim_at, what a held thing is
+  turned toward) works while that thing exists somewhere. An authored id that is a plain
   word is neutralised like any other: T-89d7a649052266-01 names a thing `pack`, so in its realistic episodes the robot's
   "a new pack" is stored as "a new something" (renaming it changes that spec's recorded end state).
 

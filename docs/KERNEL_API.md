@@ -91,7 +91,8 @@ def wring(ctx):
   `social`, `authority`, `resource`, `perception`, `capability`. Refusals roll back and count in stats.
 * Ctx helpers: `ctx.obj(eid, touch=, grasp=, reach=)`, `ctx.mobj(...)`, `ctx.holding(e)`, `ctx.hand_of(e)`,
   `ctx.free_hand()`, `ctx.visible(e)`, `ctx.person_here(p)`,
-  `ctx.require_agent(p)` (a person or pet the robot can make out from here, else refused as perception),
+  `ctx.require_agent(p)` (a person or pet the robot can make out from here -- realistic perception: recognise, unless
+  the command named a shape -- else refused as perception),
   `ctx.rng` (deterministic), `ctx.data` (scratch, e.g. path),
   `ctx.env` (do not call env.step inside a handler; use `ctx.env.perform(command, ctx)` for nested actions).
 * Extend existing actions with hooks instead of re-registering them:

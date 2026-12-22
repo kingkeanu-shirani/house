@@ -502,6 +502,16 @@ LOOK_MESSAGES = {"forward": "You look ahead", "around": "You look around", "up":
                  "behind": "You look behind you"}
 
 
+def _view_target(ctx, target):
+    """camera.view_target of look and face; with realistic perception a person or pet by name only when the robot can
+    make them out from here (the head turned to "alice" would show which figure she is)."""
+    found = camera.view_target(ctx.w.s, target, ctx.env.perception)
+    if found is not None and found[0] == "agent" and ctx.realistic and not ctx.env.realism.makes_out(found[1]):
+        found = None
+    require_access(found is not None, "That is not visible here", "perception")
+    return found
+
+
 def _geometric_look(ctx):
     """look in geometric camera mode (TIER1_CAMERA 9.1): frames and their time through camera.look, tracking."""
     w = ctx.w
@@ -514,9 +524,7 @@ def _geometric_look(ctx):
         raise ActionError("rows applies to look around", "argument")
     point, kind, named = None, None, None
     if target and target not in camera.LOOK_WORDS:
-        found = camera.view_target(state, target, ctx.env.perception)
-        require_access(found is not None, "That is not visible here", "perception")
-        kind, named, point = found
+        kind, named, point = _view_target(ctx, target)
     ctx.data["seconds"] = camera.look(ctx, target=target or None, point=point, pan=pan, tilt=tilt, rows=rows)
     if point is not None:
         if kind == "entity":
@@ -574,9 +582,7 @@ def face(ctx):
     else:
         yaw = camera.direction_deg(state, target)
         if yaw is None:
-            found = camera.view_target(state, target, ctx.env.perception)
-            require_access(found is not None, "That is not visible here", "perception")
-            point = found[2]
+            point = _view_target(ctx, target)[2]
             _, x, y, _ = camera.eye(state)
             if math.hypot(point[0] - x, point[1] - y) > 1e-9:
                 yaw = math.degrees(math.atan2(point[1] - y, point[0] - x))

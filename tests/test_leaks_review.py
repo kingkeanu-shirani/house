@@ -31,10 +31,12 @@ from house_sim.kernel import realism as realism_module
 from house_sim.kernel.actions import Ctx
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.errors import ActionError
-from house_sim.kernel.plugins import ACTIONS
+from house_sim.kernel.plugins import ACTIONS, load_domains
 from house_sim.kernel.registry import default_registry
 from house_sim.tasks import spec as spec_module
 from house_sim.tasks.runner import build
+
+load_domains()          # the verb lists below ask which domains' actions there are
 
 COLS, ROWS = 12, 10
 
@@ -430,13 +432,13 @@ class RefusalTests(unittest.TestCase):
             out[name].update(change)
         return out
 
-    def hidden_pet(self, where, camera_mode, dark=False):
+    def hidden_pet(self, where, camera_mode, dark=False, entities=None, pos=(1, 1)):
         pet = {"label": "Miso", "species": "cat", "location": where, "pos": [8, 6] if where == "lab" else [1, 1],
                "posture": "lying"}
         if where == "lab":
             pet.update(hiding_under="sofa_1", activity="hiding", concealed=True)
-        cfg = config({"sofa_1": thing(pos=[8, 6], label="sofa", size=(1.8, 0.9, 0.8))}, pets={"cat_1": pet},
-                     people=self.people())
+        cfg = config(dict(entities or {}, sofa_1=thing(pos=[8, 6], label="sofa", size=(1.8, 0.9, 0.8))),
+                     pets={"cat_1": pet}, people=self.people(), pos=pos)
         for light in ("light_1", "light_2"):
             cfg["entities"][light]["on"] = not dark
         return HouseEnv(cfg, seed=0, perception="realistic", camera=camera_mode)
@@ -455,9 +457,29 @@ class RefusalTests(unittest.TestCase):
                                    for where in ("lab", "hall"))
                 self.assertEqual(here, elsewhere, (camera_mode, verb))
                 self.assertFalse(here[0])
-            # and like an id no pet has
-            self.assertEqual(self.reply(self.hidden_pet("lab", camera_mode), "approach", "cat_1"),
-                             self.reply(self.hidden_pet("lab", camera_mode), "approach", "cat_9"))
+            # and like an id no pet has, whichever guard refuses first (its owner's permission, a walk not started)
+            for verb in verbs + [v for v in ("wake", "give_pet_medication", "walk_pet") if v in ACTIONS]:
+                kw = {} if verb != "give_pet_medication" else {"tool": "sofa_1"}
+                hidden, unknown = (self.reply(self.hidden_pet("lab", camera_mode), verb, name, **kw)
+                                   for name in ("cat_1", "cat_9"))
+                self.assertEqual(hidden, unknown, (camera_mode, verb))
+
+    def test_a_thing_turned_toward_a_hidden_pet_does_not_tell_where_it_is(self):
+        table = {"table_1": thing(pos=[3, 1], size=(0.6, 0.6, 0.7), label="table", surface=True, accepts_items=True)}
+        for name, spot in (("cup_1", [0.1, 0.1]), ("cup_2", [0.4, 0.4])):
+            table[name] = thing("table_1", size=(0.08, 0.08, 0.1), label="cup", portable=True, relation="on", spos=spot)
+        for camera_mode in self.MODES:
+            for verb, kw in (("rotate", {"face_toward": "cat_1"}), ("align", {"reference": "cat_1"}),
+                             ("arrange", {"facing": "cat_1"}), ("arrange", {"frame": "cat_1", "side": "left"})):
+                if verb not in ACTIONS:
+                    continue
+                replies = []
+                for where in ("lab", "hall"):
+                    env = self.hidden_pet(where, camera_mode, entities=table, pos=(2, 1))
+                    if verb == "arrange":
+                        kw = dict(kw, relative_to=env.realism.handles.handle("cup_2"))
+                    replies.append(self.reply(env, verb, env.realism.handles.handle("cup_1"), **kw))
+                self.assertEqual(replies, [(False, "perception", "That is not visible here")] * 2, (camera_mode, verb))
 
     def test_a_dark_room_does_not_tell_that_a_pet_hides_there(self):
         for camera_mode in self.MODES:
@@ -500,6 +522,41 @@ class RefusalTests(unittest.TestCase):
             self.assertEqual(replies[0], replies[1], verb)
             self.assertFalse(replies[0][0])
 
+    def out_of_view(self, who, backlit):
+        """One resident behind the robot, the other in the hall: in a dark room, or lit but against a window, where a
+        turned head would make out a figure and not who it is."""
+        window = {"win_1": {"type": "window", "location": "lab", "pos": [11, 5], "covered": 0.0}} if backlit else {}
+        cfg = config(window, pos=(2, 5) if backlit else (5, 5), facing=180.0 if backlit else 0.0,
+                     people=self.people(**{who: {"location": "lab", "pos": [9, 5] if backlit else [1, 5]}}))
+        cfg["entities"]["light_1"]["on"] = False
+        cfg["clock"] = {"start": "2026-10-09T12:00:00" if backlit else "2026-10-09T23:00:00"}
+        env = HouseEnv(cfg, seed=0, perception="realistic", camera="geometric")
+        obs = env.observe()
+        self.assertEqual((obs["people"], obs["dark"]), ({}, not backlit))
+        return env
+
+    def test_a_name_does_not_find_a_figure_outside_the_view(self):
+        """approach, inspect or look at "alice" turned to a figure the robot could not tell apart, and so said who it
+        was. In the dark a name works on nobody, by voice either."""
+        for backlit in (False, True):
+            for verb, kw in (("approach", {}), ("go_to", {}), ("inspect", {}), ("look", {}), ("face", {}),
+                             ("ask", {"about": "hall", "aspect": "ok"}), ("lead", {"destination": "hall"}),
+                             ("evacuate", {"destination": "hall"})):
+                if verb not in ACTIONS or backlit and verb in ("ask", "lead", "evacuate"):
+                    continue        # in the light a call reaches whoever is in the room
+                here, elsewhere = (self.reply(self.out_of_view(who, backlit), verb, "alice", **kw)
+                                   for who in ("alice", "bob"))
+                self.assertEqual(here, elsewhere, (backlit, verb))
+                self.assertEqual(here[:2], (False, "perception"), (backlit, verb))
+
+    def test_someone_recognisable_is_walked_to_by_name(self):
+        """The other direction: the head turns to a resident behind the robot, who is told apart from there."""
+        for verb in ("approach", "inspect", "look"):
+            env = HouseEnv(config(pos=(5, 5), people=self.people(alice={"location": "lab", "pos": [1, 5]})), seed=0,
+                           perception="realistic", camera="geometric")
+            self.assertEqual(env.observe()["people"], {})
+            self.assertTrue(self.reply(env, verb, "alice")[0], verb)
+
     def seen_then_left(self, destroyed, camera_mode="room", **robot):
         env = env_of({"cup_1": thing(pos=[3, 1], label="cup", portable=True)}, camera_mode=camera_mode)
         handle = shown_handle(env, "cup_1")
@@ -532,6 +589,18 @@ class RefusalTests(unittest.TestCase):
                     result = env.step(verb, handle, **kw)
                     replies.append((result["ok"], result["category"], result["message"].replace(handle, "<H>")))
                 self.assertEqual(replies[0], replies[1], (verb, kw, robot))
+
+    def test_measuring_does_not_reach_a_thing_out_of_view(self):
+        """The distance to a cup seen earlier was read from any room, wherever the cup was by then."""
+        if "measure" not in ACTIONS:
+            return
+        for as_target in (False, True):
+            for destroyed in (False, True):
+                env, handle = self.seen_then_left(destroyed)
+                ends = (handle,) if as_target else (env.realism.handles.handle("light_2"), handle)
+                result = env.step("measure", *ends, method="estimate")
+                self.assertEqual((result["ok"], result["category"], result["message"]),
+                                 (False, "perception", "That is not visible here"), (as_target, destroyed))
 
     def test_a_refusal_about_a_thing_in_view_or_in_hand_keeps_its_reason(self):
         env = env_of({"cup_1": thing(pos=[2, 1], label="cup", portable=True)})

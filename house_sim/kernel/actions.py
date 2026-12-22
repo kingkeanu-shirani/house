@@ -523,14 +523,17 @@ class Ctx:
     def require_agent(self, aid, message="They are not here"):
         """The person or pet aid, whom the robot can make out from where it stands (Ctx.visible's rule for agents): in
         its room, not hiding and, with the geometric camera, in line of sight, lit and near enough (the head turns to
-        them). Refused as perception otherwise."""
+        them) -- with realistic perception near enough to tell who it is, unless the command addressed a shape
+        (Realism.makes_out). Refused as perception otherwise."""
         from . import camera
         state = self.w.s
         agent = (state.get("people") or {}).get(aid) or state["pets"][aid]
         require(agent.get("location") == self.robot["room"] and not (agent.get("concealed") and not agent.get("revealed")),
                 message, "perception")
         if self.camera_mode == "geometric":
-            require_access(camera.agent_visible(state, aid, self.w, as_shape=True), camera.NOT_SEEN_TEXT, "perception")
+            seen = self.env.realism.makes_out(aid) if self.realistic else \
+                camera.agent_visible(state, aid, self.w, as_shape=True)
+            require_access(seen, camera.NOT_SEEN_TEXT, "perception")
         return agent
 
     def person_here(self, pid):

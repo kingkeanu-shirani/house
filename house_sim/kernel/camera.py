@@ -2923,6 +2923,24 @@ def agent_identified(env, aid):
     return found is not None and found["level"] == "identify"
 
 
+def agent_recognizable(env, aid):
+    """agent_identified for a person or pet the head may still have to turn to (auto_gaze): whether the robot can tell
+    who it is from where it stands. Room mode: True."""
+    w = env.world
+    state = w.s
+    if not _geometric(state) or agent_identified(env, aid):
+        return True
+    point = _target_point(state, aid)
+    if point is None or in_frame(state, aid, w, current_pose=True):
+        return False                    # in view already: the head stays where it is
+    sc = _scene(state, w)
+    body_yaw, pan, tilt, _ = _aim_pose(state, point, can_turn(state))
+    yaw = body_yaw + pan
+    viewer = _viewer_for(sc.hw, sc.rid, sc.x, sc.y, sc.z, yaw, tilt)
+    info = _info(sc, aid, [(None, viewer, sight.robot_beams(state, (sc.x, sc.y, sc.z), yaw, tilt))], kind="agent")
+    return info is not None and info["level"] == "identify"
+
+
 FACE_M = 0.16               # a face is about 16 cm across (adult face width and chin to brow, 14-18 cm)
 FACE_PX = sight.PX["identify"]      # face recognition needs 64 px across the face (TIER1_CAMERA 19, people phase 4)
 FACE_TOWARD_DEG = 60.0      # ... with the face turned toward the camera (frontal to three-quarter view)
