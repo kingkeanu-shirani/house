@@ -748,5 +748,104 @@ class PoolTests(Case):
             self.assertEqual(ent(env, "cover")["fit"], fits)
 
 
+class GardenWorkTests(Case):
+    def test_a_material_pile_beside_the_bed_gives_mulch(self):
+        y = Yard()
+        y.add("heap", "material_pile", "yard", pos=[4, 5])
+        env = y.env()
+        do(self, env, "mulch", y.bed, source="heap", depth_cm=5.0)
+        self.assertAlmostEqual(ent(env, "heap")["product"]["qty"], 400.0 - 1.5 * 1.0 * 50.0, places=1)
+
+    def test_a_shrub_is_planted_in_a_hole_dug_in_the_lawn(self):
+        y = Yard()
+        y.drop(y.walk)
+        y.hold("lilac", "nursery_plant", species="lilac", root_ball_cm=12.0)
+        y.hold("spade", "spade", hand="left")
+        env = y.env()
+        hole = json.loads(do(self, env, "dig", y.lawn, cell=[3, 3], diameter_cm=30.0, depth_cm=14.0)["message"])["hole"]
+        do(self, env, "plant", "lilac", destination=hole)
+        rec = ent(env, "lilac")
+        self.assertEqual((rec["location"], rec["pos"], rec["rooted"]), ("yard", [6, 6], True))
+        self.assertNotIn(hole, env.world.s["entities"])
+        self.assertTrue(status(env, "lilac")["sun_match"])
+        env.world.s["robot"]["hands"].update(left=None, right=None)
+        ent(env, "spade").update(location="yard", relation="on", pos=[1, 1])
+        before = P.container_rwc(ent(env, "lilac"))
+        can = ent(env, "spade")
+        can.update(CAN, location="robot", relation="held", held_hand="right")
+        env.world.s["robot"]["hands"]["right"] = "spade"
+        do(self, env, "water_plant", "lilac", amount_l=2.0)
+        self.assertGreater(P.container_rwc(ent(env, "lilac")), before)
+
+    def test_soil_from_a_bag_fills_the_hole_round_a_plant(self):
+        for source, short in ((None, True), ("soil", None)):
+            y = Yard()
+            y.hold("pansy", "nursery_plant", species="petunia")
+            y.hold("spade", "spade", hand="left")
+            y.add("soil", "garden_soil_bag", "yard", pos=[7, 7],
+                  product={"kind": "garden_soil", "qty": 28.0, "unit": "l"})
+            env = y.env()
+            do(self, env, "plant", "pansy", destination=y.bed, spos=[0.7, 0.5], dig_hole=True, backfill=False,
+               firm=False)
+            ent(env, y.bed)["spoil_l"] = 0.0
+            do(self, env, "fill_hole", "pansy", **({"source": source} if source else {}))
+            self.assertEqual(status(env, "pansy").get("underfilled"), short)
+
+    def settle(self, layered):
+        y = Yard()
+        y.hold("pansy", "nursery_plant", species="petunia")
+        y.hold("spade", "spade", hand="left")
+        env = y.env()
+        do(self, env, "plant", "pansy", destination=y.bed, spos=[0.7, 0.5], dig_hole=True, backfill=False, firm=False)
+        do(self, env, "fill_hole", "pansy", layered=layered)
+        w = env.world
+        w.begin()
+        Gd.settle_after_watering(w, "pansy")
+        w.commit()
+        return status(env, "pansy").get("roots_exposed")
+
+    def test_a_loose_backfill_washes_off_the_roots(self):
+        self.assertTrue(self.settle(False))
+        self.assertIsNone(self.settle(True))
+
+    def thinned(self, seedlings, stations=12):
+        y = Yard()
+        row = {"crop": "lettuce", "row": 0, "stations": stations, "germinated": True, "seedlings": seedlings,
+               "per_cell_now": 2, "seeds": 24}
+        y.add("tray", "seed_tray", "yard", pos=[6, 5], medium=dict(WaterAndSoilTests.TRAY), sowings=[row])
+        y.hold("snips", "herb_snips")
+        env = y.env()
+        message = do(self, env, "thin_seedlings", "tray")["message"]
+        return ent(env, "tray")["sowings"][0]["seedlings"], message
+
+    def test_thinning_leaves_no_more_seedlings_than_came_up(self):
+        self.assertEqual(self.thinned(2), (2, "Thinned 0 seedlings"))
+        self.assertEqual(self.thinned(20), (12, "Thinned 8 seedlings"))
+
+    def test_one_seedling_is_set_out_once_whatever_the_count(self):
+        y = Yard()
+        y.add("sprout", "seedling", y.bed, relation="on", spos=[0.2, 0.2], species="tomato", role="crop", health=1.0)
+        env = y.env()
+        do(self, env, "transplant", "sprout", destination=y.bed, spos=[0.5, 0.5], count=3)
+        self.assertEqual((stat(env, "plant_harm"), ent(env, "sprout")["alive"]),
+                         (1, True))       # not hardened off, once
+
+    def test_a_scoop_in_the_other_hand_does_not_hide_the_seed_bag(self):
+        y = Yard()
+        y.hold("bag", "grass_seed_bag", product={"kind": "grass_seed", "qty": 9.0, "unit": "kg"})
+        y.hold("scoop", "hand_scoop", hand="left")
+        env = y.env()
+        do(self, env, "overseed", y.lawn, seed="bag", rate_g_m2=7.5)
+        self.assertGreater(sum(ent(env, y.lawn)["grid"]["seed_g"]), 100.0)
+
+    def test_leaves_are_raked_to_a_lawn_patch(self):
+        y = Yard()
+        y.hold("rake", "leaf_rake")
+        env = y.env()
+        pile = json.loads(do(self, env, "rake", y.lawn, area=[0, 0, 1, 1], cell=[3, 2])["message"])["pile"]
+        self.assertEqual(ent(env, pile)["pos"], [6, 4])
+        self.refused(env, "rake", y.lawn, area=[4, 0, 5, 1], cell=[30, 2])
+
+
 if __name__ == "__main__":
     unittest.main()

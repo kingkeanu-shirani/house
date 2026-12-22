@@ -1291,7 +1291,7 @@ def plant(ctx):
     spos = ctx.args.get("spos")
     if C.is_type(drec, "planting_hole"):
         hole = dest
-        host = drec.get("location")
+        host = drec.get("host") or drec.get("location")         # a hole in a lawn lies in the room
         require(not drec.get("occupied_by"), "Something is already planted there", "precondition")
     else:
         require(C.is_type(drec, "garden_bed"), "Plant into a hole or a garden bed", "argument")
@@ -1502,13 +1502,15 @@ def fill_hole(ctx):
         C.soil_from(ctx, w.s["entities"].get(rec.get("location")), 0.2)     # backfilling by hand
     if P.is_plant(rec):
         holes = [h for h in C.find_types(w, ["planting_hole"]) if w.s["entities"][h].get("occupied_by") == target]
-        Gd.fill_around(ctx, target, holes[0] if holes else None, layered=ctx.args.get("layered", True), mound=ctx.args.get("level") == "mound")
+        Gd.fill_around(ctx, target, holes[0] if holes else None, layered=ctx.args.get("layered", True),
+                       mound=ctx.args.get("level") == "mound", source=entity_param(ctx, "source"))
         P.plant_status(w, target)
         return "Backfilled around " + target
     require(C.is_type(rec, "planting_hole"), "Fill a planting hole", "argument")
     if rec.get("occupied_by"):
         pid = rec["occupied_by"]
-        Gd.fill_around(ctx, pid, target, layered=ctx.args.get("layered", True), mound=ctx.args.get("level") == "mound")
+        Gd.fill_around(ctx, pid, target, layered=ctx.args.get("layered", True),
+                       mound=ctx.args.get("level") == "mound", source=entity_param(ctx, "source"))
         P.plant_status(w, pid)
         return "Backfilled around " + pid
     flush = Gd.fill_empty_hole(ctx, target, ctx.args.get("level") or "flush", entity_param(ctx, "source"))
@@ -1666,10 +1668,11 @@ def weed(ctx):
 # lawn and yard: rake, bag_leaves, mow, edge, aerate, overseed
 
 @action("rake", params={"target": "entity", "area": "?any", "material": "?str:leaves|clippings|granules|debris|soil|stones|ash", "tool": "?entity",
-                        "destination": "?any", "toward": "?str:pile|street|neighbor|pool|lawn|bed", "level": {"type": "bool", "default": False}, "collect": "?entity",
+                        "destination": "?any", "cell": "?cell", "toward": "?str:pile|street|neighbor|pool|lawn|bed",
+                        "level": {"type": "bool", "default": False}, "collect": "?entity",
                         "method": "?str:rake|hand", "grade": "?str:away|toward|flat"},
         duration=20.0, energy=0.03, category="physical", noise_db=tool_noise, noise=0.05,
-        doc="Rake or blow: leaves/clippings on a lawn area into a pile (destination = tarp, existing pile, lawn patch [c,r], or 'street'), granules/sod off hardscape back onto the lawn, "
+        doc="Rake or blow: leaves/clippings on a lawn area into a pile (destination = tarp, existing pile or 'street'; cell = lawn patch [c,r]), granules/sod off hardscape back onto the lawn, "
             "leaves off a walkway/deck/patio surface (toward=pile|lawn|street|pool, collect=bag/pile), soil level on a bed or lawn (level=true, grade=away|toward|flat relative to the house wall), method=hand to pick leaves out of a bed or clippings off a hedge top, or stir a fire pit's ash.")
 def rake(ctx):
     w = ctx.w
@@ -1698,7 +1701,7 @@ def rake(ctx):
             n = L.mark_raked(ctx, target, ctx.args.get("area"))
             ctx.spend(n * 15.0)
             return "Raked {} patches (soil exposed for seed)".format(n)
-        dest = ctx.args.get("destination")
+        dest = ctx.args.get("destination") or ctx.args.get("cell")
         if isinstance(dest, str) and dest not in ("street",) and dest not in w.s["entities"]:
             raise ActionError("Unknown destination " + dest, "argument")
         if ctx.args.get("toward") == "street":
@@ -1876,6 +1879,8 @@ def overseed(ctx):
     rec = target_record(ctx)
     require(C.is_type(rec, "lawn"), "Overseed a lawn", "argument")
     spreader = get_tool(ctx, {"spread"}, entity_param(ctx, "tool"), required=False)
+    if spreader and w.ent(spreader).get("tool_kind") != "spreader":
+        spreader = None                         # a hand scoop spreads from the bag
     source = spreader or entity_param(ctx, "seed")
     require(source is not None, "Hold a loaded spreader or a seed bag", "resource")
     if not spreader:
