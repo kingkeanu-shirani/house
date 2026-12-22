@@ -434,7 +434,7 @@ def fall_notices(w, pid):
 
 def can_call_out(p):
     """Someone on the floor who is awake, responsive and old enough to call for help (an infant cries instead)."""
-    if not p or S.asleep(p) or p.get("condition") in ("unresponsive", "unconscious"):
+    if not p or S.asleep(p) or p.get("condition") in C.NOT_RESPONDING:
         return False
     return C.age_of(p) >= 2.0
 

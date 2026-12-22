@@ -62,6 +62,7 @@ SLEEP_WAKE_DB = {"adult": 55.0, "elderly": 52.0, "teen": 58.0, "child": 55.0, "t
 PRIVATE_ACTIVITIES = ("bathing", "showering", "toilet", "dressing", "changing", "intimate")
 BUSY_ACTIVITIES = ("call", "video_call", "meeting", "working", "studying", "exam")
 AFFECT_STATES = ("arguing", "crying", "grieving", "upset")
+NOT_RESPONDING = ("unresponsive", "unconscious")        # conditions of someone who can neither answer nor call out
 
 
 # ----------------------------------------------------------------------

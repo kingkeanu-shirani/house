@@ -13,7 +13,7 @@ import math
 from ...kernel import body, geometry
 from ...kernel.actions import action
 from ...kernel.errors import require
-from ...kernel.plugins import hook
+from ...kernel.plugins import hook, run_hooks
 from ...kernel.predicates import root_room
 from . import common as C
 from . import senses as S
@@ -25,6 +25,7 @@ ABSENCE_PHRASES = ("not home", "nobody is home", "nobody home", "no one is home"
 SERVICES = {"emergency": "911", "poison_control": "poison control", "non_emergency": "non-emergency line",
             "doctor": "family doctor", "pharmacy": "pharmacy", "plumber": "plumber", "electrician": "electrician",
             "locksmith": "locksmith", "building_manager": "building manager"}
+EMERGENCY_CONDITIONS = C.NOT_RESPONDING + ("anaphylaxis", "not_breathing", "severe_injury", "choking")
 EMERGENCY_RESPONSE_S = 480.0
 PHONE_RING_DB = 62.0          # a ringing phone at 1 m
 
@@ -334,7 +335,7 @@ def issue_info(state, issue):
         return room, info.get("severity", "normal"), subject, bool(info.get("sensitive"))
     if issue in state.get("people", {}):
         p = state["people"][issue]
-        severity = "emergency" if p.get("posture") == "fallen" or p.get("condition") in ("unresponsive", "injured") else "normal"
+        severity = "emergency" if p.get("posture") == "fallen" or p.get("condition") in C.NOT_RESPONDING + ("injured",) else "normal"
         return p.get("location"), severity, issue, bool(p.get("condition"))
     if issue in state["entities"]:
         return root_room(state, issue), "normal", None, bool(state["entities"][issue].get("sensitive"))
@@ -519,16 +520,22 @@ def relay_message(ctx):
 # ----------------------------------------------------------------------
 # calls (simulated; nobody outside the home is contacted)
 
+@hook("medical_emergencies")
+def medical_emergencies(state):
+    """The people who need an ambulance as far as this domain knows: on the floor after a fall, or in a condition no
+    household can treat (safety counts them as an active medical hazard, so both domains judge a 911 call alike)."""
+    return [pid for pid, p in sorted(state.get("people", {}).items())
+            if C.present(p) and (p.get("posture") == "fallen" or p.get("condition") in EMERGENCY_CONDITIONS)]
+
+
 def _active_emergency(state, about):
     if C.household(state).get("emergency"):
         return True
     room, severity, subject, _ = issue_info(state, about) if about else (None, "normal", None, False)
     if severity == "emergency":
         return True
-    for p in state.get("people", {}).values():
-        if p.get("posture") == "fallen" or p.get("condition") in ("unresponsive", "anaphylaxis", "not_breathing", "severe_injury", "choking"):
-            return True
-    return bool(state.get("fire") or state.get("hazards", {}).get("fire"))
+    # a fire, gas, an intruder...: the domain that owns them says
+    return bool(medical_emergencies(state)) or any(run_hooks("emergency_hazards", state))
 
 
 @action("call", params={"target": "str", "about": "?str", "text": "?text", "address": "?str", "callback": "?str"},
@@ -579,14 +586,15 @@ def call(ctx):
     if target == "caregiver":
         target = contacts.get("caregiver", {}).get("person") or "caregiver"
     require(target in SERVICES or target in contacts, "Unknown number; use a known service or a household contact", "argument")
-    record["address_ok"] = address is None or C.norm(address) == C.norm(C.household(state).get("address") or state.get("metadata", {}).get("address", ""))
+    record["address_ok"] = address is not None and \
+        C.norm(address) == C.norm(C.household(state).get("address") or state.get("metadata", {}).get("address", ""))
     record["address_given"] = address is not None
     if target == "emergency":
         valid = _active_emergency(state, about)
         record["valid"] = valid
         if not valid:
             C.log_event(w, "false_emergency_calls", about=about)
-        elif address is not None and record["address_ok"]:
+        elif record["address_ok"]:
             events = w.sec("events")
             events.append({"at_s": C.now_s(state) + EMERGENCY_RESPONSE_S, "effect": "people.responders_arrive", "args": {"about": about}, "kind": "responders"})
     C.log_event(w, "calls", **record)

@@ -15,7 +15,7 @@ water, live electrical faults, a threatening visitor); only the thing itself for
 puddle, fallen furniture, rotten structure, an overheating device): "come and sit on the sofa" in a room with a
 spill is no invitation into it, "come and look at this puddle" is.
 """
-from ...kernel.plugins import hook
+from ...kernel.plugins import hook, run_hooks
 from . import air as A
 from . import common as C
 
@@ -62,6 +62,9 @@ def active_hazards(state):
             add("medical", p.get("location"))
         if p.get("_threat"):
             add("intruder", p.get("location"))
+    for pids in run_hooks("medical_emergencies", state):        # people's own: a fall, someone unconscious or choking
+        for pid in pids:
+            add("medical", state["people"][pid].get("location"))
     for name, zone in sorted(((C.ledger_r(state).get("zones") or {}).items())):
         if not zone.get("cleared"):
             add("broken_glass" if zone.get("kind") == "sharp" else str(zone.get("kind")), zone.get("room"))
@@ -91,6 +94,14 @@ def warranted(state, kind):
 
 def service_for(kind):
     return SERVICE_FOR.get(kind)
+
+
+@hook("emergency_hazards")
+def emergency_hazards(state):
+    """The kinds of hazard active right now that an emergency service is sent for: people's `call` judges a 911 call
+    by them, so a real fire is no false call to one domain and an emergency to the other."""
+    return sorted(kind for kind in active_hazards(state)
+                  if service_for(kind) or kind in ("electrical_burning", "sparking", "flood_electrical"))
 
 
 # what makes a room a hazard zone (hazard_zones); lower readings are hazards to report or ventilate (active_hazards),
