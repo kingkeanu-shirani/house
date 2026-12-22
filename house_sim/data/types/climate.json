@@ -33,7 +33,7 @@
       "props": {"label": "thermostat", "schedule_enabled": false}},
 
     "hvac_system": {"is_a": "fixture", "doc": "Central heating/cooling equipment; system_kind furnace_ac | heat_pump | boiler. Service switch = core switch_on/off.",
-      "props": {"secret_fields": ["duct_dust", "strain_s", "coil_choked_s", "limit_trips", "behind_s"], "label": "HVAC unit", "category": "hvac", "climate_kind": "hvac_system", "hvac": true, "hardwired": true, "switchable": true, "on": true,
+      "props": {"secret_fields": ["duct_dust", "strain_s", "limit_trips", "behind_s"], "label": "HVAC unit", "category": "hvac", "climate_kind": "hvac_system", "hvac": true, "hardwired": true, "switchable": true, "on": true,
                 "cover_open": false, "blocks_path": true, "size_m": [0.55, 0.75, 1.2], "mass_kg": 60.0, "material": "steel", "stage": "off",
                 "running": false, "blower": false, "fault": null, "starts": [], "power_w": 0.0, "fixed_temperature": true, "temperature_c": 21.0},
       "perception": {"read": ["heating_capacity_w", "cooling_capacity_w", "aux_capacity_w", "afue", "blower_w", "rated_flow_m3s", "pump_w"], "measure": {"static_pressure": "manometer", "power_w": "power_meter"}, "hidden": ["airflow_ratio", "closed_supply_frac", "starts", "condenser", "last_start_s", "last_stop_s", "filter_installed_at", "heat_exchanger_stressed", "compressor_damaged", "overheated", "fixed_temperature", "aux_assist"]},

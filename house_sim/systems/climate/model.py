@@ -457,11 +457,11 @@ def _ducted(w, dt, sc, sid, info, out, tcalls):
     m = None
     stage = info["stage"]
     heat_w, cool_w = info["heat_w"], info["cool_w"]
-    if rec.get("coil_choked_s") and info["blower"] and stage == "cool" and ratio >= 0.55:
-        changes["coil_choked_s"] = 0.0      # cooling with good airflow: the coil is clear again
+    if rec.get("_coil_choked_s") and info["blower"] and stage == "cool" and ratio >= 0.55:
+        changes["_coil_choked_s"] = 0.0      # cooling with good airflow: the coil is clear again
     if info["blower"] and stage == "cool" and ratio < 0.55:
-        changes["coil_choked_s"] = round(C.num(rec.get("coil_choked_s")) + dt, 1)
-        if changes["coil_choked_s"] >= COIL_FREEZE_S and not frozen:
+        changes["_coil_choked_s"] = round(C.num(rec.get("_coil_choked_s")) + dt, 1)
+        if changes["_coil_choked_s"] >= COIL_FREEZE_S and not frozen:
             changes["fault"] = "coil_frozen"
             robot = A.robot_hvac(w, sid)
             C.charge(w, "damage", robot)

@@ -103,7 +103,7 @@ TVs, candles, papers, remotes, blinds/curtains, chairs) are built from core type
 | Type (is_a) | Key fields |
 |---|---|
 | `thermostat` (fixture), `smart_thermostat` (app controls, `remote_status`), `basic_thermostat` (no schedule) | 0.12 m at 1.5 m; settings `mode` off/heat/cool/auto(/emergency_heat on heat pumps), `fan` auto/on/circulate, `heat_setpoint`, `cool_setpoint` (display `units` F or C; limits F 45-90/50-92, C 7-32/10-33), `hold` none/temporary/permanent, 8 schedule periods `weekday_wake/leave/return/sleep`, `weekend_*` = {time "HH:MM", heat, cool}; derived `call` (idle/heat/cool/aux/fan), `display` (readable), `reading_c`, `active_period`, `hold_until` (ISO) / `hold_until_s`; `controls_hvac`, `zone_rooms`, `power_source` c_wire/battery (+ AA slots `cell_1/2`) |
-| `hvac_system` -> `furnace` (17.6 kW gas, AFUE 0.95, 10.5 kW AC, 450 W blower, 0.55 m3/s, 16x25x1 slot), `heat_pump_air_handler` (10.5 kW, 10 kW aux strips, 20x20x1), `boiler` (24 kW, pump 80 W, radiators) | `on` = service switch (switch_off before the filter door), `cover_open` filter door, `slots.filter` {accepts hvac_filter, fit {nominal, airflow}, power_off_first}; derived `stage`, `running`, `blower`, `fault` (coil_frozen, low_pressure), `airflow_ratio`, `static_pressure`, `closed_supply_frac`, `duct_dust`, `starts`, `strain_s` (heating on the high limit), `coil_choked_s` (cooling below 55 % airflow), `limit_trips`, `power_w`; `condenser` |
+| `hvac_system` -> `furnace` (17.6 kW gas, AFUE 0.95, 10.5 kW AC, 450 W blower, 0.55 m3/s, 16x25x1 slot), `heat_pump_air_handler` (10.5 kW, 10 kW aux strips, 20x20x1), `boiler` (24 kW, pump 80 W, radiators) | `on` = service switch (switch_off before the filter door), `cover_open` filter door, `slots.filter` {accepts hvac_filter, fit {nominal, airflow}, power_off_first}; derived `stage`, `running`, `blower`, `fault` (coil_frozen, low_pressure), `airflow_ratio`, `static_pressure`, `closed_supply_frac`, `duct_dust`, `starts`, `strain_s` (heating on the high limit), `_coil_choked_s` (cooling below 55 % airflow), `limit_trips`, `power_w`; `condenser` |
 | `outdoor_condenser` | 70 kg outdoor unit; covering it while it runs -> capacity x0.3, compressor overheats after 10 min (damage) |
 | `supply_register` (floor 10x4 in), `ceiling_register` (2.4 m), `wall_register` | `settings.damper` 0..1, `design_flow_m3s` 0.05, `free_area_m2`; derived `airflow_mps`, `blowing`, `blocked`, `vent_issues` (sorted: closed / partly_closed / blocked / dusty / damaged), `report_matches`; may be hidden `under`/`behind` furniture with `floor_cell` |
 | `return_grille` | never closed; blocked returns are a hazard |
@@ -195,7 +195,7 @@ dehumidifier compressor, full-bucket beep, humidifier gurgle, heater fan); `sun`
 with windows and outdoors; `sunlit_windows` and `sun_patches` (floor cells in the beam); `shade_cells` outdoors. The room
 dict itself exposes the air fields of section 0. Ground truth that stays hidden (secret_fields / underscore keys): heater
 `_tip_switch_ok`, radiator `_air_frac`, filter `dirtiness`, tank `contamination` / `water_age_h` / `mineral_ppm`, purifier
-`filter_hours`, HVAC `duct_dust` / `strain_s` / `coil_choked_s`, person `_climate` preferences and comfort bands, hazards/trackers/energy
+`filter_hours`, HVAC `duct_dust` / `strain_s` / `_coil_choked_s`, person `_climate` preferences and comfort bands, hazards/trackers/energy
 (section `climate`); the robot learns them by inspecting (filter look, water look, tip-switch test), reading labels and
 displays, or asking.
 

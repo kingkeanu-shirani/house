@@ -38,7 +38,6 @@
    "class": "condition",
    "worse": "true"
   },
-  "coil_choked_s": "process",
   "compressor_on": "process",
   "condenser": "identity",
   "contamination": {
