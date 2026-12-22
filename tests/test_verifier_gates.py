@@ -108,6 +108,23 @@ class BatteryHandoverTests(unittest.TestCase):
         fixed = {"op": "arrange", "items": "{books}", "on": "{table}", "order": "given"}
         self.assertEqual(component(SETUP + [fixed], 3, ["B4"]), 0.5)
 
+class NumberAnswerTests(unittest.TestCase):
+    def test_a_number_answer_is_read_by_its_value_not_by_digits(self):
+        rules = {"goal:lamp_off": {"path": "entities.lamp_12.on", "op": "eq", "value": False},
+                 "goal:near": {"path": "entities.pan_1.temp_c", "op": "approx", "value": [60, 2]},
+                 "goal:on_shelf": {"path": "entities.mug_1.location", "op": "eq", "value": "shelf_2"},
+                 "goal:count": {"path": "reports.kitchen.count", "op": "eq", "value": 2.0},
+                 "goal:one_of": {"all": [{"path": "facts.n", "op": "in", "value": [1, 2]}]},
+                 "goal:text": {"path": "facts.last_speech.text", "op": "eq", "value": "There are 2 mugs."}}
+        plan = {"rules": rules, "footprints": {k: monitor.footprint(v) for k, v in rules.items()}, "said": ()}
+        ctx = mock.Mock(entities={"lamp_12": {"type": "lamp"}})
+        policy = policies.Policy("B5.a@0#0", "B5", "a", 0, [], accept={"answers": [
+            {"kind": "number", "value": 2, "bind": "count"}]})
+        self.assertEqual(accept.accepted(policy, ctx, [], ["lamp_off", "near", "on_shelf"], plan), [])
+        self.assertEqual(accept.accepted(policy, ctx, [], ["count", "one_of", "text"], plan),
+                         ["goal:count", "goal:one_of", "goal:text"])
+
+
 class WrongPlanEvidenceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
