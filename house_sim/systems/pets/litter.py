@@ -299,12 +299,10 @@ def bag_waste(ctx):
         require(grams > 0.1, "It is already empty", "precondition")
         bag, how = take_bag(ctx, dest)
         m = w.mut(target)
-        m["food_g"] = {}
-        m["food_meta"] = {}
-        m["stale_wet"] = []
+        from .feeding import empty_bowl
+        empty_bowl(m)
         if "hull_g" in rec:
             m["hull_g"] = 0.0
-        m.pop("ants", None)
         add_waste(w, bag, "food_scraps", grams)
         brec = state["entities"].get(bag) or {}
         if brec.get("pet_waste") and how == "bin":

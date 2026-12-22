@@ -383,8 +383,8 @@ def _scrubbed(ctx, result):
     if C.num(rec.get("liquid_l")) <= 0.02:
         m["debris"] = 0.0
     if rec.get("food_g") and verb in ("wash", "scrub"):
-        m["food_g"] = {}
-        m["food_meta"] = {}
+        from .feeding import empty_bowl
+        empty_bowl(m)
     C.log(w, "bowl_cleaned", item=eid, verb=verb, biofilm=m["biofilm"])
 
 

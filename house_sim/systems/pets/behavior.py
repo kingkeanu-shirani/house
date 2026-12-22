@@ -633,16 +633,16 @@ def _drink(w, pid, dt, idx, rooms):
         room, cell = C.cell_of_entity(state, eid)
         if room and room != pet.get("location"):
             relocate(w, pid, room, near=cell, why="water")
+    before_l = C.num(rec.get("liquid_l"))       # (rec is the live record: read before the write)
     m = w.mut(eid)
-    m["liquid_l"] = round(C.num(rec.get("liquid_l")) - drink / 1000.0, 4)
+    m["liquid_l"] = round(before_l - drink / 1000.0, 4)
     m["_last_l"] = m["liquid_l"]
     m["water_level"] = round(m["liquid_l"] / max(0.01, C.num(rec.get("capacity_l"), C.num(rec.get("bowl_capacity_l"), 1.0))), 2)
     m["debris"] = round(min(1.0, C.num(rec.get("debris")) + (0.04 if C.species(pet) == "dog" else 0.01)), 3)
     medicated = rec.get("medicated")
-    if isinstance(medicated, dict) and C.num(rec.get("liquid_l")) > 0:
-        frac = drink / 1000.0 / max(0.05, C.num(rec.get("liquid_l")))
+    if isinstance(medicated, dict):
         from . import health
-        health.dose_from_water(w, pid, eid, medicated, frac)
+        health.dose_from_water(w, pid, eid, medicated, min(1.0, drink / 1000.0 / before_l))
     pm = w.pet_m(pid)
     pm["water_deficit_ml"] = round(deficit - drink, 2)
     pm["activity"] = "drinking"
@@ -847,6 +847,10 @@ def get_item(w, pid, eid):
     if rec.get("pet_food") and ("remaining_g" in rec or rec.get("spilled")):
         from . import feeding
         feeding.raid(w, pid, eid)
+        return
+    if rec.get("source_med"):
+        from . import health
+        health.swallow_tablet(w, pid, eid)
         return
     tox = C.toxic_to(rec, pet)
     if rec.get("category") == "spill" and tox:

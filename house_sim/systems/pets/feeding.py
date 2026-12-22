@@ -62,6 +62,13 @@ def consume_source(w, eid, grams):
     w.destroy(eid)
 
 
+def empty_bowl(m):
+    """The food in the bowl is gone (thrown away, washed out), and with it the medicine mixed into it."""
+    m.update(food_g={}, food_meta={}, stale_wet=[])
+    m.pop("med_in_food", None)
+    m.pop("ants", None)
+
+
 def find_log(w, ctx=None):
     """The household pet-care log the robot can write now: one within reach, or an app log over the network."""
     state = w.s
