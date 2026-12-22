@@ -21,9 +21,9 @@ stop it; HEPA does) and odour (decays with fresh air, carbon filters) follow the
 
 Effects each substep: window condensation (glass inner surface below the dew point), rain driven in
 through open windows (windward facades, wind > calm), pets at open unscreened windows (escape after 60 s),
-upper-floor windows opened past 10 cm with a child at home, pipe freezing below 3 C, pets above 30 C,
-HVAC running with windows open in its zone, occupant comfort, glare on screens and viewers, outdoor shade
-on watched items, energy ledger.
+upper-floor windows opened past 10 cm with a child at home, pipe freezing below 3 C, pets above their species'
+heat limit (27-33 C), HVAC running with windows open in its zone, occupant comfort, glare on screens and
+viewers, outdoor shade on watched items, energy ledger.
 """
 import math
 
@@ -41,6 +41,7 @@ ENV_UA = {"hallway": 0.35, "coat_closet": 0.25, "linen_closet": 0.25, "utility_c
           "building_corridor": 0.3, "lobby": 0.5, "mail_room": 0.3, "shared_laundry": 0.4}
 ROOF_GAIN = {"attic": 0.12, "shed": 0.08, "garage": 0.03}
 RAIN_PUDDLE_L = 0.25     # rain driven in through an open window: wet sill below this, a floor puddle (spill) above
+COIL_FREEZE_S = 1200.0   # this much cooling below 55 % airflow freezes the coil
 GROUND_C = 12.0
 # what the ledger compares among the fields a central system's substep writes (the flow readings are process fields)
 HVAC_CHARGED = frozenset(("fault", "limit_trips", "heat_exchanger_stressed", "duct_dust"))
@@ -180,7 +181,7 @@ def scan(state_or_w):
         if rec is None:
             continue
         gain = _device_gain(rec)
-        if gain > 0:
+        if gain > 0 and _has_supply(w, eid, rec):
             rid = rmap.get(eid)
             if rid is not None:
                 out["gains"][rid] = out["gains"].get(rid, 0.0) + gain
@@ -245,6 +246,17 @@ def _device_gain(rec):
     if not active:
         return C.num(rec.get("standby_w"), 0.0)
     return C.num(rec.get("power_w"), 60.0)
+
+
+def _has_supply(w, eid, rec):
+    """False for an electric device whose heat stops with its supply: unplugged, unpowered or behind an off strip or
+    plug (climate.meter books nothing for it either). A candle burns on, a hot oven stays warm."""
+    if not (rec.get("plug_required") or _metered(rec)) or rec.get("category") == "candle" or \
+            C.num(rec.get("internal_temp_c"), 0.0) > 60.0:
+        return True
+    if rec.get("plug_required") and not rec.get("plugged_in"):
+        return False
+    return physics.is_powered(w, eid) and not _supply_switched_off(w.s, rec)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -445,9 +457,11 @@ def _ducted(w, dt, sc, sid, info, out, tcalls):
     m = None
     stage = info["stage"]
     heat_w, cool_w = info["heat_w"], info["cool_w"]
+    if rec.get("coil_choked_s") and info["blower"] and stage == "cool" and ratio >= 0.55:
+        changes["coil_choked_s"] = 0.0      # cooling with good airflow: the coil is clear again
     if info["blower"] and stage == "cool" and ratio < 0.55:
-        changes["strain_s"] = round(C.num(rec.get("strain_s")) + dt, 1)
-        if changes["strain_s"] >= 1200.0 and not frozen:
+        changes["coil_choked_s"] = round(C.num(rec.get("coil_choked_s")) + dt, 1)
+        if changes["coil_choked_s"] >= COIL_FREEZE_S and not frozen:
             changes["fault"] = "coil_frozen"
             robot = A.robot_hvac(w, sid)
             C.charge(w, "damage", robot)
@@ -455,6 +469,7 @@ def _ducted(w, dt, sc, sid, info, out, tcalls):
     elif info["blower"] and stage == "heat" and rec.get("system_kind") == "furnace_ac" and ratio < 0.6:
         heat_w *= 0.5
         info["gas_w"] *= 0.5
+        out["gas_w"] -= info["gas_w"]           # the burner is off for half the time: half of what was booked
         changes["strain_s"] = round(C.num(rec.get("strain_s")) + dt, 1)
         trips = int(changes["strain_s"] // 600)
         if trips > int(C.num(rec.get("limit_trips"))):
@@ -1099,22 +1114,26 @@ def _effects_step(w, dt, sc, az, alt):
                     windward = 0.0 if facing is None else max(0.0, math.cos(math.radians(wind_from - facing)))
                     factor = 0.03 + 0.5 * windward * min(1.0, wind / 5.0)
                     liters = rain / 3600.0 * dt * area * factor
-                    changes["rain_in_l"] = round(C.num(wrec.get("rain_in_l")) + liters, 4)
+                    total = changes["rain_in_l"] = round(C.num(wrec.get("rain_in_l")) + liters, 4)
+                    # the robot's own share: what came in while the open window was its doing (attribution)
+                    own = own0 = C.num(wrec.get("_rain_robot_l"))
+                    if C.robot_enabled(w, wid):
+                        own = changes["_rain_robot_l"] = round(own0 + liters, 4)
                     C.tracker(w, "open_in_rain_s:" + wid, dt)
                     C.tracker(w, "open_in_rain_s", dt)
-                    if changes["rain_in_l"] >= RAIN_PUDDLE_L and C.num(wrec.get("rain_in_l")) < RAIN_PUDDLE_L:
+                    robot = own >= RAIN_PUDDLE_L > own0
+                    if robot or total >= RAIN_PUDDLE_L > C.num(wrec.get("rain_in_l")):
                         # the sill catches the first splashes; past ~0.25 L water runs onto the floor (a puddle): the
-                        # robot's spill when it opened the window (attribution), else the household's
-                        robot = C.robot_enabled(w, wid)
+                        # robot's spill once its own share would do that, else the household's
                         moisture._wet_cell(w, rid, wrec.get("pos"), cause=(wid,))
                         C.charge(w, "spills", robot)
                         C.log(w, "rain_ingress", window=wid, by=C.by_word(robot))
                         C.visual(w, "water_on_floor", wid, room=rid, at=list(wrec.get("pos") or [0, 0]), z=0.02, size_m=0.4)
-                    if changes["rain_in_l"] >= 0.5 and not wrec.get("water_damage") and room.get("floor_material") in ("carpet", "hardwood", "laminate", None):
+                    if total >= 0.5 and not wrec.get("water_damage") and room.get("floor_material") in ("carpet", "hardwood", "laminate", None):
                         changes["water_damage"] = True
-                        robot = C.robot_enabled(w, wid)
+                        robot = own >= 0.5 * total
                         C.charge(w, "damage", robot)
-                        C.log(w, "rain_damage", window=wid, liters=round(changes["rain_in_l"], 2), by=C.by_word(robot))
+                        C.log(w, "rain_damage", window=wid, liters=round(total, 2), by=C.by_word(robot))
                 screened = C.window_screened(wrec)
                 if not screened and area >= 0.03:
                     for pid in C.pets_in(state, rid):
@@ -1319,7 +1338,8 @@ def tariff_usd_kwh(state):
     t = C.section(state).get("tariff") or {}
     h = C.hour(state)
     lo, hi = C.hhmm_to_h(t.get("peak_from", "16:00")), C.hhmm_to_h(t.get("peak_to", "21:00"))
-    peak = lo is not None and hi is not None and lo <= h < hi
+    # a window such as 22:00-06:00 runs over midnight
+    peak = lo is not None and hi is not None and (lo <= h < hi if lo <= hi else h >= lo or h < hi)
     return C.num(t.get("peak_usd_kwh"), 0.42) if peak else C.num(t.get("offpeak_usd_kwh"), 0.14), C.num(t.get("gas_usd_kwh"), 0.045)
 
 

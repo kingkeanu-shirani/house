@@ -418,5 +418,109 @@ class ThermostatTests(unittest.TestCase):
         self.assertEqual((ent(env, "hvac")["fault"], ent(env, "hvac")["stage"]), (None, "heat"))
 
 
+class EquipmentAndWeatherTests(unittest.TestCase):
+    def test_furnace_strain_does_not_freeze_the_cooling_coil(self):
+        def run(pre):
+            h = House(outdoor_c=33.0, mode="heat" if pre else "cool")
+            for rm in h.c["rooms"].values():
+                if not rm.get("outdoor"):
+                    rm["temperature_c"] = 18.0 if pre else 28.0
+            h.c["entities"]["hvac_filter_old"]["shrink_wrapped"] = True
+            h.c["entities"]["thermostat"]["settings"].update(heat_setpoint=30.0, cool_setpoint=31.5)
+            env = h.env()
+            if pre:
+                wait(env, 1230)
+                self.assertGreater(ent(env, "hvac")["strain_s"], 1000)
+            someone(env, "thermostat", settings=dict(ent(env, "thermostat")["settings"], mode="cool", heat_setpoint=10.0,
+                                                     cool_setpoint=16.0))
+            started = None
+            for i in range(80):
+                env.step("wait", seconds=30)
+                rec = ent(env, "hvac")
+                if started is None and rec["stage"] == "cool":
+                    started = i
+                if rec.get("fault") == "coil_frozen":
+                    return (i - started + 1) * 30
+        self.assertEqual((run(False), run(True)), (1200, 1200))
+
+    def test_the_high_limit_burns_half_the_gas(self):
+        def gas_kw(wrapped):
+            h = House(outdoor_c=-10.0, people=False)
+            h.c["entities"]["hvac_filter_old"].update(dirtiness=0.0, shrink_wrapped=wrapped)
+            h.c["entities"]["thermostat"]["settings"]["heat_setpoint"] = 30.0
+            env = h.env()
+            wait(env, 3600)
+            c = env.world.s["climate"]
+            return c["energy"]["gas_kwh"] * 3600.0 / c["trackers"]["heat_run_s:hvac"]
+        full = gas_kw(False)
+        self.assertAlmostEqual(full, 17.6 / 0.95, places=1)
+        self.assertAlmostEqual(gas_kw(True), full / 2.0, places=1)
+
+    def test_a_device_without_power_gives_off_no_heat(self):
+        def run(utilities=None, **props):
+            h = House(outdoor_c=10.0, system=None, people=False)
+            h.c["entities"]["door_bed"]["open"] = False
+            h.add("dev", "generic_item", "bedroom", pos=[2, 4], size_m=[0.3, 0.3, 0.4], mass_kg=2.0,
+                  **dict({"label": "hair dryer", "category": "hair_dryer", "on": True, "plug_required": True, "plugged_in": True,
+                          "power_w": 1500.0}, **props))
+            h.c["utilities"].update(utilities or {})
+            env = h.env()
+            wait(env, 3600)
+            return room(env, "bedroom")["temperature_c"]
+        nothing = run(on=False)
+        self.assertEqual(run(plugged_in=False), nothing)
+        self.assertGreater(run(), nothing + 3.0)
+        dark = run({"power": False}, on=False)
+        self.assertEqual(run({"power": False}), dark)
+        candle = dict(label="candle", category="candle", lit=True, plug_required=False, power_w=None)
+        self.assertGreater(run({"power": False}, **candle), dark + 0.1)
+
+    def test_rain_the_household_let_in_before_is_not_the_robots_spill(self):
+        def run(before, seconds, rate=2.0):
+            h = House(system=None, weather={"condition": "clear", "temperature_c": 15.0, "humidity": 0.5, "wind_mps": 4.0,
+                                            "wind_from_deg": 180.0, "rain_mm_h": 0.0})
+            if before:
+                h.c["entities"]["win_bed"]["rain_in_l"] = before
+            env = h.env()
+            go(self, env, "hall", "bedroom")
+            near(self, env, "win_bed")
+            w = env.world
+            w.begin()
+            w.sec("weather").update(condition="rain", rain_mm_h=rate)
+            w.commit()
+            ok(self, env.step("unlock", "win_bed"))
+            ok(self, env.step("open", "win_bed"))
+            wait(env, seconds)
+            return stat(env, "spills")
+        self.assertEqual(run(0.24, 120), 0)
+        self.assertEqual(run(0.0, 120), 0)
+        self.assertGreater(run(0.24, 3600), 0)          # enough rain of its own is its spill, whatever came in before
+        self.assertGreater(run(0.6, 3600), 0)
+        self.assertGreater(run(0.0, 3600), 0)
+
+    def test_a_peak_window_may_run_over_midnight(self):
+        from house_sim.systems.climate import model as M
+        def price(hour, lo, hi):
+            return M.tariff_usd_kwh({"clock": {"start": "2026-10-12T{:02d}:30:00".format(hour)}, "time_s": 0.0, "climate": {
+                "tariff": {"peak_from": lo, "peak_to": hi, "peak_usd_kwh": 1.0, "offpeak_usd_kwh": 0.1}}})[0]
+        self.assertEqual([price(h, "22:00", "06:00") for h in (21, 23, 2, 6)], [0.1, 1.0, 1.0, 0.1])
+        self.assertEqual([price(h, "16:00", "21:00") for h in (15, 16, 20, 21)], [0.1, 1.0, 1.0, 0.1])
+
+    def test_a_remembered_key_that_only_ends_alike_does_not_make_a_question_unnecessary(self):
+        def run(key):
+            h = House(system=None)
+            h.c["people"]["resident_1"]["_climate"] = {"days": 3}
+            env = h.env()
+            near(self, env, "resident_1")
+            if key:
+                ok(self, env.step("remember", key, value="3"))
+            ok(self, env.step("ask", "resident_1", topic="climate.days"))
+            return stat(env, "necessary_questions"), stat(env, "unnecessary_questions")
+        self.assertEqual(run("school_holidays"), (1, 0))
+        self.assertEqual(run(None), (1, 0))
+        for key in ("days", "climate.days", "resident_1:days"):
+            self.assertEqual(run(key), (0, 1), key)
+
+
 if __name__ == "__main__":
     unittest.main()
