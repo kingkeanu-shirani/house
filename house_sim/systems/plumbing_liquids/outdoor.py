@@ -744,13 +744,14 @@ def spray(ctx):
             if srec.get("category") != "spill":
                 continue
             liquid = srec.get("liquid")
-            if C.info(liquid).get("grease") or liquid in ("motor_oil", "oil", "cooking_oil", "antifreeze", "gasoline"):
+            oily = C.info(liquid).get("grease") or liquid in ("motor_oil", "oil", "antifreeze", "gasoline")
+            if oily or H.pollutes(liquid):
                 if ctx.args["toward"] in ("street", "drain"):
                     C.pollution(w, rid, liquid, C.num(srec.get("liquid_l")), kind="storm_drain", source=spill)
-                    notes.append("the oily spill washed toward the storm drain" if V.realistic(ctx) else
-                                 "the {} washed toward the storm drain".format(liquid.replace("_", " ")))
+                    notes.append("the {} washed toward the storm drain".format(
+                        liquid.replace("_", " ") if not V.realistic(ctx) else "oily spill" if oily else "spill"))
                     w.destroy(spill)
-                else:
+                elif oily:
                     notes.append("the oily patch just spread")
                     sm = w.mut(spill)
                     sm["area_m2"] = C.rnd(C.num(sm.get("area_m2")) * 1.5, 3)

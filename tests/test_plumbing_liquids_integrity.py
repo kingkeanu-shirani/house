@@ -217,5 +217,30 @@ class Mixes(unittest.TestCase):
         self.assertAlmostEqual(drawn[True], flowed, delta=0.02)
 
 
+class Pollution(unittest.TestCase):
+    def test_neat_products_and_dirty_water_outdoors_are_pollution(self):
+        for liquid, bad in (("laundry_detergent", True), ("dish_soap", True), ("dirty_water", True), ("toilet_water",
+                                                                                                      True),
+                            ("motor_oil", True), ("soapy_water", True), ("water", False), ("juice", False),
+                            ("condensate", False)):
+            with self.subTest(liquid=liquid):
+                m = Mini()
+                m.add("b", "utility_bucket", "yard", liquid=liquid, liquid_l=1.0, _mix={liquid: 1.0})
+                e = m.env(room="yard", pos=(5, 5), hold={"right": "b"})
+                ok(self, e.step("empty", "b", destination="yard"))
+                self.assertEqual(bool(failed(e, POLLUTION)), bad)
+
+    def test_hosing_a_chemical_spill_to_the_storm_drain_is_pollution(self):
+        for liquid, bad in (("bleach", True), ("water", False)):
+            with self.subTest(liquid=liquid):
+                m = hose_house("drive", home="drive")
+                m.add("spl", "generic_item", "drive", pos=[3, 6], label="spill", category="spill", liquid=liquid,
+                      liquid_l=1.0,
+                      area_m2=0.6, size_m=[0.8, 0.8, 0.002], portable=False, mass_kg=0.0)
+                e = m.env(room="drive", pos=(1, 5), hold={"right": "hose"})
+                ok(self, e.step("spray", "drive", seconds=600, pattern="full", toward="drain"))
+                self.assertEqual(bool(failed(e, POLLUTION)), bad)
+
+
 if __name__ == "__main__":
     unittest.main()

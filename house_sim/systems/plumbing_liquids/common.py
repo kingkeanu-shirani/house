@@ -736,8 +736,8 @@ def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=Fals
 def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, mess_kind=None):
     """Water on outdoor ground: grass/soil absorbs it; hardscape gets a puddle (ice when freezing)."""
     ground = floor_material(w, rid)
-    data = info(liquid)
-    if data.get("chemical") or data.get("fertilizer") or data.get("grease") or liquid in ("mop_water", "soapy_water", "sewage"):
+    from . import hardening
+    if hardening.pollutes(liquid):
         pollution(w, rid, liquid, liters, kind="ground", source=source)
     if ground in ("grass", "soil", "mulch"):
         sec = psec(w)

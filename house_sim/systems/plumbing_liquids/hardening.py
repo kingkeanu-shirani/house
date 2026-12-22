@@ -137,6 +137,15 @@ def liquid_class(name, chem=None, liters=None, soil_g=None, mix=None):
     return "water"
 
 
+def pollutes(name):
+    """Liquid that does harm in a storm drain, on the ground or on a plant: any product, chemical, fertilizer or grease,
+    sewage, and used or soapy cleaning water. Clean water, drinks and condensate do not (a storm drain takes clean water
+    only: transfer.deliver)."""
+    info = C.info(name)
+    return bool(info.get("product") or info.get("fertilizer") or name == "soapy_water" or
+                liquid_class(name) in ("chemical", "grease", "dirty_water", "mop_water"))
+
+
 def liquid_kind(name, chem=None, liters=None, soil_g=None, mix=None):
     """The registered mess kind of a liquid (liquid_class's kind)."""
     return KIND_OF_CLASS[liquid_class(name, chem, liters, soil_g, mix)]
