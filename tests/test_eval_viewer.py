@@ -676,6 +676,15 @@ class ViewerTests(unittest.TestCase):
                          [("look", True, None), ("wait", True, None), ("finish", True, None)])
         self.assertEqual(len(data["pframes"]), 4)
 
+    def test_a_refused_command_that_cannot_be_stored_is_exported(self):
+        env = HouseEnv(generate_house(5), dict(EXPLORE_TASK), 5, perception="realistic", trace=True)
+        env.step("speak", text="Done \ud83d")
+        env.step("remember", "x", value=float("nan"))
+        path = self.tmp / "cut.json"
+        env.save_replay(path)
+        page = viewer.export_viewer(path, self.tmp / "cut.html").read_text(encoding="utf-8")
+        self.assertIn("Done \\ud83d", page)
+
     def test_a_schema_4_harness_log_re_runs_from_its_saved_replay(self):
         """Its replay ends with a finish record the command log does not list, and its claims are judged on the
         observation log: the viewer dropped the replay for the first and diverged on the second."""

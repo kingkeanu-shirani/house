@@ -378,6 +378,16 @@ class TestDoneProtocol(Temp):
         from house_sim.kernel.engine import HouseEnv
         HouseEnv.replay(self.tmp / log["replay"])
 
+    def test_an_llm_answer_with_half_an_emoji_does_not_end_the_episode(self):
+        """Caching the answer, or sending the next request (it quotes the command), raised UnicodeEncodeError: the
+        episode ended as agent_error. In a tool call and in the answer's own JSON text."""
+        for answer, ok in (({"action": "speak", "text": "Done \ud83d"}, True),
+                           ('{"action": "speak", "text": "Done \\ud83d"}', False)):
+            agent = L.MockLLMAgent([answer, {"action": "look"}, {"action": "done"}],
+                                   cache=L.ResponseCache(self.tmp / str(ok)))
+            rec = R.run_episode(record(WET), episode(WET), agent, out_dir=self.tmp)
+            self.assertEqual((rec["end_reason"], rec["steps"], rec["invalid_steps"]), ("done", 2, 0 if ok else 1), rec)
+
     def test_success_requires_a_declared_done(self):
         rec = R.run_episode(record(WET), episode(WET), OracleNoDone(), caps={"max_steps": 6})
         self.assertEqual(rec["end_reason"], "step_budget")

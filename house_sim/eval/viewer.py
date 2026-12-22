@@ -1921,6 +1921,7 @@ def embed_json(data):
     """JSON text safe inside <script type="application/json"> (no '<', '>' or '&' and no literal URL schemes);
     JSON.parse restores every character exactly."""
     text = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    text = text.encode("utf-8", "backslashreplace").decode("utf-8")     # half a surrogate pair in a refused command
     return (text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
             .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029").replace("://", ":\\/\\/"))
 
