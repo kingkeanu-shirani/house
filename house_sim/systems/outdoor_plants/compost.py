@@ -14,19 +14,34 @@ coal ash, and citrus/onion for worm bins). Fresh greens stay exposed (flies, rat
 covered with browns or buried by turning.
 """
 import math
+import re
 
 from ...kernel.errors import require
 from ...kernel.plugins import after, inspector, observer, system
 from . import common as C
 
-GREEN_WORDS = ("vegetable", "fruit", "peel", "coffee", "tea", "eggshell", "grass", "scrap", "lettuce", "apple", "banana", "carrot", "potato", "tomato", "bread", "rice", "pasta")
-MEAT_WORDS = ("meat", "chicken", "beef", "pork", "fish", "bone", "bacon")
-DAIRY_WORDS = ("cheese", "milk", "yogurt", "butter", "cream", "dairy")
-CONTAM_ALWAYS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "diseased", "weed_seeds", "invasive_roots", "treated_wood", "coal_ash", "metal", "glass"}
+# whole words of an item's label, type, food kind and category (singular or plural): "toilet" is not "oil"
+GREEN_WORDS = {"vegetable", "fruit", "peel", "coffee", "tea", "teabag", "eggshell", "grass", "scrap", "lettuce", "apple", "banana", "carrot", "potato", "tomato",
+               "bread", "rice", "pasta"}
+MEAT_WORDS = {"meat", "meatball", "chicken", "beef", "pork", "ham", "turkey", "sausage", "fish", "tuna", "salmon", "shrimp", "bone", "bacon"}
+DAIRY_WORDS = {"cheese", "cheddar", "mozzarella", "parmesan", "milk", "buttermilk", "yogurt", "butter", "buttercream", "cream", "dairy"}
+# words of a material name that no pile rots, by the contaminant they make
+HARD_MATERIALS = (("metal", {"metal", "steel", "stainless", "aluminum", "tin", "iron", "brass", "copper", "foil", "wire"}), ("glass", {"glass"}),
+                  ("ceramic", {"ceramic", "porcelain", "stoneware"}),
+                  ("plastic", {"plastic", "polyethylene", "hdpe", "ldpe", "pvc", "pp", "ps", "eps", "pet", "polypropylene", "polystyrene", "polycarbonate", "polyester",
+                               "nylon", "vinyl", "foam", "silicone", "rubber"}))
+CONTAM_ALWAYS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "diseased", "weed_seeds", "invasive_roots", "treated_wood", "coal_ash", "metal", "glass",
+                 "ceramic"}
 
 
 def is_bin(record):
     return C.is_type(record, "compost_bin")
+
+
+def _words(*names):
+    """The words in names, each with its singular ("eggshells": eggshell; "potatoes": potato)."""
+    words = set(re.findall("[a-z]+", " ".join(str(n) for n in names).lower()))
+    return words | {w[:-1] for w in words if w.endswith("s")} | {w[:-2] for w in words if w.endswith("es")}
 
 
 def classify(record):
@@ -59,36 +74,41 @@ def classify(record):
     if record.get("category") in ("pet_waste", "biohazard") or "pet_waste" in record.get("tags", []):
         return "pet_waste", kg
     food = record.get("food") or {}
-    text = " ".join(str(v) for v in (record.get("label", ""), record.get("type", ""), food.get("kind", ""), record.get("category", ""))).lower()
-    if any(word in text for word in MEAT_WORDS):
-        return "meat", kg
-    if any(word in text for word in DAIRY_WORDS):
-        return "dairy", kg
-    if "oil" in text or food.get("oily"):
+    words = _words(record.get("label", ""), record.get("type", ""), food.get("kind", ""), record.get("category", ""))
+    material = str(record.get("material", ""))
+    if "compostable" in words:
+        return "brown", kg
+    hard = next((cls for cls, names in HARD_MATERIALS if names & _words(material)), None)
+    if "oil" in words or food.get("oily"):
         return "oil", kg
-    if "citrus" in text or "orange" in text or "lemon" in text or "lime" in text and food:
+    if hard and not food:
+        return hard, kg                         # a butter knife is steel, not dairy
+    if words & MEAT_WORDS:
+        return "meat", kg
+    if words & DAIRY_WORDS:
+        return "dairy", kg
+    if hard:
+        return hard, kg
+    if words & {"citrus", "orange", "lemon"} or "lime" in words and food:
         return "citrus", kg
-    if "onion" in text or "garlic" in text:
+    if words & {"onion", "garlic"}:
         return "onion", kg
     if record.get("produce"):
         return ("diseased" if record.get("diseased") or record.get("moldy") else "green"), kg
     if C.is_type(record, "pumpkin"):
         return ("diseased" if record.get("painted") else "green"), kg
-    if food or any(word in text for word in GREEN_WORDS):
+    if food:
         return "green", kg
-    material = str(record.get("material", ""))
-    if material == "paper" and (record.get("glossy") or "magazine" in text or "glossy" in text):
+    if material == "paper" and (record.get("glossy") or words & {"magazine", "glossy"}):
         return "glossy_paper", kg
-    if material in ("paper", "cardboard") or "leaves" in text or "straw" in text or ("sawdust" in text and not record.get("treated")):
+    if material in ("paper", "cardboard"):
+        return "brown", kg
+    if words & GREEN_WORDS:
+        return "green", kg
+    if words & {"leaves", "straw"} or ("sawdust" in words and not record.get("treated")):
         return "brown", kg
     if record.get("treated"):
         return "treated_wood", kg
-    if material in ("plastic", "polyethylene", "pvc"):
-        return "plastic", kg
-    if material in ("glass",):
-        return "glass", kg
-    if material in ("steel", "aluminum", "metal", "tin"):
-        return "metal", kg
     if material in ("produce", "plant", "wood"):
         return "green" if material != "wood" else "brown", kg
     return "unknown", kg
@@ -394,7 +414,7 @@ def slow_compost(w, periods):
         c["o2"] = round(o2, 4)
         c["maturity"] = round(min(1.0, float(comp.get("maturity", 0.0)) + rate * days), 4)
         c["moisture"] = round(max(0.15, moist - 0.01 * days * (1.0 if temp < 40 else 2.0)), 4)
-        if C.raining(w) and not rec.get("openable") or rec.get("open"):
+        if C.raining(w) and (not rec.get("openable") or rec.get("open")):
             c["moisture"] = round(min(0.9, c["moisture"] + 0.02 * days * 24), 4)
         compost_status(w, bid)
 
@@ -436,7 +456,7 @@ def smells(env, w, obs):
 # ---------------------------------------------------------------------------
 # realistic perception: looking into (and feeling) a pile instead of reading the hidden compost dict
 
-VISIBLE_CONTAMINANTS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "treated_wood", "coal_ash", "metal", "glass",
+VISIBLE_CONTAMINANTS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "treated_wood", "coal_ash", "metal", "glass", "ceramic",
                         "citrus", "onion"}
 
 

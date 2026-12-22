@@ -358,5 +358,31 @@ class HardenedPotTests(Case):
         self.assertEqual(stat(env, "plant_harm"), 1)
 
 
+class CompostModelTests(Case):
+    def test_whole_words_name_what_goes_into_the_pile(self):
+        cases = (("toilet paper roll", {"material": "cardboard"}, "brown"), ("steel teaspoon", {"material": "stainless_steel"}, "metal"),
+                 ("teapot", {"material": "ceramic"}, "ceramic"), ("butternut squash", {"material": "organic", "food": {"kind": "squash"}}, "green"),
+                 ("boiled potatoes", {"material": "organic", "food": {"kind": "potato"}}, "green"), ("canned beans", {"material": "metal", "food": {"kind": "beans"}}, "metal"),
+                 ("paper scraps", {"material": "paper"}, "brown"), ("compostable liner", {"material": "ldpe"}, "brown"),
+                 ("banana peels", {"material": "organic"}, "green"), ("crushed eggshells", {"material": "organic"}, "green"), ("coffee grounds", {"material": "organic"}, "green"),
+                 ("chicken bones", {"material": "organic"}, "meat"), ("cheddar slices", {"material": "organic", "food": {"kind": "cheddar"}}, "dairy"),
+                 ("bottle of olive oil", {"material": "glass", "food": {"kind": "olive_oil"}}, "oil"), ("oat straw", {"material": "organic"}, "brown"))
+        for label, props, want in cases:
+            self.assertEqual(K.classify(dict(props, label=label, type="generic_item", mass_kg=0.1))[0], want, label)
+
+    def moisture_after(self, hours, is_open, **weather):
+        y = Yard(weather=weather)
+        y.c["entities"][y.bin].update(open=is_open)
+        y.c["entities"][y.bin]["compost"].update(greens_kg=20.0, browns_kg=20.0, moisture=0.5)
+        env = y.env()
+        wait(env, 3600 * hours)
+        return ent(env, y.bin)["compost"]["moisture"]
+
+    def test_an_open_bin_dries_in_dry_weather_and_soaks_in_the_rain(self):
+        self.assertLess(self.moisture_after(12, True), 0.5)
+        self.assertGreater(self.moisture_after(12, True, condition="rain", rain_mm_h=5.0), 0.6)
+        self.assertLess(self.moisture_after(12, False, condition="rain", rain_mm_h=5.0), 0.5)
+
+
 if __name__ == "__main__":
     unittest.main()
