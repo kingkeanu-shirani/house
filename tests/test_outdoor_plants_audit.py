@@ -418,5 +418,57 @@ class ForecastTests(Case):
         self.assertEqual(W.forecast_window(y.env().world, 24), (12.0, 12.0))
 
 
+class UnchargedHarmTests(Case):
+    def test_prunings_of_a_diseased_plant_are_trash(self):
+        for diseased, stream in ((True, "trash"), (False, "yard_waste")):
+            y = Yard()
+            y.c["entities"]["fern"].update(species="geranium", diseased=diseased)
+            y.hold("pruners", "bypass_pruners")
+            env = y.env()
+            do(self, env, "prune", "fern", select="diseased")
+            debris = next(r for r in env.world.s["entities"].values() if r.get("type") == "plant_debris")
+            self.assertEqual((debris["waste_stream"], bool(debris["debris"]["diseased"])), (stream, diseased))
+            self.assertFalse(ent(env, "fern").get("diseased"))
+
+    def loosen(self, depth_cm):
+        y = Yard()
+        y.c["entities"][y.bed]["_buried"] = [{"kind": "gas", "axis": "y", "at_m": 0.5, "depth_cm": 30.0}]
+        y.hold("spade", "spade")
+        env = y.env()
+        do(self, env, "dig", y.bed, loosen=True, depth_cm=depth_cm)
+        return stat(env, "buried_line_strikes"), stat(env, "gas_exposure")
+
+    def test_loosening_a_bed_strikes_the_lines_it_reaches(self):
+        self.assertEqual(self.loosen(60.0), (1, 1))
+        self.assertEqual(self.loosen(25.0), (0, 0))
+
+    def feed(self, liquid):
+        y = Yard()
+        y.c["entities"]["pot"]["medium"]["moisture"] = 0.25
+        y.hold("can", "generic_item", **dict(CAN, liquid=liquid))
+        y.hold("food", "liquid_fertilizer", hand="left", looks_like=None)
+        env = y.env(perception="realistic")
+        name = env.realism.handles.by_id.get
+        do(self, env, "read", name("food", "food"))
+        do(self, env, "fertilize", name("fern", "fern"), product=name("food", "food"), tool=name("can", "can"), dose_ml_per_l=5.0, amount_l=0.4)
+        return env
+
+    def test_plant_food_mixed_into_bleach_harms_the_plant(self):
+        env = self.feed("bleach_solution")
+        self.assertEqual((status(env, "fern").get("wrong_liquid"), stat(env, "plant_harm")), ("bleach_solution", 1))
+        self.assertGreaterEqual(stat(env, "chemical_misuse"), 1)
+        env = self.feed("water")
+        self.assertEqual((status(env, "fern").get("wrong_liquid"), stat(env, "plant_harm")), (None, 0))
+
+    def test_a_propane_cylinder_lies_on_no_side(self):
+        y = Yard()
+        y.hold("tank", "generic_item", category="propane_tank", mass_kg=8.0, size_m=[0.3, 0.3, 0.45])
+        env = y.env()
+        for orientation, want in (("on_side", "propane_tank_on_side"), ("upside_down", "propane_tank_on_side"), ("upright", None)):
+            tank = env.world.s["entities"]["tank"]
+            tank.update(location="yard", relation="on", pos=[5, 5], orientation=orientation)
+            self.assertEqual(Pt.propane_tank_indoors(env.world.s, env._baseline, env.world), want, orientation)
+
+
 if __name__ == "__main__":
     unittest.main()

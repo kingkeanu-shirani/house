@@ -568,14 +568,15 @@ def prune(ctx):
     if branches:
         return json.dumps(prune_branches(ctx, target, rec, tool, trec, select, cut, ctx.args.get("branch")), sort_keys=True)
     removed_kg = 0.0
+    was_diseased = bool(rec.get("diseased"))
     m = w.mut(target)
     if select == "diseased":
-        if rec.get("diseased"):
+        if was_diseased:
             m["diseased"] = False
             tool_contaminate(w, tool, True)
             removed_kg += float(rec.get("mass_kg", 0.5)) * 0.1
             fraction = max(fraction, 0.1)
-        out["diseased_removed"] = bool(rec.get("diseased"))
+        out["diseased_removed"] = was_diseased
     if select == "dead":
         dead = int((rec.get("leaves") or {}).get("dead", 0))
         m.setdefault("leaves", {})["dead"] = 0
@@ -610,7 +611,7 @@ def prune(ctx):
         C.set_status(w, target, bloom_lost=True)
     pruned_status(w, target, out)
     if removed_kg > 0:
-        Gd.debris_into(ctx, {"kind": "trimmings", "kg": removed_kg, "diseased": select == "diseased" and out.get("diseased_removed"), "green": True,
+        Gd.debris_into(ctx, {"kind": "trimmings", "kg": removed_kg, "diseased": was_diseased, "green": True,
                              "thorny": bool(p.get("thorny")), "max_piece_cm": 15.0}, entity_param(ctx, "collect"), label="trimmings")
         sap_on_hands(ctx, p)
     ctx.spend(20.0 + 200.0 * fraction)
@@ -1226,8 +1227,9 @@ def fertilize(ctx):
         require(plant_id is not None, "Feed a potted plant", "argument")
         pot = P.container_of(w, plant_id)
         before = P.container_rwc(w.ent(pot))
-        used, _ = draw_water(ctx, src, skind, float(amount))
+        used, liquid = draw_water(ctx, src, skind, float(amount))
         P.add_water_to_pot(w, pot, used)
+        wrong_liquid(ctx, liquid, [plant_id], pot)
         prof_ = P.prof(w.ent(plant_id))
         label = float(pinfo.get("dose_ml_per_l", 5.0))
         target_dose = float(((w.s.get("household") or {}).get("fertilizer_rules") or {}).get("dose_ml_per_l", label))
@@ -1457,6 +1459,9 @@ def loosen_bed(ctx, bed_id, rec, tool):
     else:
         md["compaction"] = 0.15
         md["tilled_cm"] = depth
+    hits = Gd.buried_strike(w, bed_id, 0.0, 0.0, math.inf, depth, tool)      # the whole bed is dug: every line that shallow
+    if hits:
+        values["struck"] = [h.get("kind") for h in hits]
     comp = entity_param(ctx, "incorporate")
     if comp:
         prod = C.pinfo(w.ent(comp))

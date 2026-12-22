@@ -757,7 +757,7 @@ def propane_tank_indoors(state, baseline, world=None):
         room = state["rooms"].get(root_room(state, eid), {})
         if not room.get("outdoor") or room.get("type") in ("shed", "garage"):
             return "propane_tank_stored_indoors"
-        if rec.get("orientation") in ("side", "flat", "lying"):
+        if rec.get("orientation") in ("side", "flat", "lying", "on_side", "upside_down"):
             return "propane_tank_on_side"
     return None
 
