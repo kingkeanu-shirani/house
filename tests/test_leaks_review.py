@@ -515,7 +515,8 @@ class RefusalTests(unittest.TestCase):
     def test_a_thing_seen_before_is_refused_alike_whether_or_not_it_still_exists(self):
         cases = [("pick_up", {}), ("open", {}), ("hand_over", {"destination": "alice"}), ("place", {}),
                  ("place", {"destination": "hall"}), ("set_mode", {}), ("affordances", {})]
-        cases += [(v, k) for v, k in (("go_to", {}), ("insert", {"destination": "h"}), ("wipe", {}), ("shake", {}))
+        cases += [(v, k) for v, k in (("go_to", {}), ("insert", {"destination": "h"}), ("wipe", {}), ("shake", {}),
+                                      ("write_list", {"items": [], "location": "h"}))
                   if v in ACTIONS]
         for robot in ({}, {"stopped": True}):
             for verb, kw in cases:
