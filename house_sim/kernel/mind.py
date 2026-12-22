@@ -350,9 +350,9 @@ class Mind:
 
     def diff(self, name, env):
         """Compare the perceived scene with snapshot `name` (sweep 7.1): [{"entity", "before", "after"}] in id order;
-        things of the snapshot not in view are left out when the robot is in another room. A field unknown (None) then
-        or now is no change and is left out: whether a thing is on may only have been learned since. KeyError for an
-        unknown snapshot."""
+        things of the snapshot not in view are left out when the robot is in another room. An entry lists every field
+        known then and now (where a moved cup stood); a field unknown (None) on one side is no change by itself: whether
+        a thing is on may only have been learned since. KeyError for an unknown snapshot."""
         snap = self.snapshots[name]
         room, now = self.perceived_scene(env)
         changes = []
@@ -361,10 +361,7 @@ class Mind:
                 continue
             before, after = ({k: v for k, v in scene[eid].items() if v is not None} if eid in scene else None
                              for scene in (snap.get("entities") or {}, now))
-            if before is not None and after is not None:
-                both = before.keys() & after.keys()
-                before, after = ({k: v for k, v in side.items() if k in both} for side in (before, after))
-            if before != after:
+            if before is None or after is None or any(before[k] != after[k] for k in before.keys() & after.keys()):
                 changes.append({"entity": eid, "before": before, "after": after})
         return changes
 

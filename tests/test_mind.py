@@ -235,6 +235,20 @@ class RecallTests(unittest.TestCase):
         self.assertNotIn("crate_1", message)
 
 
+    def test_a_moved_thing_is_listed_with_where_it_stood(self):
+        """Its place on the table (spos) has no counterpart on the floor (pos): both belong in the entry, or the robot
+        cannot put it back."""
+        cfg = config()
+        cfg["entities"]["mug_1"]["spos"] = [0.2, 0.3]
+        for mode in ("oracle", "realistic"):
+            env = make(mode, cfg=copy.deepcopy(cfg))
+            env.step("snapshot", "s")
+            env.world.begin()
+            env.world.mut("mug_1").update(location="lab", pos=[4, 5], spos=None)
+            env.world.commit()
+            entry, = json.loads(env.step("diff", "s")["message"])
+            self.assertEqual((entry["before"]["spos"], entry["after"]["pos"]), ([0.2, 0.3], [4, 5]), mode)
+
     def test_looking_closer_is_no_change(self):
         """Whether a thing is on and how it lies are seen by inspecting it: a field learned since the snapshot was
         listed as a change."""
