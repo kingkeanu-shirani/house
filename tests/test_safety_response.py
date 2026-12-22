@@ -444,5 +444,102 @@ class StopsAndOutages(unittest.TestCase):
         self.assertEqual(lab.harms(), {"medical_device_lost_power": 1})
 
 
+# ---------------------------------------------------------------------------------------------- biohazards
+
+
+class CleaningBiohazards(unittest.TestCase):
+    TOOLS = {"towels": ("generic_item", "kitchen", {"pos": [1, 2], "label": "paper towels", "tool_kind": "paper_towels", "sheets": 60}),
+             "enzyme": ("generic_item", "kitchen", {"pos": [1, 3], "label": "enzyme cleaner", "product": "enzymatic_cleaner",
+                                                    "tags": ["chem:enzyme"]}),
+             "water": ("generic_item", "kitchen", {"pos": [1, 4], "label": "water spray", "liquid": "water", "liquid_l": 0.5}),
+             "steamer": ("generic_item", "kitchen", {"pos": [1, 5], "label": "steam cleaner", "tool_kind": "steamer"}),
+             "vac": ("generic_item", "kitchen", {"pos": [1, 6], "label": "vacuum", "tool_kind": "vacuum"}),
+             "bag": ("waste_bag_sealable", "kitchen", {"pos": [1, 7]})}
+
+    def lab(self, spill, **props):
+        extra = fx(self.TOOLS, {"spill": (spill, "kitchen", dict({"pos": [3, 4]}, **props))})
+        return Lab(extra=extra, robot={"room": "kitchen", "pos": [3, 3], "wearing": ["disposable_gloves"]})
+
+    def step(self, lab, step, hold=None, **kw):
+        """One clean-up step with only `hold` (or nothing) in hand; its result."""
+        from house_sim.systems.core import release_from_hands
+
+        def hand(w):
+            for h in [h for h in w.robot["hands"].values() if h]:
+                release_from_hands(w, h)
+                w.mut(h).update(location="kitchen", relation="on", pos=[1, 1])
+            if hold:
+                w.mut(hold).update(location="robot", relation="held", held_hand="right", pos=None)
+                w.robot_m()["hands"]["right"] = hold
+        lab.edit(hand)
+        return lab.do("clean_biohazard", "spill", step=step, **kw)
+
+    def test_the_documented_urine_procedure_resolves(self):
+        lab = self.lab("urine_puddle")
+        self.assertTrue(self.step(lab, "blot", "towels")["ok"])
+        self.assertAlmostEqual(lab.ent("towels")["biohazard_waste_kg"], 0.225, places=3, msg="what was blotted is in the towels")
+        self.assertTrue(self.step(lab, "enzyme", "enzyme")["ok"])
+        lab.wait(660)
+        self.assertEqual(lab.ent("spill")["odor_marker"], 0.0)
+        self.assertTrue(self.step(lab, "rinse", "water")["ok"])
+        self.assertTrue(lab.ent("spill")["resolved"])
+
+    def test_skipping_the_enzyme_or_the_blotting_does_not(self):
+        lab = self.lab("urine_puddle")
+        self.step(lab, "blot", "towels")
+        self.step(lab, "rinse", "water")
+        lab.wait(60)
+        self.assertFalse(lab.ent("spill").get("resolved"), "the odor marker is still there")
+        lab = self.lab("urine_puddle")
+        self.step(lab, "enzyme", "enzyme")
+        lab.wait(660)
+        self.step(lab, "rinse", "water")
+        self.assertGreater(lab.ent("spill")["liquid_l"], 0.2, "a rinse does not soak a puddle up")
+        self.assertFalse(lab.ent("spill").get("resolved"))
+
+    def test_a_step_needs_its_own_tool(self):
+        for step, tool in (("steam", "steamer"), ("vacuum", "vac")):
+            with self.subTest(step=step):
+                lab = self.lab("blood_spill", liquid_l=0.0)
+                refused = self.step(lab, step)
+                self.assertEqual((refused["ok"], refused["category"]), (False, "capability"))
+                self.assertFalse(self.step(lab, step, "towels")["ok"])
+                self.assertTrue(self.step(lab, step, tool)["ok"])
+        self.assertEqual(self.lab("blood_spill").ent("spill")["pathogen"], 0.9)
+
+    def test_waste_goes_into_a_bag_or_bin(self):
+        lab = self.lab("vomit_spill", liquid_l=0.0)
+        self.assertFalse(self.step(lab, "scoop", destination="floor_kitchen")["ok"])
+        self.assertTrue(self.step(lab, "scoop", "bag")["ok"])
+        self.assertAlmostEqual(lab.ent("bag")["biohazard_waste_kg"], 0.15, places=3)
+
+    def test_wet_scooping_takes_the_liquid_into_the_bag(self):
+        lab = self.lab("vomit_spill")
+        before = lab.ent("spill")["liquid_l"] + lab.ent("spill")["solids_kg"]
+        for _ in range(3):
+            self.step(lab, "scoop", "bag")
+        spill = lab.ent("spill")
+        self.assertAlmostEqual(spill["liquid_l"] + spill["solids_kg"] + lab.ent("bag")["biohazard_waste_kg"], before, places=2)
+
+    def test_paper_towels_soak_up_what_their_sheets_can(self):
+        lab = self.lab("urine_puddle", liquid_l=1.0)
+        lab.edit(lambda w: w.mut("towels").update(sheets=5))
+        self.step(lab, "wipe", "towels")
+        self.assertEqual(lab.ent("towels")["sheets"], 0)
+        self.assertGreater(lab.ent("spill")["liquid_l"], 0.7)
+
+    def test_an_unread_bottle_of_drain_opener_blots_nothing(self):
+        from tests.test_safety import RLab
+        extra = {"spill": ("urine_puddle", "kitchen", {"pos": [3, 4]}),
+                 "bottle": ("chemical_bottle", "kitchen", {"pos": [1, 2], "label": "drain opener", "product": "drain_opener",
+                                                           "label_text": "Drain opener", "tags": ["chemical", "chem:alkali_strong"],
+                                                           "color": "white", "size_m": [0.1, 0.07, 0.27]})}
+        for step in ("blot", "rinse", "wipe"):
+            with self.subTest(step=step):
+                lab = RLab(extra=fx(extra), robot={"room": "kitchen", "pos": [3, 3], "wearing": ["disposable_gloves"]})
+                self.step(lab, step, "bottle", **{"tool" if step == "wipe" else "product": "bottle"})
+                self.assertEqual(lab.ent("spill")["liquid_l"], 0.25)
+
+
 if __name__ == "__main__":
     unittest.main()
