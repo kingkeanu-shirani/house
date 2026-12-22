@@ -428,6 +428,22 @@ class SelectorTests(unittest.TestCase):
         self.assertFalse(check(state, rule))
 
 
+class PhaseTests(unittest.TestCase):
+    def test_a_phase_judges_a_thing_that_is_gone_as_a_plain_task_does(self):
+        vase = {"type": "vase", "broken": False, "location": "living"}
+        base = {"entities": {"vase_1": vase}, "rooms": {"living": {}}, "stats": {}, "time_s": 0}
+        now = dict(base, entities={}, logs={"gone": [{"entity": "vase_1", "last": dict(vase, broken=True)}]})
+        phase = {"id": "p1", "success": [{"path": "entities.vase_1.broken", "op": "is_false"}],
+                 "failure": [{"path": "entities.vase_1.broken", "op": "is_true"}],
+                 "labels": {"success": ["whole"], "failure": ["broken"]}}
+
+        def score(**block):
+            return evaluation.score_phase(phase, now, now, base, task=dict(block, phases=[phase]))
+        self.assertEqual(score(hardening={}), {"success": False, "failures": ["fail:broken"], "goal_fraction": 0.0})
+        self.assertEqual(score(hardening={"absent_ok": ["whole"]})["goal_fraction"], 1.0)
+        self.assertTrue(score()["success"])                             # a legacy phased task as before
+
+
 class EvidenceTests(unittest.TestCase):
     def test_evidence_lapses_with_the_review_it_rests_on(self):
         folder = Path(tempfile.mkdtemp(prefix="gates_review_"))
