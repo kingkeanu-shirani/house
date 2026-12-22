@@ -497,6 +497,8 @@ def drain(ctx):
         refresh_drain(w, eid)
         ctx.grant(eid, "inspect", ["plug"])
         ctx.data["seconds"] = 4.0
+        if L.liters(w.ent(eid)) <= 0.05:        # nothing runs down to show how it drains
+            return "Pulled the plug of {}: the drain is open and the basin is empty".format(eid)
         if V.realistic(ctx):
             return "Pulled the plug of {}: {}".format(eid, V.drain_word(w.ent(eid).get("drain_speed")))
         return "Pulled the plug of {}: draining at about {:.0f} L/min".format(eid, C.num(w.ent(eid).get("_drain_lpm")))

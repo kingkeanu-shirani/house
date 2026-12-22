@@ -305,6 +305,11 @@ def potable_of(rec, mix=None):
     return True
 
 
+def caustic(mix):
+    """Whether a composition {liquid: liters} holds a caustic (drain cleaner): plunging it burns."""
+    return any(v > 1e-6 and C.info(k).get("caustic") for k, v in (mix or {}).items())
+
+
 def alcoholic(rec):
     mix = mix_of(rec)
     total = sum(mix.values())

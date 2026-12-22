@@ -796,6 +796,7 @@ def _empty_strainer(ctx, sink, dest):
     grams = C.num(rec.get("strainer_g"))
     require(grams > 0.5, "The strainer basket is already empty", "precondition")
     drec = ctx.obj(dest, touch=True) if dest not in w.s["rooms"] else None
+    require(drec is None or not drec.get("openable") or drec.get("open"), "Open it first", "precondition")
     m = w.mut(sink)
     m["strainer_g"] = 0.0
     stream = (drec or {}).get("waste_stream")
@@ -804,6 +805,8 @@ def _empty_strainer(ctx, sink, dest):
         dm = w.mut(dest)
         dm["has_food_waste"] = True
         dm["food_scraps_g"] = C.rnd(C.num(dm.get("food_scraps_g")) + grams, 1)
+    elif disposal_sink(w, dest):
+        ok = True               # scraps are what it is there for
     elif drec is not None and (drec.get("drain") or drec.get("toilet")):
         F._grow_clog(w, dest, "food", grams / 300.0)
         ok = False

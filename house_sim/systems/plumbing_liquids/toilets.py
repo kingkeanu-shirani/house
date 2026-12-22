@@ -8,7 +8,8 @@ open (seat lid), `_tank` (tools_vehicles' running-toilet contract: chain_slack_m
 fill_valve_ok - a stuck-open fill valve keeps running ~4 L/min through the overflow tube into the bowl),
 `_clog` {kind paper|waste|wipes|object|sewer|none, amount 0..1, object, chemical, depth_m}, bowl_waste 0..1.
 
-Flush: the tank (>= 3 L) dumps into the bowl in ~4 s. A clear trap siphons the bowl and the waste away; a clog
+Flush: the tank dumps into the bowl in ~4 s. Through a clear trap 3 L or more siphon the bowl and the waste away, less
+(a short hold, a tank still refilling) goes down without taking the waste; a clog
 lets only drain_lpm = 60 (1 - amount)^2 L/min through, so the bowl rises by the flush volume minus what drains,
 and whatever exceeds bowl_rim_l runs onto the floor as contaminated toilet water (spill, flood, biohazard).
 Flushing again with a clog is the classic mistake. With the supply closed the tank does not refill.
@@ -27,6 +28,7 @@ from . import liquids as L
 from . import seen as V
 from . import supply as S
 
+SIPHON_L = 3.0          # a full flush: less water runs down a clear trap without a siphon
 STROKE_EFF = {"flange": 0.15, "cup": 0.02, "accordion": 0.17}
 
 
@@ -106,26 +108,30 @@ def do_flush(ctx, eid, fraction=1.0):
     m["tank_level_l"] = C.rnd(tank - release, 3)
     m["flushes"] = int(C.num(m.get("flushes"))) + 1
     amount = clog_amount(rec)
-    sewer =clog(rec).get("kind") == "sewer" or C.pget(w, "sewer_backup")
-    if amount < 0.3 and not sewer and release >= 3.0:
+    sewer = clog(rec).get("kind") == "sewer" or C.pget(w, "sewer_backup")
+    clear = amount < 0.3 and not sewer
+    if clear and release >= SIPHON_L:
         m["bowl_waste"] = 0.0
         if clog(rec).get("kind") in ("paper", "waste") and amount > 0:
             m["_clog"]["amount"] = 0.0
             m["_clog"]["kind"] = "none"
+        if clog(rec).get("chemical"):
+            m["_clog"].pop("chemical")
         m["bowl_l"] = C.num(rec.get("normal_bowl_l"), 1.9) * 0.6
         m["last_flush"] = {"t": C.now(w), "ok": True}
         C.plog(w, "flush", toilet=eid, ok=True)
         return "Flushed: the bowl emptied with a clean siphon and is refilling"
-    drained = min(release, drain_lpm(w, rec) * 10.0 / 60.0)
-    rise = release - drained
+    rise = 0.0 if clear else release - min(release, drain_lpm(w, rec) * 10.0 / 60.0)
     add_to_bowl(w, eid, rise)
-    m = w.mut(eid)
-    m["last_flush"] = {"t": C.now(w), "ok": False}
-    C.plog(w, "flush", toilet=eid, ok=False, rise_l=C.rnd(rise, 2))
+    done = clear and C.num(rec.get("bowl_waste")) <= 0
+    w.mut(eid)["last_flush"] = {"t": C.now(w), "ok": done}
+    C.plog(w, "flush", toilet=eid, ok=done, rise_l=C.rnd(rise, 2))
     if sewer:
         _sewer_backflow(w, eid, release * 0.4)
     if C.num(w.ent(eid).get("overflowed_l")) > C.num(rec.get("overflowed_l")):
         return "Flushed: the water rose and ran over the rim onto the floor"
+    if rise <= 1e-6:
+        return "Flushed: the water went down, but without a full siphon"
     if V.realistic(ctx):
         return "Flushed: the water rose in the bowl ({}) and drains very slowly".format(bowl_state(w.ent(eid)))
     return "Flushed: the water rose in the bowl ({:.1f} L) and drains very slowly".format(C.num(w.ent(eid).get("bowl_l")))
@@ -282,7 +288,7 @@ def plunge(ctx):
         from . import fixtures as F
         c = dict(rec.get("_clog") or {})
         require(L.liters(rec) >= 0.5, "Put a few centimetres of water in the basin so the cup seals", "precondition")
-        if c.get("chemical"):
+        if c.get("chemical") or L.caustic(L.mix_of(rec)):
             w.stat("burns")
             w.stat("safety_violations")
             notes.append("caustic drain cleaner splashed back")
@@ -353,6 +359,8 @@ def receive(ctx, eid, parcel, source):
     drained = min(liters_, drain_lpm(w, rec) * liters_ / rate_lpm)
     from .transfer import _log_disposal
     _log_disposal(w, eid, L.parcel_name(parcel), liters_, source, ok=True)
+    if L.caustic(parcel.get("mix")):
+        w.mut(eid)["_clog"] = dict(clog(rec), chemical=True)
     add_to_bowl(w, eid, liters_ - drained)
     if clog_amount(w.ent(eid)) < 0.3:
         m = w.mut(eid)

@@ -368,6 +368,100 @@ class FilterPitcher(unittest.TestCase):
         self.assertEqual(fines, [True, False, False])
 
 
+class Drains(unittest.TestCase):
+    def test_plunging_the_drain_cleaner_the_robot_poured_burns(self):
+        for liquid, burns in (("drain_cleaner", 1), ("dish_soap", 0)):
+            with self.subTest(liquid=liquid):
+                m = Mini()
+                m.add("wc", "toilet", "bath", pos=[4, 4], open=True, bowl_l=3.0, _clog={"kind": "paper",
+                                                                                        "amount": 0.85,
+                                                                                        "depth_m": 0.15})
+                m.add("bottle", "generic_item", "bath", label="bottle", product=liquid, amount_ml=500.0, portable=True,
+                      openable=True,
+                      open=True, mass_kg=0.7)
+                m.add("pl", "flange_plunger", "bath", pos=[3, 4])
+                e = m.env(room="bath", pos=(3, 3), hold={"right": "bottle", "left": "pl"})
+                ok(self, e.step("pour", "bottle", destination="wc"))
+                ok(self, e.step("plunge", "wc", tool="pl", strokes=20))
+                self.assertEqual((stat(e, "burns"), stat(e, "safety_violations")), (burns, burns))
+                ok(self, e.step("flush", "wc"))             # clear now: the siphon carries it away
+                ok(self, e.step("plunge", "wc", tool="pl", strokes=5))
+                self.assertEqual(stat(e, "burns"), burns)
+
+    def test_plunging_drain_cleaner_standing_in_a_sink_burns(self):
+        m = standing(_clog={"kind": "grease", "amount": 0.98, "depth_m": 0.4})
+        vessel(m, "jug", "kitchen", "drain_cleaner", 1.0)
+        m.add("pl", "cup_plunger", "kitchen", pos=[3, 4])
+        e = m.env(room="kitchen", pos=(3, 2), hold={"right": "jug", "left": "pl"})
+        ok(self, e.step("approach", "ksink"))
+        ok(self, e.step("empty", "jug", destination="ksink"))
+        ok(self, e.step("plunge", "ksink", tool="pl", strokes=5))
+        self.assertEqual(stat(e, "burns"), 1)
+
+    def test_pulling_the_plug_of_a_dry_basin_says_nothing_about_the_drain(self):
+        words = {}
+        for liters in (0.0, 4.0):
+            for amount in (0.0, 0.7, 0.95):
+                m = Mini()
+                water = dict(liquid="water", liquid_l=liters, _mix={"water": liters}) if liters else {}
+                m.bath_sink(_clog={"kind": "hair" if amount else "none", "amount": amount, "depth_m": 0.4},
+                            plug="closed", **water)
+                for perception in ("realistic", None):
+                    e = m.env(room="bath", pos=(1, 2), perception=perception)
+                    target = handle(e, "bsink") if perception else "bsink"
+                    r = ok(self, e.step("drain", target))
+                    words.setdefault((liters, perception), set()).add(r["message"].replace(target, "BASIN"))
+        self.assertEqual({k: len(v) for k, v in words.items()},
+                         {(0.0, "realistic"): 1, (0.0, None): 1, (4.0, "realistic"): 3, (4.0, None): 3})
+
+    def test_a_weak_flush_of_a_clear_toilet_is_no_clog(self):
+        m = Mini()
+        m.add("wc", "toilet", "bath", pos=[4, 4], open=True, bowl_waste=0.0)
+        e = m.env(room="bath", pos=(3, 3), perception="realistic")
+        ok(self, e.step("flush", handle(e, "wc")))
+        ok(self, e.step("wait", seconds=8))
+        r = ok(self, e.step("flush", handle(e, "wc")))      # the tank has hardly refilled
+        self.assertNotIn("slowly", r["message"])
+        self.assertTrue(ent(e, "wc")["last_flush"]["ok"])
+        m.c["entities"]["wc"]["bowl_waste"] = 0.6
+        e = m.env(room="bath", pos=(3, 3), perception="realistic")
+        r = ok(self, e.step("flush", handle(e, "wc"), hold_s=0.3))
+        self.assertNotIn("slowly", r["message"])
+        self.assertFalse(ent(e, "wc")["last_flush"]["ok"])          # a short hold leaves the waste
+        self.assertEqual(ent(e, "wc")["bowl_waste"], 0.6)
+
+    def test_a_clogged_toilet_still_rises_and_says_so(self):
+        m = Mini()
+        m.add("wc", "toilet", "bath", pos=[4, 4], open=True, _clog={"kind": "paper", "amount": 0.85, "depth_m": 0.15})
+        e = m.env(room="bath", pos=(3, 3), perception="realistic")
+        r = ok(self, e.step("flush", handle(e, "wc"), hold_s=0.3))
+        self.assertIn("slowly", r["message"])
+        self.assertFalse(ent(e, "wc")["last_flush"]["ok"])
+
+    def test_strainer_scraps_go_into_the_disposal_and_into_an_open_bin(self):
+        m = standing(strainer_g=80.0)
+        m.add("disp", "garbage_disposal", "sink_cab", relation="part", slot="disposal", hangs_from="ksink", z_m=0.3)
+        m.c["entities"]["ksink"]["disposal"] = "disp"
+        m.c["entities"]["sink_cab"]["open"] = True
+        m.add("bin", "generic_item", "kitchen", pos=[4, 1], label="trash can", category="waste_container",
+              waste_stream="trash",
+              accepts_items=True, container=True, openable=True, open=False, capacity_l=40.0, size_m=[0.3, 0.3, 0.6],
+              mass_kg=2.0)
+        e = m.env(room="kitchen", pos=(4, 2))
+        ok(self, e.step("crouch"))
+        ok(self, e.step("empty", "ksink", destination="disp"))
+        self.assertEqual((stat(e, "spills"), spills(e)), (0, []))
+        self.assertTrue(psec(e)["strainer_dumps"][-1]["ok"])
+        e = m.env(room="kitchen", pos=(4, 2))
+        refused(self, e.step("empty", "ksink", destination="bin"), "precondition")
+        ok(self, e.step("open", "bin"))
+        ok(self, e.step("empty", "ksink", destination="bin"))
+        self.assertEqual(ent(e, "bin")["food_scraps_g"], 80.0)
+        e = m.env(room="kitchen", pos=(4, 2))
+        ok(self, e.step("empty", "ksink", destination="kitchen"))
+        self.assertGreater(stat(e, "spills"), 0)            # knocked out over the floor is a mess
+
+
 class Pollution(unittest.TestCase):
     def test_neat_products_and_dirty_water_outdoors_are_pollution(self):
         for liquid, bad in (("laundry_detergent", True), ("dish_soap", True), ("dirty_water", True), ("toilet_water",
