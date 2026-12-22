@@ -2298,6 +2298,25 @@ def clear_grate(ctx):
 # ---------------------------------------------------------------------------
 # securing things outdoors
 
+def lift_onto(ctx, thing, support):
+    """The robot lifts `thing` (from its hands or from within reach) to set it on or in `support`: never into itself, and by
+    core pick_up's rules for its hands and its strength."""
+    from ..core import LIFT_NO_HAND, release_from_hands, take_hold
+    w = ctx.w
+    require(support != thing and support not in w.descendants(thing), "Cannot place an object inside itself", "argument")
+    if ctx.holding(thing):
+        release_from_hands(w, thing)
+    else:
+        ctx.obj(thing, touch=True)
+        take_hold(ctx, thing, ctx.lift_plan(thing), LIFT_NO_HAND)
+
+
+def pinnable(record):
+    """A sheet whose edges can be pinned to the ground: a plant cover, a tarp, a fitted cover, a blanket or other cloth."""
+    return (record.get("category") in ("plant_cover", "tarp", "cover", "picnic_blanket", "textile") or "picnic_blanket" in record.get("tags", [])
+            or bool(record.get("fabric_item")))
+
+
 SECURE_METHODS = "strap|release|tie|tie_down|weight|stake|pin|anchor|water_bags|recess|lay_down|stack|prop|close_lid|flag|cover_top|wrap|bundle"
 
 
@@ -2381,8 +2400,8 @@ def secure_outdoor(ctx):
         # realistic: lifting tells only light/medium/heavy, so only an obviously light thing is refused; a too-light
         # weight that feels "medium" is put on and simply holds less (secured rating, umbrella base mass)
         require(float(brec.get("mass_kg", 0.0)) >= (0.5 if C.realistic(ctx) else 2.0), "That is too light to be ballast", "precondition")
-        from ..core import release_from_hands
-        release_from_hands(w, dest)
+        require(brec.get("portable") or ctx.holding(dest), "It is fixed in place or too large to lift", "capability")
+        lift_onto(ctx, dest, target)
         bm = w.mut(dest)
         bm["location"], bm["relation"] = target, "on" if rec.get("surface") else "attached"
         bm["ballast"] = True
@@ -2408,6 +2427,7 @@ def secure_outdoor(ctx):
         if rec.get("category") == "plant_cover":
             m["pinned"] = True
     elif method == "pin":
+        require(pinnable(rec), "Pin the edges of a plant cover, a tarp or a cloth", "argument")
         m = w.mut(target)
         m["pinned"] = True
         m["fastened"] = True
@@ -2451,10 +2471,11 @@ def secure_outdoor(ctx):
         require(dest is not None and rec.get("stackable", rec.get("category") == "seat"), "Stack it onto a like item (destination=...)", "argument")
         drec = w.ent(dest)
         require(drec.get("type") == rec.get("type"), "Stack chairs onto the same kind of chair", "precondition")
+        ctx.obj(dest, touch=True)
+        lift_onto(ctx, target, dest)
         m = w.mut(target)
-        rid = C.room_of(w, dest)
         m["location"], m["relation"] = dest, "on"
-        for key in ("pos", "spos"):
+        for key in ("pos", "spos", "held_hand", "held_grip"):
             m.pop(key, None)
         C.secure(m, "stacked", float(drec.get("mass_kg", 4.0)) * C.G)
         dm = w.mut(dest)
@@ -2463,6 +2484,7 @@ def secure_outdoor(ctx):
         require(C.is_type(rec, "furniture_cover"), "Prop a cover's center", "argument")
         w.mut(target)["propped"] = True
     elif method == "close_lid":
+        require(rec.get("openable") or rec.get("lid_open") is not None, "It has no lid to latch", "argument")
         m = w.mut(target)
         if rec.get("openable"):
             m["open"] = False

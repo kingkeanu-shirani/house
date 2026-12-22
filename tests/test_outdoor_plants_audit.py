@@ -134,5 +134,59 @@ class GranularSupplyTests(Case):
         self.assertAlmostEqual(status(env, y.bed)["compost_cm"], 5.2, delta=0.15)
 
 
+class SecureTests(Case):
+    CHAIR = {"label": "patio chair", "category": "seat", "seat": True, "portable": True, "mass_kg": 4.0, "size_m": [0.5, 0.5, 0.8], "stackable": True}
+
+    def chairs(self, room="yard", pos=(7, 7)):
+        y = Yard()
+        y.drop("tarp")
+        y.add("chair", "generic_item", "yard", pos=[6, 5], **self.CHAIR)
+        y.add("other", "generic_item", room, pos=list(pos), **self.CHAIR)
+        return y
+
+    def test_a_thing_is_neither_its_own_ballast_nor_stacked_on_itself(self):
+        env = self.chairs().env()
+        for method in ("weight", "stack"):
+            self.refused(env, "secure_outdoor", "chair", method=method, destination="chair")
+
+    def test_a_stack_does_not_close_a_loop(self):
+        env = self.chairs().env()
+        do(self, env, "secure_outdoor", "chair", method="stack", destination="other")
+        self.refused(env, "secure_outdoor", "other", method="stack", destination="chair")
+        self.refused(env, "secure_outdoor", "chair", method="weight", destination="other")
+
+    def test_ballast_is_lifted_like_anything_else(self):
+        y = Yard()
+        y.add("grill", "generic_item", "yard", pos=[5, 5], label="grill", mass_kg=45.0, size_m=[1.2, 0.6, 1.1], portable=False)
+        y.add("rock", "generic_item", "yard", pos=[7, 5], label="boulder", mass_kg=45.0, size_m=[0.3, 0.3, 0.3], portable=True)
+        y.add("sand", "sand_bag", "yard", pos=[6, 5])
+        env = y.env()
+        self.refused(env, "secure_outdoor", "tarp", method="weight", destination="grill")
+        self.refused(env, "secure_outdoor", "tarp", method="weight", destination="rock")
+        do(self, env, "secure_outdoor", "tarp", method="weight", destination="sand")
+        self.assertEqual(ent(env, "sand")["location"], "tarp")
+
+    def test_a_chair_is_stacked_within_reach_only(self):
+        env = self.chairs(room="den", pos=(2, 2)).env()
+        self.refused(env, "secure_outdoor", "chair", method="stack", destination="other")
+        env = self.chairs(pos=(15, 13)).env()
+        self.refused(env, "secure_outdoor", "chair", method="stack", destination="other")
+        env = self.chairs().env()
+        do(self, env, "secure_outdoor", "chair", method="stack", destination="other")
+        self.assertEqual(ent(env, "chair")["location"], "other")
+
+    def test_pins_hold_cloth_and_a_latch_needs_a_lid(self):
+        y = self.chairs()
+        y.add("fleece", "frost_cloth", "yard", pos=[7, 6])
+        y.add("cart", "generic_item", "yard", pos=[5, 5], label="yard cart", openable=True, open=True, mass_kg=9.0)
+        env = y.env()
+        self.refused(env, "secure_outdoor", "chair", method="pin")
+        self.refused(env, "secure_outdoor", "chair", method="close_lid")
+        do(self, env, "secure_outdoor", "fleece", method="pin")
+        self.assertTrue(ent(env, "fleece")["pinned"])
+        do(self, env, "secure_outdoor", "cart", method="close_lid")
+        self.assertFalse(ent(env, "cart")["open"])
+
+
 if __name__ == "__main__":
     unittest.main()
