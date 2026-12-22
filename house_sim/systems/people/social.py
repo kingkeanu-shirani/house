@@ -134,6 +134,11 @@ def point(ctx):
         # was answered, so none is counted.
         return {"pointed_at": target, "answer": None}
     truth = intent.get("target")
+    if truth and intent.get("requester") not in (None, asker):
+        w.stat("unnecessary_questions")
+        answer = "That's not my request; ask {}.".format(C.label_of(state, intent["requester"]))
+        C.person_says(w, asker, answer)
+        return {"pointed_at": target, "answer": answer}
     candidates = [c for c in intent.get("candidates") or [] if c in state["entities"]]
     resolved = intent.get("resolved")
     necessary = truth is not None and len(candidates) >= 2 and not resolved and not intent.get("context_resolves")
@@ -232,7 +237,8 @@ def describe_surroundings(ctx):
 
 def _subjects(state, room, given):
     if given:
-        return [pid for pid in given if pid in state.get("people", {})]
+        require(all(isinstance(pid, str) for pid in given), "subjects must be a list of person ids", "argument")
+        return [pid for pid in dict.fromkeys(given) if pid in state.get("people", {})]
     return sorted(pid for pid, p in state.get("people", {}).items() if p.get("location") == room and C.present(p) and not S.asleep(p))
 
 

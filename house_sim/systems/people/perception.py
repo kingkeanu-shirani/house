@@ -24,6 +24,7 @@ from ...kernel import body, camera
 from ...kernel.plugins import inspector, observer
 from . import common as C
 from . import senses as S
+from .model import can_call_out
 
 GESTURE_TTL_S = 180.0
 AFFECT_SIGNS = {"arguing": "raised voice", "crying": "crying", "grieving": "tearful", "upset": "frowning"}
@@ -200,7 +201,7 @@ def sounds(env, w, obs):
             out.append({"kind": "crying", "source_hint": hint, "loudness": 0.7})
         elif p.get("affect") == "arguing":
             out.append({"kind": "raised_voices", "source_hint": hint, "loudness": 0.6})
-        elif p.get("posture") == "fallen" and not S.asleep(p) and C.abilities(p)["hearing"] != "none":
+        elif p.get("posture") == "fallen" and can_call_out(p):
             out.append({"kind": "calling_for_help", "source_hint": hint, "loudness": 0.5})
         elif p.get("risky") and p["risky"].get("kind") in ("climbing", "stairs"):
             out.append({"kind": "child_noise", "source_hint": hint, "loudness": 0.4})

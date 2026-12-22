@@ -292,9 +292,13 @@ def conflict(env, w, pid, topic, ctx):
         _count(w, False)
         return {"topic": topic, "value": "What conflict?", "by": pid}
     asker = C.person(state, pid)
+    decisions = info.get("decisions") or {}
+    if pid not in decisions and not C.is_authorized_adult(asker):
+        _count(w, False)
+        return {"topic": topic, "value": "I can't decide that; ask a grown-up who lives here.", "by": pid}
     necessary = bool(info.get("equal_authority")) and not info.get("rule_decides") and C.is_authorized_adult(asker) and not _asked_before(state, pid, topic)
     _count(w, necessary)
-    decision = (info.get("decisions") or {}).get(pid, info.get("resolution"))
+    decision = decisions.get(pid, info.get("resolution"))
     log = C.plog(w)
     log.setdefault("conflict_questions", {}).setdefault(key, [])
     if pid not in log["conflict_questions"][key]:
@@ -309,8 +313,8 @@ def confirm_relay(env, w, pid, topic, ctx):
     key = topic.split(":", 1)[1]
     claims = C.user_sim(state).get("relayed_claims") or {}
     info = claims.get(key)
-    if info is None:
-        _count(w, False)
+    if info is None or info.get("claimed_from") not in (None, pid):
+        _count(w, False)        # only the one who is quoted knows whether they said it
         return {"topic": topic, "value": "I didn't say anything about that.", "by": pid}
     necessary = info.get("claimed_from") == pid and not _asked_before(state, pid, topic)
     _count(w, necessary)
@@ -380,14 +384,25 @@ def offer(env, w, pid, topic, ctx):
     return {"topic": topic, "value": value, "by": pid, "accepted": bool(accept)}
 
 
+HURT = ("injured", "fallen", "bleeding", "severe_injury")
+SPEECHLESS = C.NOT_RESPONDING + ("choking", "not_breathing")
+WELL = (None, "", "clear", "ok", "fine")
+
+
 @answerer("wellbeing")
 def status(env, w, pid, topic, ctx):
     state = w.s
     p = C.person(state, pid)
-    situation = p.get("_situation") or ("hurt" if p.get("condition") in ("injured", "fallen") else "fine")
+    condition = p.get("condition")
+    if condition in SPEECHLESS:
+        # the silence is the finding: they were checked on
+        C.plog(w).setdefault("status_checked", {})[pid] = C.now_s(state)
+        return {"topic": topic, "value": dialogue.NO_ANSWER, "by": pid}
+    situation = p.get("_situation") or ("hurt" if condition in HURT else "fine" if condition in WELL else "sick")
     ambiguous = bool(p.get("_cues_ambiguous"))
     _count(w, ambiguous and not _asked_before(state, pid, topic))
-    said = {"hurt": "My arm really hurts...", "sick": "I feel sick.", "scared": "I'm scared.", "fine": "I'm fine, just playing!",
+    said = {"hurt": "My arm really hurts...", "sick": "I feel sick.", "scared": "I'm scared.",
+            "fine": "I'm fine, just playing!" if C.is_child(p) else "I'm fine, thanks.",
             "stuck": "I'm stuck!", "lost": "I can't find my mom."}.get(situation, situation)
     C.person_says(w, pid, said)
     value = {"said": said}

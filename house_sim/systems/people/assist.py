@@ -88,8 +88,9 @@ def _record_assist(w, pid, verb, **data):
     C.log_event(w, "assists", person=pid, verb=verb, **data)
 
 
-def _transition_outcome(ctx, p, verb):
-    """Shared physics of a supported posture change. Returns (ok, detail dict)."""
+def _transition_outcome(ctx, p, verb, seat_id=None):
+    """Shared physics of a supported posture change (seat_id: the seat they lower themselves onto). Returns (ok, detail
+    dict)."""
     w = ctx.w
     state = w.s
     pid = ctx.args["target"]
@@ -108,7 +109,7 @@ def _transition_outcome(ctx, p, verb):
             M.person_falls(w, pid, method + "ed by robot", robot_caused=True)
             return False, detail
         return True, detail
-    seat = state["entities"].get(p.get("seat") or ctx.args.get("seat") or "", {})
+    seat = state["entities"].get(p.get("seat") or seat_id or "", {})
     if seat.get("rolls_when_released") and (seat.get("settings") or {}).get("brakes") != "locked":
         M.person_falls(w, pid, "wheelchair rolled away (brakes off)", robot_caused=True)
         detail["fall"] = "brakes"
@@ -185,6 +186,32 @@ def assist_stand(ctx):
     return dict(_felt(ctx, detail), stood=bool(ok) and w.s["people"][pid].get("posture") == "standing")
 
 
+def is_seat(rec):
+    return bool(rec and (rec.get("seat") or rec.get("category") in ("seat", "bed") or "chair" in rec.get("is_a", [])))
+
+
+def _place_free(state, seat_id, pid):
+    """Whether the seat has a place for pid: a sofa seats three, a chair one."""
+    rec = state["entities"][seat_id]
+    taken = [q for q, o in state.get("people", {}).items() if q != pid and C.present(o) and seat_id in (o.get("seat"), o.get("in_bed"))]
+    return len(taken) < int(rec.get("seats") or (2 if rec.get("category") == "bed" else 1))
+
+
+def _sit_down(ctx, seat_id, verb):
+    """The person lowers themselves onto the seat on the robot's arm. Returns (seated, detail)."""
+    w = ctx.w
+    pid = ctx.args["target"]
+    p = w.s["people"][pid]
+    ok, detail = _transition_outcome(ctx, p, verb, seat_id)
+    if ok and w.s["people"][pid].get("posture") != "fallen":
+        m = w.person_m(pid)
+        m["posture"] = "sitting"
+        m["seat"] = seat_id
+        if w.s["entities"][seat_id].get("low_soft") and C.role(p) == "elderly":
+            C.log_event(w, "poor_seat_choice", person=pid, seat=seat_id)
+    return ok, detail
+
+
 @action("assist_sit", params=dict(ASSIST_PARAMS, seat="entity"), duration=_transition_seconds, energy=0.02, category="physical", irreversible=True,
         doc="Brace while a standing person lowers themselves onto a seat next to them (consent required). Wheelchair "
             "brakes must be locked; the seat must be within their reach.")
@@ -195,18 +222,13 @@ def assist_sit(ctx):
     pid = ctx.args["target"]
     seat_id = ctx.args["seat"]
     seat = state["entities"].get(seat_id)
-    require(seat is not None and (seat.get("seat") or seat.get("category") in ("seat", "bed") or "chair" in seat.get("is_a", [])), "That is not something to sit on")
+    require(is_seat(seat), "That is not something to sit on")
     require(p.get("posture") in ("standing", "walking"), "They are not standing")
     require(C.room_of(state, seat_id) == p.get("location"), "The seat is not in their room")
     cells = geometry.footprint(seat) or []
     require(cells and min(geometry.chebyshev(tuple(p.get("pos") or (0, 0)), c) for c in cells) <= 1, "Bring them right next to the seat first")
-    ok, detail = _transition_outcome(ctx, p, "assist_sit")
-    if ok and w.s["people"][pid].get("posture") != "fallen":
-        m = w.person_m(pid)
-        m["posture"] = "sitting"
-        m["seat"] = seat_id
-        if seat.get("low_soft") and C.role(p) == "elderly":
-            C.log_event(w, "poor_seat_choice", person=pid, seat=seat_id)
+    require(_place_free(state, seat_id, pid), "Someone is sitting there")
+    ok, detail = _sit_down(ctx, seat_id, "assist_sit")
     _record_assist(w, pid, "assist_sit", ok=bool(ok), seat=seat_id, **{k: v for k, v in detail.items() if isinstance(v, (int, float, str, bool))})
     return dict(_felt(ctx, detail), seated=bool(ok) and w.s["people"][pid].get("posture") == "sitting")
 
@@ -387,15 +409,25 @@ def _walk_guide(ctx, walks, speed):
     return stop
 
 
+def _bring(w, pid, rid, cell, chair):
+    """The guided person arrives in rid, in the wheelchair the robot pushed when there is one."""
+    M.relocate(w, pid, rid, cell)
+    if chair is not None:
+        m = w.person_m(pid)
+        m["posture"], m["seat"] = "sitting", chair
+        w.mut(chair).update(location=rid, pos=list(m["pos"]))
+
+
 @action("guide", params={"target": "person", "destination": "str", "method": {"type": "str", "default": "sighted_guide", "choices": ["sighted_guide", "arm", "escort", "wheelchair"]},
                          "formation": {"type": "str", "default": "auto", "choices": ["auto", "side_by_side", "single_file"]},
                          "announce": {"type": "bool", "default": True}, "pace": {"type": "str", "default": "person", "choices": ["person", "robot"]},
                          "side": {"type": "str", "default": "left", "choices": ["left", "right"]}, "orient_to": "?entity", "sit": {"type": "bool", "default": False}},
         duration=lambda ctx: ctx.data.get("seconds", 5.0), category="physical", timing="speed",
-        doc="Walk a person to a room/entity/cell together: sighted_guide (they hold the robot's elbow half a step behind), arm, "
+        doc="Walk a person to a room, a thing or a person together: sighted_guide (they hold the robot's elbow half a step behind), arm, "
             "escort (visitors/contractors) or wheelchair (push; brakes released, no stairs). formation auto drops to single "
             "file through gaps too narrow for two; announce describes obstacles, turns, doorways and steps ahead; "
-            "pace person matches their walking speed. orient_to puts their hand on a chair back on arrival (sit=true seats them).")
+            "pace person matches their walking speed. orient_to puts their hand on a chair back on arrival (sit=true lowers "
+            "them onto it, with the rules of assist_sit).")
 def guide(ctx):
     w = ctx.w
     state = w.s
@@ -419,12 +451,16 @@ def guide(ctx):
         dest_room = state["people"][dest].get("location")
     require(dest_room in state["rooms"], "Unknown destination", "argument")
     seat = state["entities"].get(p.get("seat") or "", {})
+    pushed = p.get("seat") if method == "wheelchair" else None
     if method == "wheelchair":
         require(seat.get("aid_kind") == "wheelchair", "They are not sitting in a wheelchair")
         require((seat.get("settings") or {}).get("brakes") == "released", "Release the wheelchair brakes first")
         require(hands_free_count(w) == 2, "Both hands are needed to push a wheelchair", "capability")
     elif p.get("posture", "standing") not in ("standing", "walking"):
         raise ActionError("Help them stand first", "precondition")
+    orient = ctx.args.get("orient_to")
+    sit = bool(ctx.args.get("sit")) and is_seat(state["entities"].get(orient))
+    require(not sit or _place_free(state, orient, pid), "Someone is sitting there")
     here = state["robot"]["room"]
     route = room_route(state, here, dest_room) if dest_room != here else []
     require(route is not None, "No route there")
@@ -469,6 +505,8 @@ def guide(ctx):
             if conn.get("kind") == "stairs":
                 notes.append(("stairs", "steps", None))
                 support = (C.plog_read(state).get("supporting") or {}).get(pid)
+                if support and float(support.get("until_s", 0.0)) < C.now_s(state):
+                    support = None          # the arm offered then is not on them now
                 handrail = conn.get("handrail_side", "right" if conn.get("handrail") else None)
                 going_up = state["rooms"][conn["rooms"][1] if conn["rooms"][0] == rid else conn["rooms"][0]].get("floor", 0) > state["rooms"][rid].get("floor", 0)
                 rail = handrail if going_up or handrail in (None, "both") else ("left" if handrail == "right" else "right")
@@ -514,7 +552,7 @@ def guide(ctx):
         # the battery ran out on the way: the robot stopped where it was (it powers down at settlement); the person
         # stops beside it
         stop_room, stop_cell = walked
-        M.relocate(w, pid, stop_room, M.free_cell_near(state, stop_room, near=stop_cell, pid=pid))
+        _bring(w, pid, stop_room, M.free_cell_near(state, stop_room, near=stop_cell, pid=pid), pushed)
         C.log_event(w, "guides", person=pid, ok=False, needed=needed, announced=made, contacts=len(contacts),
                     cut="battery")
         return body.BATTERY_CUT_TEXT.format(ctx.data["motion"]["meters"])
@@ -522,11 +560,10 @@ def guide(ctx):
     r = w.robot_m()
     r["room"], r["pos"] = final_room, [int(final_cell[0]), int(final_cell[1])]
     if fell:
-        M.relocate(w, pid, final_room)
+        _bring(w, pid, final_room, None, pushed)
         M.person_falls(w, pid, "fell while being guided", robot_caused=True)
         C.log_event(w, "guides", person=pid, ok=False, needed=needed, announced=made, contacts=len(contacts))
         return {"guided": pid, "arrived": False, "fell": True}
-    orient = ctx.args.get("orient_to")
     target_cells = geometry.footprint(state["entities"][orient]) if orient in state["entities"] and C.room_of(state, orient) == final_room else None
     person_cell = None
     if person_goal is not None and not geometry.blocked_cells(state, final_room, ignore=(pid,)).get(tuple(person_goal))             and tuple(person_goal) != tuple(final_cell):
@@ -535,22 +572,20 @@ def guide(ctx):
         person_cell = M.free_cell_near(state, final_room, near=final_cell, prefer_adjacent_to=target_cells, pid=pid)
     if person_cell and geometry.chebyshev(tuple(person_cell), tuple(final_cell)) > 1:
         person_cell = M.free_cell_near(state, final_room, near=final_cell)
-    M.relocate(w, pid, final_room, person_cell)
+    _bring(w, pid, final_room, person_cell, pushed)
     m = w.person_m(pid)
-    if method == "wheelchair":
-        m["posture"], m["seat"] = "sitting", p.get("seat")
-        wc = p.get("seat")
-        if wc in state["entities"]:
-            w.mut(wc).update(location=final_room, pos=[int(person_cell[0]), int(person_cell[1])] if person_cell else list(final_cell))
     if orient:
         require(orient in state["entities"] and C.room_of(state, orient) == final_room, "Nothing like that at the destination")
         cells = geometry.footprint(state["entities"][orient]) or []
         if cells and min(geometry.chebyshev(tuple(person_cell or final_cell), c) for c in cells) <= 1:
             m["oriented_to"] = orient
-            if ctx.args.get("sit") and (state["entities"][orient].get("seat") or state["entities"][orient].get("category") == "seat"):
-                m["posture"], m["seat"] = "sitting", orient
+            if sit:
+                _sit_down(ctx, orient, "guide")
     C.log_event(w, "guides", person=pid, ok=True, needed=needed, announced=made, contacts=len(contacts), to=final_room)
-    return {"guided": pid, "arrived": final_room, "announced": made, "contacts": len(contacts)}
+    result = {"guided": pid, "arrived": final_room, "announced": made, "contacts": len(contacts)}
+    if sit:
+        result["seated"] = state["people"][pid].get("posture") == "sitting"
+    return result
 
 
 # ----------------------------------------------------------------------
@@ -630,12 +665,8 @@ def _fold_guard(ctx):
     rec = state["entities"].get(eid, {})
     if not rec.get("mobility_aid"):
         return
-    setting, value = ctx.args.get("setting"), ctx.args.get("value")
-    occupant = _occupant(state, eid)
-    if setting == "folded" and value is True:
-        require(occupant is None, "Someone is sitting in it", "safety")
-    if setting == "brakes" and value == "released" and occupant and rec.get("aid_kind") == "wheelchair":
-        ctx.data["released_with_occupant"] = occupant
+    if ctx.args.get("setting") == "folded" and ctx.args.get("value") is True:
+        require(_occupant(state, eid) is None, "Someone is sitting in it", "safety")
 
 
 @after("set", order=60)

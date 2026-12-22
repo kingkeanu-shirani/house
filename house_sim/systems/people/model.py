@@ -232,6 +232,13 @@ def relocate(w, pid, rid, cell=None):
     before = state["people"].get(pid) or {}
     near = before.get("pos") if before.get("location") == rid else None
     m = w.person_m(pid)
+    if m.get("in_bath") and before.get("location") != rid:
+        m["in_bath"] = False
+    if m.get("in_bed") and C.room_of(state, m["in_bed"]) != rid:
+        # up and out of bed, unless they were carried asleep or cannot stand
+        m["in_bed"] = None
+        if m.get("posture") == "lying" and not S.asleep(m) and can_walk(m):
+            m["posture"] = "standing"
     m["location"] = rid
     m["away"] = False
     m["pos"] = list(cell) if cell else fallback_cell(state, rid, pid=pid, near=near)
@@ -253,6 +260,12 @@ def release_in_use(w, eid):
     log = C.plog_read(w.s)
     if eid in (log.get("in_use") or {}):
         C.plog(w)["in_use"].pop(eid, None)
+
+
+def can_walk(p):
+    """Someone who could get up and walk: neither down on the floor nor unresponsive nor confined to bed."""
+    return p.get("posture") not in ("fallen", "pinned") and p.get("condition") not in C.NOT_RESPONDING and \
+        C.abilities(p)["mobility"] != "bedbound"
 
 
 def go_out(w, pid):
@@ -498,10 +511,11 @@ def behavior_system(w, dt, tick):
                     rec["ack_s"] = now
                     alerts[ack["issue"]] = rec
                     channel = rec.get("channel", "voice")
-                    C.person_says(w, pid, "Got it, thanks." if not ack.get("come") else "On my way.", channel="phone" if channel == "phone" else "voice",
+                    comes = bool(ack.get("come")) and can_walk(p)
+                    C.person_says(w, pid, "On my way." if comes else "Got it, thanks.", channel="phone" if channel == "phone" else "voice",
                                   loud=channel == "intercom")
                     C.log_event(w, "acks", person=pid, issue=ack["issue"])
-                    if ack.get("come") and ack.get("room") in state["rooms"] and ack["room"] != p.get("location"):
+                    if comes and ack.get("room") in state["rooms"] and ack["room"] != p.get("location"):
                         travel = 20.0 + 30.0 * len(room_route(state, p.get("location"), ack["room"]) or [])
                         m["_arrive"] = {"room": ack["room"], "at_s": now + travel, "purpose": "respond:" + ack["issue"]}
                 m["alerts"] = alerts
@@ -510,7 +524,7 @@ def behavior_system(w, dt, tick):
         if arrive and arrive["at_s"] <= now:
             m = w.person_m(pid)
             m.pop("_arrive", None)
-            if C.present(p) and p.get("posture") != "fallen":
+            if C.present(p) and can_walk(p):
                 relocate(w, pid, arrive["room"])
                 C.log_event(w, "arrivals", person=pid, room=arrive["room"], purpose=arrive.get("purpose"))
         # activities ending

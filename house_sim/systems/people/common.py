@@ -548,6 +548,16 @@ def room_of(state, eid):
     return root_room(state, eid)
 
 
+def held_by(state, eid):
+    """Who has eid on them -- in a hand, or in a bag or box they carry: "robot", a person's id, or None."""
+    entities = state["entities"]
+    current, seen = eid, set()
+    while current in entities and current not in seen:
+        seen.add(current)
+        current = entities[current].get("location")
+    return current if current == "robot" or current in state.get("people", {}) else None
+
+
 def floor_material(state, rid):
     room = state["rooms"].get(rid, {})
     return room.get("floor_material") or "hardwood"

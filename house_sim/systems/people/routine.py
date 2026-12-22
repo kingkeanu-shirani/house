@@ -143,6 +143,8 @@ def _schedule(w, pid, p, mode, clock_now=None):
         return
     if mode == NIGHT and not _free_for_bed(state, pid, p):
         return
+    if C.present(p) and (p.get("posture") in ("fallen", "pinned") or p.get("condition") in C.NOT_RESPONDING):
+        return          # lying hurt on the floor: no plan takes them to bed or to work
     _start_block(w, pid, p, block, key, mode)
 
 
