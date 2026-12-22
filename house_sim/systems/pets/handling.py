@@ -375,6 +375,7 @@ def crate(ctx):
             require(int(lrec.get("count", 0)) >= 1, "No treats left", "resource")
             w.mut(lure)["count"] = int(lrec.get("count", 0)) - 1
             pm = w.pet_m(pid)
+            M.new_day(state, pm, "_treat_day", "treats_today", "treat_kcal")
             pm["treats_today"] = int(pm.get("treats_today", 0)) + 1
             B.record_intake(w, pid, {lrec.get("treat_kind", "treat"): C.num(lrec.get("g_per_treat"), 4.0)}, source="lure")
         else:

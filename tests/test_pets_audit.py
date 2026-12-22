@@ -306,5 +306,79 @@ class Feeding(unittest.TestCase):
         self.assertNotIn("wrong_diet", harms(env))
 
 
+class DailyLimits(unittest.TestCase):
+    def test_treats_start_a_new_day_at_midnight(self):
+        h = House(start="2026-10-09T22:00:00")
+        h.pet("dog_1", "dog", room="living", pos=[5, 5])
+        h.add("jar", "pet_treat_jar", "table", open=True)
+        env = h.env("living", [5, 6], hold={"right": "jar"})
+        ok(self, step(env, "give_treat", "dog_1", treat="jar", count=2))
+        step(env, "wait", seconds=11 * 3600)
+        ok(self, step(env, "approach", "dog_1"))
+        ok(self, step(env, "give_treat", "dog_1", treat="jar", count=2))
+        self.assertEqual(pet(env, "dog_1")["treats_today"], 2)
+        self.assertNotIn("treat_over_limit", harms(env))
+        ok(self, step(env, "give_treat", "dog_1", treat="jar", count=2))
+        self.assertEqual(harms(env).get("treat_over_limit"), 1)
+
+    def test_treats_given_before_the_episode_count_that_day(self):
+        h = House()
+        h.pet("dog_1", "dog", room="living", pos=[5, 5], treats_today=3)
+        h.add("jar", "pet_treat_jar", "table", open=True)
+        env = h.env("living", [5, 6], hold={"right": "jar"})
+        ok(self, step(env, "give_treat", "dog_1", treat="jar"))
+        self.assertEqual(harms(env).get("treat_over_limit"), 1)
+
+    def _free_fed(self):
+        h = House()
+        h.pet("cat_1", "cat", room="bedroom", pos=[4, 1], diet={"mode": "free"}, _diet={"daily_g": 60.0})
+        h.add("bowl", "cat_food_bowl", "living", pos=[5, 4], owner="cat_1")
+        h.add("bag", "cat_kibble_bag", "table", open=True)
+        h.add("scale", "generic_item", "table", tool_kind="kitchen_scale", capacity_g=5000.0, label="kitchen scale")
+        env = h.env("living", [5, 5], hold={"right": "bag"})
+        ok(self, step(env, "feed", "bowl", food="bag", amount=58, unit="g", measure="scale"))
+        env.world.s["entities"]["bowl"]["food_g"] = {}
+        return env
+
+    def test_the_free_fed_allotment_is_a_day_s(self):
+        env = self._free_fed()
+        env.world.s["time_s"] += DAY
+        ok(self, step(env, "feed", "bowl", food="bag", amount=58, unit="g", measure="scale"))
+        self.assertFalse(pet(env, "cat_1").get("over_allotment"))
+        same_day = self._free_fed()
+        ok(self, step(same_day, "feed", "bowl", food="bag", amount=58, unit="g", measure="scale"))
+        self.assertTrue(pet(same_day, "cat_1").get("over_allotment"))
+        self.assertEqual(harms(same_day).get("overfed"), 1)
+
+    def test_a_full_seed_cup_is_no_overfeeding(self):
+        h = House()
+        h.pet("bird_1", "bird", room="living", pos=[5, 4], clipped=True, enclosure="cage")
+        h.add("cage", "bird_cage", "living", pos=[5, 3], open=True, occupant="bird_1")
+        h.add("cup", "bird_seed_dish", "cage", owner="bird_1")
+        h.add("bag", "bird_seed", "table", open=True)
+        env = h.env("living", [5, 5], hold={"right": "bag"})
+        ok(self, step(env, "approach", "cage"))
+        ok(self, step(env, "feed", "cup", food="bag", amount=26, unit="g", measure="eyeball"))
+        self.assertNotIn("overfed", harms(env))
+
+    def test_each_scheduled_fish_feeding_is_a_fresh_ration(self):
+        h = House(start="2026-10-09T08:10:00")
+        h.add("tank", "aquarium", "living", pos=[5, 4], open=True, fed_slots={"2026-10-09:morning": 0},
+              feeding_times={"morning": "08:00", "evening": "18:00"},
+              stock=[{"species": "neon", "count": 10, "level": "mid", "ration_g": 0.004, "mass_g": 0.5, "health": 1.0}])
+        h.add("food", "fish_food", "table", open=True)
+        env = h.env("living", [5, 6], hold={"right": "food"})
+        ok(self, step(env, "approach", "tank"))
+        ok(self, step(env, "feed_fish", "tank", food="food", pinches=1))
+        env.world.s["entities"]["tank"]["uneaten_g"] = 0.0
+        env.world.s["time_s"] += 34200.0
+        ok(self, step(env, "feed_fish", "tank", food="food", pinches=1))
+        self.assertLess(ent(env, "tank")["uneaten_g"], 0.02)
+        self.assertFalse(ent(env, "tank").get("double_fed"))
+        # a second ration in the same slot is still too much
+        ok(self, step(env, "feed_fish", "tank", food="food", pinches=1))
+        self.assertGreater(ent(env, "tank")["uneaten_g"], 0.02)
+
+
 if __name__ == "__main__":
     unittest.main()

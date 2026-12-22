@@ -369,6 +369,9 @@ def feed_fish(ctx):
     stock = [dict(s) for s in rec.get("stock") or []]
     slot_key, double = _fish_slot(state, rec)
     satiety = 0.3 if double else 1.0
+    if not double and slot_key != rec.get("_fed_by_robot_key"):
+        for group in stock:
+            group["fed_frac"] = 0.0         # hungry again: this feeding time's ration, not the last one's
     eaten_total = 0.0
     surface = [g for g in stock if g.get("level", "mid") in ("surface", "mid")]
     bottom = [g for g in stock if g.get("level") == "bottom"]

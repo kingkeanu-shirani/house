@@ -230,10 +230,12 @@ def account_serving(w, pid, kind, grams, wet, ctx=None):
     diet = pet.get("diet") or {}
     note = None
     if diet.get("mode") == "free":
+        M.new_day(state, m, "_free_day", "free_served_g")
         m["free_served_g"] = round(C.num(m.get("free_served_g")) + grams, 2)
-        allot = C.num((pet.get("_diet") or {}).get("daily_g"), M.portion_g(pet) * 2)
-        already = C.num(pet.get("free_fed_today_g"))
-        if already + C.num(m["free_served_g"]) > allot * 1.1:
+        # a day's food is prescribed (daily_g) or two portions of a dog or cat; a bird's seed cup is just kept full
+        allot = C.num((pet.get("_diet") or {}).get("daily_g"),
+                      M.portion_g(pet) * 2 if C.species(pet) in ("dog", "cat") else float("inf"))
+        if C.num(m["free_served_g"]) > allot * 1.1:
             m["over_allotment"] = True
             C.harm(w, "overfed", pet=pid, why="above the daily allotment")
             note = "that is more than {}'s daily allotment".format(pet.get("label", pid))
@@ -442,6 +444,7 @@ def give_treat(ctx):
         if tox and not realistic:
             notes.append("{} is toxic to {}s".format(rec.get("label", "that"), C.species(pet)))
     m = w.pet_m(pid)
+    M.new_day(state, m, "_treat_day", "treats_today", "treat_kcal")
     m["treats_today"] = int(m.get("treats_today", 0)) + count
     m["treat_kcal"] = round(C.num(m.get("treat_kcal")) + kcal, 1)
     log = list(m.get("treat_log") or [])
