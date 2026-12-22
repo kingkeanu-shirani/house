@@ -10,7 +10,7 @@ that many tokens (llm.estimate_tokens). It hides nothing the agent was given, it
 * the system prompt has the rules in short, the parameters of the generic verbs (CORE) and every other action's name;
 * each turn adds the parameters of the actions that match the instruction, the robot's last results and what it holds;
 * the observation lists every perceived thing by handle and name, the likely ones with details, and the sections that
-  fit; what is left out is named;
+  matter most or are short; what is left out is named;
 * {"action": "show", "target": "<action, handle, word or section>, ..."} is answered by the agent itself: no command is
   sent, no step or simulated time passes, and the model gets the same turn again with what it asked for in full.
 
@@ -168,6 +168,19 @@ def _say(value):
     return json.dumps(value, ensure_ascii=False)
 
 
+def _exit(connection):
+    """One line of the exits section."""
+    text = "  {} ({}) at {}; width {} m".format(connection.get("to"), connection.get("id"), ",".join(
+        str(p) for p in connection.get("cell") or ()), connection.get("width_m"))
+    if connection.get("kind") not in (None, "doorway"):
+        text += "; {}".format(connection["kind"])
+    if connection.get("door"):
+        state = {True: " open", False: " closed"}.get(connection.get("open"), "")      # else not known
+        text += "; door {}{}".format(connection["door"], state)
+    rest = _facts(connection, "exit", ("id", "to", "kind", "width_m", "cell", "door", "open"))
+    return text + ("; " + rest if rest else "")
+
+
 def _facts(record, what, skip=()):
     """The remarkable fields of a record: "key value; key value; true_key"."""
     usual, out = USUAL.get(what, {}), []
@@ -194,10 +207,10 @@ def _thing(handle, record, detail):
     if pos:
         name += " at " + ",".join(str(p) for p in pos)
     extra = [] if not size else ["size {} m".format("x".join(str(s) for s in size))]
-    if record.get("openable"):
-        extra.append("open" if record.get("open") else "closed")
-    elif record.get("open"):
+    if record.get("open"):
         extra.append("open")
+    elif record.get("openable") and record.get("open") is False:       # None: not known
+        extra.append("closed")
     if record.get("portable") is False:
         extra.append("fixed")
     skip = ["label", "kind", "pos", "size_m", "location", "relation", "open", "openable", "portable"]
@@ -383,20 +396,14 @@ class CompactPrompt(object):
             text = _facts(value, key)
             return text and "{}: {}".format(key, text)
         if key == "connections":
-            return "exits:\n" + "\n".join("  {} ({}) at {}; width {} m{}".format(
-                c.get("to"), c.get("id"), ",".join(str(p) for p in c.get("cell") or ()), c.get("width_m"), "".join(
-                    "; " + part for part in ("" if c.get("kind") == "doorway" else str(c.get("kind")),
-                                              "door {} {}".format(c.get("door"), "open" if c.get("open") else "closed")
-                                              if c.get("door") else "", _facts(c, "exit", (
-                                                  "id", "to", "kind", "width_m", "cell", "door", "open"))) if part))
-                for c in value)
+            return "exits:\n" + "\n".join(_exit(connection) for connection in value)
         if isinstance(value, dict) and value and all(isinstance(v, dict) for v in value.values()):
             return "{}:\n".format(key) + "\n".join("  {}: {}".format(k, _facts(v, key)) for k, v in value.items())
         return "{}: {}".format(key, _say(value))
 
     def observation(self, obs, instruction, wanted, room):
-        """The observation's text within `room` characters: the FIRST sections, every thing, then the sections that
-        still fit; what is left out or shortened is named under MORE."""
+        """The observation's text within `room` characters: the FIRST sections, the other ones that are short, and every
+        thing; what is left out or shortened is named under MORE."""
         things = {h: _prune(r, 10 ** 6) for h, r in obs["visible_entities"].items()}
         obs = dict({k: _prune(v, 10 ** 6) for k, v in obs.items()}, visible_entities=things)
         said = str(instruction).strip()

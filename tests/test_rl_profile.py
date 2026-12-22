@@ -199,6 +199,16 @@ class TestCompactTurn(unittest.TestCase):
             self.assertTrue(text.endswith("as one JSON object."))
         self.assertIn("things not listed (show one by name): 1 cup", self.turn(observation(700))[0])
 
+    def test_an_open_state_that_is_not_known_is_not_said_to_be_closed(self):
+        obs = observation(2)
+        obs["connections"].append({"id": "conn_b", "to": "bath_1", "cell": [1, 1], "width_m": 0.8, "door": "obj_0000000e"})
+        obs["visible_entities"]["obj_00000000"].update(openable=True, open=None)
+        text = self.turn(obs)[0]
+        self.assertIn("bath_1 (conn_b) at 1,1; width 0.8 m; door obj_0000000e\n", text)
+        self.assertNotIn("closed", text)
+        obs["visible_entities"]["obj_00000000"]["open"] = obs["connections"][1]["open"] = False
+        self.assertEqual(self.turn(obs)[0].count("closed"), 2)
+
     def test_broken_observations_do_not_break_the_prompt(self):
         obs = observation(3)
         obs["visible_entities"].update({
