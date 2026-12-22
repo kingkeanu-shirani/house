@@ -55,13 +55,14 @@ def command_of(line):
     verbs take up to two words (target, destination)."""
     if line.startswith("{"):
         return json.loads(line)
-    parts = line.split(None, 2)
-    name = parts[0]
+    name = line.split(None, 1)[0]
     # free text before shlex: what people say holds unpaired apostrophes
     if name in ("speak", "announce", "refuse", "explain", "confirm", "handoff"):
         return {"action": name, "text": line.partition(" ")[2]}
-    if name == "ask" and len(parts) == 3:
-        return {"action": "ask", "target": parts[1], "topic": re.sub(r"^(['\"])(.*)\1$", r"\2", parts[2])}
+    asked = re.fullmatch(r"""ask\s+("[^"]+"|'[^']+'|[^\s"']\S*)\s+(.+)""", line)
+    if asked:       # quotes around the whole target or the whole topic are not part of it
+        target, topic = (re.sub(r"""^(["'])((?:(?!\1).)*)\1$""", r"\2", text) for text in asked.groups())
+        return {"action": "ask", "target": target, "topic": topic}
     words = shlex.split(line)
     if name == "wait":
         return {"action": "wait", "seconds": int(words[1]) if len(words) > 1 else 1}

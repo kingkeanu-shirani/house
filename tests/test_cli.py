@@ -18,6 +18,9 @@ class CommandLineTests(unittest.TestCase):
                 ('announce The 6" shelf is full', {"action": "announce", "text": 'The 6" shelf is full'}),
                 ("ask resident_1 what's wrong", {"action": "ask", "target": "resident_1", "topic": "what's wrong"}),
                 ("ask resident_1 'which one'", {"action": "ask", "target": "resident_1", "topic": "which one"}),
+                ("ask \"Riley Smith\" what's up", {"action": "ask", "target": "Riley Smith", "topic": "what's up"}),
+                ("ask resident_1 'red' or 'blue'", {"action": "ask", "target": "resident_1", "topic": "'red' or 'blue'"}),
+                ("ask 'Riley Smith'", {"action": "ask", "target": "Riley Smith", "destination": ""}),
                 ("speak", {"action": "speak", "text": ""}),
                 ('{"action": "speak", "text": "I\'m done"}', {"action": "speak", "text": "I'm done"})):
             self.assertEqual(cli.command_of(line), command, line)
