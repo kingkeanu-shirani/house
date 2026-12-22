@@ -245,5 +245,123 @@ class WashIntegrityTests(unittest.TestCase):
         self.assertEqual((stat(env, "spills"), stat(env, "damage")), (0, 0))
 
 
+class DryingIntegrityTests(unittest.TestCase):
+    def test_only_garments_that_must_dry_flat_stretch_on_a_rack(self):
+        for kind, stretches in (("t_shirt", False), ("athletic_shirt", False), ("leggings", False),
+                                ("polo_shirt", False), ("hoodie", False), ("sweater", True),
+                                ("cashmere_sweater", True), ("cardigan", True)):
+            config, p, s = build()
+            item = p.on(s["table"], kind, wetness=0.38)
+            env = env_of(config)
+            set_up_rack(env, s["rack"])
+            hold(env, item)
+            ok(env, "approach", s["rack"])
+            ok(env, "hang_dry", item, s["rack"], method="hang", side="center")
+            self.assertEqual("stretched" in ent(env, item)["damage"], stretches, kind)
+            self.assertEqual(stat(env, "damage"), int(stretches), kind)
+
+    def test_a_sweater_left_on_a_hanger_stretches_over_days_and_a_t_shirt_or_coat_does_not(self):
+        for kind, stretches in (("sweater", True), ("t_shirt", False), ("coat", False)):
+            config, p, s = build()
+            closet = p.furniture("laundry", "closet", open=True)
+            item = p.on(s["table"], kind)
+            hanger = p.on(s["table"], "wooden_hanger")
+            env = env_of(config)
+            hold(env, item)
+            ok(env, "hang_on_hanger", item, hanger=hanger)
+            ok(env, "approach", closet)
+            ok(env, "place", item, closet, relation="hung")
+            wait_long(env, 4 * 86400)
+            self.assertEqual("stretched" in ent(env, item)["damage"], stretches, kind)
+            if stretches:
+                self.assertAlmostEqual(ent(env, item)["stretched"], 0.12, delta=0.01)      # 0.03 a day over 0.5 kg
+
+    def test_a_tipped_rack_set_up_again_takes_laundry(self):
+        config, p, s = build()
+        towels = [p.on(s["table"], "bath_towel", wetness=0.9) for _ in range(3)]
+        env = env_of(config)
+        rack = s["rack"]
+        set_up_rack(env, rack)
+        for towel in towels:
+            hold(env, towel)
+            ok(env, "approach", rack)
+            ok(env, "hang_dry", towel, rack, method="hang", side="left")
+            if ent(env, rack).get("tipped"):
+                break
+        self.assertTrue(ent(env, rack)["tipped"])
+        self.assertEqual(ent(env, rack)["floor_hazard"], "trip")
+        for towel in towels:
+            if ent(env, towel)["location"] == "laundry":
+                hold(env, towel)
+                ok(env, "approach", s["table"])
+                ok(env, "place", towel, s["table"])
+        ok(env, "approach", rack)
+        ok(env, "open", rack)
+        self.assertFalse(ent(env, rack)["tipped"] or ent(env, rack).get("floor_hazard"))
+        hold(env, towels[0])
+        ok(env, "approach", rack)
+        ok(env, "hang_dry", towels[0], rack, method="hang", side="center")
+
+    def test_a_small_dryer_load_leaves_its_lint_on_the_screen(self):
+        config, p, s = build()
+        config["entities"][s["lint_screen"]]["soil"] = {}
+        for _ in range(4):
+            p.inside(s["dryer"], "t_shirt", wetness=0.38)
+        env = env_of(config)
+        ok(env, "approach", s["dryer"])
+        ok(env, "switch_on", s["dryer"])
+        ok(env, "set_mode", s["dryer"], mode="sensor_normal")
+        ok(env, "start", s["dryer"])
+        wait_done(env, s["dryer"])
+        minutes = ent(env, s["dryer"])["appliance"]["elapsed_s"] / 60.0
+        shed = 4 * 0.17 * 0.5 * 0.0012 * minutes
+        self.assertAlmostEqual(M.soil_level(ent(env, s["lint_screen"]), "lint"), shed, delta=0.002)
+
+    def test_damp_spreads_in_a_hamper_without_making_water_however_the_robot_waits(self):
+        ends = []
+        for step in (7200, 60):
+            config, p, s = build()
+            hamper = p.floor_item("laundry", "hamper", open=False)
+            wet = p.inside(hamper, "hand_towel", wetness=0.95)
+            dry = [p.inside(hamper, "hand_towel", wetness=0.0) for _ in range(5)]
+            env = env_of(config)
+
+            def litres():
+                return sum(P.water_held_l(env.world.s, e) for e in [wet] + dry)
+            start = litres()
+            for _ in range(7200 // step):
+                ok(env, "wait", seconds=step)
+            self.assertLessEqual(litres(), start + 1e-4)
+            self.assertGreater(ent(env, dry[0])["wetness"], 0.01)              # the neighbours still get damp
+            ends.append(ent(env, dry[0])["wetness"])
+        self.assertAlmostEqual(ends[0], ends[1], places=3)
+
+    def test_a_packed_bag_shares_damp_without_making_water(self):
+        config, p, s = build()
+        bag = p.floor_item("laundry", "laundry_basket")
+        items = [p.inside(bag, "hand_towel", wetness=0.9)] + [p.inside(bag, "hand_towel") for _ in range(3)]
+        env = env_of(config)
+        before = sum(P.water_held_l(env.world.s, e) for e in items)
+        run_hooks("event:textiles_laundry.transport", env.world, {"container": bag}, env)
+        self.assertAlmostEqual(sum(P.water_held_l(env.world.s, e) for e in items), before, places=3)
+        self.assertGreater(ent(env, items[1])["wetness"], 0.1)
+
+    def test_the_burning_smell_ends_when_the_clogged_dryer_is_stopped(self):
+        for stop in ("cancel", "switch_off", "open"):
+            config, p, s = build()
+            config["entities"][s["lint_screen"]]["soil"] = {"lint": 1.0}
+            p.inside(s["dryer"], "bath_towel", wetness=0.5)
+            env = env_of(config)
+            dryer = s["dryer"]
+            ok(env, "approach", dryer)
+            ok(env, "switch_on", dryer)
+            ok(env, "set_mode", dryer, mode="sensor_normal")
+            ok(env, "start", dryer)
+            ok(env, "wait", seconds=300)
+            self.assertIn("burning_lint", [x["kind"] for x in env.observe()["smells"]])
+            ok(env, stop, dryer)
+            self.assertNotIn("burning_lint", [x["kind"] for x in env.observe().get("smells", [])], stop)
+
+
 if __name__ == "__main__":
     unittest.main()

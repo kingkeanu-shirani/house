@@ -16,6 +16,7 @@
 from ...kernel.phys import events as phys_events
 from ...kernel.plugins import hook
 from . import model as M
+from . import physical as P
 
 
 def _stored_containers(w, container=None):
@@ -116,9 +117,6 @@ def transport(w, args, env):
                 M.add_damage(w, e, "crushed", 0.5, why="crushed under heavy items in transit")
     wets = [float(w.ent(e).get("wetness", 0.0)) for e in textiles]
     if wets and max(wets) >= 0.4:
-        avg = sum(wets) / len(wets)
-        for e, value in zip(textiles, wets):
-            if value < avg:
-                w.mut(e)["wetness"] = round(value + (avg - value) * 0.5, 4)
+        P.even_out(w, textiles, 0.5)
     w.emit("transported", container=box)
     return True

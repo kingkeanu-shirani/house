@@ -669,7 +669,7 @@ def hanger_risk(rec, hrec):
     between garment and hanger (physical.slips_off_hanger)."""
     risk = {}
     mass = P.record_wet_mass(rec)
-    knit = M.is_knit(rec) or rec.get("knit_heavy")
+    knit = M.stretches_hung(rec) or rec.get("knit_heavy")
     method = rec.get("hang_method")
     if knit and method != "bar_fold":
         risk["stretch_per_day"] = round(0.01 * (3.0 if mass > 0.5 else 1.0), 4)
@@ -1014,7 +1014,7 @@ def textile_placed(ctx, result):
             m = w.mut(target)
             m["_hung_at"] = M.now(w)
             if M.is_textile(rec) and "_hang_risk" not in rec and not rec.get("on_hanger"):
-                if M.is_knit(rec) and fold_class(rec) == "top":
+                if M.stretches_hung(rec) and fold_class(rec) == "top":
                     m["_hang_risk"] = {"stretch_per_day": 0.02}
                 elif P.wet_mass(w.s, target) > 1.5 and rec.get("category") == "garment":
                     m["_hang_risk"] = {"stretch_per_day": 0.03}     # a heavy coat hung by its loop on a hook

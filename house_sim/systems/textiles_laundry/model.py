@@ -260,6 +260,15 @@ def is_knit(rec):
 
 
 def wrinkle_prone(rec):
+def stretches_hung(rec):
+    """A knit that must dry flat: its label says so, or it has no drying label and felts or weighs 0.4 kg or more.
+    Labels that allow a tumble or line dry (T-shirts, sportswear, hoodies, coats) allow a hanger too."""
+    dry = care(rec).get("dry")
+    if not dry:
+        return is_knit(rec) and (bool(fabric(rec).get("felts")) or float(rec.get("mass_kg", 0.3)) >= 0.4)
+    return is_knit(rec) and dry == "flat"
+
+
     return float(rec.get("wrinkle_propensity", fabric(rec).get("wrinkle", 0.5)))
 
 
