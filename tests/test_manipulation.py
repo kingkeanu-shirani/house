@@ -11,7 +11,7 @@ import re
 import unittest
 
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import ACTIONS, SCENARIO_HELPERS, SKILLS, load_domains
+from house_sim.kernel.plugins import ACTIONS, BEFORE, SCENARIO_HELPERS, SKILLS, load_domains
 from house_sim.kernel.registry import default_registry
 
 load_domains()
@@ -3183,10 +3183,13 @@ class PerceptionHardeningTests(unittest.TestCase):
         self.assertFalse(ent(e, "rx_1").get("sealed") is False)          # nothing happened
         ok(self, e.step("read", h("rx_1")))
         ok(self, e.step("read", h("old_1")))
-        ok(self, e.step("unseal", h("rx_1")))                             # identified: the seal is broken as before
+        # identified: a medicine, which people's guard on `open` keeps shut against unseal too (without that domain the
+        # seal breaks)
+        medicine_guarded = any(".people." in owner for _, owner, _ in BEFORE["open"])
+        self.assertEqual(e.step("unseal", h("rx_1"))["ok"], not medicine_guarded)
         self.assertEqual(e.step("unseal", h("old_1"))["message"], "It is not sealed")
-        o = m.env(pos=(1, 2))                                             # oracle mode is unchanged
-        ok(self, o.step("unseal", "rx_1"))
+        o = m.env(pos=(1, 2))                                             # oracle mode alike
+        self.assertEqual(o.step("unseal", "rx_1")["ok"], not medicine_guarded)
         self.assertEqual(o.step("unseal", "old_1")["message"], "It is not sealed")
 
     def test_paper_sheets_tear_by_hand_whatever_their_coating(self):

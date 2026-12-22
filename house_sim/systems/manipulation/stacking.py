@@ -41,6 +41,7 @@ from ...kernel.plugins import hook
 from ..core import place_item, release_from_hands
 from . import common as C
 from .handling import after_placement, edge_margin
+from .records import INSERT_FIELDS, STACK_FIELDS
 
 
 # ----------------------------------------------------------------------------------
@@ -142,8 +143,8 @@ def topple_from(ctx, members, index, cause):
             continue
         drop = base_height + zs[k] + C.dims(w.ent(eid))[2] * 0.5
         m = w.mut(eid)
-        m.pop("stack_member", None)
-        m.pop("nested", None)
+        for key in STACK_FIELDS:
+            m.pop(key, None)
         C.drop_item(w, eid, max(0.15, drop), rid, cause=cause)
         fallen.append(eid)
     C.note_event(w, "stack_toppled", members[0], count=len(fallen), cause=cause)
@@ -406,7 +407,7 @@ def unstack(ctx):
             m["stuck_nested"] = False
         elif C.is_fragile(rec):
             C.break_item(w, top, "yanked_apart_while_stuck")
-    for key in ("stack_member", "nested", "stack_offset_m"):
+    for key in STACK_FIELDS:
         m.pop(key, None)
     C.take_into_hand(ctx, top, ctx.args.get("hand"), both=both)
     _refresh_base(w, members[0])
@@ -544,7 +545,7 @@ def extract(ctx):
             owner = rec.get("location")
             C.mark_damage(w, owner, "latch_snapped", "{} pulled without releasing the latch".format(eid), broken=False)
     m = w.mut(eid)
-    for key in ("stack_member", "nested", "stack_offset_m", "inserted", "slot", "seated"):
+    for key in STACK_FIELDS + INSERT_FIELDS:
         m.pop(key, None)
     if parent is not None and isinstance(parent.get("receptacles"), dict):
         for name, slot in sorted(parent["receptacles"].items()):
@@ -1234,7 +1235,7 @@ def _event_braking_test(w, args, env):
         if (rec.get("rolls") or rec.get("round")) and voids > 0.1 and not rec.get("secured"):
             w.mut(eid)["shifted"] = True
             for other in sorted(contents(w, container)):
-                if other != eid and C.is_fragile(w.ent(other)) and C.num((w.ent(other).get("wrapped") or {}).get("padding_mm")) < 5.0:
+                if other != eid and C.is_fragile(w.ent(other)) and C.num(C.wrap_of(w.ent(other)).get("padding_mm")) < 5.0:
                     C.break_item(w, other, "struck_by_rolling_{}".format(eid))
     return True
 

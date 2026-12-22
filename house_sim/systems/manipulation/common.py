@@ -31,6 +31,7 @@ from ...kernel import body as kbody, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import forces as kforces, impact as kimpact, lawbook, liquids as kliquids, props as kprops
 from ...kernel.phys import statics as kstatics, support as ksupport
+from ...kernel.plugins import BEFORE
 from ...kernel.util import finite_num as num
 
 G = 9.81
@@ -177,6 +178,13 @@ def roll_of(rec):
     if isinstance(value, dict):
         return value or None
     return {} if value else None
+
+
+def wrap_of(rec):
+    """The wrap record this domain's wrap verb wrote on a thing (material, layers, coverage, padding_mm, by), {} when it
+    is not wrapped or carries another domain's plain flag (safety's sharps_bundle and admin's bar_soap: wrapped true)."""
+    value = rec.get("wrapped")
+    return value if isinstance(value, dict) else {}
 
 
 def yaw_of(rec):
@@ -1079,6 +1087,18 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     w.log_move(eid, before, "robot")
     grant_heft(ctx, eid)      # realistic: taking it into a hand tells how heavy it feels, as core pick_up does
     return use
+
+
+def open_up(ctx, eid):
+    """A verb of this domain opens eid (breaks its seal, unzips it, undoes its knot, pulls the drawer): a closed openable
+    thing goes through the core open, so every domain's refusals (sealed mail, medicine, locks, child locks) and
+    consequences of opening it apply here too; for anything else (no lid of its own) open's refusals alone are asked."""
+    rec = ctx.w.ent(eid)
+    if rec.get("openable") and not rec.get("open"):
+        ctx.env.perform({"action": "open", "target": eid}, ctx)
+        return
+    for _, _, guard in BEFORE["open"]:
+        guard(ctx)
 
 
 def needs_two_hands(ctx, eid):

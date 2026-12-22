@@ -584,10 +584,10 @@ def _pull_drawer(ctx, eid, rec):
     w = ctx.w
     travel = C.num(rec.get("travel_m"), C.dims(rec)[1] * 0.9)
     distance = C.num(ctx.args.get("distance_m"), travel * 0.75) if ctx.args.get("distance_m") is not None else travel * 0.75
-    require(not rec.get("locked"), "It is locked")
+    if not rec.get("open"):
+        C.open_up(ctx, eid)
     m = w.mut(eid)
     if distance > travel + 0.02:
-        m["open"] = True
         m["off_runners"] = True
         C.mark_damage(w, eid, "off_runners", "pulled past its stop", broken=False)
         rid = C.room_of(w, eid)
@@ -596,7 +596,6 @@ def _pull_drawer(ctx, eid, rec):
             if w.ent(child).get("relation") == "in":
                 C.drop_item(w, child, height, rid, cause="drawer_pulled_out")
         return "The drawer came off its runners and the contents spilled"
-    m["open"] = True
     m["open_frac"] = round(min(1.0, distance / max(0.05, travel)), 2)
     return "Pulled the drawer open {:.2f} m".format(distance)
 
@@ -1099,6 +1098,7 @@ def _unroll(ctx, eid, rec):
     m["face_up"] = "A" if up == "top" else "B"
     m["ends_curled"] = not flat
     m["rolled"] = False
+    m.pop("rolled_wet_since_s", None)       # spread out, it dries
     if not flat:
         m["floor_hazard"] = "trip"
     if clutter:
@@ -1538,7 +1538,7 @@ def shake(ctx):
         notes.append("debris shaken out " + ("outdoors" if outdoor else "onto the floor here"))
     for child in list(w.children(eid)):
         crec = w.ent(child)
-        if C.is_fragile(crec) and crec.get("relation") == "in" and not (crec.get("wrapped") or {}).get("coverage"):
+        if C.is_fragile(crec) and crec.get("relation") == "in" and not C.wrap_of(crec).get("coverage"):
             C.break_item(w, child, "shaken")
     now = w.ent(eid)
     if real and C.container_closed(now):

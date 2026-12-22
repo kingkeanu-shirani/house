@@ -170,11 +170,9 @@ def _cover_came_off(w, eid, info):
 
 
 def _uncover_record(w, cover, target):
+    from .records import uncovered
     if target in w.s["entities"] and w.ent(target).get("covered_by") == cover:
-        tm = w.mut(target)
-        tm["covered_by"] = None
-        tm["covered"] = False
-        tm["cover_coverage"] = 0.0
+        uncovered(w, target, cover)
     w.mut(cover).pop("covering", None)
 
 
@@ -314,6 +312,9 @@ def timers_system(w, dt, tick):
         for key in C.WATCH_WET:
             since = rec.get(key)
             if since is not None and now - C.num(since) >= 12 * 3600 and not rec.get("mildewed"):
+                if key == "sealed_wet_since_s" and not _shut_in(w, eid):
+                    w.mut(eid, cause=[eid]).pop(key, None)      # taken out, or the lid is off: it aired
+                    continue
                 from ..core import add_soil
                 with w.writing(w.writer[0], cause=[eid]):
                     add_soil(w, eid, "mildew", 0.3)
@@ -323,6 +324,12 @@ def timers_system(w, dt, tick):
         stale = stale or not C.watch_live(ents[eid])
     if stale or len(ids) != len(C.watched(w)):
         C.prune_watch(w)
+
+
+def _shut_in(w, eid):
+    """Whether eid lies in a closed container (directly or further out)."""
+    ents = w.s["entities"]
+    return any(ents[a].get("container") and C.container_closed(ents[a]) for a in w.ancestors(eid) if a in ents and a != eid)
 
 
 def _sealed_wet_check(w, eid):
