@@ -583,6 +583,9 @@ def _ev_steal(w, args, env):
     pid, item = args["pet"], args["item"]
     if item not in w.s["entities"]:
         return True
+    top = ([item] + C.location_chain(w.s, item))[-1]
+    if w.s["entities"][top].get("location") == "robot":
+        return True         # the robot has it in hand: the theft fails
     if args.get("hold"):
         m = w.mut(item)
         for key in ("pos", "spos", "shelf"):
@@ -658,12 +661,16 @@ def _dash_through(w, env, door, inside_room):
     rooms = rec.get("connects") or []
     if len(rooms) != 2:
         return
+    conn = next((state["connections"][c] for c in sorted(state["connections"]) if state["connections"][c].get("door") == door), {})
     import random as _r
     rng = _r.Random("{}:{}:arrival:{}".format(env.seed if env else 0, state.get("steps", 0), door))
     for pid in C.pet_ids(state):
         pet = state["pets"][pid]
         here = pet.get("location")
-        if here not in rooms or not C.is_free(pet):
+        if here not in rooms or not C.is_free(pet) or not C.is_awake(pet):
+            continue
+        cell = (conn.get("cells") or {}).get(here) or rec.get("pos") or (0, 0)
+        if geometry.chebyshev(tuple(pet.get("pos") or (0, 0)), tuple(cell)) > B.DASH_CELLS:
             continue
         there = rooms[1] if rooms[0] == here else rooms[0]
         if not C.escape_zone(state, there, pet):

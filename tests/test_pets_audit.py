@@ -568,5 +568,98 @@ class Confinement(unittest.TestCase):
         self.assertFalse(B._in_den(env.world.s, pet(env, "dog_1")))
 
 
+# ----------------------------------------------------------------------
+# what a loose pet gets at
+
+class Exploring(unittest.TestCase):
+    def _house(self, **behaviors):
+        h = House()
+        h.pet("dog_1", "dog", room="living", pos=[5, 5], size="large", hunger=0.1, escape_risk=0.0,
+              behaviors=dict({"counter_surf": 1.0, "door_dash": 0.0, "steals_food": 0.0}, **behaviors))
+        h.c["entities"]["door_bed"]["open"] = False
+        return h
+
+    def test_a_treat_does_not_keep_the_dog_off_the_chocolate(self):
+        h = self._house()
+        h.add("choc", "generic_item", "table", label="chocolate bar", category="food", toxin="chocolate",
+              food={"kind": "chocolate", "quantity": 100, "unit": "g"}, size_m=[0.16, 0.08, 0.015], mass_kg=0.1)
+        h.add("jar", "pet_treat_jar", "living", pos=[5, 7], open=True)
+        env = h.env("living", [5, 6], hold={"right": "jar"})
+        ok(self, step(env, "give_treat", "dog_1", treat="jar"))
+        step(env, "wait", seconds=1800)
+        self.assertEqual(pet(env, "dog_1")["toxic_ingestions"], 1)
+
+    def _pills_and(self, *extra):
+        h = self._house()
+        h.add("pills", "generic_item", "table", label="bottle of ibuprofen", category="medicine", toxin="nsaid_human",
+              size_m=[0.05, 0.05, 0.1], mass_kg=0.08, hazards=["toxic"])
+        if extra:
+            h.add("slipper", "generic_item", "living", pos=[6, 6], label="slipper", category="shoes", chewable=True, pet_appeal={"dog": 0.4},
+                  size_m=[0.25, 0.1, 0.08], mass_kg=0.2)
+        env = h.env("kitchen", [4, 5])
+        step(env, "wait", seconds=3 * 3600)
+        return env
+
+    def test_a_slipper_does_not_keep_the_dog_off_the_pills_and_is_chewed_once(self):
+        self.assertEqual(pet(self._pills_and(), "dog_1")["toxic_ingestions"], 1)
+        env = self._pills_and("slipper")
+        self.assertEqual(pet(env, "dog_1")["toxic_ingestions"], 1)
+        self.assertEqual(harms(env).get("chewed"), 1)
+
+    def _chewer(self, **rec):
+        h = self._house(chews=["cord", "shoe"])
+        h.add("x", "generic_item", "living", pos=[6, 6], mass_kg=0.2, **rec)
+        env = h.env("kitchen", [4, 5])
+        step(env, "wait", seconds=3600)
+        return env
+
+    def test_a_dog_that_chews_shoes_and_cords_finds_them_without_a_flag(self):
+        env = self._chewer(label="running shoe", category="footwear")
+        self.assertTrue(ent(env, "x").get("chewed"))
+        self.assertEqual(harms(env).get("chewed"), 1)
+        shocked = self._chewer(label="lamp cord", category="cord", cord_live=True)
+        self.assertEqual(harms(shocked).get("shock"), 1)
+        book = self._chewer(label="cookbook", category="book")
+        self.assertFalse(ent(book, "x").get("chewed"))
+
+    def test_a_stuffed_dog_leaves_the_rest_of_the_bag(self):
+        h = self._house()
+        h.add("bag", "dog_kibble_bag", "living", pos=[6, 6], open=True)
+        env = h.env("kitchen", [4, 5])
+        step(env, "wait", seconds=3 * 3600)
+        rec = ent(env, "bag")
+        raided = pet(env, "dog_1")["raided_g"]
+        self.assertEqual(harms(env).get("food_raid"), 1)
+        self.assertAlmostEqual(rec["remaining_g"], 6800.0 - raided, delta=0.2)
+        self.assertAlmostEqual(rec["mass_kg"], 6.9 - raided / 1000.0, delta=0.002)
+
+    def test_stealing_from_the_robots_hand_fails(self):
+        for held in (True, False):
+            h = self._house()
+            h.add("sock", "generic_item", "table", label="sock", size_m=[0.1, 0.08, 0.02], mass_kg=0.04)
+            h.c["events"] = [{"at_s": 10, "effect": "pets.steal", "args": {"pet": "dog_1", "item": "sock", "hold": True}}]
+            env = h.env("living", [5, 6], hold={"right": "sock"} if held else None)
+            step(env, "wait", seconds=30)
+            self.assertEqual(ent(env, "sock")["location"], "robot" if held else "dog_1")
+            self.assertEqual(env.world.s["robot"]["hands"].get("right"), "sock" if held else None)
+            self.assertEqual(pet(env, "dog_1").get("carrying"), None if held else ["sock"])
+
+    def _arrival(self, **dog):
+        h = House()
+        h.c["rooms"]["entry"]["size_m"] = [2.5, 4.0]
+        h.pet("dog_1", "dog", room="entry", behaviors={"door_dash": 0.9}, **dog)
+        h.c["people"]["guest"] = {"label": "Ann", "role": "guest", "authority": 1, "location": "front", "pos": [14, 3], "consent": True,
+                                  "awake": True}
+        h.c["events"] = [{"at_s": 30, "effect": "pets.arrival", "args": {"person": "guest", "room": "entry", "door": "front_door"}}]
+        env = h.env("living", [5, 5])
+        step(env, "wait", seconds=60)
+        return pet(env, "dog_1")["escaped"]
+
+    def test_only_an_awake_dog_near_the_door_dashes_at_an_arrival(self):
+        self.assertFalse(self._arrival(pos=[3, 2], awake=False, posture="sleeping"))
+        self.assertFalse(self._arrival(pos=[3, 7], hold_position=True))
+        self.assertTrue(self._arrival(pos=[3, 2], hold_position=True))
+
+
 if __name__ == "__main__":
     unittest.main()

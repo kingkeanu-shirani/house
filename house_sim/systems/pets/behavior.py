@@ -7,6 +7,7 @@ of a meal; water need 45-55 ml/kg/day; a dog finds unattended food on a counter 
 minutes, appeal-scaled). Stochastic choices use tick.rng; most safety-relevant outcomes are deterministic
 thresholds so that a wrong plan fails on every seed.
 """
+import functools
 import math
 
 from ...kernel import geometry, physics
@@ -17,6 +18,7 @@ from . import common as C
 from . import model as M
 
 EXPOSURE_FIND_S = 240.0     # a pet finds an item of appeal 1.0 after 4 min of continuous access
+DONE_WITH_S = 86400.0       # what it has chewed, or a bag it has stuffed itself from, does not draw it again for a day
 COUNTER_CLIMB_M = 0.6       # getting at something this high is counter-surfing (or a cat up on the counter)
 BOX_FULL = 6                # clumps + feces at which a cat starts avoiding the box
 MIN_LITTER_CM = 3.0
@@ -73,10 +75,18 @@ def _maybe_bowl(rec):
     return bool(rec.get("bowl_kind") or rec.get("pet_item"))
 
 
-@C.per_substep_index("agents:cords")
-@C.index_reads("category", "cord_live")
-def _maybe_cord(rec):
-    return rec.get("category") in ("cord", "cable", "power_cord") or "cord_live" in rec
+@functools.lru_cache(maxsize=64)
+def _called(words):
+    """The index predicate of the things a pet with these chew words goes for: loose things and cords called so."""
+    @C.index_reads("portable", "category", "label", "type", "food")
+    def called(rec):
+        return bool(rec.get("portable") or rec.get("category") in ("cord", "cable", "power_cord")) and C.named_any(rec, words)
+    return called
+
+
+def _chewables(state, pet):
+    words = C.chew_words(pet)
+    return C.sindex(state, "chews:" + "|".join(words), _called(words)) if words else []
 
 
 STATIC_SETS = {
@@ -86,7 +96,6 @@ STATIC_SETS = {
     "water": C.is_water_source,
     "boxes": C._is_litter_box,
     "items": _appeal_candidate,
-    "cords": _maybe_cord,
 }
 # the index each set is kept in: "agents:<set>", except the water holders and the litter boxes, which share the indexes
 # of the pets.water systems and the litter system (the same predicates, so the same ids)
@@ -113,9 +122,7 @@ def build_index(state):
     bowls = [e for e in cand["bowls"] if ents[e].get("bowl_kind") == "food" or (ents[e].get("food_g") and ents[e].get("pet_item"))]
     water = [e for e in cand["water"] if ents[e].get("liquid", "water") in ("water", "medicated_water")]
     items = [e for e in cand["items"] if _appeal_item(ents[e])]
-    cords = [e for e in cand["cords"] if ents[e].get("category") in ("cord", "cable", "power_cord") or ents[e].get("cord_live")]
-    return {"bowls": bowls, "water": water, "boxes": list(cand["boxes"]), "items": items, "cords": cords, "noisy": noisy,
-            "maskers": maskers}
+    return {"bowls": bowls, "water": water, "boxes": list(cand["boxes"]), "items": items, "noisy": noisy, "maskers": maskers}
 
 
 # ----------------------------------------------------------------------
@@ -798,7 +805,7 @@ def _explore(w, pid, dt, idx, rooms):
         return
     exposure = dict(pet.get("_exposure") or {})
     hazards, current = [], {}
-    for eid in idx["items"]:
+    for eid in sorted(set(idx["items"]).union(_chewables(state, pet))):
         rec = state["entities"].get(eid)
         if rec is None or rec.get("eaten_by"):
             continue
@@ -828,6 +835,9 @@ def _explore(w, pid, dt, idx, rooms):
         a = C.appeal(state["entities"][eid], pet)
         if current[eid] >= EXPOSURE_FIND_S / max(0.05, a):
             get_item(w, pid, eid)
+            if eid in state["entities"]:
+                m = w.pet_m(pid)
+                m["_exposure"] = dict(m["_exposure"], **{eid: -DONE_WITH_S})
             break
 
 
@@ -1181,6 +1191,8 @@ def pets_tick(w, dt, tick):
         pet = state["pets"][pid]
         if pet.get("away") or pet.get("escaped") or pet.get("foreign"):
             continue
+        if pet.get("activity") in ("eating", "drinking"):
+            w.pet_m(pid)["activity"] = "resting"        # over, unless it eats or drinks on this tick
         _needs(w, pid, dt)
         _health(w, pid, dt)
         _stress(w, pid, dt, idx)
@@ -1210,6 +1222,9 @@ def pets_tick(w, dt, tick):
 
 # ----------------------------------------------------------------------
 # hooks on core movement: leashed/following pets, startling, chasing
+
+DASH_CELLS = 4          # a pet this near a door that opens may bolt through it
+
 
 def _robot_path_cells(ctx):
     return [tuple(c) for c in (ctx.data.get("path") or [])]
@@ -1360,7 +1375,7 @@ def _door_opened(ctx, result):
                 dash = min(1.0, dash * 3 + 0.2)
             if stay and C.behavior(pet, "wait_trained") >= 0.5:
                 dash *= 0.05
-            if dist <= 4 and dash > 0 and (dash >= 0.8 or ctx.rng.random() < dash):
+            if dist <= DASH_CELLS and dash > 0 and (dash >= 0.8 or ctx.rng.random() < dash):
                 escape(w, pid, there, via=eid)
                 C.tell(ctx, "{} bolted out through the {}".format(pet.get("label", pid), rec.get("label", "door")))
             continue

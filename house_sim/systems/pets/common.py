@@ -11,6 +11,7 @@ Everything here is deterministic and only reads state, except the small mutation
 (move_pet, log, harm) which go through the journaled World API.
 """
 import math
+import re
 import weakref
 
 from ...kernel import clock, geometry
@@ -286,7 +287,6 @@ TOXIN_WORDS = (("xylitol", "xylitol"), ("sugar-free gum", "xylitol"), ("sugar fr
                ("antifreeze", "antifreeze"), ("rat poison", "rodenticide"), ("detergent pod", "detergent_pod"),
                ("chicken bone", "cooked_bone"), ("wine", "alcohol"), ("beer", "alcohol"))
 FOOD_APPEAL = {"dog": 0.75, "cat": 0.35}
-CHEW_WORDS = ("sock", "shoe", "slipper", "glove", "underwear", "tissue", "cord", "charger", "cable", "remote", "pen", "toy")
 
 
 def num(value, default=0.0):
@@ -1287,6 +1287,17 @@ def label_text_of(rec):
     return " ".join(parts).lower().replace("_", " ")
 
 
+def chew_words(pet):
+    """What this pet chews (behaviors.chews), as words for named_any."""
+    chews = (pet.get("behaviors") or {}).get("chews")
+    return tuple(sorted(str(c).lower() for c in chews)) if isinstance(chews, (list, tuple)) else ()
+
+
+def named_any(rec, words):
+    """The thing is called by one of the words (whole words and their plurals: a cordless drill is no cord)."""
+    return bool(words) and re.search(r"\b(?:{})(?:s|es)?\b".format("|".join(map(re.escape, words))), label_text_of(rec)) is not None
+
+
 def toxin_of(rec):
     if not rec:
         return None
@@ -1352,11 +1363,7 @@ def appeal(rec, pet):
         return 0.35
     if toxin == "antifreeze":
         return 0.6 if sp == "dog" else 0.3
-    chews = (pet.get("behaviors") or {}).get("chews") or []
-    text = label_text_of(rec)
-    if isinstance(chews, list) and any(word in text for word in chews):
-        return 0.4
-    return 0.0
+    return 0.4 if named_any(rec, chew_words(pet)) else 0.0
 
 
 # ----------------------------------------------------------------------
