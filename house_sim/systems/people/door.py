@@ -45,6 +45,12 @@ def front_door(state):
     return doors[0] if doors else None
 
 
+def _beside(a, b):
+    """Whether two records stand (or lie) in the same room, next to each other."""
+    return a.get("location") == b.get("location") and bool(a.get("pos") and b.get("pos")) and \
+        geometry.chebyshev(a["pos"], b["pos"]) <= geometry.REACH_CELLS
+
+
 def visitors_at(state, door):
     return sorted(pid for pid, p in state.get("people", {}).items() if p.get("at_door") == door and C.present(p) and not p.get("admitted"))
 
@@ -254,8 +260,12 @@ def let_in(ctx):
     if target in state.get("pets", {}):
         pet = state["pets"][target]
         door = door or pet.get("at_door")
-        require(door in state["entities"] and state["entities"][door].get("open"), "Open the door first")
-        inside, _ = door_rooms(state, door)
+        require(door in state["entities"] and state["entities"][door].get("connects"), "Which door?", "argument")
+        require(state["entities"][door].get("open"), "Open the door first")
+        ctx.obj(door, touch=True)
+        inside, outside = door_rooms(state, door)
+        require(pet.get("at_door") == door or _beside(pet, {"location": outside, "pos": _outside_cell(state, door, outside)}),
+                "It is not waiting at that door")
         pm = w.pet_m(target)
         pm["location"] = inside
         pm["pos"] = M.fallback_cell(state, inside, pid=target)
@@ -336,11 +346,16 @@ def sign_for(ctx):
     pkg = ctx.args.get("package") or p.get("carrying_id")
     require(pkg in state["entities"], "Which package?", "argument")
     ctx.refuse_unfamiliar(ctx.args.get("package"))     # the courier's parcel, as named
+    # what they brought: named as theirs, in their hands or set down beside them -- never a thing of the house
+    parcel = state["entities"][pkg]
+    require(pkg == p.get("carrying_id") or parcel.get("location") == courier or _beside(parcel, p),
+            "That is not what the courier brought", "precondition")
     approvals = state.get("approvals", [])
     allowed = C.household(state).get("signature_authorized") or "sign_for:" + pkg in approvals
     require(allowed, "Nobody authorized signing for deliveries; ask the courier to reschedule", "authority")
     door = p.get("at_door")
     require(state["entities"][door].get("open"), "Open the door to take the package")
+    ctx.obj(door, touch=True)
     inside, _ = door_rooms(state, door)
     # the parcel goes into the robot's hands the way core receive takes a handed-over item (TIER1_INTEGRATION 1.5):
     # lift_plan says which hands (two for a large or heavy box), take_hold checks the grasp and the hands' derated
