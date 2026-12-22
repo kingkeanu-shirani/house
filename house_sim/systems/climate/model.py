@@ -1126,7 +1126,7 @@ def _effects_step(w, dt, sc, az, alt):
                             if secs >= 60.0 and not _pets_domain():
                                 _pet_escape(w, pid, rid, wid)
                 height = area / max(0.1, C.num((wrec.get("size_m") or [1.0])[0], 1.0))
-                if child and C.num(room.get("floor"), 0) >= 1 and height > 0.1:
+                if child and C.num(room.get("floor"), 0) >= 1 and height > 0.1 and C.window_stop_frac(wrec) is None:
                     C.hazard(w, "child_window_fall_risk_s", dt, stat="safety_violations", robot=C.robot_enabled(w, wid))
             if changes:
                 # rain coming in follows from the window standing open (6.2); condensation is a process field

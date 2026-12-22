@@ -660,6 +660,20 @@ def window_facing(rec):
     return None if f is None else num(f) % 360.0
 
 
+def window_stop_frac(rec):
+    """The most of its travel a window fitted with a stop opens (a child stop, the mechanisms domain's engaged stop, or
+    the safety domain's window guard: about 10 cm, too narrow for a child); None without one."""
+    limits = []
+    if rec.get("window_guard"):
+        limits.append(num(rec.get("open_fraction"), 0.1))
+    if rec.get("child_stop") and not rec.get("child_stop_released"):
+        limits.append(num(rec.get("child_stop_frac"), 0.1))
+    stop = (rec.get("mech") or {}).get("child_stop")
+    if isinstance(stop, dict) and stop.get("engaged"):
+        limits.append(num(stop.get("limit_frac"), 0.12))
+    return min(limits) if limits else None
+
+
 def window_open_frac(rec):
     mech = rec.get("mech") or {}
     if "open_frac" in mech:
@@ -667,9 +681,8 @@ def window_open_frac(rec):
         frac = max(frac, num(mech.get("upper_open_frac")))
     else:
         frac = 1.0 if rec.get("open") else 0.0
-    if rec.get("child_stop") and not rec.get("child_stop_released"):
-        frac = min(frac, num(rec.get("child_stop_frac"), 0.1))
-    return clamp(frac, 0.0, 1.0)
+    stop = window_stop_frac(rec)
+    return clamp(frac if stop is None else min(frac, stop), 0.0, 1.0)
 
 
 WINDOW_PORTION = {"sash": 0.5, "sliding": 0.5, "casement": 0.9, "hopper": 0.4, "awning": 0.5}
@@ -678,13 +691,13 @@ WINDOW_PORTION = {"sash": 0.5, "sliding": 0.5, "casement": 0.9, "hopper": 0.4, "
 def window_open_area(rec):
     """Clear opening in m2 (sash windows open half the frame; casements all of it)."""
     mech = rec.get("mech") or {}
-    if "clear_opening_m2" in mech and mech.get("open_frac") is not None:
-        return max(0.0, num(mech.get("clear_opening_m2")))
-    frac = window_open_frac(rec)
     size = rec.get("size_m") or [1.0, 0.1, 1.2]
     width, height = num(size[0], 1.0), num(size[2], 1.2)
-    portion = WINDOW_PORTION.get(rec.get("window_kind"), 0.5)
-    return width * height * portion * frac
+    area = width * height * WINDOW_PORTION.get(rec.get("window_kind"), 0.5) * window_open_frac(rec)
+    if "clear_opening_m2" in mech and mech.get("open_frac") is not None:
+        clear = max(0.0, num(mech.get("clear_opening_m2")))
+        return clear if window_stop_frac(rec) is None else min(clear, area)
+    return area
 
 
 def window_screened(rec):
