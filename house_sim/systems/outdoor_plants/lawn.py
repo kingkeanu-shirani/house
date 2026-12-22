@@ -498,6 +498,25 @@ def scatter_leaves(w, pile_id, kg):
     summarize(w, lid)
 
 
+def lay_leaves(w, lid, kg):
+    """Heap kg of leaves on the lawn's grass, four patches at a time, each to a full cover at most. Returns the kilograms
+    that found no room."""
+    g = w.mut(lid)["grid"]
+    grass = [i for i, k in enumerate(g["kind"]) if k == "L"]
+    left = kg / LEAF_KG_M2
+    for n in range(0, len(grass), 4):
+        group = grass[n:n + 4]
+        share = left / len(group)
+        for i in group:
+            laid = max(0.0, min(share, 1.0 - g["leaves"][i]))
+            g["leaves"][i] = round(g["leaves"][i] + laid, 4)
+            left -= laid
+        if left <= 1e-6:
+            break
+    summarize(w, lid)
+    return left * LEAF_KG_M2 if left > 1e-6 else 0.0
+
+
 def make_pile(w, rid, cell=None, onto=None):
     if onto:
         eid = C.spawn(w, "leaf_pile", onto, eid=w.new_id("leaf_pile"), relation="on", spos=[0.0, 0.0], accepts_items=True, container=True, accepts_in=True)
@@ -562,7 +581,7 @@ def rake_lawn(ctx, lid, area, tool_id, material, destination):
     concealed_hits(ctx, lid, box, tool_id)
     deposit = None
     if moved_kg > 0 and material in ("leaves", "clippings", None):
-        deposit = deposit_pile(ctx, rid, lid, destination, moved_kg, material or "leaves")
+        deposit = deposit_pile(ctx, rid, lid, destination, moved_kg, material or "leaves", box)
     summarize(w, lid)
     ctx.spend(len(patches) * (6.0 if not blower else 2.5))
     return moved_kg, deposit
@@ -586,7 +605,8 @@ def concealed_hits(ctx, lid, box, tool_id):
         C.note(w, "raked_over", item=eid)
 
 
-def deposit_pile(ctx, rid, lid, destination, kg, material):
+def deposit_pile(ctx, rid, lid, destination, kg, material, box):
+    """What a rake gathered in box (patches c0, r0, c1, r1) goes to destination, with the loose stones that lay there."""
     w = ctx.w
     here = C.mess_key(w.s, rid)
     if destination == "street":
@@ -609,6 +629,7 @@ def deposit_pile(ctx, rid, lid, destination, kg, material):
         pile = make_pile(w, rid, cell=cell)
     elif destination and destination in w.s["entities"]:
         drec = w.ent(destination)
+        require(C.room_of(w, destination) == rid, "That is not on this lawn: rake into something here", "precondition")
         if C.is_type(drec, "leaf_pile"):
             pile = destination
         elif C.is_type(drec, "tarp"):
@@ -646,6 +667,8 @@ def deposit_pile(ctx, rid, lid, destination, kg, material):
         rec = w.s["entities"][eid]
         if rec.get("pile_contaminant") and rec.get("pos") and pile != eid:
             pc = (rec["pos"][0] // 2, rec["pos"][1] // 2)
+            if not (box[0] <= pc[0] <= box[2] and box[1] <= pc[1] <= box[3]):
+                continue
             mm = w.mut(eid)
             mm["location"], mm["relation"] = pile, "in"
             mm.pop("pos", None)

@@ -188,5 +188,100 @@ class SecureTests(Case):
         self.assertFalse(ent(env, "cart")["open"])
 
 
+class RakePavingTests(Case):
+    def paving(self, leaves=0.8, **soil):
+        y = Yard()
+        y.hold("rake", "leaf_rake")
+        y.c["entities"][y.walk].update(area_m2=20.0, soil=dict({"leaves": leaves}, **soil))
+        return y
+
+    def test_a_pool_or_lawn_that_is_not_there_takes_no_leaves(self):
+        y = self.paving()
+        y.drop(y.lawn)
+        env = y.env()
+        for toward in ("pool", "lawn"):
+            self.refused(env, "rake", y.walk, toward=toward)
+
+    def test_leaves_raked_onto_the_lawn_all_lie_there(self):
+        y = self.paving(leaves=1.0)
+        y.c["entities"][y.lawn]["grid"]["leaves"] = [0.0] * len(y.c["entities"][y.lawn]["grid"]["leaves"])
+        env = y.env()
+        before = yard_kg(env)
+        do(self, env, "rake", y.walk, toward="lawn")
+        self.assertAlmostEqual(yard_kg(env), before, places=2)
+        self.assertGreater(ent(env, y.lawn)["summary"]["leaf_cover_mean"], 0.05)
+
+    def test_litter_and_debris_go_into_the_pile(self):
+        y = self.paving(leaves=0.0, litter=0.5, debris=0.2)
+        env = y.env()
+        before = yard_kg(env)
+        res = do(self, env, "rake", y.walk)
+        self.assertAlmostEqual(yard_kg(env), before, places=2)
+        self.assertGreater(ent(env, json.loads(res["message"])["to"])["mass_kg"], 1.0)
+
+
+class ReachTests(Case):
+    def test_leaves_do_not_fly_into_a_bag_in_another_room(self):
+        y = Yard()
+        y.hold("rake", "leaf_rake")
+        y.add("far", "leaf_bag", "den", pos=[2, 2], open=True)
+        env = y.env()
+        self.refused(env, "rake", y.walk, collect="far")
+        do(self, env, "rake", y.walk, collect="bag")
+        self.assertGreater(ent(env, "bag")["fill"]["leaves_kg"], 0.0)
+
+    def test_a_lawn_is_not_raked_onto_a_tarp_in_another_room(self):
+        y = Yard()
+        y.hold("rake", "leaf_rake")
+        y.add("sheet", "tarp", "curb", pos=[1, 2], spread=True)
+        env = y.env()
+        self.refused(env, "rake", y.lawn, destination="sheet")
+        do(self, env, "rake", y.lawn, destination="tarp")
+
+    def test_a_rake_gathers_only_what_lies_in_its_area(self):
+        y = Yard()
+        y.hold("rake", "leaf_rake")
+        y.add("near", "stone", "yard", pos=[2, 2], pile_contaminant=True)
+        y.add("afar", "stone", "yard", pos=[18, 14], pile_contaminant=True)
+        env = y.env()
+        res = do(self, env, "rake", y.lawn, area=[0, 0, 2, 2])
+        self.assertEqual(ent(env, "near")["location"], json.loads(res["message"])["pile"])
+        self.assertEqual(ent(env, "afar")["location"], "yard")
+
+    def test_the_net_empties_only_into_an_open_box_within_reach(self):
+        y = Yard()
+        y.hold("net", "pool_skimmer_net")
+        y.add("pool", "pool", "yard", pos=[9, 6], size_m=[3.0, 2.0, 1.5], debris_kg=0.0)
+        for n in (1, 2):
+            y.add("toy{}".format(n), "pool_toy", "pool", relation="on", spos=[0.4 * n, 0.5])
+        y.add("shut", "deck_box", "den", pos=[2, 2], open=False)
+        y.add("tub", "deck_box", "yard", pos=[4, 6], open=False)
+        env = y.env()
+        for box in ("shut", "tub"):
+            self.refused(env, "skim", "pool", select="all", destination=box)
+        do(self, env, "open", "tub")
+        do(self, env, "skim", "pool", select="all", destination="tub")
+        self.assertEqual({ent(env, t)["location"] for t in ("toy1", "toy2")}, {"tub"})
+
+    def test_compost_is_shovelled_into_a_barrow_beside_the_bin(self):
+        y = Yard()
+        y.hold("fork", "garden_fork")
+        y.c["entities"][y.bin]["compost"].update(maturity=1.0, finished_kg=30.0)
+        y.add("away", "wheelbarrow", "curb", pos=[1, 2])
+        y.add("barrow", "wheelbarrow", "yard", pos=[4, 5])
+        env = y.env()
+        self.refused(env, "shovel", y.bin, destination="away", liters=20.0)
+        do(self, env, "shovel", y.bin, destination="barrow", liters=20.0)
+
+    def test_a_spreader_standing_elsewhere_spreads_nothing(self):
+        hopper = {"kind": "lime", "kg": 12.0, "product": {"kind": "lime"}}
+        y = Yard()
+        y.add("sp", "drop_spreader", "den", pos=[2, 2], hopper=dict(hopper))
+        y.add("near", "drop_spreader", "yard", pos=[7, 6], hopper=dict(hopper))
+        env = y.env()
+        for spreader in ("sp", "near"):
+            self.refused(env, "spread_granular", spreader, destination=y.lawn, rate_g_m2=100.0)
+
+
 if __name__ == "__main__":
     unittest.main()

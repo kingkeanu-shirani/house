@@ -85,6 +85,10 @@ def skim(ctx, pid, tool_id, select, destination, depth):
     tool = w.ent(tool_id)
     zone = robot_zone(w, pid)
     require(zone != "other_room", "Go to the pool area first")
+    into = None
+    if destination:
+        from . import garden
+        into = garden.require_collector(ctx, destination)
     if zone == "edge" and edge_event(w, pid, "skimming from the coping"):
         return {"fell": True}
     reach = float(tool.get("pole_length_m", 4.8)) + ARM_M
@@ -129,10 +133,8 @@ def skim(ctx, pid, tool_id, select, destination, depth):
     m["debris_grid"] = [round(v, 4) for v in grid]
     m["debris_kg"] = round(sum(grid), 4)
     net_kg = removed
-    dest_ok = destination and destination in w.s["entities"]
     if net_kg > 0.001:
-        if dest_ok:
-            from . import garden
+        if destination:
             garden.debris_into(ctx, {"kind": "pool_leaves", "kg": net_kg, "green": False}, destination, label="wet leaves from the pool", src=("entity", pid))
         else:
             rid = C.room_of(w, pid)
@@ -145,7 +147,7 @@ def skim(ctx, pid, tool_id, select, destination, depth):
             C.flow(w, net_kg, ("entity", pid), C.mess_key(w.s, rid))
     for t in caught:
         tm = w.mut(t)
-        if dest_ok and w.ent(destination).get("container"):
+        if into == "in":
             tm["location"], tm["relation"] = destination, "in"
         else:
             rid = C.room_of(w, pid)

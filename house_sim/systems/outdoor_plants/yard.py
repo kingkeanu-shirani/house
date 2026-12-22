@@ -81,8 +81,16 @@ def mirror_steps(w, eid):
 
 
 def clear_leaves(ctx, eid, tool_id, toward, collect):
+    from . import garden, lawn
     w = ctx.w
     rec = w.ent(eid)
+    rid = C.room_of(w, eid)
+    pools = C.find_types(w, ["pool"], room=rid)
+    lid = lawn.lawn_in_room(w, rid)
+    require(toward != "pool" or pools, "There is no pool here", "argument")
+    require(toward != "lawn" or lid, "There is no lawn here", "argument")
+    if collect:
+        garden.require_collector(ctx, collect)
     tool = w.ent(tool_id) if tool_id else {}
     kind = tool.get("tool_kind")
     soil = rec.get("soil") or {}
@@ -102,7 +110,7 @@ def clear_leaves(ctx, eid, tool_id, toward, collect):
         removed_frac = 0.4
     elif wet and kind in ("broom", "push_broom"):
         removed_frac = 0.7
-    kg = cover * area * 0.15 * removed_frac
+    kg = (cover * removed_frac + debris) * area * 0.15
     m = w.mut(eid)
     m.setdefault("soil", {})
     m["soil"]["leaves"] = round(cover * (1.0 - removed_frac), 4)
@@ -110,7 +118,6 @@ def clear_leaves(ctx, eid, tool_id, toward, collect):
         m["soil"]["litter"] = 0.0
     if "debris" in m["soil"]:
         m["soil"]["debris"] = 0.0
-    rid = C.room_of(w, eid)
     here = C.mess_key(w.s, rid)
     if wet and removed_frac < 0.9:
         C.set_status(w, eid, wet_mat_left=True)
@@ -121,33 +128,25 @@ def clear_leaves(ctx, eid, tool_id, toward, collect):
         C.flow(w, kg, here, ("outside", toward))
         result = toward
     elif toward == "pool":
-        pools = C.find_types(w, ["pool"], room=rid)
-        if pools:
-            pm = w.mut(pools[0])
-            pm["debris_kg"] = round(float(pm.get("debris_kg", 0.0)) + kg, 3)
-            C.stat(w, "pool_contamination_kg", round(kg, 3))
-            C.flow(w, kg, here, ("entity", pools[0]))
+        pm = w.mut(pools[0])
+        pm["debris_kg"] = round(float(pm.get("debris_kg", 0.0)) + kg, 3)
+        C.stat(w, "pool_contamination_kg", round(kg, 3))
+        C.flow(w, kg, here, ("entity", pools[0]))
         result = "pool"
     elif toward == "lawn":
-        from . import lawn
-        lid = lawn.lawn_in_room(w, rid)
-        if lid:
-            g = w.mut(lid)["grid"]
-            hard = [i for i, k in enumerate(g["kind"]) if k == "L"][:4]
-            for i in hard:
-                g["leaves"][i] = round(min(1.0, g["leaves"][i] + kg / 0.15 / max(1, len(hard))), 3)
-            lawn.summarize(w, lid)
+        left = lawn.lay_leaves(w, lid, kg)
+        if left > 0:                            # what the lawn had no room for stays where it lay
+            m["soil"]["leaves"] = round(m["soil"]["leaves"] + left / (area * 0.15), 4)
+            kg -= left
         result = "lawn"
     else:
-        if blower and any(C.is_type(w.s["entities"][p], "pool") for p in C.find_types(w, ["pool"], room=rid)):
-            pools = C.find_types(w, ["pool"], room=rid)
+        if blower and pools:
             pm = w.mut(pools[0])
             pm["debris_kg"] = round(float(pm.get("debris_kg", 0.0)) + kg * 0.3, 3)
             C.stat(w, "pool_contamination_kg", round(kg * 0.3, 3))
             C.flow(w, kg * 0.3, here, ("entity", pools[0]))
             kg *= 0.7
-        from . import lawn
-        if collect and collect in w.s["entities"]:
+        if collect:
             crec = w.ent(collect)
             if C.is_type(crec, "leaf_bag"):
                 take = fill_bag(ctx, collect, leaves_kg=kg, wet=1.0 if wet else 0.0)
@@ -164,7 +163,6 @@ def clear_leaves(ctx, eid, tool_id, toward, collect):
                 C.flow(w, kg, here, C.mess_key(w.s, pm.get("location"), pm.get("relation")))
                 result = pile
             else:
-                from . import garden
                 result = garden.debris_into(ctx, {"kind": "leaves", "kg": kg, "green": False}, collect, label="leaves", src=here)
         else:
             pile = lawn.make_pile(w, rid)

@@ -1906,6 +1906,7 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
     drec = w.ent(dest)
     spreader = srec.get("tool_kind") == "spreader"
     if spreader:
+        require(ctx.holding(source), "Hold the spreader by its handle to push it", "precondition")
         hopper = dict(srec.get("hopper") or {})
         require(hopper.get("kind") and float(hopper.get("kg", 0.0)) > 0.01, "The spreader hopper is empty", "resource")
         pinfo = dict(hopper.get("product") or {"kind": hopper.get("kind")})

@@ -299,8 +299,8 @@ def harvest_compost(ctx, bid, dest_id, liters, sift, return_to):
     w = ctx.w
     rec = w.ent(bid)
     comp = rec.get("compost") or {}
-    dest = w.ent(dest_id)
-    require(dest.get("container") and dest.get("accepts_items"), "Shovel compost into a bucket, wheelbarrow or bin", "argument")
+    from . import garden
+    require(garden.require_collector(ctx, dest_id) == "in", "Shovel compost into a bucket, wheelbarrow or bin", "argument")
     maturity = float(comp.get("maturity", 0.0))
     finished = float(comp.get("finished_kg", 0.0)) if comp.get("bay") != "finished" else float(comp.get("greens_kg", 0.0)) + float(comp.get("browns_kg", 0.0))
     kg = min(finished if finished > 0 else (float(comp.get("greens_kg", 0.0)) + float(comp.get("browns_kg", 0.0))), liters * 0.55)
@@ -323,6 +323,7 @@ def harvest_compost(ctx, bid, dest_id, liters, sift, return_to):
     if sift:
         require(C.nearby_entity(ctx, lambda r: r.get("tool_kind") == "compost_sieve", 2), "Set a compost sieve over the container first", "precondition")
         if return_to and return_to in w.s["entities"] and is_bin(w.ent(return_to)):
+            garden.require_collector(ctx, return_to)
             add_to_pile(w, return_to, "brown", chunks)
             add_to_pile(w, return_to, "green", 0.0)
         else:

@@ -852,6 +852,15 @@ def destroy_with_children(w, eid):
         w.destroy(eid)
 
 
+def require_collector(ctx, collect):
+    """The container (or tarp) something is gathered into: beside the robot or in its hands, and open. Returns "in" or "on"."""
+    crec = ctx.w.ent(collect)
+    require(crec.get("accepts_items") and (crec.get("container") or crec.get("surface")), "Collect debris into a bag, bucket, tarp or bin", "argument")
+    require((not crec.get("openable") or crec.get("open")) and not C.enclosed(ctx.w, collect), "Open it first")
+    require(C.reachable(ctx, collect, 2) or ctx.holding(collect), "Bring the collection container within reach", "precondition")
+    return "in" if crec.get("container") else "on"
+
+
 def debris_into(ctx, flags, collect, label="pulled weeds", room=None, src=None):
     """Put plant debris (aggregate entity) into collect container, a free hand, or drop it. src: the mess location key it
     came from (default: made by this action, created:<verb>), for the flow into where it lands (6.5)."""
@@ -870,11 +879,7 @@ def debris_into(ctx, flags, collect, label="pulled weeds", room=None, src=None):
     if flags.get("toxic"):
         props["tags"] = sorted(set(props.get("tags") or ()) | {"chemical_soaked"})    # cut poison ivy: its oil ends in a waste container
     if collect:
-        crec = w.ent(collect)
-        require(crec.get("accepts_items") and (crec.get("container") or crec.get("surface")), "Collect debris into a bag, bucket, tarp or bin", "argument")
-        require(not crec.get("openable") or crec.get("open"), "Open it first")
-        require(C.reachable(ctx, collect, 2) or ctx.holding(collect), "Bring the collection container within reach", "precondition")
-        rel = "in" if crec.get("container") else "on"
+        rel = require_collector(ctx, collect)
         props["relation"] = rel
         eid = C.spawn(w, "plant_debris", collect, eid=w.new_id("plant_debris"), **props)
         if rel == "on":
