@@ -750,15 +750,21 @@ def walk_pet(ctx):
                 B.spike(w, pid, 0.5, "car near miss")
             ctx.data["seconds"] = 15.0
             return "Stepped into the road without stopping at the curb - a car braked hard"
-        walk["pending"] = None
-        C.section(w)["walk"] = walk
-        return _advance(ctx, pid)
+        if pending in (None, "crossing_clear"):
+            walk["pending"] = None
+            C.section(w)["walk"] = walk
+            return _advance(ctx, pid)
+        # anything else that waits for an answer (scorching asphalt) is ignored by crossing as it is by continue, below
     if command == "turn_back":
         walked = sum(C.num(s.get("length_m")) for s in segs[:max(0, walk["seg"] + 1)])
+        left = ""
         if pending == "hot_pavement":
             walk["handled"] = list(walk.get("handled") or []) + ["hot_pavement"]
+        elif pending == "waste":            # turning back answers a hazard ahead, not the poop behind the dog
+            left = _unhandled(ctx, pid, pending, seg) + "; "
+            walk = copy.deepcopy(_walk_state(state))
         walk["pending"] = None
-        return _finish(ctx, pid, walk, walk_leg(ctx, walked), completed=False)
+        return left + _finish(ctx, pid, walk, walk_leg(ctx, walked), completed=False)
     if command == "finish":
         require(walk["seg"] >= len(segs) - 1 and not pending, "Finish the route first (or turn back)", "precondition")
         return _finish(ctx, pid, walk, 0.0, completed=True)

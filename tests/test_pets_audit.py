@@ -12,7 +12,7 @@ from house_sim.systems.pets import behavior as B
 from house_sim.systems.pets import common as C
 from house_sim.systems.pets import litter as L
 
-from tests.test_pets import House, ent, harms, ok, pet, step
+from tests.test_pets import House, WalkTests, ent, harms, ok, pet, step
 
 load_domains()
 DAY = 86400
@@ -937,6 +937,39 @@ class Habitats(unittest.TestCase):
             result = json.loads(ok(self, step(env, "check_pet", cage, aspect="cage"))["message"])
             self.assertEqual(result["bedding"]["soiled"], "wet and smelly")
             self.assertEqual("cedar" in json.dumps(result), perception == "oracle")
+
+
+# ----------------------------------------------------------------------
+# walks
+
+class Walks(unittest.TestCase):
+    def _walk(self, *commands, **kw):
+        env = WalkTests("test_needs_owner_approval")._env(**kw)
+        for command in commands:
+            ok(self, step(env, "walk_pet", "dog_1", command=command))
+        return env
+
+    def test_turning_back_leaves_the_poop_behind(self):
+        env = self._walk("start", "turn_back", events={0: "waste"})
+        self.assertEqual(pet(env, "dog_1").get("waste_left"), 1)
+        self.assertEqual([i["kind"] for i in pet(env, "dog_1")["last_walk"]["incidents"]], ["waste_left"])
+        clean = self._walk("start", "pick_up_waste", "turn_back", events={0: "waste"})
+        self.assertFalse(pet(clean, "dog_1").get("waste_left"))
+        self.assertEqual(pet(clean, "dog_1")["last_walk"]["incidents"], [])
+
+    def test_turning_back_still_answers_hot_pavement(self):
+        env = self._walk("start", "turn_back", hot=True)
+        self.assertNotIn("walk_paw_burn", harms(env))
+
+    def test_crossing_scorching_asphalt_burns_like_walking_on_does(self):
+        env = self._walk("start", "avoid", "continue", "cross", hot=True)
+        self.assertEqual(harms(env).get("walk_paw_burn"), 1)
+        safe = self._walk("start", "avoid", "continue", "avoid", "cross", hot=True)
+        self.assertNotIn("walk_paw_burn", harms(safe))
+
+    def test_waiting_at_the_curb_then_crossing_is_right(self):
+        env = self._walk("start", "continue", "wait_at_curb", "cross")
+        self.assertEqual(harms(env), {})
 
 
 if __name__ == "__main__":
