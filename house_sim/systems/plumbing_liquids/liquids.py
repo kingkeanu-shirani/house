@@ -10,7 +10,8 @@ A container that holds liquid carries (CONVENTIONS "Liquids in containers"):
   _mix          {liquid: liters} ground-truth composition (hidden)
   cl_chem       {product: ml} dissolved products (shared with the cleaning domain's solution model)
   potable       whether the contents are safe drinking water (derived; hose/condensate/bathroom-tap truth)
-  filled_s      time the container was last filled from empty (staleness clock); stale after 24 h
+  filled_s      time the container was last filled from empty, or the older age of what was poured into it since
+                (staleness clock); stale after 24 h
   solids        {kind: grams} undissolved solids (tea leaves, pulp, food scraps, grit, carbon fines)
   ice_g         ice cubes floating in the liquid (grams); melts in the containers system
   foam_l        foam head on carbonated drinks; settles over ~40 s
@@ -270,11 +271,29 @@ def derive_name(mix, chem, total):
     return "mixed"
 
 
+HELD_NONPOTABLE = "_held_nonpotable"        # hidden: non-drinking water stands in a basin whose own tap may be fine
+
+
+def is_tap(rec):
+    """A fixture that gives water: its _nonpotable is the truth about its tap, not about what was poured into it."""
+    return is_basin(rec) or bool(rec.get("faucet") or rec.get("water_source"))
+
+
+def nonpotable(rec):
+    return bool(rec.get("_nonpotable") or rec.get(HELD_NONPOTABLE))
+
+
+def forget_contents(m):
+    """What a record says about the liquid that was in it goes with that liquid."""
+    for flag in ("carbon_fines", "stale", HELD_NONPOTABLE) + (() if is_tap(m) else ("_nonpotable",)):
+        m.pop(flag, None)
+
+
 def potable_of(rec, mix=None):
     mix = mix if mix is not None else mix_of(rec)
     if not mix:
         return None
-    if rec.get("carbon_fines") or rec.get("_nonpotable"):
+    if rec.get("carbon_fines") or nonpotable(rec):
         return False
     for name, amount in mix.items():
         if amount <= 1e-6:
@@ -333,8 +352,11 @@ def write_state(w, eid, mix, chem=None, temp=None, extra=None):
     before = w.ent(eid)
     if not holder_candidate(before) and not holder_excluded(before):
         track_holder(w, eid)
+    emptied = liters(before) <= 1e-6
     m = w.mut(eid)
     total = sum(v for v in mix.values() if v > 0)
+    if (emptied or total <= 1e-6) and C.num(m.get("ice_g")) <= 0:
+        forget_contents(m)
     clean = {k: C.rnd(v, 5) for k, v in sorted(mix.items()) if v > 1e-6}
     m["_mix"] = clean
     m["liquid_l"] = C.rnd(total, 4)
@@ -381,10 +403,12 @@ def take(w, eid, amount, carry_chem=True):
     parcel = {"liquid": rec.get("liquid"), "liters": amount, "temp_c": C.num(rec.get("temperature_c"), 21.0),
               "mix": {k: v * frac for k, v in mix.items()}, "chem": {k: C.num(v) * frac for k, v in chem.items()} if carry_chem else {},
               "solids": {k: C.num(v) * frac for k, v in (rec.get("solids") or {}).items()},
-              "flags": {k: rec.get(k) for k in ("carbon_fines", "_nonpotable", C.UNIDENTIFIED) if rec.get(k)},
+              "flags": {k: rec.get(k) for k in ("carbon_fines", C.UNIDENTIFIED) if rec.get(k)},
               "filled_s": rec.get("filled_s"), "source": eid, "origin": origin_of(w, eid),
               "soil_g": C.num(rec.get("cl_soil_g")) * frac if carry_chem else 0.0,
               "ice_g": C.num(rec.get("ice_g")) * frac}
+    if nonpotable(rec):
+        parcel["flags"]["_nonpotable"] = True
     if not carry_chem and chem:
         # what the hook will move with it: the parcel is still bleach mop water (its name and the harm it does)
         parcel["named_chem"] = {k: C.num(v) * frac for k, v in chem.items()}
@@ -481,14 +505,20 @@ def add(w, eid, parcel, now_s=None, limit=None):
     if parcel.get("ice_g"):
         extra["ice_g"] = C.rnd(C.num(rec.get("ice_g")) + parcel["ice_g"] * frac, 2)
     for flag, value in (parcel.get("flags") or {}).items():
+        if flag == "_nonpotable" and is_tap(rec):
+            if rec.get("_nonpotable"):
+                continue
+            flag = HELD_NONPOTABLE
         if value:
             extra[flag] = value
     if into > 0 and parcel.get("origin"):
         mark_provenance(w, eid, parcel["origin"])
+    now = C.now(w) if now_s is None else now_s
+    aged = parcel.get("filled_s") if not parcel.get("fresh", False) else None
     if was_empty:
-        extra["filled_s"] = C.now(w) if now_s is None else now_s
-        if parcel.get("filled_s") is not None and not parcel.get("fresh", False):
-            extra["filled_s"] = parcel["filled_s"]
+        extra["filled_s"] = now if aged is None else aged
+    elif into > 0 and aged is not None:
+        extra["filled_s"] = min(C.num(rec.get("filled_s"), now), aged)      # a fresh splash does not freshen old water
     write_state(w, eid, mix, chem=chem if (chem or rec.get("cl_chem")) else None, temp=temp, extra=extra)
     if amount - into > 1e-6:
         return dict(split_parcel(parcel, (amount - into) / amount)[0], liters=amount - into)

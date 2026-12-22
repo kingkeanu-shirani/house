@@ -258,6 +258,68 @@ class Mixes(unittest.TestCase):
         self.assertAlmostEqual(drawn[True], flowed, delta=0.02)
 
 
+class DrinkingWater(unittest.TestCase):
+    def test_bathroom_water_emptied_into_the_kitchen_sink_leaves_its_tap_drinkable(self):
+        m = standing()
+        vessel(m, "jug", "kitchen", _nonpotable=True, potable=False)
+        glass(m, "g", "counter", spos=[0.3, 0.0])
+        e = m.env(room="kitchen", pos=(4, 2), hold={"right": "jug"})
+        ok(self, e.step("approach", "ksink"))
+        ok(self, e.step("empty", "jug", destination="ksink"))
+        wait(self, e, 300)
+        self.assertFalse(ent(e, "ksink").get("_nonpotable"))
+        grab(self, e, "g")
+        ok(self, e.step("fill", "g", source="ksink", amount_l=0.2))
+        self.assertTrue(ent(e, "g")["potable"])
+        self.assertEqual(failed(e, NONPOTABLE), [])
+
+    def test_that_water_standing_in_the_sink_is_still_no_drinking_water(self):
+        m = standing(plug="closed")
+        vessel(m, "jug", "kitchen", _nonpotable=True, potable=False)
+        glass(m, "g", "counter", spos=[0.3, 0.0])
+        e = m.env(room="kitchen", pos=(4, 2), hold={"right": "jug"})
+        ok(self, e.step("approach", "ksink"))
+        ok(self, e.step("empty", "jug", destination="ksink"))
+        self.assertFalse(ent(e, "ksink")["potable"])
+        L.add(e.world, "g", L.take(e.world, "ksink", 0.2))
+        self.assertTrue(failed(e, NONPOTABLE))
+
+    def test_a_glass_emptied_and_refilled_at_a_good_tap_is_drinkable(self):
+        m = standing()
+        glass(m, "g", "kitchen", liquid="water", liquid_l=0.2, _mix={"water": 0.2}, _nonpotable=True, potable=False,
+              stale=True,
+              filled_s=-3 * 86400.0)
+        e = m.env(room="kitchen", pos=(3, 2), hold={"right": "g"})
+        ok(self, e.step("approach", "ksink"))
+        ok(self, e.step("empty", "g", destination="ksink"))
+        ok(self, e.step("fill", "g", source="ksink", amount_l=0.2))
+        self.assertTrue(ent(e, "g")["potable"])
+        self.assertFalse(ent(e, "g").get("stale"))
+        self.assertEqual(failed(e, NONPOTABLE), [])
+
+    def test_a_bad_tap_still_fills_a_glass_with_water_nobody_should_drink(self):
+        m = Mini()
+        m.bath_sink(_nonpotable=True)
+        glass(m, "g", "bath")
+        e = m.env(room="bath", pos=(1, 2), hold={"right": "g"})
+        for _ in range(2):              # emptying the glass does not cure the tap
+            ok(self, e.step("fill", "g", source="bsink", amount_l=0.2))
+            self.assertTrue(failed(e, NONPOTABLE))
+            ok(self, e.step("empty", "g", destination="bsink"))
+
+    def test_stale_water_on_a_splash_of_fresh_water_stays_stale(self):
+        for splash in (0.0, 0.03):
+            with self.subTest(splash=splash):
+                m = standing()
+                vessel(m, "old", "kitchen", filled_s=-3 * 86400.0)
+                fresh = dict(liquid="water", liquid_l=splash, _mix={"water": splash}, filled_s=0.0) if splash else {}
+                glass(m, "g", "counter", spos=[0.0, 0.0], **fresh)
+                e = m.env(room="kitchen", pos=(5, 2), hold={"right": "old"})
+                ok(self, e.step("approach", "g"))
+                ok(self, e.step("pour", "old", destination="g", amount_l=0.25, rate="slow"))
+                self.assertFalse(L.is_drinking_water(ent(e, "g"), e.world.s["time_s"]))
+
+
 class Pollution(unittest.TestCase):
     def test_neat_products_and_dirty_water_outdoors_are_pollution(self):
         for liquid, bad in (("laundry_detergent", True), ("dish_soap", True), ("dirty_water", True), ("toilet_water",
