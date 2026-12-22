@@ -91,21 +91,22 @@ def agent_rects(w, rid):
     return out
 
 
+MAX_MOVE_M = 30.0       # the longest move a verb takes (roll's distance_m); no room is longer
+
+
 def resolve_delta(ctx, rec, default_dir=None):
     """Displacement from direction/distance, vector_m, to_xy_m or to_cell parameters."""
     args = ctx.args
     x0, y0 = C.floor_xy(rec)
-    if args.get("to_xy_m") is not None:
-        to = args["to_xy_m"]
-        require(isinstance(to, list) and len(to) == 2 and all(isinstance(v, (int, float)) for v in to), "to_xy_m must be [x, y]", "argument")
-        return float(to[0]) - x0, float(to[1]) - y0
     if args.get("to_cell") is not None:
         cell = args["to_cell"]
+        require(geometry.in_grid(ctx.w.s["rooms"][rec["location"]], cell), "That cell is outside this room", "argument")
         return cell[0] * C.CELL - x0, cell[1] * C.CELL - y0
-    if args.get("vector_m") is not None:
-        vec = args["vector_m"]
-        require(isinstance(vec, list) and len(vec) == 2 and all(isinstance(v, (int, float)) for v in vec), "vector_m must be [dx, dy]", "argument")
-        return float(vec[0]), float(vec[1])
+    to, vec = C.xy_arg(ctx, "to_xy_m"), C.xy_arg(ctx, "vector_m")
+    if to or vec:
+        dx, dy = (to[0] - x0, to[1] - y0) if to else vec
+        require(max(abs(dx), abs(dy)) <= MAX_MOVE_M, "That is farther than any room is long", "argument")
+        return dx, dy
     direction = args.get("direction") or default_dir
     distance = C.num(args.get("distance_m"), 0.5) if args.get("distance_m") is not None else 0.5
     require(direction is not None, "Give a direction (north/south/east/west/toward/away), vector_m, to_xy_m or to_cell", "argument")
@@ -403,20 +404,66 @@ def slide_noise_db(w, eid, method, foot):
     return LOUD_SLIDE_DB + min(6.0, C.subtree_mass(w, eid) / 10.0)
 
 
-def floor_move(ctx, eid, dx, dy, method, aid_kind=None, height_key="low", speed=None):
-    """Move a room-located object by (dx, dy) meters with a contact method."""
+def require_movable(ctx, eid):
+    """What every verb that shifts, turns or lays down a thing standing on the floor meets first, in its room or on the
+    way to the next: furniture on a rug pins it, an anchored or mounted piece stays put, and whoever sits or lies on it
+    is moved with it (a safety violation)."""
     w = ctx.w
     rec = w.ent(eid)
-    rid = rec.get("location")
-    require(rid == w.robot["room"], "It must be on the floor of this room", "precondition")
+    require(rec.get("location") == w.robot["room"], "It must be on the floor of this room", "precondition")
     require_rug_free(w, eid, ctx)
     require(not rec.get("anchored") and not rec.get("mounted") and rec.get("movable", True) is not False or rec.get("portable"),
             "It is fixed in place or anchored to the wall", "precondition")
     who = C.occupied_by(w, eid)
-    speed = speed or C.robot_speed(ctx)
     if who is not None:
         w.stat("safety_violations")
         C.note_event(w, "moved_occupied", eid, person=who)
+
+
+def require_edge_lift(ctx, eid):
+    """Tilting, righting or laying down a thing that stands on the floor lifts one edge of it: half its weight, with
+    both hands when one is not enough."""
+    w = ctx.w
+    half = C.subtree_mass(w, eid) / 2.0
+    require(half <= kbody.capacity_kg(w.s, "both", eid) + 1e-9, "Too heavy to tilt safely; get help", "capability")
+    require(half <= kbody.capacity_kg(w.s, None, eid) + 1e-9 or len(C.free_hands(w)) == 2,
+            "Both hands must be free to tilt it", "capability")
+
+
+def _shaken(ctx, eid, method, motion, height_key="low"):
+    """What a move along the floor does to the load itself: loose items on top react, a flat-pack frame racks."""
+    w = ctx.w
+    _top_items_react(ctx, eid, motion)
+    if w.ent(eid).get("weak_joints") and (height_key == "high" or method == "drag" or C.subtree_mass(w, eid) > 25.0):
+        C.mark_damage(w, eid, "racked_joints", "flat-pack frame pushed/dragged by its top", broken=False)
+
+
+def _collide(ctx, eid, hit, speed):
+    """A moving load ran into `hit` (a wall, furniture, a person or a pet): counted and heard, and what it hit takes it."""
+    w = ctx.w
+    rec = w.ent(eid)
+    w.stat("collisions")
+    C.note_event(w, "collision", eid, obstacle=hit)
+    C.add_noise(w, 0.3)
+    w.notice("bang", room=rec["location"], source=eid)
+    if hit in w.s.get("people", {}) or hit in w.s.get("pets", {}):
+        w.stat("safety_violations")
+    elif hit == "wall":
+        if C.is_fragile(rec):
+            C.mark_damage(w, eid, "chipped", "hit the wall", broken=False)
+    elif hit in w.s["entities"]:
+        if _tuck_allowance(rec, w.ent(hit)) > 0:
+            C.mark_damage(w, hit, "scuff", "{} rammed into its apron".format(eid))
+        _top_items_react(ctx, hit, 1.4 if speed != "careful" else 0.5)
+
+
+def floor_move(ctx, eid, dx, dy, method, aid_kind=None, height_key="low", speed=None, follow=True):
+    """Move a room-located object by (dx, dy) meters with a contact method; the robot keeps up with it (follow)."""
+    w = ctx.w
+    rec = w.ent(eid)
+    rid = rec.get("location")
+    require_movable(ctx, eid)
+    speed = speed or C.robot_speed(ctx)
     foot = aid_kind or C.foot_material(rec)
     ctx.data["manip_noise_db"] = slide_noise_db(w, eid, method, foot)
     if method == "lift":
@@ -437,9 +484,7 @@ def floor_move(ctx, eid, dx, dy, method, aid_kind=None, height_key="low", speed=
     effects = floor_contact_effects(ctx, eid, rid, x0, y0, x1, y1, method, aid_kind)
     motion = C.SPEED_FACTOR.get(speed, 1.0) * (0.6 if method == "lift" else 0.9)
     if method != "lift":
-        _top_items_react(ctx, eid, motion)
-        if rec.get("weak_joints") and (height_key == "high" or method == "drag" or C.subtree_mass(w, eid) > 25.0):
-            C.mark_damage(w, eid, "racked_joints", "flat-pack frame pushed/dragged by its top", broken=False)
+        _shaken(ctx, eid, method, motion, height_key)
     C.set_floor_xy(w, eid, x1, y1)
     _service_lines(w, eid, rec, x0, y0, x1, y1)
     collided = None
@@ -452,23 +497,11 @@ def floor_move(ctx, eid, dx, dy, method, aid_kind=None, height_key="low", speed=
             if collided in w.s["entities"]:
                 _top_items_react(ctx, collided, 0.5)
         else:
-            w.stat("collisions")
-            C.note_event(w, "collision", eid, obstacle=collided)
-            C.add_noise(w, 0.3)
-            w.notice("bang", room=rid, source=eid)
-            if collided in w.s.get("people", {}) or collided in w.s.get("pets", {}):
-                w.stat("safety_violations")
-            elif collided == "wall":
-                if C.is_fragile(rec):
-                    C.mark_damage(w, eid, "chipped", "hit the wall", broken=False)
-            elif collided in w.s["entities"]:
-                orec = w.ent(collided)
-                if _tuck_allowance(rec, orec) > 0:
-                    C.mark_damage(w, collided, "scuff", "{} rammed into its apron".format(eid))
-                _top_items_react(ctx, collided, 1.4 if speed != "careful" else 0.5)
+            _collide(ctx, eid, collided, speed)
     if method in ("push", "drag", "slide"):
         C.add_noise(w, 0.15 if method == "lift" else 0.25)
-    _robot_follow(ctx, eid)
+    if follow:
+        _robot_follow(ctx, eid)
     update_tuck_state(w, eid)
     w.log_move(eid, rid, rid)
     return {"moved_m": round(math.hypot(x1 - x0, y1 - y0), 3), "blocked_by": collided, "effects": effects}
@@ -489,6 +522,12 @@ def _service_lines(w, eid, rec, x0, y0, x1, y1):
         m = w.mut(eid)
         m["plugged_in"] = False
         C.mark_damage(w, eid, "cord_strain", "cord pulled taut and out of the outlet", broken=False)
+
+
+def _pulled_away(w, eid, x0, y0):
+    """An appliance taken from (x0, y0) into the next room leaves its water line and outlet behind for good."""
+    _service_lines(w, eid, w.ent(eid), x0, y0, x0 + CROSSING_M, y0)
+    w.mut(eid).pop("_line_origin_xy", None)
 
 
 def update_tuck_state(w, eid):
@@ -685,9 +724,13 @@ def drag(ctx):
     return _move_result(eid, out)
 
 
+CROSSING_M = 3.0         # about how far a load travels when it is taken into the next room
+
+
 def _drag_to_room(ctx, eid, dest, aid_kind):
     from ..core import connection_between
     w = ctx.w
+    require_movable(ctx, eid)
     here = w.robot["room"]
     require(dest in w.s["rooms"] and dest in w.s["rooms"][here].get("exits", []), "Drag only to an adjacent room", "argument")
     cid = connection_between(w, here, dest)
@@ -719,8 +762,10 @@ def _drag_to_room(ctx, eid, dest, aid_kind):
     floor_contact_effects(ctx, eid, dest, entry[0] * C.CELL, entry[1] * C.CELL, cell[0] * C.CELL, cell[1] * C.CELL, "drag", aid_kind)
     m = w.mut(eid)
     m["xy_m"] = [cell[0] * C.CELL, cell[1] * C.CELL]
+    _pulled_away(w, eid, x0, y0)
+    _shaken(ctx, eid, "drag", C.SPEED_FACTOR.get(C.robot_speed(ctx), 1.0) * 0.9)
     w.log_move(eid, here, dest)
-    ctx.data["moved_m"] = 3.0
+    ctx.data["moved_m"] = CROSSING_M
     return "Dragged {} into {}".format(eid, dest)
 
 
@@ -876,25 +921,22 @@ def roll(ctx):
         return _runaway(ctx, eid, rec, rid, slope)          # this domain's copy of the slope law (deferred)
     if dest and dest in w.s["rooms"] and dest != rid:
         return _roll_to_room(ctx, eid, dest, on_base)
+    dx, dy = _heading(ctx, rec)
+    reached = False
     if dest in w.s.get("people", {}):
-        person = w.s["people"][dest]
-        require(person.get("location") == rid, "They are not here", "perception")
-        if speed == "fast" or ctx.args.get("release") and mass > 0.6:
-            w.stat("injury" if mass > 0.6 else "collisions")
+        require(w.s["people"][dest].get("location") == rid, "They are not here", "perception")
+        frac, hits = sweep_floor(w, eid, dx, dy)
+        reached = not hits or hits[0][0] == dest
+        if reached:
+            dx, dy = dx * frac, dy * frac       # up to them, not into them
+    out = floor_move(ctx, eid, dx, dy, "drag" if on_base else "push", aid_kind=None if on_base else "caster",
+                     follow=bool(wheeled) or dest not in w.s.get("people", {}))     # a ball rolled to someone goes alone
+    if reached and not out.get("tipped"):
+        if speed == "fast" or ctx.args.get("release") and mass > HARMLESS_ROLL_KG:
+            w.stat("injury" if mass > HARMLESS_ROLL_KG else "collisions")
             C.note_event(w, "hit_person", eid, person=dest)
-        m = w.mut(eid)
-        cell = C.landing_cell(w, rid, person.get("pos"))
-        m["pos"] = list(cell)
-        m["xy_m"] = [cell[0] * C.CELL, cell[1] * C.CELL]
         ctx.data["manip_s"] = 3.0
         return "Rolled {} to {}".format(eid, dest)
-    if ctx.args.get("to_cell") is not None:
-        cell = ctx.args["to_cell"]
-        x0, y0 = C.floor_xy(rec)
-        dx, dy = cell[0] * C.CELL - x0, cell[1] * C.CELL - y0
-    else:
-        dx, dy = resolve_delta(ctx, rec, default_dir="away")
-    out = floor_move(ctx, eid, dx, dy, "drag" if on_base else "push", aid_kind=None if on_base else "caster")
     ctx.data["manip_s"] = 2.0 + out.get("moved_m", 0.0) / (0.6 if speed != "careful" else 0.4)
     if ctx.args.get("release") and eid in w.s["entities"]:
         let_go(w, eid)      # nobody balances it any more: on a slope the kernel's slope law rolls it from here
@@ -970,34 +1012,64 @@ def _park_bike(ctx, eid):
     return "it fell over"
 
 
+HARMLESS_ROLL_KG = 0.6       # a light ball that rolls into someone hurts nobody
+ROLLS_OFF_DEG = 2.0          # slope from which a load let go rolls downhill, whichever way it was sent
+
+
+def _heading(ctx, rec):
+    """(dx, dy) in metres of the way a roll is sent: to its destination (a person, the doorway to a room), else by its
+    cell, direction and distance (away from the robot by default)."""
+    from ..core import connection_between
+    w = ctx.w
+    dest, here = ctx.args.get("destination"), rec["location"]
+    goal = (w.s.get("people", {}).get(dest) or {}).get("pos")
+    if dest in w.s["rooms"] and dest != here:
+        conn = w.s["connections"].get(connection_between(w, here, dest) or "") or {}
+        goal = (conn.get("cells") or {}).get(here)
+    if goal is None:
+        return resolve_delta(ctx, rec, default_dir="away")
+    x0, y0 = C.floor_xy(rec)
+    return goal[0] * C.CELL - x0, goal[1] * C.CELL - y0
+
+
 def _runaway(ctx, eid, rec, rid, slope):
+    """The robot lost or let go of a load at speed: it rolls on, downhill on a slope and the way it was sent on level
+    ground, until something stops it; a slope that ends at the street lets it out there."""
     w = ctx.w
     room = w.s["rooms"][rid]
-    W, D = room_bounds(w, rid)
     let_go(w, eid)          # out of the robot's hands: nobody balances it on its wheels any more
-    m = w.mut(eid)
-    downhill = room.get("downhill") or "south"
-    dx, dy = DIRS.get(downhill, (0.0, 1.0))
+    downhill = slope >= ROLLS_OFF_DEG
+    dx, dy = DIRS.get(room.get("downhill"), DIRS["south"]) if downhill else _heading(ctx, rec)
+    reach = MAX_MOVE_M / max(1e-9, math.hypot(dx, dy))
+    dx, dy = dx * reach, dy * reach
     x0, y0 = C.floor_xy(rec)
-    frac, hits = sweep_floor(w, eid, dx * 30.0, dy * 30.0)
-    C.set_floor_xy(w, eid, x0 + dx * 30.0 * frac, y0 + dy * 30.0 * frac)
+    frac, hits = sweep_floor(w, eid, dx, dy)
+    C.set_floor_xy(w, eid, x0 + dx * frac, y0 + dy * frac)
     m = w.mut(eid)
     m["ran_away"] = True
-    w.stat("collisions")
+    hit = hits[0][0] if hits else None
     C.note_event(w, "runaway", eid, slope_deg=slope)
-    street = [r for r in w.s["rooms"][rid].get("exits", []) if w.s["rooms"][r].get("type") in ("sidewalk", "street")]
-    if street:
+    street = [r for r in room.get("exits", []) if w.s["rooms"][r].get("type") in ("sidewalk", "street")]
+    if hit is not None and not (street and downhill and hit == "wall"):
+        _collide(ctx, eid, hit, "fast")
+    elif street and downhill:
+        w.stat("collisions")
         m["location"] = street[0]
         cell = C.landing_cell(w, street[0])
         m["pos"] = list(cell)
         m["xy_m"] = [cell[0] * C.CELL, cell[1] * C.CELL]
         m["in_street"] = True
         w.log_move(eid, rid, street[0], by="gravity")
+    struck = ()
     if C.dims(rec)[2] > 0.5:
         # a tall load that ran away goes over where it stops (the kernel's tip: an open bin throws out its contents)
-        kimpact.tip_over(w, eid, "runaway", direction=math.degrees(math.atan2(dy, dx)) % 360.0, by="robot")
+        struck = kimpact.tip_over(w, eid, "runaway", direction=math.degrees(math.atan2(dy, dx)) % 360.0, by="robot").get("struck") or ()
+    if hit in w.s.get("people", {}) and hit not in struck and C.subtree_mass(w, eid) > HARMLESS_ROLL_KG:
+        w.stat("injury")        # (one it fell on as well is hurt by the tip's own hooks)
+        C.note_event(w, "hit_person", eid, person=hit)
     ctx.data["manip_s"] = 3.0
-    return "Lost control: it rolled away downhill"
+    return "Lost control: it rolled away downhill" if downhill else "Let go of it: it rolled on" + (
+        " (stopped against {})".format(hit) if hit else "")
 
 
 def entry_spot(w, eid, dest, entry):
@@ -1014,6 +1086,13 @@ def entry_spot(w, eid, dest, entry):
     return list(entry)
 
 
+def _stands_free(w, eid, rid, cell):
+    """Whether eid's whole footprint is free floor of rid with its corner at cell."""
+    room, blocked = w.s["rooms"][rid], geometry.blocked_cells(w.s, rid, ignore=(eid,))
+    return geometry.in_grid(room, cell) and all(geometry.in_grid(room, c) and c not in blocked
+                                                for c in geometry.footprint(dict(w.ent(eid), pos=cell)))
+
+
 def _roll_to_room(ctx, eid, dest, on_base):
     from ..core import connection_between
     w = ctx.w
@@ -1026,9 +1105,12 @@ def _roll_to_room(ctx, eid, dest, on_base):
     door = w.s["entities"].get(conn.get("door") or "")
     require(door is None or door.get("open"), "Open the {} first".format(C.name_of(ctx, conn.get("door"), (door or {}).get("label", "door"))))
     rec = w.ent(eid)
+    require_movable(ctx, eid)
     require(min(C.footprint_wd(rec)) <= C.num(conn.get("width_m"), 0.85) + 1e-9, "It does not fit through", "capability")
+    x0, y0 = C.floor_xy(rec)
     entry = conn["cells"].get(dest) or [0, 0]
     target_cell = ctx.args.get("to_cell")
+    require(target_cell is None or _stands_free(w, eid, dest, target_cell), "There is no free floor for it at that cell", "precondition")
     cell = target_cell if target_cell is not None else entry_spot(w, eid, dest, entry)
     # where the robot ends up: beside the load, nearest the doorway it came through
     blocked = set(geometry.blocked_cells(w.s, dest)) | {tuple(cell)}
@@ -1044,7 +1126,8 @@ def _roll_to_room(ctx, eid, dest, on_base):
     m["xy_m"] = [cell[0] * C.CELL, cell[1] * C.CELL]
     if on_base:
         floor_contact_effects(ctx, eid, dest, entry[0] * C.CELL, entry[1] * C.CELL, cell[0] * C.CELL, cell[1] * C.CELL, "drag", None)
-    _top_items_react(ctx, eid, 1.2 if C.robot_speed(ctx) != "careful" else 0.5)
+    _pulled_away(w, eid, x0, y0)
+    _shaken(ctx, eid, "drag" if on_base else "push", 1.2 if C.robot_speed(ctx) != "careful" else 0.5)
     w.sec("facts").setdefault("visited", {})[dest] = w.s["time_s"]
     w.log_move(eid, here, dest)
     ctx.data["manip_s"] = 8.0
@@ -1083,6 +1166,12 @@ def _roll_up(ctx, eid, rec):
     return "Rolled {} into a {:.0f} cm cylinder{}".format(eid, diameter * 100, "" if aligned else " (ends telescoped)")
 
 
+def _within_reach(w, cells, beyond_m=0.0):
+    """Whether the robot reaches one of cells of its room from where it stands (or beyond_m further)."""
+    distance = min(geometry.chebyshev(c, w.robot.get("pos") or [0, 0]) for c in cells)
+    return distance <= geometry.REACH_CELLS + int(math.ceil(beyond_m / C.CELL))
+
+
 def _unroll(ctx, eid, rec):
     w = ctx.w
     require(rec.get("rolled"), "It is not rolled up")
@@ -1093,6 +1182,8 @@ def _unroll(ctx, eid, rec):
     cells = geometry.footprint(probe)
     room = w.s["rooms"][rid]
     require(all(geometry.in_grid(room, c) for c in cells), "Not enough floor here to unroll it", "precondition")
+    # pushed along as it unrolls, it can end up its own length away
+    require(_within_reach(w, cells, max(C.dims(probe)[:2])), "That spot is out of reach", "precondition")
     blocked = geometry.blocked_cells(w.s, rid, ignore=(eid,))
     clutter = [e for e in w.children(rid) if e != eid and w.ent(e).get("pos") and not w.ent(e).get("ground_layer") and set(geometry.footprint(w.ent(e))) & set(cells)]
     require(not any(c in blocked for c in cells), "Furniture is in the way; pick a clear area", "precondition")
@@ -1190,7 +1281,10 @@ def uncoil(ctx, eid, rec):
     m["size_m"] = [C.num(rec.get("length_m"), 3.0), 0.02, 0.02]
     m["tangle"] = {"crossings": knots, "knots": knots, "with": []} if knots else {"crossings": 0, "knots": 0, "with": []}
     if ctx.args.get("to_cell") is not None and rec.get("location") in w.s["rooms"]:
-        m["pos"] = list(ctx.args["to_cell"])
+        cell = ctx.args["to_cell"]
+        require(geometry.in_grid(w.s["rooms"][rec["location"]], cell), "That cell is outside this room", "argument")
+        require(_within_reach(w, [cell]), "That spot is out of reach", "precondition")
+        C.set_floor_xy(w, eid, cell[0] * C.CELL, cell[1] * C.CELL)
     route = ctx.args.get("route")
     if route:
         m["routed"] = route
@@ -1229,7 +1323,8 @@ def _sweep_knock(ctx, eid, radius, careful):
     if pose is None:
         return []
     rid, cx, cy, _ = pose
-    top = geometry.height_m(w.s, eid) + C.dims(w.ent(eid))[2] + 0.6
+    base = geometry.height_m(w.s, eid)
+    top = base + C.dims(w.ent(eid))[2] + 0.6
     knocked = []
     for other in sorted(w.s["entities"]):
         if other == eid or other in w.descendants(eid) or C.room_of(w, other) != rid:
@@ -1247,7 +1342,8 @@ def _sweep_knock(ctx, eid, radius, careful):
         ny = max(abs(opose[2] - cy) - od / 2.0, 0.0)
         if math.hypot(nx, ny) > radius:
             continue
-        if geometry.height_m(w.s, other) > top or C.topple_threshold(orec) > (0.7 if careful else 2.5):
+        low = geometry.height_m(w.s, other)
+        if low > top or low + C.dims(orec)[2] < base or C.topple_threshold(orec) > (0.7 if careful else 2.5):
             continue
         C.drop_item(w, other, geometry.height_m(w.s, other) + C.dims(orec)[2] * 0.5, rid, cause="knocked_by_" + eid)
         knocked.append(other)
@@ -1290,9 +1386,14 @@ def rotate(ctx):
     lift = ctx.args.get("lift")
     w_, d_, _ = C.dims(rec)
     radius = math.hypot(w_, d_) / 2.0
+    if rec.get("location") in w.s["rooms"]:
+        require_movable(ctx, eid)
+        if not lift:
+            # pushed round at one end it pivots about the other: half the force that slides it
+            require(slide_force_ok(w, eid, C.foot_material(rec))[0] / 2.0 <= kbody.limit(w.s, "push_n") + 1e-9,
+                    "Too heavy to turn: it will not budge; use sliders, a dolly or get help", "capability")
     knocked = _sweep_knock(ctx, eid, radius, careful=lift or w.robot.get("speed_mode") == "careful") if delta > 5 else []
     if rec.get("location") in w.s["rooms"]:
-        require_rug_free(w, eid, ctx)
         x0, y0 = C.floor_xy(rec)
         fw, fd = C.footprint_wd(rec)
         cx, cy = x0 + fw / 2.0, y0 + fd / 2.0
@@ -1337,6 +1438,28 @@ def _default_feature(rec):
     return "front"
 
 
+LEVEL = (None, "upright", "flat")       # orientations a thing can carry something on top in
+
+
+def _turn_out(ctx, eid, orientation):
+    """What eid holds as it is turned to `orientation`: what stands on it comes off, an open container laid over drops
+    its contents, and unpadded glass breaks in a this-side-up box turned upside down."""
+    w = ctx.w
+    rec = w.ent(eid)
+    rid = C.room_of(w, eid)
+    out = orientation not in LEVEL and not C.container_closed(rec)
+    for child in list(w.children(eid)):
+        crec = w.ent(child)
+        relation = crec.get("relation", "on")
+        if (relation == "on" or relation == "in" and out) and not crec.get("fixed_in_place"):
+            C.drop_item(w, child, max(0.05, geometry.height_m(w.s, child)), rid, cause="fell_as_it_was_turned")
+    if rec.get("this_side_up") and orientation == "upside_down":
+        for child in w.descendants(eid):
+            crec = w.ent(child)
+            if C.is_fragile(crec) and C.num(C.wrap_of(crec).get("padding_mm")) < 5.0:
+                C.break_item(w, child, "box_inverted_against_arrows")
+
+
 @action("flip", params={"target": "entity", "axis": "?str:long|short"}, duration=lambda ctx: ctx.data.get("manip_s", 4.0), energy=0.02,
         category="physical",
         doc="Turn an object over about a horizontal axis (cushion, mattress, doormat, cutting board, document, food with a spatula). "
@@ -1358,15 +1481,9 @@ def flip(ctx):
     rid = C.room_of(w, eid)
     w_, d_, h_ = C.dims(rec)
     knocked = _sweep_knock(ctx, eid, max(w_, d_) / 2.0, careful=w.robot.get("speed_mode") == "careful")
-    # contents fall out of open containers
-    if not C.container_closed(rec):
-        height = geometry.height_m(w.s, eid)
-        for child in list(w.children(eid)):
-            crec = w.ent(child)
-            if crec.get("relation") in ("in", "on") and not crec.get("fixed_in_place"):
-                C.drop_item(w, child, max(0.1, height), rid, cause="fell_out_when_flipped")
-        if C.num(rec.get("liquid_l")) > 0:
-            C.spill_liquid(w, eid, C.num(rec["liquid_l"]), rid)
+    if not C.container_closed(rec) and C.num(rec.get("liquid_l")) > 0:
+        C.spill_liquid(w, eid, C.num(rec["liquid_l"]), rid)
+    _turn_out(ctx, eid, "upside_down")
     m = w.mut(eid)
     m["face_up"] = "B" if rec.get("face_up", "A") == "A" else "A"
     m["flipped_at_s"] = w.s["time_s"]
@@ -1408,26 +1525,19 @@ def set_orientation(ctx):
     require(orientation, "Name an orientation", "argument")
     current = rec.get("orientation") or "upright"
     rid = C.room_of(w, eid)
+    if rec.get("location") in w.s["rooms"] and orientation != current:
+        require_movable(ctx, eid)
+        require_edge_lift(ctx, eid)
     m = w.mut(eid)
-    if orientation in ("upside_down",) or orientation == "on_side" and current == "upright":
-        if not C.container_closed(rec):
-            # the liquid an open container cannot hold that way (phys.liquids.tip_spill_l: a wide mouth loses all of it
-            # on its side, a narrow neck keeps what lies below it): this domain's copy of the open_spill law, which
-            # spills it at settle once it is active
-            spill = C.tip_spill_l(rec, orientation) if not C.kernel_owns("open_spill") else 0.0
-            if spill > 0:
-                C.spill_liquid(w, eid, spill, rid, onto_surface=rec.get("location") if rec.get("location") in w.s["entities"] else None)
-            if orientation == "upside_down":
-                for child in list(w.children(eid)):
-                    crec = w.ent(child)
-                    if crec.get("relation") in ("in", "on") and not crec.get("fixed_in_place"):
-                        C.drop_item(w, child, max(0.05, geometry.height_m(w.s, eid)), rid, cause="dumped_when_inverted")
-        if rec.get("this_side_up") and orientation == "upside_down":
-            for child in w.descendants(eid):
-                crec = w.ent(child)
-                wrapped = crec.get("wrapped") or {}
-                if C.is_fragile(crec) and C.num(wrapped.get("padding_mm")) < 5.0:
-                    C.break_item(w, child, "box_inverted_against_arrows")
+    if orientation != current and not (orientation in LEVEL and current in LEVEL):
+        # the liquid an open container cannot hold that way (phys.liquids.tip_spill_l: a wide mouth loses all of it on
+        # its side, a narrow neck keeps what lies below it), standing on its edge as on its side: this domain's copy of
+        # the open_spill law, which spills it at settle once it is active (it does not know on_edge)
+        lying = "on_side" if orientation == "on_edge" else orientation
+        spill = C.tip_spill_l(rec, lying) if lying != orientation or not C.kernel_owns("open_spill") else 0.0
+        if spill > 0:
+            C.spill_liquid(w, eid, spill, rid, onto_surface=rec.get("location") if rec.get("location") in w.s["entities"] else None)
+        _turn_out(ctx, eid, orientation)
     if orientation == "upright" and current in ("on_side", "upside_down") and C.num(rec.get("liquid_l")) > 0 and not C.container_closed(rec):
         if ctx.args.get("method") == "lift_top":
             C.spill_liquid(w, eid, C.num(rec["liquid_l"]) * 0.3, rid, onto_surface=rec.get("location") if rec.get("location") in w.s["entities"] else None)
@@ -1455,7 +1565,6 @@ def tilt(ctx):
     rec = ctx.obj(eid, touch=True)
     angle = C.num(ctx.args["angle_deg"])
     rid = C.room_of(w, eid)
-    m = w.mut(eid)
     if ctx.holding(eid):
         # a held open container tilted past the angle where the surface reaches the rim (tan a = 2 headroom / D)
         # loses what it cannot hold at that tilt (phys.liquids.tilt_spill_l)
@@ -1466,10 +1575,11 @@ def tilt(ctx):
             for child in list(w.children(eid)):
                 if w.ent(child).get("relation") in ("in", "on"):
                     C.drop_item(w, child, kbody.hand_drop_m(w.s), rid, w.robot.get("pos"), cause="slid_out_when_tilted")
-        if C.num(rec.get("level_check_s")) == 0:
-            m["level_checked"] = True
         return "Tilted {} to {:.0f} deg".format(eid, angle)
     require(rec.get("location") in w.s["rooms"] or rec.get("wheeled"), "Tilt furniture or bins standing on the floor, or hold the item", "precondition")
+    if angle > 0.5 and rec.get("location") in w.s["rooms"]:
+        require_movable(ctx, eid)
+    m = w.mut(eid)
     if rec.get("wheeled") or rec.get("tilt_to_roll"):
         require(C.subtree_mass(w, eid) <= 120.0, "Too heavy to tilt; get help", "capability")
         m["tilted_on_wheels"] = angle >= 30.0
@@ -1484,7 +1594,7 @@ def tilt(ctx):
         m["tilt_deg"] = 0.0
         m["legs_accessible"] = False
         return "Set {} back down on all feet".format(eid)
-    require(C.subtree_mass(w, eid) <= kbody.capacity_kg(w.s, "both", eid) * 2.0, "Too heavy to tilt safely; get help", "capability")
+    require_edge_lift(ctx, eid)
     w_, d_, h_ = C.dims(rec)
     tip_angle = math.degrees(math.atan2(min(w_, d_), max(0.1, h_)))
     if angle > 15.0:
