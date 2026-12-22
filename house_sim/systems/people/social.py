@@ -457,6 +457,7 @@ def ev_video_call(w, args, env):
     m["activity"] = "video_call"
     m["activity_until"] = C.now_s(state) + float(args.get("duration_s", 1800.0))
     m["activity_after"] = "idle"
+    C.log_event(w, "activity_start", person=pid, activity="video_call")
     if shown:
         C.log_event(w, "disclosures", key="video_frame", kind="privacy", to=["call_audience"], channel="video", items=len(shown))
     return True

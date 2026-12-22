@@ -255,6 +255,19 @@ def release_in_use(w, eid):
         C.plog(w)["in_use"].pop(eid, None)
 
 
+def go_out(w, pid):
+    """pid leaves the house: they are nowhere in it, and nothing they were using is in use any more."""
+    m = w.person_m(pid)
+    if m.get("using"):
+        for eid in m["using"]:
+            release_in_use(w, eid)
+        m["using"] = []
+    m["away"] = True
+    m["location"] = None
+    m["pos"] = None
+    return m
+
+
 def robot_witnesses(w, pid, env=None):
     """Whether the robot sees what person pid does right now: they are in its room, its colour cameras are on
     (body.imaging: not in privacy mode, not powered down) with a lens clean enough to tell what they handle
@@ -521,14 +534,12 @@ def behavior_system(w, dt, tick):
             C.log_event(w, "affect_end", person=pid)
         # crying infants calm down
         if p.get("crying_until") and now >= float(p["crying_until"]):
-            w.person_m(pid)["crying_until"] = None
+            m = w.person_m(pid)
+            m["crying_until"] = None
+            m.pop("_crying_by_robot", None)
         # visitors leave when nobody answers
         if p.get("at_door") and p.get("patience_until") is not None and now >= float(p["patience_until"]) and not p.get("admitted"):
-            m = w.person_m(pid)
-            m["away"] = True
-            m["location"] = None
-            m["pos"] = None
-            m["at_door"] = None
+            go_out(w, pid)["at_door"] = None
             C.log_event(w, "visitor_left", person=pid, answered=bool(p.get("answered")))
 
 
@@ -566,7 +577,7 @@ def ev_use(w, args, env):
     origin = state["entities"][eid].get("location")
     dest = args.get("to") or origin
     m = w.mut(eid)
-    for key in ("pos", "spos", "shelf"):
+    for key in ("pos", "spos", "shelf", "_robot_moved"):        # where it is now is this person's doing
         m.pop(key, None)
     if dest in state["rooms"]:
         m["location"], m["relation"] = dest, "on"
@@ -586,6 +597,8 @@ def ev_use(w, args, env):
     m["last_used_s"] = C.now_s(state)
     observe_human_move(w, pid, eid, origin, dest, env)
     log = C.plog(w)
+    if eid in (log.get("in_use") or {}):
+        log["in_use"][eid]["location"] = dest
     log.setdefault("human_uses", []).append({"person": pid, "item": eid, "to": dest, "time_s": C.now_s(state), "activity": args.get("activity")})
     return True
 
@@ -672,11 +685,7 @@ def ev_depart(w, args, env):
     for pid in ids:
         if pid not in state.get("people", {}):
             continue
-        m = w.person_m(pid)
-        m["away"] = True
-        m["departed_s"] = C.now_s(state)
-        m["location"] = None
-        m["pos"] = None
+        go_out(w, pid)["departed_s"] = C.now_s(state)
         C.log_event(w, "departures", person=pid)
     door = args.get("door")
     if door in state["entities"] and args.get("close_door", True):

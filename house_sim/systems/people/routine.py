@@ -38,7 +38,7 @@ DARK = 0.2                 # perception's threshold for seeing (kernel.perceptio
 FULL, NIGHT = "full", "night"
 BED_TYPES = ("bed", "crib", "bassinet")
 SOFA_TYPES = ("sofa", "loveseat", "futon", "sofa_bed")
-TALK_GRACE_S = 600.0
+TALK_GRACE_S = C.TALK_GRACE_S
 HEAT_OVER_C = 4.0          # this far above the top of someone's comfort band ...
 HEAT_DWELL_S = 1200.0      # ... for 20 minutes, and they go and sit somewhere cooler
 COOLER_BY_C = 2.0          # a room has to be noticeably cooler to be worth the walk
@@ -204,10 +204,7 @@ def _start_block(w, pid, p, block, key, mode):
     m = w.person_m(pid)
     m["_schedule_key"] = key
     if activity == "away":
-        m["away"] = True
-        m["location"] = None
-        m["pos"] = None
-        m["_routine"] = info
+        M.go_out(w, pid)["_routine"] = info
         C.log_event(w, "routine", person=pid, what="left", activity=block.get("what") or "away")
         return
     room = block.get("room") or p.get("home_room")

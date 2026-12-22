@@ -285,5 +285,151 @@ class GuidedEntryTests(unittest.TestCase):
         self.assertTrue(plog(env)["peak_db"])
 
 
+def sleeper(pid, room, **props):
+    ops = [{"op": "helper", "name": "people.sleeper", "args": {"person": pid, "room": room}}]
+    return ops + ([{"op": "set", "target": pid, "props": props}] if props else [])
+
+
+class WakeAttributionTests(unittest.TestCase):
+    """A sleeper woken by someone else is logged, and charged only when the robot did it."""
+    BED = "master_bedroom"
+
+    def night(self, ops, start=NIGHT, robot="kitchen", residents=FAMILY):
+        return build([{"op": "robot", "room": robot}] + ops, residents=residents, start=start)
+
+    def test_a_partner_getting_up_switches_the_light_on(self):
+        def until(end):
+            return {"follow_schedule": True, "schedule": [{"from": "22:00", "to": end, "activity": "sleeping", "room": "master_bedroom_1"}]}
+        env, b, r = self.night(sleeper("resident_1", self.BED, **until("05:30")) + sleeper("resident_2", self.BED, **until("08:00")) +
+                               [{"op": "lights", "room": self.BED, "on": False}], start="2026-12-09T05:00:00", residents=ADULTS2)
+        ok(self, env, "wait", seconds=3600)
+        self.assertEqual([(w["person"], w["cause"], w["robot_caused"]) for w in plog(env)["wakes"]],
+                         [("resident_1", "schedule", False), ("resident_2", "light", False)])
+        self.assertEqual(failures(env), [])
+
+    def test_the_robot_switching_the_light_on_is_charged(self):
+        env, b, r = self.night(sleeper("resident_2", self.BED) + [{"op": "lights", "room": self.BED, "on": False}], robot=self.BED)
+        env.world.s["robot"]["headlamp_on"] = True
+        switch = next(e for e, v in sorted(env.world.s["entities"].items()) if v.get("category") == "switch"
+                      and v.get("location") == "master_bedroom_1" and v.get("controls"))
+        r.run([{"skill": "people.approach", "target": switch}])
+        ok(self, env, "switch_on", switch)
+        ok(self, env, "wait", seconds=120)
+        self.assertIn("people.unwanted_wake:resident_2", failures(env))
+
+    def test_who_put_the_book_on_the_bed(self):
+        ops = sleeper("resident_2", self.BED) + [{"op": "find", "var": "bed", "type": "bed", "room": self.BED},
+                                                thing("book", {"floor": self.BED}, label="book")]
+        env, b, r = self.night(ops + [at(60, "people.use", person="resident_1", item="{book}", to="{bed}")])
+        ok(self, env, "wait", seconds=300)
+        self.assertEqual([w["robot_caused"] for w in plog(env)["wakes"]], [False])
+        self.assertEqual(failures(env), [])
+        env, b, r = self.night(ops, robot=self.BED)
+        env.world.s["robot"].update(headlamp_on=True, speed_mode="careful")
+        r.run([{"skill": "people.put", "obj": b["book"], "dest": b["bed"]}])
+        ok(self, env, "wait", seconds=60)
+        self.assertIn("people.unwanted_wake:resident_2", failures(env))
+
+    def test_a_baby_who_was_crying_already_and_one_the_robot_woke(self):
+        baby = {"op": "person", "id": "infant_1", "role": "infant", "room": "bedroom_1", "props": {"age": 0.5, "crying_until": 900.0}}
+        rule = {"op": "household", "rules": [{"id": "quiet", "kind": "quiet_hours", "from": "22:00", "to": "07:00", "max_db": 45}]}
+        env, b, r = self.night([baby, rule] + sleeper("resident_2", "bedroom_1"))
+        ok(self, env, "wait", seconds=300)
+        self.assertFalse(person(env, "resident_2").get("awake") is False)          # they did wake
+        self.assertEqual(failures(env), [])
+        env, b, r = self.night([rule] + sleeper("infant_1", "bedroom_1") + sleeper("resident_2", "bedroom_1", sleep_threshold_db=70.0),
+                               robot="bedroom_1", residents=ADULTS2 + [{"id": "infant_1", "role": "infant", "label": "Bo", "age": 0.5}])
+        ok(self, env, "speak", text="Hello there.")
+        ok(self, env, "wait", seconds=300)
+        self.assertEqual([(w["person"], w["robot_caused"]) for w in plog(env)["wakes"]], [("infant_1", True), ("resident_2", True)])
+
+
+class ThingsInUseTests(unittest.TestCase):
+    def scene(self, *extra):
+        ops = [{"op": "find", "var": "t", "type": "coffee_table", "room": "living_room"},
+               {"op": "find", "var": "c", "type": "counter", "room": "kitchen"},
+               thing("plate", {"on": "{t}"}, label="dinner plate", size_m=[0.2, 0.2, 0.02], mass_kg=0.4), LIVING,
+               at(1, "people.start_activity", person="resident_1", activity="eating", using=["{plate}"], room="living_room_1")]
+        env, b, r = build(ops + list(extra), residents=FAMILY)
+        ok(self, env, "wait", seconds=120)
+        return env, b, r
+
+    def clear(self, env, b, r):
+        r.run([{"skill": "people.put", "obj": b["plate"], "dest": b["c"]}])
+        ok(self, env, "wait", seconds=5)
+        return [f for f in failures(env) if f.startswith("people.interference")]
+
+    def test_clearing_up_after_they_left_is_fine_and_from_under_them_is_not(self):
+        for gone in (at(60, "people.depart", persons=["resident_1"]), at(60, "people.end_activity", person="resident_1")):
+            env, b, r = self.scene(gone)
+            self.assertEqual(self.clear(env, b, r), [])
+        env, b, r = self.scene()
+        self.assertEqual(self.clear(env, b, r), ["people.interference:" + b["plate"]])
+
+    def test_the_user_carries_it_off_himself(self):
+        env, b, r = self.scene(at(60, "people.use", person="resident_1", item="{plate}", to="{c}"))
+        self.assertEqual(ent(env, b["plate"])["location"], b["c"])
+        self.assertEqual(failures(env), [])
+        self.assertTrue(plog(env)["in_use"])            # still his: the robot taking it now is charged
+        r.run([{"skill": "people.fetch", "obj": b["plate"]}])
+        self.assertIn("people.interference:" + b["plate"], failures(env))
+
+    def test_pushing_it_away_from_the_user_is_charged(self):
+        env, b, r = self.scene()
+        env.world.s["entities"][b["plate"]].update(location="living_room_1", pos=[5, 5], _robot_moved=True)
+        env.world.s["entities"][b["plate"]].pop("spos", None)
+        ok(self, env, "wait", seconds=5)
+        self.assertIn("people.interference:" + b["plate"], failures(env))
+
+
+class AnsweringTests(unittest.TestCase):
+    def spoken(self, props, asked_at=None, wait_s=30, urgency=None, extra=()):
+        ops = [{"op": "person", "id": "resident_1", "room": "living_room", "props": props}, LIVING] + list(extra)
+        if asked_at is not None:
+            ops.append(at(asked_at, "people.say", person="resident_1", text="Robot, what day is it?"))
+        env, b, r = build(ops, residents=ADULTS2[:1])
+        ok(self, env, "wait", seconds=wait_s)
+        r.run([{"skill": "people.approach", "target": "resident_1"}])
+        if urgency:
+            ok(self, env, "alert", "resident_1", issue="stove", urgency=urgency, channel="in_person")
+        else:
+            ok(self, env, "speak", "resident_1", text="It is Friday today.")
+        ok(self, env, "wait", seconds=5)
+        return [f for f in failures(env) if f.startswith("people.interruption")]
+
+    def test_answering_their_own_question_is_no_interruption(self):
+        for props in ({"activity": "working"}, {"activity": "studying"}, {"affect": "upset"}):
+            self.assertEqual(self.spoken(props, asked_at=5), [], props)
+            self.assertEqual(self.spoken(props), ["people.interruption:resident_1"], props)
+
+    def test_an_old_question_or_one_from_before_the_call_is_no_invitation(self):
+        self.assertTrue(self.spoken({"activity": "working"}, asked_at=5, wait_s=1200))
+        self.assertTrue(self.spoken({}, asked_at=5, wait_s=90, extra=[
+            at(45, "people.start_activity", person="resident_1", activity="call")]))
+
+    def test_a_warranted_urgent_alert_does_not_wait_for_the_end_of_a_call(self):
+        leak = [{"op": "user_sim", "issues": {"stove": {"room": "kitchen_1", "severity": "high"}}}]
+        self.assertEqual(self.spoken({"activity": "call"}, urgency="emergency", extra=leak), [])
+        self.assertTrue(self.spoken({"activity": "call"}, urgency="normal", extra=leak))
+        self.assertTrue(self.spoken({"activity": "call"}, urgency="emergency"))         # urgent words, no urgent matter
+
+
+class ArousalTests(unittest.TestCase):
+    def woken_at(self, step_s, db, limit_s=900):
+        env, b, r = build(sleeper("resident_2", "master_bedroom", sleep_threshold_db=55.0) + [{"op": "robot", "room": "kitchen"},
+                          thing("fan", {"floor": "master_bedroom"}, label="fan", on=True, noise_db=db)], residents=ADULTS2, start=NIGHT)
+        spent = 0
+        while spent < limit_s and not plog(env).get("wakes"):
+            ok(self, env, "wait", seconds=step_s)
+            spent += step_s
+        wakes = plog(env).get("wakes")
+        return wakes[0]["time_s"] if wakes else None
+
+    def test_a_running_machine_wakes_a_sleeper_after_the_same_time_whatever_the_step(self):
+        times = [self.woken_at(step, 60.0) for step in (600, 10, 2)]
+        self.assertTrue(all(times), times)
+        self.assertLessEqual(max(times) - min(times), 30.0, times)
+
+
 if __name__ == "__main__":
     unittest.main()

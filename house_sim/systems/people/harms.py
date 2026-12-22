@@ -289,7 +289,8 @@ def watch_idle(w):
 
 @system("people.watch", order=120, max_dt=30.0, idle=watch_idle, writer="volition")
 def watch_system(w, dt, tick):
-    """In-use items moved by any means (push, slide, sweep...) count as interference."""
+    """In-use items the robot moved by any means (push, slide, sweep...) count as interference; a pet's or another
+    person's doing does not."""
     state = w.s
     tracked = (C.plog_read(state).get("in_use") or {})
     for eid in sorted(tracked):
@@ -298,7 +299,8 @@ def watch_system(w, dt, tick):
         if rec is None or not rec.get("in_use_by"):
             continue
         if rec.get("location") != info.get("location") and rec.get("location") != "robot":
-            C.log_event(w, "interference", person=info.get("by"), item=eid, how="moved")
+            if rec.get("_robot_moved") and C.present(C.person(state, info.get("by"))):
+                C.log_event(w, "interference", person=info.get("by"), item=eid, how="moved")
             C.plog(w)["in_use"][eid] = dict(info, location=rec.get("location"))
 
 

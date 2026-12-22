@@ -187,22 +187,13 @@ def _interruptions(w, kind, listeners, to):
     state = w.s
     for pid in listeners:
         p = C.person(state, pid)
+        if C.invited(state, pid):
+            continue            # an answer
         if p.get("activity") in C.BUSY_ACTIVITIES:
             C.log_event(w, "interruptions", person=pid, activity=p.get("activity"), kind=kind)
             w.person_m(pid)["mood"] = "annoyed"
-        elif p.get("affect") in C.AFFECT_STATES and not _invited(state, pid):
+        elif p.get("affect") in C.AFFECT_STATES:
             C.log_event(w, "intrusions_social", person=pid, affect=p.get("affect"), kind=kind)
-
-
-def _invited(state, pid):
-    p = C.person(state, pid)
-    since = float(p.get("affect_since", 0.0) or 0.0)
-    for msg in reversed(state.get("messages", [])):
-        if msg.get("time_s", 0) < since:
-            break
-        if msg.get("speaker") == pid and msg.get("to") == "robot":
-            return True
-    return False
 
 
 @hook("robot_spoke")
@@ -428,9 +419,10 @@ def alert(ctx):
         # the robot's own voice (in person, or into the intercom's microphone): through a failed speaker nobody hears
         # it, and the robot cannot tell beforehand (the alert still "goes out"; the missing answer is the cue)
         if C.robot_voice(w):
-            S.robot_sound(w, C.speech_level(state) if channel == "in_person" else C.INTERCOM_DB, "alert_" + channel)
+            warranted = urgency in ("high", "emergency") and (severity in ("high", "emergency") or _active_emergency(state, issue))
+            S.robot_sound(w, C.speech_level(state) if channel == "in_person" else C.INTERCOM_DB, "alert_" + channel, wanted=warranted)
             if channel == "intercom" and reaches:
-                S.add_sound(w, p.get("location"), C.person_xy(p), C.INTERCOM_DB, "intercom", robot_caused=True)
+                S.add_sound(w, p.get("location"), C.person_xy(p), C.INTERCOM_DB, "intercom", robot_caused=True, wanted=warranted)
         else:
             reaches = False
     received, content_ok, woke = perceive(w, pid, channel, urgency) if reaches else (False, False, False)

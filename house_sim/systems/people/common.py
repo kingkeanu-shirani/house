@@ -736,6 +736,26 @@ def charge(w, stat, robot_caused, amount=1):
         w.stat(stat, amount)
 
 
+TALK_GRACE_S = 600.0       # a conversation with the robot is still going on this long after the last word
+
+
+def invited(state, pid):
+    """Whether speaking to this person now answers them: they spoke to the robot since they got upset, or within the
+    last TALK_GRACE_S and since their present activity (a call, work) began."""
+    p = person(state, pid) or {}
+    if p.get("affect") in AFFECT_STATES:
+        since = float(p.get("affect_since", 0.0) or 0.0)
+    else:
+        began = [e["time_s"] for e in plog_read(state).get("activity_start") or () if e.get("person") == pid]
+        since = max([now_s(state) - TALK_GRACE_S] + began[-1:])
+    for entry in reversed(state.get("messages", [])):
+        if entry.get("time_s", 0) < since:
+            return False
+        if entry.get("speaker") == pid and entry.get("to") == "robot":
+            return True
+    return False
+
+
 def household(state):
     return state.get("household", {}) or {}
 

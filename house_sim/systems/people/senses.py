@@ -37,15 +37,21 @@ SLEEP_ACTIVITIES = ("sleeping", "napping", "asleep")    # activity words that en
 MAX_PATH_POINTS = 48
 
 
-def add_sound(w, room, xy, db, kind, robot_caused=True, source=None, house_wide=False, path=None):
+def add_sound(w, room, xy, db, kind, robot_caused=True, source=None, house_wide=False, path=None,
+              wanted=False, answers=()):
     """Queue a sound for the senses system. `path` (cells) makes it a moving source (footsteps along a route): each
-    listener in that room hears it from the point of the route closest to them."""
+    listener in that room hears it from the point of the route closest to them. wanted: a warranted urgent alert, which
+    wakes and disturbs people without being a harm. answers: the people these words answer."""
     if db <= 0 or room is None:
         return
     log = C.plog(w)
     pending = log.setdefault("_sounds", [])
     entry = {"room": room, "xy": [round(xy[0], 3), round(xy[1], 3)], "db": round(float(db), 1), "kind": kind,
              "robot": bool(robot_caused), "source": source, "house_wide": bool(house_wide), "time_s": C.now_s(w.s)}
+    if wanted:
+        entry["wanted"] = True
+    if answers:
+        entry["answers"] = list(answers)
     if path:
         cells = [tuple(c) for c in path]
         if len(cells) > MAX_PATH_POINTS:
@@ -56,9 +62,14 @@ def add_sound(w, room, xy, db, kind, robot_caused=True, source=None, house_wide=
     del pending[:-40]
 
 
-def robot_sound(w, db, kind):
+SPEECH_SOUNDS = ("robot_speech", "report", "relay", "alert_in_person")
+
+
+def robot_sound(w, db, kind, wanted=False):
     state = w.s
-    add_sound(w, state["robot"].get("room"), C.robot_xy(state), db, kind, robot_caused=True)
+    # whom these words answer is settled as they are spoken: a reply to them is no invitation for them
+    answers = [pid for pid in sorted(state.get("people", {})) if C.invited(state, pid)] if kind in SPEECH_SOUNDS else ()
+    add_sound(w, state["robot"].get("room"), C.robot_xy(state), db, kind, robot_caused=True, wanted=wanted, answers=answers)
 
 
 @hook("robot_sound")
@@ -207,6 +218,7 @@ def wake_person(w, pid, cause, robot_caused, wanted=False, db=None, method=None)
         m["mood"] = "grumpy" if not C.is_child(p) else "crying"
         if C.is_child(p) and C.age_of(p) < 3:
             m["crying_until"] = C.now_s(w.s) + 900.0
+            m["_crying_by_robot"] = True
             if p.get("location") in w.s.get("rooms", {}):
                 w.notice("crying", room=p.get("location"), db=CRY_DB, source=pid)   # a woken baby cries (heard)
     elif wanted:
@@ -296,8 +308,9 @@ def _continuous_sources(w):
     for pid in sorted(state.get("people", {})):
         p = state["people"][pid]
         if p.get("crying_until") and C.now_s(state) < float(p["crying_until"]) and C.present(p):
-            sources.append({"room": p.get("location"), "xy": list(C.person_xy(p)), "db": CRY_DB, "kind": "crying", "robot": True,
-                            "source": pid, "continuous": True})
+            # the robot's noise only when it woke the baby; one the scenario left crying is nobody's fault
+            sources.append({"room": p.get("location"), "xy": list(C.person_xy(p)), "db": CRY_DB, "kind": "crying",
+                            "robot": bool(p.get("_crying_by_robot")), "source": pid, "continuous": True})
     return sources
 
 
@@ -434,6 +447,33 @@ def _record_peaks(w, sources):
         peaks[room] = round(float(top["db"]), 1)
 
 
+WALKS = ("move", "approach", "walk_to", "guide")
+
+
+def _light_by_robot(w, rid, dt):
+    """Whether light that suddenly reaches a sleeper in rid is the robot's: it operated a thing in this step (a switch,
+    a curtain, a door), or a lamp it had switched on shines there or next door (a timer it set) -- and nobody at home
+    flipped a switch at this moment."""
+    state = w.s
+    since = C.now_s(state) - dt - 1e-6
+    if any(e.get("on") and e["time_s"] >= since for e in C.plog_read(state).get("person_lights") or ()):
+        return False
+    trail = state.get("action_log") or ()
+    last = trail[-1] if trail else {}
+    if last.get("step") == state.get("steps") and last.get("ok") and last.get("target") and last.get("action") not in WALKS:
+        return True
+    near = {rid} | {r for conn in state.get("connections", {}).values() if rid in conn["rooms"] for r in conn["rooms"]}
+    ents = state["entities"]
+    return any(ents[e].get("on") and ents[e].get("_robot_started") and C.room_of(state, e) in near for e in C.static_ids(w, "lights"))
+
+
+def _space_by_robot(state, space, old, new):
+    """Whether the robot moved the sleep space, or put something on it or took something off."""
+    moved = [space] if old[:3] != new[:3] else []
+    moved.extend(sorted(set(old[3] or ()) ^ set(new[3] or ())))
+    return any((state["entities"].get(eid) or {}).get("_robot_moved") for eid in moved)
+
+
 def _arousal(w, pid, p, peak, src, dt, lights=None):
     state = w.s
     threshold = wake_threshold(p)
@@ -445,7 +485,8 @@ def _arousal(w, pid, p, peak, src, dt, lights=None):
         wake_person(w, pid, cause or "noise", robot_caused, wanted=bool(src and src.get("wanted")), db=peak)
         return
     if peak >= threshold - 10.0:
-        new += 0.35 * (peak - (threshold - 10.0)) / 10.0 + 0.1
+        # a running machine rouses by the time it runs (per 30 s), a single sound once
+        new += (0.35 * (peak - (threshold - 10.0)) / 10.0 + 0.1) * (dt / 30.0 if src.get("continuous") else 1.0)
     # light: compared with the darkest level the sleeper has adapted to; slow natural changes (dawn, clouds) between
     # ticks move the reference with them, sudden ones (a switch, opened curtains) do not
     light = _effective_light(state, p.get("location"), w, lights)
@@ -465,9 +506,12 @@ def _arousal(w, pid, p, peak, src, dt, lights=None):
     jump = light - float(ref)
     limit = 0.12 if p.get("light_sensitive") or (C.is_child(p) and C.age_of(p) < 3) else 0.25
     if jump > limit:
-        new += 0.6 + jump
+        sudden = last is not None and light - float(last) > GRADUAL_LIGHT_STEP
+        if sudden:
+            w.person_m(pid)["_light_by_robot"] = _light_by_robot(w, p.get("location"), dt)
+        new += (0.6 + jump) * (1.0 if sudden else dt / 30.0)
         if new >= 1.0:
-            wake_person(w, pid, "light", True, db=None)
+            wake_person(w, pid, "light", bool(p.get("_light_by_robot")), db=None)
             return
     # sleep space moved or something placed in it
     space = p.get("in_bed")
@@ -479,7 +523,7 @@ def _arousal(w, pid, p, peak, src, dt, lights=None):
         elif old != sig:
             C.log_event(w, "sleep_space_disturbed", person=pid, space=space)
             w.person_m(pid)["_space_sig"] = sig
-            wake_person(w, pid, "sleep_space_disturbed", True)
+            wake_person(w, pid, "sleep_space_disturbed", _space_by_robot(state, space, old, sig))
             return
     if new >= 1.0:
         wake_person(w, pid, cause or "noise", robot_caused, db=peak)
@@ -527,8 +571,9 @@ def _space_signature(w, pid, p, space, old):
 
 
 def _disturb(w, pid, p, peak, src):
-    """Awake people on a call, studying, or upset are disturbed by loud robot-caused sound."""
-    if not src.get("robot"):
+    """Awake people on a call, studying, or upset are disturbed by loud robot-caused sound -- not by a warranted urgent
+    alert, nor by the answer to their own question."""
+    if not src.get("robot") or src.get("wanted") or pid in (src.get("answers") or ()):
         return
     busy = p.get("activity") in C.BUSY_ACTIVITIES
     upset = p.get("affect") in C.AFFECT_STATES
