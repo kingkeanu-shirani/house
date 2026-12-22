@@ -20,6 +20,8 @@ from . import common as C
 from . import percept as P
 
 LEVEL_W = {"off": 0.0, "low": 0.35, "medium": 0.65, "high": 1.0}
+AIR_OUT_S = {True: 60.0, False: 900.0}      # time constant at which pooled propane leaves the box: lid open, lid shut
+POOL_MIN_L = 0.05
 
 
 def house_distance_m(state, gid):
@@ -225,9 +227,13 @@ def step_grill(w, gid, dt):
                 lit.append(b)
                 watts += C.num(g.get("burner_w"), 3500.0) * LEVEL_W.get(level, 0.0)
         # knobs on but unlit with gas flowing -> propane pools (heavier than air), worst under a closed lid
-        for key, level in sorted(settings.items()):
-            if key.startswith("burner_") and level != "off" and gas_ok and int(key.split("_")[1]) not in lit:
-                hg["pooled_l"] = C.rnd(C.num(hg.get("pooled_l")) + dt * 0.03 * (1.0 if lid_closed else 0.3), 3)
+        open_unlit = [key for key, level in settings.items()
+                      if key.startswith("burner_") and level != "off" and gas_ok and int(key.split("_")[1]) not in lit]
+        if open_unlit:
+            hg["pooled_l"] = C.rnd(C.num(hg.get("pooled_l")) + len(open_unlit) * dt * 0.03 * (1.0 if lid_closed else 0.3), 3)
+        elif C.num(hg.get("pooled_l")) > 0.0:
+            left = C.num(hg["pooled_l"]) * math.exp(-dt / AIR_OUT_S[not lid_closed])
+            hg["pooled_l"] = C.rnd(left, 3) if left > POOL_MIN_L else 0.0
         if tank and watts > 0:
             tm = w.mut(tank)
             tm["fuel_kg"] = C.rnd(max(0.0, C.num(tm.get("fuel_kg")) - watts / 46.0e6 * dt), 4)

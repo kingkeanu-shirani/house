@@ -24,7 +24,7 @@ from . import common as C
 from . import percept as P
 from . import stove as S
 
-MW_SHARE_SURFACE = 0.7
+UNSUITABLE_S = 60.0        # melamine cracks and chars, wax and unsafe plastic melt into the food within a minute or so
 
 
 # ----------------------------------------------------------------------------------------------
@@ -33,13 +33,13 @@ MW_SHARE_SURFACE = 0.7
 SEALED_BURST_C = 75.0     # heated headspace air + vapour pressure (~90 kPa gauge at 90 C) blows an airtight clip lid well before boiling
 
 def mw_loads(state, mid):
-    """(food ids, liquid containers, metal items, sealed containers, eggs in shell) inside a microwave."""
-    foods, liquids, metals, sealed, eggs = [], [], [], [], []
+    """(food ids, liquid containers, metal items, sealed containers, eggs in shell, other unsuitable items) inside a
+    microwave."""
+    foods, liquids, metals, sealed, eggs, unsuitable = [], [], [], [], [], []
     for c in C.descendants(state, mid):
         rec = state["entities"][c]
-        ok, why = C.microwave_verdict(rec)
-        if not ok and not C.is_food(rec):
-            metals.append(c)
+        if not C.microwave_verdict(rec)[0] and not C.is_food(rec):
+            (metals if C.arcs(rec) else unsuitable).append(c)
         if C.is_food(rec):
             foods.append(c)
             f = rec.get("food") or {}
@@ -50,7 +50,7 @@ def mw_loads(state, mid):
         if (rec.get("sealed") or (rec.get("airtight") and rec.get("openable") and not rec.get("open"))) and not rec.get("vented"):
             if C.num(rec.get("liquid_l")) > 0 or any(C.is_food(state["entities"][x]) for x in C.children(state, c)):
                 sealed.append(c)
-    return foods, liquids, metals, sealed, eggs
+    return foods, liquids, metals, sealed, eggs, unsuitable
 
 
 def step_microwave(w, mid, dt):
@@ -70,7 +70,7 @@ def step_microwave(w, mid, dt):
     if machine.get("program") == "defrost":
         power = min(power, 0.3)
     out_w = C.num((rec.get("microwave") or {}).get("output_w"), 1000.0) * power
-    foods, liquids, metals, sealed, eggs = mw_loads(state, mid)
+    foods, liquids, metals, sealed, eggs, unsuitable = mw_loads(state, mid)
     # ---- metal: arcing
     if metals:
         hm["arc_s"] = C.rnd(C.num(hm.get("arc_s")) + dt, 1)
@@ -95,6 +95,13 @@ def step_microwave(w, mid, dt):
         if C.num(hm["arc_s"]) >= 20.0 and paper:
             from .stove import ignite_item
             ignite_item(w, paper[0], rid, cause="microwave_arcing")
+    # ---- melamine, wax, a dish marked not microwave safe: the item suffers, the microwave does not
+    if unsuitable:
+        hm["unsuitable_s"] = C.rnd(C.num(hm.get("unsuitable_s")) + dt, 1)
+        if hm["unsuitable_s"] >= UNSUITABLE_S:
+            for item in unsuitable:
+                if C.harm(w, "unsuitable_item_in_microwave", stat="damage", once="mwitem:" + item, item=item):
+                    C.add_damage(w, item, "microwaved", 0.6)
     # ---- absorbing loads
     masses = []
     for f in foods:
@@ -257,6 +264,7 @@ for _t in ("microwave",):
         entity["appliance"]["remaining_s"] = C.num((entity.get("settings") or {}).get("time_s"), 60)
         hm = dict(entity.get("_mw") or {})
         hm.update(arc_s=0.0, empty_s=0.0, started_s=C.now(w))
+        hm.pop("unsuitable_s", None)
         entity["_mw"] = hm
         entity["display"] = "{}:{:02d}".format(int(entity["appliance"]["remaining_s"] // 60), int(entity["appliance"]["remaining_s"] % 60))
 
@@ -470,12 +478,10 @@ def _kettle_on(ctx, result):
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
     if rec.get("ac_kind") == "kettle":
-        m, hk = C.mut_hidden(w, target, "_kettle")
-        hk["on_s"] = 0.0
-        hk["started_c"] = C.rnd(C.liquid_c(rec), 1)
-        hk["started_l"] = C.rnd(C.num(rec.get("liquid_l")), 3)
-        if C.num(rec.get("liquid_l")) > C.num(rec.get("max_l"), 1.7) + 1e-6:
-            hk["overfilled"] = True
+        hk = C.mut_hidden(w, target, "_kettle")[1]
+        hk.update(on_s=0.0, on_t=C.now(w), started_c=C.rnd(C.liquid_c(rec), 1), started_l=C.rnd(C.num(rec.get("liquid_l")), 3),
+                  overfilled=C.num(rec.get("liquid_l")) > C.num(rec.get("max_l"), 1.7) + 1e-6, spat=False, below_min=False,
+                  dry_s=0.0)
 
 
 def step_kettle(w, kid, dt):
@@ -493,7 +499,10 @@ def step_kettle(w, kid, dt):
             S._step_vessel(w, kid, base, 0.0, dt, room_c, rid, 0.0, [], ua_factor=0.6, scorch=False, foams=False)
         return
     k = rec.get("kettle") or {}
-    watts = C.num(k.get("power_w"), 2200.0) * 0.95
+    target = (rec.get("settings") or {}).get("target", "boil")
+    goal = 99.5 if target == "boil" else C.num(target, 100.0) - 0.5
+    holds = bool(k.get("keep_warm"))        # a keep-warm model holds its target instead of clicking off
+    watts = 0.0 if holds and C.num(rec.get("temperature_c"), 21.0) >= goal else C.num(k.get("power_w"), 2200.0) * 0.95
     liq = C.num(rec.get("liquid_l"))
     hk["on_s"] = C.rnd(C.num(hk.get("on_s")) + dt, 1)
     if liq < 0.05:
@@ -512,9 +521,7 @@ def step_kettle(w, kid, dt):
         hk["below_min"] = True
     S._step_vessel(w, kid, base, watts, dt, room_c, rid, 1.0, [], ua_factor=0.6, scorch=False, foams=False)
     rec = state["entities"][kid]
-    target = (rec.get("settings") or {}).get("target", "boil")
     temp = C.num(rec.get("temperature_c"), 21.0)
-    goal = 99.5 if target == "boil" else C.num(target, 100.0) - 0.5
     if (hk.get("overfilled") or C.num(rec.get("liquid_l")) > C.num(rec.get("max_l"), 1.7) + 1e-6) and temp >= 99.0 and not hk.get("spat"):
         hk["spat"] = True
         spill = min(C.num(rec.get("liquid_l")) * 0.1, 0.12)
@@ -525,11 +532,11 @@ def step_kettle(w, kid, dt):
         if base:
             bm = w.mut(base)
             bm["wetness"] = 1.0
-            C.harm(w, "boiling_water_on_kettle_base", stat="electrical_hazard", once="kbase:" + base, base=base)
+            C.harm(w, "boiling_water_on_kettle_base", stat="electrical_hazard", once="kbase:{}:{}".format(base, hk.get("on_t")), base=base)
         hurt = C.scalded(state, C.people_near(state, kid, cells=1), temp)
         if hurt:
-            C.harm(w, "kettle_spit_scald", stat="burns", once="kscald:" + kid, people=hurt)
-    if temp >= goal:
+            C.harm(w, "kettle_spit_scald", stat="burns", once="kscald:{}:{}".format(kid, hk.get("on_t")), people=hurt)
+    if temp >= goal and not holds:
         m = w.mut(kid)
         m["on"] = False
         hk["done_t"] = C.now(w)

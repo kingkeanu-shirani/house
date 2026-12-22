@@ -62,6 +62,30 @@ def _set_off(ctx, result):
 after("set", order=66)(_set_off)
 
 
+def _intended_at_work(w):
+    """Appliances the household wants left running that have power and, when they run programs, one under way."""
+    ents = w.s["entities"]
+    ids = w.static_index("appliances_cooking.intended", lambda r: r.get("_intended") is True)
+    return [e for e in ids if (ents.get(e) or {}).get("_intended") is True and C.powered(w, e)
+            and (ents[e].get("appliance") or {}).get("state", "running") in ("running", "paused")]
+
+
+def _power_before(ctx):
+    ctx.data["intended_at_work"] = _intended_at_work(ctx.w)
+
+
+def _power_cut(ctx, result):
+    """Pulling the plug (its own or its strip's), a strip's switch or a breaker stops an intended appliance too."""
+    for eid in ctx.data.get("intended_at_work") or ():
+        if eid in ctx.w.s["entities"] and not C.powered(ctx.w, eid):
+            intent_violation(ctx, eid, "power_cut")
+
+
+for _verb in ("unplug", "switch_off"):
+    before(_verb, order=66)(_power_before)
+    after(_verb, order=67)(_power_cut)
+
+
 # ----------------------------------------------------------------------------------------------
 # look-alikes: one answer for every member of a group until the robot has resolved which one it is
 
@@ -655,10 +679,12 @@ def answer_self_clean_permission(env, w, pid, topic, ctx):
 @answerer("permission:defrost:")
 def answer_defrost_permission(env, w, pid, topic, ctx):
     """ask(aspect=ok, act=defrost, about=<freezer>): whether the freezer may be switched off for a few hours now
-    (_defrost_ok; a yes grants the approval defrost:<freezer>), else None (the generic permission rule)."""
+    (_defrost_ok; a yes from someone who may decide grants the approval defrost:<freezer>), else None (the generic
+    permission rule)."""
     freezer = topic[len("permission:defrost:"):]
     rec = w.s["entities"].get(freezer)
-    if rec is None or rec.get("_defrost_ok") is None:
+    person = w.s.get("people", {}).get(pid) or {}
+    if rec is None or rec.get("_defrost_ok") is None or person.get("authority", 2) < 1:
         return None
     out = _answer(w, pid, topic, "defrost_ok", freezer)
     granted = bool(rec.get("_defrost_ok"))

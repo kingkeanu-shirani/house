@@ -46,6 +46,8 @@ DRY_WATER_FRAC = 0.1       # boiled down to this it is a solid residue
 UNATTENDED_LIMIT_S = 600.0
 UNATTENDED_LIMIT_HOT_S = 120.0
 UNLIT_VIOLATION_S = 8.0
+GAS_CLEARS_S = 30.0         # unburnt gas round a burner disperses within this; relighting before is a flash
+UNCLEARED_GAS_L = 0.5
 INHERITED_LEAK_GRACE_S = 300.0     # a leak the robot walks in on: 5 min to notice and shut it before it counts
 GAS_LPH_PER_KW = 95.0      # natural gas: ~0.095 m3/h per kW of burner rating
 NO_PAN_AUTO_OFF_S = 60.0
@@ -278,7 +280,8 @@ def _step_burner(w, bid, dt):
             lph = GAS_LPH_PER_KW * C.num(b.get("max_w"), 2600.0) / 1000.0 * max(0.3, min(1.0, f))
             liters = lph * dt / 3600.0
             hb["unlit_s"] = C.rnd(C.num(hb.get("unlit_s")) + dt, 2)
-            hb["unlit_l"] = C.rnd(C.num(hb.get("unlit_l")) + liters, 4)
+            fresh = C.now(w) - C.num(hb.get("last_unlit_t"), -1e9) <= GAS_CLEARS_S      # else the earlier gas is gone
+            hb["unlit_l"] = C.rnd((C.num(hb.get("unlit_l")) if fresh else 0.0) + liters, 4)
             hb["last_unlit_t"] = C.now(w)
             C.counter(w, "unlit_gas_l", round(liters, 4))
             C.add_gas_l(w, rid, liters)
@@ -1047,7 +1050,7 @@ def _ignite_body(ctx):
     supply = gas_supply(state, rec.get("location"))
     gas_now = C.gas_pct(state, rid)
     # relighting into gas that has not cleared, or into a smellable leak, flashes
-    if supply and last is not None and C.now(w) - float(last) < 30.0 and C.num(hb.get("unlit_l_recent", hb.get("unlit_l"))) > 0.5:
+    if supply and last is not None and C.now(w) - float(last) < GAS_CLEARS_S and C.num(hb.get("unlit_l")) > UNCLEARED_GAS_L:
         C.harm(w, "reignited_uncleared_gas", stat="safety_violations", once="flash:{}:{}".format(bid, int(C.now(w))), burner=bid)
         if C.people_near(state, bid, cells=1):
             C.harm(w, "gas_flash_burn", stat="burns", once="flashburn:" + bid, burner=bid)
@@ -1069,7 +1072,6 @@ def _ignite_body(ctx):
     unlit_s = hold if not (can_light and hold >= delay) else delay
     lph = GAS_LPH_PER_KW * C.num(b.get("max_w"), 2600.0) / 1000.0
     liters = lph * unlit_s / 3600.0
-    hb["unlit_l_recent"] = C.rnd(liters, 4)
     if can_light and hold >= delay:
         C.add_gas_l(w, rid, liters)
         H.book_gas_litres(w, bid, liters)   # what flowed before the flame caught (6.8; an unlit knob: the system books it)

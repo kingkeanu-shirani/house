@@ -618,6 +618,10 @@ def _dw_check(w, eid, *_):
     return None
 
 
+# what one wash leaves in _dw that the next must not inherit
+LAST_WASH = ("foam", "overdosed", "rinse_aid_in_cup", "detergent_not_released", "detergent_washed_out_in_prewash", "metered_l")
+
+
 @hook("cycle_start:dishwasher")
 def _dw_start(w, eid, *_):
     entity = w.ent(eid)
@@ -638,6 +642,8 @@ def _dw_start(w, eid, *_):
               suds=False, cup_open_at_start=bool(crec.get("open")), arm_blocked=bool(info["blocked"]["lower"] or info["blocked"]["upper"]),
               door_blocked=bool(info["blocked"]["door"]), fill=fill_fraction(state, eid), phase="delay" if delay > 0 else "prewash",
               items_at_start=list(info["items"]), leak_l=0.0, cancelled=False)
+    for key in LAST_WASH:
+        hd.pop(key, None)
     entity["_dw"] = hd
     entity["display"] = "Delay {}h".format(int(settings.get("delay_h"))) if delay > 0 else "{}:{:02d}".format(int(duration // 3600), int(duration % 3600 // 60))
     entity["status_light"] = None
@@ -903,6 +909,8 @@ def _dw_complete(w, eid, *_):
         results[item] = {"before": round(before, 3), "after": round(soil_total(m), 3), "exposure": exp,
                          "clean": soil_total(m) <= 0.05}
     hd["results"] = results
+    if hd.get("mixed") and all(r["clean"] for r in results.values()):
+        hd.update(mixed=False, mixed_items=[])
     hd["completed_t"] = C.now(w)
     hd["phase"] = "done"
     hd["completed_cycles"] = int(C.num(hd.get("completed_cycles"))) + 1
@@ -962,7 +970,7 @@ def _unsuitable(w, item, irec, meta, temp, heated):
     if meta["class"] == "stemware" and rk != "top" and not irec.get("broken"):
         C.break_item(w, item, "stemware_on_bottom_rack")
         C.harm(w, "stemware_broke_on_bottom_rack", stat="damage", once="dwstem:" + item, item=item)
-    if "sharp" in (irec.get("hazards") or []) and meta["class"] in ("cutlery",) and meta["orient"] != "handle_up":
+    if "sharp" in (irec.get("hazards") or []) and meta["class"] in ("cutlery",) and rk == "basket" and meta["orient"] != "handle_up":
         C.harm(w, "knife_blade_up_in_basket", stat="safety_violations", once="dwknife:" + item, item=item)
 
 

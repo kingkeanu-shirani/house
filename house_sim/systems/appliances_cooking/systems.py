@@ -264,7 +264,7 @@ def grill_idle(ctx, gid):
     state = ctx.s
     rec = state["entities"][gid]
     g = rec.get("grill") or {}
-    if g.get("lit") or g.get("coals_lit") or rec.get("lit") or rec.get("flare_up"):
+    if g.get("lit") or g.get("coals_lit") or rec.get("lit") or rec.get("flare_up") or C.num((rec.get("_grill") or {}).get("pooled_l")) > 0:
         return False
     if any(k.startswith("burner_") and v != "off" for k, v in (rec.get("settings") or {}).items()):
         return False

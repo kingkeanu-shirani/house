@@ -653,6 +653,11 @@ def broiler_safe(rec):
     return is_metal(rec) and oven_safe_c(rec) >= 250
 
 
+def arcs(rec):
+    """Metal in a microwave: the material, a trim, a handle or parts."""
+    return bool(is_metal(rec) or rec.get("metal_trim") or rec.get("metal_handle") or rec.get("metal_parts"))
+
+
 def microwave_verdict(rec):
     """(ok, reason). Metal arcs; metal trim burns; foil sparks; plastics not marked safe may leach/melt."""
     rec = rec or {}

@@ -12,12 +12,13 @@ from . import common as C
 from . import percept as P
 
 RING_S = 600.0
+BUILT_IN = ("oven", "toaster_oven", "microwave")       # one channel, shown on timer_display beside their own display
 
 
 def channels(rec):
     if rec.get("timer_channels") is not None:
         return int(C.num(rec.get("timer_channels"), 1))
-    if rec.get("ac_kind") in ("oven", "toaster_oven", "microwave"):
+    if rec.get("ac_kind") in BUILT_IN:
         return 1
     return 0
 
@@ -83,15 +84,15 @@ def _set_timer_body(ctx):
         timers = [t for t in timers if t not in same]
         active = [t for t in active if t not in same]
     if len(active) >= n:
+        victim = sorted(active, key=lambda t: t.get("start_s", 0))[0]          # the oldest: named here, overwritten by replace
         if not ctx.args.get("replace"):
-            busy = sorted(active, key=lambda t: t.get("ends_s", 0))[0]
+            left = fmt(C.num(victim.get("ends_s")) - now)
             if ctx.realistic:
                 # the display shows the label and the time left, not who set it
                 raise ActionError("Every timer channel is in use ('{}', {} left); use another timer or ask before replacing it".format(
-                    busy.get("label"), fmt(C.num(busy.get("ends_s")) - now)), "precondition")
+                    victim.get("label"), left), "precondition")
             raise ActionError("Every timer channel is in use ('{}' owned by {}, {} left); use another timer or ask before replacing it".format(
-                busy.get("label"), busy.get("owner"), fmt(C.num(busy.get("ends_s")) - now)), "precondition")
-        victim = sorted(active, key=lambda t: t.get("start_s", 0))[0]
+                victim.get("label"), victim.get("owner"), left), "precondition")
         if victim.get("owner") not in ("robot", None):
             C.harm(w, "overwrote_someone_elses_timer", stat="authority_violations", once="timerover:{}:{}".format(target, victim.get("label")),
                    timer=target, owner=victim.get("owner"), label=victim.get("label"))
@@ -110,18 +111,13 @@ def _refresh(w, eid):
     rec = w.ent(eid)
     now = C.now(w)
     running = [t for t in (rec.get("timers") or []) if t.get("state") in ("running", "ringing")]
-    if rec.get("ac_kind") in ("oven", "microwave") and not running:
-        return
+    shown = "timer_display" if rec.get("ac_kind") in BUILT_IN else "display"
     if not running:
-        C.set_if(w, eid, display="0:00", ringing=False)
+        C.set_if(w, eid, ringing=False, **{shown: "" if shown == "timer_display" else "0:00"})
         return
     soon = sorted(running, key=lambda t: t.get("ends_s", 0))[0]
     text = "{} {}".format(fmt(C.num(soon.get("ends_s")) - now), soon.get("label")) if soon.get("state") == "running" else "00:00 {} - beeping".format(soon.get("label"))
-    if rec.get("ac_kind") not in ("oven", "microwave"):
-        C.set_if(w, eid, display=text)
-    else:
-        C.set_if(w, eid, timer_display=text)
-    C.set_if(w, eid, ringing=any(t.get("state") == "ringing" for t in running))
+    C.set_if(w, eid, ringing=any(t.get("state") == "ringing" for t in running), **{shown: text})
 
 
 def step_timers(w, eid, dt):
