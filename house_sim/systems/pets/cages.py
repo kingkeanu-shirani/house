@@ -17,7 +17,6 @@ from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.plugins import after, system
 from ...kernel.predicates import root_room
-from ..core import add_soil
 from . import behavior as B
 from . import common as C
 
@@ -183,7 +182,7 @@ def _bird_cage(w, cage, rec, dt):
         hull = C.num(drec.get("hull_g"))
         if seed <= 0.01:
             m = w.pet_m(bird)
-            m["hunger"] = round(min(1.0, C.num(pet.get("hunger")) + dt / 86400.0), 4)
+            m["hunger"] = round(min(1.0, C.num(pet.get("hunger")) + dt / 86400.0), 8)
             break
         access = 1.0 if hull < 2.0 * seed else 0.5
         eat = min(seed, need * access)
@@ -191,13 +190,13 @@ def _bird_cage(w, cage, rec, dt):
         taken = take_food(w, dish, eat)
         got = sum(taken.values())
         dm = w.mut(dish)
-        dm["hull_g"] = round(hull + got * HULL_PER_KERNEL, 3)
+        dm["hull_g"] = round(hull + got * HULL_PER_KERNEL, 8)
         pm = w.pet_m(bird)
         intake = dict(pm.get("intake_g") or {})
         for kind, grams in taken.items():
-            intake[kind] = round(C.num(intake.get(kind)) + grams, 3)
+            intake[kind] = round(C.num(intake.get(kind)) + grams, 8)
         pm["intake_g"] = intake
-        pm["hunger"] = round(max(0.0, C.num(pet.get("hunger")) - got / 12.0), 4)
+        pm["hunger"] = round(max(0.0, C.num(pet.get("hunger")) - got / 12.0), 8)
         break
     liners = []
     for tray in trays:
@@ -206,7 +205,10 @@ def _bird_cage(w, cage, rec, dt):
             liners.append(slot["item"])
     for liner in liners:
         lrec = state["entities"][liner]
-        add_soil(w, liner, "bird_droppings", 0.25 * dt / 86400.0)
+        # (not add_soil: it keeps 4 decimals, a short step's droppings would be lost)
+        soil = dict(lrec.get("soil") or {})
+        soil["bird_droppings"] = round(min(1.0, C.num(soil.get("bird_droppings")) + 0.25 * dt / 86400.0), 8)
+        w.mut(liner)["soil"] = soil
         if lrec.get("aromatic") and not pet.get("_liner_irritation"):
             pm = w.pet_m(bird)
             pm["_liner_irritation"] = True
@@ -220,10 +222,8 @@ def _small_cage(w, cage, rec, dt):
     sub = dict(rec.get("substrate") or {})
     occ = rec.get("occupant")
     if occ in state.get("pets", {}) and state["pets"][occ].get("enclosure") == cage:
-        soiled = min(1.0, C.num(sub.get("soiled")) + 0.15 * dt / 86400.0)
-        if abs(soiled - C.num(sub.get("soiled"))) > 1e-4:
-            sub["soiled"] = round(soiled, 4)
-            w.mut(cage)["substrate"] = sub
+        sub["soiled"] = round(min(1.0, C.num(sub.get("soiled")) + 0.15 * dt / 86400.0), 8)
+        w.mut(cage)["substrate"] = sub
         pet = state["pets"][occ]
         if rec.get("open") and not pet.get("escaped"):
             t = C.num(pet.get("_lid_open_s")) + dt

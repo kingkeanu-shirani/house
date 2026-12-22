@@ -8,6 +8,7 @@ import unittest
 
 from house_sim.kernel.plugins import ACTIONS, load_domains
 from house_sim.systems.pets import behavior as B
+from house_sim.systems.pets import common as C
 from house_sim.systems.pets import litter as L
 
 from tests.test_pets import House, ent, harms, ok, pet, step
@@ -659,6 +660,96 @@ class Exploring(unittest.TestCase):
         self.assertFalse(self._arrival(pos=[3, 2], awake=False, posture="sleeping"))
         self.assertFalse(self._arrival(pos=[3, 7], hold_position=True))
         self.assertTrue(self._arrival(pos=[3, 2], hold_position=True))
+
+
+# ----------------------------------------------------------------------
+# rates and rounding
+
+class Rates(unittest.TestCase):
+    def _needs(self, seconds, times):
+        h = House()
+        h.pet("cat_1", "cat", room="living", pos=[5, 5], hunger=0.3, bladder=0.2, bowels=0.2, anxiety=0.3, baseline_anxiety=0.15,
+              excitement=0.9, wetness=0.4, behaviors={"explores": 0.0})
+        env = h.env("kitchen", [4, 5])
+        for _ in range(times):
+            step(env, "wait", seconds=seconds)
+        return pet(env, "cat_1")
+
+    def test_a_pets_needs_do_not_depend_on_the_length_of_the_robots_steps(self):
+        whole, short = self._needs(900, 1), self._needs(1, 900)
+        for field, tol in (("hunger", 1e-4), ("bladder", 1e-4), ("bowels", 1e-4), ("water_deficit_ml", 0.05), ("anxiety", 5e-3),
+                           ("excitement", 1e-3), ("wetness", 1e-3)):
+            self.assertAlmostEqual(whole[field], short[field], delta=tol, msg=field)
+        self.assertGreater(short["bowels"], 0.21)
+
+    def test_a_bird_eats_and_leaves_hulls(self):
+        h = House()
+        h.add("cage", "bird_cage", "living", pos=[5, 3], occupant="p")
+        h.pet("p", "bird", room="living", pos=[5, 3], enclosure="cage")
+        h.add("cup", "bird_seed_dish", "cage", owner="p", food_g={"bird_seed": 20.0},
+              food_meta={"bird_seed": {"wet": False, "served_s": 0.0, "density": 0.6}})
+        h.add("water", "bird_water_dish", "cage", owner="p", liquid_l=0.05, _last_l=0.05)
+        env = h.env("kitchen", [4, 5])
+        step(env, "wait", seconds=DAY)
+        eaten = 20.0 - ent(env, "cup")["food_g"]["bird_seed"]
+        self.assertAlmostEqual(eaten, 12.0, delta=0.5)
+        self.assertAlmostEqual(ent(env, "cup")["hull_g"], eaten * 0.39, delta=0.1)
+        self.assertAlmostEqual(pet(env, "p")["intake_g"]["bird_seed"], eaten, delta=0.01)
+        self.assertLess(pet(env, "p")["hunger"], 0.6)
+
+    def test_a_hamster_cage_soils(self):
+        h = House()
+        h.add("cage", "small_animal_cage", "living", pos=[5, 3], occupant="p",
+              substrate={"kind": "paper", "depth_cm": 15.0, "soiled": 0.0, "nest_g": 40.0})
+        h.pet("p", "hamster", room="living", pos=[5, 3], enclosure="cage")
+        env = h.env("kitchen", [4, 5])
+        step(env, "wait", seconds=DAY)
+        self.assertAlmostEqual(ent(env, "cage")["substrate"]["soiled"], 0.15, delta=0.005)
+
+    def test_uneaten_fish_food_decays_and_algae_grow(self):
+        h = House()
+        h.add("tank", "aquarium", "living", pos=[5, 4], uneaten_g=0.05, algae=0.1, _bacteria=0.0,
+              stock=[{"species": "white cloud minnow", "count": 10, "level": "mid", "ration_g": 0.004, "mass_g": 0.5, "health": 1.0,
+                      "temp_range": [14.0, 26.0]}])       # (no heater, and the hand-built house has no heating)
+        h.add("light", "lamp", "living", pos=[8, 2], label="aquarium light", purpose="aquarium", serves="tank", on=True)
+        env = h.env("kitchen", [4, 5])
+        for _ in range(2):
+            step(env, "wait", seconds=DAY)
+        rec = ent(env, "tank")
+        self.assertLess(rec["uneaten_g"], 0.002)
+        self.assertGreater(rec["algae"], 0.12)
+        expected = (5 * 0.03 * 48 + 0.05 * 70) / 72.0
+        self.assertAlmostEqual(rec["water"]["ammonia_ppm"], expected, delta=0.01)
+
+    def test_a_heater_and_a_wet_litter_box_work_in_short_steps(self):
+        out = []
+        for seconds, times in ((600, 1), (1, 600)):
+            h = House()
+            h.add("tank", "aquarium", "living", pos=[5, 4])
+            h.c["entities"]["tank"]["water"]["temp_c"] = 22.0
+            h.add("heater", "aquarium_heater", "tank", serves="tank", relation="in")
+            h.add("box", "litter_box", "laundry", pos=[1, 1], wet=0.3, clumps=4)
+            env = h.env("kitchen", [4, 5])
+            for _ in range(times):
+                step(env, "wait", seconds=seconds)
+            box = ent(env, "box")
+            out.append((ent(env, "tank")["water"]["temp_c"], box["wet"], C.odor_level(box, "litter")))
+        self.assertGreater(out[0][0], 22.1)
+        for whole, short in zip(*out):
+            self.assertAlmostEqual(whole, short, delta=2e-3)
+
+    def test_brushing_time_is_what_removes_hair(self):
+        left = []
+        for times, minutes in ((10, 0.5), (1, 5)):
+            h = House()
+            h.pet("dog_1", "dog", room="living", pos=[5, 5], coat={"loose_hair_g": 30.0})
+            h.add("b", "deshedding_tool", "table")
+            env = h.env("living", [5, 6], hold={"right": "b"})
+            for _ in range(times):
+                ok(self, step(env, "brush_pet", "dog_1", minutes=minutes))
+            left.append(pet(env, "dog_1")["coat"]["loose_hair_g"])
+        self.assertAlmostEqual(left[0], left[1], delta=0.5)
+        self.assertLess(left[1], 20.0)
 
 
 if __name__ == "__main__":

@@ -697,7 +697,7 @@ def _box_changes(rec, dt):
     changes = {}
     wet = C.num(rec.get("wet"))
     if wet > 0.0:
-        changes["wet"] = round(max(0.0, wet * math.exp(-dt / 5400.0) - (0.0005 * dt if wet < 0.05 else 0.0)), 4)
+        changes["wet"] = round(max(0.0, wet * math.exp(-dt / 5400.0) - (0.0005 * dt if wet < 0.05 else 0.0)), 8)
     if rec.get("dust_cloud"):
         changes["dust_cloud"] = False
     odor = C.odor_level(rec, "litter")

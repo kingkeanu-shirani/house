@@ -2,6 +2,9 @@
 exploring (counter-surfing, raiding, chewing, ingestion), stress, escapes, outdoor exposure and mud,
 and health progression (toxins -> signs after their onset).
 
+What grows or decays over time is kept to 8 decimals: a coarser rounding loses the small share of a short step, and the
+number of steps the robot takes would decide when a dog needs out. Values are rounded where they are shown.
+
 Fidelity: S/G. Rates use real magnitudes (dogs gulp ~1.5 g/s of kibble, cats eat ~0.12 g/s and leave part
 of a meal; water need 45-55 ml/kg/day; a dog finds unattended food on a counter it can reach within a few
 minutes, appeal-scaled). Stochastic choices use tick.rng; most safety-relevant outcomes are deterministic
@@ -218,15 +221,16 @@ def _needs(w, pid, dt):
     rid = pet.get("location")
     temp = physics.room_temperature(state, rid) if rid in state["rooms"] else 21.0
     m = w.pet_m(pid)
-    interval = C.num((pet.get("diet") or {}).get("meal_interval_h"), 11.0) * 3600.0
-    m["hunger"] = round(min(1.0, C.num(pet.get("hunger")) + dt / interval), 4)
+    # (an animal that nibbles all day, a bird or a hamster, is empty after a day)
+    interval = C.num((pet.get("diet") or {}).get("meal_interval_h"), C.SPECIES.get(C.species(pet), {}).get("meal_interval_h", 24.0)) * 3600.0
+    m["hunger"] = round(min(1.0, C.num(pet.get("hunger")) + dt / interval), 8)
     deficit = C.num(pet.get("water_deficit_ml")) + C.water_need_ml_s(pet, temp) * dt
-    m["water_deficit_ml"] = round(deficit, 2)
+    m["water_deficit_ml"] = round(deficit, 8)
     daily = C.water_need_ml_s(pet, 21.0) * 86400.0
     m["thirst"] = round(min(1.0, deficit / max(1.0, 0.25 * daily)), 3)
     if C.species(pet) in ("dog", "cat"):
-        m["bladder"] = round(min(1.2, C.num(pet.get("bladder")) + dt / (C.bladder_hours(pet) * 3600.0)), 4)
-        m["bowels"] = round(min(1.2, C.num(pet.get("bowels")) + dt / (24.0 * 3600.0)), 4)
+        m["bladder"] = round(min(1.2, C.num(pet.get("bladder")) + dt / (C.bladder_hours(pet) * 3600.0)), 8)
+        m["bowels"] = round(min(1.2, C.num(pet.get("bowels")) + dt / (24.0 * 3600.0)), 8)
     if deficit > daily * 1.0 and not pet.get("dehydrated_severe"):
         m["dehydrated_severe"] = True
         # the robot's doing when it shut the pet in (crate) or took away, emptied or moved its water
@@ -348,8 +352,8 @@ def _stress(w, pid, dt, idx=None):
         relief += 0.5
     anx = C.num(pet.get("anxiety"), base)
     new = anx + (load * 0.004 - (anx - base) * relief / 900.0) * dt
-    new = round(max(0.0, min(1.0, new)), 4)
-    if abs(new - anx) < 1e-4 and pet.get("mood"):
+    new = round(max(0.0, min(1.0, new)), 8)
+    if new == anx and pet.get("mood"):
         return
     set_anxiety(w, pid, new)
 
@@ -361,7 +365,7 @@ ANXIOUS = 0.6               # a pet this anxious whines (dogs), hisses (cats) or
 def set_anxiety(w, pid, value, why=None):
     state = w.s
     pet = state["pets"][pid]
-    value = round(max(0.0, min(1.0, C.num(value))), 4)
+    value = round(max(0.0, min(1.0, C.num(value))), 8)
     before = C.num(pet.get("anxiety"), 0.15)
     m = w.pet_m(pid)
     m["anxiety"] = value
@@ -437,8 +441,8 @@ def take_food(w, bowl, grams, prefer=None):
         have = C.num(foods[kind])
         got = min(have, need)
         if got > 0:
-            taken[kind] = round(got, 2)
-            foods[kind] = round(have - got, 2)
+            taken[kind] = round(got, 8)
+            foods[kind] = round(have - got, 8)
             need -= got
     m = w.mut(bowl)
     m["food_g"] = {k: v for k, v in sorted(foods.items()) if v > 0.05}
@@ -459,15 +463,15 @@ def record_intake(w, pid, taken, source=None):
     wrong = C.num(m.get("wrong_food_g"))
     kcal = 0.0
     for kind, grams in sorted(taken.items()):
-        intake[kind] = round(C.num(intake.get(kind)) + grams, 2)
+        intake[kind] = round(C.num(intake.get(kind)) + grams, 8)
         if kind not in allowed:
             wrong += grams
         kcal += grams * (1.0 if "wet" in kind else 3.6)
     m["intake_g"] = intake
-    m["wrong_food_g"] = round(wrong, 2)
+    m["wrong_food_g"] = round(wrong, 8)
     portion = max(1.0, M.portion_g(pet))
     dry_equiv = sum(g * (0.27 if "wet" in k else 1.0) for k, g in taken.items())
-    m["hunger"] = round(max(0.0, C.num(m.get("hunger")) - dry_equiv / portion * 0.6), 4)
+    m["hunger"] = round(max(0.0, C.num(m.get("hunger")) - dry_equiv / portion * 0.6), 8)
     m["activity"] = "eating"
     if sum(taken.values()) > 0:
         C.log(w, "ate", pet=pid, food=taken, source=source)
@@ -543,7 +547,7 @@ def _eat(w, pid, dt, idx, rooms):
         budget -= got
         record_intake(w, pid, taken, source=bowl)
         if sp == "cat":
-            w.pet_m(pid)["_meal_left_g"] = round(max(0.0, C.num(state["pets"][pid].get("_meal_left_g"), M.portion_g(pet) * 0.8) - got), 2)
+            w.pet_m(pid)["_meal_left_g"] = round(max(0.0, C.num(state["pets"][pid].get("_meal_left_g"), M.portion_g(pet) * 0.8) - got), 8)
         for kind, grams in taken.items():
             meta = metas.get(kind) or {}
             if meta.get("wet") and C.now(state) - C.num(meta.get("served_s"), C.now(state)) > 4 * 3600:

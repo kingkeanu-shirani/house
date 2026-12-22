@@ -138,7 +138,7 @@ def _filter_power(w, eid, dt):
         for part in media_parts(w.s, eid):
             prec = w.s["entities"][part]
             if C.num(prec.get("bacteria")) > 0 and off > 3600:
-                w.mut(part, cause=(part, eid))["bacteria"] = round(C.num(prec.get("bacteria")) * math.exp(-dt / (12 * 3600.0)), 4)
+                w.mut(part, cause=(part, eid))["bacteria"] = round(C.num(prec.get("bacteria")) * math.exp(-dt / (12 * 3600.0)), 8)
     else:
         changes["_off_s"] = 0.0
         if not rec.get("pump_ok", True):
@@ -162,7 +162,7 @@ def _filter_power(w, eid, dt):
             for part in parts:
                 prec = w.s["entities"][part]
                 if C.num(prec.get("clog")) < 1.0:
-                    w.mut(part, cause=(part, eid))["clog"] = round(min(1.0, C.num(prec.get("clog")) + dt / (30 * 86400.0)), 5)
+                    w.mut(part, cause=(part, eid))["clog"] = round(min(1.0, C.num(prec.get("clog")) + dt / (30 * 86400.0)), 8)
     changes = {k: v for k, v in changes.items() if rec.get(k) != v}
     if changes:
         w.mut(eid, cause=(eid, rec.get("serves")) if rec.get("serves") else eid).update(changes)
@@ -187,7 +187,7 @@ def _aquarium(w, tank, dt):
             temp = temp + (room_t - temp) * (1.0 - math.exp(-dt / (8 * 3600.0)))
     else:
         temp = temp + (room_t - temp) * (1.0 - math.exp(-dt / (8 * 3600.0)))
-    water["temp_c"] = round(temp, 3)
+    water["temp_c"] = round(temp, 8)
     stock = [dict(s) for s in rec.get("stock") or []]
     fish_g = sum(C.num(s.get("count")) * C.num(s.get("mass_g"), 1.0) for s in stock)
     uneaten = C.num(rec.get("uneaten_g"))
@@ -207,9 +207,9 @@ def _aquarium(w, tank, dt):
         if chlorine > 0.05:
             _kill_colony(w, tank, chlorine, dt)
         chlorine *= math.exp(-dt / (24 * 3600.0))
-    water["ammonia_ppm"] = round(max(0.0, amm), 4)
-    water["nitrite_ppm"] = round(max(0.0, nitrite), 4)
-    water["chlorine_ppm"] = round(max(0.0, chlorine), 4)
+    water["ammonia_ppm"] = round(max(0.0, amm), 8)
+    water["nitrite_ppm"] = round(max(0.0, nitrite), 8)
+    water["chlorine_ppm"] = round(max(0.0, chlorine), 8)
     detritus = C.num(rec.get("detritus")) + (fish_g * 0.0005 + decayed * 0.02) * dt / 3600.0
     water["clarity"] = round(max(0.2, min(1.0, 1.0 - 0.6 * min(1.0, uneaten / 2.0) - 0.3 * max(0.0, detritus - 0.4))), 3)
     lights = [l for l in devices(state, tank, "light") if state["entities"][l].get("on")]
@@ -234,12 +234,12 @@ def _aquarium(w, tank, dt):
             group["count"] = int(group["count"]) - 1
             deaths += 1
             health = 0.5
-        group["health"] = round(min(1.0, health), 4)
+        group["health"] = round(min(1.0, health), 8)
     m = w.mut(tank, cause=tank)
     m["water"] = water
-    m["uneaten_g"] = round(uneaten - decayed, 4)
-    m["detritus"] = round(min(1.0, detritus), 4)
-    m["algae"] = round(max(0.0, min(1.0, algae)), 4)
+    m["uneaten_g"] = round(uneaten - decayed, 8)
+    m["detritus"] = round(min(1.0, detritus), 8)
+    m["algae"] = round(max(0.0, min(1.0, algae)), 8)
     m["light_s_today"] = round(light_s, 1)
     m["_light_day"] = day
     m["stock"] = stock
@@ -254,11 +254,11 @@ def _kill_colony(w, tank, chlorine, dt):
     state = w.s
     factor = math.exp(-chlorine * dt / 1800.0)
     m = w.mut(tank, cause=tank)
-    m["_bacteria"] = round(C.num(state["entities"][tank].get("_bacteria"), 0.15) * factor, 5)
+    m["_bacteria"] = round(C.num(state["entities"][tank].get("_bacteria"), 0.15) * factor, 8)
     for filt in devices(state, tank, "filter"):
         for part in media_parts(state, filt):
             pm = w.mut(part, cause=(part, tank))
-            pm["bacteria"] = round(C.num(state["entities"][part].get("bacteria")) * factor, 5)
+            pm["bacteria"] = round(C.num(state["entities"][part].get("bacteria")) * factor, 8)
 
 
 def _enclosure(w, enc, dt):
@@ -294,9 +294,9 @@ def _enclosure(w, enc, dt):
         zones[zone] = {}
         for key, value in tgt.items():
             cur = C.num((old.get(zone) or {}).get(key), value)
-            new = round(cur + (value - cur) * k, 2)
+            new = round(cur + (value - cur) * k, 8)
             zones[zone][key] = new
-            if abs(new - cur) > 1e-3:
+            if new != cur:
                 changed = True
     ranges = rec.get("species_ranges") or {}
     out = []

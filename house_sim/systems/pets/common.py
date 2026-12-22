@@ -216,9 +216,9 @@ def odor_level(rec, kind=None):
 def odor_with(rec, kind, value):
     """New odor dict with `kind` set to value (other kinds kept; legacy float folded into `kind`)."""
     old = (rec or {}).get("odor")
-    value = round(max(0.0, min(1.0, num(value))), 3)
+    value = round(max(0.0, min(1.0, num(value))), 8)
     out = dict(old) if isinstance(old, dict) else {}
-    if value > 1e-4:
+    if value > 1e-6:
         out[kind] = value
     else:
         out.pop(kind, None)
