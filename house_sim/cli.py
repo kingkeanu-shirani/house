@@ -411,10 +411,11 @@ def print_hardened(record, out=print):
                 "" if row.get("share_ok") else " (the reference uses more than 80 %)"))
     held = record.get("heldout") or {}
     if held.get("ran") and not held.get("ok"):
+        public = held.get("public")         # the private record keeps counts only (12.3)
         out("  heldout  reference failures {} skill debt {} passes {} infeasible {}".format(
-            [r["seed"] for r in held.get("reference_failures") or []] if held.get("public") else
+            [r["seed"] for r in held.get("reference_failures") or []] if public else
             len(held.get("reference_failures") or []), len(held.get("skill_debt") or []), held.get("passes_share"),
-            len(held.get("infeasible") or [])))
+            len(held.get("infeasible") or []) if public else held.get("infeasible")))
     private = record.get("private") or {}
     if not private.get("ran"):
         out("  private  {}".format(private.get("status")))

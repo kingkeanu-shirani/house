@@ -79,7 +79,8 @@ unchanged for schema 2 and 3):
       (battery.audit): their errors are G5's
   S7  held-out (full level): the core trial on every public held-out seed (seeds.heldout_public, plus up to 2
       house-feature seeds) in eval-geom, infeasible seeds replaced, skill debt classified (16.3), the tolerances of
-      16.4; the private held-out seeds (private.heldout) replace them when a split key is present
+      16.4; the private held-out seeds (private.heldout) replace them when a split key is present (never through the
+      run cache)
   S7p the private battery (WP6, with the salt of tasks/private.py); "not run (no split key)" without the key
   S8  escapes (tasks/escapes.py price: owner rows signed under the split key, agent rows from logged review
       sessions, the proposal's category), WP8's dynamic lints (facts that cannot be computed, or lints that raise,
@@ -1241,7 +1242,8 @@ def idle_rollout(env, task, horizon_s=None):
         default = budget / max(1, len(phases))
         t = start
         for phase in phases:
-            t += float((phase.get("budget") or {}).get("time_s", default))
+            t += float((phase.get("start") or {}).get("gap_s", 0.0) or 0.0) + float(
+                (phase.get("budget") or {}).get("time_s", default))
             phase_ends.append(t)
     next_proj, next_sample = start + interval, start + sample_every
     samples, passes, unconfirmed = 0, [], []
@@ -1264,6 +1266,7 @@ def idle_rollout(env, task, horizon_s=None):
             active = env._phases.active() if phases else None
             if active is not None:
                 env.phase_done()
+        now = float(env.world.s.get("time_s", 0.0) or 0.0)      # the gap before the next phase has passed
         if now >= next_proj - 1e-9 and now < end - 1e-9:
             projections.add(counterfactual.project(env.world.s))
             while next_proj <= now + 1e-9:
@@ -1798,7 +1801,8 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
         except Exception as exc:            # noqa: BLE001  (recorded as evidence of failure)
             trial["error"] = "{}: {}".format(type(exc).__name__, exc)[:400]
             trial["trace"] = traceback.format_exc().splitlines()[-6:]
-            trial["infeasible"] = isinstance(exc, SpecError)
+            # 16.4: only a setup that cannot be built here; a built task violated at t = 0 is the spec's failure
+            trial["infeasible"] = isinstance(exc, SpecError) and "task_hash" not in trial
             if not isinstance(exc, SpecError):
                 trial["harness_error"] = True
         out["trials"].append(trial)
@@ -2640,8 +2644,9 @@ def _heldout_record(out, public, infeasible, n_wanted):
             charged = None if ref.get("spec_error") else _skill_debt(ref.get("trace"), ref.get("refusals"),
                                                                      ref.get("error_category"))
             (debt if charged else ref_fail).append({"seed": trial["seed"], "charged_to": charged,
-                                                    "why": str(ref.get("error") or ref.get("failures"))[:200]})
-        if not trial.get("idle_fails"):
+                                                    "why": str(trial.get("error") or ref.get("error") or
+                                                               ref.get("failures"))[:200]})
+        if trial.get("initial_fails") is False or not trial.get("idle_fails"):
             passes += 1
         passes += sum(1 for w in trial.get("wrong") or () if not w.get("ok"))
     n = len(feasible)
@@ -2656,8 +2661,9 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
                     workers=None, gen=None, key=None, check_log=True, log_root=None, progress=None, cache=False,
                     explain=None):
     """Verify a schema-4 spec at a level (5.1, 5.3): quick S0-S4, standard S0-S6, full S0-S8. Returns the evidence
-    record v2 (21.3) with "passed" = the level's gates (strength.level_passes). seeds, modes, battery or mustpass
-    other than the defaults are for debugging: the record lists them under "debug" and is never HARDENED."""
+    record v2 (21.3) with "passed" = the level's gates (strength.level_passes). seeds, modes, battery, mustpass or
+    heldout other than the defaults, and a gen other than the spec's own, are for debugging: the record lists them under
+    "debug" and is never HARDENED."""
     from . import checklog, escapes as escapes_mod, private as private_mod, seeds as seeds_mod, strength
     if level not in LEVELS:
         raise ValueError("level is one of {}".format(", ".join(LEVELS)))
@@ -2680,6 +2686,11 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
         debug.append("--battery")
     if mustpass != "all":
         debug.append("--mustpass")
+    if heldout and heldout != seeds_mod.HELDOUT_N:
+        debug.append("--heldout")
+    if gen is not None and any(escapes_mod._obj(scope.get("house")).get("gen", 2) != gen
+                               for scope in escapes_mod.variant_views(full)):
+        debug.append("--gen")
     if debug:
         record["debug"] = debug
     # S0
@@ -2839,15 +2850,24 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
         actions = sorted({e.get("action") for r in geo_refs for e in r.get("trace") or ()})
         features = seeds_mod.feature_seeds(spec, seeds_mod.wanted_features(spec, floors, actions), exclude=chosen)
         H = chosen + features
-        extras = geo.get("extras")
-        jobs = [(spec, chunk, EVAL_GEOM, gen, extras, False, False, False, lookahead, cache)
-                for chunk in _split(H, max(1, workers or 1))]
-        houts = _run_jobs(jobs, workers)
-        hmerged = {"mode": EVAL_GEOM, "trials": [], "references": {}}
-        for out in houts:
-            hmerged["trials"].extend(out["trials"])
-            hmerged["references"].update(out.get("references") or {})
-        infeasible = [t["seed"] for t in hmerged["trials"] if t.get("infeasible")]
+        # the branch diff set spans every branch's references (15.3), so a spec with a branch answer runs its held-out
+        # seeds as one job, a replacement seed together with them; any other spec's split over the workers
+        branchy = any(isinstance(a, dict) and a.get("kind") == "branch"
+                      for scope in escapes_mod.variant_views(full) for a in (scope.get("answers") or {}).values())
+        houts = []
+
+        def held_out(chosen_seeds):
+            # the run cache lies in the repository: a private seed never goes there (12.3)
+            jobs = [(spec, chunk, EVAL_GEOM, gen, geo.get("extras"), False, False, False, lookahead,
+                     cache if public else None) for chunk in _split(chosen_seeds, 1 if branchy else max(1, workers or 1))]
+            outs = _run_jobs(jobs, workers)
+            houts.extend(outs)
+            return [trial for out in outs for trial in out["trials"]]
+
+        def unbuilt(trials):
+            return [t["seed"] for t in trials if t.get("infeasible")]
+        hmerged = {"mode": EVAL_GEOM, "trials": held_out(H)}
+        infeasible = unbuilt(hmerged["trials"])
         if infeasible:
             # an infeasible seed is replaced by the next derived seed (16.4)
             more_stream = private_mod.heldout_stream(spec, key, shash) if not public else \
@@ -2855,10 +2875,8 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
             extra_seeds = seeds_mod.select_heldout(more_stream, cid, n_variants, n=len(infeasible),
                                                    skip=set(H))
             if extra_seeds:
-                for out in _run_jobs([(spec, extra_seeds, EVAL_GEOM, gen, extras, False, False, False,
-                                       lookahead, cache)], workers):
-                    hmerged["trials"].extend(out["trials"])
-        held = _heldout_record(hmerged, public, infeasible, len(H))
+                hmerged["trials"] = held_out(H + extra_seeds) if branchy else hmerged["trials"] + held_out(extra_seeds)
+        held = _heldout_record(hmerged, public, unbuilt(hmerged["trials"]), len(H))     # the replacements count too
         held["features"] = features
         held["rolls_public"] = checklog.heldout_rolls(cid, log_root)
         errors = _harness_errors([hmerged])
@@ -2924,7 +2942,8 @@ def _scrubbed(held):
     seed."""
     out = dict(held)
     for key in ("reference_failures", "skill_debt"):
-        out[key] = [{k: v for k, v in row.items() if k != "seed"} for row in held.get(key) or ()]
+        out[key] = [{k: v.replace(str(row["seed"]), "<seed>") if k == "why" else v for k, v in row.items()
+                     if k != "seed"} for row in held.get(key) or ()]
     out["infeasible"] = len(held.get("infeasible") or ())
     return out
 

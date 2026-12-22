@@ -18,7 +18,7 @@ Components (19.1), each in [0, 1]:
                    0.3); over V until the audits ran) x the B5a discordant-failure share; without answers 1.0 when the
                    look-alike placement is shuffled or there is no group and the entry expects none (B4), else 0.5
   c_coverage 0.10  #(applicable public families n E) / #E (1.0 when E is empty)
-  c_heldout 0.10   1 - reference failure share on H - 2 x (idle, wrong-plan or battery pass share on H), clipped; 0
+  c_heldout 0.10   1 - reference failure share on H - 2 x (initial, idle or wrong-plan pass share on H), clipped; 0
                    when S7 did not run at the full level; at the quick and standard levels, where S7 never runs,
                    projected: the score is taken over the other components' weights (24 item 2's projected score)
   c_budget 0.05    1 within the formula, 0.5 with an accepted budget_reason, 0 otherwise

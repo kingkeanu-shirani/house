@@ -2018,8 +2018,9 @@ test set and listed as skill debt.
 ### 16.2 What runs (stage S7, evaluation mode)
 
 The core trial on every held-out seed (initial fails; idle fails at every sample; strict reference with ledger, settle,
-look-ahead, perceivability and gating; every wrong plan ran fully, fails, matches `expect`) and the rate-based families
-(B4 `blind`, B5a, B5b, B5c, B7, B8 `cross`, B11) on `max(3, number of variants)` held-out seeds, at most 4 (the
+look-ahead, perceivability and gating; every wrong plan ran fully, fails, matches `expect`). The seeds of a spec with a
+branch answer run as one job, since the branch diff set (15.3) compares the references of every branch. Not built: the
+rate-based families (B4 `blind`, B5a, B5b, B5c, B7, B8 `cross`, B11) on `max(3, number of variants)` held-out seeds, at most 4 (the
 variant-covering ones first), with a cap of 60 runs. The draft ran them on every held-out seed outside any cap, which
 is 300-450 runs for a 3-4 variant spec with 12-18 held-out seeds (critique cost concern C2); the shares those runs
 estimated are now computed over the 200 audit builds (9.7), so the held-out runs only confirm the deterministic part
@@ -2039,10 +2040,10 @@ author no longer classifies). The record names the file the debt is charged to.
 
 | Outcome on held-out seeds | Allowed |
 |---|---|
-| Infeasible seed (setup raised a `SpecError` naming a missing room, fixture or space) | replaced by the next derived seed; more than 20 % infeasible is a lint error (add `house.require`) |
-| Idle pass | 0 |
+| Infeasible seed (setup raised a `SpecError` naming a missing room, fixture or space; a built task already violated at t = 0 is a spec failure) | replaced by the next derived seed; more than 20 % infeasible, replacements included, fails G6 (add `house.require`) |
+| Initial state or idle pass | 0 |
 | Wrong plan passes, or fails for an unexpected reason | 0 |
-| Battery requirement broken | 0 (rate bounds over V u H) |
+| Battery requirement broken | 0 (rate bounds over V; the battery does not run on H, 16.2) |
 | Reference failure classified as a spec failure | 0 |
 | Reference failure classified as skill debt (16.3) | at most 1 of the held-out seeds; 2 or more fail the spec |
 | Harness error | 0 (gate G7) |
@@ -2176,7 +2177,7 @@ Each component is in [0, 1].
 | `c_wrong` | 0.10 | min(1, verified wrong plans / 3) x share of wrong plans attributed |
 | `c_random` | 0.10 | with answers: mean over answers of the normalised entropy of their values over the audit builds (numbers: min(1, cv / 0.3)) times the B5a discordant-failure share; without answers: 1.0 if the scene's look-alike placement is shuffled, or if there is no group and the entry kind expects none (below), else 0.5 |
 | `c_coverage` | 0.10 | applicable public families among the families the entry kind is expected to exercise, `#(applicable n E) / #E` (1.0 when E is empty) |
-| `c_heldout` | 0.10 | 1 - (reference failure share on H) - 2 x (idle, wrong-plan or battery pass share on H), clipped; 0 when S7 did not run |
+| `c_heldout` | 0.10 | 1 - (reference failure share on H) - 2 x (initial, idle or wrong-plan pass share on H), clipped; 0 when S7 did not run |
 | `c_budget` | 0.05 | 1 within the formula, 0.5 with an accepted reason, 0 otherwise |
 | `c_guess` | 0.05 | 1 - the largest decision guess rate p(r) (B11) |
 
@@ -2327,7 +2328,8 @@ python tools/field_census.py [--domains D ...] [--unclassified] [--out FILE]
 
 * `--check` defaults to `--level standard`; its exit status is 0 only when every selected spec passes the level's gates
   (PENDING_GATE at most on a machine without the split key). `--seeds`, `--battery` or `--mustpass` other than `all`,
-  and `--modes own` are for debugging: the record says so and can never be HARDENED.
+  `--modes own`, `--heldout` other than 10 and a `--gen` other than the spec's own are for debugging: the record says so
+  and can never be HARDENED.
 * `--draft-hardening` writes nothing into the spec; with `--out` it writes the suggestions to a separate JSON file.
 * `--verify` writes evidence v2 to `reports/verification.jsonl` (one record per spec, keyed to the code fingerprint);
   forced-mode checks keep going to `reports/verification_forced.jsonl`. Both `--check` and `--verify` append to the

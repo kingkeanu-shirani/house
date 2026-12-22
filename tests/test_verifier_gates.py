@@ -264,5 +264,129 @@ class ExemptionTests(unittest.TestCase):
         self.assertEqual((needed["points"], needed["exemptions_accepted"]), (5, 2))
         self.assertEqual((idle["points"], idle["exemptions_accepted"]), (2, 1))
 
+class HeldoutStageTests(unittest.TestCase):
+    """S7 of the orchestrator over synthetic trials (_run_jobs replaced)."""
+
+    def run_full(self, spec, bad=(), infeasible=0, workers=4, key=None, battery=None):
+        """(record, the held-out jobs) of a full-level check; bad: overrides of the held-out trials; infeasible: how
+        many of the first held-out seeds of each round cannot be built."""
+        jobs_seen = []
+
+        def trial(seed, mode):
+            wrong = [{"name": n, "ok": True, "attributed": True} for n in ("a", "b")]
+            return {"seed": seed, "mode": mode, "initial_fails": True, "idle_fails": True, "wrong": wrong,
+                    "reference": {"passes": True, "steps": 5, "time_s": 30.0, "active_s": 30.0, "waited_s": 0.0}}
+
+        def run_jobs(jobs, _workers):
+            held = jobs[0][1][0] >= seeds.HELDOUT_BASE
+            if held:
+                jobs_seen.append(jobs)
+            tried = [s for job in jobs for s in job[1]]
+            unbuilt = tried[:infeasible] if held else []
+            return [{"mode": job[2], "references": {}, "trials": [
+                {"seed": s, "mode": job[2], "error": "SpecError: no garage", "infeasible": True} if s in unbuilt else
+                dict(trial(s, job[2]), **(dict(bad) if held else {})) for s in job[1]]} for job in jobs]
+        with mock.patch.object(verify, "_run_jobs", run_jobs), mock.patch.object(verify, "static_lints",
+                                                                                 return_value=[]), \
+                mock.patch.object(verify, "dynamic_facts", return_value=(None, [])), \
+                mock.patch.object(verify, "_lookahead_s", return_value=(0.0, False)), \
+                mock.patch.object(verify, "_battery_module", return_value=battery or StubBattery()):
+            record = verify.verify_hardened(spec, "full", workers=workers, check_log=False, cache="cache", key=key)
+        return record, jobs_seen
+
+    def branch_spec(self):
+        branches = [{"branch": "a"}, {"branch": "b"}]
+        return book_spec(variants=branches, answers={"which": {"bind": "_branch", "kind": "branch"}})
+
+    def test_a_branch_specs_held_out_seeds_are_judged_together_whatever_the_workers(self):
+        record, rounds = self.run_full(self.branch_spec(), infeasible=1)
+        self.assertEqual([len(jobs) for jobs in rounds], [1, 1])
+        first, second = rounds[0][0][1], rounds[1][0][1]
+        self.assertEqual(second[:len(first)], first)                    # the replacement seeds join the first ones
+        self.assertGreater(len(second), len(first))
+        self.assertEqual(record["heldout"]["seeds"], len(second) - 1)
+        _, plain = self.run_full(book_spec())
+        self.assertEqual([len(jobs) for jobs in plain], [4])
+
+    def test_private_seeds_never_reach_the_run_cache(self):
+        _, public = self.run_full(book_spec(), infeasible=1)
+        self.assertEqual({job[9] for jobs in public for job in jobs}, {"cache"})
+        _, hidden = self.run_full(book_spec(), infeasible=1, key=THROWAWAY_KEY)
+        self.assertEqual([len(hidden), {job[9] for jobs in hidden for job in jobs}], [2, {None}])
+
+    def test_an_accepted_exemption_covers_its_private_twin(self):
+        proposal = {"policy": "M2.surface", "category": "required_place", "reason": "r" * 40}
+        spec = book_spec(mustpass_exempt=[proposal])
+        row = {"catalog_id": spec["catalog_id"], "spec_hash": verify.spec_hash(spec), "policy": "M2.surface",
+               "category": "required_place", "decision": "accept", "reviewer": {"kind": "owner"}}
+        row["signature"] = escapes.sign(row, THROWAWAY_KEY)
+        battery = StubBattery()
+        battery.private = lambda *_a, **_k: {"ran": True, "mustpass_runs": [
+            {"id": "PM.M2.surface@900000001#0", "family": "PM", "outcome": "fails"},
+            {"id": "PM.M1.other@900000001#0", "family": "PM", "outcome": "fails"}]}
+        with mock.patch.object(escapes, "accepted_records", return_value={"M2.surface": row}):
+            record, _ = self.run_full(spec, key=THROWAWAY_KEY, battery=battery)
+        self.assertEqual(record["private_mustpass"]["runs"], [{"family": "PM", "outcome": "fails", "exempt": True},
+                                                              {"family": "PM", "outcome": "fails"}])
+        self.assertFalse(record["gates"]["G8"])
+
+    def test_the_gates_lines_count_what_is_met(self):
+        rows = [{"family": "P3", "outcome": "fails", "met": True},
+                {"family": "PM", "outcome": "passes", "met": True},
+                {"family": "PM", "outcome": "fails", "met": False, "label_class": "ledger"}]
+        self.assertEqual(private.public_summary(rows), {"P3": "1/1 met", "PM": "1/2 met (ledger)"})
+        record, _ = self.run_full(book_spec(), infeasible=2, key=THROWAWAY_KEY)
+        lines = []
+        cli.print_hardened(record, out=lines.append)            # a private record counts its infeasible houses
+        self.assertTrue(any(line.endswith("infeasible 4") for line in lines), lines)
+
+    def test_infeasible_replacements_count(self):
+        record, _ = self.run_full(book_spec(), infeasible=1)
+        self.assertTrue(record["heldout"]["ok"])                        # 2 of 11 houses: within a fifth of H
+        record, _ = self.run_full(book_spec(), infeasible=2)
+        self.assertEqual(len(record["heldout"]["infeasible"]), 4)       # 4 of 12: both replacements failed too
+        self.assertFalse(record["gates"]["G6"])
+
+    def test_a_house_that_starts_solved_is_a_pass(self):
+        self.assertTrue(self.run_full(book_spec())[0]["gates"]["G6"])
+        record, _ = self.run_full(book_spec(), bad={"initial_fails": False})
+        self.assertEqual((record["heldout"]["passes_share"], record["gates"]["G6"]), (1.0, False))
+
+    def test_an_idle_run_passes_the_gap_between_two_phases(self):
+        load_domains()
+        late = {"path": "time_s", "op": "gte", "value": 10 ** 9}
+        texts = ["Say when.", "Tell me when.", "When?"]
+        phases = [{"id": "p1", "phrasings": texts, "success": [late], "budget": {"steps": 10, "time_s": 300}},
+                  {"id": "p2", "phrasings": texts, "success": [late], "budget": {"steps": 10, "time_s": 300},
+                   "start": {"after": "p1", "gap_s": 3600}}]
+        spec = {k: v for k, v in book_spec(phases=phases).items() if k not in ("instruction", "phrasings", "success",
+                                                                               "budget")}
+        config, task, _ = runner.build(spec, 0)
+        env = runner.make_env(config, task, 0)
+        _, record = verify.idle_rollout(env, task)
+        self.assertTrue(record["fails"])
+        ends = [round(h["ended_s"]) for h in env.world.s["phase"]["history"]]
+        self.assertEqual(ends, [300, 300 + 3600 + 300])                 # each phase has its whole budget
+
+    def test_only_a_house_that_cannot_be_built_is_infeasible(self):
+        load_domains()
+        torn = [{"label": "torn", "pred": {"path": "entities.{book}.type", "op": "eq", "value": "book"}}]
+        trial = verify.mode_trials(book_spec(never=torn), [0], verify.OWN)["trials"][0]
+        self.assertIn("temporal lint", trial["error"])
+        self.assertFalse(trial["infeasible"])
+        held = verify._heldout_record({"trials": [trial]}, True, [], 1)
+        self.assertIn("temporal lint", held["reference_failures"][0]["why"])
+        nowhere = [{"op": "room", "var": "lost", "type": "observatory"}] + SETUP
+        self.assertTrue(verify.mode_trials(book_spec(setup=nowhere), [0], verify.OWN)["trials"][0]["infeasible"])
+
+    def test_a_reduced_or_forced_check_is_a_debugging_run(self):
+        stop = [{"id": "X", "severity": "error", "message": "stop at S0"}]
+        with mock.patch.object(verify, "static_lints", return_value=stop):
+            def debug(**options):
+                return verify.verify_hardened(book_spec(), "full", check_log=False, **options).get("debug")
+            self.assertEqual(debug(heldout=1, gen=1), ["--heldout", "--gen"])
+            self.assertIsNone(debug(heldout=seeds.HELDOUT_N, gen=2))        # what a schema-4 spec runs with anyway
+
+
 if __name__ == "__main__":
     unittest.main()
