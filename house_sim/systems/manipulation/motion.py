@@ -42,16 +42,27 @@ def room_bounds(w, rid):
     return C.num(size[0], 4.0), C.num(size[1], 4.0)
 
 
+OFFERED_PARTS = ("handle", "grip", "base")       # what keeps a hot or sharp thing away from the hand that takes it
+
+
+def offers_handle(rec, feature="handle"):
+    """Whether the item has a handle (or the named part) to offer: declared, a feature of it, or its safe grip."""
+    return bool(rec.get("has_handle") or rec.get("handles") or rec.get("handle_rating_kg") is not None
+                or feature in (rec.get("features") or {}) or "handle" in (rec.get("safe_grips") or []))
+
+
 def present(w, eid, feature, toward):
     """Hold eid with `feature` toward `toward` for a hand-over. Presenting a sharp/pointed item's
     handle means re-gripping it by the closed blade/spine side: `presented.grip` records that, and the
     tools_vehicles hand-over check (which reads its own `_grip` record, not `presented`) is told the
-    same so a correctly presented tool is not judged tip-first."""
+    same so a correctly presented tool is not judged tip-first. A handle, grip or base the item does not have cannot
+    be offered."""
     rec = w.ent(eid)
+    require(feature not in OFFERED_PARTS or offers_handle(rec, feature), "It has no {} to offer".format(feature), "precondition")
     m = w.mut(eid)
     pres = {"feature": feature, "toward": toward}
     pointed = bool(rec.get("pointed")) or "sharp" in (rec.get("hazards") or [])
-    if pointed and feature in ("handle", "grip", "base") and toward in w.s.get("people", {}):
+    if pointed and feature in OFFERED_PARTS and toward in w.s.get("people", {}):
         pres["grip"] = "spine"
         m["_grip"] = "spine"
     m["presented"] = pres
@@ -1389,7 +1400,8 @@ def set_orientation(ctx):
         require(ctx.holding(eid), "Hold it to present it toward someone")
         # the default feature follows what the robot can tell: a sharp hazard it perceives (C.perceived_hazards: for an
         # unidentified look-alike, any member type's), never the item's hidden instance hazards
-        feature = ctx.args.get("feature") or ("handle" if rec.get("has_handle") or "sharp" in C.perceived_hazards(ctx, eid) or C.num(rec.get("temperature_c"), 21) > 50 else _default_feature(rec))
+        guarded = rec.get("has_handle") or "sharp" in C.perceived_hazards(ctx, eid) or C.num(rec.get("temperature_c"), 21) > 50
+        feature = ctx.args.get("feature") or ("handle" if guarded and offers_handle(rec) else _default_feature(rec))
         present(w, eid, feature, toward)
         if not orientation:
             return "Presenting {} {} first toward {}".format(eid, feature, toward)

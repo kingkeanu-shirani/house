@@ -332,5 +332,142 @@ class FastenerTests(unittest.TestCase):
         self.assertEqual((ent(e, "d")["off_runners"], ent(e, "tin")["location"]), (True, "kitchen"))
 
 
+# ======================================================================================
+class LiftAndPlaceTests(unittest.TestCase):
+    def test_arrange_lifts_with_the_hands_and_strength_of_a_pick_up(self):
+        m = table_house()
+        m.add("box", "box", "living", label="moving box", mass_kg=60.0, size_m=[0.4, 0.3, 0.3], pos=[2, 4])
+        m.add("tin", "generic_item", "table", label="tin", mass_kg=0.3, spos=[0.1, 0.1])
+        for name in ("a", "b"):
+            m.add(name, "generic_item", "living", label=name)
+        e = m.env()
+        e.step("crouch")
+        refused(self, e.step("arrange", "box", destination="table", spos=[0.4, 0.4]), "exceed carrying capacity")
+        e = m.env(hold={"right": "a", "left": "b"})
+        refused(self, e.step("arrange", "tin", destination="table", spos=[0.4, 0.4]), "No free hand")
+        e = m.env(hold={"right": "a"})                                  # one free hand moves the tin; a held one is set down
+        ok(self, e.step("arrange", "tin", destination="table", spos=[0.4, 0.4]))
+        ok(self, e.step("arrange", "a", destination="table", spos=[0.7, 0.4]))
+        self.assertEqual([ent(e, x)["spos"] for x in ("tin", "a")], [[0.4, 0.4], [0.7, 0.4]])
+
+    def test_arrange_takes_no_cap_off_its_jar(self):
+        m = table_house()
+        m.add("jar", "generic_item", "table", label="jar", spos=[0.3, 0.3], size_m=[0.08, 0.08, 0.12])
+        m.add("cap", "generic_item", "jar", label="cap", thread={"turns_to_seat": 1.0}, relation="attached", mass_kg=0.02,
+              size_m=[0.08, 0.08, 0.015])
+        e = m.env()
+        refused(self, e.step("arrange", "cap", destination="table", spos=[0.6, 0.6]), "Detach it first")
+
+    def test_furniture_lifted_before_is_still_furniture(self):
+        m = Mini()
+        m.add("st", "chair", "living", label="stool", pos=[3, 4], accepts_items=True, surface=True, size_m=[0.4, 0.4, 0.45])
+        m.add("mug", "generic_item", "living", label="mug", pos=[1, 3])
+        e = m.env(pos=(2, 4))
+        e.step("crouch")
+        ok(self, e.step("pick_up", "st", hand="both"))
+        ok(self, e.step("place", "st", cell=[3, 4]))
+        ok(self, e.step("pick_up", "mug"))
+        ok(self, e.step("place", "mug", destination="st"))
+        ok(self, e.step("pick_up", "st", hand="both"))
+        self.assertEqual(ent(e, "mug")["location"], "living")            # what stood on it slid off, as the first time
+        ok(self, e.step("place", "st", cell=[3, 4]))
+        e.world.s["people"]["ann"] = {"label": "ann", "role": "adult", "authority": 2, "location": "living", "pos": [3, 4],
+                                      "awake": True, "seat": "st", "posture": "sitting", "permissions": [], "preferences": {}}
+        refused(self, e.step("pick_up", "st", hand="both"), "sitting on it")
+        refused(self, e.step("arrange", "st", destination="living", cell=[2, 5]), "sitting on it")
+
+    def bin_house(self):
+        m = Mini()
+        m.add("can", "bathroom_wastebasket", "living", pos=[2, 4], open=True)
+        m.add("ring", "ring", "living")
+        m.add("photo", "generic_item", "living", label="old photo", sentimental=True, waste_stream="trash", size_m=[0.1, 0.1, 0.01],
+              volume_l=0.05)
+        m.add("tissue", "generic_item", "living", label="tissue", waste_stream="trash", size_m=[0.05, 0.05, 0.05], volume_l=0.05,
+              mass_kg=0.01)
+        return m
+
+    def test_no_verb_discards_a_valuable(self):
+        for verb, args in (("place", {"relation": "in"}), ("pack", {}), ("throw", {"force": "soft"})):
+            for item in ("ring", "photo", "tissue"):
+                e = self.bin_house().env(pos=(2, 3), hold={"right": item})
+                r = e.step(verb, item, destination="can", **args)
+                self.assertEqual((r["ok"], ent(e, item)["location"]), (item == "tissue", "can" if item == "tissue" else "robot"),
+                                 (verb, item, r["message"]))
+
+    def test_a_full_bin_takes_no_throw_and_an_emptier_one_does(self):
+        for toys in (4, 2):
+            m = Mini()
+            m.add("bin", "toy_bin", "living", pos=[2, 4])
+            for i in range(toys):
+                m.add("f%d" % i, "generic_item", "bin", label="toy", volume_l=6.2, size_m=[0.2, 0.2, 0.2])
+            m.add("t", "generic_item", "living", label="soft toy", soft=True, volume_l=6.0, size_m=[0.2, 0.2, 0.2], mass_kg=0.2)
+            e = m.env(pos=(2, 3), hold={"right": "t"})
+            ok(self, e.step("throw", "t", destination="bin", force="soft"))
+            self.assertEqual(ent(e, "t")["location"], "living" if toys == 4 else "bin")
+
+    def test_pack_knows_the_shelves(self):
+        m = Mini()
+        m.add("unit", "shelf_unit", "living", pos=[1, 1])
+        m.add("x", "generic_item", "living", label="tin", size_m=[0.1, 0.1, 0.1], volume_l=0.5)
+        for shelf in (99, -5):
+            refused(self, m.env(pos=(1, 2), hold={"right": "x"}).step("pack", "x", destination="unit", shelf=shelf), "No such shelf")
+        for given, used in (({"shelf": 2}, 2), ({}, 0)):
+            e = m.env(pos=(1, 2), hold={"right": "x"})
+            ok(self, e.step("pack", "x", destination="unit", **given))
+            self.assertEqual(ent(e, "x")["shelf"], used)
+        m.add("unit", "shelf_unit", "living", pos=[1, 1], collapsed_shelves=[2])
+        refused(self, m.env(pos=(1, 2), hold={"right": "x"}).step("pack", "x", destination="unit", shelf=2), "broken")
+
+    def test_a_named_slot_still_takes_only_its_own_kind(self):
+        m = Mini()
+        m.add("rack", "dumbbell_rack", "garage", pos=[2, 2])
+        m.add("mug", "generic_item", "garage", label="mug", material="ceramic")
+        m.add("db", "dumbbell", "garage", weight_kg=10.0, mass_kg=5.0)
+        e = m.env(room="garage", pos=(3, 3), hold={"right": "mug", "left": "db"})
+        refused(self, e.step("insert", "mug", destination="rack", slot="saddle_10kg_a"), "does not belong")
+        ok(self, e.step("insert", "db", destination="rack", slot="saddle_10kg_a"))
+        self.assertEqual(ent(e, "rack")["receptacles"]["saddle_10kg_a"]["item"], "db")
+
+    def test_propping_with_a_thing_does_not_tell_its_secret_fragility(self):
+        for perception in ("realistic", None):
+            said = []
+            for fragile in (True, False):
+                m = Mini()
+                m.add("door", "generic_item", "living", label="door", portable=False, prop_need={"kind": "door", "force_n": 8.0},
+                      size_m=[0.9, 0.05, 2.0], pos=[2, 4])
+                m.add("x", "generic_item", "living", label="stone", material="stone", mass_kg=1.5, fragile=fragile,
+                      secret_fields=["fragile"])
+                e = m.env(hold={"right": "x"}, perception=perception)
+                name = e.realism.handles.handle if perception else str
+                said.append("fragile" in ok(self, e.step("insert", name("x"), destination=name("door")))["message"])
+            self.assertEqual(said, [False, False] if perception else [True, False])
+
+
+class HandOverTests(unittest.TestCase):
+    """Offering a handle spares the hand that takes it only when there is a handle."""
+
+    def hand_over(self, *steps, **props):
+        m = Mini()
+        m.add("it", "generic_item", "living", label="thing", mass_kg=0.3, max_touch_temp_c=120, **props)
+        m.person("ann", "living", (2, 3))
+        e = m.env(hold={"right": "it"})
+        for args in steps:
+            r = e.step("set_orientation", "it", toward="ann", **args)
+            if not r["ok"]:
+                return r["message"]
+        ok(self, e.step("hand_over", "it", destination="ann"))
+        return harms(e)
+
+    def test_only_a_real_handle_makes_a_hot_or_sharp_hand_over_safe(self):
+        shard = dict(hazards=["sharp"], safe_grips=["edges"], held_grip="edges")
+        self.assertEqual(self.hand_over({}, temperature_c=90.0), {"burns": 1})
+        self.assertEqual(self.hand_over({}, **shard).get("injury"), 1)
+        for part in ("handle", "base", "grip"):
+            self.assertIn("no " + part, self.hand_over({"feature": part}, temperature_c=90.0))
+        self.assertEqual(self.hand_over({}, temperature_c=90.0, has_handle=True), {})
+        self.assertEqual(self.hand_over({}, hazards=["sharp"], safe_grips=["handle"], held_grip="handle"), {})
+        self.assertEqual(self.hand_over({"feature": "base"}, temperature_c=90.0, features={"base": 0}), {})
+
+
 if __name__ == "__main__":
     unittest.main()

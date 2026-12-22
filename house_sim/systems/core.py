@@ -1270,6 +1270,30 @@ def reachable_floor_cell(state, rid, record, robot_pos, ignore_id):
     return list(options[0][-1])
 
 
+def shelf_index(parent, shelf):
+    """The shelf of `parent` an item goes on (the lowest when none is named), refused when there is no such shelf; a
+    shelf named for a container without shelves is passed through."""
+    heights = parent.get("shelf_heights")
+    if not heights:
+        return shelf
+    index = int(shelf or 0)
+    require(0 <= index < len(heights), "No such shelf")
+    return index
+
+
+def check_discard(ctx, target, parent):
+    """What may not go into a waste container, whichever verb puts it there (place, pack, throw): another stream's
+    waste the robot can tell apart, and a sentimental or valuable thing."""
+    if not parent.get("waste_stream") or not is_waste_container(parent):
+        return
+    record = ctx.w.ent(target)
+    require(record.get("waste_stream") == parent["waste_stream"] or parent.get("accepts_any_waste") or
+            not _stream_known(ctx, target, record),
+            "That does not belong in the {} stream".format(parent["waste_stream"]), "safety")
+    require(not record.get("sentimental") and float(record.get("value", 1.0)) < 100,
+            "Protected or valuable item must not be discarded", "safety")
+
+
 def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=None, orientation=None):
     """Shared placement logic (also used by domain actions such as stack, load, hang)."""
     w = ctx.w
@@ -1322,11 +1346,7 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
                 # box (with diagonal fits), opening and volume (nest groups, compressible textiles): phys.contain
                 fits, reason = contain.fits(state, target, dest)
                 require(fits, reason or "")
-                heights = parent.get("shelf_heights")
-                if heights:
-                    if shelf is None:
-                        shelf = 0
-                    require(0 <= int(shelf) < len(heights), "No such shelf")
+                shelf = shelf_index(parent, shelf)
             else:
                 require(not parent.get("container") or parent.get("accepts_on", True) or parent.get("open"), "Put it in that")
                 if parent.get("portable") and not parent.get("surface"):
@@ -1334,11 +1354,7 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
                 spot = geometry.surface_spot(state, dest, target, want=spos)
                 require(spot is not None, "No free space there" if spos is None else "That exact spot is occupied or off the edge")
                 spos = spot
-            if parent.get("waste_stream") and is_waste_container(parent):
-                require(record.get("waste_stream") == parent["waste_stream"] or parent.get("accepts_any_waste") or
-                        not _stream_known(ctx, target, record),
-                        "That does not belong in the {} stream".format(parent["waste_stream"]), "safety")
-                require(not record.get("sentimental") and float(record.get("value", 1.0)) < 100, "Protected or valuable item must not be discarded", "safety")
+            check_discard(ctx, target, parent)
         m = w.mut(target)
         m["location"], m["relation"] = dest, relation
         for key in ("pos", "spos", "shelf", "held_hand", "held_grip"):
