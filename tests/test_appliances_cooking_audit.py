@@ -221,5 +221,144 @@ class CarryWarningTests(unittest.TestCase):
                 self.assertEqual(self.carry("kitchen", [5, 6], text, "pat"), [] if warned else [CARRIED])
 
 
+class CoffeeTests(unittest.TestCase):
+    def brew(self, env, carafe, seconds=900, **reservoir):
+        """Empty the carafe, fill the reservoir (when given) and brew."""
+        if reservoir:
+            poke(env, carafe, liquid_l=0.0)
+            poke(env, "cm", **reservoir)
+        ok(env, "brew", "cm")
+        wait(env, seconds)
+        return ent(env, carafe)
+
+    def test_spent_grounds_make_weak_coffee(self):
+        kit, built = drip_kit()
+        env = kit.env()
+        ok(env, "approach", "cm")
+        first = self.brew(env, built["carafe"])["_coffee"]["strength_g_per_l"]
+        self.assertAlmostEqual(first, 55.0, delta=0.5)
+        second = self.brew(env, built["carafe"], liquid="water", liquid_l=1.2)
+        self.assertEqual(second["liquid"], "coffee")
+        self.assertAlmostEqual(second["_coffee"]["strength_g_per_l"], 11.0, delta=0.5)        # a fifth, like a used pod
+
+    def test_grounds_of_a_brew_stopped_half_way_are_spent_and_fresh_ones_are_not(self):
+        kit, built = drip_kit()
+        kit.item("fresh", "counter_2", grind="medium", size_m=[0.08, 0.08, 0.03], mass_kg=0.066,
+                 food={"kind": "ground_coffee", "cat": "beverage", "phase": "powder", "qty_g": 66.0})
+        env = kit.env()
+        ok(env, "approach", "cm")
+        self.brew(env, built["carafe"], seconds=120)
+        ok(env, "cancel", "cm")
+        self.assertTrue(ent(env, "grounds")["spent"])
+        poke(env, "grounds", location="counter_2", relation="on", spos=[1.0, 0.1])
+        poke(env, "fresh", location=built["brew_basket"], relation="in")
+        self.assertAlmostEqual(self.brew(env, built["carafe"], liquid="water", liquid_l=1.2)["_coffee"]["strength_g_per_l"],
+                               55.0, delta=0.5)
+
+    def test_a_descaled_and_rinsed_machine_makes_good_coffee(self):
+        kit, built = drip_kit(grounds=0.0, liquid="descaler", liquid_l=1.8, _scale=0.8)
+        env = kit.env()
+        ok(env, "approach", "cm")
+        self.assertTrue(self.brew(env, built["carafe"], 1500)["_coffee"]["acidic"])
+        acidic = [self.brew(env, built["carafe"], 1200, liquid="water", liquid_l=1.8)["_coffee"]["acidic"] for _ in range(3)]
+        self.assertEqual(acidic, [True, True, False])                       # two rinses clear it, one does not
+
+    def test_the_warmer_holds_every_pot_for_its_two_hours(self):
+        kit, built = drip_kit()
+        env = kit.env()
+        ok(env, "approach", "cm")
+        self.brew(env, built["carafe"], 900 + 7300)
+        self.assertFalse(ent(env, "cm")["on"])
+        self.brew(env, built["carafe"], 460 + 3600, liquid="water", liquid_l=1.2)
+        self.assertTrue(ent(env, "cm")["on"])
+        self.assertGreater(AC.liquid_c(ent(env, built["carafe"])), 75.0)
+        wait(env, 4000)
+        self.assertFalse(ent(env, "cm")["on"])
+
+    def test_every_overflowing_brew_is_charged(self):
+        kit, built = drip_kit(grounds=120.0)
+        env = kit.env()
+        ok(env, "approach", "cm")
+        self.brew(env, built["carafe"])
+        self.assertEqual(harms(env).count("coffee_basket_overflow"), 1)
+        self.brew(env, built["carafe"], liquid="water", liquid_l=1.2)
+        self.assertEqual(harms(env).count("coffee_basket_overflow"), 2)
+
+    def espresso(self, water, cup_l=0.09):
+        kit = Kit("electric_coil")
+        built = B.build_espresso(kit.p, "counter_1", eid="em", water_l=water)
+        kit.item("cup", "em", label="espresso cup", material="ceramic", size_m=[0.07, 0.07, 0.06], mass_kg=0.12,
+                 accepts_items=True, container=True, capacity_l=cup_l, liquid_container=True, liquid_l=0.0)
+        kit.c["entities"]["em"]["on"] = True
+        kit.c["entities"][built["portafilter"]]["espresso"] = {"dose_g": 18.0, "grind": "fine", "tamped": True, "puck": False}
+        env = kit.env()
+        wait(env, 600)
+        ok(env, "approach", "em")
+        return env
+
+    def test_a_shot_has_bounds(self):
+        env = self.espresso(0.15)
+        for args in ({"seconds": -60}, {"yield_g": 1000}, {"yield_g": -5}, {"yield_g": 130}, {"steep_s": -1}):
+            with self.subTest(args):
+                refused(env, "brew", "em", **args)
+        self.assertEqual((ent(env, "em")["liquid_l"], ent(env, "cup")["liquid_l"]), (0.15, 0.0))
+        ok(env, "brew", "em", yield_g=36)
+        self.assertAlmostEqual(ent(env, "cup")["liquid_l"], 0.036, places=4)
+        self.assertAlmostEqual(ent(env, "em")["liquid_l"], 0.15 - 0.036 - 0.03, places=4)
+
+    def test_a_shot_too_big_for_the_cup_runs_over(self):
+        env = self.espresso(1.5)
+        ok(env, "brew", "em", yield_g=120)
+        self.assertAlmostEqual(ent(env, "cup")["liquid_l"], 0.09, places=4)
+        self.assertEqual(harms(env), ["coffee_cup_overflow"])
+
+    def test_grinding_twice_adds_up(self):
+        kit = Kit("electric_coil")
+        kit.add("grinder", "coffee_grinder", "counter_2")
+        kit.item("beans", "grinder", size_m=[0.08, 0.08, 0.08], mass_kg=0.2, relation="in",
+                 food={"kind": "coffee_beans", "cat": "beverage", "phase": "granular", "qty_g": 200.0})
+        kit.item("jar", "counter_2", material="glass", size_m=[0.1, 0.1, 0.12], mass_kg=0.3, accepts_items=True,
+                 container=True, capacity_l=0.6, inner_size_m=[0.09, 0.09, 0.11])
+        env = kit.env()
+        ok(env, "approach", "grinder")
+        ok(env, "grind_coffee", "grinder", "jar", grams=20)
+        ok(env, "grind_coffee", "grinder", "jar", grams=100)
+        pile = next(r for r in env.world.s["entities"].values() if r.get("label") == "ground coffee")
+        self.assertEqual((pile["food"]["qty_g"], pile["mass_kg"]), (120.0, 0.12))
+        self.assertAlmostEqual(pile["volume_l"], 120 / 360.0, places=3)
+
+
+class CookedMassTests(unittest.TestCase):
+    def on_heat(self, heat, vessel, **food):
+        kit = Kit("electric_coil")
+        bid = kit.k["burner_lf"]
+        kit.item("pan", bid, **vessel)
+        kit.item("food", "pan", relation="in", temperature_c=20.0, **food)
+        kit.c["entities"][bid]["settings"]["heat"] = heat
+        return kit.env()
+
+    def test_soup_boils_down_to_its_solids_and_then_burns(self):
+        env = self.on_heat("low", SAUCEPAN, size_m=[0.12, 0.12, 0.04], mass_kg=0.5, volume_l=0.5,
+                           food={"kind": "soup", "cat": "prepared", "phase": "liquid", "qty_g": 500.0})
+        wait(env, 3600)
+        self.assertTrue(300.0 < ent(env, "food")["food"]["qty_g"] < 400.0)  # reduced by a third: still soup
+        self.assertFalse(ent(env, "pan")["_vessel"].get("boil_dry"))
+        wait(env, 7200)
+        self.assertGreater(ent(env, "food")["food"]["qty_g"], 70.0)         # 15 % solids do not evaporate
+        self.assertTrue(ent(env, "pan")["_vessel"]["scorched"])             # left on the heat it still boils dry and burns
+
+    def test_rendered_fat_leaves_the_bacon(self):
+        from tests.test_appliances_cooking import FRYPAN
+        env = self.on_heat("medium", FRYPAN, cook_profile="bacon", size_m=[0.25, 0.14, 0.004], mass_kg=0.2,
+                           food={"kind": "bacon", "cat": "meat", "phase": "solid", "qty_g": 200.0, "raw": True})
+        wait(env, 1200)
+        bacon = ent(env, "food")
+        rendered = bacon["_cook"]["rendered_g"]
+        self.assertAlmostEqual(rendered, 56.0, delta=0.5)
+        self.assertAlmostEqual(bacon["food"]["qty_g"], 200.0 - rendered, delta=0.1)
+        self.assertAlmostEqual(bacon["mass_kg"], (200.0 - rendered) / 1000.0, places=3)
+        self.assertAlmostEqual(ent(env, "pan")["liquid_l"], rendered / 900.0, places=3)
+
+
 if __name__ == "__main__":
     unittest.main()

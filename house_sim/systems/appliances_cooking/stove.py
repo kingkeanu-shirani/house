@@ -41,6 +41,8 @@ BOIL_OVER_MIN_L = 0.02
 # bottom browns and then burns onto the pan once the dry metal passes ~150 C (milk solids and sugars char at 150-200 C)
 RESIDUE_SCORCH_C = 150.0
 CLEAN_BOIL_LIQUIDS = ("water", "salted_water", "tea", "coffee", "descaler")     # leave scale or a stain, nothing that burns
+FOOD_WATER_FRAC = 0.85     # water in a liquid food (soup, sauce, stew): only that evaporates (_cook.water_frac: what is left)
+DRY_WATER_FRAC = 0.1       # boiled down to this it is a solid residue
 UNATTENDED_LIMIT_S = 600.0
 UNATTENDED_LIMIT_HOT_S = 120.0
 UNLIT_VIOLATION_S = 8.0
@@ -126,6 +128,10 @@ def specific_heat(rec):
     return C.num(rec.get("specific_heat"), SPECIFIC_HEAT.get(C.mat(rec), 600.0))
 
 
+def water_frac(food_rec):
+    return C.num((food_rec.get("_cook") or {}).get("water_frac"), FOOD_WATER_FRAC)
+
+
 def contents_profile(state, vid):
     """(liquid_l, liquid kind, liquid mass kg, liquid heat capacity J/K, solids J/K, liquid food ids, foam factor, oil)."""
     rec = state["entities"][vid]
@@ -145,7 +151,8 @@ def contents_profile(state, vid):
             continue
         f = crec["food"]
         m = C.mass_kg(crec)
-        if f.get("phase") in ("liquid",) or (f.get("phase") == "paste" and (f.get("cat") == "sauce" or any(k in C.food_kind(crec) for k in SAUCY))):
+        if (f.get("phase") in ("liquid",) or (f.get("phase") == "paste" and (f.get("cat") == "sauce" or any(k in C.food_kind(crec) for k in SAUCY)))) \
+                and water_frac(crec) > DRY_WATER_FRAC:
             liquid_foods.append(c)
             liq_mass += m
             liq_cap += m * 3800.0
@@ -551,7 +558,7 @@ def _evaporate(w, vid, prof, kg):
         frec = state["entities"][fid]
         f = frec.get("food") or {}
         grams = C.num(f.get("qty_g"), C.num(frec.get("mass_kg"), 0.5) * 1000.0)
-        water_g = grams * 0.85
+        water_g = grams * water_frac(frec)
         take_g = min(water_g, kg * 1000.0)
         if take_g <= 0:
             continue
@@ -564,6 +571,7 @@ def _evaporate(w, vid, prof, kg):
             fm["volume_l"] = C.rnd(C.num(frec.get("volume_l")) * ratio, 4)
         hv = C.mut_hidden(w, fid, "_cook")[1]
         hv["reduced_g"] = C.rnd(C.num(hv.get("reduced_g")) + take_g, 2)
+        hv["water_frac"] = C.rnd((water_g - take_g) / new_g, 5) if new_g > 0 else 0.0
         removed += take_g / 1000.0
         kg -= take_g / 1000.0
     return removed

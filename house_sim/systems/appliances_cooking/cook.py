@@ -509,17 +509,22 @@ def cues(rec, prof, name, hc, hctx, surf, core):
 
 
 def _render_fat(w, eid, prof, hctx, dt):
-    """Bacon renders fat into the pan or the griddle's grease trough."""
+    """Bacon renders fat (render_g_per_kg of its raw mass) into the pan or the griddle's grease trough."""
     state = w.s
     rec = state["entities"][eid]
     hc = dict(rec.get("_cook") or {})
-    total = C.mass_kg(rec) * C.num(prof.get("render_g_per_kg"))
     done = C.num(hc.get("rendered_g"))
-    if done >= total:
+    total = (C.mass_kg(rec) + done / 1000.0) * C.num(prof.get("render_g_per_kg"))
+    if done >= total - 0.01:
         return
     g = min(total - done, total * dt / 480.0)
     hc["rendered_g"] = C.rnd(done + g, 2)
-    w.mut(eid)["_cook"] = hc
+    m = w.mut(eid)
+    m["_cook"] = hc
+    f = m.get("food") or {}
+    if f.get("qty_g") is not None:
+        m["food"] = dict(f, qty_g=C.rnd(C.num(f["qty_g"]) - g, 2))
+    m["mass_kg"] = C.rnd(max(0.0, C.num(m.get("mass_kg")) - g / 1000.0), 5)
     holder = hctx.get("vessel") or hctx.get("appliance")
     hrec = state["entities"].get(holder) or {}
     if hrec.get("ac_kind") == "griddle":
