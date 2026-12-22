@@ -81,13 +81,15 @@ def classify(record):
     hard = next((cls for cls, names in HARD_MATERIALS if names & _words(material)), None)
     if "oil" in words or food.get("oily"):
         return "oil", kg
-    if hard and not food:
+    # plastic is what a generic item is made of when nobody said: its label decides first
+    by_label = hard == "plastic" and record.get("type") == "generic_item"
+    if hard and not food and not by_label:
         return hard, kg                         # a butter knife is steel, not dairy
     if words & MEAT_WORDS:
         return "meat", kg
     if words & DAIRY_WORDS:
         return "dairy", kg
-    if hard:
+    if hard and not by_label:
         return hard, kg
     if words & {"citrus", "orange", "lemon"} or "lime" in words and food:
         return "citrus", kg
@@ -109,6 +111,8 @@ def classify(record):
         return "brown", kg
     if record.get("treated"):
         return "treated_wood", kg
+    if hard:
+        return hard, kg
     if material in ("produce", "plant", "wood"):
         return "green" if material != "wood" else "brown", kg
     return "unknown", kg

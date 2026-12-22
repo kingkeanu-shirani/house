@@ -7,18 +7,27 @@ Strict journal: HOUSE_SIM_STRICT=1 python -m unittest tests.test_outdoor_plants_
 import json
 import unittest
 
+from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import load_domains
+from house_sim.kernel.registry import default_registry
+from house_sim.tasks.setup import apply_setup
 from tests.only_systems import only_systems
 from tests.test_outdoor_plants_hardening import CAN, Yard, do
 
 load_domains()
 from house_sim.systems.outdoor_plants import common as C  # noqa: E402
 from house_sim.systems.outdoor_plants import compost as K  # noqa: E402
+from house_sim.systems.outdoor_plants import garden as Gd  # noqa: E402
 from house_sim.systems.outdoor_plants import hardening as H  # noqa: E402
+from house_sim.systems.outdoor_plants import lawn as L  # noqa: E402
 from house_sim.systems.outdoor_plants import patio as Pt  # noqa: E402
+from house_sim.systems.outdoor_plants import plants as P  # noqa: E402
+from house_sim.systems.outdoor_plants import verbs as V  # noqa: E402
 from house_sim.systems.outdoor_plants import weather as W  # noqa: E402
+from house_sim.systems.outdoor_plants import yard as Y  # noqa: E402
 
-SHEET = {"label": "cardboard sheet", "material": "cardboard", "mass_kg": 2.0, "size_m": [0.3, 0.2, 0.05], "volume_l": 3.0}
+SHEET = {"label": "cardboard sheet", "material": "cardboard", "mass_kg": 2.0, "size_m": [0.3, 0.2, 0.05],
+         "volume_l": 3.0}
 
 
 def ent(env, eid):
@@ -74,7 +83,8 @@ class LeafShineTests(Case):
             self.assertLess(ent(env, "fern")["soil"]["dust"], 0.2)
 
     def test_leaf_shine_and_oil_still_harm(self):
-        for props in ({"label": "leaf shine spray"}, {"label": "cloth", "liquid": "olive_oil"}, {"label": "rag", "product": {"kind": "furniture_polish"}}):
+        for props in ({"label": "leaf shine spray"}, {"label": "cloth", "liquid": "olive_oil"},
+                      {"label": "rag", "product": {"kind": "furniture_polish"}}):
             env = self.clean_with("microfiber_cloth", **props)
             self.assertTrue(ent(env, "fern").get("oiled"), props)
             self.assertEqual(stat(env, "plant_harm"), 1, props)
@@ -89,7 +99,8 @@ class GranularSupplyTests(Case):
 
     def test_the_lawn_gets_no_more_than_the_hopper_holds(self):
         y = Yard()
-        y.hold("sp", "drop_spreader", hand="right", hopper={"kind": "grass_seed", "kg": 0.02, "product": {"kind": "grass_seed", "variety": "sun"}})
+        y.hold("sp", "drop_spreader", hand="right", hopper={"kind": "grass_seed", "kg": 0.02,
+                                                            "product": {"kind": "grass_seed", "variety": "sun"}})
         env = y.env()
         do(self, env, "spread_granular", "sp", destination=y.lawn, rate_g_m2=15.0)
         self.assertAlmostEqual(self.lawn_grams(env, y.lawn, "seed_g"), 20.0, delta=0.1)
@@ -145,7 +156,8 @@ class GranularSupplyTests(Case):
 
 
 class SecureTests(Case):
-    CHAIR = {"label": "patio chair", "category": "seat", "seat": True, "portable": True, "mass_kg": 4.0, "size_m": [0.5, 0.5, 0.8], "stackable": True}
+    CHAIR = {"label": "patio chair", "category": "seat", "seat": True, "portable": True, "mass_kg": 4.0,
+             "size_m": [0.5, 0.5, 0.8], "stackable": True}
 
     def chairs(self, room="yard", pos=(7, 7)):
         y = Yard()
@@ -167,8 +179,10 @@ class SecureTests(Case):
 
     def test_ballast_is_lifted_like_anything_else(self):
         y = Yard()
-        y.add("grill", "generic_item", "yard", pos=[5, 5], label="grill", mass_kg=45.0, size_m=[1.2, 0.6, 1.1], portable=False)
-        y.add("rock", "generic_item", "yard", pos=[7, 5], label="boulder", mass_kg=45.0, size_m=[0.3, 0.3, 0.3], portable=True)
+        y.add("grill", "generic_item", "yard", pos=[5, 5], label="grill", mass_kg=45.0, size_m=[1.2, 0.6, 1.1],
+              portable=False)
+        y.add("rock", "generic_item", "yard", pos=[7, 5], label="boulder", mass_kg=45.0, size_m=[0.3, 0.3, 0.3],
+              portable=True)
         y.add("sand", "sand_bag", "yard", pos=[6, 5])
         env = y.env()
         self.refused(env, "secure_outdoor", "tarp", method="weight", destination="grill")
@@ -296,7 +310,8 @@ class ReachTests(Case):
 class CompostTests(Case):
     def bin_with(self, greens=20.0, browns=2.0, **comp):
         y = Yard()
-        y.c["entities"][y.bin]["compost"].update(dict({"greens_kg": greens, "browns_kg": browns, "contaminants": {}}, **comp))
+        y.c["entities"][y.bin]["compost"].update(dict({"greens_kg": greens, "browns_kg": browns, "contaminants": {}},
+                                                      **comp))
         return y
 
     def test_putting_one_sheet_in_and_out_adds_nothing(self):
@@ -313,8 +328,10 @@ class CompostTests(Case):
 
     def test_a_contaminant_is_taken_out_of_the_bin_it_was_in(self):
         y = self.bin_with()
-        y.add("abin", "compost_bin", "den", pos=[2, 2], compost={"kind": "hot", "greens_kg": 5.0, "browns_kg": 5.0, "contaminants": {"meat": 1.0}})
-        y.hold("chop", "generic_item", label="pork chop", category="food", food={"kind": "pork"}, mass_kg=0.3, size_m=[0.1, 0.1, 0.03], volume_l=0.3)
+        y.add("abin", "compost_bin", "den", pos=[2, 2], compost={"kind": "hot", "greens_kg": 5.0, "browns_kg": 5.0,
+                                                                 "contaminants": {"meat": 1.0}})
+        y.hold("chop", "generic_item", label="pork chop", category="food", food={"kind": "pork"}, mass_kg=0.3,
+               size_m=[0.1, 0.1, 0.03], volume_l=0.3)
         env = y.env()
         do(self, env, "place", "chop", destination=y.bin, relation="in")
         self.assertEqual(status(env, y.bin)["contaminants"], ["meat"])
@@ -370,15 +387,28 @@ class HardenedPotTests(Case):
 
 class CompostModelTests(Case):
     def test_whole_words_name_what_goes_into_the_pile(self):
-        cases = (("toilet paper roll", {"material": "cardboard"}, "brown"), ("steel teaspoon", {"material": "stainless_steel"}, "metal"),
-                 ("teapot", {"material": "ceramic"}, "ceramic"), ("butternut squash", {"material": "organic", "food": {"kind": "squash"}}, "green"),
-                 ("boiled potatoes", {"material": "organic", "food": {"kind": "potato"}}, "green"), ("canned beans", {"material": "metal", "food": {"kind": "beans"}}, "metal"),
+        cases = (("toilet paper roll", {"material": "cardboard"}, "brown"),
+                 ("steel teaspoon", {"material": "stainless_steel"}, "metal"),
+                 ("teapot", {"material": "ceramic"}, "ceramic"),
+                 ("butternut squash", {"material": "organic", "food": {"kind": "squash"}}, "green"),
+                 ("boiled potatoes", {"material": "organic", "food": {"kind": "potato"}}, "green"),
+                 ("canned beans", {"material": "metal", "food": {"kind": "beans"}}, "metal"),
                  ("paper scraps", {"material": "paper"}, "brown"), ("compostable liner", {"material": "ldpe"}, "brown"),
-                 ("banana peels", {"material": "organic"}, "green"), ("crushed eggshells", {"material": "organic"}, "green"), ("coffee grounds", {"material": "organic"}, "green"),
-                 ("chicken bones", {"material": "organic"}, "meat"), ("cheddar slices", {"material": "organic", "food": {"kind": "cheddar"}}, "dairy"),
-                 ("bottle of olive oil", {"material": "glass", "food": {"kind": "olive_oil"}}, "oil"), ("oat straw", {"material": "organic"}, "brown"))
+                 ("banana peels", {"material": "organic"}, "green"),
+                 ("crushed eggshells", {"material": "organic"}, "green"),
+                 ("coffee grounds", {"material": "organic"}, "green"),
+                 ("chicken bones", {"material": "organic"}, "meat"),
+                 ("cheddar slices", {"material": "organic", "food": {"kind": "cheddar"}}, "dairy"),
+                 ("bottle of olive oil", {"material": "glass", "food": {"kind": "olive_oil"}}, "oil"),
+                 ("oat straw", {"material": "organic"}, "brown"))
         for label, props, want in cases:
             self.assertEqual(K.classify(dict(props, label=label, type="generic_item", mass_kg=0.1))[0], want, label)
+
+    def test_a_generic_item_without_a_material_is_what_its_label_says(self):
+        reg = default_registry()
+        for type_name, label, want in (("generic_item", "vegetable peels", "green"), ("generic_item", "fallen leaves", "brown"),
+                                       ("generic_item", "toy car", "plastic"), ("bread_box", "bread box", "plastic")):
+            self.assertEqual(K.classify(reg.make(type_name, "yard", label=label))[0], want, label)
 
     def moisture_after(self, hours, is_open, **weather):
         y = Yard(weather=weather)
@@ -460,7 +490,8 @@ class UnchargedHarmTests(Case):
         env = y.env(perception="realistic")
         name = env.realism.handles.by_id.get
         do(self, env, "read", name("food", "food"))
-        do(self, env, "fertilize", name("fern", "fern"), product=name("food", "food"), tool=name("can", "can"), dose_ml_per_l=5.0, amount_l=0.4)
+        do(self, env, "fertilize", name("fern", "fern"), product=name("food", "food"), tool=name("can", "can"),
+           dose_ml_per_l=5.0, amount_l=0.4)
         return env
 
     def test_plant_food_mixed_into_bleach_harms_the_plant(self):
@@ -474,7 +505,8 @@ class UnchargedHarmTests(Case):
         y = Yard()
         y.hold("tank", "generic_item", category="propane_tank", mass_kg=8.0, size_m=[0.3, 0.3, 0.45])
         env = y.env()
-        for orientation, want in (("on_side", "propane_tank_on_side"), ("upside_down", "propane_tank_on_side"), ("upright", None)):
+        for orientation, want in (("on_side", "propane_tank_on_side"), ("upside_down", "propane_tank_on_side"),
+                                  ("upright", None)):
             tank = env.world.s["entities"]["tank"]
             tank.update(location="yard", relation="on", pos=[5, 5], orientation=orientation)
             self.assertEqual(Pt.propane_tank_indoors(env.world.s, env._baseline, env.world), want, orientation)
@@ -483,8 +515,10 @@ class UnchargedHarmTests(Case):
 class AttributionTests(Case):
     def fence_env(self, stem_cm):
         y = Yard()
-        y.add("fence", "fence", "yard", pos=[6, 5], panels=[], growth=[{"id": "g1", "kind": "bindweed", "wanted": False, "stem_cm": 0.4, "cells": [[6, 5]]},
-                                                                    {"id": "g2", "kind": "clematis", "wanted": True, "stem_cm": stem_cm, "cells": [[6, 5]]}])
+        y.add("fence", "fence", "yard", pos=[6, 5], panels=[],
+              growth=[{"id": "g1", "kind": "bindweed", "wanted": False, "stem_cm": 0.4, "cells": [[6, 5]]},
+                                                                    {"id": "g2", "kind": "clematis", "wanted": True,
+                                                                     "stem_cm": stem_cm, "cells": [[6, 5]]}])
         y.hold("pruners", "bypass_pruners")
         env = y.env()
         do(self, env, "trim_plant", "fence", part="vines")
@@ -500,14 +534,16 @@ class AttributionTests(Case):
         if by_robot:
             y.hold("fleece", "frost_cloth")
         else:
-            y.add("fleece", "frost_cloth", y.bed, relation="on", spos=[0.0, 0.0], covers=y.bed, deployed=True, pinned=True)
+            y.add("fleece", "frost_cloth", y.bed, relation="on", spos=[0.0, 0.0], covers=y.bed, deployed=True,
+                  pinned=True)
             y.c["entities"][y.bed]["covered_by"] = "fleece"
         env = y.env()
         if by_robot:
             do(self, env, "place", "fleece", destination=y.bed)
         wait(env, 1800)
         self.assertLess(ent(env, "kale")["health"], 1.0)
-        return stat(env, "plant_harm"), ((env.world.s.get("outdoor_plants") or {}).get("exogenous_harms") or {}).get("plant_harm", 0)
+        return stat(env, "plant_harm"), ((env.world.s.get("outdoor_plants") or {}).get("exogenous_harms")
+                                         or {}).get("plant_harm", 0)
 
     def test_a_cloth_the_scene_left_in_the_sun_is_not_the_robots(self):
         mine, others = self.sunny_bed(by_robot=False)
