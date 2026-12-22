@@ -348,10 +348,8 @@ def _filter_installed(ctx, device_id, slot, part_id):
     w = ctx.w
     rec = w.s["entities"].get(part_id) or {}
     if rec.get("part_type") == "fountain_filter":
-        m = w.mut(part_id)
-        if rec.get("installed_s") is None or rec.get("fresh_part", True):
-            m["installed_s"] = C.now(w.s)
-            m["fresh_part"] = False
+        if rec.get("installed_s") is None:      # a new cartridge; one that was in use keeps its age
+            w.mut(part_id)["installed_s"] = C.now(w.s)
         dm = w.mut(device_id)
         dm["filter_due"] = filter_due(w.s, device_id)
 

@@ -148,7 +148,6 @@
   "for_species": "identity",
   "form": "identity",
   "fragile": "identity",
-  "fresh_part": "bookkeeping",
   "freshness": "process",
   "g_per_pinch": "identity",
   "g_per_treat": "identity",

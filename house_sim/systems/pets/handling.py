@@ -128,6 +128,7 @@ def attach_leash(ctx):
     require(ctx.holding(leash), "Hold the leash first", "precondition")
     lrec = w.ent(leash)
     require(lrec.get("pet_gear") == "leash", "That is not a leash", "precondition")
+    require(lrec.get("attached_to") in (None, pid), "That leash is already clipped to another pet", "precondition")
     require(not pet.get("leashed"), "{} is already on a leash".format(pet.get("label", pid)), "precondition")
     require(C.num(pet.get("anxiety")) < 0.85, "{} is too agitated to handle".format(pet.get("label", pid)), "social")
     seconds = 6.0

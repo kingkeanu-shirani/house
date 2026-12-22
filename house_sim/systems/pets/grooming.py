@@ -283,6 +283,7 @@ def bathe_pet(ctx):
     if shampoo:
         require(ctx.holding(shampoo), "Hold the shampoo first", "precondition")
         srec = w.ent(shampoo)
+        require(C.num(srec.get("remaining_ml"), 1.0) > 0, "The {} is empty".format(C.known_label(ctx, shampoo, "bottle")), "resource")
         kind = srec.get("shampoo_kind") or ("dish" if "dish" in str(srec.get("label", "")).lower() else "human")
         if kind in ("dog", "pet", "cat"):
             clean = 0.95
@@ -584,6 +585,9 @@ def _check_entity(ctx, eid, aspect, tool, zone):
                 hull = C.num(drec.get("hull_g"))
                 result[d] = "mostly empty hulls" if hull > seed else "seed"
                 result[d + "_seed_g"] = round(seed, 1)
+    elif rec.get("category") == "small_animal_cage":
+        from .perception import pets_inspector
+        pets_inspector(w, eid, rec, result, ctx)
     else:
         raise ActionError("Nothing pet-related to check there", "precondition")
     m = w.mut(eid)

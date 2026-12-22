@@ -4,6 +4,7 @@ that must keep working (the right way to do the task, or the harm that must stil
 Scenes reuse tests/test_pets.py's small hand-built house, so they run with only core+pets loaded or with every domain,
 normally and with HOUSE_SIM_STRICT=1. Cleaning's products are used only when that domain is loaded.
 """
+import json
 import unittest
 
 from house_sim.kernel.plugins import ACTIONS, load_domains
@@ -750,6 +751,192 @@ class Rates(unittest.TestCase):
             left.append(pet(env, "dog_1")["coat"]["loose_hair_g"])
         self.assertAlmostEqual(left[0], left[1], delta=0.5)
         self.assertLess(left[1], 20.0)
+
+
+# ----------------------------------------------------------------------
+# habitats and equipment
+
+STOCK = [{"species": "neon", "count": 10, "level": "mid", "ration_g": 0.004, "mass_g": 0.5, "health": 1.0}]
+
+
+class Habitats(unittest.TestCase):
+    def _fountain(self, new=False):
+        h = House()
+        h.add("fountain", "pet_water_fountain", "living", pos=[5, 4], open=True, on=False)
+        h.add("filt", "fountain_filter", "fountain", installed_s=-40 * DAY, relation="part", slot="filter")
+        h.c["entities"]["fountain"]["slots"]["filter"]["item"] = "filt"
+        h.add("fresh", "fountain_filter", "table")
+        env = h.env("living", [5, 6])
+        step(env, "wait", seconds=30)
+        ok(self, step(env, "approach", "fountain"))
+        ok(self, step(env, "crouch"))
+        self.assertTrue(ent(env, "fountain")["filter_due"])
+        ok(self, step(env, "uninstall", "fountain", slot="filter"))
+        part = "filt"
+        if new:
+            env.world.s["entities"]["fresh"].update(location="robot", relation="held", held_hand="left")
+            env.world.s["robot"]["hands"]["left"] = part = "fresh"
+        ok(self, step(env, "install", part, "fountain", slot="filter"))
+        step(env, "wait", seconds=30)
+        return ent(env, "fountain")["filter_due"]
+
+    def test_only_a_new_filter_is_a_fresh_one(self):
+        self.assertTrue(self._fountain())
+        self.assertFalse(self._fountain(new=True))
+
+    def test_the_tanks_own_old_water_is_no_water_change(self):
+        h = House()
+        h.add("tank", "aquarium", "living", pos=[5, 4], open=True, stock=STOCK, _bacteria=0.0)
+        h.c["entities"]["tank"]["water"].update(ammonia_ppm=2.0, nitrite_ppm=1.0)
+        h.add("siphon", "gravel_siphon", "table")
+        h.add("bucket", "generic_item", "living", pos=[6, 6], label="bucket", category="bucket", liquid_container=True, liquid_l=0.0, capacity_l=40.0)
+        env = h.env("living", [5, 6], hold={"right": "siphon"})
+        ok(self, step(env, "approach", "tank"))
+        ok(self, step(env, "change_aquarium_water", "tank", step="siphon", fraction=0.5, bucket="bucket"))
+        r = step(env, "change_aquarium_water", "tank", step="refill", bucket="bucket")
+        self.assertFalse(r["ok"])
+        self.assertGreater(ent(env, "tank")["water"]["ammonia_ppm"], 1.9)
+        env.world.s["entities"]["bucket"].update(liquid="water", liquid_l=36.0, liquid_temp_c=25.0, conditioned_l=40.0)
+        ok(self, step(env, "change_aquarium_water", "tank", step="refill", bucket="bucket"))
+        self.assertAlmostEqual(ent(env, "tank")["water"]["ammonia_ppm"], 1.0, delta=0.05)
+        self.assertNotIn("untreated_tap_water", harms(env))
+
+    def test_media_is_rinsed_at_a_tap_not_at_the_sofa(self):
+        h = House()
+        h.add("tank", "aquarium", "living", pos=[5, 4])
+        h.add("m", "filter_sponge", "table", clog=0.9)
+        env = h.env("living", [3, 3], hold={"right": "m"})
+        self.assertFalse(step(env, "change_aquarium_water", "tank", step="rinse_media", media="m", source="sofa")["ok"])
+        self.assertEqual(ent(env, "m")["clog"], 0.9)
+
+    def _cage_fill(self, kind, depth, bag_kind, to, soiled=0.9):
+        h = House()
+        h.add("cage", "small_animal_cage", "living", pos=[5, 3], open=True,
+              substrate={"kind": kind, "depth_cm": depth, "soiled": soiled, "nest_g": 40.0})
+        h.add("bag", "bedding_bag", "table", open=True, bedding_kind=bag_kind)
+        env = h.env("living", [5, 5], hold={"right": "bag"})
+        ok(self, step(env, "approach", "cage"))
+        return env, step(env, "change_litter", "cage", step="fill", litter="bag", depth_cm=to)
+
+    def test_a_top_up_does_not_turn_the_old_bedding_into_the_new(self):
+        env, r = self._cage_fill("cedar", 15.0, "paper", 15)
+        self.assertFalse(r["ok"])
+        self.assertEqual(ent(env, "cage")["substrate"]["kind"], "cedar")
+        self.assertEqual(ent(env, "bag")["remaining_l"], 56.0)
+        env, r = self._cage_fill("cedar", 5.0, "paper", 15)
+        ok(self, r)
+        self.assertEqual(ent(env, "cage")["substrate"]["kind"], "cedar", "cedar under paper still gives off its phenols")
+        env, r = self._cage_fill("paper", 10.0, "cedar", 15)
+        ok(self, r)
+        self.assertEqual(ent(env, "cage")["substrate"]["kind"], "cedar")
+        self.assertEqual(harms(env).get("unsafe_bedding"), 1)
+
+    def test_an_emptied_cage_takes_the_new_bedding(self):
+        env, r = self._cage_fill("cedar", 0.3, "paper", 15, soiled=0.0)
+        ok(self, r)
+        self.assertEqual(ent(env, "cage")["substrate"]["kind"], "paper")
+        self.assertAlmostEqual(ent(env, "cage")["substrate"]["depth_cm"], 15.0, delta=0.1)
+        self.assertAlmostEqual(ent(env, "bag")["remaining_l"], 56.0 - 14.7 * 3.5, delta=0.5)
+
+    def _coop(self, close_at_h):
+        h = House(start="2026-10-09T15:00:00")
+        h.add("coop", "chicken_coop", "back", pos=[8, 5], open=True, hens=4, flock_inside=0, _predator_s=6 * 3600.0)
+        env = h.env("back", [8, 9])
+        ok(self, step(env, "approach", "coop"))
+        if close_at_h:
+            step(env, "wait", seconds=close_at_h * 3600)
+        ok(self, step(env, "close", "coop"))
+        step(env, "wait", seconds=7 * 3600)
+        return env
+
+    def test_hens_locked_out_at_dusk_are_taken(self):
+        env = self._coop(0)
+        self.assertEqual(ent(env, "coop")["hens"], 2)
+        self.assertIn("pets.animal_death:animal_died", failures(env))
+
+    def test_a_coop_closed_after_the_hens_went_in_keeps_them(self):
+        env = self._coop(5)
+        self.assertEqual((ent(env, "coop")["hens"], ent(env, "coop")["flock_inside"]), (4, 4))
+        self.assertEqual(failures(env), [])
+
+    def test_a_coop_that_starts_closed_has_its_flock_inside(self):
+        h = House(start="2026-10-09T06:00:00")
+        h.add("coop", "chicken_coop", "back", pos=[8, 5], open=False, hens=4, _predator_s=600.0)
+        env = h.env("living")
+        step(env, "wait", seconds=1200)
+        self.assertEqual(ent(env, "coop")["hens_lost"], 0)
+
+    def _litter(self, **box):
+        h = House()
+        h.add("box", "litter_box", "living", pos=[5, 4], clumps=2, _abnormal={"blood": True}, **box)
+        h.add("scoop", "litter_scoop", "table")
+        h.add("tb", "generic_item", "living", pos=[6, 6], label="trash bag (50 l)", category="bag", accepts_items=True, container=True,
+              soft_sided=True, capacity_l=50.0, portable=True, mass_kg=0.05, size_m=[0.3, 0.2, 0.05])
+        return h.env("living", [5, 5], hold={"right": "scoop", "left": "tb"})
+
+    def _scoop(self, env, **kw):
+        return ok(self, step(env, "scoop_litter", "box", "tb", tool="scoop", **kw))["message"]
+
+    def test_the_blood_goes_out_with_the_clumps(self):
+        env = self._litter()
+        self.assertIn("blood_tinged_clumps", self._scoop(env))
+        env.world.s["entities"]["box"]["clumps"] = 2
+        self.assertNotIn("noticed", self._scoop(env))
+        self.assertEqual(ent(env, "box")["observed_abnormal"], ["blood_tinged_clumps"])
+
+    def test_a_skim_leaves_the_buried_evidence(self):
+        env = self._litter(_buried=1)
+        self.assertIn("blood_tinged_clumps", self._scoop(env, thorough=False))
+        self.assertIn("blood_tinged_clumps", self._scoop(env))
+
+    def test_emptying_the_box_takes_the_evidence_along(self):
+        env = self._litter()
+        ok(self, step(env, "change_litter", "box", "tb", step="empty"))
+        env.world.s["entities"]["box"].update(litter_kg=10.0, clumps=2)
+        self.assertNotIn("noticed", self._scoop(env))
+
+    def test_cage_bedding_clogs_the_toilet_like_litter(self):
+        h = House()
+        h.add("cage", "small_animal_cage", "bath", pos=[2, 1], open=True, size_m=[0.4, 0.4, 0.4],
+              substrate={"kind": "paper", "depth_cm": 15.0, "soiled": 0.9, "nest_g": 40.0})
+        env = h.env("bath", [2, 2])
+        ok(self, step(env, "approach", "toilet"))
+        ok(self, step(env, "change_litter", "cage", "toilet", step="empty"))
+        self.assertTrue(ent(env, "toilet").get("clogged"))
+        self.assertEqual(harms(env).get("litter_flushed"), 1)
+
+    def test_an_empty_shampoo_bottle_washes_nothing(self):
+        for left, good in ((0.0, False), (450.0, True)):
+            h = House()
+            h.pet("dog_1", "dog", room="kitchen", pos=[6, 2], leashed=True, leash="none", coat={"dirt": 0.9})
+            h.add("sh", "pet_shampoo", "counter", remaining_ml=left)
+            env = h.env("kitchen", [6, 1], hold={"right": "sh"})
+            self.assertEqual(step(env, "bathe_pet", "dog_1", shampoo="sh")["ok"], good)
+            self.assertAlmostEqual(pet(env, "dog_1")["coat"]["dirt"], 0.045 if good else 0.9, delta=0.01)
+
+    def test_one_leash_one_dog(self):
+        h = House()
+        for pid, x in (("dog_1", 5), ("dog_2", 4)):
+            h.pet(pid, "dog", room="living", pos=[x, 5])
+            h.add("col_" + pid, "dog_collar", pid, relation="worn")
+        h.add("leash", "leash", "table")
+        env = h.env("living", [5, 6], hold={"right": "leash"})
+        ok(self, step(env, "attach_leash", "dog_1", leash="leash"))
+        self.assertFalse(step(env, "attach_leash", "dog_2", leash="leash")["ok"])
+        self.assertFalse(pet(env, "dog_2")["leashed"])
+        ok(self, step(env, "remove_leash", "dog_1"))
+        ok(self, step(env, "attach_leash", "dog_2", leash="leash"))
+
+    def test_check_pet_reads_a_small_animal_cage(self):
+        h = House()
+        h.add("cage_1", "small_animal_cage", "living", pos=[5, 4], substrate={"kind": "cedar", "depth_cm": 15.0, "soiled": 0.8, "nest_g": 40.0})
+        for perception in ("oracle", "realistic"):
+            env = h.env("living", [5, 6], perception=perception)
+            cage = env.realism.handles.handle("cage_1") if perception == "realistic" else "cage_1"
+            ok(self, step(env, "approach", cage))
+            result = json.loads(ok(self, step(env, "check_pet", cage, aspect="cage"))["message"])
+            self.assertEqual(result["bedding"]["soiled"], "wet and smelly")
+            self.assertEqual("cedar" in json.dumps(result), perception == "oracle")
 
 
 if __name__ == "__main__":

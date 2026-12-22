@@ -88,7 +88,7 @@
     },
     "fountain_filter": {
       "is_a": "portable_object",
-      "perception": {"read": ["service_life_days"], "hidden": ["installed_s", "dirtiness", "fresh_part", "freshness"]},
+      "perception": {"read": ["service_life_days"], "hidden": ["installed_s", "dirtiness", "freshness"]},
       "view": {"text_m": {"service_life_days": 0.0025}},
       "doc": "Carbon/foam fountain filter cartridge; service_life_days 28. installed_s is the sim time it was installed (negative = before the episode).",
       "props": {"label": "fountain filter", "category": "filter", "part_type": "fountain_filter", "mass_kg": 0.02, "size_m": [0.08, 0.05, 0.02],

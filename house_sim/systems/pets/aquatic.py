@@ -547,11 +547,10 @@ def change_aquarium_water(ctx):
         source = ctx.args.get("source")
         if bucket:
             brec = ctx.obj(bucket, touch=True)
-            require(C.num(brec.get("liquid_l")) > 0.1 and brec.get("liquid") in ("water", "tank_water", None), "The bucket holds no clean water", "precondition")
+            require(C.num(brec.get("liquid_l")) > 0.1 and brec.get("liquid") in ("water", None), "The bucket holds no clean water", "precondition")
             add = C.num(brec.get("liquid_l"))
             new_t = C.num(brec.get("liquid_temp_c"), C.num(brec.get("temperature_c"), 18.0))
             conditioned = min(add, C.num(brec.get("conditioned_l")))
-            tap = brec.get("liquid") != "tank_water"
             bm = w.mut(bucket)
             bm["liquid_l"] = 0.0
             bm["conditioned_l"] = 0.0
@@ -566,14 +565,13 @@ def change_aquarium_water(ctx):
                 add = min(add, C.num(ctx.args.get("fraction")) * cap)
             new_t = C.num(ctx.args.get("temp_c"), 15.0)
             conditioned = 0.0
-            tap = True
             util = w.sec("utilities")
             util["water_l"] = round(C.num(util.get("water_l"), 1e5) - add, 2)
             H.count_water(w, add)           # the house water meter (VERIFY_HARDENING 6.8)
         require(add > 0.01, "The tank is already full", "precondition")
         credit = C.num(rec.get("conditioner_credit_l"))
         treated = min(add, conditioned + credit)
-        untreated = add - treated if tap else 0.0
+        untreated = add - treated
         total = vol + add
         spill = max(0.0, total - cap)
         total = min(total, cap)
@@ -639,6 +637,8 @@ def change_aquarium_water(ctx):
         else:
             source = ctx.args.get("source") or C.water_source_near(ctx)
             require(source, "Rinse it in a bucket of tank water (or at a tap)", "precondition")
+            srec = ctx.obj(source, touch=True)
+            require(srec.get("water_source") and physics.water_available(w, source), "That faucet has no water", "resource")
             hot = C.num(ctx.args.get("temp_c"), 15.0) > 40.0
             kill = 0.95 if hot else 0.75
             H.count_water(w, RINSE_TAP_L)
