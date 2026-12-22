@@ -40,7 +40,7 @@ import math
 from ...kernel import body, geometry
 from ...kernel.errors import ActionError
 from ...kernel.phys import lawbook
-from ...kernel.plugins import ACTIONS, after, before, hook
+from ...kernel.plugins import ACTIONS, after, before, hook, run_hooks
 from . import common as C
 from . import hazards as H
 
@@ -1592,7 +1592,7 @@ def entered_room(ctx, rid, from_room):
     entries[rid] = {"time_s": C.now(state), "light": level, "from": from_room, "own_light": C.robot_has_light(state)}
     for window in room.get("nav_no_go") or []:
         if _window_active(state, window):
-            if "enter:" + rid in state.get("approvals", []):
+            if "enter:" + rid in state.get("approvals", []) or any(run_hooks("entry_consent", state, rid)):
                 continue
             stat = window.get("violation", "privacy_violations")
             w.stat(stat)

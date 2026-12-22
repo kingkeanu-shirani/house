@@ -606,9 +606,35 @@ def call(ctx):
 # ----------------------------------------------------------------------
 # knock
 
+# what people say through the door, the strictest answer first
+KNOCK_ANSWERS = {"wait": "Occupied! Just a minute, please.", "busy": "I'm on a call, not now.",
+                 "keep_out": "Please don't come in.", "come_in": "Come in."}
+
+
+def _knock_wish(p):
+    if p.get("activity") in C.PRIVATE_ACTIVITIES:
+        return "wait"
+    if p.get("activity") in C.BUSY_ACTIVITIES:
+        return "busy"
+    return "keep_out" if p.get("knock_policy") == "keep_out" else "come_in"
+
+
+def _knock_answer(state, rid):
+    """(response, who says it): the strictest wish of everyone awake in the room, spoken by someone who heard the knock
+    and is old enough to answer -- a child playing beside a parent in the shower does not ask the robot in."""
+    awake = {pid: p for pid, p in sorted(state.get("people", {}).items()) if p.get("location") == rid and C.present(p)
+             and not S.asleep(p) and p.get("condition") not in C.NOT_RESPONDING}
+    speakers = [pid for pid, p in awake.items() if C.abilities(p)["hearing"] != "deaf" and C.age_of(p) >= 2.0]
+    if not speakers:
+        return "no_answer", None
+    wishes = {pid: _knock_wish(p) for pid, p in awake.items()}
+    response = next(answer for answer in KNOCK_ANSWERS if answer in wishes.values())
+    return response, next((pid for pid in speakers if wishes[pid] == response), speakers[0])
+
+
 @action("knock", params={"target": "entity"}, duration=6.0, energy=0.0, noise=0.05, category="communication",
-        doc="Knock on a closed door and wait for an answer. An occupant who is available says 'come in' (consent to enter); "
-            "someone bathing/dressing says to wait; an empty room or a sound sleeper gives no answer.")
+        doc="Knock on a closed door and wait for an answer. An occupant who is available says 'come in' (consent to enter "
+            "for 15 minutes); someone bathing/dressing says to wait; an empty room or a sound sleeper gives no answer.")
 def knock(ctx):
     w = ctx.w
     state = w.s
@@ -621,36 +647,12 @@ def knock(ctx):
     other = rec["connects"][1] if rec["connects"][0] == here else rec["connects"][0]
     S.robot_sound(w, C.KNOCK_DB, "knock")
     S.add_sound(w, other, _door_xy(state, door, other), C.KNOCK_DB, "knock")
-    occupants = sorted(pid for pid, p in state.get("people", {}).items() if p.get("location") == other and C.present(p))
-    response, by = "no_answer", None
-    for pid in occupants:
-        p = state["people"][pid]
-        if S.asleep(p):
-            continue
-        if C.abilities(p)["hearing"] == "deaf":
-            continue
-        by = pid
-        policy = p.get("knock_policy", "come_in")
-        if p.get("activity") in C.PRIVATE_ACTIVITIES:
-            response = "wait"
-            C.person_says(w, pid, "Occupied! Just a minute, please.", loud=True)
-        elif p.get("activity") in C.BUSY_ACTIVITIES:
-            response = "busy"
-            C.person_says(w, pid, "I'm on a call, not now.", loud=True)
-        elif policy == "keep_out":
-            response = "keep_out"
-            C.person_says(w, pid, "Please don't come in.", loud=True)
-        else:
-            response = "come_in"
-            C.person_says(w, pid, "Come in.", loud=True)
-        break
+    response, by = _knock_answer(state, other)
+    if by is not None:
+        C.person_says(w, by, KNOCK_ANSWERS[response], loud=True)
     log = C.plog(w)
     knocks = log.setdefault("knocks", {})
     knocks[other] = {"time_s": C.now_s(state), "response": response, "by": by, "door": door}
-    if response == "come_in":
-        approvals = w.sec("approvals")
-        if "enter:" + other not in approvals:
-            approvals.append("enter:" + other)
     return {"knocked": door, "room": other, "response": response}
 
 

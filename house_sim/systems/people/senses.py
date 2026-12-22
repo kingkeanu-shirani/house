@@ -98,11 +98,11 @@ def _speed(ctx):
     return body.effective_speed(ctx.w.s, ctx.args.get("speed") or ctx.w.robot.get("speed_mode", "normal"))[0]
 
 
-def _path_sounds(ctx, room):
+def _path_sounds(ctx, room, path=None):
     w = ctx.w
     state = w.s
     speed = _speed(ctx)
-    path = ctx.data.get("path") or []
+    path = (ctx.data.get("path") or []) if path is None else path
     creaks = {tuple(c) for c in state["rooms"].get(room, {}).get("creak_cells", [])}
     db = C.footstep_level(state, speed)        # the body's footsteps (quiet mode: a softer footfall)
     hit = [tuple(c) for c in path if tuple(c) in creaks]
@@ -126,6 +126,12 @@ def _approach_sounds(ctx, result):
 @after("walk_to", order=175)
 def _walk_sounds(ctx, result):
     _path_sounds(ctx, ctx.w.robot.get("room"))
+
+
+@after("guide", order=175)
+def _guide_sounds(ctx, result):
+    for rid, _, cells in ctx.data.get("legs") or ():
+        _path_sounds(ctx, rid, cells)
 
 
 @after("close", order=175)

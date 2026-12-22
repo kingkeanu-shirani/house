@@ -358,6 +358,7 @@ def _walk_guide(ctx, walks, speed):
     w = ctx.w
     state = w.s
     records = []
+    legs = ctx.data["legs"] = []         # (room, first cell, cells walked): people's entry, sound and soil rules read them
     stop = None
     for i, (rid, start, path, cid) in enumerate(walks):
         r = w.robot_m()
@@ -365,6 +366,7 @@ def _walk_guide(ctx, walks, speed):
         cells = body.motion(ctx, path, start, speed=speed, connection=cid)
         record = ctx.data["motion"]
         records.append(record)
+        legs.append((rid, start, [tuple(c) for c in cells]))
         if record["cut"] is not None:
             last = cells[-1] if cells else list(start)
             r = w.robot_m()

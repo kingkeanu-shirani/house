@@ -981,9 +981,9 @@ def move(ctx):
     ctx.require_mobile(MOVE_BLOCKED)
     room = state["rooms"][dest]
     require(not room.get("blocked"), "Passage is blocked", "safety")
-    approvals = state.get("approvals", [])
-    require(not room.get("private") or "enter:" + dest in approvals, "Room entry requires permission", "privacy")
-    require(not room.get("off_limits") or "enter:" + dest in approvals, "That area is off limits", "privacy")
+    welcome = "enter:" + dest in state.get("approvals", []) or any(run_hooks("entry_consent", state, dest))
+    require(welcome or not room.get("private"), "Room entry requires permission", "privacy")
+    require(welcome or not room.get("off_limits"), "That area is off limits", "privacy")
     require(ctx.env.perception.lit(state, dest), "Destination is dark; turn on a light or use a flashlight first", "safety")
     cid = connection_between(w, here, dest)
     require(cid is not None, "No connection to that room")
