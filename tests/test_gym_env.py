@@ -199,6 +199,7 @@ class TestProtocol(unittest.TestCase):
         env = HouseTaskEnv(sample_ids()[0])
         env.reset(seed=1)
         for text in ('{"action": "wait", "params": {"seconds": 5}, "note": "waiting"}',
+                     '{"action": "wait", "params": {"seconds": 5, "note": "a misplaced memory note"}}',
                      '{"action": "wait", "seconds": 5}',
                      'I will wait.\n```json\n{"action": "wait", "params": {"seconds": 5}}\n```'):
             obs, reward, terminated, truncated, info = env.step(text)

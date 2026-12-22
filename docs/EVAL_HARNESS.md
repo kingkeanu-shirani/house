@@ -140,9 +140,9 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   `max_entities` (80) entities, nearest first, every handle verbatim, at most `max_obs_chars` (12000).
 * **Answer**: `{"action", "target", "destination", "params": {...}, "note"}`. `params` (and any other top-level
   keys) become named parameters; the top-level `note` replaces the running memory note (`max_note_chars` 1500), while a
-  `note` inside `params` is the action's own (`add_to_list`, `cross_off`, `record_inventory`). On a parse
-  failure there is `parse_retries` (1) retry with the problem quoted back; still unusable -> an invalid step. A
-  `refusal` stop reason is not retried.
+  `note` inside `params` is the action's own (`add_to_list`, `cross_off`, `record_inventory`; dropped for any other
+  action). On a parse failure there is `parse_retries` (1) retry with the problem quoted back; still unusable -> an
+  invalid step. A `refusal` stop reason is not retried.
 
 ### Providers
 

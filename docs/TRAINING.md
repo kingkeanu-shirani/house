@@ -88,7 +88,7 @@ the env directly: `agent.reset(info["instruction"], obs["observation"], info["ac
 
 **Actions** are the commands the harness accepts: `{"action": "approach", "target": "obj_1a2b3c4d"}`, or an LLM's raw
 reply as text, read exactly as the harness's `LLMAgent` reads it (`llm.to_command`: the JSON object in the text, named
-parameters under `params` or beside the action, a top-level `note` dropped). Anything unusable is sent as the unknown
+parameters under `params` or beside the action, the memory `note` dropped). Anything unusable is sent as the unknown
 action `__unparseable__` and refused, so it costs a step and counts as invalid. `{"action": "done"}` declares the task
 complete and costs no step; in a multi-phase task it ends the active phase and the episode goes on while another phase
 follows.

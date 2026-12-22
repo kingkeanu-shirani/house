@@ -792,8 +792,17 @@ def to_command(data):
     extras = {k: v for k, v in data.items() if k not in RESERVED_COMMAND_KEYS}
     command.update(extras)
     if isinstance(params, dict):
-        command.update({k: v for k, v in params.items() if k != "action"})      # a "note" here is the action's own
+        command.update({k: v for k, v in params.items()
+                        if k != "action" and (k != "note" or _takes_note(command["action"]))})
     return command, note
+
+
+def _takes_note(action):
+    """Whether an action has a note parameter of its own (add_to_list, cross_off, record_inventory). A note under params
+    of any other action is a misplaced memory note: dropped, not a refused step."""
+    from ..kernel import plugins
+    plugins.load_domains()
+    return action in plugins.ACTIONS and "note" in plugins.ACTIONS[action].params
 
 
 # ----- providers ------------------------------------------------------------------------------------------------
@@ -1046,7 +1055,10 @@ class LLMAgent(Agent):
         if len(self._prices) == 1 or not isinstance(served, str):
             return self.price
         price = self._price_of(served)
-        return self._price_of(re.sub(r"-\d{8}$", "", served)) if price.get("unknown") else price
+        if price.get("unknown"):
+            price = self._price_of(re.sub(r"-\d{8}$", "", served))
+        # a price table without a default has no price for an unlisted name: the dearest known one, never $0
+        return max(self._prices, key=lambda p: p["output"]) if price.get("unpriced") else price
 
     def worst_case(self, prompt_tokens, max_output_tokens):
         """The most one request can cost, whichever model answers it."""

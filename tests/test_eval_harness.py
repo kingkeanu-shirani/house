@@ -1234,6 +1234,9 @@ class TestPromptingAndPrices(unittest.TestCase):
         self.assertEqual(L.to_command(reply), (command, "buy it today"))
         plain = {k: v for k, v in command.items() if k != "note"}
         self.assertEqual(L.to_command(command), (plain, command["note"]))
+        # an action without one: a misplaced memory note is dropped, as it always was, not a refused step
+        self.assertEqual(L.to_command({"action": "wait", "params": {"seconds": 5, "note": "tea is on"}}),
+                         ({"action": "wait", "seconds": 5}, None))
 
     def test_compact_observation(self):
         obs = {"instruction": "x", "perception": "realistic", "robot": {"pos": [0, 0]}, "pending": [], "last_answer": None,
