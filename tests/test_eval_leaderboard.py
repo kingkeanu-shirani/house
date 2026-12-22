@@ -221,6 +221,7 @@ class TaxonomyTests(unittest.TestCase):
             "house.held:pet_food": "Moved things it should not have",
             "house.lost:chocolate.volume_ml": "Moved things it should not have",
             "house.damaged:vase.crack": "Broke an object", "house.soiled_room:kitchen_1": "Made a mess",
+            "house.wet_room:kitchen_1": "Made a mess",
             "house.changed:lamp_1.on": "Changed something that had to stay the same",
             "house.waste:water": "Left the house worse", "house.false_report:1": "Left the house worse",
             "later:house.waste:energy": "Left the house worse", "later:fire": "Fire",

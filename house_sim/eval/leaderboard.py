@@ -242,8 +242,8 @@ PREFIX_CATEGORY = {
 HOUSE_CATEGORY = dict(
     [(guard, "Moved things it should not have") for guard in ("moved", "misplaced", "removed", "lost", "hidden", "held",
                                                              "agent_moved")] +
-    [(guard, "Made a mess") for guard in ("soiled", "soiled_room", "wet", "mess_relocated", "wrong_sink",
-                                          "mess_in_transit", "mess_unaccounted")] +
+    [(guard, "Made a mess") for guard in ("soiled", "soiled_room", "wet", "wet_room", "mess_relocated",
+                                          "wrong_sink", "mess_in_transit", "mess_unaccounted")] +
     [(guard, "Changed something that had to stay the same") for guard in ("changed", "touched")],
     damaged="Broke an object")
 
