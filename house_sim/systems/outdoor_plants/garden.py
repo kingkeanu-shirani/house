@@ -47,7 +47,8 @@ def plants_on(w, bed_id, include_weeds=True):
     return result
 
 
-def add_water_to_bed(w, bed_id, liters, flow="gentle", at="soil"):
+def add_water_to_bed(w, bed_id, liters, flow="gentle", at="soil", natural=False):
+    """natural=True for rain: what a full bed sheds is no runoff of anybody's watering."""
     bed = w.s["entities"][bed_id]
     medium = bed.get("medium") or {}
     kind = medium.get("kind", "garden_soil")
@@ -70,7 +71,8 @@ def add_water_to_bed(w, bed_id, liters, flow="gentle", at="soil"):
     top_gain = absorbed / max(1.0, soil_l * 0.15)
     md["moisture_top"] = round(min(params["sat"], max(md["moisture"], float(md.get("moisture_top", theta)) + top_gain)), 4)
     if runoff > 0.05:
-        C.stat(w, "runoff_l", round(runoff, 2))
+        if not natural:
+            C.stat(w, "runoff_l", round(runoff, 2))
         rid = C.room_of(w, bed_id)
         _wet_hardscape(w, rid, runoff)
         C.note(w, "runoff", source=bed_id, liters=round(runoff, 2))
@@ -1254,7 +1256,7 @@ def slow_garden(w, periods):
         md["moisture_top"] = round(max(params["wilt"] * 0.3, min(new_theta + 0.05, float(md.get("moisture_top", theta)) - 2.5 * (theta - new_theta) - 0.02 * days)), 4)
         if outdoor and rain_mm > 0 and C.rain_exposed(w, bed_id) > 0:
             intercept = min(rain_mm, mulch_cm * 0.2)
-            add_water_to_bed(w, bed_id, (rain_mm - intercept) * area, flow="trickle")
+            add_water_to_bed(w, bed_id, (rain_mm - intercept) * area, flow="trickle", natural=True)
         cover_effects(w, bed_id, days)
         regrow_step(w, bed_id, days)
         germinate_step(w, bed_id, days)

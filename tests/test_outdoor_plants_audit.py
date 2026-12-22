@@ -847,5 +847,85 @@ class GardenWorkTests(Case):
         self.refused(env, "rake", y.lawn, area=[4, 0, 5, 1], cell=[30, 2])
 
 
+class SlowModelTests(Case):
+    def shrub(self, moisture):
+        y = Yard()
+        medium = {"kind": "garden_soil", "soil_l": 150.0, "moisture": moisture, "moisture_top": moisture,
+                  "compaction": 0.35, "depth_cm": 40}
+        y.add("lilac", "shrub", "yard", pos=[1, 9], species="lilac", medium=medium)
+        env = y.env()
+        before = P.container_rwc(ent(env, "lilac"))
+        wait(env, 86400)
+        return before, P.container_rwc(ent(env, "lilac"))
+
+    def test_a_dry_shrub_does_not_water_itself(self):
+        before, after = self.shrub(0.13)
+        self.assertLessEqual(after, before)
+
+    def test_deep_roots_still_keep_an_established_shrub_from_drying_out(self):
+        self.assertGreaterEqual(self.shrub(0.24)[1], 0.35 - 1e-3)
+
+    def test_pests_grow_a_little_every_tick(self):
+        y = Yard()
+        y.c["entities"]["fern"]["pests"] = {"kind": "aphids", "severity": 0.2, "where": "leaf_underside"}
+        env = y.env()
+        wait(env, 4 * 86400)
+        self.assertAlmostEqual(ent(env, "fern")["pests"]["severity"], 0.2 * 1.05 ** 4, delta=0.002)
+
+    def temperatures(self, **event):
+        c = Yard(weather={"temperature_c": 12.0}).c
+        args = {"events": [dict({"in_h": 1, "hours": 2, "condition": "clear", "temperature_c": -4.0}, **event)]}
+        apply_setup(c, [{"op": "helper", "name": "outdoor_plants.weather_plan", "args": args}], default_registry(), 0,
+                    {"catalog_id": "wx", "setup": [], "success": []})
+        env = HouseEnv(c, None, 0)
+        out = []
+        for hours in (2, 2):
+            wait(env, hours * 3600)
+            out.append(env.world.s["weather"]["temperature_c"])
+        return out
+
+    def test_a_frost_of_two_hours_ends_after_two_hours(self):
+        self.assertEqual(self.temperatures(), [-4.0, 12.0])
+        self.assertEqual(self.temperatures(after={"condition": "clear", "temperature_c": 5.0}), [-4.0, 5.0])
+
+    def test_new_snow_shows_in_the_status_of_a_cleared_walk(self):
+        y = Yard(weather={"temperature_c": -3.0, "condition": "snow", "snow_cm_h": 3.0})
+        y.c["entities"][y.walk]["snow_cm"] = 0.0
+        env = y.env()
+        wait(env, 7200)
+        self.assertAlmostEqual(status(env, y.walk)["snow_cm"], ent(env, y.walk)["snow_cm"], delta=0.6)
+        self.assertGreater(status(env, y.walk)["snow_cm"], 4.0)
+
+    def test_a_plant_that_leans_all_the_way_still_looks_leaning(self):
+        y = Yard()
+        y.add("ivy", "houseplant", "den", pos=[3, 3], species="pothos", lean_deg=25.0,
+              symptoms=["leaning toward the light"])
+        env = y.env()
+        bearing = P.light_at(env.world, "ivy")[2]
+        ent(env, "ivy")["lean_dir_deg"] = (bearing - P.effective_yaw(env.world, "ivy")) % 360.0
+        wait(env, 1200)
+        self.assertEqual(ent(env, "ivy")["symptoms"].count("leaning toward the light"), 1)
+
+    def test_rain_on_a_full_bed_is_nobodys_runoff(self):
+        y = Yard(weather={"condition": "rain", "rain_mm_h": 10.0})
+        y.c["entities"][y.bed]["medium"]["moisture"] = 0.45
+        env = y.env()
+        wait(env, 43200)
+        self.assertEqual(stat(env, "runoff_l"), 0)
+
+    def test_the_grams_washed_away_are_the_grams_gone(self):
+        y = Yard(weather={"rain_last_period_mm": 7.0})
+        grid = y.c["entities"][y.lawn]["grid"]
+        grid["dose_g"] = [100.0 if k == "L" else 0.0 for k in grid["kind"]]
+        env = y.env()
+        before = sum(ent(env, y.lawn)["grid"]["dose_g"])
+        w = env.world
+        w.begin()
+        L.slow_lawn(w, 1)
+        w.commit()
+        self.assertAlmostEqual(stat(env, "amendment_washed_g"), before - sum(ent(env, y.lawn)["grid"]["dose_g"]),
+                               places=1)
+
+
 if __name__ == "__main__":
     unittest.main()

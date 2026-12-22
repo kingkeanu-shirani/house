@@ -396,8 +396,9 @@ def slow_surfaces(w, periods):
             C.harm(w, "damage", source=eid, marks=("deicer",))     # exogenous for de-icer the scene put down
             C.note(w, "concrete_spalled", surface=eid)
             changed = True
-        if changed:
-            surface_status(w, eid)
+        st = rec.get("_op_status") or {}
+        if changed or "ice" in st and (float(rec.get("snow_cm", 0.0)) > st["snow_cm"] + 0.01 or ice > st["ice"] + 0.001):
+            surface_status(w, eid)              # more snow or ice came since it was judged
 
 
 # ---------------------------------------------------------------------------

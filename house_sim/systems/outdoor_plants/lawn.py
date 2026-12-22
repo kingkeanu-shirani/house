@@ -1209,8 +1209,8 @@ def slow_lawn(w, periods):
                 g["moisture"][i] = round(min(1.55, g["moisture"][i] + rain_mm / AVAILABLE_MM), 4)
                 g["moisture_top"][i] = round(min(1.6, g["moisture_top"][i] + rain_mm / 3.0), 4)
                 if rain_mm > 6.0 and g["dose_g"][i] > 0:
-                    g["dose_g"][i] = round(g["dose_g"][i] * 0.7, 2)
                     C.stat(w, "amendment_washed_g", round(g["dose_g"][i] * 0.3, 2))
+                    g["dose_g"][i] = round(g["dose_g"][i] * 0.7, 2)
         until = m.get("reentry_until_s")
         if until and float(state.get("time_s", 0.0)) < float(until):
             if any(p.get("location") == rid for p in state.get("pets", {}).values()) or \

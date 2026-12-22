@@ -680,8 +680,8 @@ def _ground_water_step(w, pid, record, p, days, outdoor, rain_mm, t_air, sun):
     established = float(w.s.get("time_s", 0)) - float(record.get("planted_s", -1e12)) > 120 * C.DAY
     loss = float(p["et"]) * env * stress * days * (0.25 if established else 1.0)
     new_theta = C.clamp(theta + (gain - loss) / soil_l, params["wilt"] * 0.6, params["sat"])
-    if established:
-        new_theta = max(new_theta, params["wilt"] + 0.35 * (params["fc"] - params["wilt"]))
+    if established:         # deep roots keep it from drying below 35 % RWC; they do not wet soil that is drier already
+        new_theta = max(new_theta, min(theta, params["wilt"] + 0.35 * (params["fc"] - params["wilt"])))
     if new_theta > params["fc"]:
         new_theta = params["fc"] + (new_theta - params["fc"]) * 0.3
     if abs(new_theta - theta) > 1e-4:
@@ -831,6 +831,8 @@ def _health_step(w, pid, p, days, outdoor, t_air, month):
             keep.append(s)
     if record.get("leaves", {}).get("dead"):
         keep.append("dead brown leaves")
+    if "leaning toward the light" in m.get("symptoms", []):
+        keep.append("leaning toward the light")         # _lean_step drops it once the plant stands straight
     m["symptoms"] = keep
     if new_health <= 0.0 and m.get("alive", True):
         m["alive"] = False
@@ -845,8 +847,8 @@ def _pest_step(w, pid, days):
     if not pests:
         return
     severity = min(1.0, float(pests.get("severity", 0.2)) * (1.0 + 0.05 * days))
-    if abs(severity - float(pests.get("severity", 0.2))) > 1e-4:
-        w.mut(pid)["pests"]["severity"] = round(severity, 4)
+    if severity != float(pests.get("severity", 0.2)):
+        w.mut(pid)["pests"]["severity"] = round(severity, 8)        # 4 decimals would swallow a slow tick's growth
     rid = C.room_of(w, pid)
     here = C.center_m(w, pid)
     for other, there in _room_plant_centers(w, rid):

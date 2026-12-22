@@ -436,6 +436,8 @@ def weather_plan(ctx, now=None, events=None, forecast=None, rules=None):
             fc.append(fc_item)
         cfg.setdefault("events", []).append({"at_s": at, "effect": "weather", "args": ev})
         restore = after or {"condition": "cloudy", "rain_mm_h": 0.0, "snow_cm_h": 0.0, "wind_mps": wx.get("wind_mps", 2.0), "gust_mps": wx.get("gust_mps", 3.0)}
+        if after is None and "temperature_c" in ev:
+            restore["temperature_c"] = wx.get("temperature_c", 15.0)
         cfg["events"].append({"at_s": at + hours * 3600.0, "effect": "weather", "args": restore})
         out["event{}_s".format(i + 1)] = at
         out["event{}_end_s".format(i + 1)] = at + hours * 3600.0
