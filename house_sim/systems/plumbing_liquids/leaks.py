@@ -27,12 +27,14 @@ Cold drinks and wet items left directly on unsealed wood leave a water ring afte
 Wet items closed in a cabinet/drawer/closet for an hour start to mildew, unless another domain owns their drying
 (CONVENTIONS 5 wet-storage mildew: the drying owner models it).
 """
+import copy
+
 from ...kernel import camera, physics
 from ...kernel.actions import motion_record
 from ...kernel.phys import lawbook
 from ...kernel.phys import liquids as PL
 from ...kernel.phys import props as PP
-from ...kernel.plugins import HOOKS, after, hook
+from ...kernel.plugins import HOOKS, after, before, hook
 from . import common as C
 from . import fixtures as F
 from . import liquids as L
@@ -722,15 +724,25 @@ def strain_hoses(w, appliance, why):
         C.plog(w, "hose_strained", hose=hose, appliance=appliance, why=why)
 
 
+def _standing_place(w, eid):
+    rec = w.s["entities"].get(eid) or {}
+    return [rec.get("location"), rec.get("pos"), rec.get("xy_m")]
+
+
 def _appliance_moved(verb):
+    """Moving an appliance strains its supply hoses; working its door, or a push it does not budge under, does not."""
+    def before_fn(ctx):
+        ctx.data["appliance_stood"] = copy.deepcopy(_standing_place(ctx.w, ctx.args.get("target")))
+
     def hook_fn(ctx, result):
         w = ctx.w
         eid = ctx.args.get("target")
-        if eid in w.s["entities"] and appliance_hoses(w, eid):
+        if eid in w.s["entities"] and _standing_place(w, eid) != ctx.data["appliance_stood"]:
             strain_hoses(w, eid, verb)
     hook_fn.__name__ = "appliance_moved_" + verb
+    before(verb, order=160)(before_fn)
     after(verb, order=160)(hook_fn)
 
 
-for _verb in ("pull", "drag", "slide", "push", "pull_handle"):
+for _verb in ("pull", "drag", "slide", "push"):
     _appliance_moved(_verb)
