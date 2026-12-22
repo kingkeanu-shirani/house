@@ -624,5 +624,80 @@ class ArgumentTests(Case):
         self.refused(env, "mulch", y.bed, source="bag")
 
 
+class WaterAndSoilTests(Case):
+    """Water and soil are neither made nor lost by trays and pots."""
+    TRAY = {"kind": "seed_mix", "fill_frac": 0.95, "moisture": 0.3, "moisture_top": 0.3, "compaction": 0.3}
+    BARE = {"kind": "none", "soil_l": 0.0, "moisture": 0.0, "moisture_top": 0.0, "compaction": 0.0,
+            "headspace_cm": 16.0}
+
+    def tray(self, **medium):
+        y = Yard()
+        y.add("tray", "seed_tray", "den", pos=[2, 3], medium=dict(self.TRAY, **medium))
+        return y
+
+    def water(self, env, liters, **args):
+        rec = ent(env, "tray")
+        before = rec["medium"]["moisture"] * P.soil_liters(rec) + rec["bottom_water_l"]
+        do(self, env, "water_plant", "tray", amount_l=liters, **args)
+        rec = ent(env, "tray")
+        return rec["medium"]["moisture"] * P.soil_liters(rec) + rec["bottom_water_l"] - before
+
+    def test_water_poured_on_a_tray_is_in_it_or_on_the_floor(self):
+        for at in ("soil", "bottom"):
+            y = self.tray()
+            y.hold("can", "generic_item", **CAN)
+            env = y.env(room="den", pos=(2, 2))
+            held = self.water(env, 8.0, at=at)
+            self.assertAlmostEqual(held + stat(env, "spilled_l"), 8.0, delta=0.02, msg=at)
+            self.assertGreaterEqual(stat(env, "spills"), 1)
+
+    def test_a_little_water_stays_in_the_tray(self):
+        y = self.tray()
+        y.hold("can", "generic_item", **CAN)
+        env = y.env(room="den", pos=(2, 2))
+        self.assertAlmostEqual(self.water(env, 1.0), 1.0, delta=0.01)
+        self.assertEqual(stat(env, "spills"), 0)
+
+    def fill(self, **medium):
+        y = self.tray(kind="garden_soil", moisture=0.13, moisture_top=0.13, **medium)
+        y.hold("bag", "seed_starting_mix_bag")
+        return y.env(room="den", pos=(2, 2))
+
+    def test_no_mix_turns_no_soil_into_moist_seed_mix(self):
+        env = self.fill()
+        self.refused(env, "spread_granular", "bag", destination="tray", premoisten=True)
+
+    def test_a_topped_up_tray_is_the_mixture_of_both(self):
+        env = self.fill(fill_frac=0.7)
+        do(self, env, "spread_granular", "bag", destination="tray", premoisten=True)
+        medium = ent(env, "tray")["medium"]
+        self.assertEqual((medium["kind"], medium["fill_frac"]), ("garden_soil", 0.95))
+        self.assertLess(medium["moisture"], 0.25)
+        env = self.fill(fill_frac=0.0)
+        do(self, env, "spread_granular", "bag", destination="tray", premoisten=True)
+        self.assertTrue(status(env, "tray")["moist_ok"])
+
+    def repot(self, moisture, bag_l=8.8):
+        y = Yard()
+        y.c["entities"]["pot"].update(diameter_cm=15.0)
+        y.c["entities"]["pot"]["medium"].update(soil_l=2.0, moisture=moisture)
+        y.add("new", "plant_pot", "yard", pos=[6, 5], diameter_cm=18.0, depth_cm=16.0, capacity_l=4.0,
+              medium=dict(self.BARE))
+        y.hold("bag", "potting_mix_bag", product={"kind": "potting_mix", "qty": bag_l, "unit": "l"})
+        env = y.env()
+        do(self, env, "repot", "fern", destination="new", mix="bag")
+        return ent(env, "new")["medium"], bag_l - ent(env, "bag")["product"]["qty"]
+
+    def test_repotting_neither_waters_nor_dries_the_root_ball(self):
+        wet, used = self.repot(0.5)
+        dry, _ = self.repot(0.02)
+        self.assertAlmostEqual((wet["moisture"] - dry["moisture"]) * wet["soil_l"], (0.5 - 0.02) * 1.2, delta=0.01)
+
+    def test_a_pot_holds_the_mix_the_bag_gave(self):
+        for bag_l in (8.8, 1.5):
+            medium, used = self.repot(0.3, bag_l)
+            self.assertAlmostEqual(medium["soil_l"], 1.2 + used, places=2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -227,18 +227,15 @@ def water_plant(ctx):
         params = medium_params(md.get("kind", "seed_mix"))
         before = rwc(float(md.get("moisture", 0.0)), md.get("kind", "seed_mix"))
         if at == "bottom":
-            m["bottom_water_l"] = round(float(m.get("bottom_water_l", 0.0)) + used, 4)
             wick = min(used, max(0.0, (params["fc"] - float(md.get("moisture", 0.0))) * soil_l))
-            m["bottom_water_l"] = round(m["bottom_water_l"] - wick, 4)
+            extra = used - wick
             md["moisture"] = round(float(md.get("moisture", 0.0)) + wick / soil_l, 4)
             md["moisture_top"] = round(max(float(md.get("moisture_top", 0.0)), md["moisture"] * 0.95), 4)
         else:
-            md["moisture"] = round(min(params["sat"], float(md.get("moisture", 0.0)) + used / soil_l), 4)
-            md["moisture_top"] = round(min(params["sat"], max(float(md.get("moisture_top", 0.0)), md["moisture"])), 4)
-            if md["moisture"] > params["fc"]:
-                extra = (md["moisture"] - params["fc"]) * soil_l
-                md["moisture"] = params["fc"]
-                m["bottom_water_l"] = round(float(m.get("bottom_water_l", 0.0)) + extra, 4)
+            theta = float(md.get("moisture", 0.0)) + used / soil_l
+            md["moisture"] = round(min(params["fc"], theta), 4)
+            md["moisture_top"] = round(min(params["sat"], max(float(md.get("moisture_top", 0.0)), theta)), 4)
+            extra = max(0.0, theta - params["fc"]) * soil_l
             if flow in ("can", "gentle", "full") and not w.ent(src).get("rose"):
                 flattened = 0
                 for sowing in m.get("sowings", []):
@@ -251,13 +248,14 @@ def water_plant(ctx):
                 if flattened:
                     C.stat(w, "seedlings_flattened", flattened)
                 C.set_status(w, container, harsh_watering=True)
+        over = Gd.add_bottom_water(w, container, extra)
         if before > 0.8:
             C.stat(w, "overwatered")
             C.set_status(w, container, overwatered=True)
         tray_status(w, container)
         smear_labels(w, container)
         wrong_liquid(ctx, liquid, [], container)
-        return poured(ctx, result, used, max(0.02, rate), {}, digits=3)
+        return poured(ctx, result, used, max(0.02, rate), {"overflow": round(over, 3)} if over > 0 else {}, digits=3)
     if P.is_plant(crec) and isinstance(crec.get("medium"), dict):
         if amount is None:
             if minutes is not None:
@@ -1138,6 +1136,7 @@ def repot(ctx):
     medium_new = dict(new.get("medium") or {})
     need_l = max(0.0, float(new.get("capacity_l", 2.0)) * 0.85 - float((oldrec.get("medium") or {}).get("soil_l", 1.0)) * 0.6 - float(medium_new.get("soil_l", 0.0)))
     mix_kind = medium_new.get("kind") if float(medium_new.get("soil_l", 0.0)) > 0 else None
+    got = 0.0
     if need_l > 0.05:
         require(mix_src is not None, "Have a bag of potting mix within reach (mix=...)", "resource")
         C.require_identified(ctx, mix_src)
@@ -1182,11 +1181,14 @@ def repot(ctx):
     nm = w.mut(dest)
     md = nm.setdefault("medium", {})
     kind = mix_kind or old_medium.get("kind", "potting_mix")
-    params = medium_params(kind)
-    soil_l = float(md.get("soil_l", 0.0)) + root_l + need_l
+    in_pot_l, dry = float(md.get("soil_l", 0.0)), medium_params(kind)["wilt"] * 1.5     # mix from a bag is nearly dry
+    soil_l = in_pot_l + root_l + got
+    water_l = float(md.get("moisture", 0.0)) * in_pot_l + float(old_medium.get("moisture", 0.0)) * root_l + dry * got
+    theta = water_l / max(1e-6, soil_l)
     cap = float(new.get("capacity_l", 2.0))
     soil_l = min(cap * 0.92, soil_l)
-    md.update(kind=kind, soil_l=round(soil_l, 3), moisture=round(params["fc"] * 0.45, 4), moisture_top=round(params["fc"] * 0.35, 4), compaction=0.3)
+    md.update(kind=kind, soil_l=round(soil_l, 3), moisture=round(theta, 4),
+              moisture_top=round(min(dry, theta) if got > 0 else theta, 4), compaction=0.3)
     md["headspace_cm"] = round(float(new.get("depth_cm", 14)) * (1 - soil_l / max(0.1, cap)), 2)
     P.update_pot_mass(w, dest)
     P.update_pot_mass(w, old)
@@ -2073,15 +2075,18 @@ def fill_container(ctx, source, dest, pinfo, plant=None):
         cap = float(drec.get("rows", 6)) * float(drec.get("cols", 12)) * float(drec.get("cell_l", 0.05))
         frac = float(ctx.args.get("fill_frac") or 0.95) if "fill_frac" in ctx.args else 0.95
         medium = dict(drec.get("medium") or {})
-        need = max(0.0, (frac - float(medium.get("fill_frac", 0.0))) * cap)
+        have = float(medium.get("fill_frac", 0.0)) * cap
+        need = frac * cap - have
+        require(need > 1e-6, "The tray is filled that far already", "precondition")
         got = Gd.draw_material(ctx, source, need)
+        require(got > 1e-6, "Not enough material", "resource")
         params = medium_params(kind)
         m = w.mut(dest)
         md = m.setdefault("medium", {})
-        md["kind"] = kind
-        md["fill_frac"] = round(float(medium.get("fill_frac", 0.0)) + got / max(1e-6, cap), 4)
-        premoist = ctx.args.get("premoisten")
-        md["moisture"] = round(theta_for(0.85, kind) if premoist else params["wilt"] * 1.2, 4)
+        md["kind"] = kind if got >= have else medium.get("kind")            # what most of the cells hold
+        md["fill_frac"] = round((have + got) / max(1e-6, cap), 4)
+        theta = theta_for(0.85, kind) if ctx.args.get("premoisten") else params["wilt"] * 1.2
+        md["moisture"] = round((float(medium.get("moisture", 0.0)) * have + theta * got) / (have + got), 4)
         md["moisture_top"] = md["moisture"]
         md["compaction"] = float(md.get("compaction", 0.25) or 0.25)
         tray_status(w, dest)

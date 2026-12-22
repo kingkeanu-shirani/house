@@ -170,6 +170,21 @@ def bed_status(w, bed_id):
     C.set_status(w, bed_id, **values)
 
 
+BOTTOM_TRAY_DEPTH_M = 0.03          # water a seed tray's bottom tray holds under the cells
+
+
+def add_bottom_water(w, tray, liters):
+    """Water into a seed tray's bottom tray; what it does not hold runs over the rim. Returns the liters spilled."""
+    rec = w.s["entities"][tray]
+    size = rec.get("size_m") or [0.28, 0.54, 0.06]
+    cap = float(size[0]) * float(size[1]) * BOTTOM_TRAY_DEPTH_M * 1000.0 if rec.get("bottom_tray", True) else 0.0
+    have = float(rec.get("bottom_water_l", 0.0)) + liters
+    w.mut(tray)["bottom_water_l"] = round(min(cap, have), 4)
+    over = max(0.0, have - cap)
+    P._spill_below(w, tray, over)
+    return over
+
+
 # ---------------------------------------------------------------------------
 # mulch / compost layers
 
