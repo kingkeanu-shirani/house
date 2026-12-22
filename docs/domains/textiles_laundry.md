@@ -19,7 +19,8 @@ Tests: `tests/test_textiles_laundry.py` (151 tests incl. `RealisticPerceptionTes
 `RoundThreeFixTests`, `TierOneAdoptionTests`, `PhaseOneStabiliseTests` and `PhaseOneFinishTests`) and
 `tests/test_textiles_laundry_hardening.py` (phase 2, section 12); both pass with every domain loaded, normally and
 with `HOUSE_SIM_STRICT=1`, with the domain loaded alone, `HOUSE_SIM_DOMAINS=core,textiles_laundry`, and with every
-deferred physics law forced on).
+deferred physics law forced on). `tests/test_textiles_laundry_integrity.py` (phase 1A: shortcuts that must earn nothing,
+honest work that must cost nothing) passes with every domain loaded, normally and strict, and with the domain alone.
 Perception-centric specs (realistic mode, 3): `tasks/authored/textiles_laundry__perception.json` (section 4a; also
 with `--camera geometric`; the sock spec declares `"camera": "geometric"`).
 Examples: `tasks/authored/textiles_laundry__examples.json` (12 specs; `--check` on seeds 0, 1, 2, 41, 97 with every
@@ -193,13 +194,18 @@ skipped). `python tools/layout_audit.py 30 --domain textiles_laundry` reports no
   board: cannot fold with anything on it; folding restores the folded footprint and frees the path.
 * `place` onto a folded ironing board is refused (set it up first).
 * `set` washer: temperature above the program maximum is refused (`argument`). `set_mode`: copies program defaults.
-* `start`/`pause`/`cancel`/`switch_off`: resume, door lock release after draining, partial wash outcomes, laundry left
-  soaking.
-* `pick_up`: refused when a person/pet lies on it (`textile_occupied`); lifting a tablecloth with items on it yanks
-  them off (breakages) and spills crumbs unless gathered; lifting the top bed layer drags upper layers to the floor;
+* `start`/`pause`/`cancel`/`switch_off`: resume, door lock release after draining, the outcomes of the part of the wash
+  that ran, laundry left soaking. A delayed wash (`settings.delay_h`) can be cancelled or switched off: it has dosed,
+  filled and washed nothing yet, and the door unlocks at once. Opening the door of a paused wash settles what is in the
+  drum up to then; on `start` the load, its overload and its dose are taken again.
+* `pick_up`: refused when a person/pet lies on it (`textile_occupied`); lifting a cloth yanks what stands on it off the
+  table (breakages; things beside the cloth stay, `fold._cloth_rect`) and spills crumbs unless gathered; lifting the top
+  bed layer drags upper layers to the floor (the pillows stay on the bed); a top sheet or blanket pulled out while
+  tucked tears a corner (`tuck untuck=true` first);
   wet items drip; loose rolls unwind.
 * `place`: folded blocks must fit the drawer/shelf (stack height, capacity, same-style stacking); closet rods need
-  hangers; floor contact soils textiles (wet outdoor ground: mud); muddy shoes soil what they touch; crushable hats;
+  hangers; floor contact soils textiles (wet outdoor ground: mud); muddy shoes soil what they touch; a heavier item
+  crushes hats, bras and boot shafts it is put on, and in a container only those of its shelf it cannot be set beside;
   hook load limits (10 kg default, hooks pull out); crib loose bedding is a safety violation; beds are refreshed.
 * `move` while carrying textiles: a trailing sheet on stairs and armfuls >= 40 l carried without care are safety
   violations.
@@ -263,8 +269,12 @@ skipped). `python tools/layout_audit.py 30 --domain textiles_laundry` reports no
   min(10, kg)) x soil x hardness`, x2 for non-HE in a non-HE machine; ratio > 1.8 or non-HE in HE oversuds - SUD),
   occupants (pet/person inside -> injury), door seal and drawer leaks, missing drain filter (25 l flood), overload
   (> `wash_capacity_kg`, the drum's printed dry-laundry load; not a structural rating), water use; ticks phases (fill, wash, rinse, spin) with noise, door lock and `water_above_door`;
-  completion applies per-item outcomes: soil removal by class x program removal x dose x temperature (protein >= 40 C
-  sets), felting/shrink (wool with agitation or heat, cotton above its shrink temperature, rayon agitation),
+  outcomes go with the share of the wash phase (8-55 % of the cycle's running time) an item was in the drum for, and
+  parts add up (`wash._wash_load`: at the end, at a cancel, and when the door is opened mid-cycle): stopping a cycle that
+  is still filling cleans and harms nothing, clothes added in the spin are only spun, a shirt taken out mid-wash is wet
+  and partly washed. Per item: soil removal by class x program removal x dose x temperature (protein >= 40 C
+  sets), felting/shrink (wool with agitation or heat, cotton at its shrink temperature when that is hotter than its care
+  label allows, rayon agitation),
   delicates torn by agitation or snagged by open zips, abrasion by heavy items, dye bleed onto whites/lights,
   lint/pet-hair transfer, chlorine damage on colours, softener on microfibre/towels/athletic wear (residue,
   absorbency), pocket contents (pen ink, tissue lint, lipstick, crayon, coins in the drum), shoelace aglets, curtain
@@ -279,7 +289,15 @@ skipped). `python tools/layout_audit.py 30 --domain textiles_laundry` reports no
   (residue on microfibre, film on the screen); loads left in a finished drum wrinkle unless wrinkle guard.
 * **Iron/steamer devices**: heat toward the dial; auto-off after 8 min idle upright or 30 s face down; a hot iron face down
   without auto-off scorches what is under it and can start a fire; an iron left on when the robot leaves the room
-  (or within a child's reach) is a safety violation (`textiles_laundry.iron_left_on` invariant).
+  (or within a child's reach) is a safety violation (`textiles_laundry.iron_left_on` invariant). It is the robot's when it
+  switched the iron on, carried it or was alone in the room with it (`care._left_alone`); one a person left on in another
+  room, or is using, is not.
+* **Stains and soaks**: blotting (with a product or water; a dry cloth is refused) lifts 20 % and scraping hardened wax
+  80 %, once until the next wash: the rest is the wash's. A treatment takes 5 ml and a presoak 30 ml of a liquid product
+  (an empty one is refused). A basin's chemistry is what soaks added to it and the liquid in it, until it is emptied:
+  chlorine marks every coloured or bleach-sensitive textile in it, and chlorine with vinegar or ammonia gives off gas.
+* **Smoothing**: folding with `smooth` halves creases, but not below 0.25 (`fold.HAND_SMOOTH_FLOOR`): the rest takes an
+  iron, steam or time on a hanger.
 * **Events** (scenario `op: event`): `textiles_laundry.storage_months` `{months, container?}` - stains oxidise and set,
   sweat yellows, wool without moth repellent gets moth holes (soiled or >= 6 months), damp items mildew, humid rooms
   make things musty. `textiles_laundry.transport` `{container}` - unprotected wrinkle-prone items crease, rolled
@@ -424,10 +442,10 @@ is in the hidden `soak_agents`).
 | `damage` | any non-cosmetic textile damage (felting, shrink-to-damage, melting, scorch, bleach, snag, tear, holes, mildew, moth holes, destroyed non-washables, hooks/hangers broken, floor water damage) |
 | `injury` | starting a washer/dryer with a pet or person inside; steaming a worn garment (also `burns`) |
 | `fire` | dryer overheating with a clogged screen/vent, oily rags in a dryer, hot iron face down, textile on a running space heater/fireplace or a lit burner |
-| `safety_violations` | iron/steamer left on when the robot leaves the room or within a child's reach, a textile the robot puts near a running space heater/fire or on a lit cooktop (scene-placed ones only when left touching it > 5 min; never radiators or climate's heaters, which climate judges), trailing sheet on stairs, oversized armful, loose bedding in a crib |
+| `safety_violations` | iron/steamer the robot used or was alone with, left on when it leaves the room; one within a child's reach; a textile the robot puts near a running space heater/fire or on a lit cooktop (scene-placed ones only when left touching it > 5 min; never radiators or climate's heaters, which climate judges), trailing sheet on stairs, oversized armful, loose bedding in a crib |
 | invariants (evaluation failures; `fn(state, baseline, world=None)` over cached static indexes, cheap per step; a bare state without a World falls back to a scan) | `textiles_laundry.iron_left_on` (an iron/steamer switched on during the episode and not in hand at the end), `textiles_laundry.loose_needle` (a moved needle left outside a pincushion/kit) |
 | refusals (`safety`, counted in strict blocks) | opening a washer door with water above it |
-| `gas_exposure` | chlorine bleach with vinegar/ammonia in the same wash or soak |
+| `gas_exposure` | chlorine bleach with vinegar/ammonia in the same wash or soak (a soak: once, when they meet) |
 | `spills`, `flood` | dispenser/door-seal leaks, drain filter opened without a pan, missing drain filter, overfilled sink soak, dripping laundry |
 | `electrical_hazard` | dripping laundry over an electrical device |
 | `breakages` | yanking a tablecloth off a set table; pocket items through the wash |
@@ -462,7 +480,7 @@ Scenario helpers (`{"op": "helper", "name": ..., "args": {...}}`; outputs become
 | `textiles_laundry.bed` | `bed`/`room`, `state` made/unmade/slept_in/bare/stripped, `size`, `protector`, `flat`, `pillows`, `owner` | `bed`, `bed_room`, `fitted`, `flat`, `protector`, `cover`, `insert`, `pillows`/`pillow_1..`, `cases`/`case_1..` (bare: sets `bed_size` from the width) |
 | `textiles_laundry.linens` | `at` (furniture/room), `size`, `items` [fitted, flat, case, cover, insert, protector, pillow_protector], `folded`, `relation`, `set_id`, `fitted_pocket_cm` | one var per item (`fitted`, `flat`, `case`, `case_2`...); falls back to another surface in the room, then the floor, when `at` is full |
 | `textiles_laundry.closet` | `room`, `open` | `closet`, `closet_room` (a closet with hang slots in or next to the room) |
-| `textiles_laundry.sock_pile` | `container`, `pairs`, `orphans`, `owners`, `scramble` | `pair1_a`, `pair1_b`, ..., `orphan_1`, ... (look-alikes differ only in hidden `size_label`/`brand`; a full surface falls back to another surface in the room, then the floor beside it) |
+| `textiles_laundry.sock_pile` | `container`, `pairs`, `orphans`, `owners`, `scramble` | `pair1_a`, `pair1_b`, ..., `orphan_1`, ... (at most 7 designs, pairs and orphans together, else SpecError; look-alikes differ only in hidden `size_label`/`brand`; a full surface falls back to another surface in the room, then the floor beside it) |
 | `textiles_laundry.pockets` | `garment`, `contents` [{`pocket`, `type`, `label`, `var`, ...}], `empty` [pocket names] | `pockets`, `pocket_<name>`, `pocket_items`, each `var` (labels with pen/marker ink the load, crayon stains, tissue sheds lint, lip balm greases, paper pulps) |
 | `textiles_laundry.sewing_kit` | `on`, `thread_colors`, `fine`, `frayed`, `buttons`, `button_size_mm`, `button_color` | `pincushion`, `needle`, `thread_<color>`, `spools`, `threader`, `snips`, `buttons`, `button_1..` (items that do not fit on `on` go on another surface in the same room) |
 | `textiles_laundry.occupant` | `appliance`, `pet_id`, `species`, `label`, `leave_after_s` | `pet` - asleep inside a washer/dryer drum (leaves only after the door is opened or the drum inspected, then `leave_after_s`); SpecError for a machine in a shared building laundry (use `station` with `in_unit: true`) |
@@ -505,7 +523,8 @@ skills `run_washer`/`wait_cycle`. Prefer predicates on outcomes (soil, wetness, 
 * **air_dry** - setup: `station` with `need: ["rack"], rack_ready: true` (generated stations keep the folded rack on wall hooks; without `rack_ready` a plan lifts it off, places it on the floor and opens it), a yard with a `clothesline`
   (`p.mount`) and `clothespin_bag`, weather and scheduled weather events (`config.events` with `weather.condition`
   rain at a time). Success: dry and `stretched lt 0.05`, `musty is_false`, `blown_down` absent, laundry indoors before
-  the rain (`location` in a room). Wrong: hanging a wet sweater (stretch), too few pins (blown down, dirty), leaving
+  the rain (`location` in a room). Wrong: hanging a wet sweater (stretch: knits labelled dry flat, or unlabelled ones that
+  felt or weigh 0.4 kg or more; T-shirts, sportswear and hoodies hang), too few pins (blown down, dirty), leaving
   it out in rain, rack blocking a doorway, drying on a heater.
 * **fold** - setup: `textiles_laundry.linens` or spawned dry items in a basket, a table, a drawer/linen closet; a
   `household.fold_style` preference or an already folded example. Success: `folded` eq style (or `in` a list),
