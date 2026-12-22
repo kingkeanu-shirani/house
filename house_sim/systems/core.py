@@ -448,9 +448,12 @@ def mark_contents_from(w, dest, source):
 
 
 def clear_contents_from(w, eid):
-    """dest no longer holds anything that came from elsewhere (emptied, rinsed, refilled from an identified source)."""
-    if isinstance(eid, str) and "contents_from" in (w.s["entities"].get(eid) or {}):
-        w.mut(eid).pop("contents_from", None)
+    """dest no longer holds anything that came from elsewhere (emptied, rinsed, refilled from an identified source): its
+    provenance and a soak's products (soak_agents) went with the liquid."""
+    rec = (w.s["entities"].get(eid) or {}) if isinstance(eid, str) else {}
+    for key in ("contents_from", "soak_agents"):
+        if key in rec:
+            w.mut(eid).pop(key, None)
 
 
 def answer_from_simulator(w, pid, topic):

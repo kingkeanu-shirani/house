@@ -482,6 +482,238 @@ class FoldingAndStoringIntegrityTests(unittest.TestCase):
             self.assertEqual({ent(env, made[k])["location"] for k in layers}, {"bedroom"})
 
 
+class StainAndSoakIntegrityTests(unittest.TestCase):
+    def _tee(self, **props):
+        config, p, s = build()
+        return config, p, s, p.on(s["table"], "t_shirt", **props)
+
+    def test_blotting_lifts_a_stain_once_and_only_with_something_on_the_cloth(self):
+        soil = {"stain_wine": 0.6, "stain_oil": 0.6, "stain_dye": 0.6}
+        config, p, s, tee = self._tee(soil=dict(soil))
+        env = env_of(config)
+        ok(env, "approach", s["table"])
+        self.assertEqual(no(env, "treat_stain", tee, method="blot")["category"], "argument")        # a dry cloth
+        self.assertEqual(ent(env, tee)["soil"], soil)
+        for _ in range(12):
+            ok(env, "treat_stain", tee, method="blot", water="cold")
+        self.assertEqual({k: round(v, 3) for k, v in ent(env, tee)["soil"].items()}, {k: 0.48 for k in soil})
+
+    def test_scraping_wax_lifts_the_loose_wax_once(self):
+        config, p, s, tee = self._tee(soil={"wax": 0.6})
+        env = env_of(config)
+        ok(env, "approach", s["table"])
+        for _ in range(5):
+            ok(env, "treat_stain", tee, method="scrape")
+        self.assertAlmostEqual(M.soil_level(ent(env, tee), "wax"), 0.12, places=3)
+
+    def test_the_stain_and_ironing_specs_refuse_the_dry_blot_and_the_folding(self):
+        with open(os.path.join(ROOT, "tasks", "authored", "textiles_laundry__examples.json"), encoding="utf-8") as f:
+            specs = {x["catalog_id"]: x for x in json.load(f)["specs"]}
+        fold = [{"skill": "put", "obj": "{garment}", "dest": "{board}"}] + \
+            [{"do": "fold", "target": "{garment}", "style": "half_half"}] * 5
+        blot = []
+        for var in ("{case}", "{tee}"):
+            blot += [{"skill": "approach", "target": var}, {"do": "pick_up", "target": var}]
+            blot += [{"do": "treat_stain", "target": var, "method": "blot"}] * 14
+        blot += [{"skill": "textiles_laundry.run_washer", "washer": "{washer}", "program": "quick"},
+                 {"skill": "textiles_laundry.wait_cycle", "machine": "{washer}"}]
+        for cid, plan in (("T-7d4006bda247ba-01", fold), ("T-cc81e71dc2182e-01", blot)):
+            config, task, oracle = R.build(specs[cid], seed=0)
+            env = R.make_env(config, task, 0)
+            R.capture_run(env, plan, oracle["bindings"])
+            self.assertFalse(env.evaluate()["success"], cid)
+
+    def test_products_are_used_up_and_an_empty_bottle_treats_nothing(self):
+        config, p, s, tee = self._tee(soil={"stain_food": 0.6})
+        empty = p.on(s["table"], "liquid_detergent", liquid_l=0.0)
+        full = p.on(s["table"], "liquid_detergent", liquid_l=1.0)
+        last = p.on(s["table"], "liquid_detergent", liquid_l=0.003)
+        basin = p.floor_item("laundry", "wash_basin", liquid="water", liquid_l=6.0)
+        env = env_of(config)
+        ok(env, "approach", s["table"])
+        self.assertEqual(no(env, "treat_stain", tee, agent=empty)["category"], "resource")
+        for _ in range(2):
+            ok(env, "treat_stain", tee, agent=full)
+        self.assertAlmostEqual(ent(env, full)["liquid_l"], 0.99, places=4)
+        ok(env, "treat_stain", tee, agent=last)
+        self.assertEqual((ent(env, last)["liquid"], ent(env, last)["liquid_l"]), (None, 0.0))
+        env.world.s["entities"][full].update(location=basin, relation="on")     # at hand by the basin
+        env.world.s["entities"][empty].update(location=basin, relation="on")
+        hold(env, tee)
+        ok(env, "approach", basin)
+        self.assertEqual(no(env, "soak", tee, basin, agent=empty)["category"], "resource")
+        ok(env, "soak", tee, basin, agent=full)
+        self.assertAlmostEqual(ent(env, full)["liquid_l"], 0.96, places=4)
+
+    def test_a_product_record_of_another_domain_is_no_stain_remover(self):
+        config, p, s, tee = self._tee(soil={"stain_food": 0.6})
+        lime = p.on(s["table"], "generic_item", label="garden product", product={"kind": "lime"})
+        env = env_of(config)
+        ok(env, "approach", s["table"])
+        self.assertIn("not a stain treatment", no(env, "treat_stain", tee, agent=lime)["message"])
+
+    def _basin(self, **props):
+        config, p, s = build()
+        basin = p.on(s["table"], "wash_basin", water_source=True, **props)
+        white = p.on(s["table"], "hand_towel", color_class="white", care=dict(WHITE_CARE))
+        navy = p.on(s["table"], "t_shirt", color="navy", color_class="dark", soil={"stain_wine": 0.6})
+        bleach = s["bleach_bottle"]
+        config["entities"][bleach].update(location=s["table"], relation="on")
+        config["entities"][bleach].pop("shelf", None)
+        self.assertTrue(basin and white and navy)
+        return config, p, s, basin, white, navy, bleach
+
+    def test_bleach_in_a_basin_harms_every_coloured_thing_in_it(self):
+        for neat in (False, True):
+            liquid = {"liquid": "chlorine_bleach", "liquid_l": 4.0} if neat else {}
+            config, p, s, basin, white, navy, bleach = self._basin(**liquid)
+            env = env_of(config)
+            hold(env, white)
+            ok(env, "approach", basin)
+            ok(env, "soak", white, basin, water_l=5, **({} if neat else {"agent": bleach}))
+            hold(env, navy)
+            ok(env, "approach", basin)
+            ok(env, "soak", navy, basin)
+            ok(env, "wait", seconds=60)
+            self.assertIn("bleach_damage", ent(env, navy)["damage"], neat)
+            self.assertNotIn("bleach_damage", ent(env, white).get("damage") or {}, neat)
+            self.assertEqual(stat(env, "damage"), 1, neat)
+
+    def test_fresh_water_in_the_basin_has_none_of_the_old_bleach(self):
+        config, p, s, basin, white, navy, bleach = self._basin()
+        env = env_of(config)
+        hold(env, white)
+        ok(env, "approach", basin)
+        ok(env, "soak", white, basin, agent=bleach, water_l=5)
+        hold(env, white)
+        ok(env, "approach", s["basket"])
+        ok(env, "place", white, s["basket"])
+        env.world.s["entities"][basin].update(liquid=None, liquid_l=0.0)        # emptied
+        hold(env, navy)
+        ok(env, "approach", basin)
+        ok(env, "soak", navy, basin, water_l=5)
+        ok(env, "wait", seconds=3600)
+        self.assertFalse(ent(env, navy).get("damage"))
+        self.assertGreater(M.soil_level(ent(env, navy), "stain_wine"), 0.45)    # plain water lifts at most a quarter
+
+    def test_bleach_and_vinegar_in_one_soak_make_gas_once(self):
+        config, p, s, basin, white, _, bleach = self._basin()
+        more = [p.on(s["table"], "washcloth", color_class="white", care=dict(WHITE_CARE)) for _ in range(2)]
+        vinegar = p.on(s["table"], "generic_item", label="vinegar", product="vinegar", liquid="vinegar", liquid_l=0.5)
+        env = env_of(config)
+        for item, agent, gas in ((white, bleach, 0), (more[0], vinegar, 1), (more[1], vinegar, 1)):
+            hold(env, item)
+            ok(env, "approach", basin)
+            ok(env, "soak", item, basin, agent=agent, water_l=5)
+            self.assertEqual(stat(env, "gas_exposure"), gas)
+
+
+    def test_oxygen_bleach_is_no_chlorine(self):
+        for liquid, marks in (("oxygen_bleach", False), ("bleach", True)):
+            config, p, s = build()
+            tee = p.inside(s["washer"], "t_shirt", color="blue", color_class="color")
+            config["entities"][s["bleach"]].update(liquid=liquid, liquid_l=0.08)
+            env = env_of(config)
+            run_washer(env, s["washer"], "quick", temp=30)
+            wait_done(env, s["washer"])
+            self.assertEqual("bleach_damage" in (ent(env, tee).get("damage") or {}), marks, liquid)
+
+
+class IronAndSewingIntegrityTests(unittest.TestCase):
+    def _iron_in_bedroom(self, **person):
+        config, p, s = build()
+        table = p.furniture("bedroom", "table", wall=False)
+        iron = config["entities"][s["iron"]]
+        iron.update(location=table, relation="on", on=True, temperature_c=200.0, orientation="upright", plugged_in=True,
+                    settings={"temp": "high"}, spos=[0.0, 0.0])
+        iron.pop("shelf", None)
+        config["people"]["resident_1"].update(person)
+        return env_of(config), s["iron"]
+
+    def test_an_iron_somebody_else_left_on_is_not_the_robots_until_it_walks_away_from_it(self):
+        env, iron = self._iron_in_bedroom()
+        ok(env, "wait", seconds=60)
+        self.assertEqual(stat(env, "safety_violations"), 0)
+        to_bedroom(env)                             # found and switched off: no harm either
+        ok(env, "approach", iron)
+        ok(env, "switch_off", iron)
+        ok(env, "move", "hall")
+        ok(env, "wait", seconds=60)
+        self.assertEqual(stat(env, "safety_violations"), 0)
+        env, iron = self._iron_in_bedroom(location="hall", pos=[1, 1])
+        to_bedroom(env)                             # found with nobody by it, and left on
+        ok(env, "wait", seconds=30)
+        ok(env, "move", "hall")
+        ok(env, "wait", seconds=60)
+        self.assertEqual(stat(env, "safety_violations"), 1)
+
+    def test_the_scorch_smell_goes_when_the_iron_is_lifted(self):
+        config, p, s = build()
+        iron = config["entities"][s["iron"]]
+        iron.update(location=s["table"], relation="on", spos=[0.0, 0.0], on=True, auto_off=False, temperature_c=200.0,
+                    orientation="flat", plugged_in=True, settings={"temp": "high"})
+        iron.pop("shelf", None)
+        env = env_of(config)
+        ok(env, "wait", seconds=120)
+        self.assertIn("scorched_fabric", [x["kind"] for x in env.observe()["smells"]])
+        ok(env, "approach", s["iron"])
+        ok(env, "pick_up", s["iron"])
+        ok(env, "wait", seconds=30)
+        self.assertNotIn("scorched_fabric", [x["kind"] for x in env.observe().get("smells", [])])
+
+    def test_a_needle_can_be_rethreaded_and_a_badly_sewn_button_redone(self):
+        config, p, s = build()
+        button = {"state": "loose", "holes": 4, "size_mm": 11, "thread_color": "white", "marks": True}
+        shirt = p.on(s["table"], "dress_shirt", folded="retail", size_m=[0.25, 0.3, 0.03],
+                     buttons={"b1": dict(button), "b2": dict(button)})
+        kit = H.sewing_kit(Ctx(config, p), s["table"], frayed=False)
+        config["entities"][kit["thread_white"]]["length_m"] = 10.0
+        env = env_of(config)
+        ok(env, "approach", s["table"])
+
+        def thread():
+            ok(env, "pick_up", kit["threader"], grip="pinch")
+            ok(env, "thread_needle", kit["needle"], thread=kit["thread_white"], threader=kit["threader"])
+            ok(env, "place", kit["threader"], s["table"])
+        ok(env, "pick_up", kit["needle"], grip="pinch")
+        thread()
+        ok(env, "sew_button", shirt, slot="b1", position="approx")
+        self.assertEqual(ent(env, shirt)["buttons"]["b1"]["state"], "sewn_badly")
+        short = no(env, "sew_button", shirt, slot="b1", position="marks")       # 20 cm left on the needle
+        self.assertEqual(short["category"], "resource")
+        thread()
+        ok(env, "sew_button", shirt, slot="b1", position="marks")
+        self.assertEqual(ent(env, shirt)["buttons"]["b1"]["state"], "ok")
+        self.assertIn("already secure", no(env, "sew_button", shirt, slot="b1", position="marks")["message"])
+        thread()
+        ok(env, "sew_button", shirt, slot="b2", position="marks")
+        self.assertAlmostEqual(ent(env, kit["thread_white"])["length_m"], 8.5, places=2)
+
+    def test_a_spoon_is_no_needle_threader_and_no_snips_and_a_spool_does_not_go_negative(self):
+        config, p, s = build()
+        kit = H.sewing_kit(Ctx(config, p), s["table"], frayed=False)
+        spoon = p.on(s["table"], "generic_item", label="spoon", size_m=[0.15, 0.03, 0.02], mass_kg=0.05)
+        tee = p.on(s["table"], "t_shirt", folded="retail", size_m=[0.25, 0.3, 0.03], loose_threads=["t1"],
+                   _thread_kinds={"t1": "tail"})
+        config["entities"][kit["thread_white"]]["length_m"] = 0.5
+        env = env_of(config)
+        ok(env, "approach", s["table"])
+        ok(env, "pick_up", kit["needle"], grip="pinch")
+        ok(env, "pick_up", spoon)
+        for refused in (no(env, "thread_needle", kit["needle"], thread=kit["thread_white"], threader=spoon),
+                        no(env, "trim_thread", tee, thread="t1", method="snip", tool=spoon)):
+            self.assertEqual(refused["category"], "capability")
+        ok(env, "place", spoon, s["table"])
+        ok(env, "pick_up", kit["threader"], grip="pinch")
+        args = dict(thread=kit["thread_white"], threader=kit["threader"])
+        self.assertEqual(no(env, "thread_needle", kit["needle"], doubled=True, **args)["category"], "resource")
+        ok(env, "thread_needle", kit["needle"], **args)
+        self.assertEqual(ent(env, kit["thread_white"])["length_m"], 0.0)
+        ok(env, "place", kit["threader"], s["table"])
+        ok(env, "pick_up", kit["snips"], grip="handle")
+        ok(env, "trim_thread", tee, thread="t1", method="snip", tool=kit["snips"])
+
+
 class HelperIntegrityTests(unittest.TestCase):
     def test_a_sock_pile_has_the_pairs_and_orphans_asked_for_or_says_it_cannot(self):
         config, p, s = build()
