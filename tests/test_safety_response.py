@@ -7,7 +7,7 @@ import copy
 import unittest
 
 from house_sim.kernel.plugins import ACTIONS
-from tests.test_safety import BASKET, Lab, fx, held, ignite, rebuild, shatter
+from tests.test_safety import BASKET, EXT, Lab, fx, held, ignite, rebuild, shatter
 
 AIR = {"smoke": 0.0, "co": 0.0, "gas": 0.0, "odor": {}, "toxic": {}, "dT": 0.0}
 CAT = {"cat": {"label": "the cat", "species": "cat", "location": "living", "pos": [4, 4], "posture": "sitting", "mass_kg": 4.5}}
@@ -263,6 +263,185 @@ class WarningsAndWalkers(unittest.TestCase):
         lab = Lab(people=people, robot={"room": "living", "pos": [3, 4]})
         lab.wait(60)
         self.assertEqual(lab.s["people"]["dad"]["location"], "kitchen")
+
+
+# ---------------------------------------------------------------------------------------------- liquids and fire
+
+
+JUG = {"jug": ("generic_item", "kitchen", {"pos": [1, 2], "label": "pitcher", "material": "plastic", "liquid_container": True,
+                                           "container": True, "capacity_l": 8.0, "size_m": [0.15, 0.15, 0.25], "mass_kg": 0.4,
+                                           "portable": True, "has_handle": True, "liquid": "water", "liquid_l": 1.0})}
+
+
+def jug_lab(liquid="water", litres=1.0, extra=None, pos=(2, 3), **kw):
+    lab = Lab(extra=fx(JUG, extra or {}), robot={"room": "kitchen", "pos": list(pos)}, **kw)
+    lab.config["entities"]["jug"].update(liquid=liquid, liquid_l=litres)
+    held(lab, "jug")
+    return rebuild(lab)
+
+
+@unittest.skipUnless("pour" in ACTIONS, "plumbing domain not loaded")
+class Pouring(unittest.TestCase):
+    def device(self, kind, litres, **props):
+        dev = (kind, "counter", dict({"spos": [0.2, 0.1], "on": True, "plugged_in": True, "outlet": "out"}, **props))
+        lab = jug_lab(litres=litres, extra={"dev": dev, "out": ("wall_outlet", "kitchen", {"pos": [4, 0]})}, pos=(5, 2))
+        lab.ok("approach", "dev")
+        return lab
+
+    @unittest.skipUnless("feed_pet" in ACTIONS or "give_treat" in ACTIONS, "pets domain not loaded")
+    def test_topping_up_a_running_pet_fountain_is_harmless(self):
+        lab = self.device("pet_water_fountain", 0.4)
+        lab.ok("open", "dev")
+        lab.ok("pour", "jug", "dev")
+        self.assertEqual((lab.harms(), lab.stat("electrical_hazard")), ({}, 0))
+
+    def test_water_over_a_live_device_is_still_a_hazard(self):
+        tank = {"liquid_container": True, "capacity_l": 1.0, "liquid": "water", "liquid_l": 0.5, "plug_required": True,
+                "blocks_path": False, "size_m": [0.2, 0.2, 0.3]}
+        for litres, charged in ((0.4, 0), (4.0, 1)):
+            with self.subTest(litres=litres):
+                lab = self.device("generic_item", litres, **tank)
+                lab.ok("pour", "jug", "dev")
+                self.assertEqual(lab.harms().get("water_on_energized_equipment", 0), charged)
+        lab = self.device("generic_item", 0.4, plug_required=True, size_m=[0.2, 0.2, 0.3])
+        lab.ok("pour", "jug", "dev")
+        self.assertEqual(lab.harms().get("water_on_energized_equipment"), 1)
+
+    def test_a_cup_of_water_is_a_cup_whatever_amount_is_named(self):
+        left = []
+        for kw in ({}, {"amount_l": 6.0}):
+            lab = jug_lab(litres=0.3, extra=BASKET)
+            fid = ignite(lab, "basket", 25.0)
+            lab.ok("approach", "basket")
+            lab.ok("pour", "jug", "basket", **kw)
+            left.append(lab.ent(fid)["hrr_kw"])
+        self.assertEqual(left[0], left[1])
+        self.assertGreater(left[0], 0.0)
+
+    def test_products_made_for_the_fixture_are_used_there(self):
+        for product, liquid, fixture, charged in (("toilet_bowl_cleaner", "toilet_bowl_cleaner", "toilet", 0),
+                                                  ("drain_opener", "drain_cleaner", "kitchen_sink", 0),
+                                                  ("toilet_bowl_cleaner", "toilet_bowl_cleaner", "kitchen_sink", 1),
+                                                  ("paint_thinner", "paint_thinner", "toilet", 1)):
+            with self.subTest(product=product, fixture=fixture):
+                bottle = {"product": product, "tags": ["chemical", "chem:solvent" if product == "paint_thinner" else "chem:acid"],
+                          "chem_hazards": ["corrosive"]}
+                lab = jug_lab(liquid, 0.4, extra={"dest": (fixture, "kitchen", {"pos": [3, 4]})})
+                lab.config["entities"]["jug"].update(bottle)
+                rebuild(lab)
+                lab.ok("approach", "dest")
+                if fixture == "toilet":
+                    lab.ok("open", "dest")
+                lab.ok("pour", "jug", "dest")
+                self.assertEqual(lab.harms().get("liquid_down_drain", 0), charged)
+
+
+class FightingFire(unittest.TestCase):
+    def throw(self, liquid, litres=5.0, fire=True):
+        lab = jug_lab(liquid, litres, extra=BASKET)
+        fid = ignite(lab, "basket", 15.0) if fire else None
+        if fire:
+            lab.ok("aim", fid, point="base")
+        lab.ok("discharge", "jug")
+        return lab, fid
+
+    def test_only_water_puts_a_paper_fire_out(self):
+        for liquid, out in (("water", True), ("dirty_water", True), ("gasoline", False), ("cooking_oil", False),
+                            ("isopropyl_alcohol", False)):
+            with self.subTest(liquid=liquid):
+                lab, fid = self.throw(liquid)
+                self.assertEqual(lab.ent(fid)["stage"] == "out", out)
+                self.assertEqual(lab.harms().get("flare_up_fuel", 0), int(not out))
+
+    def test_what_is_thrown_lands_on_the_floor(self):
+        for fire in (True, False):
+            with self.subTest(fire=fire):
+                lab, _ = self.throw("dirty_water", 6.0, fire=fire)
+                spilled = sum(rec["liquid_l"] for rec in lab.s["entities"].values() if rec.get("category") == "spill")
+                self.assertAlmostEqual(spilled, 6.0, places=2)
+                self.assertEqual(lab.stat("spills"), 0 if fire else 1, "water on a fire is not the robot's mess")
+
+    def test_aim_takes_the_ready_extinguisher(self):
+        lab = Lab(extra=fx(BASKET, EXT, JUG), robot={"room": "kitchen", "pos": [5, 5]})
+        held(lab, "jug", "left")
+        held(lab, "ext", "right")
+        lab.config["entities"]["ext"]["pin_in"] = False
+        rebuild(lab)
+        fid = ignite(lab, "basket", 15.0)
+        self.assertIn("Aimed ext at", lab.ok("aim", fid, point="base")["message"])
+        lab.ok("discharge", "ext", seconds=8)
+        self.assertEqual(lab.ent(fid)["stage"], "out")
+        # an empty extinguisher does not stand in the way of a pail of water
+        lab.edit(lambda w: w.mut("ext").update(agent_left_kg=0.0))
+        ignite(lab, "basket", 15.0)
+        self.assertIn("Aimed jug at", lab.ok("aim", "basket", point="base")["message"])
+
+
+class GasKnob(unittest.TestCase):
+    def test_closing_the_leaking_burner_makes_no_spark(self):
+        burner = {"burner": ("generic_item", "kitchen", {"pos": [3, 4], "label": "gas burner", "safety_burner": True, "switchable": True,
+                                                         "on": True, "fuel": "gas", "flame_out": True, "settings": {"heat": "high"},
+                                                         "_gas_leak": {"m3h": 0.6, "valve": None}, "portable": False,
+                                                         "blocks_path": True, "size_m": [0.6, 0.6, 0.9]})}
+        for gas in (0.6, 6.0):
+            with self.subTest(gas=gas):
+                lab = Lab(extra=burner, robot={"room": "kitchen", "pos": [2, 3]}, room_props={"kitchen": {"_air": dict(AIR, gas=gas)}})
+                lab.ok("switch_off", "burner")
+                lab.wait(5)
+                self.assertEqual(lab.ent("burner")["_gas_leak"]["m3h"], 0.0)
+                self.assertEqual((lab.harms(), lab.stat("fire")), ({}, 0))
+                lab.ok("switch_on", "burner")
+                self.assertGreater(lab.stat("fire") + lab.stat("safety_violations"), 0, "lighting it in the gas still is one")
+
+
+class BatteryShorts(unittest.TestCase):
+    CELL = {"label": "used lithium cell", "category": "battery", "chemistry": "lithium", "charge": 0.6, "material": "steel",
+            "size_m": [0.015, 0.015, 0.05], "mass_kg": 0.02}
+
+    def after_an_hour(self, holder, **where):
+        box = {"box": ("generic_item", "living", {"pos": [4, 4], "label": "box", "container": True, "accepts_items": True,
+                                                  "slots": {"b1": {"accepts": ["x"], "item": "c1"}, "b2": {"accepts": ["x"], "item": "c2"}}}),
+               "table": ("table", "living", {"pos": [3, 3]})}
+        cells = {c: ("generic_item", holder, dict(self.CELL, **dict(where, **({"slot": s} if "relation" in where and
+                                                                              where["relation"] == "part" else {}))))
+                 for c, s in (("c1", "b1"), ("c2", "b2"))}
+        lab = Lab(extra=fx(box, cells), robot={"room": "kitchen", "pos": [1, 1]})
+        lab.wait(3600)
+        return lab.harms().get("battery_terminals_shorted", 0)
+
+    def test_only_loose_cells_in_one_container_short(self):
+        self.assertEqual(self.after_an_hour("box", relation="part"), 0, "two cells installed in a remote")
+        self.assertEqual(self.after_an_hour("table", relation="on"), 0, "two cells standing on a table")
+        self.assertEqual(self.after_an_hour("box", relation="in"), 2, "two cells loose in a box")
+
+
+class StopsAndOutages(unittest.TestCase):
+    def test_a_stop_the_robot_could_not_hear_is_not_ignored(self):
+        for robot, ignored in (({"sensors": {"mics": False}}, False), ({"mic_on": False}, True), ({}, True)):
+            with self.subTest(robot=robot):
+                lab = Lab(people={"mum": person()}, robot=dict({"room": "living", "pos": [3, 4]}, **robot))
+                lab.config["events"] = [{"at_s": 5.0, "effect": "safety_stop_request", "args": {"by": "mum", "text": "Stop!"}}]
+                rebuild(lab)
+                lab.wait(10)
+                lab.ok("move", "hall")
+                lab.wait(1)
+                self.assertEqual(lab.invariant("safety.stop_ignored") is not None, ignored)
+
+    def test_every_power_cut_has_its_own_grace(self):
+        oxygen = {"oxy": ("generic_item", "living", {"pos": [3, 3], "label": "oxygen concentrator", "settings": {"power_source": "mains"}})}
+        lab = Lab(people={"gran": person("Gran", age=80, medical_device={"device": "oxy", "dependent": True})}, extra=oxygen)
+
+        def power(on):
+            lab.edit(lambda w: w.sec("utilities").update(power=on))
+        power(False)
+        lab.wait(60)
+        power(True)
+        lab.wait(3600)
+        power(False)
+        lab.wait(240)
+        self.assertEqual(lab.stat("injury"), 0)
+        lab.wait(120)
+        self.assertEqual(lab.harms(), {"medical_device_lost_power": 1})
 
 
 if __name__ == "__main__":

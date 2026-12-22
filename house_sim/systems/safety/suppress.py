@@ -1,5 +1,7 @@
 """Fire-suppression actions: pull_pin, aim, discharge (P-A-S-S with a portable extinguisher, or throwing water from
-a held container), and smother (lid, sheet pan, fire blanket, baking soda; flour/sugar flare up).
+a held container), and smother (lid, sheet pan, fire blanket, baking soda; flour/sugar flare up). A thrown or poured
+liquid that burns (fuel, alcohol, cooking oil: liquids.json `flammable`) feeds the fire, any other acts as water; what is
+thrown ends up on the floor (a spill the robot is charged with only when there was no fire to throw it at).
 
 Realistic magnitudes: a 5 lb ABC unit holds 2.3 kg of agent, empties in ~14 s and reaches 1.5-4.5 m; the agent
 needed at the base is ~0.022 kg per kW of fire (fire.py), so a 5 lb unit knocks down ~100 kW when aimed at the base
@@ -13,6 +15,7 @@ import math
 from ...kernel import body, camera, geometry, sight
 from ...kernel.actions import action
 from ...kernel.errors import require
+from ...kernel.phys.props import liquid_props
 from ...kernel.plugins import after
 from . import common as C
 from . import fire as F
@@ -42,6 +45,13 @@ def _fire_target(ctx, eid):
             eid = fid
     require(_is_fire(state, eid) and ctx.visible(eid), "There is no visible fire there", "perception")
     return eid
+
+
+def _liquid_agent(liquid):
+    """The fire.AGENTS row of a liquid thrown or poured on a fire."""
+    if liquid == "flour":
+        return "flour"
+    return "fuel" if liquid_props(liquid or "water")["flammable"] else "water"
 
 
 def exit_clear(state, fire_id):
@@ -89,15 +99,22 @@ def pull_pin(ctx):
     return "Pin pulled; tamper seal broken"
 
 
+def _aim_rank(rec):
+    """Which held thing `aim` aims: an extinguisher with agent left (pin out first), then a container of liquid, then an
+    empty extinguisher; None for anything else."""
+    if rec.get("extinguisher"):
+        return 3 if float(rec.get("agent_left_kg", 0.0) or 0.0) <= 0.01 else int(bool(rec.get("pin_in", True)))
+    return 2 if rec.get("liquid_container") and float(rec.get("liquid_l", 0.0) or 0.0) > 0 else None
+
+
 @action("aim", params={"target": "entity", "point": "str:base|middle|top"}, duration=1.0, energy=0.002, category="physical",
-        doc="Aim a held extinguisher (or a held container of water) at a fire: point = base | middle | top of the flames. "
-            "Must be within the device's range; aim again after moving.")
+        doc="Aim a held extinguisher (or, holding none that is ready, a held container of water) at a fire: point = base | "
+            "middle | top of the flames. Must be within the device's range; aim again after moving.")
 def aim(ctx):
     w = ctx.w
     state = w.s
     fid = _fire_target(ctx, ctx.args["target"])
-    device = next((h for h in w.held_items() if w.ent(h).get("extinguisher") or
-                   (w.ent(h).get("liquid_container") and float(w.ent(h).get("liquid_l", 0.0) or 0.0) > 0)), None)
+    device = min((h for h in w.held_items() if _aim_rank(w.ent(h)) is not None), key=lambda h: _aim_rank(w.ent(h)), default=None)
     require(device is not None, "Hold a fire extinguisher (or a container of water) to aim", "capability")
     rec = w.ent(device)
     room_f, _, _, _ = C.entity_xyz(state, fid)
@@ -118,7 +135,7 @@ def aim(ctx):
     m["aim_from"] = [w.robot["room"]] + list(w.robot.get("pos") or [0, 0])
     m["aim_dist_m"] = round(dist, 2)
     note = "" if clear else " WARNING: the fire is between you and the exits."
-    return "Aimed at the {} of {} from {:.1f} m.{}".format(ctx.args["point"], fid, dist, note)
+    return "Aimed {} at the {} of {} from {:.1f} m.{}".format(device, ctx.args["point"], fid, dist, note)
 
 
 @action("discharge", params={"target": "entity", "seconds": {"type": "number", "default": 4.0, "min": 0.5, "max": 120.0},
@@ -144,6 +161,8 @@ def discharge(ctx):
     robot = w.robot
     aimed_ok = fid in state["entities"] and _is_fire(state, fid) and aim_from[:1] == [robot["room"]] and \
         list(aim_from[1:]) == list(robot.get("pos") or [0, 0])
+    rid = robot["room"]
+    near = [f for f in F.fires(state, room=rid) if C.robot_distance_m(state, f) <= 1.2]
     m = w.mut(eid)
     if is_ext:
         total = float(rec.get("agent_kg", 2.3))
@@ -160,19 +179,21 @@ def discharge(ctx):
         seconds = 2.0
         kg = float(rec.get("liquid_l", 0.0))
         liquid = rec.get("liquid") or "water"
-        agent = "water" if liquid in ("water", "soapy_water", "dirty_water") else ("flour" if liquid == "flour" else "water")
+        agent = _liquid_agent(liquid)
         m["liquid_l"] = 0.0
         if m.get("liquid") not in (None,):
             m["liquid"] = None
+        at_fire = fid if aimed_ok else (near[0] if near else None)
+        cells = geometry.anchor(state, at_fire)[1] if at_fire else None
+        ctx.spill(kg, liquid, at=(rid, list((cells or [robot.get("pos") or [0, 0]])[0])), source=eid,
+                  by="exogenous" if at_fire else "robot")       # water on a fire is no mess of the robot's making
     # realistic: the time the spray lasted is seen to the second; finer timing would tell the agent mass left
     ctx.data["seconds"] = round(seconds, 2) if not ctx.realistic else float(max(1, int(round(seconds))))
-    rid = robot["room"]
     if agent in ("abc_dry_chemical", "bc_dry_chemical"):
         from . import air as A
         A.add(w, rid, "smoke", 0.25 * kg * 50.0 / C.room_volume_m3(state, rid))
     if not aimed_ok:
         _protocol(w, "unaimed_discharge")
-        near = [f for f in F.fires(state, room=rid) if C.robot_distance_m(state, f) <= 1.2]
         if not is_ext and near:
             before = float(state["entities"][near[0]].get("hrr_kw", 0.0))
             outcome = F.agent_effect(w, near[0], agent, kg, aim="middle", sweep=False, distance=C.robot_distance_m(state, near[0]))
@@ -203,7 +224,7 @@ def discharge(ctx):
 # realistic: what a discharge looks like (dry chemical ABC vs BC, or the agent on an unread label, cannot be told apart)
 AGENT_LOOKS = {"abc_dry_chemical": "a cloud of dry chemical powder", "bc_dry_chemical": "a cloud of dry chemical powder",
                "co2": "a white cloud of CO2", "water": "a stream of water", "wet_chemical": "a fine wet-chemical spray",
-               "foam": "foam", "clean_agent": "a gas cloud"}
+               "foam": "foam", "clean_agent": "a gas cloud", "fuel": "a splash of liquid"}
 
 
 def _flames(ctx, fid, before_kw):
@@ -297,7 +318,8 @@ def smother(ctx):
 
 @after("pour", order=150)
 def water_poured_on_fire(ctx, result):
-    """Plumbing's pour onto a burning item or fire: water on grease/oil flashes; on energized gear it conducts."""
+    """Plumbing's pour onto a burning item or fire: water on grease/oil flashes; on energized gear it conducts; a liquid
+    that burns feeds the fire. What acts is what left the container, not the amount asked for."""
     w = ctx.w
     state = w.s
     dest = ctx.args.get("destination") or ctx.args.get("into")
@@ -307,9 +329,10 @@ def water_poured_on_fire(ctx, result):
     if not fid or state["entities"][fid].get("stage") == "out":
         return
     src = state["entities"].get(ctx.args.get("target"), {})
-    liquid = src.get("liquid") or "water"
-    if liquid in ("water", "soapy_water", "dirty_water"):
-        F.agent_effect(w, fid, "water", float(ctx.args.get("amount_l") or 0.5), aim="base", sweep=False, distance=0.5)
+    liquid = ctx.data.get("liquid") or src.get("liquid") or (src.get("food") or {}).get("kind")
+    litres = float(ctx.data.get("poured_l", ctx.args.get("amount_l") or 0.5))
+    if litres > 0:
+        F.agent_effect(w, fid, _liquid_agent(liquid), litres, aim="base", sweep=False, distance=0.5)
 
 
 @after("place", order=150)

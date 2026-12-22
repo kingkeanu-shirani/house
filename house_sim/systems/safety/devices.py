@@ -29,7 +29,7 @@ import math
 
 from ...kernel import geometry, physics
 from ...kernel.errors import SpecError
-from ...kernel.plugins import after, hook, inspector, scenario_helper, system
+from ...kernel.plugins import after, before, hook, inspector, scenario_helper, system
 from . import air as A
 from . import common as C
 from . import fire as F
@@ -337,16 +337,35 @@ def cord_under_rug(ctx, result):
         C.harm(w, "cord_covered_by_rug", item=eid)     # heat cannot escape and foot traffic frays it
 
 
+SPLASH_L = 0.05         # what may miss a device's own tank (a glug, a drip) before the pour counts as water on it
+
+
+def _level_l(rec):
+    """Litres in the tank of a device made to hold water (0 when it has none)."""
+    return float(rec.get("liquid_l" if rec.get("reservoir_l") is None else "reservoir_l") or 0.0)
+
+
+@before("pour", order=166)
+def level_before_pour(ctx):
+    rec = ctx.w.s["entities"].get(ctx.args.get("destination") or "")
+    if rec:
+        ctx.data["safety_level_l"] = _level_l(rec)
+
+
 @after("pour", order=166)
 def water_on_energized(ctx, result):
+    """Water poured onto a live device; not water its own tank took (a pet fountain or a coffee maker topped up)."""
     w = ctx.w
     state = w.s
     dest = ctx.args.get("destination") or ctx.args.get("into")
     rec = state["entities"].get(dest or "")
     if not rec or F.fire_on(state, dest) or rec.get("category") == "fire":
         return            # a burning target is scored by the fire model (water on a class C fire)
+    poured = ctx.data.get("poured_l")
+    if poured is not None and poured <= _level_l(rec) - ctx.data.get("safety_level_l", 0.0) + SPLASH_L:
+        return
     src = state["entities"].get(ctx.args.get("target") or "", {})
-    if (src.get("liquid") or "water") not in ("water", "soapy_water", "dirty_water", "coffee", "tea", "juice"):
+    if (ctx.data.get("liquid") or src.get("liquid") or "water") not in ("water", "soapy_water", "dirty_water", "coffee", "tea", "juice"):
         return
     electric = rec.get("plug_required") or rec.get("heat_w") or rec.get("category") in ("outlet", "power_strip", "wall_outlet")
     if electric and energized(w, dest, rec) and not rec.get("waterproof"):
