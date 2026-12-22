@@ -554,6 +554,15 @@ def guide(ctx):
 # ----------------------------------------------------------------------
 # dressing help
 
+WEARABLE_CATEGORIES = ("garment", "footwear", "eyewear", "hearing_aid", "gear", "wearable", "flotation")
+
+
+def is_wearable(rec):
+    """Something a person wears (clothes, shoes, glasses, gloves, a smock); everything else is handed over."""
+    return bool(rec.get("wearable") or rec.get("category") in WEARABLE_CATEGORIES or "wear" in (rec.get("affordances") or ())
+                or rec.get("craft_tool") == "smock")
+
+
 @action("dress_assist", params={"target": "person", "garment": "entity", "task": "str:button|zip|shoes|put_on|take_off|tie_laces"},
         duration=lambda ctx: {"button": 60.0, "zip": 12.0, "shoes": 45.0, "put_on": 50.0, "take_off": 40.0, "tie_laces": 30.0}[ctx.args["task"]],
         energy=0.01, category="physical",
@@ -570,6 +579,8 @@ def dress_assist(ctx):
     gid = ctx.args["garment"]
     g = state["entities"].get(gid)
     require(g is not None, "No such garment", "argument")
+    ctx.refuse_unfamiliar(gid)
+    require(is_wearable(g), "That is nothing to wear")
     task = ctx.args["task"]
     if task == "put_on":
         require(g.get("location") in (pid, "robot"), "Hold the garment or hand it to them first")
