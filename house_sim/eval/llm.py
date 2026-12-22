@@ -65,6 +65,8 @@ FORCED_TOOL_CHOICE_REJECTED = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-f
 RETRYABLE_STATUS = (408, 409, 425, 429, 500, 502, 503, 504, 529)
 CHARS_PER_TOKEN = 3.0          # deliberately conservative (real text is ~3.5-4 chars/token) for worst-case estimates
 RESERVED_COMMAND_KEYS = ("action", "target", "destination", "params", "note", "thought", "reasoning")
+FROM_PROFILE = "profile"       # the default of an LLMAgent prompt option: its value in the agent's profile
+LAST_MESSAGE_CHARS = 600       # the compact prompt's newest result is cut here, the older ones at max_message_chars
 
 
 # ----- errors ---------------------------------------------------------------------------------------------------
@@ -959,13 +961,21 @@ class LLMAgent(Agent):
 
     def __init__(self, provider="anthropic", model=None, base_url=None, transport=None, allow_network=False,
                  max_output_tokens=None, temperature=None, seed=None, effort=None, tool_choice=None, send_temperature=False,
-                 json_mode=True, fallbacks=None, extra_body=None, history=8, max_obs_chars=12000, max_list=25,
-                 max_entities=80, doc_chars=120, max_note_chars=1500, max_message_chars=600, parse_retries=1,
-                 cache=None, cache_dir=None, use_cache=True, rate_limiter=None, rpm=None, max_retries=4,
-                 backoff_base=1.0, backoff_max=30.0, timeout_s=300.0, prices=None, prices_path=None,
+                 json_mode=True, fallbacks=None, extra_body=None, profile="full", history=FROM_PROFILE,
+                 max_obs_chars=FROM_PROFILE, max_list=FROM_PROFILE, max_entities=FROM_PROFILE, doc_chars=FROM_PROFILE,
+                 max_note_chars=FROM_PROFILE, max_message_chars=FROM_PROFILE, max_prompt_tokens=FROM_PROFILE,
+                 parse_retries=1, cache=None, cache_dir=None, use_cache=True, rate_limiter=None, rpm=None,
+                 max_retries=4, backoff_base=1.0, backoff_max=30.0, timeout_s=300.0, prices=None, prices_path=None,
                  price_provider=None, price_free=False, max_steps=None, sleep=time.sleep):
         if provider not in ("anthropic", "openai-compatible"):
             raise ValueError("provider must be 'anthropic' or 'openai-compatible'")
+        from ..rl.profile import PROFILES
+        if profile not in PROFILES:
+            raise ValueError("profile must be one of {}".format(", ".join(sorted(PROFILES))))
+        given = {"history": history, "max_obs_chars": max_obs_chars, "max_list": max_list, "max_entities": max_entities,
+                 "doc_chars": doc_chars, "max_note_chars": max_note_chars, "max_message_chars": max_message_chars,
+                 "max_prompt_tokens": max_prompt_tokens}
+        prompt = {k: PROFILES[profile][k] if v == FROM_PROFILE else v for k, v in given.items()}
         if provider == "anthropic":
             self.provider = AnthropicProvider(model or DEFAULT_ANTHROPIC_MODEL, base_url, max_output_tokens or 8000, effort,
                                               tool_choice, temperature, send_temperature, fallbacks, extra_body)
@@ -987,8 +997,11 @@ class LLMAgent(Agent):
         self.rate_limiter = rate_limiter or RateLimiter(rpm)
         self.max_retries, self.backoff_base, self.backoff_max = int(max_retries), float(backoff_base), float(backoff_max)
         self.timeout_s, self.sleep = float(timeout_s), sleep
-        self.history_n, self.max_obs_chars, self.max_list, self.max_entities = int(history), int(max_obs_chars), int(max_list), int(max_entities)
-        self.doc_chars, self.max_note_chars, self.max_message_chars = doc_chars, int(max_note_chars), int(max_message_chars)
+        self.history_n, self.max_obs_chars = int(prompt["history"]), int(prompt["max_obs_chars"])
+        self.max_list, self.max_entities = int(prompt["max_list"]), int(prompt["max_entities"])
+        self.max_note_chars, self.max_message_chars = int(prompt["max_note_chars"]), int(prompt["max_message_chars"])
+        self.doc_chars = prompt["doc_chars"]
+        self.max_prompt_tokens = prompt["max_prompt_tokens"]        # set: the compact prompt (rl/profile.py)
         self.parse_retries, self.max_steps = int(parse_retries), max_steps
         self._jitter = random.Random("llm-backoff")
         self._system_cache = {}
@@ -1000,6 +1013,8 @@ class LLMAgent(Agent):
         self.memory = ""
         self.history = []
         self.step = 0
+        self.shown, self.known = [], [] # compact prompt: what the model asked to see this turn; actions it saw before
+        self.compact = None
         self._pending = None
         self._transcript = []
         self._usage = {"calls": 0, "cache_hits": 0, "input": 0, "output": 0, "input_uncached": 0, "cache_write": 0,
@@ -1008,11 +1023,20 @@ class LLMAgent(Agent):
         if catalog:
             digest = hashlib.sha256(json.dumps(catalog, sort_keys=True).encode("utf-8")).hexdigest()
             if digest not in self._system_cache:
-                self._system_cache = {digest: system_prompt(catalog, self.provider.tool_mode, self.doc_chars)}
-            self.system_text = self._system_cache[digest]
+                self._system_cache = {digest: self._system(catalog)}
+            self.system_text, self.compact = self._system_cache[digest]
             sha = hashlib.sha256(self.system_text.encode("utf-8")).hexdigest()
             self.system_sha = sha
             self._transcript.append({"kind": "asset", "name": "system_{}.txt".format(sha[:16]), "text": self.system_text})
+
+    def _system(self, catalog):
+        """(system prompt, the compact prompt's renderer or None) for this catalog."""
+        if not self.max_prompt_tokens:
+            return system_prompt(catalog, self.provider.tool_mode, self.doc_chars), None
+        from ..rl.profile import CompactPrompt
+        compact = CompactPrompt(catalog, self.provider.tool_mode, self.doc_chars, self.max_obs_chars,
+                                int(self.max_prompt_tokens))
+        return compact.system, compact
 
     def reset(self, instruction, observation, action_catalog):
         self._reset_state(instruction, action_catalog)
@@ -1108,13 +1132,18 @@ class LLMAgent(Agent):
                 status = "ok" if result.get("ok") else "refused[{}]".format(result.get("category") or "?")
                 what = json.dumps(item["command"], ensure_ascii=False, sort_keys=True) if item.get("command") is not None \
                     else "(unusable reply: {})".format(item.get("problem"))
-                lines.append("{}. {} -> {}: {}".format(item["step"], what, status, _short(result.get("message"), self.max_message_chars)))
+                last = self.compact is not None and item is recent[-1]
+                message = _short(result.get("message"), LAST_MESSAGE_CHARS if last else self.max_message_chars)
+                lines.append("{}. {} -> {}: {}".format(item["step"], what, status, message))
         else:
             lines.append("RECENT STEPS: (none yet)")
+        how = " by calling the act tool." if self.provider.tool_mode else " as one JSON object."
+        tail = "Reply with your next single command" + how
+        if self.compact is not None:
+            return self.compact.turn(lines, observation, self.instruction, recent, self.shown, self.known, tail)
         lines.append("OBSERVATION (JSON):")
         lines.append(compact_observation(observation, self.max_list, self.max_entities, self.max_obs_chars))
-        lines.append("Reply with your next single command" + (" by calling the act tool." if self.provider.tool_mode else " as one JSON object."))
-        return "\n".join(lines)
+        return "\n".join(lines + [tail])
 
     # ----- acting ----------------------------------------------------------------------------------------------
     def act(self, observation, last_result):
@@ -1125,6 +1154,26 @@ class LLMAgent(Agent):
             del self.history[:-max(self.history_n, 1) * 4]
             self._pending = None
         self.step += 1
+        command, raw, problem = self._ask(observation)
+        if self.compact is not None:
+            from ..rl.profile import MAX_SHOWN, MAX_SHOWS, show_request     # (rl.profile imports this module)
+            for _ in range(MAX_SHOWS):          # a show request is answered here: the same turn, with what it asked for
+                asked = show_request(command)
+                if asked is None:
+                    break
+                self.shown = (asked + [word for word in self.shown if word not in asked])[:MAX_SHOWN]
+                command, raw, problem = self._ask(observation)
+            self.known, self.shown = self.compact.known(self.shown, self.known), []
+        if command is None:
+            self._usage["invalid"] += 1
+            self._pending = {"step": self.step, "command": None, "problem": problem}
+            return {"action": None, "_invalid": problem, "_raw": _short(raw, 500)}
+        if command.get("action") != DONE:
+            self._pending = {"step": self.step, "command": copy.deepcopy(command)}
+        return command
+
+    def _ask(self, observation):
+        """One reply of the model to this turn (an unusable one is retried): (command or None, raw text, problem)."""
         body = self.provider.build(self.system_text, self.render_turn(observation))
         response = self._request(body)
         command, note, raw, problem = self.provider.parse(response)
@@ -1138,13 +1187,7 @@ class LLMAgent(Agent):
             command, note, raw, problem = self.provider.parse(response)
         if note is not None:
             self.memory = note[:self.max_note_chars]
-        if command is None:
-            self._usage["invalid"] += 1
-            self._pending = {"step": self.step, "command": None, "problem": problem}
-            return {"action": None, "_invalid": problem, "_raw": _short(raw, 500)}
-        if command.get("action") != DONE:
-            self._pending = {"step": self.step, "command": copy.deepcopy(command)}
-        return command
+        return command, raw, problem
 
     def _request(self, body):
         url = self.provider.url()
