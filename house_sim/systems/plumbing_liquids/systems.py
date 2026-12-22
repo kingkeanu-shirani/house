@@ -79,18 +79,17 @@ def _freshness(w, eid, dt):
 
 def _hot_hazard_current(rec):
     """True when _hot_hazard would write nothing. Pure."""
-    if not isinstance(rec.get("_mix"), dict) or L.liters(rec) <= 0.01:
-        return True
     temp = C.num(rec.get("temperature_c"), 21.0)
-    hazards = rec.get("hazards") or []
-    if temp > 50.0:
-        return "hot" in hazards
-    return not ("hot" in hazards and rec.get("_hot_by_plumbing") and temp < 45.0)
+    if temp < 45.0:
+        return not rec.get("_hot_by_plumbing")
+    hot = temp > 50.0 and L.liters(rec) > 0.01 and isinstance(rec.get("_mix"), dict)
+    return not hot or "hot" in (rec.get("hazards") or [])
 
 
 def _holder_active(rec):
-    """A holder the water system steps: liquid, ice or a pitcher reservoir in it, or a freezing plateau to hand back."""
-    return L.holding(rec) or rec.get("thermal_owner") == I.OWNER
+    """A holder the water system steps: liquid, ice or a pitcher reservoir in it, a freezing plateau to hand back, or a
+    hot-liquid hazard to lift once it has cooled (emptied hot, it holds nothing any more)."""
+    return L.holding(rec) or rec.get("thermal_owner") == I.OWNER or bool(rec.get("_hot_by_plumbing"))
 
 
 def _holder_idle(w, eid, rec):
@@ -135,22 +134,18 @@ def water_idle(w):
 
 
 def _hot_hazard(w, eid):
-    """A container of hot liquid (> 50 C) is a burn hazard (core hand-over refuses it for children)."""
-    if eid not in w.s["entities"]:
+    """A container of hot liquid (> 50 C) is a burn hazard (core hand-over refuses it for children) until it has cooled
+    below 45 C, emptied or not."""
+    if eid not in w.s["entities"] or _hot_hazard_current(w.ent(eid)):
         return
-    rec = w.ent(eid)
-    if not isinstance(rec.get("_mix"), dict) or L.liters(rec) <= 0.01:
-        return
-    hot = C.num(rec.get("temperature_c"), 21.0) > 50.0
-    hazards = list(rec.get("hazards") or [])
-    if hot and "hot" not in hazards:
-        m = w.mut(eid)
+    m = w.mut(eid)
+    hazards = [h for h in m.get("hazards") or [] if h != "hot"]
+    if C.num(m.get("temperature_c"), 21.0) < 45.0:
+        m["hazards"] = hazards
+        m.pop("_hot_by_plumbing", None)
+    else:
         m["hazards"] = hazards + ["hot"]
         m["_hot_by_plumbing"] = True
-    elif not hot and "hot" in hazards and rec.get("_hot_by_plumbing") and C.num(rec.get("temperature_c"), 21.0) < 45.0:
-        m = w.mut(eid)
-        m["hazards"] = [h for h in hazards if h != "hot"]
-        m.pop("_hot_by_plumbing", None)
 
 
 def _active_kind(rec):

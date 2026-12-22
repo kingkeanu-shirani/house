@@ -35,9 +35,27 @@ CUBE_G = 25.0
 FREEZE_K = 20140.0
 
 
+def takes_ice(rec):
+    """Whether cubes stay in or on a thing: an ice bin, a container, a vessel, a plate."""
+    return bool(any(rec.get(k) for k in ("ice_bin", "ice_maker", "container", "food_safe")) or L.holds_liquid(rec))
+
+
+def displaced(ctx, eid, notes):
+    """Ice pushes a drink up and over the rim."""
+    w = ctx.w
+    cap, have = L.cap_l(w.ent(eid)), L.liters(w.ent(eid))
+    disp = L.displacement_l(w, eid)
+    if have <= 0 or cap <= 0 or have + disp <= cap + 1e-6:
+        return
+    parcel = L.take(w, eid, min(have, have + disp - cap))
+    from .transfer import spill_near
+    spill_near(w, eid, parcel, "ice_displacement")
+    notes.append("it overflowed" if V.realistic(ctx) else "it overflowed ({:.0f} ml)".format(parcel["liters"] * 1000.0))
+
+
 def ice_available(rec):
     if rec.get("ice_tray"):
-        return C.num(rec.get("ice_g")) if C.num(rec.get("frozen_frac")) >= 1.0 or rec.get("released") else 0.0
+        return C.num(rec.get("ice_g")) if C.num(rec.get("frozen_frac")) >= 1.0 else 0.0
     food = rec.get("food") or {}
     if food.get("kind") == "ice":
         return C.num(food.get("qty_g"))
@@ -66,6 +84,7 @@ def add_ice(ctx, target, source):
     require(ice_available(srec) >= grams - 1e-6, "Not enough ice there" if V.realistic(ctx) else "Not enough ice there ({:.0f} g)".format(ice_available(srec)),
             "resource")
     require(srec.get("open", True) or not srec.get("openable"), "Open it first", "precondition")
+    require(takes_ice(trec), "That does not hold ice", "argument")
     tool = ctx.args.get("tool")
     if tool:
         require(ctx.holding(tool), "Hold the scoop or tongs", "capability")
@@ -90,16 +109,12 @@ def add_ice(ctx, target, source):
     m = w.mut(target)
     m["ice_g"] = C.rnd(C.num(trec.get("ice_g")) + grams, 1)
     m["ice_cubes"] = int(C.num(trec.get("ice_cubes"))) + count
-    if L.liters(trec) > 0:
-        m["temperature_c"] = C.rnd(C.num(trec.get("temperature_c"), 21.0) - min(4.0, grams / max(1.0, L.liters(trec) * 1000.0) * 40.0), 2)
-    cap = L.cap_l(trec)
-    disp = L.displacement_l(w, target)
-    have = L.liters(w.ent(target))
-    if cap > 0 and have + disp > cap + 1e-6:
-        parcel = L.take(w, target, min(have, have + disp - cap))
-        from .transfer import spill_near
-        spill_near(w, target, parcel, "ice_displacement")
-        notes.append("it overflowed" if V.realistic(ctx) else "it overflowed ({:.0f} ml)".format(parcel["liters"] * 1000.0))
+    warm = C.num(trec.get("temperature_c"), 21.0)
+    if L.liters(trec) > 0 and warm > 0.0:
+        # the cubes warm to 0 C on the drink's heat; the heat melting takes follows as they melt (freeze_step)
+        ice_j = min(0.0, C.num(srec.get("temperature_c"))) * grams / 1000.0 * PT.ICE_CP
+        m["temperature_c"] = C.rnd(max(0.0, warm + ice_j / PT.heat_capacity_j_k(trec)), 2)
+    displaced(ctx, target, notes)
     ctx.data["seconds"] = 4.0 + count
     C.plog(w, "add_ice", target=target, source=source, count=count, tool=tool)
     return "Added {} cubes to {}{}".format(count, target, ": " + "; ".join(notes) if notes else "")
@@ -205,8 +220,9 @@ def empty_tray(ctx, tray, dest, force):
         drop_cubes(w, rid, list(w.robot.get("pos") or [0, 0]), released)
         notes.append("cubes skittered across the floor")
     else:
-        drec = ctx.obj(dest, touch=False)
-        if drec.get("ice_bin") or drec.get("ice_maker") or drec.get("container") or L.holds_liquid(drec) or drec.get("food_safe"):
+        drec = w.ent(dest)
+        require(drec.get("open", True) or not drec.get("openable"), "Open it first", "precondition")
+        if takes_ice(drec):
             dm = w.mut(dest)
             dm["ice_g"] = C.rnd(C.num(drec.get("ice_g")) + released, 1)
             dm["ice_cubes"] = int(C.num(drec.get("ice_cubes"))) + int(round(released / CUBE_G))
@@ -215,6 +231,7 @@ def empty_tray(ctx, tray, dest, force):
                 dm["ice_g"] = C.num(drec.get("ice_capacity_g"))
                 drop_cubes(w, C.room_of(w, dest), C.cell_of(w, dest), spillover)
                 notes.append("the bin overflowed")
+            displaced(ctx, dest, notes)
         else:
             drop_cubes(w, C.room_of(w, dest), C.cell_of(w, dest), released)
             notes.append("the cubes bounced off onto the floor")

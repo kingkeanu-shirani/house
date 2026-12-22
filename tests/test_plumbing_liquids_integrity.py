@@ -619,5 +619,67 @@ class Pollution(unittest.TestCase):
                 self.assertEqual(bool(failed(e, POLLUTION)), bad)
 
 
+class HotAndCold(unittest.TestCase):
+    def test_a_mug_emptied_hot_is_safe_once_it_has_cooled(self):
+        m = standing()
+        glass(m, "mug", "kitchen", label="mug", material="ceramic", liquid="coffee", liquid_l=0.25,
+              _mix={"coffee": 0.25},
+              temperature_c=80.0)
+        e = m.env(room="kitchen", pos=(3, 2), hold={"right": "mug"})
+        wait(self, e, 60)
+        self.assertIn("hot", ent(e, "mug")["hazards"])
+        ok(self, e.step("approach", "ksink"))
+        ok(self, e.step("empty", "mug", destination="ksink"))
+        wait(self, e, 7200)
+        self.assertNotIn("hot", ent(e, "mug").get("hazards") or [])
+
+    def ice_house(self, **drink):
+        m = standing()
+        m.add("bin", "ice_storage_bin", "counter", spos=[0.5, 0.0], ice_g=2000.0, ice_cubes=80, temperature_c=-5.0)
+        m.add("scoop", "generic_item", "kitchen", **SCOOP)
+        if drink:
+            vessel(m, "jug", "counter", spos=[-0.3, 0.0], **drink)
+        return m
+
+    def test_ice_goes_only_into_what_is_open_and_holds_it(self):
+        m = self.ice_house()
+        m.add("bottle", "water_bottle", "counter", spos=[-0.3, 0.0], open=False, liquid="water", liquid_l=0.3,
+              _mix={"water": 0.3})
+        m.add("book", "generic_item", "counter", spos=[0.0, 0.0], label="cookbook", category="book", material="paper",
+              portable=True)
+        e = m.env(room="kitchen", pos=(5, 2), hold={"right": "scoop"})
+        refused(self, e.step("fill", "bottle", source="bin", count=3, tool="scoop"), "precondition")
+        refused(self, e.step("fill", "book", source="bin", count=3, tool="scoop"))
+        ok(self, e.step("open", "bottle"))
+        ok(self, e.step("fill", "bottle", source="bin", count=3, tool="scoop"))
+        self.assertEqual(ent(e, "bottle")["ice_cubes"], 3)
+
+    def test_ice_cools_a_drink_the_same_in_one_go_or_cube_by_cube_and_never_below_freezing(self):
+        temps = []
+        for plan in ([12], [1] * 12):
+            e = self.ice_house(liters=0.3, temperature_c=21.0).env(room="kitchen", pos=(5, 2), hold={"right": "scoop"})
+            for n in plan:
+                ok(self, e.step("fill", "jug", source="bin", count=n, tool="scoop"))
+            temps.append(ent(e, "jug")["temperature_c"])
+            wait(self, e, 1800)
+            self.assertLess(ent(e, "jug")["temperature_c"], 8.0)        # it still ends as a cold drink
+        self.assertGreaterEqual(min(temps), 0.0)
+        self.assertLess(temps[0], 21.0)
+
+    def test_a_tray_twisted_over_a_full_glass_runs_it_over(self):
+        for liters, over in ((0.33, True), (0.05, False)):
+            with self.subTest(liters=liters):
+                m = self.ice_house()
+                glass(m, "g", "counter", spos=[-0.3, 0.0], liquid="water", liquid_l=liters, _mix={"water": liters},
+                      temperature_c=10.0,
+                      capacity_l=0.5 if not over else 0.35)
+                m.add("tray", "ice_cube_tray", "kitchen", ice_g=380.0, ice_cubes=14, frozen_frac=1.0, cell_fill=0.95,
+                      temperature_c=-4.0,
+                      _warm_s=I.WARM_RELEASE_S)
+                e = m.env(room="kitchen", pos=(5, 2), hold={"right": "tray"})
+                ok(self, e.step("empty", "tray", destination="g"))
+                self.assertEqual(bool(spills(e)), over)
+
+
 if __name__ == "__main__":
     unittest.main()
