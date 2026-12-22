@@ -21,7 +21,7 @@ Portable fans (climate_kind "portable_fan", fan_type box | pedestal | tower | wi
   pedestal 15, tower 25 deg; oscillation sweeps +/-40 deg at ~55 % average), Gaussian fall-off outside.
 * a fan in an open window's cell aimed through it is a window fan: it forces its flow between the
   room and outdoors (intake when aimed into the room, exhaust when aimed out).
-* consequences: loose papers (<= 50 g) in >= 1.2 m/s are blown off their surface; a lit candle in
+* consequences: loose papers (<= 50 g) lying open in >= 1.2 m/s are blown off their surface; a lit candle in
   >= 0.6 m/s gutters (wax spatter, safety violation) and ignites combustibles within 0.5 m (fire);
   a sleeping infant in >= 0.5 m/s for 5 min is chilled (hazard); a fan running on a bed/sofa/cushion
   is unstable: while the kernel's furniture_tip law is deferred it topples off after a minute on medium/high
@@ -41,9 +41,7 @@ from ...kernel.plugins import after, before, hook
 from . import common as C
 
 CEILING_RPM = {"off": 0.0, "low": 80.0, "medium": 140.0, "high": 190.0}
-CEILING_V = {"off": 0.0, "low": 0.6, "medium": 1.1, "high": 1.6}
 CEILING_W = {"off": 0.0, "low": 15.0, "medium": 32.0, "high": 65.0}
-CEILING_FLOW = {"off": 0.0, "low": 0.9, "medium": 1.7, "high": 2.6}
 PORTABLE = {
     "box": {"v0": {"low": 1.8, "medium": 2.6, "high": 3.5}, "half": 18.0, "w": {"low": 45.0, "medium": 60.0, "high": 75.0},
             "flow": {"low": 0.5, "medium": 0.8, "high": 1.1}, "outlet_m": 0.3},
@@ -270,13 +268,14 @@ def disturb(w, rid, fans, dt):
         paper = (cat in LIGHT_ITEM_CATS or "loose_paper" in (rec.get("tags") or [])) and C.num(rec.get("mass_kg"), 1.0) <= 0.05
         if not (flame or paper):
             continue
-        if C.room_of(state, eid) != rid or rec.get("location") == "robot":
+        if C.room_of(state, eid) != rid or rec.get("location") == "robot" or C.shut_in(state, eid):
             continue
         _, x, y = C.entity_xy(state, eid)
         v = airspeed_at(state, rid, x, y, fans)
         if flame and v >= 0.6:
             _flame_disturbed(w, eid, rid, x, y, v, fans)
-        elif paper and v >= 1.2 and rec.get("location") not in state["rooms"] and not rec.get("weighted_down"):
+        elif paper and v >= 1.2 and rec.get("location") in state["entities"] and rec.get("relation", "on") == "on" and \
+                not rec.get("weighted_down"):
             _blow_paper(w, eid, rid, v, fans)
     for eid in fans:
         rec = state["entities"].get(eid) or {}
@@ -300,11 +299,12 @@ def _flame_disturbed(w, eid, rid, x, y, v, fans=()):
     placed the candle or the thing that caught fire; the household's fan by a candle is exogenous."""
     state = w.s
     rec = state["entities"][eid]
-    if rec.get("_flame_disturbed_logged"):
-        return
     robot = any(C.robot_enabled(w, f) for f in fans) or C.robot_arranged(w, eid)
+    logged = "_flame_disturbed_logged" if robot else "_flame_disturbed_logged_exogenous"
+    if rec.get(logged):
+        return
     m = w.mut(eid, cause=list(fans))
-    m["_flame_disturbed_logged"] = True
+    m[logged] = True
     m["guttering"] = True
     C.log(w, "flame_disturbed", target=eid, airspeed=v, by=C.by_word(robot))
     C.visual(w, "flame_guttering", eid, size_m=0.1)
@@ -316,7 +316,7 @@ def _flame_disturbed(w, eid, rid, x, y, v, fans=()):
         w.cause(parent, eid, *fans)
     for other in C.combustible_ids(w):
         orec = state["entities"].get(other)
-        if orec is None or other == eid or orec.get("burnt") or C.room_of(state, other) != rid:
+        if orec is None or other == eid or orec.get("burnt") or C.room_of(state, other) != rid or C.shut_in(state, other):
             continue
         if orec.get("category") in ("floor", "wall"):
             continue
@@ -692,6 +692,21 @@ def clear_cord(w, eid):
         room = w.s["rooms"][rid]
         if any(h.get("source") == eid for h in room.get("floor_hazards", [])):
             w.room_m(rid)["floor_hazards"] = [h for h in room["floor_hazards"] if h.get("source") != eid]
+
+
+@after("place", order=58)
+def _hose_after_place(ctx, result):
+    """A drain hose stays on its unit: its end lands no farther from it than the hose is long."""
+    state = ctx.w.s
+    eid = ctx.args.get("target")
+    rec = state["entities"].get(eid) or {}
+    unit = next((d for d in C.static_ids(ctx.w, "climate.kinds", C.has_kind) if state["entities"][d].get("hose") == eid), None) \
+        if C.kind(rec) == "drain_hose" else None
+    if unit is None:
+        return
+    (rid, x, y), (urid, ux, uy) = C.entity_xy(state, eid), C.entity_xy(state, unit)
+    require(rid == urid and math.hypot(x - ux, y - uy) <= C.num(rec.get("length_m"), 2.0),
+            "The hose does not reach that far from the unit it is fitted to", "precondition")
 
 
 @before("place", order=58)

@@ -27,7 +27,6 @@ SECTION = "climate"
 RHO_CP = 1206.0              # J/(m3 K): air density 1.2 kg/m3 x cp 1005 J/(kg K)
 LATENT_J_PER_G = 2450.0      # J per gram of water evaporated/condensed (2.45 MJ/kg)
 ROOM_C_PER_M2 = 55000.0      # J/K per m2 floor: air + furnishings + interior surfaces (lumped, ~10 h house time constant)
-ENVELOPE_UA_PER_M2 = 0.8     # W/K per m2 floor for exterior walls/roof share of an insulated room
 WINDOW_U = 2.8               # W/(m2 K) double glazing (single pane 5.8)
 SHGC = 0.6                   # solar heat gain coefficient, clear double glazing
 INFILTRATION_ACH = 0.3       # air changes per hour through cracks (ASHRAE typical existing house 0.3-0.5)
@@ -60,10 +59,6 @@ HEAT_GAIN_CATEGORIES = {"tv", "computer", "monitor", "game_console", "lamp", "li
                         "toaster", "toaster_oven", "kettle", "coffee_maker", "iron", "hair_dryer", "microwave", "printer",
                         "router", "speaker", "audio", "aquarium", "fridge", "refrigerator", "freezer", "dishwasher",
                         "slow_cooker", "rice_cooker", "air_fryer", "griddle", "waffle_maker"}
-FANS = ("ceiling_fan", "portable_fan")
-DEVICE_KINDS = ("thermostat", "hvac_system", "register", "return_grille", "radiator", "mini_split", "ceiling_fan",
-                "portable_fan", "space_heater", "humidifier", "dehumidifier", "air_purifier", "outdoor_condenser",
-                "hygrometer")
 
 
 def num(value, default=0.0):
@@ -550,6 +545,20 @@ def combustible_candidate(rec):
     """Static pre-filter of the things a heater grille or a blown flame can set alight (is_combustible), fixtures that
     never burn this way left out."""
     return is_combustible(rec) and rec.get("category") not in ("floor", "wall", "window", "light", "switch")
+
+
+def shut_in(state, eid):
+    """The closed container (a shut drawer, chest or box) a thing lies in, itself or with what holds it; None in the open.
+    Neither a fan's air, a heater's grille nor a blown flame reaches it there."""
+    entities = state["entities"]
+    rec, seen = entities.get(eid) or {}, set()
+    while rec.get("location") in entities and rec["location"] not in seen:
+        seen.add(rec["location"])
+        holder = entities[rec["location"]]
+        if rec.get("relation") == "in" and holder.get("openable") and not holder.get("open"):
+            return rec["location"]
+        rec = holder
+    return None
 
 
 def combustible_ids(w):

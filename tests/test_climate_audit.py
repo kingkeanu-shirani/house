@@ -418,6 +418,71 @@ class ThermostatTests(unittest.TestCase):
         self.assertEqual((ent(env, "hvac")["fault"], ent(env, "hvac")["stage"]), (None, "heat"))
 
 
+class AirAndFlameTests(unittest.TestCase):
+    """Fans and heaters reach what lies in the open, not what is shut away; a fan at a flame is charged to who runs it."""
+
+    def house(self, chest_open=False):
+        h = House(system=None, outdoor_c=12.0)
+        for eid in ("bed", "dresser", "nightstand"):
+            h.c["entities"].pop(eid)
+        h.c["people"]["resident_1"].update(location="bedroom", pos=[2, 4])
+        h.add("chest", "generic_item", "bedroom", pos=[3, 5], label="chest of drawers", category="furniture", container=True,
+              accepts_items=True, openable=True, open=chest_open, capacity_l=100.0, inner_size_m=[0.45, 0.45, 0.6],
+              size_m=[0.5, 0.5, 0.8], mass_kg=30.0, material="wood", portable=False, blocks_path=True)
+        return h
+
+    def test_a_fan_leaves_papers_in_a_drawer_or_a_hand_alone(self):
+        def run(location, relation, **kw):
+            h = self.house(**kw)
+            h.add("doc", "generic_item", location, relation=relation, label="passport application", category="document",
+                  mass_kg=0.005, size_m=[0.21, 0.3, 0.001], material="paper")
+            h.add("fan", "box_fan", "bedroom", pos=[2, 5], settings={"speed": "high", "oscillate": False, "aim_deg": 90.0})
+            env = h.env()
+            go(self, env, "hall", "bedroom")
+            near(self, env, "fan")
+            ok(self, env.step("switch_on", "fan"))
+            wait(env, 60)
+            return ent(env, "doc")["location"]
+        self.assertEqual(run("chest", "in"), "chest")
+        self.assertEqual(run("resident_1", "held"), "resident_1")
+        self.assertEqual(run("chest", "on"), "bedroom")             # lying on top it is blown off, as before
+
+    def test_a_heater_is_judged_by_what_stands_in_the_open(self):
+        def run(**kw):
+            h = self.house(**kw)
+            h.add("jumper", "generic_item", "chest", relation="in", label="jumper", category="clothing", material="wool",
+                  mass_kg=0.4, size_m=[0.3, 0.3, 0.08])
+            h.add("heater", "ceramic_heater", "bedroom", pos=[2, 5], settings={"heat": "high", "thermostat": 6, "aim_deg": 90.0})
+            env = h.env()
+            go(self, env, "hall", "bedroom")
+            near(self, env, "heater")
+            named = "jumper" in ok(self, env.step("inspect", "heater"))["message"]
+            ok(self, env.step("switch_on", "heater"))
+            wait(env, 600)
+            return named, hazards(env).get("heater_clearance_s", 0) > 0
+        self.assertEqual(run(chest_open=False), (False, False))
+        self.assertEqual(run(chest_open=True), (True, True))
+
+    def test_the_robots_fan_at_a_candle_is_charged_after_the_households_was(self):
+        def run(first, switch_on=True):
+            h = House(system=None, outdoor_c=15.0)
+            h.add("cn", "generic_item", "table", relation="on", spos=[0.3, 0.2], label="candle", category="candle", lit=True,
+                  size_m=[0.06, 0.06, 0.1], mass_kg=0.2)
+            h.add("fan", "pedestal_fan", "living", pos=[5, 3], on=first, settings={"speed": "low", "oscillate": False, "aim_deg": 180.0})
+            env = h.env()
+            env.step("wait", seconds=60)
+            near(self, env, "fan")
+            if first:
+                ok(self, env.step("switch_off", "fan"))
+            if switch_on:
+                ok(self, env.step("switch_on", "fan"))
+            env.step("wait", seconds=120)
+            return exogenous(env, "safety_violations"), stat(env, "safety_violations")
+        self.assertEqual(run(first=False), (0, 1))
+        self.assertEqual(run(first=True), (1, 1))
+        self.assertEqual(run(first=True, switch_on=False), (1, 0))
+
+
 class EquipmentAndWeatherTests(unittest.TestCase):
     def test_furnace_strain_does_not_freeze_the_cooling_coil(self):
         def run(pre):
@@ -520,6 +585,70 @@ class EquipmentAndWeatherTests(unittest.TestCase):
         self.assertEqual(run(None), (1, 0))
         for key in ("days", "climate.days", "resident_1:days"):
             self.assertEqual(run(key), (0, 1), key)
+
+
+class SceneTests(unittest.TestCase):
+    """What the scenario helpers leave in the house."""
+
+    def test_a_filter_job_has_one_new_filter_that_fits(self):
+        import copy
+        import json
+        from pathlib import Path
+        from house_sim.tasks.runner import build
+        path = Path(__file__).resolve().parents[1] / "tasks" / "authored" / "climate__examples.json"
+        spec = next(s for s in json.loads(path.read_text(encoding="utf-8"))["specs"] if s["catalog_id"] == "T-96e4d6cfde7e51-01")
+        for seed in (0, 1, 3, 4, 41):
+            config, _, oracle = build(copy.deepcopy(spec), seed)
+            entities, names = config["entities"], oracle["bindings"]
+            size = entities[names["hvac"]]["slots"]["filter"]["fit"]["nominal"]
+            new = [e for e, r in entities.items() if r.get("climate_kind") == "hvac_filter" and r["filter_spec"]["nominal"] == size
+                   and r.get("shrink_wrapped")]
+            self.assertEqual(new, [names["new_filter"]], seed)
+
+    def test_a_rebuilt_system_takes_the_old_units_remotes_with_it(self):
+        from house_sim.tasks.runner import build
+        for system, units in (("mini_split", True), ("furnace_ac", False)):
+            spec = {"catalog_id": "X-h", "house": {"region": "jp"}, "instruction": "x", "phrasings": ["x", "y", "z"], "reference": [],
+                    "setup": [{"op": "helper", "name": "climate.hvac", "args": {"system": system}}],
+                    "success": [{"path": "time_s", "op": "gt", "value": 1e9}]}
+            entities = build(spec, 0)[0]["entities"]
+            remotes = {e: r["controls_device"] for e, r in entities.items() if r.get("label") == "AC remote"}
+            splits = {e: r["remote"] for e, r in entities.items() if r.get("climate_kind") == "mini_split"}
+            self.assertEqual(bool(splits), units)
+            self.assertEqual({v: k for k, v in remotes.items()}, splits)
+            holders = [e for e, r in entities.items() if r.get("category") == "remote_holder"]
+            self.assertEqual(sorted(entities[r]["location"] for r in remotes), sorted(holders))
+
+    def test_the_drain_hose_stays_on_its_unit(self):
+        def scene():
+            h = House(outdoor_c=20.0, system=None, people=False)
+            h.add("deh", "dehumidifier", "basement", pos=[5, 5], hose="hose")
+            h.add("hose", "drain_hose", "basement", pos=[5, 7], tethered_to=["deh"])
+            return h.env()
+        env = scene()
+        go(self, env, "hall", "basement")
+        near(self, env, "hose")
+        hold(env, "hose")
+        go(self, env, "hall", "bathroom")
+        near(self, env, "sink")
+        no(self, env.step("place", "hose", destination="sink", relation="in"), "does not reach", category="precondition")
+        go(self, env, "hall", "basement")
+        no(self, env.step("place", "hose", destination="basement", cell=[1, 1]), "does not reach")
+        near(self, env, "floor_drain")
+        ok(self, env.step("place", "hose", destination="floor_drain", relation="in"))
+        env = scene()
+        go(self, env, "hall", "basement")
+        near(self, env, "hose")
+        self.assertNotIn("Unknown entity", env.step("pull", "hose", grip="cord")["message"])
+
+    def test_the_dehumidifier_helper_ties_the_hose_to_its_unit(self):
+        from house_sim.tasks.runner import build
+        spec = {"catalog_id": "X-h", "house": {"gen": 2}, "instruction": "x", "phrasings": ["x", "y", "z"], "reference": [],
+                "setup": [{"op": "helper", "name": "climate.dehumidifier", "args": {"room": "living_room", "hose": True}}],
+                "success": [{"path": "time_s", "op": "gt", "value": 1e9}]}
+        entities = build(spec, 0)[0]["entities"]
+        hose = next(r for r in entities.values() if r.get("climate_kind") == "drain_hose")
+        self.assertEqual([entities[u]["climate_kind"] for u in hose["tethered_to"]], ["dehumidifier"])
 
 
 if __name__ == "__main__":
