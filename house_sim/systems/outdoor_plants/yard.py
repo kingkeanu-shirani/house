@@ -331,7 +331,9 @@ def deice(ctx, eid, product_id, rate_g_m2):
     area = surface_area(w, eid)
     grams = rate_g_m2 * area
     have_g = float(pinfo.get("qty", 0.0)) * 1000.0
-    require(have_g >= grams * 0.5, "Not enough product left for that area", "resource")
+    require(have_g > 0 and have_g >= grams * 0.5, "Not enough product left for that area", "resource")
+    if have_g < grams:                          # what there is, spread thinner
+        grams, rate_g_m2 = have_g, have_g / max(0.01, area)
     pm = w.mut(product_id)
     pm["product"]["qty"] = round(max(0.0, (have_g - grams) / 1000.0), 3)
     pm["mass_kg"] = round(max(0.2, float(product.get("mass_kg", 1.0)) - grams / 1000.0), 3)

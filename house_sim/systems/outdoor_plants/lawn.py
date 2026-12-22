@@ -1035,8 +1035,9 @@ def aerate(ctx, lid, tool_id, area, passes, avoid_flagged):
     return done
 
 
-def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, mode):
-    """Apply seed/amendment/topsoil/deicer granules over patches. method: spreader|hand. Returns grams applied."""
+def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, have_g):
+    """Apply seed/amendment/topsoil/deicer granules over patches, in order, until the have_g grams of supply run out.
+    method: spreader|hand. Returns grams applied."""
     w = ctx.w
     lawn = w.ent(lid)
     grid = lawn["grid"]
@@ -1050,6 +1051,7 @@ def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, mode):
         dose = float(rate_g_m2)
         if method == "hand":
             dose *= 2.0 if (c + r) % 2 == 0 else 0.0
+        dose = min(dose, max(0.0, have_g - total))
         total += dose
         if g["kind"][i] in ("H", "B"):
             g["stray"][i] = round(g["stray"][i] + dose, 2)
@@ -1077,7 +1079,7 @@ def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, mode):
             m["_dose_kind"] = kind
     if method != "hand" and not edge_guard:
         for (c, r, j) in neighbors_outside(g, box):
-            spill = float(rate_g_m2) * 0.3
+            spill = min(float(rate_g_m2) * 0.3, max(0.0, have_g - total))
             total += spill
             if g["kind"][j] in ("H", "B"):
                 g["stray"][j] = round(g["stray"][j] + spill, 2)

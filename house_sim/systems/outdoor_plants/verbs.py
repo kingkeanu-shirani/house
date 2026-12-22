@@ -1875,6 +1875,8 @@ def overseed(ctx):
     require(kind == "grass_seed" or (spreader and C.realistic(ctx)), "Load grass seed first", "precondition")
     total = 0.0
     for i in range(int(ctx.args["passes"])):
+        if i and supply_kg(w.ent(source)) <= 0.001:
+            break                               # it ran out on the pass before
         total += float(json.loads(granular_apply(ctx, source, target, ctx.args.get("rate_g_m2"), ctx.args.get("area"), None, None)).get("grams", 0.0))
     return json.dumps({"grams": round(total, 1)}, sort_keys=True)
 
@@ -1883,6 +1885,18 @@ def overseed(ctx):
 # granular materials
 
 SPREADER_G_PER_DIAL = {"grass_seed": 3.75, "lime": 5.0, "lawn_fertilizer": 3.35, "ice_melt_pet_safe": 4.0, "rock_salt": 5.0, "sand": 15.0}
+
+
+GRANULE_KG_L = 0.6          # bulk density of granules sold by the liter
+
+
+def supply_kg(record):
+    """Kilograms of granules left in a spreader's hopper or in a bag (sold by the kilogram or by the liter)."""
+    if record.get("tool_kind") == "spreader":
+        return float((record.get("hopper") or {}).get("kg", 0.0))
+    product = C.pinfo(record)
+    qty = float(product.get("qty", 0.0) or 0.0)
+    return qty if product.get("unit", "kg") == "kg" else qty * GRANULE_KG_L
 
 
 def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
@@ -1913,7 +1927,9 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
         C.stat(w, "unknown_product_applied")
     if C.is_type(drec, "lawn"):
         require(per_pass is not None, "Give rate_g_m2 (or use a spreader with its dial set)", "argument")
-        grams = L.granular_lawn(ctx, dest, area, pinfo, float(per_pass), "hand" if method == "hand" else "spreader", edge_guard, None)
+        have_kg = supply_kg(srec)
+        require(have_kg > 0.001, "There is nothing left in it", "resource")
+        grams = L.granular_lawn(ctx, dest, area, pinfo, float(per_pass), "hand" if method == "hand" else "spreader", edge_guard, have_kg * 1000.0)
         consume_product(ctx, source, spreader, grams / 1000.0)
         if kind in ("lawn_fertilizer", "lime"):
             from . import weather
@@ -1930,10 +1946,8 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
         return json.dumps({"grams": round(grams, 1)}, sort_keys=True)
     if C.is_type(drec, "broadcast_spreader"):
         require(not spreader, "Pour from the bag into the spreader", "argument")
-        kg = float(ctx.args.get("amount_kg") or min(float(pinfo.get("qty", 0.0)), float(drec.get("hopper_max_kg", 18.0))))
-        require(kg > 0, "Give amount_kg", "argument")
-        have = float(pinfo.get("qty", 0.0)) if pinfo.get("unit", "kg") == "kg" else float(pinfo.get("qty", 0.0)) * 0.6
-        kg = min(kg, have)
+        kg = min(float(ctx.args.get("amount_kg") or drec.get("hopper_max_kg", 18.0)), supply_kg(srec))
+        require(kg > 0, "There is nothing left in it", "resource")
         hopper = dict(drec.get("hopper") or {})
         if C.realistic(ctx):
             # what is left in the hopper is not visible (hopper.kind is hidden), so a part-filled hopper is refused
@@ -1955,14 +1969,17 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
         need = (float(box[2]) - float(box[0])) * (float(box[3]) - float(box[1])) * float(thick) * 10.0
         got = Gd.draw_material(ctx, source, need)
         require(got >= need * 0.5, "Not enough material", "resource")
-        Gd.layer_material(w, dest, kind, float(thick) * got / max(1e-6, need), float(clearance_cm if clearance_cm is not None else ctx.args.get("clearance_cm") or 0.0), box,
-                          True, key="compost_layer" if kind in ("compost", "topsoil", "garden_soil") else "mulch")
-        values = {"layer_kind": kind, "layer_cm": round(float(thick), 2)}
+        key = "compost_layer" if kind in ("compost", "topsoil", "garden_soil") else "mulch"
+        used_l = Gd.layer_material(w, dest, kind, float(thick) * got / max(1e-6, need), float(clearance_cm if clearance_cm is not None else ctx.args.get("clearance_cm") or 0.0), box,
+                                   True, key=key)
+        values = {"layer_kind": kind, "layer_cm": round(float(thick) * got / max(1e-6, need), 2)}
         if drec.get("lean_bed") and kind == "compost":
             values["compost_on_lean_bed"] = True
             C.stat(w, "wrong_bed_amended")
         if kind in ("compost", "topsoil", "garden_soil"):
-            values["compost_cm"] = round(float(drec.get("compost_cm", 0.0)) + float(thick), 2)
+            grid = w.ent(dest)[key]             # the mean depth over the whole bed, not the depth where it was spread
+            bed_l = len(grid["depth_cm"]) * float(grid["cell_m"]) ** 2 * 10.0       # liters in one centimeter of it
+            values["compost_cm"] = round(float(drec.get("compost_cm", 0.0)) + used_l / bed_l, 2)
             w.mut(dest)["compost_cm"] = values["compost_cm"]
         C.set_status(w, dest, **values)
         ctx.spend(need * 1.5)
@@ -1980,11 +1997,12 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
 def _spreader_deice(ctx, spreader, dest, rate, pinfo):
     w = ctx.w
     area = Y.surface_area(w, dest)
-    grams = rate * area
+    have_kg = supply_kg(w.ent(spreader))
     kind = pinfo.get("kind")
     if C.realistic(ctx) and not (kind in ("rock_salt", "ice_melt_pet_safe", "calcium_chloride", "sand") or pinfo.get("deicer")):
         # what is in the hopper is not visible (hopper.kind is hidden): a non-de-icer is spread on the paving all the
         # same -- it melts nothing, is wasted and, for a garden chemical, counts as misuse
+        grams = min(rate * area, have_kg * 1000.0)
         consume_product(ctx, spreader, True, grams / 1000.0)
         C.stat(w, "wrong_product_on_paving")
         if pinfo.get("garden_chemical") or kind in ("lawn_fertilizer", "lime", "herbicide", "insecticide"):
@@ -1992,14 +2010,14 @@ def _spreader_deice(ctx, spreader, dest, rate, pinfo):
         C.set_status(w, dest, wrong_product=kind)
         ctx.spend(area * 3.0)
         return grams
-    temp = C.spawn(w, "garden_product", "robot", eid=w.new_id("scoop_load"), relation="held", product=dict(pinfo, qty=grams / 1000.0 + 0.001, unit="kg"), mass_kg=0.01)
+    temp = C.spawn(w, "garden_product", "robot", eid=w.new_id("scoop_load"), relation="held", product=dict(pinfo, qty=have_kg, unit="kg"), mass_kg=0.01)
     w.mut(temp).pop("held_hand", None)
     try:
         out = Y.deice(ctx, dest, temp, rate)
     finally:
         if temp in w.s["entities"]:
             w.destroy(temp)
-    consume_product(ctx, spreader, True, grams / 1000.0)
+    consume_product(ctx, spreader, True, out / 1000.0)
     return out
 
 
@@ -2030,7 +2048,7 @@ def consume_product(ctx, source, spreader, kg):
         m["product"]["qty"] = round(max(0.0, float(pinfo.get("qty", 0.0)) - kg), 4)
         m["mass_kg"] = round(max(0.05, float(rec.get("mass_kg", 1.0)) - kg), 3)
     else:
-        Gd.draw_material(ctx, source, kg / 0.6)
+        Gd.draw_material(ctx, source, kg / GRANULE_KG_L)
 
 
 def fill_container(ctx, source, dest, pinfo, plant=None):

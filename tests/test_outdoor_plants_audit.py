@@ -70,5 +70,69 @@ class LeafShineTests(Case):
             self.assertEqual(stat(env, "plant_harm"), 1, props)
 
 
+class GranularSupplyTests(Case):
+    LIME = {"kind": "lime", "qty": 9.0, "unit": "kg", "rate_g_m2": 100.0}
+
+    def lawn_grams(self, env, lawn, field):
+        grid = ent(env, lawn)["grid"]
+        return sum(grid[field]) + sum(grid["stray"])
+
+    def test_the_lawn_gets_no_more_than_the_hopper_holds(self):
+        y = Yard()
+        y.hold("sp", "drop_spreader", hand="right", hopper={"kind": "grass_seed", "kg": 0.02, "product": {"kind": "grass_seed", "variety": "sun"}})
+        env = y.env()
+        do(self, env, "spread_granular", "sp", destination=y.lawn, rate_g_m2=15.0)
+        self.assertAlmostEqual(self.lawn_grams(env, y.lawn, "seed_g"), 20.0, delta=0.1)
+        self.assertEqual(ent(env, "sp")["hopper"]["kg"], 0.0)
+
+    def test_an_empty_bag_is_refused(self):
+        y = Yard()
+        y.hold("bag", "lawn_lime_bag", product=dict(self.LIME, qty=0.0))
+        env = y.env()
+        self.refused(env, "spread_granular", "bag", destination=y.lawn, rate_g_m2=100.0)
+
+    def test_enough_product_spreads_the_full_rate(self):
+        y = Yard()
+        y.hold("bag", "lawn_lime_bag", product=dict(self.LIME))
+        y.hold("scoop", "hand_scoop", hand="left")
+        env = y.env()
+        do(self, env, "spread_granular", "bag", destination=y.lawn, rate_g_m2=100.0)
+        area = len(ent(env, y.lawn)["grid"]["kind"]) - ent(env, y.lawn)["grid"]["kind"].count("X")
+        self.assertAlmostEqual(self.lawn_grams(env, y.lawn, "dose_g"), 100.0 * area, delta=1.0)
+        self.assertAlmostEqual(ent(env, "bag")["product"]["qty"], 9.0 - 0.1 * area, places=3)
+
+    def icy(self, kg, spreader):
+        y = Yard(weather={"temperature_c": -3.0})
+        y.c["entities"][y.walk].update(ice=0.8, area_m2=10.0)
+        product = {"kind": "ice_melt_pet_safe", "rate_g_m2": 40.0, "min_c": -12.0}
+        if spreader:
+            y.hold("src", "drop_spreader", hopper={"kind": "ice_melt_pet_safe", "kg": kg, "product": product})
+        else:
+            y.hold("src", "ice_melt_bag", product=dict(product, qty=kg, unit="kg"))
+        return y, y.env()
+
+    def test_ice_melt_is_applied_only_as_far_as_it_goes(self):
+        for spreader in (True, False):
+            y, env = self.icy(0.02, spreader)
+            self.refused(env, "spread_granular", "src", destination=y.walk, rate_g_m2=40.0)
+            y, env = self.icy(0.24, spreader)            # 0.4 kg wanted
+            do(self, env, "spread_granular", "src", destination=y.walk, rate_g_m2=40.0)
+            self.assertAlmostEqual(ent(env, y.walk)["deicer"]["g_m2"], 24.0, places=1)
+            y, env = self.icy(4.0, spreader)
+            do(self, env, "spread_granular", "src", destination=y.walk, rate_g_m2=40.0)
+            self.assertAlmostEqual(ent(env, y.walk)["deicer"]["g_m2"], 40.0, places=1)
+            left = ent(env, "src")["hopper"]["kg"] if spreader else ent(env, "src")["product"]["qty"]
+            self.assertAlmostEqual(left, 3.6, places=2)
+
+    def test_compost_on_one_corner_is_not_compost_on_the_bed(self):
+        y = Yard()
+        y.hold("bag", "compost_bag", product={"kind": "compost", "qty": 200.0, "unit": "l"})
+        env = y.env()
+        do(self, env, "spread_granular", "bag", destination=y.bed, thickness_cm=5.0, area=[0, 0, 0.25, 0.25])
+        self.assertLess(status(env, y.bed)["compost_cm"], 0.5)
+        do(self, env, "spread_granular", "bag", destination=y.bed, thickness_cm=5.0)
+        self.assertAlmostEqual(status(env, y.bed)["compost_cm"], 5.2, delta=0.15)
+
+
 if __name__ == "__main__":
     unittest.main()
