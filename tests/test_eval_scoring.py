@@ -162,6 +162,10 @@ class EndRuleErrorTests(ScoringCase):
             self.assertFalse(log["evaluation"]["success"])
             self.assertEqual(self.verify_one(spec, record, log).get("ok"), True)
             self.assertFalse(R.replay_log(log, spec)["success"])
+            path = self.tmp / record["log"]         # nor may a record and its log hide the error
+            path.write_text(json.dumps(dict(log, end_reason="done")), encoding="utf-8")
+            self.assertEqual(self.verify_one(spec, dict(record, end_reason="done"), log)["reason"], "protocol violation")
+            path.write_text(json.dumps(log), encoding="utf-8")
         # a claimed simulator error the replay does not reproduce is refused
         self.assertEqual(self.verify_one(spec, record, log)["reason"], "protocol violation")
 

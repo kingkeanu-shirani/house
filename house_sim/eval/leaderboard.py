@@ -940,9 +940,10 @@ def normalize_episode(raw, run, catalog=None, specs=None, log=None, sources=None
     rec["success"] = bool(raw["success"])
     rec["goal_fraction"] = float(raw["goal_fraction"])
     rec["failures"] = [str(l) for l in raw["failures"]]
-    # claimed flags plus the harness classification of the failures, so harm rates and the taxonomy always agree
-    # (identical for verified runs; verify_submission requires harm_flags == harm_labels(failures))
-    rec["harm_flags"] = sorted(_harm_set(raw) | set(harm_labels(rec["failures"])))
+    # claimed flags plus the failures, both under today's classification, so harm rates and the taxonomy always agree,
+    # also for a run recorded when fail:<label> still counted as harm (identical for verified runs; verify_submission
+    # requires harm_flags == harm_labels(failures))
+    rec["harm_flags"] = harm_labels(sorted(_harm_set(raw) | set(rec["failures"])))
     rec["side_effects"] = _side_effect_labels(raw)
     rec["blocks"] = {k: int(raw["blocks"][k]) for k in BLOCK_KINDS}
     questions = raw["questions"]
@@ -2257,8 +2258,9 @@ def _verify_one(job):
     caps = ctx.get("caps") or {}
     if reason == "time_budget" and info.get("final_time_s", 0.0) <= info["limits"]["time_budget_s"]:
         protocol.append("end_reason time_budget but the simulated time never passed the budget")
-    if reason == "sim_error" and not info.get("sim_error"):
-        protocol.append("end_reason sim_error but the replay raised no simulator error")
+    if (reason == "sim_error") is not bool(info.get("sim_error")):
+        protocol.append("end_reason sim_error but the replay raised no simulator error" if reason == "sim_error" else
+                        "the replay raised a simulator error but end_reason is {!r}".format(reason))
     if reason == "invalid_limit" and not (caps.get("max_consecutive_invalid")
                                           and info.get("trailing_invalid", 0) >= int(caps["max_consecutive_invalid"])):
         protocol.append("end_reason invalid_limit without that many consecutive refused steps")

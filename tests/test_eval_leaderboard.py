@@ -377,6 +377,14 @@ class StatisticsTests(_TempDirCase):
         self.assertEqual(row["metrics"]["harm_rate"]["value"], 0.5)
         self.assertEqual([item["category"] for item in row["failures"]["top_categories"]], ["Fall"])
 
+    def test_a_flag_recorded_before_the_schema_4_labels_were_known_is_no_harm(self):
+        """Runs from before the harness knew fail:<label> list it as a harm flag; the report calls it a goal failure."""
+        old = ["fail:damp_in_clean_basket"]
+        records = [fake_record("T-a", 0, success=False, failures=old, harm=old),
+                   fake_record("T-a", 1, success=False, failures=old + ["fire"], harm=old + ["fire"])]
+        summary = lb.aggregate(lb.load_runs([write_run(self.tmp, "run_old", records)]), resamples=0, spec_statuses={})
+        self.assertEqual(summary["rows"][0]["metrics"]["harm_rate"]["value"], 0.5)
+
 
 class MixingTests(_TempDirCase):
     def test_mixed_fingerprints_and_commitments_are_refused(self):
