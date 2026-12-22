@@ -19,6 +19,7 @@ pet_reachable, net_turn_deg, isolated, bud_drop, ...
 """
 import json
 import math
+import re
 
 from ...kernel import camera, physics
 from ...kernel.plugins import after, answerer, before, hook, inspector, system
@@ -976,7 +977,14 @@ for _verb in ("rotate", "turn", "push", "pull", "drag", "slide", "roll", "tilt",
 
 # leaf cleaning (cleaning owns dust/wipe/polish/spray): plant-specific consequences
 
-LEAF_SHINE_WORDS = ("leaf_shine", "leaf shine", "polish", "oil")
+LEAF_SHINE_WORDS = frozenset(("shine", "polish", "oil"))
+
+
+def _shines(record):
+    """A held thing is, or carries, leaf shine, polish or oil, by its name, tags, liquid or product ("soil" is not "oil")."""
+    names = [record.get("label"), record.get("type"), record.get("liquid"), C.pinfo(record).get("kind")]
+    names += list(record.get("tags") or ()) + list(record.get("cl_chem") or ())
+    return any(not LEAF_SHINE_WORDS.isdisjoint(re.split("[^a-z]+", str(name).lower())) for name in names)
 
 
 def leaf_contact(w, pid, method, tool=None, careful=False):
@@ -1018,7 +1026,7 @@ def _cleaning_method(ctx):
     w = ctx.w
     text = json.dumps(ctx.args, sort_keys=True, default=str).lower()
     tools = [w.ent(e) for e in w.held_items() if not ctx.unfamiliar(e)]
-    if any(any(word in json.dumps(t, default=str).lower() for word in LEAF_SHINE_WORDS) for t in tools) or "shine" in text:
+    if any(_shines(t) for t in tools) or "shine" in text:
         return "shine"
     for t in tools:
         if float(t.get("wetness", 0.0)) > 0.5 or t.get("liquid_l", 0) or t.get("damp"):
