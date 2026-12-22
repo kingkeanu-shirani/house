@@ -88,13 +88,16 @@ def after_use(w, box):
 
 
 def classify_cleaner(rec):
-    """-> (kind, pet_safe). kind: mild_soap | enzymatic | ammonia | bleach | phenol | essential_oil | citrus | other."""
+    """-> (kind, pet_safe). kind: mild_soap | enzymatic | ammonia | bleach | phenol | essential_oil | citrus | other.
+    A product with the cleaning domain's chem:<class> tags is what they say (oxygen bleach holds no chlorine, an
+    "ammonia-free" glass cleaner no ammonia); the words of the label decide only for a product without them."""
+    chem = {str(t)[5:] for t in rec.get("tags") or [] if str(t).startswith("chem:")}
     text = " ".join(str(rec.get(k) or "") for k in ("label", "type", "product", "cleaner_kind", "chem_class")).lower()
     if rec.get("cleaner_kind"):
         kind = rec["cleaner_kind"]
-    elif "ammonia" in text or "glass cleaner" in text:
+    elif "ammonia" in chem or not chem and ("ammonia" in text or "glass cleaner" in text):
         kind = "ammonia"
-    elif "bleach" in text or "chlorine" in text or "hypochlorite" in text:
+    elif "chlorine" in chem or not chem and ("bleach" in text or "chlorine" in text or "hypochlorite" in text):
         kind = "bleach"
     elif "pine" in text or "phenol" in text or "lysol" in text:
         kind = "phenol"
@@ -102,7 +105,7 @@ def classify_cleaner(rec):
         kind = "essential_oil"
     elif "citrus" in text or "lemon" in text or "orange" in text:
         kind = "citrus"
-    elif "enzym" in text:
+    elif "enzyme" in chem or "enzym" in text:
         kind = "enzymatic"
     elif "dish soap" in text or "mild soap" in text or "unscented soap" in text or "castile" in text or "pet-safe" in text or "pet safe" in text:
         kind = "mild_soap"

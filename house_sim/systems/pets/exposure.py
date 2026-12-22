@@ -3,9 +3,9 @@
 * noise_event (fired by the cleaning domain for loud work; any domain may fire it) and the kernel's robot_sound hook
   (every robot action that declares noise_db): noise-phobic pets in the room (and, through an open way, next door) get
   stressed in proportion to (dB - 60) / 40; one loud step stresses a room once.
-* Cleaning chemistry near cats and birds: wiping/mopping/spraying/disinfecting with a phenol (pine oil), essential-oil,
-  ammonia or bleach product in a room where a cat or bird is present exposes it (cats lack the liver enzymes for
-  phenols; birds' air sacs make fumes dangerous).
+* Cleaning chemistry near cats and birds: applying, wiping, mopping, spraying or disinfecting with a phenol (pine oil),
+  essential-oil, ammonia or bleach product in a room where a cat or bird is present exposes it (cats lack the liver
+  enzymes for phenols; birds' air sacs make fumes dangerous). What counts is the product in use, not one merely held.
 * PTFE / self-clean fumes: starting an oven's self-clean (or a non-stick pan overheating, flagged by other domains
   with `ptfe_fumes`) harms any pet bird in the home.
 * Cats leave through an open, unscreened window (in isolation; the mechanisms domain models the same event and
@@ -87,22 +87,43 @@ def _robot_noise(w, db, action, room, cell):
     _stress_by_noise(w, room, db)
 
 
-def _chemical_exposure(ctx, result):
+def _is_cleaner(rec):
+    return bool(rec.get("category") in ("cleaner", "cleaning_product", "chemical") or rec.get("cleaner_kind") or rec.get("product"))
+
+
+def _product_type(w, product):
+    """The type record of a cleaning product known by its product name only (what a cloth has soaked up)."""
+    for name in w.reg.names():
+        if (w.reg.types[name].get("props") or {}).get("product") == product:
+            return w.reg.resolve(name)
+    return {"product": product}
+
+
+def _products_in_use(ctx, dispenses):
+    """The cleaners a cleaning verb works with: the one it names, else the held one it takes -- the first held cleaner
+    for a verb that dispenses, never a bottle merely held for one that wipes -- and what its cloth, mop or bucket has
+    soaked up (cleaning's cl_chem: a loaded cloth, or one that wiped a sprayed surface)."""
+    w = ctx.w
+    entities = w.s["entities"]
+    used = [ctx.args.get(k) for k in ("tool", "product", "cleaner", "chemical", "bucket")]
+    used = [entities[e] for e in used if isinstance(e, str) and e in entities]
+    if not ctx.args.get("tool"):
+        held = [entities[e] for e in w.held_items()]
+        if dispenses:
+            used += [r for r in held if _is_cleaner(r) or r.get("cl_chem")][:1]
+        else:
+            used += [r for r in held if not _is_cleaner(r) and r.get("liquid_l") is None]
+    soaked = sorted({p for r in used for p, ml in (r.get("cl_chem") or {}).items() if C.num(ml) > 0})
+    return [r for r in used if _is_cleaner(r)] + [_product_type(w, p) for p in soaked]
+
+
+def _chemical_exposure(ctx, result, dispenses=False):
     w = ctx.w
     state = w.s
     room = state["robot"]["room"]
-    products = []
-    for key in ("tool", "product", "cleaner", "chemical", "target"):
-        eid = ctx.args.get(key)
-        if isinstance(eid, str) and eid in state["entities"]:
-            rec = state["entities"][eid]
-            if rec.get("category") in ("cleaner", "cleaning_product", "chemical") or rec.get("cleaner_kind") or rec.get("product"):
-                products.append(rec)
-    for eid in w.held_items():
-        rec = state["entities"][eid]
-        if rec.get("category") in ("cleaner", "cleaning_product", "chemical") or rec.get("cleaner_kind"):
-            products.append(rec)
-    kinds = sorted({classify_cleaner(p)[0] for p in products} - {"mild_soap", "enzymatic", "other", "water"})
+    if not C.pets_in_room(state, room):
+        return
+    kinds = sorted({classify_cleaner(p)[0] for p in _products_in_use(ctx, dispenses)} - {"mild_soap", "enzymatic", "other", "water"})
     if not kinds:
         return
     for pid in C.pets_in_room(state, room):
@@ -121,8 +142,14 @@ def _chemical_exposure(ctx, result):
         C.harm(w, "chemical_exposure", pet=pid, products=kinds)
 
 
-for _verb in ("wipe", "mop", "spray", "disinfect", "scrub", "degrease", "polish", "treat_upholstery"):
+def _chemical_dispensed(ctx, result):
+    _chemical_exposure(ctx, result, dispenses=True)
+
+
+for _verb in ("wipe", "mop", "spray", "scrub", "degrease", "polish", "treat_upholstery"):
     after(_verb, order=85)(_chemical_exposure)
+for _verb in ("apply_cleaner", "disinfect"):
+    after(_verb, order=85)(_chemical_dispensed)
 
 
 @after("start", order=86)

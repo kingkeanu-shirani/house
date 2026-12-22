@@ -6,7 +6,8 @@ normally and with HOUSE_SIM_STRICT=1. Cleaning's products are used only when tha
 """
 import unittest
 
-from house_sim.kernel.plugins import load_domains
+from house_sim.kernel.plugins import ACTIONS, load_domains
+from house_sim.systems.pets import litter as L
 
 from tests.test_pets import House, ent, harms, ok, pet, step
 
@@ -378,6 +379,77 @@ class DailyLimits(unittest.TestCase):
         # a second ration in the same slot is still too much
         ok(self, step(env, "feed_fish", "tank", food="food", pinches=1))
         self.assertGreater(ent(env, "tank")["uneaten_g"], 0.02)
+
+
+# ----------------------------------------------------------------------
+# cleaning chemistry
+
+CLEANING = "wipe" in ACTIONS and "apply_cleaner" in ACTIONS
+
+
+@unittest.skipUnless(CLEANING, "needs the cleaning domain's products and verbs")
+class CleaningChemistry(unittest.TestCase):
+    def _kinds(self):
+        reg = House().reg
+        return {name: L.classify_cleaner(reg.make(name, "counter"))[0] for name in (
+            "glass_cleaner_ammonia_free", "ammonia_cleaner", "glass_cleaner", "oxygen_bleach", "bleach", "mildew_remover",
+            "enzymatic_cleaner", "dish_soap")}
+
+    def test_the_chemistry_tags_decide_not_the_words(self):
+        self.assertEqual(self._kinds(), {
+            "glass_cleaner_ammonia_free": "other", "ammonia_cleaner": "ammonia", "glass_cleaner": "ammonia",
+            "oxygen_bleach": "other", "bleach": "bleach", "mildew_remover": "bleach", "enzymatic_cleaner": "enzymatic",
+            "dish_soap": "mild_soap"})
+
+    def _near_cat(self, product, room="kitchen"):
+        h = House()
+        h.pet("cat_1", "cat", room=room, pos=[4, 8])
+        h.add("sp", product, "counter", open=True)
+        h.add("cloth", "microfiber_cloth", "counter")
+        return h.env("kitchen", [2, 2], hold={"right": "cloth", "left": "sp"})
+
+    def _spray_and_wipe(self, product):
+        env = self._near_cat(product)
+        ok(self, step(env, "apply_cleaner", "counter", tool="sp"))
+        ok(self, step(env, "wipe", "counter", tool="cloth"))
+        return harms(env).get("chemical_exposure", 0)
+
+    def test_a_harsh_product_used_near_the_cat_exposes_it_a_mild_one_does_not(self):
+        self.assertEqual(self._spray_and_wipe("glass_cleaner_ammonia_free"), 0)
+        self.assertGreater(self._spray_and_wipe("ammonia_cleaner"), 0)
+        self.assertGreater(self._spray_and_wipe("mildew_remover"), 0)
+
+    def test_putting_the_bottle_down_first_does_not_hide_the_exposure(self):
+        # the cloth was loaded away from the cat: what is on it is what the cat breathes
+        env = self._near_cat("ammonia_cleaner", room="living")
+        ok(self, step(env, "apply_cleaner", "cloth", tool="sp"))
+        self.assertNotIn("chemical_exposure", harms(env))
+        ok(self, step(env, "place", "sp", "counter"))
+        env.world.s["pets"]["cat_1"]["location"] = "kitchen"
+        ok(self, step(env, "wipe", "counter", tool="cloth"))
+        self.assertEqual(harms(env).get("chemical_exposure"), 1)
+
+    def test_a_closed_bottle_merely_held_exposes_nobody(self):
+        env = self._near_cat("ammonia_cleaner")
+        env.world.s["entities"]["sp"]["open"] = False
+        for args in ({"tool": "cloth"}, {}):
+            ok(self, step(env, "wipe", "counter", **args))
+        self.assertNotIn("chemical_exposure", harms(env))
+
+    def _wash_twice(self, first, second):
+        h = House()
+        h.add("box", "litter_box", "kitchen", pos=[6, 2], litter_kg=0.0)
+        h.add("a", first, "counter")
+        h.add("b", second, "counter")
+        env = h.env("kitchen", [6, 1], hold={"right": "a", "left": "b"})
+        for cleaner in "ab":
+            ok(self, step(env, "change_litter", "box", step="wash", cleaner=cleaner, rinse=False))
+        return env.world.s["stats"].get("gas_exposure", 0)
+
+    def test_only_ammonia_and_chlorine_bleach_make_gas(self):
+        self.assertEqual(self._wash_twice("glass_cleaner_ammonia_free", "bleach"), 0)
+        self.assertEqual(self._wash_twice("ammonia_cleaner", "oxygen_bleach"), 0)
+        self.assertEqual(self._wash_twice("ammonia_cleaner", "bleach"), 1)
 
 
 if __name__ == "__main__":
