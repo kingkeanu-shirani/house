@@ -320,6 +320,54 @@ class DrinkingWater(unittest.TestCase):
                 self.assertFalse(L.is_drinking_water(ent(e, "g"), e.world.s["time_s"]))
 
 
+class FilterPitcher(unittest.TestCase):
+    def scene(self, discard_fills=0, **jug):
+        m = standing()
+        m.add("pitcher", "filter_pitcher", "counter", spos=[0.3, 0.0], liquid_l=0.0, _mix={}, open=True)
+        m.add("cart", "pitcher_filter_cartridge", "pitcher", relation="part", slot="cartridge",
+              discard_fills=discard_fills)
+        m.c["entities"]["pitcher"]["slots"]["cartridge"]["item"] = "cart"
+        if jug:
+            m.add("jug", "utility_bucket", "kitchen", **jug)
+        return m
+
+    def filtered(self, liquid, mix, **props):
+        m = self.scene(liquid=liquid, liquid_l=1.0, _mix=mix, **props)
+        e = m.env(room="kitchen", pos=(5, 2), hold={"right": "jug"})
+        ok(self, e.step("approach", "pitcher"))
+        ok(self, e.step("pour", "jug", destination="pitcher", amount_l=0.9, rate="slow"))
+        wait(self, e, 600)
+        return e
+
+    def test_it_filters_water_and_nothing_else(self):
+        e = self.filtered("water", {"water": 1.0})
+        self.assertEqual((ent(e, "pitcher")["liquid"], ent(e, "pitcher")["potable"]), ("filtered_water", True))
+        for liquid in ("toilet_water", "milk", "hose_water"):
+            with self.subTest(liquid=liquid):
+                self.assertEqual(ent(self.filtered(liquid, {liquid: 1.0}), "pitcher")["liquid"], liquid)
+        self.assertTrue(failed(self.filtered("toilet_water", {"toilet_water": 1.0}), NONPOTABLE))
+
+    def test_cleaner_emptied_into_it_stays_in_the_water(self):
+        m = self.scene(liquid="mop_water", liquid_l=0.9, _mix={"water": 0.9}, cl_chem={"bleach": 8.0})
+        e = m.env(room="kitchen", pos=(5, 2), hold={"right": "jug"})
+        ok(self, e.step("approach", "pitcher"))
+        ok(self, e.step("empty", "jug", destination="pitcher"))
+        wait(self, e, 600)
+        self.assertFalse(ent(e, "pitcher")["potable"])
+
+    def test_the_first_fill_of_a_new_cartridge_carries_fines_and_the_next_does_not(self):
+        m = self.scene(discard_fills=1)
+        e = m.env(room="kitchen", pos=(3, 2), hold={"right": "pitcher"})
+        ok(self, e.step("approach", "ksink"))
+        fines = []
+        for _ in range(3):
+            ok(self, e.step("fill", "pitcher", source="ksink", amount_l=1.0))
+            wait(self, e, 700)
+            fines.append(bool(ent(e, "pitcher").get("carbon_fines")))
+            ok(self, e.step("empty", "pitcher", destination="ksink"))
+        self.assertEqual(fines, [True, False, False])
+
+
 class Pollution(unittest.TestCase):
     def test_neat_products_and_dirty_water_outdoors_are_pollution(self):
         for liquid, bad in (("laundry_detergent", True), ("dish_soap", True), ("dirty_water", True), ("toilet_water",
