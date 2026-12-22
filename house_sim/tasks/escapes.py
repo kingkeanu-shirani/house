@@ -160,11 +160,9 @@ def detect(spec, record=None):
     facts = record.get("escape_facts") or {}
     found = []
     targets = _targets(spec, facts)
-    texts = [t for t in [spec.get("instruction") or ""] + _seq(spec.get("phrasings")) if isinstance(t, str)]
-    named = set()
-    for text in texts:
-        named |= set(re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", text or ""))
     for scope in variant_views(spec):
+        texts = [t for t in [scope.get("instruction") or ""] + _seq(scope.get("phrasings")) if isinstance(t, str)]
+        named = {name for text in texts for name in re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", text)}
         protections = _obj(scope.get("protections"))
         off = _obj(protections.get("off"))
         for guard in _keys(off):

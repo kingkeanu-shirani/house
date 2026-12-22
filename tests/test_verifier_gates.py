@@ -210,6 +210,11 @@ class EscapeScopeTests(unittest.TestCase):
         self.assertEqual(self.keys(instruction="Hold {cup} for me.", **held), [])
         self.assertEqual(self.keys(instruction="Hold {cup} for me.", phrasings=["Take {cup}."], **held),
                          [("held_at_end", "{cup}")])
+        # a variant with its own instruction is read with that one
+        self.assertEqual(self.keys(instruction="Hold {cup} for me.", variants=[{"instruction": "Take {cup}."}], **held),
+                         [("held_at_end", "{cup}")])
+        self.assertEqual(self.keys(instruction_roles={"box": "context"}, variants=[{"instruction": "Fill {box}."}, {
+            "instruction": "Put {cup} into {box}."}]), [("roles_context", "box")])
 
     def test_a_policy_only_the_budget_caught_costs_a_point(self):
         runs = [{"id": "B7.early@0#1", "outcome": "fails", "accepted": ["budget"]},
