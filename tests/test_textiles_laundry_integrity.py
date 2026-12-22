@@ -482,5 +482,42 @@ class FoldingAndStoringIntegrityTests(unittest.TestCase):
             self.assertEqual({ent(env, made[k])["location"] for k in layers}, {"bedroom"})
 
 
+class HelperIntegrityTests(unittest.TestCase):
+    def test_a_sock_pile_has_the_pairs_and_orphans_asked_for_or_says_it_cannot(self):
+        config, p, s = build()
+        basket = p.floor_item("laundry", "laundry_basket")
+        pile = H.sock_pile(Ctx(config, p), basket, pairs=5, orphans=2)
+        self.assertEqual((len(pile["pairs"]), len(pile["orphans"])), (5, 2))
+        with self.assertRaises(SpecError):
+            H.sock_pile(Ctx(config, p), basket, pairs=5, orphans=3)
+
+    def test_a_pocket_with_a_bulging_pen_looks_full_whatever_else_is_in_it(self):
+        for contents, empty in (([False, True], False), ([True, False], False), ([True, True], True)):
+            config, p, s = build()
+            jeans = p.on(s["table"], "jeans")
+            out = H.pockets(Ctx(config, p), jeans, contents=[
+                {"pocket": "front", "label": "receipt" if flat else "pen", "flat": flat} for flat in contents])
+            self.assertEqual(config["entities"][out["pocket_front"]]["looks_empty"], empty, contents)
+
+    def test_months_in_a_bin_in_a_closet_pass_once(self):
+        config, p, s = build()
+        closet = p.furniture("bedroom", "closet", open=False)
+        inner = p.inside(closet, "storage_bin", open=False)
+        stored = [p.inside(inner, "sweater"), p.inside(closet, "sweater")]
+        env = env_of(config)
+        run_hooks("event:textiles_laundry.storage_months", env.world, {"months": 6}, env)
+        self.assertEqual([ent(env, x)["stored_months"] for x in stored], [6.0, 6.0])
+        self.assertEqual([ent(env, x)["damage"]["moth_holes"] for x in stored], [0.6, 0.6])
+
+    def test_cedar_in_the_bin_keeps_moths_off_what_is_in_the_bin(self):
+        config, p, s = build()
+        inner = p.floor_item("bedroom", "storage_bin", open=False)
+        sweater = p.inside(inner, "sweater")
+        p.inside(inner, "moth_repellent")
+        env = env_of(config)
+        run_hooks("event:textiles_laundry.storage_months", env.world, {"months": 6}, env)
+        self.assertNotIn("moth_holes", ent(env, sweater).get("damage") or {})
+
+
 if __name__ == "__main__":
     unittest.main()
