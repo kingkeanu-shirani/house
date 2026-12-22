@@ -15,7 +15,7 @@ import re
 
 from ...kernel import physics
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after, hook, inspector, observer
 from .common import (admin_facts, entity_room, household, indexed, kids, notice, reads, require_readable, requester, set_face,
                      sheet_count, sheets_of, slug)
