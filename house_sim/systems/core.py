@@ -1916,12 +1916,12 @@ def pause(ctx):
 
 
 @action("cancel", params={"target": "entity"}, duration=1.0, category="physical", irreversible=True,
-        doc="Cancel a running or paused appliance cycle.", operates=True)
+        doc="Cancel a running, paused or delayed appliance cycle.", operates=True)
 def cancel(ctx):
     target = ctx.args["target"]
     record = ctx.obj(target, touch=True)
     machine = record.get("appliance") or {}
-    require(machine.get("state") in ("running", "paused"), "Nothing to cancel")
+    require(machine.get("state") in ("running", "paused", "delayed"), "Nothing to cancel")
     m = ctx.w.mut(target)["appliance"]
     m["state"], m["remaining_s"] = "idle", 0.0
     return "Cancelled " + target

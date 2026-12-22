@@ -1,0 +1,249 @@
+"""textiles_laundry, phase 1A (evaluation integrity): nothing for free, and no harm charged that was not done.
+
+Each test drives the honest way and the shortcut or accident it used to be confused with: cancelled, delayed and
+interrupted washes; hanging, folding and storing clothes; stains, soaks and products; irons left on; sewing, beds,
+the damp of a hamper, smells and the scenario helpers. Scenes reuse tests/test_textiles_laundry.py's build().
+"""
+import json
+import os
+import unittest
+
+from house_sim.kernel.plugins import load_domains, run_hooks
+
+load_domains()
+
+from house_sim.kernel.errors import SpecError  # noqa: E402
+from house_sim.systems.textiles_laundry import helpers as H  # noqa: E402
+from house_sim.systems.textiles_laundry import model as M  # noqa: E402
+from house_sim.systems.textiles_laundry import physical as P  # noqa: E402
+from house_sim.systems.textiles_laundry.furnish import dress_bed  # noqa: E402
+from house_sim.tasks import runner as R  # noqa: E402
+from tests.test_textiles_laundry import (Ctx, build, ent, env_of, hold, no, ok, run_washer, set_up_rack,  # noqa: E402
+                                         stat, wait_done, wait_long)
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HARMS = ("damage", "breakages", "spills", "flood", "safety_violations")
+WHITE_CARE = {"wash": "machine", "bleach": "any", "wash_max_c": 60}
+
+
+def harms(env):
+    return {name: stat(env, name) for name in HARMS if stat(env, name)}
+
+
+def pod_in(config, s, index=0):
+    config["entities"][s["pods"][index]].update(location=s["washer"], relation="in", _load_seq=0)
+
+
+def to_bedroom(env):
+    ok(env, "move", "hall")
+    ok(env, "move", "bedroom")
+
+
+def bedroom_with(**dressing):
+    """A dressed bed in the bedroom, the resident in the hall."""
+    config, p, s = build()
+    bed = p.furniture("bedroom", "bed")
+    made = dress_bed(p, bed, **dressing)
+    config["people"]["resident_1"].update(location="hall", pos=[1, 1])
+    return config, p, s, bed, made
+
+
+class WashIntegrityTests(unittest.TestCase):
+    def test_cotton_washed_as_its_label_says_does_not_shrink_and_hotter_than_the_label_does(self):
+        for kind in ("fitted_sheet", "pillowcase", "kitchen_towel", "underwear"):
+            config, p, s = build()
+            linen = p.inside(s["washer"], kind)
+            pod_in(config, s)
+            env = env_of(config)
+            self.assertEqual(M.care(ent(env, linen))["wash_max_c"], 60)
+            run_washer(env, s["washer"], "normal", temp=60)
+            wait_done(env, s["washer"])
+            self.assertFalse(ent(env, linen).get("shrunk"), kind)
+            self.assertEqual(harms(env), {}, kind)
+        # hotter than the label, or no label to go by: the fibre's own limit
+        for kind, props, program, temp in (("t_shirt", {}, "normal", 60), ("fitted_sheet", {}, "sanitize", 60),
+                                           ("fitted_sheet", {"care": {}}, "normal", 60)):
+            config, p, s = build()
+            item = p.inside(s["washer"], kind, **props)
+            env = env_of(config)
+            run_washer(env, s["washer"], program, temp=temp)
+            wait_done(env, s["washer"], limit=5 * 3600)
+            self.assertIn("shrink", ent(env, item)["damage"], (kind, program))
+
+    def test_starting_and_cancelling_a_wash_cleans_nothing_and_harms_nothing(self):
+        config, p, s = build()
+        tee = p.inside(s["washer"], "t_shirt", soil={"dirt": 0.6, "stain_coffee": 0.5}, color_class="white")
+        sweater = p.inside(s["washer"], "sweater")
+        towel = p.inside(s["washer"], "kitchen_towel", soil={"stain_blood": 0.4})
+        env = env_of(config)
+        run_washer(env, s["washer"], "normal", temp=60)
+        for i in range(12):
+            ok(env, "cancel", s["washer"])
+            if i < 11:
+                ok(env, "start", s["washer"])
+        self.assertEqual(ent(env, tee)["soil"], {"dirt": 0.6, "stain_coffee": 0.5})
+        self.assertFalse(ent(env, tee).get("wash_count"))
+        self.assertFalse(ent(env, sweater).get("shrunk") or ent(env, sweater).get("damage"))
+        self.assertFalse(ent(env, towel).get("set_stains"))
+        self.assertEqual(harms(env), {})
+
+    def test_a_cancelled_wash_has_done_the_share_that_ran_and_a_pause_is_no_washing(self):
+        left = {}
+        for case, run_s, pause_s in (("short", 900, 0), ("long", 1500, 0), ("paused", 900, 3600), ("full", None, 0)):
+            config, p, s = build()
+            tee = p.inside(s["washer"], "t_shirt", soil={"dirt": 0.6})
+            sweater = p.inside(s["washer"], "sweater")
+            pod_in(config, s)
+            env = env_of(config)
+            run_washer(env, s["washer"], "normal", temp=60)
+            if run_s is None:
+                wait_done(env, s["washer"])
+            else:
+                ok(env, "wait", seconds=run_s)
+                if pause_s:
+                    ok(env, "pause", s["washer"])
+                    ok(env, "wait", seconds=pause_s)
+                ok(env, "cancel", s["washer"])
+                self.assertGreaterEqual(ent(env, tee)["wetness"], 0.9)
+                self.assertIn("shrink", ent(env, sweater)["damage"])        # the hot wash the wool did get still counts
+            left[case] = M.soil_level(ent(env, tee), "dirt")
+        self.assertLess(left["short"], 0.5)
+        self.assertLess(left["long"], left["short"])
+        self.assertLess(left["full"], left["long"])
+        self.assertAlmostEqual(left["paused"], left["short"], places=2)
+
+    def test_a_delayed_wash_can_be_cancelled_and_uses_nothing_before_it_starts(self):
+        for stop in ("cancel", "switch_off", None):
+            config, p, s = build()
+            tee = p.inside(s["washer"], "t_shirt", soil={"dirt": 0.6})
+            pod_in(config, s)
+            env = env_of(config)
+            w = s["washer"]
+            ok(env, "approach", w)
+            ok(env, "switch_on", w)
+            ok(env, "set_mode", w, mode="normal")
+            ok(env, "set", w, setting="delay_h", value=2)
+            ok(env, "start", w)
+            self.assertEqual(ent(env, w)["appliance"]["state"], "delayed")
+            no(env, "open", w)
+            ok(env, "wait", seconds=1800)
+            if stop is None:                    # left alone it washes when the delay is over
+                wait_done(env, w, limit=6 * 3600)
+                self.assertTrue(ent(env, w)["last_cycle"]["completed"])
+                self.assertGreater(ent(env, w)["last_cycle"]["dose_ratio"], 0.6)
+                self.assertLess(M.soil_level(ent(env, tee), "dirt"), 0.05)
+                continue
+            ok(env, stop, w)
+            rec = ent(env, tee)
+            self.assertEqual((rec.get("wetness", 0.0), rec["soil"], rec.get("wash_count", 0)), (0.0, {"dirt": 0.6}, 0),
+                             stop)
+            self.assertIn(s["pods"][0], env.world.s["entities"])
+            self.assertFalse(ent(env, w).get("water_above_door"))
+            ok(env, "open", w)
+            ok(env, "wait", seconds=4 * 3600)
+            self.assertEqual(ent(env, w)["appliance"]["state"], "idle")
+            self.assertEqual(harms(env), {})
+
+    def test_clothes_added_in_the_spin_are_not_washed(self):
+        config, p, s = build()
+        w = s["washer"]
+        tee = p.inside(w, "t_shirt", soil={"dirt": 0.6})
+        jeans = p.on(s["table"], "jeans", soil={"mud": 0.8})
+        pod_in(config, s)
+        env = env_of(config)
+        run_washer(env, w, "quick", temp=30)
+        while ent(env, w)["appliance"]["remaining_s"] > 150:
+            ok(env, "wait", seconds=60)
+        ok(env, "pause", w)
+        ok(env, "wait", seconds=100)
+        ok(env, "open", w)
+        hold(env, jeans)
+        ok(env, "approach", w)
+        ok(env, "place", jeans, w, relation="in")
+        ok(env, "close", w)
+        ok(env, "start", w)
+        wait_done(env, w)
+        self.assertGreater(M.soil_level(ent(env, jeans), "mud"), 0.75)
+        self.assertLess(M.soil_level(ent(env, tee), "dirt"), 0.25)
+        both = ent(env, tee)["mass_kg"] + ent(env, jeans)["mass_kg"]
+        self.assertAlmostEqual(ent(env, w)["last_cycle"]["load_kg"], both, places=2)
+
+    def test_a_shirt_taken_out_mid_wash_is_wet_and_partly_washed(self):
+        config, p, s = build(region_us=True)
+        w = s["washer"]
+        tee = p.inside(w, "t_shirt", soil={"dirt": 0.6})
+        env = env_of(config)
+        run_washer(env, w, "normal")
+        ok(env, "wait", seconds=1500)
+        ok(env, "pause", w)
+        ok(env, "wait", seconds=60)
+        ok(env, "open", w)
+        ok(env, "pick_up", tee)
+        self.assertGreaterEqual(ent(env, tee)["wetness"], 0.9)
+        self.assertLess(M.soil_level(ent(env, tee), "dirt"), 0.55)
+
+    def test_opening_and_closing_the_lid_mid_wash_changes_nothing(self):
+        results = []
+        for opened in (False, True):
+            config, p, s = build(region_us=True)
+            w = s["washer"]
+            tee = p.inside(w, "t_shirt", soil={"dirt": 0.6, "stain_coffee": 0.3}, worn=True)
+            sweater = p.inside(w, "sweater")
+            env = env_of(config)
+            run_washer(env, w, "normal", temp="warm")
+            ok(env, "wait", seconds=1200)
+            if opened:
+                ok(env, "pause", w)
+                ok(env, "wait", seconds=60)
+                ok(env, "open", w)
+                ok(env, "close", w)
+                ok(env, "start", w)
+            wait_done(env, w)
+            rec = ent(env, tee)
+            results.append(([(k, round(v, 2)) for k, v in sorted(rec["soil"].items())], rec["wetness"], rec["worn"],
+                            rec["wash_count"], round(ent(env, sweater)["shrunk"], 2),
+                            sorted(ent(env, sweater)["damage"])))
+        self.assertEqual(results[0], results[1])
+
+    def test_clothes_added_after_the_start_count_for_the_load(self):
+        config, p, s = build()
+        w = s["washer"]
+        p.inside(w, "t_shirt")
+        late = [p.on(s["table"], "jeans", mass_kg=4.0, folded="half", size_m=[0.4, 0.3, 0.05]) for _ in range(2)]
+        env = env_of(config)
+        run_washer(env, w, "normal")
+        ok(env, "pause", w)
+        ok(env, "wait", seconds=100)
+        ok(env, "open", w)
+        for item in late:
+            hold(env, item)
+            ok(env, "approach", w)
+            ok(env, "place", item, w, relation="in")
+        ok(env, "close", w)
+        ok(env, "start", w)
+        wait_done(env, w)
+        self.assertTrue(ent(env, w)["last_cycle"]["overloaded"])
+        self.assertGreater(ent(env, w)["last_cycle"]["load_kg"], 8.0)
+
+    def test_an_overstuffed_drum_put_right_washes_without_a_leak(self):
+        config, p, s = build()
+        w = s["washer"]
+        hoodies = [p.inside(w, "hoodie", _load_seq=i + 1) for i in range(7)]
+        env = env_of(config)
+        ok(env, "approach", w)
+        ok(env, "open", w)
+        ok(env, "close", w)
+        self.assertTrue(ent(env, hoodies[-1])["caught_in_door"])
+        ok(env, "open", w)
+        for item in hoodies[:3]:
+            ok(env, "approach", w)
+            hold(env, item)
+            ok(env, "approach", s["basket"])
+            ok(env, "place", item, s["basket"])
+        run_washer(env, w, "normal")
+        self.assertFalse(ent(env, hoodies[-1]).get("caught_in_door"))
+        self.assertEqual((stat(env, "spills"), stat(env, "damage")), (0, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

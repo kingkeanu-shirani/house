@@ -389,6 +389,11 @@ def soil_level(rec, kind):
 
 
 def stains(rec, threshold=STAIN_DONE):
+def bleach_harms(rec):
+    """Chlorine bleach marks everything but white cloth whose label allows it."""
+    return rec.get("color_class") != "white" or care(rec).get("bleach") != "any"
+
+
     soil = rec.get("soil") if isinstance(rec.get("soil"), dict) else {}
     return sorted(k for k, v in soil.items() if is_stain(k) and float(v) >= threshold)
 

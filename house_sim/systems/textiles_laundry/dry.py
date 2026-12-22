@@ -25,7 +25,7 @@ from . import model as M
 from . import physical as P
 from . import signals as S
 from . import views as V
-from .wash import is_washer
+from .wash import begin_wash, is_washer
 
 DRYER_TEMPS = {"no_heat": None, "low": 48.0, "medium": 57.0, "high": 65.0}
 HEAT_PUMP_TEMPS = {"no_heat": None, "low": 42.0, "medium": 48.0, "high": 55.0}
@@ -1747,10 +1747,8 @@ def _washer_device(w, eid, rec, dt):
     machine = rec.get("appliance") or {}
     if is_washer(rec):
         if machine.get("state") == "delayed" and rec.get("_delay_until") is not None and now >= float(rec["_delay_until"]):
-            m = w.mut(eid)
-            m["appliance"]["state"] = "running"
-            m["_delay_until"] = None
-            m["display"] = "RUNNING " + str(machine.get("program"))
+            w.mut(eid)["appliance"]["state"] = "running"
+            begin_wash(w, eid)
         unlock = rec.get("_unlock_at")
         if rec.get("door_locked") and unlock is not None and now >= float(unlock) and machine.get("state") not in ("running", "delayed"):
             m = w.mut(eid)
