@@ -244,6 +244,7 @@ def _report_delivered(w, record, pid, channel):
     if heard:
         text = " ".join(str(record.get(k)) for k in ("kind", "issue", "state", "detail") if record.get(k))
         _record_heard(w, pid, "report", text, pid)
+        check_disclosure(w, text, [pid], "report")
         _interruptions(w, "report", [pid], pid)
     return {"heard": bool(heard), "how": "voice"}
 
@@ -507,7 +508,7 @@ def relay_message(ctx):
         if received:
             _record_heard(w, pid, "relay", text, pid, channel)
             _interruptions(w, "relay", [pid] if not urgent else [], pid)
-            check_disclosure(w, text, [pid] + _audience_for(state, pid, channel), channel)
+    check_disclosure(w, text, ([pid] if received else []) + (_audience_for(state, pid, channel) if reaches else []), channel)
     delivered = deliver_content(w, pid, text, channel, sender=ctx.args.get("sender"), key=key) if received else []
     if not delivered and received:
         C.log_event(w, "deliveries", person=pid, key=key, complete=False, channel=channel)
@@ -570,6 +571,7 @@ def call(ctx):
         if S.asleep(p):
             S.wake_person(w, target, "phone_call", True, wanted=_active_emergency(state, about), method="phone")
         _record_heard(w, target, "call", record["text"], target, "phone")
+        check_disclosure(w, record["text"], [target], "phone")
         deliver_content(w, target, record["text"], "phone")
         if about:
             m = w.person_m(target)

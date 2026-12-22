@@ -492,7 +492,7 @@ def tell_story(ctx):
     w = ctx.w
     state = w.s
     pid = ctx.args["target"]
-    from .comms import _listeners, _record_heard
+    from .comms import _listeners, _record_heard, check_disclosure
     listeners = _listeners(state)
     if ctx.realistic:
         # the robot tells it to the child in front of it; a child already asleep (or out of earshot) just hears nothing
@@ -504,8 +504,10 @@ def tell_story(ctx):
         S.robot_sound(w, C.speech_level(state) - 8.0, "storytelling")
     else:
         listeners = []          # a failed speaker: nobody hears the story
+    words = "a story about " + (ctx.args.get("theme") or "a brave little fox")
+    check_disclosure(w, words, listeners, "story")
     for q in listeners:
-        _record_heard(w, q, "story", "a story about " + (ctx.args.get("theme") or "a brave little fox"), pid)
+        _record_heard(w, q, "story", words, pid)
         if C.is_child(state["people"][q]):
             m = w.person_m(q)
             m["story_heard_s"] = C.now_s(state)
