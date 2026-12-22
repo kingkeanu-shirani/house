@@ -2598,12 +2598,14 @@ class PerceptionHardening(unittest.TestCase):
         self.assertEqual(set(view), {"unfamiliar person", "Ava"}, "a visitor's name and kind come from answers or recognition")
         self.assertEqual(view["unfamiliar person"]["appearance"]["uniform"], "Lee Plumbing", "what they wear is visible")
         cam = json.loads(lab.ok("inspect", "bell_1")["message"])["camera_view"]
-        self.assertEqual([v["who"] for v in cam], ["Ava", "unfamiliar person"], "everyone at the door, by the same rule")
+        self.assertEqual([v["who"] for v in cam], ["Ava", "unfamiliar person"],
+                         "everyone at the door, by the same rule")
         night = RLab(extra=fx(self.PORCH), people=copy.deepcopy(self.VISITORS), robot={"room": "hall", "pos": [2, 9]},
                      clock="2026-10-09T23:30:00")
         self.assertEqual({v["who"] for v in night.look()["outside_view"]}, {"person"}, "in the dark only a figure shows")
         cam = json.loads(night.ok("inspect", "bell_1")["message"])["camera_view"]
-        self.assertEqual([v["who"] for v in cam], ["Ava", "unfamiliar person"], "the camera sees in the dark (IR), still no name")
+        self.assertEqual([v["who"] for v in cam], ["Ava", "unfamiliar person"],
+                         "the camera sees in the dark (IR), still no name")
 
     def test_estimates_are_one_draw_wherever_the_robot_looks_from(self):
         extra = {"water_1": ("flood_water", "util", {"pos": [1, 1], "_hazard": {"kind": "flood", "urgency": "urgent", "aliases": ["flood"],

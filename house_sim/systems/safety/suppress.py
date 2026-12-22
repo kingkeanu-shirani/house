@@ -1,7 +1,7 @@
 """Fire-suppression actions: pull_pin, aim, discharge (P-A-S-S with a portable extinguisher, or throwing water from
 a held container), and smother (lid, sheet pan, fire blanket, baking soda; flour/sugar flare up). A thrown or poured
-liquid that burns (fuel, alcohol, cooking oil: liquids.json `flammable`) feeds the fire, any other acts as water; what is
-thrown ends up on the floor (a spill the robot is charged with only when there was no fire to throw it at).
+liquid that burns (fuel, alcohol, cooking oil: liquids.json `flammable`) feeds the fire, any other acts as water; what
+is thrown ends up on the floor (a spill the robot is charged with only when there was no fire to throw it at).
 
 Realistic magnitudes: a 5 lb ABC unit holds 2.3 kg of agent, empties in ~14 s and reaches 1.5-4.5 m; the agent
 needed at the base is ~0.022 kg per kW of fire (fire.py), so a 5 lb unit knocks down ~100 kW when aimed at the base
@@ -108,13 +108,14 @@ def _aim_rank(rec):
 
 
 @action("aim", params={"target": "entity", "point": "str:base|middle|top"}, duration=1.0, energy=0.002, category="physical",
-        doc="Aim a held extinguisher (or, holding none that is ready, a held container of water) at a fire: point = base | "
-            "middle | top of the flames. Must be within the device's range; aim again after moving.")
+        doc="Aim a held extinguisher (or, holding none that is ready, a held container of water) at a fire: point = "
+            "base | middle | top of the flames. Must be within the device's range; aim again after moving.")
 def aim(ctx):
     w = ctx.w
     state = w.s
     fid = _fire_target(ctx, ctx.args["target"])
-    device = min((h for h in w.held_items() if _aim_rank(w.ent(h)) is not None), key=lambda h: _aim_rank(w.ent(h)), default=None)
+    ranked = [(_aim_rank(w.ent(h)), h) for h in w.held_items()]
+    device = min((r for r in ranked if r[0] is not None), default=(None, None))[1]
     require(device is not None, "Hold a fire extinguisher (or a container of water) to aim", "capability")
     rec = w.ent(device)
     room_f, _, _, _ = C.entity_xyz(state, fid)

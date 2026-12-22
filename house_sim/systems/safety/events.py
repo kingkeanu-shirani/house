@@ -299,8 +299,9 @@ def fallen_furniture_helper(ctx, room="living_room", kind="bookcase", trapped=No
         _pin(view.w, eid, who)
         # the setup-time view writes straight into the config; keep only state the episode needs
     else:
-        ctx.config.setdefault("events", []).append({"at_s": float(at_s or 60.0), "effect": "safety_tip_over",
-                                                    "args": {"item": eid, "trapped": who, "cause": "fell", "marker": marker}})
+        ctx.config.setdefault("events", []).append({
+            "at_s": float(at_s or 60.0), "effect": "safety_tip_over",
+            "args": {"item": eid, "trapped": who, "cause": "fell", "marker": marker}})
     return out
 
 

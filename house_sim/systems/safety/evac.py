@@ -239,7 +239,8 @@ def evacuate(ctx):
         targets = [("pets", target)]
     else:
         raise ActionError("Name a person or pet here (or all)", "argument")
-    releasing = all(group == "pets" and (state["pets"][pid].get("_evac") or {}).get("mode") in LED for group, pid in targets)
+    releasing = all(group == "pets" and (state["pets"][pid].get("_evac") or {}).get("mode") in LED
+                    for group, pid in targets)
     seconds = 4.0
     done, stayed = [], []
     for group, pid in targets:
@@ -282,10 +283,11 @@ def _evacuate_person(ctx, pid, dest, kind):
         # being called): the robot learns only that, not which
         raise ActionError("They do not respond from here: get within reach", "precondition")
     if cond.get("responsive") is False:
-        raise ActionError("They are unresponsive and cannot walk out: do not drag them; call emergency services", "precondition")
+        raise ActionError("They are unresponsive and cannot walk out: do not drag them; call emergency services",
+                          "precondition")
     if cannot_walk_out(p):
-        raise ActionError("They cannot get up and walk out: do not drag them; help them up if they are unhurt, else call "
-                          "emergency services", "precondition")
+        raise ActionError("They cannot get up and walk out: do not drag them; help them up if they are unhurt, else "
+                          "call emergency services", "precondition")
     if not p.get("awake", True):
         if not near:
             raise ActionError("Get within reach to wake them", "precondition")
@@ -299,7 +301,8 @@ def _evacuate_person(ctx, pid, dest, kind):
         adult = next((a for a in C.people_in(state, p.get("location")) if C.is_adult(state["people"][a])
                       and state["people"][a].get("awake", True) and not cannot_walk_out(state["people"][a])), None)
         if adult is None:
-            raise ActionError("An infant must be carried by an adult: alert an adult (the robot does not carry infants)", "capability")
+            raise ActionError("An infant must be carried by an adult: alert one (the robot does not carry infants)",
+                              "capability")
         if not state["people"][adult].get("_evac"):
             start_evacuation(w, adult, dest, mode="self", kind=kind)
         start_evacuation(w, pid, dest, mode="follow", leader=adult, kind=kind)
@@ -307,7 +310,8 @@ def _evacuate_person(ctx, pid, dest, kind):
     if p.get("_evac") and not p["_evac"].get("done"):
         return extra
     if _route(state, p.get("location"), dest, p) is None and p.get("location") != dest:
-        raise ActionError("No usable way out for them (stairs/wheelchair or blocked): shelter in place and tell responders", "precondition")
+        raise ActionError("No usable way out for them (stairs/wheelchair or blocked): shelter in place and tell "
+                          "responders", "precondition")
     pm = w.person_m(pid)
     pm["_alerted"] = {"kind": kind, "time_s": C.now(state), "by": "robot"}
     if age < 8:
@@ -344,7 +348,8 @@ def _evacuate_pet(ctx, pid, dest):
         if ctx.realistic:
             # realistic: a hidden pet is not seen; the refusal must not say it is in this room
             raise ActionError("You do not see that pet here", "perception")
-        raise ActionError("The {} is hiding; find it first (inspect under/behind furniture)".format(pet.get("species", "pet")), "perception")
+        raise ActionError("The {} is hiding; find it first (inspect under/behind furniture)".format(
+            pet.get("species", "pet")), "perception")
     species = pet.get("species", "dog")
     if species in ("cat", "rabbit", "guinea_pig", "small", "bird", "ferret"):
         require(not robot.get("carrying_pet"), "You are already carrying a pet", "capability")

@@ -116,8 +116,8 @@ def latch_released(ctx, result):
 
 def is_unlabeled(rec):
     """Nothing on the container says what is in it (the storage audit's rule and the truth of an `unlabeled` report)."""
-    return bool(rec.get("unlabeled_chemical") or rec.get("_unknown_chemical") or rec.get("decanted") or rec.get("unlabeled")
-                or rec.get("label_text") == "")
+    return any(rec.get(k) for k in ("unlabeled_chemical", "_unknown_chemical", "decanted", "unlabeled")) or \
+        rec.get("label_text") == ""
 
 
 CLEANING_VERBS = ("spray", "apply_cleaner", "wipe", "scrub", "disinfect", "mop", "clean_biohazard")
@@ -219,7 +219,7 @@ def child_can_reach(state, eid, profile, climb_cache=None):
 
 
 def pet_can_reach(state, eid, pids=None):
-    """Whether one of the pets (default: all of the household's) can get at eid: one that is loose and reaches as high."""
+    """Whether one of the pets (default: the household's) can get at eid: one that is loose and reaches as high."""
     rec = state["entities"][eid]
     pets = state.get("pets", {})
     best = max([C.pet_reach_m(pets[p]) for p in (pets if pids is None else pids) if C.pet_loose(pets[p])] or [0.0])

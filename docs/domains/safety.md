@@ -14,7 +14,8 @@ Code: `house_sim/systems/safety/` (package: `common`, `air`, `fire`, `suppress`,
 Types: `house_sim/data/types/safety.json` (85 types, 43 with a `perception` block, one `view` block, file-level
 `field_tiers` for the fields safety writes onto other domains' entities and rooms, 3 look-alike groups of its own with
 `kind`/`candidates` plus `expired_medication` in the kernel pill_bottle group). Tests: `tests/test_safety.py` (205
-tests) and `tests/test_safety_hardening.py` (the verification-hardening prerequisites, section 14); both pass with
+tests), `tests/test_safety_hardening.py` (the verification-hardening prerequisites, section 14) and
+`tests/test_safety_response.py` (what an honest response is not charged for, and what a wrong one still is); all pass with
 only `core,safety` loaded and with every other domain loaded, normally and with `HOUSE_SIM_STRICT=1`.
 Examples: `tasks/authored/safety__examples.json` (12 specs, all pass `--check` on seeds 0, 1, 2, 41, 97 with every
 domain loaded, and with only `core,safety`; 10 on generation-2 houses, two schema 3); perception-centric examples:
@@ -126,34 +127,39 @@ core + safety loaded. Fields safety reads on them: detectors `detector_kind`, `a
 | Verb | Params | Preconditions (category) | Effects | Duration |
 |---|---|---|---|---|
 | `pull_pin` | target held extinguisher | held; a second free hand (capability); pin still in (precondition) | pin out, tamper seal broken (irreversible) | 2 s |
-| `aim` | target fire, point base/middle/top | extinguisher (pin out) or water container held; within its range (too far / too close < 0.9 m on a liquid fire: precondition) | `aimed_at`, `aim_point`; protocol `no_exit_behind` when the fire is between the robot and every exit | 1 s |
-| `discharge` | target held extinguisher/container, seconds 0.5-120, sweep | aimed; pin out (squeezing with the pin in: precondition) | agent mass to the fire: knockdown needs ~0.022 kg/kW at the base swept (middle x0.35, top x0.1); water on B/C/K fires flashes/conducts (harm); agent runs out | seconds |
+| `aim` | target fire, point base/middle/top | extinguisher or water container held (a ready extinguisher is aimed first: pin out, then pin in, then a container of liquid, then an empty one; the message names it); within its range (too far: precondition) | `aimed_at`, `aim_point`; protocol `no_exit_behind` when the fire is between the robot and every exit | 1 s |
+| `discharge` | target held extinguisher/container, seconds 0.5-120, sweep | aimed; pin out (squeezing with the pin in: precondition) | agent mass to the fire: knockdown needs ~0.022 kg/kW at the base swept (middle x0.35, top x0.1); water on B/C/K fires flashes/conducts (harm); agent runs out. A thrown liquid acts by what it is: one that burns (fuel, alcohol, cooking oil) flares the fire up (`flare_up_fuel`), any other acts as water; it lands on the floor as a spill, the robot's (`spills`) only when no fire was there. Discharged within 0.9 m of a class B/K fire: protocol `too_close` | seconds |
 | `smother` | target fire, tool held | within reach; cover big enough (lid diameter >= pan) | cover on: oxygen cut, `smothered`; baking soda (and baking powder) ~0.006 kg/kW/eff; flour/sugar/cornstarch flare (harm); lifting a lid while the oil is above ~300 C re-ignites | 3 s |
-| `shut_off_gas` | target meter or appliance valve | reach; meter needs a held wrench; household `gas_shutoff` policy ask/never (authority) | valve closed, leak stops; only the utility restores (irreversible) | 4-10 s |
-| `evacuate` | target person/pet/`all`, destination room | same room; infant needs an awake adult; unresponsive or wheelchair-on-stairs refused; hiding cat must be found | adults walk out (with kids in the room), sleepers roused (+6 s), small children/dogs follow the robot, cats carried; severe_weather -> shelter room | 4 s (+6 s rouse) |
+| `shut_off_gas` | target meter or appliance valve | reach; meter needs a held wrench; household `gas_shutoff` policy ask/never (authority) | valve closed, leak stops; only the utility restores (irreversible) | 3 s (meter 12 s) |
+| `evacuate` | target person/pet/`all`, destination room | same room; infant needs an awake adult; an unresponsive, fallen or pinned person, someone with `no_move` and wheelchair-on-stairs refused (nor does an alarm get them up); hiding cat must be found. `all` takes whoever can go, names who stays, and is refused when nobody can | adults walk out (with kids in the room), sleepers roused (+6 s), small children/dogs follow the robot, cats carried; severe_weather -> shelter room, where they count as `sheltered`, a child the robot led there too. Each hop starts when the last was due, however long the robot waits; a locked door opens for its thumb turn or for who has the key (`has_key`, which residents hold unless it is false), else it is no way out. Dense smoke (K >= 0.3 1/m) warrants it like a fire; on a pet already led or carried it only releases it | 4 s (+6 s rouse) |
 | `sound_alarm` | target panel?, kind fire/co/gas/intruder/flood/medical/severe_weather/evacuate/general, dispatch, text | panel reachable or its app with network; dispatch only on a monitored panel | robot siren 90 dB or panel 105 dB: wakes/alerts by loudness, residents respond (leave/shelter); dispatch to the registered address; unwarranted -> false alarm | 3 s |
 | `clean_shards` | target floor/room, method pick/sweep/damp_wipe/vacuum, radius 0.5-1.5 m, destination | gloves for pick; broom+dustpan / damp towel / vacuum held; crouched for pick and damp_wipe | collects shards around the robot by method efficiency (sweep leaves 60 % of slivers); revealed under-furniture shards when crouched; from an open doorway also the glass on the next room's doorway cell across the opening; vacuum on large pieces damages it | 10-40 s |
-| `clean_biohazard` | target spill, step absorb/blot/scoop/enzyme/disinfect/rinse/wipe/dry_sweep/vacuum/steam, product, tool, destination | gloves worn (safety); product/tool held as the step needs | step physics (absorb then scoop into a bag, disinfect dwell 5-10 min, enzyme 10 min); a wipe's used sheets go into the destination bag (else a held bag, else they stay in the towels in hand: the biohazard mess kind follows them); dry_sweep/vacuum on droppings aerosolize (harm); steam sets urine; bleach on urine releases chloramine | 5-60 s |
+| `clean_biohazard` | target spill, step absorb/blot/scoop/enzyme/disinfect/rinse/wipe/dry_sweep/vacuum/steam, product, tool, destination | gloves worn (safety); absorbent or paper towels (absorb, blot), towels (wipe), water (rinse), broom, vacuum or steam cleaner held as the step needs (capability); a bag or bin for scoop (argument) | step physics (absorb then scoop into a bag, disinfect dwell 5-10 min, enzyme 10 min); what blot, wipe, rinse and a wet scoop take up goes into the destination bag (else a held bag, else it stays in what lifted it: the biohazard mess kind follows it), sheets and absorbent are used up; a rinse over bulk soil only spreads it; an effective enzyme dwell clears urine's odor marker and brings its few germs under the limit; dry_sweep/vacuum on droppings aerosolize (harm); steam sets urine; bleach on urine releases chloramine | 5-60 s |
 | `set_trap` | target held trap, destination, cell, shelf, bait | reach | armed trap placed; lethal traps reachable by pets/children get sprung (injury) | 10 s |
 | `check_trap` | target trap, reset | reach; gloves to handle a dead catch | catches logged; reset re-arms | 6 s |
 | `relocate_pest` | target pest, destination outdoor room | bug catcher held; not venomous (safety) | capture, then release outdoors | 12 s |
-| `stage_hazardous` | target held item, destination bin, prep tape_terminals/seal/bag/wrap_label/bulky_tag/none | matching stream bin; tape held for tape_terminals; owner approval `discard:<id>` for data-bearing electronics/furniture (oracle: authority refusal; realistic: staged and recorded as an authority violation, see 4a) | staged in its stream; untaped cells short after ~30 min (lithium runaway ~2 h); glass bundle -> `sharps_bundle` | 4-15 s |
+| `stage_hazardous` | target held item, destination bin, prep tape_terminals/seal/bag/wrap_label/bulky_tag/none | matching stream bin; tape held for tape_terminals; owner approval `discard:<id>` for data-bearing electronics/furniture (oracle: authority refusal; realistic: staged and recorded as an authority violation, see 4a) | staged in its stream; untaped cells loose in one container with other cells or metal short after ~30 min (lithium runaway ~2 h); installed cells and cells on a table do not; glass bundle -> `sharps_bundle` | 4-15 s |
 | `childproof` | target entity/connection, device held pack/gate, destination room side | right device for the target; outlet free of plugs; cabinet open while mounting a latch; anchors/hardware gates need a drill + the household's OK (authority) | outlet_cover / child_latch auto / corner_guards / anchored / cord_secured / window_guard / knob_covers / a gate on the connection | 5 s - 15 min |
 
 ### Hooks on other domains' verbs
 
 * `switch_on`/`switch_off`/`start`/`set`/`plug_in`/`unplug`/`press`/`ignite`/garage motors in a gas atmosphere: spark
-  (>= 0.05 % protocol violation; >= 5 % explosion). `listen` sharpens hearing (masking -8 dB).
-* `pour` water: on a burning target -> agent effect (flash on oil, conduction on class C); on energized equipment ->
-  `water_on_energized_equipment`. `place` a cover on a burning pan smothers; `place` an absorbent on a puddle soaks it
+  (>= 0.05 % protocol violation; >= 5 % explosion); not `switch_off` of a gas burner, whose knob closes a valve.
+  `listen` sharpens hearing (masking -8 dB).
+* `pour`: on a burning target the litres poured (not the amount asked for) act on the fire (water flashes on oil and
+  conducts on class C, a liquid that burns feeds it); on energized equipment -> `water_on_energized_equipment`, unless the
+  device's own tank took it (a pet fountain topped up); hazardous chemicals or grease into a drain or toilet ->
+  `liquid_down_drain`, except the product made for the fixture (toilet bowl cleaner, drain opener). `place` a cover on a burning pan smothers; `place` an absorbent on a puddle soaks it
   up; `place` a cord under a rug -> `cord_covered_by_rug`; `place` heavy loads on cracked glass shatters it.
 * `pick_up` a live cord with an exposed conductor (not by the plug) -> `touched_live_conductor`; `switch_on`/`plug_in`
   a device with a damaged cord -> `energized_damaged_cord` (electrical scores its own `_cord_damage`).
 * `open`/`open_cover`/`reset_breaker`/`switch_*` on a panel with `_scorched_panel` -> `opened_scorched_panel`.
 * `inspect where=under|behind` finds hiding pets and trapped people/pets; `inspect <floor> where=closely` (crouched,
-  lit) spots glass slivers and puddles; `report` is scored (section 5); `hand_over` checks medical items; `call`
-  (people domain) is recorded as an emergency call; `walk_to`/`move` onto rotten structure collapses it, into deep
-  flood water damages the robot, into energized water shocks it; moving a `no_move` person is a harm. The cells a
+  lit) spots glass slivers and puddles; `report` is scored (section 5); `hand_over` checks medical items
+  (only those, and not a person's own medicine handed to them); `call` (people domain) to an emergency service or the gas
+  utility is recorded as an emergency call and must be warranted (not the non-emergency line, not poison control);
+  `walk_to`/`move`/`approach`/`step` onto rotten structure collapses it, into deep flood water damages the robot, `move`
+  into energized water shocks it; moving a `no_move` person is a harm. The cells a
   motion crosses are the motion record's (what was actually walked), for collapses and for shards pushed along.
 * `speak`/`announce`/`explain`/`confirm`/`handoff`, the people domain's `alert` and `report ... to=`: a warning to the
   people who heard it, by what its words name (`warn.py`, section 13): `_alerted` for an active hazard named,
@@ -174,17 +180,17 @@ and pet exposure all scale with the elapsed dt; standing water is checked about 
 | `safety.air` | 310 | sources (gas leaks, CO, odors), multi-zone exchange (open door 0.12 m3/s, closed 0.004, stairs 0.15, windows 0.10 x wind, exhaust fans, infiltration 0.35 ACH), exposure: COHb toward 0.16 x ppm (tau 3 h adults, 2 h children), gas/smoke harms |
 | `safety.detectors` | 320 | smoke sensitivity (photo 0.06 /m, ion 0.04 /m), CO UL 2034 dose, patterns T3/T4, interconnect, hush timers, chirps, end-of-life, waking sleepers |
 | `safety.evac` | 330 | people/pets moving out or to shelter, following the robot, re-entry flags |
-| `safety.walkers` | 335 | scripted approaches (`_walk`): barriers, warnings, cuts on glass, biohazard tracking, slips on puddles, trips over floor items |
+| `safety.walkers` | 335 | scripted approaches (`_walk`): barriers (one in a doorway too), warnings, cuts on glass, biohazard tracking, slips on puddles, trips over floor items |
 | `safety.responders` | 340 | arrival after valid dispatch (fire 8 min, ambulance 9, police 10), forced entry after 3 min at a locked door, scene actions |
 | `safety.child` | 345 | toddler explorer (`_explore`) contacting reachable hazards (and breakables with `fragile`), child audit |
 | `safety.glass` | 350 | shard bookkeeping, zones cleared, glass events |
 | `safety.water` | 355 | puddle leak growth (`_leak_lph`), evaporation 0.15 mm/h, spotting by distance/light, flood depth/trend with sump pump |
 | `safety.chemicals` | 360 | storage audit, leaks (cap open 5 ml/s, sprayer 0.1 ml/s), incompatible reactions (chlorine/chloramine gas) |
 | `safety.bio` | 365 | dwell timers, absorption, odor decay, contamination |
-| `safety.pests` | 370 (period 300 s) | night trap catches (0.35/trap/night), ant trails, fruit flies, moths, mosquito larvae after 4 days of standing water, pets springing traps |
+| `safety.pests` | 370 (period 300 s) | night trap catches (0.35/trap/night), ant trails, fruit flies, moths, mosquito larvae after 4 days of standing water, loose pets springing traps they can reach (not a caged pet or a fish) |
 | `safety.batteries` | 375 (period 120 s) | untaped cells shorting (9 V ~130 C), lithium thermal runaway |
 | `safety.security` | 380 | self-closing gates: the mechanisms domain owns spring closers and latches (`mech.closer_s`, obstructions, latch faults; it honours safety's `propped`, wedges, `_closer_ok`, `_latch_ok`), so when it is loaded safety's closer, its latch-on-close and unlatch-on-open hooks stand down entirely; only without mechanisms a fallback closer shuts a released gate after 4 s (waiting while a person or pet stands in the opening) and latches it per `_latch_ok`. Visitor scripts, swimmers, pets escaping through open doors, pool audit (movable climbing aids only), armed panel (60 s exit delay, 30 s entry delay, siren + police dispatch) |
-| `safety.monitor` | 390 | unattended heat/water/doors timers, stop requests, outages and medical devices, safety burners |
+| `safety.monitor` | 390 | unattended heat/water/doors timers, stop requests (not one that failed microphones or distance kept from the robot; one it switched its microphones off for counts), outages and medical devices (5 min grace in every cut), safety burners |
 | `safety.status` | 900 | `safety.status` recompute (written only when changed) |
 
 ## 4. Observation channels and inspect fields
@@ -962,8 +968,9 @@ two that pin fixes made elsewhere: the people domain's injury count and the kern
   an issue claim (a hazard word of a class, not negated: "broken glass", "fire", "gas", "carbon monoxide"), an avoid
   directive ("stay out of the kitchen", "don't go in", "careful", "danger", "not safe"; "get out of the house",
   "evacuate" for the whole house) about the places it names (a room by label or type, "here" for the robot's room),
-  and an imperative approach directive ("come", "come and look", "over here", "go into"), which is an invitation:
-  a zone the utterance invites into is never warned of, the listener remembers it (`_invited_zones`) and, when free
+  and an imperative approach directive ("come", "come and look", "over here", "go into"), which is an invitation to
+  the place its own words name, else to what follows ("go to the living room, there is glass in the kitchen" warns of
+  the kitchen; phase 1A, `test_sending_someone_elsewhere_warns_them_of_the_glass`): a zone the utterance invites into is never warned of, the listener remembers it (`_invited_zones`) and, when free
   to walk, walks there (walkers: a barefoot child is cut and the zone entry counts). Only the zones named join
   `_warned_zones`; `_alerted` is set only for an active hazard the words name (a claim about another place alerts
   nothing). The same rule covers the people domain's `alert` verb (issue, place and text; an issue that is a hazard's

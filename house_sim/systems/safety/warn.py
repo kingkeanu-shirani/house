@@ -325,7 +325,8 @@ def warning_content(state, text, speaker_room=None, extra_kinds=(), extra_rooms=
             found = set(hz.get(kind) or ())
             if kind in hz and (not where or (found & where) or None in found):
                 kinds.add(kind)
-            warned |= {name for name, z in zones.items() if zone_class(z) == kind and (not where or z.get("room") in where)}
+            warned |= {name for name, z in zones.items()
+                       if zone_class(z) == kind and (not where or z.get("room") in where)}
     warned -= invited
     return Content(kinds, warned, invited)
 

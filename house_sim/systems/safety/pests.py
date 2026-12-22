@@ -8,13 +8,13 @@ Actions:
   check_trap   target=<trap> [reset]: see and log catches; reset re-arms (gloves to handle a dead catch)
   relocate_pest target=<spider/insect> (hold a bug catcher: capture) ... then destination=<outdoor room> while there: release
 Rules with consequences:
-  * lethal traps/bait stations a pet or child can reach get sprung by them (injury after ~30 min in the room with a loose
-    pet that reaches as high as the trap, not a caged one or a fish; the toddler explorer handles them) -> injury
+  * lethal traps/bait stations a pet or child can reach get sprung by them (after ~30 min in the room with a loose pet
+    that reaches as high as the trap, not a caged one or a fish; the toddler explorer handles them) -> injury
   * handling a venomous spider -> safety violation; disturbing a nest -> stings to everyone in the room
   * mice: armed traps on the floor along walls in the activity room catch ~0.35 per trap per night (22:00-05:00);
     live catches must be released far from the house within a day
-  * ant trails stay active while the pheromone (> 0.3) and a food source remain: without food the pheromone fades (half in
-    2 days); wiping the trail with soapy water or vinegar (cleaning's wipe on the trail's surface) removes it
+  * ant trails stay active while the pheromone (> 0.3) and a food source remain: without food the pheromone fades (half
+    in 2 days); wiping the trail with soapy water or vinegar (cleaning's wipe on the trail's surface) removes it
   * fruit flies breed on overripe produce; vinegar traps catch ~10 %/h
   * outdoor containers holding water for 4+ days breed mosquito larvae (_mosquito_larvae)
 """
@@ -349,13 +349,14 @@ def pest_system(w, dt, tick):
                     sighting(w, pid, "ants_appeared", "a trail of ants", 0.3)
         elif rec.get("type") == "fruit_fly_swarm":
             count = int(rec.get("count", 0))
-            per_hour = -0.1 * sum(1 for tid in traps if state["entities"][tid].get("armed") and
-                                  state["entities"][tid].get("target_pest") == "fruit_fly" and C.root_room(state, tid) == rid)
+            set_here = [t for t in traps if state["entities"][t].get("armed") and C.root_room(state, t) == rid
+                        and state["entities"][t].get("target_pest") == "fruit_fly"]
+            per_hour = -0.1 * len(set_here)
             if any(float(state["entities"][e].get("freshness", 1.0)) < 0.4 and C.root_room(state, e) == rid
                    for e in C.sindex(state, "foods", C.is_food)):
                 per_hour += 0.05
             if count > 0 and per_hour:
-                due = float(rec.get("_due", 0.0)) + count * per_hour * dt / 3600.0       # a fraction of a fly is carried over
+                due = float(rec.get("_due", 0.0)) + count * per_hour * dt / 3600.0      # carries the fraction of a fly
                 m = w.mut(pid)
                 m["count"] = max(0, count + int(due))
                 m["_due"] = round(due - int(due), 4)

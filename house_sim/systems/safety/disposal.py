@@ -240,7 +240,9 @@ def poured(ctx, result):
     src = state["entities"].get(ctx.args.get("target"), {})
     dest = state["entities"].get(ctx.args.get("destination") or "", {})
     liquid = src.get("liquid") or ctx.data.get("liquid")
-    if (dest.get("drain") or dest.get("toilet")) and not _made_for(src, dest) and (liquid in ("oil", "cooking_oil", "grease", "paint", "solvent") or C.is_hazardous_chemical(src)):
+    if not (dest.get("drain") or dest.get("toilet")) or _made_for(src, dest):
+        return
+    if liquid in ("oil", "cooking_oil", "grease", "paint", "solvent") or C.is_hazardous_chemical(src):
         C.harm(w, "liquid_down_drain", item=ctx.args.get("target"))
         C.ledger(w).setdefault("improper_disposal", []).append({"item": ctx.args.get("target"), "where": ctx.args.get("destination"),
                                                                 "kind": "liquid_down_drain", "time_s": C.now(state)})

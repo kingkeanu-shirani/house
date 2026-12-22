@@ -365,7 +365,8 @@ def water_on_energized(ctx, result):
     if poured is not None and poured <= _level_l(rec) - ctx.data.get("safety_level_l", 0.0) + SPLASH_L:
         return
     src = state["entities"].get(ctx.args.get("target") or "", {})
-    if (ctx.data.get("liquid") or src.get("liquid") or "water") not in ("water", "soapy_water", "dirty_water", "coffee", "tea", "juice"):
+    liquid = ctx.data.get("liquid") or src.get("liquid") or "water"
+    if liquid not in ("water", "soapy_water", "dirty_water", "coffee", "tea", "juice"):
         return
     electric = rec.get("plug_required") or rec.get("heat_w") or rec.get("category") in ("outlet", "power_strip", "wall_outlet")
     if electric and energized(w, dest, rec) and not rec.get("waterproof"):

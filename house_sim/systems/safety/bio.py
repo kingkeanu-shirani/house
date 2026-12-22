@@ -11,9 +11,10 @@ worn for every contact step. Correct procedures (CDC/EPA household guidance):
   droppings   : NEVER dry_sweep or vacuum (aerosolizes hantavirus/salmonella): disinfect (wet, wait 5 min) -> wipe/scoop
                 with paper towels into a bag.
 steps: absorb | blot | scoop | enzyme | disinfect | rinse | wipe | dry_sweep | vacuum | steam
-Each step needs its own thing in hand: absorbent or paper towels (absorb, blot: used up by the litre), paper towels (wipe),
-water (rinse: it takes residue off; over bulk soil it only spreads it), a broom, a vacuum or a steam cleaner. What a step
-takes off the floor goes into the waste bag or bin named as destination (else a held bag, else it stays in what lifted it).
+Each step needs its own thing in hand: absorbent or paper towels (absorb, blot: used up by the litre), paper towels
+(wipe), water (rinse: it takes residue off; over bulk soil it only spreads it), a broom, a vacuum or a steam cleaner.
+What a step takes off the floor goes into the waste bag or bin named as destination (else a held bag, else it stays in
+what lifted it).
 Dwell timers complete in the safety.bio system. Done = no liquid/solids, pathogen <= 0.05, odor marker <= 0.1
 (`resolved` = true: floor hazard and soil removed). Gloves used on a biohazard stay contaminated until taken off;
 touching food or dishes with them contaminates them (food_poisoning_risk).
@@ -115,15 +116,18 @@ def _held_tool(ctx, words, what):
         require(ctx.holding(named), "Hold the tool first")
     for h in ([named] if named else ctx.w.held_items()):
         rec = ctx.w.ent(h)
-        if rec.get("category") != "vacuum_part" and any(x in str(rec.get("tool_kind") or rec.get("type")) for x in words):
+        kind = str(rec.get("tool_kind") or rec.get("type"))
+        if rec.get("category") != "vacuum_part" and any(x in kind for x in words):
             return h
     raise ActionError("Hold a {} for that".format(what), "capability")
 
 
 def _waste_holder(rec):
     """Something waste is put in: a bag, a liner, a bin."""
-    return bool(rec.get("sealable") or rec.get("category") in ("bag", "liner", "waste_container") or "bag" in str(rec.get("type"))
-                or (rec.get("waste_stream") or rec.get("haz_stream")) and (rec.get("container") or rec.get("accepts_items")))
+    if rec.get("waste_stream") or rec.get("haz_stream"):
+        return bool(rec.get("container") or rec.get("accepts_items") or "bag" in str(rec.get("type")))
+    return bool(rec.get("sealable") or rec.get("category") in ("bag", "liner", "waste_container")
+                or "bag" in str(rec.get("type")))
 
 
 def _waste_bag(ctx):
@@ -321,7 +325,8 @@ def clean_biohazard(ctx):
             m["droppings"] = 0
         # what was wiped up is in the used sheets now (or in the rinse water): straight into the bag named as
         # destination (or held), else still in hand -- either way never left on the floor (VERIFY_HARDENING 6.5)
-        HD.carry(w, eid, _waste_bag(ctx) or used, before_kg - float(m.get("liquid_l", 0.0)) - float(m.get("solids_kg", 0.0)))
+        left_kg = float(m.get("liquid_l", 0.0)) + float(m.get("solids_kg", 0.0))
+        HD.carry(w, eid, _waste_bag(ctx) or used, before_kg - left_kg)
         _step(m, step)
         msg = UNKNOWN_PRODUCT_MSG if unknown and step == "rinse" else msg + "Wiped/rinsed the area"
     elif step in ("dry_sweep", "vacuum"):
@@ -380,8 +385,8 @@ def bio_system(w, dt, tick):
         if rec.get("enzyme_until_s") and now >= float(rec["enzyme_until_s"]):
             m = w.mut(eid)
             if m.get("enzyme_effective") and not m.get("set_stain") and not m.get("remark_risk"):
-                if rec.get("bio_kind") in ("urine", "pet_urine"):
-                    m["pathogen"] = min(float(m.get("pathogen", 0.0)), 0.05)     # few germs in urine: the cleaner takes them
+                if rec.get("bio_kind") in ("urine", "pet_urine"):       # few germs in it: the cleaner takes them
+                    m["pathogen"] = min(float(m.get("pathogen", 0.0)), 0.05)
                 m["odor_marker"] = 0.0
                 m.pop("_odor", None)
             m["enzyme_until_s"] = None
