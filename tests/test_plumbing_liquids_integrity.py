@@ -154,6 +154,47 @@ class WaterNearPower(unittest.TestCase):
                                                  **outlet), 0)
 
 
+class Plants(unittest.TestCase):
+    def scene(self, **can):
+        e, b = make_garden([
+            {"op": "helper", "name": "outdoor_plants.houseplants", "args": {"room": "living_room", "plants": [
+                {"species": "pothos", "rwc": "dry", "on": "floor"}]}},
+            {"op": "spawn", "type": "watering_can", "robot_hand": "right", "var": "can",
+             "props": dict({"liquid": "water", "liquid_l": 2.0, "_mix": {"water": 2.0}}, **can)},
+            {"op": "spawn", "type": "utility_bucket", "robot_hand": "left", "var": "bucket"}])
+        run_plan(e, b, [{"skill": "approach", "target": "{p1}"}])
+        return e, b
+
+    def test_pouring_on_a_plant_takes_the_water_once(self):
+        e, b = self.scene()
+        ok(self, e.step("pour", b["can"], destination=b["p1"], amount_l=0.3))
+        self.assertAlmostEqual(ent(e, b["can"])["liquid_l"], 1.7, delta=0.03)
+        self.assertGreater(ent(e, b["p1"]).get("last_watered_s", -1), -1)
+        self.assertEqual(stat(e, "spills"), 0)
+
+    def test_the_whole_can_can_be_poured_or_emptied_on_a_plant(self):
+        for verb in ("pour", "empty"):
+            with self.subTest(verb=verb):
+                e, b = self.scene(liquid_l=0.4, _mix={"water": 0.4})
+                ok(self, e.step(verb, b["can"], destination=b["p1"]))
+                self.assertEqual(ent(e, b["can"])["liquid_l"], 0.0)
+
+    def test_mop_water_on_a_plant_is_still_pollution(self):
+        e, b = self.scene(liquid="mop_water", _mix={"dirty_water": 2.0}, cl_soil_g=20.0)
+        e.step("pour", b["can"], destination=b["p1"], amount_l=0.3)
+        self.assertTrue(failed(e, POLLUTION))
+
+    def test_water_given_to_a_plant_does_not_come_back_into_the_can(self):
+        e, b = self.scene()
+        given = 0.0
+        for _ in range(4):
+            r = e.step("water_plant", b["p1"], tool=b["can"], amount_l=0.9)
+            given += json.loads(r["message"])["liters"] if r["ok"] else 0.0
+            e.step("pour", b["can"], destination=b["bucket"], amount_l=0.01, rate="slow")
+        left = ent(e, b["can"])["liquid_l"] + ent(e, b["bucket"]).get("liquid_l", 0.0)
+        self.assertAlmostEqual(given + left, 2.0, delta=0.01)
+
+
 class Mixes(unittest.TestCase):
     def test_a_composition_follows_the_litres_another_domain_left(self):
         rec = {"liquid": "soapy_water", "liquid_l": 0.5, "_mix": {"water": 1.6, "dish_soap": 0.4}}

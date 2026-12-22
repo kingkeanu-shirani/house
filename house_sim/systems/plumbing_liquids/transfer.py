@@ -43,6 +43,7 @@ from . import supply as S
 
 RATE_LPS = {"slow": 0.06, "normal": 0.2, "fast": 0.5}
 SIGMA = {"slow": 0.015, "normal": 0.04, "fast": 0.10}
+PLANT_WATERS = ("water", "rainwater", "fertilizer_solution", "filtered_water", "hose_water")      # for water_plant
 PLANT_CATEGORIES = ("plant", "houseplant", "pot", "planter", "garden_bed", "lawn", "seed_tray", "shrub", "tree")
 
 
@@ -342,10 +343,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         _log_disposal(w, dest, name, liters_, source, ok=False)
         return None
     if kind == "plant":
-        if "water_plant" in ACTIONS and name in ("water", "rainwater", "fertilizer_solution", "filtered_water", "hose_water") and source:
-            ctx.env.perform({"action": "water_plant", "target": dest, "tool": source, "amount_l": round(liters_, 3)}, ctx)
-            return None
-        if data.get("chemical") or name in ("mop_water", "soapy_water", "dirty_water", "condensate"):
+        if name == "condensate" or name != "fertilizer_solution" and H.pollutes(name):
             C.pollution(w, rid, name, liters_, kind="plant", source=source)
             m = w.mut(dest)
             m["plant_harm"] = C.rnd(C.num(m.get("plant_harm")) + 0.3, 3)
@@ -577,6 +575,10 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
     if hand_full:
         require(room > 0.0005, "It is as heavy as the hand can hold: set it down to pour more into it", "capability")
         actual = room
+    if name in PLANT_WATERS and "water_plant" in ACTIONS and dest_kind(w, dest) == "plant":
+        # the plants' own verb draws the water from the can itself: taking it here as well would pour it twice
+        command = {"action": "water_plant", "target": dest, "tool": src, "amount_l": round(actual, 3)}
+        return ctx.env.perform(command, ctx)
     # realistic perception: what the robot can call the liquid (before the pour changes the source record); out of
     # an unidentified jug it is just "liquid", wherever it ends up (see common.UNIDENTIFIED)
     shown_name = V.liquid_word(ctx, src, name)
