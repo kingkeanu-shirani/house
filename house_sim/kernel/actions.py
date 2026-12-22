@@ -161,9 +161,12 @@ def _parse_param(name, spec):
 TIMINGS = ("fixed", "speed", "commanded")
 
 
+LARGEST_NUMBER = 1e100      # far beyond any quantity in a house, and its square is still a float
+
+
 def _storable(value):
-    """True for a command value the world, the history and a replay file can hold: every number finite (an integer too
-    large for a float is not) and every text valid Unicode (a model can cut a surrogate pair in half)."""
+    """True for a command value the world, the history and a replay file can hold: every number finite and at most
+    LARGEST_NUMBER, and every text valid Unicode (a model can cut a surrogate pair in half)."""
     pending = [value]
     try:
         while pending:
@@ -171,14 +174,14 @@ def _storable(value):
             if isinstance(item, str):
                 item.encode("utf-8")
             elif isinstance(item, (int, float)):
-                if not math.isfinite(item):
+                if not -LARGEST_NUMBER <= item <= LARGEST_NUMBER:      # NaN too
                     return False
             elif isinstance(item, dict):
                 pending.extend(item)
                 pending.extend(item.values())
             elif isinstance(item, (list, tuple)):
                 pending.extend(item)
-    except (UnicodeEncodeError, OverflowError):
+    except UnicodeEncodeError:
         return False
     return True
 
@@ -250,6 +253,8 @@ class ActionSpec:
             require(type(value) is bool, "{} must be true or false".format(key), "argument")
         elif kind == "list":
             require(isinstance(value, list), "{} must be a list".format(key), "argument")
+            require(key != "avoid" or all(isinstance(v, str) for v in value), "avoid must be a list of words",
+                    "argument")
         elif kind == "dict":
             require(isinstance(value, dict), "{} must be an object".format(key), "argument")
         elif kind == "cell":

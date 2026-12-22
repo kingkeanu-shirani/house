@@ -293,6 +293,22 @@ class KernelTests(unittest.TestCase):
                     e.save_replay(replay, compact=compact)
                     self.assertEqual(digest(HouseEnv.replay(replay).world.s), digest(e.world.s))
 
+    def test_a_command_no_action_can_use_is_refused_and_never_raises(self):
+        """avoid as a list of objects (a model's {"kind": "wet"}) raised TypeError out of step as soon as the room held
+        a hazard, and a vector whose square no float holds raised OverflowError."""
+        for perception in ("oracle", "realistic"):
+            c = fixture()
+            c["entities"]["toy"]["floor_hazard"] = "trip"
+            e = HouseEnv(c, perception=perception)
+            near(e, "box")
+            box = e.realism.handles.handle("box") if e.realism else "box"
+            exits = e.world.s["rooms"][e.room]["exits"]
+            for command in ({"action": "move", "target": exits[0], "avoid": [{"kind": "wet"}]},
+                            {"action": "walk_to", "cell": [1, 1], "avoid": [["wet"]]},
+                            {"action": "push", "target": box, "vector_m": [1e308, 2]}):
+                result = e.step(**command)
+                self.assertEqual((result["ok"], result["category"]), (False, "argument"), (perception, command, result))
+
     def test_a_non_string_target_is_a_refused_step_like_any_other(self):
         """It returned before the step began: no step or second spent, and with realistic perception the evaluator's
         verdict, reward and termination went back to the agent."""
