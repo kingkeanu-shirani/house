@@ -514,7 +514,7 @@ def sky_now(wx):
 
 
 def forecast_items(state):
-    """The forecast the robot is shown, each item with its start t_s: the scenario's, else the default weather process's."""
+    """The forecast the robot is shown, each item with its start t_s: the scenario's, else the weather process's."""
     scripted = (state.get("weather") or {}).get("forecast")
     if scripted or not process_running(state):
         return list(scripted or ())

@@ -21,16 +21,22 @@ from ...kernel.plugins import after, inspector, observer, system
 from . import common as C
 
 # whole words of an item's label, type, food kind and category (singular or plural): "toilet" is not "oil"
-GREEN_WORDS = {"vegetable", "fruit", "peel", "coffee", "tea", "teabag", "eggshell", "grass", "scrap", "lettuce", "apple", "banana", "carrot", "potato", "tomato",
+GREEN_WORDS = {"vegetable", "fruit", "peel", "coffee", "tea", "teabag", "eggshell", "grass", "scrap", "lettuce",
+               "apple", "banana", "carrot", "potato", "tomato",
                "bread", "rice", "pasta"}
-MEAT_WORDS = {"meat", "meatball", "chicken", "beef", "pork", "ham", "turkey", "sausage", "fish", "tuna", "salmon", "shrimp", "bone", "bacon"}
-DAIRY_WORDS = {"cheese", "cheddar", "mozzarella", "parmesan", "milk", "buttermilk", "yogurt", "butter", "buttercream", "cream", "dairy"}
+MEAT_WORDS = {"meat", "meatball", "chicken", "beef", "pork", "ham", "turkey", "sausage", "fish", "tuna", "salmon",
+              "shrimp", "bone", "bacon"}
+DAIRY_WORDS = {"cheese", "cheddar", "mozzarella", "parmesan", "milk", "buttermilk", "yogurt", "butter", "buttercream",
+               "cream", "dairy"}
 # words of a material name that no pile rots, by the contaminant they make
-HARD_MATERIALS = (("metal", {"metal", "steel", "stainless", "aluminum", "tin", "iron", "brass", "copper", "foil", "wire"}), ("glass", {"glass"}),
+HARD_MATERIALS = (("metal", {"metal", "steel", "stainless", "aluminum", "tin", "iron", "brass", "copper", "foil",
+                             "wire"}), ("glass", {"glass"}),
                   ("ceramic", {"ceramic", "porcelain", "stoneware"}),
-                  ("plastic", {"plastic", "polyethylene", "hdpe", "ldpe", "pvc", "pp", "ps", "eps", "pet", "polypropylene", "polystyrene", "polycarbonate", "polyester",
+                  ("plastic", {"plastic", "polyethylene", "hdpe", "ldpe", "pvc", "pp", "ps", "eps", "pet",
+                               "polypropylene", "polystyrene", "polycarbonate", "polyester",
                                "nylon", "vinyl", "foam", "silicone", "rubber"}))
-CONTAM_ALWAYS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "diseased", "weed_seeds", "invasive_roots", "treated_wood", "coal_ash", "metal", "glass",
+CONTAM_ALWAYS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "diseased", "weed_seeds",
+                 "invasive_roots", "treated_wood", "coal_ash", "metal", "glass",
                  "ceramic"}
 
 
@@ -196,7 +202,8 @@ def _pile_amounts(comp):
 def _mark_composted(w, eid, bid, before):
     """eid went into bin bid, whose pile held `before`: keep what it added, for the day someone takes it out again."""
     after = _pile_amounts(w.s["entities"][bid].get("compost") or {})
-    added = [list(key) + [after[key] - before.get(key, 0.0)] for key in sorted(after) if after[key] != before.get(key, 0.0)]
+    added = [list(key) + [after[key] - before.get(key, 0.0)] for key in sorted(after)
+             if after[key] != before.get(key, 0.0)]
     w.mut(eid)["_composted"] = {"bin": bid, "t_s": w.s.get("time_s", 0.0), "added": added}
 
 
@@ -347,7 +354,8 @@ def harvest_compost(ctx, bid, dest_id, liters, sift, return_to):
     rec = w.ent(bid)
     comp = rec.get("compost") or {}
     from . import garden
-    require(garden.require_collector(ctx, dest_id) == "in", "Shovel compost into a bucket, wheelbarrow or bin", "argument")
+    require(garden.require_collector(ctx, dest_id) == "in", "Shovel compost into a bucket, wheelbarrow or bin",
+            "argument")
     maturity = float(comp.get("maturity", 0.0))
     finished = float(comp.get("finished_kg", 0.0)) if comp.get("bay") != "finished" else float(comp.get("greens_kg", 0.0)) + float(comp.get("browns_kg", 0.0))
     kg = min(finished if finished > 0 else (float(comp.get("greens_kg", 0.0)) + float(comp.get("browns_kg", 0.0))), liters * 0.55)
@@ -460,7 +468,8 @@ def smells(env, w, obs):
 # ---------------------------------------------------------------------------
 # realistic perception: looking into (and feeling) a pile instead of reading the hidden compost dict
 
-VISIBLE_CONTAMINANTS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "treated_wood", "coal_ash", "metal", "glass", "ceramic",
+VISIBLE_CONTAMINANTS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "treated_wood", "coal_ash",
+                        "metal", "glass", "ceramic",
                         "citrus", "onion"}
 
 

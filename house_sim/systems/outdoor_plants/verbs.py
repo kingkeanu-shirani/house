@@ -434,7 +434,8 @@ def check_moisture(ctx):
                     p = profile(identified)
                     r = reading["rwc"] if depth > 3 else P.container_rwc(crec)
                     if depth > 3 or not C.realistic(ctx):       # a finger in the crust feels nothing of the root zone
-                        out["advice"] = "needs water" if r < p["water_at"] else ("too wet: let it dry" if r > p["band"][1] else "fine, do not water")
+                        out["advice"] = ("needs water" if r < p["water_at"] else
+                                         "too wet: let it dry" if r > p["band"][1] else "fine, do not water")
             w.sec("facts").setdefault("inspected", {})[plant or target] = w.s["time_s"]
     else:
         raise ActionError("That has no soil to check", "argument")
@@ -1459,7 +1460,8 @@ def loosen_bed(ctx, bed_id, rec, tool):
     else:
         md["compaction"] = 0.15
         md["tilled_cm"] = depth
-    hits = Gd.buried_strike(w, bed_id, 0.0, 0.0, math.inf, depth, tool)      # the whole bed is dug: every line that shallow
+    hits = Gd.buried_strike(w, bed_id, 0.0, 0.0, math.inf, depth,
+                            tool)      # the whole bed is dug: every line that shallow
     if hits:
         values["struck"] = [h.get("kind") for h in hits]
     comp = entity_param(ctx, "incorporate")
@@ -1937,7 +1939,8 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
         require(per_pass is not None, "Give rate_g_m2 (or use a spreader with its dial set)", "argument")
         have_kg = supply_kg(srec)
         require(have_kg > 0.001, "There is nothing left in it", "resource")
-        grams = L.granular_lawn(ctx, dest, area, pinfo, float(per_pass), "hand" if method == "hand" else "spreader", edge_guard, have_kg * 1000.0)
+        grams = L.granular_lawn(ctx, dest, area, pinfo, float(per_pass), "hand" if method == "hand" else "spreader",
+                                edge_guard, have_kg * 1000.0)
         consume_product(ctx, source, spreader, grams / 1000.0)
         if kind in ("lawn_fertilizer", "lime"):
             from . import weather
@@ -1978,9 +1981,10 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
         got = Gd.draw_material(ctx, source, need)
         require(got >= need * 0.5, "Not enough material", "resource")
         key = "compost_layer" if kind in ("compost", "topsoil", "garden_soil") else "mulch"
-        used_l = Gd.layer_material(w, dest, kind, float(thick) * got / max(1e-6, need), float(clearance_cm if clearance_cm is not None else ctx.args.get("clearance_cm") or 0.0), box,
-                                   True, key=key)
-        values = {"layer_kind": kind, "layer_cm": round(float(thick) * got / max(1e-6, need), 2)}
+        laid_cm = float(thick) * got / max(1e-6, need)
+        bare_cm = float(clearance_cm if clearance_cm is not None else ctx.args.get("clearance_cm") or 0.0)
+        used_l = Gd.layer_material(w, dest, kind, laid_cm, bare_cm, box, True, key=key)
+        values = {"layer_kind": kind, "layer_cm": round(laid_cm, 2)}
         if drec.get("lean_bed") and kind == "compost":
             values["compost_on_lean_bed"] = True
             C.stat(w, "wrong_bed_amended")
@@ -2018,7 +2022,8 @@ def _spreader_deice(ctx, spreader, dest, rate, pinfo):
         C.set_status(w, dest, wrong_product=kind)
         ctx.spend(area * 3.0)
         return grams
-    temp = C.spawn(w, "garden_product", "robot", eid=w.new_id("scoop_load"), relation="held", product=dict(pinfo, qty=have_kg, unit="kg"), mass_kg=0.01)
+    temp = C.spawn(w, "garden_product", "robot", eid=w.new_id("scoop_load"), relation="held",
+                   product=dict(pinfo, qty=have_kg, unit="kg"), mass_kg=0.01)
     w.mut(temp).pop("held_hand", None)
     try:
         out = Y.deice(ctx, dest, temp, rate)
@@ -2307,11 +2312,12 @@ def clear_grate(ctx):
 # securing things outdoors
 
 def lift_onto(ctx, thing, support):
-    """The robot lifts `thing` (from its hands or from within reach) to set it on or in `support`: never into itself, and by
-    core pick_up's rules for its hands and its strength."""
+    """The robot lifts `thing` (from its hands or from within reach) to set it on or in `support`: never into itself,
+    and by core pick_up's rules for its hands and its strength."""
     from ..core import LIFT_NO_HAND, release_from_hands, take_hold
     w = ctx.w
-    require(support != thing and support not in w.descendants(thing), "Cannot place an object inside itself", "argument")
+    require(support != thing and support not in w.descendants(thing), "Cannot place an object inside itself",
+            "argument")
     if ctx.holding(thing):
         release_from_hands(w, thing)
     else:
@@ -2320,8 +2326,9 @@ def lift_onto(ctx, thing, support):
 
 
 def pinnable(record):
-    """A sheet whose edges can be pinned to the ground: a plant cover, a tarp, a fitted cover, a blanket or other cloth."""
-    return (record.get("category") in ("plant_cover", "tarp", "cover", "picnic_blanket", "textile") or "picnic_blanket" in record.get("tags", [])
+    """A sheet whose edges can be pinned to the ground: a plant cover, a tarp, a fitted cover or other cloth."""
+    return (record.get("category") in ("plant_cover", "tarp", "cover", "picnic_blanket", "textile")
+            or "picnic_blanket" in record.get("tags", [])
             or bool(record.get("fabric_item")))
 
 

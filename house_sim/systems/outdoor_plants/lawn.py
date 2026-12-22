@@ -89,7 +89,8 @@ def build_grid(room, entities, room_id, rng=None, height_mm=70.0, moisture=0.6, 
 
 
 def idx(grid, c, r):
-    require(0 <= int(c) < int(grid["cols"]) and 0 <= int(r) < int(grid["rows"]), "That patch is off the lawn", "argument")
+    require(0 <= int(c) < int(grid["cols"]) and 0 <= int(r) < int(grid["rows"]), "That patch is off the lawn",
+            "argument")
     return int(r) * int(grid["cols"]) + int(c)
 
 
@@ -500,8 +501,8 @@ def scatter_leaves(w, pile_id, kg):
 
 
 def lay_leaves(w, lid, kg):
-    """Heap kg of leaves on the lawn's grass, four patches at a time, each to a full cover at most. Returns the kilograms
-    that found no room."""
+    """Heap kg of leaves on the lawn's grass, four patches at a time, each to a full cover at most.
+    Returns the kilograms that found no room."""
     g = w.mut(lid)["grid"]
     grass = [i for i, k in enumerate(g["kind"]) if k == "L"]
     left = kg / LEAF_KG_M2
@@ -607,7 +608,7 @@ def concealed_hits(ctx, lid, box, tool_id):
 
 
 def deposit_pile(ctx, rid, lid, destination, kg, material, box):
-    """What a rake gathered in box (patches c0, r0, c1, r1) goes to destination, with the loose stones that lay there."""
+    """What a rake gathered in box (patches c0, r0, c1, r1) goes to destination, with the stones that lay there."""
     w = ctx.w
     here = C.mess_key(w.s, rid)
     if destination == "street":

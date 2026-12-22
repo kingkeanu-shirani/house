@@ -566,8 +566,8 @@ def refresh_plants_near(w, eid):
 # damage helpers
 
 def harm(w, pid, amount, reason, cause=None):
-    """A plant's health falls. `plant_harm` counts it when it is the robot's: its action, or a time system's effect on a plant
-    it set there or through the `cause` it set up; an exogenous one goes to exogenous_harms (common.harm)."""
+    """A plant's health falls. `plant_harm` counts it when it is the robot's: its action, or a time system's effect on
+    a plant it set there or through the `cause` it set up; an exogenous one goes to exogenous_harms (common.harm)."""
     record = w.s["entities"].get(pid)
     if record is None:
         return
@@ -983,7 +983,7 @@ LEAF_SHINE_WORDS = frozenset(("shine", "polish", "oil"))
 
 
 def _shines(record):
-    """A held thing is, or carries, leaf shine, polish or oil, by its name, tags, liquid or product ("soil" is not "oil")."""
+    """A held thing is, or carries, leaf shine, polish or oil, by whole words of its name, tags, liquid or product."""
     names = [record.get("label"), record.get("type"), record.get("liquid"), C.pinfo(record).get("kind")]
     names += list(record.get("tags") or ()) + list(record.get("cl_chem") or ())
     return any(not LEAF_SHINE_WORDS.isdisjoint(re.split("[^a-z]+", str(name).lower())) for name in names)

@@ -858,11 +858,14 @@ def destroy_with_children(w, eid):
 
 
 def require_collector(ctx, collect):
-    """The container (or tarp) something is gathered into: beside the robot or in its hands, and open. Returns "in" or "on"."""
+    """The container (or tarp) something is gathered into: beside the robot or in its hands, and open.
+    Returns "in" or "on"."""
     crec = ctx.w.ent(collect)
-    require(crec.get("accepts_items") and (crec.get("container") or crec.get("surface")), "Collect debris into a bag, bucket, tarp or bin", "argument")
+    require(crec.get("accepts_items") and (crec.get("container") or crec.get("surface")),
+            "Collect debris into a bag, bucket, tarp or bin", "argument")
     require((not crec.get("openable") or crec.get("open")) and not C.enclosed(ctx.w, collect), "Open it first")
-    require(C.reachable(ctx, collect, 2) or ctx.holding(collect), "Bring the collection container within reach", "precondition")
+    require(C.reachable(ctx, collect, 2) or ctx.holding(collect), "Bring the collection container within reach",
+            "precondition")
     return "in" if crec.get("container") else "on"
 
 
@@ -1156,7 +1159,7 @@ def _after_place_garden(ctx, result):
         drec = w.s["entities"][dest]
         if record.get("category") == "plant_cover" and C.is_type(drec, "garden_bed"):
             cover_bed(w, target, dest)
-        if C.is_type(record, "plant_label") and (C.is_type(drec, "seed_tray") or C.is_type(drec, "garden_bed") or C.is_type(drec, "plant_pot")):
+        if C.is_type(record, "plant_label") and any(C.is_type(drec, t) for t in ("seed_tray", "garden_bed", "plant_pot")):
             sowing_status(w, dest)
         if (record.get("produce") or record.get("food")) and drec.get("container"):
             bruise_check(w, dest, target)
