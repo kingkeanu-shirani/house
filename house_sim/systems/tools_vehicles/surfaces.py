@@ -14,8 +14,6 @@ Tier-1 adoption (kernel v3.0): the pressure washer declares its noise (80 dB at 
 the hand-written quiet check is gone) and needs both arms on the wand; a window the jet breaks breaks through the
 kernel (physics.break_entity: shattered glass, a sharp floor hazard, the break event the camera can see).
 """
-import copy
-import math
 
 from ...kernel import geometry, physics
 from ...kernel.actions import action

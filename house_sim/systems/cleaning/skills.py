@@ -55,16 +55,6 @@ def _set_down_cells(state, rid):
     return {c: (c in cut, c in clear, used.get(c, 0)) for c in sorted(every - blocked - furniture - doors - hazards)}
 
 
-def _free_cell_near_robot(r):
-    """The best cell within reach to set something down (see _set_down_cells), or None."""
-    state = r.state
-    rid = state["robot"]["room"]
-    pos = tuple(state["robot"].get("pos") or (0, 0))
-    cells = _set_down_cells(state, rid)
-    options = sorted((cells[c], c) for c in geometry.near_cells([pos], state["rooms"][rid]) if c != pos and c in cells)
-    return list(options[0][1]) if options else None
-
-
 def _out_of_the_way(r, cells):
     """A cell elsewhere in the room that cuts no route and is outside the doorway clearance, nearest first, with a
     careful route to stand beside it: (cell, avoid kinds) or None."""

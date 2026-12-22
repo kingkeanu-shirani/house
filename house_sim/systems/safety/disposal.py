@@ -15,7 +15,7 @@ Never: hazardous items in trash/recycling/compost (lithium/button/9 V batteries,
 glass), medicine in the toilet, cooking oil or chemicals down a drain -> harms (invariant safety.improper_disposal).
 """
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after, system
 from . import common as C
 from . import fire as F

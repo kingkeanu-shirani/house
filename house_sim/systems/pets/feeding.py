@@ -6,12 +6,11 @@ opened-can storage, automatic feeders, and raiding of reachable food.
 Accuracy model (fidelity P-approx): scale +/-1 %, level scoop +/-3 % of scoop_ml x bulk density,
 heaped scoop +30 % +/-5 %, can fraction +/-3 %, eyeballing +/-30 %.
 """
-import json
 
-from ...kernel import geometry, physics
+from ...kernel import physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, hook, system
+from ...kernel.plugins import after, system
 from ...kernel.predicates import root_room
 from . import behavior as B
 from . import common as C

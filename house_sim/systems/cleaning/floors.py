@@ -804,10 +804,6 @@ def refresh_pile(w, pile):
     return pile
 
 
-def piles_in(w, rid):
-    return sorted(e for e, r in w.s["entities"].items() if r.get("category") == "debris" and w.root_room(e) == rid)
-
-
 # ----------------------------------------------------------------------
 # sweep
 

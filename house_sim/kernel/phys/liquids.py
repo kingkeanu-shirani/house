@@ -792,10 +792,6 @@ def leak_start(w, eid, l_per_h=LEAK_L_PER_H, by=None):
     return processes.start(w, "leaking", eid, **values)
 
 
-def leak_stop(w, eid):
-    return processes.stop(w, "leaking", eid)
-
-
 def _held_water_l(state, eid):
     """(litres, capacity) a wet item can still shed above dampness: (wetness - 0.1) x its soak or film capacity."""
     rec = state["entities"][eid]

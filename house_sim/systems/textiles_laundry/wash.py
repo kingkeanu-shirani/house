@@ -13,8 +13,6 @@ agitation/snag damage to delicates, dye bleed onto whites/lights, lint and pet-h
 chlorine bleach damage, softener residue, detergent residue/oversudsing, pocket contaminants,
 spin wetness, imbalance (UE), door-seal leaks, living beings in the drum (injury).
 """
-import copy
-import math
 
 from ...kernel.plugins import after, before, hook
 from ...kernel.errors import ActionError, require

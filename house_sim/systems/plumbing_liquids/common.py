@@ -23,7 +23,7 @@ liquids liquids.json has no row for yet. Perceivable occurrences of the time sys
 """
 import math
 
-from ...kernel import camera, geometry, physics, timeline
+from ...kernel import camera, geometry, timeline
 from ...kernel.phys import liquids as PL
 from ...kernel.phys import props as PP
 from ...kernel.plugins import SYSTEMS
@@ -876,11 +876,3 @@ def share_on(w, surface, eid, liters):
     if top <= 0:
         return num(liters)
     return num(liters) * min(1.0, foot / top)
-
-
-def hazard_sound(obs, entry):
-    obs.setdefault("sounds", []).append(entry)
-
-
-def water_ok_at(w, eid):
-    return physics.water_available(w, eid)

@@ -10,7 +10,6 @@ Charcoal: a chimney starter lights ~2.5 kg of briquettes (ready, ash-grey, after
 coals flares; coals burn ~75 min; ash stays hot for a day and only goes into a metal can.
 Grilling needs an adult's go-ahead (approval light_grill:<grill>, adult present) - always so in rain/high wind.
 """
-import json
 import math
 
 from ...kernel import geometry

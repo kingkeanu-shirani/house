@@ -1,7 +1,7 @@
 """What the robot can sense about food, what residents can tell it, and global food harms."""
 import copy
 
-from ...kernel import clock, dialogue, geometry
+from ...kernel import dialogue, geometry
 from ...kernel.plugins import answerer, inspector, invariant, observer
 from . import common as C
 from . import data as D

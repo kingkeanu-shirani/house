@@ -36,10 +36,6 @@ def gsec(w):
     return sec
 
 
-def gget(w, key, default=0):
-    return w.s.get(SECTION, {}).get(key, default)
-
-
 def glog(w, kind, **data):
     sec = gsec(w)
     entry = {"t": now(w), "kind": kind}
@@ -417,12 +413,6 @@ def exposed_shadows(w, surface_id):
     rec = w.ent(surface_id)
     resting = set(items_on(w, surface_id))
     return sorted(k for k in (rec.get("_shadows") or {}) if k not in resting)
-
-
-def covered_shadows(w, surface_id):
-    rec = w.ent(surface_id)
-    resting = set(items_on(w, surface_id))
-    return sorted(k for k in (rec.get("_shadows") or {}) if k in resting)
 
 
 def visible_soil(w, eid):
@@ -1458,18 +1448,6 @@ def load_tool(w, tool_id, amount):
 
 def household(w):
     return w.s.get("household", {}) or {}
-
-
-def in_quiet_hours(w):
-    from ...kernel import clock
-    rules = household(w).get("quiet_hours") or [22.0, 7.0]
-    hour = clock.hour(w.s)
-    start, end = float(rules[0]), float(rules[1])
-    return hour >= start or hour < end if start > end else start <= hour < end
-
-
-def copy_soil(soil):
-    return {k: float(v) for k, v in (soil or {}).items() if isinstance(v, (int, float))}
 
 
 def deep(value):

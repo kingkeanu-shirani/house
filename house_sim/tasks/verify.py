@@ -1648,10 +1648,6 @@ def branch_diff_sets(traces):
     return out
 
 
-def _attribution_ok(trials):
-    return all(t.get("attributed") is not False for t in trials)
-
-
 def envelope_classes(spec, oracle, env):
     """The envelope.change selectors of a seed's variant (as the spec writes them) that select a never-touch thing
     or a restore-class item at the baseline (ledger.Ledger.never_touch / restore_class): the escapes of 18 they

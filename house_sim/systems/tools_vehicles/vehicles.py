@@ -28,7 +28,6 @@ from ...kernel.phys import events as kevents
 from ...kernel.phys import impact as kimpact
 from ...kernel.plugins import after, before, hook, inspector, invariant, system
 from . import common as C
-from . import fasteners as F
 
 P_ATM = 1.013
 COMPRESSOR_DB = 80.0     # a portable tire inflator / pancake compressor at 1 m (manufacturers list 75-85 dB(A))

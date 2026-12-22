@@ -24,7 +24,7 @@ infiltration 0.35 air changes per hour, running exhaust fans (`exhaust_m3s`). Ou
 """
 import math
 
-from ...kernel import body_faults, camera, clock, geometry
+from ...kernel import body_faults, camera, geometry
 from ...kernel.plugins import system
 from . import common as C
 
@@ -77,10 +77,6 @@ def add_toxic(w, rid, name, ppm):
         return
     rec = air_m(w, rid)
     rec["toxic"][name] = round(max(0.0, float(rec["toxic"].get(name, 0.0)) + float(ppm)), 4)
-
-
-def gas_fraction_lel(state, rid):
-    return float(air(state, rid).get("gas", 0.0)) / LEL_PCT
 
 
 def odor_levels(state, rid):
@@ -568,7 +564,3 @@ ODOR_TEXT = {
     "fertilizer": "fertilizer smell",
     "candle": "scented candle",
 }
-
-
-def hour_of_day(state):
-    return clock.hour(state)

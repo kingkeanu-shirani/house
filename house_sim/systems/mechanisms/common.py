@@ -967,10 +967,6 @@ def held_tool(ctx, tool_id=None, kinds=(), affordances=()):
     return None
 
 
-def lift_out_of_reach(state):
-    return float(state["robot"].get("reach_m", geometry.DEFAULT_REACH_M))
-
-
 def fall_item(w, eid, room, cell, height_m, cause):
     """An item falls height_m to the floor of `room` at (or beside) `cell` -- the kernel's fall (kernel v3.0 physics,
     TIER1_INTEGRATION 6 "mechanisms"): where it lands (the nearest free floor cell), whether it breaks (its material
@@ -1001,11 +997,6 @@ def gap_cm(rec):
 
 def speed(w):
     return w.robot.get("speed_mode", "normal")
-
-
-def in_reach_of(state, eid, cells):
-    rpos = tuple(state["robot"].get("pos") or (0, 0))
-    return any(geometry.chebyshev(rpos, c) <= geometry.REACH_CELLS for c in cells)
 
 
 def describe_agent(state, group, aid):

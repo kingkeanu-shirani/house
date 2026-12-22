@@ -18,7 +18,7 @@ pressure gate 90 s, hardware gate 900 s.
 """
 from ...kernel import geometry
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from . import common as C
 
 ANCHORABLE_CATEGORIES = ("furniture", "bookshelf", "bookcase", "dresser", "chest_of_drawers", "tv_stand", "television",

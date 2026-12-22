@@ -325,8 +325,3 @@ def default_registry():
     if _DEFAULT is None:
         _DEFAULT = TypeRegistry()
     return _DEFAULT
-
-
-def reset_default_registry():
-    global _DEFAULT
-    _DEFAULT = None

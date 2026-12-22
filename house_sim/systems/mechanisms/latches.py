@@ -99,12 +99,6 @@ def pet_door_test(ctx, eid, rec):
     return "The flap swings through" if passes else "The flap holds"
 
 
-def pet_door_mode(rec):
-    if C.mget(rec, "panel") == "in":
-        return "locked"
-    return C.mget(rec, "mode", "open")
-
-
 def _high_chair(ctx, eid, part, engage):
     w = ctx.w
     rec = w.ent(eid)

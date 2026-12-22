@@ -14,7 +14,6 @@ Contents: plastics melt at their melt point, paper ignites, glass (not broiler-s
 cookware handles melt above their oven-safe rating, dishes on the oven floor scorch underneath, and soufflés/cakes
 collapse when the door is opened before they set.
 """
-import json
 import math
 
 from ...kernel import geometry
@@ -294,7 +293,6 @@ def _collapse_check(w, oid, ho):
 
 def _contents_hazards(w, oid, T, mode, on, dt, ho, rid):
     state = w.s
-    from ...kernel.physics import ambient
     for c in contents(state, oid):
         rec = state["entities"][c]
         temp = C.num(rec.get("temperature_c"), 21.0)
@@ -762,7 +760,7 @@ def _preheat_body(ctx):
     unit_given = (ctx.args.get("unit") or unit_have).upper()
     temp_c = to_c(ctx.args["temp"], unit_given)
     shown = from_c(temp_c, unit_have)
-    shown = int(round(shown / 5.0) * 5) if unit_have == "F" else int(round(shown / 5.0) * 5)
+    shown = int(round(shown / 5.0) * 5)
     from ..core import apply_setting
     mode = ctx.args.get("mode") or ("air_fry" if kind == "air_fryer" else "bake")
     if kind == "air_fryer":

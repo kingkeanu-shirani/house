@@ -16,8 +16,9 @@ from ...kernel.plugins import after, before, hook
 from ..core import release_from_hands
 from .hardening import STAPLE_TAGS, created, refuse
 from .perceive import count_seen, dumps, has_read, perceives, privacy_violation, was_read
-from .common import (FLAT_M, admin_facts, drop_cell, authority, doc_keys, flat_spot, in_order, indexed, is_child, need_tool, reads,
-                     refresh_paper, requester, printed_face_down, require_readable, set_face, sheet_count, sheets_of)
+from .common import (FLAT_M, admin_facts, drop_cell, authority, doc_keys, flat_spot, indexed, is_child, need_tool,
+                     reads, refresh_paper, requester, printed_face_down, require_readable, set_face, sheet_count,
+                     sheets_of)
 
 SHRED_PILE_FOOT_M = (0.28, 0.18)    # the pile covers the floor of a home shredder's bin (about 28 x 18 cm)
 SHRED_PILE_MIN_H_M = 0.02           # a thin layer of strips
@@ -115,11 +116,6 @@ def remove_from_orders(w, eid, container=None):
         rec = w.s["entities"].get(cid)
         if rec is not None and eid in (rec.get("order") or []):
             w.mut(cid)["order"] = [x for x in rec["order"] if x != eid]
-
-
-def order_key(w, eid):
-    rec = w.ent(eid)
-    return (str(rec.get("date") or ""), eid)
 
 
 # ----------------------------------------------------------------------

@@ -22,7 +22,6 @@ use privileged state like every reference skill.
   appliances_cooking.toast(toaster, slices, shade=4, dest=None)
   appliances_cooking.watch_pot(pot, burner, done_c, low="low", poll_s=15, max_s=2400, tell=None)
 """
-import json
 
 from ...kernel import geometry
 from ...kernel.plugins import skill

@@ -17,13 +17,12 @@ Models:
 * Zippers: closed fraction, separating pins, fabric snags when the fabric is not held taut,
   overfull bags need compression (and crush fragile contents if compressed hard).
 """
-import math
 
 from ...kernel import body as kbody
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook
-from ..core import check_handling, release_from_hands
+from ..core import release_from_hands
 from . import common as C
 
 KNOTS = {   # type -> (holds kg, releasable by tail, slips under cyclic load)

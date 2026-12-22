@@ -16,10 +16,10 @@ extent, force, grip/contact point and hold time, and pull/push tests.
   painted-shut sash free; lift=true re-seats a derailed drawer/door/lid or lifts a sagging gate
   while pushing it shut so the latch lines up.
 """
-from ...kernel import geometry, physics
+from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import ACTIONS, run_hooks
+from ...kernel.plugins import ACTIONS
 from ..core import add_soil, hands_free_count
 from . import closures as K
 from . import common as C

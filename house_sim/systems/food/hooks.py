@@ -13,7 +13,6 @@ labels parsed into structured food labels. ``person_eats(w, pid, item)`` is an e
 for a domain that makes people eat on their own: no domain runs it yet (independent review P4:
 a listener nobody runs), so today people eat only what the robot hands over (``hand_over``).
 """
-import re
 
 from ...kernel import clock, geometry
 from ...kernel.errors import ActionError, require

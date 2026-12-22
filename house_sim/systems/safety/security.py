@@ -30,7 +30,7 @@ import copy
 
 from ...kernel import body, camera, geometry, sight
 from ...kernel.perception import DARK, light_level
-from ...kernel.plugins import after, before, inspector, observer, system
+from ...kernel.plugins import after, inspector, observer, system
 from ...kernel.realism import VISITOR_ROLES as KERNEL_VISITOR_ROLES
 from . import common as C
 

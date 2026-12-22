@@ -21,7 +21,6 @@ props, e.g. {"type": "generic_item", "props": {"label": "space heater", "power_w
   electrical.three_way         turn a room light into a 3-way circuit with a 2nd switch  -> switch_a, switch_b, light
   electrical.trip              trip a breaker / GFCI / strip at setup time
 """
-from ...generator.place import Placer
 from ...kernel import geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
@@ -195,11 +194,6 @@ def _connect(ctx, device, outlet=None, route=None, obstruct=False, **kw):
             raise SpecError("electrical: the cord of {} does not reach {}".format(device, outlet))
         raise SpecError("electrical: no reachable outlet for " + device)
     return used
-
-
-def _outlet_for(ctx, device):
-    """Choose (and plug into) an outlet for a device (see _connect); returns the receptacle."""
-    return _connect(ctx, device)
 
 
 def _plug(ctx, device, outlet, route, obstruct=False):

@@ -12,7 +12,6 @@ import unittest
 
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import ACTIONS, SCENARIO_HELPERS, SKILLS, load_domains
-from house_sim.kernel.predicates import check
 from house_sim.kernel.registry import default_registry
 
 load_domains()

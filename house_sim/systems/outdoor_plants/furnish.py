@@ -10,7 +10,7 @@ from ...kernel import geometry
 from ...kernel.plugins import furnisher
 from . import common as C
 from . import lawn as L
-from .species import SPECIES, profile, theta_for
+from .species import profile, theta_for
 
 HOUSEPLANTS = ["pothos", "snake_plant", "peace_lily", "fiddle_leaf_fig", "boston_fern", "spider_plant", "rubber_plant", "monstera", "zz_plant", "jade_plant",
                "african_violet", "phalaenopsis_orchid", "aloe_vera"]

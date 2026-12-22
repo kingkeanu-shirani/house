@@ -397,10 +397,6 @@ class Placer:
         """Back-compatible single check (see _connectivity)."""
         return self._connectivity(rid, level)(pos, cols, rows)
 
-    def _all_cells(self, rid):
-        gc, gr = geometry.grid_size(self.c["rooms"][rid])
-        return [(x, y) for y in range(gr) for x in range(gc)]
-
     def free_fraction(self, rid, extra=0):
         """Share of a room's floor cells not taken by anything floor-standing (minus `extra` cells)."""
         state = self.state()

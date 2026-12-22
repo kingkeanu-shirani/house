@@ -10,7 +10,6 @@ fraction of each soil kind that depends on
 Real magnitudes are cited where they matter (label dwell times, dilutions, film thickness,
 evaporation rates, clearances, dB levels).
 """
-import math
 
 from ...kernel.phys import liquids as _kernel_liquids
 
@@ -208,13 +207,6 @@ def incompatibility(classes_a, classes_b, min_amount=0.02):
     for a, b, name in INCOMPATIBLE:
         if (classes_a.get(a, 0) > min_amount and classes_b.get(b, 0) > min_amount) or \
            (classes_a.get(b, 0) > min_amount and classes_b.get(a, 0) > min_amount):
-            return name
-    return None
-
-
-def self_incompatibility(classes, min_amount=0.02):
-    for a, b, name in INCOMPATIBLE:
-        if classes.get(a, 0) > min_amount and classes.get(b, 0) > min_amount:
             return name
     return None
 
@@ -533,11 +525,6 @@ def removal_fraction(kind, mech, wetness, chem_factor, action="wipe", softened=0
     return clamp(frac, 0.0, 0.97)
 
 
-def weekday_index(name):
-    days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-    return days.index(name) if name in days else None
-
-
 def grams(kind, level, area_m2):
     return float(soil_info(kind).get("g_m2", 20.0)) * float(level) * float(area_m2)
 
@@ -545,7 +532,3 @@ def grams(kind, level, area_m2):
 def level_from_grams(kind, grams_, area_m2):
     per = float(soil_info(kind).get("g_m2", 20.0)) * max(area_m2, 1e-6)
     return clamp(grams_ / per)
-
-
-def log_kill(contamination_level, log_reduction):
-    return contamination_level * math.pow(10.0, -log_reduction)

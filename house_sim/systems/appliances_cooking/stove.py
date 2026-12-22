@@ -20,7 +20,7 @@ import json
 import math
 
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after, before, hook
 from . import common as C
 from . import hardening as H
@@ -53,11 +53,6 @@ SPECIFIC_HEAT = {"cast_iron": 460.0, "enameled_cast_iron": 460.0, "carbon_steel"
 
 # ----------------------------------------------------------------------------------------------
 # queries
-
-def burners_of(state, range_id):
-    return [c for c in C.children(state, range_id) if state["entities"][c].get("ac_kind") == "burner"]
-
-
 def vessel_on(state, bid):
     """The pan/pot/kettle sitting on a burner (first heat-conducting or liquid-holding item), else None."""
     for c in C.children(state, bid, "on"):
@@ -106,10 +101,6 @@ def gas_supply(state, range_id):
     util = state.get("utilities", {})
     rec = state["entities"].get(range_id) or {}
     return bool(util.get("gas", True) and util.get("main_gas_open", True) and rec.get("gas_valve_open", True) is not False)
-
-
-def burner_kind(rec):
-    return (rec.get("burner") or {}).get("kind", "gas")
 
 
 def burner_active(state, bid):

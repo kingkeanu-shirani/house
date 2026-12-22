@@ -3056,7 +3056,6 @@ class Tier1PhysicsAdoption(unittest.TestCase):
         self.assertEqual(env.world.s["stats"].get("injury", 0), 0)
 
     def test_a_heavy_thing_landing_on_a_pet_hurts_it(self):
-        from house_sim.systems.pets import physical as PH
         h = House()
         h.pet("dog_1", "dog", room="living", pos=[5, 5], size="medium")
         h.add("box", "generic_item", "table", label="box of books", mass_kg=4.0, size_m=[0.4, 0.3, 0.3])

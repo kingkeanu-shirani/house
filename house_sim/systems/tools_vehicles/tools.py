@@ -39,19 +39,6 @@ def is_tool(rec):
                 or rec.get("category") in TOOLISH_CATS)
 
 
-def blade_safe(rec):
-    settings = rec.get("settings") or {}
-    if settings.get("blade") == "extended":
-        return False
-    if settings.get("jaws") == "open" and rec.get("pointed"):
-        return False
-    if rec.get("guard") not in (None, "down", "on"):
-        return False
-    if rec.get("blade") and rec.get("latched") is False:
-        return False
-    return True
-
-
 def _locked_ancestor(w, eid):
     for anc in w.ancestors(eid):
         rec = w.s["entities"].get(anc)
@@ -238,12 +225,6 @@ def _judge_outline(w, eid, rec, board):
     m["outline_ok"] = bool(ok) if hit else False
     if hit and not ok:
         C.log(w, "wrong_outline", item=eid, outline=hit)
-
-
-def outline_spos(w, board, outline_id):
-    """Where to place a tool to sit on a pegboard outline (used by skills)."""
-    outline = w.ent(board)["outlines"][outline_id]
-    return list(outline.get("spos", [0, 0]))
 
 
 # ---------------------------------------------------------------------------------------------

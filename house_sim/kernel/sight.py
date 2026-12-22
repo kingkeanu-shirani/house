@@ -1301,19 +1301,6 @@ def _anchor(rec):
     return rec.get("location"), rec.get("relation")
 
 
-def _geom_relevant(state, eid, deps):
-    """True if a write to eid may have changed occlusion: it no longer exists, the fields occlusion reads changed on
-    an occluder or container source, a thing one rests on or a door (deps: id -> _dep_sig when the epoch began), or
-    it was none of those and is a source (a candidate reaching its room through "on" relations) or a door now."""
-    rec = state["entities"].get(eid)
-    if rec is None:
-        return True
-    sig = deps.get(eid)
-    if sig is not None:
-        return _dep_sig(rec) != sig
-    return "connects" in rec or (_source_candidate(rec) and _on_chain(state, eid))
-
-
 TOUCH_CONSUMER = "sight"     # the touch-log consumer name of the geometry epoch (geometric camera mode only)
 
 

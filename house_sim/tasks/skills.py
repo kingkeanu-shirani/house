@@ -45,7 +45,6 @@ stands up again after picking up what reveal knelt for; fetch crouches for low i
 Robot body (kernel v3.0, TIER1_EMBODIMENT KB-3): a skill whose robot powered down (its battery ran out on the way)
 stops with PlanError("robot powered down") instead of retrying actions the body would refuse.
 """
-from collections import deque
 
 from ..kernel import body, camera, geometry, sight
 from ..kernel.plugins import skill

@@ -14,10 +14,8 @@ Pressure cooker: sealed (lid closed, valve sealing, ring fitted) the boiling poi
 interlock holds while the float valve is up; < 0.25 L liquid gives a BURN error; quick release vents a steam jet that
 damages cabinets overhead and scalds people close by.
 """
-import json
 import math
 
-from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import thermal as kthermal

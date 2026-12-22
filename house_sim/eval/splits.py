@@ -1141,41 +1141,6 @@ def verified_specs(root=None, verify=False, seeds=DEV_SEEDS, workers=None, only=
     return out
 
 
-def verified_counts(root=None, only=None):
-    """The published "verified" count until R4, two numbers (23.5), and the HARDENED rate per (kind class, domain) (19.4):
-    {"legacy_verified", "hardened", "specs", "strata": {"<kind>/<domain>": {"specs", "hardened", "rate"}}}. Legacy-verified
-    counts schema 2 / 3 specs with current passing evidence; hardened counts the HARDENED records. "shortfall": the strata
-    the HARDENED set leaves below 0.75x their catalog share (stratified), published with the split (19.4, 23.5)."""
-    from ..audit import fingerprint
-    from ..catalog import read_jsonl
-    from ..tasks.verify import spec_hash
-    root = Path(root) if root else ROOT
-    items = candidate_records(root, only=only)
-    path = root / "reports" / "verification.jsonl"
-    evidence = {r["catalog_id"]: r for r in read_jsonl(path)} if path.is_file() else {}
-    current = fingerprint(root)
-    out = {"specs": len(items), "legacy_verified": 0, "hardened": 0, "strata": {}}
-    hard = []
-    for item in items:
-        spec, proof = item["spec"], evidence.get(item["catalog_id"])
-        digest = spec_hash(spec)
-        is_hard = hardened_problem(proof, digest, current) is None
-        if is_hard:
-            out["hardened"] += 1
-            hard.append(dict(item, verification=proof))
-        elif not is_schema4(spec) and proof and proof.get("passed") and proof.get("implementation_hash") == current and \
-                proof.get("spec_hash") == digest:
-            out["legacy_verified"] += 1
-        kind = ((proof or {}).get("coverage") or {}).get("kind_class") or "unaudited"
-        cell = out["strata"].setdefault("{}/{}".format(kind, item.get("domain")), {"specs": 0, "hardened": 0})
-        cell["specs"] += 1
-        cell["hardened"] += is_hard
-    for cell in out["strata"].values():
-        cell["rate"] = round(cell["hardened"] / float(cell["specs"]), 3)
-    out["shortfall"] = stratified(hard, catalog_strata(items))["shortfall"]
-    return out
-
-
 def catalog_strata(items):
     """{(kind class, domain): entries} of candidate records (19.4). The kind class is the verifier's (verify_hardened's
     coverage: strength.kind_class of the families the analysis record and the entry text expect), so an entry without a
@@ -1406,10 +1371,6 @@ def _private_name(path):
     if any(PRIVATE_MARK in part for part in parts):
         return "a {} export (private viewer page or record)".format(PRIVATE_MARK)
     return None
-
-
-def _private_file(path):
-    return _private_name(path) is not None
 
 
 def _audit_context():

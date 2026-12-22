@@ -16,7 +16,6 @@
 """
 import copy
 
-from ...generator.place import Placer
 from ...kernel import geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper

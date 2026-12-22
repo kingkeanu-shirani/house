@@ -10,7 +10,7 @@ from ...kernel.phys import impact as phys_impact, lawbook, statics as phys_stati
 from ...kernel.plugins import after, hook, observer
 from ..core import add_soil
 from .common import (address_matches, admin_facts, authority, doorbell_alert, drop_cell, is_waste_bin, requester,
-                     require_readable, resolve_name, ring_doorbell, slug, visual_event)
+                     require_readable, resolve_name, ring_doorbell, visual_event)
 from .hardening import SCRAP_TAGS, created, refuse
 from .paper import drop_debris
 from .perceive import dumps, name_of, order_ids, perceives, privacy_violation, was_read

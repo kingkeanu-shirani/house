@@ -21,10 +21,9 @@ import json
 import math
 
 from ...kernel import camera, physics
-from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, answerer, before, hook, inspector, system
 from . import common as C
-from .species import SPECIES, dormant, medium_params, profile, rwc, theta_for
+from .species import SPECIES, medium_params, profile, rwc, theta_for
 
 WINDOW_DLI = {"south": 22.0, "west": 16.0, "east": 13.0, "north": 5.0}
 SEASON_LIGHT = {"summer": 1.2, "spring": 0.95, "autumn": 0.85, "winter": 0.55}

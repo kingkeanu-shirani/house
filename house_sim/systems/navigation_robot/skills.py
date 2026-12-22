@@ -236,7 +236,7 @@ def measure_report(r, target, field, dimension=None, units="mm", tool=None, meth
         S.approach(r, target)
     elif target in r.state.get("connections", {}):
         conn = r.state["connections"][target]
-        room = conn["rooms"][0] if conn["rooms"][0] == r.state["robot"]["room"] else conn["rooms"][0]
+        room = conn["rooms"][0]
         if r.state["robot"]["room"] not in conn["rooms"]:
             S.go_room(r, room)
         cell = conn["cells"][r.state["robot"]["room"]]

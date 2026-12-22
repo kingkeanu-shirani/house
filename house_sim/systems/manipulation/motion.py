@@ -23,10 +23,10 @@ import math
 
 from ...kernel import body as kbody, geometry
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.phys import forces as kforces, impact as kimpact, props as kprops
 from ...kernel.plugins import after, run_hooks
-from ..core import add_soil, check_handling
+from ..core import add_soil
 from . import common as C
 
 DIRS = {"north": (0.0, -1.0), "south": (0.0, 1.0), "east": (1.0, 0.0), "west": (-1.0, 0.0)}

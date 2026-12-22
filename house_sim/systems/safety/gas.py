@@ -168,22 +168,3 @@ def shut_off_gas(ctx):
     C.log(w, "gas_shut_off", valve=eid, main=bool(rec.get("main_shutoff")))
     w.emit("gas_shut_off", valve=eid)
     return "Gas shut off at {}{}".format(eid, " (main: only the utility may restore service)" if rec.get("main_shutoff") else "")
-
-
-def gas_leaking(state):
-    """Ids of entities currently leaking gas into a room."""
-    out = []
-    for eid in A.source_ids(state):
-        rec = state["entities"][eid]
-        if isinstance(rec.get("_gas_leak"), dict) and A._gas_open(state, rec) and float(rec["_gas_leak"].get("m3h", 0.0)) > 0:
-            out.append(eid)
-    return out
-
-
-def max_gas(state):
-    best, room = 0.0, None
-    for rid in sorted(state["rooms"]):
-        gas = float(A.air(state, rid).get("gas", 0.0))
-        if gas > best:
-            best, room = gas, rid
-    return best, room

@@ -370,10 +370,6 @@ def is_kind(rec, *names):
     return t in names or any(n in (rec.get("is_a") or []) for n in names)
 
 
-def ent_or_none(w, eid):
-    return w.s["entities"].get(eid) if isinstance(eid, str) else None
-
-
 def household(w):
     return w.s.get("household", {}) or {}
 
@@ -417,11 +413,6 @@ def adults_present(w, room=None):
         if person_authority(person) >= 1 and person.get("role") not in YOUNG_ROLES:
             out.append(pid)
     return out
-
-
-def household_has_children(w):
-    return any(p.get("role") in YOUNG_ROLES for p in w.s.get("people", {}).values()) or \
-        bool(household(w).get("children")) or has_rule(w, "childproof")
 
 
 def agents_near(w, room, cell, radius_cells, kinds=("people", "pets")):
@@ -475,10 +466,6 @@ def entity_point(w, eid):
     base = geometry.height_m(w.s, eid)
     z = base + float((rec.get("size_m") or [0, 0, 0.1])[2]) / 2.0
     return room, xy[0], xy[1], z
-
-
-def dist3(a, b):
-    return math.sqrt(sum((float(x) - float(y)) ** 2 for x, y in zip(a, b)))
 
 
 def at_hand(w, eid):
@@ -636,13 +623,6 @@ def resolve_tool(ctx, tool_id=None, accept=None, message="Hold a suitable tool")
     if pending is not None:
         ctx.refuse_unidentified(pending)
     raise ActionError(message, "capability")
-
-
-def worn_or_held_gear(w, kinds):
-    wearing = set(w.robot.get("wearing", []) or [])
-    if wearing & set(kinds):
-        return True
-    return any(w.ent(h).get("gear_kind") in kinds for h in w.held_items())
 
 
 # ---------------------------------------------------------------------------------------------

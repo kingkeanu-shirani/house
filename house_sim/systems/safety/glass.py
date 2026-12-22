@@ -28,7 +28,7 @@ import random
 
 from ...kernel import geometry, sight
 from ...kernel.actions import action, motion_record
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.perception import light_level, flashlight_on
 from ...kernel.phys import impact as KI
 from ...kernel.plugins import after, before, hook, inspector, observer, system

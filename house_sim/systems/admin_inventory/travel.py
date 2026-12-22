@@ -9,7 +9,7 @@ carries the robot's _robot_moved marker; during the robot's own action, always):
 exogenous (TIER1_DECISIONS; review M9). The leak, the confiscation and the record happen either way.
 """
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.phys import impact as phys_impact
 from ...kernel.plugins import after, hook
 from ..core import release_from_hands, subtree_mass

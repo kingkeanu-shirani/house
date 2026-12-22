@@ -342,12 +342,6 @@ def set_status(w, eid, **values):
     st.update(values)
 
 
-def slow_periods(w, dt):
-    """Number of 600 s boundaries crossed by the substep that just advanced time by dt."""
-    t = float(w.s.get("time_s", 0.0))
-    return max(0, int(math.floor(t / SLOW_S + 1e-9)) - int(math.floor((t - dt) / SLOW_S + 1e-9)))
-
-
 # ---------------------------------------------------------------------------
 # positions in meters
 
@@ -608,11 +602,6 @@ def drag_force(speed, area_m2, cd=1.2):
     return 0.5 * RHO_AIR * speed * speed * cd * area_m2
 
 
-def frontal_area(record):
-    size = record.get("size_m") or [0.1, 0.1, 0.1]
-    return max(float(size[0]), float(size[1])) * float(size[2] if len(size) > 2 else 0.1)
-
-
 # ---------------------------------------------------------------------------
 # spills, damage, spawning
 
@@ -835,16 +824,6 @@ def soil_from(ctx, holder, amount=0.2, hand=None):
     soil_hands(ctx, "mud" if wet else "soil", amount, hand)
 
 
-def destroy_tree(w, eid):
-    for child in sorted(w.descendants(eid), key=lambda e: -len(w.ancestors(e))):
-        w.destroy(child)
-    w.destroy(eid)
-
-
-def held_tools(ctx):
-    return [e for e in ctx.w.held_items()]
-
-
 def find_held(ctx, predicate, by_identity=False):
     """First held item matching predicate. by_identity: the predicate tests what the thing is (product kind, liquid);
     realistic mode then skips things the robot has not identified (their identity must not decide the outcome)."""
@@ -967,7 +946,3 @@ def pinfo(record):
     if isinstance(p, str) and p:
         return {"kind": p}
     return {}
-
-
-def product_kind(record):
-    return pinfo(record).get("kind")

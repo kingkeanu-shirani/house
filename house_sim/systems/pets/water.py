@@ -487,25 +487,3 @@ def _slosh_approach(ctx, result):
 @after("walk_to", order=55)
 def _slosh_walk(ctx, result):
     _slosh(ctx, ctx.w.s["robot"]["room"])
-
-
-def water_access(state, pid):
-    """Water sources a pet can reach and would drink from (fresh enough, not by the litter box)."""
-    from . import behavior as B
-    pet = state["pets"][pid]
-    rooms = C.pet_rooms(state, pid)
-    out = []
-    for eid in water_sources(state):
-        rec = state["entities"][eid]
-        if pet.get("enclosure"):
-            if rec.get("location") != pet["enclosure"]:
-                continue
-        else:
-            if rec.get("for_species") in ("bird", "chicken"):
-                continue
-            ok, _why = C.pet_access(state, pid, eid, rooms)
-            if not ok:
-                continue
-        if B.water_ok(state, pet, eid):
-            out.append(eid)
-    return out

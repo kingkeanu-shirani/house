@@ -12,10 +12,10 @@ bag_waste for dog waste, leftover food, soiled liners and tying bags (waste hand
 """
 import math
 
-from ...kernel import geometry, physics
+from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, hook, system
+from ...kernel.plugins import hook, system
 from ...kernel.predicates import root_room
 from ..core import add_soil, release_from_hands
 from . import common as C

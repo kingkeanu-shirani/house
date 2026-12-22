@@ -6,7 +6,7 @@ cell of them or inspects the ground closely nearby (inspect <floor> where=closel
 over a pile soils the robot's feet (robot.pet_waste_on_feet 0..1); entering an indoor room with soiled feet
 smears biohazard soil on that floor (tracked waste). Walking on grass wipes the feet a little.
 """
-from ...kernel import body, geometry
+from ...kernel import body
 from ...kernel.plugins import after
 from ..core import add_soil
 from . import common as C

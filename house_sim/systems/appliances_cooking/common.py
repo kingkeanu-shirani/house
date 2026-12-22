@@ -395,10 +395,6 @@ def powered(w, eid):
     return physics.is_powered(w, eid)
 
 
-def held_by_robot(state, eid):
-    return eid in [v for v in state["robot"].get("hands", {}).values() if v]
-
-
 # A location index shared by everything this domain's tick does (one pass over the entities, built lazily and only when
 # an active appliance needs its contents). It lives only while the tick runs: tick_index_begin/end bracket the system.
 # Reads re-validate each id (it still exists and is still located there); entity creation/destruction (the World's
@@ -502,19 +498,6 @@ def parent_chain(state, eid, limit=12):
         seen.add(loc)
         loc = state["entities"][loc].get("location")
     return chain
-
-
-def find_kind(state, kind, room=None):
-    out = []
-    for eid in sorted(state["entities"]):
-        rec = state["entities"][eid]
-        if rec.get("ac_kind") == kind and (room is None or root_room(state, eid) == room):
-            out.append(eid)
-    return out
-
-
-def appliance_ids(state):
-    return [eid for eid in sorted(state["entities"]) if state["entities"][eid].get("ac_kind")]
 
 
 def is_food(rec):

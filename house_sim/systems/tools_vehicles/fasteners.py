@@ -26,11 +26,11 @@ brushes the glassware there (the kernel's physics.nudge: a slender glass tips ov
 import copy
 import math
 
-from ...kernel import geometry, physics
+from ...kernel import geometry
 from ...kernel.actions import action, revealed
 from ...kernel.phys import events as kevents
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import hook, inspector, run_hooks
+from ...kernel.plugins import inspector, run_hooks
 from . import common as C
 
 SCREW_DRIVES = ("phillips", "pozidriv", "slotted", "torx", "hex", "square")

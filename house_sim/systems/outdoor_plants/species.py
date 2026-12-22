@@ -156,10 +156,6 @@ def profile(species):
     return SPECIES.get(species) or BASE
 
 
-def is_weed_species(species):
-    return bool(profile(species).get("weed"))
-
-
 def medium_params(kind):
     return MEDIA.get(kind or "potting_mix") or MEDIA["potting_mix"]
 

@@ -297,11 +297,6 @@ def landing(state, rid, cell=None, onto=None):
                    support.finite(row.get("cushion_j")))
 
 
-def landing_hardness(state, rid, cell=None, onto=None):
-    """Impact hardness of a landing (landing(...).hardness)."""
-    return landing(state, rid, cell, onto).hardness
-
-
 def effective_drop_m(drop_m, land, mass_kg):
     """The drop onto tile equivalent to falling drop_m onto land (a Landing, or a bare hardness) with mass_kg falling,
     before the item's own padding. Hard landing: drop x hardness. Soft landing: the cushion stops the first cushion_j

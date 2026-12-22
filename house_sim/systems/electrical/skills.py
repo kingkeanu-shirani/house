@@ -220,10 +220,6 @@ def _walk_up_to(r, pid):
         r.do("walk_to", cell=list(target), adjacent=True)
 
 
-def _cell_surface(r, surface):
-    return surface
-
-
 @skill("electrical.replace_cells")
 def replace_cells(r, device, cells, recycle=None, surface=None, test=None, home=None, flip=True):
     """Swap every cell of a battery device; old cells go to `recycle`, new ones are oriented to the marks."""

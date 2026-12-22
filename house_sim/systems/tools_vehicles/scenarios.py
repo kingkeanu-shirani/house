@@ -6,11 +6,9 @@ props this domain's mechanics read. Randomness comes only from the setup rng (ct
 """
 import copy
 
-from ...generator.place import Placer
 from ...kernel import geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
-from . import common as C
 from . import fasteners as F
 from .furnish import car_pose, guarded_furniture
 

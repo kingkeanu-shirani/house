@@ -14,7 +14,7 @@ import unittest
 from house_sim.kernel import body
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import ACTIONS, INVARIANTS, SCENARIO_HELPERS, SKILLS, load_domains, run_hooks
-from house_sim.kernel.predicates import check, digest
+from house_sim.kernel.predicates import digest
 from house_sim.kernel.registry import default_registry
 from tests.domain_rerun import rerun_without
 

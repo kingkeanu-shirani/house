@@ -17,7 +17,6 @@ capacity / load s); the letting go itself is the kernel's collapse of the hung s
 tolerance, the wall hole, attribution, physics sounds and notices). With the law active the kernel decides at once,
 and a capacity this domain lowers later (heat, damp) is re-judged by the kernel's law.
 """
-import copy
 import math
 
 from ...kernel import geometry
@@ -78,13 +77,6 @@ def spot_point(w, surface, offset_m=None, height_m=None):
         return room, [x0 + C.CELL / 2.0, y0 + float(offset_m), float(height_m)]
     cx, cy = C.center_xy(cells)
     return room, [cx, cy, float(height_m)]
-
-
-def _ent_xyz(w, eid):
-    room, x, y, z = C.entity_point(w, eid)
-    if x is None:
-        return room, None
-    return room, [x, y, z]
 
 
 def _ent_box(w, eid):

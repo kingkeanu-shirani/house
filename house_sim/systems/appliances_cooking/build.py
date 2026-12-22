@@ -621,7 +621,7 @@ def build_range(p, room, kind="gas", unit="F", near=None, counter=None, oven=Tru
         bid = p.make("burner", rid, eid="{}_{}".format(rid, code.lower()), **props)
         brec = p.c["entities"][bid]
         brec["relation"] = "part"
-        brec["z_m"] = z_top + (0.0 if out.get("builtin_counter") else 0.0)
+        brec["z_m"] = z_top
         burners.append(bid)
         out["burner_" + code.lower()] = bid
     out["burners"] = burners

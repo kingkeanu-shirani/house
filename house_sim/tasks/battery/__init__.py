@@ -646,9 +646,3 @@ def private(spec, references, seeds, mode, level, salt=None, key=None, pool=None
     """S7p's private families (hidden.py); nothing runs without the salt."""
     from . import hidden
     return hidden.run(spec, references, seeds, mode, level, salt=salt, key=key, pool=pool)
-
-
-def heldout_rates(spec, builds, traces, seeds, mode, level):
-    """S7's rate families on held-out seeds (16.2): B4 blind (with B11), B5a / B5b / B5c, B7 and B8 cross, inside
-    the held-out cap of the tier."""
-    return run(spec, builds, traces, seeds, mode, level, families=("B4", "B5", "B7", "B8"))

@@ -20,7 +20,7 @@ from unittest import mock
 from house_sim.kernel import plugins
 from house_sim.kernel.actions import Ctx, motion_record, motion_records
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.phys import impact, lawbook, observe, settle, support
+from house_sim.kernel.phys import impact, lawbook, observe, settle
 from house_sim.kernel.predicates import MISSING, digest
 from house_sim.kernel.registry import default_registry
 from house_sim.kernel.world import World

@@ -30,7 +30,7 @@ from ...kernel.plugins import scenario_helper
 from . import common as C
 from . import furnish as F
 from . import lawn as L
-from .species import SPECIES, profile, theta_for
+from .species import profile, theta_for
 
 
 def _room(ctx, value, outdoor=None):

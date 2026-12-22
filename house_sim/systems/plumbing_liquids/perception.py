@@ -26,7 +26,7 @@ hardscape), plumbing_liquids.sprayed_person, plumbing_liquids.food_zone (dirty/m
 """
 import copy
 
-from ...kernel import dialogue, geometry
+from ...kernel import dialogue
 from ...kernel.plugins import answerer, hook, inspector, invariant, observer
 from ...kernel.realism import TOUCH
 from . import common as C

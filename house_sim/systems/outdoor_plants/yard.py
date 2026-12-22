@@ -22,7 +22,7 @@
 import math
 
 from ...kernel import body, body_faults, geometry
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after, hook, inspector, system
 from . import common as C
 
@@ -360,7 +360,6 @@ def deice(ctx, eid, product_id, rate_g_m2):
     if kind != "sand" and float(d.get("g_m2", 0.0)) > 1.3 * label:
         issues.append("over_applied")
     if kind != "sand" and float(rec.get("ice", 0.0)) < 0.05 and float(rec.get("snow_cm", 0.0)) < 0.5:
-        from . import weather
         lows = [float(it.get("low_c", 99)) for it in (w.s.get("weather", {}).get("forecast") or [])
                 if float(it.get("t_s", 0)) <= float(w.s.get("time_s", 0)) + 12 * 3600]
         if not lows or min(lows) > 0.5:

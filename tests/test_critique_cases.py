@@ -18,7 +18,6 @@ from house_sim.tasks.battery import audits
 
 from tests.test_ledger import FakeEnv, FakeWorld, FakeWrites, base_entities, ent, labels, task, world_state
 from tests.test_plumbing_liquids_hardening import holding_bucket, mess_labels, mop_house, ok
-from tests.test_plumbing_liquids_hardening import H as LIQUIDS
 from tests.test_finish import Armed, carry_cup, config as finish_config, knock_cup, system
 from tests.test_finish import task as finish_task
 from tests.test_perceive import MEASURE, box, synthetic

@@ -28,9 +28,8 @@ pets domain loaded and after integration.
   pets.arrival        a person arriving through a door at a set time
 """
 import copy
-import math
 
-from ...kernel import clock, geometry
+from ...kernel import geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
 from ...kernel.predicates import root_room

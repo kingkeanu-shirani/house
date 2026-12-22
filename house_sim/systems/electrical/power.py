@@ -19,7 +19,6 @@ breaker `handle` (on / off / tripped).
 """
 import math
 
-from ...kernel import physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook, system
@@ -337,19 +336,6 @@ def loads(state, w=None, memo=None):
         if bid:
             per_circuit[bid] = per_circuit.get(bid, 0.0) + watts
     return per_circuit, per_provider, per_device
-
-
-def circuit_devices(state, bid):
-    out = []
-    for eid in sorted(state["entities"]):
-        rec = state["entities"][eid]
-        if rec.get("power_w") is None and rec.get("_load_w") is None and rec.get("category") != "outlet":
-            continue
-        if rec.get("category") == "outlet":
-            continue
-        if circuit_of(state, eid) == bid:
-            out.append(eid)
-    return out
 
 
 # ----------------------------------------------------------------------------------------

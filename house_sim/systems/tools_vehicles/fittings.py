@@ -13,13 +13,10 @@ sprayed from a housing opened under pressure is a kernel spill (it runs down int
 and so is flush water that overflows its jug or runs out with nothing under the outlet; a cartridge left unlocked under pressure or a flush that overflows its jug posts a "splash" notice and is a visual
 event.
 """
-import copy
-import math
 import re
 
 from ...kernel import geometry, physics
 from ...kernel.phys import liquids
-from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook, inspector, system
 from . import common as C

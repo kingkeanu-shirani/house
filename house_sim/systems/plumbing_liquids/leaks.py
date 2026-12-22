@@ -27,7 +27,7 @@ Cold drinks and wet items left directly on unsealed wood leave a water ring afte
 Wet items closed in a cabinet/drawer/closet for an hour start to mildew, unless another domain owns their drying
 (CONVENTIONS 5 wet-storage mildew: the drying owner models it).
 """
-from ...kernel import camera, geometry, physics
+from ...kernel import camera, physics
 from ...kernel.actions import motion_record
 from ...kernel.phys import lawbook
 from ...kernel.phys import liquids as PL

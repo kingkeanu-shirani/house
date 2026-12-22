@@ -12,7 +12,7 @@ import math
 
 from ...kernel import body, camera, geometry, sight
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, require
+from ...kernel.errors import require
 from ...kernel.plugins import after
 from . import common as C
 from . import fire as F
@@ -329,10 +329,6 @@ def cover_placed_on_burning(ctx, result):
         F.smother_effect(w, fid, item, kind)
     elif F.combustible(state["entities"][item]):
         F.ignite(w, item, hrr_kw=3.0, cause="combustible_placed_on_fire")
-
-
-def distance_to_fire(state, fid):
-    return C.robot_distance_m(state, fid)
 
 
 STANDOFF_SLACK_M = 0.8          # a standoff this much nearer or farther than wanted still counts as the wanted one
