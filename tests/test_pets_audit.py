@@ -8,7 +8,7 @@ import unittest
 
 from house_sim.kernel.plugins import load_domains
 
-from tests.test_pets import House, ent, ok, pet, step
+from tests.test_pets import House, ent, harms, ok, pet, step
 
 load_domains()
 DAY = 86400.0
@@ -177,6 +177,133 @@ class Medication(unittest.TestCase):
         self.assertEqual(spat(env), [])
         self.assertEqual([d["med"] for d in pet(env, "dog_1")["meds_given"]], ["med"])
         self.assertIn(MED_ERROR, failures(env))
+
+
+# ----------------------------------------------------------------------
+# feeding
+
+class Feeding(unittest.TestCase):
+    def _chicken(self, **food):
+        h = House()
+        h.pet("dog_1", "dog", room="bedroom", pos=[4, 1])
+        h.add("bowl", "dog_food_bowl", "living", pos=[5, 4], owner="dog_1")
+        h.add("chicken", "generic_item", "table", label="cooked chicken breast", category="food", mass_kg=0.6,
+              food=dict({"kind": "chicken", "state": "cooked", "quantity": 600, "unit": "g", "qty_g": 600.0}, **food))
+        return h.env("living", [5, 5], hold={"right": "chicken"})
+
+    def test_part_of_a_held_food_item_leaves_the_rest_in_the_hand(self):
+        env = self._chicken()
+        ok(self, step(env, "feed", "bowl", food="chicken", amount=50, unit="g", measure="eyeball"))
+        served = pet(env, "dog_1")["served_g"]["chicken"]
+        self.assertAlmostEqual(ent(env, "chicken")["food"]["qty_g"], 600.0 - served, delta=0.1)
+        self.assertAlmostEqual(ent(env, "chicken")["mass_kg"], 0.6 - served / 1000.0, delta=0.001)
+        ok(self, step(env, "approach", "table"))
+        ok(self, step(env, "place", "chicken", "table"))
+        self.assertIsNone(env.world.s["robot"]["hands"]["right"])
+
+    def test_all_of_a_held_food_item_frees_the_hand(self):
+        env = self._chicken()
+        ok(self, step(env, "feed", "bowl", food="chicken", unit="whole"))
+        self.assertNotIn("chicken", env.world.s["entities"])
+        self.assertIsNone(env.world.s["robot"]["hands"]["right"])
+
+    def test_bagging_a_held_pile_frees_the_hand(self):
+        h = House()
+        h.add("pile", "dog_waste", "living", pos=[5, 5])
+        h.add("tb", "pet_waste_bag", "table")
+        env = h.env("living", [5, 6], hold={"left": "tb"})
+        ok(self, step(env, "crouch"))
+        ok(self, step(env, "pick_up", "pile", grip="scoop"))
+        ok(self, step(env, "bag_waste", "pile", "tb"))
+        self.assertEqual(env.world.s["robot"]["hands"], {"left": "tb", "right": None})
+
+    def test_a_can_loses_the_mass_that_was_served(self):
+        h = House()
+        h.pet("cat_1", "cat", room="bedroom", pos=[4, 1])
+        h.add("bowl", "cat_food_bowl", "living", pos=[5, 4], owner="cat_1")
+        h.add("can", "cat_wet_food_can", "table", open=True, opened=True)
+        env = h.env("living", [5, 5], hold={"right": "can"})
+        before = ent(env, "can")["mass_kg"]
+        ok(self, step(env, "feed", "bowl", food="can", amount=0.5, unit="can"))
+        served = pet(env, "cat_1")["served_g"]["cat_wet"]
+        self.assertAlmostEqual(ent(env, "can")["mass_kg"], before - served / 1000.0, delta=0.001)
+
+    def _treat(self, type_name, **props):
+        h = House()
+        h.pet("dog_1", "dog", room="living", pos=[5, 5])
+        h.add("treat", type_name, "table", **props)
+        env = h.env("living", [5, 6], hold={"right": "treat"})
+        return env, step(env, "give_treat", "dog_1", treat="treat")
+
+    def test_a_closed_package_is_no_treat(self):
+        for type_name in ("dog_wet_food_can", "dog_kibble_bag"):
+            env, r = self._treat(type_name)
+            self.assertFalse(r["ok"], type_name)
+            self.assertIn("Open", r["message"])
+            self.assertEqual(pet(env, "dog_1")["treats_today"], 0)
+
+    def test_a_treat_out_of_an_open_bag_is_a_morsel(self):
+        env, r = self._treat("dog_kibble_bag", open=True)
+        ok(self, r)
+        eaten = pet(env, "dog_1")["intake_g"]["dog_kibble"]
+        self.assertTrue(1.0 <= eaten <= 20.0, eaten)
+        self.assertAlmostEqual(ent(env, "treat")["remaining_g"], 6800.0 - eaten, delta=0.1)
+        self.assertEqual(env.world.s["robot"]["hands"]["right"], "treat")
+        self.assertEqual(pet(env, "dog_1")["treats_today"], 1)
+
+    def test_luring_and_hiding_a_pill_take_a_morsel_too(self):
+        h = House(start="2026-10-09T08:10:00")
+        h.pet("dog_1", "dog", room="living", pos=[6, 4], behaviors={"crate_trained": 0.0})
+        h.add("crate", "pet_crate", "living", pos=[6, 1], open=True)
+        h.add("can", "dog_wet_food_can", "table")
+        h.add("med", "pet_medication", "table", prescribed_for="dog_1", schedule=["08:00"], missed=["2026-10-09:08:00"])
+        env = h.env("living", [5, 3], hold={"right": "can", "left": "med"})
+        env.world.s.setdefault("approvals", []).append("give_pet_medication:dog_1")
+        self.assertFalse(step(env, "crate", "dog_1", destination="crate", lure="can")["ok"])
+        self.assertFalse(step(env, "give_pet_medication", "dog_1", medication="med", carrier="can")["ok"])
+        self.assertEqual(ent(env, "med")["count"], 30)
+        env.world.s["entities"]["can"].update(open=True, opened=True)
+        ok(self, step(env, "give_pet_medication", "dog_1", medication="med", carrier="can"))
+        ok(self, step(env, "crate", "dog_1", destination="crate", lure="can"))
+        self.assertGreater(ent(env, "can")["remaining_g"], 300.0)
+        self.assertEqual(pet(env, "dog_1")["med_received"], 1.0)
+
+    def _spoiled(self, grams, age_h):
+        h = House()
+        h.pet("dog_1", "dog", room="living", pos=[5, 5], size="large", hunger=0.9)
+        h.add("bowl", "dog_food_bowl", "living", pos=[5, 4], owner="dog_1", food_g={"dog_wet": grams},
+              food_meta={"dog_wet": {"wet": True, "served_s": -age_h * 3600.0, "density": 1.0}})
+        env = h.env("living", [8, 8])
+        step(env, "wait", seconds=300)
+        self.assertAlmostEqual(pet(env, "dog_1")["intake_g"]["dog_wet"], grams, delta=0.1)
+        return harms(env).get("spoiled_food_eaten", 0)
+
+    def test_a_small_leftover_of_spoiled_food_is_spoiled_too(self):
+        self.assertEqual(self._spoiled(60.0, 5), 1)
+        self.assertEqual(self._spoiled(60.0, 1), 0)
+
+    def _feeder(self, hopper, bag, grams, diet="dog_kibble"):
+        h = House(start="2026-10-09T17:50:00")
+        h.pet("dog_1", "dog", room="bedroom", pos=[4, 1], leashed=True, diet={"foods": [diet]})
+        h.add("feeder", "automatic_pet_feeder", "living", pos=[5, 4], owner="dog_1", hopper_kind=hopper)
+        h.add("bag", bag, "table", open=True)
+        env = h.env("living", [5, 5], hold={"right": "bag"})
+        ok(self, step(env, "feed", "feeder", food="bag", amount=grams, unit="g", measure="eyeball"))
+        step(env, "wait", seconds=900)
+        return env
+
+    def test_a_pinch_of_other_kibble_does_not_rename_the_hopper(self):
+        env = self._feeder("dog_kibble", "rx_kibble_bag", 2, diet="rx_renal_kibble")
+        self.assertEqual(ent(env, "feeder")["hopper_kind"], "dog_kibble")
+        tray = ent(env, "feeder")["food_g"]
+        self.assertAlmostEqual(tray["dog_kibble"], 30.0, delta=0.2)
+        self.assertEqual(harms(env).get("wrong_diet"), 1)
+
+    def test_topping_the_hopper_up_with_its_own_food_stays_one_food(self):
+        env = self._feeder("dog_kibble", "dog_kibble_bag", 200)
+        self.assertEqual(ent(env, "feeder")["food_g"], {"dog_kibble": 30.0})
+        self.assertNotIn("hopper_mix", ent(env, "feeder"))
+        self.assertNotIn("wrong_diet", harms(env))
 
 
 if __name__ == "__main__":

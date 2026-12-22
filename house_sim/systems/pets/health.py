@@ -270,9 +270,7 @@ def give_pet_medication(ctx):
                 spits -= 1
         else:
             from . import feeding
-            feeding.ingest_given(w, pid, carrier, what="pill carrier ({})".format(crec.get("label", "food")))
-            release_from_hands(w, carrier)
-            w.destroy(carrier)
+            feeding.ingest_given(ctx, pid, carrier, what="pill carrier ({})".format(crec.get("label", "food")))
         seconds = 25.0
     elif method == "direct":
         seconds = 30.0

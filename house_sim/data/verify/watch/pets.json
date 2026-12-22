@@ -171,6 +171,7 @@
    "tol": 0.5
   },
   "hopper_kind": "setting",
+  "hopper_mix": "bookkeeping",
   "hull_g": {
    "class": "content",
    "guard": "mess"

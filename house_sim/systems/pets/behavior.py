@@ -524,6 +524,7 @@ def _eat(w, pid, dt, idx, rooms):
         elif room and cell and pet.get("pos") and geometry.chebyshev(pet["pos"], cell) > 1:
             C.move_pet(w, pid, room, near=cell, why="food", mode="adjacent")
         before = bowl_food_total(rec)
+        metas = rec.get("food_meta") or {}      # (take_food drops a finished kind's entry from the live record)
         medicated = rec.get("med_in_food")
         taken = take_food(w, bowl, min(budget, before), prefer=kinds[0])
         got = sum(taken.values())
@@ -537,7 +538,7 @@ def _eat(w, pid, dt, idx, rooms):
         if sp == "cat":
             w.pet_m(pid)["_meal_left_g"] = round(max(0.0, C.num(state["pets"][pid].get("_meal_left_g"), M.portion_g(pet) * 0.8) - got), 2)
         for kind, grams in taken.items():
-            meta = (rec.get("food_meta") or {}).get(kind) or {}
+            meta = metas.get(kind) or {}
             if meta.get("wet") and C.now(state) - C.num(meta.get("served_s"), C.now(state)) > 4 * 3600:
                 add_condition(w, pid, {"kind": "gi_upset", "since_s": C.now(state), "onset_s": C.now(state) + 3600,
                                        "signs": ["vomiting"], "severity": "mild", "urgency": "mild", "cause": "spoiled wet food"})

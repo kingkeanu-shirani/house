@@ -217,7 +217,7 @@
     "automatic_pet_feeder": {
       "is_a": "portable_object",
       "perception": {"read": ["settings"], "measure": {"food_g": "scale", "hopper_g": "scale"},
-                     "hidden": ["food_meta", "last_served", "home_pos", "freshness"]},
+                     "hidden": ["food_meta", "hopper_mix", "last_served", "home_pos", "freshness"]},
       "view": {"text_m": {"settings": 0.008, "display": 0.008}},
       "doc": "Timed gravity/auger feeder: hopper_g kibble, dispenses portion_g at each schedule time into its tray (food_g).",
       "props": {"power_w": 3.0, "label": "automatic pet feeder", "category": "pet_bowl", "pet_item": true, "material": "plastic", "mass_kg": 1.8,

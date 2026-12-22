@@ -258,6 +258,7 @@ def bag_waste(ctx):
                 add_soil(w, floor, "biohazard", 0.2)
             C.harm(w, "smeared_waste", item=target)
         add_waste(w, bag, "dog_waste", grams, source=target)
+        release_from_hands(w, target)
         w.destroy(target)
         if bag in state["entities"] and how != "bin":
             w.mut(bag)["sealed"] = False

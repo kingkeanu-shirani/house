@@ -379,9 +379,7 @@ def crate(ctx):
             B.record_intake(w, pid, {lrec.get("treat_kind", "treat"): C.num(lrec.get("g_per_treat"), 4.0)}, source="lure")
         else:
             from . import feeding
-            feeding.ingest_given(w, pid, lure)
-            release_from_hands(w, lure)
-            w.destroy(lure)
+            feeding.ingest_given(ctx, pid, lure)
         seconds += 6.0
     if pet.get("leashed") and pet.get("leash") in state["entities"]:
         lm = w.mut(pet["leash"])
