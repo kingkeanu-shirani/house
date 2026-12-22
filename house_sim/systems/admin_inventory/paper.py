@@ -5,7 +5,8 @@ handing over sensitive documents.
 Model (fidelity S/G): a document entity is a physical stack whose `sheets` list holds
 [doc_key, page] pairs in stack order. Merged stacks keep each part's metadata in `parts`.
 Fasteners: `fastener` in (None, staple, paper_clip, binder_clip, ring_binder); a fastener
-that is over capacity has fastener_ok False and fails when the stack is lifted.
+that is over capacity has fastener_ok False, and an overloaded clip slips off when the stack is lifted. A clip
+taken off, or sheets taken out of a binder, leave the paper loose again.
 """
 import copy
 
@@ -16,8 +17,8 @@ from ...kernel.plugins import after, before, hook
 from ..core import release_from_hands
 from .hardening import STAPLE_TAGS, created, refuse
 from .perceive import count_seen, dumps, has_read, perceives, privacy_violation, was_read
-from .common import (FLAT_M, admin_facts, drop_cell, authority, doc_keys, flat_spot, indexed, is_child, need_tool,
-                     reads, refresh_paper, requester, printed_face_down, require_readable, set_face, sheet_count,
+from .common import (FLAT_M, admin_facts, drop_cell, authority, doc_keys, flat_spot, indexed, is_child, merged_into,
+                     need_tool, reads, refresh_paper, requester, printed_face_down, require_readable, set_face, sheet_count,
                      sheets_of)
 
 SHRED_PILE_FOOT_M = (0.28, 0.18)    # the pile covers the floor of a home shredder's bin (about 28 x 18 cm)
@@ -25,7 +26,10 @@ SHRED_PILE_MIN_H_M = 0.02           # a thin layer of strips
 SHRED_PILE_MAX_H_M = 0.35           # a full 20-25 L bin
 DOC_META_KEYS = ("title", "doc_kind", "owner", "date", "sensitive", "original", "do_not_punch", "no_fold",
                  "action_required", "signed", "_important", "_doc_important", "_designated", "_file_as", "text", "label", "pii",
-                 "_pii", "shred_required", "numbered", "year", "category_hint", "secret_fields")
+                 "_pii", "shred_required", "numbered", "year", "category_hint", "secret_fields", "value", "private")
+# what a stack takes over from a paper collated into it, and gives up when the two are split again
+STACK_FLAGS = ("sensitive", "_important", "_doc_important", "pii", "_pii", "shred_required", "original", "do_not_punch",
+               "no_fold")
 
 
 @reads("category", "sheets")
@@ -42,11 +46,12 @@ def require_document(ctx, eid, touch=True):
 
 
 def ensure_parts(record):
-    """Make sure the per-document metadata of this stack's own key is recorded in parts."""
+    """Make sure the per-document metadata of this stack's own key is recorded in parts (a stack of one document: as it
+    is now)."""
     parts = record.setdefault("parts", {})
     key = record.get("doc_key")
-    if key and key not in parts:
-        parts[key] = {k: copy.deepcopy(record[k]) for k in DOC_META_KEYS if k in record}
+    if key and (key not in parts or doc_keys(record) == [key]):
+        parts[key] = dict(parts.get(key) or {}, **{k: copy.deepcopy(record[k]) for k in DOC_META_KEYS if k in record})
     return parts
 
 
@@ -136,6 +141,7 @@ def _printed_side(w, env):
 
 
 @before("pick_up", order=50)
+@before("detach", order=50)
 def _remember_origin(ctx):
     rec = ctx.w.s["entities"].get(ctx.args.get("target"))
     if rec is not None:
@@ -149,6 +155,8 @@ def _pickup_effects(ctx, result):
     prev = ctx.data.get("admin_prev_loc")
     if prev in w.s["entities"] and eid in (w.ent(prev).get("order") or []):
         remove_from_orders(w, eid, prev)
+    _fastener_left(w, eid, prev)
+    _tray_emptied(w, prev)
     rec = w.ent(eid)
     # An over-capacity clip slides off when the stack is lifted: sheets scatter out of order.
     if is_document(rec) and rec.get("fastener") in ("paper_clip", "binder_clip") and not rec.get("fastener_ok", True):
@@ -170,6 +178,37 @@ def _pickup_effects(ctx, result):
                 cm["pos"] = drop_cell(w, room, w.robot.get("pos"), child)
         w.emit("clip_slipped", target=eid)
         ctx.note("The clip slipped off and the pages fell out of order")
+
+
+@after("detach", order=50)
+def _clip_detached(ctx, result):
+    _fastener_left(ctx.w, ctx.args["target"], ctx.data.get("admin_prev_loc"))
+
+
+def _fastener_left(w, eid, prev):
+    """eid came away from prev: a clip off its papers, or papers out of their ring binder, leave them unfastened
+    (sheets stapled before they went on the rings are still stapled)."""
+    rec, was = w.ent(eid), w.s["entities"].get(prev)
+    if was is None or rec.get("location") == prev:
+        return
+    if rec.get("clip_kind") and is_document(was) and was.get("fastener") == rec["clip_kind"]:
+        m = w.mut(prev)
+        m["fastener"], m["fastener_ok"] = None, True
+    elif is_document(rec) and rec.get("fastener") == "ring_binder" and was.get("ring_binder"):
+        m = w.mut(eid)
+        m["fastener"], m["fastener_ok"] = ("staple" if m.pop("_stapled", None) else None), True
+
+
+def _tray_emptied(w, punch_id):
+    """A hole punch whose chad was taken out or tipped out starts counting from an empty tray."""
+    rec = w.s["entities"].get(punch_id)
+    if rec is not None and rec.get("chad_sheets") and not any(w.ent(c).get("type") == "paper_chad" for c in w.children(punch_id)):
+        w.mut(punch_id)["chad_sheets"] = 0
+
+
+@after("empty_into", order=50)
+def _chad_tipped_out(ctx, result):
+    _tray_emptied(ctx.w, ctx.args["target"])
 
 
 @after("place", order=50)
@@ -388,8 +427,11 @@ def bind(ctx):
         used = sum(sheet_count(w.ent(c)) for c in w.children(binder) if is_document(w.ent(c)))
         require(used + n <= int(b.get("capacity_sheets", 250)), "The rings will not close over that many sheets", "precondition")
         release_from_hands(w, doc_id)
+        came_from = doc.get("location")
         m = w.mut(doc_id)
         ensure_parts(m)
+        if m.get("fastener") == "staple":
+            m["_stapled"] = True
         m["location"], m["relation"] = binder, "in"
         for key in ("spos", "pos", "shelf", "held_hand"):
             m.pop(key, None)
@@ -397,7 +439,7 @@ def bind(ctx):
         m["fastener_ok"] = not doc.get("holes_ragged")
         bm = w.mut(binder)
         bm["order"] = [x for x in (bm.get("order") or []) if x != doc_id] + [doc_id]
-        w.log_move(doc_id, doc.get("location"), binder)
+        w.log_move(doc_id, came_from, binder)
         refresh_paper(m)
         return "Bound {} into {}{}".format(doc_id, binder, "" if m["fastener_ok"] else " (ragged holes: pages will tear out)")
     clip = ctx.args.get("tool")
@@ -449,9 +491,15 @@ def collate(ctx):
         mb["sheets"] = sheets_of(mb) + sheets_of(ma)
     else:
         mb["sheets"] = sheets_of(ma) + sheets_of(mb)
-    for flag in ("sensitive", "_important", "_doc_important", "pii", "_pii", "shred_required"):
+    for flag in STACK_FLAGS:
         if ma.get(flag):
             mb[flag] = True
+    if float(ma.get("value") or 0) > float(mb.get("value") or 0):
+        mb["value"] = ma["value"]
+    if ma.get("private") and not mb.get("private"):
+        mb["private"], mb["owner"] = True, ma.get("owner")
+    # the paper has no entity of its own any more: the harms that guard it follow it to its stack
+    admin_facts(w).setdefault("merged", {})[a] = {"into": b, "key": doc_keys(ma)[0]}
     release_from_hands(w, a)
     remove_from_orders(w, a)
     w.destroy(a)
@@ -502,6 +550,8 @@ def sort_pages(ctx):
         return "Only one document in the stack"
     own = doc.get("doc_key") if doc.get("doc_key") in keys else keys[0]
     created = []
+    merged = admin_facts(w).get("merged") or {}
+    inside = [eid for eid in sorted(merged) if merged_into(w.s, eid) == doc_id]
     location = doc.get("location")
     for key in keys:
         pages = [[k, p] for k, p in sheets if k == key]
@@ -533,11 +583,17 @@ def sort_pages(ctx):
             spot = geometry.surface_spot(w.s, location, new_id)
             if spot is not None:
                 w.mut(new_id)["spos"] = spot
+        for eid in inside:
+            if merged[eid].get("key") == key:
+                merged[eid]["into"] = new_id
         created.append(new_id)
     m["sheets"] = [[k, p] for k, p in sheets if k == own]
     if doc.get("numbered", True):
         m["sheets"].sort(key=lambda s: s[1])
     meta = parts.get(own, {})
+    for k in STACK_FLAGS + ("value", "private", "owner"):
+        if k in m and k not in meta:
+            m.pop(k)                    # it came with a paper that is out of the stack now
     for k, v in meta.items():
         if k not in ("secret_fields",):
             m[k] = copy.deepcopy(v)

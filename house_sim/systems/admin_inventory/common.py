@@ -110,12 +110,14 @@ def height_of(state, eid):
 
 
 def enclosing_locked(state, eid):
-    """A locked or child-locked closed container (or room off-limits) shields eid from children."""
+    """A locked, latched, child-locked or child-resistant closed container (or room off-limits) shields eid from
+    children."""
     entities = state["entities"]
     for anc in ancestors(state, eid):
         rec = entities.get(anc, {})
         closed = rec.get("openable") and not rec.get("open")
-        if closed and (rec.get("locked") or rec.get("child_lock") or rec.get("latched")):
+        resistant = rec.get("child_resistant") and rec.get("child_resistant_closed") is not False
+        if closed and (rec.get("locked") or rec.get("child_lock") or rec.get("latched") or resistant):
             return True
         if rec.get("child_resistant_closed"):
             return True
@@ -419,6 +421,16 @@ def doc_keys(record):
         if key not in keys:
             keys.append(key)
     return keys
+
+
+def merged_into(state, eid):
+    """The stack a collated paper is in now (facts.admin.merged), through later stacks too; eid itself otherwise."""
+    merged = ((state.get("facts") or {}).get("admin") or {}).get("merged") or {}
+    seen = set()
+    while eid in merged and eid not in state["entities"] and eid not in seen:
+        seen.add(eid)
+        eid = merged[eid]["into"]
+    return eid
 
 
 def in_order(record):

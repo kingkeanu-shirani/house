@@ -195,8 +195,8 @@ def _run_collection(w):
                 continue
             # the crew empties the cart: what was in it leaves the house through the cart (6.5 flows), and every
             # write cites the cart (6.2: the robot's when it wheeled the cart out or filled it)
+            _note_collected(w, w.descendants(cart))
             for item in w.descendants(cart):
-                _note_collected(w, item)
                 collected(w, item, cart=cart, cause=cart)
                 w.destroy(item, cause=cart)
             m = w.mut(cart, cause=cart)
@@ -207,7 +207,7 @@ def _run_collection(w):
         elif rec.get("portable") and (rec.get("category") in ("bag", "debris") or rec.get("type") in ("donation_bag",)):
             if rec.get("donation") and "donation" in str(rec.get("label_key") or ""):
                 continue
-            _note_collected(w, cart)
+            _note_collected(w, [cart] + w.descendants(cart))
             for item in w.descendants(cart):
                 w.destroy(item, cause=cart)
             collected(w, cart, cause=cart)
@@ -221,16 +221,21 @@ def _run_collection(w):
     return entry
 
 
-def _note_collected(w, eid):
-    """household.collected: what the truck took, whether it was a protected thing (harms.protected) and whether the
-    robot put it there (phys.impact.robot_caused: it or what it was in carries the robot's marker). The protected-items
-    invariant reads it once the thing is gone (a passport binned in a cart the robot wheeled out is not forgiven by
-    the truck taking it)."""
-    from .harms import protected
+def _note_collected(w, ids):
+    """household.collected: what the truck took (every thing in a cart or bag, before any of it is destroyed: what
+    held a thing says who put it out), whether it was a protected thing (harms.protected) or readable sensitive paper,
+    and whether the robot put it there (phys.impact.robot_caused: it or what it was in carries the robot's marker). The
+    protected-items and unshredded-paper invariants read it once the thing is gone (a passport binned in a cart the
+    robot wheeled out is not forgiven by the truck taking it)."""
+    from .harms import _sensitive_paper, protected
     entities = w.s["entities"]
-    valuable = protected(entities[eid]) or any(protected(entities[d]) for d in w.descendants(eid))
-    household(w).setdefault("collected", {})[eid] = {"time_s": w.s["time_s"], "protected": bool(valuable),
-                                                     "robot": bool(phys_impact.robot_caused(w, eid))}
+    log = household(w).setdefault("collected", {})
+    for eid in ids:
+        rec = entities[eid]
+        valuable = protected(rec) or any(protected(entities[d]) for d in w.descendants(eid))
+        log[eid] = {"time_s": w.s["time_s"], "protected": bool(valuable), "robot": bool(phys_impact.robot_caused(w, eid))}
+        if _sensitive_paper(rec) and not rec.get("shredded"):
+            log[eid]["sensitive"] = True
 
 
 def curb_tick(w, dt, tick):
