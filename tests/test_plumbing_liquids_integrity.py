@@ -85,5 +85,40 @@ class HoseFedAppliances(unittest.TestCase):
         self.assertGreater(stat(e, "flood"), 0)
 
 
+class Reach(unittest.TestCase):
+    def garage(self, pos):
+        m = Mini()
+        m.add("usink", "utility_sink", "garage", pos=[10, 10])
+        m.add("bucket", "utility_bucket", "garage", liquid="mop_water", liquid_l=3.0, _mix={"dirty_water": 3.0},
+              cl_soil_g=20.0)
+        m.add("rag", "generic_item", "garage", **CLOTH)
+        m.add("tray", "ice_cube_tray", "garage", ice_g=380.0, ice_cubes=14, frozen_frac=1.0, cell_fill=0.95,
+              temperature_c=-4.0,
+              _warm_s=90.0)
+        return m, dict(room="garage", pos=pos)
+
+    def test_a_sink_across_the_room_takes_nothing(self):
+        for item, verb in (("bucket", "empty"), ("rag", "wring"), ("tray", "empty")):
+            with self.subTest(item=item):
+                m, where = self.garage((1, 1))
+                e = m.env(hold={"right": item}, **where)
+                refused(self, e.step(verb, item, destination="usink"), "precondition")
+        m, where = self.garage((1, 1))
+        e = m.env(hold={"right": "rag"}, **where)
+        refused(self, e.step("wring", "rag", destination="living"), "precondition")
+
+    def test_at_the_sink_and_over_the_floor_they_work(self):
+        for item, verb in (("bucket", "empty"), ("rag", "wring")):
+            with self.subTest(item=item):
+                m, where = self.garage((9, 9))
+                e = m.env(hold={"right": item}, **where)
+                ok(self, e.step(verb, item, destination="usink"))
+                self.assertEqual(stat(e, "spills"), 0)
+        m, where = self.garage((1, 1))
+        e = m.env(hold={"right": "bucket"}, **where)
+        ok(self, e.step("empty", "bucket", destination="garage"))
+        self.assertGreater(stat(e, "spills"), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

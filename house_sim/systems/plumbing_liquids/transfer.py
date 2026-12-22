@@ -708,6 +708,21 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
                                                      ": " + "; ".join(notes) if notes else "")
 
 
+def at_destination(ctx, dest):
+    """What is poured, emptied or wrung out goes where the robot stands: the floor of its room, or a thing in sight and
+    within its reach (or in its other hand)."""
+    w = ctx.w
+    if dest in w.s["rooms"]:
+        require(dest == w.robot["room"], "Pour onto the floor of the room you are in", "precondition")
+        return
+    require(dest in w.s["entities"], "Unknown destination", "argument")
+    if dest not in w.held_items():
+        ctx.obj(dest, touch=False)
+        from ...kernel import geometry
+        problem = geometry.reach_problem(w.s, dest)
+        require(problem is None, problem or "", "precondition")
+
+
 @action("pour", params={"target": "entity", "destination": "target", "amount_l": {"type": "number", "optional": True, "min": 0.001, "max": 200.0},
                         "to_frac": {"type": "number", "optional": True, "min": 0.01, "max": 1.2},
                         "until": "?str:fill_line|brim", "rate": {"type": "str", "default": "normal", "choices": ["slow", "normal", "fast"]},
@@ -728,15 +743,7 @@ def pour(ctx):
     require(ctx.holding(src), "Pick up the container to pour from it", "precondition")
     require(dest != src, "Choose a different destination", "argument")
     V.refuse_novel(ctx, dest)           # liquid is not poured into or onto an unfamiliar thing
-    if dest not in w.s["rooms"]:
-        require(dest in w.s["entities"], "Unknown destination", "argument")
-        if dest not in w.held_items():
-            ctx.obj(dest, touch=False)
-            from ...kernel import geometry
-            problem = geometry.reach_problem(w.s, dest)
-            require(problem is None or "Crouch" in (problem or ""), problem or "", "precondition")
-    else:
-        require(dest == w.robot["room"], "Pour onto the floor of the room you are in", "precondition")
+    at_destination(ctx, dest)
     require(not closed_for_pouring(srec), "Open it first", "precondition")
     if is_food_liquid(srec) and L.liters(srec) <= 0:
         require("transfer" in ACTIONS, "Food liquids are poured with the food domain's transfer", "capability")
@@ -768,17 +775,14 @@ def empty(ctx):
     V.refuse_novel(ctx, dest)           # nothing is emptied into or onto an unfamiliar thing
     if srec.get("ice_tray"):
         from . import ice
+        at_destination(ctx, dest)
         return ice.empty_tray(ctx, src, dest, ctx.args["force"])
     if L.is_basin(srec) and srec.get("strainer"):
         return _empty_strainer(ctx, src, dest)
     require(ctx.holding(src), "Pick it up to empty it", "precondition")
     require(not closed_for_pouring(srec), "Open it first", "precondition")
     dest = disposal_sink(w, dest) or dest       # into the disposal: in through its sink's drain opening
-    if dest not in w.s["rooms"]:
-        require(dest in w.s["entities"], "Unknown destination", "argument")
-        ctx.obj(dest, touch=False)
-    else:
-        require(dest == w.robot["room"], "You can only empty it here", "precondition")
+    at_destination(ctx, dest)
     if is_food_liquid(srec) and L.liters(srec) <= 0:
         require("transfer" in ACTIONS, "Food liquids are moved with the food domain's transfer", "capability")
         return ctx.env.perform({"action": "transfer", "target": src, "destination": dest, "method": "pour", "fraction": 1.0}, ctx)
@@ -1171,6 +1175,7 @@ def wring(ctx):
     wetness = C.num(rec.get("wetness"))
     require(wetness > 0.35, "It is not wet enough to wring", "precondition")
     dest = ctx.args.get("destination") or w.robot["room"]
+    at_destination(ctx, dest)
     if ctx.args["method"] == "wringer":
         require(dest in w.s["entities"] and w.ent(dest).get("wringer"), "Use a bucket with a wringer as destination", "precondition")
     residual = 0.15 if ctx.args["method"] == "wringer" else 0.3
@@ -1187,8 +1192,6 @@ def wring(ctx):
     m["wetness"] = residual
     if soil:
         m["soil_load"] = C.rnd(soil * 0.6, 3)
-    if dest in w.s["entities"]:
-        ctx.obj(dest, touch=False)
     over = deliver(ctx, dest, parcel, source=target, how="wring")
     if over:
         spill_near(w, dest, over, "wring")
