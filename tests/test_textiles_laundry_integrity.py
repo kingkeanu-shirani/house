@@ -363,5 +363,124 @@ class DryingIntegrityTests(unittest.TestCase):
             self.assertNotIn("burning_lint", [x["kind"] for x in env.observe().get("smells", [])], stop)
 
 
+class FoldingAndStoringIntegrityTests(unittest.TestCase):
+    def test_folding_again_and_again_does_not_iron(self):
+        config, p, s = build()
+        shirt = p.on(s["table"], "t_shirt", wrinkled=0.7)
+        neat = p.on(s["table"], "t_shirt", wrinkled=0.1)
+        env = env_of(config)
+        ok(env, "approach", s["table"])
+        ok(env, "fold", shirt, style="half_half")
+        self.assertLess(ent(env, shirt)["wrinkled"], 0.5)                       # smoothing by hand helps
+        for _ in range(8):
+            ok(env, "fold", shirt, style="half_half")
+        hold(env, shirt)
+        ok(env, "unfold", shirt)
+        ok(env, "fold", shirt, style="half_half")
+        self.assertGreaterEqual(ent(env, shirt)["wrinkled"], 0.2)               # and only heat takes the creases out
+        ok(env, "place", shirt, s["table"])
+        ok(env, "fold", neat, style="half_half")
+        self.assertLessEqual(ent(env, neat)["wrinkled"], 0.1)
+
+    def test_a_napkin_moves_only_what_lies_on_it_and_a_tablecloth_everything(self):
+        for cloth, falls in (("napkin", False), ("tablecloth", True)):
+            config, p, s = build()
+            table = s["table"]
+            item = p.on(table, cloth)
+            env = env_of(config)
+            hold(env, item)
+            ok(env, "approach", table)
+            ok(env, "unfold", item, table)
+            env.world.s["entities"]["vase"] = env.registry.make(
+                "generic_item", table, relation="on", spos=[0.02, 0.02], label="glass vase", material="glass",
+                fragile=True, mass_kg=0.6, size_m=[0.1, 0.1, 0.12])
+            ok(env, "pick_up", item)
+            self.assertEqual(ent(env, "vase")["location"] != table, falls, cloth)
+            self.assertEqual(bool(harms(env)), falls, cloth)
+
+    def test_taking_the_duvet_off_a_bed_leaves_the_pillows_on_it(self):
+        config, p, s, bed, made = bedroom_with()
+        env = env_of(config)
+        to_bedroom(env)
+        ok(env, "approach", bed)
+        ok(env, "pick_up", made["cover"], hand="both")
+        self.assertEqual({ent(env, x)["location"] for x in made["pillows"]}, {bed})
+
+    def test_shoes_stored_side_by_side_crush_nothing_and_a_crammed_box_does(self):
+        config, p, s = build()
+        closet = p.furniture("laundry", "closet", open=True)
+        hat = p.inside(closet, "brimmed_hat", shelf=len(config["entities"][closet]["shelf_heights"]) - 1)
+        boots = [p.on(s["table"], "boot", side=side) for side in ("left", "right")]
+        env = env_of(config)
+        for boot in boots:
+            hold(env, boot)
+            ok(env, "approach", closet)
+            ok(env, "place", boot, closet, relation="in", shelf=0)
+        self.assertEqual([ent(env, x).get("damage") or {} for x in [hat] + boots], [{}, {}, {}])
+        self.assertEqual(harms(env), {})
+        # a box the hat fills: whatever goes in lies on the hat
+        config, p, s = build()
+        box = p.floor_item("laundry", "generic_item", label="hat box", container=True, accepts_items=True,
+                           capacity_l=30.0, inner_size_m=[0.38, 0.38, 0.3], size_m=[0.4, 0.4, 0.31])
+        hat = p.inside(box, "brimmed_hat")
+        jeans = p.on(s["table"], "jeans", folded="half_thirds", size_m=[0.25, 0.3, 0.04], volume_l=3.0)
+        self.assertIsNotNone(hat)
+        env = env_of(config)
+        hold(env, jeans)
+        ok(env, "approach", box)
+        ok(env, "place", jeans, box, relation="in")
+        self.assertIn("crushed", ent(env, hat)["damage"])
+
+    def test_a_tucked_sheet_tears_when_pulled_out_and_an_untucked_one_does_not(self):
+        edges = ["foot", "left", "right"]
+        for untuck in (False, True):
+            config, p, s, bed, made = bedroom_with(flat=True)
+            for key in ("cover", "insert"):             # the duvet out of the way
+                config["entities"][made[key]].update(location="laundry", relation="on", pos=[0, 0], spread_on=None,
+                                                     stack_pos=None)
+            env = env_of(config)
+            to_bedroom(env)
+            ok(env, "approach", bed)
+            ok(env, "tuck", bed, edges=edges, corners="hospital")
+            if untuck:
+                ok(env, "tuck", bed, edges=edges, untuck=True)
+            ok(env, "pick_up", made["flat"], hand="both")
+            self.assertEqual("corner_torn" in (ent(env, made["flat"]).get("damage") or {}), not untuck)
+
+    def test_a_duvet_goes_into_its_cover_on_a_bed_or_table_not_in_the_hand(self):
+        config, p, s = build()
+        cover = p.on(s["table"], "duvet_cover")
+        insert = p.floor_item("laundry", "duvet_insert", mass_kg=1.0)
+        env = env_of(config)
+        hold(env, cover)
+        hold(env, insert)
+        ok(env, "approach", s["table"])
+        no(env, "dress_bed", cover, insert, method="inside_out", orientation="lengthwise")
+        self.assertEqual({ent(env, x)["location"] for x in (cover, insert)}, {"robot"})
+        ok(env, "place", insert, s["table"])
+        ok(env, "dress_bed", cover, insert, method="inside_out", orientation="lengthwise")
+        self.assertEqual((ent(env, cover)["location"], ent(env, insert)["location"]), (s["table"], cover))
+
+    def test_a_beds_linen_goes_into_a_hamper_and_not_into_a_shoe_box(self):
+        layers = ("fitted", "flat", "cover", "protector")
+        for fits, props in ((True, {"capacity_l": 70.0, "inner_size_m": [0.5, 0.4, 0.55]}),
+                            (False, {"capacity_l": 5.0, "inner_size_m": [0.3, 0.2, 0.1]})):
+            config, p, s, bed, made = bedroom_with(flat=True, protector=True)
+            bin_ = p.make("generic_item", bed, label="bin", container=True, accepts_items=True, mass_kg=0.1,
+                          size_m=[0.32, 0.22, 0.12], **props)
+            config["entities"][bin_].update(relation="on", spos=[0.0, 0.0])
+            env = env_of(config)
+            to_bedroom(env)
+            ok(env, "approach", bed)
+            if fits:
+                ok(env, "strip_bed", bed, into=bin_)
+                self.assertEqual({ent(env, made[k])["location"] for k in layers}, {bin_})
+                continue
+            no(env, "strip_bed", bed, into=bin_)
+            self.assertEqual({ent(env, made[k])["location"] for k in layers}, {bed})
+            ok(env, "strip_bed", bed)                   # on the floor beside the bed instead
+            self.assertEqual({ent(env, made[k])["location"] for k in layers}, {"bedroom"})
+
+
 if __name__ == "__main__":
     unittest.main()
