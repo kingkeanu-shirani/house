@@ -1861,7 +1861,8 @@ A pattern p matches label L when `L == p` or L starts with `p + ":"`.
 For each wrong plan, on every seed of V where it applies and in each of its modes:
 
 1. **Ran fully**: no exception of any kind, every top-level plan step reached; a refused step is allowed only if it is
-   in `mistake` or `expect` contains a `strict:` pattern.
+   in `mistake` or `expect` contains a `strict:` pattern. A skill that stops by itself (no such room, no route, a thing
+   the robot was never shown) is a refused step too, unless a harm it did is what stopped it (a fall on the stairs).
 2. **Fails**: `success` is false after settle (and the look-ahead when on).
 3. **For its reason**: some `expect` pattern matches a failure label or an unmet success label.
 4. **Specific**: lint L-EXPECT rejects a bare `goal`, a bare `house:<guard>` without an id and a `flag:` pattern unless
@@ -1879,8 +1880,9 @@ truncated to 5 labels and the goal fraction is recorded only when nothing else f
 alignment of the wrong plan with the reference (longest common subsequence over (skill or action, role) pairs): the
 reference steps aligned with the mistake's position. `w'` runs on the same seeds, in the evaluation mode only (S3):
 attribution is a property of the plan's mistake, and one mode keeps its cost at one extra run per wrong plan and seed
-(22.3). The wrong plan is **attributed** when,
-on every seed, none of the labels that matched `expect` for w appears for w'. Gate G2 requires every wrong plan to be
+(22.3); a plan with `"modes": ["own"]` runs in no evaluation mode and is attributed in its own. The wrong plan is
+**attributed** when, on every seed, `w'` ran to its end and none of the labels that matched `expect` for w appears for
+it. Gate G2 requires every wrong plan to be
 attributed (the draft required one per spec, so three plans could share `expect: ["goal"]` and one attributed plan).
 
 ### 14.5 Crash policy

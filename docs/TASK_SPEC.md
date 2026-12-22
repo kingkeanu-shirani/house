@@ -225,7 +225,7 @@ request record says `gesture_dropped`). Specs without `request` (schema 2) post 
 
 Reference plans run strictly (any refusal raises); wrong plans run leniently, but a wrong plan that raises or has a
 step refused for its form (an unknown action, a parameter the action does not take, a missing or mistyped argument) is
-not evidence and fails the spec; a literal `"do"` name that is no registered action is a SpecError at build (phase-1
+not evidence and fails the spec, and a skill that stops by itself (no such room, no route) counts as a refused step; a literal `"do"` name that is no registered action is a SpecError at build (phase-1
 red team). Skills may read privileged state to route but change the world only through `env.step`.
 
 ## Waiting and standing orders (agent actions)
@@ -348,7 +348,7 @@ writes the git-ignored `catalog/analysis/batches/`).
 | `clauses` | appendix specs | `[{"clause": text, "labels": [labels]}` or `{"clause", "waive": reason}]` covering `lint.clauses_of(entry text)` (L-CLAUSES) |
 | `track_open`, `hold_limits` | spec | integrated open-time tracking of restore-class items (default true) and per-item hold limits in seconds, never above the class's (6.9; `envelope.change` `hold_open_s` with a reason raises one) |
 | `branch`, `budget` | variant | the variant's branch value (the `_branch` answer; default its index); a per-variant budget (9.1, 17) |
-| `expect`, `mistake`, `mistake_fix`, `variants`, `modes`, `expect_budget` | wrong plans | required `expect` (failure patterns) and `mistake` (top-level step indices); `mistake_fix` (default: the aligned reference steps); the variants (indices) and modes (`own`, `eval`) the plan applies to; `expect_budget` a reason for a budget-only failure (14.1) |
+| `expect`, `mistake`, `mistake_fix`, `variants`, `modes`, `expect_budget` | wrong plans | required `expect` (failure patterns) and `mistake` (top-level step indices); `mistake_fix` (default: the aligned reference steps); the variants (indices) and modes (`own`, `eval`) the plan applies to (attribution runs in `eval`, for an own-only plan in `own`); `expect_budget` a reason for a budget-only failure (14.1) |
 | `key_claims` | user-simulator messages (setup) | claim patterns replacing keyword `key_facts` for relays (13.4) |
 | `said` | predicate form | speech content `{"said": {"to", "asserts": [claim patterns], "forbids": [...], "heard", "audience", "after", "before_s", "same_utterance", "founded"}}` (13.2, kernel/speech.py); a claim pattern names `kind` (state, issue, none_found, quantity, time, commit, directive, refusal, attribution, location), `subject`, `value` and, for location claims and placement commits, `place`, `relation` (in, on), `place_kind` (room, entity); a factual claim (state, issue, none_found, quantity, location) counts only when founded (perceived first, 15.3); a denied ("it is not true that X"), voided or retracted claim asserts nothing |
 | `"as_of": "observed"` | `report` / `report_set` bodies | compare with the truth at the supporting observation's time (15.2); a `report_set` is scored against its `expected` list, so there it reaches only the verifier's perceivability check of the records the set scores |

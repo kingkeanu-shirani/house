@@ -1689,7 +1689,7 @@ unmet, said=())`, `formula_budget(references, explores)`, `budget_check(spec, mo
 pass that cannot run is an `L-DYNAMIC` error, `DYNAMIC_LINT_ID`). A reference record carries `spec_error`,
 `error_category` (WP11's `PlanError.category`), `operates_appliances` and `phases` (per-phase figures; `budget_check`
 adds rows `"<variant> phase <id>"`); a wrong-plan record `refused_categories`, and `judge_wrong` marks a refused
-mistake step `UnrealisedMistake`.
+mistake step `UnrealisedMistake` (a skill that stopped by its own PlanError counts as refused: `Runner._gave_up`).
 `runner.build(spec, seed=0, registry=None, camera=None, perception=None, gen=None, hardening=None, audit=False)`
 gives a schema-4 task its hardening block (settle, look-ahead, envelope, protections, labels, bound answers) and
 the run's budget (`runner.episode_budget(chosen, phases=None) -> {"steps", "time_s"}`: a phased spec without its own
@@ -1740,7 +1740,8 @@ defaults to `full`; `HOUSE_SIM_VERIFY_LEVEL`).
 person or pet before it reads them: an unbound value (None, empty, not a string) or one that names nothing raises
 `PlanError("<skill>: <param> is unbound ...")` instead of a TypeError / KeyError (14.5). `PlanError.category`
 (set only on PlanErrors skills.py raises itself): `"argument"` (a binding that names nothing: a spec failure, 16.3)
-or `"route"` (a walk with no way through: a navigation failure); a refused step's PlanError carries none (its category
+or `"route"` (a walk with no way through: a navigation failure); the runner sets `"perception"` when a step names a
+thing the robot has not been shown; a refused step's PlanError carries none (its category
 is `runner.refusals[-1][1]`). `put(r, obj, dest, relation=None, spos=None, shelf=None, cell=None, orientation=None,
 grip=None, avoid=None, close=False)` opens (and unlocks with a held key) a closed destination and the closed
 containers around it, sets a two-handed load down when it needs a free hand, and with `close=True` closes and relocks

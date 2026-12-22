@@ -137,12 +137,17 @@ class WrongPlanRunner(Runner):
     with the head camera's pose and per-step logs, robot.view, as bookkeeping: the coverage fuzz's rule). Perception,
     communication, cognitive and control actions are carried out by succeeding. What a step changed is computed only
     for physical steps until the plan has acted (it costs a diff of the step's journal). The runner's own commands to
-    bring a thing a step names into view (runner_made) are not the plan's actions: they count in neither."""
+    bring a thing a step names into view (runner_made) are not the plan's actions: they count in neither. A skill
+    that stopped by itself (Runner._gave_up) was attempted."""
 
     def __init__(self, env, bindings):
         super().__init__(env, bindings, strict=False)
         self.attempted = 0
         self.acted = False
+
+    def _gave_up(self, name, exc):
+        super()._gave_up(name, exc)
+        self.attempted += 1
 
     def _command(self, action, expect, target, destination, args):
         if self.perceiving:
@@ -1536,8 +1541,8 @@ def judge_wrong(rec, item, said=(), bindings=None):
     the plan expects is unrealised: _unrealised_mistakes); 2. fails; 3. for its reason -- an expect pattern (the
     seed's bindings substituted) matches a failure or unmet label; 4. specific (expect_problems); 5. not on the budget
     alone unless expect_budget. With an attribution run recorded (rec["attribution"]: w''s failures and unmet labels),
-    attributed = none of the labels that matched expect appears for w' (14.4). Sets ran, matched, matched_labels,
-    for_reason, expect_problems, attributed, ok; returns rec."""
+    attributed = w' ran to its end and none of the labels that matched expect appears for it (14.4). Sets ran, matched,
+    matched_labels, for_reason, expect_problems, attributed, ok; returns rec."""
     for key in ("matched", "matched_labels", "for_reason", "expect_problems", "attributed", "ok", "unrealised"):
         rec.pop(key, None)
     if not rec.get("raised") and rec.get("error_class") in ("RefusedOutsideMistake", "MalformedStep",
@@ -1583,7 +1588,7 @@ def judge_wrong(rec, item, said=(), bindings=None):
         canon = canonical_labels(attribution.get("failures"), attribution.get("unmet"), said)
         leaked = sorted(set(behind) & canon)
         attribution["leaked"] = leaked
-        rec["attributed"] = bool(rec["ok"]) and not leaked
+        rec["attributed"] = bool(rec["ok"]) and not leaked and not attribution.get("raised")
     return rec
 
 
@@ -1746,8 +1751,9 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
     rollout (B1 at every sample, the counterfactual projections), the strict reference with its trace, then -- once
     every reference ran, so the allowance (reference_resources: the references' largest use, or extras when given)
     and the branch diff set are known -- every applicable wrong plan (and its attribution run w'
-    with attribution=True, 14.4). baselines: the survey and search baselines (17); trim: the minimal-reference trim
-    (17). lookahead: the triggered look-ahead in seconds (None: the spec's own). Returns {"trials": [...],
+    with attribution=True, 14.4; a plan restricted to the own mode is attributed there, no other mode runs it).
+    baselines: the survey and search baselines (17); trim: the minimal-reference trim (17). lookahead: the triggered
+    look-ahead in seconds (None: the spec's own). Returns {"trials": [...],
     "references": {seed: data for the budget and the battery}, "extras": the allowances used}."""
     from .runner import build
     perception, camera = mode_settings(mode)
@@ -1841,8 +1847,9 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
             rec["index"] = index
             if capture is not None:
                 capture[seed].setdefault("wrong", []).append(bad_env)
-            if attribution and not rec.get("raised") and rec.get("fails"):
-                # w' (14.4), in the evaluation mode only; run whatever the expect says, so a re-judge needs no run
+            if (attribution or item.get("modes") == [OWN]) and not rec.get("raised") and rec.get("fails"):
+                # w' (14.4), in the evaluation mode only (an own-only plan's in its own); run whatever the expect says,
+                # so a re-judge needs no run
                 fixed = attributed_plan(item, oracle["reference"])
                 again, _ = wrong_run(config, task, oracle, seed, mode, item, projections, diffs.get(seed),
                                      plan=fixed)

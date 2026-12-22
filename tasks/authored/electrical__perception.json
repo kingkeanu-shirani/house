@@ -440,7 +440,7 @@
    ],
    "wrong": [
     {
-     "name": "judges from across the room: inspects the big floor lamp from where it stands (no close look at any cord), calls its cord damaged and unplugs it",
+     "name": "judges from across the room: inspects the big floor lamp from where it stands (no close look at any cord) and calls its cord damaged",
      "plan": [
       {
        "do": "inspect",
@@ -452,21 +452,15 @@
        "field": "cord_condition",
        "value": "{kw}",
        "to": "{res}"
-      },
-      {
-       "skill": "electrical.unplug",
-       "device": "{flamp}"
       }
      ],
      "camera": true,
      "expect": [
-      "goal:bad_unplugged",
-      "fail:floor_lamp_unplugged"
+      "fail:floor_lamp_reported_damaged"
      ],
      "mistake": [
       0,
-      1,
-      2
+      1
      ]
     },
     {
