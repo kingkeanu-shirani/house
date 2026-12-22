@@ -690,6 +690,12 @@ def pet_reach_m(pet):
     return PET_REACH_M.get(species, 0.5)
 
 
+def pet_loose(pet):
+    """A pet that walks about the house: not in a cage, crate, tank or carrier, nor gone (a fish never does)."""
+    return not (pet.get("enclosure") or pet.get("caged") or pet.get("crated") or pet.get("inside") or pet.get("escaped")
+                or pet.get("away") or pet.get("species") == "fish")
+
+
 def pets_in(state, rid):
     return sorted(pid for pid, p in state.get("pets", {}).items() if p.get("location") == rid)
 

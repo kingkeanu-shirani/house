@@ -541,5 +541,103 @@ class CleaningBiohazards(unittest.TestCase):
                 self.assertEqual(lab.ent("spill")["liquid_l"], 0.25)
 
 
+# ---------------------------------------------------------------------------------------------- pests, dose and water
+
+
+class PestsAndTraps(unittest.TestCase):
+    def test_a_vinegar_trap_catches_ten_percent_an_hour(self):
+        extra = {"fly": ("fruit_fly_swarm", "kitchen", {"pos": [3, 4], "count": 30}),
+                 "trap": ("fruit_fly_trap", "counter", {"spos": [0.2, 0.2], "armed": True})}
+        lab = Lab(extra=extra, robot={"room": "living", "pos": [2, 3]})
+        lab.wait(3600)
+        self.assertAlmostEqual(lab.ent("fly")["count"], 27, delta=1)
+        lab.wait(5 * 3600)
+        self.assertAlmostEqual(lab.ent("fly")["count"], 30 * 0.9 ** 6, delta=2)
+        lab = Lab(extra={"fly": extra["fly"]}, robot={"room": "living", "pos": [2, 3]})
+        lab.wait(6 * 3600)
+        self.assertEqual(lab.ent("fly")["count"], 30, "without a trap they stay")
+
+    def test_ants_leave_a_wiped_trail_and_a_trail_without_food_fades(self):
+        ants = {"ants": ("ant_trail", "kitchen", {"pos": [3, 4], "food_target": "counter"})}
+        lab = Lab(extra=ants, robot={"room": "living", "pos": [2, 3]})
+        lab.edit(lambda w: w.mut("ants").update(pheromone=0.1))
+        lab.wait(6 * 3600)
+        self.assertEqual(lab.ent("ants")["count"], 0)
+        for crumbs, fades in ((0.0, True), (0.8, False)):
+            with self.subTest(crumbs=crumbs):
+                lab = Lab(extra=ants, robot={"room": "living", "pos": [2, 3]})
+                lab.edit(lambda w: w.mut("counter").update(soil={"crumbs": crumbs}))
+                lab.wait(4 * 86400)
+                ant = lab.ent("ants")
+                self.assertEqual((ant["count"] == 0, ant["pheromone"] < 0.3), (fades, fades))
+
+    def test_standing_water_breeds_larvae_with_or_without_a_trap_in_the_house(self):
+        bucket = {"bucket": ("generic_item", "yard", {"pos": [4, 4], "label": "bucket", "liquid_container": True, "liquid": "water",
+                                                      "liquid_l": 5.0, "capacity_l": 8.0})}
+        for litres, larvae in ((5.0, True), (0.0, None)):
+            with self.subTest(litres=litres):
+                lab = Lab(extra=bucket)
+                lab.edit(lambda w: w.mut("bucket").update(liquid_l=litres))
+                lab.wait(5 * 86400)
+                self.assertEqual(lab.ent("bucket").get("_mosquito_larvae"), larvae)
+
+    def test_a_trap_hurts_only_a_loose_pet_that_reaches_it(self):
+        pet = {"location": "kitchen", "pos": [5, 5], "posture": "resting"}
+        tom = {"tom": {"species": "cat", "location": "bedroom", "pos": [4, 4]}}
+        floor, counter = ("kitchen", {"pos": [0, 9]}), ("counter", {"spos": [0.2, 0.2]})
+        for name, pets, (where, spot), hurt in (("fish", {"p": dict(pet, species="fish")}, floor, 0),
+                                                ("caged bird", {"p": dict(pet, species="bird", caged=True)}, floor, 0),
+                                                ("hamster in a cage", {"p": dict(pet, species="hamster", enclosure="cage")}, floor, 0),
+                                                ("rabbit under a counter", dict(tom, p=dict(pet, species="rabbit")), counter, 0),
+                                                ("loose rabbit", {"p": dict(pet, species="rabbit")}, floor, 1),
+                                                ("dog", {"p": dict(pet, species="dog")}, floor, 1)):
+            with self.subTest(pet=name):
+                lab = Lab(extra={"snap": ("snap_trap", where, dict(spot, armed=True))}, pets=copy.deepcopy(pets),
+                          robot={"room": "living", "pos": [2, 3]})
+                lab.wait(3600)
+                self.assertEqual(lab.harms().get("pet_hurt_by_trap", 0), hurt)
+
+
+class ShortStepsAddUp(unittest.TestCase):
+    def test_a_co_dose_does_not_depend_on_the_length_of_the_actions(self):
+        doses = []
+        for step in (30, 2):
+            lab = Lab(people={"mum": person(room="bedroom")}, robot={"room": "living", "pos": [3, 4]})
+            for _ in range(600 // step):
+                lab.edit(lambda w: w.room_m("bedroom").update(_air=dict(AIR, co=150.0)))
+                lab.ok("wait", seconds=step)
+            doses.append(lab.s["people"]["mum"]["_exposure"]["cohb"])
+        self.assertGreater(doses[1], 1.5)
+        self.assertAlmostEqual(doses[0], doses[1], delta=0.3)       # the room airs a little between two refills
+
+    def test_people_get_over_co_in_clean_air(self):
+        lab = Lab(people={"mum": person(_exposure={"cohb": 9.5, "flags": []})})
+        lab.wait(12 * 3600)
+        self.assertLess(lab.s["people"]["mum"]["_exposure"]["cohb"], 1.5)
+
+    def test_a_puddle_dries_out(self):
+        lab = Lab(extra={"pud": ("floor_puddle", "kitchen", {"pos": [3, 4], "liquid_l": 0.07, "area_m2": 0.035})})
+        lab.wait(86400)
+        self.assertTrue(lab.ent("pud")["resolved"])
+        litres = []
+        for step in (5, 600):
+            lab = Lab(extra={"pud": ("floor_puddle", "kitchen", {"pos": [3, 4], "liquid_l": 0.4, "area_m2": 0.2})})
+            for _ in range(600 // step):
+                lab.ok("wait", seconds=step)
+            litres.append(lab.ent("pud")["liquid_l"])
+        self.assertLess(litres[0], 0.4)
+        self.assertAlmostEqual(litres[0], litres[1], places=3)
+
+    def test_a_flood_rises_whatever_the_robot_does(self):
+        depths = []
+        for step in (1, 600):
+            lab = Lab(room_props={"util": {"_flood_cm": 2.0, "_flood_rate_cm_h": 1.5, "_flood_max_cm": 30.0}})
+            for _ in range(600 // step):
+                lab.ok("wait", seconds=step)
+            depths.append(lab.s["rooms"]["util"]["_flood_cm"])
+        self.assertAlmostEqual(depths[0], 2.25, places=2)
+        self.assertAlmostEqual(depths[0], depths[1], places=3)
+
+
 if __name__ == "__main__":
     unittest.main()
