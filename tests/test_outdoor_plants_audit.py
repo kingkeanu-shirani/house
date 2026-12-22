@@ -337,5 +337,26 @@ class ShallowFingerTests(Case):
         self.assertEqual(self.advice(0.14, 5.0)["advice"], "needs water")
 
 
+class HardenedPotTests(Case):
+    def set_out(self, days):
+        y = Yard()
+        y.c["entities"]["fern"].update(type="seedling", species="tomato", role="crop", health=1.0)
+        y.c["entities"]["fern"]["is_a"] = y.reg.make("seedling", "pot")["is_a"]
+        y.c["entities"]["pot"]["hardened_days"] = days
+        env = y.env()
+        do(self, env, "transplant", "fern", destination=y.bed, spos=[0.4, 0.5])
+        return env
+
+    def test_a_seedling_hardened_off_in_its_pot_is_hardened_off(self):
+        env = self.set_out(10.0)
+        self.assertFalse(status(env, "fern").get("not_hardened"))
+        self.assertEqual((stat(env, "plant_harm"), ent(env, "fern")["health"]), (0, 1.0))
+
+    def test_one_that_never_stood_outside_still_suffers(self):
+        env = self.set_out(2.0)
+        self.assertTrue(status(env, "fern")["not_hardened"])
+        self.assertEqual(stat(env, "plant_harm"), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -736,7 +736,8 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
         candidates = None
     crop = source.get("species") if candidates else sow_rec.get("crop")
     p = profile(crop)
-    hardened = float(source.get("hardened_days", 0.0)) >= 7.0
+    pot = w.s["entities"].get(source.get("location")) or {}         # a potted seedling hardens off in its pot
+    hardened = max(float(rec.get("hardened_days", 0.0)) for rec in (source, pot)) >= 7.0
     created = []
     n = max(1, int(count or 1))
     if candidates is None:
