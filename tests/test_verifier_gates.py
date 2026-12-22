@@ -388,5 +388,21 @@ class HeldoutStageTests(unittest.TestCase):
             self.assertIsNone(debug(heldout=seeds.HELDOUT_N, gen=2))        # what a schema-4 spec runs with anyway
 
 
+class CacheTests(unittest.TestCase):
+    def test_a_machine_failure_is_not_stored(self):
+        load_domains()
+        folder = tempfile.mkdtemp(prefix="gates_cache_")
+        self.addCleanup(shutil.rmtree, folder, True)
+        job = (book_spec(), [0], verify.OWN, None, None, False, False, False, 0.0, folder)
+        with mock.patch.object(runner, "build", side_effect=MemoryError("the machine ran out")):
+            self.assertTrue(verify._mode_job(job)["trials"][0]["harness_error"])
+        again = verify._mode_job(job)
+        self.assertNotIn("cached", again)
+        self.assertTrue(verify._core([again])["ok"])
+        hit = verify._mode_job(job)
+        self.assertTrue(hit["cached"])
+        self.assertEqual(hit["run_cpu_s"], again["run_cpu_s"])          # what the battery's CPU cap counts (22.6)
+
+
 if __name__ == "__main__":
     unittest.main()

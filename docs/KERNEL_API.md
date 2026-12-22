@@ -1731,7 +1731,8 @@ domain=None, level=None, cpu_s=None)`, `checklog.entries(catalog_id=None, root=N
 `reports/cache/runs/`, 2 GB LRU; a hit is re-judged, never re-run): `runcache.key(kind, payload)`, `runcache.get(k,
 root=None)`, `runcache.put(k, value, root=None, max_bytes=...)`, `runcache.prune(...)`, `runcache.sim_spec(spec)`,
 `runcache.enabled()`, `runcache.environment()` (the loaded domains, systems, actions, skills, switches and Python
-version: part of every key, so a run made with other domains is never reused). CLI (21.1): `python -m house_sim --check FILE [--ids ID ...] [--level quick|standard|full]
+version: part of every key, so a run made with other domains is never reused); a job with a harness error and a private
+held-out seed are never stored. CLI (21.1): `python -m house_sim --check FILE [--ids ID ...] [--level quick|standard|full]
 [--battery all|none|B2,B3,...] [--mustpass all|none] [--modes own,eval] [--seeds S ...] [--heldout N] [--explain DIR]
 [--json OUT] [--workers N] [--no-cache]` (the schema-4 block of 21.2; exit status by the level's gates; `--seeds`,
 `--battery`, `--mustpass` other than `all`, `--modes own`, `--heldout` other than 10 and a `--gen` other than the

@@ -2479,7 +2479,7 @@ def _mode_job(args):
     out = mode_trials(spec, seeds, mode, gen=gen, extras=extras, attribution=attribution, baselines=baselines,
                       trim=trim, lookahead=lookahead)
     out["cpu_s"] = out["run_cpu_s"] = round(time.process_time() - started, 3)       # a hit keeps what the run took
-    if k is not None:
+    if k is not None and not _harness_errors([out]):        # a machine that ran out of memory is not the spec's result
         runcache.put(k, out, None if cache is True else cache)
     return out
 
