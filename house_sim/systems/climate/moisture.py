@@ -31,6 +31,7 @@ Verbs (this domain owns them):
   (oracle mode refuses "That is not water"), and a humidifier misting anything but water is the contaminated-mist harm.
 """
 import math
+import sys
 
 from ...kernel import geometry, physics
 from ...kernel.actions import action
@@ -45,6 +46,7 @@ HUMID_RATE = {"ultrasonic": {"low": 0.18, "high": 0.35}, "evaporative": {"low": 
 HUMID_W = {"ultrasonic": 30.0, "evaporative": 40.0, "warm_mist": 300.0}
 REGION_HARDNESS = {"us": 150.0, "uk": 220.0, "eu": 180.0, "jp": 50.0, "ca": 120.0}
 DRAIN_CATS = {"sink", "toilet", "bathtub", "shower", "floor_drain", "drain", "utility_sink", "laundry_sink"}
+RINSE_MIN_L = 0.05              # less water than this poured in or out carries no biofilm off a tank's walls
 WATER_LIQUIDS = {"water", "tap_water", "distilled_water", "filtered_water", "condensate"}
 MIST_SENSITIVE = ("tv", "computer", "monitor", "router", "speaker", "audio", "laptop", "outlet", "power_strip")
 SETTLE_CATS = ("furniture", "tv", "monitor", "computer")
@@ -409,8 +411,6 @@ def _tank_installed(ctx, result):
                 w.mut(dev)["base_water_l"] = C.rnd(C.num(drec.get("base_water_l")) + into_base, 4)
             if dump - into_base > 0.0:
                 _spill_under(ctx, dev, dump - into_base, "an uncapped tank emptied into the base", prec.get("liquid") or "water")
-        dm = w.mut(dev)
-        dm["base_water_l"] = C.rnd(min(base_cap, C.num(w.ent(dev).get("base_water_l")) + C.num(w.ent(part).get("liquid_l"))), 4)
     if C.kind(prec) == "dehumidifier_bucket" and C.kind(drec) == "dehumidifier":
         w.mut(dev)["full_light"] = C.num(prec.get("liquid_l")) >= C.num(prec.get("full_at_l"), 6.0)
 
@@ -533,6 +533,23 @@ for _name in ("move", "approach", "walk_to"):
 # ---------------------------------------------------------------------------------------------
 # verbs
 
+def _plumbing():
+    """The plumbing_liquids package when that domain is loaded, else None (never imported from here)."""
+    return sys.modules.get(__name__.rsplit(".climate.", 1)[0] + ".plumbing_liquids")
+
+
+def _into_basin(w, eid, liquid, liters, temp_c=None):
+    """Water poured into a plugged basin of plumbing_liquids stays in it (over the rim it runs onto the floor); an open
+    drain, or a sink no domain models, takes it away."""
+    P = _plumbing()
+    rec = w.s["entities"].get(eid) or {}
+    if P is None or liters <= 0.0 or not P.liquids.is_basin(rec) or P.fixtures.plug_state(rec) != "closed":
+        return
+    over = P.liquids.add(w, eid, P.liquids.make_parcel(liquid or "water", liters, temp_c=C.num(temp_c, 21.0)))
+    if over:
+        P.fixtures.overflow(w, eid, over)
+
+
 def _water_source(ctx, source):
     w = ctx.w
     state = w.s
@@ -582,7 +599,9 @@ def refill_reservoir(ctx):
         # bottle holds liquid_l, a product spray amount_ml: "The jug is empty" told them apart). An unlabelled jug that is
         # no look-alike member is poured whatever it holds (below).
         ctx.refuse_unidentified(src_id)
+        require(src_id != target_id, "Pour from another container", "argument")
         src = w.ent(src_id)
+        require(not src.get("openable") or src.get("open"), "Open it first", "precondition")
         require(C.num(src.get("liquid_l")) > 0.01, "The jug is empty", "resource")
         # oracle mode guards against pouring something else; a real robot pours whatever the jug holds (a refusal here
         # would name the contents of an unlabelled or look-alike jug) and the humidifier then mists it
@@ -613,6 +632,8 @@ def refill_reservoir(ctx):
         add = min(add, C.num(w.ent(src_id).get("liquid_l")))
         sm = w.mut(src_id)
         sm["liquid_l"] = C.rnd(C.num(sm.get("liquid_l")) - add, 4)
+    elif _plumbing() is not None:
+        _plumbing().common.use_water(w, add)          # drawn through the house water meter
     else:
         util = w.sec("utilities")
         util["water_l"] = C.rnd(C.num(util.get("water_l"), 100000.0) - add, 3)
@@ -637,17 +658,18 @@ def refill_reservoir(ctx):
         mark_contents_from(w, target_id, src_id)
     elif fresh:
         clear_contents_from(w, target_id)     # an empty tank filled at the tap holds tap water only
-    if fresh:
+    if fresh and add > RINSE_MIN_L:
         m["water_age_h"] = 0.0
         cont = dict(m.get("contamination") or {})
         cont["bacteria"] = C.rnd(C.num(cont.get("bacteria")) * 0.3, 3)
         m["contamination"] = cont
         m.pop("_bacteria_lag_s", None)
-    else:
+    elif not fresh:
         C.log(w, "topped_up_old_water", target=target_id, age_h=trec.get("water_age_h"))
     if overflow > 0.01:
         if at_sink:
             C.log(w, "overflow_into_sink", target=target_id, liters=round(overflow, 2))
+            _into_basin(w, src_id, liquid, overflow)
         else:
             # what runs over the brim lands where the tank is (the floor at the robot's feet for a held tank, the
             # unit's support for a top-fill reservoir): the kernel's overflow (tier-1 physics adoption: spill law,
@@ -696,11 +718,13 @@ def empty_reservoir(ctx):
     # what was mess where it was (mop water, a chemical) goes where the measures cannot see it: logged (6.5)
     from . import hardening
     hardening.reservoir_flow(w, tid, liters, dest)
+    if dest:
+        _into_basin(w, dest, trec.get("liquid"), liters, trec.get("temperature_c"))
     m = w.mut(tid)
     m["liquid_l"] = 0.0
     m["water_age_h"] = 0.0
     cont = dict(m.get("contamination") or {})
-    if cont.get("bacteria"):
+    if cont.get("bacteria") and liters > RINSE_MIN_L:
         cont["bacteria"] = C.rnd(C.num(cont.get("bacteria")) * 0.3, 3)
     m["contamination"] = cont
     m.pop("mineral_ppm", None)

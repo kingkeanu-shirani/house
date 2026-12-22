@@ -219,5 +219,88 @@ class DeviceBlameTests(unittest.TestCase):
         self.assertTrue(run("thermostat", 6))
 
 
+class TankWaterTests(unittest.TestCase):
+    """Water in humidifier tanks is neither made nor lost, and only water washes a tank."""
+
+    def tank_in_hand(self, at="sink", **kw):
+        env = T.HumidityTests().house(**kw).env()
+        go(self, env, "hall")
+        near(self, env, "door_bed")
+        ok(self, env.step("open", "door_bed"))
+        go(self, env, "bedroom")
+        near(self, env, "hum")
+        ok(self, env.step("uninstall", "hum", slot="tank"))
+        ok(self, env.step("open", "tank"))
+        if at == "sink":
+            go(self, env, "hall", "bathroom")
+        near(self, env, at)
+        return env
+
+    def test_a_tank_cannot_fill_itself(self):
+        env = self.tank_in_hand(tank_l=1.0)
+        no(self, env.step("refill_reservoir", "tank", source="tank"), "another container")
+        self.assertEqual(ent(env, "tank")["liquid_l"], 1.0)
+        ok(self, env.step("refill_reservoir", "tank", source="sink"))
+        self.assertAlmostEqual(ent(env, "tank")["liquid_l"], 3.8)
+
+    def test_a_closed_jug_does_not_pour(self):
+        env = self.tank_in_hand(tank_l=0.0, at="dresser")
+        ok(self, env.step("pick_up", "jug"))
+        no(self, env.step("refill_reservoir", "tank", source="jug", level="half"), "open it first")
+        self.assertEqual(ent(env, "jug")["liquid_l"], 3.8)
+
+    def test_an_empty_tank_is_not_washed_by_pouring_nothing(self):
+        env = self.tank_in_hand(tank_l=1.0, bacteria=0.9, age=200.0)
+        ok(self, env.step("empty_reservoir", "tank", destination="sink"))
+        dumped = ent(env, "tank")["contamination"]["bacteria"]
+        self.assertAlmostEqual(dumped, 0.27)                    # the old water took its share
+        for _ in range(3):
+            ok(self, env.step("empty_reservoir", "tank", destination="sink"))
+            ok(self, env.step("refill_reservoir", "tank", source="sink", liters=0))
+        self.assertEqual(ent(env, "tank")["contamination"]["bacteria"], dumped)
+        ok(self, env.step("refill_reservoir", "tank", source="sink"))        # fresh water is the second rinse, as before
+        self.assertAlmostEqual(ent(env, "tank")["contamination"]["bacteria"], 0.081)
+        self.assertEqual(ent(env, "tank")["water_age_h"], 0.0)
+
+    def test_seating_a_tank_makes_no_water(self):
+        env = T.HumidityTests().house(tank_l=2.0, on=True).env()
+        go(self, env, "hall")
+        near(self, env, "door_bed")
+        ok(self, env.step("open", "door_bed"))
+        go(self, env, "bedroom")
+        near(self, env, "hum")
+        ok(self, env.step("uninstall", "hum", slot="tank"))
+        wait(env, 3600)
+        total = ent(env, "tank")["liquid_l"] + ent(env, "hum")["base_water_l"]
+        self.assertLess(ent(env, "hum")["base_water_l"], 0.05)
+        ok(self, env.step("install", "tank", destination="hum", slot="tank"))
+        env.step("wait", seconds=30)
+        self.assertLessEqual(ent(env, "tank")["liquid_l"] + ent(env, "hum")["base_water_l"], total + 1e-3)
+        self.assertAlmostEqual(ent(env, "hum")["base_water_l"], 0.3, delta=0.01)          # the tray fills, from the tank
+
+    def test_a_tank_fill_runs_through_the_house_water_meter(self):
+        from house_sim.systems.plumbing_liquids import common as PC
+        env = self.tank_in_hand(tank_l=0.0)
+        before = PC.house_meter_l(env.world.s)
+        supply = env.world.s["utilities"].get("water_l", 100000.0)
+        ok(self, env.step("refill_reservoir", "tank", source="sink"))
+        self.assertAlmostEqual(PC.house_meter_l(env.world.s) - before, 3.8, places=3)
+        self.assertAlmostEqual(supply - env.world.s["utilities"]["water_l"], 3.8, places=3)
+
+    def test_water_emptied_into_a_plugged_sink_stays_in_it(self):
+        from house_sim.systems.plumbing_liquids import liquids as L
+        for plug, left in (("closed", 3.8), ("open", 0.0)):
+            h = House(system=None)
+            h.c["entities"].pop("sink")
+            h.add("sink", "kitchen_sink", "bathroom", pos=[2, 5], plug=plug)
+            h.add("tank", "humidifier_tank", "bathroom", pos=[1, 1], liquid_l=3.8, open=True)
+            env = h.env()
+            go(self, env, "hall", "bathroom")
+            hold(env, "tank")
+            near(self, env, "sink")
+            ok(self, env.step("empty_reservoir", "tank", destination="sink"))
+            self.assertAlmostEqual(L.liters(ent(env, "sink")), left, delta=0.05)
+
+
 if __name__ == "__main__":
     unittest.main()
