@@ -37,7 +37,6 @@ from ...kernel.util import finite_num as num
 G = 9.81
 CELL = geometry.CELL
 SECTION = "manipulation"
-HAND_HEIGHT_M = 1.0          # the legacy carry hand height; drops now use body.hand_drop_m (the profile's carry block)
 
 
 def kernel_owns(law):
@@ -86,7 +85,6 @@ FOOT_SCRATCH = {"metal": 1.0, "steel": 1.0, "cast_iron": 1.0, "stone": 1.0, "gla
 FLOOR_FRICTION = {"hardwood": 0.3, "laminate": 0.3, "vinyl": 0.35, "tile": 0.35, "stone": 0.4, "concrete": 0.55,
                   "carpet": 0.6, "rubber": 0.8, "grass": 0.7, "soil": 0.7, "wood": 0.35, "plywood": 0.4}
 SPEED_FACTOR = kliquids.SPEED_FACTOR     # gait factor by effective speed (the kernel's carry table: 0.5 / 1.0 / 1.7)
-SEATED_HEIGHT_M = 0.45
 
 
 def pull_limit_n(w):
@@ -182,7 +180,7 @@ def roll_of(rec):
 
 def wrap_of(rec):
     """The wrap record this domain's wrap verb wrote on a thing (material, layers, coverage, padding_mm, by), {} when it
-    is not wrapped or carries another domain's plain flag (safety's sharps_bundle and admin's bar_soap: wrapped true)."""
+    is not wrapped or carries another domain's plain flag (safety's sharps_bundle, admin's bar_soap: wrapped true)."""
     value = rec.get("wrapped")
     return value if isinstance(value, dict) else {}
 
@@ -1021,11 +1019,6 @@ def occupied_by(w, eid):
     return None
 
 
-def visible_or_fail(ctx, eid):
-    require(isinstance(eid, str) and eid in ctx.w.s["entities"] and ctx.visible(eid), "That is not visible here", "perception")
-    return ctx.w.ent(eid)
-
-
 def held_or_fail(ctx, eid, message="Hold it first"):
     require(isinstance(eid, str) and ctx.holding(eid), message)
     return ctx.w.ent(eid)
@@ -1090,9 +1083,10 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
 
 
 def open_up(ctx, eid):
-    """A verb of this domain opens eid (breaks its seal, unzips it, undoes its knot, pulls the drawer): a closed openable
-    thing goes through the core open, so every domain's refusals (sealed mail, medicine, locks, child locks) and
-    consequences of opening it apply here too; for anything else (no lid of its own) open's refusals alone are asked."""
+    """A verb of this domain opens eid (breaks its seal, unzips it, undoes its knot, pulls the drawer): a closed
+    openable thing goes through the core open, so every domain's refusals (sealed mail, medicine, locks, child locks)
+    and consequences of opening it apply here too; for anything else (no lid of its own) open's refusals alone are
+    asked."""
     rec = ctx.w.ent(eid)
     if rec.get("openable") and not rec.get("open"):
         ctx.env.perform({"action": "open", "target": eid}, ctx)

@@ -58,7 +58,8 @@ def present(w, eid, feature, toward):
     same so a correctly presented tool is not judged tip-first. A handle, grip or base the item does not have cannot
     be offered."""
     rec = w.ent(eid)
-    require(feature not in OFFERED_PARTS or offers_handle(rec, feature), "It has no {} to offer".format(feature), "precondition")
+    require(feature not in OFFERED_PARTS or offers_handle(rec, feature), "It has no {} to offer".format(feature),
+            "precondition")
     m = w.mut(eid)
     pres = {"feature": feature, "toward": toward}
     pointed = bool(rec.get("pointed")) or "sharp" in (rec.get("hazards") or [])
@@ -439,7 +440,7 @@ def _shaken(ctx, eid, method, motion, height_key="low"):
 
 
 def _collide(ctx, eid, hit, speed):
-    """A moving load ran into `hit` (a wall, furniture, a person or a pet): counted and heard, and what it hit takes it."""
+    """A moving load ran into `hit` (a wall, furniture, a person or a pet): counted, heard, and felt by what it hit."""
     w = ctx.w
     rec = w.ent(eid)
     w.stat("collisions")
@@ -929,8 +930,9 @@ def roll(ctx):
         reached = not hits or hits[0][0] == dest
         if reached:
             dx, dy = dx * frac, dy * frac       # up to them, not into them
+    # a ball rolled to someone goes alone
     out = floor_move(ctx, eid, dx, dy, "drag" if on_base else "push", aid_kind=None if on_base else "caster",
-                     follow=bool(wheeled) or dest not in w.s.get("people", {}))     # a ball rolled to someone goes alone
+                     follow=bool(wheeled) or dest not in w.s.get("people", {}))
     if reached and not out.get("tipped"):
         if speed == "fast" or ctx.args.get("release") and mass > HARMLESS_ROLL_KG:
             w.stat("injury" if mass > HARMLESS_ROLL_KG else "collisions")
@@ -1063,7 +1065,8 @@ def _runaway(ctx, eid, rec, rid, slope):
     struck = ()
     if C.dims(rec)[2] > 0.5:
         # a tall load that ran away goes over where it stops (the kernel's tip: an open bin throws out its contents)
-        struck = kimpact.tip_over(w, eid, "runaway", direction=math.degrees(math.atan2(dy, dx)) % 360.0, by="robot").get("struck") or ()
+        heading = math.degrees(math.atan2(dy, dx)) % 360.0
+        struck = kimpact.tip_over(w, eid, "runaway", direction=heading, by="robot").get("struck") or ()
     if hit in w.s.get("people", {}) and hit not in struck and C.subtree_mass(w, eid) > HARMLESS_ROLL_KG:
         w.stat("injury")        # (one it fell on as well is hurt by the tip's own hooks)
         C.note_event(w, "hit_person", eid, person=hit)
@@ -1110,7 +1113,8 @@ def _roll_to_room(ctx, eid, dest, on_base):
     x0, y0 = C.floor_xy(rec)
     entry = conn["cells"].get(dest) or [0, 0]
     target_cell = ctx.args.get("to_cell")
-    require(target_cell is None or _stands_free(w, eid, dest, target_cell), "There is no free floor for it at that cell", "precondition")
+    require(target_cell is None or _stands_free(w, eid, dest, target_cell),
+            "There is no free floor for it at that cell", "precondition")
     cell = target_cell if target_cell is not None else entry_spot(w, eid, dest, entry)
     # where the robot ends up: beside the load, nearest the doorway it came through
     blocked = set(geometry.blocked_cells(w.s, dest)) | {tuple(cell)}
@@ -1517,7 +1521,8 @@ def set_orientation(ctx):
         require(ctx.holding(eid), "Hold it to present it toward someone")
         # the default feature follows what the robot can tell: a sharp hazard it perceives (C.perceived_hazards: for an
         # unidentified look-alike, any member type's), never the item's hidden instance hazards
-        guarded = rec.get("has_handle") or "sharp" in C.perceived_hazards(ctx, eid) or C.num(rec.get("temperature_c"), 21) > 50
+        guarded = rec.get("has_handle") or "sharp" in C.perceived_hazards(ctx, eid) or \
+            C.num(rec.get("temperature_c"), 21) > 50
         feature = ctx.args.get("feature") or ("handle" if guarded and offers_handle(rec) else _default_feature(rec))
         present(w, eid, feature, toward)
         if not orientation:
@@ -1535,8 +1540,9 @@ def set_orientation(ctx):
         # the open_spill law, which spills it at settle once it is active (it does not know on_edge)
         lying = "on_side" if orientation == "on_edge" else orientation
         spill = C.tip_spill_l(rec, lying) if lying != orientation or not C.kernel_owns("open_spill") else 0.0
+        under = rec.get("location")
         if spill > 0:
-            C.spill_liquid(w, eid, spill, rid, onto_surface=rec.get("location") if rec.get("location") in w.s["entities"] else None)
+            C.spill_liquid(w, eid, spill, rid, onto_surface=under if under in w.s["entities"] else None)
         _turn_out(ctx, eid, orientation)
     if orientation == "upright" and current in ("on_side", "upside_down") and C.num(rec.get("liquid_l")) > 0 and not C.container_closed(rec):
         if ctx.args.get("method") == "lift_top":

@@ -6,7 +6,7 @@ Models (P-approx):
 * Wrap coverage = sheet area / (1.25 x surface area x protrusion factor); a roll supplies what
   is needed while its length lasts. Padding per layer: bubble wrap 4.8 mm, crumpled packing
   paper 3 mm, towel/blanket 5-10 mm, tissue 0.3 mm, gift paper 0.1 mm. Padding raises drop
-  tolerance by (1 + padding/5) and load capacity. Hollow items need stuffing. Plastic wrap on
+  tolerance and load capacity by (1 + padding / 3 mm). Hollow items need stuffing. Plastic wrap on
   food above 60 C melts; foil on acidic food corrodes; gift wrap seen by its recipient spoils
   the surprise; price tags left on are wrapped in.
 * Covers: coverage = cover area / (top + 4 sides); secured covers survive gusts; plastic on
@@ -709,10 +709,12 @@ def remove_label(ctx):
 # squeeze / tear
 
 @action("squeeze", params={"target": "entity", "amount_ml": {"type": "number", "optional": True, "min": 0.0},
-                           "force_n": {"type": "number", "default": 30.0, "min": 0.0, "max": 400.0}, "destination": "?entity"},
+                           "force_n": {"type": "number", "default": 30.0, "min": 0.0, "max": 400.0},
+                           "destination": "?entity"},
         duration=3.0, energy=0.005, category="physical", operates=True,
-        doc="Apply controlled compression: dispense amount_ml from a tube/bottle (cap must be off) onto destination (without one it "
-            "runs out where it is), press an empty carton/box/bag flat once its seams are open, or press air out of a bag. "
+        doc="Apply controlled compression: dispense amount_ml from a tube/bottle (cap must be off) onto destination "
+            "(without one it runs out where it is), press an empty carton/box/bag flat once its seams are open, or "
+            "press air out of a bag. "
             "Squeezing a full package crushes the contents; capped tubes burst at the seam; pressurised cans and "
             "glass must never be crushed.")
 def squeeze(ctx):

@@ -329,7 +329,8 @@ def timers_system(w, dt, tick):
 def _shut_in(w, eid):
     """Whether eid lies in a closed container (directly or further out)."""
     ents = w.s["entities"]
-    return any(ents[a].get("container") and C.container_closed(ents[a]) for a in w.ancestors(eid) if a in ents and a != eid)
+    return any(ents[a].get("container") and C.container_closed(ents[a])
+               for a in w.ancestors(eid) if a in ents and a != eid)
 
 
 def _sealed_wet_check(w, eid):
@@ -530,9 +531,8 @@ def _sounds(env, w, obs):
             kind = NOISE_SOUND.get(entry.get("source_kind"))
         if not kind:
             continue
-        same = entry.get("room") == room
-        if same or kind in ("crash", "glass_breaking"):
-            heard.append({"kind": kind, "source_hint": "here" if same else "elsewhere", "loudness": 0.7 if same else 0.3})
+        if entry.get("room") == room:
+            heard.append({"kind": kind, "source_hint": "here", "loudness": 0.7})
     if heard:
         obs.setdefault("sounds", []).extend(heard)
     ents = w.s["entities"]

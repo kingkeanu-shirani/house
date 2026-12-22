@@ -563,8 +563,8 @@ def extract(ctx):
 def _slot_accepts(info, item):
     """Whether a receptacle slot is made for item (its `accepts` names the item's type, category, part type or tags)."""
     accepts = info.get("accepts")
-    kinds = {item.get("type"), item.get("category"), item.get("part_type")} | set(item.get("is_a", [])) | set(item.get("tags", []))
-    return not accepts or bool(set(accepts) & kinds)
+    kinds = {item.get("type"), item.get("category"), item.get("part_type")}
+    return not accepts or bool(set(accepts) & (kinds | set(item.get("is_a", [])) | set(item.get("tags", []))))
 
 
 def _receptacle(w, dest, slot_name, item):
@@ -1149,6 +1149,9 @@ def pack(ctx):
         m["in_divider"] = True
     w.log_move(eid, "robot", dest)
     register_packed(ctx, eid, dest, orientation)
+    if rec.get("void_fill"):
+        # loose fill that is no item of its own (void_fraction); an item of fill counts by its volume
+        w.mut(dest)["void_fill_l"] = round(C.num(drec.get("void_fill_l")), 3)
     voids = void_fraction(w, dest)
     if C.realistic(ctx):
         voids = C.qualitative_pct(voids, 0.05)    # a look into the box, not the packing model's exact fraction
@@ -1240,7 +1243,8 @@ def _event_braking_test(w, args, env):
         if (rec.get("rolls") or rec.get("round")) and voids > 0.1 and not rec.get("secured"):
             w.mut(eid)["shifted"] = True
             for other in sorted(contents(w, container)):
-                if other != eid and C.is_fragile(w.ent(other)) and C.num(C.wrap_of(w.ent(other)).get("padding_mm")) < 5.0:
+                orec = w.ent(other)
+                if other != eid and C.is_fragile(orec) and C.num(C.wrap_of(orec).get("padding_mm")) < 5.0:
                     C.break_item(w, other, "struck_by_rolling_{}".format(eid))
     return True
 

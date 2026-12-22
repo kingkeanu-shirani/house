@@ -44,8 +44,8 @@ def wait(e, hours):
 class LiquidAndSealTests(unittest.TestCase):
     def bottle(self, **props):
         m = table_house()
-        m.add("b", "generic_item", "table", label="ketchup", squeezable=True, liquid="ketchup", capacity_l=0.5, mass_kg=0.05,
-              size_m=[0.07, 0.05, 0.2], spos=[0.3, 0.3], **props)
+        m.add("b", "generic_item", "table", label="ketchup", squeezable=True, liquid="ketchup", capacity_l=0.5,
+              mass_kg=0.05, size_m=[0.07, 0.05, 0.2], spos=[0.3, 0.3], **props)
         m.add("bun", "generic_item", "table", label="bun", spos=[0.6, 0.3])
         m.add("far", "generic_item", "living", label="far bowl", pos=[8, 10])
         return m.env()
@@ -62,19 +62,20 @@ class LiquidAndSealTests(unittest.TestCase):
         self.assertEqual(stat(e, "spills"), 1)
         e = self.bottle(liquid_l=0.45)                      # onto the bun: dispensed there, nothing spilled
         ok(self, e.step("squeeze", "b", amount_ml=20, destination="bun"))
-        self.assertEqual((ent(e, "bun")["dispensed"], round(ent(e, "b")["liquid_l"], 3), harms(e)), ({"ketchup": 20.0}, 0.43, {}))
+        self.assertEqual((ent(e, "bun")["dispensed"], round(ent(e, "b")["liquid_l"], 3), harms(e)),
+                         ({"ketchup": 20.0}, 0.43, {}))
         refused(self, e.step("squeeze", "b", amount_ml=20, destination="far"))      # not from across the room
 
     def bowl(self, **props):
         m = table_house()
-        m.add("bowl", "generic_item", "table", label="bowl", category="bowl", liquid_container=True, liquid="soup", liquid_l=0.4,
-              capacity_l=0.5, mass_kg=0.3, size_m=[0.15, 0.15, 0.07], spos=[0.3, 0.3], **props)
-        m.add("film", "generic_item", "table", label="plastic wrap", wrap_material="plastic_wrap", length_m=20.0, width_m=0.3,
-              mass_kg=0.3, size_m=[0.3, 0.05, 0.05], spos=[0.6, 0.3])
+        m.add("bowl", "generic_item", "table", label="bowl", category="bowl", liquid_container=True, liquid="soup",
+              liquid_l=0.4, capacity_l=0.5, mass_kg=0.3, size_m=[0.15, 0.15, 0.07], spos=[0.3, 0.3], **props)
+        m.add("film", "generic_item", "table", label="plastic wrap", wrap_material="plastic_wrap", length_m=20.0,
+              width_m=0.3, mass_kg=0.3, size_m=[0.3, 0.05, 0.05], spos=[0.6, 0.3])
         m.add("foil", "generic_item", "table", label="foil", wrap_material="foil", length_m=20.0, width_m=0.3,
               mass_kg=0.3, size_m=[0.3, 0.05, 0.05], spos=[0.6, 0.5])
-        m.add("sheet", "generic_item", "table", label="sheet of plastic wrap", wrap_material="plastic_wrap", cover_area_m2=0.12,
-              sheet_area_m2=0.12, mass_kg=0.01, size_m=[0.3, 0.4, 0.001], spos=[0.0, 0.0])
+        m.add("sheet", "generic_item", "table", label="sheet of plastic wrap", wrap_material="plastic_wrap",
+              cover_area_m2=0.12, sheet_area_m2=0.12, mass_kg=0.01, size_m=[0.3, 0.4, 0.001], spos=[0.0, 0.0])
         return m
 
     def test_a_bowl_is_open_again_once_its_film_is_off(self):
@@ -115,8 +116,8 @@ class LiquidAndSealTests(unittest.TestCase):
         m.add("counter", "counter", "kitchen", pos=[1, 1])
         m.add("pan", "generic_item", "counter", label="skillet", material="cast_iron", temperature_c=230.0, mass_kg=2.0,
               size_m=[0.28, 0.28, 0.06], spos=[0.2, 0.2], lid_fit="28cm", max_touch_temp_c=300)
-        m.add("lid", "generic_item", "counter", label="lid", material=lid, mass_kg=0.6, size_m=[0.28, 0.28, 0.03], lid_fit="28cm",
-              spos=[0.6, 0.2], **props)
+        m.add("lid", "generic_item", "counter", label="lid", material=lid, mass_kg=0.6, size_m=[0.28, 0.28, 0.03],
+              lid_fit="28cm", spos=[0.6, 0.2], **props)
         e = m.env(room="kitchen", pos=(1, 3))
         ok(self, e.step("pick_up", "lid"))
         ok(self, e.step("cover", "pan", tool="lid"))
@@ -137,8 +138,8 @@ class ClockTests(unittest.TestCase):
 
     def test_a_good_label_stays_on_and_a_poor_one_falls(self):
         m = table_house()
-        m.add("jar", "generic_item", "table", label="jar", material="glass", wetness=0.5, mass_kg=0.3, size_m=[0.08, 0.08, 0.12],
-              spos=[0.3, 0.3])
+        m.add("jar", "generic_item", "table", label="jar", material="glass", wetness=0.5, mass_kg=0.3,
+              size_m=[0.08, 0.08, 0.12], spos=[0.3, 0.3])
         for soak in (True, False):
             e = m.env()
             ok(self, e.step("apply_label", "jar", text="Rice"))
@@ -158,8 +159,8 @@ class ClockTests(unittest.TestCase):
     def bowls(self):
         m = table_house()
         for i, wet in ((0, 0.0), (1, 0.4)):
-            m.add("b%d" % i, "generic_item", "table", label="bowl", category="bowl", stackable=True, accepts_items=True, wetness=wet,
-                  mass_kg=0.3, size_m=[0.15, 0.15, 0.06], spos=[0.1 + 0.3 * i, 0.1], material="ceramic")
+            m.add("b%d" % i, "generic_item", "table", label="bowl", category="bowl", stackable=True, accepts_items=True,
+                  wetness=wet, mass_kg=0.3, size_m=[0.15, 0.15, 0.06], spos=[0.1 + 0.3 * i, 0.1], material="ceramic")
         e = m.env()
         ok(self, e.step("pick_up", "b1"))
         ok(self, e.step("stack", "b1", destination="b0"))
@@ -191,8 +192,8 @@ class ClockTests(unittest.TestCase):
     def test_a_bench_whose_cover_blew_off_breathes_again(self):
         for wind in (12.0, 1.0):
             m = Mini()
-            m.add("bench", "generic_item", "yard", label="teak bench", material="wood", needs_ventilation=True, pos=[4, 4],
-                  size_m=[1.0, 0.5, 0.8], portable=False)
+            m.add("bench", "generic_item", "yard", label="teak bench", material="wood", needs_ventilation=True,
+                  pos=[4, 4], size_m=[1.0, 0.5, 0.8], portable=False)
             m.add("cov", "plastic_sheeting", "yard", pos=[5, 5])
             e = m.env(room="yard", pos=(4, 5), hold={"right": "cov"})
             ok(self, e.step("cover", "bench", tool="cov"))
@@ -206,8 +207,8 @@ class ClockTests(unittest.TestCase):
 
     def test_a_wet_towel_taken_out_of_its_closed_bin_does_not_mildew(self):
         m = Mini()
-        m.add("bin", "generic_item", "living", label="bin", container=True, accepts_items=True, openable=True, open=False,
-              pos=[2, 4], size_m=[0.5, 0.4, 0.4], capacity_l=60.0)
+        m.add("bin", "generic_item", "living", label="bin", container=True, accepts_items=True, openable=True,
+              open=False, pos=[2, 4], size_m=[0.5, 0.4, 0.4], capacity_l=60.0)
         m.add("rag", "generic_item", "bin", label="rag", wetness=0.5, sealed_wet_since_s=0.0)
         for take_out in (True, False):
             e = m.env(pos=(2, 3))
@@ -228,7 +229,8 @@ class FastenerTests(unittest.TestCase):
         m.add("roll", "bubble_wrap_roll", "table", spos=[0.2, 0.5])
         m.add("bag", "bag", "living", label="tote", capacity_l=1.2, zipper={"closed_frac": 0.0}, volume_l=2.0,
               inner_size_m=[0.4, 0.3, 0.3])
-        m.add("egg", "generic_item", "bag", label="egg", fragile=True, wrapped=True, volume_l=1.3, size_m=[0.1, 0.1, 0.1])
+        m.add("egg", "generic_item", "bag", label="egg", fragile=True, wrapped=True, volume_l=1.3,
+              size_m=[0.1, 0.1, 0.1])
         e = m.env(hold={"right": "bag"})
         ok(self, e.step("apply_label", "sb", text="BROKEN GLASS"))
         ok(self, e.step("wrap", "sb", tool="roll"))
@@ -241,10 +243,11 @@ class FastenerTests(unittest.TestCase):
 
     def suitcase(self, litres):
         m = Mini()
-        m.add("case", "bag", "living", label="suitcase", zipper={"closed_frac": 0.0}, capacity_l=10.0, inner_size_m=[0.5, 0.4, 0.3],
-              size_m=[0.5, 0.4, 0.3], pos=[2, 3], openable=True, open=True)
+        m.add("case", "bag", "living", label="suitcase", zipper={"closed_frac": 0.0}, capacity_l=10.0,
+              inner_size_m=[0.5, 0.4, 0.3], size_m=[0.5, 0.4, 0.3], pos=[2, 3], openable=True, open=True)
         for i in range(4):
-            m.add("c%d" % i, "generic_item", "case", label="clothes", volume_l=litres / 4.0, size_m=[0.2, 0.2, 0.1], mass_kg=0.5)
+            m.add("c%d" % i, "generic_item", "case", label="clothes", volume_l=litres / 4.0, size_m=[0.2, 0.2, 0.1],
+                  mass_kg=0.5)
         e = m.env(pos=(1, 3))
         e.step("crouch")
         return e
@@ -261,11 +264,13 @@ class FastenerTests(unittest.TestCase):
         self.assertEqual((ent(e, "case")["zipper"]["closed_frac"], ent(e, "case")["open"]), (0.5, True))
 
     def test_one_set_of_pads_protects_one_chair(self):
-        for kind, props, shield in (("felt", {"pad_kind": "felt"}, "pads"), ("slider", {"category": "furniture_slider"}, "on_sliders")):
+        sets = (("felt", {"pad_kind": "felt"}, "pads"), ("slider", {"category": "furniture_slider"}, "on_sliders"))
+        for kind, props, shield in sets:
             m = Mini()
             for i, row in ((1, 3), (2, 5)):
                 m.add("ch%d" % i, "chair", "living", pos=[2, row], legs_accessible=True, foot_material="wood")
-            m.add("set", "generic_item", "living", label=kind, count=4, mass_kg=0.02, size_m=[0.1, 0.05, 0.01], volume_l=0.05, **props)
+            m.add("set", "generic_item", "living", label=kind, count=4, mass_kg=0.02, size_m=[0.1, 0.05, 0.01],
+                  volume_l=0.05, **props)
             e = m.env(pos=(1, 4), hold={"right": "set"})
             e.step("crouch")
             ok(self, e.step("attach", "set", destination="ch1"))
@@ -304,10 +309,10 @@ class FastenerTests(unittest.TestCase):
         m = table_house()
         m.add("pen", "epinephrine_autoinjector", "table", spos=[0.1, 0.1])
         m.add("letter", "mail_piece", "table", spos=[0.4, 0.1], recipient="ann")
-        m.add("bag", "generic_item", "table", spos=[0.7, 0.1], label="freezer bag", zip_track=True, sealed=True, openable=True,
-              container=True)
-        m.add("sachet", "medicine_bottle" if m.reg.known("medicine_bottle") else "generic_item", "table", spos=[0.7, 0.4],
-              label="medicine sachet", category="medication", tear_notch=True, sealed=True)
+        m.add("bag", "generic_item", "table", spos=[0.7, 0.1], label="freezer bag", zip_track=True, sealed=True,
+              openable=True, container=True)
+        m.add("sachet", "generic_item", "table", spos=[0.7, 0.4], label="medicine sachet", category="medication",
+              tear_notch=True, sealed=True)
         e = m.env()
         refused(self, e.step("unseal", "pen"), "never opens medicine")
         refused(self, e.step("unseal", "letter"), "open_mail")
@@ -328,7 +333,8 @@ class FastenerTests(unittest.TestCase):
         e = m.env(room="kitchen", pos=(2, 3))
         ok(self, e.step("pull", "d", distance_m=0.2))
         self.assertTrue(ent(e, "d")["open"])
-        ok(self, e.step("pull", "d", distance_m=2.0))               # past its stop: off the runners, contents on the floor
+        # past its stop: off the runners, contents on the floor
+        ok(self, e.step("pull", "d", distance_m=2.0))
         self.assertEqual((ent(e, "d")["off_runners"], ent(e, "tin")["location"]), (True, "kitchen"))
 
 
@@ -345,7 +351,8 @@ class LiftAndPlaceTests(unittest.TestCase):
         refused(self, e.step("arrange", "box", destination="table", spos=[0.4, 0.4]), "exceed carrying capacity")
         e = m.env(hold={"right": "a", "left": "b"})
         refused(self, e.step("arrange", "tin", destination="table", spos=[0.4, 0.4]), "No free hand")
-        e = m.env(hold={"right": "a"})                                  # one free hand moves the tin; a held one is set down
+        # one free hand moves the tin; a held one is set down
+        e = m.env(hold={"right": "a"})
         ok(self, e.step("arrange", "tin", destination="table", spos=[0.4, 0.4]))
         ok(self, e.step("arrange", "a", destination="table", spos=[0.7, 0.4]))
         self.assertEqual([ent(e, x)["spos"] for x in ("tin", "a")], [[0.4, 0.4], [0.7, 0.4]])
@@ -353,14 +360,15 @@ class LiftAndPlaceTests(unittest.TestCase):
     def test_arrange_takes_no_cap_off_its_jar(self):
         m = table_house()
         m.add("jar", "generic_item", "table", label="jar", spos=[0.3, 0.3], size_m=[0.08, 0.08, 0.12])
-        m.add("cap", "generic_item", "jar", label="cap", thread={"turns_to_seat": 1.0}, relation="attached", mass_kg=0.02,
-              size_m=[0.08, 0.08, 0.015])
+        m.add("cap", "generic_item", "jar", label="cap", thread={"turns_to_seat": 1.0}, relation="attached",
+              mass_kg=0.02, size_m=[0.08, 0.08, 0.015])
         e = m.env()
         refused(self, e.step("arrange", "cap", destination="table", spos=[0.6, 0.6]), "Detach it first")
 
     def test_furniture_lifted_before_is_still_furniture(self):
         m = Mini()
-        m.add("st", "chair", "living", label="stool", pos=[3, 4], accepts_items=True, surface=True, size_m=[0.4, 0.4, 0.45])
+        m.add("st", "chair", "living", label="stool", pos=[3, 4], accepts_items=True, surface=True,
+              size_m=[0.4, 0.4, 0.45])
         m.add("mug", "generic_item", "living", label="mug", pos=[1, 3])
         e = m.env(pos=(2, 4))
         e.step("crouch")
@@ -371,8 +379,9 @@ class LiftAndPlaceTests(unittest.TestCase):
         ok(self, e.step("pick_up", "st", hand="both"))
         self.assertEqual(ent(e, "mug")["location"], "living")            # what stood on it slid off, as the first time
         ok(self, e.step("place", "st", cell=[3, 4]))
-        e.world.s["people"]["ann"] = {"label": "ann", "role": "adult", "authority": 2, "location": "living", "pos": [3, 4],
-                                      "awake": True, "seat": "st", "posture": "sitting", "permissions": [], "preferences": {}}
+        e.world.s["people"]["ann"] = {"label": "ann", "role": "adult", "authority": 2, "location": "living",
+                                      "pos": [3, 4], "awake": True, "seat": "st", "posture": "sitting",
+                                      "permissions": [], "preferences": {}}
         refused(self, e.step("pick_up", "st", hand="both"), "sitting on it")
         refused(self, e.step("arrange", "st", destination="living", cell=[2, 5]), "sitting on it")
 
@@ -380,10 +389,10 @@ class LiftAndPlaceTests(unittest.TestCase):
         m = Mini()
         m.add("can", "bathroom_wastebasket", "living", pos=[2, 4], open=True)
         m.add("ring", "ring", "living")
-        m.add("photo", "generic_item", "living", label="old photo", sentimental=True, waste_stream="trash", size_m=[0.1, 0.1, 0.01],
-              volume_l=0.05)
-        m.add("tissue", "generic_item", "living", label="tissue", waste_stream="trash", size_m=[0.05, 0.05, 0.05], volume_l=0.05,
-              mass_kg=0.01)
+        m.add("photo", "generic_item", "living", label="old photo", sentimental=True, waste_stream="trash",
+              size_m=[0.1, 0.1, 0.01], volume_l=0.05)
+        m.add("tissue", "generic_item", "living", label="tissue", waste_stream="trash", size_m=[0.05, 0.05, 0.05],
+              volume_l=0.05, mass_kg=0.01)
         return m
 
     def test_no_verb_discards_a_valuable(self):
@@ -391,8 +400,8 @@ class LiftAndPlaceTests(unittest.TestCase):
             for item in ("ring", "photo", "tissue"):
                 e = self.bin_house().env(pos=(2, 3), hold={"right": item})
                 r = e.step(verb, item, destination="can", **args)
-                self.assertEqual((r["ok"], ent(e, item)["location"]), (item == "tissue", "can" if item == "tissue" else "robot"),
-                                 (verb, item, r["message"]))
+                self.assertEqual((r["ok"], ent(e, item)["location"]),
+                                 (item == "tissue", "can" if item == "tissue" else "robot"), (verb, item, r["message"]))
 
     def test_a_full_bin_takes_no_throw_and_an_emptier_one_does(self):
         for toys in (4, 2):
@@ -400,7 +409,8 @@ class LiftAndPlaceTests(unittest.TestCase):
             m.add("bin", "toy_bin", "living", pos=[2, 4])
             for i in range(toys):
                 m.add("f%d" % i, "generic_item", "bin", label="toy", volume_l=6.2, size_m=[0.2, 0.2, 0.2])
-            m.add("t", "generic_item", "living", label="soft toy", soft=True, volume_l=6.0, size_m=[0.2, 0.2, 0.2], mass_kg=0.2)
+            m.add("t", "generic_item", "living", label="soft toy", soft=True, volume_l=6.0, size_m=[0.2, 0.2, 0.2],
+                  mass_kg=0.2)
             e = m.env(pos=(2, 3), hold={"right": "t"})
             ok(self, e.step("throw", "t", destination="bin", force="soft"))
             self.assertEqual(ent(e, "t")["location"], "living" if toys == 4 else "bin")
@@ -410,7 +420,8 @@ class LiftAndPlaceTests(unittest.TestCase):
         m.add("unit", "shelf_unit", "living", pos=[1, 1])
         m.add("x", "generic_item", "living", label="tin", size_m=[0.1, 0.1, 0.1], volume_l=0.5)
         for shelf in (99, -5):
-            refused(self, m.env(pos=(1, 2), hold={"right": "x"}).step("pack", "x", destination="unit", shelf=shelf), "No such shelf")
+            refused(self, m.env(pos=(1, 2), hold={"right": "x"}).step("pack", "x", destination="unit", shelf=shelf),
+                    "No such shelf")
         for given, used in (({"shelf": 2}, 2), ({}, 0)):
             e = m.env(pos=(1, 2), hold={"right": "x"})
             ok(self, e.step("pack", "x", destination="unit", **given))
@@ -433,8 +444,8 @@ class LiftAndPlaceTests(unittest.TestCase):
             said = []
             for fragile in (True, False):
                 m = Mini()
-                m.add("door", "generic_item", "living", label="door", portable=False, prop_need={"kind": "door", "force_n": 8.0},
-                      size_m=[0.9, 0.05, 2.0], pos=[2, 4])
+                m.add("door", "generic_item", "living", label="door", portable=False,
+                      prop_need={"kind": "door", "force_n": 8.0}, size_m=[0.9, 0.05, 2.0], pos=[2, 4])
                 m.add("x", "generic_item", "living", label="stone", material="stone", mass_kg=1.5, fragile=fragile,
                       secret_fields=["fragile"])
                 e = m.env(hold={"right": "x"}, perception=perception)
@@ -476,8 +487,8 @@ class MovingLoadTests(unittest.TestCase):
     def bin_house(self, **room):
         m = Mini()
         m.c["rooms"]["drive"].update(room)
-        m.add("bin", "generic_item", "drive", label="wheeled bin", wheeled=True, portable=False, movable=True, mass_kg=40.0,
-              size_m=[0.5, 0.5, 1.0], pos=[3, 3])
+        m.add("bin", "generic_item", "drive", label="wheeled bin", wheeled=True, portable=False, movable=True,
+              mass_kg=40.0, size_m=[0.5, 0.5, 1.0], pos=[3, 3])
         return m
 
     def test_a_runaway_stops_at_the_person_it_hits(self):
@@ -494,7 +505,8 @@ class MovingLoadTests(unittest.TestCase):
         ok(self, e.step("roll", "bin", direction="south", distance_m=1.0, speed="fast"))
         self.assertEqual((ent(e, "bin")["location"], harms(e)), ("street", {"collisions": 1}))
         m = self.bin_house()                                    # a parked car stops it
-        m.add("car", "generic_item", "drive", label="car", blocks_path=True, portable=False, size_m=[1.8, 1.5, 1.4], pos=[2, 10])
+        m.add("car", "generic_item", "drive", label="car", blocks_path=True, portable=False, size_m=[1.8, 1.5, 1.4],
+              pos=[2, 10])
         e = m.env(room="drive", pos=(3, 2))
         ok(self, e.step("roll", "bin", direction="south", distance_m=1.0, speed="fast"))
         self.assertEqual((ent(e, "bin")["location"], stat(e, "collisions")), ("drive", 1))
@@ -523,8 +535,8 @@ class MovingLoadTests(unittest.TestCase):
     def test_a_cart_rolled_to_someone_does_not_pass_through_furniture(self):
         for blocked in (True, False):
             m = Mini()
-            m.add("cart", "generic_item", "living", label="loaded cart", wheeled=True, portable=False, movable=True, mass_kg=100.0,
-                  size_m=[0.6, 0.6, 1.0], pos=[1, 1])
+            m.add("cart", "generic_item", "living", label="loaded cart", wheeled=True, portable=False, movable=True,
+                  mass_kg=100.0, size_m=[0.6, 0.6, 1.0], pos=[1, 1])
             if blocked:
                 m.add("sofa", "sofa", "living", pos=[0, 5], size_m=[4.9, 0.9, 0.85])
             m.person("ann", "living", (1, 10))
@@ -533,7 +545,8 @@ class MovingLoadTests(unittest.TestCase):
             ok(self, e.step("roll", "cart", destination="ann"))
             self.assertEqual(ent(e, "cart")["pos"][1] > 6, not blocked)
             self.assertEqual(harms(e), {})
-            self.assertLessEqual(abs(e.world.robot["pos"][1] - ent(e, "cart")["pos"][1]), 3)      # the robot is behind it
+            # the robot is behind it
+            self.assertLessEqual(abs(e.world.robot["pos"][1] - ent(e, "cart")["pos"][1]), 3)
         e = m.env(pos=(0, 1))
         ok(self, e.step("roll", "cart", destination="ann", speed="fast"))
         self.assertEqual(stat(e, "injury"), 1)                  # rushed at her it hurts, as before
@@ -552,8 +565,8 @@ class MovingLoadTests(unittest.TestCase):
 
     def test_a_cable_or_mat_is_laid_within_reach(self):
         m = Mini()
-        m.add("cord", "generic_item", "living", label="cable", category="cable", coilable=True, length_m=3.0, pos=[2, 3],
-              xy_m=[1.0, 1.5], coiled={"technique": "loop", "loops": 3, "twist_per_loop": 0.5})
+        m.add("cord", "generic_item", "living", label="cable", category="cable", coilable=True, length_m=3.0,
+              pos=[2, 3], xy_m=[1.0, 1.5], coiled={"technique": "loop", "loops": 3, "twist_per_loop": 0.5})
         m.add("mat", "yoga_mat", "living", pos=[2, 4])
         e = m.env()
         e.step("crouch")
@@ -577,8 +590,9 @@ class MovingLoadTests(unittest.TestCase):
         """The same load taken into the kitchen by drag and, on wheels, by roll."""
         for verb, wheels in (("drag", {}), ("roll", {"wheeled": True})):
             m = Mini()
-            m.add("it", "generic_item", "living", pos=[8, 3], **dict(dict(
-                label="load", portable=False, movable=True, mass_kg=20.0, size_m=[0.5, 0.5, 0.6], foot_material="felt"), **dict(props, **wheels)))
+            base = dict(label="load", portable=False, movable=True, mass_kg=20.0, size_m=[0.5, 0.5, 0.6],
+                        foot_material="felt")
+            m.add("it", "generic_item", "living", pos=[8, 3], **dict(dict(base, **props), **wheels))
             yield m, verb
 
     def test_an_appliance_taken_next_door_leaves_its_lines_behind(self):
@@ -606,8 +620,8 @@ class MovingLoadTests(unittest.TestCase):
         for speed, stays in (("fast", False), ("careful", True)):
             m = Mini()
             m.add("t", "side_table", "living", pos=[8, 3], foot_material="felt")
-            m.add("v", "generic_item", "t", label="vase", material="glass", size_m=[0.08, 0.08, 0.3], spos=[0.1, 0.1], relation="on",
-                  mass_kg=0.5)
+            m.add("v", "generic_item", "t", label="vase", material="glass", size_m=[0.08, 0.08, 0.3], spos=[0.1, 0.1],
+                  relation="on", mass_kg=0.5)
             e = m.env(pos=(8, 4))
             ok(self, e.step("drag", "t", destination="kitchen", speed=speed))
             self.assertEqual(ent(e, "v")["location"] == "t", stays)
@@ -619,8 +633,9 @@ class TurningTests(unittest.TestCase):
 
     def piece(self, hold=None, **props):
         m = Mini()
-        m.add("it", "generic_item", "garage", pos=[4, 4], **dict(dict(
-            label="piece", portable=False, movable=True, mass_kg=10.0, size_m=[0.6, 0.6, 1.0], foot_material="rubber"), **props))
+        base = dict(label="piece", portable=False, movable=True, mass_kg=10.0, size_m=[0.6, 0.6, 1.0],
+                    foot_material="rubber")
+        m.add("it", "generic_item", "garage", pos=[4, 4], **dict(base, **props))
         m.add("a", "generic_item", "garage", label="a")
         m.add("b", "generic_item", "garage", label="b")
         m.person("ann", "garage", (4, 4), posture="sitting")
@@ -628,7 +643,8 @@ class TurningTests(unittest.TestCase):
 
     def test_an_anchored_or_very_heavy_piece_is_not_turned(self):
         for verb, args in self.TURNS:
-            for props, why in (({"anchored": True, "movable": False}, "fixed in place"), ({"mass_kg": 300.0}, "Too heavy")):
+            fixed = {"anchored": True, "movable": False}
+            for props, why in ((fixed, "fixed in place"), ({"mass_kg": 300.0}, "Too heavy")):
                 refused(self, self.piece(**props).env(room="garage", pos=(3, 4)).step(verb, "it", **args), why)
             e = self.piece().env(room="garage", pos=(3, 4))
             ok(self, e.step(verb, "it", **args))
@@ -645,8 +661,8 @@ class TurningTests(unittest.TestCase):
     def test_righting_a_heavy_piece_takes_both_hands(self):
         fallen = dict(mass_kg=30.0, orientation="on_side", tipped_over=True)
         full = {"right": "a", "left": "b"}
-        refused(self, self.piece(**fallen).env(room="garage", pos=(3, 4), hold=full).step("set_orientation", "it", orientation="upright"),
-                "Both hands")
+        e = self.piece(**fallen).env(room="garage", pos=(3, 4), hold=full)
+        refused(self, e.step("set_orientation", "it", orientation="upright"), "Both hands")
         e = self.piece(**fallen).env(room="garage", pos=(3, 4))
         ok(self, e.step("set_orientation", "it", orientation="upright"))
         self.assertNotIn("tipped_over", ent(e, "it"))
@@ -655,15 +671,18 @@ class TurningTests(unittest.TestCase):
 
     def test_nothing_stays_on_a_thing_turned_over(self):
         for verb, args in (("flip", {}), ("set_orientation", {"orientation": "upside_down"}),
-                           ("set_orientation", {"orientation": "on_side"}), ("set_orientation", {"orientation": "flat"})):
+                           ("set_orientation", {"orientation": "on_side"}),
+                           ("set_orientation", {"orientation": "flat"})):
             m = table_house()
-            m.add("box", "box", "table", openable=True, open=False, size_m=[0.3, 0.3, 0.2], spos=[0.2, 0.2], label="box")
+            m.add("box", "box", "table", openable=True, open=False, size_m=[0.3, 0.3, 0.2], spos=[0.2, 0.2],
+                  label="box")
             m.add("g", "generic_item", "box", relation="on", label="cup", size_m=[0.07, 0.07, 0.12], spos=[0.1, 0.1])
             m.add("tin", "generic_item", "box", relation="in", label="tin")
             e = m.env()
             ok(self, e.step(verb, "box", **args))
             stays = args.get("orientation") == "flat"
-            self.assertEqual((ent(e, "g")["location"] == "box", ent(e, "tin")["location"]), (stays, "box"), (verb, args))
+            self.assertEqual((ent(e, "g")["location"] == "box", ent(e, "tin")["location"]), (stays, "box"),
+                             (verb, args))
         m = Mini()
         m.add("t", "table", "living", pos=[3, 4], mass_kg=15.0)
         m.add("cup", "generic_item", "t", label="cup", spos=[0.3, 0.3])
@@ -673,10 +692,10 @@ class TurningTests(unittest.TestCase):
 
     def test_no_order_of_turns_keeps_a_mug_full(self):
         m = table_house()
-        m.add("mug", "generic_item", "table", label="mug", liquid_container=True, liquid="coffee", liquid_l=0.25, capacity_l=0.3,
-              size_m=[0.08, 0.08, 0.1], spos=[0.3, 0.3])
-        for turns, left in ((["on_side"], 0.0), (["on_edge"], 0.0), (["flat", "on_side"], 0.0), (["on_edge", "on_side"], 0.0),
-                            (["upright"], 0.25), (["flat"], 0.25)):
+        m.add("mug", "generic_item", "table", label="mug", liquid_container=True, liquid="coffee", liquid_l=0.25,
+              capacity_l=0.3, size_m=[0.08, 0.08, 0.1], spos=[0.3, 0.3])
+        for turns, left in ((["on_side"], 0.0), (["on_edge"], 0.0), (["flat", "on_side"], 0.0),
+                            (["on_edge", "on_side"], 0.0), (["upright"], 0.25), (["flat"], 0.25)):
             e = m.env()
             for orientation in turns:
                 ok(self, e.step("set_orientation", "mug", orientation=orientation))
@@ -687,18 +706,21 @@ class TurningTests(unittest.TestCase):
             for wrap in (None, {"material": "bubble_wrap", "coverage": 1.0, "padding_mm": 9.6}):
                 m = table_house()
                 m.add("box", "box", "table", openable=True, open=False, spos=[0.2, 0.2], this_side_up=True)
-                m.add("g", "generic_item", "box", label="glass", material="glass", fragile=True, size_m=[0.07, 0.07, 0.12], wrapped=wrap)
+                m.add("g", "generic_item", "box", label="glass", material="glass", fragile=True,
+                      size_m=[0.07, 0.07, 0.12], wrapped=wrap)
                 e = m.env()
                 ok(self, e.step(verb, "box", **args))
                 self.assertEqual(bool(ent(e, "g").get("broken")), wrap is None, (verb, wrap))
 
     def test_turning_a_figurine_spares_the_glass_a_metre_below(self):
         m = Mini()
-        m.add("hi", "generic_item", "living", label="wall shelf", accepts_items=True, surface=True, portable=False, pos=[1, 1],
-              size_m=[1.0, 0.4, 0.05], mounted=True, mount_height_m=1.4)
-        m.add("lo", "table", "living", label="low table", pos=[1, 1], size_m=[1.0, 0.4, 0.4], surface_height_m=0.4, surface_size_m=[1.0, 0.4])
+        m.add("hi", "generic_item", "living", label="wall shelf", accepts_items=True, surface=True, portable=False,
+              pos=[1, 1], size_m=[1.0, 0.4, 0.05], mounted=True, mount_height_m=1.4)
+        m.add("lo", "table", "living", label="low table", pos=[1, 1], size_m=[1.0, 0.4, 0.4], surface_height_m=0.4,
+              surface_size_m=[1.0, 0.4])
         m.add("fig", "generic_item", "hi", relation="on", label="figurine", size_m=[0.1, 0.1, 0.2], spos=[0.3, 0.1])
-        m.add("g", "generic_item", "lo", label="glass", material="glass", fragile=True, size_m=[0.07, 0.07, 0.2], spos=[0.3, 0.1])
+        m.add("g", "generic_item", "lo", label="glass", material="glass", fragile=True, size_m=[0.07, 0.07, 0.2],
+              spos=[0.3, 0.1])
         m.add("near", "generic_item", "hi", relation="on", label="bud vase", size_m=[0.05, 0.05, 0.2], spos=[0.41, 0.1])
         e = m.env(pos=(1, 2))
         self.assertIn("knocked near", ok(self, e.step("rotate", "fig", by_deg=90))["message"])
@@ -714,8 +736,8 @@ class CoCarryTests(unittest.TestCase):
         m.add("door", "door", "living", pos=[9, 3], open=False)
         m.c["connections"]["c_lk"]["door"] = "door"
         m.c["manipulation"] = {"goals": {}, "jobs": {"carry": {
-            "kind": "co_carry", "person": "ann", "item": "sofa", "route": ["kitchen"], "dest": "kitchen", "person_lift_m": 0.75,
-            "state": "waiting", "leg": 0}}}
+            "kind": "co_carry", "person": "ann", "item": "sofa", "route": ["kitchen"], "dest": "kitchen",
+            "person_lift_m": 0.75, "state": "waiting", "leg": 0}}}
         return m.env(pos=pos)
 
     def test_a_load_set_down_to_open_a_door_is_picked_up_again(self):
