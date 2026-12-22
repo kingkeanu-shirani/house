@@ -73,6 +73,8 @@ class HouseTaskEnv(object):
             raise ValueError("training environments use the train split only (dev is for evaluation)")
         if camera not in (None,) + run.CAMERA_MODES:
             raise ValueError("camera must be room or geometric")
+        if max_steps is not None and int(max_steps) < 1:
+            raise ValueError("max_steps must be at least 1, not {} (leave it out for no limit)".format(max_steps))
         if isinstance(spec, str):
             specs = load_authored()[0]
             if spec not in specs:

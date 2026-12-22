@@ -703,7 +703,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
                  save_replay=True, code_versions=None, camera=None, scrub=None):
     from ..kernel.engine import HouseEnv, actions_fingerprint
     from ..tasks.verify import spec_hash
-    from .llm import secret_scrubber
+    from .llm import LLMAgent, secret_scrubber
     scrub = scrub or secret_scrubber()          # run_episode called directly: the scrubber run() would have built
     # error text is cut to 1000 characters: known secrets are replaced first (and extra_body's values, which a gateway
     # rejecting a field quotes), as a key cut in two would no longer be found
@@ -783,8 +783,8 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         max_steps = int(task.get("step_budget", 400))
         if caps.get("max_steps") is not None:
             max_steps = min(max_steps, int(caps["max_steps"]))
-            if getattr(agent, "max_steps", None):       # the cap an LLM prompt states: the one that holds
-                agent.max_steps = max_steps
+        if isinstance(agent, LLMAgent) and agent.max_steps:     # the limit its prompt states: the one that holds
+            agent.max_steps = max_steps
         time_budget = float(task.get("time_budget_s", 7200))
         if caps.get("max_sim_s"):
             time_budget = min(time_budget, float(caps["max_sim_s"]))

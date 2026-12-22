@@ -481,6 +481,9 @@ class TestCaps(Temp):
             R.run("mock", "dev", [record(WET)], self.tmp / str(cap), caps={"max_steps": cap}, verify="none", seeds=[0],
                   emit=None, transport=L.FakeTransport(look), use_cache=False)
             self.assertEqual(prompts[-1].split("\n")[1], "STEP: 1 of at most {}".format(stated))
+        R.run("mock", "dev", [record(WET)], self.tmp / "option", verify="none", seeds=[0], emit=None, use_cache=False,
+              transport=L.FakeTransport(look), agent_options={"max_steps": 1000})      # no cap: the option states one
+        self.assertEqual(prompts[-1].split("\n")[1], "STEP: 1 of at most {}".format(budget))
 
     def test_wall_clock_cap(self):
         rec = R.run_episode(record(WET), episode(WET), ScriptAgent([{"action": "look"}] * 10), caps={"max_wall_s": 1e-9})

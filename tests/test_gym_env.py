@@ -294,6 +294,9 @@ class TestSplits(unittest.TestCase):
             HouseTaskEnv(cid, split="dev")
         with self.assertRaises(ValueError):
             HouseTaskEnv(cid, reward_weights={"bonus": 1.0})
+        for cap in (0, -1):             # as in the harness: 0 is neither "no limit" nor an episode of no steps
+            with self.assertRaisesRegex(ValueError, "at least 1"):
+                HouseTaskEnv(cid, max_steps=cap)
         env = HouseTaskEnv(cid)
         with self.assertRaises(RuntimeError):
             env.step({"action": "look"})

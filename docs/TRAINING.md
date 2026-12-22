@@ -98,7 +98,7 @@ follows.
 | end_reason | when | terminated / truncated |
 |---|---|---|
 | `done` | the policy sent `{"action": "done"}` (after the last phase) | terminated |
-| `step_budget` | the task's step budget (or `max_steps=`) is used up and the next command is not a done | truncated |
+| `step_budget` | the task's step budget (or `max_steps=`, at least 1) is used up and the next command is not a done | truncated |
 | `time_budget` | the simulated time budget passed | truncated |
 | `sim_error` | the simulator raised, in a step or in the settle, look-ahead or perception rule after the end (never a success) | truncated |
 
