@@ -107,7 +107,7 @@ from ..kernel.plugins import load_domains
 from ..kernel.predicates import digest
 from ..kernel.predicates import check
 from .runner import PlanError, Runner, build, make_env, run_plan, runner_made
-from .spec import VAR, expand, schema_of, substitute
+from .spec import VAR, expand, labelled_items, schema_of, substitute
 
 SEEDS = (0, 1, 2, 41, 97)
 WRONG_LABELS_MAX = 40       # failure labels kept per wrong plan (sorted; a longer list notes how many were cut)
@@ -2376,36 +2376,48 @@ def escape_facts(spec, analysis, mode_outs, expected, lookahead_triggered):
         for trial in out.get("trials") or ():
             for c in (trial.get("reference") or {}).get("consumed") or ():
                 proposed.add(str(c.get("label", "")).split(":")[-1])
+    from .escapes import _obj, _seq, variant_views
     from .runner import unwrap_labelled
     from ..kernel.evaluation import _entity_reads
-    bare, labels = unwrap_labelled(full.get("success") or [], "success")
+    bare, _ = unwrap_labelled(full.get("success") or [], "success")
     no_state = bool(bare) and not any(_state_kind(rule) for rule in bare) and "B2" in set(expected)
     classes = {"never_touch_changes": set(), "restore_changes": set(), "valuable_selectors": set()}
     for out in mode_outs:
         for ref in (out.get("references") or {}).values():
             for key in classes:
                 classes[key].update((ref.get("envelope_classes") or {}).get(key) or ())
-    # an absent_ok label is free when every protective subject of its predicate is consumed or delivered as a target
-    envelope = full.get("envelope") or {}
-    freed = set()
-    for table in (envelope.get("consume"), envelope.get("deliver")):
-        selectors = table if isinstance(table, list) else list((table or {}).keys())
-        for selector in selectors:
-            freed.update(VAR.findall(selector) if isinstance(selector, str) else ())
-    covered = []
-    for label, rule in zip(labels, bare):
-        if label is None:
-            continue
-        subjects = {VAR.fullmatch(eid).group(1) for eid, protective in _entity_reads(rule)
-                    if protective and VAR.fullmatch(eid)}
-        if subjects and subjects <= (freed & set(targets)):
-            covered.append(label)
+    # an absent_ok label is free when, in every variant that declares it, each protective subject of its predicate is
+    # consumed or delivered as a target
+    covered, uncovered = set(), set()
+    for scope in variant_views(full):
+        envelope = _obj(scope.get("envelope"))
+        freed = set()
+        for table in (envelope.get("consume"), envelope.get("deliver")):
+            selectors = table if isinstance(table, list) else list((table or {}).keys())
+            for selector in selectors:
+                freed.update(VAR.findall(selector) if isinstance(selector, str) else ())
+        rules = {label: rule for label, rule in labelled_items(_seq(scope.get("success"))) if isinstance(label, str)}
+        for label in (name for name in _seq(scope.get("absent_ok")) if isinstance(name, str)):
+            subjects = {VAR.fullmatch(eid).group(1) for eid, protective in _entity_reads(rules.get(label))
+                        if protective and VAR.fullmatch(eid)}
+            (covered if subjects and subjects <= (freed & set(targets)) else uncovered).add(label)
     return {"targets": targets, "lookahead_triggered": bool(lookahead_triggered),
             "process_proposed": sorted(proposed), "no_state_label": no_state,
             "never_touch_changes": sorted(classes["never_touch_changes"]),
-            "restore_changes": sorted(classes["restore_changes"]), "absent_ok_covered": covered,
+            "restore_changes": sorted(classes["restore_changes"]), "absent_ok_covered": sorted(covered - uncovered),
             "valuable_selectors": sorted(classes["valuable_selectors"]) if mode_outs else None,
-            "scene_exception": bool(full.get("scene_exception"))}
+            "scene_exception": any(scope.get("scene_exception") for scope in variant_views(full))}
+
+
+def _policy_of(run):
+    """A battery run's policy id without its seed (10.7)."""
+    return str(run.get("id")).split("@")[0]
+
+
+def _budget_only(record):
+    """The battery policies some run of which was caught by nothing but the budget (18: a point each)."""
+    return sorted({_policy_of(r) for r in (record.get("battery") or {}).get("runs") or ()
+                   if r.get("outcome") == "fails" and list(r.get("accepted") or ()) == ["budget"]})
 
 
 # ----- the orchestrator (5.1) ------------------------------------------------------------------------------------
@@ -2912,6 +2924,7 @@ def _close(record, spec, analysis, mode_outs, expected, triggered, cpu, started,
     from . import checklog, escapes as escapes_mod, strength
     full = expand(spec)
     record["escape_facts"] = escape_facts(full, analysis, mode_outs, expected, triggered)
+    record["escape_facts"]["budget_only_defense"] = _budget_only(record)
     record["escapes"] = escapes_mod.price(full, record, key=key)
     dynamic = record.pop("_dynamic", None)
     if dynamic is not None:

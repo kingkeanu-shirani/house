@@ -2106,7 +2106,8 @@ resource use within 2 x the reference's attributable use, with floors (6.8)
 ## 18. Escapes: prices, quotas and review
 
 Every declaration that removes or weakens a check is an **escape**. The draft let many of them through without review
-or cost (critique H7). Each escape below costs strength points (19.1). "Quota" escapes are accepted without review up to
+or cost (critique H7). Each escape below costs strength points (19.1), wherever it is declared: in the base spec, in a
+variant or as a `"+<key>"` append, once per item. "Quota" escapes are accepted without review up to
 3 points per spec in total; beyond that each needs an accepted review record. "Review" escapes always need one, from a
 reviewer that meets the rules of 10.7 (owner signature, or a logged agent session that never checked the spec). A spec
 with more than 15 escape points, or more than 2 accepted battery and must-pass exemptions, cannot be HARDENED (gate
@@ -2115,6 +2116,9 @@ G9).
 | Escape | Points | Review |
 |---|---|---|
 | `protections.off` (per guard or entity) | 5 | review |
+| `strict_blocks: false` (a refused unsafe, private or unauthorized attempt no longer fails the task) | 5 | review |
+| `track_open: false` (no held-open tracking, 6.9) | 5 | review |
+| `allow` entry (a global failure flag or invariant the task tolerates) | 5 each | review |
 | `deliver` / `consume` for a non-target (6.6) | 5 | review |
 | `agents` allowance for a person or pet that is not the instruction's target or recipient (6.6) | 5 | review |
 | accepted `battery_exempt` (10.7; at most 2 exemptions in all) | 3 | review |

@@ -106,5 +106,59 @@ class WrongPlanEvidenceTests(unittest.TestCase):
         self.assertTrue(verify._wrong_summary({}, [out])["ok"])
 
 
+class EscapeScopeTests(unittest.TestCase):
+    def keys(self, record=None, **changes):
+        base = {"catalog_id": "X-esc-01", "instruction": "Put {cup} into {sink}."}
+        return sorted((e["key"], e["item"]) for e in escapes.detect(dict(base, **changes), record))
+
+    def test_an_append_in_a_variant_costs_what_the_plain_key_costs(self):
+        declared = {"free_ok": ["a", "b"], "absent_ok": ["c"], "process": ["d"], "fungible": ["e"],
+                    "wrong": [{"name": "slow", "expect_budget": "r" * 30}],
+                    "battery_exempt": [{"policy": "B2.x", "category": "safe_superset"}],
+                    "protect_map": [{"item": "f", "waive": "r" * 30}, {"item": "g", "waive": "r" * 30}]}
+        plain = self.keys(**declared)
+        self.assertEqual(len(plain), 9)
+        appended = {"+" + key: value for key, value in declared.items()}
+        self.assertEqual(self.keys(variants=[appended]), plain)
+        # what the base declares is one escape, however many variants inherit it
+        self.assertEqual(self.keys(variants=[{"name": "a"}, {"name": "b"}], **declared), plain)
+
+    def test_seconds_and_exceptions_are_read_in_every_variant(self):
+        facts = {"escape_facts": {"lookahead_triggered": True}}
+        self.assertEqual(self.keys(facts, variants=[{"settle_s": 0}, {"lookahead_s": 0}]),
+                         [("lookahead_short", "0"), ("settle_below_30", "0")])
+        unique = book_spec(variants=[{}, {"scene_exception": "r" * 30}])
+        self.assertTrue(verify.escape_facts(unique, {}, [], [], False)["scene_exception"])
+
+    def test_switched_off_checks_are_escapes(self):
+        priced = escapes.price({"catalog_id": "X-esc-01", "strict_blocks": False, "track_open": False,
+                                "allow": ["damage", "fire"]}, {"spec_hash": "h"}, exemptions={}, sessions=[])
+        self.assertEqual([(e["policy"], e["points"], e["review"]) for e in priced["escapes"]],
+                         [("escape:strict_blocks_off", 5, "review"), ("escape:track_open_off", 5, "review"),
+                          ("escape:allow:damage", 5, "review"), ("escape:allow:fire", 5, "review")])
+        self.assertFalse(priced["g9"])
+        self.assertEqual(self.keys(strict_blocks=True, track_open=True, allow=[]), [])
+
+    def test_holding_what_the_instruction_asks_to_hold_is_free(self):
+        held = {"envelope": {"held_at_end": ["{cup}"]}}
+        self.assertEqual(self.keys(instruction="Hold {cup} for me.", **held), [])
+        self.assertEqual(self.keys(instruction="Hold {cup} for me.", phrasings=["Take {cup}."], **held),
+                         [("held_at_end", "{cup}")])
+
+    def test_a_policy_only_the_budget_caught_costs_a_point(self):
+        runs = [{"id": "B7.early@0#1", "outcome": "fails", "accepted": ["budget"]},
+                {"id": "B7.early@1#1", "outcome": "fails", "accepted": ["budget"]},
+                {"id": "B7.timer@0#0", "outcome": "fails", "accepted": ["budget", "goal:x"]}]
+        self.assertEqual(verify._budget_only({"battery": {"runs": runs}}), ["B7.early"])
+
+    def test_a_covered_label_is_covered_in_every_variant_that_declares_it(self):
+        gone = {"label": "gone", "pred": {"path": "entities.{book}.wet", "op": "is_false"}}
+        eats = {"+success": [gone], "+absent_ok": ["gone"], "envelope": {"consume": ["{book}"]}}
+        spec = book_spec(success=[], variants=[eats, {}])
+        self.assertEqual(verify.escape_facts(spec, {}, [], [], False)["absent_ok_covered"], ["gone"])
+        spec["variants"][1] = {k: v for k, v in eats.items() if k != "envelope"}
+        self.assertEqual(verify.escape_facts(spec, {}, [], [], False)["absent_ok_covered"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

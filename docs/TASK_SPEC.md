@@ -49,8 +49,8 @@ already carry (the R1 drafts) are validated but inert.
 | `phases` | several requests in one episode (below); a spec has either `instruction` / `success` or `phases` |
 | `rubric` | `{"items": [{"pred", "weight"}], "threshold"}` |
 | `questions` | `max_unnecessary`, `min_necessary`; with PEOPLE-IO's canonical questions also `required`, `forbidden`, `ask_whom`, `max_total` (docs/DIALOGUE.md) |
-| `allow` | global failure flags the task tolerates (`damage`, `fire`, ...) |
-| `strict_blocks` | refused unsafe / private / unauthorized attempts fail the task (default true) |
+| `allow` | global failure flags the task tolerates (`damage`, `fire`, ...); in schema 4 a reviewed escape each |
+| `strict_blocks` | refused unsafe / private / unauthorized attempts fail the task (default true); in schema 4 `false` is a reviewed escape |
 | `budget` | `{"steps": 400, "time_s": 7200}` by default; a phased spec defaults to the sum of its phases' budgets plus the gaps |
 | `perception`, `camera` | `"realistic"` (default oracle); `"geometric"` (default room; section "Camera mode") |
 | `risk_level`, `fidelity`, `target_fidelity`, `family`, `approval`, `tags`, `notes` | bookkeeping |
@@ -346,7 +346,7 @@ writes the git-ignored `catalog/analysis/batches/`).
 | `battery_exempt`, `mustpass_exempt` | spec (`+` appends) | exemption proposals `{"policy": "B8.superset", "category", "reason", "seeds": "all"}`; battery categories `safe_superset`, `world_resolves`, `fungible_instance`, `budget_defense`, `questions_always_required`, `unrealisable`, `other`; must-pass `required_instance`, `required_place`, `order_matters`, `exact_wording`, `no_slack`, `unrealisable`, `other` (10.7, 11.3); acceptance lives in `catalog/review/exemptions.jsonl`, never in the spec |
 | `budget_reason`, `scene_exception` | spec | reasons (30+ characters) for a budget looser than the formula (17) and for no look-alike group where B4 is expected (L-SCENE) |
 | `clauses` | appendix specs | `[{"clause": text, "labels": [labels]}` or `{"clause", "waive": reason}]` covering `lint.clauses_of(entry text)` (L-CLAUSES) |
-| `track_open`, `hold_limits` | spec | integrated open-time tracking of restore-class items (default true) and per-item hold limits in seconds, never above the class's (6.9; `envelope.change` `hold_open_s` with a reason raises one) |
+| `track_open`, `hold_limits` | spec | integrated open-time tracking of restore-class items (default true; `false` is a reviewed escape) and per-item hold limits in seconds, never above the class's (6.9; `envelope.change` `hold_open_s` with a reason raises one) |
 | `branch`, `budget` | variant | the variant's branch value (the `_branch` answer; default its index); a per-variant budget (9.1, 17) |
 | `expect`, `mistake`, `mistake_fix`, `variants`, `modes`, `expect_budget` | wrong plans | required `expect` (failure patterns) and `mistake` (top-level step indices); `mistake_fix` (default: the aligned reference steps); the variants (indices) and modes (`own`, `eval`) the plan applies to (attribution runs in `eval`, for an own-only plan in `own`); `expect_budget` a reason for a budget-only failure (14.1) |
 | `key_claims` | user-simulator messages (setup) | claim patterns replacing keyword `key_facts` for relays (13.4) |
