@@ -1216,10 +1216,10 @@ def plants_answer(env, w, pid, topic, ctx):
         return {"topic": topic, "value": text, "keep": want != "pull", "by": pid}
     if sub != "care":
         return None
-    return care_answer(env, w, pid, "care:" + key, ctx)
+    return care_answer(env, w, pid, "care:" + key, ctx, repeat)
 
 
-def care_answer(env, w, pid, topic, ctx):
+def care_answer(env, w, pid, topic, ctx, repeat):
     """'care:<plant_id>' or 'care:<species>': what the resident knows about watering/light."""
     key = topic.split(":", 1)[1]
     record = w.s["entities"].get(key)
@@ -1235,7 +1235,7 @@ def care_answer(env, w, pid, topic, ctx):
         when = "let it dry out almost completely" if lo <= 0.15 else ("water when the top couple of cm feel dry" if lo < 0.4 else "keep it evenly moist")
         light = "bright, even direct sun is fine" if p["direct"] else ("low to medium light, no direct sun" if p["dli"][1] <= 15 else "bright indirect light")
         text = "It's a {}. {}; {}.".format(species.replace("_", " "), when.capitalize(), light)
-    C.stat(w, "necessary_questions")
+    C.stat(w, "unnecessary_questions" if repeat else "necessary_questions")
     w.sec("facts")[topic] = text
     w.sec("facts")["plants:" + topic] = text
     return {"topic": "plants:" + topic, "value": text, "by": pid}

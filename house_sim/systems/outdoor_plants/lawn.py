@@ -298,7 +298,6 @@ def water_lawn(ctx, lid, area, liters, flow):
         mm *= 0.75  # midday evaporation loss
         C.stat(w, "midday_watering")
     runoff = apply_water_mm(w, lid, patches, mm, rate)
-    watering_rule_check(w)
     m = w.mut(lid)
     m["last_watered_s"] = w.s.get("time_s", 0.0)
     return runoff

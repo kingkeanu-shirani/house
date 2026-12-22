@@ -927,5 +927,62 @@ class SlowModelTests(Case):
                                places=1)
 
 
+class RulesTests(Case):
+    def test_a_can_breaks_no_hose_ban(self):
+        y = Yard()
+        y.c["household"]["watering_rules"] = {"ban": True}
+        y.hold("can", "generic_item", **CAN)
+        env = y.env()
+        do(self, env, "water_plant", y.lawn, amount_l=2.0)
+        self.assertEqual(stat(env, "watering_violations"), 0)
+
+    def test_a_hose_on_the_lawn_does(self):
+        y = Yard()
+        y.c["household"]["watering_rules"] = {"ban": True}
+        y.hold("hose", "generic_item", label="hose", hose=True, category="hose", on=True, water_running=True)
+        env = y.env()
+        real = V.physics.water_available
+        self.addCleanup(setattr, V.physics, "water_available", real)
+        V.physics.water_available = lambda w, eid: True
+        do(self, env, "water_plant", y.lawn, amount_l=20.0)
+        self.assertGreaterEqual(stat(env, "watering_violations"), 1)
+
+    def test_a_gap_the_small_dog_fits_through_is_urgent(self):
+        pets = {"a": {"species": "dog", "size": "large"}, "b": {"species": "dog", "size": "small"},
+                "c": {"species": "cat"}}
+        self.assertEqual(Y.smallest_dog_cm(pets), 10.0)
+        self.assertEqual((Y.smallest_dog_cm({"c": pets["c"]}), Y.smallest_dog_cm({"a": pets["a"]})), (0.0, 22.0))
+
+    def test_droplets_do_not_mark_the_wood(self):
+        y = Yard()
+        y.add("shelf", "side_table", "den", pos=[2, 3], material="wood")
+        for liters, harm in ((0.001, 0), (0.2, 1)):
+            env = y.env(room="den", pos=(2, 2))
+            w = env.world
+            w.begin()
+            C.add_spill(w, "den", [2, 3], liters, onto="shelf")
+            w.commit()
+            self.assertEqual(stat(env, "damage"), harm)
+
+    def test_a_care_question_asked_again_is_unnecessary(self):
+        env = Yard().env()
+        w = env.world
+        for repeat, name in ((False, "necessary_questions"), (True, "unnecessary_questions")):
+            w.begin()
+            if repeat:
+                w.sec("facts")["asked"] = {"resident_1:plants:care:fern": 1}
+            P.plants_answer(env, w, "resident_1", "plants:care:fern", None)
+            w.commit()
+            self.assertEqual(stat(env, name), 1)
+
+    def test_a_worm_bin_by_its_documented_name_has_worms(self):
+        c = Yard().c
+        spec = {"catalog_id": "worm", "setup": [], "success": []}
+        apply_setup(c, [{"op": "helper", "name": "outdoor_plants.compost", "args": {"room": "yard", "kind": "worm"}}],
+                    default_registry(), 0, spec)
+        bins = [r for r in c["entities"].values() if r.get("type") == "worm_bin"]
+        self.assertEqual([r["compost"]["kind"] for r in bins], ["vermi"])
+
+
 if __name__ == "__main__":
     unittest.main()

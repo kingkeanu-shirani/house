@@ -30,6 +30,7 @@ from ...kernel.plugins import scenario_helper
 from . import common as C
 from . import furnish as F
 from . import lawn as L
+from . import yard as Y
 from .species import profile, theta_for
 
 
@@ -652,6 +653,7 @@ def compost(ctx, room="backyard", kind="hot", state=None, nest=None, label=None,
     rid = _room(ctx, room)
     p = ctx.placer
     cfg = ctx.config
+    kind = {"worm": "vermi"}.get(kind, kind)
     type_name = {"tumbler": "compost_tumbler", "vermi": "worm_bin"}.get(kind, "compost_bin")
     bins = [b for b in p.find(type_name, rid)]
     bid = bins[0] if bins else p.furniture(rid, type_name, wall=True, label=label or type_name.replace("_", " "))
@@ -726,7 +728,7 @@ def fence_defects(ctx, room="backyard", count=3, kinds=None, weathered=2, gap_cm
     picked = ctx.rng.sample(panels, min(int(count), len(panels)))
     defects = {}
     expected = []
-    dog = max([{"small": 10.0, "medium": 15.0, "large": 22.0}.get(pt.get("size", "medium"), 15.0) for pt in cfg.get("pets", {}).values() if pt.get("species") == "dog"] or [0.0])
+    dog = Y.smallest_dog_cm(cfg.get("pets"))
     for pid in sorted(picked):
         kind = ctx.rng.choice(choices)
         gap = float(gap_cm) if kind in ("gap_under", "missing_board", "broken_board") else 0.0

@@ -189,6 +189,8 @@ def water_plant(ctx):
             require(minutes is not None, "Give amount_l or minutes for lawn watering", "argument")
             amount = rate * 60.0 * float(minutes)
         used, liquid = draw_water(ctx, src, kind, amount)
+        if kind == "hose":
+            L.watering_rule_check(w)
         runoff = L.water_lawn(ctx, container, ctx.args.get("area"), used, flow if flow != "can" else "gentle")
         wrong_liquid(ctx, liquid, [], container)
         return poured(ctx, result, used, rate, {"runoff_l": round(runoff, 2)}, digits=2)

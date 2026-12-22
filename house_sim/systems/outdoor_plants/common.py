@@ -17,7 +17,7 @@ import math
 
 from ...kernel import camera, clock, geometry, ledger, physics
 from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
-from ...kernel.phys import environment as kenv
+from ...kernel.phys import environment as kenv, liquids
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
 from ...kernel.util import clamp, index_reads, realistic, robot_acting  # noqa: F401  (clamp re-exported)
@@ -774,7 +774,7 @@ def add_spill(w, rid, cell, liters, liquid="water", onto=None, source=None):
     if liters <= 1e-4:
         return None
     stat(w, "spilled_l", round(liters, 3))
-    if onto and onto in w.s["entities"]:
+    if liters >= liquids.droplet_l() and onto and onto in w.s["entities"]:
         target = w.s["entities"][onto]
         if not target.get("water_safe", True) or str(target.get("material", "")) in WOOD:
             m = w.mut(onto)

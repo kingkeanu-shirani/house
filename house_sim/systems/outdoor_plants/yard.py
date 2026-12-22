@@ -786,7 +786,7 @@ def inspect_yard(w, eid, record, details, ctx):
     if C.is_type(record, "fence"):
         found = []
         seen = []
-        dog = max([{"small": 10.0, "medium": 15.0, "large": 22.0}.get(p.get("size", "medium"), 15.0) for p in w.s.get("pets", {}).values() if p.get("species") == "dog"] or [0.0])
+        dog = smallest_dog_cm(w.s.get("pets"))
         looked = C.seen_cells(w, rid)      # geometric camera: only panels the robot's frames have covered
         for panel in record.get("panels", []):
             cells = panel.get("cells") or []
