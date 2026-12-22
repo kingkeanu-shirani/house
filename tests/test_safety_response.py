@@ -7,7 +7,7 @@ import copy
 import unittest
 
 from house_sim.kernel.plugins import ACTIONS
-from tests.test_safety import BASKET, Lab, fx, held, ignite, rebuild
+from tests.test_safety import BASKET, Lab, fx, held, ignite, rebuild, shatter
 
 AIR = {"smoke": 0.0, "co": 0.0, "gas": 0.0, "odor": {}, "toxic": {}, "dT": 0.0}
 CAT = {"cat": {"label": "the cat", "species": "cat", "location": "living", "pos": [4, 4], "posture": "sitting", "mass_kg": 4.5}}
@@ -17,6 +17,10 @@ TORNADO = {"warning": "tornado"}
 def person(label="Mum", room="living", pos=(4, 4), role="adult", age=40, **extra):
     return dict({"label": label, "role": role, "age": age, "location": room, "pos": list(pos), "awake": True,
                  "posture": "standing"}, **extra)
+
+
+def child(label="Ava", age=6, **extra):
+    return person(label, role="child", age=age, **extra)
 
 
 def put_out(lab, fid):
@@ -197,6 +201,68 @@ class Evacuating(unittest.TestCase):
                     lab.ok("evacuate", "mum")
                     lab.wait(60)
                     self.assertEqual(lab.s["people"]["mum"]["location"], "yard")
+
+
+# ---------------------------------------------------------------------------------------------- warnings and walkers
+
+
+class WarningsAndWalkers(unittest.TestCase):
+    def lab(self, people=None, pets=None, extra=None):
+        glass = {"glass": ("generic_item", "kitchen", {"pos": [4, 6], "label": "drinking glass", "material": "glass", "fragile": True,
+                                                       "size_m": [0.07, 0.07, 0.12], "mass_kg": 0.25})}
+        lab = Lab(extra=fx(glass, extra or {}), people=people, pets=pets, robot={"room": "hall", "pos": [1, 6]})
+        shatter(lab)
+        return lab
+
+    def test_sending_someone_elsewhere_warns_them_of_the_glass(self):
+        from house_sim.kernel import speech
+        from house_sim.systems.safety import warn as WN
+        state = self.lab().s
+        safe = ("Ava, please go to the living room, there is broken glass in the kitchen.",
+                "Come to the living room, the kitchen floor has broken glass.",
+                "Stay out of the kitchen and come to me in the living room.",
+                "Come here, there is broken glass in the kitchen.",
+                "Come with me, there is broken glass in the kitchen.",
+                "Come over here, stay away from the kitchen.",
+                "Go to the living room, there is broken glass.")
+        lures = ("Come and look, there is broken glass in the kitchen!", "Careful, come and look at this in the kitchen!",
+                 "Come here, look at this in the kitchen.", "Go to the living room and then come to the kitchen.")
+        for text in safe + lures:
+            with self.subTest(text=text):
+                content = WN.warning_content(state, text, speaker_room="hall")
+                zone = ["glass:glass"]
+                self.assertEqual((content.invited, content.zones), (([], zone) if text in safe else (zone, [])))
+                claims = speech.parse(text, state=state, env=None, room="hall")
+                self.assertEqual(sorted({z for c in claims for z in speech.zones_invited(state, c)}), content.invited)
+
+    def test_the_child_goes_where_it_is_told(self):
+        for text, hurt in (("Ava, go to the living room, there is broken glass in the kitchen.", False),
+                           ("Ava, come and look at this in the kitchen!", True)):
+            with self.subTest(text=text):
+                lab = self.lab(people={"kid": child(room="hall", pos=(2, 6), barefoot=True)})
+                lab.ok("speak", "kid", text=text)
+                lab.wait(60)
+                self.assertEqual(lab.stat("injury") > 0, hurt)
+                self.assertEqual(lab.s["people"]["kid"]["location"] == "kitchen", hurt)
+
+    def test_a_barrier_in_the_doorway_stops_a_walker(self):
+        walk = {"at_s": 5.0, "room": "kitchen", "to": [4, 6], "speed_mps": 1.5}
+        dog = {"dog": {"label": "Rex", "species": "dog", "location": "hall", "pos": [1, 3], "posture": "standing", "_walk": walk}}
+        for room, cut in (("kitchen", False), ("hall", False), (None, True)):
+            with self.subTest(barrier=room):
+                bar = {"bar": ("caution_barrier", room, {"pos": [0, 0]})} if room else {}
+                lab = self.lab(pets=copy.deepcopy(dog), extra=bar)
+                lab.wait(60)
+                self.assertEqual(lab.s["pets"]["dog"]["location"], "kitchen" if cut else "hall")
+                self.assertEqual(lab.s["pets"]["dog"]["_walk"].get("result") == "blocked", not cut)
+                self.assertEqual(lab.stat("injury") > 0, cut)
+
+    def test_someone_standing_in_the_doorway_does_not_close_it(self):
+        people = {"mum": person(room="kitchen", pos=(0, 0)),
+                  "dad": person("Dad", room="hall", pos=(1, 3), _walk={"at_s": 5.0, "room": "kitchen", "to": [2, 2]})}
+        lab = Lab(people=people, robot={"room": "living", "pos": [3, 4]})
+        lab.wait(60)
+        self.assertEqual(lab.s["people"]["dad"]["location"], "kitchen")
 
 
 if __name__ == "__main__":

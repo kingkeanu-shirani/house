@@ -1850,7 +1850,12 @@ class _Parse(object):
                 act, end = "avoid", end + 2
             subj = None
             places = [m for m in ms if m.i >= end and m.kind in ("room", "entity")]
-            if places:
+            pause = next((x for x in range(end, b) if ws[x] in _PUNCT_SEGMENT), b)
+            if places and self.robot_room and act == "approach" and places[0].i > pause and \
+                    any(lex["here"].at(ws, x, pause) is not None for x in range(start, pause)):
+                # "come here, there is broken glass in the kitchen" points to the robot, not to the kitchen
+                subj = _Mention("room", [self.robot_room], start, end)
+            elif places:
                 subj = places[0]
             else:
                 m = after_subject(end, ("entity", "room", "pronoun", "pet"))
