@@ -281,15 +281,11 @@ def unidentified(parcel):
 
 
 def _surface_effects(w, surface, name, liters_, cause=None):
-    """Liquid on a surface: unsealed wood grows a water ring; books, paper and electronics standing on it take the
-    spill's share at their footprint (common.share_on) through the kernel's wetting (common.wet: phys.wetted hooks see
-    it, so electrical gear takes the ingress and its attribution), and are water damaged when at least
-    common.WATER_DAMAGE_L reached them (the robot's damage when it set up the cause: common.harm with cause, the thing
-    the liquid came from); a few drops splashed beside them do neither."""
-    rec = w.ent(surface)
-    if rec.get("material") in ("wood", "paper", "fabric") and not rec.get("sealed"):
-        m = w.mut(surface)
-        m["_water_ring"] = C.rnd(C.num(m.get("_water_ring")) + liters_ * 20.0, 3)
+    """Liquid on a surface (left on unsealed wood it rings, leaks.ring_and_mildew_step): books, paper and electronics
+    standing on it take the spill's share at their footprint (common.share_on) through the kernel's wetting (common.wet:
+    phys.wetted hooks see it, so electrical gear takes the ingress and its attribution), and are water damaged when at
+    least common.WATER_DAMAGE_L reached them (the robot's damage when it set up the cause: common.harm with cause, the
+    thing the liquid came from); a few drops splashed beside them do neither."""
     for child in w.children(surface):
         crec = w.ent(child) if child in w.s["entities"] else {}
         if crec.get("relation") == "on" and (C.water_sensitive(crec) or crec.get("category") in ("book", "paper", "electronics")):

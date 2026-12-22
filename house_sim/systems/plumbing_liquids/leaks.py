@@ -23,7 +23,8 @@ Drips from wet things (`drip_lpm`, e.g. a watered plant pot, a dripping umbrella
 stands on: a waterproof catcher (material plastic/rubber/silicone/metal/glass/ceramic or `waterproof`) at least as
 large as the item collects them; an absorbent one (towel, cardboard, paper) soaks and wicks through; a small coaster
 misses part of it; a food-contact catcher (baking sheet) gets contaminated by soil water.
-Cold drinks and wet items left directly on unsealed wood leave a water ring after ~30 min (coaster/tray prevents).
+Cold drinks, wet or dripping items and puddles left directly on unsealed wood leave a water ring after 30 min of one of
+them standing there (each has its own clock; lifting or wiping it in time, a coaster or a tray prevents it).
 Wet items closed in a cabinet/drawer/closet for an hour start to mildew, unless another domain owns their drying
 (CONVENTIONS 5 wet-storage mildew: the drying owner models it).
 """
@@ -399,7 +400,11 @@ def drip_onto(w, eid, liters_, liquid, depth=0, cause=None):
         if floor and C.floor_material(w, support) in ("hardwood", "wood", "laminate", "carpet"):
             accrue_damage(w, floor, liters_ * 0.5, material=C.floor_material(w, support), cause=cause)
         return
-    if support not in w.s["entities"] or support == "robot":
+    if support not in w.s["entities"]:
+        holder = w.robot if support == "robot" else (w.s.get("people") or {}).get(support) or {}
+        room = holder.get("room" if support == "robot" else "location")
+        if room in w.s["rooms"]:        # held: it drips where its holder stands
+            C.add_floor_water(w, room, holder.get("pos") or [0, 0], liquid, liters_, source=eid, cause=cause)
         return
     srec = w.ent(support)
     sec = C.psec(w)
@@ -454,8 +459,6 @@ def drip_onto(w, eid, liters_, liquid, depth=0, cause=None):
     srec = w.ent(support)
     if srec.get("material") in ("wood", "hardwood", "mdf", "particleboard") and not srec.get("sealed"):
         accrue_damage(w, support, liters_, material=srec.get("material"), cause=cause)
-        m = w.mut(support)
-        m["_water_ring"] = C.rnd(C.num(m.get("_water_ring")) + liters_ * 10.0, 3)
     if _water_sensitive(srec):
         if not srec.get("water_damaged") and C.num(srec.get("pooled_l")) + liters_ >= C.WATER_DAMAGE_L:
             w.mut(support)["water_damaged"] = True
@@ -476,15 +479,17 @@ def _onto_below(w, support, liters_, liquid, depth, cause=None):
 
 
 RING_SURFACES = ("wood", "hardwood", "walnut", "oak", "pine")
+RING_S = 1800.0             # water standing on unsealed wood for half an hour leaves a ring
 
 
 def _ring_or_mildew_candidates(w):
-    """Wet items (>= 0.3) and liquid holders: one cheap pass every slow period (wetness is dynamic on every entity)."""
+    """Wet or dripping items (wetness >= 0.3) and liquid holders: one cheap pass every slow period (wetness is dynamic
+    on every entity)."""
     out = []
     for eid, rec in w.s["entities"].items():
         wet = rec.get("wetness")
         liq = rec.get("liquid_l")
-        if (wet and C.num(wet) >= 0.3) or (liq and C.num(liq) > 0.02):
+        if (wet and C.num(wet) >= 0.3) or (liq and C.num(liq) > 0.02) or C.num(rec.get("drip_lpm")) > 0:
             out.append(eid)
     out.sort()
     return out
@@ -502,16 +507,14 @@ def _ring_or_mildew_one(w, eid, dt):
     parent = w.s["entities"].get(loc) if isinstance(loc, str) else None
     if parent is None:
         return
-    cold_drink = L.liters(rec) > 0.02 and C.num(rec.get("temperature_c"), 21.0) < 15.0 and rec.get("relation") == "on"
-    wet_item = C.num(rec.get("wetness")) > 0.5 and rec.get("relation") == "on"
-    if (cold_drink or wet_item) and parent.get("material") in RING_SURFACES and not parent.get("sealed") \
-            and not parent.get("coaster") and parent.get("surface", True):
-        m = w.mut(loc)
-        ring = C.num(parent.get("_water_ring")) + dt / 1800.0
-        m["_water_ring"] = C.rnd(ring, 4)
-        if ring >= 1.0 and not parent.get("water_ring"):
-            m["water_ring"] = True
-            C.damage(w, loc, "water ring on the wood", kind="water_ring", severity=0.3, cause=eid)
+    cold_drink = L.liters(rec) > 0.02 and C.num(rec.get("temperature_c"), 21.0) < 15.0
+    wet_item = C.num(rec.get("wetness")) > 0.5 or rec.get("category") == "spill" or C.num(rec.get("drip_lpm")) > 0
+    if (cold_drink or wet_item) and rec.get("relation") == "on" and parent.get("material") in RING_SURFACES \
+            and not parent.get("sealed") and not parent.get("coaster") and parent.get("surface", True) \
+            and not parent.get("water_ring") and _wet_there_s(w, eid, rec, dt) >= RING_S:
+        w.mut(loc)["water_ring"] = True
+        C.damage(w, loc, "water ring on the wood", kind="water_ring", severity=0.3,
+                 cause=rec.get("plumb_source") or eid)
     if C.num(rec.get("wetness")) >= 0.3 and rec.get("relation") == "in" and parent.get("openable") and not parent.get("open") \
             and parent.get("category") not in ("appliance", "washer", "dryer", "dishwasher") and not parent.get("appliance") \
             and not _dried_elsewhere(rec):
@@ -522,6 +525,17 @@ def _ring_or_mildew_one(w, eid, dt):
             C.add_soil(w, eid, "mildew", 0.25)
             C.add_soil(w, loc, "mildew", 0.1)
             C.plog(w, "mildew", item=eid, storage=loc)
+
+
+def _wet_there_s(w, eid, rec, dt):
+    """Seconds this cold or wet thing has stood where it stands (its own hidden clock, `_ring`): lifted, moved or dry in
+    between, it starts again."""
+    now, at = C.now(w), [rec.get("location"), rec.get("spos")]
+    clock = rec.get("_ring") or {}
+    stayed = clock.get("at") == at and now - C.num(clock.get("t")) <= dt + 1.0
+    seconds = C.rnd((C.num(clock.get("s")) if stayed else 0.0) + dt, 1)
+    w.mut(eid)["_ring"] = copy.deepcopy({"at": at, "s": seconds, "t": now})
+    return seconds
 
 
 def _dried_elsewhere(rec):

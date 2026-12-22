@@ -620,6 +620,9 @@ MESS_KIND = "_mess_kind"       # hidden: the strictest mess kind of what a spill
                                # liquid's name alone may not say (turbid water named "water"); absent for liquid:spill
 
 
+MIN_SPILL_L = 0.002            # less than 2 ml is a few drops, no puddle
+
+
 def make_spill(w, location, liquid, liters, cell=None, source=None, surface=None, count=True, unidentified=False, origin=None,
                mess_kind=None):
     """Liquid lands on a floor cell or a surface. Merges with an existing spill of the same liquid there.
@@ -632,7 +635,7 @@ def make_spill(w, location, liquid, liters, cell=None, source=None, surface=None
     strictest kind of what reached it (hidden _mess_kind, read by the ledger's liquid measures and by what soaks it
     up); a plain liquid:spill records none."""
     liters = float(liters)
-    if liters < 0.002:
+    if liters < MIN_SPILL_L:
         return None
     rid = location if location in w.s["rooms"] else room_of(w, location)
     target = surface or location
@@ -710,19 +713,29 @@ def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=Fals
     if is_outdoor(w, rid):
         return outdoor_water(w, rid, cell, liquid, liters, source, unidentified=unidentified, origin=origin,
                              mess_kind=mess_kind)
-    spill = make_spill(w, rid, liquid, liters, cell=cell, source=source, unidentified=unidentified, origin=origin,
-                       mess_kind=mess_kind)
     sec = psec(w)
+    reached = liters
+    if in_system():
+        # a slow leak adds less per short step than a puddle is made of (make_spill): keep the drops until they are one
+        drops = "|".join((str(source), rid, str(liquid)))
+        kept = num((sec.get("floor_pending") or {}).get(drops))
+        reached += kept
+        if reached < MIN_SPILL_L:
+            sec.setdefault("floor_pending", {})[drops] = rnd(reached, 6)
+        elif kept:
+            del sec["floor_pending"][drops]
+    spill = make_spill(w, rid, liquid, reached, cell=cell, source=source, unidentified=unidentified, origin=origin,
+                       mess_kind=mess_kind)
     floods = sec.setdefault("floor_water", {})
     key = source or rid
     before = num(floods.get(key))
-    floods[key] = rnd(before + liters, 3)
+    floods[key] = rnd(before + liters, 5)
     # the flood flag counts the robot's water only (harm_by per portion): a pipe that burst before the robot came is
     # exogenous, the same pipe after the robot opened the main again is the robot's from then on
     if harm_by(w, cause or source) == "robot":
         mine = sec.setdefault("robot_floor_water", {})
         own_before = num(mine.get(key))
-        mine[key] = rnd(own_before + liters, 3)
+        mine[key] = rnd(own_before + liters, 5)
         if own_before < FLOOD_L <= mine[key]:
             w.stat("flood")
             plog(w, "flood", source=source, room=rid, liters=rnd(floods[key], 2), by="robot")

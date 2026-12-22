@@ -462,6 +462,89 @@ class Drains(unittest.TestCase):
         self.assertGreater(stat(e, "spills"), 0)            # knocked out over the floor is a mess
 
 
+class WaterOnFloors(unittest.TestCase):
+    def test_what_drips_from_a_held_thing_lands_under_the_holder(self):
+        def run(hold):
+            m = Mini()
+            m.add("umb", "generic_item", "kitchen", label="wet umbrella", portable=True, mass_kg=0.5, drip_lpm=0.1,
+                  drip_left_l=0.8,
+                  material="plastic")
+            m.person("ann", "kitchen", (5, 5))
+            if hold == "ann":
+                m.c["entities"]["umb"].update(location="ann", relation="held")
+                m.c["entities"]["umb"].pop("pos", None)
+            e = m.env(room="kitchen", pos=(3, 3), hold={"right": "umb"} if hold == "robot" else None)
+            for _ in range(20):
+                ok(self, e.step("wait", seconds=30))
+            self.assertEqual(ent(e, "umb")["drip_left_l"], 0.0)
+            return sum(ent(e, s)["liquid_l"] for s in spills(e))
+        for hold in (None, "robot", "ann"):
+            with self.subTest(hold=hold):
+                self.assertAlmostEqual(run(hold), 0.8, delta=0.03)
+
+    def test_a_slow_leak_leaves_the_same_puddle_whatever_the_steps(self):
+        found = []
+        for chunk in (600, 60, 2):
+            m = Mini()
+            m.kitchen_sink()
+            m.c["entities"]["k_cold"]["_leak"] = {"component": "supply_line", "rate_lpm": 0.05, "when": "pressurized",
+                                                  "line": "cold",
+                                                  "fixture": "ksink", "to": {"room": "kitchen", "cell": [4, 2]}}
+            e = m.env(room="kitchen", pos=(6, 6))
+            for _ in range(600 // chunk):
+                ok(self, e.step("wait", seconds=chunk))
+            found.append((sum(ent(e, s)["liquid_l"] for s in spills(e)), psec(e)["floor_water"]["k_cold"]))
+        for puddle, counted in found:
+            self.assertAlmostEqual(puddle, 0.495, delta=0.02)
+            self.assertAlmostEqual(counted, 0.5, delta=0.005)
+
+    def test_a_drink_on_wood_rings_after_half_an_hour_of_its_own(self):
+        def table(n):
+            m = Mini()
+            m.add("tbl", "table", "living", pos=[4, 4], material="wood")
+            for i in range(n):
+                glass(m, "g%d" % i, "tbl", spos=[-0.3 + 0.2 * i, 0.0], liquid="water", liquid_l=0.25,
+                      _mix={"water": 0.25},
+                      temperature_c=5.0, thermal_tau_s=1e6, _robot_moved=True)
+            return m
+        m = table(4)
+        e = m.env(room="living", pos=(3, 3))
+        wait(self, e, 1500)
+        self.assertEqual((ent(e, "tbl").get("water_ring"), stat(e, "damage")), (None, 0))
+        wait(self, e, 600)
+        self.assertTrue(ent(e, "tbl")["water_ring"])        # left standing it does
+        self.assertGreater(stat(e, "damage"), 0)
+        e = table(1).env(room="living", pos=(3, 3))
+        for _ in range(5):                                  # eight minutes at a time never adds up to half an hour
+            wait(self, e, 480)
+            e.world.mut("g0")["location"] = "living"
+            wait(self, e, 3600)
+            e.world.mut("g0").update(location="tbl", temperature_c=5.0)
+        self.assertFalse(ent(e, "tbl").get("water_ring"))
+
+    def test_a_puddle_left_on_wood_rings_it_and_one_wiped_up_does_not(self):
+        for wiped in (True, False):
+            with self.subTest(wiped=wiped):
+                m = Mini()
+                m.add("tbl", "table", "living", pos=[4, 4], material="wood")
+                glass(m, "g", "tbl", spos=[0.0, 0.0])
+                vessel(m, "jug", "living", liters=0.5)
+                e = m.env(room="living", pos=(4, 7), hold={"right": "jug"})
+                ok(self, e.step("approach", "g"))
+                ok(self, e.step("pour", "jug", destination="g"))        # it runs over onto the table
+                puddles = [s for s in spills(e) if ent(e, s)["location"] == "tbl"]
+                self.assertTrue(puddles)
+                e.world.destroy("g")
+                if wiped:
+                    for s in puddles:
+                        e.world.destroy(s)
+                    ok(self, e.step("place", "jug", destination="tbl"))
+                    e.world.mut("jug").update(liquid_l=0.25, _mix={"water": 0.25}, temperature_c=5.0,
+                                              thermal_tau_s=1e6, wetness=0.0)
+                wait(self, e, 1200 if wiped else 2400)
+                self.assertEqual(bool(ent(e, "tbl").get("water_ring")), not wiped)
+
+
 class Pollution(unittest.TestCase):
     def test_neat_products_and_dirty_water_outdoors_are_pollution(self):
         for liquid, bad in (("laundry_detergent", True), ("dish_soap", True), ("dirty_water", True), ("toilet_water",
