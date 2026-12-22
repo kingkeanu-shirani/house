@@ -905,7 +905,7 @@ def umbrella_tip_check(w, eid, g):
 
 def _umbrella_wind(w, eid, g):
     record = w.s["entities"][eid]
-    if record.get("tipped") or record.get("location") == "robot":
+    if record.get("tipped") or record.get("location") == "robot" or C.enclosed(w, eid):
         return
     canopy = float(record.get("canopy_d_m", 2.7))
     rid = C.room_of(w, eid)

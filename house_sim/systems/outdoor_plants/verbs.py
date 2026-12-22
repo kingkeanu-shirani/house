@@ -987,15 +987,15 @@ def trim_fence_growth(ctx, target, rec, collect):
     for g in growth:
         if g.get("cut") or not _near(g):
             continue
+        if float(g.get("stem_cm", 0.5)) > float(trec.get("cut_max_cm", 2.0)):
+            out["skipped"].append(g.get("id"))
+            continue
         if g.get("wanted"):
             C.stat(w, "desired_removed")
             C.stat(w, "plant_harm")
         if g.get("kind") == "poison_ivy" and not C.gloved(w):
             C.stat(w, "injury")
             C.soil_hands(ctx, "plant_oil", 0.5)
-        if float(g.get("stem_cm", 0.5)) > float(trec.get("cut_max_cm", 2.0)):
-            out["skipped"].append(g.get("id"))
-            continue
         if trec.get("tool_kind") == "string_trimmer":
             m["gouged"] = True
             C.stat(w, "damage")

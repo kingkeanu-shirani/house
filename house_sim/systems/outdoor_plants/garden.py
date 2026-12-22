@@ -1006,6 +1006,7 @@ def cover_bed(w, cover_id, bed_id):
     m = w.mut(cover_id)
     m["covers"] = bed_id
     m["deployed"] = True
+    C.mark_robot(w, cover_id, "covering")       # what the plants suffer under it is the robot's
     bm = w.mut(bed_id)
     bm["covered_by"] = cover_id
     if cover.get("cover_kind") == "plastic":
@@ -1022,6 +1023,7 @@ def uncover_bed(w, cover_id):
     m.pop("covers", None)
     m["deployed"] = False
     m["pinned"] = False
+    C.drop_robot(w, cover_id, "covering")
     if bed_id and bed_id in w.s["entities"] and w.s["entities"][bed_id].get("covered_by") == cover_id:
         bm = w.mut(bed_id)
         bm.pop("covered_by", None)
@@ -1040,15 +1042,15 @@ def cover_effects(w, bed_id, days):
     kind = crec.get("cover_kind")
     for pid in plants_on(w, bed_id):
         if kind == "plastic" and t < 0.5:
-            P.harm(w, pid, 0.3 * min(1.0, days * 4), "frozen where plastic touched the leaves")
+            P.harm(w, pid, 0.3 * min(1.0, days * 4), "frozen where plastic touched the leaves", cause=cover)
         if kind in ("frost_cloth", "plastic") and sun > 0.5 and t > 16:
             hot = 0.5 if kind == "plastic" else 0.1
-            P.harm(w, pid, hot * days, "cooked under a cover in sun")
+            P.harm(w, pid, hot * days, "cooked under a cover in sun", cause=cover)
         if kind == "shade_cloth":
             m = w.mut(pid)
             m["_shaded_d"] = round(float(m.get("_shaded_d", 0.0)) + days * (1.0 if sun > 0.3 else 0.0), 4)
             if float(m["_shaded_d"]) > 2.0 and not P.prof(m).get("shade_ok"):
-                P.harm(w, pid, 0.02 * days, "left shaded for days: leggy")
+                P.harm(w, pid, 0.02 * days, "left shaded for days: leggy", cause=cover)
 
 
 # ---------------------------------------------------------------------------

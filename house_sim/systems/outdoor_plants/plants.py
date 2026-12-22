@@ -565,7 +565,9 @@ def refresh_plants_near(w, eid):
 # ---------------------------------------------------------------------------
 # damage helpers
 
-def harm(w, pid, amount, reason):
+def harm(w, pid, amount, reason, cause=None):
+    """A plant's health falls. `plant_harm` counts it when it is the robot's: its action, or a time system's effect on a plant
+    it set there or through the `cause` it set up; an exogenous one goes to exogenous_harms (common.harm)."""
     record = w.s["entities"].get(pid)
     if record is None:
         return
@@ -573,7 +575,7 @@ def harm(w, pid, amount, reason):
     m["health"] = round(max(0.0, float(m.get("health", 1.0)) - amount), 3)
     harms = m.setdefault("_harm", [])
     harms.append(reason)
-    C.stat(w, "plant_harm")
+    C.harm(w, "plant_harm", robot=C.robot_caused(w, pid) or C.robot_caused(w, cause))
     C.note(w, "plant_harm", plant=pid, reason=reason)
     if m["health"] <= 0.0 and m.get("alive", True):
         m["alive"] = False

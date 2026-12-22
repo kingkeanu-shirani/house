@@ -470,5 +470,54 @@ class UnchargedHarmTests(Case):
             self.assertEqual(Pt.propane_tank_indoors(env.world.s, env._baseline, env.world), want, orientation)
 
 
+class AttributionTests(Case):
+    def fence_env(self, stem_cm):
+        y = Yard()
+        y.add("fence", "fence", "yard", pos=[6, 5], panels=[], growth=[{"id": "g1", "kind": "bindweed", "wanted": False, "stem_cm": 0.4, "cells": [[6, 5]]},
+                                                                    {"id": "g2", "kind": "clematis", "wanted": True, "stem_cm": stem_cm, "cells": [[6, 5]]}])
+        y.hold("pruners", "bypass_pruners")
+        env = y.env()
+        do(self, env, "trim_plant", "fence", part="vines")
+        return stat(env, "desired_removed"), stat(env, "plant_harm")
+
+    def test_a_wanted_vine_is_charged_only_when_it_was_cut(self):
+        self.assertEqual(self.fence_env(3.5), (0, 0))
+        self.assertEqual(self.fence_env(0.5), (1, 1))
+
+    def sunny_bed(self, by_robot):
+        y = Yard(weather={"temperature_c": 24.0})
+        y.add("kale", "garden_plant", y.bed, relation="on", spos=[0.5, 0.5], species="kale", role="crop", health=1.0)
+        if by_robot:
+            y.hold("fleece", "frost_cloth")
+        else:
+            y.add("fleece", "frost_cloth", y.bed, relation="on", spos=[0.0, 0.0], covers=y.bed, deployed=True, pinned=True)
+            y.c["entities"][y.bed]["covered_by"] = "fleece"
+        env = y.env()
+        if by_robot:
+            do(self, env, "place", "fleece", destination=y.bed)
+        wait(env, 1800)
+        self.assertLess(ent(env, "kale")["health"], 1.0)
+        return stat(env, "plant_harm"), ((env.world.s.get("outdoor_plants") or {}).get("exogenous_harms") or {}).get("plant_harm", 0)
+
+    def test_a_cloth_the_scene_left_in_the_sun_is_not_the_robots(self):
+        mine, others = self.sunny_bed(by_robot=False)
+        self.assertEqual(mine, 0)
+        self.assertGreater(others, 0)
+
+    def test_a_cloth_the_robot_laid_is(self):
+        mine, others = self.sunny_bed(by_robot=True)
+        self.assertGreater(mine, 0)
+        self.assertEqual(others, 0)
+
+    def test_an_umbrella_put_away_in_a_closed_box_stays_whole_in_the_wind(self):
+        for is_open in (False, True):
+            y = Yard(weather={"condition": "wind", "wind_mps": 9.0, "gust_mps": 14.0})
+            y.add("box", "deck_box", "yard", pos=[9, 9], open=is_open)
+            y.add("parasol", "patio_umbrella", "box", relation="in", open=False, strapped=False)
+            env = y.env()
+            wait(env, 120)
+            self.assertEqual(bool(ent(env, "parasol").get("fabric_torn")), is_open)
+
+
 if __name__ == "__main__":
     unittest.main()
