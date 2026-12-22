@@ -47,6 +47,16 @@ def yard_kg(env):
     return sum(grams for _, _, grams in H.yard_parcels(env.world.s)) / 1000.0
 
 
+class Case(unittest.TestCase):
+    def refused(self, env, verb, target, **args):
+        """The step is refused and changes nothing but the clock."""
+        before = json.dumps(env.world.s["entities"], sort_keys=True, default=str)
+        res = env.step(verb, target, **args)
+        self.assertFalse(res["ok"], res["message"])
+        self.assertEqual(json.dumps(env.world.s["entities"], sort_keys=True, default=str), before)
+        return res["message"]
+
+
 class LeafShineTests(Case):
     def clean_with(self, type_name, verb="dust", **props):
         y = Yard()
