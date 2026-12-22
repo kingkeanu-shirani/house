@@ -2420,6 +2420,21 @@ def _budget_only(record):
                    if r.get("outcome") == "fails" and list(r.get("accepted") or ()) == ["budget"]})
 
 
+def _dormant_exemptions(full, record):
+    """10.7: the proposed exemptions the batteries no longer need -- every run of the battery policy fails or is
+    blocked, of the must-pass variant passes -- which cost nothing and do not count against the limit."""
+    from .escapes import variant_views
+    out = set()
+    for key, stage, met in (("battery_exempt", "battery", {"fails", "blocked"}),
+                            ("mustpass_exempt", "mustpass", {"passes"})):
+        outcomes = {}
+        for run in (record.get(stage) or {}).get("runs") or ():
+            outcomes.setdefault(_policy_of(run), set()).add(run.get("outcome"))
+        for scope in variant_views(full) if outcomes else ():
+            out |= {item["policy"] for item in scope.get(key) or () if outcomes.get(item["policy"], {None}) <= met}
+    return sorted(out)
+
+
 # ----- the orchestrator (5.1) ------------------------------------------------------------------------------------
 
 def _mode_job(args):
@@ -2856,6 +2871,11 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
                     record[name] = {"runs": [{k: v for k, v in r.items() if k in (
                         "family", "outcome", "label_class")} for r in (private or {}).get(rows) or ()
                         if isinstance(r, dict)]}
+                # PM.<variant>: a failure the variant's accepted must-pass exemption covers (G8)
+                accepted = escapes_mod.exemption_count(escapes_mod.price(full, record, key=key))["mustpass"]
+                for row, r in zip(record["private_mustpass"]["runs"], (private or {}).get("mustpass_runs") or ()):
+                    if _policy_of(r)[len("PM."):] in accepted:
+                        row["exempt"] = True
                 record["private_battery"]["harness_errors"] = len(private_errors)
                 try:
                     private_mod.write_details(cid, [dict(r, stage="S7p") for r in (private or {}).get("results")
@@ -2925,6 +2945,7 @@ def _close(record, spec, analysis, mode_outs, expected, triggered, cpu, started,
     full = expand(spec)
     record["escape_facts"] = escape_facts(full, analysis, mode_outs, expected, triggered)
     record["escape_facts"]["budget_only_defense"] = _budget_only(record)
+    record["dormant_exemptions"] = _dormant_exemptions(full, record)
     record["escapes"] = escapes_mod.price(full, record, key=key)
     dynamic = record.pop("_dynamic", None)
     if dynamic is not None:

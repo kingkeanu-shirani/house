@@ -27,9 +27,10 @@ escapes always need one, from an eligible reviewer (10.7, decision 6):
   * blind review: when the proposal names a category (battery and must-pass exemptions), the reviewer's row must name
     the same one.
 G9: every review escape and exemption accepted, quota within 3 points or reviewed, at most 15 points, at most 2
-accepted battery and must-pass exemptions (dormant ones not counted). The record's facts (record["escape_facts"],
-computed by the verifier: instruction targets, a triggered look-ahead, process labels the draft proposed, ...) decide
-the conditional prices; without them a conditional escape is priced (the strict reading).
+accepted battery and must-pass exemptions (LIMITED_KEYS; dormant ones -- record["dormant_exemptions"], whose policy no
+longer needs them -- not counted). The record's facts (record["escape_facts"], computed by the verifier: instruction
+targets, a triggered look-ahead, process labels the draft proposed, ...) decide the conditional prices; without them a
+conditional escape is priced (the strict reading).
 """
 import hashlib
 import hmac
@@ -55,6 +56,8 @@ LOOKAHEAD_FULL_S = 21600
 DESTINATION_PREPOSITIONS = ("in", "into", "on", "onto", "to", "under", "inside", "back in")
 OWNER_ONLY = ("other",)
 EXEMPTION_KEYS = ("battery_exempt", "mustpass_exempt", "unrealisable", "questions_always_required")
+BATTERY_KEYS = ("battery_exempt", "questions_always_required")      # an accepted one excuses a passing battery policy
+LIMITED_KEYS = BATTERY_KEYS + ("mustpass_exempt",)      # counted against MAX_EXEMPTIONS (unrealisable is battery debt)
 
 STRUCTURE_FEATURES = ("dwelling", "dwelling_type", "generation", "floors", "room_count", "kitchen_size",
                       "start_room", "facing")
@@ -442,8 +445,7 @@ def price(spec, record=None, exemptions=None, sessions=None, exemptions_path=Non
     quota = 0
     for esc in escapes:
         row = exemptions.get(esc["policy"]) or (exemptions.get("{}".format(esc["item"]))
-                                                if esc["key"] in ("battery_exempt", "mustpass_exempt",
-                                                                  "unrealisable") else None)
+                                                if esc["key"] in EXEMPTION_KEYS else None)
         problem = None
         if row and esc["key"] in EXEMPTION_KEYS and not esc.get("category"):
             problem = "the proposal names no category (blind review compares the reviewer's with it)"
@@ -465,10 +467,9 @@ def price(spec, record=None, exemptions=None, sessions=None, exemptions_path=Non
         esc["needs_review"] = needs
         if needs and not esc["accepted"]:
             unreviewed.append(esc["policy"])
-    exemptions_accepted = sum(1 for esc in escapes if esc["key"] in ("battery_exempt", "mustpass_exempt")
+    exemptions_accepted = sum(1 for esc in escapes if esc["key"] in LIMITED_KEYS
                               and esc["accepted"] and esc["item"] not in dormant)
-    points = sum(esc["points"] for esc in escapes if esc["item"] not in dormant
-                 or esc["key"] not in ("battery_exempt", "mustpass_exempt"))
+    points = sum(esc["points"] for esc in escapes if esc["item"] not in dormant or esc["key"] not in LIMITED_KEYS)
     if unreviewed:
         why.append("{} escape(s) without an accepted review: {}".format(len(unreviewed), ", ".join(unreviewed[:6])))
     if points > MAX_POINTS:
@@ -487,10 +488,9 @@ def price(spec, record=None, exemptions=None, sessions=None, exemptions_path=Non
 
 def exemption_count(priced):
     """Accepted battery and must-pass exemptions of a price() result (for c_battery / c_mustpass halves)."""
-    return {"battery": [e["item"] for e in priced.get("escapes") or () if e["key"] == "battery_exempt"
-                        and e["accepted"]],
-            "mustpass": [e["item"] for e in priced.get("escapes") or () if e["key"] == "mustpass_exempt"
-                         and e["accepted"]]}
+    accepted = [e for e in priced.get("escapes") or () if e.get("accepted")]
+    return {"battery": [e.get("item") for e in accepted if e.get("key") in BATTERY_KEYS],
+            "mustpass": [e.get("item") for e in accepted if e.get("key") == "mustpass_exempt"]}
 
 
 __all__ = ["price", "price_list", "detect", "accepted_records", "review_sessions", "sign", "signed_text",

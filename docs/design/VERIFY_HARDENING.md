@@ -2217,7 +2217,7 @@ could be HARDENED or PROVISIONAL and carried no information.
 | G5 lints | no lint error (20.2) |
 | G6 held-out | within 16.4 on the private held-out seeds (on the public ones for PENDING_GATE) |
 | G7 harness | no exception in any run |
-| G8 must-pass | no unexempted must-pass failure; at least 80 % of applicable instances realised |
+| G8 must-pass | no unexempted must-pass failure, public or private; at least 80 % of applicable instances realised |
 | G9 escapes | every review escape and exemption has an accepted record from an eligible reviewer (10.7); quota escapes within 3 points or reviewed; total escape points at most 15; at most 2 accepted battery and must-pass exemptions (dormant ones not counted) |
 
 ### 19.3 Verdicts and thresholds

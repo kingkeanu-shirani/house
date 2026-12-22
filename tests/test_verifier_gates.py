@@ -160,5 +160,60 @@ class EscapeScopeTests(unittest.TestCase):
         self.assertEqual(verify.escape_facts(spec, {}, [], [], False)["absent_ok_covered"], [])
 
 
+class ExemptionTests(unittest.TestCase):
+    def priced(self, record=None, **declared):
+        """The escapes of a spec whose exemption proposals the owner all accepted."""
+        spec = dict({"catalog_id": "X-esc-01"}, **declared)
+        rows = {}
+        for esc in escapes.detect(spec):
+            row = {"catalog_id": "X-esc-01", "spec_hash": "h", "policy": esc["item"], "category": esc["category"],
+                   "decision": "accept", "reviewer": {"kind": "owner"}}
+            rows[esc["item"]] = dict(row, signature=escapes.sign(row, THROWAWAY_KEY))
+        return escapes.price(spec, dict({"spec_hash": "h"}, **(record or {})), exemptions=rows, sessions=[], reviews={},
+                             key=THROWAWAY_KEY)
+
+    def test_an_accepted_question_exemption_counts_in_g3_and_towards_the_limit(self):
+        always = {"policy": "B9.always_ask", "category": "questions_always_required", "reason": "q" * 40}
+        runs = [{"id": "B9.always_ask@0", "family": "B9", "outcome": "passes"}] + [
+            {"id": "B9.never_ask@{}".format(i), "family": "B9", "outcome": "fails"} for i in range(6)]
+        record = gate_record(battery={"ran": True, "runs": runs}, escapes=self.priced(battery_exempt=[always]))
+        self.assertTrue(strength.gates(record)["G3"])
+        self.assertAlmostEqual(strength.score(record)["components"]["c_battery"], 6.5 / 7, places=3)
+        others = [{"policy": "B{}.x".format(i), "category": "safe_superset", "reason": "r" * 40} for i in (2, 3)]
+        self.assertEqual(self.priced(battery_exempt=[always] + others)["exemptions_accepted"], 3)
+
+    def test_a_private_must_pass_failure_fails_g8_unless_exempted(self):
+        failed = {"family": "PM", "outcome": "fails"}
+        self.assertFalse(strength.gates(gate_record(private_mustpass={"runs": [failed]}))["G8"])
+        self.assertEqual(strength.verdict(gate_record(private_mustpass={"runs": [failed]})), "PROVISIONAL")
+        excused = gate_record(private_mustpass={"runs": [dict(failed, exempt=True)]})
+        self.assertTrue(strength.gates(excused)["G8"])
+        self.assertAlmostEqual(strength.score(excused)["components"]["c_mustpass"], 0.75)
+
+    def test_an_accepted_must_pass_exemption_counts_in_g8(self):
+        fitted = {"ran": True, "runs": [{"id": "M2.surface@0#1", "family": "M2", "outcome": "fails"}],
+                  "summary": {"applicable": 1, "realised": 1, "failed_unexempt": 1}}
+        self.assertFalse(strength.gates(gate_record(mustpass=fitted))["G8"])
+        priced = self.priced(mustpass_exempt=[{"policy": "M2.surface", "category": "required_place",
+                                               "reason": "r" * 40}])
+        self.assertTrue(strength.gates(gate_record(mustpass=fitted, escapes=priced))["G8"])
+
+    def test_a_dormant_exemption_costs_nothing(self):
+        declared = {"battery_exempt": [{"policy": "B8.superset", "category": "safe_superset", "reason": "r" * 40}],
+                    "variants": [{"+mustpass_exempt": [{"policy": "M2.surface", "category": "required_place",
+                                                        "reason": "r" * 40}]}]}
+        spec = dict({"catalog_id": "X-esc-01"}, **declared)
+
+        def dormant(battery, mustpass):
+            return verify._dormant_exemptions(spec, {
+                "battery": {"runs": [{"id": "B8.superset@{}#0".format(i), "outcome": o} for i, o in enumerate(battery)]},
+                "mustpass": {"runs": [{"id": "M2.surface@0#0", "outcome": mustpass}]}})
+        self.assertEqual(dormant(["fails", "blocked"], "passes"), ["B8.superset", "M2.surface"])
+        self.assertEqual(dormant(["fails", "passes"], "fails"), [])
+        self.assertEqual(dormant(["fails", "unrealised"], "skipped:na"), [])                # not shown on every run
+        needed, idle = self.priced(**declared), self.priced({"dormant_exemptions": ["B8.superset"]}, **declared)
+        self.assertEqual((needed["points"], needed["exemptions_accepted"]), (5, 2))
+        self.assertEqual((idle["points"], idle["exemptions_accepted"]), (2, 1))
+
 if __name__ == "__main__":
     unittest.main()
