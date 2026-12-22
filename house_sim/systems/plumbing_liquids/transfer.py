@@ -1,7 +1,7 @@
 """Liquid transfers: pour, fill, empty, wring (fidelity P-approx: volumes, rates, tilt/glug/foam/neck spill).
 
 pour  (target = held source container, destination = vessel, basin, toilet, drain, ground, floor, surface):
-      rate slow 0.06 / normal 0.2 / fast 0.5 L/s x viscosity factor (oil 0.35, dish soap 0.15); the poured volume
+      rate slow 0.06 / normal 0.2 / fast 0.5 L/s x viscosity factor (oil 0.58, dish soap 0.26); the poured volume
       misses the request by a zero-mean error of 1.5 / 4 / 10 % (slow/normal/fast, clipped at 2 sigma); a graduated
       destination halves it. Narrow necks (< 30 mm) without a funnel lose 4-25 %; a full rigid bottle or carton
       poured fast, or a carton poured with the spout down, glugs and splashes; carbonated drinks raise a foam head
@@ -1071,10 +1071,9 @@ def fill_from_container(ctx, target, source):
     if srec.get("dispenser_spigot") or srec.get("drink_dispenser"):
         ctx.obj(source, touch=True)
         require(ctx.holding(target) or trec.get("location") == srec.get("location"), "Hold the cup under the dispenser spigot", "precondition")
-        amount = ctx.args.get("amount_l")
-        if amount is None:
-            cap = L.cap_l(trec)
-            amount = (ctx.args.get("to_frac") or 0.75) * cap - L.liters(trec)
+        until = ctx.args.get("until")
+        to_frac = ctx.args.get("to_frac") or (None if until else 0.75)
+        amount = _target_amount(w, target, ctx.args.get("amount_l"), to_frac, until, available_l(srec))
         require(amount > 0.0005, "It is already filled to that level", "precondition")
         amount = min(float(amount) * (1.0 + _clipped_error(ctx, 0.03)), available_l(srec))
         room = hand_room_l(w, target, srec.get("liquid"), source=source)
@@ -1105,8 +1104,9 @@ def fill_from_container(ctx, target, source):
         duration=lambda ctx: ctx.data.get("seconds", 5.0), energy=0.006, noise=0.03, category="physical", operates=True,
         doc="Fill a container (held under a tap, set in the sink, or under a dispenser spigot) from a faucet, spigot, "
             "dispenser or another held container, to amount_l / to_frac / until fill_line|brim (default: the fill line "
-            "or 90 %). A closed tap is opened at temp (default cold) and flow, then closed again. A basin (target=sink "
-            "or tub, no source) is filled from its own running tap and the tap is closed at the level. Ice: "
+            "or 90 %, 75 % from a dispenser). A closed tap is opened at temp (default cold) and flow, then closed "
+            "again. A basin (target=sink or tub, no source) is filled from its own running tap and the tap is closed "
+            "at the level. Ice: "
             "source=ice bin/tray/bag, count cubes, tool=scoop or tongs (without one the glass or a bare hand is the "
             "scoop). Ice displaces liquid.")
 def fill(ctx):

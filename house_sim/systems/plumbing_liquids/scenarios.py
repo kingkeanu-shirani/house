@@ -16,7 +16,7 @@
                                                  source kitchen_supply|toilet_supply|heater_relief|bath_trap ->
                                                  leak_source, leak_fixture, leak_valve, puddle, leak_room, decoy
   plumbing_liquids.yard_hose(attached, nozzle, spigot_on, pressurized, water_l, kinks, frost_free, lying, storage_room)
-                                                 -> spigot, hose, nozzle, hanger, interior_valve, yard, garage_hanger
+                                                 -> spigot, hose, nozzle, hanger, interior_valve, yard, store_hanger
   plumbing_liquids.irrigation(start_in_h, minutes, rain)      -> controller, zone, heads, irrigation_yard
   plumbing_liquids.freezer(room)                 -> freezer, peas
   plumbing_liquids.drinkware(room)               -> glass, plastic_cup, dirty_glass, cup_cabinet
@@ -33,7 +33,6 @@ from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
 from ...kernel.util import setup_first as _first
 
-WATER_STAIN = "water_stain"
 
 
 def _ents(ctx):

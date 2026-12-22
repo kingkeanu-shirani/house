@@ -97,8 +97,6 @@ LIQUIDS = {
 timeline.register_notice_kind("drip", "water starts dripping (a tap, a leak, a ceiling stain)", ("any_sound",), 45.0)
 timeline.register_notice_kind("water_spray", "water sprays or hisses out (a burst pipe, a snapped stem, a split hose)",
                               ("any_sound",), 65.0)
-CONTAMINANTS = ("sewage", "toilet_water", "mop_water", "dirty_water", "condensate", "hose_water", "rainwater", "soapy_water")
-DRINK_VESSEL_CATEGORIES = ("dish",)
 
 
 def rnd(value, nd=4):
@@ -189,11 +187,6 @@ def kind(rec):
 
 def index(w, name, predicate):
     return w.static_index("plumbing_liquids." + name, predicate)
-
-
-def mine_ids(w):
-    """Sorted ids of entities this domain simulates (the `plumb` marker is a static type prop)."""
-    return w.static_index("plumbing_liquids.mine", is_mine)
 
 
 _KIND_PREDICATES = {}
@@ -465,21 +458,6 @@ def system_present(name):
     if key not in _PRESENT:
         _PRESENT[key] = any(s[1] == name for s in SYSTEMS)
     return _PRESENT[key]
-
-
-def household_rules(w):
-    household = w.s.get("household") or {}
-    rules = household.get("rules")
-    names = set()
-    if isinstance(rules, list):
-        for r in rules:
-            if isinstance(r, str):
-                names.add(r)
-            elif isinstance(r, dict) and r.get("name"):
-                names.add(r["name"])
-    elif isinstance(rules, dict):
-        names |= {k for k, v in rules.items() if v}
-    return names
 
 
 # ----------------------------------------------------------------------------------

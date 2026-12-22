@@ -16,7 +16,7 @@ below 0 C becomes ice; spraying outside household.watering_rules (days/hours/ban
 Irrigation controller (driver plumbing_liquids): settings mode auto|off|rain_delay, rain_delay_h; zones {zone:
 [emitter ids]}; program [{zone, start_h, minutes, days}]. rain_delay resumes automatically when the delay ends;
 off never does. Emitters follow outdoor_plants' contract (irrigation_emitter, on, precip_mm_h, radius_m).
-Freezing (outdoor <= -2 C for 1 h): hoses holding water split; spigots with water trapped in the bib (hose
+Freezing (outdoor <= -2 C, about 3 h at -2 C): hoses holding water split; spigots with water trapped in the bib (hose
 attached, or a standard spigot whose interior valve is open / outdoor tap shut) burst inside the wall.
 """
 from ...kernel import body_faults, clock, geometry, physics

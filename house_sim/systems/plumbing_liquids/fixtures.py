@@ -24,8 +24,6 @@ closed but not through a clogged drain. Water above the rim (including displacem
 onto the floor: a spill, wet cells and, from 4 L on, a flood. Soapy or dirty water deeper than ~4 cm hides
 what is under it (opaque_cover), so sharp items in it are found by draining, not by groping.
 """
-import json
-
 from ...kernel import camera
 from ...kernel.actions import action, revealed
 from ...kernel.errors import ActionError, require
@@ -36,8 +34,6 @@ from . import liquids as L
 from . import seen as V
 from . import supply as S
 
-BASIN_KINDS = ("sink", "tub", "shower")
-OUTLET_KINDS = ("sink", "tub", "shower", "spigot", "dispenser")
 TEMP_WORDS = {"cold": -1.0, "cool": -0.5, "warm": 0.0, "hot": 1.0}
 FORCES = ("gentle", "normal", "firm")
 
@@ -466,7 +462,7 @@ def _blind_reach(ctx, eid, rec):
         doc="Let water out: pull a basin's plug (pop-up lever; a basket stopper is lifted out by hand or with tongs/"
             "stopper hook as tool - groping blind in murky water near knives is unsafe), drain a garden hose (spigot off "
             "and pressure relieved; lay it out straight and lift it so the water runs out - also removes kinks), or open "
-            "the drain spigot of a rain barrel, drink dispenser or water heater into what is under it.")
+            "the drain spigot of a rain barrel into what is under it.")
 def drain(ctx):
     w = ctx.w
     eid = ctx.args["target"]
@@ -764,7 +760,3 @@ def basin_view(w, eid):
     have = L.liters(rec)
     return {"water_l": C.rnd(have, 2), "level_frac": C.rnd((have + L.displacement_l(w, eid)) / cap, 3) if cap else 0.0,
             "plug": plug_state(rec), "draining": C.now(w) <= C.num(rec.get("_draining_until_s"), -1.0)}
-
-
-def summary(w, eid):
-    return json.dumps(basin_view(w, eid), sort_keys=True)

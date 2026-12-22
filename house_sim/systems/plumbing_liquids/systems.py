@@ -7,7 +7,7 @@ plumbing_liquids.water (order 100, every <= 30 s substep; fast, event-sensitive 
   (freeze/melt), fizz, hot-liquid hazards -> drips onto catchers -> meter.
   Iterates static indexes only (fixtures by plumb.kind, valves, leak hosts, liquid holders, drippers).
 plumbing_liquids.slow (order 101, period 120 s, dt = the accumulated time): drinking-water staleness/biofilm, ice
-  makers (90 min harvest cycle), freeze damage (<= -2 C for an hour), condensation, water rings, closed-wet mildew,
+  makers (90 min harvest cycle), freeze damage (<= -2 C, about 3 h), condensation, water rings, closed-wet mildew,
   fallback drying (only without the cleaning domain).
 plumbing_liquids.census (order 102, period 600 s): finds liquid that other domains put into things whose type does
   not mark them as liquid holders (runtime extras for the holder index).

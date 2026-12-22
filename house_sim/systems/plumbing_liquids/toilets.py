@@ -5,7 +5,7 @@ the bowl; normal_bowl_l 1.9), bowl_rim_l 6.5 (bowl water at which it runs over t
 open|closed (the angle stop behind it; hidden _supply_seized), fill_lpm 9 (fill valve), refill tube sends 15 % of
 the fill to the bowl, float_propped (lifted float stops the fill), cover_open (tank lid, core open_cover),
 open (seat lid), `_tank` (tools_vehicles' running-toilet contract: chain_slack_mm, float_mm, flapper_seal,
-fill_valve_ok - a stuck-open fill valve keeps running ~4 L/min through the overflow tube into the bowl),
+fill_valve_ok - a stuck-open fill valve keeps running stuck_lpm (2 L/min) through the overflow tube into the bowl),
 `_clog` {kind paper|waste|wipes|object|sewer|none, amount 0..1, object, chemical, depth_m}, bowl_waste 0..1.
 
 Flush: the tank dumps into the bowl in ~4 s. Through a clear trap 3 L or more siphon the bowl and the waste away, less
@@ -15,7 +15,7 @@ and whatever exceeds bowl_rim_l runs onto the floor as contaminated toilet water
 Flushing again with a clog is the classic mistake. With the supply closed the tank does not refill.
 
 Plunging (tool with plunger_kind flange|cup): needs water over the cup (bowl_l >= 1.2 L); per stroke a flange
-plunger removes 12 % of a paper/waste clog (cup plunger 2 %: it cannot seal in a toilet outlet); vigorous strokes
+plunger removes 15 % of a paper/waste clog (cup plunger 2 %: it cannot seal in a toilet outlet); vigorous strokes
 splash when the bowl is high; an object clog is pushed deeper (no longer retrievable by hand); caustic drain
 cleaner in the bowl splashes (burns, safety violation); a main sewer backup does not clear - the water comes up
 the tub drain instead. Retrieving a visible object by hand needs gloves (biohazard grip) and clears that clog.

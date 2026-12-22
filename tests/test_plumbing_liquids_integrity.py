@@ -681,5 +681,33 @@ class HotAndCold(unittest.TestCase):
                 self.assertEqual(bool(spills(e)), over)
 
 
+class DocumentedVerbs(unittest.TestCase):
+    def test_a_dispenser_fill_stops_at_the_line_or_the_brim(self):
+        def level(**kw):
+            m = standing()
+            m.add("disp", "drink_dispenser", "counter", spos=[0.3, 0.0])
+            glass(m, "g", "kitchen", fill_line_l=0.3)
+            e = m.env(room="kitchen", pos=(5, 2), hold={"right": "g"})
+            ok(self, e.step("fill", "g", source="disp", **kw))
+            return ent(e, "g")["liquid_l"]
+        self.assertAlmostEqual(level(until="fill_line"), 0.3, delta=0.02)
+        self.assertAlmostEqual(level(until="brim"), 0.35, delta=0.02)
+        self.assertAlmostEqual(level(), 0.75 * 0.35, delta=0.02)
+
+    def test_a_fixtures_stops_open_part_way(self):
+        m = Mini()
+        m.kitchen_sink()
+        m.c["entities"]["sink_cab"]["open"] = True
+        for stop in ("k_hot", "k_cold"):
+            m.c["entities"][stop].update(settings={"position": 0.0}, valve_open=False)
+        e = m.env(room="kitchen", pos=(3, 2))
+        ok(self, e.step("crouch"))
+        ok(self, e.step("open_valve", "ksink", fraction=0.25))
+        self.assertAlmostEqual(ent(e, "k_cold")["settings"]["position"], 0.25, delta=0.01)
+        self.assertAlmostEqual(ent(e, "k_hot")["settings"]["position"], 0.25, delta=0.01)
+        ok(self, e.step("open_valve", "ksink"))
+        self.assertEqual(ent(e, "k_cold")["settings"]["position"], 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()
