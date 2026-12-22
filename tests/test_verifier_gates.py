@@ -413,6 +413,21 @@ class SpecKeyTests(unittest.TestCase):
         legacy = dict(legacy_spec(), variants=[{"+failure": []}, {"+failrue": held}])
         self.assertIn("variant 1: unknown keys +failrue", spec_mod.check_structure(legacy))
 
+class SelectorTests(unittest.TestCase):
+    def test_one_id_given_as_text_is_no_selector(self):
+        clean = {"path": "clean", "op": "is_true"}
+        state = {"entities": {"mug_1": {"clean": False}}}
+        for key in ("ids", "not_ids"):
+            for form in ({"forall": {"where": {key: "mug_1"}, "check": clean}},
+                         {"agg": {"fn": "count", "where": {key: "mug_1"}}, "op": "eq", "value": 0}):
+                with self.assertRaisesRegex(ValueError, "list of ids"):
+                    validate_predicate(form)
+        validate_predicate({"forall": {"where": {"ids": "{mugs}"}, "check": clean}})    # bound by the build
+        rule = {"forall": {"where": {"ids": ["mug_1"]}, "check": clean}}
+        validate_predicate(rule)
+        self.assertFalse(check(state, rule))
+
+
 class EvidenceTests(unittest.TestCase):
     def test_evidence_lapses_with_the_review_it_rests_on(self):
         folder = Path(tempfile.mkdtemp(prefix="gates_review_"))
