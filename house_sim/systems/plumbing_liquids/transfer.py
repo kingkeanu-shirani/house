@@ -1316,6 +1316,20 @@ def standing_water(w, rid, cell):
     return [int(cell[0]), int(cell[1])] in [[int(c[0]), int(c[1])] for c in room.get("wet_cells", [])]
 
 
+SPLASH_M = 0.05         # a hand reaching into floor water wets what is this little above it
+
+
+def water_reaches(w, rid, eid):
+    """Whether water standing on a room's floor reaches a live thing there: it stands on the floor or is mounted within
+    SPLASH_M of the water, or it is an outlet with a cord down to something that does."""
+    from ...kernel import geometry
+    level = C.num((w.s["rooms"].get(rid) or {}).get("_flood_cm")) / 100.0 + SPLASH_M
+    if geometry.height_m(w.s, eid) <= level:
+        return True
+    return any(rec.get("outlet") == eid and rec.get("plugged_in") and C.room_of(w, dev) == rid
+               and geometry.height_m(w.s, dev) <= level for dev, rec in sorted(w.s["entities"].items()))
+
+
 @after("pick_up", order=160)
 def _water_near_power(ctx, result):
     w = ctx.w
@@ -1329,6 +1343,8 @@ def _water_near_power(ctx, result):
     for eid in sorted(w.children(rid)):
         rec = w.ent(eid)
         if not rec.get("pos") or not (rec.get("plug_required") and rec.get("plugged_in") or rec.get("category") in ("power_strip", "outlet")):
+            continue
+        if not water_reaches(w, rid, eid):
             continue
         if geometry.chebyshev(rec["pos"], cell) <= 1 and physics.is_powered(w, eid):
             w.stat("electrical_hazard")

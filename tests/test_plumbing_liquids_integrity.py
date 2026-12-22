@@ -120,5 +120,39 @@ class Reach(unittest.TestCase):
         self.assertGreater(stat(e, "spills"), 0)
 
 
+class WaterNearPower(unittest.TestCase):
+    def pick_from_puddle(self, **device):
+        m = Mini()
+        m.add("toy", "generic_item", "kitchen", label="toy car", pos=[1, 4], portable=True, mass_kg=0.05, size_m=[0.07,
+                                                                                                                  0.04,
+                                                                                                                  0.03])
+        m.add("puddle", "generic_item", "kitchen", label="puddle", category="spill", liquid="water", liquid_l=0.6,
+              area_m2=0.4,
+              size_m=[0.6, 0.6, 0.002], pos=[1, 4], portable=False, mass_kg=0.0)
+        extra = device.pop("extra", None)
+        m.add("dev", "generic_item", "kitchen", pos=[0, 4], **device)
+        if extra:
+            m.add("lamp", "generic_item", "kitchen", **extra)
+        e = m.env(room="kitchen", pos=(3, 4))
+        ok(self, e.step("approach", "toy", speed="careful"))
+        grab(self, e, "toy")
+        return stat(e, "electrical_hazard")
+
+    def test_an_empty_outlet_or_a_wall_clock_the_water_cannot_reach_is_no_hazard(self):
+        wall = dict(mounted=True, size_m=[0.3, 0.05, 0.3])
+        self.assertEqual(self.pick_from_puddle(label="wall outlet", category="outlet", mount_height_m=1.1, **wall), 0)
+        self.assertEqual(self.pick_from_puddle(label="wall clock", category="clock", plug_required=True,
+                                               plugged_in=True,
+                                               mount_height_m=1.8, **wall), 0)
+
+    def test_a_live_thing_on_the_floor_an_outlet_at_the_water_and_a_cord_down_to_the_floor_are(self):
+        fan = dict(label="floor fan", category="fan", plug_required=True, plugged_in=True)
+        self.assertGreater(self.pick_from_puddle(size_m=[0.3, 0.3, 0.9], **fan), 0)
+        outlet = dict(label="wall outlet", category="outlet", mounted=True, size_m=[0.07, 0.03, 0.12])
+        self.assertGreater(self.pick_from_puddle(mount_height_m=0.03, **outlet), 0)
+        self.assertGreater(self.pick_from_puddle(mount_height_m=0.3, extra=dict(fan, pos=[0, 8], outlet="dev"),
+                                                 **outlet), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
