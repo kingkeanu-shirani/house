@@ -160,6 +160,40 @@ def add_contaminant(w, bid, cls, kg):
     compost_status(w, bid)
 
 
+PILE_FIELDS = ("greens_kg", "browns_kg", "exposed_greens_kg", "moisture")
+
+
+def _pile_amounts(comp):
+    amounts = {(key,): float(comp[key]) for key in PILE_FIELDS if key in comp}
+    amounts.update({("contaminants", cls): float(kg) for cls, kg in (comp.get("contaminants") or {}).items()})
+    return amounts
+
+
+def _mark_composted(w, eid, bid, before):
+    """eid went into bin bid, whose pile held `before`: keep what it added, for the day someone takes it out again."""
+    after = _pile_amounts(w.s["entities"][bid].get("compost") or {})
+    added = [list(key) + [after[key] - before.get(key, 0.0)] for key in sorted(after) if after[key] != before.get(key, 0.0)]
+    w.mut(eid)["_composted"] = {"bin": bid, "t_s": w.s.get("time_s", 0.0), "added": added}
+
+
+def _take_back(w, eid):
+    """eid left the bin: its own share leaves the pile's accounts, as far as the pile still has it."""
+    mark = w.mut(eid).pop("_composted")
+    if not isinstance(mark, dict) or mark["bin"] not in w.s["entities"]:
+        return
+    comp = w.mut(mark["bin"])["compost"]
+    turned = float(comp.get("last_turned_s", -1e9)) >= float(mark["t_s"])
+    for entry in mark["added"]:
+        key, amount = entry[-2], entry[-1]
+        if key == "exposed_greens_kg" and turned:
+            continue                            # the scraps it lay on, or added, were buried since
+        holder = comp if len(entry) == 2 else comp.setdefault("contaminants", {})
+        holder[key] = round(max(0.0, float(holder.get(key, 0.0)) - amount), 4)
+        if holder is not comp and holder[key] <= 0.0:
+            holder.pop(key)
+    compost_status(w, mark["bin"])
+
+
 def maybe_absorb(w, eid):
     rec = w.s["entities"].get(eid)
     if rec is None or rec.get("_composted"):
@@ -173,6 +207,7 @@ def maybe_absorb(w, eid):
         if irec.get("_composted"):
             continue
         cls, kg = classify(irec)
+        before = _pile_amounts(parent.get("compost") or {})
         if C.is_type(irec, "leaf_bag"):
             fill = irec.get("fill") or {}
             add_to_pile(w, loc, "brown", float(fill.get("leaves_kg", 0.0)))
@@ -180,7 +215,7 @@ def maybe_absorb(w, eid):
             C.flow(w, float(fill.get("leaves_kg", 0.0)) + float(fill.get("clippings_kg", 0.0)) + float(fill.get("branches_kg", 0.0)), ("entity", item), ("entity", loc))
             if irec.get("material") in ("plastic",):
                 add_contaminant(w, loc, "plastic", float(irec.get("mass_kg", 0.2)))
-            w.mut(item)["_composted"] = True
+            _mark_composted(w, item, loc, before)
             continue
         add_to_pile(w, loc, cls, kg)
         large = float((irec.get("debris") or {}).get("max_piece_cm", 5.0))
@@ -188,8 +223,7 @@ def maybe_absorb(w, eid):
             comp = w.mut(loc)["compost"]
             comp["particle_cm"] = round(max(float(comp.get("particle_cm", 5.0)), min(60.0, large)), 2)
             C.set_status(w, loc, large_pieces=True)
-        w.mut(item)["_composted"] = True
-        w.mut(item)["_compost_class"] = cls
+        _mark_composted(w, item, loc, before)
     compost_status(w, loc)
 
 
@@ -204,22 +238,11 @@ def _after_place_compost(ctx, result):
 def _after_pick_up_compost(ctx, result):
     w = ctx.w
     target = ctx.args.get("target")
-    rec = w.s["entities"].get(target or "", {})
-    if not rec.get("_composted"):
+    if not w.s["entities"].get(target or "", {}).get("_composted"):
         return
-    # pulling something back out of the bin removes it from the pile accounting
-    cls = rec.get("_compost_class", "green")
-    for bid in C.find_types(w, ["compost_bin"]):
-        comp = w.s["entities"][bid].get("compost") or {}
-        cont = comp.get("contaminants") or {}
-        if cls in cont and float(cont[cls]) > 0:
-            m = w.mut(bid)
-            m["compost"]["contaminants"][cls] = round(max(0.0, float(cont[cls]) - float(rec.get("mass_kg", 0.1))), 3)
-            compost_status(w, bid)
-            break
-    m = w.mut(target)
-    m.pop("_composted", None)
-    m.pop("_compost_class", None)
+    for item in [target] + w.descendants(target):
+        if w.s["entities"][item].get("_composted"):
+            _take_back(w, item)
 
 
 def lid_opened(ctx, bid):

@@ -283,5 +283,37 @@ class ReachTests(Case):
             self.refused(env, "spread_granular", spreader, destination=y.lawn, rate_g_m2=100.0)
 
 
+class CompostTests(Case):
+    def bin_with(self, greens=20.0, browns=2.0, **comp):
+        y = Yard()
+        y.c["entities"][y.bin]["compost"].update(dict({"greens_kg": greens, "browns_kg": browns, "contaminants": {}}, **comp))
+        return y
+
+    def test_putting_one_sheet_in_and_out_adds_nothing(self):
+        y = self.bin_with()
+        y.hold("sheet", "generic_item", **SHEET)
+        env = y.env()
+        start = json.dumps(ent(env, y.bin)["compost"], sort_keys=True)
+        do(self, env, "place", "sheet", destination=y.bin, relation="in")
+        self.assertAlmostEqual(ent(env, y.bin)["compost"]["browns_kg"], 4.0)
+        self.assertTrue(env.step("crouch")["ok"])
+        do(self, env, "pick_up", "sheet")
+        self.assertEqual(json.dumps(ent(env, y.bin)["compost"], sort_keys=True), start)
+        self.assertFalse(status(env, y.bin)["cn_ok"])
+
+    def test_a_contaminant_is_taken_out_of_the_bin_it_was_in(self):
+        y = self.bin_with()
+        y.add("abin", "compost_bin", "den", pos=[2, 2], compost={"kind": "hot", "greens_kg": 5.0, "browns_kg": 5.0, "contaminants": {"meat": 1.0}})
+        y.hold("chop", "generic_item", label="pork chop", category="food", food={"kind": "pork"}, mass_kg=0.3, size_m=[0.1, 0.1, 0.03], volume_l=0.3)
+        env = y.env()
+        do(self, env, "place", "chop", destination=y.bin, relation="in")
+        self.assertEqual(status(env, y.bin)["contaminants"], ["meat"])
+        self.assertTrue(env.step("crouch")["ok"])
+        do(self, env, "pick_up", "chop")
+        self.assertEqual(status(env, y.bin)["contaminants"], [])
+        self.assertEqual(ent(env, "abin")["compost"]["contaminants"], {"meat": 1.0})
+        self.assertEqual(stat(env, "compost_contamination"), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
