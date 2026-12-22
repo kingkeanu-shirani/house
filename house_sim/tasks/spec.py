@@ -178,7 +178,7 @@ def merge(base, override):
 
 def expand(spec):
     """Resolve extends/params. Variants stay unresolved (chosen per seed)."""
-    unknown = set(spec) - ALLOWED - {k for k in spec if k.startswith("+")}
+    unknown = {k for k in spec if (k[1:] if k.startswith("+") else k) not in ALLOWED}
     if unknown:
         raise SpecError("Unknown spec fields in {}: {}".format(spec.get("catalog_id"), ", ".join(sorted(unknown))))
     if "extends" not in spec:
@@ -794,8 +794,8 @@ def predicate_problems(spec):
 
 
 def variant_key_problems(spec):
-    """A wrong plan's "variants" names variants the spec has (any schema); schema 4: a variant carries only spec
-    keys, "+<key>" appends, "name" and "branch"."""
+    """A wrong plan's "variants" names variants the spec has; a variant carries only spec keys, "+<key>" appends,
+    "name" and "branch" (any schema: merge would keep a misspelt key nothing reads)."""
     n = len(spec.get("variants") or ())
     problems = []
     lists = [spec.get("wrong")] + [v.get(k) for v in spec.get("variants") or () if isinstance(v, dict)
@@ -809,8 +809,6 @@ def variant_key_problems(spec):
                     item.get("name"), n)
                 if problem not in problems:
                     problems.append(problem)
-    if schema_of(spec) < HARDENED_SCHEMA:
-        return problems
     for index, variant in enumerate(spec.get("variants") or ()):
         if not isinstance(variant, dict):
             problems.append("variant {} is an object".format(index))

@@ -296,8 +296,8 @@ problem too, so the compiler marks such a spec INVALID instead of aborting the c
   strict=True)`, answers, labels, roles, the protect map's form, exemption proposals, reasons, clauses, a wrong plan's
   `expect` / `mistake` / `mistake_fix` / `variants` / `modes` / `expect_budget`; for schema 4 also every success and
   failure predicate (`predicates.validate_predicate`, which checks `said` bodies through `speech.validate_said`;
-  report bodies through `reports.validate_expectation`), at least 2 wrong plans each with `expect` and `mistake`, and
-  only known keys in variants;
+  report bodies through `reports.validate_expectation`) and at least 2 wrong plans each with `expect` and `mistake`;
+* only known keys in the spec and its variants, `"+key"` appends included;
 * `phases`: unique ids, three phrasings per request, success per phase, known keys, a valid `start` (`after` an
   earlier phase, with `gap_s` / `robot` / `events` only there), `ends`, `supersedes`; no top-level `instruction`,
   `success` or `rubric` beside them;

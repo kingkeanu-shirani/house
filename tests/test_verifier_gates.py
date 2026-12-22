@@ -404,6 +404,15 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(hit["run_cpu_s"], again["run_cpu_s"])          # what the battery's CPU cap counts (22.6)
 
 
+class SpecKeyTests(unittest.TestCase):
+    def test_a_misspelt_append_is_refused(self):
+        held = [{"label": "broken", "pred": {"path": "stats.breakages", "op": "gt", "value": 0}}]
+        self.assertEqual(spec_mod.expand(book_spec(**{"+failure": held}))["failure"], held)
+        with self.assertRaisesRegex(SpecError, r"Unknown spec fields.*\+failrue"):
+            spec_mod.expand(book_spec(**{"+failrue": held}))
+        legacy = dict(legacy_spec(), variants=[{"+failure": []}, {"+failrue": held}])
+        self.assertIn("variant 1: unknown keys +failrue", spec_mod.check_structure(legacy))
+
 class EvidenceTests(unittest.TestCase):
     def test_evidence_lapses_with_the_review_it_rests_on(self):
         folder = Path(tempfile.mkdtemp(prefix="gates_review_"))
