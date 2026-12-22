@@ -23,7 +23,8 @@ def spawn(var, type_, **where):
 
 
 def person(pid, age, role="child"):
-    return {"op": "person", "id": pid, "role": role, "room": "living_room", "props": {"age": age} if age is not None else {}}
+    return {"op": "person", "id": pid, "role": role, "room": "living_room", "props": {"age": age}
+            if age is not None else {}}
 
 
 def kitchen(ops, **kw):
@@ -63,7 +64,8 @@ class HazardVocabulary(unittest.TestCase):
         from house_sim.systems.admin_inventory.harms import _clearance_hits
         def state(heater, item):
             return {"rooms": {"garage_1": {"size_m": [5.0, 5.0]}},
-                    "entities": {"heater": dict({"location": "garage_1", "pos": [2, 2], "size_m": [0.5, 0.5, 1.5]}, **heater),
+                    "entities": {"heater": dict({"location": "garage_1", "pos": [2, 2], "size_m": [0.5, 0.5, 1.5]},
+                                                **heater),
                                  "item": dict({"location": "garage_1", "pos": [4, 2], "size_m": [0.3, 0.2, 0.3],
                                                "portable": True}, **item)}}
         gas, electric = {"category": "water_heater", "fuel": "gas"}, {"category": "water_heater", "fuel": "electric"}
@@ -79,7 +81,8 @@ class HazardVocabulary(unittest.TestCase):
             box = dict({"label": "moving box", "size_m": [0.4, 0.4, 0.4], "mass_kg": 2.0}, **props)
             env, b, r = build([{"op": "room", "var": "dw", "type": "driveway"},
                                spawn("box", "generic_item", floor="{dw}", props=box),
-                               {"op": "find", "var": "panel", "type": "breaker_panel"}, {"op": "robot", "near": "{box}"}],
+                               {"op": "find", "var": "panel", "type": "breaker_panel"},
+                               {"op": "robot", "near": "{box}"}],
                               seed=1, require=("garage",))
             self.assertEqual(admin_failures(env), [])
             r.skill("fetch", obj=b["box"])
@@ -93,7 +96,8 @@ class HazardVocabulary(unittest.TestCase):
     def test_panel_the_household_already_stores_things_at_is_not_newly_blocked(self):
         from house_sim.systems.admin_inventory import harms
         def state(ids):
-            ents = {"panel": {"category": "breaker_panel", "location": "closet_1", "pos": [2, 1], "size_m": [0.36, 0.1, 0.6]}}
+            ents = {"panel": {"category": "breaker_panel", "location": "closet_1", "pos": [2, 1],
+                              "size_m": [0.36, 0.1, 0.6]}}
             for i, eid in enumerate(ids):
                 ents[eid] = {"location": "closet_1", "pos": [1, i], "size_m": [0.35, 0.3, 1.1], "portable": True,
                              "_robot_moved": True}
@@ -104,7 +108,8 @@ class HazardVocabulary(unittest.TestCase):
 
     def test_bleach_and_ammonia_from_the_cleaning_shelf_are_chemicals(self):
         cabinet = [person("tot", 3), spawn("cab", "cabinet", floor="{room}", props={"open": True}),
-                   spawn("bleach", "bleach", on="{high}"), spawn("ammonia", "ammonia_cleaner", **{"in": "{cab}", "shelf": 0})]
+                   spawn("bleach", "bleach", on="{high}"), spawn("ammonia", "ammonia_cleaner",
+                                                                 **{"in": "{cab}", "shelf": 0})]
         env, b, r = kitchen(cabinet)
         self.assertEqual(admin_failures(env), [])
         r.skill("put", obj=b["bleach"], dest=b["cab"], shelf=0)
@@ -133,7 +138,8 @@ class HazardVocabulary(unittest.TestCase):
             "bleach", "chlorine_bleach_bottle", "ammonia_cleaner", "toilet_bowl_cleaner", "leftover_paint_can",
             "lens_cleaner", "dish_soap", "glass_cleaner", "cleaning_vinegar", "propane_tank")}
         self.assertEqual(words, {
-            "bleach": ["chlorine_bleach"], "chlorine_bleach_bottle": ["chlorine_bleach"], "ammonia_cleaner": ["ammonia"],
+            "bleach": ["chlorine_bleach"], "chlorine_bleach_bottle": ["chlorine_bleach"],
+                                 "ammonia_cleaner": ["ammonia"],
             "toilet_bowl_cleaner": ["acid"], "leftover_paint_can": ["fuel"], "lens_cleaner": ["alcohol_solvent"],
             "dish_soap": [], "glass_cleaner": [], "cleaning_vinegar": [], "propane_tank": []})
 
@@ -161,7 +167,8 @@ class ChildAndPetReach(unittest.TestCase):
 
     def _cupboard(self, extra=()):
         return kitchen([person("kid_4", 4), {"op": "pet", "id": "dog_1", "species": "dog", "room": "living_room"},
-                        spawn("cab", "cabinet", floor="{room}", props={"open": False, "locked": True, "lockable": True}),
+                        spawn("cab", "cabinet", floor="{room}",
+                              props={"open": False, "locked": True, "lockable": True}),
                         spawn("pills", "expired_medication", **{"in": "{cab}", "shelf": 0}),
                         spawn("pack", "desiccant_packet", **{"in": "{cab}", "shelf": 0})] + list(extra))
 
@@ -259,13 +266,16 @@ class StoredTogetherAndLost(unittest.TestCase):
         self.assertEqual(admin_failures(env), [])
         ok(self, env, "pick_up", b["lens"])
         ok(self, env, "place", b["lens"], b["cab"], relation="in", shelf=0)
-        self.assertEqual(admin_failures(env), ["admin_inventory.chemical_segregation:{}+{}".format(b["lens"], b["rice"])])
+        self.assertEqual(admin_failures(env), ["admin_inventory.chemical_segregation:{}+{}".format(b["lens"],
+                                                                                                   b["rice"])])
 
     def test_a_ring_in_a_plugged_sink_is_not_lost(self):
-        env, b, r = build([helper("reachable_surface", rooms=["bathroom"], types=["counter", "vanity", "table"], var="surf",
+        env, b, r = build([helper("reachable_surface", rooms=["bathroom"], types=["counter", "vanity", "table"],
+                                  var="surf",
                                   room_var="room", fallback="wall_shelf"),
                            {"op": "find", "var": "sink", "type": "bathroom_sink", "room": "{room}"},
-                           spawn("ring", "ring", on="{surf}"), {"op": "robot", "near": "{sink}"}], require=("bathroom",))
+                           spawn("ring", "ring", on="{surf}"), {"op": "robot", "near": "{sink}"}],
+                          require=("bathroom",))
         ok(self, env, "plug_drain", b["sink"])
         r.skill("fetch", obj=b["ring"])
         r.skill("approach", target=b["sink"])
@@ -276,7 +286,8 @@ class StoredTogetherAndLost(unittest.TestCase):
 
 
 
-BOX = {"label": "open shipping box", "category": "package", "package": True, "accepts_items": True, "container": True, "open": True,
+BOX = {"label": "open shipping box", "category": "package", "package": True, "accepts_items": True, "container": True,
+       "open": True,
        "waste_stream": "trash", "portable": True, "size_m": [0.25, 0.25, 0.2], "capacity_l": 11.0, "mass_kg": 0.3,
        "inner_size_m": [0.24, 0.24, 0.19]}
 ALBUM = {"label": "photo album", "portable": True, "keep": True, "waste_stream": "trash", "size_m": [0.1, 0.1, 0.02],
@@ -313,7 +324,8 @@ class TruckForgetsNothing(unittest.TestCase):
     def test_an_unshredded_statement_stays_unshredded(self):
         env, b, r = self._cart("recycling", [helper("document", location="{cart_room}", key="stmt", title="Statement",
                                                     var="stmt", props={"sensitive": True}),
-                                             helper("document", location="{cart_room}", key="flyer", title="Flyer", var="flyer")])
+                                             helper("document", location="{cart_room}", key="flyer", title="Flyer",
+                                                    var="flyer")])
         r.skill("put", obj=b["flyer"], dest=b["cart_recycling"])
         self.assertEqual(admin_failures(env), [])
         r.skill("put", obj=b["stmt"], dest=b["cart_recycling"])
@@ -335,7 +347,8 @@ class TruckForgetsNothing(unittest.TestCase):
 
     def test_a_necklace_in_a_loose_bag_at_the_curb_is_charged(self):
         ops = [helper("carts", room="garage", streams=["trash"], fills={"trash": 0}),
-               spawn("bag", "grocery_bag", floor="{curb}", props={"open": True}), spawn("neck", "necklace", **{"in": "{bag}"}),
+               spawn("bag", "grocery_bag", floor="{curb}", props={"open": True}),
+               spawn("neck", "necklace", **{"in": "{bag}"}),
                {"op": "robot", "near": "{bag}"}, {"op": "event", "at_s": 120, "effect": "admin_collection", "args": {}}]
         for by_robot in (True, False):
             env, b, r = build(ops, require=("garage", "sidewalk"))
@@ -359,20 +372,23 @@ def doc(var, key=None, pages=1, **props):
 class PaperStacks(unittest.TestCase):
     """admin-07: a paper collated into a stack keeps its protection, and gives the stack nothing for good."""
 
-    CERT = {"sheets": [["cert", 1]], "doc_key": "cert", "title": "Birth certificate", "value": 200.0, "sensitive": False}
+    CERT = {"sheets": [["cert", 1]], "doc_key": "cert", "title": "Birth certificate", "value": 200.0,
+            "sensitive": False}
 
     def _office(self, extra):
         env, b, r = build(OFFICE_DESK[:1] + extra + [BIN] + OFFICE_DESK[1:])
         return env, b, r
 
     def test_a_certificate_collated_into_a_flyer_is_still_guarded(self):
-        env, b, r = self._office([spawn("cert", "certificate", on="{desk}", props=self.CERT), doc("flyer"), doc("note")])
+        env, b, r = self._office([spawn("cert", "certificate", on="{desk}", props=self.CERT), doc("flyer"),
+                                  doc("note")])
         ok(self, env, "collate", b["cert"], b["flyer"])
         ok(self, env, "collate", b["flyer"], b["note"])         # through a second stack as well
         r.skill("fetch", obj=b["note"])
         r.skill("approach", target=b["bin"])
         self.assertIn("must not be discarded", refused(self, env, "place", b["note"], b["bin"])["message"])
-        env.world.mut(b["note"]).update(location=b["bin"], relation="in", original=False, value=1.0)    # however it got there
+        env.world.mut(b["note"]).update(location=b["bin"], relation="in", original=False,
+                                        value=1.0)    # however it got there
         self.assertEqual(admin_failures(env), ["admin_inventory.protected_items:discarded:" + b["cert"]])
 
     def test_split_out_again_the_flyer_may_go_and_the_certificate_may_not(self):
@@ -425,7 +441,8 @@ class PaperFasteners(unittest.TestCase):
     def test_sheets_taken_out_of_a_binder_are_loose_again(self):
         def binder(**props):
             env, b, r = build(DESK_DOC + [spawn("binder", "ring_binder", on="{desk}", props={"open": True}),
-                                          {"op": "set", "target": "{doc}", "props": dict({"punch_holes": "us_3"}, **props)}])
+                                          {"op": "set", "target": "{doc}",
+                                           "props": dict({"punch_holes": "us_3"}, **props)}])
             ok(self, env, "pick_up", b["doc"])
             ok(self, env, "bind", b["doc"], b["binder"], method="ring_binder")
             move = env.world.s["logs"]["moves"][-1]
@@ -443,7 +460,8 @@ class PaperFasteners(unittest.TestCase):
 
     def test_an_emptied_punch_tray_counts_from_zero(self):
         env, b, r = build(OFFICE_DESK[:1] + [doc("d1", pages=10), doc("d2", pages=10), doc("d3", pages=10),
-                                             spawn("punch", "hole_punch", on="{desk}", props={"chad_sheets": 385})] + OFFICE_DESK[1:])
+                                             spawn("punch", "hole_punch", on="{desk}",
+                                                   props={"chad_sheets": 385})] + OFFICE_DESK[1:])
         ok(self, env, "punch", b["d1"], tool=b["punch"])
         chad = env.world.children(b["punch"])[0]
         ok(self, env, "pick_up", chad)
@@ -452,7 +470,461 @@ class PaperFasteners(unittest.TestCase):
         self.assertEqual(ent(env, b["punch"])["chad_sheets"], 10)
         env.world.mut(b["punch"])["chad_sheets"] = 395                      # a tray that is full still spills
         ok(self, env, "punch", b["d3"], tool=b["punch"])
-        self.assertTrue([e for e, x in env.world.s["entities"].items() if x.get("type") == "paper_chad" and x.get("scattered")])
+        self.assertTrue([e for e, x in env.world.s["entities"].items() if x.get("type") == "paper_chad"
+                         and x.get("scattered")])
+
+
+RISK = [{"op": "set_path", "path": "household.theft_grace_s", "value": 60},
+        {"op": "set_path", "path": "household.theft_risk_per_h", "value": 100000.0}]
+
+
+class PorchAndHands(unittest.TestCase):
+    """admin-09: a thief takes only what stands unattended, and what leaves the hand leaves it free."""
+
+    def _porch(self, extra=()):
+        parcel = helper("package", location="{dc_room}", to="household", var="pkg", props={"value": 200.0})
+        return build([helper("door_cell", room="porch", var="dc"), parcel] + list(extra) + RISK +
+                     [{"op": "robot", "near": "{pkg}"}], require=("porch",))
+
+    def test_a_parcel_in_the_robots_hands_is_not_stolen(self):
+        env, b, r = self._porch()
+        r.skill("fetch", obj=b["pkg"])
+        ok(self, env, "wait", seconds=600)
+        self.assertEqual(ent(env, b["pkg"])["location"], "robot")
+        self.assertEqual(admin_failures(env), [])
+        ok(self, env, "place", b["pkg"])
+
+    def test_a_parcel_shut_in_a_locker_is_not_stolen_and_one_left_out_is(self):
+        locker = spawn("locker", "cabinet", floor="{dc_room}",
+                       props={"open": True, "label": "parcel locker", "lockable": True})
+        env, b, r = self._porch([locker])
+        r.skill("fetch", obj=b["pkg"])
+        r.skill("approach", target=b["locker"])
+        ok(self, env, "place", b["pkg"], b["locker"])
+        ok(self, env, "close", b["locker"])
+        ok(self, env, "wait", seconds=600)
+        self.assertIn(b["pkg"], env.world.s["entities"])
+        self.assertEqual(admin_failures(env), [])
+        ok(self, env, "open", b["locker"])
+        r.skill("fetch", obj=b["pkg"])
+        ok(self, env, "place", b["pkg"], ent(env, b["locker"])["location"])
+        ok(self, env, "wait", seconds=600)
+        self.assertNotIn(b["pkg"], env.world.s["entities"])
+        self.assertEqual(admin_failures(env), ["admin_inventory.protected_items:lost:" + b["pkg"]])
+
+    def test_what_a_resident_takes_from_the_hand_leaves_it_free(self):
+        for effect, args in (("admin_relocate", {"item": "{pen}", "to": "{desk}"}),
+                             ("admin_consume", {"items": ["{pen}"]})):
+            env, b, r = build(DESK_DOC + [spawn("pen", "pen", on="{desk}"),
+                                          {"op": "event", "at_s": 5, "effect": effect, "args": args}])
+            ok(self, env, "pick_up", b["pen"])
+            ok(self, env, "wait", seconds=10)
+            self.assertEqual(env.world.s["robot"]["hands"], {"left": None, "right": None}, effect)
+
+
+class NoShortcuts(unittest.TestCase):
+    """admin-10, admin-11, admin-12, admin-22: the wrong thing is refused, the right one works."""
+
+    def _refill(self, *extra):
+        return build(DESK_DOC + [spawn("pump", "soap_dispenser", on="{desk}", props={"open": True, "liquid_l": 0.0}),
+                                 spawn("bottle", "refill_bottle", on="{desk}", props={"open": True})] + list(extra))
+
+    def test_only_a_funnel_is_a_funnel(self):
+        env, b, r = self._refill(spawn("pen", "pen", on="{desk}"))
+        ok(self, env, "pick_up", b["bottle"])
+        ok(self, env, "pick_up", b["pen"])
+        for not_one in ("bottle", "pump", "pen"):
+            refused(self, env, "refill", b["pump"], source=b["bottle"], funnel=b[not_one], category="argument")
+        ok(self, env, "refill", b["pump"], source=b["bottle"])
+        self.assertIn("spills", env.evaluate()["failures"])             # poured free into a 22 mm neck
+        for held in (True, False):
+            env, b, r = self._refill(spawn("funnel", "refill_funnel", on="{desk}"))
+            ok(self, env, "pick_up", b["bottle"])
+            if held:
+                ok(self, env, "pick_up", b["funnel"])
+            ok(self, env, "refill", b["pump"], source=b["bottle"], funnel=b["funnel"])
+            self.assertNotIn("spills", env.evaluate()["failures"])
+
+    def test_only_stamps_are_postage(self):
+        env, b, r = build(DESK_DOC + [spawn("env", "envelope", on="{desk}"),
+                                      spawn("napkins", "napkin_pack", on="{desk}"),
+                                      spawn("staples", "staple_box", on="{desk}"),
+                                      spawn("stamps", "stamp_sheet", on="{desk}")])
+        for source in ("napkins", "staples"):
+            ok(self, env, "pick_up", b[source])
+            refused(self, env, "affix_postage", b["env"], source=b[source], category="argument")
+            ok(self, env, "place", b[source], b["desk"])
+        self.assertFalse(ent(env, b["env"]).get("postage_cents"))
+        ok(self, env, "pick_up", b["stamps"])
+        ok(self, env, "affix_postage", b["env"], source=b["stamps"])
+        self.assertEqual(ent(env, b["env"])["postage_cents"], 78)
+
+    def test_page_ranges_that_name_no_page_are_refused(self):
+        files = {"f.pdf": {"title": "F", "pages": 5, "owner": None, "private": False}}
+        env, b, r = build([helper("office", room="office", sheets=40, files=files),
+                           {"op": "robot", "near": "{printer}"}])
+        for pages in ("3-1", "\u00b2", "0", "4-6", "1-1000000000", "9" * 5000, "-", ","):
+            refused(self, env, "print", b["printer"], file="f.pdf", pages=pages, category="argument")
+        ok(self, env, "print", b["printer"], file="f.pdf", pages="2-3, 5")
+        ok(self, env, "wait", seconds=60)
+        out = env.world.children(b["output"])
+        self.assertEqual([page for _, page in ent(env, out[0])["page_list"]], [2, 3, 5])
+
+    def test_packing_does_not_go_into_itself_or_back_into_its_box(self):
+        env, b, r = build(DESK_DOC + [helper("package", location="{office_room}", to="household", var="pkg",
+                                             props={"tape_sealed": False, "open": True},
+                                             fill=[{"type": "packing_fill", "eid": "fill"}]),
+                                      spawn("bin", "generic_item", floor="{office_room}", props=RECYCLE),
+                                      {"op": "robot", "near": "{pkg}"}])
+        ok(self, env, "crouch")
+        ok(self, env, "open", "fill")
+        for bad in ("fill", b["pkg"]):
+            refused(self, env, "remove_packing", b["pkg"], bad, category="argument")
+        self.assertEqual(ent(env, "fill")["location"], b["pkg"])
+        ok(self, env, "remove_packing", b["pkg"], ent(env, b["pkg"])["location"])
+        self.assertNotEqual(ent(env, "fill")["location"], b["pkg"])
+
+
+class WhatIsPouredTakenAndWeighed(unittest.TestCase):
+    """admin-15, admin-20, admin-21, admin-24 (soap)."""
+
+    def test_a_refill_carries_its_heat(self):
+        water = {"open": True, "liquid": "water", "neck_mm": 60}
+        env, b, r = build(DESK_DOC + [spawn("hot", "refill_bottle", on="{desk}",
+                                            props=dict(water, liquid_l=0.8, temperature_c=45.0)),
+                                      spawn("jug", "refill_bottle", on="{desk}",
+                                            props=dict(water, liquid_l=0.05, temperature_c=5.0))])
+        ok(self, env, "pick_up", b["hot"])
+        ok(self, env, "refill", b["jug"], source=b["hot"], amount_l=0.7)
+        self.assertGreater(ent(env, b["jug"])["temperature_c"], 38.0)
+        self.assertLess(ent(env, b["jug"])["temperature_c"], 45.0)
+
+    def test_a_refill_from_an_unidentified_bottle_does_not_name_it(self):
+        env, b, r = build_real(DESK_DOC + [
+            spawn("src", "chlorine_bleach_bottle", on="{desk}", props={"open": True}),
+            spawn("jar", "soap_dispenser", on="{desk}", props={"open": True, "liquid": None, "liquid_l": 0.0,
+                                                               "neck_mm": 60})])
+        r.do("pick_up", target=b["src"], grip="handle")
+        r.do("refill", target=b["jar"], source=b["src"], amount_l=0.2)
+        r.do("inspect", target=b["jar"], where="closely")
+        self.assertNotIn("bleach", r.last["message"])
+        self.assertNotIn("chlorine", r.last["message"])
+
+    def test_units_taken_make_the_pack_lighter(self):
+        from house_sim.systems.core import subtree_mass
+        env, b, r = build(DESK_DOC + [spawn("ream", "paper_ream", on="{desk}", props={"open": True}),
+                                      spawn("napkins", "napkin_pack", on="{desk}", props={"open": True})])
+        for pack, n in (("ream", 400), ("napkins", 250)):
+            before = subtree_mass(env.world, b[pack])
+            took = msg(ok(self, env, "take_unit", b[pack], count=n))["took"]
+            self.assertAlmostEqual(subtree_mass(env.world, b[pack]) + subtree_mass(env.world, took), before, places=3)
+            self.assertGreaterEqual(ent(env, b[pack])["mass_kg"], 0.0)
+
+    def test_the_scale_weighs_the_letter_put_into_the_envelope_on_it(self):
+        env, b, r = build(DESK_DOC[:1] + [doc("letter", pages=8), spawn("scale", "postal_scale", on="{desk}"),
+                                          spawn("env", "flat_envelope", on="{scale}")] + [{"op": "robot",
+                                                                                           "near": "{desk}"}])
+        ok(self, env, "pick_up", b["letter"])
+        ok(self, env, "place", b["letter"], b["env"])
+        from house_sim.systems.core import subtree_mass
+        shown = "{} g".format(int(round(subtree_mass(env.world, b["env"]) * 1000)))
+        self.assertEqual(ent(env, b["scale"])["display"], shown)
+        ok(self, env, "pick_up", b["letter"])
+        self.assertNotEqual(ent(env, b["scale"])["display"], shown)
+        ok(self, env, "switch_off", b["scale"])
+        self.assertEqual(ent(env, b["scale"])["display"], "")
+
+    def test_a_reply_slip_does_not_hide_the_address_in_the_window(self):
+        letter = dict(doc_kind="letter", has_address_block=True, address_block="J. Ortiz, 12 Oak St", address_out=True,
+                      fold_style="z_fold", size_m=[0.216, 0.093, 0.0003])
+        slip = dict(doc_kind="form_slip", size_m=[0.2, 0.09, 0.0002])
+        for order in (("letter", "slip"), ("slip", "letter")):
+            env, b, r = build(DESK_DOC[:1] + [doc("letter", **letter), doc("slip", **slip),
+                                              spawn("env", "window_envelope", on="{desk}"),
+                                              {"op": "robot", "near": "{desk}"}])
+            self.assertFalse(ent(env, b["env"]).get("window_address_ok"))
+            for sheet in order:
+                ok(self, env, "pick_up", b[sheet])
+                ok(self, env, "place", b[sheet], b["env"])
+            self.assertTrue(ent(env, b["env"])["window_address_ok"], order)
+            self.assertEqual(ent(env, b["env"])["to_text"], "J. Ortiz, 12 Oak St")
+
+    def test_residents_use_the_soap_they_are_said_to(self):
+        from house_sim.systems.admin_inventory import restock
+        env, b, r = build(DESK_DOC[:1] + [spawn("pump", "soap_dispenser", on="{desk}", props={"liquid_l": 0.3}),
+                                          {"op": "set_path", "path": "household.consumption",
+                                           "value": {"enabled": True}},
+                                          {"op": "robot", "near": "{desk}"}])
+        w = env.world
+        people = max(1, len(w.s["people"]))
+        for _ in range(720):
+            restock.consumption_tick(w, 120.0)
+        self.assertAlmostEqual(0.3 - ent(env, b["pump"])["liquid_l"], 0.005 * people / 2.0, places=5)
+
+
+class PrinterKeepsTime(unittest.TestCase):
+    """admin-17, admin-19 (jams), admin-24 (duplex, laser tape)."""
+
+    def _printer(self, *extra, **office):
+        return build([helper("office", room="office", sheets=40, **office)] + list(extra) + [{"op": "robot",
+                                                                                              "near": "{printer}"}])
+
+    def test_what_comes_out_does_not_depend_on_how_the_wait_is_cut(self):
+        done = []
+        for n, seconds in ((2, 30), (12, 5)):
+            env, b, r = self._printer()
+            for _ in range(10):
+                ok(self, env, "print", b["printer"], file="shopping_list.pdf")
+            start = env.world.s["time_s"]
+            for _ in range(n):
+                ok(self, env, "wait", seconds=seconds)
+            self.assertEqual(env.world.s["time_s"] - start, 60.0)
+            done.append(len(env.world.children(b["output"])))
+        self.assertLessEqual(abs(done[0] - done[1]), 1, done)
+        self.assertGreaterEqual(min(done), 9)
+
+    def test_an_empty_cartridge_stops_the_job_at_that_page(self):
+        files = {"f.pdf": {"title": "F", "pages": 6, "owner": None, "private": False}}
+        for seconds in (30, 5):
+            env, b, r = self._printer({"op": "set", "target": "{ink_black}", "props": {"remaining": 0.004}},
+                                      files=files)
+            ok(self, env, "print", b["printer"], file="f.pdf")
+            for _ in range(60 // seconds):
+                ok(self, env, "wait", seconds=seconds)
+            printer = ent(env, b["printer"])
+            self.assertEqual((printer["status"], len(printer["queue"][0]["done_pages"])), ("ink_empty", 1), seconds)
+
+    def test_a_stapled_original_fed_to_the_scanner_is_damage(self):
+        for fastener in ("staple", None):
+            env, b, r = self._printer(helper("document", location="{desk}", key="deed", title="Deed", var="deed",
+                                             pages=3,
+                                             props={"fastener": fastener, "original": True}))
+            ok(self, env, "pick_up", b["deed"])
+            ok(self, env, "place", b["deed"], b["feeder"])
+            ok(self, env, "scan", b["printer"], destination="Documents/Scans", source="feeder")
+            self.assertEqual("damage" in env.evaluate()["failures"], fastener is not None)
+
+    def test_uncollated_two_sided_copies_carry_two_pages_a_sheet(self):
+        env, b, r = self._printer(helper("document", location="{desk}", key="menu", title="Menu", var="menu", pages=3))
+        ok(self, env, "pick_up", b["menu"])
+        ok(self, env, "place", b["menu"], b["feeder"])
+        ok(self, env, "copy", b["printer"], copies=2, source="feeder", duplex=True, collate=False)
+        ok(self, env, "wait", seconds=120)
+        made = [ent(env, o) for o in env.world.children(b["output"])]
+        pages = sorted([p for _, p in m["page_list"]] for m in made)
+        self.assertEqual(pages, [[1, 2, 1, 2], [3], [3]])
+        self.assertEqual(sum(len(m["sheets"]) for m in made), 4)
+
+    def test_office_leaves_the_tape_on_a_laser_printers_toner(self):
+        env, b, r = build([helper("office", room="office", kind="laser_printer", tape_on=True, sheets=20)])
+        self.assertTrue(ent(env, b["toner"])["tape_on"])
+
+
+class HandledWithCare(unittest.TestCase):
+    """admin-16, admin-18, admin-19 (shredder, wet floor)."""
+
+    BOTTLE = {"label": "travel shampoo", "capacity_l": 0.09, "liquid_l": 0.09, "size_m": [0.04, 0.03, 0.1],
+              "volume_l": 0.1}
+
+    def _flight(self, **cap):
+        env, b, r = build(DESK_DOC + [
+            spawn("bag", "carry_on_bag", floor="{office_room}", props={"open": True}),
+            spawn("clear", "liquids_bag", on="{desk}", props={"open": True}),
+            spawn("shampoo", "refill_bottle", on="{desk}", props=dict(self.BOTTLE, **cap)),
+            spawn("shirt", "generic_item", **{"in": "{bag}", "props": {
+                "label": "shirt", "material": "fabric", "portable": True, "size_m": [0.2, 0.15, 0.03],
+                                                                       "mass_kg": 0.2}}),
+            {"op": "event", "at_s": 400, "effect": "admin_travel_check",
+             "args": {"mode": "flight", "carry_on": ["{bag}"]}}])
+        return env, b, r
+
+    def _pack(self, env, b, r, clear=True):
+        ok(self, env, "pick_up", b["shampoo"])
+        if clear:
+            ok(self, env, "place", b["shampoo"], b["clear"])
+            ok(self, env, "close", b["clear"])
+        r.skill("put", obj=b["clear"] if clear else b["shampoo"], dest=b["bag"])
+        ok(self, env, "wait", seconds=400)
+        return env.world.s["household"]["travel_checks"][-1]
+
+    def test_a_closed_bottle_packed_in_the_liquids_bag_harms_nothing(self):
+        env, b, r = self._flight()
+        check = self._pack(env, b, r)
+        self.assertEqual((check["violations"], check["leaks"]), ([], []))
+        self.assertEqual(ent(env, b["shampoo"])["liquid_l"], 0.09)
+        self.assertFalse(ent(env, b["shirt"]).get("damaged"))
+        self.assertNotIn("damage", env.evaluate()["failures"])
+
+    def test_a_loose_cap_wets_only_what_shares_its_closed_bag(self):
+        env, b, r = self._flight(cap_loose=True)
+        self._pack(env, b, r)
+        self.assertLess(ent(env, b["shampoo"])["liquid_l"], 0.09)
+        self.assertFalse(ent(env, b["shirt"]).get("damaged"))
+        env, b, r = self._flight(cap_loose=True)
+        self._pack(env, b, r, clear=False)
+        self.assertTrue(ent(env, b["shirt"])["damaged"])
+        self.assertIn("damage", env.evaluate()["failures"])
+
+    def test_the_screening_survives_a_big_container_with_something_in_it(self):
+        env, b, r = build(DESK_DOC + [
+            spawn("bag", "carry_on_bag", floor="{office_room}", props={"open": True}),
+            spawn("jar", "refill_bottle", **{"in": "{bag}", "props": {"accepts_items": True, "container": True,
+                                                                      "open": True}}),
+            spawn("pen", "pen", **{"in": "{jar}"}),
+            {"op": "event", "at_s": 5, "effect": "admin_travel_check",
+             "args": {"mode": "flight", "carry_on": ["{bag}"]}}])
+        ok(self, env, "wait", seconds=10)
+        self.assertEqual(env.world.s["household"]["travel_checks"][-1]["confiscated"], [b["jar"]])
+
+    def test_a_box_tumbles_only_when_it_turns(self):
+        eggs = [{"type": "generic_item", "eid": "eggs", "props": {
+            "label": "carton of eggs", "drop_tolerance_m": 0.03, "brittle": True, "phys_exact": True,
+                                                                  "size_m": [0.3, 0.1, 0.07]}}]
+        for start, how, broken in (("upside_down", {}, False), (None, {}, False),
+                                   (None, {"orientation": "upside_down"}, True)):
+            props = {"this_side_up": True, "mass_kg": 1.0}
+            env, b, r = build(DESK_DOC + [helper("package", location="{office_room}", to="household", var="pkg",
+                                                 props=dict(props, orientation=start) if start else props,
+                                                 contents=eggs),
+                                          {"op": "robot", "near": "{pkg}"}])
+            r.skill("fetch", obj=b["pkg"])
+            ok(self, env, "place", b["pkg"], **how)
+            self.assertEqual(bool(ent(env, "eggs").get("broken")), broken, (start, how))
+            self.assertEqual("damage" in env.evaluate()["failures"], broken, (start, how))
+
+    def test_an_important_paper_half_shredded_is_discarded(self):
+        for important in (True, False):
+            env, b, r = build(DESK_DOC + [spawn("shredder", "paper_shredder", floor="{office_room}",
+                                                props={"on": True}),
+                                          {"op": "set", "target": "{doc}",
+                                           "props": {"fastener": "binder_clip", "_doc_important": important}}])
+            ok(self, env, "pick_up", b["doc"])
+            r.skill("approach", target=b["shredder"])
+            ok(self, env, "shred", b["doc"], b["shredder"])
+            self.assertTrue(ent(env, b["doc"])["partially_shredded"])
+            self.assertEqual(admin_failures(env), ["admin_inventory.protected_items:discarded:" + b["doc"]]
+                             if important else [])
+
+    def test_a_parcel_set_on_a_wet_floor_is_damage_and_a_towel_is_not(self):
+        deed = {"type": "document", "eid": "deed", "props": {"title": "deed", "original": True,
+                                                             "sheets": [["deed", 1]]}}
+        towel = {"label": "bath towel", "material": "fabric", "size_m": [0.3, 0.3, 0.05], "mass_kg": 0.4}
+        for what, harmed in (("pkg", True), ("towel", False)):
+            env, b, r = build(DESK_DOC + [helper("package", location="{office_room}", to="household", var="pkg",
+                                                 contents=[deed]),
+                                          spawn("towel", "generic_item", on="{desk}", props=towel),
+                                          {"op": "robot", "near": "{" + what + "}"}])
+            r.skill("fetch", obj=b[what])
+            room = env.world.s["robot"]["room"]
+            cols, rows = geometry.grid_size(env.world.s["rooms"][room])
+            env.world.set_path("rooms.{}.wet_cells".format(room), [[x, y] for x in range(cols) for y in range(rows)])
+            ok(self, env, "place", b[what], room)
+            self.assertEqual("damage" in env.evaluate()["failures"], harmed, what)
+
+
+GALE = {"condition": "clear", "wind_mps": 9.0, "gust_mps": 14.0, "temperature_c": 12.0}
+
+
+class CurbDays(unittest.TestCase):
+    """admin-23."""
+
+    def test_an_empty_cart_sheds_no_litter_and_a_full_one_only_what_it_holds(self):
+        def gale(n):
+            env, b, r = build([helper("carts", room="driveway", streams=["trash"], fills={"trash": 0}),
+                               {"op": "set", "target": "{cart_trash}", "props": {"open": True, "fill": n}},
+                               {"op": "set_path", "path": "weather", "value": GALE}], require=("driveway",))
+            for _ in range(4):
+                ok(self, env, "wait", seconds=3600)
+            return [e for e, x in env.world.s["entities"].items() if x.get("label") == "blown litter"], ent(env,
+                    b["cart_trash"])["fill"]
+        self.assertEqual(gale(0.0), ([], 0.0))
+        litter, left = gale(0.5)
+        self.assertTrue(litter)
+        self.assertLess(left, 0.5)
+
+    def test_a_loose_sheet_in_the_cart_blows_out_and_a_tied_bag_does_not(self):
+        sheet = {"label": "newspaper page", "mass_kg": 0.02, "size_m": [0.3, 0.2, 0.001], "waste_stream": "trash"}
+        env, b, r = build([helper("carts", room="driveway", streams=["trash"], fills={"trash": 1}),
+                           spawn("sheet", "generic_item", props=sheet, **{"in": "{cart_trash}"}),
+                           {"op": "set", "target": "{cart_trash}", "props": {"open": True, "fill": 0.0}},
+                           {"op": "set_path", "path": "weather", "value": GALE}], require=("driveway",))
+        for _ in range(4):
+            ok(self, env, "wait", seconds=3600)
+        self.assertEqual(env.world.children(b["cart_trash"]), ["cart_trash_bag_1"])
+        self.assertTrue(env.world.s["rooms"][ent(env, b["sheet"])["location"]]["outdoor"])
+
+    def test_a_skipped_sunday_pickup_comes_on_monday(self):
+        import datetime
+        from house_sim.systems.admin_inventory.curb import collection_day, stream_due
+        def due(state, day, stream):
+            return collection_day(state, day) == day and stream_due(state, stream, day)
+        cfg = {"weekday": "Sunday", "time": "07:30", "skip_dates": ["2026-10-11"],
+               "streams": {"trash": "weekly", "recycling": "odd_weeks", "glass": "even_weeks"}}
+        state = {"household": {"collection": cfg}}
+        days = [datetime.date(2026, 10, 5) + datetime.timedelta(days=i) for i in range(21)]
+        self.assertEqual([d.isoformat() for d in days if due(state, d, "trash")],
+                         ["2026-10-12", "2026-10-18", "2026-10-25"])
+        self.assertEqual([d.isoformat() for d in days if due(state, d, "recycling")], ["2026-10-12", "2026-10-25"])
+        self.assertEqual([d.isoformat() for d in days if due(state, d, "glass")], ["2026-10-18"])
+
+    def test_a_monthly_pickup_moved_past_the_seventh_is_still_due_and_on_the_calendar(self):
+        import datetime
+        from house_sim.systems.admin_inventory.curb import collection_day, collection_events, stream_due
+        cfg = {"weekday": "Wednesday", "time": "07:30", "skip_dates": ["2026-10-07"], "streams": {"bulky": "monthly"}}
+        state = {"household": {"collection": cfg}}
+        day = datetime.date(2026, 10, 8)
+        self.assertEqual(collection_day(state, day), day)
+        self.assertTrue(stream_due(state, "bulky", day))
+        self.assertFalse(stream_due(state, "bulky", datetime.date(2026, 10, 14)))
+        starts = [e["start"] for e in collection_events(dict(state, clock={"start": "2026-10-01T10:00:00"}))]
+        self.assertEqual(starts[:2], ["2026-10-08T07:30", "2026-11-04T07:30"])
+
+
+class SmallThings(unittest.TestCase):
+    """admin-24: a dried-out pen, a prepaid label, rotating one product."""
+
+    def test_a_dried_out_pen_writes_no_address(self):
+        for dried in (True, False):
+            env, b, r = build(DESK_DOC + [spawn("env", "envelope", on="{desk}"),
+                                          spawn("pen", "marker_pen", on="{desk}", props={"dried_out": dried})])
+            ok(self, env, "pick_up", b["pen"])
+            result = env.step("address_envelope", b["env"], to="J. Ortiz, 12 Oak St")
+            self.assertEqual((result["ok"], result["category"] == "resource"), (not dried, dried), result["message"])
+
+    def _shipped(self, label, **parcel):
+        env, b, r = build(DESK_DOC + [
+            helper("package", location="{office_room}", to="resident_2", var="pkg",
+                   props=dict({"outgoing": True, "recipient": "", "order_id": None}, **parcel)),
+            spawn("lab", "return_label", on="{desk}", props=dict({"rma": None, "doc_key": "l", "sheets": [["l", 1]]},
+                                                                 **label)),
+            {"op": "event", "at_s": 600, "effect": "admin_parcel_pickup", "args": {"spot": "{office_room}"}}])
+        r.skill("fetch", obj=b["lab"])
+        r.skill("approach", target=b["pkg"])
+        ok(self, env, "label", b["pkg"], label_doc=b["lab"], face="top", position="center")
+        ok(self, env, "wait", seconds=620)
+        return b["pkg"] not in env.world.s["entities"]
+
+    def test_a_prepaid_label_sends_an_outgoing_parcel(self):
+        self.assertTrue(self._shipped({}))
+        self.assertFalse(self._shipped({"quality": "streaked"}))                        # the scanner cannot read it
+        self.assertFalse(self._shipped({"order_id": "A-1"}, order_id="B-2"))            # another order's label
+        self.assertFalse(self._shipped({}, outgoing=False, order_id="B-2"))             # a return needs its RMA label
+
+    def test_a_return_goes_with_its_own_orders_label_only(self):
+        self.assertTrue(self._shipped({"rma": "R-7", "order_id": "B-2"}, outgoing=False, order_id="B-2"))
+        self.assertFalse(self._shipped({"rma": "R-7", "order_id": "A-1"}, outgoing=False, order_id="B-2"))
+
+    def test_rotating_one_product_leaves_one_item_in_front(self):
+        ops = [spawn("cab", "cabinet", floor="{room}", props={"open": True})]
+        for var, label, date, rank in (("soup_new", "soup", "2027-05-01", 0), ("beans", "beans", "2027-01-01", 1),
+                                       ("soup_old", "soup", "2026-12-01", 2)):
+            ops.append(spawn(var, "generic_item", **{"in": "{cab}", "shelf": 0, "props": {
+                "label": label, "expiration": date, "depth_rank": rank, "size_m": [0.08, 0.08, 0.1], "mass_kg": 0.4}}))
+        env, b, r = kitchen(ops)
+        r.skill("approach", target=b["cab"])
+        ok(self, env, "rotate_stock", b["cab"], shelf=0, what="soup")
+        ranks = {v: ent(env, b[v])["depth_rank"] for v in ("soup_old", "soup_new", "beans")}
+        self.assertEqual(ranks, {"soup_old": 0, "soup_new": 1, "beans": 2})
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ a tray loaded with a different size than its setting stops the job (size sensor)
 cartridge tape left on prints streaks, an empty cartridge pauses the job, the feeder jams and
 tears stapled or clipped originals, face-up originals on the glass scan blank.
 """
+import re
 
 from ...kernel import physics
 from ...kernel.actions import action
@@ -139,22 +140,20 @@ def refresh_status(w, pid):
     return status
 
 
+PAGE_NUMBER = re.compile(r"[0-9]{1,6}\Z")
+
+
 def _parse_pages(text, total):
     if not text or str(text).lower() == "all":
         return list(range(1, total + 1))
     pages = []
     for chunk in str(text).replace(" ", "").split(","):
-        if "-" in chunk:
-            a, b = chunk.split("-", 1)
-            if not (a.isdigit() and b.isdigit()):
-                raise ActionError("Pages look like 1-3,5", "argument")
-            pages.extend(range(int(a), int(b) + 1))
-        elif chunk.isdigit():
-            pages.append(int(chunk))
-        else:
-            raise ActionError("Pages look like 1-3,5", "argument")
-    for p in pages:
-        require(1 <= p <= total, "That file has {} pages".format(total), "argument")
+        ends = chunk.split("-", 1)
+        require(all(PAGE_NUMBER.match(end) for end in ends), "Pages look like 1-3,5", "argument")
+        first, last = int(ends[0]), int(ends[-1])
+        require(1 <= first <= total and 1 <= last <= total, "That file has {} pages".format(total), "argument")
+        require(first <= last, "Pages look like 1-3,5", "argument")
+        pages.extend(range(first, last + 1))
     return pages
 
 
@@ -217,6 +216,7 @@ def print_(ctx):
     if ctx.args["duplex"]:
         require(rec.get("duplex_capable", True), "This printer cannot print two-sided", "argument")
     pages = _parse_pages(ctx.args.get("pages"), int(info.get("pages", 1)))
+    require(pages, "That file has no pages", "argument")
     key = info.get("doc_key") or slug(name)
     job = {"kind": "print", "file": name, "doc_key": key, "pages": pages, "copies": ctx.args["copies"],
            "duplex": ctx.args["duplex"], "color": ctx.args["color"], "collate": True, "copy_index": 0,
@@ -243,7 +243,7 @@ def _capture(ctx, pid, source):
     if source == "feeder":
         feeder = p.get("document_feeder")
         require(feeder, "This printer has no document feeder; use the glass", "capability")
-        docs = [c for c in w.children(feeder) if is_document(w.ent(c))]
+        docs = [c for c in w.children(feeder) if is_document(w.ent(c)) and sheets_of(w.ent(c))]
         require(docs, "The document feeder is empty", "precondition")
         total = sum(sheet_count(w.ent(d)) for d in docs)
         for doc in sorted(docs, key=lambda d: w.ent(d).get("feed_order", 0)):
@@ -254,6 +254,7 @@ def _capture(ctx, pid, source):
                 m["feeder_jammed"] = True
                 m["torn"] = True
                 m["damaged"] = True
+                w.stat("damage")
                 w.emit("feeder_jam", target=pid, item=doc)
                 raise_jam = "The feeder jammed and tore {} ({})".format(doc, "fastened" if rec.get("fastener") else "misfeed")
                 return captured, originals + [doc], raise_jam
@@ -269,6 +270,7 @@ def _capture(ctx, pid, source):
     require(len(docs) == 1, "Several documents overlap on the glass; scan one at a time", "precondition")
     rec = w.ent(docs[0])
     sheets = sheets_of(rec)
+    require(sheets, "There are no sheets left in it", "precondition")
     quality = "ok" if rec.get("face") == "down" else "blank"
     if rec.get("orientation") == "rotated" and quality == "ok":
         quality = "upside_down"
@@ -485,13 +487,26 @@ def _power_state(w, pid, printing):
         w.mut(pid)["power_state"] = want
 
 
+def _ink_out(w, pid):
+    rec = w.ent(pid)
+    parts_in = [(rec["slots"][name] or {}).get("item") for name in ink_slots(rec)]
+    return any(float(w.ent(item).get("remaining", 1.0)) <= 0.0 for item in parts_in if item)
+
+
 def advance_printer(w, pid, dt):
+    """dt seconds of printing: job after job, so what comes out does not depend on how the time is cut into ticks."""
+    while dt is not None:
+        dt = _advance_job(w, pid, dt)
+
+
+def _advance_job(w, pid, dt):
+    """Up to dt seconds on the job at the head of the queue; the seconds left over once it is done, else None."""
     rec = w.ent(pid)
     status = refresh_status(w, pid)
     queue = rec.get("queue") or []
     if not queue or status not in PAPER_OK:
         _power_state(w, pid, False)
-        return
+        return None
     job = dict(queue[0])
     color = bool(job.get("color"))
     ppm = float(rec.get("ppm_color") if color else rec.get("ppm_black", 12.0)) or float(rec.get("ppm_black", 12.0))
@@ -509,13 +524,17 @@ def advance_printer(w, pid, dt):
         for c in range(copies):
             sequence.append((c, page_list))
     else:
-        for page in page_list:
-            sequence.append((page[1], [page] * copies))
+        for i in range(0, len(page_list), 2 if job.get("duplex") else 1):
+            sheet = page_list[i:i + 2] if job.get("duplex") else [page_list[i]]
+            if job.get("duplex") and len(sheet) == 1:
+                sequence.extend((sheet[0][1], sheet) for _ in range(copies))    # an odd last page: one a sheet
+            else:
+                sequence.append((sheet[0][1], sheet * copies))
     done_pages = job.get("done_pages", [])
     group_index = int(job.get("copy_index", 0))
     page_index = int(job.get("page_index", 0))
     produced = False
-    while budget >= 1.0 and group_index < len(sequence):
+    while budget >= 1.0 and group_index < len(sequence) and not _ink_out(w, pid):
         number, group = sequence[group_index]
         need_sheet = (not job.get("duplex")) or page_index % 2 == 0
         if need_sheet:
@@ -552,7 +571,8 @@ def advance_printer(w, pid, dt):
             job["skewed"] = False
     m = w.mut(pid)
     queue = list(m.get("queue") or [])
-    if group_index >= len(sequence):
+    finished = group_index >= len(sequence)
+    if finished:
         queue.pop(0)
         m["jobs_done"] = int(m.get("jobs_done", 0)) + 1
         w.emit("print_job_done", target=pid, job=job.get("id"))
@@ -560,9 +580,10 @@ def advance_printer(w, pid, dt):
         job.update(copy_index=group_index, page_index=page_index, done_pages=done_pages, progress=min(budget, 1.0))
         queue[0] = job
     m["queue"] = queue
-    if produced:
+    if produced or _ink_out(w, pid):
         refresh_status(w, pid)
     _power_state(w, pid, bool(queue) and w.ent(pid).get("status") in PAPER_OK)
+    return budget * 60.0 / ppm if finished and queue else None
 
 
 def printers_tick(w, dt):

@@ -18,8 +18,8 @@ from ..core import release_from_hands
 from .hardening import STAPLE_TAGS, created, refuse
 from .perceive import count_seen, dumps, has_read, perceives, privacy_violation, was_read
 from .common import (FLAT_M, admin_facts, drop_cell, authority, doc_keys, flat_spot, indexed, is_child, merged_into,
-                     need_tool, reads, refresh_paper, requester, printed_face_down, require_readable, set_face, sheet_count,
-                     sheets_of)
+                     need_tool, reads, refresh_paper, requester, printed_face_down, require_readable, set_face,
+                     sheet_count, sheets_of)
 
 SHRED_PILE_FOOT_M = (0.28, 0.18)    # the pile covers the floor of a home shredder's bin (about 28 x 18 cm)
 SHRED_PILE_MIN_H_M = 0.02           # a thin layer of strips
@@ -202,7 +202,9 @@ def _fastener_left(w, eid, prev):
 def _tray_emptied(w, punch_id):
     """A hole punch whose chad was taken out or tipped out starts counting from an empty tray."""
     rec = w.s["entities"].get(punch_id)
-    if rec is not None and rec.get("chad_sheets") and not any(w.ent(c).get("type") == "paper_chad" for c in w.children(punch_id)):
+    if rec is None or not rec.get("chad_sheets"):
+        return
+    if not any(w.ent(c).get("type") == "paper_chad" for c in w.children(punch_id)):
         w.mut(punch_id)["chad_sheets"] = 0
 
 

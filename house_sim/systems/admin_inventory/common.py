@@ -4,8 +4,8 @@ Nothing here mutates state except through the World passed in (journaled).
 """
 import re
 
-from ...kernel import body, camera, clock, geometry, timeline
-from ...kernel.errors import ActionError, require
+from ...kernel import body, camera, geometry, timeline
+from ...kernel.errors import require
 from ...kernel.util import index_reads as reads  # noqa: F401  (re-exported)
 
 SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -14,14 +14,8 @@ SLUG_RE = re.compile(r"[^a-z0-9]+")
 # Sources: anthropometric stature tables (CDC) * ~1.25 overhead reach factor, plus toddler climbing.
 CHILD_REACH_BY_AGE = ((1, 0.55), (3, 1.05), (5, 1.25), (8, 1.5), (12, 1.75))
 ADULT_REACH_M = 1.9
-SEATED_REACH_M = 1.35       # wheelchair user, forward reach (ADA 48 in)
-ELDER_NO_CLIMB_M = 1.7       # elderly resident who should not use a stool
-TODDLER_AGE = 3
 SMALL_PART_M = 0.045         # CPSC small-parts cylinder ~3.17 cm dia x 5.7 cm; use max dim < 4.5 cm
 
-INCOMPATIBLE_CHEM = {("chlorine_bleach", "ammonia"), ("chlorine_bleach", "acid"), ("oxidizer_pool", "acid"),
-                     ("oxidizer_pool", "fuel"), ("chlorine_bleach", "alcohol_solvent"), ("oxidizer_pool", "fertilizer"),
-                     ("acid", "base_caustic"), ("oxidizer", "fuel")}
 WASTE_BIN_WORDS = ("bin", "trash", "recycl", "compost", "garbage", "waste", "cart")
 NOT_BIN_FLAGS = ("packing_fill", "shred_pile", "multipack", "stock_item", "mail_piece", "envelope", "package")
 
@@ -132,15 +126,6 @@ def geometry_room(state, eid):
     return root_room(state, eid)
 
 
-def today(state):
-    """The household's date by its wall clock (clock.wall: daylight saving time where the clock keeps it)."""
-    return clock.wall(state).date()
-
-
-def weekday(state):
-    return clock.wall(state).strftime("%A")
-
-
 def held_with(ctx, capability):
     """Id of a held item offering capability (affordances/capabilities/tool_kind), or None."""
     w = ctx.w
@@ -166,6 +151,7 @@ def need_tool(ctx, capability, tool_id=None, message=None):
         require(found is not None, message or "Hold a tool that can {}".format(capability.replace("_", " ")), "capability")
     rec = w.ent(found)
     require(not rec.get("broken"), "That tool is broken", "safety")
+    require(not rec.get("dried_out"), "That pen/marker is dried out", "resource")
     if rec.get("battery_powered"):
         require(float(rec.get("battery_level", 1.0)) > 0.02, "The tool's battery is flat", "resource")
     return found
@@ -297,16 +283,7 @@ def _lens_clear(state):
     return float(1.0 if clean is None else clean) >= 0.4
 
 
-def readable(ctx, eid=None, fields=None):
-    """True when printed text is legible now (require_readable without refusing)."""
-    try:
-        require_readable(ctx, eid, fields, spend=False)
-    except ActionError:
-        return False
-    return True
-
-
-def require_readable(ctx, eid=None, fields=None, spend=True):
+def require_readable(ctx, eid=None, fields=None):
     """Printed text is legible now; returns the fields that can be read. The colour cameras must work
     (ctx.require_imaging, TIER1_INTEGRATION 1.3 / 1.15: "Cameras are off; turn privacy mode off to look closely" with
     privacy mode, a switch or a room policy; "Camera fault: request help"). Room camera: the robot's room is lit and
@@ -323,9 +300,9 @@ def require_readable(ctx, eid=None, fields=None, spend=True):
             return list(fields or [])
         ok, reason, via, readable_fields = ctx.read_check(eid, list(fields or ["label_text"]))
         require(ok, reason or camera.NOT_SEEN_TEXT, camera_category(reason))
-        if spend and via == "wrist" and not ctx.holding(eid):
+        if via == "wrist" and not ctx.holding(eid):
             ctx.spend(camera.INSPECT_WRIST_S)
-        elif spend and ctx.holding(eid):
+        elif ctx.holding(eid):
             ctx.spend(camera.READ_HELD_S)
         return list(readable_fields)
     require(ctx.env.perception.lit(state, state["robot"]["room"]), "Too dark to read", "perception")
@@ -394,10 +371,6 @@ def address_matches(state, printed):
 
 def units_metric(state):
     return state.get("metadata", {}).get("units", "metric") != "imperial"
-
-
-def deny(message, category="precondition"):
-    raise ActionError(message, category)
 
 
 def entity_room(state, eid):

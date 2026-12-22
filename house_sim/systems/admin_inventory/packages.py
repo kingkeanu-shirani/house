@@ -7,7 +7,7 @@ from ...kernel import camera, geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import impact as phys_impact, lawbook, statics as phys_statics, support as phys_support
-from ...kernel.plugins import after, hook, observer
+from ...kernel.plugins import after, before, hook, observer
 from ..core import add_soil
 from .common import (address_matches, admin_facts, authority, doorbell_alert, drop_cell, is_waste_bin, requester,
                      require_readable, resolve_name, ring_doorbell, visual_event)
@@ -179,6 +179,8 @@ def open_package(ctx):
 def _place_waste(ctx, items, destination):
     """Move loose packing items to destination: a container (stream-checked if it is a bin), surface or room floor."""
     w = ctx.w
+    require(destination != ctx.args["target"] and not any(destination == i or w.within(destination, i) for i in items),
+            "Take the packing somewhere else than the parcel it came in", "argument")
     state = w.s
     moved = []
     if destination in state["rooms"]:
@@ -346,6 +348,12 @@ def _blade_exposure(ctx, eid, name, old, new):
         m["held_grip"] = "handle"   # the thumb slider is on the handle: extending it means holding the handle
 
 
+@before("place", order=80)
+def _orientation_before(ctx):
+    rec = ctx.w.s["entities"].get(ctx.args.get("target"))
+    ctx.data["admin_orientation"] = (rec or {}).get("orientation")
+
+
 @after("place", order=80)
 def _stack_and_orientation(ctx, result):
     """Stacking and orientation of packed boxes. A box loaded on top past its crush limit is crushed (the kernel's
@@ -367,7 +375,8 @@ def _stack_and_orientation(ctx, result):
                 phys_impact.crush_law(w, item, env=ctx.env)
     if is_package(rec) or rec.get("this_side_up"):
         orientation = ctx.args.get("orientation") or rec.get("orientation")
-        if rec.get("this_side_up") and orientation in ("upside_down", "on_side"):
+        turned = orientation != ctx.data.get("admin_orientation")      # one that lay so before tumbles nothing again
+        if rec.get("this_side_up") and orientation in ("upside_down", "on_side") and turned:
             _tumble(w, eid, "this side up ignored")
             for item in w.descendants(eid):
                 c = w.ent(item)

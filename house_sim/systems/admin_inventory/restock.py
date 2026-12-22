@@ -7,8 +7,9 @@ overstuffing, tissue boxes and bar soap on wet dishes.
 from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
+from ...kernel.phys import support as phys_support, thermal as phys_thermal
 from ...kernel.plugins import after
-from ..core import add_soil
+from ..core import add_soil, mark_contents_from
 from .common import drop_cell, held_with, indexed, reads
 from .hardening import created, refuse, writing
 from .perceive import approx_litres, count_seen, dumps, group_answer, name_of, render, spill_words
@@ -73,6 +74,9 @@ def take_unit(ctx):
     nm = w.mut(new)
     nm["relation"], nm["held_hand"] = "held", hand
     nm["derived_from"] = target          # a portion looks like its package until that package is identified
+    # what was taken no longer weighs in the pack (whose wrapper or box keeps its shape)
+    pack = w.mut(target)
+    pack["mass_kg"] = round(max(0.0, float(pack.get("mass_kg", 0.0)) - float(nm.get("mass_kg", 0.0))), 4)
     w.robot_m()["hands"][hand] = new
     w.log_move(new, target, "robot")
     ctx.grant(new, "measure", ["sheets_count", "napkins", "count", "units"])   # the robot counted out what it took
@@ -286,8 +290,8 @@ def refill(ctx):
     require(wanted > 1e-6, "It is already full", "precondition")
     poured = min(have, float(wanted))
     funnel = ctx.args.get("funnel") or held_with(ctx, "funnel")
-    if funnel and not ctx.holding(funnel):
-        frec = ctx.obj(funnel, touch=True)
+    if funnel:
+        frec = w.ent(funnel) if ctx.holding(funnel) else ctx.obj(funnel, touch=True)
         require("funnel" in frec.get("capabilities", []) or frec.get("funnel"), "That is not a funnel", "argument")
     neck = float(dest.get("neck_mm", 60 if not liquid else 40))
     narrow = neck < (25 if liquid else 60)
@@ -306,6 +310,8 @@ def refill(ctx):
     dm = w.mut(dest_id)
     report = {"poured_l": round(poured, 3), "into_l": round(into, 3), "spilled_l": round(spilled + overflow, 3)}
     if liquid:
+        phys_thermal.mix_in(w, dest_id, into, phys_support.num(src.get("temperature_c"), 21.0), product or "water")
+        mark_contents_from(w, dest_id, src_id)      # what arrived is as unidentified as the bottle it came from
         sm["liquid_l"] = round(have - poured, 4)
         prior_product, prior = dest.get("liquid"), current
         dm["liquid_l"] = round(current + into, 4)
@@ -327,8 +333,9 @@ def refill(ctx):
             sm["liquid_l"] = 0.0
             sm["empty"] = True
             sm["waste_stream"] = sm.get("waste_stream") or "recycling"
-        if src.get("chem_class"):
-            dm["chem_class"] = src["chem_class"] if not dest.get("chem_class") else dest["chem_class"]
+        for field in ("chem_class", "chemical_class"):
+            if src.get(field) and not dest.get(field):
+                dm[field] = src[field]
     else:
         taken = _take_layers(sm, poured)
         scale = into / poured if poured > 0 else 0.0
@@ -418,12 +425,18 @@ def _wet_floor(w, eid, room):
         m = w.mut(eid)
         m["wetness"] = 1.0
         m["ruined"] = True
+        soaked = [eid]
         for child in w.descendants(eid):
             c = w.ent(child)
             if c.get("material") in ("paper", "cardboard", "fabric"):
                 cm = w.mut(child)
                 cm["wetness"] = max(float(cm.get("wetness", 0)), 0.8)
                 cm["ruined"] = True
+                soaked.append(child)
+        # a parcel or a paper someone wants is harmed; a towel dries, and paper laid on a puddle to soak it up is used
+        wanted = [s for s in soaked if w.ent(s).get("category") in ("document", "mail", "package")]
+        if any(not w.ent(s).get("waste") for s in wanted):
+            w.stat("damage")
 
 
 @after("pick_up", order=65)
@@ -485,7 +498,7 @@ def normalize_rolls(w):
 
 
 def consumption_tick(w, dt):
-    """Residents' use of installed rolls, pumps and tissues; linear in dt, so exact for any period. The residents act
+    """Residents' use of installed rolls, pumps and tissues; linear in dt, so the same for any period. The residents act
     by their own decision (VERIFY_HARDENING 6.2 volition): what they use up is never charged to the robot."""
     cfg = w.s.get("household", {}).get("consumption") or {}
     if not cfg.get("enabled"):
@@ -506,15 +519,16 @@ def _consume(w, dt, cfg):
         rec = ents[eid]
         if rec.get("relation") == "part" and rec.get("part_type") == "toilet_paper_roll" and float(rec.get("remaining", 0)) > 0:
             m = w.mut(eid)
-            m["remaining"] = round(max(0.0, float(rec["remaining"]) - rates["toilet_paper_roll"] * people * day / holders), 5)
+            used = rates["toilet_paper_roll"] * people * day / holders
+            m["remaining"] = round(max(0.0, float(rec["remaining"]) - used), 9)
             normalize_consumables(w, eid, m)
         elif rec.get("relation") == "part" and rec.get("part_type") == "paper_towel_roll" and float(rec.get("remaining", 0)) > 0:
             m = w.mut(eid)
-            m["remaining"] = round(max(0.0, float(rec["remaining"]) - rates["paper_towel_roll"] * day), 5)
+            m["remaining"] = round(max(0.0, float(rec["remaining"]) - rates["paper_towel_roll"] * day), 9)
             normalize_consumables(w, eid, m)
         elif rec.get("dispenser") and rec.get("liquid_container") and float(rec.get("liquid_l", 0)) > 0 and rec.get("in_service", True):
             m = w.mut(eid)
-            m["liquid_l"] = round(max(0.0, float(rec["liquid_l"]) - rates["hand_soap_l"] * people * day / 2.0), 5)
+            m["liquid_l"] = round(max(0.0, float(rec["liquid_l"]) - rates["hand_soap_l"] * people * day / 2.0), 9)
         elif rec.get("relation") == "part" and "tissues" in rec and int(rec.get("tissues", 0)) > 0:
             m = w.mut(eid)
             used = rates["tissues"] * day
