@@ -300,7 +300,7 @@ def dig_hole(ctx, host_id, spos, diameter_cm, depth_cm, onto, tool):
     caps = set(tool_rec.get("capabilities", [])) | {tool_rec.get("tool_kind")}
     require(("dig" in caps) or (not big and "dig_small" in caps), "That hole needs a spade or shovel" if big else "Hold a digging tool (trowel, dibber, spade)", "capability")
     sw, sd = (host.get("surface_size_m") or (host.get("size_m") or [3.0, 1.0])[:2])[:2]
-    x, y = float(spos[0]), float(spos[1])
+    x, y = C.numbers(spos, 2, "spos")
     require(0 <= x <= float(sw) and 0 <= y <= float(sd), "That spot is off the bed", "argument")
     medium = host.get("medium") or {}
     r = rwc(float(medium.get("moisture", 0.2)), medium.get("kind", "garden_soil"))
@@ -615,7 +615,7 @@ def sow(ctx, packet_id, dest_id, depth_cm, spacing_cm, per_station, row_y_m, cel
         lm["row"] = record.get("row") if record.get("row") is not None else record.get("row_y_m")
         if C.is_type(dest, "seed_tray"):
             pitch = float((dest.get("surface_size_m") or [0.27, 0.54])[1]) / max(1, int(dest.get("rows", 6)))
-            lm["spos"] = [0.0, round(min(float((dest.get("surface_size_m") or [0.27, 0.54])[1]) - 0.12, pitch * record["row"]), 3)]
+            lm["spos"] = [0.0, round(pitch * record["row"], 3)]
         else:
             lm["spos"] = [0.0, round(float(record.get("row_y_m", 0.0)), 3)]
     sowing_status(w, dest_id)
@@ -634,7 +634,8 @@ def label_row_of(w, dest_id, label_id):
 
 
 def sowing_status(w, dest_id):
-    """Match labels to sowing rows: label_ok when every sown row has exactly one label naming its variety."""
+    """Match labels to sowing rows: label_ok when every sown row has exactly one label naming its variety. A pot has no
+    rows: a sowing there takes any label in the pot that names it."""
     dest = w.s["entities"].get(dest_id)
     if dest is None:
         return
@@ -645,15 +646,18 @@ def sowing_status(w, dest_id):
     ok_rows, bad = 0, 0
     for sowing in sowings:
         key = sowing.get("row") if sowing.get("row") is not None else sowing.get("row_y_m")
+        variety = str(sowing.get("variety") or sowing.get("crop") or "").lower()
         matching = []
         for lid in labels:
             pos = label_row_of(w, dest_id, lid)
-            same = pos == key if isinstance(key, int) else abs(float(pos) - float(key)) <= 0.15
+            if key is None:
+                same = variety in str(w.s["entities"][lid].get("label_text", "")).lower()
+            else:
+                same = pos == key if isinstance(key, int) else abs(float(pos) - float(key)) <= 0.15
             if same:
                 matching.append(lid)
         texts = [str(w.s["entities"][l].get("label_text", "")).lower() for l in matching]
         legible = all(w.s["entities"][l].get("ink", "waterproof") == "waterproof" or not w.s["entities"][l].get("smeared") for l in matching)
-        variety = str(sowing.get("variety") or sowing.get("crop") or "").lower()
         if len(matching) == 1 and variety and variety in texts[0] and legible:
             ok_rows += 1
         else:
@@ -725,6 +729,7 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
     w = ctx.w
     source = w.ent(source_id)
     dest = w.ent(dest_id)
+    base = C.numbers(spos, 2, "spos") if spos else [0.2, float((dest.get("size_m") or [3.0, 1.0])[1]) / 2.0]
     rid = C.room_of(w, dest_id)
     outdoors = C.is_outdoor_room(w, rid) if rid else False
     if C.is_type(source, "seedling"):
@@ -757,11 +762,10 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
                 m.pop(key, None)
         else:
             require(C.is_type(dest, "garden_bed"), "Transplant into a pot or a bed", "argument")
-            base = spos or [0.2, float((dest.get("size_m") or [3.0, 1.0])[1]) / 2.0]
-            x = float(base[0]) + i * float(spacing_cm or p.get("spacing_cm", 30)) / 100.0
+            x = base[0] + i * float(spacing_cm or p.get("spacing_cm", 30)) / 100.0
             m["location"], m["relation"] = dest_id, "on"
             fw, fd = C.footprint_m(m)
-            m["spos"] = [round(x - fw / 2.0, 3), round(float(base[1]) - fd / 2.0, 3)]
+            m["spos"] = [round(x - fw / 2.0, 3), round(base[1] - fd / 2.0, 3)]
             m.pop("pos", None)
         m["rooted"], m["portable"] = True, False
         m["planted_s"] = w.s.get("time_s", 0.0)
@@ -1152,7 +1156,7 @@ def _after_place_garden(ctx, result):
         drec = w.s["entities"][dest]
         if record.get("category") == "plant_cover" and C.is_type(drec, "garden_bed"):
             cover_bed(w, target, dest)
-        if C.is_type(record, "plant_label") and (C.is_type(drec, "seed_tray") or C.is_type(drec, "garden_bed")):
+        if C.is_type(record, "plant_label") and (C.is_type(drec, "seed_tray") or C.is_type(drec, "garden_bed") or C.is_type(drec, "plant_pot")):
             sowing_status(w, dest)
         if (record.get("produce") or record.get("food")) and drec.get("container"):
             bruise_check(w, dest, target)
@@ -1388,7 +1392,7 @@ def draw_material(ctx, source, liters, kinds=None):
                 total += draw_material(ctx, child, liters - total, kinds) if total < liters else 0.0
         return total
     C.require_identified(ctx, source)          # before anything that depends on what the bag holds
-    require(product is not None, "That is not a bag or pile of material", "argument")
+    require(isinstance(rec.get("product"), dict), "That is not a bag or pile of material", "argument")
     if kinds is not None:
         require(product.get("kind") in kinds, ("That bag does not hold {}".format("/".join(kinds)) if C.realistic(ctx) else
                                                "That bag holds {}, not {}".format(product.get("kind"), "/".join(kinds))), "precondition")

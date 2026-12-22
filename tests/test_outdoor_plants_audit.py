@@ -519,5 +519,64 @@ class AttributionTests(Case):
             self.assertEqual(bool(ent(env, "parasol").get("fabric_torn")), is_open)
 
 
+class ArgumentTests(Case):
+    """An argument the parameter list allows is answered, never a crash."""
+    TRAY = {"medium": {"kind": "seed_mix", "fill_frac": 0.95, "moisture": 0.5, "moisture_top": 0.5, "compaction": 0.3}}
+
+    def sow(self, host, label="Buttercrunch", row=None):
+        y = Yard()
+        if host == "pot":
+            y.drop("fern")
+        else:
+            y.add("tray", "seed_tray", "yard", pos=[6, 5], **self.TRAY)
+        y.hold("packet", "seed_packet")
+        y.hold("tag", "plant_label", hand="left")
+        env = y.env()
+        args = {} if row is None else {"row": row}
+        do(self, env, "sow", "packet", destination=host, label_text=label, **args)
+        return status(env, host)
+
+    def test_a_sown_pot_can_be_labelled(self):
+        self.assertTrue(self.sow("pot")["labels_ok"])
+        self.assertFalse(self.sow("pot", label="Kale")["labels_ok"])
+
+    def test_the_label_of_every_tray_row_is_read_at_its_row(self):
+        for row in range(6):
+            st = self.sow("tray", row=row)
+            self.assertEqual((st["labeled_rows"], st["labels_ok"]), (1, True), row)
+        self.assertFalse(self.sow("tray", label="Kale", row=5)["labels_ok"])
+
+    def test_a_cell_off_the_lawn_is_no_other_patch(self):
+        y = Yard()
+        y.hold("spade", "spade")
+        env = y.env()
+        for cell in ([50, 50], [-1, 0], [10, 0], [0, 8]):
+            self.refused(env, "check_moisture", y.lawn, cell=cell)
+            self.refused(env, "dig", y.lawn, cell=cell, diameter_cm=20.0, depth_cm=20.0)
+            self.refused(env, "weed", y.lawn, cell=cell, method="dig")
+        do(self, env, "check_moisture", y.lawn, cell=[9, 7])
+
+    def test_short_and_wordy_lists_are_refused(self):
+        y = Yard()
+        y.hold("spade", "spade")
+        y.hold("bag", "mulch_bag", hand="left")
+        y.add("sprout", "seedling", y.bed, relation="on", spos=[0.2, 0.2], species="tomato", role="crop")
+        env = y.env()
+        for spos in ([1.0], ["a", "b"], [True, 0.5]):
+            self.refused(env, "dig", y.bed, spos=spos, diameter_cm=20.0, depth_cm=20.0)
+            self.refused(env, "transplant", "sprout", destination=y.bed, spos=spos)
+        self.refused(env, "mulch", y.bed, source="bag", area=[0, 0])
+        self.refused(env, "spread_granular", "bag", destination=y.bed, thickness_cm=2.0, area=[0, 0])
+        self.refused(env, "secure_outdoor", y.lawn, method="flag", cells=[1])
+        do(self, env, "secure_outdoor", y.lawn, method="flag", cells=[[1, 1]])
+        do(self, env, "dig", y.bed, spos=[0.5, 0.5], diameter_cm=20.0, depth_cm=20.0)
+
+    def test_a_thing_whose_product_is_only_a_name_yields_no_material(self):
+        y = Yard()
+        y.hold("bag", "generic_item", label="bag of mulch", product="mulch", mass_kg=5.0)
+        env = y.env()
+        self.refused(env, "mulch", y.bed, source="bag")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1220,7 +1220,7 @@ def fertilize(ctx):
         src, skind = water_source(ctx, entity_param(ctx, "tool"))
         require(skind == "container", "Mix liquid fertilizer into a watering can", "precondition")
         concentrate_ml = float(dose) * float(amount)
-        require(float(pinfo.get("qty", 0.0)) >= concentrate_ml, "Not enough fertilizer left", "resource")
+        require(float(pinfo.get("qty", 0.0)) >= max(concentrate_ml, 0.01), "Not enough fertilizer left", "resource")
         pm = w.mut(product)
         pm["product"]["qty"] = round(float(pinfo.get("qty", 0.0)) - concentrate_ml, 2)
         plant_id = target if P.is_plant(rec) else P.plant_in(w, target)
@@ -1555,8 +1555,8 @@ def mulch(ctx):
     require(kind in ("mulch", "compost", "straw", "wood_chips"), "That is not mulch", "precondition")
     require(C.reachable(ctx, target, 2), "Work from beside the bed (approach it)", "precondition")
     sw, sd = (rec.get("surface_size_m") or (rec.get("size_m") or [3.0, 1.0])[:2])[:2]
-    area = ctx.args.get("area") or [0.0, 0.0, float(sw), float(sd)]
-    need_l = (float(area[2]) - float(area[0])) * (float(area[3]) - float(area[1])) * float(ctx.args["depth_cm"]) * 10.0
+    area = C.numbers(ctx.args.get("area") or [0.0, 0.0, sw, sd], 4, "area")
+    need_l = (area[2] - area[0]) * (area[3] - area[1]) * float(ctx.args["depth_cm"]) * 10.0
     got = Gd.draw_material(ctx, source, need_l, ("mulch", "compost", "straw", "wood_chips"))
     require(got >= need_l * 0.5, "Not enough mulch: need about {:.0f} L, have {:.0f} L".format(need_l, got), "resource")
     depth = float(ctx.args["depth_cm"]) * min(1.0, got / max(1e-6, need_l))
@@ -1623,6 +1623,7 @@ def weed(ctx):
     if method == "hoe":
         area = ctx.args.get("area")
         require(area is not None, "Give the hoe strip area=[x0,y0,x1,y1] (m)", "argument")
+        area = C.numbers(area, 4, "area")
         selected = []
         for pid in Gd.plants_on(w, bed):
             x, y = Gd.plant_xy_on_bed(w, pid)
@@ -1972,8 +1973,8 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
         thick = thickness_cm if thickness_cm is not None else (ctx.args.get("thickness_cm"))
         require(thick is not None, "Give thickness_cm for a layer on a bed", "argument")
         sw, sd = (drec.get("surface_size_m") or (drec.get("size_m") or [3.0, 1.0])[:2])[:2]
-        box = ctx.args.get("area") if isinstance(ctx.args.get("area"), list) else [0.0, 0.0, float(sw), float(sd)]
-        need = (float(box[2]) - float(box[0])) * (float(box[3]) - float(box[1])) * float(thick) * 10.0
+        box = C.numbers(ctx.args["area"] if isinstance(ctx.args.get("area"), list) else [0.0, 0.0, sw, sd], 4, "area")
+        need = (box[2] - box[0]) * (box[3] - box[1]) * float(thick) * 10.0
         got = Gd.draw_material(ctx, source, need)
         require(got >= need * 0.5, "Not enough material", "resource")
         key = "compost_layer" if kind in ("compost", "topsoil", "garden_soil") else "mulch"

@@ -89,6 +89,7 @@ def build_grid(room, entities, room_id, rng=None, height_mm=70.0, moisture=0.6, 
 
 
 def idx(grid, c, r):
+    require(0 <= int(c) < int(grid["cols"]) and 0 <= int(r) < int(grid["rows"]), "That patch is off the lawn", "argument")
     return int(r) * int(grid["cols"]) + int(c)
 
 
@@ -616,8 +617,7 @@ def deposit_pile(ctx, rid, lid, destination, kg, material, box):
         return "street"
     if isinstance(destination, list):
         grid = w.s["entities"][lid]["grid"]
-        c, r = int(destination[0]), int(destination[1])
-        require(0 <= c < int(grid["cols"]) and 0 <= r < int(grid["rows"]), "destination patch outside the lawn", "argument")
+        c, r = (int(v) for v in C.numbers(destination, 2, "destination"))
         i = idx(grid, c, r)
         if grid["kind"][i] == "B":
             m = w.mut(lid)
@@ -1149,7 +1149,7 @@ def flag_patches(w, lid, cells):
     g = m["grid"]
     flags = m.setdefault("utility_flags", [])
     for cell in cells or []:
-        c, r = int(cell[0]), int(cell[1])
+        c, r = (int(v) for v in C.numbers(cell, 2, "each cell"))
         if 0 <= c < int(g["cols"]) and 0 <= r < int(g["rows"]):
             g["protected"][idx(g, c, r)] = 1.0
             if {"patch": [c, r], "kind": "marker"} not in flags:

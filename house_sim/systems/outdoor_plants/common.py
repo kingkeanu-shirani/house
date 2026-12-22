@@ -142,6 +142,14 @@ def perceived_liters(liters):
     return round(max(step if v > 0 else 0.0, round(v / step) * step), 2)
 
 
+def numbers(value, count, name):
+    """The `count` finite numbers of a list argument (spos, an area), as floats; anything else is refused."""
+    ok = isinstance(value, (list, tuple)) and len(value) == count and all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in value)
+    require(ok, "{} must be a list of {} numbers".format(name, count), "argument")
+    return [float(v) for v in value]
+
+
 # ---------------------------------------------------------------------------
 # generic record helpers
 
