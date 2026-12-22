@@ -106,9 +106,11 @@ def play_fetch(ctx):
     rid = state["robot"]["room"]
     room = state["rooms"][rid]
     pid = ctx.args.get("pet")
-    dogs = [p for p in C.pets_in_room(state, rid) if C.species(state["pets"][p]) == "dog" and C.is_awake(state["pets"][p])]
+    # loose, or on the leash in the robot's hand: a dog in a closed crate chases nothing
+    dogs = [p for p in C.pets_in_room(state, rid) if C.species(state["pets"][p]) == "dog" and C.is_awake(state["pets"][p]) and
+            (C.is_free(state["pets"][p]) or C.holder_of(state, state["pets"][p]) is None and ctx.holding(state["pets"][p].get("leash")))]
     if pid:
-        require(pid in dogs, "That dog is not here and awake", "precondition")
+        require(pid in dogs, "That dog is not here, awake and free to run", "precondition")
     else:
         require(dogs, "No dog here is ready to play", "precondition")
         pid = dogs[0]

@@ -397,6 +397,11 @@ def is_free(pet):
                 or pet.get("inside") or pet.get("away") or species(pet) in CAGED)
 
 
+def holder_of(state, pet):
+    """What the pet is shut in: a cage or carrier, a wire crate, a drum or cupboard; None for one in the open."""
+    return next((pet[k] for k in ("enclosure", "crate", "inside") if pet.get(k) in state["entities"]), None)
+
+
 def is_awake(pet):
     return pet.get("awake", True) and pet.get("posture") != "sleeping"
 
@@ -1226,7 +1231,8 @@ def pet_can_open(state, pet, eid):
 
 def pet_access(state, pid, eid, rooms=None):
     """(accessible, reason). A pet gets at an item when it can enter the item's room, nothing it cannot
-    open encloses it, and the item lies within its reach envelope."""
+    open encloses it, and the item lies within its reach envelope. One shut in a crate, cage or drum gets at what is in
+    there with it, nothing else."""
     pet = state["pets"][pid]
     entities = state["entities"]
     rec = entities.get(eid)
@@ -1242,6 +1248,11 @@ def pet_access(state, pid, eid, rooms=None):
         location = entities[location].get("location")
     if location == "robot" or location in state.get("people", {}):
         return False, "held"
+    holder = holder_of(state, pet)
+    if holder is not None:
+        if holder not in chain:
+            return False, "confined"
+        chain = chain[:chain.index(holder)]
     if rec.get("openable") and not rec.get("open") and is_edible(rec) and not pet_can_open(state, pet, eid):
         return False, "sealed"
     if location in state.get("pets", {}) and location != pid:
@@ -1496,6 +1507,7 @@ def move_pet(w, pid, rid, near=None, why=None, mode="settle"):
     m = w.pet_m(pid)
     before = m.get("location")
     m["location"], m["pos"] = rid, cell
+    m.pop("in_den", None)               # it got up and left the den
     if before != rid:
         m.pop("hiding_under", None)
         m.pop("revealed", None)

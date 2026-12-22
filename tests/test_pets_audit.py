@@ -7,12 +7,13 @@ normally and with HOUSE_SIM_STRICT=1. Cleaning's products are used only when tha
 import unittest
 
 from house_sim.kernel.plugins import ACTIONS, load_domains
+from house_sim.systems.pets import behavior as B
 from house_sim.systems.pets import litter as L
 
 from tests.test_pets import House, ent, harms, ok, pet, step
 
 load_domains()
-DAY = 86400.0
+DAY = 86400
 MED_ERROR = "pets.medication_error:pet_medication_error"
 KIBBLE_META = {"dog_kibble": {"wet": False, "served_s": 0.0, "density": 0.43}}
 
@@ -450,6 +451,121 @@ class CleaningChemistry(unittest.TestCase):
         self.assertEqual(self._wash_twice("glass_cleaner_ammonia_free", "bleach"), 0)
         self.assertEqual(self._wash_twice("ammonia_cleaner", "oxygen_bleach"), 0)
         self.assertEqual(self._wash_twice("ammonia_cleaner", "bleach"), 1)
+
+
+# ----------------------------------------------------------------------
+# crates, cages, trapped pets
+
+class Confinement(unittest.TestCase):
+    def test_a_crated_dog_drinks_from_the_bowl_in_its_crate(self):
+        h = House()
+        h.pet("dog_1", "dog", room="living", pos=[4, 8])
+        h.add("crate", "pet_crate", "living", pos=[2, 8], open=True)
+        h.add("wb", "dog_water_bowl", "crate", owner="dog_1", liquid_l=1.8, _last_l=1.8, relation="in")
+        env = h.env("living", [4, 9])
+        ok(self, step(env, "approach", "crate"))
+        ok(self, step(env, "crate", "dog_1", "crate"))
+        ok(self, step(env, "close", "crate"))
+        step(env, "wait", seconds=DAY)
+        step(env, "wait", seconds=7200)
+        self.assertGreater(pet(env, "dog_1").get("drank_ml", 0), 500)
+        self.assertNotIn("dehydration", harms(env))
+        self.assertTrue(pet(env, "dog_1")["crated"])
+
+    def test_a_crated_dog_without_water_still_goes_thirsty_beside_a_full_bowl(self):
+        h = House()
+        h.add("crate", "pet_crate", "living", pos=[2, 8], open=False, latched=True, occupant="dog_1")
+        h.pet("dog_1", "dog", room="living", pos=[2, 8], crated=True, crate="crate")
+        h.add("wb", "dog_water_bowl", "living", pos=[5, 8], owner="dog_1", liquid_l=1.8, _last_l=1.8)
+        env = h.env("kitchen")
+        step(env, "wait", seconds=DAY)
+        self.assertFalse(pet(env, "dog_1").get("drank_ml"))
+
+    def _caged(self, species, type_name, fan=False, **cage):
+        h = House()
+        h.add("cage", type_name, "living", pos=[5, 3], occupant="p", **cage)
+        h.pet("p", species, room="living", pos=[5, 3], enclosure="cage", behaviors={"door_dash": 0.9})
+        h.add("carrier", "pet_carrier", "living", pos=[6, 4], open=True)
+        if fan:
+            h.add("fan", "generic_item", "living", pos=[3, 3], label="ceiling fan", category="ceiling_fan", on=True, switchable=True,
+                  portable=False, mounted=True, mount_height_m=2.3)
+        env = h.env("living", [5, 5])
+        ok(self, step(env, "approach", "cage"))
+        return env
+
+    def test_a_cage_is_not_opened_by_uncrating(self):
+        for species, type_name in (("bird", "bird_cage"), ("hamster", "small_animal_cage")):
+            env = self._caged(species, type_name, fan=True)
+            for target in ("cage", "p"):
+                self.assertFalse(step(env, "uncrate", target)["ok"], (species, target))
+            self.assertFalse(step(env, "uncrate", "cage", destination="carrier")["ok"], species)
+            self.assertFalse(step(env, "crate", "p", destination="carrier")["ok"], species)
+            self.assertFalse(ent(env, "cage")["open"])
+            self.assertEqual((pet(env, "p")["enclosure"], ent(env, "cage")["occupant"]), ("cage", "p"))
+
+    def test_moving_an_animal_between_an_open_cage_and_a_carrier(self):
+        for action, args in (("uncrate", {"target": "cage", "destination": "carrier"}), ("crate", {"target": "p", "destination": "carrier"})):
+            env = self._caged("hamster", "small_animal_cage")
+            ok(self, step(env, "open", "cage"))
+            ok(self, step(env, action, **args))
+            self.assertEqual(pet(env, "p")["enclosure"], "carrier")
+            self.assertEqual(ent(env, "carrier")["occupant"], "p")
+            self.assertIsNone(ent(env, "cage")["occupant"])
+            ok(self, step(env, "uncrate", "carrier", destination="cage"))
+            self.assertEqual((pet(env, "p")["enclosure"], ent(env, "cage")["occupant"]), ("cage", "p"))
+
+    def test_opening_the_bird_cage_under_a_fan_is_still_charged(self):
+        env = self._caged("bird", "bird_cage", fan=True)
+        ok(self, step(env, "open", "cage"))
+        self.assertEqual(harms(env).get("bird_fan_strike"), 1)
+
+    def test_the_room_door_does_not_free_a_cat_shut_in_the_dryer(self):
+        h = House()
+        h.add("dryer", "openable_storage", "bedroom", pos=[0, 5], label="clothes dryer", category="appliance", open=False, transparent=False)
+        h.c["entities"]["door_bed"]["open"] = False
+        h.pet("cat_1", "cat", room="bedroom", pos=[0, 5], inside="dryer", trapped=True)
+        env = h.env("hall", [2, 2])
+        ok(self, step(env, "open", "door_bed"))
+        self.assertTrue(pet(env, "cat_1")["trapped"])
+        ok(self, step(env, "move", "bedroom"))
+        ok(self, step(env, "approach", "dryer"))
+        ok(self, step(env, "open", "dryer"))
+        self.assertFalse(pet(env, "cat_1")["trapped"])
+        self.assertNotIn("inside", pet(env, "cat_1"))
+
+    def test_a_latched_dog_does_not_play_fetch(self):
+        h = House()
+        h.add("crate", "pet_crate", "living", pos=[2, 8], open=False, latched=True, occupant="dog_1")
+        h.pet("dog_1", "dog", room="living", pos=[2, 8], crated=True, crate="crate")
+        h.add("ball", "fetch_ball", "table")
+        env = h.env("living", [5, 6], hold={"right": "ball"})
+        for args in ({}, {"pet": "dog_1"}):
+            self.assertFalse(step(env, "play_fetch", "ball", cell=[5, 11], **args)["ok"])
+        self.assertEqual(env.world.s["robot"]["hands"]["right"], "ball")
+
+    def test_a_cat_latched_in_a_carrier_cannot_use_the_box_across_the_room(self):
+        for where in ("living", "car"):
+            h = House()
+            h.add("car", "pet_carrier", "living", pos=[8, 9], open=False, latched=True, occupant="cat_1")
+            h.add("box", "litter_box", where, **({"pos": [2, 8]} if where == "living" else {"relation": "in"}))
+            h.pet("cat_1", "cat", room="living", pos=[8, 9], crated=True, crate="car", enclosure="car", bladder=0.9999)
+            env = h.env("kitchen", [4, 5])
+            step(env, "wait", seconds=300)
+            used = where == "car"
+            self.assertEqual(ent(env, "box")["clumps"], 1 if used else 0, where)
+            self.assertEqual(pet(env, "cat_1")["accidents"], 0 if used else 1, where)
+
+    def test_the_den_is_left_behind_when_the_dog_goes_elsewhere(self):
+        h = House()
+        h.pet("dog_1", "dog", room="living", pos=[5, 5])
+        h.add("bed1", "pet_bed", "living", pos=[2, 8])
+        env = h.env("living", [5, 6])
+        ok(self, step(env, "calm_pet", "dog_1", "bed1", method="den"))
+        self.assertTrue(B._in_den(env.world.s, pet(env, "dog_1")))
+        ok(self, step(env, "move", "kitchen"))
+        ok(self, step(env, "calm_pet", "dog_1", method="recall"))
+        self.assertEqual(pet(env, "dog_1")["location"], "kitchen")
+        self.assertFalse(B._in_den(env.world.s, pet(env, "dog_1")))
 
 
 if __name__ == "__main__":

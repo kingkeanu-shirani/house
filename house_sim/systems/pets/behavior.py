@@ -604,14 +604,15 @@ def _drink(w, pid, dt, idx, rooms):
     if deficit < 0.12 * daily:
         return
     desperate = deficit > 0.5 * daily
+    box = C.holder_of(state, pet)
     best = None
     for eid in idx["water"]:
         rec = state["entities"][eid]
         if rec.get("for_species") not in (None, C.species(pet)) and rec.get("for_species") != "small_animal":
             if C.species(pet) not in ("dog", "cat") or rec.get("for_species") in ("bird", "chicken"):
                 continue
-        if pet.get("enclosure"):
-            if rec.get("location") != pet["enclosure"]:
+        if box is not None:
+            if rec.get("location") != box:
                 continue
         else:
             ok, _why = C.pet_access(state, pid, eid, rooms)
@@ -630,7 +631,7 @@ def _drink(w, pid, dt, idx, rooms):
     drink = min(deficit, avail_ml, 25.0 * dt)
     if drink <= 0:
         return
-    if not pet.get("enclosure"):
+    if box is None:
         room, cell = C.cell_of_entity(state, eid)
         if room and room != pet.get("location"):
             relocate(w, pid, room, near=cell, why="water")
@@ -1194,7 +1195,7 @@ def pets_tick(w, dt, tick):
             _escape_tick(w, pid, dt, tick)
             if not state["pets"][pid].get("escaped"):
                 _roam(w, pid, dt, tick, rooms)
-        elif pet.get("enclosure") or C.species(pet) in C.CAGED:
+        elif pet.get("enclosure") or pet.get("crated") or C.species(pet) in C.CAGED:
             _drink(w, pid, dt, idx, rooms)
         if not state["pets"][pid].get("escaped"):
             _eliminate(w, pid, dt, idx, rooms)
@@ -1558,6 +1559,7 @@ def _yield_path(ctx, room, start, goals, avoid=()):
             with w.writing("volition", "pets.step_aside"):
                 m = w.pet_m(pid)
                 m["pos"] = [spot[0], spot[1]]
+                m.pop("in_den", None)
             C.log(w, "stepped_aside", pet=pid)
 
 
