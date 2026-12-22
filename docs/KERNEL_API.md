@@ -381,7 +381,8 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 * Wall, ceiling and floor surface entities are never floor obstacles (a wall face mounted at 0 m no longer blocks the
   perimeter row).
 * Grants are committed after the action's own duration, and numeric knowledge holds while the value stays within
-  about tool precision (`realism.drift_slack`: 0.5 degrees, 0.02 for other fields, or 2 %) of what was learned: a thermometer reading shows in the next observation.
+  about tool precision (`realism.drift_slack`: 0.5 degrees, 0.02 for other fields, or 2 %) of what was learned: a
+  thermometer reading shows in the next observation.
 * An explicit type tier ("read"/"glance"/"inspect") for a special field (battery_pct, mass_kg, ...) wins over the
   kernel heuristics; entities may carry `"_perception"` (same shape as a type block) for per-entity tiers.
 * Underscore keys are stripped at every nesting level of rendered dict/list fields; glance dict fields honour dotted
@@ -398,7 +399,7 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
   `raw_message`/`raw_category`/`evaluation` via `env.raw_results`, and records a refusal by its true category, so
   the verifier tells an authority or privacy block from other refusals).
 * `env.affordances(handle)` in realistic mode lists which actions take an object (no sandboxed availability probes,
-  no refusal reasons); stray grants are dropped at the start of each step.
+  no refusal reasons) and refuses a thing out of view like one that is gone; stray grants are dropped at the start of each step.
 * Inbound arguments: handles in any letter case; a true id (any letter case) in an entity-valued parameter is
   refused like an invisible object, anywhere else it is replaced by "something" (free text cannot be used as an
   id-to-handle oracle). Outbound messages give handles only for things perceived now or named in the command;
