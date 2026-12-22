@@ -463,7 +463,7 @@ def frost_risk_check(w, pid):
     if not p.get("frost_tender"):
         return
     _, peak = weather.forecast_window(w, 72, "frost")
-    lows = [float(item.get("low_c", 99)) for item in (w.s.get("weather", {}).get("forecast") or [])
+    lows = [float(item.get("low_c", 99)) for item in weather.forecast_items(w.s)
             if float(item.get("t_s", 0)) <= float(w.s.get("time_s", 0)) + 72 * 3600]
     if (lows and min(lows) < float(p.get("hardy_c", 1.0)) + 1.0) or peak > 0:
         C.set_status(w, pid, planted_before_frost=True)

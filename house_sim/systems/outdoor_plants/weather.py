@@ -513,12 +513,20 @@ def sky_now(wx):
     return out
 
 
+def forecast_items(state):
+    """The forecast the robot is shown, each item with its start t_s: the scenario's, else the default weather process's."""
+    scripted = (state.get("weather") or {}).get("forecast")
+    if scripted or not process_running(state):
+        return list(scripted or ())
+    now = float(state.get("time_s", 0.0))
+    return [dict(item, t_s=now + item["in_h"] * 3600.0) for item in process_forecast(state)]
+
+
 def forecast_window(w, hours, key="rain_mm"):
     """Sum/max of a forecast field over the next `hours` hours (used by helpers and skills)."""
-    wx = w.s.get("weather", {}) or {}
     now = float(w.s.get("time_s", 0.0))
     total, peak = 0.0, 0.0
-    for item in wx.get("forecast", []) or []:
+    for item in forecast_items(w.s):
         t = float(item.get("t_s", now))
         if now - 3600 * float(item.get("hours", 1.0)) <= t <= now + hours * 3600:
             value = float(item.get(key, 0.0) or 0.0)

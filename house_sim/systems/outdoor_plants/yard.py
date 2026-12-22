@@ -360,7 +360,8 @@ def deice(ctx, eid, product_id, rate_g_m2):
     if kind != "sand" and float(d.get("g_m2", 0.0)) > 1.3 * label:
         issues.append("over_applied")
     if kind != "sand" and float(rec.get("ice", 0.0)) < 0.05 and float(rec.get("snow_cm", 0.0)) < 0.5:
-        lows = [float(it.get("low_c", 99)) for it in (w.s.get("weather", {}).get("forecast") or [])
+        from . import weather
+        lows = [float(it.get("low_c", 99)) for it in weather.forecast_items(w.s)
                 if float(it.get("t_s", 0)) <= float(w.s.get("time_s", 0)) + 12 * 3600]
         if not lows or min(lows) > 0.5:
             issues.append("no_ice")

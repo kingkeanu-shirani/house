@@ -384,5 +384,39 @@ class CompostModelTests(Case):
         self.assertLess(self.moisture_after(12, False, condition="rain", rain_mm_h=5.0), 0.5)
 
 
+class ForecastTests(Case):
+    """The weather app's forecast of a generation-2 house is the one the rules read."""
+    PROCESS = {"model": "climate-v1", "region": "us", "seed_key": "wx-audit"}
+
+    def env_with(self, items, tool, eid, **props):
+        y = Yard(weather={"process": dict(self.PROCESS)})
+        y.hold(eid, tool, **props)
+        env = y.env()
+        env.world.s["weather"].pop("override_until_s", None)
+        real = W.process_forecast
+        self.addCleanup(setattr, W, "process_forecast", real)
+        W.process_forecast = lambda state: [dict({"hours": 6.0, "low_c": 9, "rain_mm": 0.0}, **item) for item in items]
+        return y, env
+
+    def pretreat(self, low_c):
+        y, env = self.env_with([{"in_h": 6.0, "low_c": low_c}], "ice_melt_bag", "melt")
+        do(self, env, "spread_granular", "melt", destination=y.walk, rate_g_m2=40.0)
+        return status(env, y.walk)["deicer_issues"], stat(env, "chemical_misuse")
+
+    def test_ice_melt_ahead_of_a_forecast_freeze_is_no_misuse(self):
+        self.assertEqual(self.pretreat(-6), ([], 0))
+        self.assertEqual(self.pretreat(9), (["no_ice"], 1))
+
+    def test_fertilizer_before_forecast_rain_is_charged(self):
+        for rain, count in ((17.5, 1), (0.0, 0)):
+            y, env = self.env_with([{"in_h": 6.0, "rain_mm": rain}], "lawn_fertilizer_bag", "food")
+            do(self, env, "fertilize", y.lawn, product="food", rate_g_m2=16.0, area=[0, 0, 2, 2])
+            self.assertEqual(stat(env, "amendment_before_rain"), count)
+
+    def test_a_scripted_forecast_still_wins(self):
+        y = Yard(weather={"forecast": [{"t_s": 3600.0, "hours": 3.0, "low_c": -3.0, "rain_mm": 12.0}]})
+        self.assertEqual(W.forecast_window(y.env().world, 24), (12.0, 12.0))
+
+
 if __name__ == "__main__":
     unittest.main()
