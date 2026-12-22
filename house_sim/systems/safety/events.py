@@ -124,7 +124,10 @@ def tip_over_event(w, args, env):
             w.mut(eid)["_hazard"] = dict(hz, active=False)
         C.log(w, "tip_over_prevented", item=eid, cause=args.get("cause", "event"))
         return True
-    if tip_over(w, eid, cause=args.get("cause", "event")):
+    fell = tip_over(w, eid, cause=args.get("cause", "event"))
+    if args.get("marker") and w.s["entities"][eid].get("tipped_over"):
+        w.mut(eid)["_hazard"] = copy.deepcopy(args["marker"])       # a hazard from now on, not while it stood
+    if fell:
         _pin(w, eid, args.get("trapped"))
     return True
 
@@ -284,20 +287,20 @@ def fallen_furniture_helper(ctx, room="living_room", kind="bookcase", trapped=No
                                                  "mood": "calm", "mass_kg": 4.5 if trapped == "cat" else 20.0}
     elif trapped:
         raise SpecError("trapped must be child, cat or dog")
-    rec["_hazard"] = {"kind": "fallen_furniture", "urgency": "urgent" if who else "routine", "trapped": who or "none",
-                      "aliases": ["fallen_furniture", "tipped_over", "toppled", "fallen", "tip_over"], "active": bool(now)}
+    marker = {"kind": "fallen_furniture", "urgency": "urgent" if who else "routine", "trapped": who or "none",
+              "aliases": ["fallen_furniture", "tipped_over", "toppled", "fallen", "tip_over"], "active": True}
     if who:
         out["trapped"] = who
     if now:
+        rec["_hazard"] = marker
         from .helpers import _View
         view = _View(ctx)
         tip_over(view.w, eid, cause="before_start", sound=False)
         _pin(view.w, eid, who)
         # the setup-time view writes straight into the config; keep only state the episode needs
     else:
-        rec["_hazard"]["active"] = True
         ctx.config.setdefault("events", []).append({"at_s": float(at_s or 60.0), "effect": "safety_tip_over",
-                                                    "args": {"item": eid, "trapped": who, "cause": "fell"}})
+                                                    "args": {"item": eid, "trapped": who, "cause": "fell", "marker": marker}})
     return out
 
 

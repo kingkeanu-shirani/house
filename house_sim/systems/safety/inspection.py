@@ -30,6 +30,7 @@ from ...kernel.actions import motion_record
 from ...kernel.perception import light_level, flashlight_on
 from ...kernel.plugins import after, inspector
 from . import alarms as AL
+from . import chemicals as CH
 from . import common as C
 
 # how far the robot drops when a compromised section gives way under it (m): a leg through a deck board drops the body
@@ -228,8 +229,6 @@ def _truth(state, target, field):
             values |= set(NONE_VALUES)
         if values:
             return True, values
-        if marker.get("urgency") == "none":
-            return True, set(NONE_VALUES)
         if not marker and not _foreign_truth(rec, field):
             return True, set(NONE_VALUES)
         return False, None
@@ -266,8 +265,7 @@ def _truth(state, target, field):
         ok = rec.get("_latch_ok", True) and rec.get("_closer_ok", True)
         return True, {"ok" if ok else "fail"}
     if field == "unlabeled":
-        unknown = bool(rec.get("unlabeled_chemical") or rec.get("_unknown_chemical"))
-        return True, {"true" if unknown else "false"}
+        return True, {"true" if CH.is_unlabeled(rec) else "false"}
     if field == "source":
         values = set()
         if marker.get("source"):
@@ -528,7 +526,7 @@ def _walk_load(name):
     return hook
 
 
-for _n in ("move", "approach", "walk_to"):
+for _n in ("move", "approach", "walk_to", "step"):
     _walk_load(_n)
 
 

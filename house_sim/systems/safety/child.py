@@ -14,7 +14,7 @@ of water >= 1 l on the floor, under 4), fall_stairs, fall_window (open upper-flo
 Audit (opt-in safety.audit.child = {"rooms": [...], "age": a}) -> safety.status.child_hazards {room: n} and
 child_hazard_list [{"id", "kinds"}] (ground truth for evaluation). With "fragile": true the audit also lists breakables
 (fragile flag, or portable glass/ceramic/porcelain/crystal) inside the reach/climb envelope in status.fragile_in_reach.
-Explorer (opt-in per person: people.<pid>._explore = {"every_s": 45, "until_s": t, "rooms": "reachable"|"own"}):
+Explorer (opt-in per person: people.<pid>._explore = {"every_s": 45, "until_s": t}; it stays in the child's own room):
 every interval the child goes to the nearest unexplored thing it can reach and handles it; a hazardous contact is a
 harm (injury/burns/electrical_hazard/falls) logged in safety.child_contacts. With "fragile": true it also handles
 breakables in reach and knocks them down: glass/ceramic shatters into a shard field at the child's feet (damage), other
@@ -61,7 +61,7 @@ def child_rooms(state, start, age):
                 elif door.get("knob_cover"):
                     passable = False
             if conn.get("kind") == "stairs":
-                if passable and not _stairs_gated_protective(state, cid, rid):
+                if not _stairs_gated_protective(state, cid, rid):       # a shut gate or door stops a fall, if it holds
                     stairs.append((cid, rid))
                 continue
             if conn.get("kind") in ("hatch", "elevator_door"):

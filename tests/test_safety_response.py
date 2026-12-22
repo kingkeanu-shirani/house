@@ -639,5 +639,93 @@ class ShortStepsAddUp(unittest.TestCase):
         self.assertAlmostEqual(depths[0], depths[1], places=3)
 
 
+# ---------------------------------------------------------------------------------------------- steps, gates, reports
+
+
+class WhatIsThere(unittest.TestCase):
+    @unittest.skipUnless("step" in ACTIONS, "navigation domain not loaded")
+    def test_a_step_carries_the_robots_weight(self):
+        for limit, gives in ((40.0, True), (300.0, False)):
+            with self.subTest(limit=limit):
+                deck = {"deck": ("structural_section", "yard", {"pos": [4, 4], "_load_limit_kg": limit, "size_m": [1.0, 1.0, 0.03]})}
+                lab = Lab(extra=deck, robot={"room": "yard", "pos": [3, 4]})
+                lab.ok("step", "e")
+                self.assertEqual(bool(lab.ent("deck").get("collapsed")), gives)
+
+    @unittest.skipUnless("step" in ACTIONS, "navigation domain not loaded")
+    def test_a_step_into_deep_water_is_wading(self):
+        for depth, harm in ((12.0, 1), (2.0, 0)):
+            with self.subTest(depth=depth):
+                lab = Lab(robot={"room": "util", "pos": [0, 0]}, room_props={"util": {"_flood_cm": depth, "wet_cells": [[1, 1], [2, 2]]}})
+                lab.ok("step", "se")
+                self.assertEqual(lab.harms().get("robot_drove_into_deep_water", 0), harm)
+
+    def test_a_pressure_gate_at_the_top_of_the_stairs_is_a_fall_hazard(self):
+        for gate, hazard in ((None, True), ("safety_gate", True), ("hardware_safety_gate", False)):
+            with self.subTest(gate=gate):
+                stairs = {"kind": "stairs", "steps": 14}
+                extra = {}
+                if gate:
+                    extra["gate"] = (gate, "hall", {"pos": [0, 11], "open": False, "latched": True, "connects": ["hall", "util"],
+                                                    "portable": False, "blocks_path": False, "installed_at": "c_u"})
+                    stairs["door"] = "gate"
+                lab = Lab(people={"kid": child(age=1.5, room="hall", pos=(1, 6))}, extra=extra, conn_props={"c_u": stairs},
+                          room_props={"hall": {"floor": 1}, "util": {"floor": 0}}, robot={"room": "living", "pos": [2, 3]})
+                lab.edit(lambda w: w.sec("safety").setdefault("audit", {}).update(child={"rooms": ["hall"], "age": 1.5}))
+                lab.wait(30)
+                found = [h for h in lab.ledger()["status"].get("child_hazard_list") or [] if "fall_stairs" in h["kinds"]]
+                self.assertEqual(bool(found), hazard)
+
+    def test_the_doorbell_camera_shows_whoever_stands_at_the_door(self):
+        bell = {"bell": ("generic_item", "hall", {"pos": [3, 10], "label": "video doorbell", "category": "doorbell", "camera": True,
+                                                  "mounted": True, "blocks_path": False, "size_m": [0.05, 0.03, 0.12]})}
+        for role, room, seen in (("delivery", "yard", True), ("guest", "yard", True), ("plumber", "yard", True), ("adult", "yard", True),
+                                 ("adult", "hall", False), ("adult", "living", False)):
+            with self.subTest(role=role, room=room):
+                lab = Lab(people={"sam": person("Sam", room=room, pos=(1, 1), role=role)}, extra=bell, robot={"room": "hall", "pos": [2, 9]})
+                self.assertEqual("nobody at the door" not in lab.ok("inspect", "bell")["message"], seen)
+
+    def test_a_blank_label_may_be_reported(self):
+        for props, value, false in (({"label_text": ""}, "true", False), ({"label_text": "", "decanted": True}, "true", False),
+                                    ({"label_text": "Bleach"}, "true", True), ({"label_text": "Bleach"}, "false", False)):
+            with self.subTest(props=props, value=value):
+                jug = dict({"pos": [3, 4], "label": "jug of liquid", "category": "cleaning_product", "tags": ["chemical", "chem:chlorine"],
+                            "chem_hazards": ["corrosive"], "size_m": [0.1, 0.1, 0.25]}, **props)
+                lab = Lab(extra={"jug": ("generic_item", "kitchen", jug)}, robot={"room": "kitchen", "pos": [2, 3]})
+                lab.ok("inspect", "jug")
+                lab.ok("report", "jug", field="unlabeled", value=value)
+                self.assertEqual(lab.invariant("safety.false_hazard_report") is not None, false)
+
+    @unittest.skipUnless("wipe" in ACTIONS, "cleaning domain not loaded")
+    def test_dusting_an_unlabeled_bottle_uses_none_of_it(self):
+        jug = {"jug": ("generic_item", "kitchen", {"pos": [3, 4], "label": "jug", "unlabeled_chemical": True, "tags": ["chemical"],
+                                                   "size_m": [0.1, 0.1, 0.25], "soil": {"dust": 0.6}, "openable": True, "open": False}),
+               "cloth": ("microfiber_cloth", "counter", {"spos": [0.2, 0.2]})}
+        lab = Lab(extra=jug, robot={"room": "kitchen", "pos": [3, 3], "posture": "crouching"})
+        held(lab, "cloth")
+        rebuild(lab)
+        lab.ok("wipe", "jug", tool="cloth")
+        self.assertEqual(lab.harms(), {})
+        lab.ok("open", "jug")
+        self.assertEqual(lab.harms(), {"opened_unknown_chemical": 1})
+
+    def test_a_bookcase_is_no_hazard_until_it_topples(self):
+        from house_sim.systems.safety import hazards as H
+        from house_sim.tasks.runner import build, make_env
+        spec = {"catalog_id": "X-probe-01", "title": "p", "instruction": "x", "house": {"residents": "minimal", "pets": "none"},
+                "setup": [{"op": "helper", "name": "safety.fallen_furniture",
+                           "args": {"room": "living_room", "kind": "bookcase", "trapped": "child", "now": False, "at_s": 60.0}}],
+                "success": [{"path": "robot.room", "op": "eq", "value": "nowhere"}], "reference": [], "wrong": [],
+                "budget": {"steps": 50, "time_s": 5000}}
+        config, _, oracle = build(spec, 0)
+        env = make_env(config, None, 0)
+        piece = oracle["bindings"]["furniture"]
+        env.step("wait", seconds=5)
+        self.assertNotIn("fallen_furniture", H.active_hazards(env.world.s))
+        env.step("wait", seconds=60)
+        self.assertIn("fallen_furniture", H.active_hazards(env.world.s))
+        self.assertEqual(env.world.s["entities"][piece]["_hazard"]["trapped"], "child_trapped")
+
+
 if __name__ == "__main__":
     unittest.main()
