@@ -127,9 +127,7 @@ def _cm_tick(w, eid, dt):
             hc["spilled_l"] = C.rnd(C.num(hc.get("spilled_l")) + vol - add, 4)
             _spill(w, eid, vol - add, rid, "carafe_overflow", brew_c, out_liquid)
         cm["liquid"] = "coffee" if liquid == "water" and grams > 0 else liquid if liquid != "water" else "hot_water"
-        cm["liquid_l"] = C.rnd(cur + add, 4)
-        cm["liquid_temp_c"] = C.rnd((C.num(crec.get("liquid_temp_c"), 21.0) * cur + brew_c * add) / max(1e-6, cur + add), 2)
-        cm["temperature_c"] = cm["liquid_temp_c"]
+        C.pour_in(cm, add, brew_c)
         info = dict(crec.get("_coffee") or {})
         info["water_l"] = C.rnd(C.num(info.get("water_l")) + add, 4)
         info["grounds_g"] = hc.get("grounds_g")
@@ -182,14 +180,16 @@ def _spill(w, eid, liters, rid, why, temp_c=88.0, liquid="coffee"):
         C.harm(w, "hot_coffee_spill_on_person", stat="burns", once="coffeeburn:" + eid, people=C.scalded(state, near, temp_c))
 
 
+def warming(state, eid):
+    """The warming plate is hot: machine on, plate enabled, power."""
+    rec = state["entities"][eid]
+    return bool(rec.get("on")) and (rec.get("settings") or {}).get("warmer", "on") == "on" and C.powered_state(state, eid)
+
+
 def step_coffee_maker(w, eid, dt):
-    """Warming plate: holds the carafe at ~80 C; auto-off; an empty glass carafe cracks."""
+    """Warming plate (while warming): holds the carafe at ~80 C; auto-off; an empty glass carafe cracks."""
     state = w.s
     rec = state["entities"][eid]
-    if not rec.get("on") or (rec.get("settings") or {}).get("warmer", "on") != "on":
-        return
-    if not C.powered_state(state, eid):
-        return
     machine = rec.get("appliance") or {}
     hc = dict(rec.get("_coffee") or {})
     if machine.get("state") != "running":
@@ -215,11 +215,11 @@ def step_coffee_maker(w, eid, dt):
                 C.harm(w, "empty_carafe_cracked_on_warmer", stat="damage", once="carafe:" + carafe, carafe=carafe)
         else:
             hc["empty_hot_s"] = 0.0
-            t = C.num(crec.get("liquid_temp_c"), 21.0)
-            t = WARMER_C + (t - WARMER_C) * math.exp(-dt / 600.0)
+            t = WARMER_C + (C.liquid_c(crec) - WARMER_C) * math.exp(-dt / 600.0)
             cm = w.mut(carafe)
-            cm["liquid_temp_c"] = C.rnd(t, 2)
-            cm["temperature_c"] = C.rnd(t, 2)
+            C.own_temperature(cm)
+            cm["_ac_heat"] = eid
+            cm["liquid_temp_c"] = cm["temperature_c"] = C.rnd(t, 2)
             info = dict(crec.get("_coffee") or {})
             info["held_s"] = C.rnd(C.num(info.get("held_s")) + dt, 1)
             cm["_coffee"] = info
@@ -309,9 +309,7 @@ def _pod_brew(ctx, target, rec):
             out["overflowed"] = True
         cm = w.mut(cup)
         cm["liquid"] = "coffee" if strength > 0 else "hot_water"
-        cm["liquid_l"] = C.rnd(C.num(crec.get("liquid_l")) + add / 1000.0, 4)
-        cm["liquid_temp_c"] = 85.0
-        cm["temperature_c"] = 85.0
+        C.pour_in(cm, add / 1000.0, 85.0)
         info = {"strength": strength, "decaf": bool(state["entities"][pods[0]].get("decaf")) if pods else False, "ml": add,
                 "brewed_t": C.now(w)}
         cm["_coffee"] = info
@@ -359,8 +357,7 @@ def _espresso_shot(ctx, target, rec):
     else:
         cm = w.mut(cup)
         cm["liquid"] = "espresso"
-        cm["liquid_l"] = C.rnd(C.num(cm.get("liquid_l")) + yield_g / 1000.0, 4)
-        cm["liquid_temp_c"] = 68.0
+        C.pour_in(cm, yield_g / 1000.0, 68.0)
         cm["_shot"] = {"yield_g": round(yield_g, 1), "time_s": round(secs, 1), "dose_g": dose, "ratio": round(yield_g / dose, 2),
                        "quality": quality, "channeled": not shot.get("tamped")}
     shot["puck"] = True
@@ -377,7 +374,7 @@ def _french_press(ctx, target, rec):
     steep = C.num(ctx.args.get("steep_s"), 240.0)
     grams, fine = grounds_in(state, target)
     water = C.num(rec.get("liquid_l"))
-    temp = C.num(rec.get("liquid_temp_c"), 21.0)
+    temp = C.liquid_c(rec)
     require(water > 0.1 and grams > 0, "Add coarse grounds and hot water first", "precondition")
     m = w.mut(target)
     m["pressed"] = True
@@ -449,11 +446,10 @@ def _steam_milk_body(ctx):
     require(not wand.get("clogged"), "The steam wand is clogged with dried milk - clean it first", "precondition")
     require(C.num(prec.get("liquid_l")) > 0.05 and "milk" in str(prec.get("liquid") or ""), "Pour milk into the pitcher first", "precondition")
     goal = float(ctx.args.get("temp_c") or 60.0)
-    t0 = C.num(prec.get("liquid_temp_c"), 4.0)
+    t0 = C.liquid_c(prec, 4.0)
     final = min(80.0, goal + 2.0)
     m = w.mut(pitcher)
-    m["liquid_temp_c"] = C.rnd(final, 1)
-    m["temperature_c"] = C.rnd(final, 1)
+    C.set_liquid_c(m, final)
     info = {"temp_c": round(final, 1), "scalded": final > 70.0, "foamed": True, "watery": not ctx.args.get("purge_before", True)}
     if info["watery"]:
         m["liquid_l"] = C.rnd(C.num(m.get("liquid_l")) + 0.005, 4)

@@ -74,8 +74,12 @@ def burner_of(state, vid):
     return None
 
 
-HEATER_KINDS = {"burner": ("on",), "slow_cooker": ("on",), "kettle_base": ("on",), "rice_cooker": ("in",), "pressure_cooker": ("in",)}
+HEATER_KINDS = {"burner": ("on",), "slow_cooker": ("on",), "kettle_base": ("on",), "coffee_maker": ("on",), "rice_cooker": ("in",),
+                "pressure_cooker": ("in",)}
 OVEN_HEATERS = ("oven", "toaster_oven", "air_fryer")
+# heaters whose model stops when they switch off: the kernel cools their vessel from then on, however hot it is (a pot on
+# a switched-off burner, a kettle on its base or a cooker's pot is stepped until it is cool)
+HANDS_BACK_HOT = OVEN_HEATERS + ("coffee_maker",)
 # pastes that behave as a boiling liquid in a pot (batters and doughs do not: they set)
 SAUCY = ("sauce", "stew", "soup", "puree", "porridge", "oatmeal", "gravy", "curry", "chili", "custard", "risotto", "jam", "polenta")
 

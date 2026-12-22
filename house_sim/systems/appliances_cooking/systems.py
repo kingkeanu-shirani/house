@@ -138,15 +138,15 @@ def _cool_vessel(state, vid, room_c):
             and rec.get("foam_level") in (None, "none"))
 
 
-def release_vessel(w, vid):
-    """Give a cool vessel on a switched-off heater back to the kernel/food thermal models (it is re-owned the moment
-    its heater delivers heat again)."""
+def release_vessel(w, vid, cool=True):
+    """Give a vessel on a switched-off heater back to the kernel/food thermal models (it is re-owned the moment its
+    heater delivers heat again)."""
     m = w.mut(vid)
     m.pop("_ac_heat", None)
     C.release_temperature(m)
     m.pop("foam_level", None)
     if m.get("boil_state") not in (None, "cold", "off_heat"):
-        m["boil_state"] = "cold"
+        m["boil_state"] = "cold" if cool else "off_heat"
 
 
 def burner_idle(ctx, bid):
@@ -216,6 +216,11 @@ def plate_idle(ctx, eid):
         return False
     room_c = _room_c(state, eid)
     return _near(rec.get("internal_temp_c"), room_c) and _near(rec.get("temperature_c"), room_c)
+
+
+def kettle_idle(ctx, kid):
+    rec = ctx.s["entities"][kid]
+    return not rec.get("on") and (not rec.get("_ac_heat") or _cool_vessel(ctx.s, kid, _room_c(ctx.s, kid)))
 
 
 def _contents_cold(ctx, appliance, room_c):
@@ -360,12 +365,12 @@ def _step_active(w, ctx, g, dt):
     stove.step_burners(w, dt, burners, heated)
     holders = list(burners)
     plan = (("oven", oven_idle, oven.step_oven), ("microwave", microwave_idle, None), ("toaster", toaster_idle, countertop.step_toaster),
-            ("kettle", lambda c, e: not c.s["entities"][e].get("on"), countertop.step_kettle),
+            ("kettle", kettle_idle, countertop.step_kettle),
             ("plate", plate_idle, countertop.step_plate_heater), ("slow", slow_idle, countertop.step_slow_cooker),
             ("rice", rice_idle, countertop.step_rice_cooker), ("pressure", pressure_idle, countertop.step_pressure_cooker),
             ("mixer", lambda c, e: C.num((c.s["entities"][e].get("settings") or {}).get("speed")) <= 0, countertop.step_mixer),
             ("dishwasher", dishwasher_idle, dishwasher.step_dishwasher), ("grill", grill_idle, grill.step_grill),
-            ("coffee", lambda c, e: not c.s["entities"][e].get("on"), coffee.step_coffee_maker),
+            ("coffee", lambda c, e: not coffee.warming(c.s, e), coffee.step_coffee_maker),
             ("espresso", espresso_idle, coffee.step_espresso), ("timer", timer_idle, timers.step_timers))
     idle_cookers = []
     for group, idle, step in plan:
@@ -375,8 +380,10 @@ def _step_active(w, ctx, g, dt):
             if idle is not None and idle(ctx, eid):
                 if group in ("slow", "rice", "pressure"):
                     idle_cookers.append(eid)
-                if group in ("oven", "slow", "rice", "pressure"):
+                if group in ("oven", "slow", "rice", "pressure", "coffee"):
                     idle_heaters.add(eid)
+                elif group == "kettle":
+                    idle_heaters.add(countertop.kettle_base_of(state, eid))        # its base is what heats it
                 continue
             with H.caused(w, eid):         # 6.2: what an appliance does cites the appliance
                 if group == "microwave":
@@ -391,9 +398,9 @@ def _step_active(w, ctx, g, dt):
     for vid in heated:
         rec = ents.get(vid)
         if rec is not None and rec.get("_ac_heat") in idle_heaters:
-            heater = rec["_ac_heat"]
-            if (ents.get(heater) or {}).get("ac_kind") in stove.OVEN_HEATERS or _cool_vessel(state, vid, _room_c(state, vid)):
-                release_vessel(w, vid)
+            cool = _cool_vessel(state, vid, _room_c(state, vid))
+            if cool or (ents.get(rec["_ac_heat"]) or {}).get("ac_kind") in stove.HANDS_BACK_HOT:
+                release_vessel(w, vid, cool)
     for fid in foods_to_step(ctx, holders, idle_cookers):
         if fid in ents:
             with H.caused(w, *H.heat_causes(state, fid)):     # food cooks by its heater (6.2)

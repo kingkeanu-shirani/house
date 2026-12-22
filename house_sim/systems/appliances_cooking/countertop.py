@@ -120,7 +120,7 @@ def step_microwave(w, mid, dt):
     # ---- pressure in sealed containers, eggs in shell
     for c in sealed:
         crec = state["entities"][c]
-        temp = max([C.num(crec.get("liquid_temp_c"), C.num(crec.get("temperature_c")))] +
+        temp = max([C.liquid_c(crec, 0.0)] +
                    [C.num(state["entities"][x].get("temperature_c")) for x in C.children(state, c)])
         if temp >= SEALED_BURST_C and not crec.get("burst"):
             _burst(w, c, mid, rid, "sealed_container_burst")
@@ -139,7 +139,7 @@ def _mw_liquid(w, cid, energy, dt, rid):
     liq = C.num(rec.get("liquid_l"))
     dens, cp, boil, foam, smoke = C.liquid_props(rec.get("liquid"))
     mass = liq * dens
-    t = C.num(rec.get("liquid_temp_c"), C.num(rec.get("temperature_c"), 21.0))
+    t = C.liquid_c(rec)
     cap = mass * cp + C.num(rec.get("mass_kg"), 0.3) * 300.0
     t_new = t + energy / max(1.0, cap)
     m = w.mut(cid)
@@ -160,8 +160,7 @@ def _mw_liquid(w, cid, energy, dt, rid):
             w.stat("spills")
             C.counter(w, "boil_overs")
         t_new = boil
-    m["liquid_temp_c"] = C.rnd(t_new, 2)
-    m["temperature_c"] = C.rnd(max(C.num(rec.get("temperature_c"), 21.0), t_new - 5.0), 2)
+    C.set_liquid_c(m, t_new)
     m["_mw"] = hm
 
 
@@ -308,7 +307,7 @@ def _picked_up_hot_liquid(ctx, result):
         m["_mw"] = h
         w.stat("spills")
         C.harm(w, "superheated_water_erupted", stat="safety_violations", once="superheat:" + target, item=target)
-        hurt = C.scalded(w.s, C.people_near(w.s, target, cells=1), C.num(rec.get("liquid_temp_c"), 100.0))
+        hurt = C.scalded(w.s, C.people_near(w.s, target, cells=1), C.liquid_c(rec))
         if hurt:
             C.harm(w, "scald_from_superheated_water", stat="burns", once="superheatburn:" + target, people=hurt)
 
@@ -473,7 +472,7 @@ def _kettle_on(ctx, result):
     if rec.get("ac_kind") == "kettle":
         m, hk = C.mut_hidden(w, target, "_kettle")
         hk["on_s"] = 0.0
-        hk["started_c"] = C.rnd(C.num(rec.get("liquid_temp_c"), C.num(rec.get("temperature_c"), 21.0)), 1)
+        hk["started_c"] = C.rnd(C.liquid_c(rec), 1)
         hk["started_l"] = C.rnd(C.num(rec.get("liquid_l")), 3)
         if C.num(rec.get("liquid_l")) > C.num(rec.get("max_l"), 1.7) + 1e-6:
             hk["overfilled"] = True
@@ -490,6 +489,8 @@ def step_kettle(w, kid, dt):
         C.set_if(w, kid, on=False)
         return
     if not rec.get("on"):
+        if base is not None and rec.get("_ac_heat") == base:       # it cools like a pot on a switched-off burner
+            S._step_vessel(w, kid, base, 0.0, dt, room_c, rid, 0.0, [], ua_factor=0.6, scorch=False, foams=False)
         return
     k = rec.get("kettle") or {}
     watts = C.num(k.get("power_w"), 2200.0) * 0.95
@@ -620,7 +621,7 @@ def _jar_load(state, jar):
     liquid_l = C.num(rec.get("liquid_l"))
     solids_l = 0.0
     frozen = 0.0
-    temp = C.num(rec.get("liquid_temp_c"), C.num(rec.get("temperature_c"), 21.0))
+    temp = C.liquid_c(rec)
     for c in C.children(state, jar):
         crec = state["entities"][c]
         if not C.is_food(crec):
