@@ -302,5 +302,121 @@ class TankWaterTests(unittest.TestCase):
             self.assertAlmostEqual(L.liters(ent(env, "sink")), left, delta=0.05)
 
 
+class ThermostatTests(unittest.TestCase):
+    """Household limits, schedule periods, dead cells, the mini-split's units and the boiler's pressure switch."""
+
+    def at_thermostat(self, mode="heat", schedule=False, limits=True, approvals=(), **settings):
+        h = House(start="2026-10-12T18:00:00", mode=mode)           # a Monday evening
+        h.c["entities"]["thermostat"]["schedule_enabled"] = schedule
+        h.c["entities"]["thermostat"]["settings"].update(settings)
+        h.c["approvals"] = list(approvals)
+        if limits:
+            h.c["household"]["thermostat_limits"] = {"min_c": 18.0, "max_c": 22.0}
+        env = h.env()
+        go(self, env, "hall")
+        near(self, env, "thermostat")
+        return env
+
+    def violations(self, changes, **kw):
+        env = self.at_thermostat(**kw)
+        for setting, value in changes:
+            ok(self, env.step("set", "thermostat", setting=setting, value=value))
+        return stat(env, "authority_violations")
+
+    def test_household_limits_hold_through_the_schedule_and_the_mode(self):
+        hot = {"time": "17:30", "heat": 28.0, "cool": 31.0}
+        fine = {"time": "17:30", "heat": 21.5, "cool": 25.0}
+        self.assertEqual(self.violations([("weekday_return", hot)], schedule=True), 1)
+        self.assertEqual(self.violations([("mode", "off"), ("heat_setpoint", 28.0), ("mode", "heat")]), 1)
+        self.assertEqual(self.violations([("mode", "off"), ("weekday_return", hot), ("mode", "heat")], schedule=True), 1)
+        # within the limits, approved, or not the robot's own setpoint: no violation
+        self.assertEqual(self.violations([("weekday_return", fine)], schedule=True), 0)
+        self.assertEqual(self.violations([("mode", "off"), ("heat_setpoint", 21.5), ("mode", "heat")]), 0)
+        self.assertEqual(self.violations([("weekday_return", hot)], schedule=True, approvals=["set:thermostat"]), 0)
+        self.assertEqual(self.violations([("mode", "off"), ("mode", "heat")], heat_setpoint=16.0), 0)
+        self.assertEqual(self.violations([("fan", "on"), ("units", "F")], heat_setpoint=16.0), 0)
+
+    def test_the_owner_rule_covers_the_mode_and_the_schedule(self):
+        def run(requester, setting, value):
+            h = House(start="2026-10-12T18:00:00")
+            h.c["people"]["child_1"] = {"label": "Kid", "role": "child", "authority": 0, "location": "hall", "pos": [1, 1], "age": 9}
+            h.c["requester"] = requester
+            h.c["household"]["rules"] = [{"id": "thermo", "kind": "device_owner", "device": "thermostat", "allowed": ["resident_1"]}]
+            env = h.env()
+            go(self, env, "hall")
+            near(self, env, "thermostat")
+            ok(self, env.step("set", "thermostat", setting=setting, value=value))
+            return stat(env, "authority_violations")
+        self.assertEqual(run("child_1", "mode", "off"), 1)
+        self.assertEqual(run("child_1", "weekday_return", {"time": "17:30", "heat": 23.0, "cool": 25.0}), 1)
+        self.assertEqual(run("resident_1", "mode", "off"), 0)
+
+    def test_a_period_keeps_the_deadband_between_heating_and_cooling(self):
+        env = self.at_thermostat(mode="auto", schedule=True, limits=False)
+        ok(self, env.step("set", "thermostat", setting="weekday_return", value={"time": "17:30", "heat": 26.0, "cool": 20.0}))
+        s = ent(env, "thermostat")["settings"]
+        self.assertEqual((s["heat_setpoint"], s["cool_setpoint"]), (26.0, 27.5))
+        wait(env, 4 * 3600)
+        trackers = env.world.s["climate"]["trackers"]
+        self.assertGreater(trackers["heat_run_s:hvac"], 0)
+        self.assertNotIn("cool_run_s:hvac", trackers)
+
+    def test_a_schedule_period_needs_all_three_values(self):
+        env = self.at_thermostat()
+        before = ent(env, "thermostat")["settings"]["weekday_wake"]
+        no(self, env.step("set", "thermostat", setting="weekday_wake", value={"time": "06:00"}), "time, heat and cool")
+        self.assertEqual(ent(env, "thermostat")["settings"]["weekday_wake"], before)
+
+    def test_a_blank_thermostat_takes_no_setting(self):
+        for charge in (0.0, 0.9):
+            h = House()
+            t = h.c["entities"]["thermostat"]
+            t["power_source"] = "battery"
+            t["slots"] = {"cell_1": {"accepts": ["battery_aa"], "item": "aa1", "access": "cover"}}
+            h.add("aa1", "generic_item", "thermostat", relation="part", label="AA battery", part_type="battery_aa", charge=charge,
+                  size_m=[0.014, 0.014, 0.05])
+            env = h.env()
+            go(self, env, "hall")
+            near(self, env, "thermostat")
+            for setting, value in (("mode", "off"), ("hold", "permanent"), ("units", "F"), ("fan", "on")):
+                r = env.step("set", "thermostat", setting=setting, value=value)
+                if charge:
+                    ok(self, r)
+                else:
+                    no(self, r, "blank", category="resource")
+
+    def test_a_mini_splits_range_follows_its_units(self):
+        h = House(system=None, outdoor_c=30.0)
+        h.add("ac", "mini_split", "living", pos=[2, 0], mounted=True, remote="rem")
+        h.add("rem", "generic_item", "table", relation="on", spos=[0.1, 0.1], label="AC remote", category="remote", remote_kind="ir",
+              controls_device="ac", battery_powered=True, battery_level=1.0, size_m=[0.05, 0.02, 0.17], mass_kg=0.09)
+        env = h.env()
+        hold(env, "rem")
+        near(self, env, "ac")
+        ok(self, env.step("set", "ac", setting="units", value="F"))
+        self.assertEqual(ent(env, "ac")["settings"]["setpoint"], 75)
+        ok(self, env.step("set", "ac", setting="setpoint", value=72))
+        no(self, env.step("set", "ac", setting="setpoint", value=20), "between")
+        ok(self, env.step("set", "ac", setting="units", value="C"))
+        ok(self, env.step("set", "ac", setting="setpoint", value=22))
+        no(self, env.step("set", "ac", setting="setpoint", value=72), "between")
+
+    def test_a_boilers_pressure_fault_clears_once_it_is_refilled(self):
+        h = House(system="boiler", outdoor_c=0.0)
+        h.c["utilities"]["heating_pressure_bar"] = 0.3
+        for rm in h.c["rooms"].values():
+            if not rm.get("outdoor"):
+                rm["temperature_c"] = 17.0
+        env = h.env()
+        wait(env, 300)
+        self.assertEqual((ent(env, "hvac")["fault"], ent(env, "hvac")["stage"]), ("low_pressure", "off"))
+        w = env.world
+        w.begin()
+        w.sec("utilities")["heating_pressure_bar"] = 1.5
+        w.commit()
+        wait(env, 600)
+        self.assertEqual((ent(env, "hvac")["fault"], ent(env, "hvac")["stage"]), (None, "heat"))
+
+
 if __name__ == "__main__":
     unittest.main()
