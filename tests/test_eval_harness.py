@@ -1180,6 +1180,9 @@ class TestBookedCost(Temp):
             self.assertIsNone(error)
             self.assertAlmostEqual(ledger.spent, self.cost(want), msg=(fallbacks, served))
             self.assertAlmostEqual(agent.usage()["cost_usd"], self.cost(want), places=6)
+        table = {"providers": {"anthropic": {m: L.price_for("anthropic", m) for m in (self.HAIKU, self.OPUS)}}}
+        ledger = self.play(self.answer("an-alias"), model=self.HAIKU, fallbacks=listed, prices=table)[1]
+        self.assertAlmostEqual(ledger.spent, self.cost(self.OPUS))      # no default price: the dearest one, never $0
 
     def test_a_request_with_fallbacks_reserves_at_the_dearest_price(self):
         cap = 0.1       # above a haiku answer's worst case (8000 output tokens: $0.004), below an opus one's ($0.16)
