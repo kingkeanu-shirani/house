@@ -1904,8 +1904,9 @@ class TestVersionFingerprints(Temp):
     def test_harness_fingerprint_changes_with_harness_code(self):
         from house_sim import audit
         package = self.tmp / "house_sim"
-        shutil.copytree(Path(audit.__file__).resolve().parent / "eval", package / "eval",
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        for folder in audit.HARNESS:
+            shutil.copytree(Path(audit.__file__).resolve().parent / folder, package / folder,
+                            ignore=shutil.ignore_patterns("__pycache__"))
         with mock.patch.object(audit, "__file__", str(package / "audit.py")):
             before = audit.harness_fingerprint()
             self.assertEqual(before, audit.harness_fingerprint(), "same harness code, same fingerprint")
@@ -1917,8 +1918,14 @@ class TestVersionFingerprints(Temp):
             prices = package / "eval" / "prices.json"
             prices.write_text(prices.read_text(encoding="utf-8").replace('"as_of"', '"as_of_edited"', 1), encoding="utf-8")
             edited_prices = audit.harness_fingerprint()
+            simulation = audit.fingerprint(self.tmp)
+            prompts = package / "rl" / "profile.py"
+            prompts.write_text(prompts.read_text(encoding="utf-8") + "\n# edited\n", encoding="utf-8")
+            edited_prompts = audit.harness_fingerprint()
+            self.assertEqual(simulation, audit.fingerprint(self.tmp), "prompts and training code change no outcome")
         self.assertNotEqual(before, after, "a harness edit (done protocol default) must change the harness fingerprint")
         self.assertNotEqual(after, edited_prices, "prices.json is part of the harness fingerprint")
+        self.assertNotEqual(edited_prices, edited_prompts, "the prompt profiles are part of the harness fingerprint")
 
 
 class TestPlainInputs(Temp):

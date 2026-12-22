@@ -205,8 +205,8 @@ def log_nonce(log, seed=None, key=None):
 
 def versions():
     """{"code_fingerprint": house_sim.audit.fingerprint() (simulation code and data; deliberately excludes
-    house_sim/eval), "harness_fingerprint": house_sim.audit.harness_fingerprint() (house_sim/eval/**: done protocol,
-    normalize_command, prompts, prices)}. Recorded in run.json and every log; runs or logs whose values differ were
+    house_sim/eval and house_sim/rl), "harness_fingerprint": house_sim.audit.harness_fingerprint() (those two: done
+    protocol, normalize_command, prompts, prices)}. Recorded in run.json and every log; runs or logs whose values differ were
     produced or scored by different code."""
     from .. import audit
     out = {"code_fingerprint": audit.fingerprint()}

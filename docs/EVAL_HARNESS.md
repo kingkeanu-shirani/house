@@ -502,10 +502,10 @@ counts as verified, although CI's spec sample checks each on seed 41 (G1 and G2,
   but `["realistic"]`: such a run must be labelled and ranked apart from normal runs, like a privileged agent),
   `camera` (the `--camera` value, null: each spec's own) and `camera_modes` (the camera modes the episodes ran in),
   `code_fingerprint` (`house_sim.audit.fingerprint()`: simulation code and data, which
-  deliberately excludes `house_sim/eval` so harness edits do not invalidate verification evidence),
+  deliberately excludes `house_sim/eval` and `house_sim/rl` so harness edits do not invalidate verification evidence),
   `harness_fingerprint` (`house_sim.audit.harness_fingerprint()`: every `.py`, `.json` and `.html` file of
-  `house_sim/eval`, i.e. the done protocol, `normalize_command`, the LLM prompt, prices.json and the viewer
-  template), `actions_hash`, `spec_hashes` (`house_sim.tasks.verify.spec_hash`), `commitment_root`
+  `house_sim/eval` and `house_sim/rl`, i.e. the done protocol, `normalize_command`, the LLM prompts, prices.json and the
+  viewer template), `actions_hash`, `spec_hashes` (`house_sim.tasks.verify.spec_hash`), `commitment_root`
   (`splits.commitment_root()`), `episode_source` (`splits` or `fallback`), `verification`, `authored_conflicts`,
   `agent_options` (an option an agent names, with its value when that is a scalar; any other option by name only,
   as `"<not recorded>"`; `extra_body` as its key names; see Safety rails; the `prices_path` and `cache_dir` options
@@ -679,7 +679,7 @@ Everything inside a run directory (run.json, episodes.jsonl, logs, transcripts, 
 treated as untrusted input written by the submitter.
 
 **Loading** (`load_runs`). Runs with different code fingerprints (`house_sim.audit.fingerprint()`, simulation code
-and data only), harness fingerprints (`harness_fingerprint()`, the digest of `house_sim/eval/**`), test commitment
+and data only), harness fingerprints (`harness_fingerprint()`, the digest of `house_sim/eval/**` and `house_sim/rl/**`), test commitment
 roots or spec hashes are refused unless `--allow-mixed` (every output is then labelled MIXED VERSIONS). Every episode
 record must carry every contract key with its type (`record_problems`, `REQUIRED_RECORD_KEYS`) and a non-empty seed
 tag: a record without `blocks`, `questions`, `invalid_steps`, `steps`, `sim_time_s`, `tokens` or `cost_usd` is a load

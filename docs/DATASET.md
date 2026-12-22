@@ -205,12 +205,12 @@ Every manifest and every record's `meta` carry three fingerprints; the validator
 
 | key | what it digests | when it differs from the current code |
 |---|---|---|
-| `code_fingerprint` | `house_sim.audit.fingerprint()`: simulation code and data (not `house_sim/eval`) | `stale` warning |
-| `harness_fingerprint` | `house_sim.audit.harness_fingerprint()`: the evaluation tooling `house_sim/eval/**`, i.e. this exporter and `splits.py` | `stale_harness` warning |
+| `code_fingerprint` | `house_sim.audit.fingerprint()`: simulation code and data (not `house_sim/eval`, `house_sim/rl`) | `stale` warning |
+| `harness_fingerprint` | `house_sim.audit.harness_fingerprint()`: the evaluation and training tooling `house_sim/eval/**` and `house_sim/rl/**`, this exporter and `splits.py` included | `stale_harness` warning |
 | `perception_fingerprint` | `dataset.perception_fingerprint()`: what decides secret / never-tier fields (`kernel/realism.py` default tiers, hidden name patterns and tier functions; per type its ancestor chain, `perception` block, `secret_fields`, `_perception`; domain `field_tiers`) | `stale_perception` warning; non-core never-tier findings become warnings (below) |
 
 So two exports with the same options and the same three fingerprints are byte-identical, and an edit to the
-exporter or to `splits.py` shows up in `harness_fingerprint` even though `code_fingerprint` excludes `house_sim/eval`.
+exporter or to `splits.py` shows up in `harness_fingerprint` even though `code_fingerprint` excludes them.
 Within one dataset every record must carry the manifest's three values (`mixed_fingerprint` error otherwise).
 
 ## Validator
