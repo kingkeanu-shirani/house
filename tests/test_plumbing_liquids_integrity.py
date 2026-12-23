@@ -547,6 +547,17 @@ class Drains(unittest.TestCase):
         self.assertFalse(ent(e, "wc")["last_flush"]["ok"])          # a short hold leaves the waste
         self.assertEqual(ent(e, "wc")["bowl_waste"], 0.6)
 
+    def test_a_weak_flush_leaves_the_drain_cleaner_standing(self):
+        m = Mini()
+        m.add("wc", "toilet", "bath", pos=[4, 4], open=True, bowl_waste=0.0, _clog={"kind": "none", "amount": 0.0,
+                                                                                       "chemical": True})
+        e = m.env(room="bath", pos=(3, 3))
+        ok(self, e.step("flush", "wc", hold_s=0.3))
+        self.assertFalse(ent(e, "wc")["last_flush"]["ok"])
+        wait(self, e, 120)
+        ok(self, e.step("flush", "wc"))
+        self.assertTrue(ent(e, "wc")["last_flush"]["ok"])
+
     def test_a_clogged_toilet_still_rises_and_says_so(self):
         m = Mini()
         m.add("wc", "toilet", "bath", pos=[4, 4], open=True, _clog={"kind": "paper", "amount": 0.85, "depth_m": 0.15})
@@ -597,6 +608,19 @@ class WaterOnFloors(unittest.TestCase):
         for hold in (None, "robot", "ann"):
             with self.subTest(hold=hold):
                 self.assertAlmostEqual(run(hold), 0.8, delta=0.03)
+
+    def test_a_held_thing_dripping_on_a_wood_floor_harms_it_as_a_lying_one_does(self):
+        damage = []
+        for hold in (None, {"right": "umb"}):
+            m = Mini()
+            m.add("fl", "generic_item", "living", category="floor", material="hardwood", label="floor")
+            m.add("umb", "generic_item", "living", label="wet umbrella", portable=True, mass_kg=0.5, drip_lpm=0.2,
+                  drip_left_l=2.0, material="plastic", pos=[3, 3])
+            e = m.env(room="living", pos=(3, 3), hold=hold)
+            wait(self, e, 900)
+            damage.append(ent(e, "fl").get("water_damage"))
+        self.assertGreater(damage[0], 0.0)
+        self.assertEqual(damage[0], damage[1])
 
     def test_a_slow_leak_leaves_the_same_puddle_whatever_the_steps(self):
         found = []

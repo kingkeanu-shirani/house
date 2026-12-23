@@ -123,7 +123,7 @@ def do_flush(ctx, eid, fraction=1.0):
         return "Flushed: the bowl emptied with a clean siphon and is refilling"
     rise = 0.0 if clear else release - min(release, drain_lpm(w, rec) * 10.0 / 60.0)
     add_to_bowl(w, eid, rise)
-    done = clear and C.num(rec.get("bowl_waste")) <= 0
+    done = clear and C.num(rec.get("bowl_waste")) <= 0 and not clog(rec).get("chemical")
     w.mut(eid)["last_flush"] = {"t": C.now(w), "ok": done}
     C.plog(w, "flush", toilet=eid, ok=done, rise_l=C.rnd(rise, 2))
     if sewer:

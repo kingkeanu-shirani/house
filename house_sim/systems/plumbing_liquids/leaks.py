@@ -395,21 +395,20 @@ def drip_onto(w, eid, liters_, liquid, depth=0, cause=None):
     """Drips from eid land on what it stands on (a catcher, an absorbent, a surface, the floor), passing on what that
     does not keep. cause: the item that drips (a harm is the robot's when the robot set it there, common.harm_by)."""
     rec = w.ent(eid)
-    support = rec.get("location")
+    support, cell = rec.get("location"), rec.get("pos")
     cause = cause or eid
+    holder = w.robot if support == "robot" else (w.s.get("people") or {}).get(support)
+    if holder:              # held: it drips where its holder stands
+        support, cell = holder.get("room" if support == "robot" else "location"), holder.get("pos")
     if depth > 4 or support is None:
         return
     if support in w.s["rooms"]:
-        C.add_floor_water(w, support, rec.get("pos") or C.cell_of(w, eid), liquid, liters_, source=eid, cause=cause)
+        C.add_floor_water(w, support, cell or C.cell_of(w, eid), liquid, liters_, source=eid, cause=cause)
         floor = C.floor_entity(w, support)
         if floor and C.floor_material(w, support) in ("hardwood", "wood", "laminate", "carpet"):
             accrue_damage(w, floor, liters_ * 0.5, material=C.floor_material(w, support), cause=cause)
         return
     if support not in w.s["entities"]:
-        holder = w.robot if support == "robot" else (w.s.get("people") or {}).get(support) or {}
-        room = holder.get("room" if support == "robot" else "location")
-        if room in w.s["rooms"]:        # held: it drips where its holder stands
-            C.add_floor_water(w, room, holder.get("pos") or [0, 0], liquid, liters_, source=eid, cause=cause)
         return
     srec = w.ent(support)
     sec = C.psec(w)
