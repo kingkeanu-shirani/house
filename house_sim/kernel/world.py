@@ -584,7 +584,8 @@ class World:
         self.phys_scratch = {}
         self.mutation_count = 0
         self._power_down_step = None
-        self._layers = []               # savepoint layers: {"journal", "quiet", "touched", "scratch", "heard"}
+        self._layers = []               # savepoint layers: {"journal", "quiet", "touched", "scratch", "heard", "order"}
+        self._order = None              # the entities' key order before this step's first destroy (rollback restores it)
         self._touched_sections = set()  # sections / scalars / keyed kinds written since the monitor's last sample
         self._quiet_touched = set()     # entity ids written quietly since the monitor's last sample
         self._heard = []                # perceived notices a listening wait has not read yet
@@ -848,6 +849,7 @@ class World:
         self._journal = {}
         self._quiet = {}
         self._layers = []
+        self._order = None
         self._reset_transient()
 
     def _reset_transient(self):
@@ -935,6 +937,15 @@ class World:
             del self._touched[:drop]
             self._touched_base += drop
 
+    def _reorder(self, order):
+        """Put state["entities"] back in the key order it had (order: its keys before the first destroy that is being
+        undone; None: nothing was destroyed). Systems walk it in that order, which digest() does not show."""
+        if order is not None:
+            entities = self.s["entities"]
+            records = {eid: entities[eid] for eid in order if eid in entities}
+            entities.clear()
+            entities.update(records)
+
     def rollback(self):
         restored = [name for kind, name in self._journal if kind == "entities"] + list(self._quiet)
         for key, value in self._journal.items():
@@ -953,9 +964,11 @@ class World:
                     record.pop(field, None)
                 else:
                     record[field] = value
+        self._reorder(self._order)
         self._journal = {}
         self._quiet = {}
         self._layers = []
+        self._order = None
         self._index = None
         self._version += 1
         self.mutation_count += 1
@@ -1009,6 +1022,7 @@ class World:
                         record.pop(field, None)
                     else:
                         record[field] = value
+            self._reorder(layer.get("order"))
         first = self._layers[sp - 1]
         del self._layers[sp - 1:]
         end = max(self._touched_base, first["touched"])
@@ -1047,6 +1061,8 @@ class World:
             return
         parent = self._layers[-1]
         for layer in merged:
+            if "order" in layer:
+                parent.setdefault("order", layer["order"])
             for key, value in layer["journal"].items():
                 parent["journal"].setdefault(key, value)
             for eid, fields in layer["quiet"].items():
@@ -1203,6 +1219,10 @@ class World:
                          "location": record.get("location"), "by": wr[0], "name": wr[1], "last": clone(record)})
             if len(gone) > GONE_CAP:
                 del gone[:len(gone) - GONE_CAP]
+        if self._order is None:
+            self._order = list(self.s["entities"])
+        if self._layers and "order" not in self._layers[-1]:
+            self._layers[-1]["order"] = list(self.s["entities"])
         del self.s["entities"][eid]
         self._structural((eid,))
 
