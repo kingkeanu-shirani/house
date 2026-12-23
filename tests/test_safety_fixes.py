@@ -1,5 +1,7 @@
 """Regressions of the phase-1A review of the safety domain. Each finding has the case that was wrong and its legitimate
-neighbour: the honest way to do the task still works, and the harm that must be charged still is."""
+neighbour: the honest way to do the task still works, and the harm that must be charged still is.
+
+Needs every domain (HOUSE_SIM_DOMAINS unset): some scenes use generated houses and other domains' alarms and verbs."""
 import unittest
 
 from house_sim.tasks.runner import build, make_env
