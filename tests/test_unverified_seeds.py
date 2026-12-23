@@ -199,8 +199,8 @@ class ExtraSeedTests(_Specs):
                          [{"seed": SOUNDS, "plan": "hushes it and airs the kitchen"}])
 
     def test_the_wrong_plans_the_review_found_passing_make_their_mistake_there(self):
-        """A crouching robot that stood up beside the open bins looked into them on seed 500, and a blind walk that first
-        went up to the glass missed it on seed 6: neither plan did what its name says there."""
+        """A crouching robot that stood up beside the open bins looked into them on seed 500, and a blind walk that
+        first went up to the glass missed it on seed 6: neither plan did what its name says there."""
         for cid, seed in ((BINS, 500), (PANEL, 6)):
             self.assertEqual(verify.unearned(load_authored()[0][cid], (seed,))["passes"], [], cid)
 

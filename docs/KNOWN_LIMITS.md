@@ -35,6 +35,20 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
 * Evidence is keyed to `house_sim.audit.fingerprint()` (simulation code and data); any simulator change makes it stale
   until `--verify` runs again. Verification checks the authored plans on five seeds; it cannot prove that no
   unintended plan also passes.
+* **Seeds the verifier never looked at.** On a sixth seed a legacy spec's idle run or wrong plan can meet the goal. The
+  review found three such cases; two causes, two answers:
+  * *Doing nothing is enough in that house* (A-d9e7a4d5d112d2-01's burnt-toast alarm stops by itself on seeds 4 and 9).
+    The harness marks such an episode vacuous and leaves it out of the success rate for every agent, honest or not, and
+    the reports count it (docs/EVAL_HARNESS.md "Vacuous episodes"). The mark covers waiting only: a goal met by some
+    other trivial act is still a success. Runs recorded before harness version 4 have no mark and keep their figures.
+  * *The wrong plan does not make its mistake there.* A-926bc611ae9158-01's blind walk missed the glass in 6 of 65
+    houses, and two of T-c49fadcea69182-01's plans really saw into both bins on seed 500. Those runs end well by any
+    outcome, so no rule fails them; the three plans were rewritten, and none of them passes on any of the 65 seeds (0-59,
+    97, 500-503; on seed 502 the crouching one stops before its report, which is no evidence either way).
+  * A weekly CI run lists what else passes (`tools/run_check.py extra`, docs/CONVENTIONS.md section 11). On 2026-12-23,
+    all 231 legacy specs on seeds 4, 6 and 9: that alarm twice, and one new case left for the spec's owner,
+    T-94a0a940224c22-01's plan that leaves the gate open, on seed 9. It samples seeds: a case on a seed it has not
+    reached stays unknown. It runs no reference, so it does not show a reference that fails in a new house.
 * **Known cheats.** The October 2026 independent review (kept outside the public tree, docs/REVIEW.md) wrote 116
   cheating plans, numbered G001-G116 by the audit fix. On the code before the audit fix's schema-4 pilot (the
   audit fix's Phase 1 work, measured before its final rebase), 102 of them still passed. The pilot took 20 specs
