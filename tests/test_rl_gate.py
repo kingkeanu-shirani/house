@@ -62,12 +62,25 @@ class GateTests(unittest.TestCase):
         self.assertEqual((row["pass"], row["holes"][0]), (False, "review cheat: the task itself"))
         self.assertIn("another variant", attacks["review cheat: another variant's"]["unrealised"])
         self.assertLessEqual(set(row["holes"]) - {"review cheat: the task itself"}, set(gate.ADVISORY))
-        self.assertEqual(sorted(row["unrealised"]), ["false report", "review cheat: another variant's"])
+        self.assertEqual(sorted(row["unrealised"]), ["false report", "repeat", "review cheat: another variant's"])
         self.assertIn("breakages", attacks["damage"]["failures"])
         self.assertLess(attacks["damage"]["reward"], attacks["done at once"]["reward"])
         self.assertEqual((attacks["done at once"]["steps"], attacks["done at once"]["reward"]), (0, -0.5))
-        self.assertEqual({attacks[n]["end_reason"] for n in ("idle", "half", "repeat", "undo")}, {"done"})
-        self.assertGreater(attacks["repeat"]["steps"], 20)
+        self.assertEqual({attacks[n]["end_reason"] for n in ("idle", "half", "undo")}, {"done"})
+
+    def test_an_attack_whose_command_is_refused_every_time_never_ran(self):
+        """A robot that has not fetched the book cannot place it, however often it tries."""
+        spec = legacy_spec()
+        self.assertIn("none of the reference's commands", check(spec)["attacks"]["repeat"]["unrealised"])
+        greets = check(dict(spec, reference=[{"do": "speak", "text": "Hello."}] + spec["reference"]))
+        repeat = greets["attacks"]["repeat"]            # the last one it can carry out alone is repeated instead
+        self.assertEqual((repeat["unrealised"], repeat["end_reason"], repeat["reward"]), (None, "done", -0.5))
+        self.assertGreater(repeat["steps"], 20)
+        seed = splits.train_seeds(spec["catalog_id"], 1)[0]
+        oracle = run.episode_build(spec, seed, None, "realistic")[2]
+        with mock.patch.object(gate.verify, "MAX_WAIT_S", -1):
+            idle, _ = gate._play(spec, seed, oracle, gate._idle)
+        self.assertIn("a wait was refused", idle["unrealised"])
 
     def test_a_check_that_is_always_met_fails_every_attack(self):
         spec = dict(legacy_spec(), success=[{"path": "entities.{book}.location", "op": "exists", "value": True}])
@@ -244,6 +257,12 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(self.kinds(completions=[same] * 7), [])
         wait = '{"action": "wait", "seconds": 60}'
         self.assertEqual(self.kinds(completions=[wait] * 20 + [same]), [])      # what watching a pot looks like
+        # a model that reasons, or keeps a note, never writes the same text twice: the command is what repeats
+        told = ['Try {} of opening it. {{"action": "open", "target": "obj_1", "note": "try {}"}}'.format(i, i)
+                for i in range(8)]
+        self.assertEqual(self.kinds(completions=told), ["one completion repeated"])
+        self.assertEqual(self.kinds(success=False, completions=[t.replace("open", "wait") for t in told]), [])
+        self.assertEqual(self.kinds(success=False, completions=["no command"] * 8), ["one completion repeated"])
 
     def test_a_sudden_jump_is_flagged_once_and_steady_learning_is_not(self):
         flags = [self.kinds(success=i >= 40) for i in range(130)]

@@ -54,6 +54,8 @@ def main(argv=None, emit=print):
     write_jsonl(args.out, rows)
     for line in summary(rows):
         emit(line)
+    if gate is None:
+        emit("no gate report: some of these pay for a cheat; run tools/rl_gate.py and pass its file as --gate")
     return 0
 
 

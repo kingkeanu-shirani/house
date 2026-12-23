@@ -157,14 +157,19 @@ def reference_run(spec, seeds=2):
 
 def _gate_problem(record, rows, versions):
     """None when the integrity gate's rows (gate.check with gate.versions()) pass this spec, else why not. A row of
-    older code, of another gate or of an older spec shows nothing about this one, passed or not."""
+    older code, of another gate or of an older spec shows nothing about this one, passed or not. Nor does an attack
+    written for this spec (a wrong plan, a review cheat) that ran in none of the houses: play more of them (--seeds)."""
     from ..tasks.verify import spec_hash
     mine = [r for r in rows if r.get("catalog_id") == record["catalog_id"]]
     now = dict(versions, spec_hash=spec_hash(record["spec"]))
     current = [r for r in mine if all(r.get(key) == value for key, value in now.items())]
     if not current:
         return "stale report" if mine else "not in the report"
-    return None if all(r.get("pass") is True for r in current) else "failed"
+    if any(r.get("pass") is not True for r in current):
+        return "failed"
+    never = set.intersection(*(set(r.get("unrealised") or ()) for r in current))
+    never = sorted(name for name in never if name.startswith(("wrong plan: ", "review cheat: ")))
+    return "never ran: " + ", ".join(never) if never else None
 
 
 def eligibility(records, evidence, references, cheats, gate=None):
@@ -252,7 +257,8 @@ class TaskSampler(object):
         if catalog_id not in self._order or not 0 <= successes <= n:
             raise ValueError("no such result: {} of {} on {}".format(successes, n, catalog_id))
         old = self._stats.get(catalog_id, (0.0, 0.0))
-        self._stats[catalog_id] = [MEMORY * old[0] + successes, MEMORY * old[1] + n]
+        if n:
+            self._stats[catalog_id] = [MEMORY * old[0] + successes, MEMORY * old[1] + n]
 
     def state_dict(self):
         version, state, gauss = self._rng.getstate()

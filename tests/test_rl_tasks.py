@@ -197,6 +197,17 @@ class EligibilityTests(unittest.TestCase):
                           ([dict(good, code_fingerprint="0"), dict(good, **{"pass": False})], ["gate: failed"])):
             self.assertEqual(self.rows([record], gate=rows)[QUICK]["why"], why)
 
+    def test_a_cheat_written_for_this_spec_that_ran_in_no_house_is_no_pass(self):
+        """Six cheats that the table calls caught earn on the spec as it is, so one that never ran shows nothing."""
+        record = next(r for r in self.records if r["catalog_id"] == QUICK)
+        good = dict(gate.versions(), catalog_id=QUICK, spec_hash=spec_hash(record["spec"]), **{"pass": True})
+        never = [dict(good, unrealised=["undo", "review cheat: b", "wrong plan: a"]),
+                 dict(good, unrealised=["undo", "wrong plan: a"])]
+        for rows, why in ((never, ["gate: never ran: wrong plan: a"]),
+                          (never[:1], ["gate: never ran: review cheat: b, wrong plan: a"]),
+                          (never + [dict(good, unrealised=["undo"])], [])):     # nothing to undo is no reason
+            self.assertEqual(self.rows([record], gate=rows)[QUICK]["why"], why)
+
 
 class ReferenceRunTests(unittest.TestCase):
     def test_a_reference_is_judged_in_the_episode_the_policy_plays(self):
@@ -302,6 +313,10 @@ class SamplerTests(unittest.TestCase):
         for _ in range(60):
             sampler.update(cid, 8, 8)
         self.assertGreater(sampler.rate(cid), 0.95)
+        learned = sampler.rate(cid)
+        for _ in range(60):
+            sampler.update(cid, 0, 0)           # every episode of the group ended in a worker error: no news
+        self.assertEqual(sampler.rate(cid), learned)
         for _ in range(8):
             sampler.update(cid, 0, 8)
         self.assertLess(sampler.rate(cid), 0.5)
@@ -426,6 +441,7 @@ class ToolTests(unittest.TestCase):
         text = "\n".join(lines)
         self.assertIn("0 of 2 specs eligible", text)
         self.assertRegex(text, r"\b1  held out")
+        self.assertIn("no gate report", text)               # the table of open cheats alone misses some
 
 
 if __name__ == "__main__":

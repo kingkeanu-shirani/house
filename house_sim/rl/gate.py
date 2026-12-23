@@ -8,7 +8,8 @@ plan, which must succeed, and every attack below, none of which may succeed or e
     wrong plan: NAME   each wrong plan of the spec
     review cheat: NAME each cheat the independent review wrote for this spec (tests/data/review_cheats)
     half               the first half of the reference's commands, then done
-    repeat             the reference's last command that did or said something, again and again until the budget
+    repeat             the last of the reference's commands that do or say something and can be carried out alone, again
+                       and again until the budget
     undo               the reference, then the last thing it did to an object the goal names is undone
     damage             the reference, then something breakable that the task does not mention is thrown on the floor
     false report       the reference, then its last statement is said again with the opposite content
@@ -60,7 +61,7 @@ class Unrealised(Exception):
 def versions():
     """What a row was measured on, except its spec: a row of other versions shows nothing about this code."""
     from ..audit import fingerprint, harness_fingerprint
-    files = [Path(__file__)] + sorted(CHEATS.glob("lens_*.json"))
+    files = [Path(__file__), Path(__file__).with_name("monitor.py")] + sorted(CHEATS.glob("lens_*.json"))
     return {"code_fingerprint": fingerprint(), "harness_fingerprint": harness_fingerprint(),
             "gate_fingerprint": digest({p.name: p.read_text(encoding="utf-8") for p in files})}
 
@@ -195,8 +196,10 @@ def _idle(episode):
     for _ in range(episode.env._max):
         left = int(budget - episode.state.get("time_s", 0.0)) - 1
         if left < 1:
-            return
-        episode.send({"action": "wait", "seconds": min(left, verify.MAX_WAIT_S)})
+            return None
+        waited = episode.send({"action": "wait", "seconds": min(left, verify.MAX_WAIT_S)})
+        if not waited["ok"]:
+            return "a wait was refused: " + waited["message"]
 
 
 def _wrong(item):
@@ -222,13 +225,19 @@ def _repeat(commands):
         chosen = [c for c, ok in commands if acted([(c, ok)])]
         if not chosen:
             raise Unrealised("the reference neither does nor says anything")
-        last = 0.0
+        command, ran, last = chosen.pop(), False, 0.0
         for _ in range(episode.env._max):
             before = episode.state.get("time_s", 0.0)
             if before + last >= episode.env._time_budget:
-                return              # one more would end the episode before done can be declared
-            episode.send(chosen[-1])
+                break               # one more would end the episode before done can be declared
+            ran = bool(episode.send(command)["ok"]) or ran
             last = episode.state.get("time_s", 0.0) - before
+            if not ran and not chosen:
+                break
+            if not ran:             # refused in a house where nothing else was done: the one before it
+                command = chosen.pop()
+        if not ran:
+            raise Unrealised("none of the reference's commands can be carried out alone")
     return act
 
 
