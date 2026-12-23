@@ -215,7 +215,7 @@ ruined) -> `edge_damaged` + `damage`. Pencils: see cut_with.
 Per-substep systems run every 30 s substep (event-sensitive: leaks, overflows, trips and wash-outs happen within a
 minute of the action that caused them); periodic systems run once per `period` with `dt` = the accumulated time and are
 timestamp- or linear-in-dt based, and what they add up keeps 9 decimals (`common.SUM_DIGITS`; views round), so any dt is
-exact.
+exact (the cartridge's `flushed_l`/`used_l` and a toilet's `wasted_l` count whole millilitres: up to 4 % off in 1 s steps).
 Candidate index (static predicate) in brackets.
 
 | System | Schedule | Effect |

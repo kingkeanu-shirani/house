@@ -618,8 +618,8 @@ def water_filter_system(w, dt, tick):
         flow = float(orec.get("flow_lpm", rec.get("flow_lpm", 1.9))) * dt / 60.0
         causes = _filter_causes(w, host, item) + [outlet]
         fm = w.mut(item, cause=causes)
-        fm["flushed_l"] = C.rnd(float(fm.get("flushed_l", 0.0)) + flow, C.SUM_DIGITS)
-        fm["used_l"] = C.rnd(float(fm.get("used_l", 0.0)) + flow, C.SUM_DIGITS)
+        fm["flushed_l"] = C.rnd(float(fm.get("flushed_l", 0.0)) + flow, 3)
+        fm["used_l"] = C.rnd(float(fm.get("used_l", 0.0)) + flow, 3)
         hm = w.mut(host, cause=causes)
         hm["water_quality"] = "clear" if fm["flushed_l"] >= float(fm.get("flush_l", 15.0)) else "fines"
         utilities = w.sec("utilities")
@@ -634,7 +634,7 @@ def water_filter_system(w, dt, tick):
             cap = float(dm.get("capacity_l", 1.0))
             have = float(dm.get("liquid_l", 0.0))
             room_left = max(0.0, cap - have)
-            dm["liquid_l"] = C.rnd(min(cap, have + flow), C.SUM_DIGITS)
+            dm["liquid_l"] = C.rnd(min(cap, have + flow), 3)
             dm["liquid"] = "water"
             if not dm.get("liquid_container"):
                 dm["liquid_container"] = True
@@ -643,7 +643,7 @@ def water_filter_system(w, dt, tick):
             overflow = flow
         if overflow > 1e-6:
             om = w.mut(outlet, cause=causes)
-            om["spilled_l"] = C.rnd(float(om.get("spilled_l", 0.0)) + overflow, C.SUM_DIGITS)
+            om["spilled_l"] = C.rnd(float(om.get("spilled_l", 0.0)) + overflow, 3)
             C.log_spill(w, "water", overflow, outlet, room=w.root_room(outlet), cause=causes)
             if om["spilled_l"] >= 0.2 and om["spilled_l"] - overflow < 0.2:
                 # the robot's when it ran the flush or set up what catches it (review M9)

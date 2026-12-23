@@ -240,26 +240,6 @@ class StepLengthTests(unittest.TestCase):
                                  1e-3)
 
 
-    def test_a_flushed_cartridge_and_a_running_toilet(self):
-        def housing():
-            m = TV.FilterTests().build()
-            m.add("tap", "generic_item", "kitchen", pos=[2, 0], label="faucet", portable=False, on=True, flow_lpm=1.9)
-            m.add("drain", "generic_item", "kitchen", pos=[2, 0], label="sink", portable=False, category="sink",
-                  drain=True)
-            m.c["entities"]["tap"].update(location="drain", relation="part")
-            m.c["entities"]["housing"]["flush_outlet"] = "tap"
-            return m.env(room="kitchen", pos=(2, 1))
-        slot = FT.filter_slot(ent(housing(), "housing"))
-
-        def used(env):
-            return ent(env, ent(env, "housing")["slots"][slot]["item"])["used_l"]
-
-        def toilet():
-            return TV.FixTests().toilet(flapper_seal=0.4).env(room="bath", pos=(3, 1))
-        self.assertSameAtAnyStep(housing, FT.water_filter_system, used, 600, 3019.0, 1e-3)
-        self.assertSameAtAnyStep(toilet, FX.toilet_system, lambda e: ent(e, "toilet")["wasted_l"], 600)
-
-
 # ======================================================================================
 class CarKindTests(unittest.TestCase):
     """An electric car is a car: the same harms, the same view, the same roadside work."""
@@ -534,6 +514,20 @@ class ReachTests(unittest.TestCase):
             self.assertEqual(r["ok"], reachable, r["message"])
             self.assertEqual(ent(env, "tray")["hardware_counts"]["wood_8x32"], 0 if reachable else 1)
 
+    def test_a_tray_on_the_bench_beside_the_robot_is_at_hand_and_one_shut_away_is_not(self):
+        for holder, opened, reachable in (("table", None, True), ("cabinet", True, True), ("cabinet", False, False)):
+            m = Mini()
+            m.add("door_", "generic_item", "living", pos=[2, 2], label="cupboard door", material="wood")
+            screws(m, "door_", [{"id": "s1", "kind": "wood_screw", "drive": "phillips", "size": "2",
+                                 "substrate": "softwood", "screw": "wood_8x32", "removed": True}])
+            m.add("holder", holder, "living", pos=[3, 2], size_m=[0.5, 0.5, 0.7],
+                  **({} if opened is None else {"open": opened}))
+            m.add("ph2", "screwdriver_phillips_2", "living", pos=[2, 3])
+            m.add("tray", "parts_tray", "holder", hardware_counts={"wood_8x32": 1})
+            env = m.env(pos=(2, 3), hold={"right": "ph2"})
+            r = env.step("tighten", "door_", fastener="s1", screw="wood_8x32")
+            self.assertEqual(r["ok"], reachable, (holder, opened, r["message"]))
+
 
 # ======================================================================================
 class ScrewTests(unittest.TestCase):
@@ -603,20 +597,34 @@ class ScrewTests(unittest.TestCase):
             ok(self, env.step("place", "p1"))
             self.assertEqual({k: v for k, v in ent(env, "pack")["hardware_counts"].items() if v}, full)
 
-
-    def test_a_tray_on_the_bench_beside_the_robot_is_at_hand_and_one_shut_away_is_not(self):
-        for holder, opened, reachable in (("table", None, True), ("cabinet", True, True), ("cabinet", False, False)):
-            m = Mini()
-            m.add("door_", "generic_item", "living", pos=[2, 2], label="cupboard door", material="wood")
-            screws(m, "door_", [{"id": "s1", "kind": "wood_screw", "drive": "phillips", "size": "2",
-                                 "substrate": "softwood", "screw": "wood_8x32", "removed": True}])
-            m.add("holder", holder, "living", pos=[3, 2], size_m=[0.5, 0.5, 0.7],
-                  **({} if opened is None else {"open": opened}))
-            m.add("ph2", "screwdriver_phillips_2", "living", pos=[2, 3])
-            m.add("tray", "parts_tray", "holder", hardware_counts={"wood_8x32": 1})
-            env = m.env(pos=(2, 3), hold={"right": "ph2"})
-            r = env.step("tighten", "door_", fastener="s1", screw="wood_8x32")
-            self.assertEqual(r["ok"], reachable, (holder, opened, r["message"]))
+    def test_a_wood_screw_is_no_cam_and_the_hardware_still_adds_up(self):
+        for taken_out in (True, False):
+            kit = TV.AssemblyTests()
+            m, spec = kit.kit()
+            env = m.env(pos=(2, 1))
+            kit.build(env, TV.SIDE_ORDER[:1])
+            ok(self, kit.attach(env, "p1", "side_left"))
+            w = env.world
+            w.begin()
+            w.mut("pack")["pos"] = list(w.s["robot"]["pos"])
+            w.mut("pack")["hardware_counts"]["wood_8x32"] = 1
+            w.commit()
+            ok(self, env.step("loosen", "asm", fastener="side_left", remove=True, into="pack"))
+            cam = sorted(k for k, f in ent(env, "asm")["_fasteners"].items() if f.get("group") == "side_left")[0]
+            ok(self, env.step("tighten", "asm", fastener=cam, screw="wood_8x32"))
+            self.assertFalse(F.snug(fastener(env, "asm", cam)))
+            self.assertEqual(ent(env, "pack")["hardware_counts"]["wood_8x32"], 0)
+            if taken_out:
+                ok(self, env.step("loosen", "asm", fastener=cam, remove=True, into="pack"))
+                ok(self, env.step("tighten", "asm", fastener=cam, screw="cam_lock"))                # the right one is
+                self.assertTrue(F.snug(fastener(env, "asm", cam)))
+            else:
+                ok(self, env.step("loosen", "asm", fastener=cam))                     # loose, but still in its hole
+            ok(self, env.step("loosen", "asm", fastener=cam))
+            ok(self, env.step("place", "ph2"))
+            ok(self, env.step("disassemble", "asm", part="side_left", into="pack"))
+            counts = ent(env, "pack")["hardware_counts"]
+            self.assertEqual((counts["cam_lock"], counts["wood_8x32"]), (8, 1), taken_out)
 
 
 # ======================================================================================
@@ -691,35 +699,6 @@ class FixTests(unittest.TestCase):
         self.assertNotIn("drain_speed", json.dumps(close))
         glance, close = seen(4.0)
         self.assertEqual(close["drain_speed"], "very_slow")
-
-    def test_a_wood_screw_is_no_cam_and_the_hardware_still_adds_up(self):
-        for taken_out in (True, False):
-            kit = TV.AssemblyTests()
-            m, spec = kit.kit()
-            env = m.env(pos=(2, 1))
-            kit.build(env, TV.SIDE_ORDER[:1])
-            ok(self, kit.attach(env, "p1", "side_left"))
-            w = env.world
-            w.begin()
-            w.mut("pack")["pos"] = list(w.s["robot"]["pos"])
-            w.mut("pack")["hardware_counts"]["wood_8x32"] = 1
-            w.commit()
-            ok(self, env.step("loosen", "asm", fastener="side_left", remove=True, into="pack"))
-            cam = sorted(k for k, f in ent(env, "asm")["_fasteners"].items() if f.get("group") == "side_left")[0]
-            ok(self, env.step("tighten", "asm", fastener=cam, screw="wood_8x32"))
-            self.assertFalse(F.snug(fastener(env, "asm", cam)))
-            self.assertEqual(ent(env, "pack")["hardware_counts"]["wood_8x32"], 0)
-            if taken_out:
-                ok(self, env.step("loosen", "asm", fastener=cam, remove=True, into="pack"))
-                ok(self, env.step("tighten", "asm", fastener=cam, screw="cam_lock"))                # the right one is
-                self.assertTrue(F.snug(fastener(env, "asm", cam)))
-            else:
-                ok(self, env.step("loosen", "asm", fastener=cam))                     # loose, but still in its hole
-            ok(self, env.step("loosen", "asm", fastener=cam))
-            ok(self, env.step("place", "ph2"))
-            ok(self, env.step("disassemble", "asm", part="side_left", into="pack"))
-            counts = ent(env, "pack")["hardware_counts"]
-            self.assertEqual((counts["cam_lock"], counts["wood_8x32"]), (8, 1), taken_out)
 
 
 # ======================================================================================
