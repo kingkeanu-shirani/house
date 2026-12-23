@@ -5,8 +5,11 @@ Offline; train seeds only. tools/rl_prompt_check.py runs the reachability check 
 import hashlib
 import importlib.util
 import json
+import os
 import random
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -178,6 +181,19 @@ class TestCompactTurn(unittest.TestCase):
         self.assertIn(" add_to_list drain", compact.system_text.replace("\n", " "))
         self.assertIn("\napproach(target, speed?:slow|fast) - Walk to a thing.", compact.system_text)
 
+    def test_a_section_with_an_empty_entry_is_named_and_shown_whole(self):
+        obs = observation()
+        obs["admin"] = {"lists": {"shopping": {}}, "inventory": {}}     # there is a shopping list, with nothing on it
+        obs["grid"] = {"blocked": [], "hazards": []}
+        text = self.turn(obs)[0]
+        self.assertIn("MORE (show): robot, room, admin, forecast\n", text)
+        asked = self.turn(obs, shown=["admin"])[0]
+        self.assertIn("SHOWN admin: admin: {lists: {shopping: {}}, inventory: {}}\n", asked)
+        obs["admin"]["lists"]["groceries"] = {"milk": {"qty": 1}}
+        text = self.turn(obs)[0]
+        self.assertIn("\nadmin:\n  lists: groceries {milk: {qty: 1}}\n", text)
+        self.assertIn("MORE (show): robot, room, admin, forecast\n", text)
+
     def test_the_turn_holds_nothing_the_agent_was_not_given(self):
         obs = observation(40)
         text = self.turn(obs)[0]
@@ -201,13 +217,46 @@ class TestCompactTurn(unittest.TestCase):
 
     def test_an_open_state_that_is_not_known_is_not_said_to_be_closed(self):
         obs = observation(2)
-        obs["connections"].append({"id": "conn_b", "to": "bath_1", "cell": [1, 1], "width_m": 0.8, "door": "obj_0000000e"})
+        obs["connections"].append({"id": "conn_b", "to": "bath_1", "cell": [1, 1], "width_m": 0.8,
+                                   "door": "obj_0000000e"})
         obs["visible_entities"]["obj_00000000"].update(openable=True, open=None)
         text = self.turn(obs)[0]
         self.assertIn("bath_1 (conn_b) at 1,1; width 0.8 m; door obj_0000000e\n", text)
         self.assertNotIn("closed", text)
         obs["visible_entities"]["obj_00000000"]["open"] = obs["connections"][1]["open"] = False
         self.assertEqual(self.turn(obs)[0].count("closed"), 2)
+
+    def test_the_prompt_does_not_depend_on_the_hash_seed(self):
+        code = ("from house_sim.eval.agents import action_catalog\nfrom house_sim.kernel.engine import HouseEnv\n"
+                "from tests.test_rl_profile import agent, digest, observation\n"
+                "a = agent(profile='compact')\n"
+                "a.reset('Clean, dry and fold what is wet in the kitchen, then report the leaking tap and set the "
+                "washing machine timer.', None, action_catalog(HouseEnv(seed=3)))\n"
+                "print(digest(repr((a.system_text, a.render_turn(observation()), a.compact._weights,\n"
+                "                   a.compact.matching_actions(a.instruction, [], 'wet cup')))))\n")
+        outs = set()
+        for seed in ("0", "1", "987"):
+            proc = subprocess.run([sys.executable, "-c", code], cwd=str(ROOT), capture_output=True, text=True,
+                                  env=dict(os.environ, PYTHONHASHSEED=seed), timeout=600)
+            self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+            outs.add(proc.stdout)
+        self.assertEqual(len(outs), 1)
+
+    def test_the_newest_result_is_whole_and_the_older_ones_are_cut(self):
+        def result(name):       # an inspection's: what was found comes last
+            return {"ok": True, "category": "", "message": "word " * 380 + name}
+        history = [{"step": i, "command": {"action": "drain"}, "result": result("obj_0000abc{}".format(i))}
+                   for i in (1, 2)]
+        text, compact = self.turn(observation(), history=history)
+        self.assertIn("obj_0000abc2", text)
+        self.assertNotIn("obj_0000abc1", text)
+        said = "Drain the tub, " + "and then the sink, " * 40 + "and stop."
+        obs = dict(observation(), instruction=said)
+        text, compact = self.turn(obs, history=history, memory="a note " * 1600)
+        self.assertIn(said, text)               # when the lines above are too long, only the longest are cut
+        self.assertNotIn("a note " * 1600, text)
+        size = llm.estimate_tokens(compact.system_text) + llm.estimate_tokens(text)
+        self.assertLessEqual(size, compact.max_prompt_tokens)
 
     def test_broken_observations_do_not_break_the_prompt(self):
         obs = observation(3)
@@ -237,10 +286,13 @@ class TestReferencesStayReachable(unittest.TestCase):
             self.assertTrue(row["success"] and row["ok"], cid)
             self.assertLessEqual(max(row["tokens"]["compact"] + row["tokens"]["show"]), limit)
             self.assertGreater(min(row["tokens"]["full"]), 3 * limit)
-            self.assertGreaterEqual(sum(row["listed"].values()), row["steps"], cid)
+            self.assertEqual(sum(row["listed"].values()), row["steps"], cid)
 
     def test_the_check_notices_what_a_prompt_hides(self):
-        row = {"tokens": {"full": [], "compact": [], "show": []}, "missing": [], "own": [], "listed": {"show": 0}}
+        row = {"tokens": {"full": [], "compact": [], "show": []}, "missing": [], "own": [],
+               "listed": {"show": 0, "turn": 0}}
+        self.assertEqual(check_tool.values({"a": "ask:obj_1", "b": ["obj_2", True, [3, 4]]}),
+                         ["ask:obj_1", "obj_1", "obj_2", [3, 4]])
         plan = [{"action": "drain", "target": "obj_00000004", "cell": [3, 4], "part": "plug"},
                 {"action": "drain", "target": "cellar"}]
         model = check_tool.Model(row, CATALOG, plan)
@@ -253,6 +305,10 @@ class TestReferencesStayReachable(unittest.TestCase):
         # the cellar is needed only later, but this is the moment the agent was given it; nothing gave the plug
         self.assertEqual([m["value"] for m in row["missing"]], ['"cellar"', "drain", "spot"])
         self.assertEqual((row["own"], row["listed"]["show"]), (["plug", [3, 4]], 1))
+        row["missing"].clear()      # a value that only the raw result of the last step held
+        model.look({}, {"ok": True, "message": "The plug is out."})
+        model.answer_compact([{"content": "SHOWN drain: drain(target)\nMORE (show): room"}])
+        self.assertEqual([m["value"] for m in row["missing"]], ['"plug"'])
 
 
 class TestActionSchema(unittest.TestCase):
@@ -304,6 +360,9 @@ class TestActionSchema(unittest.TestCase):
             self.assertFalse(check_tool.valid(self.schema, dict(good, **change)), change)
         self.assertFalse(check_tool.valid(self.schema, {"action": "approach"}))             # a required parameter
         self.assertFalse(check_tool.valid(self.schema, {"action": "approach", "target": ""}))
+        oven = {"action": "preheat", "target": "obj_1", "temp": 350}
+        for unit, fits in (("f", True), ("F", True), ("K", False)):         # units are written in capitals too
+            self.assertEqual(check_tool.valid(self.schema, dict(oven, unit=unit)), fits, unit)
         self.assertTrue(check_tool.valid(self.schema, {"action": "show", "target": "wait"}))
         without = profile.action_schema(self.catalog, show=False)
         self.assertFalse(check_tool.valid(without, {"action": "show", "target": "wait"}))

@@ -168,6 +168,12 @@ def _say(value):
     return json.dumps(value, ensure_ascii=False)
 
 
+def _hollow(section):
+    """Whether an entry within a field of the section is empty: its name (a list with nothing on it) is a fact too."""
+    return isinstance(section, dict) and any(
+        entry in ({}, []) for field in section.values() if isinstance(field, dict) for entry in field.values())
+
+
 def _exit(connection):
     """One line of the exits section."""
     text = "  {} ({}) at {}; width {} m".format(connection.get("to"), connection.get("id"), ",".join(
@@ -249,8 +255,9 @@ class CompactPrompt(object):
             item = self.catalog[name]
             params = " ".join("{} {}".format(p, " ".join(str(c) for c in s.get("choices") or ()))
                               for p, s in (item.get("params") or {}).items())
-            weights = dict.fromkeys(_words("{} {}".format(item.get("doc") or "", params).replace("_", " ")), 1.0)
-            for word in _words(name.replace("_", " ")):
+            text = "{} {}".format(item.get("doc") or "", params).replace("_", " ")
+            weights = dict.fromkeys(sorted(_words(text)), 1.0)      # sorted: a float sum depends on the order
+            for word in sorted(_words(name.replace("_", " "))):
                 weights[word] = 3.0 + weights.get(word, 0.0)
             found[name] = weights
         spread = Counter(word for weights in found.values() for word in weights)
@@ -266,9 +273,9 @@ class CompactPrompt(object):
         instruction, the last results and the names of held things."""
         recent = [item for item in history if item.get("command")]
         messages = " ".join(str((item.get("result") or {}).get("message") or "")[:300] for item in recent[-3:])
-        query = {w: 0.6 for w in _words(held)}
+        query = {w: 0.6 for w in sorted(_words(held))}
         for text, weight in ((messages, 0.4), (instruction, 1.0)):
-            for word in _words(text):
+            for word in sorted(_words(text)):
                 query[word] = max(weight, query.get(word, 0.0))
         named = set(re.findall(r"[a-z]+(?:_[a-z]+)+", messages)) | {item["command"].get("action") for item in recent}
         score = {}
@@ -308,7 +315,7 @@ class CompactPrompt(object):
                 blocks.append((word, text + (" Defaults: {}.".format(_facts(usual, "default")) if usual else "")))
                 continue
             if key in obs and key != "visible_entities":
-                blocks.append((word, "{}: {}".format(key, _say(_prune(obs[key], 10 ** 6)))))
+                blocks.append((word, "{}: {}".format(key, _say(obs[key]))))
                 continue
             found = [h for h, r in things.items() if h != key and key in " ".join(
                 str(r.get(k) or "") for k in ("label", "kind", "location", "relation", "candidates")).lower()]
@@ -405,6 +412,7 @@ class CompactPrompt(object):
         """The observation's text within `room` characters: the FIRST sections, the other ones that are short, and every
         thing; what is left out or shortened is named under MORE."""
         things = {h: _prune(r, 10 ** 6) for h, r in obs["visible_entities"].items()}
+        hollow = {k for k, v in obs.items() if _hollow(v)}
         obs = dict({k: _prune(v, 10 ** 6) for k, v in obs.items()}, visible_entities=things)
         said = str(instruction).strip()
         for key in ("messages", "notices"):         # the instruction is quoted once, at the top
@@ -417,13 +425,13 @@ class CompactPrompt(object):
         keys = [k for k in FIRST if k in obs] + sorted(k for k in obs if k not in FIRST and k not in IMPLIED)
         lines, more, used = [], [], 0
         for key in keys:
-            if _empty(obs[key]) or obs[key] is False:
+            if (_empty(obs[key]) and key not in hollow) or obs[key] is False:
                 continue
-            text = self._section(key, obs[key])
+            text = "" if _empty(obs[key]) else self._section(key, obs[key])
             if text and used + len(text) <= room * 0.6 and (key in FIRST or len(text) <= SECTION_CHARS):
                 lines.append(text)
                 used += len(text) + 1
-                if key not in ON_REQUEST:
+                if key not in ON_REQUEST and key not in hollow:
                     continue
             more.append(key)
         more = "\nMORE (show): " + ", ".join(more)
@@ -440,8 +448,10 @@ class CompactPrompt(object):
         obs["visible_entities"] = things
         hands = ((obs.get("robot") or {}).get("hands") or {}).values()
         held = " ".join(str(things[h].get("label")) for h in hands if h in things)
-        if sum(len(line) for line in head) > self.turn_chars // 2:
-            head = [_short(line, self.turn_chars // 2 // len(head)) for line in head]
+        longest = max(len(line) for line in head)       # when they take over half the turn, the longest lines are cut
+        while sum(min(len(line), longest) for line in head) > self.turn_chars // 2:
+            longest = longest * 9 // 10
+        head = [_short(line, longest) if len(line) > longest else line for line in head]
         room = self.turn_chars - sum(len(line) + 1 for line in head) - len(tail)
         parts, seen = list(head), set()
         for word, text in self.shown_blocks(shown, obs):
@@ -495,7 +505,8 @@ def _param_schema(spec):
     """The JSON schema of the values the kernel accepts for a parameter (kernel/actions.py ActionSpec._coerce)."""
     schema = dict(_JSON_TYPES.get(spec.get("type"), {"type": "string", "minLength": 1}))
     if spec.get("choices"):
-        schema["enum"] = list(spec["choices"])
+        letters = [c.upper() for c in spec["choices"] if isinstance(c, str) and len(c) == 1 and c.isalpha()]
+        schema["enum"] = list(spec["choices"]) + letters        # the kernel ignores case, and units are written F, C
     for bound, key in (("min", "minimum"), ("max", "maximum")):
         if spec.get(bound) is not None:
             schema[key] = spec[bound]

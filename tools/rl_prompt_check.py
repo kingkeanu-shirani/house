@@ -5,13 +5,14 @@ usage: python tools/rl_prompt_check.py [--ids ID ...] [--index N] [--out FILE.js
 Per spec, the reference plan is played on train seed index N (default 0) in the training env by a scripted model
 that answers through LLMAgent(profile="compact"). It knows the whole plan but may only use what its prompts showed
 it. At every step it takes note of each value the rest of the plan uses that the agent is given now (in the full
-profile's turn, in the observation or in the description of the action it is about to use), and asks with the
+profile's turn, the last result, the observation or the description of the action it is about to use), and asks with the
 documented show request for what its prompt lacks: that value, or the parameters of its next action. It asks only
 for what the prompt names. A spec passes when
 
 * nothing it was given and needed stayed out of reach (missing), and no prompt was over the profile's max_prompt_tokens;
 * every command is valid under action_schema and arrives in the env as the reference's command;
-* the episode ends as the reference itself does.
+* the episode succeeds where the reference's own run does (that run is judged without the settle window and the
+  allowances of schema 4, so a reference may succeed here only).
 
 A value is looked for as text, so a small number is found easily. Values that the agent is never given (own: amounts,
 spots and words the plan chooses, or privileged knowledge of the reference) are counted apart: no prompt can show them.
@@ -72,11 +73,13 @@ def reply(command):
 
 
 def values(item):
-    """The values a command holds: strings, numbers and coordinate lists (each as one value)."""
+    """The values a command holds: strings, the handles within them, numbers and coordinate lists (each as one value)."""
     if isinstance(item, dict):
         return [v for sub in item.values() for v in values(sub)]
     if isinstance(item, list) and not (item and all(type(v) in (int, float) for v in item)):
         return [v for sub in item for v in values(sub)]
+    if isinstance(item, str):
+        return [item] + [handle for handle in re.findall(r"obj_\w+", item) if handle != item]
     return [] if item is None or isinstance(item, bool) else [item]
 
 
@@ -103,13 +106,13 @@ class Model(object):
             for value in values({k: v for k, v in command.items() if k != "action"}):
                 self.open[json.dumps(value)] = re.compile(pattern(value), re.I)
 
-    def look(self, observation):
-        """What the agent is given at this step, by the word that asks for it (None: nothing does)."""
+    def look(self, observation, last_result=None):
+        """What the agent is given at this step, by the word that asks for it (None: nothing does, it must be there)."""
         def text(item):
             return json.dumps(item, ensure_ascii=False, default=str)
         self.asked = 0
         action = self.plan[0]["action"]
-        self.given = [(action, text(self.docs.get(action, "")))]
+        self.given = [(None, text(last_result)), (action, text(self.docs.get(action, "")))]
         self.given += [(key, text({key: item})) for key, item in observation.items() if key != "visible_entities"]
         self.given += [(h, text({h: item})) for h, item in (observation.get("visible_entities") or {}).items()]
 
@@ -126,7 +129,7 @@ class Model(object):
         text = "\n".join(m["content"] for m in messages)
         self.open = {value: found for value, found in self.open.items() if not found.search(text)}
         action = unlisted(messages, self.plan[0])
-        if not self.asked:
+        if not self.asked and self.plan[0]["action"] != "done":
             self.row["listed"]["show" if action else "core" if self.plan[0]["action"] in CORE else "turn"] += 1
         named = {self.plan[0]["action"]} | set(re.findall(r"obj_\w+", text)) | \
             set(re.search(r"\nMORE \(show\): (.*)", text).group(1).split(", "))
@@ -171,7 +174,7 @@ def check(spec, index=0):
     over = False
     while not over:
         command = commands[0]
-        model.look(obs["observation"])
+        model.look(obs["observation"], obs["last_result"])
         full.act(obs["observation"], obs["last_result"])
         sent = compact.act(obs["observation"], obs["last_result"])
         if sent != command:
@@ -182,9 +185,9 @@ def check(spec, index=0):
         commands.pop(0)
         over = terminated or truncated
     row.update(steps=info["steps"], success=info["success"], reference_success=oracle.info()["shadow_success"])
-    limit = PROFILES["compact"]["max_prompt_tokens"]
-    row["ok"] = not (row["missing"] or row["invalid"] or row["changed"]) and \
-        max(row["tokens"]["compact"] + row["tokens"]["show"]) <= limit and row["success"] == row["reference_success"]
+    over = max(row["tokens"]["compact"] + row["tokens"]["show"]) > PROFILES["compact"]["max_prompt_tokens"]
+    failed = row["reference_success"] and not row["success"]
+    row["ok"] = not (row["missing"] or row["invalid"] or row["changed"] or over or failed)
     return row
 
 

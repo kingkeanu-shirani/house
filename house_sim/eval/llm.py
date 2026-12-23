@@ -66,7 +66,7 @@ RETRYABLE_STATUS = (408, 409, 425, 429, 500, 502, 503, 504, 529)
 CHARS_PER_TOKEN = 3.0          # deliberately conservative (real text is ~3.5-4 chars/token) for worst-case estimates
 RESERVED_COMMAND_KEYS = ("action", "target", "destination", "params", "note", "thought", "reasoning")
 FROM_PROFILE = "profile"       # the default of an LLMAgent prompt option: its value in the agent's profile
-LAST_MESSAGE_CHARS = 600       # the compact prompt's newest result is cut here, the older ones at max_message_chars
+LAST_MESSAGE_CHARS = 2000      # the compact prompt's newest result is cut here, the older ones at max_message_chars
 
 
 # ----- errors ---------------------------------------------------------------------------------------------------
