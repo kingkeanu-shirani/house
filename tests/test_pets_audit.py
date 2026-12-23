@@ -597,6 +597,19 @@ class Exploring(unittest.TestCase):
         step(env, "wait", seconds=1800)
         self.assertEqual(pet(env, "dog_1")["toxic_ingestions"], 1)
 
+    def test_a_found_item_takes_the_dog_a_minute_however_short_the_robots_steps(self):
+        eaten = []
+        for seconds, times in ((420, 1), (2, 210)):
+            h = self._house()
+            for i in range(4):
+                h.add("bun_{}".format(i), "generic_item", "table", label="bread roll", category="food", mass_kg=0.05,
+                      food={"kind": "bread", "quantity": 50, "unit": "g"}, size_m=[0.08, 0.08, 0.05])
+            env = h.env("kitchen", [4, 5])
+            for _ in range(times):
+                step(env, "wait", seconds=seconds)
+            eaten.append(len(pet(env, "dog_1").get("ingested") or []))
+        self.assertEqual(eaten, [2, 2])         # found after 320 s, one a minute from then on
+
     def _pills_and(self, *extra):
         h = self._house()
         h.add("pills", "generic_item", "table", label="bottle of ibuprofen", category="medicine", toxin="nsaid_human",

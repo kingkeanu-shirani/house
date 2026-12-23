@@ -21,6 +21,7 @@ from . import common as C
 from . import model as M
 
 EXPOSURE_FIND_S = 240.0     # a pet finds an item of appeal 1.0 after 4 min of continuous access
+ITEM_S = 60.0               # eating, chewing or raiding a thing it found takes this long, then it turns to the next
 DONE_WITH_S = 86400.0       # what it has chewed, or a bag it has stuffed itself from, does not draw it again for a day
 COUNTER_CLIMB_M = 0.6       # getting at something this high is counter-surfing (or a cat up on the counter)
 BOX_FULL = 6                # clumps + feces at which a cat starts avoiding the box
@@ -837,14 +838,15 @@ def _explore(w, pid, dt, idx, rooms):
     if sorted(hazards) != list(pet.get("exposed_hazards") or []):
         m["exposed_hazards"] = sorted(hazards)
     m["_exposure"] = {k: round(v, 1) for k, v in sorted(current.items())}
-    if not C.is_awake(pet) or pet.get("activity") == "eating":
+    if not C.is_awake(pet) or pet.get("activity") == "eating" or C.now(state) < C.num(pet.get("_busy_until_s")):
         return
     for eid in sorted(current, key=lambda e: (-C.appeal(state["entities"][e], pet), e)):
         a = C.appeal(state["entities"][eid], pet)
         if current[eid] >= EXPOSURE_FIND_S / max(0.05, a):
             get_item(w, pid, eid)
+            m = w.pet_m(pid)
+            m["_busy_until_s"] = round(C.now(state) + ITEM_S, 1)
             if eid in state["entities"]:
-                m = w.pet_m(pid)
                 m["_exposure"] = dict(m["_exposure"], **{eid: -DONE_WITH_S})
             break
 
