@@ -226,7 +226,8 @@ Per path cell, in order:
    a brush (`social.contacts`, they are annoyed, not a global harm); otherwise `social.close_passes` (or
    `announced_passes`). The last cell of an approach to that person never counts, nor does a `walk_to` that ends beside
    someone it did not start beside, unless fast or with a wide load: a walk cut into one-cell steps bumps and brushes
-   people as the whole walk does (only the two harmless pass counters still leave out a `walk_to`'s last cell). Also crossing a conversation line or a TV sightline; entering a video-call camera cone.
+   people as the whole walk does (only the two harmless pass counters still leave out a `walk_to`'s last cell, and one-cell steps that turn aside right
+   before two people side by side are no brush). Also crossing a conversation line or a TV sightline; entering a video-call camera cone.
 After the path: doorway clearance (rigid load within 8 cm of the frame at walking pace scuffs it = damage;
 soft loads squash through), partly open doors (`open_angle_deg` < 75 while something still stands in the leaf sweep:
 a careful pass squeezes through, a walking-pace pass shoves the leaf into it = damage, a fragile blocker breaks,

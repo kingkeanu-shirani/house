@@ -749,7 +749,7 @@ def _proximity(trip, c, i, agents, social):
     ends = last and trip.kind == "walk_to"
     wide = C.held_width(w) > 0.6
     hurried = trip.speed == "fast" or (wide and trip.speed != "careful")
-    adjacent = []
+    adjacent, passing = [], False
     for group, aid, _ in agents:
         if aid not in state.get(group, {}):
             continue
@@ -789,14 +789,13 @@ def _proximity(trip, c, i, agents, social):
             continue
         if last and trip.kind == "approach" and trip.target == aid:
             continue
-        # a walk may end beside someone at an easy pace; one that was beside them already is passing them, however
-        # many steps the walk is cut into
-        if ends and not hurried and geometry.chebyshev(trip.start, pos) > 1:
-            continue
         if aid in social.get("escorted", ()):
             continue
         adjacent.append(aid)
-    if not adjacent:
+        passing = passing or geometry.chebyshev(trip.start, pos) <= 1
+    # a walk may end beside people at an easy pace; one that was beside one of them already is passing them, however
+    # many steps the walk is cut into
+    if not adjacent or (ends and not hurried and not passing):
         return
     for aid in adjacent:
         social["passes"].add(aid)

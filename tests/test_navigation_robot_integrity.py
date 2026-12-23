@@ -232,6 +232,14 @@ class PeopleOnTheWayTests(unittest.TestCase):
         self.assertGreater(counts(self.walk([2, 8]), "social.contacts"), 0)
         self.assertGreater(counts(self.walk(list(range(2, 9))), "social.contacts"), 0)
 
+    def test_a_gap_of_one_cell(self):
+        # beside the first of them already when it steps in between, clear of both a step later
+        self.m.person("a1", "living", [5, 3])
+        self.m.person("a2", "living", [7, 5])
+        self.assertEqual([counts(self.walk(xs), "social.contacts") for xs in ([2, 9], list(range(2, 10)))], [2, 2])
+        self.m.c["people"]["a1"]["pos"] = [7, 3]            # walking up to two people is no brush
+        self.assertEqual(counts(self.walk([2, 6]), "social.contacts"), 0)
+
     def test_a_resident_on_a_route_does_not_depend_on_how_a_wait_is_cut(self):
         self.m.person("bob", "living", [4, 4], nav_route_cells=[[4, 4], [5, 4], [6, 4], [7, 4]])
         seen = []
