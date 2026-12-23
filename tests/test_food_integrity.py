@@ -590,6 +590,9 @@ class Clocks(unittest.TestCase):
             self.assertEqual(M.status(w.s, thawed, day + datetime.timedelta(days=days))["class"], klass)
         never_frozen = {k: v for k, v in thawed.items() if k != "_frozen_s"}
         self.assertEqual(M.status(w.s, never_frozen)["reasons"], ["leftover_too_old"])
+        for hours in (13, 23, 40):                      # a night in the freezer does not make an old one good again
+            later = day + datetime.timedelta(days=hours // 24)
+            self.assertEqual(M.status(w.s, dict(never_frozen, _frozen_s=hours * 3600.0), later)["class"], "unsafe")
 
     def test_days_in_the_freezer_are_counted_as_they_pass(self):
         env, b, r = self.chili()
@@ -630,12 +633,43 @@ class Clocks(unittest.TestCase):
                 rec["_expires"] = M.iso(today + datetime.timedelta(days=days))
             return M.create_from_record(w, M.portion_record(w.s, rec, 100.0), b["counter"], "on")
         for fresh, added, days, props, klass in (
-                ("chili", "chili", -6, {}, "unsafe"), ("chili", "chili", -1, {}, "ok"),
+                ("chili", "chili", -6, {}, "unsafe"), ("chili", "chili", -1, {}, "expiring_soon"),
                 ("cereal_box", "yogurt_tub", -3, {"date_type": "use_by"}, "unsafe"),
                 ("cereal_box", "cereal_box", -20, {}, "quality_expired")):
             into = dish(fresh, 0 if fresh == "chili" else 30)
             M.merge_into(w, into, dish(added, days, **props))
             self.assertEqual(M.status(w.s, w.ent(into))["class"], klass, (added, days))
+
+    def test_a_mix_keeps_as_long_as_its_shortest_lived_part(self):
+        env, b, r = scene([])
+        w = env.world
+        today = M.today(w.s)
+
+        def day(n):
+            return today + datetime.timedelta(days=n)
+
+        def dish(type_name, days, **props):
+            rec = dict(w.reg.make(type_name, b["counter"]), **props)
+            if type_name == "chili":
+                rec["food"] = dict(rec["food"], made_on=M.iso(day(days)))
+            else:
+                rec["_expires"] = M.iso(day(days))
+            return M.create_from_record(w, M.portion_record(w.s, rec, 100.0), b["counter"], "on")
+        old, fresh = dish("chili", -3), dish("chili", 0)
+        M.merge_into(w, fresh, old)
+        self.assertEqual([M.status(w.s, w.ent(fresh), day(n))["class"] for n in (1, 2)], ["expiring_soon", "unsafe"])
+        frozen = dish("chili", -30, _frozen_s=30 * 86400.0)
+        fresh = dish("chili", 0)
+        M.merge_into(w, fresh, frozen)                  # thirty days in the freezer age it by none
+        self.assertEqual(M.status(w.s, w.ent(fresh), day(4))["class"], "expiring_soon")
+        # yogurt to use within two days makes the muesli one to use within two days; muesli past its best does not
+        # make the yogurt unsafe
+        muesli = dish("cereal_box", 30)
+        M.merge_into(w, muesli, dish("yogurt_tub", 2, date_type="use_by"))
+        self.assertEqual([M.status(w.s, w.ent(muesli), day(n))["class"] for n in (2, 3)], ["expiring_soon", "unsafe"])
+        yogurt = dish("yogurt_tub", 5, date_type="use_by")
+        M.merge_into(w, yogurt, dish("cereal_box", -20))
+        self.assertNotEqual(M.status(w.s, w.ent(yogurt))["class"], "unsafe")
 
     def test_opened_life_goes_with_the_food_it_belongs_to(self):
         env, b, r = scene([])

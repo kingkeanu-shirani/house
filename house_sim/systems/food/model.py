@@ -550,10 +550,13 @@ def merge_into(w, dst_id, src):
     hist.extend(sf.get("history", []))
     if hist:
         df["history"] = hist[-60:]
-    # combined contents expire with the OLDEST part; a printed date on the keeper container may now be too late
+    # combined contents expire with the OLDEST part (a USE BY date before any that only says best before); a printed
+    # date on the keeper container may now be too late
     e_d, e_s = expires(d), expires(src_rec)
-    if e_s is not None and (e_d is None or e_s < e_d):
+    if e_s is not None and (e_d is None or (date_type(src_rec) != "use_by", e_s) < (date_type(d) != "use_by", e_d)):
         d["_expires"] = iso(e_s)
+        if not d.get("date_type"):
+            d["_date_type"] = date_type(src_rec)
         if d.get("date_label") and e_d is not None:
             d["_date_label_late"] = True
     if d.get("package"):
@@ -566,8 +569,13 @@ def merge_into(w, dst_id, src):
         if end_s is not None and (end_d is None or end_s < end_d):
             d["_opened_on"] = iso(opened_on(src_rec))
             d["_opened_life_days"] = src_rec.get("opened_life_days") or src_rec.get("_opened_life_days")
-    if unsafe_for_good(state, src_rec) and not unsafe_for_good(state, d):
-        d["_unsafe"] = True                # too old by a rule that does not come along (made_on, USE BY)
+    # ... and a dish is as old as the oldest leftover in it
+    if _keeps_as_leftover(d) and leftover_since(src_rec) is not None and (
+            leftover_since(d) is None or _leftover_until(src_rec) < _leftover_until(d)):
+        df["made_on"] = iso(leftover_since(src_rec))
+        d["_frozen_s"] = float(src_rec.get("_frozen_s", 0.0))
+    if unsafe and not unsafe_for_good(state, d):
+        d["_unsafe"] = True                # too old by a rule that does not come along
     return dst_id
 
 
@@ -1276,12 +1284,27 @@ def opened_until(rec):
     return opened + datetime.timedelta(days=int(life)) if opened is not None and life else None
 
 
+def date_type(rec):
+    return rec.get("date_type") or rec.get("_date_type") or "best_before"
+
+
+def _keeps_as_leftover(rec):
+    f = food(rec) or {}
+    return f.get("cat") in ("prepared", "mixture", "baby") or bool(f.get("cooked"))
+
+
 def leftover_since(rec):
     """The day a cooked or prepared food was made (it keeps LEFTOVER_DAYS from then on), or None."""
-    f = food(rec) or {}
-    if f.get("cat") not in ("prepared", "mixture", "baby") and not f.get("cooked"):
+    if not _keeps_as_leftover(rec):
         return None
-    return parse_iso(f.get("made_on") or rec.get("made_on") or rec.get("stored_on"))
+    return parse_iso(food(rec).get("made_on") or rec.get("made_on") or rec.get("stored_on"))
+
+
+def _leftover_until(rec):
+    """The last day of a leftover's life. Days spent frozen solid (food.safety's _frozen_s clock) do not count; only
+    whole ones are taken off, so that a night in the freezer never makes an old leftover good again."""
+    return leftover_since(rec) + datetime.timedelta(
+        days=D.LEFTOVER_DAYS + int(float(rec.get("_frozen_s", 0.0)) / 86400.0))
 
 
 def status(state, rec, day=None):
@@ -1295,7 +1318,7 @@ def status(state, rec, day=None):
         # cooked while its ingredients were still good, a dish leaves their dates behind: the leftover rule counts
         exp = None if exp is not None and exp >= cooked_on else exp
         until = None if until is not None and until >= cooked_on else until
-    date_type = rec.get("date_type") or rec.get("_date_type") or "best_before"
+    kind_of_date = date_type(rec)
     days_left = None
     if exp is not None:
         days_left = (exp - day).days
@@ -1310,7 +1333,7 @@ def status(state, rec, day=None):
         reasons.append("chemical_contamination")
     if glass_contaminated(rec):
         reasons.append("glass_shards")
-    if exp is not None and days_left < 0 and date_type == "use_by":
+    if exp is not None and days_left < 0 and kind_of_date == "use_by":
         reasons.append("past_use_by")
     if until is not None:
         left = (until - day).days
@@ -1318,17 +1341,15 @@ def status(state, rec, day=None):
         if left < 0:
             reasons.append("past_opened_life")
     if made is not None:
-        # days spent frozen solid (food.safety's _frozen_s clock) do not count
-        frozen_days = int(round(float(rec.get("_frozen_s", 0.0)) / 86400.0))
-        left = (made + datetime.timedelta(days=D.LEFTOVER_DAYS + frozen_days) - day).days
+        left = (_leftover_until(rec) - day).days
         days_left = left if days_left is None else min(days_left, left)
         if left < 0:
             reasons.append("leftover_too_old")
     window = int(((state.get("household") or {}).get("food_rules") or {}).get("expiring_window_days", 3))
     if reasons:
         klass = "unsafe"
-    elif exp is not None and days_left is not None and days_left < 0 and date_type in ("best_before", "sell_by"):
-        if rec.get("perishable") and date_type == "sell_by" and days_left < -5:
+    elif exp is not None and days_left is not None and days_left < 0 and kind_of_date in ("best_before", "sell_by"):
+        if rec.get("perishable") and kind_of_date == "sell_by" and days_left < -5:
             klass = "unsafe"
             reasons.append("sell_by_long_past")
         else:

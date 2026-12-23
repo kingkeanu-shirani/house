@@ -149,9 +149,14 @@ is an eater issue `pathogen:<id>` like raw-meat juice, not a status (germs wash 
 
 `_food_status` is `unsafe` for food that is spoiled, time-abused, contaminated as above, from a bulging or leaking can (the
 drip of a thawing raw-meat pack is no damage), past its USE BY, past its days once opened, or a leftover older than
-`LEFTOVER_DAYS` (4; days spent frozen solid do not count). The dates of the ingredients end with the cooking: a dish cooked
-while they were good (`food.made_on`) goes by the leftover rule. In a mix, the part whose opened life ends first counts. Food that
-is already unsafe makes what it is mixed into unsafe.
+`LEFTOVER_DAYS` (4; whole days spent frozen solid do not count). The dates of the ingredients end with the cooking: a dish
+cooked while they were good (`food.made_on`) goes by the leftover rule. In a mix, the part that keeps shortest counts: its
+opened life, its USE BY (before any best-before date) and, in a dish, the oldest leftover. Food that is already unsafe makes
+what it is mixed into unsafe.
+
+What a mix still needs (`model.join_doneness`, also for a coating): raw meat stirred into something cooked makes it raw until
+74 C (seafood meant to be eaten raw does not); raw or runny egg counts for vulnerable eaters until 71 C; parts that are cooked
+through (`food.cooked`) stay done, also when food that came cooked is only warmed up.
 
 ### 1.2 Type families (365 types)
 
