@@ -1202,7 +1202,7 @@ def _clear_stovetop(ctx, rid, pan, keep=(), clearance_m=STOVE_CLEARANCE_M):
 def stove_helper(ctx, room="kitchen", contents="oil", oil_l=0.6, on=True, heat="high", fuel="electric", pan_temp_c=None,
                  burning=False, hrr_kw=40.0, lid=True, lid_material="metal", baking_soda=True, cabinets_above=True,
                  flame_out=False, prefix=""):
-    """A stand-in range burner at a reachable counter-height spot with a pan and optional cabinets 0.75 m above."""
+    """A stand-in range burner at a reachable counter-height spot with a pan and optional cabinets 0.55-0.6 m above it."""
     from . import fire as F
     rid = _room(ctx, room)
     burner_props = dict(label="stove burner", category="burner", safety_burner=True, switchable=True, on=bool(on), fuel=fuel,
