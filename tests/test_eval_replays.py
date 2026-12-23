@@ -154,6 +154,7 @@ class FormatTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "lzma"):
                 replays.decode(xz)
 
+
 class EpisodeOptionTests(unittest.TestCase):
     """What the file records besides the commands: the observation log (a claim's founded verdict is world state) and
     the sensors."""

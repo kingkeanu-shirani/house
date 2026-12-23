@@ -128,7 +128,8 @@ def interactive(env):
             if name == "describe" and len(words) == 2:
                 print(json.dumps(env.describe_action(words[1]), indent=2)); continue
             if name == "affordances" and len(words) == 2:
-                print(json.dumps([a for a in env.affordances(words[1]) if a.get("available", True)], indent=2)); continue
+                print(json.dumps([a for a in env.affordances(words[1]) if a.get("available", True)], indent=2))
+                continue
             if name in ("save", "replay_log") and len(words) == 2:
                 (env.save if name == "save" else env.save_replay)(words[1]); print("Saved:", words[1]); continue
             if name == "say" and not line.startswith("{"):

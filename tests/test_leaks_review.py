@@ -484,7 +484,8 @@ class RefusalTests(unittest.TestCase):
     def test_a_dark_room_does_not_tell_that_a_pet_hides_there(self):
         for camera_mode in self.MODES:
             for verb, target, kw in (("approach", "alice", {}), ("approach", "cat_1", {}),
-                                     ("speak", "", {"text": "where is alice"}), ("speak", "", {"text": "where is cat_1"})):
+                                     ("speak", "", {"text": "where is alice"}),
+                                     ("speak", "", {"text": "where is cat_1"})):
                 here, elsewhere = (self.reply(self.hidden_pet(where, camera_mode, dark=True), verb, target, **kw)
                                    for where in ("lab", "hall"))
                 self.assertEqual(here, elsewhere, (camera_mode, verb, target, kw))

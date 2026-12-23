@@ -526,7 +526,8 @@ def pred(path, value, op="eq"):
 
 
 def digest(value, allow_nan=False):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=allow_nan).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
+                                     allow_nan=allow_nan).encode()).hexdigest()
 
 
 def differences(before, after, prefix=""):

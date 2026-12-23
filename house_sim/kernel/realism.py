@@ -566,7 +566,8 @@ class Knowledge:
         for name in sorted(entry["fields"]):
             if name.startswith("_"):
                 continue
-            lvl = self._holding(name, entry["fields"][name], record[name] if name in record else _field_value(record, name))
+            lvl = self._holding(name, entry["fields"][name],
+                                record[name] if name in record else _field_value(record, name))
             if lvl > GLANCE:
                 out[name] = lvl
         return out

@@ -361,7 +361,8 @@ class TestDoneProtocol(Temp):
         """Such a command (a model cut an emoji in two) raised when the finished episode was written, and run() then
         dropped the rest of the run."""
         class CutText(OracleThenUndo):
-            extra = [{"action": "speak", "text": "Done \ud83d"}, {"action": "remember", "target": "x", "value": float("nan")}]
+            extra = [{"action": "speak", "text": "Done \ud83d"},
+                     {"action": "remember", "target": "x", "value": float("nan")}]
 
             def act(self, observation, last_result):
                 if self.index == len(self.commands) and self.extra:

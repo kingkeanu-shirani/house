@@ -158,7 +158,8 @@ class KernelTests(unittest.TestCase):
         e.world.commit()
         self.assertTrue(e.step("wait", seconds=120)["ok"])
         self.assertEqual(e.world.s["entities"]["box"]["label"], "old box")
-        self.assertEqual([x.get("gone") for x in e.world.s["event_log"] if x["kind"] == "event"], [["entities.toy.label"]])
+        self.assertEqual([x.get("gone") for x in e.world.s["event_log"] if x["kind"] == "event"],
+                         [["entities.toy.label"]])
 
     def test_stop_resume_and_world_keeps_running(self):
         c = fixture(); c["events"] = [{"at_step": 2, "changes": {"weather.condition": "rain"}}]
@@ -271,8 +272,8 @@ class KernelTests(unittest.TestCase):
                 HouseEnv.load(state)
 
     def test_a_command_that_cannot_be_stored_is_refused_and_the_episode_can_be_written(self):
-        """json.loads reads NaN, Infinity, a surrogate pair cut in half and integers no float can hold. Each was accepted
-        (or raised out of step), and then the episode's replay, saved state or digests could not be written."""
+        """json.loads reads NaN, Infinity, a surrogate pair cut in half and integers no float can hold. Each was
+        accepted (or raised out of step), and then the episode's replay, saved state or digests could not be written."""
         commands = ('{"action": "remember", "target": "x", "value": NaN}',
                     '{"action": "remember", "target": "x", "value": {"a": [1, 1e999]}}',
                     '{"action": "remember", "target": "x", "value": "cut \\ud83d"}',

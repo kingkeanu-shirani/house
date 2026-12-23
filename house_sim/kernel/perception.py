@@ -473,7 +473,8 @@ class Perception:
         seen = sv.seen.get(rid, set())
         detected = set(visible) | set(groups["people"]) | set(groups["pets"])
         # a depth shape is no wet, hot or lying thing: what makes it a hazard is not seen
-        shapes = {i for table in (sv.entities, sv.people, sv.pets) for i, info in table.items() if info["level"] == "shape"}
+        shapes = {i for table in (sv.entities, sv.people, sv.pets) for i, info in table.items()
+                  if info["level"] == "shape"}
         hazards = []
         for cell, items in sorted(geometry.hazard_cells(state, rid).items()):
             for kind, source in items:

@@ -623,7 +623,8 @@ def _resolve(ctx, target):
         ctx.data["known_place"] = target        # what stops the walk there may be told (Realism.refused_unseen)
         return C.room_of(state, target), target, None
     if target in state.get("people", {}) or target in state.get("pets", {}):
-        return ctx.require_agent(target, "They are not in sight; ask or search for them first")["location"], target, None
+        agent = ctx.require_agent(target, "They are not in sight; ask or search for them first")
+        return agent["location"], target, None
     raise ActionError("Unknown destination: " + target, "argument")
 
 

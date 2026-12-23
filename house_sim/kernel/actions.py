@@ -236,15 +236,16 @@ class ActionSpec:
 
     def _coerce(self, key, spec, value):
         kind = spec["type"]
-        require(kind in ("float", "number") or _storable(value), "{} must hold valid text and finite numbers only".format(key),
-                "argument")
+        require(kind in ("float", "number") or _storable(value),
+                "{} must hold valid text and finite numbers only".format(key), "argument")
         if kind in ("str", "entity", "room", "person", "pet", "agent", "target", "text"):
             require(isinstance(value, str), "{} must be text".format(key), "argument")
             value = value.strip()
             if kind != "text":
                 value = value.lower()
         elif kind in ("float", "number"):
-            require(type(value) in (int, float) and _storable(value), "{} must be a finite number".format(key), "argument")
+            require(type(value) in (int, float) and _storable(value), "{} must be a finite number".format(key),
+                    "argument")
             value = float(value)
         elif kind == "int":
             require(type(value) is int, "{} must be an integer".format(key), "argument")
@@ -532,8 +533,8 @@ class Ctx:
         from . import camera
         state = self.w.s
         agent = (state.get("people") or {}).get(aid) or state["pets"][aid]
-        require(agent.get("location") == self.robot["room"] and not (agent.get("concealed") and not agent.get("revealed")),
-                message, "perception")
+        require(agent.get("location") == self.robot["room"] and
+                not (agent.get("concealed") and not agent.get("revealed")), message, "perception")
         if self.camera_mode == "geometric":
             seen = self.env.realism.makes_out(aid) if self.realistic else \
                 camera.agent_visible(state, aid, self.w, as_shape=True)

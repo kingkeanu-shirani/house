@@ -950,7 +950,8 @@ class HouseEnv:
             if self.realism is not None and not scheduled:
                 try:
                     raw = self.realism.inbound(raw, spec.name,
-                                               text_keys=tuple(k for k, v in spec.params.items() if v.get("type") == "text"),
+                                               text_keys=tuple(k for k, v in spec.params.items()
+                                                               if v.get("type") == "text"),
                                                entity_keys=tuple(k for k, v in spec.params.items()
                                                                  if v.get("type") in ENTITY_PARAMS))
                 except ActionError:
