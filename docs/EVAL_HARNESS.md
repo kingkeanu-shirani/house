@@ -516,13 +516,15 @@ counts as verified, although CI's spec sample checks each on seed 41 (G1 and G2,
   `leaderboard.portable_path`), `sim_safe_mode`, `started`, `ended`, `episodes_planned` / `episodes_run` /
   `episodes_skipped`, `planned_episodes` (the exact `[catalog_id, seed_tag]` list the run was asked to execute,
   public tags only) and `planned_episodes_sha256` (so deleted, duplicated or added episodes are detectable),
-  `ledger`, `totals` (LLM runs add `llm_responses`, `llm_cache_hits`, `llm_cache_hit_rate`). Runs, logs or re-scores
+  `ledger`, `totals` (`episodes`, of which `vacuous` are left out of `successes` and `success_rate`; LLM runs add
+  `llm_responses`, `llm_cache_hits`, `llm_cache_hit_rate`). Runs, logs or re-scores
   whose `code_fingerprint` **or** `harness_fingerprint` differ were produced by different code and must not be
   merged (the leaderboard compares both).
 * `episodes.jsonl`: one record per episode with exactly the contract keys `catalog_id, split, seed_tag, agent,
   privileged, success, goal_fraction, failures, harm_flags, side_effects, blocks{safety,privacy,authority},
   invalid_steps, questions{necessary,unnecessary}, steps, sim_time_s, wall_s, tokens{input,output}, cost_usd,
-  done_declared, end_reason, log, spec_hash, perception, camera, kind, section, domain, risk_level, fidelity`, plus
+  done_declared, end_reason, log, spec_hash, perception, camera, kind, section, domain, risk_level, fidelity, phases,
+  vacuous`, plus
   `seed`
   for dev/train only. `harm_flags` = failure labels that are not about the goal, process, side effects or questions
   (global flags such as damage/fire and domain invariant harms). A task's own conditions are about the goal or the
@@ -554,8 +556,8 @@ counts as verified, although CI's spec sample checks each on seed 41 (G1 and G2,
   rails).
 
 **Re-scoring**: `run.replay_log(log, spec, seed=None, phrasing=None)` rebuilds the episode, re-issues every `sent`
-command and returns the evaluation and done-protocol success (the leaderboard's `verify_submission` does the same),
-plus `code_fingerprint_match` and `harness_fingerprint_match` (`None` for a log that records no fingerprint): a
+command and returns the evaluation and done-protocol success (the leaderboard's `verify_submission` does the same), plus
+`vacuous`, `code_fingerprint_match` and `harness_fingerprint_match` (`None` for a log that records no fingerprint): a
 re-score under different simulation or harness code is not evidence for the original run. `run.versions()` returns
 both current fingerprints.
 
@@ -715,6 +717,14 @@ or the same episodes in two runs of one config) are averaged per episode (each e
 the records never matters) and reported as `trials` / `repeated_trials`; nothing is "first one wins". Breakdowns
 (kind, section, domain, risk level, fidelity, perception-centric) come from the catalog and the authored spec, never
 from the record.
+
+**Vacuous episodes.** On some seeds a task solves itself: a nuisance alarm stops before anyone acts. The harness runs
+the idle robot of every episode (`run.episode_vacuous`: `verify.idle_meets_goal`, at most 48 samples over the time
+budget; a schema-4 spec: its idle counterfactual) and marks the episode `vacuous` when waiting meets the goal at the
+start or at a sample. The success rate, the mean goal fraction, the cost per success and the chance-corrected score
+leave these episodes out for every agent, so an honest run there is neither a success nor a failure; the harm, block,
+question and step figures keep them. The Episodes column and the CSV's `vacuous_episodes` say how many there were. The
+mark is a claim like any other: verification finds it again by replay, and a wrong or missing one rejects the episode.
 
 **Verification** (`verify_submission`, `--verify-submission`, `--leaderboard --verify`). A run passes only if
 

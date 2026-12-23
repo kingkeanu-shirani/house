@@ -337,3 +337,16 @@ wear, take_off.
 * **Changing the count** edits N where ci.yml has it (the matrix list, the `/N` of the command and of the job name)
   and in `tools/run_ci_local.py`'s copy of the command; `tests/test_ci_tools.py` fails until all agree. No ruleset
   change: the ruleset is to require `spec sample`, not the shards, whose names change with N.
+
+## 11. The weekly check on extra seeds
+
+* **What.** A legacy spec is verified on five fixed seeds, so a house in which idle or one of its wrong plans meets the
+  goal goes unseen. `.github/workflows/extra-seeds.yml` runs `python tools/run_check.py extra --all` every Monday on ten
+  public seeds, new ones each week (run N: 10N to 10N + 9): idle and every wrong plan of the legacy specs, no reference.
+  It is no pull request check and no required one: a finding belongs to the spec, not to a change.
+* **A finding** is a line `PASSES <id>  seed <n>  <plan>` and a red run. The spec's owner decides. A goal that accepts a
+  wrong end state is tightened. A plan that does not make its mistake in that house is rewritten until it does. If doing
+  nothing is enough there and the scene cannot be made to need the robot, nothing changes: the harness marks the episode
+  vacuous and leaves it out. An honest agent never fails for any of this.
+* **By hand** after authoring or editing a legacy spec: `python tools/run_check.py extra FILE --ids ID` (seeds 3, 8, 13,
+  24, 55, 4, 5, 6, 7 and 9).

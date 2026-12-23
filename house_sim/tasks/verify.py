@@ -297,6 +297,16 @@ def idle(env, task):
     return env.evaluate()
 
 
+def idle_meets_goal(env, task):
+    """Whether a robot that only waits, and declares done at its best moment, meets the goal: at the start or at a
+    sample of idle_rollout. A legacy episode is judged at done, without a settle, so a sample the settle undoes counts
+    too."""
+    if env.evaluate()["success"]:
+        return True
+    _, facts = idle_rollout(env, task)
+    return bool(facts["passes_at"] or facts["unconfirmed"])
+
+
 def temporal_lint(env, task):
     """(errors, warnings) of the temporal keys on the initial state: a never predicate without an "after" window that
     already holds is an error (it is violated before the robot acts); a milestone that already holds is a warning (it
@@ -612,6 +622,31 @@ def _verify_legacy(spec, seeds=SEEDS, perception=None, camera=None, gen=None):
     record["passed"] = bool(record["trials"]) and all(t["passed"] for t in record["trials"])
     record["fidelity"] = spec.get("fidelity", "S")
     return record
+
+
+def unearned(spec, seeds):
+    """What passes on these seeds and must not: idle and each wrong plan of a legacy spec, run as run_trial runs them
+    (the spec's own perception and camera) but without the reference. {"catalog_id", "passes": [{"seed", "plan"}],
+    "not_built": [{"seed", "error"}], "errors": [{"seed", "error"}]}: a scene that cannot be built on a seed shows
+    nothing about the spec; anything else that raises left the seed unchecked."""
+    out = {"catalog_id": spec.get("catalog_id"), "passes": [], "not_built": [], "errors": []}
+    for seed in seeds:
+        try:
+            config, task, oracle = build(spec, seed)
+        except SpecError as exc:
+            out["not_built"].append({"seed": seed, "error": str(exc)[:200]})
+            continue
+        mode = task.get("perception") or "oracle"
+        try:
+            if idle_meets_goal(make_env(config, task, seed, perception=mode), task):
+                out["passes"].append({"seed": seed, "plan": "idle"})
+            for item in oracle["wrong"]:
+                record = wrong_plan_record(make_env(config, task, seed, perception=mode), item, oracle["bindings"])
+                if not record["fails"]:
+                    out["passes"].append({"seed": seed, "plan": record["name"]})
+        except Exception as exc:            # noqa: BLE001  (reported: one seed's defect hides no other seed)
+            out["errors"].append({"seed": seed, "error": "{}: {}".format(type(exc).__name__, exc)[:200]})
+    return out
 
 
 def spec_hash(spec):
@@ -1274,6 +1309,7 @@ def idle_rollout(env, task, horizon_s=None):
     if projections.times[-1] < float(env.world.s.get("time_s", 0.0) or 0.0) - 1e-9:
         projections.add(counterfactual.project(env.world.s))
     env.idle = projections
+    projections.meta["passes_at"] = passes[:10]     # kept with a cached rollout: eval/run.py episode_vacuous
     return projections, {"fails": not passes, "samples": samples, "projections": len(projections),
                          "passes_at": passes[:10], "unconfirmed": unconfirmed[:10], "horizon_s": horizon,
                          "digest": projections.digest()}

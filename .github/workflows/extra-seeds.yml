@@ -1,0 +1,62 @@
+# Seeds the verifier never looked at. The legacy specs (schema 2 and 3) are verified on five fixed seeds only; once a
+# week this runs idle and each of their wrong plans, without the references, on ten other public seeds, and fails when
+# one of them meets the goal there: its log and artifact list each one, for the spec's owner (tools/run_check.py extra).
+# Not a pull request check: what it finds is a property of a spec on a new house, not of a change.
+name: extra seeds
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extra:
+    name: extra seeds (${{ matrix.shard }}/4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      HOUSE_AI_FORBID_NETWORK: "1"
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: throwaway home (the user's ~/.house_ai is never involved)
+        run: |
+          mkdir -p "$RUNNER_TEMP/home"
+          echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
+
+      - name: empty folders git does not carry
+        run: mkdir -p tasks/templates house_sim/data/actions
+
+      # run N looks at seeds 10N to 10N + 9: new houses every week, and the same ones when a run is repeated
+      - name: idle and the wrong plans on ten new seeds
+        run: >
+          python tools/run_check.py extra --all --shard ${{ matrix.shard }}/4 --workers 4
+          --seeds $(seq $((GITHUB_RUN_NUMBER * 10)) $((GITHUB_RUN_NUMBER * 10 + 9)))
+          --json "$RUNNER_TEMP/extra_seeds.json"
+
+      - name: keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extra-seeds-${{ matrix.shard }}
+          path: ${{ runner.temp }}/extra_seeds.json
+          if-no-files-found: ignore

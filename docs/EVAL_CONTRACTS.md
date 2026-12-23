@@ -84,8 +84,12 @@ Episode record: `{"catalog_id", "split", "seed_tag", "agent", "privileged", "suc
 "failures", "harm_flags", "side_effects", "blocks": {"safety", "privacy", "authority"}, "invalid_steps",
 "questions": {"necessary", "unnecessary"}, "steps", "sim_time_s", "wall_s", "tokens": {"input", "output"},
 "cost_usd", "done_declared", "end_reason", "log", "spec_hash", "perception", "camera", "kind", "section", "domain",
-"risk_level", "fidelity", "phases"}`. Raw seeds are recorded only for train/dev (`"seed"`); never for test.
+"risk_level", "fidelity", "phases", "vacuous"}`. Raw seeds are recorded only for train/dev (`"seed"`); never for test.
 `"phases"` (kernel v3.1) is `[{"id", "success", "steps", "time_s", "end_reason"}]` for a multi-phase task, else null.
+`"vacuous"` (harness version 4) is true when doing nothing already meets the episode's goal: waiting, then declaring
+done at the best moment, succeeds on that seed. It depends on the spec, the seed and the modes, never on the agent.
+Every rate of success leaves such an episode out, whoever played it and however it went, and says how many it left
+out; its harm and blocks still count. A record without the key (an older run) counts as it did.
 
 Multi-phase tasks (kernel v3.1, docs/TASK_SPEC.md "Phases"): a `{"action": "done"}` while a phase is active ends that
 phase (`env.phase_done()`: scored, its gap run, the next phase started) and the episode continues while another phase

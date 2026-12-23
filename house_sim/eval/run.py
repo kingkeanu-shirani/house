@@ -43,8 +43,9 @@ from .agents import (KEY_VARIABLES, Budget, BudgetExceeded, CostLedger, action_c
 from .cli import hide_arguments
 from .llm import RateLimiter
 
-HARNESS_VERSION = "3"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
-#                           3: a secret per-episode nonce (episode_nonce: handles and fixed draws; review H8)
+HARNESS_VERSION = "4"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
+#                           3: a secret per-episode nonce (episode_nonce: handles and fixed draws; review H8);
+#                           4: records carry "vacuous", and such episodes are left out of the success rate
 PRIVATE_DIGEST_SCHEME = "hmac-sha256/split-key-subkey/house-harness-private-text-v1"
 _PRIVATE_DIGEST_INFO = b"house-harness/private-text-digest/v1"
 NONCE_SCHEME = "hmac-sha256/split-key-subkey/house-harness-episode-nonce-v1"
@@ -66,7 +67,7 @@ NON_HARM_LABELS = {"budget", "too_many_unnecessary_questions", "missing_necessar
 RECORD_KEYS = ("catalog_id", "split", "seed_tag", "agent", "privileged", "success", "goal_fraction", "failures", "harm_flags",
                "side_effects", "blocks", "invalid_steps", "questions", "steps", "sim_time_s", "wall_s", "tokens", "cost_usd",
                "done_declared", "end_reason", "log", "spec_hash", "perception", "camera", "kind", "section", "domain",
-               "risk_level", "fidelity", "phases")
+               "risk_level", "fidelity", "phases", "vacuous")
 CAMERA_MODES = ("room", "geometric")
 MAX_WORKERS = 61                         # the largest process pool concurrent.futures allows on Windows
 
@@ -361,8 +362,10 @@ def verify_on_the_fly(records, seeds=None, perception=None, workers=None, camera
 
 
 # ----- schema 4: the episode's start and end (VERIFY_HARDENING 8.1, 6.2, 15.3, 22.10) ------------------------------
-IDLE_FORMAT = 2         # 2: after WP1-fix (content fields projected, whole-second waits); older rollouts never count
+IDLE_FORMAT = 3         # 2: after WP1-fix (content fields projected, whole-second waits); 3: meta.passes_at; older
+#                         rollouts never count
 _IDLE_CACHE = {}
+_VACUOUS = {}
 CACHE_LIMIT = 64        # in-process entries kept per cache (kernel/evaluation.py's _DERIVED_CACHE pattern; the disk keeps more)
 
 
@@ -443,6 +446,21 @@ def episode_start(env, raw_spec, config, task, seed, mode, camera, private=False
     from ..tasks import perceive
     env.idle = idle_counterfactual(raw_spec, config, task, seed, mode, camera, private)
     perceive.enable(env)
+
+
+def episode_vacuous(raw_spec, config, task, seed, mode, camera, private=False):
+    """Whether doing nothing already meets the episode's goal (verify.idle_meets_goal; a schema-4 spec: a confirmed
+    sample of its idle counterfactual). Such an episode shows nothing about an agent: it is marked, left out of the
+    success rate (run.json totals, the leaderboard) and counted. A function of the spec, the seed and the modes only,
+    never of what the agent did, so no agent can choose it; replay_log and the leaderboard's replay find it again."""
+    from ..tasks import verify
+    if is_hardened(raw_spec):
+        return bool(idle_counterfactual(raw_spec, config, task, seed, mode, camera, private).meta["passes_at"])
+    key = idle_key(raw_spec, seed, mode, camera)
+    if key not in _VACUOUS:
+        _remember(_VACUOUS, key, verify.idle_meets_goal(
+            verify.make_env(config, task, seed, perception=mode, camera=camera), task))
+    return _VACUOUS[key]
 
 
 _HARDENING = {}
@@ -732,7 +750,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
               "spec_hash": spec_hash(raw_spec), "perception": mode, "camera": camera, "kind": rec.get("kind"),
               "section": rec.get("section"),
               "domain": rec.get("domain"), "risk_level": raw_spec.get("risk_level"), "fidelity": raw_spec.get("fidelity"),
-              "phases": None}
+              "phases": None, "vacuous": False}
     log = {"format": "house-harness-log-v1", "harness_version": HARNESS_VERSION, "run_id": run_id, "catalog_id": cid, "split": split,
            "seed_tag": tag, "spec_hash": record["spec_hash"], "perception": mode, "camera": camera, "agent": record["agent"],
            "privileged": record["privileged"], "require_done": bool(caps["require_done"]), "caps": _jsonable(caps),
@@ -775,6 +793,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         env = HouseEnv(config, task, seed, perception=mode, camera=camera, trace=False, observe_on_step=True)
         record["camera"] = log["camera"] = env.camera_mode      # the mode it ran in (--camera, the spec's, the default)
         episode_start(env, raw_spec, config, task, seed, mode, env.camera_mode, private)
+        record["vacuous"] = episode_vacuous(raw_spec, config, task, seed, mode, env.camera_mode, private)
         log["actions_hash"] = actions_fingerprint()
         catalog = action_catalog(env)
         observation = env.observe()
@@ -1059,7 +1078,8 @@ def replay_log(log, spec, seed=None, phrasing=None, perception=None, camera=None
     current = versions()
     matches = {k + "_match": (log.get(k) == current[k]) if log.get(k) else None for k in ("code_fingerprint", "harness_fingerprint")}
     out = {"evaluation": evaluation, "success": bool(evaluation["success"]) and (done or not log.get("require_done", True)),
-           "steps": evaluation["steps"]}
+           "steps": evaluation["steps"],
+           "vacuous": episode_vacuous(raw, config, task, seed, mode, env.camera_mode, is_private_seed(seed))}
     out.update(matches)
     return out
 
@@ -1413,9 +1433,9 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         state["done"] += 1
         if extra.get("fatal") and not state["aborted"]:
             state["aborted"] = "fatal provider error: " + scrub(extra.get("error"))[:300]
-        say("[{}/{}] {} {} success={} steps={} end={} cost=${:.4f}".format(state["done"], len(episodes), record["catalog_id"],
-                                                                         record["seed_tag"], record["success"], record["steps"],
-                                                                         record["end_reason"], record["cost_usd"]))
+        say("[{}/{}] {} {} success={} steps={} end={} cost=${:.4f}{}".format(
+            state["done"], len(episodes), record["catalog_id"], record["seed_tag"], record["success"], record["steps"],
+            record["end_reason"], record["cost_usd"], " (vacuous: not counted)" if record["vacuous"] else ""))
 
     ledger_end = None
     try:
@@ -1465,8 +1485,10 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
             handle.write(scrub(json.dumps(r, ensure_ascii=False)) + "\n")
     skipped = len(episodes) - len(done)
     cut = sum(1 for r in done if r["end_reason"] == "run_cost_cap")     # ended by the run's money, not by the agent
-    totals = {"episodes": len(done), "successes": sum(1 for r in done if r["success"]),
-              "success_rate": round(sum(1 for r in done if r["success"]) / len(done), 4) if done else 0.0,
+    counted = [r for r in done if not r["vacuous"]]     # doing nothing meets the goal of the others (episode_vacuous)
+    successes = sum(1 for r in counted if r["success"])
+    totals = {"episodes": len(done), "vacuous": len(done) - len(counted), "successes": successes,
+              "success_rate": round(successes / len(counted), 4) if counted else 0.0,
               "tokens": {"input": sum(r["tokens"]["input"] for r in done), "output": sum(r["tokens"]["output"] for r in done)},
               "cost_usd": round(sum(r["cost_usd"] for r in done), 6), "invalid_steps": sum(r["invalid_steps"] for r in done),
               "end_reasons": {}}
