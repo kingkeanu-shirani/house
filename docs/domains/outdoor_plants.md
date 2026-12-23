@@ -345,7 +345,8 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
 * **Water and soil balance.** A seed tray's bottom tray holds 3 cm; the rest runs over the rim (a spill indoors). A topped-up
   tray holds the mixture of both mixes, a full one takes none. `repot` keeps the root ball's water and adds what the bag
   gave, nearly dry: water it in afterwards. Leaves that fall or are raked into a pool stay in `debris_kg` and `debris_grid`.
-* **Refusals instead of crashes**: patches off the lawn, lists of the wrong length or type, a product that is only a name.
+* **Refusals instead of crashes**: patches and areas off the lawn (an area that is partly on it covers that part), lists of
+  the wrong length or type, a product that is only a name.
 * A plant set into a hole dug in the lawn stands in the yard with a root zone of its own (`medium`, the hole's volume at the
   turf's moisture). `rake` takes a lawn patch as `cell=[c,r]` (the engine accepts only text as `destination`).
 
@@ -354,7 +355,8 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
 * **Slow dynamics** (plant water use, growth, drying, compost, lawn growth, fire-pit cooling, de-icers,
   pool debris) are kernel periodic systems (`@system(..., period=600)`): each runs once per 600 s of
   simulated time with `dt` = the accumulated time, and every rate is per day/hour (linear) or a closed-form
-  exponential, so the result does not depend on how the engine slices time. A two-week wait costs ~2000
+  exponential, so the result does not depend on how the engine slices time, up to the rounding of the stored values
+  (soil moisture: see the known limits below). A two-week wait costs ~2000
   slow steps per system. Event-sensitive effects (rain/snow wetting, wind gusts, running sprinklers and
   irrigation controllers) stay per 30 s substep but are O(1) in calm dry weather with no emitter running.
 * **Performance contract**: no system walks every entity on a tick. Systems use cached static indexes
@@ -1276,8 +1278,8 @@ Secondary entries (`outdoor_plants__secondary.jsonl`, owned by other domains) re
 * Leaf-pile scattering in wind is 15 %/30 s per 6 m/s of gust above 6 m/s, scaled by substep length.
 * Soil moisture is stored to 4 decimals and rounded at every 600 s tick, and an in-ground shrub's change under 1e-4 is not
   written: a bed that loses less than 0.007 a day (a big one without thirsty plants) and a shrub that loses less than
-  0.014 do not dry at all over days of simulated time. Storing more decimals moves the pinned state digests of every
-  house.
+  0.014 do not dry at all over days of simulated time. Storing more decimals moves pinned state digests
+  (tests/data/room_golden.json: the waits of seeds 1 and 2), so it waits for a reviewed re-record.
 * `_op_status` of a paved surface follows new snow and ice within 600 s, a natural thaw only once something acts on the
   surface (a schema-4 evaluation recomputes it).
 * Tier 1: only `mow` walks the ground it works (a motion record); raking, edging, aerating, overseeding and spreading
