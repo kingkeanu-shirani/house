@@ -247,6 +247,8 @@ def _charging_step(w, dt, tick):
         C.set_if(w, eid, "charge_status", status)
         if best and watts > 0:
             src = feeder(state, best[0])
+            if level_key(ents[src]):        # a battery gives what is stored or used: nothing once the device is full
+                watts = min(watts, (new - level) * cap * 3600.0 / dt + consumption)
             loads[src] = loads.get(src, 0.0) + watts / max(0.5, C.num(ents[best[0]].get("efficiency"), 0.87))
         if rec.get("ev"):
             _ev_session(w, eid, new)
