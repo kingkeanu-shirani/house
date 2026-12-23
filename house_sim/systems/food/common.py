@@ -329,6 +329,29 @@ def vessel_reach(ctx, vessel):
     return rec
 
 
+def overflow(w, vessel, fid):
+    """What was just put in a vessel (fid) and does not fit runs over its rim; returns the grams spilled."""
+    if fid == vessel:           # ice that went into a bowl's water bath is no food of its own
+        return 0.0
+    rec, cap = w.ent(fid), M.capacity_ml(w.ent(vessel))
+    over, loss = M.vessel_food_ml(w.s, vessel) - cap, 0.0
+    if cap > 0 and over > 1e-6:
+        loss = min(M.qty(rec), over * M.density(rec))
+        kind, phase = M.kind(rec), M.food(rec).get("phase", "solid")
+        M.set_qty(w, fid, M.qty(rec) - loss)
+        M.spill(w, vessel, kind, loss, phase)
+    M.update_fill(w, vessel)
+    return loss
+
+
+def solids_to_drain(w, drain, rec, grams):
+    """Food washed or poured down a drain: anything but a liquid clogs it (food.solids_down_drain), unless the sink has
+    a disposal. Food that merely lies in the sink has gone nowhere."""
+    if (M.food(rec) or {}).get("phase") != "liquid" and not w.ent(drain).get("disposal"):
+        m = w.mut(drain)
+        m["_solids_g"] = round(float(m.get("_solids_g", 0.0)) + float(grams), 1)
+
+
 def dims_mm(rec):
     f = M.food(rec) or {}
     if f.get("piece_mm") and int(f.get("pieces", 1) or 1) > 1:

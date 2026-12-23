@@ -126,9 +126,6 @@ def _after_place(ctx, result):
             M.conform_to_vessel(w, eid)       # a pile tipped into a bowl takes the bowl's floor
         if rec.get("liner") and (parent.get("category") in ("cookware", "bakeware")):
             w.mut(dest)["lined"] = True
-        if parent.get("drain") and M.food(rec) and not parent.get("disposal"):
-            m = w.mut(dest)
-            m["_solids_g"] = round(float(m.get("_solids_g", 0.0)) + M.qty(rec), 1)
     elif dest in w.s["rooms"] and M.food(rec) and not rec.get("package"):
         floor = "floor_" + dest
         if floor in w.s["entities"]:

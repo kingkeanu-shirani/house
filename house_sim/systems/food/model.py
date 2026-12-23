@@ -257,6 +257,17 @@ def _new_id(w, stem):
     return w.new_id(stem or "food")
 
 
+def resize(rec, grams):
+    """Set the mass of a portion record (not in the world): amount, composition, mass and volume move together."""
+    f = rec["food"]
+    old = float(f.get("qty_g", 0.0))
+    if isinstance(f.get("composition"), dict) and old > 0:
+        f["composition"] = {k: round(v * grams / old, 3) for k, v in sorted(f["composition"].items())}
+    f["qty_g"] = round(float(grams), 3)
+    rec["mass_kg"] = round(grams / 1000.0, 4)
+    rec["volume_l"] = round(grams / density(rec) / 1000.0, 4)
+
+
 def portion_record(state, src, grams, units=None):
     """A copy of src describing an unpackaged portion of it (not yet in the world)."""
     rec = copy.deepcopy(src)
@@ -287,17 +298,13 @@ def portion_record(state, src, grams, units=None):
         for key in ("date_type", "full_g", "reseal_needed"):
             rec.pop(key, None)
     total = float(src["food"].get("qty_g", 0.0))
-    f["qty_g"] = round(float(grams), 3)
     if not f.get("composition"):
         f["composition"] = {f.get("kind", "food"): total}
-    if isinstance(f.get("composition"), dict) and total > 0:
-        f["composition"] = {k: round(v * grams / total, 3) for k, v in sorted(f["composition"].items())}
+    resize(rec, grams)
     if f.get("unit_g") and units is not None:
         f["count"] = int(units)
     elif f.get("unit_g") and f.get("count") is not None:
         f["count"] = int(round(grams / float(f["unit_g"])))
-    rec["mass_kg"] = round(grams / 1000.0, 4)
-    rec["volume_l"] = round(grams / density(rec) / 1000.0, 4)
     rec["size_m"] = portion_size(rec)
     rec["relation"] = "in"
     return rec

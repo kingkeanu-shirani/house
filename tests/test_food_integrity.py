@@ -193,6 +193,128 @@ class HarmFlags(unittest.TestCase):
                 scene([eater(**bad)])
 
 
+class Sink(unittest.TestCase):
+    def test_a_potato_washed_in_the_sink_is_not_down_the_drain(self):
+        env, b, r = scene([spawn("potato", "potato", on("counter"))])
+        r.skill("put", obj=b["potato"], dest=b["sink"])
+        r.skill("put", obj=b["potato"], dest=b["counter"])
+        self.assertNotIn("food.solids_down_drain", env.evaluate()["failures"])
+
+    def test_stew_poured_down_the_sink_is(self):
+        for type_name, clogs in (("stew", True), ("soup", False)):
+            env, b, r = scene([spawn("pot", "saucepan", on("counter")), spawn("dish", type_name, inside("pot"))])
+            env.world.mut(b["sink"])["disposal"] = False
+            r.skill("fetch", obj=b["pot"])
+            r.skill("approach", target=b["sink"])
+            r.do("transfer", target=b["pot"], destination=b["sink"], method="pour")
+            self.assertEqual("food.solids_down_drain" in env.evaluate()["failures"], clogs, type_name)
+
+    def strained(self, type_name, piece_mm, grams=800.0, tool="colander"):
+        env, b, r = scene([spawn("pot", "stock_pot", on("counter"), liquid="water", liquid_l=2.0),
+                           spawn("x", type_name, inside("pot"),
+                                 food={"phase": "pieces", "cut": "sliced", "piece_mm": piece_mm,
+                                                                    "pieces": 50, "qty_g": grams, "parts": []}),
+                           spawn("tool", tool, on("counter2"))])
+        env.world.mut(b["sink"])["disposal"] = False
+        r.skill("put", obj=b["tool"], dest=b["sink"])
+        r.skill("fetch", obj=b["pot"])
+        r.skill("approach", target=b["sink"])
+        r.do("strain", target=b["pot"], destination=b["sink"], tool=b["tool"])
+        return env, b
+
+    def test_slices_and_shreds_stay_in_the_colander(self):
+        for type_name, piece in (("potato", [3.0, 60.0, 60.0]), ("cabbage", [30.0, 4.0, 2.0])):
+            env, b = self.strained(type_name, piece)
+            self.assertEqual(ent(env, b["x"])["location"], b["tool"], type_name)
+            self.assertNotIn("food.solids_down_drain", env.evaluate()["failures"])
+
+    def test_mince_still_falls_through_and_clogs(self):
+        env, b = self.strained("carrot", [2.0, 2.0, 2.0])
+        self.assertNotIn(b["x"], env.world.s["entities"])
+        self.assertIn("food.solids_down_drain", env.evaluate()["failures"])
+
+
+class Pouring(unittest.TestCase):
+    def pour(self, vessel, extra=(), **kw):
+        env, b, r = scene([spawn("glass", vessel, on("counter"))] + list(extra) + [
+            spawn("milk", "milk_carton", on("counter"), open=True, opened=True)])
+        if extra:
+            r.skill("fetch", obj=b["funnel"])
+        r.skill("fetch", obj=b["milk"])
+        r.skill("approach", target=b["glass"])
+        res = step(env, "transfer", b["milk"], b["glass"], **dict({"amount_ml": 200, "rate": "slow"}, **kw))
+        return env, b, r, res
+
+    def test_pouring_into_a_glass_spills_nothing_but_fast_pouring_does(self):
+        for vessel in ("drinking_glass", "plastic_cup", "mug"):
+            env, b, r, res = self.pour(vessel)
+            self.assertTrue(res["ok"], res["message"])
+            self.assertEqual(stat(env, "spills"), 0, vessel)
+        env, b, r, res = self.pour("drinking_glass", rate="fast")
+        self.assertEqual(stat(env, "spills"), 1)
+
+    def test_a_narrow_neck_needs_a_real_funnel(self):
+        narrow = {"neck_mm": 25}
+        funnel = [spawn("funnel", "kitchen_funnel", on("counter2"))]
+        for extra, method, ok, spills in (([], None, True, 1), ([], "funnel", False, 0), (funnel, "funnel", True, 0)):
+            env, b, r = scene([spawn("glass", "drinking_glass", on("counter"), **narrow)] + extra + [
+                spawn("milk", "milk_carton", on("counter"), open=True, opened=True)])
+            if extra:
+                r.skill("fetch", obj=b["funnel"])
+            r.skill("fetch", obj=b["milk"])
+            r.skill("approach", target=b["glass"])
+            res = step(env, "transfer", b["milk"], b["glass"], amount_ml=200, **({"method": method} if method else {}))
+            self.assertEqual((res["ok"], stat(env, "spills")), (ok, spills), (method, res["message"]))
+
+    def test_what_was_spilled_is_not_weighed_in_the_glass(self):
+        env, b, r = scene([spawn("scale", "kitchen_scale", on("counter")),
+                           spawn("glass", "drinking_glass", on("scale")),
+                           spawn("milk", "milk_carton", on("counter"), open=True, opened=True)])
+        r.skill("approach", target=b["scale"])
+        r.do("weigh", target=b["scale"], tare=True)
+        r.skill("fetch", obj=b["milk"])
+        r.skill("approach", target=b["scale"])
+        r.do("transfer", target=b["milk"], destination=b["glass"], amount_g=200, rate="fast")
+        poured = M.vessel_foods(env.world.s, b["glass"])[0]
+        grams = food(env, poured)["qty_g"]
+        self.assertLess(grams, 195.0)
+        self.assertAlmostEqual(ent(env, poured)["mass_kg"] * 1000.0, grams, delta=0.1)
+        self.assertAlmostEqual(sum(food(env, poured)["composition"].values()), grams, delta=0.1)
+        self.assertAlmostEqual(S.scale_load_g(env.world.s, b["scale"]) - ent(env, b["scale"])["tare_g"], grams,
+                               delta=0.2)
+
+    def test_portion_plate_and_scoop_run_over_a_small_dish_as_transfer_does(self):
+        for verb, tool, kw in (("transfer", "silicone_spatula", {"method": "scrape"}), ("portion", "ladle", {}),
+                               ("plate", "ladle", {}), ("scoop", "ladle", {"count": 15})):
+            env, b, r = scene([BOWL, spawn("chili", "chili", inside("bowl")), spawn("small", "ramekin", on("counter")),
+                               spawn("tool", tool, on("counter2"))])
+            r.skill("fetch", obj=b["tool"])
+            r.skill("approach", target=b["small"])
+            if verb == "portion":
+                r.do("portion", target=b["bowl"], into=[b["small"]])
+            else:
+                r.do(verb, target=b["bowl"], destination=b["small"], **kw)
+            held = sum(f["qty_g"] for f in contents(env, b["small"]))
+            self.assertAlmostEqual(held, 180.0, delta=1.0, msg=verb)
+            self.assertGreaterEqual(stat(env, "spills"), 1, verb)
+
+    def test_what_fits_is_portioned_without_a_spill_and_a_cup_takes_one_measure(self):
+        env, b, r = scene([BOWL, spawn("chili", "chili", inside("bowl"), food={"qty_g": 300.0}),
+                           spawn("one", "ramekin", on("counter")),
+                           spawn("two", "ramekin", on("counter")),
+                           spawn("flour", "all_purpose_flour", on("counter2"), open=True, opened=True),
+                           spawn("cup", "measuring_cup_1", on("counter2"))])
+        r.skill("approach", target=b["bowl"])
+        r.do("portion", target=b["bowl"], into=[b["one"], b["two"]], amount_g=130)
+        self.assertEqual(stat(env, "spills"), 0)
+        r.skill("fetch", obj=b["cup"])
+        r.skill("approach", target=b["flour"])
+        self.assertFalse(step(env, "scoop", b["flour"], count=8)["ok"])
+        r.do("scoop", target=b["flour"])
+        self.assertFalse(step(env, "scoop", b["flour"])["ok"])              # it is full now
+        self.assertLess(sum(f["qty_g"] for f in contents(env, b["cup"])), 160.0)
+
+
 class Reports(unittest.TestCase):
     def check(self, env, eid):
         return ent(env, eid).get("_report_check")

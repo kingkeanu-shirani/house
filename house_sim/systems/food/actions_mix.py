@@ -106,7 +106,7 @@ def crack_egg(ctx):
     portion["is_a"] = ["portable_object", "object"]
     portion["perishable"] = True
     if spilled:
-        pf["qty_g"] = round(content - spilled, 2)
+        M.resize(portion, content - spilled)
         M.spill(w, dest, "raw_egg", spilled, "liquid")
         M.add_contam(w, w.ent(dest).get("location") if w.ent(dest).get("location") in w.s["entities"] else dest, "raw_meat", 0.3)
     new = X.add(w, portion, dest, "in")
@@ -616,12 +616,15 @@ def strain(ctx):
     for fid in foods:
         rec = w.ent(fid)
         f = rec["food"]
-        size = min(f.get("piece_mm") or [v * 1000 for v in (rec.get("size_m") or [0.05, 0.05, 0.05])])
-        if f.get("phase") == "liquid" or f.get("kind") in ("fat", "bacon_grease", "oil", "olive_oil", "vegetable_oil") or size <= mesh:
+        # a piece falls through a hole only when two of its dimensions fit (a thin slice lies flat on the holes)
+        size = sorted(f.get("piece_mm") or [v * 1000 for v in (rec.get("size_m") or [0.05, 0.05, 0.05])])[1]
+        if f.get("phase") == "liquid" or size < mesh or \
+                f.get("kind") in ("fat", "bacon_grease", "oil", "olive_oil", "vegetable_oil"):
             grams = M.qty(rec)
             if f.get("kind") in ("fat", "bacon_grease", "oil", "olive_oil", "vegetable_oil") or (f.get("composition") or {}).get("fat"):
                 fat_g += grams if f.get("kind") in ("fat", "bacon_grease", "oil", "olive_oil", "vegetable_oil") else float(f["composition"]["fat"])
             if to_drain:
+                C.solids_to_drain(w, dest, rec, grams)
                 M.destroy_food(w, fid)
             else:
                 portion, grams = M.take(w, fid, grams)
@@ -703,8 +706,8 @@ def sift(ctx):
     dw = float((drec.get("size_m") or [0.25])[0])
     if sw > dw:
         spill = 0.04 * grams
-        pf["qty_g"] = round(grams - spill, 2)
         M.spill(w, dest, k, spill, "powder")
+    M.resize(portion, grams - spill)
     new = X.add(w, portion, dest, "in")
     M.contact(w, tool_id, new, 0.4)
     C.seconds(ctx, 10.0 + C.pour_ml(srec, grams) / 27.0)     # by volume (~ grams / 15 for flour)
