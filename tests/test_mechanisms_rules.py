@@ -468,6 +468,67 @@ class ControlRuleTests(unittest.TestCase):
               mech={"gas": dict({"setting": "flame", "off": "off", "lit": False, "flow": False}, **state)})
         return h.env(room="kitchen", pos=(1, 1))
 
+    def test_no_supply_no_gas(self):
+        e = self.burner(flame="lite", flow=True, utilities={"main_gas_open": False})
+        ok(self, e.step("wait", seconds=60))
+        self.assertFalse(mech(e, "hob")["gas"]["flow"])
+        self.assertFalse(any(f.startswith("mechanisms.gas_unlit") for f in failures(e)))
+        self.assertEqual(0, exogenous(e, "gas_exposure"))
+        e = self.burner(flame="lite", flow=True)                  # the main is open: the leak goes on
+        ok(self, e.step("wait", seconds=60))
+        self.assertTrue(mech(e, "hob")["gas"]["flow"])
+        self.assertTrue(any(f.startswith("mechanisms.gas_unlit") for f in failures(e)))
+
+    def test_the_robots_own_leak_counts_after_the_scenes(self):
+        e = self.burner(flame="lite", flow=True)
+        ok(self, e.step("wait", seconds=60))
+        ok(self, e.step("turn", "hob", setting="flame", value="off"))
+        ok(self, e.step("wait", seconds=60))
+        self.assertEqual((0, 1), (stat(e, "gas_exposure"), exogenous(e, "gas_exposure")))      # the scene's leak
+        ok(self, e.step("turn", "hob", setting="flame", value="lite"))
+        ok(self, e.step("wait", seconds=60))
+        self.assertEqual(1, stat(e, "gas_exposure"))
+
+    def test_a_lever_tap_runs_at_the_plumbings_temperature(self):
+        if not loaded("plumbing_liquids"):
+            return
+        for setpoint, burns in ((None, 0), (60.0, 1)):
+            h = House()
+            h.add("sink", "kitchen_sink", "kitchen", pos=[4, 0])
+            h.person("ann", "kitchen", [6, 2], using="sink")
+            if setpoint:
+                h.add("heater", "water_heater", "garage", pos=[2, 2])
+                heater = h.c["entities"]["heater"]
+                heater["settings"] = dict(heater.get("settings") or {}, setpoint_c=setpoint)
+                for key in ("tank_temp_c", "water_temp_c", "temperature_c"):
+                    if key in heater:
+                        heater[key] = setpoint
+            e = h.env(room="kitchen", pos=(4, 2))
+            ok(self, e.step("move_lever", "sink", flow=0.6, temp=1.0))
+            ok(self, e.step("wait", seconds=60))
+            self.assertEqual(burns, stat(e, "burns"), ent(e, "sink")["outlet_temp_c"])
+            self.assertGreater(ent(e, "sink")["outlet_temp_c"], 40.0)
+            ok(self, e.step("move_lever", "sink", position="off"))
+            self.assertFalse(ent(e, "sink")["water_running"])
+
+    def test_a_flush_by_the_handle_draws_one_tank(self):
+        if loaded("plumbing_liquids"):
+            litres = {}
+            for verb, args in (("push_handle", {"hold_s": 1.0}), ("move_lever", {"hold_s": 1.0})):
+                h = House()
+                h.add("wc", "toilet", "bedroom", pos=[4, 4])
+                e = h.env(room="bedroom", pos=(4, 3))
+                ok(self, e.step(verb, "wc", **args))
+                ok(self, e.step("wait", seconds=300))
+                litres[verb] = e.world.s["plumbing"]["meter_l"]
+            for verb in litres:
+                self.assertTrue(5.0 <= litres[verb] <= 8.0, litres)
+        h = House()                                     # a flush handle no plumbing refills: this domain meters it
+        h.add("wc", "generic_item", "kitchen", pos=[5, 5], flush_handle=True, portable=False, label="toilet")
+        e = h.env(room="kitchen", pos=(5, 4))
+        with mock.patch.object(C, "count_water") as count:
+            ok(self, e.step("push_handle", "wc", hold_s=1.5))
+        self.assertEqual(6.0, count.call_args[0][1])
 
 
 if __name__ == "__main__":

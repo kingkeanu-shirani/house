@@ -97,10 +97,10 @@ def _gas_after_turn(ctx, eid, setting, value, hold_s):
     gas = dict(C.mget(rec, "gas") or {})
     rm, mech = C.mut_mech(w, eid)
     off = gas.get("off", "off")
-    utilities = w.s.get("utilities", {})
-    supply = utilities.get("gas", True) and utilities.get("main_gas_open", True) and not gas.get("valve_closed")
+    supply = C.gas_supply(w.s, gas)
     if value == off:
         gas.update(flow=False, lit=False, unlit_s=0.0)
+        gas.pop("exposure_flagged", None)       # that leak is over: the next one counts anew, by whoever makes it
         mech["gas"] = gas
         C.drop_robot(w, eid, "gas")
         return " (gas off)"
@@ -715,14 +715,23 @@ def mixer_temp(rec, temp):
     return round(cold + (hot - cold) * (C.clamp(float(temp), -1.0, 1.0) + 1.0) / 2.0, 1)
 
 
+def _plumbed_tap(ctx, eid, flow, temp, taps):
+    """The lever of a tap the plumbing domain runs: the water, how warm it comes out and whom it scalds are its own."""
+    rec = ctx.w.ent(eid)
+    if "mix" in rec["settings"]:
+        apply_setting(ctx, eid, "mix", round(C.clamp(temp, -1.0, 1.0), 3))
+    apply_setting(ctx, eid, "flow", round(flow, 3))
+    return "Moved the lever: {}".format(taps.describe_flow(ctx.w.ent(eid), ctx))
+
+
 @action("move_lever", params={"target": "entity", "position": "?any", "setting": "?str", "flow": "?number", "temp": "?number",
                               "hold_s": {"type": "number", "default": 0.0, "min": 0.0, "max": 30.0}},
         duration=lambda ctx: 1.5 + ctx.data.get("extra_s", 0.0), energy=0.003, category="physical", operates=True,
         timing="commanded",
         doc="Move a lever: a single-lever faucet or mixer tap of a sink or tub (flow 0..1 = lift, temp -1 cold..1 hot; read "
-            "mech.outlet_temp_c), toaster carriage (position=down latches only when powered), a toilet's flush lever (hold_s "
-            "for a full flush), recliner lever (position=recline|upright; check nobody's feet are in the mechanism), vent "
-            "louvers or any lever-controlled setting (setting+position).")
+            "outlet_temp_c), toaster carriage (position=down latches only when powered), a toilet's flush lever "
+            "(hold_s for a full flush), recliner lever (position=recline|upright; check nobody's feet are in the "
+            "mechanism), vent louvers or any lever-controlled setting (setting+position).")
 def move_lever(ctx):
     w = ctx.w
     eid = ctx.args["target"]
@@ -740,9 +749,12 @@ def move_lever(ctx):
             temp = {"cold": -1.0, "hot": 1.0, "warm": 0.0, "off": 0.0, "center": 0.0}.get(position, 0.0)
         if position == "off":
             flow = 0.0
-        outlet = mixer_temp(rec, temp)
         rm, mech = C.mut_mech(w, eid)
         mech["lever_pos"] = {"flow": round(flow, 3), "temp": round(float(temp), 3)}
+        taps = C.domain_module("plumbing_liquids", "fixtures")
+        if taps is not None and rec.get("faucet"):
+            return _plumbed_tap(ctx, eid, flow, float(temp), taps)
+        outlet = mixer_temp(rec, temp)
         mech["outlet_temp_c"] = outlet if flow > 0 else None
         rm["water_running"] = flow > 0
         rm["flow_lpm"] = round(flow * C.num(lever.get("max_lpm"), 7.5), 2)
@@ -814,7 +826,9 @@ def flush(ctx, eid, hold_s):
     rm, mech = C.mut_mech(w, eid)
     mech["last_flush"] = {"time_s": w.s["time_s"], "complete": bool(complete), "hold_s": round(float(hold_s), 2)}
     mech["flushes"] = int(C.num(mech.get("flushes"))) + 1
-    C.count_water(w, C.num(rec.get("flush_l"), 6.0) * (1.0 if complete else round(hold_s / need, 2)))     # the tank refills
+    toilets = C.domain_module("plumbing_liquids", "toilets")
+    if toilets is None or not toilets.is_toilet(rec):           # plumbing meters its own toilet's refill
+        C.count_water(w, C.num(rec.get("flush_l"), 6.0) * (1.0 if complete else round(hold_s / need, 2)))
     ctx.spend(hold_s)
     run_hooks("mechanisms.flushed", ctx, eid, 1.0 if complete else round(hold_s / need, 2))
     return "Full flush; the handle returns" if complete else "A weak partial flush (released too soon)"

@@ -532,6 +532,12 @@ def count_water(w, liters):
         _add_to_meter(w, "water", liters)
 
 
+def gas_supply(state, gas):
+    """Gas reaches a burner (its mech.gas): the utility runs, the house's main valve is open and so is its own."""
+    utilities = state.get("utilities") or {}
+    return bool(utilities.get("gas", True) and utilities.get("main_gas_open", True) and not gas.get("valve_closed"))
+
+
 def count_gas(w, kwh):
     """Gas that left a burner on the house gas meter the ledger reads (6.8; resources.json's climate.energy.gas_kwh)."""
     if kwh and kwh > 0:

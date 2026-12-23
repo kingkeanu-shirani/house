@@ -453,6 +453,11 @@ def _relock(w, eid):
 def _gas(w, eid, dt):
     rm, mech = C.mut_mech(w, eid)
     gas = dict(mech["gas"])
+    if not C.gas_supply(w.s, gas):
+        gas["flow"] = False
+        mech["gas"] = gas
+        C.drop_robot(w, eid, "gas")
+        return
     gas["unlit_s"] = round(C.num(gas.get("unlit_s")) + dt, 1)
     C.count_gas(w, C.num(gas.get("kw"), 2.5) * dt / 3600.0)       # a household burner's rate, unburnt (the gas meter, 6.8)
     if gas["unlit_s"] >= 8.0 and not gas.get("exposure_flagged"):
