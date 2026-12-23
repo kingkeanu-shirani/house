@@ -208,6 +208,10 @@ class TestProtocol(unittest.TestCase):
             self.assertTrue(obs["last_result"]["ok"], (text, obs["last_result"]))
         for text in ("[1, 2]", '"done"', '{"target": "x"}'):
             self.assertFalse(env.step(text)[0]["last_result"]["ok"], text)
+        deep = "[" * 100000                                     # what a model that repeats one token writes
+        for text in ('{"action": ' * 2000, '{"action": "open", "x": ' + deep,
+                     '{"action": "open", "params": "' + deep + '"}'):
+            self.assertFalse(env.step(text)[0]["last_result"]["ok"], text[:40])
         self.assertEqual(env.step('{"action": "done", "note": "finished"}')[4]["end_reason"], "done")
 
 

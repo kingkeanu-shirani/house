@@ -757,7 +757,7 @@ def extract_json(text):
     for match in re.finditer(r"\{", text):
         try:
             value, _ = decoder.raw_decode(text, match.start())
-        except ValueError:
+        except (ValueError, RecursionError):        # (a model that repeats an opening bracket nests too deep)
             continue
         if isinstance(value, dict):
             if "action" in value:
@@ -787,7 +787,7 @@ def to_command(data):
     if isinstance(params, str):
         try:
             params = json.loads(params)
-        except ValueError:
+        except (ValueError, RecursionError):
             params = None
     extras = {k: v for k, v in data.items() if k not in RESERVED_COMMAND_KEYS}
     command.update(extras)
