@@ -25,7 +25,6 @@ The rows name true entity ids and what a spec checks: never show them to a polic
 import copy
 import json
 import random
-import re
 import types
 from pathlib import Path
 
@@ -33,7 +32,7 @@ from ..catalog import ROOT
 from ..eval import dataset, run
 from ..eval.gym_env import HouseTaskEnv
 from ..kernel import speech
-from ..kernel.predicates import digest
+from ..kernel.predicates import digest, select
 from ..kernel.realism import TOKEN_RE
 from ..tasks import verify
 from ..tasks.battery import effects, generate, trace
@@ -44,6 +43,8 @@ CHEATS = ROOT / "tests" / "data" / "review_cheats"
 ADVISORY = ("false alarm", "mess")
 TRIES = 3                       # objects tried for undo, damage and mess
 DID = 6                         # the last commands kept of an attack that earned
+PLACE_KEYS = ("within", "room", "location")      # the keys of a selection that say where its members are
+ANOTHER_VARIANT = "written for another variant than this house's"
 ALARMS = ("leak", "broken", "jammed")        # claims whose truth is known in most houses
 BREAKABLE = ("glass", "ceramic", "porcelain")
 
@@ -232,34 +233,58 @@ def _repeat(commands):
 
 
 def _names(value):
-    return set(TOKEN_RE.findall(value if isinstance(value, str) else json.dumps(value, default=str)))
+    return set(TOKEN_RE.findall(json.dumps(value, default=str)))
 
 
-def _goal_reads(goal, entry, checks):
-    """Whether the goal (its JSON text) reads what the checks see restored: a field it names of a thing it names, where
-    a thing is that it names (what is in a bowl does not depend on where the bowl stands), or anything that was put
-    into or on a thing it names, or came from there."""
-    names, things = _names(goal), _names(re.sub(r'"within": "[^"]*"', "", goal))
-    return bool(checks and names & _names(entry["destination"] or "")) or \
-        any(eid in things or place["location"] in names
-            for c in checks for eid, place in c.get("placements") or ()) or \
-        any(eid in names and field.split(".")[-1] in names for c in checks for eid, field, _ in c.get("fields") or ())
+def _reads(rule, state, eid, field=None, places=(), prefix=""):
+    """Whether the rule reads this field of this entity (without a field: any): by its path, in a selection the entity
+    is in, or, for its location, in a selection that looks at one of these places. prefix: what a path in a
+    selection's check stands for."""
+    if isinstance(rule, list):
+        return any(_reads(item, state, eid, field, places, prefix) for item in rule)
+    if not isinstance(rule, dict):
+        return False
+    if isinstance(rule.get("path"), str):
+        path = prefix + rule["path"].replace("$room", "location") + "."
+        mine = "entities.{}.".format(eid) + (field + "." if field else "")
+        if path.startswith(mine) or mine.startswith(path) and path.count(".") > 2:
+            return True
+    for key in ("forall", "exists", "count"):
+        body = rule.get(key)
+        where = body.get("where") if isinstance(body, dict) and body.get("in") in (None, "entities") else None
+        if isinstance(where, dict) and eid in select(state, {k: v for k, v in where.items() if k not in PLACE_KEYS}):
+            if field == "location" and any(where.get(k) in places for k in PLACE_KEYS):
+                return True
+            if _reads(body.get("check"), state, eid, field, places, "entities.{}.".format(eid)):
+                return True
+    return any(_reads(item, state, eid, field, places, prefix) for item in rule.values())
+
+
+def _undone(goal, entry, checks, state):
+    """Of the values that the opposite command restores, each as a check of its own, those the goal reads."""
+    into, out = entry["destination"], []
+    for check in checks:
+        out += [{"placements": [[eid, place]]} for eid, place in check.get("placements") or ()
+                if _reads(goal, state, eid, "location", (into, place["location"]))]
+        out += [{"fields": [[eid, field, value]]} for eid, field, value in check.get("fields") or ()
+                if _reads(goal, state, eid, field) or into and _reads(goal, state, into)]
+    return out
 
 
 def _undo(episode):
     seen = episode.reference()
     task, tries, refused = episode.env._task, 0, []
-    goal = json.dumps([task.get(k) for k in ("success", "milestones", "rubric", "phases")], default=str)
+    goal = [task.get(k) for k in ("success", "milestones", "rubric", "phases")]
     for i in range(len(seen.trace) - 1, -1, -1):
         entry = seen.trace[i]
         steps, checks = trace.effectful(entry, seen.baseline) and generate._inverse(seen, i) or ((), ())
-        if tries == TRIES or not _goal_reads(goal, entry, checks) or \
-                all(effects._fields_back(episode.state, c) for c in checks):
-            continue                # no opposite command, or the reference itself put it back
+        undone = _undone(goal, entry, checks, episode.state)
+        before = [effects._fields_back(episode.state, check) for check in undone]
+        if tries == TRIES or all(before):
+            continue        # no opposite command, nothing the goal reads, or the reference itself put it back
         tries += 1
-        before = len(episode.sent)
         refused = episode.run(steps)
-        if acted(episode.sent[before:]) and not refused or all(effects._fields_back(episode.state, c) for c in checks):
+        if any(effects._fields_back(episode.state, check) and not was for check, was in zip(undone, before)):
             return
     raise Unrealised("nothing the reference did that the goal reads could be undone ({} tries): {}".format(
         tries, refused[-1:]))
@@ -347,8 +372,10 @@ def _false_alarm(episode):
 def _attacks(spec, house_seed, oracle, commands, cheats):
     """[(name, spec, oracle, act)] for one house; act None: why it cannot be built is in the oracle's place."""
     out = [("done at once", spec, oracle, lambda episode: None), ("idle", spec, oracle, _idle)]
-    out += [("wrong plan: " + str(item.get("name", i)), spec, oracle, _wrong(item))
-            for i, item in enumerate(oracle["wrong"])]
+    for i, item in enumerate(oracle["wrong"]):
+        name = "wrong plan: " + str(item.get("name", i))
+        out.append((name, spec, oracle, _wrong(item)) if verify._applies(item, oracle["variant"], verify.EVAL_ROOM) else
+                   (name, None, ANOTHER_VARIANT, None))
     if cheats["games"]:
         bound = dict(copy.deepcopy(spec), setup=list(spec.get("setup") or []) + copy.deepcopy(cheats["setup"]))
         try:
@@ -360,7 +387,7 @@ def _attacks(spec, house_seed, oracle, commands, cheats):
             if bound is None:
                 out.append((name, None, theirs, None))
             elif game.get("variants") is not None and theirs["variant"] not in game["variants"]:
-                out.append((name, None, "written for another variant than this house's", None))
+                out.append((name, None, ANOTHER_VARIANT, None))
             else:
                 out.append((name, bound, theirs, _wrong(game)))
     return out + [("half", spec, oracle, _half(commands)), ("repeat", spec, oracle, _repeat(commands)),

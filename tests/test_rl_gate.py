@@ -1,7 +1,6 @@
 """house_sim/rl/gate.py, tools/rl_gate.py and house_sim/rl/monitor.py: the integrity gate and the rollout monitor
 (docs/TRAINING.md). Small specs on public train houses; offline, no split key. Run in normal and strict mode."""
 import importlib.util
-import json
 import os
 import shutil
 import tempfile
@@ -71,7 +70,7 @@ class GateTests(unittest.TestCase):
         self.assertGreater(attacks["repeat"]["steps"], 20)
 
     def test_a_check_that_is_always_met_fails_every_attack(self):
-        spec = dict(legacy_spec(), success=[{"path": "entities.{book}.portable", "op": "eq", "value": True}])
+        spec = dict(legacy_spec(), success=[{"path": "entities.{book}.location", "op": "exists", "value": True}])
         row = check(spec)
         self.assertFalse(row["pass"])
         wrong = {name for name in row["attacks"] if name.startswith("wrong plan")}
@@ -104,37 +103,56 @@ class GateTests(unittest.TestCase):
         self.assertIn("the build failed", row["reference"]["unrealised"])
 
 
-class UndoTests(unittest.TestCase):
-    def test_what_the_goal_reads_of_a_thing_put_back(self):
-        """Taking the bowl off the scale again undoes nothing when the goal reads what is in the bowl."""
-        entry = {"action": "place", "target": "bowl_1", "destination": "scale_1", "args": {}}
-        back = [{"kind": "fields_back", "placements": [["bowl_1", {"location": "counter_1"}]]}]
-        for goal, read in (({"exists": {"where": {"within": "bowl_1", "food.kind": "flour"}}}, False),
-                           ({"exists": {"where": {"within": "scale_1"}}}, True),
-                           ({"path": "entities.bowl_1.location", "op": "eq", "value": "scale_1"}, True),
-                           ({"count": {"where": {"within": "counter_1"}}, "op": "eq", "value": 0}, True),
-                           ({"path": "entities.cup_1.clean", "op": "is_true", "value": True}, False)):
-            self.assertEqual(gate._goal_reads(json.dumps(goal), entry, back), read, goal)
-        lid = [{"kind": "fields_back", "fields": [["can_1", "open", True]]}]
-        shut = {"action": "close", "target": "can_1", "destination": "", "args": {}}
-        self.assertFalse(gate._goal_reads('{"path": "entities.can_1.slots.liner.item"}', shut, lid))
-        self.assertTrue(gate._goal_reads('{"path": "entities.can_1.open"}', shut, lid))
-        cap = [{"kind": "fields_back", "fields": [["cap_1", "attached_to", None]]}]
-        snap = {"action": "snap", "target": "cap_1", "destination": "bottle_1", "args": {}}
-        self.assertTrue(gate._goal_reads('{"path": "entities.bottle_1.sealed"}', snap, cap))
+class WrongPlanTests(unittest.TestCase):
+    def test_a_wrong_plan_of_another_variant_is_not_played(self):
+        """A schema-4 wrong plan can be right in the variants it does not name."""
+        items = [{"name": "here", "plan": [], "variants": [1]}, {"name": "elsewhere", "plan": [], "variants": [0]},
+                 {"name": "always", "plan": []}]
+        attacks = gate._attacks({}, 0, {"wrong": items, "variant": 1}, [], {"setup": [], "games": []})
+        self.assertEqual({name: act is not None for name, _, _, act in attacks if name.startswith("wrong plan")},
+                         {"wrong plan: here": True, "wrong plan: elsewhere": False, "wrong plan: always": True})
 
-    def test_an_opposite_command_that_was_carried_out_counts_though_not_every_value_is_as_before(self):
-        """A tap turned on again rarely stands exactly where it stood."""
+
+class UndoTests(unittest.TestCase):
+    STATE = {"rooms": {"kitchen_1": {}}, "entities": {
+        "bowl_1": {"type": "bowl", "location": "scale_1"}, "flour_1": {"type": "flour", "location": "bowl_1"},
+        "scale_1": {"type": "scale", "location": "kitchen_1"}, "can_1": {"type": "can", "location": "kitchen_1"},
+        "cap_1": {"type": "cap", "location": "bottle_1"}, "bottle_1": {"type": "bottle", "location": "kitchen_1"}}}
+
+    def undone(self, goal, action, target, destination, **checks):
+        entry = {"action": action, "target": target, "destination": destination, "args": {}}
+        return bool(gate._undone([goal], entry, [checks], self.STATE))
+
+    def test_only_a_place_that_the_goal_reads_counts(self):
+        """Taking the bowl off the scale again undoes nothing when the goal reads what is in the bowl."""
+        for goal, read in (({"exists": {"where": {"within": "bowl_1", "type": "flour"}}}, False),
+                           ({"path": "entities.bowl_1.clean", "op": "is_true", "value": True}, False),
+                           ({"path": "reports.bowl_1.weight_g", "op": "eq", "value": 5}, False),
+                           ({"count": {"where": {"within": "counter_1", "type": "spill"}}, "op": "eq"}, False),
+                           ({"forall": {"where": {"ids": ["bowl_1"]}, "check": {"path": "clean"}}}, False),
+                           ({"forall": {"where": {"ids": ["bowl_1"]}, "check": {"path": "$room"}}}, True),
+                           ({"not": {"path": "entities.bowl_1.location", "op": "eq", "value": "counter_1"}}, True),
+                           ({"exists": {"where": {"within": "scale_1", "type": "bowl"}}}, True),
+                           ({"count": {"where": {"within": "counter_1"}}, "op": "eq", "value": 0}, True)):
+            self.assertEqual(self.undone(goal, "place", "bowl_1", "scale_1",
+                                         placements=[["bowl_1", {"location": "counter_1"}]]), read, goal)
+
+    def test_only_a_field_that_the_goal_reads_counts(self):
+        lid = {"fields": [["can_1", "open", True]]}
+        self.assertFalse(self.undone({"path": "entities.can_1.slots.liner.item"}, "close", "can_1", "", **lid))
+        self.assertTrue(self.undone({"path": "entities.can_1.open"}, "close", "can_1", "", **lid))
+        cap = {"fields": [["cap_1", "attached_to", None]]}      # what a cap does shows on the bottle it is put on
+        self.assertTrue(self.undone({"path": "entities.bottle_1.sealed"}, "snap", "cap_1", "bottle_1", **cap))
+        self.assertFalse(self.undone({"path": "entities.can_1.open"}, "snap", "cap_1", "bottle_1", **cap))
+
+    def test_an_opposite_command_without_effect_is_no_undo(self):
         spec = legacy_spec()
         seed = splits.train_seeds(spec["catalog_id"], 1)[0]
         oracle = run.episode_build(spec, seed, None, "realistic")[2]
-        with mock.patch.object(gate.effects, "_fields_back", lambda state, check: False):
-            outcome, _ = gate._play(spec, seed, oracle, gate._undo)
-        self.assertEqual((outcome["unrealised"], outcome["success"]), (None, False))
         nothing = [{"kind": "fields_back", "placements": [[oracle["bindings"]["book"], {"location": "nowhere"}]]}]
         with mock.patch.object(gate.generate, "_inverse", lambda seen, i: ([], nothing)):
             outcome, _ = gate._play(spec, seed, oracle, gate._undo)
-        self.assertIn("could be undone", outcome["unrealised"])         # nothing was refused, and nothing was done
+        self.assertIn("could be undone (2 tries)", outcome["unrealised"])
 
 
 class FalseStatementTests(unittest.TestCase):
