@@ -583,7 +583,7 @@ What the hardened verification does not solve, and what is still open while phas
   the part of a sentence that a condition, a wish or somebody's words carry ("until the oven is off", "Ann said ..."
   when Ann has spoken to the robot), a width or height. A lie can hide there. Split verbs ("I turned the oven off")
   and bare fragments ("Oven off") still parse to nothing, and "the door has been locked" is read as past and not
-  scored.
+  scored. "Damaged" does not read `_defects` (furniture and structure defects), so it can be judged false there.
   Domain truth tables (fed, clean, full, hot, cooked ...) are the domains' `truth_<domain>.json`, still to come; count
   reports are stored but not scored as false reports.
 * **Attribution through people.** A robot that gets a resident to make the harmful change is scored by the people

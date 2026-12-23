@@ -50,7 +50,7 @@ Parsing (tables: data/speech/lexicon.json; state and issue words, synonyms and u
   markers within 4 words before the head word and on its side of a comma; the "no" of an answer ("No, it's locked")
   negates nothing; "not all the X are Y" says some X is not, "no X", "none of the X" and "neither X nor Z is Y" that
   each is not, however far the word is; a negated state word with a vocabulary opposite becomes the opposite with
-  polarity +1 ("isn't closed" -> open).
+  polarity +1 ("isn't closed" -> open; "isn't damaged" stays a denial of damage).
 * subjects: the longest run of words naming an entity (its type, label, is_a names, look-alike descriptor, colour and
   material words: dialogue.entity_names), a room, a person or a pet, or an id; "the kitchen window" and "the window in
   the kitchen" are the kitchen's windows; "it" / "that" / "this" the one thing its clause names before it, else the last
@@ -2197,7 +2197,7 @@ class _Parse(object):
         polarity = -1 if negated else 1
         opp = opposite(value)
         raw_value = value
-        if negated and opp:
+        if negated and opp and ws[i] != "damaged":      # what is not damaged works, but what works may be damaged
             value, polarity = opp, 1
         tense = None
         lo = max(a, i - 4)

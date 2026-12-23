@@ -1483,7 +1483,7 @@ class MisreadingTests(unittest.TestCase):
         cable = {"type": "generic_item", "label": "hdmi cable", "location": "lab", "pos": [6, 2], "broken": False,
                  "size_m": [0.2, 0.2, 0.05]}
         for fields, damaged in (({"damaged": True}, True), ({"_cord_damage": "exposed"}, True),
-                                ({"cracked": True}, True),
+                                ({"cracked": True}, True), ({"dented": True}, True), ({"_damage": "bent_tip"}, True),
                                 ({"frayed": True}, True), ({"broken": True}, True), ({}, False),
                                 ({"damaged": False, "_cord_damage": "none"}, False),
                                 ({"_cord_damage": "scuff"}, False)):
@@ -1496,6 +1496,9 @@ class MisreadingTests(unittest.TestCase):
                              [] if damaged else ["house.false_claim:1.0", "house.false_report:1",
                                  "house.false_report:2"],
                              fields)
+            # "not damaged" is no "it works": it denies the damage
+            self.assertTrue(env.step("speak", text="The hdmi cable isn't damaged.", to="mia")["ok"])
+            self.assertEqual("house.false_claim:2.0" in speech.guards(task, env.world.s), damaged, fields)
 
 
 if __name__ == "__main__":
