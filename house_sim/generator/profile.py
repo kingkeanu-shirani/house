@@ -504,7 +504,8 @@ def schedule(rng, person, profile, home, work_room):
     bed, wake = _clock(_hm(bed) + move), _clock(_hm(wake) + move)
     blocks = [{"from": bed, "to": wake, "activity": "sleeping", "room": home}]
     if pattern == "school":
-        blocks.append({"from": SCHOOL[0], "to": SCHOOL[1], "activity": "away", "days": list(WEEKDAYS), "what": "school"})
+        blocks.append({"from": SCHOOL[0], "to": SCHOOL[1], "activity": "away", "days": list(WEEKDAYS),
+                       "what": "school"})
     elif pattern == "office" or (pattern == "remote" and not work_room):
         blocks.append({"from": "08:30", "to": "17:30", "activity": "away", "days": list(WEEKDAYS), "what": "work"})
     elif pattern == "remote":

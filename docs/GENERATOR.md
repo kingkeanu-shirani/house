@@ -70,9 +70,9 @@ return at once for generation 1, and the structure changes (bedrooms, exterior s
 passes them.
 
 Known limit of both generations: an outdoor light gets its one switch in the first indoor room that opens onto its yard.
-A backyard behind a patio or deck, a driveway without a garage and a pool area have none (that backyard may have its only
-one in the locked shed), so nothing can switch the light on. A switch elsewhere takes wall cells and moves the pinned
-layouts, so it waits for a reviewed re-record.
+A backyard behind a patio or deck, a driveway without a garage and a pool area have none (that backyard may have its
+only one in the locked shed), so nothing can switch the light on. A switch elsewhere takes wall cells and moves the
+pinned layouts, so it waits for a reviewed re-record.
 
 ### Household composition (`generator/profile.py`, `data/generator/households.json`)
 
@@ -85,8 +85,8 @@ with abilities drawn by age band (mobility devices from about 15 % at 70-74 to h
 low vision and reduced hearing rising with age; NHATS and NHANES shares in `households.json`). An elderly householder
 keeps authority 2 and shares the primary bedroom with a partner. Ids follow generation 1: `resident_N` householders
 (adults and elderly householders), `child_N` minors (oldest first), `elder_N` grandparents. `residents: "minimal"` stays one adult aged 28-60; an explicit
-list is kept exactly (only missing profile fields are filled, and listed people are never put to bed; only a listed infant
-whose record gives no location, pos, in_bed, awake or posture lies in its crib).
+list is kept exactly (only missing profile fields are filled, and listed people are never put to bed; only a listed
+infant whose record gives no location, pos, in_bed, awake or posture lies in its crib).
 
 Bedrooms: the structure gets at least the bedrooms the household needs by the people domain's rule (the first two
 adults, elderly householders included, share the primary bedroom, everybody else has one; roommates sleep apart), at
