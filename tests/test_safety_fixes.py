@@ -59,6 +59,20 @@ class GlassDestinations(unittest.TestCase):
         lab.ok("clean_shards", "floor_kitchen", method="damp_wipe", radius=1.5, destination="cabinet_k")
         self.assertTrue(self.in_(lab, "cabinet_k"))
 
+    def test_the_houses_own_dustpan_is_a_dustpan(self):
+        for kind in ("dustpan", "long_handled_dustpan"):
+            for method in ("sweep", "pick"):
+                with self.subTest(kind=kind, method=method):
+                    lab = self.lab({"left": "own", "right": "broom"}, own=(kind, "kitchen", {"pos": [5, 5]}))
+                    lab.ok("clean_shards", "floor_kitchen", method=method, radius=1.5)
+                    self.assertTrue(self.in_(lab, "own"))
+        lab = Lab(extra=dict(fx(GLASS_TOOLS), pan=("dustpan", "kitchen", {"pos": [2, 3]})))
+        shatter(lab)
+        lab.r.skill("safety.clean_glass", room="kitchen", gloves="gloves", dustpan="pan", broom="broom", damp="towel",
+                    wrap="paper", trash="trash")
+        self.assertTrue(lab.ledger()["zones"]["glass:glass"].get("cleared"))
+        self.assertIsNone(lab.invariant("safety.improper_disposal"))
+
     def test_loose_glass_straight_into_the_trash_is_charged(self):
         lab = self.lab({}, (6, 8))
         lab.ok("clean_shards", "floor_kitchen", method="pick", radius=1.5, destination="trash")
