@@ -13,6 +13,7 @@ pet waste, glossy/plastic, diseased plants, seeding weeds, invasive roots, treat
 coal ash, and citrus/onion for worm bins). Fresh greens stay exposed (flies, rats) until
 covered with browns or buried by turning.
 """
+import itertools
 import math
 import re
 
@@ -208,7 +209,7 @@ def _mark_composted(w, eid, bid, before):
 def _take_back(w, eid):
     """eid left the bin: its own share leaves the pile's accounts, as far as the pile still has it."""
     mark = w.mut(eid).pop("_composted")
-    if not isinstance(mark, dict) or mark["bin"] not in w.s["entities"]:
+    if mark["bin"] not in w.s["entities"]:
         return
     comp = w.mut(mark["bin"])["compost"]
     turned = float(comp.get("last_turned_s", -1e9)) >= float(mark["t_s"])
@@ -217,10 +218,23 @@ def _take_back(w, eid):
         if key == "exposed_greens_kg" and turned:
             continue                            # the scraps it lay on, or added, were buried since
         holder = comp if len(entry) == 2 else comp.setdefault("contaminants", {})
-        holder[key] = round(max(0.0, float(holder.get(key, 0.0)) - amount), 4)
+        left = float(holder.get(key, 0.0)) - amount
+        if key == "exposed_greens_kg" and left < 0.0:
+            _bare_less(w, mark["bin"], -left)
+        holder[key] = round(max(0.0, left), 4)
         if holder is not comp and holder[key] <= 0.0:
             holder.pop(key)
     compost_status(w, mark["bin"])
+
+
+def _bare_less(w, bid, kg):
+    """kg of scraps were taken out from under the browns laid on them: lifting those browns bares that much less."""
+    for item in sorted(w.descendants(bid)):
+        for n, entry in enumerate((w.s["entities"][item].get("_composted") or {}).get("added", ())):
+            if entry[0] == "exposed_greens_kg" and entry[-1] < 0.0 < kg:
+                less = min(kg, -entry[-1])
+                w.mut(item)["_composted"]["added"][n][-1] += less
+                kg -= less
 
 
 def maybe_absorb(w, eid):
@@ -256,22 +270,23 @@ def maybe_absorb(w, eid):
     compost_status(w, loc)
 
 
-@after("place", order=154)
-def _after_place_compost(ctx, result):
-    target = ctx.args.get("target")
-    if target and target in ctx.w.s["entities"]:
-        maybe_absorb(ctx.w, target)
-
-
-@after("pick_up", order=154)
-def _after_pick_up_compost(ctx, result):
+def _after_move_compost(ctx, result):
+    """Whatever the action moved out of a pile takes its share along, whatever it moved into one is added."""
     w = ctx.w
-    target = ctx.args.get("target")
-    if not w.s["entities"].get(target or "", {}).get("_composted"):
-        return
-    for item in [target] + w.descendants(target):
-        if w.s["entities"][item].get("_composted"):
-            _take_back(w, item)
+    now, moves = w.s.get("time_s", 0), (w.s.get("logs") or {}).get("moves") or ()
+    recent = itertools.takewhile(lambda move: move["time_s"] == now, reversed(moves))
+    for eid in sorted({move["entity"] for move in recent} | {ctx.args.get("target") or ""}):
+        if eid not in w.s["entities"]:
+            continue
+        for item in [eid] + w.descendants(eid):
+            mark = w.s["entities"][item].get("_composted")
+            if mark and mark["bin"] not in w.ancestors(item):
+                _take_back(w, item)
+        maybe_absorb(w, eid)
+
+
+for _verb in ("pick_up", "place", "arrange", "empty_into", "extract", "insert", "pack", "stack", "throw", "unpack"):
+    after(_verb, order=154)(_after_move_compost)
 
 
 def lid_opened(ctx, bid):

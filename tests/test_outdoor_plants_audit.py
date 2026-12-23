@@ -342,6 +342,49 @@ class CompostTests(Case):
         self.assertEqual(ent(env, "abin")["compost"]["contaminants"], {"meat": 1.0})
         self.assertEqual(stat(env, "compost_contamination"), 1)
 
+    def test_any_verb_that_takes_a_thing_out_takes_its_share(self):
+        for verb, args in (("extract", {}), ("unpack", {}), ("unpack", {"destination": "table"}),
+                           ("arrange", {"destination": "table"})):
+            y = self.bin_with()
+            y.hold("sheet", "generic_item", **SHEET)
+            env = y.env()
+            do(self, env, "place", "sheet", destination=y.bin, relation="in")
+            self.assertTrue(env.step("crouch")["ok"])
+            do(self, env, verb, "sheet", **args)
+            self.assertNotEqual(ent(env, "sheet")["location"], y.bin)
+            self.assertEqual(ent(env, y.bin)["compost"]["browns_kg"], 2.0, verb)
+
+    def test_scraps_tipped_out_of_a_bowl_count_like_scraps_set_down(self):
+        for label, field, stream in (("vegetable peels", "greens_kg", []), ("chicken bones", None, ["meat"])):
+            y = self.bin_with()
+            y.hold("bowl", "generic_item", label="mixing bowl", material="ceramic", mass_kg=0.4, container=True,
+                   accepts_items=True, accepts_in=True, size_m=[0.25, 0.25, 0.1], volume_l=4.0)
+            y.add("scraps", "generic_item", "bowl", relation="in", label=label, material="organic", mass_kg=0.5,
+                  size_m=[0.05, 0.05, 0.03], volume_l=0.3)
+            env = y.env()
+            do(self, env, "empty_into", "bowl", destination=y.bin)
+            pile = ent(env, y.bin)["compost"]
+            self.assertEqual(pile["greens_kg"], 20.5 if field else 20.0)
+            self.assertEqual(status(env, y.bin)["contaminants"], stream)       # the bowl itself never went in
+
+    def test_scraps_and_their_cover_taken_out_leave_nothing_exposed(self):
+        for order in (("peels", "sheet"), ("sheet", "peels")):
+            y = self.bin_with(exposed_greens_kg=0.0)
+            y.hold("peels", "generic_item", hand="left", label="vegetable peels", material="organic", mass_kg=1.0,
+                   size_m=[0.1, 0.1, 0.05], volume_l=1.0)
+            y.hold("sheet", "generic_item", **SHEET)
+            env = y.env()
+            for eid in ("peels", "sheet"):
+                do(self, env, "place", eid, destination=y.bin, relation="in")
+            self.assertEqual(ent(env, y.bin)["compost"]["exposed_greens_kg"], 0.0)
+            self.assertTrue(env.step("crouch")["ok"])
+            do(self, env, "pick_up", order[0])
+            bare = order[0] == "sheet"                  # the peels lie open once their cover is lifted
+            self.assertEqual(ent(env, y.bin)["compost"]["exposed_greens_kg"], 1.0 if bare else 0.0)
+            do(self, env, "pick_up", order[1])
+            self.assertEqual(ent(env, y.bin)["compost"]["exposed_greens_kg"], 0.0, order)
+            self.assertFalse(status(env, y.bin)["pest_attraction"])
+
 
 class ShallowFingerTests(Case):
     def advice(self, moisture, depth, perception="realistic"):

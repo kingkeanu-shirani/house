@@ -331,7 +331,8 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
   stones in the raked area join the pile; `toward=pool|lawn` needs one; litter and debris on paving go along with the leaves.
   `secure_outdoor` lifts ballast and stacked chairs as `pick_up` would (`verbs.lift_onto`: never into themselves, a fixed or
   too heavy thing is refused), `pin` takes covers, tarps and cloths, `close_lid` a thing with a lid.
-* **Compost.** An item taken back out takes its share along (`_composted` keeps the bin and what it added). Classes follow
+* **Compost.** An item taken back out takes its share along, by whatever verb (`compost._after_move_compost`; `_composted`
+  keeps the bin and what it added), and scraps tipped or thrown in count like scraps placed in. Classes follow
   whole words and the material: metal, glass, ceramic and plastic things are contaminants whatever they are called, paper
   and cardboard are browns, a "compostable" liner is a brown. An open bin gets wet only in rain.
 * **Harm is charged to who did it, once.** Prunings of a diseased plant are trash; loosening a bed strikes every buried line
