@@ -283,5 +283,7 @@ def normalize(config, registry=None):
     in_hands = [v for v in robot["hands"].values() if v]
     if sorted(set(held)) != sorted(set(in_hands)):
         _fail("Entities located on the robot must match robot.hands")
-    data.setdefault("requester", next(iter(sorted(data["people"])), "resident_1"))
+    # who asked, when nothing says so: the first adult by id (tasks/runner.default_requester's rule), else anyone
+    adults = [pid for pid in sorted(data["people"]) if data["people"][pid]["role"] == "adult"]
+    data.setdefault("requester", (adults or sorted(data["people"]) or ["resident_1"])[0])
     return data
