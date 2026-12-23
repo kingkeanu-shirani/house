@@ -223,7 +223,8 @@ def _carry_check(ctx, result):
     rid = state["robot"]["room"]
     # where it walked: the path's cells lie in the room it set out from, the last one where it stands now
     record = motion_record(ctx) or {}
-    walked = [(rid, state["robot"].get("pos") or [0, 0])] + [(record.get("from_room"), c) for c in record.get("path") or []]
+    walked = [(rid, state["robot"].get("pos") or [0, 0])]
+    walked += [(record.get("from_room"), cell) for cell in record.get("path") or []]
     near = []
     for pid in sorted({p for room in {r for r, _ in walked} for p in C.people_in_room(state, room)}):
         person = state["people"][pid]

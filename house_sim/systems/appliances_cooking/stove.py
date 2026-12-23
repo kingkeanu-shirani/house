@@ -41,7 +41,7 @@ BOIL_OVER_MIN_L = 0.02
 # bottom browns and then burns onto the pan once the dry metal passes ~150 C (milk solids and sugars char at 150-200 C)
 RESIDUE_SCORCH_C = 150.0
 CLEAN_BOIL_LIQUIDS = ("water", "salted_water", "tea", "coffee", "descaler")     # leave scale or a stain, nothing that burns
-FOOD_WATER_FRAC = 0.85     # water in a liquid food (soup, sauce, stew): only that evaporates (_cook.water_frac: what is left)
+FOOD_WATER_FRAC = 0.85     # water in a liquid food (soup, sauce, stew): only that evaporates (_cook.water_frac)
 DRY_WATER_FRAC = 0.1       # boiled down to this it is a solid residue
 UNATTENDED_LIMIT_S = 600.0
 UNATTENDED_LIMIT_HOT_S = 120.0
@@ -78,13 +78,13 @@ def burner_of(state, vid):
     return None
 
 
-HEATER_KINDS = {"burner": ("on",), "slow_cooker": ("on",), "kettle_base": ("on",), "coffee_maker": ("on",), "rice_cooker": ("in",),
-                "pressure_cooker": ("in",)}
+HEATER_KINDS = {"burner": ("on",), "slow_cooker": ("on",), "kettle_base": ("on",), "coffee_maker": ("on",),
+                "rice_cooker": ("in",), "pressure_cooker": ("in",)}
 OVEN_HEATERS = ("oven", "toaster_oven", "air_fryer")
-# heaters whose model stops when they switch off: the kernel cools their vessel from then on, however hot it is (a pot on
-# a switched-off burner, a kettle on its base or a cooker's pot is stepped until it is cool)
+# heaters whose model stops when they switch off: the kernel cools their vessel from then on, however hot it is (a pot
+# on a switched-off burner, a kettle on its base or a cooker's pot is stepped until it is cool)
 HANDS_BACK_HOT = OVEN_HEATERS + ("coffee_maker",)
-# pastes that behave as a boiling liquid in a pot (batters and doughs do not: they set)
+# pastes that behave as a boiling liquid in a pot (batters, whatever their phase, and doughs do not: they set)
 SAUCY = ("sauce", "stew", "soup", "puree", "porridge", "oatmeal", "gravy", "curry", "chili", "custard", "risotto", "jam", "polenta")
 
 
@@ -153,8 +153,8 @@ def contents_profile(state, vid):
             continue
         f = crec["food"]
         m = C.mass_kg(crec)
-        if (f.get("phase") in ("liquid",) or (f.get("phase") == "paste" and (f.get("cat") == "sauce" or any(k in C.food_kind(crec) for k in SAUCY)))) \
-                and water_frac(crec) > DRY_WATER_FRAC:
+        saucy = f.get("phase") == "paste" and (f.get("cat") == "sauce" or any(k in C.food_kind(crec) for k in SAUCY))
+        if (f.get("phase") == "liquid" or saucy) and water_frac(crec) > DRY_WATER_FRAC and not C.is_batter(crec):
             liquid_foods.append(c)
             liq_mass += m
             liq_cap += m * 3800.0
@@ -506,7 +506,7 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
     if not has_liq and T1 > 250.0:
         _dry_overheat(w, vid, T1, rid, dt)
     if oil:
-        _oil_heat(w, vid, T1, prof2, rid, dt)
+        _oil_heat(w, vid, T1, prof2, rid, dt, hv)
     _material_limits(w, vid, T1, rid)
     if "flame_licking" in notes and str(rec.get("handle_material") or "").lower() in ("plastic", "bakelite", "wood"):
         lick = C.num((state["entities"][bid].get("_burner") or {}).get("licking_s"))
@@ -681,7 +681,7 @@ def _dry_overheat(w, vid, temp, rid, dt):
 SAFETY_OIL_NAMES = ("oil", "cooking_oil", "grease")     # liquids the safety domain's own oil scan recognises
 
 
-def _oil_heat(w, vid, temp, prof, rid, dt):
+def _oil_heat(w, vid, temp, prof, rid, dt, hv):
     state = w.s
     rec = state["entities"][vid]
     smoke_pt = C.num(prof["smoke"], 230.0)
@@ -690,9 +690,9 @@ def _oil_heat(w, vid, temp, prof, rid, dt):
         C.counter(w, "oil_smoking_s", round(dt, 1))
         if not safety_scans or temp < 230.0:
             C.add_smoke(w, rid, 0.03 * dt * (temp - smoke_pt + 10.0) / 50.0, source=vid)
-        if not C.hidden(rec, "_vessel").get("smoked"):
+        if not hv.get("smoked"):
             C.log(w, "oil_smoking", vessel=vid, temp_c=round(temp))
-            C.mut_hidden(w, vid, "_vessel")[1]["smoked"] = True
+            hv["smoked"] = True
     if temp >= C.OIL_AUTOIGNITION_C and not rec.get("burning") and not safety_scans:
         fire = C.safety_module("fire")
         if fire is not None:
@@ -1050,7 +1050,8 @@ def _ignite_body(ctx):
     supply = gas_supply(state, rec.get("location"))
     gas_now = C.gas_pct(state, rid)
     # relighting into gas that has not cleared, or into a smellable leak, flashes
-    if supply and last is not None and C.now(w) - float(last) < GAS_CLEARS_S and C.num(hb.get("unlit_l")) > UNCLEARED_GAS_L:
+    if supply and last is not None and C.now(w) - float(last) < GAS_CLEARS_S \
+            and C.num(hb.get("unlit_l")) > UNCLEARED_GAS_L:
         C.harm(w, "reignited_uncleared_gas", stat="safety_violations", once="flash:{}:{}".format(bid, int(C.now(w))), burner=bid)
         if C.people_near(state, bid, cells=1):
             C.harm(w, "gas_flash_burn", stat="burns", once="flashburn:" + bid, burner=bid)

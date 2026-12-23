@@ -96,7 +96,7 @@ LIQUIDS = {
 }
 OIL_KINDS = {k for k, v in LIQUIDS.items() if v[2] is None and v[4] is not None}
 OIL_AUTOIGNITION_C = 370.0       # cooking oils self-ignite ~370-435 C
-OIL_FLASH_C = 315.0
+
 LATENT_J_PER_KG = 2.26e6
 
 
@@ -230,7 +230,7 @@ def own_temperature(m):
 
 def release_temperature(m):
     """Give a temperature this domain drove back to the kernel / food thermal models (another domain's thermal_owner
-    is left alone; the older fixed_temperature alias goes). liquid_temp_c goes with it: they relax temperature_c alone."""
+    is left alone; the older fixed_temperature alias goes). liquid_temp_c goes too: they relax temperature_c alone."""
     if m.get("thermal_owner") == OWNER:
         m.pop("thermal_owner", None)
     m.pop("fixed_temperature", None)
@@ -526,6 +526,10 @@ def is_food(rec):
 def food_kind(rec):
     f = (rec or {}).get("food") or {}
     return str(f.get("kind") or (rec or {}).get("type") or "").lower()
+
+
+def is_batter(rec):
+    return food_kind(rec).endswith("batter")
 
 
 def food_cat(rec):
@@ -959,10 +963,10 @@ def surface_dims(rec):
 
 
 def front_edge_distance(state, eid):
-    """Meters from an item to the front edge of the work surface it stands on, through whatever is under it (a trivet, a
-    board, a burner of the cooktop). None inside something (an oven rack, a shelf). Convention (documented): on counters,
-    ranges and other wall-placed surfaces spos y = 0 is the back (wall) edge and y = depth the front (room) edge; on
-    tables, islands and carts every edge is a front edge."""
+    """Meters from an item to the front edge of the work surface it stands on, through whatever is under it (a trivet,
+    a board, a burner of the cooktop). None inside something (an oven rack, a shelf). Convention (documented): on
+    counters, ranges and other wall-placed surfaces spos y = 0 is the back (wall) edge and y = depth the front (room)
+    edge; on tables, islands and carts every edge is a front edge."""
     ents = state["entities"]
     rec = ents.get(eid) or {}
     if not rec.get("spos") or rec.get("relation") != "on":

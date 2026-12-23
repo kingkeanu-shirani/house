@@ -314,8 +314,9 @@ def _load_seconds(ctx):
         doc="Load a held item into an appliance by its loading rules: a dishwasher rack or utensil basket (position "
             "front/middle/back/left/right, orientation upright/upside_down/angled/flat/handle_down/handle_up, basket "
             "compartment 1-6), an oven rack or cavity, a toaster slot, a microwave, an air-fryer basket, a slow-cooker base, "
-            "a coffee basket or detergent cup, or a burner (handle in/out/side). Orientation defaults to how the item is "
-            "carried (cups mouth-up, plates flat) - say how it should sit.")
+            "a coffee basket or detergent cup, or a burner (handle in/out/side). A held bag of charcoal fills a "
+            "chimney starter (the bag stays in the hand). Orientation defaults to how the item is carried (cups "
+            "mouth-up, plates flat) - say how it should sit.")
 def load(ctx):
     require(ctx.holding(ctx.args["target"]), "Hold the item first", "precondition")
     ctx.obj(ctx.args["destination"], touch=True, action="load")
@@ -335,6 +336,9 @@ def _load_body(ctx):
     kind = drec.get("ac_kind")
     orient = ctx.args.get("orientation")
     relation = "in" if (drec.get("container") or drec.get("openable")) else "on"
+    if drec.get("tool_kind") == "chimney_starter" and rec.get("charcoal_kg") is not None:
+        from .grill import fill_chimney
+        return fill_chimney(ctx, target, dest)
     if kind == "dw_rack":
         orient = orient or rec.get("orientation") or default_orient(rec)
         h = placed_height(rec, orient)
@@ -438,8 +442,6 @@ def _placed_in_rack(ctx, result):
         w.mut(target)["dw"] = meta
         _mark_mixed(w, target, dw)
     refresh_check(w, dw)
-    if rec.get("ac_kind") == "dishwasher_pod" or (rec.get("detergent") or {}).get("for") == "dishwasher":
-        pass
 
 
 def _mark_mixed(w, item, dw):
@@ -619,7 +621,8 @@ def _dw_check(w, eid, *_):
 
 
 # what one wash leaves in _dw that the next must not inherit
-LAST_WASH = ("foam", "overdosed", "rinse_aid_in_cup", "detergent_not_released", "detergent_washed_out_in_prewash", "metered_l")
+LAST_WASH = ("foam", "overdosed", "rinse_aid_in_cup", "detergent_not_released", "detergent_washed_out_in_prewash",
+             "metered_l")
 
 
 @hook("cycle_start:dishwasher")
@@ -970,7 +973,8 @@ def _unsuitable(w, item, irec, meta, temp, heated):
     if meta["class"] == "stemware" and rk != "top" and not irec.get("broken"):
         C.break_item(w, item, "stemware_on_bottom_rack")
         C.harm(w, "stemware_broke_on_bottom_rack", stat="damage", once="dwstem:" + item, item=item)
-    if "sharp" in (irec.get("hazards") or []) and meta["class"] in ("cutlery",) and rk == "basket" and meta["orient"] != "handle_up":
+    if "sharp" in (irec.get("hazards") or []) and meta["class"] == "cutlery" and rk == "basket" \
+            and meta["orient"] != "handle_up":
         C.harm(w, "knife_blade_up_in_basket", stat="safety_violations", once="dwknife:" + item, item=item)
 
 

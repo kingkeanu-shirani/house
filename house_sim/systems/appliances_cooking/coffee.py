@@ -83,9 +83,9 @@ def _cm_start(w, eid, *_):
     basket = basket_of(state, eid)
     strength = grounds_in(state, basket)[2] if basket else 0.0
     hc = dict(rec.get("_coffee") or {})
-    hc.update(brew_start=C.now(w), start_water_l=round(water, 3), grounds_g=round(strength, 1), filter=bool(basket and filter_in(state, basket)),
-              liquid=rec.get("liquid") or "water", brewed_l=0.0, spilled_l=0.0, acid_in_brew=0.0, warm_s=0.0, empty_hot_s=0.0,
-              basket_overflow=False)
+    hc.update(brew_start=C.now(w), start_water_l=round(water, 3), grounds_g=round(strength, 1),
+              filter=bool(basket and filter_in(state, basket)), liquid=rec.get("liquid") or "water", brewed_l=0.0,
+              spilled_l=0.0, acid_in_brew=0.0, warm_s=0.0, empty_hot_s=0.0, basket_overflow=False)
     rec["_coffee"] = hc
     rec["on"] = True
     rec["display"] = "Brewing"
@@ -194,7 +194,8 @@ def _spill(w, eid, liters, rid, why, temp_c=88.0, liquid="coffee", brew=None):
 def warming(state, eid):
     """The warming plate is hot: machine on, plate enabled, power."""
     rec = state["entities"][eid]
-    return bool(rec.get("on")) and (rec.get("settings") or {}).get("warmer", "on") == "on" and C.powered_state(state, eid)
+    plate = (rec.get("settings") or {}).get("warmer", "on")
+    return bool(rec.get("on")) and plate == "on" and C.powered_state(state, eid)
 
 
 def step_coffee_maker(w, eid, dt):
@@ -326,7 +327,8 @@ def _pod_brew(ctx, target, rec):
         strength = SPENT_STRENGTH if prec.get("pod_used") else 1.0
         w.mut(pods[0])["pod_used"] = True
     out = {"brewed_ml": ml, "strength": strength}
-    cup, add = _fill_cup(w, target, ml / 1000.0, 85.0, "coffee" if strength > 0 else "hot_water", C.room_of(state, target))
+    brewed = "coffee" if strength > 0 else "hot_water"
+    cup, add = _fill_cup(w, target, ml / 1000.0, 85.0, brewed, C.room_of(state, target))
     if cup is None:
         out["spilled"] = True
     else:
@@ -371,12 +373,14 @@ def _espresso_shot(ctx, target, rec):
     else:
         yield_g = target_yield or 36.0
         secs = yield_g / flow
-    require(C.num(rec.get("liquid_l")) >= yield_g / 1000.0 + PURGE_L, "Not enough water in the tank for that shot", "resource")
+    require(C.num(rec.get("liquid_l")) >= yield_g / 1000.0 + PURGE_L, "Not enough water in the tank for that shot",
+            "resource")
     quality = "under-extracted (sour, thin)" if secs < 20 else "over-extracted (bitter)" if secs > 35 else "balanced"
     cup, _ = _fill_cup(w, target, yield_g / 1000.0, 68.0, "espresso", C.room_of(state, target))
     if cup is not None:
         w.mut(cup)["_shot"] = {"yield_g": round(yield_g, 1), "time_s": round(secs, 1), "dose_g": dose,
-                               "ratio": round(yield_g / dose, 2), "quality": quality, "channeled": not shot.get("tamped")}
+                               "ratio": round(yield_g / dose, 2), "quality": quality,
+                               "channeled": not shot.get("tamped")}
     shot["puck"] = True
     w.mut(pf)["espresso"] = shot
     m = w.mut(target)

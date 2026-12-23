@@ -23,6 +23,7 @@ from ...kernel.errors import ActionError
 from ...kernel.plugins import after, answerer, before, inspector, invariant, observer
 from . import common as C
 from . import percept as P
+from .oven import is_broken as oven_broken
 
 LOUD = {"door_alarm", "timer_beeping", "oven_preheat_beep", "microwave_done_beep", "smoke_alarm", "kettle_click", "toaster_pop",
         "grinding", "arcing_crackle"}
@@ -322,7 +323,7 @@ def details(w, eid, rec, out, ctx):
                 if crec.get("ac_kind") == "oven_rack":
                     racks.append({"rack": c, "position": int(C.num(crec.get("shelf"), 0)) + 1, "items": C.children(state, c)})
             out["oven"]["racks"] = racks
-        if C.hidden(rec, "_oven").get("broken") or rec.get("out_of_order"):
+        if oven_broken(rec) or rec.get("out_of_order"):
             out["oven"]["tag"] = rec.get("label_text") or "OUT OF ORDER"
     if kind == "dishwasher":
         from .dishwasher import analyse, fill_fraction as dw_fill
@@ -449,7 +450,7 @@ def _details_seen(w, eid, rec, out, ctx):
                 if crec.get("ac_kind") == "oven_rack":
                     racks.append({"rack": c, "position": int(C.num(crec.get("shelf"), 0)) + 1, "items": P.ordered(ctx, C.children(state, c))})
             view["racks"] = sorted(racks, key=lambda r: r["position"])          # by rack position, never by id
-        if (C.hidden(rec, "_oven").get("broken") or rec.get("out_of_order")) and legible(eid, "label_text"):
+        if (oven_broken(rec) or rec.get("out_of_order")) and legible(eid, "label_text"):
             view["tag"] = rec.get("label_text") or "OUT OF ORDER"
         out[SEEN_KEYS["oven"]] = view
     if kind == "dishwasher":

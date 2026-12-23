@@ -264,7 +264,9 @@ def grill_idle(ctx, gid):
     state = ctx.s
     rec = state["entities"][gid]
     g = rec.get("grill") or {}
-    if g.get("lit") or g.get("coals_lit") or rec.get("lit") or rec.get("flare_up") or C.num((rec.get("_grill") or {}).get("pooled_l")) > 0:
+    if g.get("lit") or g.get("coals_lit") or rec.get("lit") or rec.get("flare_up"):
+        return False
+    if C.num((rec.get("_grill") or {}).get("pooled_l")) > 0:           # unburnt propane still airing out
         return False
     if any(k.startswith("burner_") and v != "off" for k, v in (rec.get("settings") or {}).items()):
         return False
@@ -373,6 +375,7 @@ def _step_active(w, ctx, g, dt):
             ("coffee", lambda c, e: not coffee.warming(c.s, e), coffee.step_coffee_maker),
             ("espresso", espresso_idle, coffee.step_espresso), ("timer", timer_idle, timers.step_timers))
     idle_cookers = []
+    cooked = set()          # foods a heater's own model has stepped
     for group, idle, step in plan:
         for eid in g[group]:
             if eid not in ents:
@@ -389,7 +392,7 @@ def _step_active(w, ctx, g, dt):
                 if group == "microwave":
                     _step_microwave(w, eid, dt)
                 else:
-                    step(w, eid, dt)
+                    cooked.update(step(w, eid, dt) or ())
             if group in ("oven", "toaster", "microwave", "plate", "slow", "rice", "pressure", "grill"):
                 holders.append(eid)
     for sid in idle_cookers:
@@ -402,7 +405,7 @@ def _step_active(w, ctx, g, dt):
             if cool or (ents.get(rec["_ac_heat"]) or {}).get("ac_kind") in stove.HANDS_BACK_HOT:
                 release_vessel(w, vid, cool)
     for fid in foods_to_step(ctx, holders, idle_cookers):
-        if fid in ents:
+        if fid in ents and fid not in cooked:
             with H.caused(w, *H.heat_causes(state, fid)):     # food cooks by its heater (6.2)
                 cook.step_food(w, fid, dt)
     C.decay_air(w, dt)

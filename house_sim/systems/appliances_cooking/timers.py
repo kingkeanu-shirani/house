@@ -84,7 +84,7 @@ def _set_timer_body(ctx):
         timers = [t for t in timers if t not in same]
         active = [t for t in active if t not in same]
     if len(active) >= n:
-        victim = sorted(active, key=lambda t: t.get("start_s", 0))[0]          # the oldest: named here, overwritten by replace
+        victim = sorted(active, key=lambda t: t.get("start_s", 0))[0]     # the oldest: named, or overwritten by replace
         if not ctx.args.get("replace"):
             left = fmt(C.num(victim.get("ends_s")) - now)
             if ctx.realistic:

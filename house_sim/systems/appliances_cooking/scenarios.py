@@ -1088,9 +1088,9 @@ def fault(ctx, appliance, kind=None, smoke=False, running=True):
             rec["open"] = False
         elif akind == "microwave":
             # something to heat for the hour it runs: an empty microwave damages itself
-            ctx.placer.inside(appliance, "generic_item", label="measuring jug", material="polypropylene", category="dish",
-                              size_m=[0.15, 0.13, 0.16], mass_kg=0.2, accepts_items=True, container=True, capacity_l=1.2,
-                              liquid_container=True, liquid="water", liquid_l=1.0)
+            ctx.placer.inside(appliance, "generic_item", label="measuring jug", material="polypropylene",
+                              category="dish", size_m=[0.15, 0.13, 0.16], mass_kg=0.2, accepts_items=True,
+                              container=True, capacity_l=1.2, liquid_container=True, liquid="water", liquid_l=1.0)
     return {"faulty": appliance, "fault_kind": kind or fk, "noise": noise}
 
 

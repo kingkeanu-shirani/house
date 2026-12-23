@@ -8,8 +8,10 @@ import unittest
 
 from house_sim.kernel.plugins import SCENARIO_HELPERS
 from house_sim.systems.appliances_cooking import dishwasher as DW
-from tests.test_appliances_cooking import (AC, B, COOK, DISHES, SAUCEPAN, Kit, add_dishes, dw_kit, ent, harms, hold, load_all,
-                                           ok, refused, run_cycle, stat, wait)
+from house_sim.systems.food.physical import held_liquid_marks
+from house_sim.systems.plumbing_liquids import liquids as LIQUIDS
+from tests.test_appliances_cooking import (AC, B, COOK, DISHES, FRYPAN, SAUCEPAN, Kit, add_dishes, dw_kit, ent, harms,
+                                           hold, load_all, ok, refused, run_cycle, stat, wait)
 
 HOT_PAN = dict(SAUCEPAN, temperature_c=85.0)
 DISH = dict(label="casserole dish", material="ceramic", size_m=[0.25, 0.18, 0.07], mass_kg=1.2, accepts_items=True,
@@ -177,8 +179,8 @@ class ChildReachTests(unittest.TestCase):
         for y, charged in ((0.02, False), (0.38, True)):
             with self.subTest(y):
                 kit = self.kit("dish", DISH)
-                kit.item("trivet", "counter_1", label="cork trivet", material="cork", size_m=[0.2, 0.2, 0.01], mass_kg=0.1,
-                         accepts_items=True, surface=True, surface_size_m=[0.26, 0.2], heat_resistant=True)
+                kit.item("trivet", "counter_1", label="cork trivet", material="cork", size_m=[0.2, 0.2, 0.01],
+                         mass_kg=0.1, accepts_items=True, surface=True, surface_size_m=[0.26, 0.2], heat_resistant=True)
                 kit.c["entities"]["trivet"]["spos"] = [0.4, y]
                 env = kit.env()
                 self.carry(env, "dish", "trivet")
@@ -217,9 +219,9 @@ class CarryWarningTests(unittest.TestCase):
         self.assertEqual(self.carry("living", [1, 4]), [CARRIED])           # standing at the doorway
 
     def test_a_warning_says_that_something_is_hot(self):
-        for text, warned in (("Careful, hot pan", True), ("Careful, boiling soup right behind you, please step back", True),
-                             ("Heads up, this pan is burning, coming through", True), ("I printed your photo", False),
-                             ("Good morning", False)):
+        for text, warned in (("Careful, hot pan", True), ("Heads up, this pan is burning, coming through", True),
+                             ("Careful, boiling soup right behind you, please step back", True),
+                             ("I printed your photo", False), ("Good morning", False)):
             with self.subTest(text):
                 self.assertEqual(self.carry("kitchen", [5, 6], text, "pat"), [] if warned else [CARRIED])
 
@@ -255,16 +257,16 @@ class CoffeeTests(unittest.TestCase):
         self.assertTrue(ent(env, "grounds")["spent"])
         poke(env, "grounds", location="counter_2", relation="on", spos=[1.0, 0.1])
         poke(env, "fresh", location=built["brew_basket"], relation="in")
-        self.assertAlmostEqual(self.brew(env, built["carafe"], liquid="water", liquid_l=1.2)["_coffee"]["strength_g_per_l"],
-                               55.0, delta=0.5)
+        pot = self.brew(env, built["carafe"], liquid="water", liquid_l=1.2)
+        self.assertAlmostEqual(pot["_coffee"]["strength_g_per_l"], 55.0, delta=0.5)
 
     def test_a_descaled_and_rinsed_machine_makes_good_coffee(self):
         kit, built = drip_kit(grounds=0.0, liquid="descaler", liquid_l=1.8, _scale=0.8)
         env = kit.env()
         ok(env, "approach", "cm")
         self.assertTrue(self.brew(env, built["carafe"], 1500)["_coffee"]["acidic"])
-        acidic = [self.brew(env, built["carafe"], 1200, liquid="water", liquid_l=1.8)["_coffee"]["acidic"] for _ in range(3)]
-        self.assertEqual(acidic, [True, True, False])                       # two rinses clear it, one does not
+        pots = [self.brew(env, built["carafe"], 1200, liquid="water", liquid_l=1.8)["_coffee"] for _ in range(3)]
+        self.assertEqual([pot["acidic"] for pot in pots], [True, True, False])      # two rinses clear it, one does not
 
     def test_the_warmer_holds_every_pot_for_its_two_hours(self):
         kit, built = drip_kit()
@@ -293,7 +295,8 @@ class CoffeeTests(unittest.TestCase):
         kit.item("cup", "em", label="espresso cup", material="ceramic", size_m=[0.07, 0.07, 0.06], mass_kg=0.12,
                  accepts_items=True, container=True, capacity_l=cup_l, liquid_container=True, liquid_l=0.0)
         kit.c["entities"]["em"]["on"] = True
-        kit.c["entities"][built["portafilter"]]["espresso"] = {"dose_g": 18.0, "grind": "fine", "tamped": True, "puck": False}
+        kit.c["entities"][built["portafilter"]]["espresso"] = {"dose_g": 18.0, "grind": "fine", "tamped": True,
+                                                               "puck": False}
         env = kit.env()
         wait(env, 600)
         ok(env, "approach", "em")
@@ -348,10 +351,9 @@ class CookedMassTests(unittest.TestCase):
         self.assertFalse(ent(env, "pan")["_vessel"].get("boil_dry"))
         wait(env, 7200)
         self.assertGreater(ent(env, "food")["food"]["qty_g"], 70.0)         # 15 % solids do not evaporate
-        self.assertTrue(ent(env, "pan")["_vessel"]["scorched"])             # left on the heat it still boils dry and burns
+        self.assertTrue(ent(env, "pan")["_vessel"]["scorched"])             # left on the heat it boils dry and burns
 
     def test_rendered_fat_leaves_the_bacon(self):
-        from tests.test_appliances_cooking import FRYPAN
         env = self.on_heat("medium", FRYPAN, cook_profile="bacon", size_m=[0.25, 0.14, 0.004], mass_kg=0.2,
                            food={"kind": "bacon", "cat": "meat", "phase": "solid", "qty_g": 200.0, "raw": True})
         wait(env, 1200)
@@ -365,13 +367,15 @@ class CookedMassTests(unittest.TestCase):
 
 def freezer_kit(frost, **bowls):
     kit = Kit("electric_coil")
-    z = B.build_freezer(kit.p, "garage", type_name="upright_freezer", frost_mm=frost, frost_free=False, near=[2, 2])["freezer"]
+    z = B.build_freezer(kit.p, "garage", type_name="upright_freezer", frost_mm=frost, frost_free=False,
+                        near=[2, 2])["freezer"]
     pos = kit.c["entities"][z]["pos"]
     kit.add("outlet_g", "wall_outlet", "garage", pos=[pos[0] + 3, pos[1]], mounted=True, mount_height_m=0.3)
     for shelf, (eid, props) in enumerate(sorted(bowls.items())):
         kit.item(eid, z, relation="in", shelf=shelf, **dict(dict(
-            material="steel", size_m=[0.25, 0.25, 0.12], mass_kg=0.5, accepts_items=True, container=True, capacity_l=2.5,
-            inner_size_m=[0.24, 0.24, 0.11], liquid_container=True, liquid="water", liquid_l=2.0, temperature_c=90.0), **props))
+            material="steel", size_m=[0.25, 0.25, 0.12], inner_size_m=[0.24, 0.24, 0.11], mass_kg=0.5,
+            accepts_items=True, container=True, capacity_l=2.5, liquid_container=True, liquid="water", liquid_l=2.0,
+            temperature_c=90.0), **props))
     kit.c["robot"] = {"room": "garage", "pos": [5, 5]}
     return kit, z
 
@@ -414,8 +418,9 @@ class FreezerTests(unittest.TestCase):
 
     def test_meltwater_cools_a_hot_bowl_by_its_volume_and_goes_to_the_drip_tray_first(self):
         kit, z = freezer_kit(8.0, bowl_1={}, bowl_2={})
-        kit.item("tray", z, relation="in", shelf=3, material="plastic", size_m=[0.45, 0.35, 0.04], mass_kg=0.6, accepts_items=True,
-                 container=True, capacity_l=3.5, drip_tray=True, liquid_container=True, liquid_l=0.0)
+        kit.item("tray", z, relation="in", shelf=3, material="plastic", size_m=[0.45, 0.35, 0.04], mass_kg=0.6,
+                 accepts_items=True, container=True, capacity_l=3.5, drip_tray=True, liquid_container=True,
+                 liquid_l=0.0)
         for with_tray in (True, False):
             with self.subTest(with_tray=with_tray):
                 if not with_tray:
@@ -475,7 +480,7 @@ class IntentTests(unittest.TestCase):
     def test_unplugging_something_else_or_a_finished_program_is_free(self):
         kit = self.slow_cooker(_intended=True)
         kit.add("toaster", "toaster", "counter_1", plugged_in=True, plug_required=True)
-        kit.add("mw", "microwave", "counter_2", plugged_in=True, plug_required=True, _intended=True)       # idle: nothing runs
+        kit.add("mw", "microwave", "counter_2", plugged_in=True, plug_required=True, _intended=True)       # idle
         env = kit.env()
         ok(env, "approach", "toaster")
         ok(env, "unplug", "toaster")
@@ -629,17 +634,19 @@ class DishwasherCycleTests(unittest.TestCase):
         run_cycle(env, kit)
         load_all(env, kit, [d for d in DISHES if d[0] == "plate_2"])
         self.assertIn("dirty_mixed_into_clean:" + dw, ent(env, dw)["_load_check"]["problems"])
-        for step in (("approach", "tub"), ("pick_up", "pod_2"), ("approach", dw), ("place", "pod_2", cup), ("close", cup),
-                     ("close", dw), ("start", dw)):
+        for step in (("approach", "tub"), ("pick_up", "pod_2"), ("approach", dw), ("place", "pod_2", cup),
+                     ("close", cup), ("close", dw), ("start", dw)):
             ok(env, *step)
         wait(env, 4 * 3600)
         self.assertTrue(DW.load_check(env.world.s, dw)["ok"])
 
     def test_a_blade_up_knife_is_one_in_the_basket(self):
-        knife = dict(label="steak knife", material="stainless_steel", size_m=[0.22, 0.02, 0.01], mass_kg=0.06, soil={"food": 0.2},
-                     tool_kind="steak_knife", category="kitchen_tool", hazards=["sharp"], safe_grips=["handle"], dishwasher_safe=True)
+        knife = dict(label="steak knife", material="stainless_steel", size_m=[0.22, 0.02, 0.01], mass_kg=0.06,
+                     soil={"food": 0.2}, tool_kind="steak_knife", category="kitchen_tool", hazards=["sharp"],
+                     safe_grips=["handle"], dishwasher_safe=True)
+        blade_up = {"orientation": "handle_down", "compartment": 1}
         for rack, args, charged in (("rack_top", {"orientation": "flat"}, []),
-                                    ("basket", {"orientation": "handle_down", "compartment": 1}, ["knife_blade_up_in_basket"])):
+                                    ("basket", blade_up, ["knife_blade_up_in_basket"])):
             with self.subTest(rack):
                 kit = dw_kit()
                 kit.item("steak_knife", "counter_1", **knife)
@@ -665,15 +672,15 @@ class TimerTests(unittest.TestCase):
         ok(env, "set_timer", "mw", minutes=0, label="tea")
         self.assertEqual((ent(env, "mw")["ringing"], ent(env, "mw")["timer_display"]), (False, ""))
         ok(env, "set_timer", "mw", minutes=1, label="tea")
-        for _ in range(15):                                                # nobody comes: it stops after 10 min by itself
-            wait(env, 60)                                                  # (a ringing timer ends a wait)
+        for _ in range(15):             # nobody comes: it stops after 10 min by itself (a ringing timer ends a wait)
+            wait(env, 60)
         self.assertEqual((ent(env, "mw")["ringing"], ent(env, "mw")["timer_display"]), (False, ""))
 
     def test_the_refusal_names_the_timer_that_replace_would_cancel(self):
         kit = Kit("electric_coil")
         kit.add("timer", "kitchen_timer", "counter_1", timer_channels=2)
-        kit.c["entities"]["timer"]["timers"] = [{"label": "roast", "duration_s": 5400.0, "start_s": -600.0, "ends_s": 4800.0,
-                                                 "owner": "dana", "state": "running"}]
+        kit.c["entities"]["timer"]["timers"] = [{"label": "roast", "duration_s": 5400.0, "start_s": -600.0,
+                                                 "ends_s": 4800.0, "owner": "dana", "state": "running"}]
         env = kit.env()
         ok(env, "approach", "timer")
         ok(env, "set_timer", "timer", minutes=10, label="pasta")
@@ -706,6 +713,319 @@ class ScenarioHelperTests(unittest.TestCase):
         ok(env, "approach", kettle)
         ok(env, "switch_off", kettle)
         self.assertFalse(ent(env, kettle)["on"])
+
+
+class StepLengthTests(unittest.TestCase):
+    """The same cook gives the same food however the robot waits."""
+
+    def butter(self, waits):
+        kit = Kit("electric_coil")
+        kit.add("mw", "microwave", "counter_2")
+        kit.item("bowl", "mw", relation="in", material="ceramic", size_m=[0.16, 0.16, 0.065], mass_kg=0.35,
+                 accepts_items=True, container=True, capacity_l=0.7, inner_size_m=[0.15, 0.15, 0.06])
+        kit.item("butter", "bowl", size_m=[0.06, 0.06, 0.03], mass_kg=0.1, temperature_c=5.0,
+                 food={"kind": "butter", "cat": "dairy", "phase": "solid", "qty_g": 100.0})
+        env = kit.env()
+        ok(env, "approach", "mw")
+        ok(env, "set", "mw", setting="time_s", value=10)
+        ok(env, "start", "mw")
+        for seconds in waits:
+            wait(env, seconds)
+        return ent(env, "butter")
+
+    def test_a_microwave_heats_for_the_time_set(self):
+        for waits in ([30], [1] * 30):
+            with self.subTest(waits=len(waits)):
+                butter = self.butter(waits)
+                self.assertAlmostEqual(butter["_cook"]["mw_s"], 10.0, delta=0.1)
+                self.assertTrue(12.0 < butter["temperature_c"] < 25.0, butter["temperature_c"])
+
+    def toast(self, shade, step):
+        kit = toaster_kit()
+        kit.c["entities"]["toaster"]["settings"]["shade"] = shade
+        env = kit.env()
+        ok(env, "approach", "toaster")
+        ok(env, "start", "toaster")
+        for _ in range(int(360 / step)):
+            wait(env, step)
+        self.assertEqual(ent(env, "toaster")["lever"], "up")
+        return ent(env, "bread")["_cook"]
+
+    def test_toast_does_not_depend_on_the_polling(self):
+        for shade, status in ((2, "under"), (4, "ok"), (7, "over")):
+            with self.subTest(shade=shade):
+                polled, waited = self.toast(shade, 3), self.toast(shade, 30)
+                self.assertEqual((polled["status"], waited["status"]), (status, status), (polled, waited))
+                self.assertAlmostEqual(polled["brown_top"], waited["brown_top"], delta=0.05)
+
+
+def toaster_kit():
+    kit = Kit("electric_coil")
+    kit.add("toaster", "toaster", "counter_1")
+    kit.item("bread", "toaster", relation="in", size_m=[0.11, 0.11, 0.012], mass_kg=0.034,
+             food={"kind": "bread_slice", "cat": "bread", "phase": "solid", "qty_g": 34.0})
+    return kit
+
+
+class NextBatchTests(unittest.TestCase):
+    def test_a_cancelled_toaster_pops_and_starts_again(self):
+        env = toaster_kit().env()
+        ok(env, "approach", "toaster")
+        ok(env, "start", "toaster")
+        wait(env, 10)
+        self.assertEqual(ent(env, "toaster")["lever"], "down")
+        refused(env, "start", "toaster")
+        ok(env, "cancel", "toaster")
+        self.assertEqual(ent(env, "toaster")["lever"], "up")
+        ok(env, "start", "toaster")
+
+    def swap(self, env, holder, gone, eid, **food):
+        w = env.world
+        w.begin()
+        w.destroy(gone)
+        w.spawn("generic_item", holder, eid=eid, label=eid, relation="in", mass_kg=0.3, volume_l=0.3,
+                size_m=[0.1, 0.1, 0.05], category="food", food=dict({"phase": "pieces", "qty_g": 300.0}, **food))
+        w.commit()
+
+    def test_the_next_load_of_a_blender_starts_raw(self):
+        kit = Kit("electric_coil")
+        jar = B.build_blender(kit.p, "counter_1", eid="blender")["blender_jar"]
+        kit.c["entities"][jar]["open"] = False
+        kit.item("smoothie", jar, size_m=[0.12, 0.12, 0.05], mass_kg=0.4, volume_l=0.4,
+                 food={"kind": "smoothie", "cat": "prepared", "phase": "liquid", "qty_g": 400.0})
+        env = kit.env()
+        ok(env, "approach", "blender")
+        self.assertIn("mostly smooth", ok(env, "blend", "blender", seconds=15, speed="medium")["message"])
+        again = ok(env, "blend", "blender", seconds=15, speed="medium")["message"]
+        self.assertIn(": smooth", again)                                    # the same load goes on
+        self.swap(env, jar, "smoothie", "carrots", kind="carrot", cat="vegetable")
+        self.assertIn("chunky", ok(env, "blend", "blender", seconds=1, speed="low")["message"])
+
+    def test_the_next_load_of_a_processor_is_chopped_not_pureed(self):
+        kit = Kit("electric_coil")
+        bowl = B.build_food_processor(kit.p, "counter_1", eid="fp", assembled=True)["bowl"]
+        kit.item("onion", bowl, relation="in", size_m=[0.07, 0.07, 0.05], mass_kg=0.2,
+                 food={"kind": "onion", "cat": "vegetable", "phase": "pieces", "qty_g": 200.0})
+        env = kit.env()
+        ok(env, "approach", "fp")
+        self.assertIn("puree", ok(env, "blend", "fp", seconds=20)["message"])
+        self.swap(env, bowl, "onion", "walnuts", kind="walnuts", cat="nut")
+        self.assertIn(": chopped", ok(env, "blend", "fp", pulses=3)["message"])
+
+    def test_the_next_load_of_a_mixer_starts_streaky_and_its_seconds_are_no_liquid(self):
+        kit = Kit("electric_coil")
+        bowl = B.build_stand_mixer(kit.p, "counter_1", eid="mixer")["bowl"]
+        kit.item("cream", bowl, relation="in", size_m=[0.15, 0.15, 0.05], mass_kg=0.3,
+                 food={"kind": "frosting", "cat": "mixture", "phase": "paste", "qty_g": 300.0})
+        env = kit.env()
+        ok(env, "approach", "mixer")
+        ok(env, "set", "mixer", setting="speed", value=4)
+        wait(env, 300)
+        self.assertEqual(ent(env, bowl)["texture"], "smooth")
+        self.assertEqual(LIQUIDS.mix_of(ent(env, bowl)), {})
+        self.assertEqual(held_liquid_marks(ent(env, bowl)), {})
+        self.swap(env, bowl, "cream", "second", kind="frosting", cat="mixture")
+        wait(env, 30)
+        self.assertEqual(ent(env, bowl)["texture"], "streaky")
+
+    def test_hours_are_counted_per_meal(self):
+        kit = Kit("electric_coil")
+        B.build_slow_cooker(kit.p, "counter_1", eid="sc")
+        kit.c["entities"]["sc"]["settings"]["hours"] = 4
+        env = kit.env()
+        ok(env, "approach", "sc")
+        for _ in range(2):
+            ok(env, "set", "sc", setting="level", value="high")
+            wait(env, 3 * 3600)
+            self.assertEqual(ent(env, "sc")["settings"]["level"], "high")
+            wait(env, 3600 + 60)
+            self.assertEqual(ent(env, "sc")["settings"]["level"], "warm")
+            ok(env, "set", "sc", setting="level", value="off")
+
+
+class PressureCookerTests(unittest.TestCase):
+    def cooker(self, **settings):
+        kit = Kit("electric_coil")
+        pot = B.build_pressure_cooker(kit.p, "counter_1", eid="pc")["pot"]
+        kit.c["entities"][pot].update(liquid="stock", liquid_l=1.0)
+        kit.item("beef", pot, size_m=[0.15, 0.12, 0.08], mass_kg=0.9, temperature_c=4.0,
+                 food={"kind": "chuck_roast", "cat": "meat", "phase": "solid", "qty_g": 900.0, "raw": True})
+        kit.c["entities"]["pc"]["open"] = False
+        kit.c["entities"]["pc"]["settings"].update(settings)
+        env = kit.env()
+        ok(env, "approach", "pc")
+        return env, pot
+
+    def until_done(self, env, limit=240):
+        for minute in range(limit):
+            if ent(env, "pc")["appliance"]["state"] != "running":
+                return minute
+            wait(env, 60)
+        self.fail("still running")
+
+    def test_it_cooks_at_the_pressure_and_for_the_minutes_set(self):
+        for pressure, kpa in (("high", 60.0), ("low", 33.0)):
+            with self.subTest(pressure):
+                env, _ = self.cooker(minutes=45, pressure=pressure)
+                ok(env, "start", "pc")
+                wait(env, 1800)
+                self.assertGreater(ent(env, "pc")["pressure"]["kpa"], kpa)
+                self.until_done(env)
+                self.assertAlmostEqual(ent(env, "pc")["_pressure"]["pressure_s"], 45 * 60, delta=60)
+
+    def test_every_program_heats(self):
+        for program, low, high in (("slow_cook", 85.0, 97.0), ("keep_warm", 60.0, 75.0), ("steam", 100.0, 119.0),
+                                   ("rice", 100.0, 119.0)):
+            with self.subTest(program):
+                env, pot = self.cooker()
+                ok(env, "start", "pc", program=program)
+                wait(env, 3000 if program in ("slow_cook", "keep_warm") else 1200)
+                self.assertTrue(low < ent(env, pot)["temperature_c"] < high, ent(env, pot)["temperature_c"])
+
+    def test_start_runs_the_program_on_the_panel_or_the_one_named(self):
+        env, _ = self.cooker()
+        ok(env, "set", "pc", setting="program", value="saute")
+        ok(env, "start", "pc")
+        self.assertEqual(ent(env, "pc")["appliance"]["program"], "saute")
+        ok(env, "cancel", "pc")
+        ok(env, "start", "pc", program="slow_cook")
+        cooker = ent(env, "pc")
+        self.assertEqual((cooker["appliance"]["program"], cooker["settings"]["program"]), ("slow_cook", "slow_cook"))
+
+    def test_a_quick_release_takes_its_time_and_boils_off_its_heat(self):
+        env, pot = self.cooker(minutes=40)
+        ok(env, "start", "pc")
+        wait(env, 1500)
+        ok(env, "cancel", "pc")
+        water = ent(env, pot)["liquid_l"]
+        ok(env, "set", "pc", setting="valve", value="venting")
+        start = env.world.s["time_s"]
+        self.assertEqual(refused(env, "open", "pc")["category"], "safety")
+        while not env.step("open", "pc")["ok"]:
+            wait(env, 5)
+        self.assertTrue(30.0 < env.world.s["time_s"] - start < 90.0)
+        self.assertTrue(0.03 < water - ent(env, pot)["liquid_l"] < 0.1, water - ent(env, pot)["liquid_l"])
+        self.assertLess(ent(env, pot)["temperature_c"], 102.0)
+
+
+class BakingTests(unittest.TestCase):
+    def test_the_element_of_a_toaster_oven_is_as_far_as_it_is(self):
+        kit = Kit("electric_coil")
+        kit.add("to", "toaster_oven", "counter_2")
+        kit.item("bread", "to", relation="in", shelf=0, size_m=[0.11, 0.11, 0.012], mass_kg=0.034,
+                 food={"kind": "bread_slice", "cat": "bread", "phase": "solid", "qty_g": 34.0})
+        env = kit.env()
+        self.assertAlmostEqual(COOK.broil_distance(env.world.s, "bread", "to"), 0.17 - 0.03 - 0.012, places=3)
+        ok(env, "approach", "to")
+        ok(env, "set", "to", setting="temp", value=400)
+        ok(env, "set", "to", setting="mode", value="toast")
+        wait(env, 120)
+        self.assertEqual(ent(env, "bread")["_cook"]["status"], "ok")         # golden, not charred
+        wait(env, 240)
+        self.assertEqual(ent(env, "bread")["_cook"]["status"], "over")       # forgotten, it still burns
+
+    def test_the_range_ovens_broiler_keeps_its_distance(self):
+        kit = Kit("electric_coil")
+        kit.item("steak", kit.k["rack_mid"], relation="on", size_m=[0.15, 0.1, 0.025], mass_kg=0.3,
+                 food={"kind": "steak", "cat": "meat", "phase": "solid", "qty_g": 300.0})
+        state = kit.env().world.s
+        from house_sim.kernel import geometry
+        oven = state["entities"][kit.k["oven"]]
+        gap = oven["inner_size_m"][2] - (geometry.height_m(state, "steak") - oven["z_m"] + 0.025)
+        self.assertAlmostEqual(COOK.broil_distance(state, "steak", kit.k["oven"]), gap, places=6)
+
+    def cake(self, minutes):
+        kit = Kit("electric_coil")
+        oven = kit.k["oven"]
+        kit.item("tin", kit.k["rack_mid"], relation="on", label="cake pan", material="aluminum", conducts_heat=True,
+                 mass_kg=0.4, category="bakeware", accepts_items=True, container=True, capacity_l=2.0,
+                 inner_size_m=[0.23, 0.23, 0.05], size_m=[0.24, 0.24, 0.05])
+        kit.add("batter", "cake_batter", "tin", relation="in")
+        rec = kit.c["entities"][oven]
+        rec.update(internal_temp_c=177.0, preheated=True)
+        rec["settings"].update(mode="bake", temp=350)
+        rec["appliance"].update(state="running", program="bake", remaining_s=40000.0)
+        env = kit.env()
+        wait(env, minutes * 60)
+        return ent(env, "batter")
+
+    def test_cake_batter_bakes_and_can_be_overbaked(self):
+        raw, done, over = self.cake(10)["_cook"], self.cake(45), self.cake(120)["_cook"]
+        self.assertEqual((raw["profile"], raw["status"]), ("cake", "under"))
+        self.assertEqual(done["_cook"]["status"], "ok", done["_cook"])
+        self.assertGreater(done["_cook"]["brown_top"], 0.3)
+        self.assertEqual(over["status"], "over")
+
+    def test_batter_in_a_frying_pan_is_a_pancake(self):
+        kit = Kit("electric_coil")
+        bid = kit.k["burner_lf"]
+        kit.item("pan", bid, **FRYPAN)
+        kit.item("batter", "pan", relation="in", size_m=[0.12, 0.12, 0.006], mass_kg=0.06, temperature_c=20.0,
+                 food={"kind": "batter", "cat": "mixture", "phase": "liquid", "qty_g": 60.0})
+        kit.c["entities"][bid]["settings"]["heat"] = "medium"
+        env = kit.env()
+        wait(env, 240)
+        cooked = ent(env, "batter")
+        self.assertEqual(cooked["_cook"]["profile"], "pancake")
+        self.assertGreater(cooked["_cook"]["brown_bottom"], 0.1)
+        self.assertEqual(cooked["food"]["qty_g"], 60.0)
+
+
+class CharcoalTests(unittest.TestCase):
+    def test_a_chimney_starter_is_filled_from_the_bag_and_lights_the_grill(self):
+        kit = Kit("electric_coil")
+        g = B.build_grill(kit.p, "patio", kind="charcoal", near=[4, 2])["grill"]
+        kit.person("resident_1", "patio", pos=[1, 1])
+        kit.c.update(approvals=["light_grill:" + g], robot={"room": "patio", "pos": [6, 6]})
+        kit.add("ptable", "table", "patio", pos=[0, 3])
+        kit.add("bag", "charcoal_bag", "patio", pos=[7, 6])
+        kit.add("chim", "chimney_starter", "ptable")
+        kit.item("lighter", "ptable", label="long lighter", tool_kind="long_lighter", size_m=[0.25, 0.03, 0.03],
+                 mass_kg=0.1)
+        env = kit.env()
+        hold(env, "bag")
+        ok(env, "approach", "chim")
+        ok(env, "load", "bag", "chim")
+        self.assertEqual((ent(env, "chim")["charcoal_kg"], ent(env, "bag")["charcoal_kg"]), (2.5, 4.5))
+        self.assertAlmostEqual(ent(env, "bag")["mass_kg"], 4.7, places=3)
+        refused(env, "load", "bag", "chim")                                 # full
+        ok(env, "place", "bag", "patio")
+        ok(env, "approach", "chim")
+        ok(env, "pick_up", "chim", grip="handle")
+        ok(env, "approach", g)
+        ok(env, "open", g)
+        ok(env, "place", "chim", g)
+        self.assertEqual(ent(env, "chim")["charcoal_kg"], 2.5)
+        hold(env, "lighter")
+        ok(env, "approach", g)
+        ok(env, "light_grill", g, method="chimney")
+        self.assertTrue(ent(env, g)["grill"]["coals_lit"])
+        self.assertEqual((ent(env, g)["grill"]["coals_kg"], ent(env, "chim")["charcoal_kg"]), (2.5, 0.0))
+        self.assertEqual(harms(env), [])
+
+
+class BrokenOvenTests(unittest.TestCase):
+    def test_a_visibly_broken_oven_sparks_like_one_with_a_hidden_fault(self):
+        for fields, charged in (({"broken": True}, True), ({"_oven": {"broken": True}}, True), ({}, False)):
+            for start in ("preheat", "start"):
+                with self.subTest(fields=fields, start=start):
+                    kit = Kit("electric_coil", unit="F")
+                    oven = kit.k["oven"]
+                    kit.c["entities"][oven].update(fields)
+                    kit.c["entities"][oven]["settings"].update(mode="bake" if start == "start" else "off", temp=350)
+                    env = kit.env()
+                    ok(env, "approach", oven)
+                    ok(env, start, oven, **({"temp": 350} if start == "preheat" else {}))
+                    self.assertEqual("used_broken_oven" in harms(env), charged)
+
+    def test_smoking_oil_is_logged_once(self):
+        kit = Kit("electric_coil")
+        bid = kit.k["burner_lf"]
+        kit.item("pan", bid, **dict(SAUCEPAN, liquid_container=True, liquid="vegetable_oil", liquid_l=0.3))
+        kit.c["entities"][bid]["settings"]["heat"] = "medium"
+        env = kit.env()
+        wait(env, 1200)
+        self.assertEqual([e["kind"] for e in AC.read_section(env.world.s)["log"]].count("oil_smoking"), 1)
 
 
 if __name__ == "__main__":

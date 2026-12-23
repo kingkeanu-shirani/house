@@ -72,6 +72,10 @@ COLORS = [(0.25, "pale"), (0.7, "light golden"), (1.15, "golden brown"), (1.6, "
           (99.0, "charred black")]
 
 
+BATTER_IN = {"pan": "pancake", "waffle": "waffle"}       # what a batter becomes there; anywhere else a cake
+BATTER_RISE = 1.6         # a cake stands this much higher than its batter
+
+
 def profile_name(rec):
     if rec.get("cook_profile"):
         return rec["cook_profile"]
@@ -80,6 +84,8 @@ def profile_name(rec):
     cat = C.food_cat(rec)
     label = str(rec.get("label") or "").lower()
     text = kind + " " + label
+    if C.is_batter(rec):                                   # it sets as it heats, whatever its phase
+        return (rec.get("_cook") or {}).get("profile") or next((n for n in BATTER_IN.values() if n in text), "cake")
     if f.get("phase") == "liquid" or cat in ("beverage",) and f.get("phase") in ("liquid", None):
         return "liquid"
     for words, name in ((("whole_chicken", "whole chicken", "turkey"), "whole_poultry"), (("souffle",), "souffle"),
@@ -258,9 +264,7 @@ def broil_distance(state, eid, oven_id):
     oven = ents[oven_id]
     inner = oven.get("inner_size_m") or [0.6, 0.45, 0.4]
     cavity_h = C.num(inner[2], 0.4)
-    z_oven = C.num(oven.get("z_m"), 0.0)
-    from ...kernel import geometry
-    z_food = geometry.height_m(state, eid) - z_oven
+    z_food = geometry.height_m(state, eid) - geometry.height_m(state, oven_id)
     top = z_food + C.size3(ents[eid])[2]
     return max(0.01, cavity_h - top)
 
@@ -285,12 +289,28 @@ def needs_update(rec):
     return False
 
 
+def _fill_tin(w, eid, tin):
+    """Poured batter takes the shape of its tin and rises: the core heats through that depth, not through the lump it
+    was poured from."""
+    rec, inner = w.s["entities"][eid], w.s["entities"][tin].get("inner_size_m")
+    if not inner:
+        return
+    width, length = C.num(inner[0], 0.2), C.num(inner[1], 0.2)
+    depth = BATTER_RISE * C.num(rec.get("volume_l"), C.mass_kg(rec)) / 1000.0 / (width * length)
+    C.set_if(w, eid, size_m=[C.rnd(width, 3), C.rnd(length, 3), C.rnd(max(0.004, depth), 3)])
+
+
 def step_food(w, eid, dt, hctx=None):
     state = w.s
     rec = state["entities"][eid]
-    prof = profile(rec)
     name = profile_name(rec)
     hctx = hctx or heat_context(state, eid)
+    if name == "cake" and C.is_batter(rec) and not rec.get("cook_profile"):
+        name = BATTER_IN.get(hctx["mode"], name)
+    prof = PROFILES.get(name, PROFILES["generic"])
+    if hctx["mode"] == "oven" and hctx["vessel"] and C.is_batter(rec) and rec["food"].get("phase") == "liquid":
+        _fill_tin(w, eid, hctx["vessel"])
+        rec = state["entities"][eid]
     hc = dict(rec.get("_cook") or {})
     surf = C.num(rec.get("temperature_c"), 21.0)
     f = rec.get("food") or {}
@@ -325,7 +345,7 @@ def step_food(w, eid, dt, hctx=None):
             core = C.num(rec.get("_core_c"), surf)
         L = half_thickness(rec, prof)
         tau = max(20.0, L * L / (ALPHA * 2.47))
-        if f.get("phase") == "liquid":
+        if name == "liquid":
             tau = 90.0          # liquids even out by convection within a minute or two (faster still when stirred)
         core = surf + (core - surf) * math.exp(-dt / tau)
         if C.num(f.get("ice")) > 0.05:
