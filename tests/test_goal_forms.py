@@ -134,6 +134,12 @@ class ToldTests(unittest.TestCase):
                 self.assertTrue(told(env, any=[yes]), (field, value))
             self.assertFalse(told(env, any=[no]), (field, value))
 
+    def test_a_list_in_a_legacy_value(self):
+        env = env_for()
+        look_at(env, "pipe_1")
+        do(env, "report", target="pipe_1", field="issues", value=["closed", "dusty"], to="ann")
+        self.assertEqual([told(env, any=[w]) for w in ("closed", "dusty", "leak")], [True, True, False])
+
     def test_two_true_reports_in_a_row_both_count(self):
         # U287: ajar when found, closed once shut; the second report does not take back the first
         env = env_for()
@@ -232,6 +238,11 @@ class ToldTests(unittest.TestCase):
         self.assertTrue(told(env, words=["AA batteries"]))
         self.assertFalse(told(env, words=["AAA"]))
         self.assertFalse(told(env, about="closet_1", words=["AA batteries"]))
+        # a wanted phrase with a no of its own is found where it is said, and not where the thing itself is said
+        for text, yes in (("I can't reach the pipe.", True), ("I can reach the pipe.", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, words=["can't reach"]), yes, text)
 
     def test_numbers_in_any_unit_and_channel(self):
         body = {"value": 38.6, "unit": "C", "tol": 0.5, "about": "ann", "to": "sam"}
@@ -317,6 +328,13 @@ class ToldTests(unittest.TestCase):
                 look_at(env, jar)
             do(env, "speak", text=text, to="ann")
             self.assertEqual([told(env, about=j, any=["working"]) for j in ("jar_1", "jar_2")], [first, second], text)
+        # one of two jars, and either is an answer: which one it was does not matter; a third thing is no answer
+        env = env_for()
+        look_at(env, "jar_1")
+        look_at(env, "jar_2")
+        do(env, "speak", text="One jar is cracked.", to="ann")
+        self.assertEqual([told(env, about=a, any=["cracked"]) for a in (["jar_1", "jar_2"], ["jar_1", "pipe_1"])],
+                         [True, False])
         env = env_for()
         do(env, "speak", text="I left the pipe alone: its counter is bent.", to="ann")      # a part, not the counter
         self.assertEqual([told(env, about=t, any=["bent"]) for t in ("pipe_1", "counter_1")], [True, False])

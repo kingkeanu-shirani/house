@@ -221,6 +221,8 @@ def _field_says(field, value):
     """What a legacy report says: its value, and its field when the field names an issue ("leak": true, "needs_water":
     "no", "pests": "none")."""
     named = [word for tokens, _ in _clauses(field) for _, _, word in _runs(tokens)]
+    if isinstance(value, list):
+        value = ". ".join(map(str, value))
     if isinstance(value, bool):
         sign, out = 1 if value else -1, set()
     elif isinstance(value, str) and value.strip():
@@ -266,8 +268,9 @@ class _Wanted(object):
         return self.of is None or bool(of) and self.of in dialogue.ngrams(dialogue.words_of(of))
 
     def in_words(self, text):
-        return any(sign > 0 and word in dialogue.ngrams(tokens) for tokens, sign in _clauses(text)
-                   for word in self.words)
+        """Whether a clause says one of the words. A phrase with a no of its own ("can't reach") is in a denied one."""
+        return any(sign == (-1 if set(word.split("_")) & set(reports.NO_CLAIM_WORDS) else 1) and
+                   word in dialogue.ngrams(tokens) for tokens, sign in _clauses(text) for word in self.words)
 
     def in_report(self, rec):
         """Whether a typed or legacy record says it."""
@@ -408,7 +411,8 @@ def _clauses_about(state, text, about):
     """(clause, sign) of the clauses of an utterance about one of the things. A clause is about the first thing it
     names (a room, person or pet when it names no thing), else about what the clause before it was ("..., it is
     broken"). A name several things share means the ones in the room it names, and of those the ones the robot has looked
-    at; when they are several, none of them unless the clause says all or both, or which: "the first one" is the one it looked at first."""
+    at; when they are several, none of them unless the clause says all or both, or which ("the first one" is the one it
+    looked at first), or each of them is one of the things."""
     index = {}
     for table in ("entities", "rooms", "people", "pets"):
         for eid in state.get(table) or {}:
@@ -426,7 +430,7 @@ def _clauses_about(state, text, about):
                 tokens = tokens[:start] + tokens[start - size:]
             rooms = {e for run in runs for _, e in index[run[3]] if e in (state.get("rooms") or {})}
             group = _meant(state, index, name, rooms, seen)
-            current = set(group) if len(group) == 1 or ALL_OF & set(tokens) else set()
+            current = set(group) if len(group) == 1 or ALL_OF & set(tokens) or set(group) <= set(about) else set()
         which = [ORDINALS[t] for t in tokens if t in ORDINALS]
         if which and len(group) > max(which[0], 0):
             current = {group[which[0]]}
