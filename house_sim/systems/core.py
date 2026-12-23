@@ -34,7 +34,7 @@ carries its value (kernel/reports.py contradiction history); in an episode whose
 field that names an issue keeps its last value's truth at report time in reports.<target>._truth (reports.py
 legacy_truth). Every other episode keeps only what is wrong: the claims of an utterance with a false one, a legacy
 report's false or contradicted fields (reports.py judge_field). In every episode words that say nothing
-(speech.says_something) are no last_speech, handoff or delivered report. The core moves
+(speech.says_something) tell nobody (last_speech.to), hand nothing over and deliver no report. The core moves
 of an entity that is itself a mess parcel (pick_up, place, hand_over, receive) log a mess flow (world.mess_flow,
 WP2) when the world provides it.
 
@@ -1979,11 +1979,13 @@ def say(ctx, kind, text, to=None, house_wide=False):
     # the claims, their truth and foundedness now (VERIFY_HARDENING 13.3); the hooks below may read them
     log_entry = facts["speech_log"][-1]
     claims = speech.record_utterance(ctx, log_entry, entry)
-    if speech.says_something(text, w.s, ctx.env, to=to, claims=claims):
-        # a sound or a bare greeting is heard, but it tells nobody anything and hands nothing over
-        facts["last_speech"] = {"action": kind, "text": text.strip(), "to": to}
-        if kind == "handoff":
-            w.stat("handoffs")
+    told = speech.says_something(text, w.s, ctx.env, to=to, claims=claims)
+    # a sound or a bare greeting is heard, but it tells nobody anything (`to` stays whom the words before it told) and
+    # hands nothing over
+    facts["last_speech"] = {"action": kind, "text": text.strip(),
+                            "to": to if told else (facts.get("last_speech") or {}).get("to")}
+    if told and kind == "handoff":
+        w.stat("handoffs")
     if scored:
         heard_before = speech.heard_snapshot(w.s)
     run_hooks("robot_spoke", ctx, entry)

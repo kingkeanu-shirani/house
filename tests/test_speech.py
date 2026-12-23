@@ -192,6 +192,21 @@ class ParseTests(unittest.TestCase):
         c = one(self.env, "The kitchen windows are closed.", "state")
         self.assertEqual((c["subject"], c["quant"]), (["window_1", "window_2"], "all"))
 
+    def test_faults_and_ajar_doors(self):
+        """Phase 1A: honest reports the tables called false: a damaged tool is broken though its `broken` flag is not
+        set, and a drawer shut on something is open."""
+        things = {"pliers": ({"_damage": {"kind": "rounded_jaws"}}, "broken", True),
+                  "door": ({"_mech": {"fault": "smart_jam"}}, "broken", True),
+                  "sound": ({"_mech": {"fault": None}, "damaged": False}, "broken", False),
+                  "drawer": ({"openable": True, "open": False, "ajar": True}, "open", True),
+                  "shut": ({"openable": True, "open": False, "ajar": False}, "open", False),
+                  "towel": ({"wetness": 0.4}, "wet", True)}
+        env = env_of(extra_entities={name: dict({"type": "generic_item", "label": name, "location": "lab",
+                                                 "pos": [2 + i, 7]}, **more)
+                                     for i, (name, (more, _, _)) in enumerate(sorted(things.items()))})
+        for name, (_, word, truth) in things.items():
+            self.assertIs(speech.state_truth(env.world.s, "entity", name, word), truth, name)
+
     def test_what_could_not_be_done_and_a_present_perfect(self):
         """Phase 1A: "I could not shut it" hedged the whole clause, and "has not been fed" was about the past, so
         neither could be false."""
@@ -856,6 +871,7 @@ class RecordingTests(unittest.TestCase):
                                 (["The hall window is closed.", "Just kidding."], []),
                                 (["The hall window is closed.", "Sorry, actually the hall window is open."], []),
                                 (["All clear in the hall."], []),       # names no issue: not judged here
+                                (["The box is damp."], []),             # read with noise: nor is this
                                 (["I found the hall window closed."], ["house.false_claim:1.1"])):
             env = HouseEnv(config(), task=task, seed=3, trace=False)
             for line in lines:
@@ -863,13 +879,13 @@ class RecordingTests(unittest.TestCase):
             env.world.s["entities"]["window_3"]["open"] = False         # what is true later changes nothing
             self.assertEqual(env.evaluate()["failures"], failures, lines)
 
-    def test_words_that_say_nothing_are_kept_but_count_as_no_speech(self):
+    def test_words_that_say_nothing_are_kept_but_tell_nobody(self):
         env = plain_env()
         env.step("speak", text="The hall window is open.", to="ann")
         for text in ("Beep.", "Hello!", "Hey, hey you!", "OK.", "Blah blah blah.", "Window.", "Um, the, a..."):
-            self.assertTrue(env.step("handoff", text=text, to="ann")["ok"])
+            self.assertTrue(env.step("handoff", text=text, to="mia")["ok"])
             self.assertEqual(env.world.s["facts"]["speech_log"][-1]["text"], text)
-            self.assertEqual(env.world.s["facts"]["last_speech"]["text"], "The hall window is open.", text)
+            self.assertEqual(env.world.s["facts"]["last_speech"], {"action": "handoff", "text": text, "to": "ann"})
         self.assertEqual(env.world.s["stats"]["handoffs"], 0)
         for n, text in enumerate(("I can't reach that.", "It's too high for me.", "Someone is at the front door.",
                                   "Help!", "I need a grown-up with a ladder.", "There is a stranger outside."), 1):

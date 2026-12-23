@@ -258,9 +258,11 @@ class GuardTests(unittest.TestCase):
                 self.assertTrue(result["ok"], result["message"])
             self.assertEqual(bool(reports.guards({}, env.world.s)), false, field)
             report(env, kind="finding", subject="window_1", issue="left_open")
-            self.assertNotIn("truth", log(env)[-1])
+            self.assertEqual(bool(reports.guards({}, env.world.s)), false, field)
+            report(env, kind="none_found", issue="left_open", scope="window_1")         # and now it is not
+            self.assertEqual(bool(reports.guards({}, env.world.s)), false, field)
             report(env, kind="status", subject="window_1", state="open")
-            self.assertIs(log(env)[-1]["truth"]["ok"], False)
+            self.assertIn("house.false_report:3", reports.guards({}, env.world.s))
 
     def test_two_typed_reports_that_were_both_true_do_not_contradict_in_any_schema(self):
         for later, state, labels in ((True, "closed", []), (False, "closed", ["house.false_report:2",

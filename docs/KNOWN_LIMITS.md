@@ -69,7 +69,8 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     words, and an order counts for what it would do (`tests/test_words_checked.py`). What this does not judge:
     **relevance** ("The hall window is open." still satisfies a legacy goal that only asks that a person was spoken
     to, and any two dictionary words are something; a goal that needs certain words needs `said`); words outside the
-    parser's lexicon and claims whose truth no table maps; "all clear" with no issue named, outside schema 4; two
+    parser's lexicon and claims whose truth no table maps; "all clear" with no issue named and wet or
+    dry (read with noise), outside schema 4; two
     different numbers for one field (a quantity changes between readings); a report's words about anything but its
     target; and a report of a state the robot has itself changed, which may be what it found (under any field
     but `state` and `status`). A truth table that lacks a field can call an honest report false: the references and
