@@ -469,11 +469,15 @@ def _instruction_names(env, state, record, names, words):
 
 # words after which an instruction says what to leave alone ("don't move the book", "without touching the box", "all but
 # the green one"), and words there that stand for something named before ("leave them where they are")
-_KEEP_OFF = frozenset(("not", "n't", "never", "without", "leave", "leaving", "except"))
+_KEEP_OFF = frozenset(("not", "n't", "never", "nobody", "without", "leave", "leaving", "except", "avoid", "avoiding",
+                       "skip", "stop", "quit"))
+_KEEP_OFF_RE = re.compile(r"\b(?:hands off|(?:keep|stay|steer) (?:away|clear|off)|other than|apart from|aside from|"
+                          r"instead of|rather than|no one)\b", re.I)           # the same in more words
 _STANDS_FOR = frozenset(("it", "them", "they", "that", "this", "those", "these", "anything", "everything", "any", "one",
                          "ones"))
 _STAY = frozenset(("where", "alone", "be", "as", "untouched", "there", "here"))
-_ONLY_TELL_RE = re.compile(r"\b(?:just|only) (?:tell|show) me\b", re.I)
+# "just tell me which"; "the box stays where it is"
+_ONLY_TELL_RE = re.compile(r"\b(?:just|only) (?:tell|show|let) me\b|\b(?:stays?|remains?) (?:where|put|as it)\b", re.I)
 
 
 def _left_alone(text):
@@ -482,7 +486,7 @@ def _left_alone(text):
     ask for the act."""
     from . import speech
     parts, part, whole = [], None, False
-    for word in [t.w for t in speech.tokenize(text)]:
+    for word in [t.w for t in speech.tokenize(_KEEP_OFF_RE.sub("except", text))]:
         whole = whole or word in ("all", "every", "everything", "anything")
         if word in _KEEP_OFF or (word == "but" and whole):          # "everything but the green book"
             part = [word]

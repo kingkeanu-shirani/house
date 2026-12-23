@@ -389,7 +389,13 @@ class HouseholdRealismTests(unittest.TestCase):
                    ("Leave the box where it is and sweep the floor", "box_1"),
                    ("Put the green book on the bed. Actually, never mind, don't touch it.", "book_3"),
                    ("Put all the books on the bed except the green one", "book_3"),
-                   ("Put everything on the bed but the green book", "book_3"))
+                   ("Put everything on the bed but the green book", "book_3"),
+                   ("Which box is empty? Just let me know.", "box_1"),
+                   ("Dust the room, but keep away from the box", "box_1"), ("Dust the room and avoid the box", "box_1"),
+                   ("Put the books away. Hands off the box!", "box_1"),
+                   ("Clear everything other than the box", "box_1"),
+                   ("Put the red book on the bed instead of the green book", "book_3"),
+                   ("The box stays where it is", "box_1"), ("Nobody touches the box", "box_1"))
         agreed = (("Tidy the table but don't move the green book", "table_1"),
                   ("Carry the box to the hall and leave it on the floor", "box_1"),
                   ("Put the green book on the bed and don't touch anything else", "book_3"),
