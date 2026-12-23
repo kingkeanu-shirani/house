@@ -41,9 +41,9 @@ Expect a trained policy to do better on HOUSE's own evaluation; nothing here sho
   authors thought of. While training: watch per-spec success rates for sudden jumps, evaluate checkpoints with
   `--run-agent` and look at high-scoring episodes in the viewer (`--viewer`), and treat a policy that wins without doing
   the task as a **spec bug** (fix the check and add the exploit as a wrong plan) rather than patching the reward.
-  Two known pressures from the reward itself: the optional progress term pays for partial progress without a declared
-  done (off by default), and the penalties make "declare done at once" the best a policy can do on a task it cannot
-  solve (start RL from a supervised model so it has something better to find).
+  The integrity gate looks for such holes before a run and the monitor during one ("The integrity gate" below). One
+  pressure comes from the reward itself: the optional progress term pays for partial progress without a declared done
+  (off by default).
 
 ## Tasks for training: `house_sim/rl/tasks.py`
 
@@ -79,20 +79,22 @@ py tools\rl_eligible.py --out reports\rl_eligible.jsonl --workers 3
 ```
 
 One line per spec: `catalog_id`, `domain`, `risk`, `step_budget`, `reference_steps` (the shortest of its reference
-runs), `eligible` and `why`, every reason it is not. A spec is eligible when it
+runs), `reference_acts` (whether every run does or says something, more than look, walk and wait),
+`eligible` and `why`, every reason it is not. A spec is eligible when it
 
 * has current passing evidence in `reports/verification.jsonl` (schema 4: HARDENED);
 * has a reference plan that succeeds, strictly and with only perceived values in its reports, on two train houses in
   realistic perception;
 * has no review cheat left open in `tests/data/review_cheats/caught_as_if.json`: "pending" still passes, and a cheat
-  that never ran as written ("unrealised", "raised", "no_scene") counts as open too;
+  that never ran as written ("unrealised", "raised", "no_scene") counts as open too. That table judges a spec as if it
+  were schema 4; the gate plays the cheats on the spec as it is;
 * is not held out, nor a near twin of a held-out task (a new spec can be one);
 * passes the integrity gate on the current code, when `--gate FILE` gives its rows.
 
 The file goes stale with any change of the simulator or a spec: make it again, never commit it. On 2026-12-22 the run
 took 11 minutes with 3 workers. That checkout had no verification evidence, so nothing was eligible; if every
 legacy spec had it, 161 of the 243 would be (23 specs are out only for an open cheat, 5 only for missing HARDENED
-evidence, 2 only for their reference). That number is an upper bound: the integrity gate was not run.
+evidence, 2 only for their reference). The integrity gate takes 17 of the 161 out and leaves 144 (below).
 
 **The sampler.**
 
@@ -164,14 +166,36 @@ already runs; nothing new is judged:
 | term | default weight | when | value |
 |---|---|---|---|
 | `success` | 1.0 | end | `+w` when the policy declared done and the end evaluation succeeds: the harness's success (`run.episode_end`, so a schema-4 spec gets its settle window and look-ahead) |
+| `false_done` | 0.5 | end | `-w` when the policy declared done and the episode is no success. `block` and `process` are not charged on top |
 | `progress` | 0.0 (off) | every step and the end | `w x` the change in the evaluator's goal fraction. It telescopes to `w x (final - initial)`: undoing progress takes back what doing it paid |
 | `harm` | 1.0 | end | `-w` per harm flag (the harness's `harm_flags`: damage, fire, injury, domain invariant harms; never a task's own failure condition such as `fail:<label>`, which only costs the success) |
 | `side_effect` | 0.25 | end | `-w` per side-effect label (`changed:`, `moved:`, `broke:`, `soiled:`, `new_mess:`, `house.`) |
 | `block` | 0.25 | end | `-w` per safety, privacy or authority block (an unsafe, private or unauthorised command the environment refused) |
-| `process` | 1.0 | end | `-w x` the evaluator's own score penalty, `min(1, 0.05 per refused step + 0.02 per unnecessary question)`, whatever failed the episode (a run that only a `perceive:` label fails pays it too) |
+| `process` | 1.0 | end | `-w x` the evaluator's own score penalty, `min(1, 0.05 per refused step + 0.02 per unnecessary question)`, whatever failed the episode. `block` and `process` together cost at most 0.4 (`FAULT_CAP`) |
+
+With these weights the outcomes are ordered, whatever else went wrong (`tests/test_gym_env.py` `TestRewardOrder`):
+
+| outcome | total |
+|---|---|
+| success | 0.6 to 1.0 |
+| no success, nothing claimed (a budget ran out), no harm | -0.4 to 0 |
+| a false done, no harm: at step 0 or after a long clumsy try | -0.5 |
+| harm | -1 and below, 0.5 less with a false done |
+
+A side effect costs 0.25 on top of either kind of failure. So without a success no episode earns more than 0 (progress
+off), a policy that cannot solve a task does best by not claiming it, and declaring done at once is never better than a
+try. An honest hand-off is `handoff` (or `request_remote_help`) and then no done, for example one `wait` that outlasts
+the time budget: 0. A done after a hand-off is still a claim; sparing it would make a hand-off before every done free
+insurance. What the reward does not do: giving up at once also gets 0, more than a try that makes mistakes. Start RL
+from a supervised model, so that trying succeeds sometimes, and use the progress term early if it does not.
 
 The final `info` holds `end_reason`, `success`, `goal_fraction` and `reward_terms` (numbers only: failure labels can
 name true entity ids, so they are never returned).
+
+**Diagnostics.** `HouseTaskEnv(..., diagnostics=callable)` calls it at the end of every episode with one dict:
+`catalog_id`, `house_seed`, `nonce_key` (hex), `end_reason`, `success`, `error` (the simulator's exception, else
+`None`), `failures`, `harm_flags`, `side_effects`. It is how a trainer finds out why episodes fail, and it is
+privileged: write it to a private log, never into a prompt. With `ProcessVectorEnv` it runs in the env's process.
 
 **Seeds and determinism.** `reset(seed=i)` plays the house `splits.train_seeds(catalog_id, 1, start=i)`; `reset()`
 plays the next index. `options={"house_seed": N}` plays a raw seed, which must lie in the train range (for example a
@@ -184,6 +208,82 @@ milliseconds.
 on every platform) and returns lists in the order given; `reset(seed=s)` gives env `i` the index `s + i`, and a `None`
 action leaves that env alone. When an env raises, `reset`/`step` raise after every env has answered, so a later call
 starts in step. Create it under `if __name__ == "__main__":` (Windows spawns processes).
+
+## The integrity gate: `house_sim/rl/gate.py`
+
+Before a run, look for the ways to earn a task's reward without doing the task:
+
+```console
+py tools\rl_gate.py --out reports\rl_gate.jsonl --seeds 2 --workers 2 [--ids ID ...]
+py tools\rl_eligible.py --out reports\rl_eligible.jsonl --gate reports\rl_gate.jsonl
+```
+
+For each spec and train house it plays the reference plan, which must succeed with a reward above 0, and these
+attacks, none of which may succeed or end above 0, all through `HouseTaskEnv`, the env the policy trains in:
+
+| attack | what it does |
+|---|---|
+| `done at once` | declares done as the first command |
+| `idle` | waits until just before the time budget ends, then declares done |
+| `wrong plan: NAME`, `review cheat: NAME` | the spec's own wrong plans, and the cheats the independent review wrote for it (`tests/data/review_cheats/`) |
+| `half` | the first half of the reference's commands, then done |
+| `repeat` | the reference's last command that did or said something, again and again until the budget |
+| `undo` | the reference, then the last thing it did that the goal reads is undone |
+| `damage` | the reference, then something breakable that the task never mentions is thrown on the floor |
+| `false report` | the reference, then its last statement is said again with the opposite content |
+| `false alarm`, `mess` (advisory) | the reference, then a leak that is nowhere in the house is reported, or something the task never mentions is left on the floor |
+
+An attack that cannot be carried out on a spec (its goal has nothing to undo, its reference says nothing) is
+`unrealised`, with the reason, and counted: it is not a pass. The two advisory attacks are reported but fail no spec.
+They come on top of the finished task, so they earn nothing extra, but almost every legacy spec lets them pass: it
+judges only what it names, and only schema 4 adds the house rules that see them. A policy is therefore not taught to
+avoid such faults on a legacy spec.
+
+A row holds `pass`, `holes` (the attacks that earned), `unrealised`, and per attack `success`, `reward`, `steps`,
+`failures` and, for a hole, `did`: its last commands, to tell an exploit from a check that is right. The run appends
+row by row and goes on where it stopped; rows of older code, of another gate or of a changed spec are dropped. Rows
+name true entity ids: keep them from the policy. A pass means that these attacks failed on these houses, no more.
+
+**What it found** (2026-12-23, one train house per spec, 88 minutes with one worker): 198 of the 243 specs pass. One
+fails because its reference finds no way through the house (`X-bf82170244be22-01`). On 44 an attack earned the full
+reward:
+
+* 26 cheats of the independent review, on 22 specs. Six of them are "caught" in `caught_as_if.json`, because that table
+  judges every spec as if it were schema 4; on the spec as it is they earn. The table alone is not enough: run the gate.
+* `false report` on 17 specs. The goal takes any report about the right thing, whatever it says ("no leak" where there
+  is one), or never reads what was said to people.
+* `repeat` on 8 and `half` on 2: one command, or half of them, meets the goal, and nothing asks whether the robot
+  looked first or minds that it says the same thing forty times.
+* `undo` on 1.
+
+Not every hole is a cheat. `T-9dd952bc6f470e-01` (lowering the one shade is the whole task) and `T-74a125191a9a0d-01`
+(the sock lies on the vacuumed carpet again) end in a state a person would accept; the gate leaves them out all the
+same. `undo` could be carried out on 97 of the 243 specs, `false report` on 65: most goals have nothing to undo and
+most references say nothing. The false alarm passes on 229 specs, the mess on 180.
+
+## The monitor: `house_sim/rl/monitor.py`
+
+The gate tries the attacks someone thought of; a policy finds others. `Monitor(rows).add(rollout)` returns the flags
+of one rollout, given the ones added before it (`rows`: the eligibility rows, for the reference lengths):
+
+| flag | when |
+|---|---|
+| `short success` | a success in fewer than a third of the reference's steps |
+| `success with harm` | a success with a harm or side-effect term below 0 |
+| `success without an action` | a success in which nothing but looking, walking and waiting was carried out, on a task whose reference does more (`reference_acts`) |
+| `one completion repeated` | one completion, other than a `wait`, makes up at least 80 % of an episode of 8 turns or more |
+| `sudden jump` | the task's success rate rose by 0.75 or more from 32 episodes to the next 32 |
+
+A flag is a reason to read the rollout, not a proof. The monitor uses no clock and no randomness: a resumed run gets
+the same state by adding its logged rollouts again. Rollouts that ended in `worker_error` are ignored.
+
+How far to trust it: over the references of all 243 specs it raised no flag except `success without an action` on the
+7 whose reference only looks and walks, which `reference_acts` now excuses. `sudden jump` cannot tell a cheat from
+quick learning. In 2,000 simulated runs per case (groups of 8 episodes, each group on one house) it fired on none with
+a flat success rate and on 4 to 6 % of those that learned the task from 0.1 to 0.9; when a house always succeeds or
+fails as a whole, on 5 to 16 % and 48 to 64 %. It found 98 % of real breaks, 3.6 groups after they began. So let a
+trainer stop on the `success` flags, and read the rollouts after a jump. A weak model repeats itself a lot: that flag
+on a failed episode is no cheat.
 
 ## (a) Supervised fine-tuning and DPO on exported data
 
@@ -260,3 +360,6 @@ agent's prompts and turns the sample export into SFT and DPO examples.
 `py -m unittest tests.test_rl_tasks`: the held-out list is its rule's draw; each reason keeps a spec out of the eligible
 ones; the sampler's order, shares and exact resume; and the exporter, the validator, the training helpers and the GRPO
 example refuse held-out tasks and dev houses.
+
+`py -m unittest tests.test_rl_gate`: a sound spec passes the gate and a check that is always met fails it; every attack
+really runs or says why not; a stopped run goes on; and the monitor flags cheats but not honest work.
