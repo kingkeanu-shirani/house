@@ -30,7 +30,7 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import contain, impact as kimpact, statics as kstatics, thermal as kthermal
 from ...kernel.plugins import after, before, hook
-from ..core import check_discard, release_from_hands, support_failed
+from ..core import check_discard, release_from_hands, support_failed, type_props
 from . import common as C
 
 BOX_BOTTOM_RATING = {"H": 30.0, "double": 30.0, "strip": 15.0, "L": 15.0, "none": 4.0}
@@ -70,7 +70,8 @@ def _before_pick_up(ctx):
                               "height": geometry.height_m(w.s, target), "pos": rec.get("pos")}
     if C.is_kind(rec, "furniture", "seat", "table"):
         require_unoccupied(ctx, target)
-        ctx.data["manip_lifted_furniture"] = not rec.get("carry_level")      # a bed tray keeps what is on it
+        # what is made to be carried (a bed tray, a dish rack) keeps what is on it
+        ctx.data["manip_lifted_furniture"] = not (rec.get("carry_level") or type_props(ctx, rec).get("portable"))
         if _liftable_furniture(w, rec, target):
             w.mut(target)["portable"] = True
     if rec.get("wedged") and ctx.args.get("grip") == "edges":

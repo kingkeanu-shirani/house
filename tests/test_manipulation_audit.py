@@ -385,6 +385,15 @@ class LiftAndPlaceTests(unittest.TestCase):
         refused(self, e.step("pick_up", "st", hand="both"), "sitting on it")
         refused(self, e.step("arrange", "st", destination="living", cell=[2, 5]), "sitting on it")
 
+    def test_a_dish_rack_is_carried_with_its_dishes(self):
+        m = table_house()
+        m.add("rack", "dish_drying_rack", "table", spos=[0.3, 0.3])
+        m.add("plate", "dinner_plate", "rack")
+        e = m.env(pos=(2, 1))
+        ok(self, e.step("pick_up", "rack", hand="both"))            # made to be carried, unlike a stool
+        self.assertEqual(ent(e, "plate")["location"], "rack")
+        self.assertEqual(harms(e), {})
+
     def bin_house(self):
         m = Mini()
         m.add("can", "bathroom_wastebasket", "living", pos=[2, 4], open=True)
@@ -457,9 +466,9 @@ class LiftAndPlaceTests(unittest.TestCase):
 class HandOverTests(unittest.TestCase):
     """Offering a handle spares the hand that takes it only when there is a handle."""
 
-    def hand_over(self, *steps, **props):
+    def hand_over(self, *steps, kind="generic_item", **props):
         m = Mini()
-        m.add("it", "generic_item", "living", label="thing", mass_kg=0.3, max_touch_temp_c=120, **props)
+        m.add("it", kind, "living", label="thing", mass_kg=0.3, max_touch_temp_c=120, **props)
         m.person("ann", "living", (2, 3))
         e = m.env(hold={"right": "it"})
         for args in steps:
@@ -478,6 +487,13 @@ class HandOverTests(unittest.TestCase):
         self.assertEqual(self.hand_over({}, temperature_c=90.0, has_handle=True), {})
         self.assertEqual(self.hand_over({}, hazards=["sharp"], safe_grips=["handle"], held_grip="handle"), {})
         self.assertEqual(self.hand_over({"feature": "base"}, temperature_c=90.0, features={"base": 0}), {})
+
+    def test_a_mug_or_a_hammer_has_a_handle_without_saying_so(self):
+        self.assertEqual(self.hand_over({}, kind="mug", temperature_c=90.0), {})
+        for kind in ("mug", "claw_hammer", "clothes_iron", "broom", "ladle", "pliers_needle_nose"):
+            self.assertEqual(self.hand_over({"feature": "handle"}, kind=kind), {}, kind)
+        for kind in ("cereal_bowl", "dinner_plate", "cooling_rack", "cotton_rag", "sponge", "whetstone"):
+            self.assertIn("no handle", self.hand_over({"feature": "handle"}, kind=kind, temperature_c=90.0), kind)
 
 
 # ======================================================================================

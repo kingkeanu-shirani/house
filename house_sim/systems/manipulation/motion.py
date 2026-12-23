@@ -43,11 +43,22 @@ def room_bounds(w, rid):
 
 
 OFFERED_PARTS = ("handle", "grip", "base")       # what keeps a hot or sharp thing away from the hand that takes it
+# type families that have a handle although their records do not say so, and what in them has none
+HANDLED_FAMILIES = frozenset(("hand_tool", "garden_tool", "cleaning_tool", "kitchen_tool", "vacuum_cleaner",
+                              "clothes_iron", "french_press", "mug", "liquid_measuring_cup"))
+NO_HANDLE = frozenset(("chamois", "cheesecloth", "compressed_air_can", "cotton_rag", "disinfecting_wipes",
+                       "drying_towel", "jigger", "melamine_sponge", "microfiber_cloth", "non_scratch_sponge",
+                       "paper_towel_roll", "pumice_stone", "sanding_block", "scouring_pad", "spike_aerator_shoes",
+                       "sponge", "steam_mop_pad", "steel_wool_pad", "stud_finder", "tire_gauge", "wash_mitt",
+                       "wheel_chocks", "whetstone"))
 
 
 def offers_handle(rec, feature="handle"):
-    """Whether the item has a handle (or the named part) to offer: declared, a feature of it, or its safe grip."""
-    return bool(rec.get("has_handle") or rec.get("handles") or rec.get("handle_rating_kg") is not None
+    """Whether the item has a handle (or the named part) to offer: declared, a feature of it, its safe grip, or what
+    every tool or mug has (a cloth, a sponge or a stone has none)."""
+    kind = rec.get("type")
+    return bool(kind not in NO_HANDLE and HANDLED_FAMILIES & {kind, *rec.get("is_a", ())}
+                or rec.get("has_handle") or rec.get("handles") or rec.get("handle_rating_kg") is not None
                 or feature in (rec.get("features") or {}) or "handle" in (rec.get("safe_grips") or []))
 
 
