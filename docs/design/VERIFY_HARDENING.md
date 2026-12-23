@@ -1515,7 +1515,9 @@ analysis record insists on two branches with identical correct behaviour is a ca
   hash) and records the outcome and labels at acceptance; code changes never void it. It needs re-review only when the
   spec hash changes or when a policy of that family that was not exempted starts to pass. An exempted policy that now
   fails or is blocked makes the exemption dormant (no cost, not counted against the limit) until it passes again under
-  the same spec hash. The behaviour digest is shown to reviewers and in reports, never used to void.
+  the same spec hash. An accepted exemption also covers the private twin of its policy (P8 for B8, PM for a must-pass
+  variant); while it excuses a private run it is not dormant. The behaviour digest is shown to reviewers and in
+  reports, never used to void.
 
 Escapes of section 18 use the same file and the same reviewer rules with `"policy": "escape:<key>"`.
 

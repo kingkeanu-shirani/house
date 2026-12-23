@@ -1689,10 +1689,11 @@ unmet, said=())`, `formula_budget(references, explores)`, `budget_check(spec, mo
 pass that cannot run is an `L-DYNAMIC` error, `DYNAMIC_LINT_ID`). A reference record carries `spec_error`,
 `error_category` (WP11's `PlanError.category`), `operates_appliances` and `phases` (per-phase figures; `budget_check`
 adds rows `"<variant> phase <id>"`); a wrong-plan record `refused_categories`, and `judge_wrong` marks a refused
-mistake step `UnrealisedMistake` (a skill that stopped by its own PlanError counts as refused: `Runner._gave_up`).
+mistake step `UnrealisedMistake` (a skill that stopped by its own PlanError counts as refused: `Runner._gave_up`) and
+a plan of which no command was carried out (`carried_out` 0) `NeverActed`.
 `verify_hardened` hands the battery its budget record, the expected families, the core trials' CPU and the guard
-references its wrong plans raised (no B14 probe for those), and takes back the guess rate (`record["guess"]`), the
-references its runs raised (`record["protect"]`, 7.6) and the audit's lint (G5).
+references its wrong plans raised (no B14 probe for those); the private battery gets the same. It takes back the
+guess rate (`record["guess"]`), the references its runs raised (`record["protect"]`, 7.6) and the audit's lint (G5).
 `runner.build(spec, seed=0, registry=None, camera=None, perception=None, gen=None, hardening=None, audit=False)`
 gives a schema-4 task its hardening block (settle, look-ahead, envelope, protections, labels, bound answers) and
 the run's budget (`runner.episode_budget(chosen, phases=None) -> {"steps", "time_s"}`: a phased spec without its own

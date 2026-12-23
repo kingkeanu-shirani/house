@@ -16,7 +16,7 @@ The verifier (house_sim/tasks/verify.py, WP5) calls, for a schema-4 spec:
     audit(spec, n=200)
         S6's 200-build audits (9.7) -> audits.audit's record (cached per spec hash for the process: run() at the full
         level computes it first for B5c's and B7's rate records)
-    private(spec, references, seeds, mode, level, salt=None, key=None, pool=None)
+    private(spec, references, seeds, mode, level, salt=None, key=None, pool=None, builds=None)
         S7p's private families P3, P4, P5, P7, P8, PM (gate only) -> {"results": [{"family", "outcome",
         "label_class"}], "runs": [...], "details": [...]}
 
@@ -644,7 +644,7 @@ def audit(spec, n=200):
 
 
 @_guarded("S7p")
-def private(spec, references, seeds, mode, level, salt=None, key=None, pool=None):
+def private(spec, references, seeds, mode, level, salt=None, key=None, pool=None, builds=None):
     """S7p's private families (hidden.py); nothing runs without the salt."""
     from . import hidden
-    return hidden.run(spec, references, seeds, mode, level, salt=salt, key=key, pool=pool)
+    return hidden.run(spec, references, seeds, mode, level, salt=salt, key=key, pool=pool, builds=builds)

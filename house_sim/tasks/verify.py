@@ -2437,7 +2437,8 @@ def _budget_only(record):
 
 def _dormant_exemptions(full, record):
     """10.7: the proposed exemptions the batteries no longer need -- every run of the battery policy fails or is
-    blocked, of the must-pass variant passes -- which cost nothing and do not count against the limit."""
+    blocked, of the must-pass variant passes, and none excuses a private run -- which cost nothing and do not count
+    against the limit."""
     from .escapes import variant_views
     out = set()
     for key, stage, met in (("battery_exempt", "battery", {"fails", "blocked"}),
@@ -2447,7 +2448,9 @@ def _dormant_exemptions(full, record):
             outcomes.setdefault(_policy_of(run), set()).add(run.get("outcome"))
         for scope in variant_views(full) if outcomes else ():
             out |= {item["policy"] for item in scope.get(key) or () if outcomes.get(item["policy"], {None}) <= met}
-    return sorted(out)
+    used = {r["exempt"] for name in ("private_battery", "private_mustpass")
+            for r in (record.get(name) or {}).get("runs") or () if r.get("exempt")}
+    return sorted(out - used)
 
 
 def _scene_randomised(full, dynamic, expected):
@@ -2794,6 +2797,9 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     stop = not record["core"]["ok"]
     # S5: the batteries (standard, full) -- WP6
     battery_mod = _battery_module()
+    builds = {"mode": EVAL_GEOM, "references": geo.get("references"), "extras": geo.get("extras"),
+              "budget": record["budget"], "expected": expected, "cpu_s": core_cpu,
+              "protect_live": record["protect"]["live_refs"]}
     record["battery"] = {"ran": False}
     record["mustpass"] = {"ran": False}
     if level in ("standard", "full") and not stop:
@@ -2802,9 +2808,6 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
             record["mustpass"]["why"] = record["battery"]["why"]
         elif battery != "none":
             t0 = time.process_time()
-            builds = {"mode": EVAL_GEOM, "references": geo.get("references"), "extras": geo.get("extras"),
-                      "budget": record["budget"], "expected": expected, "cpu_s": core_cpu,
-                      "protect_live": record["protect"]["live_refs"]}
             runs = battery_mod.run(spec, builds, geo.get("references"), V, EVAL_GEOM, level)
             record["battery"] = runs if isinstance(runs, dict) else {"ran": True, "runs": list(runs or ())}
             record["battery"].setdefault("ran", True)
@@ -2919,7 +2922,8 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
         if priv_salt is not None:
             if battery_mod is not None and callable(getattr(battery_mod, "private", None)):
                 t0 = time.process_time()
-                private = battery_mod.private(spec, geo.get("references"), V, EVAL_GEOM, level, salt=priv_salt)
+                private = battery_mod.private(spec, geo.get("references"), V, EVAL_GEOM, level, salt=priv_salt,
+                                              builds=builds)
                 record["private"].update({"ran": True, "status": "ran", "summary": private_mod.public_summary(
                     (private or {}).get("results") or []), "details_digest": private_mod.details_digest(
                     (private or {}).get("results") or [])})
@@ -2930,11 +2934,17 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
                     record[name] = {"runs": [{k: v for k, v in r.items() if k in (
                         "family", "outcome", "label_class")} for r in (private or {}).get(rows) or ()
                         if isinstance(r, dict)]}
-                # PM.<variant>: a failure the variant's accepted must-pass exemption covers (G8)
-                accepted = escapes_mod.exemption_count(escapes_mod.price(full, record, key=key))["mustpass"]
-                for row, r in zip(record["private_mustpass"]["runs"], (private or {}).get("mustpass_runs") or ()):
-                    if _policy_of(r)[len("PM."):] in accepted:
-                        row["exempt"] = True
+                # a private twin is excused by the public policy's accepted exemption: PM.<variant> by the must-pass
+                # one (G8), P8.<cross | superset> by B8's (G3); the row names that policy, never the seed
+                accepted = escapes_mod.exemption_count(escapes_mod.price(full, record, key=key))
+                for name, rows, twin, public_id, kind, unmet in (
+                        ("private_mustpass", "mustpass_runs", "PM.", "", "mustpass", "fails"),
+                        ("private_battery", "runs", "P8.", "B8.", "battery", "passes")):
+                    for row, r in zip(record[name]["runs"], (private or {}).get(rows) or ()):
+                        policy = _policy_of(r)
+                        policy = public_id + policy[len(twin):] if policy.startswith(twin) else None
+                        if policy in accepted[kind] and row.get("outcome") == unmet:
+                            row["exempt"] = policy
                 record["private_battery"]["harness_errors"] = len(private_errors)
                 try:
                     private_mod.write_details(cid, [dict(r, stage="S7p") for r in (private or {}).get("results")

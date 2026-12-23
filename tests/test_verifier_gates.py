@@ -25,7 +25,7 @@ from house_sim.kernel.predicates import check, validate_predicate
 from house_sim.tasks import battery as battery_pkg
 from house_sim.tasks import escapes, private, runner, seeds, strength, verify
 from house_sim.tasks import spec as spec_mod
-from house_sim.tasks.battery import accept, policies
+from house_sim.tasks.battery import accept, hidden, policies
 from tests.test_verify_hardening import SETUP, THROWAWAY_KEY, book_spec, gate_record, legacy_spec
 from tests.test_verify_hardening import setUpModule  # noqa: F401  (no split key from the developer's home)
 
@@ -146,6 +146,17 @@ class BatteryHandoverTests(unittest.TestCase):
         self.assertEqual(component(SETUP + [{"op": "arrange", "items": "{books}", "on": "{table}"}], 3, ["B4"]), 1.0)
         fixed = {"op": "arrange", "items": "{books}", "on": "{table}", "order": "given"}
         self.assertEqual(component(SETUP + [fixed], 3, ["B4"]), 0.5)
+
+    def test_the_private_battery_reads_the_verifiers_budget_record(self):
+        """Without it a private superset that only a correct budget stops was unmet, and an honest spec failed G3."""
+        seen, seed = [], mock.Mock(seed=0, branch=None, trace=[], bindings={}, **{"time_budget.return_value": 600.0})
+        none = {name: lambda c: [] for name in ("P3", "P4", "P5", "PM")}
+        with mock.patch.object(battery_pkg, "prepare", return_value=([seed], [])), \
+                mock.patch.multiple(hidden, P7=lambda *_a, **_k: ([], []), P8=lambda c: seen.append(c) or [], **none):
+            out = battery_pkg.private(book_spec(), {}, [0], verify.EVAL_GEOM, "full", salt=b"salt",
+                                      builds={"budget": {"formula_ok": True, "tier": "H1"}})
+        self.assertEqual(out["harness_errors"], [])
+        self.assertEqual((seen[0].budget_formula_ok, seen[0].tier["id"]), (True, "H1"))
 
 
 class NumberAnswerTests(unittest.TestCase):
@@ -348,12 +359,14 @@ class ExemptionTests(unittest.TestCase):
                                                         "reason": "r" * 40}]}]}
         spec = dict({"catalog_id": "X-esc-01"}, **declared)
 
-        def dormant(battery, mustpass):
+        def dormant(battery, mustpass, excused=()):
             return verify._dormant_exemptions(spec, {
                 "battery": {"runs": [{"id": "B8.superset@{}#0".format(i), "outcome": o}
                                      for i, o in enumerate(battery)]},
-                "mustpass": {"runs": [{"id": "M2.surface@0#0", "outcome": mustpass}]}})
+                "mustpass": {"runs": [{"id": "M2.surface@0#0", "outcome": mustpass}]},
+                "private_mustpass": {"runs": [{"family": "PM", "outcome": "fails", "exempt": e} for e in excused]}})
         self.assertEqual(dormant(["fails", "blocked"], "passes"), ["B8.superset", "M2.surface"])
+        self.assertEqual(dormant(["fails"], "passes", ["M2.surface"]), ["B8.superset"])    # it excuses a private run
         self.assertEqual(dormant(["fails", "passes"], "fails"), [])
         self.assertEqual(dormant(["fails", "unrealised"], "skipped:na"), [])                # not shown on every run
         needed, idle = self.priced(**declared), self.priced({"dormant_exemptions": ["B8.superset"]}, **declared)
@@ -413,18 +426,32 @@ class HeldoutStageTests(unittest.TestCase):
 
     def test_an_accepted_exemption_covers_its_private_twin(self):
         proposal = {"policy": "M2.surface", "category": "required_place", "reason": "r" * 40}
-        spec = book_spec(mustpass_exempt=[proposal])
-        row = {"catalog_id": spec["catalog_id"], "spec_hash": verify.spec_hash(spec), "policy": "M2.surface",
-               "category": "required_place", "decision": "accept", "reviewer": {"kind": "owner"}}
-        row["signature"] = escapes.sign(row, THROWAWAY_KEY)
-        battery = StubBattery()
-        battery.private = lambda *_a, **_k: {"ran": True, "mustpass_runs": [
-            {"id": "PM.M2.surface@900000001#0", "family": "PM", "outcome": "fails"},
-            {"id": "PM.M1.other@900000001#0", "family": "PM", "outcome": "fails"}]}
-        with mock.patch.object(escapes, "accepted_records", return_value={"M2.surface": row}):
+        superset = {"policy": "B8.superset", "category": "safe_superset", "reason": "r" * 40}
+        spec = book_spec(mustpass_exempt=[proposal], battery_exempt=[superset])
+        rows = {}
+        for item in (proposal, superset):
+            row = {"catalog_id": spec["catalog_id"], "spec_hash": verify.spec_hash(spec), "policy": item["policy"],
+                   "category": item["category"], "decision": "accept", "reviewer": {"kind": "owner"}}
+            rows[item["policy"]] = dict(row, signature=escapes.sign(row, THROWAWAY_KEY))
+        battery, handed = StubBattery(), []
+
+        def private(*_args, **options):
+            handed.append(options.get("builds"))
+            return {"ran": True, "mustpass_runs": [
+                {"id": "PM.M2.surface@900000001#0", "family": "PM", "outcome": "fails"},
+                {"id": "PM.M2.surface@900000002#0", "family": "PM", "outcome": "passes"},
+                {"id": "PM.M1.other@900000001#0", "family": "PM", "outcome": "fails"}], "runs": [
+                {"id": "P8.superset@0#1", "family": "P8", "outcome": "passes"},
+                {"id": "P8.cross@0#1", "family": "P8", "outcome": "passes"}]}
+        battery.private = private
+        with mock.patch.object(escapes, "accepted_records", return_value=rows):
             record, _ = self.run_full(spec, key=THROWAWAY_KEY, battery=battery)
-        self.assertEqual(record["private_mustpass"]["runs"], [{"family": "PM", "outcome": "fails", "exempt": True},
-                                                              {"family": "PM", "outcome": "fails"}])
+        self.assertEqual(record["private_mustpass"]["runs"], [
+            {"family": "PM", "outcome": "fails", "exempt": "M2.surface"}, {"family": "PM", "outcome": "passes"},
+            {"family": "PM", "outcome": "fails"}])
+        self.assertEqual(record["private_battery"]["runs"], [
+            {"family": "P8", "outcome": "passes", "exempt": "B8.superset"}, {"family": "P8", "outcome": "passes"}])
+        self.assertIs(handed[0], battery.got)                   # the private battery gets what the public one got
         self.assertFalse(record["gates"]["G8"])
 
     def test_the_gates_lines_count_what_is_met(self):
