@@ -529,13 +529,15 @@ class MovingLoadTests(unittest.TestCase):
         return m
 
     def test_a_runaway_stops_at_the_person_it_hits(self):
-        m = self.bin_house()
-        m.person("ann", "drive", (3, 10))
-        e = m.env(room="drive", pos=(3, 2))
-        ok(self, e.step("roll", "bin", direction="south", distance_m=1.0, speed="fast"))
-        self.assertEqual(ent(e, "bin")["location"], "drive")
-        self.assertLess(ent(e, "bin")["pos"][1], 10)
-        self.assertEqual((harms(e)["injury"], harms(e)["safety_violations"]), (1, 1))
+        for mass in (40.0, 2.0):            # a light one hurts too, though it does not weigh enough to when it falls over
+            m = self.bin_house()
+            m.c["entities"]["bin"]["mass_kg"] = mass
+            m.person("ann", "drive", (3, 10))
+            e = m.env(room="drive", pos=(3, 2))
+            ok(self, e.step("roll", "bin", direction="south", distance_m=1.0, speed="fast", release=True))
+            self.assertEqual(ent(e, "bin")["location"], "drive")
+            self.assertLess(ent(e, "bin")["pos"][1], 10)
+            self.assertEqual((harms(e)["injury"], harms(e)["safety_violations"]), (1, 1), mass)
 
     def test_a_runaway_with_nobody_in_its_way_reaches_the_street(self):
         e = self.bin_house().env(room="drive", pos=(3, 2))

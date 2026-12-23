@@ -1075,13 +1075,14 @@ def _runaway(ctx, eid, rec, rid, slope):
         m["xy_m"] = [cell[0] * C.CELL, cell[1] * C.CELL]
         m["in_street"] = True
         w.log_move(eid, rid, street[0], by="gravity")
-    struck = ()
+    injuries = w.s["stats"].get("injury", 0)
     if C.dims(rec)[2] > 0.5:
         # a tall load that ran away goes over where it stops (the kernel's tip: an open bin throws out its contents)
         heading = math.degrees(math.atan2(dy, dx)) % 360.0
-        struck = kimpact.tip_over(w, eid, "runaway", direction=heading, by="robot").get("struck") or ()
-    if hit in w.s.get("people", {}) and hit not in struck and C.subtree_mass(w, eid) > HARMLESS_ROLL_KG:
-        w.stat("injury")        # (one it fell on as well is hurt by the tip's own hooks)
+        kimpact.tip_over(w, eid, "runaway", direction=heading, by="robot")
+    if hit in w.s.get("people", {}) and C.subtree_mass(w, eid) > HARMLESS_ROLL_KG and \
+            w.s["stats"].get("injury", 0) == injuries:
+        w.stat("injury")        # (unless the tip's own hooks have counted it: one blow, one injury)
         C.note_event(w, "hit_person", eid, person=hit)
     ctx.data["manip_s"] = 3.0
     return "Lost control: it rolled away downhill" if downhill else "Let go of it: it rolled on" + (
