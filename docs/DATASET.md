@@ -72,6 +72,9 @@ anything is verified or exported, and again right before writing.
    HARDENED (`splits.filter_verified`), not only a pass. Unverified specs are never exported; the manifest lists them
    with the reason (`verification.unverified`). Specs are read without writing any file; a catalog id authored in two
    files is ambiguous and excluded ("excluded: authored twice (...)") while the rest of the catalog still exports.
+   A train export never holds a held-out task (`tasks/rl_splits.json`, docs/TRAINING.md): `--catalog-ids` with one is an
+   error, any other selection leaves them out and lists them in `verification.held_out`. A dev export may hold them; it
+   is evaluation data and says so (`meta.split`), and `training/house_training.py` refuses it.
 2. **Seeds.** Train seeds by default (`splits.train_seeds(catalog_id, N)` in `[TRAIN_BASE, PRIVATE_BASE)`), dev seeds
    optionally (`splits.dev_seeds`). Test data is never exported: the test split, seeds `>= PRIVATE_BASE` (no key
    needed) and seeds in the private test manifest (`splits.guard_not_test`) raise `ValueError("test seed refused")`
@@ -193,7 +196,7 @@ The validator accepts only the current `schema`; a dataset of an older version d
 ## manifest.json
 
 `schema, generator, code_fingerprint, harness_fingerprint, perception_fingerprint, actions_fingerprint,
-splits_source, options, verification {mode, seeds | evidence_file, candidates, verified, unverified}, formats
+splits_source, options, verification {mode, seeds | evidence_file, candidates, verified, unverified, held_out}, formats
 {<fmt>: {file, records, bytes, sha256, duplicates_removed, capped}}, size {total_records, total_bytes,
 mean_record_bytes, max_record_bytes}, counts {entries_selected, entries_verified, entries_exported, seed_jobs,
 seeds_exported, records, skip_reasons}, entries {<catalog_id>: {seed_tags, records}}, skipped [{catalog_id, seed_tag,
@@ -205,7 +208,7 @@ Every manifest and every record's `meta` carry three fingerprints; the validator
 
 | key | what it digests | when it differs from the current code |
 |---|---|---|
-| `code_fingerprint` | `house_sim.audit.fingerprint()`: simulation code and data (not `house_sim/eval`) | `stale` warning |
+| `code_fingerprint` | `house_sim.audit.fingerprint()`: simulation code and data (not `house_sim/eval` or `house_sim/rl`) | `stale` warning |
 | `harness_fingerprint` | `house_sim.audit.harness_fingerprint()`: the evaluation tooling `house_sim/eval/**`, i.e. this exporter and `splits.py` | `stale_harness` warning |
 | `perception_fingerprint` | `dataset.perception_fingerprint()`: what decides secret / never-tier fields (`kernel/realism.py` default tiers, hidden name patterns and tier functions; per type its ancestor chain, `perception` block, `secret_fields`, `_perception`; domain `field_tiers`) | `stale_perception` warning; non-core never-tier findings become warnings (below) |
 
@@ -233,6 +236,7 @@ Within one dataset every record must carry the manifest's three values (`mixed_f
   the entry's first `seeds_per_entry` seeds of `splits.train_seeds` / `dev_seeds` (`off_schedule_seed` error). A
   single JSONL file without a manifest only gets an `off_schedule_seed` warning for a train seed that is not among
   the entry's first 10,000 train seeds;
+* **held-out tasks**: a train record of a task in `tasks/rl_splits.json` is a `held_out` error;
 * **manifest**: schema, the three fingerprints and `options` present; listed files exist; record counts, sizes and
   sha256 match; `options.formats` equals the listed formats; `entries` matches the records (every record's entry and
   seed tag listed, per-format counts equal, no listed entry without records) and every entry is in

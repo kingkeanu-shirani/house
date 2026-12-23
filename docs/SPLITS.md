@@ -30,6 +30,9 @@ private phrasings.
   Re-running a test episode to learn from its outcome would turn the hidden houses into training data; the episode
   nonce of a test episode is an HMAC of the split key, so a rerun sees the same handles and draws.
 
+These splits divide the houses of every entry. A second split divides the tasks: the 48 entries of
+`tasks/rl_splits.json` are never trained on, on any house (docs/TRAINING.md "Tasks for training").
+
 ## The key
 
 * It is read from env `HOUSE_AI_SPLIT_KEY` (hex, at least 16 bytes) first, then from

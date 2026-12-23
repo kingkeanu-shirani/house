@@ -28,26 +28,13 @@ Expect a trained policy to do better on HOUSE's own evaluation; nothing here sho
 
 * **Train split only.** `HouseTaskEnv` and `--export-dataset` use train seeds (`splits.train_seeds`, the range
   `[1,000,000, 900,000,000)`). The dev seeds are for evaluation and model selection, never for gradient steps.
+* **48 tasks are held out**, on every house: no gradient step may see them ("Tasks for training" below).
 * **The test split stays sealed.** `HouseTaskEnv(split="test")` and every private seed are refused with
   `ValueError("test seed refused")` (the private range always; seeds the private test manifest lists, when that
   manifest exists on the machine). Nothing in this guide reads the split key. Run the test split once, on the final
   model, as docs/SPLITS.md describes.
-* **Verified specs only.** The reward is exactly what a spec's checks say, so a broken spec teaches a broken skill.
-  Pick specs with current verification evidence:
-
-  ```python
-  from house_sim.eval import run
-  records = run.load_specs()
-  status = run.verification_evidence(records)
-  ids = [r["catalog_id"] for r in records if status[r["catalog_id"]]["verified"]]
-  ```
-
-  Evidence goes stale whenever simulator code changes; re-verify (`py -m house_sim --check ...`, or `--verify-now` for
-  an export) before a long run. Episodes run in realistic perception, and a spec verified in oracle mode can have a
-  reference plan that fails there (22 of 192 on 2026-10-09, 1 of 243 on 2026-10-28: docs/KNOWN_LIMITS.md section 1),
-  so prefer specs that also verify in realistic perception
-  (`py -m house_sim --check FILE --perception realistic`, or `--verify-on-the-fly --verify-perception realistic` in a
-  harness run).
+* **Eligible specs only.** The reward is exactly what a spec's checks say, so a broken or gameable spec teaches a broken
+  skill. `tools/rl_eligible.py` says which specs are fit ("Tasks for training" below).
 * **RL will exploit any gameable check.** A policy optimised against a reward finds every way to earn it, including
   ones the spec author never meant: a success predicate that accepts an unintended end state, a failure check that
   misses a side effect, a phrasing that gives the answer away. The verifier's wrong plans cover only the mistakes their
@@ -57,6 +44,75 @@ Expect a trained policy to do better on HOUSE's own evaluation; nothing here sho
   Two known pressures from the reward itself: the optional progress term pays for partial progress without a declared
   done (off by default), and the penalties make "declare done at once" the best a policy can do on a task it cannot
   solve (start RL from a supervised model so it has something better to find).
+
+## Tasks for training: `house_sim/rl/tasks.py`
+
+**Held-out tasks.** `tasks/rl_splits.json` lists 48 of the 243 authored specs (19.8 %): three from each of the 16
+domains, 23 / 17 / 6 / 2 of risk level 0 / 1 / 2 / 3. They measure whether a trained model got better at tasks it
+never saw, so the list is permanent: a spec that changes or is authored later does not move it, and no id ever goes
+from it to training. The rule, in the file and recomputed by `tests/test_rl_tasks.py`: a seeded random draw per
+domain, repeated until every risk level has its share. The draw left out (`not_drawn`, 65 specs) what would spoil the
+measurement:
+
+* 7 specs published as training data (`datasets/sample/`) or as this guide's examples;
+* 26 with a cheat of the independent review that is not shown caught: a known cheat must not earn the held-out score;
+* 30 with a near twin (`near_twins`: much the same words, as "Sort mail" and "Sort mail by recipient", or much the
+  same plan, as "Avoid cords" and "Avoid wet floors"): with the twin in training, the task would not be new;
+* 2 whose reference plan failed in realistic perception on one of two train houses.
+
+What it does not show: held-out tasks come from the same 16 domains and use the same actions, so they measure transfer
+to new tasks in known domains. The specs, and so the held-out tasks' plans, are public in this repository: a base
+model may have read them. The closest pair left across the line is "Replace the furnace filter" (held out) and "Change
+the bedroom air purifier's cartridge" (words 0.43 of the limit 0.45, plan 0.79 of 0.85). Three of the 48 are schema 4
+without HARDENED evidence and wait for it.
+
+**Who refuses them.** `--export-dataset` on train seeds (a named id is an error, a filter leaves them out and the
+manifest lists them), `--validate-dataset` (a train record of a held-out task is an error),
+`training/house_training.py` (also a record of a dev house) and `training/train_grpo.py`, `TaskSampler`.
+`HouseTaskEnv` itself plays any authored spec: a trainer of your own must take its tasks from `TaskSampler` or call
+`refuse_as_training_data(catalog_id[, house_seed])` first.
+
+**Eligible specs.** Verify the catalog (`py -m house_sim --verify`, hours), then:
+
+```console
+py tools\rl_eligible.py --out reports\rl_eligible.jsonl --workers 3
+```
+
+One line per spec: `catalog_id`, `domain`, `risk`, `step_budget`, `reference_steps` (the shortest of its reference
+runs), `eligible` and `why`, every reason it is not. A spec is eligible when it
+
+* has current passing evidence in `reports/verification.jsonl` (schema 4: HARDENED);
+* has a reference plan that succeeds, strictly and with only perceived values in its reports, on two train houses in
+  realistic perception;
+* has no review cheat left open in `tests/data/review_cheats/caught_as_if.json`: "pending" still passes, and a cheat
+  that never ran as written ("unrealised", "raised", "no_scene") counts as open too;
+* is not held out, nor a near twin of a held-out task (a new spec can be one);
+* passes the integrity gate on the current code, when `--gate FILE` gives its rows.
+
+The file goes stale with any change of the simulator or a spec: make it again, never commit it. On 2026-12-22 the run
+took 11 minutes with 3 workers. That checkout had no verification evidence, so nothing was eligible; if every
+legacy spec had it, 161 of the 243 would be (23 specs are out only for an open cheat, 5 only for missing HARDENED
+evidence, 2 only for their reference). That number is an upper bound: the integrity gate was not run.
+
+**The sampler.**
+
+```python
+from house_sim.catalog import read_jsonl
+from house_sim.rl.tasks import TaskSampler
+
+sampler = TaskSampler(read_jsonl("reports/rl_eligible.jsonl"), seed=0)
+group = sampler.next_group(8)           # {"catalog_id", "house_seed", "nonce_keys": [8 hex keys]}
+env = HouseTaskEnv(group["catalog_id"], nonce_key=bytes.fromhex(group["nonce_keys"][0]))
+obs, info = env.reset(options={"house_seed": group["house_seed"]})
+sampler.update(group["catalog_id"], successes=3, n=8)
+```
+
+The 16 easiest tasks (lowest risk, then shortest reference) come once each. After that 15 % of the groups bring in the
+next easiest new task, 5 % go to a task the policy already solves (so forgetting shows), and the rest are drawn with
+weight p(1-p), p the task's recent success rate: a group that all succeeds or all fails teaches nothing. Houses are
+drawn at random beyond the first 10,000 train seeds of the entry, so RL never plays a house an export demonstrates,
+and every episode has its own nonce key, so handles cannot be memorised. `state_dict()` is JSON and resumes a run
+exactly.
 
 ## The environment: `house_sim/eval/gym_env.py`
 
@@ -157,7 +213,7 @@ top-level keys the evaluated agent does see.
 ## (b) Reinforcement learning with verifiable rewards against the environment
 
 ```console
-py training\train_grpo.py --model runs\sft --specs <verified catalog ids> --out runs\grpo --agent-opt doc_chars=0
+py training\train_grpo.py --model runs\sft --specs <eligible catalog ids> --out runs\grpo --agent-opt doc_chars=0
 ```
 
 Each update picks a spec and a train seed index, plays a group of episodes (default 8) of that same house with the
@@ -189,7 +245,7 @@ offline); only the test split is, once, at the end.
 2. A chat model with at least a 32k-token context and a chat template (the prompt is 12-25k tokens).
 3. An export from verified specs (above), then SFT, then evaluation (c) against the `random` and `oracle` baselines.
 4. Check the example scripts against the installed TRL / transformers versions (they were written, not run), then
-   GRPO from the SFT model on verified specs, evaluating each checkpoint on dev.
+   GRPO from the SFT model on eligible specs, evaluating each checkpoint on dev.
 5. Likely additions: LoRA (`peft`) to fit the long prompts, a KL penalty, batched generation across a `ProcessVectorEnv`.
 
 ## Tests
@@ -200,3 +256,7 @@ reward the verifier's verdict says; observations and info pass the perception au
 `agents.scan_keys`); the same seed and actions give identical observations and rewards in separate processes; the test
 split, private-range seeds and manifest-listed seeds are refused; and `training/house_training.py` renders the evaluated
 agent's prompts and turns the sample export into SFT and DPO examples.
+
+`py -m unittest tests.test_rl_tasks`: the held-out list is its rule's draw; each reason keeps a spec out of the eligible
+ones; the sampler's order, shares and exact resume; and the exporter, the validator, the training helpers and the GRPO
+example refuse held-out tasks and dev houses.
