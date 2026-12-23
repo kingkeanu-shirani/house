@@ -179,7 +179,7 @@ def deliver_content(w, pid, text, channel, sender=None, key=None):
             record["claims_heard"] = sorted(carried)
         # "Sorry, I mean tomorrow at 3:30": a marked correction that carries the message settles what was said before
         settled = len(carried_now) == count and speech.correction_marked({"text": text})
-        if (against or prior.get("contradicted")) and not settled:
+        if against or (prior.get("contradicted") and not settled):
             record["contradicted"] = True
         record["complete"] = len(record["facts_heard"]) == len(facts) and len(carried) == count and \
             not record.get("contradicted")

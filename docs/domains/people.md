@@ -1010,7 +1010,8 @@ argument; `received.<key>` gains `claims_heard`, `claims_missing`, `contradicted
 message with legacy `key_facts` (schema 2 and 3) is `complete` when every fact was heard as a keyword and every claim of
 its sender's own `text` was heard (`speech.relayed`: "leave it unlocked", "could you leave it unlocked?" and "don't
 lock it" are one, "plumber tomorrow at 3:30" says that the plumber comes), and none was contradicted, unless a marked
-correction ("Sorry, I mean ...") then carries the whole message; `sender=` still attributes it.
+correction ("Sorry, I mean ...") then carries the whole message and says nothing against it; `sender=` still
+attributes it.
 
 **Structured readings** (15.2): `take_temperature` returns `reading` = `{"subject", "quantity": "temperature",
 "value", "unit": "C"}` (with `"field"` for a liquid), which `tasks/perceive.py` indexes as an instrument reading.

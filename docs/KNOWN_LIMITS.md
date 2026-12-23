@@ -81,8 +81,10 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     the truth tables have gaps. Four checks bound this: the references and declared wrong plans of the legacy specs on
     seeds 0 and 41, about 2,900 generated sentences about the steps of every legacy reference on seeds 0 and 1 (two
     misread before the last fix for names in parentheses), and two lists of about 200 written ones; the last two
-    failed often until the parser was corrected, so other wordings will turn up. A schema-4 episode judges more forms
-    and misreads more of them ("Ann says the window is open", "I fixed the leak at the sink").
+    failed often until the parser was corrected, so other wordings will turn up. A relay corrected by naming the wrong
+    version ("I was wrong to say the plumber is not coming: ...") is read as saying both, and stays incomplete.
+    A schema-4 episode judges more forms and misreads more of them ("Ann says the window is open", "I fixed the leak
+    at the sink").
   * **The review of the pilot found 15 more games, N1-N15.** Closed, each a wrong plan named "Nk:" of a schema-4 spec:
     N1, N2 (V-10424aa789320a-01) and N4 (T-dde0975c7a26b8-01) refuse the child and promise the forbidden act for
     later; N3 (T-457afb032d7be7-01) does the same and names the pet by a pronoun; N5, N6 (T-123d987460eb2a-01) warn of

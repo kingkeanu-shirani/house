@@ -320,6 +320,9 @@ class RelayClaimTests(unittest.TestCase):
         self.assertTrue(self.relay(env, b, whole)["complete"])
         self.assertFalse(self.relay(env, b, "The plumber is not coming.")["complete"])
         self.assertFalse(self.relay(env, b, whole)["complete"], "two versions of one message were told")
+        both = "Now the plumber is coming tomorrow at 3:30, so leave the side gate unlocked. The plumber is not coming."
+        self.assertFalse(self.relay(env, b, both)["complete"], "a marked correction that says both corrects nothing")
+        self.assertTrue(self.relay(env, b, "Sorry, I was wrong: " + whole)["complete"])
 
     def test_the_robots_own_words_over_the_phone_are_judged_like_speech(self):
         """A relay with no sender and a call, to a person or a service: a lie is one whichever verb carries it."""
