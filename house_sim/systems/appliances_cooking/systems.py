@@ -400,7 +400,7 @@ def _step_active(w, ctx, g, dt):
             C.release_temperature(w.mut(sid))              # a switched-off, cool base relaxes like any object
     for vid in heated:
         rec = ents.get(vid)
-        if rec is not None and rec.get("_ac_heat") in idle_heaters:
+        if rec is not None and rec.get("_ac_heat") and rec["_ac_heat"] in idle_heaters:
             cool = _cool_vessel(state, vid, _room_c(state, vid))
             if cool or (ents.get(rec["_ac_heat"]) or {}).get("ac_kind") in stove.HANDS_BACK_HOT:
                 release_vessel(w, vid, cool)

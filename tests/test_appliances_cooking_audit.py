@@ -80,6 +80,25 @@ class LiquidTemperatureTests(unittest.TestCase):
         wait(env, 420)
         self.assertGreaterEqual(ent(env, "kettle")["_kettle"]["reached_c"], 98.0)
 
+    def test_a_hot_kettle_lifted_off_its_base_is_the_kernels(self):
+        for seconds in (90, 300):                                       # while it heats, and after its click
+            with self.subTest(seconds):
+                kit = kettle_kit(1.0)
+                kit.add("mitts", "oven_mitts", "counter_1")
+                env = kit.env()
+                wear_mitts(env)
+                ok(env, "approach", "kettle")
+                ok(env, "switch_on", "kettle")
+                wait(env, seconds)
+                ok(env, "pick_up", "kettle", grip="handle")
+                wait(env, 30)
+                kettle = ent(env, "kettle")
+                self.assertEqual((kettle["on"], kettle.get("thermal_owner"), kettle.get("liquid_temp_c")),
+                                 (False, None, None))
+                self.assertGreater(kettle["temperature_c"], 50.0)
+                wait(env, 6 * 3600)
+                self.assertLess(ent(env, "kettle")["temperature_c"], 30.0)
+
     def test_coffee_that_went_cold_is_not_a_hot_load(self):
         kit, built = drip_kit()
         kit.person("pat", "kitchen", pos=[5, 6])
