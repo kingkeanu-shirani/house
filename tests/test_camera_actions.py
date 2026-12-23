@@ -222,10 +222,12 @@ class LookTests(unittest.TestCase):
         result, _ = step(env, "look", "[5, 0]")
         self.assertEqual(result["message"], "You look at cell [5, 0]")
         self.assertEqual(view(env)["aim"], [2.75, 0.25, 0.0])
-        for target in ("sock_1", "far_1", "nobody", "[40, 2]"):         # closed in, another room, unknown, off the grid
-            result = env.step("look", target)
-            self.assertEqual((result["ok"], result["message"], result["category"]),
-                             (False, "That is not visible here", "perception"), target)
+        # closed in, another room, unknown, off the grid, not a cell at all
+        for target in ("sock_1", "far_1", "nobody", "[40, 2]", "--1,2", "\u00b2,1", "9" * 5000 + ",1"):
+            for verb in ("look", "face"):
+                result = env.step(verb, target)
+                self.assertEqual((result["ok"], result["message"], result["category"]),
+                                 (False, "That is not visible here", "perception"), (verb, target[:20]))
 
     def test_head_pan_and_tilt(self):
         env = env_of(pos=(5, 5), facing=0.0)
