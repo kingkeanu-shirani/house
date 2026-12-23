@@ -86,9 +86,10 @@ def values(item):
 def pattern(value):
     """A regular expression finding a value in a prompt or in JSON text, however its numbers and lists are written."""
     if isinstance(value, list):
-        return r"(?<![\w.])" + r"\s?,\s?".join(number(v) for v in value) + r"(?![\w.]\d)"
-    text = number(value) if type(value) in (int, float) else re.escape(value.strip())
-    return r"(?<![\w.])" + text + r"(?!\w|\.\d)"
+        text = r"\s?,\s?".join(number(v) for v in value)
+    else:
+        text = number(value) if type(value) in (int, float) else re.escape(value.strip())
+    return r"(?<!\w)(?<!\w\.)" + text + r"(?!\w|\.\d)"
 
 
 def number(value):

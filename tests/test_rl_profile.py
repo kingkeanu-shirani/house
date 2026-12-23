@@ -288,6 +288,13 @@ class TestReferencesStayReachable(unittest.TestCase):
             self.assertGreater(min(row["tokens"]["full"]), 3 * limit)
             self.assertEqual(sum(row["listed"].values()), row["steps"], cid)
 
+    def test_a_value_is_found_however_it_is_written(self):
+        for value, there, not_there in ((20.0, "turns?:number[0.05..20.0]", "1.20"), (20, "x: 20,", "x: 20.5"),
+                                        ([3, 4], "at 3,4;", "at 3,41"), ("obj_1", "[obj_1]", "obj_12"),
+                                        ("open", "door open", "nav.open")):
+            self.assertTrue(re.search(check_tool.pattern(value), there), value)
+            self.assertFalse(re.search(check_tool.pattern(value), not_there), value)
+
     def test_the_check_notices_what_a_prompt_hides(self):
         row = {"tokens": {"full": [], "compact": [], "show": []}, "missing": [], "own": [],
                "listed": {"show": 0, "turn": 0}}
