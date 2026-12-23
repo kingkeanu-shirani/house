@@ -102,8 +102,7 @@ class HouseTaskEnv(object):
         from ..kernel.realism import NONCE_KEY
         self._over = True               # a reset that raises leaves no half-old episode to step
         house_seed = self._house_seed(seed, options or {})
-        config, task, plans = run.episode_build(self.spec, house_seed, self.camera, PERCEPTION)
-        del plans                       # reference / wrong plans and bindings are privileged: never kept
+        config, task = self._build(house_seed)
         tag = self._sp.seed_tag(self.catalog_id, house_seed)
         self.nonce = run.episode_nonce(False, self.catalog_id, tag, public_key=self.nonce_key)
         task[NONCE_KEY] = self.nonce
@@ -151,6 +150,11 @@ class HouseTaskEnv(object):
         self._env, self._over = None, True
 
     # ----- internals ------------------------------------------------------------------------------------------------
+    def _build(self, house_seed):
+        """(config, task) of an episode on this house, whatever its nonce (rl/pool.py shares one in a group)."""
+        config, task, _ = run.episode_build(self.spec, house_seed, self.camera, PERCEPTION)
+        return config, task             # reference / wrong plans and bindings are privileged: never kept
+
     def _house_seed(self, seed, options):
         sp = self._sp
         if "house_seed" in options:
