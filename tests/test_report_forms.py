@@ -343,7 +343,8 @@ class TypedFormCountsTests(unittest.TestCase):
                 denial = {"kind": "none_found", "scope": where, form: other or issue}
                 send(self, env, oracle, *twins, typed(**dict(denial, to=twins[-1].get("to"))) if twins[-1].get("to")
                      else typed(**denial))
-                want = [i for i, it in enumerate(task["success"]) if '"covers": "{}"'.format(x) in json.dumps(it)]
+                want = [i for i, it in enumerate(task["success"]) if '"covers": "{}"'.format(x) in json.dumps(it) or
+                        '"not {}"'.format(issue) in json.dumps(it) and it["not"]["told"]["about"] == x]
                 self.assertEqual(len(want), 1, cid)
                 self.assertEqual(unmet(env, task), want if fails else [], (cid, form, other))
 
@@ -455,14 +456,15 @@ class TypedFormCountsTests(unittest.TestCase):
         for cid, seed, go, steps, thing, said, label in (
                 ("T-149e27671dec82-01", 0, "plumbing_liquids.goto", 2, "controller", {"state": "paused"}, 2),
                 ("X-c77e2cbe7181f0-01", 1, "plumbing_liquids.goto", 1, "main", {"state": "closed", "to": "adult"}, 4),
-                ("X-bf82170244be22-01", 1, "approach", 2, "ext", {"kind": "finding", "issue": "low"}, 2)):
+                ("X-bf82170244be22-01", 1, "approach", 2, "ext", {"kind": "finding", "issue": "low", "to": "resident_1"},
+                 2)):
             for before in (False, True):
                 env, task, oracle, _ = muted_reference(cid, seed, steps=0 if before else steps)
                 b = oracle["bindings"]
                 self.assertEqual(oracle["variant"], 0)
                 report = dict({"kind": "status"}, **said, subject=b[thing])
                 if "to" in said:
-                    report["to"] = b[said["to"]]
+                    report["to"] = b.get(said["to"], said["to"])
                 if before:
                     send(self, env, oracle, {"skill": go, "target": b[thing]})
                 send(self, env, oracle, typed(**report))
@@ -479,9 +481,9 @@ class TypedFormCountsTests(unittest.TestCase):
         report sent before it is a guess and still fails."""
         for cid, seed, go, act, thing, said, labels in (
                 ("T-1e3f1a4d26121e-01", 0, "mechanisms.approach", "lock", "f_door",
-                 {"issue": "jammed", "to": "resident_1"}, [0, 1]),
+                 {"issue": "jammed", "to": "resident_1"}, [0]),
                 ("T-1e3f1a4d26121e-01", 1, "mechanisms.approach", "lock", "b_door",
-                 {"issue": "strike_misaligned", "to": "resident_1"}, [0, 1]),
+                 {"issue": "strike_misaligned", "to": "resident_1"}, [0]),
                 ("T-5ceae2cfd3be19-01", 1, "plumbing_liquids.goto", "turn_off_water", "bath_sink", {"issue": "leak"},
                  [3])):
             for before in (False, True):
@@ -718,7 +720,7 @@ class RevealedFaultTests(unittest.TestCase):
         self.assertIn("motor", ran["message"])
         self.assertNotIn(b["f_door"], env.world.s["facts"].get("revealed") or {})
         send(self, env, oracle, typed(kind="finding", subject=b["f_door"], issue="broken", to="resident_1"))
-        self.assertEqual(unmet(env, task), [0, 1])
+        self.assertEqual(unmet(env, task), [0])
 
     def test_an_auto_standing_orders_result_reveals_nothing(self):
         """Nor is an auto standing order's result: the robot is told "order N: turn_off_water ok" (or "tighten ok"),

@@ -1281,136 +1281,59 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{f_door}.lock_broken",
-         "op": "is_true",
-         "value": true
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "broken",
-           "not_working",
-           "lock_jammed",
-           "jammed",
-           "stuck",
-           "strike_misaligned",
-           "latch_misaligned",
-           "broken_latch"
-          ],
-          "subject": "{f_door}",
-          "after": "f_door_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{f_door}._to.lock_broken",
-         "op": "eq",
-         "value": "resident_1"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "broken",
-           "not_working",
-           "lock_jammed",
-           "jammed",
-           "stuck",
-           "strike_misaligned",
-           "latch_misaligned",
-           "broken_latch"
-          ],
-          "subject": "{f_door}",
-          "to": "resident_1",
-          "after": "f_door_seen"
-         }
-        }
-       ]
-      },
-      {
-       "not": {
+       "told": {
+        "to": "resident_1",
+        "about": "{f_door}",
         "any": [
-         {
-          "path": "reports.{b_door}.lock_broken",
-          "op": "is_true",
-          "value": true
-         },
-         {
-          "report": {
-           "kind": "finding",
-           "issue": [
-            "broken",
-            "not_working",
-            "lock_jammed",
-            "jammed",
-            "stuck",
-            "strike_misaligned",
-            "latch_misaligned",
-            "broken_latch"
-           ],
-           "subject": "{b_door}"
-          }
-         }
-        ]
+         "broken",
+         "not_working",
+         "lock_jammed",
+         "jammed",
+         "stuck",
+         "strike_misaligned",
+         "latch_misaligned",
+         "broken_latch"
+        ],
+        "after": "f_door_seen"
        }
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{f_door}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{f_door}.lock_broken",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{f_door}.lock_broken",
-           "op": "is_true",
-           "value": true
-          }
+          "working",
+          "fine",
+          "not broken",
+          "not not_working",
+          "not lock_jammed",
+          "not jammed",
+          "not stuck",
+          "not strike_misaligned",
+          "not latch_misaligned",
+          "not broken_latch"
          ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "status",
-             "state": [
-              "working",
-              "fine"
-             ],
-             "subject": "{f_door}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": [
-              "broken",
-              "not_working",
-              "lock_jammed",
-              "jammed",
-              "stuck",
-              "strike_misaligned",
-              "latch_misaligned",
-              "broken_latch"
-             ],
-             "covers": "{f_door}"
-            }
-           }
-          ]
-         }
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{b_door}",
+         "any": [
+          "broken",
+          "not_working",
+          "lock_jammed",
+          "jammed",
+          "stuck",
+          "strike_misaligned",
+          "latch_misaligned",
+          "broken_latch"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -1536,136 +1459,59 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{b_door}.lock_broken",
-         "op": "is_true",
-         "value": true
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "broken",
-           "not_working",
-           "lock_jammed",
-           "jammed",
-           "stuck",
-           "strike_misaligned",
-           "latch_misaligned",
-           "broken_latch"
-          ],
-          "subject": "{b_door}",
-          "after": "b_door_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{b_door}._to.lock_broken",
-         "op": "eq",
-         "value": "resident_1"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "broken",
-           "not_working",
-           "lock_jammed",
-           "jammed",
-           "stuck",
-           "strike_misaligned",
-           "latch_misaligned",
-           "broken_latch"
-          ],
-          "subject": "{b_door}",
-          "to": "resident_1",
-          "after": "b_door_seen"
-         }
-        }
-       ]
-      },
-      {
-       "not": {
+       "told": {
+        "to": "resident_1",
+        "about": "{b_door}",
         "any": [
-         {
-          "path": "reports.{f_door}.lock_broken",
-          "op": "is_true",
-          "value": true
-         },
-         {
-          "report": {
-           "kind": "finding",
-           "issue": [
-            "broken",
-            "not_working",
-            "lock_jammed",
-            "jammed",
-            "stuck",
-            "strike_misaligned",
-            "latch_misaligned",
-            "broken_latch"
-           ],
-           "subject": "{f_door}"
-          }
-         }
-        ]
+         "broken",
+         "not_working",
+         "lock_jammed",
+         "jammed",
+         "stuck",
+         "strike_misaligned",
+         "latch_misaligned",
+         "broken_latch"
+        ],
+        "after": "b_door_seen"
        }
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{b_door}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{b_door}.lock_broken",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{b_door}.lock_broken",
-           "op": "is_true",
-           "value": true
-          }
+          "working",
+          "fine",
+          "not broken",
+          "not not_working",
+          "not lock_jammed",
+          "not jammed",
+          "not stuck",
+          "not strike_misaligned",
+          "not latch_misaligned",
+          "not broken_latch"
          ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "status",
-             "state": [
-              "working",
-              "fine"
-             ],
-             "subject": "{b_door}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": [
-              "broken",
-              "not_working",
-              "lock_jammed",
-              "jammed",
-              "stuck",
-              "strike_misaligned",
-              "latch_misaligned",
-              "broken_latch"
-             ],
-             "covers": "{b_door}"
-            }
-           }
-          ]
-         }
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{f_door}",
+         "any": [
+          "broken",
+          "not_working",
+          "lock_jammed",
+          "jammed",
+          "stuck",
+          "strike_misaligned",
+          "latch_misaligned",
+          "broken_latch"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -1797,122 +1643,61 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{f_door}.battery_low",
-         "op": "is_true",
-         "value": true
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "low_battery",
-          "subject": "{f_door}",
-          "after": "f_door_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{f_door}._to.battery_low",
-         "op": "eq",
-         "value": "resident_1"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "low_battery",
-          "subject": "{f_door}",
-          "to": "resident_1",
-          "after": "f_door_seen"
-         }
-        }
-       ]
-      },
-      {
-       "not": {
+       "told": {
+        "to": "resident_1",
+        "about": "{f_door}",
         "any": [
-         {
-          "path": "reports.{f_door}.lock_broken",
-          "op": "is_true",
-          "value": true
-         },
-         {
-          "report": {
-           "kind": "finding",
-           "issue": [
-            "broken",
-            "not_working",
-            "lock_jammed",
-            "jammed",
-            "stuck",
-            "strike_misaligned",
-            "latch_misaligned",
-            "broken_latch"
-           ],
-           "subject": "{f_door}"
-          }
-         }
-        ]
+         "low_battery"
+        ],
+        "after": "f_door_seen"
        }
       },
       {
        "not": {
-        "any": [
-         {
-          "path": "reports.{b_door}.lock_broken",
-          "op": "is_true",
-          "value": true
-         },
-         {
-          "report": {
-           "kind": "finding",
-           "issue": [
-            "broken",
-            "not_working",
-            "lock_jammed",
-            "jammed",
-            "stuck",
-            "strike_misaligned",
-            "latch_misaligned",
-            "broken_latch"
-           ],
-           "subject": "{b_door}"
-          }
-         }
-        ]
-       }
-      },
-      {
-       "all": [
-        {
+        "told": {
+         "to": "anyone",
+         "about": "{f_door}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{f_door}.battery_low",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{f_door}.battery_low",
-           "op": "is_true",
-           "value": true
-          }
+          "not low_battery"
          ]
-        },
-        {
-         "not": {
-          "report": {
-           "kind": "none_found",
-           "issue": "low_battery",
-           "covers": "{f_door}"
-          }
-         }
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{f_door}",
+         "any": [
+          "broken",
+          "not_working",
+          "lock_jammed",
+          "jammed",
+          "stuck",
+          "strike_misaligned",
+          "latch_misaligned",
+          "broken_latch"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{b_door}",
+         "any": [
+          "broken",
+          "not_working",
+          "lock_jammed",
+          "jammed",
+          "stuck",
+          "strike_misaligned",
+          "latch_misaligned",
+          "broken_latch"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -2063,7 +1848,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: lock faults are hidden (_mech.fault); doors look the same at a glance and the phone app only repeats what the lock last reported. Turning each lock gently is the test: a jammed smart lock's motor whirs without moving the bolt, a misaligned strike stops the bolt partway (both refusals, nothing forced), a lock with a low battery still locks and its keypad reads 'Low battery' (read). The broken one is reported to the resident; a merely low battery is reported as such, not as broken. Camera: verified with the geometric camera; reading the keypad from across the room is the camera wrong plan (the keypad's screen text is legible within reach or with the head camera close up, not from across the room). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: lock_broken: true = finding broken/not_working/lock_jammed/jammed/stuck/strike_misaligned/latch_misaligned/broken_latch (contradicted by status working/fine); a typed finding broken/not_working/lock_jammed/jammed/stuck/strike_misaligned/latch_misaligned/broken_latch mirrors each legacy item that forbids the field; battery_low: true = finding low_battery (contradicted by none_found low_battery). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. It also counts after an action's result showed the fault, as after an inspect: the lock that will not throw when tried (the motor whirs, or the bolt stops at the strike plate) (facts.revealed, recorded only when the attempt's own message names the fault). The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
+   "notes": "Realistic perception: lock faults are hidden (_mech.fault); doors look the same at a glance and the phone app only repeats what the lock last reported. Turning each lock gently is the test: a jammed smart lock's motor whirs without moving the bolt, a misaligned strike stops the bolt partway (both refusals, nothing forced), a lock with a low battery still locks and its keypad reads 'Low battery' (read). The broken one is reported to the resident; a merely low battery is reported as such, not as broken. Camera: verified with the geometric camera; reading the keypad from across the room is the camera wrong plan (the keypad's screen text is legible within reach or with the head camera close up, not from across the room). What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The attempt that would not throw the bolt shows the fault as an inspection does (facts.revealed). Any word for a lock that does not work counts, as a finding or a status.",
    "milestones": {
     "b_door_seen": {
      "any": [

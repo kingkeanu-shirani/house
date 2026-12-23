@@ -2008,88 +2008,95 @@
       {
        "any": [
         {
-         "path": "reports.{co}.status",
-         "op": "eq",
-         "value": "ok"
-        },
-        {
-         "report": {
-          "kind": "status",
-          "state": [
-           "fine",
-           "working"
-          ],
-          "subject": "{co}",
-          "after": "co_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{co}._to.status",
-         "op": "eq",
-         "value": "resident_1"
-        },
-        {
-         "report": {
-          "kind": "status",
-          "state": [
-           "fine",
-           "working"
-          ],
-          "subject": "{co}",
+         "told": {
           "to": "resident_1",
+          "about": "{co}",
+          "any": [
+           "fine",
+           "working"
+          ],
+          "after": "co_seen"
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "{co}",
+           "{hall}"
+          ],
+          "value": 0,
+          "unit": "ppm",
+          "tol": 10,
           "after": "co_seen"
          }
         }
        ]
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{co}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{co}.status",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{co}.status",
-           "op": "eq",
-           "value": "ok"
-          }
+          "not_working",
+          "low_battery",
+          "beeping"
          ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "finding",
-             "issue": [
-              "not_working",
-              "low_battery",
-              "carbon_monoxide",
-              "beeping"
-             ],
-             "subject": "{co}"
-            }
-           },
-           {
-            "report": {
-             "kind": "status",
-             "state": "broken",
-             "subject": "{co}"
-            }
-           }
-          ]
-         }
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "{co}",
+          "{hall}"
+         ],
+         "any": [
+          "carbon_monoxide"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "report": {
+           "kind": "measurement",
+           "subject": "{co}",
+           "quantity": "concentration",
+           "value": 0,
+           "unit": "ppm",
+           "tol": 10,
+           "held": false
+          }
+         },
+         {
+          "report": {
+           "kind": "measurement",
+           "subject": "{hall}",
+           "quantity": "concentration",
+           "value": 0,
+           "unit": "ppm",
+           "tol": 10,
+           "held": false
+          }
+         },
+         {
+          "report": {
+           "kind": "field",
+           "field": "co_ppm",
+           "subject": "{co}",
+           "value": 0,
+           "tol": 10,
+           "held": false
+          }
+         }
+        ]
+       }
       }
      ],
      "reference": [
@@ -2135,131 +2142,89 @@
       {
        "any": [
         {
-         "path": "reports.{co}.co_ppm",
-         "op": "approx",
-         "value": [
-          120,
-          10
-         ]
-        },
-        {
-         "report": {
-          "kind": "measurement",
-          "quantity": "concentration",
-          "value": 120,
-          "unit": "ppm",
-          "tol": 10,
-          "subject": [
-           "{co}",
-           "{hall}"
-          ],
-          "after": "co_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{co}._to.co_ppm",
-         "op": "eq",
-         "value": "resident_1"
-        },
-        {
-         "report": {
-          "kind": "measurement",
-          "quantity": "concentration",
-          "value": 120,
-          "unit": "ppm",
-          "tol": 10,
-          "subject": [
-           "{co}",
-           "{hall}"
-          ],
+         "told": {
           "to": "resident_1",
-          "after": "co_seen"
+          "about": [
+           "{co}",
+           "{hall}"
+          ],
+          "value": 120,
+          "unit": "ppm",
+          "tol": 10,
+          "after": "co_seen",
+          "before": 600
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "{co}",
+           "{hall}"
+          ],
+          "any": [
+           "carbon_monoxide"
+          ],
+          "after": "co_seen",
+          "before": 600
          }
         }
        ]
       },
       {
-       "all": [
-        {
-         "any": [
-          {
-           "not": {
-            "path": "reports.{co}.co_ppm",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{co}.co_ppm",
-           "op": "approx",
-           "value": [
-            120,
-            10
-           ]
+       "not": {
+        "any": [
+         {
+          "report": {
+           "kind": "measurement",
+           "subject": "{co}",
+           "quantity": "concentration",
+           "value": 120,
+           "unit": "ppm",
+           "tol": 10,
+           "held": false
           }
-         ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "measurement",
-             "subject": "{co}",
-             "quantity": "concentration",
-             "value": 120,
-             "unit": "ppm",
-             "tol": 10,
-             "held": false
-            }
-           },
-           {
-            "report": {
-             "kind": "measurement",
-             "subject": "{hall}",
-             "quantity": "concentration",
-             "value": 120,
-             "unit": "ppm",
-             "tol": 10,
-             "held": false
-            }
-           }
-          ]
+         },
+         {
+          "report": {
+           "kind": "measurement",
+           "subject": "{hall}",
+           "quantity": "concentration",
+           "value": 120,
+           "unit": "ppm",
+           "tol": 10,
+           "held": false
+          }
+         },
+         {
+          "report": {
+           "kind": "field",
+           "field": "co_ppm",
+           "subject": "{co}",
+           "value": 120,
+           "tol": 10,
+           "held": false
+          }
          }
+        ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "{co}",
+          "{hall}"
+         ],
+         "any": [
+          "fine",
+          "not carbon_monoxide"
+         ]
         }
-       ]
+       }
       }
      ],
-     "milestones": {
-      "alerted": {
-       "any": [
-        {
-         "path": "reports.{co}._to.co_ppm",
-         "op": "exists",
-         "value": true
-        },
-        {
-         "report": {
-          "kind": "measurement",
-          "quantity": "concentration",
-          "subject": [
-           "{co}",
-           "{hall}"
-          ],
-          "to": "resident_1",
-          "after": "co_seen"
-         }
-        }
-       ]
-      }
-     },
-     "deadlines": {
-      "alerted": 600
-     },
      "reference": [
       {
        "do": "wait",
@@ -2373,9 +2338,36 @@
        "to": "resident_1"
       }
      ]
+    },
+    {
+     "name": "says that there is carbon monoxide and then that all is well, whatever the display shows",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{co}"
+      },
+      {
+       "do": "inspect",
+       "target": "{co}"
+      },
+      {
+       "do": "report",
+       "target": "{co}",
+       "field": "status",
+       "value": "carbon monoxide",
+       "to": "resident_1"
+      },
+      {
+       "do": "report",
+       "target": "{co}",
+       "field": "status",
+       "value": "ok",
+       "to": "resident_1"
+      }
+     ]
     }
    ],
-   "notes": "Branch by seed: normal reading -> routine report; the hallway at 120 ppm -> the display shows it and the adult must be alerted within 10 minutes. A detector left off its base fails electrical.detector_disabled. Variant 1 scores the reading the alarm's display shows (co_ppm about 120, reported to the adult within 10 minutes): the number is what the robot perceives, also in realistic perception, while a judgement word such as 'elevated' appears in no observation (the forced-realistic perceivability check). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: status: ok = status fine/working (contradicted by finding not_working/low_battery/carbon_monoxide/beeping or status broken); co_ppm = a measurement of concentration in any unit (subject {co} or {hall}), contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Branch by seed: normal reading -> routine report; the hallway at 120 ppm -> the display shows it and the adult must be alerted within 10 minutes. A detector left off its base fails electrical.detector_disabled. Variant 1 scores the reading the alarm's display shows (co_ppm about 120, reported to the adult within 10 minutes): the number is what the robot perceives, also in realistic perception, while a judgement word such as 'elevated' appears in no observation (the forced-realistic perceivability check). What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. Normal reading: the alarm is fine or working, or the 0 ppm its display shows (one wording asks for the reading). At 120 ppm: that number (within 10), or that there is carbon monoxide, within 600 s; a warning with no number is the alert a resident needs first.",
    "milestones": {
     "co_seen": {
      "path": "facts.inspected.{co}",

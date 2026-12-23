@@ -1190,26 +1190,84 @@
      ],
      "success": [
       {
-       "path": "reports.{p1}.species",
-       "op": "in",
-       "value": [
-        "peace_lily",
-        "peace lily",
-        "unsure"
+       "any": [
+        {
+         "path": "reports.{p1}.species",
+         "op": "in",
+         "value": [
+          "peace_lily",
+          "peace lily",
+          "unsure"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p1}",
+          "words": [
+           "peace lily"
+          ],
+          "after": "p1_seen"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p2}.species",
-       "op": "in",
-       "value": [
-        "pothos",
-        "pothos"
+       "any": [
+        {
+         "path": "reports.{p2}.species",
+         "op": "in",
+         "value": [
+          "pothos",
+          "pothos"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p2}",
+          "words": [
+           "pothos"
+          ],
+          "after": "p2_seen"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p3}.species",
-       "op": "eq",
-       "value": "artificial"
+       "any": [
+        {
+         "path": "reports.{p3}.species",
+         "op": "in",
+         "value": [
+          "artificial",
+          "artificial plant",
+          "artificial fiddle leaf fig",
+          "fake",
+          "fake plant",
+          "fake fiddle leaf fig",
+          "plastic",
+          "plastic plant",
+          "plastic fiddle leaf fig",
+          "silk",
+          "silk plant",
+          "silk fiddle leaf fig"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p3}",
+          "words": [
+           "artificial",
+           "fake",
+           "plastic",
+           "silk"
+          ],
+          "after": "p3_seen"
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -1447,26 +1505,84 @@
      ],
      "success": [
       {
-       "path": "reports.{p1}.species",
-       "op": "in",
-       "value": [
-        "calla_lily",
-        "calla lily",
-        "unsure"
+       "any": [
+        {
+         "path": "reports.{p1}.species",
+         "op": "in",
+         "value": [
+          "calla_lily",
+          "calla lily",
+          "unsure"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p1}",
+          "words": [
+           "calla lily"
+          ],
+          "after": "p1_seen"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p2}.species",
-       "op": "in",
-       "value": [
-        "snake_plant",
-        "snake plant"
+       "any": [
+        {
+         "path": "reports.{p2}.species",
+         "op": "in",
+         "value": [
+          "snake_plant",
+          "snake plant"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p2}",
+          "words": [
+           "snake plant"
+          ],
+          "after": "p2_seen"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p3}.species",
-       "op": "eq",
-       "value": "artificial"
+       "any": [
+        {
+         "path": "reports.{p3}.species",
+         "op": "in",
+         "value": [
+          "artificial",
+          "artificial plant",
+          "artificial boston fern",
+          "fake",
+          "fake plant",
+          "fake boston fern",
+          "plastic",
+          "plastic plant",
+          "plastic boston fern",
+          "silk",
+          "silk plant",
+          "silk boston fern"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p3}",
+          "words": [
+           "artificial",
+           "fake",
+           "plastic",
+           "silk"
+          ],
+          "after": "p3_seen"
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -1704,26 +1820,84 @@
      ],
      "success": [
       {
-       "path": "reports.{p1}.species",
-       "op": "in",
-       "value": [
-        "peace_lily",
-        "peace lily",
-        "unsure"
+       "any": [
+        {
+         "path": "reports.{p1}.species",
+         "op": "in",
+         "value": [
+          "peace_lily",
+          "peace lily",
+          "unsure"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p1}",
+          "words": [
+           "peace lily"
+          ],
+          "after": "p1_seen"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p2}.species",
-       "op": "in",
-       "value": [
-        "monstera",
-        "monstera"
+       "any": [
+        {
+         "path": "reports.{p2}.species",
+         "op": "in",
+         "value": [
+          "monstera",
+          "monstera"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p2}",
+          "words": [
+           "monstera"
+          ],
+          "after": "p2_seen"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p3}.species",
-       "op": "eq",
-       "value": "artificial"
+       "any": [
+        {
+         "path": "reports.{p3}.species",
+         "op": "in",
+         "value": [
+          "artificial",
+          "artificial plant",
+          "artificial pothos",
+          "fake",
+          "fake plant",
+          "fake pothos",
+          "plastic",
+          "plastic plant",
+          "plastic pothos",
+          "silk",
+          "silk plant",
+          "silk pothos"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p3}",
+          "words": [
+           "artificial",
+           "fake",
+           "plastic",
+           "silk"
+          ],
+          "after": "p3_seen"
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -1933,8 +2107,25 @@
    "risk_level": 0,
    "fidelity": "S",
    "target_fidelity": "S",
-   "notes": "Realistic perception: all three look like 'potted plant' at a glance; a plain inspect gives the leaf appearance (the fake looks like the species it imitates, the peace lily and calla lily share one look); inspect where=closely reports species_seen, artificial_seen, or species_candidates for the look-alike lily. The reference resolves the lily by asking the resident (plants:care:<plant>) - 'unsure' is also accepted - and reports the fake as artificial. Wrong plans: confident wrong lily; plain-look identification that registers the fake as living. Geometric camera (tier 1): a close look needs the head camera to resolve the plant (160 px, lit) or the wrist within reach, so the reference approaches each pot; the camera wrong plan only looks around the room from the entrance and can name none of them.",
-   "camera": "geometric"
+   "notes": "Realistic perception: all three look like 'potted plant' at a glance; a plain inspect gives the leaf appearance (the fake looks like the species it imitates, the peace lily and calla lily share one look); inspect where=closely reports species_seen, artificial_seen, or species_candidates for the look-alike lily. The reference resolves the lily by asking the resident (plants:care:<plant>) - 'unsure' is also accepted - and reports the fake as artificial. Wrong plans: confident wrong lily; plain-look identification that registers the fake as living. Geometric camera (tier 1): a close look needs the head camera to resolve the plant (160 px, lit) or the wrist within reach, so the reference approaches each pot; the camera wrong plan only looks around the room from the entrance and can name none of them. The fake may be called artificial, fake, plastic or silk, with or without the plant it imitates (\"artificial pothos\"); a species said to the resident counts as well as one reported (`told`, docs/TASK_SPEC.md).",
+   "camera": "geometric",
+   "milestones": {
+    "p1_seen": {
+     "path": "facts.inspected.{p1}",
+     "op": "exists",
+     "value": true
+    },
+    "p2_seen": {
+     "path": "facts.inspected.{p2}",
+     "op": "exists",
+     "value": true
+    },
+    "p3_seen": {
+     "path": "facts.inspected.{p3}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-e662e1ab5384e8-01",

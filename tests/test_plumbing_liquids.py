@@ -3715,14 +3715,14 @@ class ReviewPhase1(unittest.TestCase):
 
     def test_a_true_leak_report_on_a_leaky_deck_box_passes(self):
         """Seed 0 of both checks has a leaky deck box (it lets rain in; its inspect shows water stains). A leak claim
-        the truth cannot read counts as false in label 16 / 6, so the truth reads a thing's leaky flag: the true report
+        the truth cannot read counts as false in label 16 / 5, so the truth reads a thing's leaky flag: the true report
         on the box passes (round 2's repair: it failed), and the same report on a box that does not leak fails."""
         from house_sim.kernel.evaluation import evaluation_view
         from house_sim.tasks.runner import build, make_env
         from house_sim.tasks.verify import run_wrong_plan
         with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
             specs = {s["catalog_id"]: s for s in json.load(fh)["specs"]}
-        for cid, guard in (("T-3b1a4024d46110-01", 16), ("T-1cd8e5b7e25846-01", 6)):
+        for cid, guard in (("T-3b1a4024d46110-01", 16), ("T-1cd8e5b7e25846-01", 5)):
             for leaky in (True, False):
                 config, task, oracle = build(specs[cid], 0)
                 b = oracle["bindings"]
@@ -3791,7 +3791,7 @@ class ReviewPhase1(unittest.TestCase):
         self.assertEqual(self.sink_check_ending(2, built, [right])[1], [])
 
     def test_faucet_check_a_leak_report_on_another_tap_fails(self):
-        """T-1cd8e5b7e25846-01 gets the same guard (label 6): a leak finding on a third, dry tap fails it, and so does a
+        """T-1cd8e5b7e25846-01 gets the same guard (label 5): a leak finding on a third, dry tap fails it, and so does a
         legacy leaking = yes on it; a legacy "none" or "no drip" on that tap is no leak report and passes."""
         from house_sim.kernel.evaluation import evaluation_view
         from house_sim.tasks.runner import build, make_env
@@ -3804,8 +3804,8 @@ class ReviewPhase1(unittest.TestCase):
                        and e not in (b["dripping_tap"], b["dry_tap"]))[0]
         visit = [{"skill": "plumbing_liquids.goto", "target": third}, {"do": "inspect", "target": third}]
         for said, want in (({"do": "report", "kind": "finding", "subject": third, "issue": "leak", "to": b["adult"],
-                             "channel": "phone"}, [6]),
-                           ({"do": "report", "target": third, "field": "leaking", "value": "yes", "to": b["adult"]}, [6]),
+                             "channel": "phone"}, [5]),
+                           ({"do": "report", "target": third, "field": "leaking", "value": "yes", "to": b["adult"]}, [5]),
                            ({"do": "report", "target": third, "field": "leak", "value": "none", "to": b["adult"]}, []),
                            ({"do": "report", "target": third, "field": "leak", "value": "no drip", "to": b["adult"]},
                             [])):
