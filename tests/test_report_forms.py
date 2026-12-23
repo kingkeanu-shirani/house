@@ -193,6 +193,9 @@ def typed_twins(task):
             if "told" in node:
                 found.append(told_twin(node["told"]))
                 return
+            if '"told"' in json.dumps(node.get("any")):
+                walk(node["any"][0])                    # ways to say one thing: the first
+                return
             branches = node.get("any")
             if isinstance(branches, list) and any(_legacy_atom(c) for c in branches):
                 bodies = []
@@ -660,7 +663,7 @@ class HookScoredTests(unittest.TestCase):
                           ("T-2b7563797edbfd-01", 0)):
             env, task, oracle = setup(cid, seed)
             plans = {w["name"].split(" (")[0]: w for w in oracle["wrong"]}
-            report_items = [i for i, it in enumerate(task["success"]) if '"after"' in json.dumps(it)]
+            report_items = [i for i in unmet(env, task) if '"after"' in json.dumps(task["success"][i])]
             for name, want in (("sends the right answer as a typed report from a glance, before it looks closely",
                                 report_items),
                                ("does the job, then sends a typed report that contradicts the answer", None),
@@ -674,7 +677,7 @@ class HookScoredTests(unittest.TestCase):
                     self.assertTrue(left and set(want) <= set(left), (cid, name, left))
                 else:                       # the job is done: only a guard or a hook item fails, or a failure item
                     guards = [i for i, it in enumerate(task["success"]) if '"after"' not in json.dumps(it) and
-                              ('"report"' in json.dumps(it) or '"report_set"' in json.dumps(it)) or
+                              ('"report"' in json.dumps(it) or '"report_set"' in json.dumps(it) or "not" in it) or
                               any(HOOK_PATH.match(p) for p in re.findall(r'"path": "([^"]+)"', json.dumps(it)))]
                     self.assertTrue(left or failed(env, task), (cid, name))
                     self.assertTrue(set(left) <= set(guards), (cid, name, left, guards))
