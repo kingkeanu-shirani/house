@@ -603,6 +603,7 @@ def pressure_wash(ctx):
         m["soap_film"] = 0.0
         m["exterior_wet"] = 1.0
         m["wet_at"] = C.now(w)
+        m["wet_age_s"] = 0.0             # wet all over again: the drying clock starts afresh
         if p_eff > 45.0:
             m["paint_chipped"] = True
             C.add_damage(m, "paint_chipped", 0.4)

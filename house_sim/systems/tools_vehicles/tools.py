@@ -546,7 +546,7 @@ def _lube_product(rec):
     if rec.get("product") in ("motor_oil",):
         return "motor_oil"
     food = rec.get("food") if isinstance(rec.get("food"), dict) else {}
-    if "oil" in str(food.get("kind") or "") or _oily(rec.get("liquid")) or _oily(rec.get("product")) or _oily(rec.get("type")):
+    if _oily(food.get("kind")) or _oily(rec.get("liquid")) or _oily(rec.get("product")) or _oily(rec.get("type")):
         return "cooking_oil"
     if "petroleum_jelly" in (str(food.get("kind") or ""), str(rec.get("product") or ""), str(rec.get("type") or "")):
         return "petroleum_jelly"

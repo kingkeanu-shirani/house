@@ -918,5 +918,45 @@ class PerceptionTests(unittest.TestCase):
         self.assertEqual(ok(self, env.step("check_tire", "bike", part="front", tool="gauge"))["message"], first)
 
 
+# ======================================================================================
+class SmallRuleTests(unittest.TestCase):
+    def test_wetting_the_car_again_restarts_the_drying_clock(self):
+        m = Mini()
+        m.add("c", "car", "garage", pos=[3, 3], size_m=[1.0, 1.0, 1.4], locked=False)
+        m.add("washer", "pressure_washer", "garage", pos=[1, 1], plugged_in=True)
+        m.person("dad", "garage", [11, 12], wearing=["goggles"])
+        env = m.env(room="garage", pos=(2, 2), hold={"right": "washer"})
+
+        def rinse():
+            ok(self, env.step("pressure_wash", "c", nozzle="40", distance_m=1.0))
+        rinse()
+        run_system(env, V.cabin_system, 2000, 25.0)                      # in the shade water dries in 2400 s
+        rinse()
+        run_system(env, V.cabin_system, 600, 25.0)
+        self.assertEqual((ent(env, "c")["water_spots"], ent(env, "c")["exterior_wet"]), (0.0, 1.0))
+        run_system(env, V.cabin_system, 1850, 25.0)                      # left alone it does air-dry with spots
+        self.assertEqual((ent(env, "c")["water_spots"], ent(env, "c")["exterior_wet"]), (0.5, 0.0))
+
+    def test_only_a_half_turn_reverses_the_filter_arrow(self):
+        for args, reversed_ in (({"by_deg": 10}, False), ({"by_deg": 360}, False), ({"by_deg": 180}, True),
+                                ({"yaw_deg": 180}, True),
+                                ({"yaw_deg": 0}, False)):
+            m = Mini()
+            m.add("table", "table", "living", pos=[2, 1], size_m=[1.0, 0.8, 0.75])
+            m.add("f", "generic_item", "table", label="furnace filter", size_m=[0.4, 0.3, 0.02],
+                  filter_spec={"nominal": "16x25x1", "arrow": "toward_blower"})
+            env = m.env(pos=(2, 3))
+            ok(self, env.step("rotate", "f", **args))
+            self.assertEqual(ent(env, "f")["filter_spec"]["arrow"],
+                             "away_from_blower" if reversed_ else "toward_blower", args)
+        ok(self, env.step("flip", "f"))
+        self.assertEqual(ent(env, "f")["filter_spec"]["arrow"], "away_from_blower")
+
+    def test_an_egg_boiled_is_no_oil(self):
+        self.assertIsNone(T._lube_product({"food": {"kind": "hard_boiled_egg"}}))
+        self.assertEqual(T._lube_product({"food": {"kind": "olive_oil"}}), "cooking_oil")
+        self.assertEqual(T._lube_product({"food": {"kind": "oil"}}), "cooking_oil")
+
+
 if __name__ == "__main__":
     unittest.main()

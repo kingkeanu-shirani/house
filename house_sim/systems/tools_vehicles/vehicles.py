@@ -858,6 +858,7 @@ def _post_wash(ctx, result):
             m["jambs_wet"] = False
         if all(f in dried for f in ("roof", "hood", "trunk_lid", "sides")) or face == "all":
             m["exterior_wet"] = 0.0
+            m["wet_age_s"] = 0.0
 
 
 for _verb in ("wipe", "scrub", "dry"):

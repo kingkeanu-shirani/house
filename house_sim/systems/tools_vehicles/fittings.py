@@ -17,6 +17,7 @@ import re
 
 from ...kernel import geometry, physics
 from ...kernel.phys import liquids
+from ...kernel.phys.support import yaw_of
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook, inspector, system
 from . import common as C
@@ -717,10 +718,19 @@ def _air_filter_in(ctx, device_id, slot, part_id):
         C.log(w, "filter_reversed", host=device_id, part=part_id)
 
 
+@before("rotate", order=140)
+def _yaw_before(ctx):
+    ctx.data["tv_yaw"] = yaw_of(ctx.w.s["entities"].get(ctx.args.get("target")) or {})
+
+
 def _flip_arrow(ctx, result):
+    """Turned over, or turned in place by more toward a half turn than not, the arrow points the other way (shortcut:
+    each rotate is judged alone, so small turns that add up to a half turn leave it)."""
     w = ctx.w
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
+    if "tv_yaw" in ctx.data and not 90.0 < (yaw_of(rec) - ctx.data["tv_yaw"]) % 360.0 < 270.0:
+        return
     spec = rec.get("filter_spec")
     if isinstance(spec, dict) and spec.get("arrow"):
         m = w.mut(target)
