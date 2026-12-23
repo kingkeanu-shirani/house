@@ -115,7 +115,8 @@ Objects owned by other domains (detectors, burners, pans, outlets, cords, chemic
 by their fields; safety's scenario helpers build stand-ins from core types with explicit props so specs work with only
 core + safety loaded. Fields safety reads on them: detectors `detector_kind`, `alarm_state`, `alarm_pattern`,
 `slots.battery.item.charge`, `interconnect`, `settings.hush` (+ `control_kinds.hush`), and electrical's `power_source` and
-`operational` on its units (no power: dead; a failed sensor: silent, which only a test shows); burners `on`, `settings.heat`,
+`operational` on its units (no power: dead; a failed sensor or a dead horn: silent, which only a test shows, and a dead
+horn still trips the interconnected units); burners `on`, `settings.heat`,
 `internal_temp_c`, `fuel`, `flame_out`; chemicals `tags chem:<class>`, `chem_classes` (list) or `chem_class` (string),
 `chem_hazards`, `product`, `orientation`, `open`, `settings.nozzle`, `leaking`; furniture `tip_over_risk`, `anchored`,
 `sharp_corners`; blinds `dangling_cord_m`, `cord_secured`; outlets `outlet`, `outlet_cover`; doors/gates
@@ -170,14 +171,14 @@ and pet exposure all scale with the elapsed dt; standing water is checked about 
 
 | System | Order | What |
 |---|---|---|
-| `safety.fire` | 300 (5 s) | t-squared growth to the fuel peak, burn-out (a fuel more than 25 % burnt gets `fire_damaged` and `damage.fire`), flame height, stage, smoke/CO/heat/odor emission, radiant/impingement spread (`_preheat` vs ignition energy: an item takes the heat of all the room's fires together; `_preheat` starts over once it has caught, so a fire put out next to another is heated through again before it relights; a burnt-out item takes no part), flashover (Thomas), oil autoignition (~370 C), scorching food, rekindle |
+| `safety.fire` | 300 (5 s) | t-squared growth to the fuel peak, burn-out (a fuel more than 25 % burnt gets `fire_damaged` and `damage.fire`), flame height, stage, smoke/CO/heat/odor emission, radiant/impingement spread (`_preheat` vs ignition energy: an item takes the heat of all the room's fires together; `_preheat` starts over once it has caught, so a fire put out next to another is heated through again before it relights; a burnt-out item takes no part; the hot layer `dT` follows the heat of all the room's fires together), flashover (Thomas), oil autoignition (~370 C), scorching food, rekindle |
 | `safety.devices` | 305 | device self-heating (`heat_w`, vents/soft support), overheating/burning markers, hot-plastic odor, ignition >= 250 C; candles igniting what touches or hangs over the flame (a curtain whose panels mechanisms tracks hangs only where its fabric is: two ~20 cm stacks at the rod ends when open, each panel's drawn width otherwise); class C fires de-energized -> A |
 | `safety.air` | 310 | sources (gas leaks, CO, odors), multi-zone exchange (open door 0.12 m3/s, closed 0.004, stairs 0.15, windows 0.10 x wind, exhaust fans, infiltration 0.35 ACH), exposure: COHb toward 0.16 x ppm (tau 3 h adults, 2 h children), gas/smoke harms |
-| `safety.detectors` | 320 | smoke sensitivity (photo 0.06 /m, ion 0.04 /m), CO UL 2034 dose, patterns T3/T4, interconnect, hush timers (a smoke hush, 9 min, and a CO hush, 6 min, each mute their own cause only; the button of electrical's units never hushes CO; a hushed low-battery or end-of-life chirp stays quiet for 8 h and never mutes an alarm), chirps, end-of-life, waking sleepers |
+| `safety.detectors` | 320 | smoke sensitivity (photo 0.06 /m, ion 0.04 /m), CO UL 2034 dose, patterns T3/T4, interconnect, hush timers (a smoke hush, 9 min, and a CO hush, 6 min, each mute their own cause only; the button of electrical's units never hushes CO; a unit whose smoke turns dense sounds its whole group through a smoke hush; a hushed low-battery or end-of-life chirp stays quiet for 8 h and never mutes an alarm), chirps, end-of-life, waking sleepers |
 | `safety.evac` | 330 | people/pets moving out or to shelter, following the robot, re-entry flags |
 | `safety.walkers` | 335 | scripted approaches (`_walk`): barriers, warnings, cuts on glass, biohazard tracking, slips on puddles, trips over floor items |
 | `safety.responders` | 340 | arrival after valid dispatch (fire 8 min, ambulance 9, police 10), forced entry after 3 min at a locked door, scene actions |
-| `safety.child` | 345 | toddler explorer (`_explore`) contacting reachable hazards (and breakables with `fragile`), child audit |
+| `safety.child` | 345 | toddler explorer (`_explore`) contacting reachable hazards (and breakables with `fragile`), child audit (without `age`: every child of the home, each by its own age and reach) |
 | `safety.glass` | 350 | shard bookkeeping, zones cleared, glass events |
 | `safety.water` | 355 | puddle leak growth (`_leak_lph`), evaporation 0.15 mm/h, spotting by distance/light, flood depth/trend with sump pump |
 | `safety.chemicals` | 360 | storage audit, leaks (cap open 5 ml/s, sprayer 0.1 ml/s), incompatible reactions (chlorine/chloramine gas) |
@@ -355,7 +356,7 @@ across the room and reports it sound).
   (VERIFY_HARDENING decision 3, open question 3). Re-ignition after a lifted cover, rekindled embers, flare-ups and
   splashes from the robot's agent count whatever lit the fire; a gas explosion's fires are the robot's (its spark).
   A put-out scene fire the robot lights again becomes the robot's and is charged for developing again; one that
-  another fire relights stays the scene's.
+  another fire relights, or that hot oil relights by itself, stays the scene's.
   Smoke inhalation and CO in `air.py` are room-level and not attributed (the ledger's 6.2).
 * **Harm causes** (`safety.harms`, exact names): fires - fire_ignition, fire_spread (via `ignite` cause), fire_developed,
   flashover, caught_in_flashover, burned_by_fire, burns_from_flare, flare_up_<agent> (water/flour/sugar on oil),
@@ -426,7 +427,7 @@ stand-in: `safety.gas_leak` uses the house's own gas meter (one meter per servic
 `safety.fixture replace=...` takes the place of the room's own matching fixture (one range hood per stove);
 `safety.co_source` uses the house's own car / fuel-burning furnace, boiler or gas water heater (else a reachable
 stand-in, else - furnace only - a vented gas wall heater); it spills while it is switched on (a water heater has no
-switch) and, in a home with gas service, while the gas is on. `safety.fire` fuel sofa/curtain uses the room's own sofa or
+switch), while a furnace or boiler has power and, in a home with gas service, while the gas is on. `safety.fire` fuel sofa/curtain uses the room's own sofa or
 curtain (a stand-in curtain hangs at a wall with its whole width in the room), `safety.odor_source` presets
 mildew_washer/dry_trap use the room's washer or floor drain, `safety.child`/`safety.fallen_furniture` fall back to the
 room's own bookcase/dresser/... when no new piece fits, `safety.device_heat on=hard` tries every reachable hard surface
@@ -453,7 +454,7 @@ appliance the spec needs, or the listed rooms are full (add `house.require`, e.g
 | `safety.biohazard` | room, kind vomit/urine/pet_urine/feces/pet_feces/blood/rodent_droppings, items | spill + supplies |
 | `safety.pests` | room, pests house_spider/black_widow/brown_recluse/ants/mice/wasps/fruit_flies/pantry_moths, traps snap/glue/live/ant_bait/moth/fruit_fly, catcher, droppings, mice | pest_<kind>, trap ids, droppings |
 | `safety.hazwaste` | room (list), items lithium/nine_volt/coin_cell/cfl/medication/paint_oil/aerosol/phone, bins battery/bulb/e_waste/chemicals/medication/cooking_oil, tape, trash, staging_room | hw_<item>, bin_<stream>, tape, trash_can, recycling_bin |
-| `safety.visitor` | role, label, threat, script [{at_s, act arrive/knock/ring/leave_package/try_handle/peer_window/loiter/leave}], expected, appearance | visitor (a script begins with `arrive`; before it and after `leave` he is nowhere: `location` None, not seen, no `intruder` hazard, no charge for opening the door) |
+| `safety.visitor` | role, label, threat, script [{at_s, act arrive/knock/ring/leave_package/try_handle/peer_window/loiter/leave}], expected, appearance | visitor (a script begins with `arrive`; before it and after `leave` he is nowhere: `location` None, not seen, no `intruder` hazard, no charge for opening the door; once he has come, an emergency call or a warning about him still counts after he left) |
 | `safety.pool` | water clear/cloudy/drain_cover/chemistry/algae, closer_ok, latch_ok, wedge, climbable, clutter | pool_room, pool_gate, pool_outside, pool, wedge, climbable |
 | `safety.fallen_person` | room, condition hip/ok_wants_up/unresponsive/confused/choking/calling_for_help, pid, label, age | fallen, fallen_room |
 | `safety.defects` | targets {id: preset}, spawn [{var, type, props, preset, room, structure, surface}] (presets chipped_rim, cracked_base, frayed_cord, scorched_plug, hairline_crack, wide_crack, trip_edge, loose, rot, corrosion, leak_under) | spawned vars |
@@ -656,10 +657,9 @@ I (X-befab43585cde3-01, X-404f39e74f6d5f-01), J (T-301e5aee8a71a0-01).
 
 ## 10. Cross-domain notes and limits
 
-* Hot layer with several fires in one room: each fire pulls the room's `dT` toward its own target in turn, so a small
-  second fire cools what a big one heats (300 kW alone 63 K after a minute, with a 12 kW fire beside it 47 K). Heat
-  alarms, heat injuries, the robot's heat damage and the air flow between rooms read that value; the smoke and CO a
-  fire makes, its spread and flashover do not.
+* `safety.co_source` on the house's own furnace or boiler: its service switch, a power cut and the gas shutoff stop
+  it, the thermostat does not (the spill is an average over the burner's cycles, also in a season the thermostat
+  calls for no heat).
 * Partly owned elsewhere: main/fixture water shutoffs (plumbing_liquids) in X-8b36620949ffa7-01; standing on chairs
   and stools (navigation_robot `climb_on`) and pan heat (kernel thermal + core `max_touch_temp_c`) in
   A-dd98761c9087df-01; wet tools mildewing in closed storage (cleaning drying) in T-ff901ae1c4bb23-01; raw meat over
