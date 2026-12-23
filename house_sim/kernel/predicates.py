@@ -82,12 +82,13 @@ def set_path(state, path, value):
 
 
 def _validate_where(where):
-    """A selector's ids and not_ids are lists: one id given as text would be read letter by letter, select nothing
-    and make a forall over it true. A spec's whole "{binding}" passes: the build substitutes it and validates again."""
-    for key in ("ids", "not_ids"):
+    """A selector's ids, not_ids and tags_any are lists: one given as text would be read letter by letter, select
+    nothing and make a forall over it true. A spec's whole "{binding}" passes: the build substitutes it and validates
+    again."""
+    for key in ("ids", "not_ids", "tags_any"):
         value = where.get(key, [])
         if not isinstance(value, (list, tuple)) and not (isinstance(value, str) and value[:1] + value[-1:] == "{}"):
-            raise ValueError("a selector's {} is a list of ids, not {!r}".format(key, value))
+            raise ValueError("a selector's {} is a list, not {!r}".format(key, value))
 
 
 def validate_predicate(rule, relative=False):

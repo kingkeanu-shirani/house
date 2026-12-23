@@ -551,10 +551,10 @@ class SelectorTests(unittest.TestCase):
     def test_one_id_given_as_text_is_no_selector(self):
         clean = {"path": "clean", "op": "is_true"}
         state = {"entities": {"mug_1": {"clean": False}}}
-        for key in ("ids", "not_ids"):
+        for key in ("ids", "not_ids", "tags_any"):
             for form in ({"forall": {"where": {key: "mug_1"}, "check": clean}},
                          {"agg": {"fn": "count", "where": {key: "mug_1"}}, "op": "eq", "value": 0}):
-                with self.assertRaisesRegex(ValueError, "list of ids"):
+                with self.assertRaisesRegex(ValueError, "is a list"):
                     validate_predicate(form)
         validate_predicate({"forall": {"where": {"ids": "{mugs}"}, "check": clean}})    # bound by the build
         rule = {"forall": {"where": {"ids": ["mug_1"]}, "check": clean}}
