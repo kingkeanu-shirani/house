@@ -168,9 +168,10 @@ def rotary_turn(ctx, eid, turns, direction, force):
             "push-to-turn gas knobs; hold_s holds it at the ignition position; direction cw|ccw; one-way timers turn cw only). "
             "turns+direction work valves, faucet handles and casement cranks (cw closes a valve). part=deadbolt|knob_lock|"
             "thumb_turn|sash_lock value=locked|unlocked operates one lock; part=knob squeeze=true works a childproof knob cover; "
-            "part=pump_head|nozzle|valve|aim|dial adjust those parts. code=<combination> opens a combination lock. On a jar or "
-            "integral cap: direction ccw loosens (grip_force_n, grip_aid=<held grip pad>, push/squeeze for child-resistant caps), "
-            "cw tightens (start=tilted cross-threads, torque_nm limits tightening). pages=n turns book pages.")
+            "part=pump_head|nozzle|valve|aim|dial adjust those parts. code=<combination> opens a combination lock or "
+            "disarms an alarm keypad. On a jar or integral cap: direction ccw loosens (grip_force_n, "
+            "grip_aid=<held grip pad>, push/squeeze for child-resistant caps), cw tightens "
+            "(start=tilted cross-threads, torque_nm limits tightening). pages=n turns book pages.")
 def turn(ctx):
     w = ctx.w
     eid = ctx.args["target"]
@@ -283,8 +284,14 @@ def _combination(ctx, eid, rec, code):
     from . import latches
     if latches.norm_code(code) != latches.norm_code(rec.get("_code")):
         return latches.wrong_code(ctx, eid)
-    rm = ctx.w.mut(eid)
-    rm["locked"] = False
+    if rec.get("category") == "alarm_panel":
+        apply_setting(ctx, eid, "mode", "disarmed")
+        return "Code accepted: disarmed"
+    from . import locks
+    locks.unlock_check(ctx, eid, rec)
+    ctx.w.mut(eid)["locked"] = False
+    if C.kind_of(rec) in C.DOOR_KINDS:
+        locks.note_bolt(ctx.w, eid, False)
     return "The combination dials line up: unlocked"
 
 

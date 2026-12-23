@@ -163,6 +163,106 @@ class EveryVerbTests(unittest.TestCase):
 
 
 # ======================================================================================
+class OtherLockTests(unittest.TestCase):
+    def test_a_thumb_turn_is_no_way_in_from_the_yard(self):
+        for part in ("thumb_turn", "deadbolt", "all"):
+            e = House().env(room="front", pos=(14, 3))
+            no(self, e.step("turn", "front_door", part=part, value="unlocked"), "key")
+            self.assertTrue(ent(e, "front_door")["locked"], part)
+        inside = House().env(room="entry", pos=(1, 2))
+        ok(self, inside.step("turn", "front_door", part="thumb_turn", value="unlocked"))
+        self.assertFalse(ent(inside, "front_door")["locked"])
+        keyed = House().env(room="front", pos=(14, 3), hold={"left": "house_key"})
+        ok(self, keyed.step("turn", "front_door", part="deadbolt", value="unlocked"))
+        self.assertFalse(ent(keyed, "front_door")["locked"])
+
+    def test_the_admission_rule_and_a_jammed_motor_hold_for_turn_as_for_unlock(self):
+        h = House()
+        h.mech("front_door", {"kind": "hinged_door", "admission": "approval"})
+        turn = {"part": "thumb_turn", "value": "unlocked"}
+        no(self, h.env(room="entry", pos=(1, 2)).step("turn", "front_door", **turn), category="authority")
+        h.c["approvals"] = ["unlock:front_door"]
+        ok(self, h.env(room="entry", pos=(1, 2)).step("turn", "front_door", **turn))
+        h = House()
+        h.mech("front_door", {"kind": "hinged_door"}, {"fault": "smart_jam"})
+        no(self, h.env(room="entry", pos=(1, 2)).step("turn", "front_door", part="deadbolt", value="unlocked"), "whirs")
+
+    def relock_house(self, **extra):
+        h = House()
+        smart = {"auto_relock_s": 30, "display": "Locked", "reported": "locked", "battery": 0.9}
+        h.mech("front_door", dict({"kind": "hinged_door", "smart": smart}, **extra))
+        return h.env(room="entry", pos=(1, 2))
+
+    def test_auto_relock_waits_for_the_door_to_be_shut(self):
+        e = self.relock_house()
+        ok(self, e.step("unlock", "front_door"))
+        ok(self, e.step("open", "front_door"))
+        ok(self, e.step("wait", seconds=60))
+        self.assertFalse(ent(e, "front_door")["locked"])
+        ok(self, e.step("close", "front_door"))
+        ok(self, e.step("wait", seconds=20))
+        self.assertFalse(ent(e, "front_door")["locked"])       # N seconds closed, not N seconds since it was unlocked
+        ok(self, e.step("wait", seconds=45))
+        self.assertTrue(ent(e, "front_door")["locked"])
+        self.assertEqual("Locked", mech(e, "front_door")["smart"]["display"])
+
+    def test_auto_relock_follows_a_thumb_turn_and_throws_every_lock_point(self):
+        e = self.relock_house(lock_points={"knob": True, "deadbolt": True})
+        ok(self, e.step("turn", "front_door", part="thumb_turn", value="unlocked"))
+        ok(self, e.step("wait", seconds=60))
+        self.assertTrue(ent(e, "front_door")["locked"])
+        self.assertEqual({"knob": True, "deadbolt": True}, mech(e, "front_door")["lock_points"])
+        ok(self, e.step("turn", "front_door", part="knob_lock", value="unlocked"))
+        self.assertTrue(ent(e, "front_door")["locked"])         # the deadbolt still holds
+        manual = House()                                      # a lock without auto-relock stays as it was left
+        e = manual.env(room="entry", pos=(1, 2))
+        ok(self, e.step("turn", "front_door", part="thumb_turn", value="unlocked"))
+        ok(self, e.step("wait", seconds=300))
+        self.assertFalse(ent(e, "front_door")["locked"])
+
+    def test_the_sash_lock_works_both_cam_locks(self):
+        h = House()
+        h.mech("win_living", {"lock_points": {"left": True, "right": True}}, locked=True)
+        e = h.env(room="living", pos=(2, 1))
+        ok(self, e.step("turn", "win_living", part="sash_lock", value="unlocked"))
+        self.assertEqual({"left": False, "right": False}, mech(e, "win_living")["lock_points"])
+        ok(self, e.step("turn", "win_living", part="left", value="locked"))
+        self.assertFalse(ent(e, "win_living")["locked"])
+        ok(self, e.step("turn", "win_living", part="right", value="locked"))
+        self.assertTrue(ent(e, "win_living")["locked"])
+
+    def test_the_right_code_disarms_the_alarm_and_a_wrong_one_does_not(self):
+        h = House()
+        h.add("panel", "alarm_panel", "entry", pos=[2, 0], _code="2468")
+        h.person("ann", "living", [6, 6])
+        e = h.env(room="entry", pos=(2, 1))
+        ok(self, e.step("press", "panel", button="away"))
+        ok(self, e.step("wait", seconds=90))
+        self.assertTrue(mech(e, "panel")["triggered"])
+        ok(self, e.step("turn", "panel", code="1111"))
+        self.assertEqual("away", ent(e, "panel")["settings"]["mode"])
+        ok(self, e.step("turn", "panel", code="2468"))
+        self.assertEqual("disarmed", ent(e, "panel")["settings"]["mode"])
+        self.assertFalse(mech(e, "panel")["triggered"])
+
+    def test_the_gate_helper_hangs_a_padlock_whose_key_exists(self):
+        from house_sim.generator import generate_house
+        from house_sim.tasks.setup import SetupCtx
+        for seed in range(12):
+            config = generate_house(seed)
+            ctx = SetupCtx(config, default_registry(), random.Random(1), seed, {"schema": 4})
+            from house_sim.systems.mechanisms import build as B
+            if B.find_door(config, "gate"):
+                break
+        out = SCENARIO_HELPERS["mechanisms.gate"](ctx, padlock=True)
+        lock = config["entities"][out["padlock"]]
+        self.assertIn(lock["key"], config["entities"])
+        config["robot"] = {"room": lock["location"], "pos": list(lock["pos"])}
+        config["start_room"] = lock["location"]
+        no(self, HouseEnv(config, None, seed).step("unlatch", out["padlock"]), "key")
+
+
+# ======================================================================================
 class ExtentTests(unittest.TestCase):
     """Every change of an opening meets what stands in its way, in one push or in two."""
 

@@ -19,6 +19,7 @@ from . import closures as K
 from . import common as C
 from . import coverings as V
 from . import garage as G
+from . import locks as L
 from . import petdoor as P
 
 RAIN_CONDITIONS = {"rain", "storm", "drizzle", "showers", "thunderstorm"}
@@ -53,7 +54,7 @@ def _closer_busy(w, eid, rec, now, wind):
                 return True
             if not held and now - C.num(mech.get("release_at")) >= C.closer_delay_s(rec):
                 return True
-        if "relock_at" in mech and now >= C.num(mech["relock_at"]):
+        if "relock_at" in mech and _relock_due(rec, mech, now):
             return True
         if mech.get("draft_prone") and rec.get("open") and _draft_possible(w, eid, rec, wind):
             return True
@@ -213,7 +214,7 @@ def mechanisms_tick(w, dt, tick):
                     _closer(w, eid, rec, mech, now, tick)
                 rec = ents.get(eid) or rec
                 mech = rec.get("mech") or {}
-            if "relock_at" in mech and now >= C.num(mech["relock_at"]):
+            if "relock_at" in mech and _relock_due(rec, mech, now):
                 with C.caused(w, eid):
                     _relock(w, eid)
                 rec = ents.get(eid) or rec
@@ -420,25 +421,33 @@ def _slam(w, eid, robot=False):
         C.mark_damage(w, eid, "frame cracking from repeated slams", robot=robot)
 
 
+RELOCK_WAITS = 1e12          # relock_at while the door stands open: the count starts when it shuts
+
+
+def _relock_due(rec, mech, now):
+    waiting = C.num(mech["relock_at"]) >= RELOCK_WAITS
+    return waiting != bool(rec.get("open")) or now >= C.num(mech["relock_at"])
+
+
 def _relock(w, eid):
+    """Auto-relock: the smart lock throws every lock point auto_relock_s after the door was unlocked and shut."""
     rec = w.ent(eid)
     rm, mech = C.mut_mech(w, eid)
-    mech.pop("relock_at", None)
-    if rec.get("open") or not K.is_latched(rec) or C.hidden(rec).get("fault") in ("strike_misaligned", "smart_jam"):
+    if rec.get("open"):
+        mech["relock_at"] = RELOCK_WAITS
+        return
+    if mech["relock_at"] >= RELOCK_WAITS:
+        mech["relock_at"] = round(w.s["time_s"] + C.num((mech.get("smart") or {}).get("auto_relock_s")), 3)
+        return
+    mech.pop("relock_at")
+    if not K.is_latched(rec) or C.hidden(rec).get("fault") in ("strike_misaligned", "smart_jam"):
         smart = dict(mech.get("smart") or {})
         if smart:
             smart["display"] = "Relock failed"
             mech["smart"] = smart
         return
     rm["locked"] = True
-    mech["bolt_throw"] = 1.0
-    smart = dict(mech.get("smart") or {})
-    if smart:
-        smart["display"] = "Locked"
-        if not C.hidden(rec).get("sensor_fault"):
-            smart["reported"] = "locked"
-        mech["smart"] = smart
-        rm["display"] = "Locked"
+    L.note_bolt(w, eid, True)
 
 
 def _gas(w, eid, dt):

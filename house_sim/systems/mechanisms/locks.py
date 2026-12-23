@@ -3,14 +3,17 @@
 * Bolt seating: a deadbolt only throws into the strike when the door is in its frame and lined up.
   A strike offset of 3-6 mm (door not pulled in against weatherstrip) seats only if the door was
   pushed firmly first (push_handle force=firm); a misaligned strike (fault strike_misaligned) stops
-  the bolt partway - the door is NOT locked and the robot is told the symptom.
+  the bolt partway - a refusal that tells the symptom: the door is NOT locked.
 * Faults (hidden _mech.fault): cylinder_jam (the key will not turn from outside), smart_jam (the
   motor whirs, bolt does not move), low_battery (works; display says so), strike_misaligned.
 * Lock points (mech.lock_points {"knob": bool, "deadbolt": bool}): core lock/unlock operate all of
   them; turn part=<point> value=locked|unlocked operates one. locked = any point locked; a door is
   secure only with its deadbolt thrown (mech.lock_points.deadbolt).
 * Smart locks (mech.smart {display, reported, battery, auto_relock_s}): the app/display may be
-  stale when the bolt sensor is faulty (_mech.sensor_fault). Auto-relock after N seconds closed.
+  stale when the bolt sensor is faulty (_mech.sensor_fault). Auto-relock after N seconds closed
+  (world._relock; an open door makes it wait).
+* turn part=<lock part> on a door obeys what core lock/unlock obey: the held key outside or the thumb
+  turn inside (core.lock_access), admission, padlocks and jams (unlock_check).
 * Sliding doors: mech.security_bar "up"/"down" (lower part=security_bar).
 * Admission (mech.admission "approval"): unlocking needs approval scope unlock:<door> from an
   authorized adult (ask permission:unlock:<door>), else an authority refusal.
@@ -22,7 +25,9 @@ import re
 
 from ...kernel.actions import revealed
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, before, hook
+from ...kernel.plugins import AFTER, BEFORE, after, before, hook
+from ..core import lock_access
+from . import closures as K
 from . import common as C
 from . import windows as Win
 
@@ -37,24 +42,17 @@ def _using_key(ctx, rec):
 
 def bolt_check(ctx, eid, rec):
     """Raise when the bolt cannot seat; returns silently when it can."""
-    w = ctx.w
     h = C.hidden(rec)
     fault = h.get("fault")
     if fault == "smart_jam":
-        rm, mech = C.mut_mech(w, eid)
-        smart = dict(C.mget(rec, "smart") or {})
-        smart["display"] = "Jammed"
-        mech["smart"] = smart
         raise ActionError("The lock motor whirs but the bolt does not move", "precondition",
                           effects=(revealed(eid, "lock_jammed"),))
     if fault == "cylinder_jam" and _using_key(ctx, rec):
         raise ActionError("The key goes in but will not turn; do not force it", "precondition",
                           effects=(revealed(eid, "lock_jammed"),))
     offset = C.num(h.get("strike_offset_mm"))
-    pressed = C.num(C.mget(rec, "pressed_until"), -1) >= w.s["time_s"]
+    pressed = C.num(C.mget(rec, "pressed_until"), -1) >= ctx.w.s["time_s"]
     if fault == "strike_misaligned" or offset > 6.0 or (offset > 3.0 and not pressed):
-        rm, mech = C.mut_mech(w, eid)
-        mech["bolt_throw"] = 0.35
         # 3-6 mm with the door not pushed in is no fault (it seats once pushed firmly): no misaligned strike revealed
         misaligned = fault == "strike_misaligned" or offset > 6.0
         raise ActionError("The bolt stops partway: it is hitting the strike plate, so the door is not locked",
@@ -109,12 +107,23 @@ def _after_lock(ctx, result):
     rec = w.s["entities"].get(eid)
     if not rec or not (rec.get("mech") or C.kind_of(rec) in C.DOOR_KINDS and (C.hidden(rec) or C.mget(rec, "smart"))):
         return
+    note_bolt(w, eid, True)
+
+
+def note_bolt(w, eid, locked):
+    """Every lock point of a door follows its bolt, the keypad and app say so, and an auto-relock starts counting when
+    it is unlocked (world._relock)."""
+    rec = w.ent(eid)
     rm, mech = C.mut_mech(w, eid)
-    mech["bolt_throw"] = 1.0
+    mech["bolt_throw"] = 1.0 if locked else 0.0
     if isinstance(C.mget(rec, "lock_points"), dict):
-        mech["lock_points"] = {k: True for k in sorted(C.mget(rec, "lock_points"))}
-    _smart_status(w, eid, True)
-    mech.pop("relock_at", None)
+        mech["lock_points"] = {k: locked for k in sorted(C.mget(rec, "lock_points"))}
+    _smart_status(w, eid, locked)
+    delay = C.num((C.mget(rec, "smart") or {}).get("auto_relock_s"))
+    if delay and not locked:
+        mech["relock_at"] = round(w.s["time_s"] + delay, 3)
+    else:
+        mech.pop("relock_at", None)
 
 
 @before("unlock", order=50)
@@ -125,6 +134,12 @@ def _before_unlock(ctx):
     if not rec:
         return
     ctx.obj(eid, touch=True)        # within reach first, as core's unlock checks
+    unlock_check(ctx, eid, rec)
+
+
+def unlock_check(ctx, eid, rec):
+    """Raise when a padlock, the household's admission rule or a jam keeps the lock from being turned back."""
+    w = ctx.w
     hasp = C.mget(rec, "hasp") or {}
     if hasp.get("padlock") and hasp.get("through_staple", True) and not C.mget(rec, "own_lock_locked"):
         raise ActionError("It is padlocked; open the padlock (unlatch target={})".format(hasp["padlock"]), "precondition")
@@ -151,14 +166,7 @@ def _after_unlock(ctx, result):
     rec = w.s["entities"].get(eid)
     if not rec or "mech" not in rec:
         return
-    rm, mech = C.mut_mech(w, eid)
-    mech["bolt_throw"] = 0.0
-    if isinstance(C.mget(rec, "lock_points"), dict):
-        mech["lock_points"] = {k: False for k in sorted(C.mget(rec, "lock_points"))}
-    _smart_status(w, eid, False)
-    smart = C.mget(rec, "smart") or {}
-    if smart.get("auto_relock_s"):
-        mech["relock_at"] = round(w.s["time_s"] + C.num(smart["auto_relock_s"]), 3)
+    note_bolt(w, eid, False)
 
 
 def _smart_status(w, eid, locked):
@@ -207,7 +215,7 @@ def turn_lock_part(ctx, eid, part, value, force):
         rm["locked"] = all(pts.values())
         return "{} sash lock {} ({} of {} locked)".format(part, "engaged" if want else "released", sum(1 for v in pts.values() if v), len(pts))
     if kind in C.WINDOW_KINDS or part == "sash_lock":
-        require(rec.get("lockable"), "It has no sash lock", "precondition")
+        require(rec.get("lockable") and kind in C.WINDOW_KINDS, "It has no sash lock", "precondition")
         if want:
             require(not rec.get("open"), "Close it fully before locking", "precondition")
             if Win.keeper_misaligned(rec):
@@ -215,20 +223,25 @@ def turn_lock_part(ctx, eid, part, value, force):
                     C.mark_damage(w, eid, "cam lock cracked by forcing it into a misaligned keeper")
                     return "The cam cracked; the window is still unlocked"
                 raise ActionError("The cam lock will not rotate into its keeper; the sashes are not aligned", "precondition")
-        w.mut(eid)["locked"] = want
+        rm, mech = C.mut_mech(w, eid)
+        rm["locked"] = want
+        if isinstance(wpoints, dict):
+            mech["lock_points"] = {k: want for k in sorted(wpoints)}
         return "Sash lock {}".format("engaged" if want else "released")
     points = C.mget(rec, "lock_points")
     require(rec.get("lockable"), "It has no lock", "precondition")
+    lock_access(ctx, eid, rec)              # as for core lock / unlock: the key outside, the thumb turn inside
+    verb = "lock" if want else "unlock"
+    K.domain_hooks(ctx, eid, verb, BEFORE)
+    if not want:
+        unlock_check(ctx, eid, rec)
     if not isinstance(points, dict) or part in (None, "thumb_turn", "all"):
         require(not rec.get("open"), "Close it before locking or unlocking", "precondition")
         if want:
             bolt_check(ctx, eid, rec)
-        rm = w.mut(eid)
-        rm["locked"] = want
-        if isinstance(points, dict):
-            rm2, mech = C.mut_mech(w, eid)
-            mech["lock_points"] = {k: want for k in sorted(points)}
-        _smart_status(w, eid, want)
+        w.mut(eid)["locked"] = want
+        note_bolt(w, eid, want)
+        K.domain_hooks(ctx, eid, verb, AFTER, "Turned " + eid)
         return "Turned the thumb-turn: {}".format("locked" if want else "unlocked")
     if part not in points and part.endswith("_lock") and part[:-5] in points:
         part = part[:-5]
@@ -239,10 +252,11 @@ def turn_lock_part(ctx, eid, part, value, force):
     rm, mech = C.mut_mech(w, eid)
     points = dict(points)
     points[part] = want
-    mech["lock_points"] = points
-    mech["bolt_throw"] = 1.0 if points.get("deadbolt") else 0.0
     rm["locked"] = any(points.values())
-    _smart_status(w, eid, bool(points.get("deadbolt")))
+    note_bolt(w, eid, bool(points.get("deadbolt")))
+    mech["lock_points"] = points                # one point turned: the others stay as they are
+    if want == rm["locked"]:
+        K.domain_hooks(ctx, eid, verb, AFTER, "Turned " + eid)
     return "{} {}".format(part.replace("_", " ").capitalize(), "locked" if want else "unlocked")
 
 
