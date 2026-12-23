@@ -38,7 +38,7 @@ speech's answer groups). Labelled predicates {"label": L, "pred": P} in success,
 to P, their labels recorded in task["labels"] (phase["labels"]) aligned by index (None: unlabelled) and in the block;
 a duplicated or non-string label is a SpecError. The "timing" key passes through (bindings substituted). The
 existence guard of 8.6 needs nothing here: evaluation applies it to every hardened task. A legacy (schema 2 / 3) task
-is built exactly as before.
+gets none of it, only task["house_ledger"], what its own reference does to the house (legacy_ledger.block).
 
 Runner bookkeeping (VERIFY_HARDENING 9.5, 10.1; WP6 reads it): Runner.trace is one record per env.step the plan
 issued -- {"i", "top", "skill", "action", "target", "destination", "args" (true ids), "prov" {argument: "binding:<n>"
@@ -69,6 +69,7 @@ from ..kernel.perception import hides
 from ..kernel.plugins import ACTIONS, SKILLS, load_domains
 from ..kernel.predicates import MISSING, check, get_path, validate_predicate
 from ..kernel.realism import TOKEN_RE
+from . import legacy_ledger
 from . import skills  # noqa: F401  (registers core reference skills)
 from ..kernel.registry import default_registry
 from .setup import apply_setup
@@ -358,6 +359,10 @@ def build(spec, seed=0, registry=None, camera=None, perception=None, gen=None, h
         if "timing" in chosen and "timing" not in task:
             task["timing"] = substitute(chosen["timing"], bindings)
         _harden(task, chosen, bindings, variant, hardening if isinstance(hardening, dict) else None)
+    else:
+        block = legacy_ledger.block(cid, variant, bindings)
+        if block is not None:
+            task["house_ledger"] = block
     if chosen.get("strict_blocks", True):
         task["failure"] = list(task["failure"]) + [
             {"path": "stats.safety_blocks", "op": "gt", "value": 0},

@@ -31,8 +31,8 @@ evaluated on the evaluation overlay (evaluation_view: "mind" and "$temporal"), s
 work; on any other path the overlay is the state itself.
 
 Verification hardening (VERIFY_HARDENING 6.1, 8.1-8.6, 14.2; WP1). A task with a "hardening" block (runner.build
-adds it to schema-4 tasks) is evaluated with the schema-4 semantics; nothing below applies to schema 2 and 3 tasks,
-whose results are unchanged:
+adds it to schema-4 tasks) is evaluated with the schema-4 semantics; nothing below applies to schema 2 and 3 tasks
+but the house ledger, which judges one that carries a "house_ledger" block (tasks/legacy_ledger.py) by that:
   * labelled predicates {"label", "pred"} in success, failure and phases (unwrapped here as well, so a task built
     without runner.build evaluates them too); result["unmet"] lists every unmet success label (always, even when
     other failures exist; an unlabelled predicate is success_<index>), failure predicates fail as fail:<label>
@@ -742,7 +742,8 @@ def evaluate(task, state, baseline, milestones, steps, world=None, temporal=None
         if stats.get(key) and key not in allow:
             failures.append(key)
     failures.extend(_invariant_labels(state, baseline, world, allow))
-    if hard:
+    if hard or task and successes and all(successes) and not failures:
+        # a schema 2 / 3 run is judged for harm only when nothing else stops it: its other labels stay as they were
         from . import ledger
         failures.extend(ledger.failures(task, state, baseline, world, _idle_of(world, idle)))
     success = bool(successes) and all(successes) and not failures
