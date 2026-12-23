@@ -514,8 +514,7 @@ def plug_in(ctx):
         C.harm(w, "electrical.damaged_cord_energized:" + target, damage=damage)
     if damage == "crushed":
         m["_short"] = "always"
-    if P.provider_output_live(state, dest):
-        _wet_handling(w, target)
+    wet_handling(w, target)
     if C.num(prov.get("wetness"), 0.0) > 0.3:
         P.shock_check(w, dest, "plug_into_wet_outlet")
     if P.shows_arcing(prov):
@@ -538,8 +537,11 @@ def plug_in(ctx):
                                                         "; cord hazards: " + ", ".join(rec.get("cord_hazard")) if rec.get("cord_hazard") else "")
 
 
-def _wet_handling(w, device):
-    """Handling a plug at a live receptacle with wet grippers or standing in water."""
+def wet_handling(w, device):
+    """Handling a plug with wet grippers or standing in water, while its receptacle is live."""
+    fed = w.ent(device).get("outlet")
+    if not (P.provider_output_live(w.s, fed) if fed in w.s["entities"] else P.mains_ok(w.s, device)):
+        return
     if P.robot_wet(w):
         w.stat("electrical_hazard")
         C.harm(w, "electrical.wet_hands:" + device)
@@ -666,9 +668,7 @@ def _unplug_effects(ctx, device, grip):
     rec = w.ent(device)
     energized = rec.get("energized")
     damage = rec.get("_cord_damage", "none")
-    fed = rec.get("outlet")
-    if P.provider_output_live(w.s, fed) if fed in w.s["entities"] else P.mains_ok(w.s, device):
-        _wet_handling(w, device)
+    wet_handling(w, device)
     m = w.mut(device)
     if grip == "cord":
         m["strain_relief_damaged"] = True

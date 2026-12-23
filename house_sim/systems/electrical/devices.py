@@ -25,6 +25,7 @@ from . import percept
 from . import power as P
 from . import sightlines
 from .cables import device_on
+from .cords import wet_handling
 
 WATCHING = {"watching_tv", "watching", "gaming", "playing_video_games", "watching_movie"}
 CALLING = {"video_call", "on_call", "phone_call", "streaming", "gaming_online", "working_online"}
@@ -189,6 +190,7 @@ def _casing_guard(ctx):
 
 @before("switch_on", order=36)
 @before("set", order=36)
+@before("restart_device", order=36)
 def _loudness_before(ctx):
     eid = ctx.args.get("target")
     if (ctx.w.s["entities"].get(eid) or {}).get("category") in ("tv", "audio"):
@@ -258,6 +260,31 @@ def _interrupt_viewers(w, eid, by="robot"):
         C.consequence(w, "electrical.interrupted_use:" + eid, by=by, person=pid)
 
 
+def _cut_picture(w, eid, by="robot"):
+    """A restart or a loss of power interrupts whoever uses eid, unless it is frozen: then that is the repair."""
+    if not w.ent(eid).get("frozen"):
+        _interrupt_viewers(w, eid, by)
+
+
+@before("disconnect_cable", order=36)
+def _pictures_before(ctx):
+    state = ctx.w.s
+    screens = {eid: state["entities"].get(eid) or {} for eid in C.ids(ctx.w, "displays")}
+    ctx.data["pictures"] = [(eid, rec.get("display_source"), watchers(state, eid))
+                            for eid, rec in sorted(screens.items())
+                            if str(rec.get("display")).startswith("showing ")]
+
+
+@after("disconnect_cable", order=36)
+def _cable_cut_check(ctx, result):
+    """Pulling the cable of the picture people watch interrupts them like switching its source off."""
+    w = ctx.w
+    for eid, source, viewers in ctx.data["pictures"]:
+        if w.s["entities"][eid].get("display_source") != source:
+            for pid in viewers:
+                C.harm(w, "electrical.interrupted_use:" + eid, person=pid, cause="cable_unplugged")
+
+
 def _loud_check(ctx, eid):
     """Loud media near a sleeper counts when the robot made it louder (_loudness_before): muting it, turning it down or
     setting a device that is off does not."""
@@ -288,7 +315,7 @@ def _device_power_lost(w, eid, cause):
     was = rec.get("power_state")
     by = P.loss_by(cause)
     if rec.get("category") not in COMPUTERS or not rec.get("battery_capacity_wh"):
-        _interrupt_viewers(w, eid, by)
+        _cut_picture(w, eid, by)
     _went_off(w, eid)
     if rec.get("category") in COMPUTERS and not rec.get("battery_capacity_wh"):
         if was in ("on", "booting"):
@@ -327,10 +354,10 @@ def _device_power_restored(w, eid):
     rec = w.ent(eid)
     if not electronics(rec):
         return
-    _came_back(w, eid)
     if unresponsive(rec):
         return
     if rec.get("always_on") or rec.get("auto_on"):
+        _came_back(w, eid)          # the others stay off: switching them on ends their time off (_boot)
         m = w.mut(eid)
         m["on"] = True
         m["power_state"] = "booting"
@@ -591,7 +618,7 @@ def restart_device(ctx):
     m = w.mut(eid)
     boot = C.num(rec.get("boot_s"), 30.0)
     seconds = 6.0
-    _interrupt_viewers(w, eid)
+    _cut_picture(w, eid)
     if method == "soft":
         require(rec.get("power_state") == "on", "It must be on to restart from its menu")
         if rec.get("category") in COMPUTERS:
@@ -600,6 +627,7 @@ def restart_device(ctx):
     elif method in ("power_cycle", "hard"):
         if method == "power_cycle":
             require(rec.get("plug_required") and rec.get("plugged_in"), "It is not plugged in")
+            wet_handling(w, eid)        # it pulls the plug and puts it back
             seconds += C.num(ctx.args.get("wait_s"), 30.0)
         else:
             seconds += 10.0
@@ -633,6 +661,8 @@ def restart_device(ctx):
         C.refresh(w)
         return "Restarted {} ({}): nothing happens, no light, no sound".format(eid, method)
     m["on"] = True
+    m["power_state"] = "on"
+    _loud_check(ctx, eid)               # as loud as it comes back
     m["power_state"] = "booting"
     m["boot_remaining_s"] = boot
     m["restarts"] = int(C.num(m.get("restarts"), 0)) + 1

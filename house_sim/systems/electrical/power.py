@@ -1035,6 +1035,8 @@ def _breaker_switch_on_guard(ctx):
 
 @before("switch_on", order=39)
 @before("switch_off", order=39)
+@before("reset_breaker", order=39)
+@before("restart_device", order=39)
 def _wet_switch(ctx):
     """Operating a wet wall switch or device control by hand can let water reach live parts (none without mains)."""
     w = ctx.w
