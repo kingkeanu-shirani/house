@@ -1109,6 +1109,12 @@ def sync_product_fill(w, eid):
         w.mut(eid)["mass_kg"] = rnd(max(0.05, float(full_mass) - (float(full_ml) - amount) / 1000.0), 3)
 
 
+def holds_loose(rec):
+    """Whether loose waste put into rec stays in it: a dustpan, a container, basin or bucket, a bag."""
+    return bool(rec.get("container") or rec.get("liner") or rec.get("dustpan") or is_a(rec, "dustpan") or
+                is_liquid_container(rec) or is_waste_container(rec) or has_drain(rec))
+
+
 def is_liquid_container(rec):
     return bool(rec.get("liquid_container")) or rec.get("liquid_l") is not None and rec.get("capacity_l", 0) > 0
 
@@ -1291,6 +1297,8 @@ def deposit_loc(w, container):
     """Where loose waste deposited into container is (surfaces.deposit_waste): a sink's drain (its strainer and trap),
     else the container."""
     rec = w.s["entities"].get(container) or {}
+    if is_floor(rec):
+        return mess_loc(w.s, rec.get("location"))
     if rec.get("drain") and rec.get("water_source"):
         return ("drain", container)
     return mess_loc(w.s, container)

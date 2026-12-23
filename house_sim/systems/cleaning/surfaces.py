@@ -80,15 +80,37 @@ def drop_loose(ctx, eid, loose, into=None, capture=0.0, tool=None, area=1.0):
     return to_floor
 
 
+def lid_open(ctx, eid):
+    """Refuse what goes into or out of a container whose lid is shut."""
+    rec = ctx.w.ent(eid)
+    require(not (rec.get("openable") and not rec.get("open")) or rec.get("water_source") or rec.get("toilet"),
+            "Open the lid of {} first".format(eid if S.realistic(ctx) else rec.get("label", eid)), "precondition")
+
+
+def receiver(ctx, eid):
+    """Where a verb puts what it took off (into, destination): within reach, its lid open."""
+    if eid not in ctx.w.held_items():
+        ctx.obj(eid, touch=True)
+    lid_open(ctx, eid)
+
+
 def deposit_waste(w, container, composition, source=None):
-    """Loose waste (grams by kind) into a container: dustpan load, bin contents, sink strainer."""
+    """Loose waste (grams by kind) into a container: dustpan load, bin contents, sink strainer. What is put on a floor
+    or on a thing that holds nothing (a counter, a table) is mess there."""
     rec = w.ent(container)
+    if S.is_floor(rec):
+        from . import floors
+        return floors.drop_to_floor(w, rec["location"], composition)
+    if not S.holds_loose(rec):
+        for kind, grams in sorted(composition.items()):
+            S.add_face_soil(w, container, S.primary_face(rec), kind, M.level_from_grams(kind, grams, E.area_of(rec)))
+        return None
     m = w.mut(container)
     if rec.get("drain") and rec.get("water_source"):
         m["drain_debris_g"] = S.rnd(float(m.get("drain_debris_g", 0.0)) + sum(composition.values()), 2)
         if not rec.get("disposal"):
             m["clog"] = S.rnd(M.clamp(float(m.get("clog", 0.0)) + sum(composition.values()) / 400.0))
-        return
+        return None
     load = m.setdefault("cl_load", {})
     for kind, grams in sorted(composition.items()):
         load[kind] = S.rnd(float(load.get(kind, 0.0)) + float(grams), 2)
@@ -96,6 +118,7 @@ def deposit_waste(w, container, composition, source=None):
     if S.is_waste_container(rec):
         from . import waste
         waste.loose_into_stream(w, container, composition, source)
+    return None
 
 
 def apply_floor_or_spill(ctx, target, verb):
@@ -212,6 +235,9 @@ def _surface_pass(ctx, verb, kinds_allowed, contact=E.CONTACT_S):
     direction = ctx.args.get("direction")
     wetness = tool_wetness(w, tool)
     out, area = [], E.area_of(rec)
+    into = ctx.args.get("into")
+    if into:
+        receiver(ctx, into)
     for face in faces:
         E.check_face_access(ctx, target, face, tool)
         if E.burn_check(ctx, target):
@@ -233,9 +259,6 @@ def _surface_pass(ctx, verb, kinds_allowed, contact=E.CONTACT_S):
         result = E.clean_face(ctx, target, face, verb, tool=tool, wetness=wetness, force=force, direction=direction,
                               contact_s=contact)
         E.drip_down(w, target, face, wetness)
-        into = ctx.args.get("into")
-        if into:
-            ctx.obj(into, touch=True)
         if result["loose"]:
             drop_loose(ctx, target, result["loose"], into=into, capture=result["capture"], tool=tool, area=area)
         finish_face_checks(ctx, target, face, tool, wetness, force, direction)
@@ -1461,6 +1484,7 @@ def scrape(ctx):
             ctx.data["seconds"] = {"hardly anything": 40.0, "a pinch": 50.0, "a handful": 100.0}.get(S.grams_text(ctx, hair * 20.0), 220.0)
         dest = ctx.args.get("destination")
         if dest:
+            receiver(ctx, dest)
             deposit_waste(w, dest, {"hair": hair * 20.0}, source=target)
         else:
             from . import floors
@@ -1479,10 +1503,9 @@ def scrape(ctx):
         sm["pos"] = list(w.robot.get("pos") or [0, 0])
         dest = ctx.args.get("destination")
         if dest:
-            ctx.obj(dest, touch=True)
-            sm["location"], sm["relation"] = dest, "in"
-            sm.pop("pos", None)
+            receiver(ctx, dest)
             from . import waste
+            waste.tip_out(w, sticker, dest)
             if S.is_waste_container(w.ent(dest)):
                 waste.judge(w, sticker, dest)
         ctx.data["seconds"] = 6.0
@@ -1513,7 +1536,8 @@ def scrape(ctx):
         w.mut(target)["scraps"] = {}
     if grams:
         if dest:
-            ctx.obj(dest, touch=True)
+            receiver(ctx, dest)
+            require(dest not in w.descendants(target), "Take {} off it first".format(dest), "argument")
             from . import waste
             waste.scrape_into(ctx, target, dest, grams)
         else:

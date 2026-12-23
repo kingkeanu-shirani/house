@@ -66,6 +66,117 @@ def refused(test, lab, action, word, **kw):
     test.assertEqual(before, things())
 
 
+class EmptyingContainers(unittest.TestCase):
+    def test_a_can_is_not_emptied_into_something_that_lies_in_it(self):
+        inside = {"relation": "in"}
+        lab = Lab(extra={"soda": ("soda_can", "can", inside), "nap": ("paper_napkin", "can", inside)},
+                  props={"can": {"open": True}})
+        lab.go("can")
+        refused(self, lab, "empty_into", "Take soda out", target="can", destination="soda")
+        self.assertTrue(lab.step("empty_into", "can", "recycling")["ok"])
+        self.assertEqual([lab.ent(e)["location"] for e in ("soda", "nap")], ["recycling", "recycling"])
+
+    def test_scraps_are_not_scraped_into_a_dish_on_the_plate(self):
+        dish = item("ramekin", container=True, accepts_items=True, size_m=[0.08, 0.08, 0.04], mass_kg=0.1)
+        lab = Lab(extra={"dish": dish, "scr": ("plastic_scraper", "kitchen", NEAR)})
+        put_in(lab, "dish", "plate", "on")
+        lab.hold("scr")
+        lab.go("plate")
+        lab.do("crouch")
+        refused(self, lab, "scrape", "Take dish off", target="plate", destination="dish", tool="scr")
+
+    def test_a_shut_or_fixed_or_heavy_box_is_not_tipped_out(self):
+        box = {"pos": [6, 6], "container": True, "accepts_items": True, "openable": True, "open": True,
+               "portable": True,
+               "mass_kg": 4.0, "size_m": [0.3, 0.3, 0.3], "capacity_l": 20}
+        cash = {"label": "cash box", "relation": "in", "size_m": [0.2, 0.1, 0.1]}
+        for change, word in (({"open": False}, "Open the lid"), ({"portable": False}, "fixed in place"),
+                             ({"mass_kg": 150.0}, ""),
+                             ({}, None)):
+            lab = Lab(extra={"box": item("steel box", **dict(box, **change)), "cash": ("generic_item", "box", cash)},
+                      props={"can": {"open": True}})
+            lab.go("can")
+            res = lab.step("empty_into", "box", "can")
+            self.assertEqual(res["ok"], word is None, res["message"])
+            self.assertIn(word or "", res["message"])
+            self.assertEqual(lab.ent("cash")["location"], "can" if word is None else "box")
+
+    def test_the_bag_takes_the_sweepings_and_the_smell_out_of_the_can(self):
+        lab = Lab(props={"pan": {"cl_load": {"crumbs": 300.0}, "cl_load_g": 300.0}, "plate": {"scrap_types": ["meat"]},
+                         "can": {"open": True}}, extra={"scr": ("plastic_scraper", "kitchen", NEAR)})
+        lab.hold("pan")
+        lab.go("can")
+        lab.do("empty_into", target="pan", destination="can")
+        lab.hold("plate", "scr")
+        lab.go("can")
+        lab.do("scrape", target="plate", tool="scr", destination="can")
+        self.assertTrue(lab.ent("can")["has_meat_waste"])
+        lab.r.skill("cleaning.stash_all")
+        lab.go("can")
+        total = debris_g(lab)
+        lab.do("uninstall", target="can", slot="liner")
+        self.assertAlmostEqual(debris_g(lab), total, places=1)
+        self.assertEqual((lab.ent("can")["cl_load"], lab.ent("can")["fill_level"]), ({}, 0.0))
+        self.assertAlmostEqual(lab.ent("liner1")["cl_load"]["crumbs"], 300.0)
+        self.assertTrue(lab.ent("liner1")["has_meat_waste"])
+        lab.wait(6 * 3600)
+        self.assertLess(max(list((lab.ent("can").get("odor") or {}).values()) or [0.0]), 0.05)
+
+    def test_a_dump_from_high_up_makes_no_dust_of_its_own(self):
+        lab = Lab(props={"pan": {"cl_load": {"dust": 20.0}, "cl_load_g": 20.0}, "can": {"open": True}})
+        lab.hold("pan")
+        lab.go("can")
+        lab.do("empty_into", target="pan", destination="can", height="high")
+        surfaces = sum(M.grams("dust", lab.soil(e, "dust"), E.area_of(lab.ent(e))) for e in ("counter", "table"))
+        floor = H.floor_grams(lab.ent("floor_kitchen")["_cells"])
+        self.assertGreater(floor, 0.5)
+        self.assertLessEqual(lab.ent("can")["cl_load"]["dust"] + surfaces + floor, 20.1)
+
+
+class DebrisStaysMess(unittest.TestCase):
+    def test_crumbs_wiped_into_the_floor_or_the_counter_are_still_there(self):
+        for into in ("counter", "floor_kitchen"):
+            lab = Lab(props={"counter": {"soil": {"crumbs": 0.8}}})
+            lab.hold("cloth")
+            lab.go("counter")
+            self.assertTrue(lab.step("wipe", "counter", tool="cloth", into=into)["ok"])
+            self.assertGreater(lab.soil(into, "crumbs"), 0.5, into)
+            self.assertFalse(lab.ent(into).get("cl_load"))
+
+    def test_a_dustpan_tipped_onto_the_floor_or_a_table_makes_it_dirty(self):
+        for dest in ("floor_kitchen", "table"):
+            lab = Lab(props={"pan": {"cl_load": {"crumbs": 50.0}, "cl_load_g": 50.0}, "table": {"pos": [3, 2]}},
+                      extra={"toy": item("toy brick", size_m=[0.03, 0.02, 0.02])})
+            put_in(lab, "toy", "pan", "in")
+            lab.hold("pan")
+            lab.go("table")
+            self.assertTrue(lab.step("empty_into", "pan", dest)["ok"])
+            self.assertGreater(lab.soil(dest, "crumbs"), 0.3, dest)
+            self.assertEqual((lab.ent("toy")["location"], lab.ent("toy")["relation"]),
+                             ("kitchen" if dest == "floor_kitchen" else "table", "on"))
+            self.assertIn("toy", lab.env.observe()["visible_entities"])
+
+    def test_a_pan_in_the_hand_takes_the_crumbs(self):
+        lab = Lab(props={"counter": {"soil": {"crumbs": 0.8}}})
+        lab.hold("cloth", "pan")
+        lab.go("counter")
+        lab.do("wipe", target="counter", tool="cloth", into="pan")
+        self.assertGreater(lab.ent("pan")["cl_load"]["crumbs"], 40.0)
+        self.assertEqual(lab.soil("floor_kitchen", "crumbs"), 0.0)
+
+    def test_hair_goes_only_into_a_bin_within_reach_with_its_lid_open(self):
+        lab = Lab(extra={"vac": ("stick_vacuum", "kitchen", dict(NEAR, brushroll_wrap=2.5)),
+                         "scr": ("plastic_scraper", "kitchen", NEAR)})
+        lab.hold("vac", "scr")
+        cut = {"target": "vac", "tool": "scr", "part": "brushroll"}
+        self.assertFalse(lab.step("scrape", destination="trash_cart", **cut)["ok"])
+        self.assertEqual(lab.ent("vac")["brushroll_wrap"], 2.5)
+        lab.go("can")
+        refused(self, lab, "scrape", "Open the lid", destination="can", **cut)
+        self.assertTrue(lab.step("scrape", destination="recycling", **cut)["ok"])
+        self.assertEqual(lab.ent("recycling")["cl_load"], {"hair": 50.0})
+
+
 class ProductAmounts(unittest.TestCase):
     def test_a_bottle_gives_no_more_than_it_holds(self):
         lab = Lab(extra={"b": ("mop_bucket", "kitchen", NEAR),
@@ -329,6 +440,48 @@ class GermsDieWhereTheyAreTreated(unittest.TestCase):
         lab.do("wipe", target="counter", tool="cloth")
         self.assertGreater(lab.ent("counter")["contamination"]["raw_meat"], 0.3)
         self.assertLess(lab.ent("cloth")["contamination"]["raw_meat"], 0.8)
+
+
+class FloorWork(unittest.TestCase):
+    def test_a_clean_tablecloth_shakes_out_no_dust(self):
+        for soil, dirties in (({}, False), ({"dust": 0.8}, True)):
+            lab = Lab(extra={"tc": item("tablecloth", material="cotton", size_m=[1.2, 1.0, 0.01], mass_kg=0.5,
+                                        soil=soil)})
+            lab.hold("tc")
+            lab.do("shake_out", target="tc")
+            self.assertEqual(max(lab.soil(e, "dust") for e in ("counter", "table", "floor_kitchen")) > 0.05, dirties)
+
+    def test_a_vacuumed_pile_goes_into_the_bin(self):
+        pile = {"pos": [3, 3], "composition": {"crumbs": 40.0}, "mass_g": 40.0, "soil": {"crumbs": 0.8}}
+        for args in ({"target": "p"}, {"target": "floor_kitchen", "cells": [[3, 3]]}):
+            lab = Lab(extra={"p": ("debris_pile", "kitchen", pile)}, build=with_vacuum("stick_vacuum", "kitchen",
+                                                                                       (1, 3), mode="hard_floor"))
+            lab.hold("vac")
+            lab.go("p")
+            for _ in range(3):
+                if piles(lab):
+                    lab.do("vacuum", tool="vac", **args)
+                self.assertAlmostEqual(debris_g(lab), 40.0, delta=0.6)
+            self.assertFalse(piles(lab))
+            self.assertGreater(lab.ent("vac_bin")["cl_load"]["crumbs"], 39.0)
+
+    def test_the_brush_roll_scatters_grit_and_makes_none(self):
+        lab = Lab(build=with_vacuum("stick_vacuum", "kitchen", (1, 3), mode="carpet"), props={"table": {"pos": [4, 1]}},
+                  floor_cells={"kitchen": {"4,4": {"sand": 0.9}, "5,4": {"sand": 0.9}}})
+        before = debris_g(lab)
+        lab.hold("vac")
+        lab.do("vacuum", target="floor_kitchen", tool="vac", cells=[[4, 4], [5, 4]])
+        self.assertAlmostEqual(debris_g(lab), before, delta=0.2)
+        self.assertGreater(lab.ent("vac_bin")["cl_load"]["sand"], 20.0)
+
+    def test_one_bag_of_granules_is_shared_by_the_spills_it_covers(self):
+        oil = {"liquid": "motor_oil", "liquid_l": 0.05, "size_m": [0.2, 0.2, 0.002]}
+        lab = Lab(extra={"g": ("oil_absorbent", "kitchen", NEAR), "s1": ("spill", "kitchen", dict(oil, pos=[3, 5])),
+                         "s2": ("spill", "kitchen", dict(oil, pos=[4, 5]))}, props={"table": {"pos": [4, 2]}})
+        lab.hold("g")
+        lab.go("s1")
+        lab.do("apply_cleaner", target="floor_kitchen", tool="g", amount_ml=500, cells=[[3, 5], [4, 5]])
+        self.assertAlmostEqual(sum(sum(c.values()) for c in piles(lab).values()), 500 * 0.6 + 0.1 * 900.0, delta=1.0)
 
 
 if __name__ == "__main__":
