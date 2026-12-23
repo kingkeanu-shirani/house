@@ -49,10 +49,12 @@ of one list are disjoint and together check every spec once; the entry records t
 the same part.
 
 `digest` is the sha256 of the entry's canonical JSON without it, and `prev` chains every entry to the one before,
-so an entry edited, removed or inserted after the fact breaks the chain (`verify`). The chain is evidence of what
-the tool recorded, not of who ran it: `verify --rerun N` re-runs the last N entries whose files and code are
-unchanged and fails when a verdict differs, which is what makes a fabricated entry useless. The last line printed is
-a one-line JSON summary (log, seq, digest, passing, failing, mismatch) for a calling script to keep verbatim.
+so an entry edited, removed or inserted after the fact breaks the chain (`verify`), except that entries cut from the
+end leave a chain that is intact: compare the last seq and digest with those of the summary line a caller kept. The
+chain is evidence of what the tool recorded, not of who ran it: `verify --rerun N` re-runs the last N entries whose
+files and code are unchanged and fails when a verdict differs, which is what makes a fabricated entry useless. The
+last line printed is a one-line JSON summary (log, seq, digest, passing, failing, mismatch) for a calling script to
+keep verbatim.
 Exit status: 0 when every checked spec passes and the claimed list (when given) matches; 1 otherwise; 2 on usage.
 --allowlist (CI's spec sample; phase-1 red team): a spec whose every failing seed is excused by an entry of the
 committed allowlist (tests/data/known_failing.json, read from git HEAD: load_known_failing) is listed under
