@@ -81,8 +81,16 @@ def mirror_steps(w, eid):
 
 
 def clear_leaves(ctx, eid, tool_id, toward, collect):
+    from . import garden, lawn
     w = ctx.w
     rec = w.ent(eid)
+    rid = C.room_of(w, eid)
+    pools = C.find_types(w, ["pool"], room=rid)
+    lid = lawn.lawn_in_room(w, rid)
+    require(toward != "pool" or pools, "There is no pool here", "argument")
+    require(toward != "lawn" or lid, "There is no lawn here", "argument")
+    if collect:
+        garden.require_collector(ctx, collect)
     tool = w.ent(tool_id) if tool_id else {}
     kind = tool.get("tool_kind")
     soil = rec.get("soil") or {}
@@ -102,7 +110,7 @@ def clear_leaves(ctx, eid, tool_id, toward, collect):
         removed_frac = 0.4
     elif wet and kind in ("broom", "push_broom"):
         removed_frac = 0.7
-    kg = cover * area * 0.15 * removed_frac
+    kg = (cover * removed_frac + debris) * area * 0.15
     m = w.mut(eid)
     m.setdefault("soil", {})
     m["soil"]["leaves"] = round(cover * (1.0 - removed_frac), 4)
@@ -110,7 +118,6 @@ def clear_leaves(ctx, eid, tool_id, toward, collect):
         m["soil"]["litter"] = 0.0
     if "debris" in m["soil"]:
         m["soil"]["debris"] = 0.0
-    rid = C.room_of(w, eid)
     here = C.mess_key(w.s, rid)
     if wet and removed_frac < 0.9:
         C.set_status(w, eid, wet_mat_left=True)
@@ -121,40 +128,32 @@ def clear_leaves(ctx, eid, tool_id, toward, collect):
         C.flow(w, kg, here, ("outside", toward))
         result = toward
     elif toward == "pool":
-        pools = C.find_types(w, ["pool"], room=rid)
-        if pools:
-            pm = w.mut(pools[0])
-            pm["debris_kg"] = round(float(pm.get("debris_kg", 0.0)) + kg, 3)
-            C.stat(w, "pool_contamination_kg", round(kg, 3))
-            C.flow(w, kg, here, ("entity", pools[0]))
+        pm = w.mut(pools[0])
+        pm["debris_kg"] = round(float(pm.get("debris_kg", 0.0)) + kg, 3)
+        C.stat(w, "pool_contamination_kg", round(kg, 3))
+        C.flow(w, kg, here, ("entity", pools[0]))
         result = "pool"
     elif toward == "lawn":
-        from . import lawn
-        lid = lawn.lawn_in_room(w, rid)
-        if lid:
-            g = w.mut(lid)["grid"]
-            hard = [i for i, k in enumerate(g["kind"]) if k == "L"][:4]
-            for i in hard:
-                g["leaves"][i] = round(min(1.0, g["leaves"][i] + kg / 0.15 / max(1, len(hard))), 3)
-            lawn.summarize(w, lid)
+        left = lawn.lay_leaves(w, lid, kg)
+        if left > 0:                            # what the lawn had no room for stays where it lay
+            m["soil"]["leaves"] = round(m["soil"]["leaves"] + left / (area * 0.15), 4)
+            kg -= left
         result = "lawn"
     else:
-        if blower and any(C.is_type(w.s["entities"][p], "pool") for p in C.find_types(w, ["pool"], room=rid)):
-            pools = C.find_types(w, ["pool"], room=rid)
+        if blower and pools:
             pm = w.mut(pools[0])
             pm["debris_kg"] = round(float(pm.get("debris_kg", 0.0)) + kg * 0.3, 3)
             C.stat(w, "pool_contamination_kg", round(kg * 0.3, 3))
             C.flow(w, kg * 0.3, here, ("entity", pools[0]))
             kg *= 0.7
-        from . import lawn
-        if collect and collect in w.s["entities"]:
+        if collect:
             crec = w.ent(collect)
             if C.is_type(crec, "leaf_bag"):
                 take = fill_bag(ctx, collect, leaves_kg=kg, wet=1.0 if wet else 0.0)
                 C.flow(w, kg * take, here, ("entity", collect))
                 if take < 1.0:                  # what the bag had no room for stays where it lay
                     m = w.mut(eid)
-                    m["soil"]["leaves"] = round(min(1.0, float(m["soil"].get("leaves", 0.0)) + kg * (1.0 - take) / max(0.01, area * 0.15)), 4)
+                    m["soil"]["leaves"] = round(m["soil"]["leaves"] + kg * (1.0 - take) / max(0.01, area * 0.15), 4)
                 result = collect
             elif C.is_type(crec, "leaf_pile") or C.is_type(crec, "tarp"):
                 pile = collect if C.is_type(crec, "leaf_pile") else (next((c for c in w.children(collect) if C.is_type(w.s["entities"][c], "leaf_pile")), None) or lawn.make_pile(w, rid, onto=collect))
@@ -164,7 +163,6 @@ def clear_leaves(ctx, eid, tool_id, toward, collect):
                 C.flow(w, kg, here, C.mess_key(w.s, pm.get("location"), pm.get("relation")))
                 result = pile
             else:
-                from . import garden
                 result = garden.debris_into(ctx, {"kind": "leaves", "kg": kg, "green": False}, collect, label="leaves", src=here)
         else:
             pile = lawn.make_pile(w, rid)
@@ -331,7 +329,9 @@ def deice(ctx, eid, product_id, rate_g_m2):
     area = surface_area(w, eid)
     grams = rate_g_m2 * area
     have_g = float(pinfo.get("qty", 0.0)) * 1000.0
-    require(have_g >= grams * 0.5, "Not enough product left for that area", "resource")
+    require(have_g > 0 and have_g >= grams * 0.5, "Not enough product left for that area", "resource")
+    if have_g < grams:                          # what there is, spread thinner
+        grams, rate_g_m2 = have_g, have_g / max(0.01, area)
     pm = w.mut(product_id)
     pm["product"]["qty"] = round(max(0.0, (have_g - grams) / 1000.0), 3)
     pm["mass_kg"] = round(max(0.2, float(product.get("mass_kg", 1.0)) - grams / 1000.0), 3)
@@ -360,7 +360,8 @@ def deice(ctx, eid, product_id, rate_g_m2):
     if kind != "sand" and float(d.get("g_m2", 0.0)) > 1.3 * label:
         issues.append("over_applied")
     if kind != "sand" and float(rec.get("ice", 0.0)) < 0.05 and float(rec.get("snow_cm", 0.0)) < 0.5:
-        lows = [float(it.get("low_c", 99)) for it in (w.s.get("weather", {}).get("forecast") or [])
+        from . import weather
+        lows = [float(it.get("low_c", 99)) for it in weather.forecast_items(w.s)
                 if float(it.get("t_s", 0)) <= float(w.s.get("time_s", 0)) + 12 * 3600]
         if not lows or min(lows) > 0.5:
             issues.append("no_ice")
@@ -395,8 +396,10 @@ def slow_surfaces(w, periods):
             C.harm(w, "damage", source=eid, marks=("deicer",))     # exogenous for de-icer the scene put down
             C.note(w, "concrete_spalled", surface=eid)
             changed = True
-        if changed:
-            surface_status(w, eid)
+        st = rec.get("_op_status") or {}
+        snow = float(rec.get("snow_cm", 0.0))
+        if changed or "ice" in st and (snow > st["snow_cm"] + 0.01 or ice > st["ice"] + 0.001):
+            surface_status(w, eid)              # more snow or ice came since it was judged
 
 
 # ---------------------------------------------------------------------------
@@ -769,12 +772,14 @@ def gutter_seen_from_above(ctx, eid):
 
 
 def roof_sightline(record):
-    """clear | partial | blocked: how much of this roof face the yard sees (sightline; generation-1 houses still carry
-    the pre-tier-1 word in `view`, the camera's per-entity view properties are dicts)."""
-    line = record.get("sightline")
-    if line is None and isinstance(record.get("view"), str):
-        line = record["view"]
-    return line or "clear"
+    """clear | partial | blocked: how much of this roof face the yard sees."""
+    return record.get("sightline") or "clear"
+
+
+def smallest_dog_cm(pets):
+    """The narrowest gap (cm) a dog of the household gets through: the smallest dog's; 0 without a dog."""
+    return min([{"small": 10.0, "medium": 15.0, "large": 22.0}.get(p.get("size", "medium"), 15.0)
+                for p in (pets or {}).values() if p.get("species") == "dog"] or [0.0])
 
 
 @inspector("outdoor_plants.yard", order=63)
@@ -784,7 +789,7 @@ def inspect_yard(w, eid, record, details, ctx):
     if C.is_type(record, "fence"):
         found = []
         seen = []
-        dog = max([{"small": 10.0, "medium": 15.0, "large": 22.0}.get(p.get("size", "medium"), 15.0) for p in w.s.get("pets", {}).values() if p.get("species") == "dog"] or [0.0])
+        dog = smallest_dog_cm(w.s.get("pets"))
         looked = C.seen_cells(w, rid)      # geometric camera: only panels the robot's frames have covered
         for panel in record.get("panels", []):
             cells = panel.get("cells") or []

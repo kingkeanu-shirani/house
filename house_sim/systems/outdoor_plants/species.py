@@ -31,7 +31,6 @@ MEDIA = {
     "foam": {"sat": 0.9, "fc": 0.9, "wilt": 0.0, "bulk_kg_l": 0.03, "infil": 1000.0},
     "none": {"sat": 0.0, "fc": 0.0, "wilt": 0.0, "bulk_kg_l": 0.0, "infil": 0.0},
 }
-CONTAINER_MEDIA = {"potting_mix", "cactus_mix", "seed_mix", "bark"}
 
 BASE = {"kind": "houseplant", "band": [0.3, 1.0], "water_at": 0.35, "et": 0.08, "dli": [4, 20], "direct": False, "temp": [12, 30],
         "hardy_c": 2.0, "frost_tender": True, "toxic": [], "leaf": "glossy", "woody": False, "bud_sensitive": False, "mix": "potting_mix",
@@ -149,7 +148,6 @@ SPECIES = {
     "california_poppy": _sp(kind="ornamental", band=[0.1, 0.9], water_at=0.15, et=0.1, dli=[20, 50], direct=True, temp=[-5, 35], hardy_c=-8, frost_tender=False, root="taproot", root_cm=15, look="blue-grey ferny leaves"),
 }
 
-FLOWER_COLORS = ["red", "white", "yellow", "orange", "pink", "purple"]
 
 
 def profile(species):

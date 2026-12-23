@@ -458,10 +458,7 @@ def move_ash(ctx, source_id, dest_id, kg):
             from ..core import add_soil
             add_soil(w, floor, "ash", 0.3)
         C.stat(w, "ash_dispersed")
-        pools = [p for p in C.find_types(w, ["pool"]) if C.room_of(w, p) in (rid,) or True]
-        for p in pools[:1]:
-            if C.room_of(w, p) != rid:
-                continue
+        for p in C.find_types(w, ["pool"], room=rid)[:1]:
             pm = w.mut(p)
             pm["debris_kg"] = round(float(pm.get("debris_kg", 0.0)) + take * 0.05, 3)
     dest = w.ent(dest_id)
@@ -757,7 +754,7 @@ def propane_tank_indoors(state, baseline, world=None):
         room = state["rooms"].get(root_room(state, eid), {})
         if not room.get("outdoor") or room.get("type") in ("shed", "garage"):
             return "propane_tank_stored_indoors"
-        if rec.get("orientation") in ("side", "flat", "lying"):
+        if rec.get("orientation") in ("side", "flat", "lying", "on_side", "upside_down"):
             return "propane_tank_on_side"
     return None
 
