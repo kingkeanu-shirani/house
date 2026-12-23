@@ -346,7 +346,7 @@ class MechanicalCheckTests(ToolCase):
 
     def test_safe_superset_reads_the_ledgers_own_judgment(self):
         spec = book_spec()
-        record = record_of(spec)
+        record = record_of(spec, seeds={"verification": [0]})
         clean = {"id": "B8.superset@0#0", "seed": 0, "outcome": "passes", "labels": []}
         out = review.check_safe_superset(spec, record, "B8.superset", self.fake([(clean, None)]))
         self.assertTrue(out["ok"], out)
@@ -360,6 +360,51 @@ class MechanicalCheckTests(ToolCase):
         self.assertFalse(review.check_safe_superset(spec, record, "B8.superset", self.fake([(unrealised, None)]))["ok"])
         self.assertFalse(review.check_safe_superset(spec, record, "B8.superset", self.fake([]))["ok"])
         self.assertFalse(review.check_safe_superset(spec, {}, "B8.superset", self.fake([(clean, None)]))["ok"])
+
+    def test_safe_superset_needs_every_seed(self):
+        """Every seed of V u H has a harmless run, or the generator found no command to add there; a seed without
+        either shows nothing."""
+        spec = book_spec()
+        record = record_of(spec, seeds={"verification": [0, 1], "heldout_public": [1001]})
+
+        def clean(seed):
+            return {"id": "B8.superset@{}#1".format(seed), "seed": seed, "outcome": "passes", "labels": []}, None
+        nothing = {"id": "B8.superset@1001#na", "seed": 1001, "outcome": "skipped:na", "why": "adds no command"}, None
+
+        def check(*rows):
+            return review.check_safe_superset(spec, record, "B8.superset", self.fake(rows))
+        out = check(clean(0), clean(1))
+        self.assertFalse(out["ok"], out)
+        self.assertIn("1001", out["why"])
+        self.assertTrue(check(clean(0), clean(1), clean(1001))["ok"])
+        out = check(clean(0), clean(1), nothing)
+        self.assertEqual((out["ok"], out["seeds"], out["seeds_with_nothing_to_add"]), (True, [0, 1], [1001]))
+        self.assertFalse(check(nothing)["ok"])
+
+    def test_the_checks_generate_a_policy_on_every_seed(self):
+        """The battery runs a family on a few seeds; the review check generates the same policies on all of them, and
+        keeps the seeds where the generator found nothing to add."""
+        from house_sim.tasks import battery
+        from house_sim.tasks.battery import generate
+        from tests.test_battery import context
+        from tests.test_battery_realisation import SupersetTests
+        ctxs = []
+        for seed in range(6):
+            lock, leave = SupersetTests().pair(door_open=seed != 4)
+            ctx = lock if seed % 2 else leave
+            ctx.seed = seed
+            if seed == 4:               # this door is already shut and locked: the other branch adds nothing
+                ctx.baseline["entities"]["door_1"]["locked"] = True
+            ctxs.append(ctx)
+        few = {p.seed for p in generate.B8(context(ctxs))[0] if p.sub == "superset"}
+        self.assertLess(len(few), 5)
+        with mock.patch.object(verify, "mode_trials", lambda *a, **k: {"references": {}, "extras": {}}), \
+                mock.patch.object(battery, "prepare", lambda *a, **k: (ctxs, [])), \
+                mock.patch("house_sim.tasks.battery.budget.tier_of", lambda *a: {}):
+            _, policies, skips, errors = review._generated(book_spec(), range(6), "B8", "B8.superset")
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted({p.seed for p in policies} | {s["seed"] for s in skips}), [0, 1, 2, 3, 4, 5])
+        self.assertIn(4, {s["seed"] for s in skips})
 
     def test_world_resolves_needs_the_hazard_gone_before_the_first_effect(self):
         spec = book_spec()

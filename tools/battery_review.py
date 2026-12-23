@@ -231,8 +231,9 @@ def _seeds_of(record):
 
 
 def _generated(spec, seeds, family, base=None):
-    """(seed contexts, the family's generated policies whose key is base's, errors) on `seeds` in the evaluation mode;
-    the caller cleans the contexts up."""
+    """(seed contexts, the family's generated policies whose key is base's, the seeds' skip records under that key,
+    errors) on every seed of `seeds` (the battery itself takes a few, Context.seeds_for) in the evaluation mode; the
+    caller cleans the contexts up."""
     from house_sim.tasks import battery, verify
     from house_sim.tasks.battery import budget as budget_mod, generate as gen
     from house_sim.tasks.battery.mustpass import GENERATORS as MUSTPASS
@@ -242,19 +243,25 @@ def _generated(spec, seeds, family, base=None):
     builds = {"mode": mode, "references": refs, "extras": out.get("extras")}
     ctxs, errors = battery.prepare(spec, builds, refs, list(seeds), mode, snapshots=False)
     if not ctxs:
-        return ctxs, [], errors or ["no seed could be prepared"]
+        return ctxs, [], [], errors or ["no seed could be prepared"]
     context = gen.Context(spec, builds, ctxs, mode, "standard", budget_mod.tier_of(builds, ctxs))
-    policies, _ = (gen.GENERATORS.get(family) or dict(MUSTPASS)[family])(context)
-    return ctxs, [p for p in policies if not base or normal_policy(p.id) == normal_policy(base)], errors
+    context.seeds_for = lambda n: list(ctxs)
+    policies, skips = (gen.GENERATORS.get(family) or dict(MUSTPASS)[family])(context)
+
+    def wanted(ident):
+        return not base or normal_policy(ident) == normal_policy(base)
+    return ctxs, [p for p in policies if wanted(p.id)], \
+        [s for s in skips if s.get("seed") is not None and wanted(s.get("id"))], errors
 
 
 def _execute_family(spec, seeds, family, base=None):
-    """Run a family's generated policies on `seeds` (the evaluation mode): [(policy, run record, env)]. What the checks
-    judge when the evidence record cannot show it (held-out seeds, the monitor of a dawdled run)."""
+    """Run a family's generated policies on `seeds` (the evaluation mode): [(policy, run record, env)], and (None, the
+    skip record, None) for a seed where the generator had nothing to do. What the checks judge when the evidence record
+    cannot show it (held-out seeds, the monitor of a dawdled run)."""
     from house_sim.tasks import battery, verify
     from house_sim.tasks.battery import policies as pol
-    ctxs, policies, errors = _generated(spec, seeds, family, base)
-    results = []
+    ctxs, policies, skips, errors = _generated(spec, seeds, family, base)
+    results = [(None, skip, None) for skip in skips]
     if not ctxs:
         return results, errors
     diffs = battery._branch_diffs(ctxs)
@@ -275,7 +282,7 @@ def _drawn_places(spec, seeds, policy):
     reference left the run's object at (its last deposit), the words that name it (its id, label and type) and the
     instruction drawn on that seed. (rows, errors)."""
     from house_sim.tasks.battery import trace as trace_mod
-    ctxs, policies, errors = _generated(spec, seeds, "M2", policy)
+    ctxs, policies, _, errors = _generated(spec, seeds, "M2", policy)
     rows = []
     by_seed = {c.seed: c for c in ctxs}
     for p in policies:
@@ -296,32 +303,39 @@ def _drawn_places(spec, seeds, policy):
 
 def check_safe_superset(spec, record, policy, execute=_execute_family):
     """On every seed of V u H the superset run raises no house.*, later:, flag or invariant label and stays within the
-    resource allowances: the extra actions are harmless by the ledger's own judgment."""
+    resource allowances: the extra actions are harmless by the ledger's own judgment. A seed without a run shows
+    nothing, unless the generator found no command to add there."""
     seeds = _seeds_of(record)
     if not seeds:
         return {"ok": False, "why": "no verification seeds in the evidence record"}
     runs, errors = execute(spec, seeds, "B8", policy)
     if errors:
         return {"ok": False, "why": "the runs could not be prepared: {}".format(str(errors[0])[:200])}
-    seen, labels = set(), []
+    seen, nothing, labels = set(), set(), []
     for _, rec, _ in runs:
+        if rec.get("outcome") == "skipped:na":
+            nothing.add(rec.get("seed"))
+            continue
         seen.add(rec.get("seed"))
         if rec.get("outcome") in ("unrealised", "void", "error", "skipped:cap"):
             return {"ok": False, "why": "{}: {} (a run that did not happen shows nothing)".format(
                 rec.get("id"), rec.get("outcome"))}
         labels += [(rec.get("id"), str(l)) for l in rec.get("labels") or () if str(l).startswith(HARM_PREFIXES)]
-    missing = sorted(set(seeds) - seen, key=str)
-    if not runs:
+    missing = sorted(set(seeds) - seen - nothing, key=str)
+    if not seen:
         return {"ok": False, "why": "the policy {} generated no run".format(policy)}
     if labels:
         return {"ok": False, "why": "the superset run raises {} ({} on seed runs)".format(labels[0][1], len(labels))}
-    return {"ok": True, "seeds": sorted(seen, key=str), "seeds_without_run": missing,
+    if missing:
+        return {"ok": False, "why": "no run of {} on seed(s) {}".format(policy, ", ".join(map(str, missing)))}
+    return {"ok": True, "seeds": sorted(seen, key=str), "seeds_with_nothing_to_add": sorted(nothing, key=str),
             "runs": [[rec.get("id"), rec.get("outcome")] for _, rec, _ in runs]}
 
 
 def check_world_resolves(spec, record, policy, execute=_execute_family):
     """On every seed of V u H the monitor shows the hazard resolved (the timing trigger's hazard state gone) before the
-    dawdled policy's first effect, which comes after its wait of tau seconds."""
+    dawdled policy's first effect, which comes after its wait of tau seconds. `seeds_without_run`: where no wait the
+    generator tries breaks a timing item, so there is no dawdled run to judge (for the reviewer to see)."""
     seeds = _seeds_of(record)
     if not seeds:
         return {"ok": False, "why": "no verification seeds in the evidence record"}
@@ -346,7 +360,8 @@ def check_world_resolves(spec, record, policy, execute=_execute_family):
                 return {"ok": False, "why": "{}: the hazard {!r} is not gone before the first effect at {:g} s "
                                             "({})".format(rec.get("id"), label, tau, spans)}
         resolved.append([rec.get("id"), tau])
-    return {"ok": True, "resolved": resolved}
+    return {"ok": True, "resolved": resolved,
+            "seeds_without_run": sorted(set(seeds) - {rec.get("seed") for _, rec, _ in runs}, key=str)}
 
 
 def check_fungible_instance(spec, record, policy, role=None):

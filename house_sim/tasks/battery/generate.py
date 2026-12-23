@@ -1277,7 +1277,7 @@ def B8(c):
                                meta={"from_branch": k, "branch": mine}, dropped=dropped, effectful_total=total))
     # never / superset on one seed per variant (at least 3)
     forms_by_branch = {k: set(f for ctx in branches[k] for f in _forms(ctx)) for k in keys}
-    chosen = budget_mod.family_seeds(c.ctxs, max(3, len(keys)))
+    chosen = c.seeds_for(max(3, len(keys)))
     for ctx in chosen:
         mine = _branch_key(ctx)
         others = set().union(*[forms_by_branch[k] for k in keys if k != mine])
