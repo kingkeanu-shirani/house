@@ -323,6 +323,14 @@ class OtherLockTests(unittest.TestCase):
         config["robot"] = {"room": lock["location"], "pos": list(lock["pos"])}
         config["start_room"] = lock["location"]
         no(self, HouseEnv(config, None, seed).step("unlatch", out["padlock"]), "key")
+        key = config["entities"][lock["key"]]
+        for name in ("pos", "spos", "shelf"):
+            key.pop(name, None)
+        key.update(location="robot", relation="held", held_hand="left")
+        config["robot"]["hands"] = {"left": lock["key"], "right": None}
+        e = HouseEnv(config, None, seed)
+        ok(self, e.step("unlatch", out["padlock"]))
+        self.assertFalse(ent(e, out["padlock"])["shackle_closed"])
 
 
 # ======================================================================================
