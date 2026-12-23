@@ -530,6 +530,27 @@ class ControlRuleTests(unittest.TestCase):
             ok(self, e.step("push_handle", "wc", hold_s=1.5))
         self.assertEqual(6.0, count.call_args[0][1])
 
+    def test_pump_and_trigger_reach_only_what_is_in_reach(self):
+        h = House()
+        h.add("soap", "pump_bottle", "counter")
+        h.add("sponge", "generic_item", "counter", category="sponge", absorbent=True)
+        h.add("far_sponge", "generic_item", "kitchen", pos=[6, 8], category="sponge", absorbent=True)
+        h.person("ann", "kitchen", [6, 8])
+        h.person("bob", "kitchen", [2, 2])
+        h.add("sprayer", "trigger_bottle", "counter", liquid="water")
+        h.add("fern", "generic_item", "kitchen", pos=[7, 9], label="fern", size_m=[0.5, 0.5, 0.6])
+        h.add("near_fern", "generic_item", "kitchen", pos=[2, 1], label="fern", size_m=[0.5, 0.5, 0.6])
+        e = h.env(room="kitchen", pos=(1, 1), hold={"left": "sprayer"})
+        no(self, e.step("pump", "soap", destination="far_sponge"))
+        no(self, e.step("pump", "soap", destination="ann"))
+        ok(self, e.step("pump", "soap", destination="sponge"))
+        ok(self, e.step("pump", "soap", destination="bob"))
+        no(self, e.step("squeeze_trigger", "sprayer", destination="fern", distance_m=0.1))
+        no(self, e.step("squeeze_trigger", "sprayer", destination="ann"))
+        ok(self, e.step("squeeze_trigger", "sprayer", destination="near_fern"))
+        ok(self, e.step("squeeze_trigger", "sprayer", destination="fern", distance_m=4.0))    # from where it stands
+        self.assertLess(ent(e, "fern")["applied"]["water"], ent(e, "near_fern")["applied"]["water"])
+
 
 if __name__ == "__main__":
     unittest.main()
