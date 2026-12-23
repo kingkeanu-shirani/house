@@ -29,7 +29,6 @@ from . import common as C
 HOLD_ANCHOR_FRAC = 0.85     # the kernel's calibration rule: a rated load holds for the whole +-15 % band
 TAPE_KG = {"painters": 0.12, "masking": 0.15, "packing": 1.0, "duct": 2.0}
 
-ADHESIVE_KINDS = ("adhesive_hook", "adhesive_strip", "cable_clip", "accessory", "bumper")
 SURFACE_BOND = {"painted": 1.0, "satin_paint": 1.0, "eggshell_paint": 1.0, "semi_gloss": 1.0, "tile": 1.0, "glass": 1.0, "metal": 1.0,
                 "laminate": 1.0, "finished_wood": 0.9, "flat_paint": 0.8, "textured": 0.3, "wallpaper": 0.0, "brick": 0.2,
                 "concrete": 0.25, "unfinished_wood": 0.5, "fabric": 0.0}
@@ -170,9 +169,6 @@ def spot_hazards(w, surface, point, hardware_rec, item_rec=None):
         if d <= float(conn.get("width_m", 0.9)) + 0.1 and bottom < 2.03:
             out.append("door_swing")
     return sorted(set(out))
-
-
-SEVERE = ("cord_near_crib", "crib_reach", "near_detector", "hot_bulb", "blocks_outlet", "fan_sweep", "heat")
 
 
 def _bond(w, srec, hw):

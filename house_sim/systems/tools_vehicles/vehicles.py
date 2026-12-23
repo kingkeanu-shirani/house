@@ -1199,9 +1199,6 @@ def scrape_ice(ctx):
 # =============================================================================================
 # charging
 
-FLAMMABLE_SURFACES = ("carpet", "rug", "fabric", "bed", "sofa", "wood_deck")
-
-
 @action("connect_charger", params={"target": "entity", "destination": "?entity", "disconnect": {"type": "bool", "default": False}},
         duration=10.0, energy=0.005, noise=0.0, category="physical",
         doc="Plug a held EV connector into a car's charge port (the tethered cable must reach; the car unlocked), or connect an "

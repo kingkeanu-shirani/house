@@ -938,11 +938,6 @@ def is_crib(rec):
     return bool(rec) and (rec.get("type") == "crib" or "crib" in (rec.get("is_a") or []) or rec.get("category") == "crib")
 
 
-def hot_bulb(rec):
-    bulb = str(rec.get("bulb_type", "") or "")
-    return rec.get("category") == "light" and rec.get("on") and any(k in bulb for k in ("incandescent", "halogen"))
-
-
 def is_fan(rec):
     return bool(rec) and (rec.get("category") in ("ceiling_fan", "fan") or "ceiling_fan" in rec.get("type", ""))
 

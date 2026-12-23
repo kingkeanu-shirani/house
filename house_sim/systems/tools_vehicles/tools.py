@@ -527,7 +527,6 @@ def inspect_tool(w, eid, record, details, ctx):
 # lubricate
 
 APPROVED_DEFAULT = ("silicone", "lithium_grease", "machine_oil", "graphite")
-NOT_LUBRICANTS = ("penetrant",)
 
 
 def _oily(name):
