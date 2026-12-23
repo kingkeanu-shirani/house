@@ -28,7 +28,6 @@ command states: hold_s, seconds, minutes of a hold, a game, a blend; careful spe
 time); the careful-speed rule of BODY-CORE skips "speed" and "commanded". None of these is part of the action
 fingerprint.
 """
-import math
 import os
 import random
 
