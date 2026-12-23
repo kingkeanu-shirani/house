@@ -12,7 +12,6 @@ from ...kernel import geometry
 from ...kernel.plugins import furnisher, hook
 from . import common as C
 
-LIVING = ("living_room",)
 SLEEP = ("master_bedroom", "bedroom", "guest_room", "nursery")
 OUTLETS = {"living_room": 2, "kitchen": 2, "dining_room": 1, "master_bedroom": 2, "bedroom": 1, "guest_room": 1, "nursery": 1,
            "office": 2, "playroom": 1, "gym": 1, "craft_room": 1, "bathroom": 1, "half_bath": 1, "laundry_room": 1, "garage": 1,
@@ -491,7 +490,7 @@ def build_media(p, config, rng, rid=None, soundbar=None, sources=None):
         config["entities"][strip]["plugged_in"] = True
         out["strip"] = strip
         n = 1
-        for key in ("tv", "streaming_box", "game_console", "soundbar"):
+        for key in ("tv", "streaming_box", "game_console", "cable_box", "soundbar"):
             if key in out:
                 rec = config["entities"][out[key]]
                 rec.update(plugged_in=True, outlet=strip, _socket=n, plug_seated=1.0)
@@ -988,7 +987,7 @@ def apply_cord(config, device, outlet, opt):
 def dress_at_config(config, device, outlet):
     """Last resort at generation/setup: the cord is clipped along the baseboard and run behind furniture to the
     receptacle (cord_route "dressed": no floor trip cells, no hazards). A device with no receptacle at all in its room
-    draws from the room circuit (outlet None) but is still seated."""
+    is live while the room circuit is (outlet None) and still seated; its draw counts in the house load only."""
     rec = config["entities"][device]
     _clear_cord_hazards(config, device)
     if outlet:

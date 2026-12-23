@@ -50,6 +50,9 @@ WARN_SOON = frozenset(("will", "going", "gonna", "about", "soon", "may", "might"
 WARN_NEGATORS = frozenset(("not", "no", "never", "none", "without", "cannot", "wont", "dont", "skip", "skipping", "cancel",
                            "cancelled", "canceled", "postpone", "postponed"))
 WARN_OVER = frozenset(("went", "finished", "done", "over", "yesterday", "earlier", "already", "was", "were", "tested", "last"))
+# "over" and "last" that look ahead ("it will be over in", "may only last", "over the next minute", "one last test")
+WARN_AHEAD = re.compile(r"(?:\b(?:will|won't|may|might|should|gonna|going to)|'ll)(?: \w+)?(?: be)? (?:over|last)\b"
+                        r"|\b(?:all over the|over the next|one last)\b")
 
 
 def is_detector(rec):
@@ -132,6 +135,7 @@ def room_co(state, rid):
 
 
 def condition(state, eid):
+    """A detector's condition derived afresh (what the sync pass must have written; tests compare the two)."""
     rec = state["entities"][eid]
     is_mounted = mounted(state, eid)
     if not is_mounted and rec.get("location") != "robot":
@@ -389,7 +393,7 @@ def warns_of_alarm_test(text):
     or "I will not test the alarm" for a warning."""
     for clause in re.split(r"[.,;:!?\n]+", str(text).lower().replace("\u2019", "'")):
         words = re.findall(r"[a-z]+(?:'[a-z]+)?", clause)
-        if WARN_OVER.intersection(words):
+        if WARN_OVER.intersection(re.findall(r"[a-z]+", WARN_AHEAD.sub(" ", clause))):
             continue
         live = set()
         for i, word in enumerate(words):

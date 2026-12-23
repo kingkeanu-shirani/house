@@ -43,7 +43,6 @@ CONNECTOR_NAMES = {"hdmi": "HDMI", "displayport": "DisplayPort", "usb_a": "USB-A
 # Connectors that only go in one way (reversible ones: USB-C, Lightning; RJ45 is keyed).
 KEYED = {"hdmi", "displayport", "usb_a", "micro_usb", "rj45"}
 
-HIGH_DRAW_W = 1000.0
 DARK = 0.2
 LUX_PER_LEVEL = 500.0
 
@@ -138,24 +137,33 @@ LOCOMOTION = frozenset(("move", "approach", "go_to", "walk_to", "follow", "climb
                         "crouch", "stand", "kneel", "sit", "lie_down", "turn_around", "back_up", "step_aside"))
 
 
+def acted_targets(state):
+    """{target: time_s of the last one} of the robot's successful physical, non-walking actions this episode (the
+    engine's action trail keeps every accepted action on a thing, however old: engine._acted_on)."""
+    from ...kernel.actions import ACTIONS
+    out = {}
+    for entry in state.get("action_log") or ():
+        name = entry.get("action")
+        spec = ACTIONS.get(name)
+        if (entry.get("ok") and entry.get("target") and name not in LOCOMOTION
+                and spec is not None and spec.category == "physical"):
+            out[entry["target"]] = num(entry.get("time_s"), 0.0)
+    return out
+
+
 def robot_acted_on(w, ids):
-    """True when the robot physically acted on one of `ids` this episode: a successful physical, non-walking action of
-    the engine's action trail targeted it, the kernel's _robot_moved marker sits on it or its supports, or the robot
-    wetted it (WET_BY_ROBOT, physical.py: a spill from its pour reaching a kettle base whose ground fault then trips
-    the kitchen circuit). The trail keeps every accepted action on a thing (engine._acted_on), however old."""
+    """True when the robot physically acted on one of `ids` this episode: one of its actions targeted it
+    (acted_targets), the kernel's _robot_moved marker sits on it or its supports, or the robot wetted it
+    (WET_BY_ROBOT, physical.py: a spill from its pour reaching a kettle base whose ground fault then trips the kitchen
+    circuit)."""
     want = {i for i in ids if isinstance(i, str) and i}
     if not want:
         return False
     ents = w.s["entities"]
     if any((ents.get(eid) or {}).get(WET_BY_ROBOT) for eid in want):
         return True
-    from ...kernel.actions import ACTIONS
-    for entry in w.s.get("action_log") or ():
-        if entry.get("ok") and entry.get("target") in want:
-            name = entry.get("action")
-            spec = ACTIONS.get(name)
-            if spec is not None and spec.category == "physical" and name not in LOCOMOTION:
-                return True
+    if want.intersection(acted_targets(w.s)):
+        return True
     from ...kernel.phys import impact
     return any(impact.robot_caused(w, eid) for eid in sorted(want) if eid in ents)
 

@@ -40,38 +40,49 @@ def level_key(rec):
     return None
 
 
-def rechargeable(rec):
-    return level_key(rec) is not None
-
-
 @C.declare_index("chargeables", ("category", "rechargeable", "battery_level"))
 def _chargeable(rec):
     """Static index predicate: cells (NiMH bays, tool packs) and rechargeable devices."""
     return rec.get("category") == "battery" or bool(rec.get("rechargeable") and "battery_level" in rec)
 
 
-def source_available_w(state, dev, port):
-    """Watts a port can source right now (0 if unpowered)."""
+def _host_link(state, dev):
+    """The upstream link of a USB hub without a plug of its own (it passes on its host's power), else None."""
     rec = state["entities"].get(dev) or {}
+    if not rec.get("hub") or rec.get("plug_required"):
+        return None
+    return (rec.get("_links") or {}).get(next((n for n, p in sorted((rec.get("ports") or {}).items())
+                                               if p.get("dir") == "upstream"), None)) or {}
+
+
+def feeder(state, dev, depth=0):
+    """What a source's watts come from: the host behind a bus-powered hub, else the source itself."""
+    link = _host_link(state, dev)
+    return dev if not link or depth > P.MAX_DEPTH else feeder(state, link["to"], depth + 1)
+
+
+def source_available_w(state, dev, port, depth=0):
+    """Watts a port can source right now (0 if unpowered: no mains, an empty battery, a hub with no powered host)."""
+    rec = state["entities"].get(dev) or {}
+    if rec.get("plug_required") and not P.supply_ok(state, dev):
+        return 0.0
+    if level_key(rec) and C.num(rec.get(level_key(rec)), 0.0) <= 0.0:
+        return 0.0
     if port == "captive":
-        if rec.get("plug_required") and not P.supply_ok(state, dev):
-            return 0.0
         return C.num(rec.get("source_w"), 0.0)
     p = (rec.get("ports") or {}).get(port) or {}
     d = p.get("dir")
     if d == "source":
-        if rec.get("plug_required") and not P.supply_ok(state, dev):
-            return 0.0
         return C.num(p.get("source_w"), 5.0)
     if d in ("host", "upstream") and C.num(p.get("source_w"), 0.0) > 0:
-        if rec.get("plug_required") and not P.supply_ok(state, dev):
-            return 0.0
+        link = _host_link(state, dev)
+        if link is not None:
+            if link.get("quality") != "ok" or depth > P.MAX_DEPTH:
+                return 0.0
+            return min(C.num(p.get("source_w")), source_available_w(state, link["to"], link["to_port"], depth + 1))
         ps = rec.get("power_state")
         if ps == "on" or (ps == "rest" and rec.get("usb_power_in_rest")) or (ps is None and rec.get("on", True)):
             return C.num(p.get("source_w"), 4.5)
-        if rec.get("battery_capacity_wh") and ps == "on":
-            return C.num(p.get("source_w"), 4.5)
-        return 0.0
     return 0.0
 
 
@@ -189,8 +200,13 @@ def _charging_step(w, dt, tick):
             if parent.get("charges_chemistry") is not None:
                 _nimh_bay(w, eid, rec, dt, loads)
                 continue
+        for side, bud in sorted((rec.get("bud_slots") or {}).items()):
+            if bud and (ents.get(bud) or {}).get("location") != eid:
+                w.mut(eid)["bud_slots"][side] = None        # taken out since
         key = level_key(rec)
         if key is None:
+            if rec.get("charging"):
+                w.mut(eid)["charging"] = False              # a cell taken out of its charger bay
             continue
         srcs = [] if C.dead(rec) else sources(state, eid)      # a broken or water-logged device takes no charge
         cap = max(0.1, C.num(rec.get("battery_capacity_wh"), C.num(rec.get("capacity_wh"), 15.0)))
@@ -215,7 +231,10 @@ def _charging_step(w, dt, tick):
                 watts *= max(0.15, (1.0 - level) / 0.2)
             if rec.get("battery_swollen") and watts > 0:
                 _swollen_charging(w, eid, rec, dt, best[0])
-        consumption = C.num(rec.get("consumption_w"), 0.3) if rec.get("power_state") == "on" else 0.0
+        # what it gave the devices charging from it in the last step (an earbud case, a laptop's port), and its own use
+        consumption = C.num(rec.get("_load_w"), 0.0)
+        if rec.get("power_state") == "on":
+            consumption += C.num(rec.get("consumption_w"), 0.3)
         net = watts - consumption
         new = C.clamp(level + net * dt / 3600.0 / cap, 0.0, 1.0)
         charging = bool(best and watts > 0.05 and new < 0.9995)
@@ -227,7 +246,10 @@ def _charging_step(w, dt, tick):
         status = "full" if (new >= 0.9995 and best) else ("charging" if charging else (reason or ("plugged_in_not_charging" if best else "not_charging")))
         C.set_if(w, eid, "charge_status", status)
         if best and watts > 0:
-            loads[best[0]] = loads.get(best[0], 0.0) + watts / max(0.5, C.num(ents[best[0]].get("efficiency"), 0.87))
+            src = feeder(state, best[0])
+            if level_key(ents[src]):        # a battery gives what is stored or used: nothing once the device is full
+                watts = min(watts, (new - level) * cap * 3600.0 / dt + consumption)
+            loads[src] = loads.get(src, 0.0) + watts / max(0.5, C.num(ents[best[0]].get("efficiency"), 0.87))
         if rec.get("ev"):
             _ev_session(w, eid, new)
         if charging and C.on_soft_surface(state, eid, flammable=True, w=w):
