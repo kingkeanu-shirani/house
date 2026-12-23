@@ -474,6 +474,17 @@ class MeasureTests(unittest.TestCase):
         r = reading(ok(self, step(env, "measure", "sofa1", "t1", support=True, add_case=True)))
         self.assertAlmostEqual(r["value"], 4200, delta=3)
 
+    def test_no_distance_to_what_it_cannot_see(self):
+        self.m.add("tape", "tape_measure", "living")
+        self.m.add("sofa1", "sofa", "living", pos=[6, 0])
+        self.m.add("cab", "generic_item", "living", pos=[2, 8], label="cabinet", container=True, openable=True,
+                   accepts_items=True, portable=False, size_m=[0.6, 0.5, 0.9])
+        self.m.add("mug", "generic_item", "cab", label="mug")
+        for is_open in (False, True):
+            self.m.c["entities"]["cab"]["open"] = is_open
+            env = self.m.env(pos=(6, 3), hold={"right": "tape"})
+            self.assertEqual(step(env, "measure", "sofa1", "mug", support=True)["ok"], is_open)
+
     def test_a_doorway_is_taped_at_the_doorway(self):
         self.m.add("tape", "tape_measure", "living")
         self.m.c["connections"]["c_lk"]["_clear_width_mm"] = 862.0

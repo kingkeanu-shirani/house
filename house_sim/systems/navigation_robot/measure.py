@@ -73,6 +73,15 @@ def length_field_mm(rec, name):
     return None
 
 
+def authored_span(state, target, destination):
+    """The distance in mm the author gave between two things (a to:<id> entry in the _measure of either), or None."""
+    for a, b in ((target, destination), (destination, target)):
+        spans = state["entities"].get(a, {}).get("_measure") or {}
+        if "to:" + b in spans:
+            return C.num(spans["to:" + b])
+    return None
+
+
 def true_value(state, target, dimension, destination=None, at=None):
     """(true mm or [mm...], inside, span_mm, quantity keys) for a measurement request. The quantity keys name what each
     value is (an axis, a named span at a height, a field, a distance) so instrument errors can be fixed per quantity."""
@@ -92,13 +101,8 @@ def true_value(state, target, dimension, destination=None, at=None):
     meas = rec.get("_measure") or {}
     if destination:
         require(destination in state["entities"] or destination in state["rooms"], "Unknown second end point", "argument")
-        key_a, key_b = "to:" + destination, "to:" + target
-        other = state["entities"].get(destination, {})
-        if key_a in meas:
-            mm = C.num(meas[key_a])
-        elif key_b in (other.get("_measure") or {}):
-            mm = C.num(other["_measure"][key_b])
-        else:
+        mm = authored_span(state, target, destination)
+        if mm is None:
             (room_a, a), (room_b, b) = geometry.anchor(state, target), geometry.anchor(state, destination)
             require(destination in state["entities"] and room_a == room_b,
                     "Both ends must be in this room", "precondition")
@@ -256,7 +260,10 @@ def measure(ctx):
         # apply a value the robot never learned (review P2-c 4.14). Asked whatever the reading, so it tells nothing.
         require(case_length_known(ctx, tool_id, trec), "Read the tape's case length first (it is printed on the case)",
                 "precondition")
-    true, inside, span, quantities = true_value(state, target, ctx.args.get("dimension"), ctx.args.get("destination"), ctx.args.get("at"))
+    destination = ctx.args.get("destination")
+    if destination in state["entities"] and authored_span(state, target, destination) is None:
+        ctx.obj(destination)        # it measures to what it sees, not to where an unseen thing is now
+    true, inside, span, quantities = true_value(state, target, ctx.args.get("dimension"), destination, ctx.args.get("at"))
     units = ctx.args.get("units") or "mm"
     values, notes = [], []
     for t, quantity in zip((true if isinstance(true, list) else [true]), quantities):
