@@ -238,6 +238,15 @@ def step_coffee_maker(w, eid, dt):
     w.mut(eid)["_coffee"] = hc
 
 
+@after("switch_on", order=67)
+def _cm_on(ctx, result):
+    """Switched on by hand, the warmer runs its hours again."""
+    w = ctx.w
+    target = ctx.args.get("target")
+    if (w.s["entities"].get(target) or {}).get("ac_kind") == "coffee_maker":
+        C.mut_hidden(w, target, "_coffee")[1]["warm_s"] = 0.0
+
+
 @after("switch_off", order=67)
 def _cm_off(ctx, result):
     w = ctx.w
@@ -397,6 +406,7 @@ def _french_press(ctx, target, rec):
     water = C.num(rec.get("liquid_l"))
     temp = C.liquid_c(rec)
     require(water > 0.1 and grams > 0, "Add coarse grounds and hot water first", "precondition")
+    require(rec.get("liquid") != "coffee", "That coffee is made already: pour it out first", "precondition")
     m = w.mut(target)
     m["pressed"] = True
     m["liquid"] = "coffee"

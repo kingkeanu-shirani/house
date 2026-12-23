@@ -1078,7 +1078,7 @@ def _ignite_body(ctx):
         H.book_gas_litres(w, bid, liters)   # what flowed before the flame caught (6.8; an unlit knob: the system books it)
         C.counter(w, "unlit_gas_l", round(liters, 4))
         b.update(lit=True, flame="steady blue flame" if b.get("cap_seated", True) and not hb.get("ports_clogged") else "yellow, lazy, sooty flame")
-        hb["unlit_s"] = 0.0
+        hb.update(unlit_s=0.0, unlit_l=0.0)         # the flame burns what had gathered
         hb["episode"] = int(C.num(hb.get("episode"))) + 1
         m["burner"] = b
         m["settings"]["heat"] = level
@@ -1089,7 +1089,6 @@ def _ignite_body(ctx):
         return "Lit {}: steady blue flame, set to {}".format(bid, level)
     # the knob stays at LITE: the burner system integrates the unlit flow over this action's duration (2 s + hold)
     hb["unlit_s"] = 0.0
-    hb["last_unlit_t"] = C.now(w)
     m["_burner"] = hb
     C.log(w, "ignition_failed", burner=bid, held_s=hold)
     return json.dumps({"lit": False, "message": "The igniter clicked for {:.0f} s but no flame: gas is flowing unlit at LITE. "

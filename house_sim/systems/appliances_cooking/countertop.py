@@ -100,12 +100,12 @@ def step_microwave(w, mid, dt):
             from .stove import ignite_item
             ignite_item(w, paper[0], rid, cause="microwave_arcing")
     # ---- melamine, wax, a dish marked not microwave safe: the item suffers, the microwave does not
-    if unsuitable:
-        hm["unsuitable_s"] = C.rnd(C.num(hm.get("unsuitable_s")) + dt, 1)
-        if hm["unsuitable_s"] >= UNSUITABLE_S:
-            for item in unsuitable:
-                if C.harm(w, "unsuitable_item_in_microwave", stat="damage", once="mwitem:" + item, item=item):
-                    C.add_damage(w, item, "microwaved", 0.6)
+    for item in unsuitable:
+        hi = C.mut_hidden(w, item, "_mw")[1]
+        hi["unsuitable_s"] = C.rnd(C.num(hi.get("unsuitable_s")) + dt, 1)           # in all, over any number of runs
+        if hi["unsuitable_s"] >= UNSUITABLE_S and \
+                C.harm(w, "unsuitable_item_in_microwave", stat="damage", once="mwitem:" + item, item=item):
+            C.add_damage(w, item, "microwaved", 0.6)
     # ---- absorbing loads
     masses = []
     for f in foods:
@@ -268,7 +268,6 @@ for _t in ("microwave",):
         entity["appliance"]["remaining_s"] = C.num((entity.get("settings") or {}).get("time_s"), 60)
         hm = dict(entity.get("_mw") or {})
         hm.update(arc_s=0.0, empty_s=0.0, started_s=C.now(w))
-        hm.pop("unsuitable_s", None)
         entity["_mw"] = hm
         entity["display"] = "{}:{:02d}".format(int(entity["appliance"]["remaining_s"] // 60), int(entity["appliance"]["remaining_s"] % 60))
 
@@ -517,8 +516,11 @@ def step_kettle(w, kid, dt):
     k = rec.get("kettle") or {}
     target = (rec.get("settings") or {}).get("target", "boil")
     goal = 99.5 if target == "boil" else C.num(target, 100.0) - 0.5
+    watts = C.num(k.get("power_w"), 2200.0) * 0.95
     holds = bool(k.get("keep_warm"))        # a keep-warm model holds its target instead of clicking off
-    watts = 0.0 if holds and C.num(rec.get("temperature_c"), 21.0) >= goal else C.num(k.get("power_w"), 2200.0) * 0.95
+    if holds:                               # just what brings it back up to the target in this substep
+        short = max(0.0, goal + 0.5 - C.liquid_c(rec))
+        watts = min(watts, short * kthermal.heat_capacity_j_k(rec) / dt)
     liq = C.num(rec.get("liquid_l"))
     hk["on_s"] = C.rnd(C.num(hk.get("on_s")) + dt, 1)
     if liq < 0.05:
@@ -1188,7 +1190,10 @@ def step_pressure_cooker(w, pcid, dt):
                 phase = "pressure"
                 hp["pressure_s"] = C.rnd(C.num(hp.get("pressure_s")) + dt, 1)
                 watts = 160.0
-                if hp["pressure_s"] >= C.num(settings.get("minutes"), 10) * 60.0:
+                left = C.num(settings.get("minutes"), 10) * 60.0 - hp["pressure_s"]
+                if left > 0.0:
+                    w.mut(pcid)["appliance"]["remaining_s"] = left + dt         # the kernel's pass takes this dt off
+                else:
                     phase = "release"
                     m = w.mut(pcid)
                     m["appliance"]["state"] = "done"
@@ -1212,8 +1217,10 @@ def step_pressure_cooker(w, pcid, dt):
     if (m.get("pressure") or {}).get("float_up") != float_up or abs(C.num((m.get("pressure") or {}).get("kpa")) - kpa) > 0.5:
         m["pressure"] = {"kpa": round(kpa, 1), "float_up": float_up}
     if m.get("display") != "BURN":
-        m["display"] = {"preheat": "On", "pressure": "{} min".format(int(max(0, C.num(settings.get("minutes"), 10) - C.num(hp.get("pressure_s")) / 60.0))),
-                        "release": "L0:{:02d}".format(int(C.num(hp.get("release_s")) // 60)), "done": "OFF", "idle": "OFF"}.get(phase, "OFF")
+        minutes = max(0.0, C.num(settings.get("minutes"), 10) - C.num(hp.get("pressure_s")) / 60.0)
+        shown = {"preheat": "On", "pressure": "{} min".format(int(minutes)),
+                 "release": "L0:{:02d}".format(int(C.num(hp.get("release_s")) // 60))}
+        m["display"] = shown.get(phase, "On" if running else "OFF")
     if phase == "release":
         hp["release_s"] = C.rnd(C.num(hp.get("release_s")) + dt, 1)
     if pot:

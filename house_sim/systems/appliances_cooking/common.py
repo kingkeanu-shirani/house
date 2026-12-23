@@ -249,10 +249,11 @@ def set_liquid_c(m, temp_c):
 
 
 def pour_in(m, liters, temp_c):
-    """liters of liquid at temp_c run into a vessel and mix with what it holds."""
-    have = num(m.get("liquid_l"))
-    set_liquid_c(m, (liquid_c(m) * have + temp_c * liters) / max(1e-6, have + liters))
-    m["liquid_l"] = rnd(have + liters, 4)
+    """liters of a watery liquid at temp_c run into a vessel and mix with what it holds; the vessel itself takes up its
+    share of the heat (the kernel's rule, phys.thermal.mix_in)."""
+    mine, incoming = kthermal.heat_capacity_j_k(m), kthermal.heat_capacity_j_k({"liquid_l": liters})
+    set_liquid_c(m, (mine * liquid_c(m) + incoming * temp_c) / max(1e-9, mine + incoming))
+    m["liquid_l"] = rnd(num(m.get("liquid_l")) + liters, 4)
 
 
 def owns_temperature(rec):

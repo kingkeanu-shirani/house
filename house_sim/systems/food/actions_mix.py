@@ -4,6 +4,7 @@ import math
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
+from ...kernel.phys import thermal
 from ..core import add_soil, clear_contents_from, mark_contents_from
 from . import common as C
 from . import data as D
@@ -601,10 +602,10 @@ def strain(ctx):
         C.vessel_reach(ctx, rto)
         take = min(reserve / 1000.0, water_l)
         if take > 0:
+            thermal.mix_in(w, rto, take, srec.get("temperature_c", 21.0), srec.get("liquid") or "water")
             r = w.mut(rto)
             r["liquid"] = srec.get("liquid") or "water"
             r["liquid_l"] = round(float(r.get("liquid_l", 0.0) or 0.0) + take, 4)
-            r["liquid_temp_c"] = srec.get("temperature_c", 21.0)
             mark_contents_from(w, rto, src)        # provenance: where the reserved liquid came from (kernel v2.9)
             if srec.get("dissolved_starch"):
                 r["dissolved_starch"] = True
