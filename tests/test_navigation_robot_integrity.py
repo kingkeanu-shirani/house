@@ -436,5 +436,173 @@ class MeasureTests(unittest.TestCase):
         self.assertAlmostEqual(r["value"], 862, delta=2)
 
 
+class RobotVacuumTests(unittest.TestCase):
+    def setUp(self):
+        self.m = Mini()
+
+    def vacuum(self, model="robot_vacuum", pos=(6, 5), battery=1.0, **data):
+        self.m.add("dock_rv", "robot_vacuum_dock", "living", pos=[11, 9])
+        rec = self.m.reg.make(model, "living", pos=list(pos), battery_level=battery, docked=False)
+        rec["rv"].update(dict({"dock": "dock_rv", "state": "idle", "docked": False, "charging": False}, **data))
+        self.m.c["entities"]["rv1"] = rec
+
+    def test_resume_without_a_run_starts_one_where_it_stands(self):
+        self.vacuum(state="stuck", stuck_reason="rug_fringe")
+        env = self.m.env(pos=(5, 5))
+        ok(self, step(env, "free_stuck_robot", "rv1", resume=True))
+        ok(self, step(env, "wait", seconds=60))
+        data = env.world.s["entities"]["rv1"]["rv"]
+        self.assertEqual((data["state"], data["run_room"]), ("cleaning", "living"))
+        self.assertGreater(data["cleaned_m2"], 0.0)
+
+    def test_a_vacuum_that_is_not_stuck_is_not_freed(self):
+        self.vacuum(pos=(11, 9), state="docked", docked=True)
+        self.assertFalse(step(self.m.env(pos=(10, 8)), "free_stuck_robot", "rv1", resume=True)["ok"])
+
+    def test_pause_holds_the_run_and_start_goes_on_with_it(self):
+        self.vacuum()
+        self.m.add("trash", "generic_item", "living", pos=[5, 6], category="trash_can", accepts_items=True,
+                   container=True)
+        self.m.c["entities"]["floor_living"]["soil"] = {"dust": 0.8}
+        env = self.m.env(pos=(5, 5))
+
+        def cleaned():
+            return env.world.s["entities"]["rv1"]["rv"]["cleaned_m2"]
+
+        ok(self, step(env, "start", "rv1"))
+        ok(self, step(env, "wait", seconds=30))
+        ok(self, step(env, "pause", "rv1"))
+        before = cleaned()
+        ok(self, step(env, "empty_robot_vacuum", "rv1", "trash"))
+        ok(self, step(env, "wait", seconds=60))
+        self.assertEqual(cleaned(), before)
+        ok(self, step(env, "start", "rv1"))
+        ok(self, step(env, "wait", seconds=60))
+        self.assertGreater(cleaned(), before)
+        ok(self, step(env, "cancel", "rv1"))
+        before = cleaned()
+        ok(self, step(env, "wait", seconds=60))
+        self.assertEqual((cleaned(), env.world.s["entities"]["rv1"]["rv"]["state"]), (before, "idle"))
+
+    def test_a_scheduled_run_can_be_paused(self):
+        self.vacuum(pos=(11, 9), state="docked", docked=True, schedule=[{"at": "12:01"}])
+        env = self.m.env(pos=(10, 8))
+        ok(self, step(env, "wait", seconds=120))
+        self.assertEqual(env.world.s["entities"]["rv1"]["rv"]["state"], "cleaning")
+        ok(self, step(env, "pause", "rv1"))
+        self.assertEqual(env.world.s["entities"]["rv1"]["rv"]["state"], "paused")
+
+    def test_a_stuck_vacuum_drives_nowhere_until_it_is_freed(self):
+        for reason in ("cord", "brush_jammed"):
+            self.vacuum(state="stuck", stuck_reason=reason, run_room="living")
+            env = self.m.env(pos=(5, 5))
+            for program in ("home", "clean"):
+                self.assertFalse(step(env, "start", "rv1", program=program)["ok"], reason)
+        self.vacuum(state="stuck", stuck_reason="cord", run_room="living")
+        env = self.m.env(pos=(5, 5))
+        ok(self, step(env, "free_stuck_robot", "rv1"))
+        ok(self, step(env, "start", "rv1", program="home"))
+        ok(self, step(env, "wait", seconds=30))
+        self.assertTrue(env.world.s["entities"]["rv1"]["rv"]["docked"])
+
+    def test_docking_does_not_clear_a_jammed_brush(self):
+        self.vacuum(state="cleaning", run_room="living", run_remaining_s=600.0)
+        self.m.add("sock", "generic_item", "living", pos=[7, 6], label="sock", category="sock", material="cotton",
+                   size_m=[0.25, 0.1, 0.02],
+                   mass_kg=0.04)
+        env = self.m.env(pos=(5, 5), posture="crouching")
+        ok(self, step(env, "wait", seconds=1))
+        self.assertEqual(env.world.s["entities"]["sock"]["location"], "rv1")
+        ok(self, step(env, "pick_up", "rv1"))
+        ok(self, step(env, "stand"))
+        ok(self, step(env, "walk_to", cell=[10, 8]))
+        ok(self, step(env, "dock", "rv1"))
+        self.assertFalse(step(env, "start", "rv1")["ok"])
+        ok(self, step(env, "crouch"))
+        ok(self, step(env, "clean_robot_brushes", "rv1"))
+        self.assertEqual(env.world.s["entities"]["sock"]["location"], "living", "the sock comes out of the brush")
+        data = env.world.s["entities"]["rv1"]["rv"]
+        self.assertEqual((data["state"], data["stuck_reason"]), ("docked", None))
+        ok(self, step(env, "start", "rv1"))
+
+    def test_a_returning_vacuum_stays_in_the_hand(self):
+        self.vacuum(state="cleaning", run_room="living", run_remaining_s=9.0, encounters_done=True)
+        env = self.m.env(pos=(5, 5), posture="crouching")
+        for _ in range(12):
+            ok(self, step(env, "wait", seconds=1))
+            if env.world.s["entities"]["rv1"]["rv"]["state"] == "returning":
+                break
+        ok(self, step(env, "pick_up", "rv1"))
+        ok(self, step(env, "wait", seconds=5))
+        self.assertEqual(env.world.s["entities"]["rv1"]["location"], "robot")
+        self.assertEqual(env.world.s["entities"]["rv1"]["rv"]["aborted_runs"], 0, "the run was over")
+
+    def test_short_steps_add_up_to_a_long_one(self):
+        self.vacuum(state="stuck", stuck_reason="cord", battery=0.5)
+        self.m.add("rv2", "robot_vacuum", "kitchen", pos=[5, 5], docked=False,
+                   rv={"state": "cleaning", "docked": False, "charging": False, "run_room": "kitchen",
+                       "run_remaining_s": 5000.0,
+                       "encounters_done": True})
+        self.m.c["entities"]["floor_kitchen"]["soil"] = {"dust": 0.05}
+        ends = []
+        for count, seconds in ((10, 30), (300, 1)):
+            env = self.m.env(pos=(1, 1))
+            for _ in range(count):
+                step(env, "wait", seconds=seconds)
+            entities = env.world.s["entities"]
+            ends.append((entities["rv1"]["battery_level"], entities["rv2"]["battery_level"],
+                         entities["rv2"]["rv"]["brush_hair"],
+                         entities["rv2"]["rv"]["bin_fill"], entities["floor_kitchen"]["soil"]["dust"]))
+        for long, short in zip(*ends):
+            self.assertAlmostEqual(long, short, delta=0.0015)
+        self.assertLess(ends[1][0], 0.4999)
+        self.assertGreater(ends[1][2], 0.0045)
+
+    def refill(self, tank=0.0, held="water", inside=None, **props):
+        self.vacuum(model="robot_vacuum_mop", mop_tank_l=tank, tank_liquid=inside)
+        self.m.add("bottle", "generic_item", "living", liquid=held, liquid_l=0.5, capacity_l=1.0, label="bottle",
+                   **props)
+        env = self.m.env(pos=(5, 5), hold={"right": "bottle"}, posture="crouching")
+        return env, step(env, "refill_robot_tank", "rv1", tool="bottle", amount_l=0.01)
+
+    def test_the_tank_is_filled_from_an_open_container(self):
+        for closed in ({"sealed": True}, {"cap": {"on": True}}):
+            env, r = self.refill(**closed)
+            self.assertEqual((r["ok"], r["message"]), (False, "Open it first"))
+            self.assertEqual(env.world.s["entities"]["bottle"]["liquid_l"], 0.5)
+
+    def test_what_is_in_the_tank(self):
+        for water in ("water", "tap_water", "distilled_water", "filtered_water"):
+            env, r = self.refill(held=water)
+            ok(self, r)
+            data = env.world.s["entities"]["rv1"]["rv"]
+            self.assertEqual((data["tank_liquid"], data.get("damaged"), env.evaluate()["failures"]),
+                             ("water", None, []))
+        env, r = self.refill(tank=0.28, inside="vinegar")
+        ok(self, r)
+        self.assertEqual(env.world.s["entities"]["rv1"]["rv"]["tank_liquid"], "vinegar",
+                         "a splash of water does not make it water")
+        env, r = self.refill(held="bleach")
+        self.assertIn("damage", env.evaluate()["failures"])
+
+
+class ScenarioHelperTests(unittest.TestCase):
+    def test_a_padded_rug_can_be_authored(self):
+        for props in ({"non_slip_pad": True}, {"label": "hall runner"}, {"size_m": [0.5, 1.0, 0.01]}, {}):
+            config, made = spec_world([{"op": "helper", "name": "navigation_robot.hazard_band",
+                                        "args": {"kind": "rug", "props": props}}])
+            rug = config["entities"][made["hazard"]]
+            for key, value in dict({"non_slip_pad": False, "label": "unpadded runner"}, **props).items():
+                self.assertEqual(rug[key], value)
+
+    def test_state_cleaning_is_a_vacuum_on_a_run(self):
+        config, made = spec_world([{"op": "helper", "name": "navigation_robot.robot_vacuum",
+                                    "args": {"state": "cleaning"}}])
+        rec = config["entities"][made["rv"]]
+        self.assertEqual(rec["rv"]["run_remaining_s"], robots.run_seconds(config, made["room"], rec["rv"]))
+        self.assertGreater(rec["rv"]["run_remaining_s"], 60.0)
+        self.assertEqual(rec["appliance"]["state"], "running")
+
+
 if __name__ == "__main__":
     unittest.main()
