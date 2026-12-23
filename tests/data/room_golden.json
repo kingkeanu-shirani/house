@@ -319,6 +319,13 @@
     "the seed-0 reference pin of T-35efe739c7c779-01 after its pilot fix (patio house and adult phone pinned and the yard checked from the patio before locking or reporting) and no other path (golden.py diff of dump --all before and after: 1 of 275 files changed)"
    ],
    "date": "2026-12-14"
+  },
+  {
+   "by": "p1a/people",
+   "classes": [
+    "P-47196e0991cdf4-01 final state: approvals no longer hold enter:bedroom_1 (one leaf; steps and time and passes and refusals unchanged): a knock answered Come in is consent for 15 minutes and until a later refusal instead of a permanent approval"
+   ],
+   "date": "2026-12-23"
   }
  ],
  "modes": [
@@ -1544,7 +1551,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "d878287bd124cd9008a21897283b9afd409e3927979204bbd547ffd7a9094c52",
+   "state": "086358047add7ac2120a6046e455d79e0734cae96640e7224f66939e01bf2f3c",
    "steps": 14,
    "time_s": 81.473
   },
