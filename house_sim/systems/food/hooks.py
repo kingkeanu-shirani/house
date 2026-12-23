@@ -121,7 +121,7 @@ def _after_place(ctx, result):
             PH.hot_contact(w, eid, dest)
         if M.food(rec) and parent.get("container"):
             from . import mixing as X
-            X.log(w, dest, "add", kind=M.kind(rec), g=round(M.qty(rec), 1))
+            X.log_add(w, dest, rec)
             M.update_fill(w, dest)
             M.conform_to_vessel(w, eid)       # a pile tipped into a bowl takes the bowl's floor
         if rec.get("liner") and (parent.get("category") in ("cookware", "bakeware")):

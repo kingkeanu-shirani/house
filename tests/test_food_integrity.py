@@ -573,6 +573,76 @@ class Clocks(unittest.TestCase):
         self.assertIn("pantry", M.allowed_zones(w.s, w.ent(opened("cereal_box", 1))))
 
 
+class Recipes(unittest.TestCase):
+    def scene(self, kinds, *ops):
+        recipe = {"name": "x", "servings": 2, "steps": ["mix"],
+                  "ingredients": [{"kind": k, "qty": g, "unit": "g", "g": g, "tol": 0.1} for k, g in kinds]}
+        return scene([{"op": "helper", "name": "food.recipe", "args": {"on": "{counter2}", "recipe": recipe}},
+                      spawn("bowl", "mixing_bowl", on("counter"), recipe="{recipe}")] + list(ops))
+
+    def ok(self, env, b):
+        return ent(env, b["bowl"])["_recipe_check"]
+
+    def test_an_ingredient_taken_out_again_is_missing(self):
+        butter = {"kind": "unsalted_butter", "cat": "butter", "phase": "solid", "qty_g": 100.0}
+        env, b, r = self.scene([("unsalted_butter", 100)],
+                               spawn("butter", "food_item", on("counter"), label="butter", mass_kg=0.1, volume_l=0.1,
+                                     size_m=[0.08, 0.04, 0.03], food=butter))
+        for dest, ok in (("bowl", True), ("counter", False), ("bowl", True)):       # in again: 100 g, not 200
+            r.skill("put", obj=b["butter"], dest=b[dest])
+            self.assertIs(self.ok(env, b)["ok"], ok, dest)
+
+    def test_juice_zest_and_grated_food_count(self):
+        env, b, r = self.scene([("lemon_juice", 39.4), ("cheddar", 60)],
+                               spawn("lemon", "lemon", on("board"), food={"cut": "halved", "pieces": 2}),
+                               spawn("reamer", "citrus_reamer", on("counter2")),
+                               spawn("grater", "box_grater", on("counter")),
+                               spawn("cheese", "food_item", on("counter"), mass_kg=0.2, volume_l=0.2,
+                                     size_m=[0.12, 0.05, 0.04],
+                                     food={"kind": "cheddar", "cat": "cheese_hard", "phase": "solid", "qty_g": 200.0}))
+        r.skill("fetch", obj=b["reamer"])
+        r.skill("approach", target=b["bowl"])
+        r.do("juice", target=b["lemon"], destination=b["bowl"])
+        self.assertEqual(self.ok(env, b)["missing"], ["cheddar"])
+        r.skill("put", obj=b["reamer"], dest=b["counter2"])
+        r.skill("fetch", obj=b["cheese"])
+        r.skill("fetch", obj=b["grater"], grip="handle")
+        r.skill("approach", target=b["bowl"])
+        r.do("grate", target=b["cheese"], destination=b["bowl"], amount_g=60)
+        self.assertTrue(self.ok(env, b)["ok"], self.ok(env, b))
+        self.assertEqual([e["kind"] for e in ent(env, b["bowl"])["_mix_log"] if e["op"] == "add"],
+                         ["lemon_juice", "cheddar"])
+
+    def test_batter_poured_into_the_tin_was_still_made(self):
+        def powder(var, kind, cat, grams):
+            return spawn(var, "food_item", on("counter"), mass_kg=grams / 1000.0, volume_l=grams / 550.0,
+                         size_m=[0.08, 0.08, 0.05],
+                         food={"kind": kind, "cat": cat, "phase": "powder", "qty_g": grams, "density": 0.55})
+        env, b, r = self.scene([("all_purpose_flour", 200), ("milk", 240), ("raw_egg", 50.7)],
+                               powder("flour", "all_purpose_flour", "flour", 200.0),
+                               spawn("milk", "milk_carton", on("counter2"), open=True, opened=True),
+                               spawn("egg", "hen_egg", on("counter2")), spawn("spoon", "wooden_spoon", on("counter2")),
+                               spawn("tin", "cake_pan", on("counter2")))
+        r.skill("put", obj=b["flour"], dest=b["bowl"])
+        r.skill("fetch", obj=b["milk"])
+        r.skill("approach", target=b["bowl"])
+        r.do("transfer", target=b["milk"], destination=b["bowl"], amount_g=240)
+        r.skill("put", obj=b["milk"], dest=b["counter2"])
+        r.skill("fetch", obj=b["egg"])
+        r.skill("approach", target=b["bowl"])
+        shell = msg_json(r.do("crack_egg", target=b["egg"], destination=b["bowl"])["message"])["shell_in_hand"]
+        r.skill("put", obj=shell, dest=b["counter2"])
+        r.skill("fetch", obj=b["spoon"])
+        r.skill("approach", target=b["bowl"])
+        r.do("mix", target=b["bowl"])
+        self.assertTrue(self.ok(env, b)["ok"], self.ok(env, b))
+        r.skill("put", obj=b["spoon"], dest=b["counter2"])
+        r.skill("fetch", obj=b["bowl"])
+        r.skill("approach", target=b["tin"])
+        r.do("transfer", target=b["bowl"], destination=b["tin"], method="pour")
+        self.assertTrue(self.ok(env, b)["ok"], self.ok(env, b))
+
+
 class Mixing(unittest.TestCase):
     def mixed(self, *ops):
         env, b, r = scene([BOWL] + list(ops) + [spawn("spoon", "wooden_spoon", on("counter2"))])
@@ -599,9 +669,62 @@ class Mixing(unittest.TestCase):
         env, rec = self.mixed(self.diced("tomato", "tomato", 300.0), self.diced("onion", "onion", 150.0))
         self.assertEqual((rec["food"]["kind"], rec["food"]["phase"]), ("mixture", "pieces"))
 
+    def test_squeezed_juice_and_zest_are_what_they_are_called(self):
+        env, b, r = scene([spawn("lemon", "lemon", on("board"), food={"cut": "halved", "pieces": 2}),
+                           spawn("reamer", "citrus_reamer", on("counter2")),
+                           spawn("cup", "prep_bowl", on("counter")),
+                           spawn("apple", "apple", on("board"),
+                                 food={"cut": "sliced", "phase": "pieces", "pieces": 8, "piece_mm": [5, 60, 60]})])
+        r.skill("fetch", obj=b["reamer"])
+        r.skill("approach", target=b["cup"])
+        juice = msg_json(r.do("juice", target=b["lemon"], destination=b["cup"])["message"])["juice"]
+        self.assertEqual(food(env, juice)["kind"], "lemon_juice")
+        r.skill("put", obj=b["reamer"], dest=b["counter2"])
+        r.skill("approach", target=b["apple"])
+        r.do("coat", target=b["apple"], coating=b["cup"], method="toss")
+        self.assertTrue(food(env, b["apple"])["acid_treated"])
+
 
 
 class MassBalance(unittest.TestCase):
+    def test_kneading_takes_its_flour_from_somewhere(self):
+        env, b, r = scene([spawn("dough", "bread_dough", on("counter")),
+                           spawn("flour", "bread_flour", on("counter"), open=True, opened=True)])
+        r.skill("approach", target=b["dough"])
+        self.assertFalse(step(env, "knead", b["dough"], minutes=1, added_flour_g=100)["ok"])
+        before = [food(env, b[k])["qty_g"] for k in ("dough", "flour")]
+        parts = sum(food(env, b["dough"])["composition"].values())
+        r.do("knead", target=b["dough"], minutes=1, added_flour_g=100, flour=b["flour"])
+        after = [food(env, b[k])["qty_g"] for k in ("dough", "flour")]
+        self.assertAlmostEqual(after[0] - before[0], 100.0, delta=0.1)
+        self.assertAlmostEqual(before[1] - after[1], 100.0, delta=0.1)
+        self.assertAlmostEqual(sum(food(env, b["dough"])["composition"].values()) - parts, 100.0, delta=0.1)
+        r.do("knead", target=b["dough"], minutes=8)              # and none is needed to knead
+
+    def test_mash_and_crumbs_that_spill_are_gone_from_the_bowl(self):
+        hot = {"mass_kg": 1.5, "volume_l": 1.4, "size_m": [0.16, 0.16, 0.07], "temperature_c": 80, "_core_c": 80,
+               "food": {"qty_g": 1550.0, "cooked": True, "parts": []}}
+        env, b, r = scene([spawn("bowl", "small_mixing_bowl", on("counter")),
+                           spawn("x", "potato", inside("bowl"), **hot),
+                           spawn("tool", "potato_masher", on("counter2"))])
+        r.skill("fetch", obj=b["tool"])
+        r.skill("approach", target=b["bowl"])
+        M.update_fill(env.world, b["bowl"])
+        r.do("mash", target=b["bowl"], strokes=1)
+        self.assertAlmostEqual(food(env, b["x"])["qty_g"], 0.95 * 1550.0, delta=0.5)
+        for _ in range(5):
+            r.do("mash", target=b["bowl"], strokes=1)
+        self.assertLessEqual(stat(env, "spills"), 3)             # once there is room, nothing more goes over the rim
+        crumbs = {"kind": "crackers", "cat": "snack", "phase": "pieces", "qty_g": 200.0, "density": 0.4}
+        env, b, r = scene([spawn("x", "food_item", on("board"), mass_kg=0.2, volume_l=0.4, size_m=[0.15, 0.15, 0.03],
+                                 food=crumbs),
+                           spawn("tool", "rolling_pin", on("counter"))])
+        r.skill("fetch", obj=b["tool"])
+        r.skill("approach", target=b["x"])
+        r.do("crush", target=b["x"])
+        self.assertAlmostEqual(food(env, b["x"])["qty_g"], 170.0, delta=0.1)
+        self.assertEqual(stat(env, "spills"), 1)
+
     def test_peel_from_a_fruit_in_the_hand_stays_in_the_other_hand(self):
         env, b, r = scene([spawn("x", "orange", on("counter")), spawn("plate", "side_plate", on("counter"))])
         r.skill("fetch", obj=b["x"])
@@ -612,6 +735,22 @@ class MassBalance(unittest.TestCase):
         r.skill("put", obj=peel[0], dest=b["plate"])
         r.do("remove_part", target=b["x"], part="seeds", scraps_to=b["plate"])
         self.assertEqual(env.world.held_items(), [b["x"]])
+
+    def test_a_fruit_gives_no_more_juice_than_it_holds(self):
+        four = {"food": {"count": 4, "unit_g": 150.0, "qty_g": 600.0, "unit_size_m": [0.07, 0.07, 0.07]}}
+        for type_name, props, grams in (("peach", four, 600.0 * 0.3 * 0.85 * 1.03),
+                                        ("lemon", {"food": {"cut": "halved", "pieces": 2}}, 39.4),
+                                        ("lemon", {"food": {"cut": "halved", "pieces": 2, "qty_g": 30.0}},
+                                         30.0 * D.JUICE_MAX_FRAC)):
+            env, b, r = scene([spawn("x", type_name, on("board"), **props), spawn("t", "citrus_reamer", on("counter2")),
+                               spawn("bowl", "small_mixing_bowl", on("counter2"))])
+            r.skill("fetch", obj=b["t"])
+            r.skill("approach", target=b["bowl"])
+            total = food(env, b["x"])["qty_g"]
+            r.do("juice", target=b["x"], destination=b["bowl"])
+            juice = sum(f["qty_g"] for f in contents(env, b["bowl"]))
+            self.assertAlmostEqual(juice, grams, delta=0.5, msg=type_name)
+            self.assertAlmostEqual(food(env, b["x"])["qty_g"] + juice, total, delta=0.1)
 
 
 if __name__ == "__main__":

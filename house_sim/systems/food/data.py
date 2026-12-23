@@ -237,6 +237,7 @@ HOMOGENEOUS = 0.9
 
 JUICE_ML_PER_UNIT = {"lemon": 45.0, "lime": 28.0, "orange": 85.0, "grapefruit": 170.0}
 ZEST_G_PER_UNIT = {"lemon": 6.0, "lime": 3.0, "orange": 10.0, "grapefruit": 15.0}
+JUICE_MAX_FRAC = 0.56           # share of a fruit's mass that can come out as juice (grapefruit, electric juicer)
 SEEDS_PER_UNIT = {"lemon": 6, "lime": 1, "orange": 8, "grapefruit": 10}
 
 # ----------------------------------------------------------------------

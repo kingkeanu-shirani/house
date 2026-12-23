@@ -1584,21 +1584,44 @@ def policy_issues(state, container, food_ids):
     return out
 
 
+def mixture_of(rec):
+    """{ingredient kind: g} of one food: what went into it, or the food itself when it is of one kind."""
+    f = food(rec) or {}
+    comp = f.get("composition") or {}
+    return dict(comp) if f.get("kind") in comp or f.get("cat") in ("mixture", "dough") else {f.get("kind"): qty(rec)}
+
+
+def recipe_amounts(state, vessel, logs):
+    """{ingredient kind: g} a vessel was given for its dish: what is in it now, or what was in the mixture when it was
+    last mixed (batter poured into the tin was still made; butter taken out again was not put in). An ingredient that
+    is itself a mix (an egg, a vinaigrette) counts by its log entries while its own parts are there."""
+    now = {}
+    for eid in vessel_foods(state, vessel, "in"):
+        for k, grams in sorted(mixture_of(state["entities"][eid]).items()):
+            now[k] = now.get(k, 0.0) + float(grams)
+    rec = state["entities"].get(vessel, {})
+    if rec.get("liquid_l") and rec.get("liquid") in ("water", None):
+        now["water"] = now.get("water", 0.0) + float(rec["liquid_l"]) * 1000.0
+    mixed = next((entry["comp"] for entry in reversed(logs) if entry.get("comp")), {})
+    out = {k: max(now.get(k, 0.0), float(mixed.get(k, 0.0))) for k in sorted(set(now) | set(mixed))}
+    whole = {}
+    for entry in logs:
+        if entry.get("parts") and entry["kind"] not in now and all(out.get(p, 0.0) > 0 for p in entry["parts"]):
+            whole[entry["kind"]] = whole.get(entry["kind"], 0.0) + float(entry.get("g", 0.0))
+    return dict(out, **whole)
+
+
 def recipe_check(state, vessel, recipe):
-    """Compare what went into a vessel (its _mix_log) with a recipe: amounts per ingredient (+/- tolerance,
-    functional substitutes allowed) and ordering constraints [[before_kind, after_kind], ...] where "mix"
+    """Compare what went into a vessel with a recipe: amounts per ingredient (recipe_amounts, +/- tolerance, functional
+    substitutes allowed) and, from its _mix_log, ordering constraints [[before_kind, after_kind], ...] where "mix"
     can name a mixing step: ["cream:butter", "egg"] means butter was creamed before the egg was added."""
     logs = state["entities"].get(vessel, {}).get("_mix_log", []) or []
-    added, order, creamed = {}, [], set()
+    added, order = recipe_amounts(state, vessel, logs), []
     for i, entry in enumerate(logs):
         if entry.get("op") == "add":
-            k = entry.get("kind")
-            added[k] = added.get(k, 0.0) + float(entry.get("g", 0.0))
-            order.append((i, k))
+            order.append((i, entry.get("kind")))
         elif entry.get("op") in ("mix", "whisk") and entry.get("method") == "cream":
-            for k in entry.get("kinds", []):
-                creamed.add(k)
-                order.append((i, "cream:" + k))
+            order.extend((i, "cream:" + k) for k in entry.get("kinds", []))
     out = {"amounts_ok": True, "order_ok": True, "missing": [], "wrong_amount": [], "substituted": []}
     subs = D.SUBSTITUTES
     for item in recipe.get("ingredients", []):

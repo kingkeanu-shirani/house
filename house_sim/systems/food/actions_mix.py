@@ -5,6 +5,7 @@ from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ..core import add_soil, clear_contents_from, mark_contents_from
+from .actions_measure import _source_food
 from . import common as C
 from . import data as D
 from . import mixing as X
@@ -237,13 +238,14 @@ def _mix_common(ctx, capability, method_default, verb):
         tool_factor *= 4.0
     work = strokes * SPEED.get(speed, 1.0) * tool_factor
     method = ctx.args.get("method") or method_default
+    comp = M.mixture_of(w.ent(eid))             # what was mixed, before any of it splashes out
     mix = X.apply_work(w, eid, work, method)
     M.contact(w, tool_id, eid, 0.6)
     M.contact(w, vessel, eid, 0.3)
     lost = _splash(ctx, vessel, eid, speed, tool_id)
     m = w.mut(eid)
     m["food"]["last_stirred_s"] = w.s["time_s"]
-    X.log(w, vessel, verb, method=method, work=round(work, 1), kinds=sorted((m["food"].get("composition") or {}).keys()))
+    X.log(w, vessel, verb, method=method, work=round(work, 1), kinds=sorted(comp), comp=comp)
     M.update_fill(w, vessel)
     return vessel, eid, tool_id, mix, strokes, lost
 
@@ -334,17 +336,18 @@ def stir(ctx):
             M.set_qty(w, foods[0], M.qty(w.ent(foods[0])) - lost)
             M.spill(w, vessel, M.kind(w.ent(foods[0])), lost, "liquid")
             out["sloshed_g"] = round(lost, 1)
-    X.log(w, vessel, "stir", strokes=strokes)
+    X.log(w, vessel, "stir", strokes=strokes, **({"comp": M.mixture_of(w.ent(wet[0]))} if len(wet) == 1 else {}))
     out["temperature_c"] = round(t_mean, 1)
     C.seconds(ctx, 2.0 + strokes * 0.8)
     return out
 
 
 @action("knead", params={"target": "entity", "minutes": {"type": "number", "default": 8, "min": 0.5, "max": 30},
-                         "added_flour_g": {"type": "number", "default": 0, "min": 0, "max": 500}},
+                         "added_flour_g": {"type": "number", "default": 0, "min": 0, "max": 500}, "flour": "?entity"},
         duration=C.duration(480.0), irreversible=True, operates=True, noise=0.1, timing="commanded",
         doc="Knead dough by hand on a lightly floured surface with both hands free (~8-10 min). Gluten develops until it "
-            "passes the windowpane test; extra flour lowers hydration (dry, stiff dough). Cover it afterwards to proof.")
+            "passes the windowpane test; extra flour (added_flour_g, from the open bag or bowl named in flour) lowers "
+            "hydration (dry, stiff dough). Cover it afterwards to proof.")
 @P.perceived_result
 def knead(ctx):
     w = ctx.w
@@ -356,11 +359,12 @@ def knead(ctx):
     minutes = float(ctx.args["minutes"])
     added = float(ctx.args["added_flour_g"])
     if added > 0:
-        m = w.mut(eid)
-        comp = m["food"].setdefault("composition", {})
-        flour_kind = next((k for k in comp if k in X.FLOURS), "all_purpose_flour")
-        comp[flour_kind] = round(comp.get(flour_kind, 0.0) + added, 2)
-        M.set_qty(w, eid, M.qty(m) + added)
+        require(ctx.args.get("flour"), "Name the flour to work in (flour: an open bag or a bowl of it)", "argument")
+        source, srec, _ = _source_food(ctx, ctx.args["flour"])
+        require(M.kind(srec) in X.FLOURS, "That is not flour", "argument")
+        portion, added = M.take(w, source, added)
+        require(added > 0, "There is no flour left in it", "precondition")
+        M.merge_into(w, eid, portion)
         X.reclassify(w, eid)
         surface = rec.get("location")
         if surface in w.s["entities"]:

@@ -18,6 +18,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.physics import is_powered
 from . import common as C
 from . import data as D
+from . import mixing as X
 from . import model as M
 from . import percept as P
 
@@ -906,12 +907,9 @@ def grate(ctx):
     pf["phase"] = "pieces"
     pf.update(extra)
     pf["density"] = round(min(M.density(portion), 0.45), 3)    # loose shreds (1 cup shredded cheese ~ 113 g)
-    if extra.get("smeared"):
-        stuck = grams * 0.15
-        pf["qty_g"] = round(grams - stuck, 2)
-    new = M.deposit(w, portion, dest, "on" if drec.get("surface") and not drec.get("container") else "in")
+    M.resize(portion, grams * (0.85 if extra.get("smeared") else 1.0))      # soft cheese sticks to the grater
+    new = X.add(w, portion, dest, "on" if drec.get("surface") and not drec.get("container") else "in")
     M.contact(w, grater, new, 0.4)
-    M.update_fill(w, dest)
     C.seconds(ctx, 8.0 + grams / 6.0)
     return {"target": fid, "grated": new, "grams": round(grams, 1), "remaining_mm": round(remaining_mm, 1),
             "warning": ctx.data.get("slipped")}
@@ -941,10 +939,11 @@ def zest(ctx):
     pith = 0.03 if (ctx.args.get("pressure") or "light") == "light" else 0.3
     C.tool_touch(ctx, tool_id, fid, 0.6)
     C.touch_food(ctx, fid, 0.4)
-    new = M.spawn_food(w, f["kind"] + "_zest", amount, dest, relation="in" if drec.get("container") else "on",
-                       type_name="food_item", food={"cat": "herb", "phase": "pieces", "rte": True, "density": 0.35,
-                                                     "pith_frac": pith, "cut": "zest"},
-                       perishable=False, allergens=list(rec.get("allergens", [])))
+    made = M.food_record(w, f["kind"] + "_zest", amount, dest, type_name="food_item",
+                         food={"cat": "herb", "phase": "pieces", "rte": True, "density": 0.35, "pith_frac": pith,
+                               "cut": "zest"},
+                         perishable=False, allergens=list(rec.get("allergens", [])))
+    new = X.add(w, made, dest, "in" if drec.get("container") else "on")
     if f.get("waxed") and not f.get("washed"):
         M.add_contam(w, new, "wax", 0.5)
     for k, v in sorted((rec.get("contamination") or {}).items()):
@@ -977,7 +976,8 @@ def juice(ctx):
     tk = w.ent(tool_id).get("tool_kind") if tool_id else "hands"
     efficiency = {"citrus_press": 0.9, "citrus_reamer": 0.85, "electric_juicer": 0.95}.get(tk, 0.6)
     units = max(1, int(f.get("count", 1) or 1))
-    ml = D.JUICE_ML_PER_UNIT.get(f.get("kind"), 0.3 * M.qty(rec)) * units * efficiency
+    ml = D.JUICE_ML_PER_UNIT.get(f.get("kind"), 0.3 * M.qty(rec) / units) * units * efficiency
+    ml = min(ml, D.JUICE_MAX_FRAC * M.qty(rec) / 1.03)      # a small fruit gives no more than it holds
     if f.get("zested"):
         ml *= 0.98
     seeds = 0 if tk == "citrus_press" else D.SEEDS_PER_UNIT.get(f.get("kind"), 4) * units
@@ -991,10 +991,11 @@ def juice(ctx):
     if pulp == "remove" and not strainer:
         pulp = "keep"
     kind_name = f.get("kind", "fruit") + "_juice"
-    new = M.spawn_food(w, kind_name, ml * 1.03, dest, relation="in", type_name="food_item",
-                       food={"cat": "beverage", "phase": "liquid", "rte": True, "density": 1.03, "seeds": seeds,
-                             "pulp": pulp, "acid": True},
-                       perishable=True, life_days=3, allergens=list(rec.get("allergens", [])), storage="fridge")
+    made = M.food_record(w, kind_name, ml * 1.03, dest, type_name="food_item",
+                         food={"cat": "beverage", "phase": "liquid", "rte": True, "density": 1.03, "seeds": seeds,
+                               "pulp": pulp, "acid": True},
+                         perishable=True, life_days=3, allergens=list(rec.get("allergens", [])), storage="fridge")
+    new = X.add(w, made, dest, "in")
     for k, v in sorted((rec.get("contamination") or {}).items()):
         M.add_contam(w, new, k, v * 0.5)
     if tool_id:
@@ -1051,7 +1052,6 @@ def crush(ctx):
         sprayed = 0.15 * M.qty(rec)
         M.set_qty(w, fid, M.qty(rec) - sprayed)
         M.spill(w, fid, f.get("kind", "crumbs"), sprayed, "granular")
-        M.spill(w, w.ent(fid).get("location") or fid, f.get("kind", "crumbs"), sprayed * 0.5, "granular")
     size = max(0.3, (12.0 if force == "light" else 8.0) / math.sqrt(passes))
     extra = {}
     if f.get("kind") == "garlic_clove":
@@ -1161,6 +1161,9 @@ def mash(ctx):
     vessel = tid if not M.food(trec) else trec.get("location")
     if vessel in w.s["entities"] and float(w.ent(vessel).get("fill_level", 0.0)) > 0.9:
         spilled = 0.05 * sum(M.qty(w.ent(f)) for f in foods)
+        for fid in foods:
+            M.set_qty(w, fid, 0.95 * M.qty(w.ent(fid)))
         M.spill(w, vessel, M.kind(w.ent(foods[0])), spilled, "paste")
+        M.update_fill(w, vessel)
     C.seconds(ctx, 3.0 + strokes * 0.6)
     return {"target": tid, "lump_frac": w.ent(foods[0])["food"].get("lump_frac"), "glue": w.ent(foods[0])["food"].get("glue")}

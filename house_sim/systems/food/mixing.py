@@ -78,6 +78,16 @@ def log(w, vessel, op, **data):
     m["_mix_log"] = logs[-80:]
 
 
+def log_add(w, vessel, rec, **data):
+    """Something went into a vessel. An ingredient that is itself a mix (an egg, a vinaigrette) keeps the names of its
+    parts: once stirred in, only they are left to see (model.recipe_amounts)."""
+    f = M.food(rec)
+    comp = f.get("composition") or {}
+    if comp and f.get("kind") not in comp:
+        data["parts"] = sorted(comp)
+    log(w, vessel, "add", kind=f.get("kind"), g=round(float(f.get("qty_g", 0.0)), 1), **data)
+
+
 def absorb_vessel_water(w, vessel, into):
     """Plain water poured by plumbing into a vessel joins the liquid food in it."""
     rec = w.ent(vessel)
@@ -331,11 +341,11 @@ def add(w, rec, vessel, relation=None):
                     mix["h"] = round(h * g_old / max(1.0, g_old + g_new), 4)
                     m["food"]["mix"] = mix
                     reclassify(w, other)
-                log(w, vessel, "add", kind=f.get("kind"), g=round(float(f.get("qty_g", 0.0)), 1))
+                log_add(w, vessel, rec, comp=M.mixture_of(state["entities"][other]))
                 M.update_fill(w, vessel)
                 return other
     eid = M.deposit(w, rec, vessel, relation)
-    log(w, vessel, "add", kind=f.get("kind"), g=round(float(f.get("qty_g", 0.0)), 1))
+    log_add(w, vessel, rec)
     if vessel in state["entities"]:
         M.update_fill(w, vessel)
     return eid
@@ -421,6 +431,6 @@ def blend(w, vessel, seconds, speed="high"):
         lost = 0.1 * total * min(1.0, float(seconds) / 10.0)
         M.set_qty(w, main, total - lost)
         M.spill(w, vessel, f.get("kind", "smoothie"), lost, "liquid")
-    log(w, vessel, "blend", seconds=round(float(seconds), 1), speed=speed)
+    log(w, vessel, "blend", seconds=round(float(seconds), 1), speed=speed, comp=M.mixture_of(w.ent(main)))
     M.update_fill(w, vessel)
     return main
