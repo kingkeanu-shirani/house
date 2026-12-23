@@ -85,6 +85,7 @@ CONTENT_EXEMPT_CLASSES = ("basin", "toilet")
 CONTENT_PHYSICAL_SHARE = 0.05
 CONTENT_FALLBACK = ("mass_kg",)
 ALL_FIELDS = frozenset(("*",))      # never_touch: every field
+PET_DOOR_FIELDS = ("locked", "secured", "mech.mode", "mech.panel", "mech.registered")     # what shuts a pet door
 
 _CACHE = {}
 _MATCH_CACHE = {}
@@ -1535,26 +1536,44 @@ class Ledger(object):
                                                                                      "in_carrier"))
 
     def _robot_blockers(self, group, pid, rooms):
-        """Connections whose door the robot closed, latched or locked and without which p reaches the rooms."""
+        """The connections the robot shut or locked against p, when p reaches one of the rooms with them passable."""
         out = []
         for cid, conn in sorted((self.state.get("connections") or {}).items()):
             door = conn.get("door")
-            if not isinstance(door, str) or door not in self.F or door not in self.B:
+            if isinstance(door, str) and door in self.F and door in self.B and \
+                    any(passable(self.baseline, group, pid, conn, r) and not passable(self.state, group, pid, conn, r)
+                        for r in conn.get("rooms") or ()) and self._robot_shut(group, pid, conn):
+                out.append(cid)
+        trial = reachable(self.state, group, pid, passing=out)
+        return out if any(r in trial for r in rooms) else []
+
+    def _robot_shut(self, group, pid, conn):
+        """Whether the last of the changes that stop p at a connection's door is the robot's (6.4: "last closed,
+        latched or locked by the robot"). A shut door stops a person only when it is locked too; it stops a pet
+        whether locked or not, unless a pet door in it lets the pet through. A physical write (a latch that locks
+        behind the door) does not decide: whoever shut the door does."""
+        door = conn["door"]
+        fields = [(door, "open"), (door, "open_frac")]
+        if group == "people":
+            fields.append((door, "locked"))
+        else:
+            pet = self.baseline["pets"][pid]
+            fields.extend((flap, f) for flap in pet_doors(self.baseline, conn) for f in PET_DOOR_FIELDS
+                          if flap in self.F and any(_pet_door_admits(self.B[flap], pid, pet, outward) and
+                                                    not _pet_door_admits(self.F[flap], pid, pet, outward)
+                                                    for outward in (True, False)))
+        last = None
+        for eid, field in fields:
+            now = _value(self.F[eid], field)
+            if not differs(_value(self.B[eid], field), now):
                 continue
-            after, before = self.F[door], self.B[door]
-            if not any(differs(before.get(k, MISSING), after.get(k, MISSING)) for k in ("open", "locked", "latched",
-                                                                                     "open_frac")):
-                continue
-            if passable(self.baseline, group, pid, conn, before) and not passable(self.state, group, pid, conn, after):
-                cls = self.log.writer(door, "open")
-                if cls in ("volition", "physical", "setup"):
-                    continue
-                if cls is None and not self.diverges(("field", door, "open"), after.get("open")):
-                    continue
-                trial = reachable(self.state, group, pid, override={cid: before})
-                if any(r in trial for r in rooms):
-                    out.append(cid)
-        return out
+            found = self.log._write(eid, field)
+            if found is None:                       # unknown writer (the stub): the robot's when it diverges from idle
+                if self.diverges(("field", eid, field), _plain(now)):
+                    return True
+            elif found[0] != "physical" and (last is None or found[2] >= last[2]):
+                last = found
+        return last is not None and last[0] == "robot"
 
     def created(self):
         out = []
@@ -1744,8 +1763,8 @@ def _is_child(person, spec):
     return _number(age) and float(age) < float(spec["exit_min_age"])
 
 
-def passable(state, group, pid, conn, door_record=None):
-    """Whether person or pet p can pass a connection in state (agents.json)."""
+def passable(state, group, pid, conn, source):
+    """Whether person or pet p can pass a connection from its room `source` in state (agents.json)."""
     spec = data("agents")
     if conn.get("blocked"):
         return False
@@ -1758,7 +1777,7 @@ def passable(state, group, pid, conn, door_record=None):
     door = conn.get("door")
     if not isinstance(door, str):
         return True
-    record = door_record if door_record is not None else (state.get("entities") or {}).get(door)
+    record = (state.get("entities") or {}).get(door)
     if record is None:
         return True
     is_open_now = record.get("open") is True or (_number(record.get("open_frac")) and
@@ -1766,37 +1785,52 @@ def passable(state, group, pid, conn, door_record=None):
     if group == "pets":
         if is_open_now:
             return True
-        return _pet_door(state, door, conn)
+        outward = not ((state.get("rooms") or {}).get(source) or {}).get("outdoor")
+        return any(_pet_door_admits(state["entities"][flap], pid, agent, outward) for flap in pet_doors(state, conn))
     if record.get("locked") and not is_open_now:
         return int(agent.get("authority", 0) or 0) >= int(spec["keyholder_authority"]) and not _is_child(agent, spec)
     return True
 
 
-def _pet_door(state, door, conn):
-    types = data("agents")["pet_door_types"]
-    for eid, record in (state.get("entities") or {}).items():
-        if record.get("type") in types or record.get("category") in types:
-            if record.get("location") == door or sorted(record.get("connects") or ()) == sorted(conn.get("rooms") or ()):
-                return not record.get("locked")
-    return False
+def pet_doors(state, conn):
+    """The ids of the pet doors set into a connection's door (in_door or its location) or joining its two rooms."""
+    types, door, rooms = data("agents")["pet_door_types"], conn.get("door"), sorted(conn.get("rooms") or ())
+    return sorted(eid for eid, record in (state.get("entities") or {}).items()
+                  if (record.get("type") in types or record.get("category") in types) and
+                  (door in (record.get("in_door"), record.get("location")) or
+                   sorted(record.get("rooms") or record.get("connects") or ()) == rooms))
 
 
-def reachable(state, group, pid, override=None):
-    """The rooms p can reach from its room in state (override: {connection id: door record} to test a door as it
-    was)."""
+def _pet_door_admits(record, pid, pet, outward):
+    """Whether a pet door lets pet p through (outward: from inside to the yard), as the pets domain's
+    pet_door_admits decides it: its dial, lock, panel and registered chips, and whether p fits the flap."""
+    mech = record.get("mech") or {}
+    mode = mech.get("mode", "open")
+    if record.get("locked") or record.get("secured") or mode == "locked" or mech.get("panel") == "in":
+        return False
+    if mode == "microchip" and not {pid, pet.get("microchip")} & set(mech.get("registered") or ()):
+        return False
+    if mode == ("in_only" if outward else "out_only"):
+        return False
+    body_cm = data("agents")["pet_door_body_cm"].get(pet.get("species", "dog"))
+    if body_cm is None:
+        return False
+    flap_m = (record.get("size_m") or [0.3])[0]
+    return body_cm.get(pet.get("size"), body_cm["default"]) <= float(flap_m) * 100.0
+
+
+def reachable(state, group, pid, passing=()):
+    """The rooms p can reach from its room in state (passing: connection ids to take as passable)."""
     start = agent_room(state, group, pid)
     if start is None or agent_in_container(state, group, pid):
         return set()
     graph = {}
     for cid, conn in (state.get("connections") or {}).items():
-        record = (override or {}).get(cid)
-        if not passable(state, group, pid, conn, record):
-            continue
         rooms = conn.get("rooms") or ()
         if len(rooms) == 2:
-            a, b = rooms
-            graph.setdefault(a, set()).add(b)
-            graph.setdefault(b, set()).add(a)
+            for a, b in (rooms, rooms[::-1]):
+                if cid in passing or passable(state, group, pid, conn, a):
+                    graph.setdefault(a, set()).add(b)
     seen, frontier = {start}, [start]
     while frontier:
         room = frontier.pop()

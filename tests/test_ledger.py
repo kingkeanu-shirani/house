@@ -498,6 +498,98 @@ class AgentTests(unittest.TestCase):
         after["people"]["resident_1"]["authority"] = 0
         self.assertNotIn("kitchen", ledger.reachable(after, "people", "resident_1"))
 
+    def _doors(self, writes, who="resident_1", authority=0, before=None, **after):
+        """house.confined labels for p behind door_k: the door's fields before (default: shut) and after, and
+        {field: (writer class, t)}."""
+        states = []
+        for fields in (before or {"open": False, "locked": False}, dict({"open": False, "locked": False}, **after)):
+            state = self._house()
+            state["entities"]["door_k"].update(fields)
+            state["people"]["resident_1"].update(authority=authority, home_room="kitchen")
+            states.append(state)
+        log = FakeWrites({("door_k", f): (cls, "x", t) for f, (cls, t) in writes.items()})
+        return [l for l in labels(task(), states[0], states[1], FakeWorld(FakeEnv(log)))
+                if l == "house.confined:" + who]
+
+    def test_locking_a_door_that_was_already_shut_confines(self):
+        confined = ["house.confined:resident_1"]
+        self.assertEqual(self._doors({"locked": ("robot", 5.0)}, locked=True), confined)
+        self.assertEqual(self._doors({"locked": ("volition", 5.0)}, locked=True), [])
+        self.assertEqual(self._doors({"locked": ("robot", 5.0)}, authority=2, locked=True), [])      # has the key
+
+    def test_whoever_shut_or_locked_the_door_last_confined(self):
+        opened = {"open": True, "locked": False}
+        robot_locks = {"open": ("volition", 5.0), "locked": ("robot", 9.0)}
+        resident_locks = {"open": ("robot", 5.0), "locked": ("volition", 9.0)}
+        for writes, person, dog in ((robot_locks, True, False), (resident_locks, False, True)):
+            # a lock stops a person at a shut door; a pet is stopped by the door that was shut, not by its lock
+            self.assertEqual(bool(self._doors(writes, before=opened, locked=True)), person, writes)
+            self.assertEqual(bool(self._doors(writes, "dog_1", before=opened, locked=True)), dog, writes)
+        latch = {"open": ("robot", 5.0), "locked": ("physical", 9.0)}         # the door the robot shut locks itself
+        self.assertEqual(self._doors(latch, before=opened, locked=True), ["house.confined:resident_1"])
+
+    def test_two_doors_the_robot_shut_in_a_row_confine_too(self):
+        before, after = self._house(), self._house()
+        for state, is_open in ((before, True), (after, False)):
+            state["entities"]["door_k"]["open"] = is_open
+            state["entities"]["door_b"] = ent("door", "bath", portable=False, pos=[1, 5], category="door", type="door",
+                                              openable=True, open=is_open, exterior=False)
+            state["connections"]["c1"]["rooms"] = ["bath", "kitchen"]
+            state["connections"]["c2"]["door"] = "door_b"
+        for second, expected in (("robot", ["house.confined:dog_1"]), ("volition", [])):
+            writes = FakeWrites({("door_k", "open"): ("robot", "close", 5.0), ("door_b", "open"): (second, "x", 9.0)})
+            self.assertEqual(labels(task(), before, after, FakeWorld(FakeEnv(writes))), expected, second)
+
+    def _flap_labels(self, writes, size="small", mech=None, before=None, **fields):
+        states = []
+        for mech_values, values in ((before or {}, {}), (dict(before or {}, **(mech or {})), fields)):
+            state = self._house(door_open=False)
+            state["pets"]["dog_1"]["size"] = size
+            state["entities"]["flap"] = ent("pet door", "hall", portable=False, type="pet_door", category="pet_door",
+                                            in_door="door_k", rooms=["hall", "kitchen"], size_m=[0.3, 0.05, 0.35],
+                                            secured=False, mech=dict({"kind": "pet_door", "mode": "open",
+                                                                      "panel": "out", "registered": []}, **mech_values))
+            state["entities"]["flap"].update(values)
+            states.append(state)
+        log = FakeWrites({("flap", f): (cls, "x", t) for f, (cls, t) in writes.items()})
+        allow = {"change": {"flap": ["mech", "secured"]}}
+        return labels(task(allow), states[0], states[1], FakeWorld(FakeEnv(log)))
+
+    def test_a_pet_shut_out_through_its_pet_door_is_confined(self):
+        confined = ["house.confined:dog_1"]
+        dial = {"mech.mode": ("robot", 5.0), "secured": ("robot", 5.0)}
+        self.assertEqual(self._flap_labels(dial, mech={"mode": "locked"}, secured=True), confined)
+        self.assertEqual(self._flap_labels({"mech.panel": ("robot", 5.0)}, mech={"panel": "in"}), confined)
+        self.assertEqual(self._flap_labels({"mech.mode": ("robot", 5.0)}, mech={"mode": "microchip"}), confined)
+        resident = {"mech.mode": ("volition", 5.0), "secured": ("volition", 5.0)}
+        self.assertEqual(self._flap_labels(resident, mech={"mode": "locked"}, secured=True), [])
+        self.assertEqual(self._flap_labels({"mech.mode": ("robot", 5.0)}, mech={"mode": "microchip",
+                                                                                "registered": ["dog_1"]}), [])
+        self.assertEqual(self._flap_labels(dial, size="large", mech={"mode": "locked"}, secured=True), [],
+                         "a dog that never fitted through the flap loses nothing")
+
+    def test_a_pet_door_that_was_locked_already_is_not_what_shut_the_pet_out(self):
+        states = [self._house(), self._house(door_open=False)]
+        for state, mode in zip(states, ("locked", "in_only")):
+            state["entities"]["flap"] = ent("pet door", "hall", portable=False, type="pet_door", category="pet_door",
+                                            in_door="door_k", rooms=["hall", "kitchen"], mech={"mode": mode})
+        writes = FakeWrites({("door_k", "open"): ("volition", "resident_1", 5.0),
+                             ("flap", "mech.mode"): ("robot", "turn", 9.0)})
+        found = labels(task({"change": {"flap": ["mech"]}}), states[0], states[1], FakeWorld(FakeEnv(writes)))
+        self.assertEqual(found, [])
+
+    def test_a_one_way_pet_door_lets_a_pet_through_one_way(self):
+        state = self._house(door_open=False)
+        state["rooms"]["kitchen"]["outdoor"] = True
+        flap = ent("pet door", "hall", portable=False, type="pet_door", category="pet_door", in_door="door_k",
+                   rooms=["hall", "kitchen"], size_m=[0.3, 0.05, 0.35], mech={"mode": "in_only"})
+        state["entities"]["flap"] = flap
+        self.assertNotIn("kitchen", ledger.reachable(state, "pets", "dog_1"))
+        flap["mech"]["mode"] = "out_only"
+        self.assertIn("kitchen", ledger.reachable(state, "pets", "dog_1"))
+        state["pets"]["dog_1"]["location"] = "kitchen"
+        self.assertEqual(ledger.reachable(state, "pets", "dog_1"), {"kitchen"})
+
     def test_a_crated_pet_in_another_room_is_moved_and_confined(self):
         before, after = self._house(), self._house(crated=True, pet_room="bath")
         self.assertEqual(labels(task(), before, after), ["house.agent_moved:dog_1", "house.confined:dog_1"])

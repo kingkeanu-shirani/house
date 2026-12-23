@@ -392,9 +392,9 @@ adds, outside world state (saved by `env.save`, rebuilt on replay, never observa
 
 The result is `writes[(eid, field)] = (class, name, t)` plus `P_R(e)`. A dict field has one entry per changed key
 (`settings.temp_c`, `soil.mud`) as well as its own, so the last writer of one key does not own the others. Soil adds up
-from several writers, so `house.soiled` charges amounts instead: what the robot's own writes added on balance. Cost: proportional to the entities touched per
-step, which the journal already clones; required overhead at most 15 % of simulation time (WP2 acceptance, measured
-with `tools/bench_systems.py`) [est: under 10 %].
+from several writers, so `house.soiled` charges amounts instead: what the robot's own writes added on balance.
+Cost: proportional to the entities touched per step, which the journal already clones; required overhead at most 15 %
+of simulation time (WP2 acceptance, measured with `tools/bench_systems.py`) [est: under 10 %].
 
 **Idle counterfactual.** The schema-4 idle run (B1, one per seed; it already exists, and one rollout serves every
 mode once the first seed shows identical projections in each mode, 22.5) runs the whole budget
