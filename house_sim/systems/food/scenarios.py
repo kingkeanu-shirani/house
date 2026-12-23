@@ -823,12 +823,23 @@ def groceries(ctx, on, items, bags=2, frozen_temp_c=-12.0, chilled_temp_c=7.0):
     return out
 
 
+EATER_KEYS = frozenset(("id", "label", "role", "age", "room", "allergies", "diet", "dislikes", "likes", "orders",
+                        "texture", "sodium_limit_mg", "vulnerable"))
+
+
 @scenario_helper("food.eaters")
 def eaters(ctx, people):
     """people: [{"id": "child_1", "role": "child", "age": 2, "room": "kitchen", "allergies": [...], "diet": [...],
-    "dislikes": [...], "orders": {...}}]. Creates or updates residents; returns {id: id}."""
+    "dislikes": [...], "orders": {...}, "texture": "soft_bite_sized", "sodium_limit_mg": 500, "vulnerable": True}].
+    Creates or updates residents; returns {id: id}. A limit on what someone eats joins their diet, so that asking them
+    tells it."""
     out = {}
     for spec in people:
+        unknown = sorted(set(spec) - EATER_KEYS)
+        if unknown:
+            raise SpecError("food.eaters: unknown key(s) " + ", ".join(unknown))
+        if spec.get("texture") is not None and spec["texture"] not in D.TEXTURE_MAX_MM:
+            raise SpecError("food.eaters: unknown texture {!r}".format(spec["texture"]))
         pid = spec["id"]
         rec = ctx.config.setdefault("people", {}).setdefault(pid, {
             "label": spec.get("label", pid.replace("_", " ").title()), "role": spec.get("role", "adult"),
@@ -842,9 +853,13 @@ def eaters(ctx, people):
         for key in ("allergies", "diet"):
             if key in spec:
                 rec[key] = list(spec[key])
+        limits = (["texture:" + spec["texture"]] if spec.get("texture") else []) + \
+            (["low_sodium"] if spec.get("sodium_limit_mg") else []) + (["vulnerable"] if spec.get("vulnerable") else [])
+        if limits:
+            rec["diet"] = sorted(M.profile(ctx.config, pid)["diet"] | set(limits))
         prefs = rec.setdefault("preferences", {})
         food_prefs = prefs.setdefault("food", {})
-        for key in ("dislikes", "likes", "orders"):
+        for key in ("dislikes", "likes", "orders", "sodium_limit_mg"):
             if key in spec:
                 food_prefs[key] = copy.deepcopy(spec[key])
         if "room" in spec:

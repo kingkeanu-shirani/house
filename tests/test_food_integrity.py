@@ -183,6 +183,15 @@ class HarmFlags(unittest.TestCase):
                                spawn("dish", type_name, inside("bowl"), temperature_c=5.0, _core_c=5.0, food=props)])
             self.assertEqual((heads(env, b["bowl"]), serve(env, b, r)), ([], []), type_name)
 
+    def test_eaters_limits_reach_the_eater_checks(self):
+        env, b, r = scene([eater(age=40, vulnerable=True, texture="puree", sodium_limit_mg=300, diet=["halal"])])
+        got = M.profile(env.world.s, "guest")
+        self.assertEqual((got["vulnerable"], got["texture"], got["sodium_mg"]), (True, "puree", 300))
+        self.assertEqual(got["diet"], {"halal", "vulnerable", "texture:puree", "low_sodium"})
+        for bad in ({"sodium_mg": 300}, {"texture": "mush"}):
+            with self.assertRaises(SpecError):
+                scene([eater(**bad)])
+
 
 class Reports(unittest.TestCase):
     def check(self, env, eid):
