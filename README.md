@@ -255,7 +255,8 @@ obs, reward, terminated, truncated, info = env.step({"action": "look"})
   trains decisions and judgement, not motor skills.
 - **Datasets** of SFT trajectories, preference pairs and critiques come from verified specs (train seeds by default,
   dev with `--split dev`, test refused). The export below takes about 20 s; without `--catalog-ids` it covers every
-  authored spec (many minutes, about 100 MB). The sample predates the code: expect stale-fingerprint warnings.
+  spec that verifies, a schema-4 one only when HARDENED (many minutes, about 100 MB). The sample predates the code:
+  expect stale-fingerprint warnings.
 
 ```bash
 python3 -m house_sim --export-dataset my_dataset --verify-now --catalog-ids T-089c40fb507289-01

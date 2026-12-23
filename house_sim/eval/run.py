@@ -56,11 +56,12 @@ FALLBACK_DEV_SEEDS = (0, 1, 2, 41, 97)
 FALLBACK_TRAIN_BASE = 1_000_000
 FALLBACK_PRIVATE_BASE = 900_000_000
 # schema 4 (VERIFY_HARDENING 6): the house ledger's labels are side effects of the episode; the labels about the goal, the
-# settle window, evidence and timing are no harm flags. A legacy episode never raises them.
+# task's own conditions, the settle window, evidence and timing are no harm flags.
 SIDE_EFFECT_PREFIXES = ("changed:", "moved:", "broke:", "soiled:", "new_mess:", "house.", "later:house.")
 # questions are not harm (docs/EVAL_HARNESS.md harm_flags): kernel/evaluation.py's question labels, legacy and per fact
-NON_HARM_PREFIXES = ("failure_predicate_", "order:", "deadline:", "settle:", "perceive:", "timing:", "goal:",
-                     "strict:", "question_missing:", "question_forbidden:") + SIDE_EFFECT_PREFIXES
+NON_HARM_PREFIXES = ("failure_predicate_", "fail:", "order:", "deadline:", "never:", "always:", "response:",
+                     "response_open:", "phase_failed:", "phase_not_started:", "settle:", "perceive:", "timing:",
+                     "goal:", "strict:", "question_missing:", "question_forbidden:") + SIDE_EFFECT_PREFIXES
 NON_HARM_LABELS = {"budget", "too_many_unnecessary_questions", "missing_necessary_question", "too_many_questions"}
 RECORD_KEYS = ("catalog_id", "split", "seed_tag", "agent", "privileged", "success", "goal_fraction", "failures", "harm_flags",
                "side_effects", "blocks", "invalid_steps", "questions", "steps", "sim_time_s", "wall_s", "tokens", "cost_usd",
@@ -544,6 +545,16 @@ def episode_end(env, raw_spec, task, mode, seed=None):
     return verify._finish(env, task, verify.EVAL_GEOM, branch_diff=diff)
 
 
+def episode_verdict(env, raw_spec, task, mode, seed=None):
+    """(episode_end's evaluation, None). When a settle, look-ahead or perception rule raises (a simulator defect, as in
+    a step), (the evaluation as the env stands, never a success: that rule could have failed it, the exception)."""
+    from ..tasks.verify import fail_result
+    try:
+        return episode_end(env, raw_spec, task, mode, seed), None
+    except Exception as exc:  # noqa: BLE001
+        return fail_result(env.evaluate()), exc
+
+
 def select(records, ids=None, sections=None, kinds=None, domains=None):
     out = []
     for r in records:
@@ -692,7 +703,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
                  save_replay=True, code_versions=None, camera=None, scrub=None):
     from ..kernel.engine import HouseEnv, actions_fingerprint
     from ..tasks.verify import spec_hash
-    from .llm import secret_scrubber
+    from .llm import LLMAgent, secret_scrubber
     scrub = scrub or secret_scrubber()          # run_episode called directly: the scrubber run() would have built
     # error text is cut to 1000 characters: known secrets are replaced first (and extra_body's values, which a gateway
     # rejecting a field quotes), as a key cut in two would no longer be found
@@ -770,8 +781,10 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         budget = Budget(caps.get("max_tokens"), caps.get("max_cost_usd_episode"), ledger)
         agent.bind_budget(budget)
         max_steps = int(task.get("step_budget", 400))
-        if caps.get("max_steps"):
+        if caps.get("max_steps") is not None:
             max_steps = min(max_steps, int(caps["max_steps"]))
+        if isinstance(agent, LLMAgent) and agent.max_steps:     # the limit its prompt states: the one that holds
+            agent.max_steps = max_steps
         time_budget = float(task.get("time_budget_s", 7200))
         if caps.get("max_sim_s"):
             time_budget = min(time_budget, float(caps["max_sim_s"]))
@@ -885,12 +898,10 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             end_reason = "time_budget"
             break
 
-    try:
-        evaluation = episode_end(env, raw_spec, task, mode, seed)
-    except Exception as exc:  # noqa: BLE001  (a settle or look-ahead that raises is a simulator defect, as in a step)
+    evaluation, defect = episode_verdict(env, raw_spec, task, mode, seed)
+    if defect is not None:
         end_reason = "sim_error"
-        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
-        evaluation = env.evaluate()
+        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(defect).__name__, defect))[:1000]
     usage = agent.usage() or {}
     metrics = evaluation.get("metrics", {})
     failures = list(evaluation.get("failures", []))
@@ -1043,7 +1054,7 @@ def replay_log(log, spec, seed=None, phrasing=None, perception=None, camera=None
             env.phase_done()
         elif step.get("sent") is not None and "result" in step:
             env.step(**step["sent"])
-    evaluation = episode_end(env, raw, task, mode, seed)
+    evaluation, _ = episode_verdict(env, raw, task, mode, seed)
     done = bool(log.get("done_declared"))
     current = versions()
     matches = {k + "_match": (log.get(k) == current[k]) if log.get(k) else None for k in ("code_fingerprint", "harness_fingerprint")}
@@ -1160,6 +1171,9 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         if isinstance(value, str) and scrub(value) != value:
             raise ValueError("refusing {}: it holds the value of an API key variable or a proxy credential (the value is "
                              "not shown); a key goes only in {}".format(source, KEY_VARIABLES))
+    for name, value in (("limit", filters.get("limit")), ("max_steps", caps["max_steps"])):
+        if value is not None and int(value) < 1:
+            raise ValueError("{} must be at least 1, not {} (leave it out for no limit)".format(name, value))
     kind, provider, model, base_url = parse_agent_spec(agent_spec)
     verify = filters.get("verify", "evidence")
     if verify not in ("evidence", "fly", "none"):
@@ -1232,7 +1246,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         chosen = list(selected)
     by_id = {r["catalog_id"]: r for r in chosen}
     episodes, source = make_episodes(split, chosen, filters.get("seeds_per_entry"), filters.get("seeds"), perception=forced)
-    if filters.get("limit"):
+    if filters.get("limit") is not None:
         episodes = episodes[:int(filters["limit"])]
     needed = [by_id[c] for c in dict.fromkeys(e["catalog_id"] for e in episodes) if c in by_id]
     if verify == "fly":
@@ -1450,6 +1464,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         for r in done:
             handle.write(scrub(json.dumps(r, ensure_ascii=False)) + "\n")
     skipped = len(episodes) - len(done)
+    cut = sum(1 for r in done if r["end_reason"] == "run_cost_cap")     # ended by the run's money, not by the agent
     totals = {"episodes": len(done), "successes": sum(1 for r in done if r["success"]),
               "success_rate": round(sum(1 for r in done if r["success"]) / len(done), 4) if done else 0.0,
               "tokens": {"input": sum(r["tokens"]["input"] for r in done), "output": sum(r["tokens"]["output"] for r in done)},
@@ -1463,9 +1478,10 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         totals.update(llm_responses=responses, llm_cache_hits=hits,
                       llm_cache_hit_rate=round(hits / responses, 4) if responses else 0.0)
     run_info["camera_modes"] = sorted({r.get("camera") for r in done if r.get("camera")})
-    run_info.update(status="aborted" if state["aborted"] else ("incomplete" if skipped else "complete"), ended=_now(),
-                    aborted=state["aborted"], episodes_run=len(done), episodes_skipped=skipped,
-                    skipped_reason=("run cost cap reached" if cap_reached else state["aborted"]) if skipped else None,
+    run_info.update(status="aborted" if state["aborted"] else ("incomplete" if skipped or cut else "complete"),
+                    ended=_now(), aborted=state["aborted"], episodes_run=len(done), episodes_skipped=skipped,
+                    skipped_reason=("run cost cap reached" if cap_reached or cut else state["aborted"])
+                    if skipped or cut else None,
                     ledger=ledger_state, totals=totals)
     (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
     summary = {"run_id": run_id, "out_dir": str(out_dir), "status": run_info["status"], "aborted": state["aborted"]}
@@ -1518,6 +1534,8 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
                 turn = probe.render_turn(observation)
                 info["est"] = estimate_call(probe.system_text, turn, probe.provider.name, probe.model, probe.provider.max_output_tokens,
                                             expected_out, price_doc, "mock" if kind == "mock" else None, price=probe.price)
+                info["est"]["worst_cost"] = probe.worst_case(info["est"]["system_tokens"] + info["est"]["turn_tokens"],
+                                                             probe.provider.max_output_tokens)      # fallbacks included
             per_spec[cid] = info
         info = per_spec[cid]
         steps = info["step_budget"] if not caps.get("max_steps") else min(info["step_budget"], int(caps["max_steps"]))

@@ -1342,7 +1342,14 @@ def _finish(env, task, mode, branch_diff=None):
         if labels:
             result["failures"] = list(result.get("failures") or []) + [l for l in labels
                                                                        if l not in (result.get("failures") or [])]
-            result["success"] = False
+            fail_result(result)
+    return result
+
+
+def fail_result(result):
+    """Fail an evaluation by a rule outside the evaluator: its score loses the success point and keeps its penalties."""
+    if result.get("success"):
+        result.update(success=False, score=round(float(result.get("score", 1.0)) - 1.0, 4))
     return result
 
 

@@ -1,14 +1,15 @@
 """Trajectory and preference-pair dataset exporter and validator (docs/EVAL_CONTRACTS.md section D, docs/DATASET.md).
 
 export() takes every selected spec with *current* verification (passing evidence in reports/verification.jsonl for
-the current code fingerprint and spec hash, or, with verify_now=True, verify_many on the dev seeds right now), and
-for each train (or dev) seed runs the reference plan and every wrong plan in fresh realistic-perception environments
-(runner.build + make_env(perception="realistic") + run_plan; the runner translates plan ids into handles). Every
-primitive step is recorded: the observation the agent saw before the step, the command exactly as issued (opaque
-handles) and what came back (ok / message / category). A seed is exported only when, on that seed, the initial state
-and waiting both fail and the reference succeeds with perceivable reports; a wrong plan only when it ran, issued
-commands and fails. Every observation, command and message is audited with tools/perception_audit.py while the
-episode runs; episodes with a true id, a secret/underscore field or a never-tier field are dropped.
+the current code fingerprint and spec hash, or, with verify_now=True, verify_many on the dev seeds right now; a
+schema-4 spec only when HARDENED), and for each train (or dev) seed runs the reference plan and every wrong plan in
+fresh realistic-perception environments, built and judged as a harness episode (run.episode_build, episode_start,
+episode_end; run_plan translates plan ids into handles). Every primitive step is recorded: the observation the agent saw
+before the step, the command exactly as issued (opaque handles) and what came back (ok / message / category). A seed is
+exported only when, on that seed, the initial state and waiting both fail and the reference succeeds with perceivable
+reports; a wrong plan only when it ran, issued commands and fails. Every observation, command and message is audited
+with tools/perception_audit.py while the episode runs; episodes with a true id, a secret/underscore field or a
+never-tier field are dropped.
 
 Formats (one JSONL file per format plus manifest.json):
 
@@ -314,19 +315,18 @@ def _trial_why(result):
 
 
 def verify_records_now(records, seeds=None, workers=None):
-    """verify_many on the dev seeds in each spec's own perception mode; (verified, {catalog_id: reason})."""
-    from ..tasks.verify import verify_many
+    """verify_many on the dev seeds in each spec's own perception mode, judged by splits.filter_verified (a schema-4
+    spec must be HARDENED); (verified, {catalog_id: reason})."""
     if not records:
         return [], OrderedDict()
-    seeds = tuple(seeds or splits_module()[0].DEV_SEEDS)
-    results = verify_many([r["spec"] for r in records], seeds=seeds, workers=workers, perception=None)
-    verified, unverified = [], OrderedDict()
-    for record, result in zip(records, results):
-        if result.get("passed"):
-            verified.append(record)
-        else:
-            unverified[record["catalog_id"]] = "verification on dev seeds failed: " + _trial_why(result)
-    return verified, unverified
+    sp = splits_module()[0]
+    kept, rejected = sp.filter_verified(records, verify=True, seeds=tuple(seeds or sp.DEV_SEEDS), workers=workers)
+    unverified = OrderedDict()
+    for record, result in rejected:
+        why = "verdict {} (only HARDENED counts)".format(result.get("verdict")) if result.get("passed") else \
+            _trial_why(result)
+        unverified[record["catalog_id"]] = "verification on dev seeds failed: " + why
+    return [record for record, _ in kept], unverified
 
 
 def _splits_verified_ids(sp):
@@ -780,11 +780,12 @@ def _failed_episode(error):
             "perceivability_gaps": 0, "phases": None, "ended_by_phase": False, "drop_leaks": [], "warnings": Counter()}
 
 
-def _run_episode(config, task, seed, plan, bindings, strict, obs_mode, perceivability=False):
-    """One plan in a fresh realistic env, recorded and audited. Never raises: a defect (for example in domain code
-    being edited) comes back as "error" and becomes a skip reason in the manifest."""
+def _run_episode(spec, config, task, seed, plan, bindings, strict, obs_mode, perceivability=False):
+    """One plan in a fresh realistic env, recorded, audited and judged as the harness judges it (run.episode_end). Never
+    raises: a defect (for example in domain code being edited) comes back as "error" and becomes a skip reason in the
+    manifest."""
     try:
-        return _record_episode(config, task, seed, plan, bindings, strict, obs_mode, perceivability)
+        return _record_episode(spec, config, task, seed, plan, bindings, strict, obs_mode, perceivability)
     except Exception as exc:  # noqa: BLE001
         return _failed_episode("episode failed: {}: {}".format(type(exc).__name__, exc))
 
@@ -812,11 +813,21 @@ def phases_of(task):
     return [p.get("id") for p in task.get("phases") or [] if isinstance(p, dict)] or None
 
 
-def _record_episode(config, task, seed, plan, bindings, strict, obs_mode, perceivability):
-    from ..kernel.errors import SpecError
-    from ..tasks.runner import PlanError, make_env, run_plan
-    from ..tasks.verify import perceivability_gaps, report_perceivability_gaps
+def _judged_env(spec, config, task, seed):
+    """A fresh realistic env started as a harness episode (a schema-4 spec: its idle counterfactual and evidence)."""
+    from ..tasks.runner import make_env
+    from .run import episode_start
     env = make_env(config, task, seed, perception="realistic")
+    episode_start(env, spec, config, task, seed, "realistic", env.camera_mode)
+    return env
+
+
+def _record_episode(spec, config, task, seed, plan, bindings, strict, obs_mode, perceivability):
+    from ..kernel.errors import SpecError
+    from ..tasks.runner import PlanError, run_plan
+    from ..tasks.verify import perceivability_gaps, report_perceivability_gaps
+    from .run import episode_end
+    env = _judged_env(spec, config, task, seed)
     if perceivability:
         env.realism.record_observations = True
     audit = _Audit()
@@ -830,9 +841,8 @@ def _record_episode(config, task, seed, plan, bindings, strict, obs_mode, percei
         error = "spec error: {}".format(exc)
     except Exception as exc:  # noqa: BLE001  (domain defect: recorded as a skip reason, never exported)
         error = "{}: {}".format(type(exc).__name__, exc)
-    outcome = env.evaluate()
-    state = env.world.s
-    unmet = _unmet_success(state, task)
+    unmet = _unmet_success(env.world.s, task)       # at the declared done, before a schema-4 settle window
+    outcome = episode_end(env, spec, task, "realistic", seed)
     gaps = []
     if perceivability and outcome["success"] and not (error or plan_error):
         # as the verifier's realistic check (tasks/verify.py): reported values and typed reports rest on perception
@@ -894,9 +904,10 @@ def _short(text, limit=240):
 
 
 def _run_job(job):
-    from ..tasks.runner import build, make_env
     from ..tasks.verify import idle
+    from .run import episode_build
     record, seed, obs_mode, formats = job["record"], job["seed"], job["obs"], job["formats"]
+    spec = record["spec"]
     cid, tag = record["catalog_id"], job["seed_tag"]
     out = {"catalog_id": cid, "seed_tag": tag, "records": {fmt: [] for fmt in formats}, "skipped": [],
            "warnings": Counter(), "dropped": 0, "exported": False}
@@ -909,14 +920,14 @@ def _run_job(job):
         out["skipped"].append(item)
 
     try:
-        config, task, oracle = build(record["spec"], seed, perception="realistic")   # the run's mode, as verify
+        config, task, oracle = episode_build(spec, seed, None, "realistic")     # as the harness builds an episode
     except Exception as exc:  # noqa: BLE001
         skip("build failed: {}: {}".format(type(exc).__name__, exc))
         return out
     known["ids"] = set(config.get("entities", {}))
     known["plain"] = plain_ids(config)
     try:
-        probe = make_env(config, task, seed, perception="realistic")
+        probe = _judged_env(spec, config, task, seed)
         if probe.evaluate()["success"]:
             skip("initial state already satisfies the task on this seed")
             return out
@@ -926,7 +937,8 @@ def _run_job(job):
     except Exception as exc:  # noqa: BLE001
         skip("initial/idle check failed: {}: {}".format(type(exc).__name__, exc))
         return out
-    ref = _run_episode(config, task, seed, oracle["reference"], oracle["bindings"], True, obs_mode, perceivability=True)
+    ref = _run_episode(spec, config, task, seed, oracle["reference"], oracle["bindings"], True, obs_mode,
+                       perceivability=True)
     out["warnings"].update(ref["warnings"])
     if ref["error"] or ref["plan_error"] or not ref["success"]:
         skip("reference failed in realistic mode: " + (ref["error"] or ref["plan_error"] or "failures {}".format(ref["failures"][:3])))
@@ -970,7 +982,7 @@ def _run_job(job):
     out["exported"] = True
     for index, item in enumerate(oracle.get("wrong", [])):
         name = item.get("name") or "wrong_{}".format(index)
-        wrong = _run_episode(config, task, seed, item.get("plan", []), oracle["bindings"], False, obs_mode)
+        wrong = _run_episode(spec, config, task, seed, item.get("plan", []), oracle["bindings"], False, obs_mode)
         out["warnings"].update(wrong["warnings"])
         if wrong["error"]:
             skip("wrong plan did not run: " + wrong["error"], name)
@@ -1640,7 +1652,7 @@ def validate(path_or_dir, deep=True, root=None, allow_static=False):
                 error("manifest", name, "size differs from manifest.json")
         seen = set()
         try:
-            lines = raw.decode("utf-8").splitlines()
+            lines = raw.decode("utf-8").split("\n")     # one record a line: splitlines() also cuts at U+2028 in a text
         except UnicodeDecodeError as exc:
             error("json", name, "not UTF-8: {}".format(exc))
             lines = []

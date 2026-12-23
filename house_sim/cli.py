@@ -1,6 +1,7 @@
 """Interactive CLI, JSONL headless channel, task runner, verification and reports."""
 import argparse
 import json
+import re
 import shlex
 import sys
 from collections import Counter
@@ -52,16 +53,19 @@ def command_of(line):
     """The command dict of one interactive line (raises ValueError for one it cannot read): JSON as is; wait, the
     speech verbs and ask take free text; face DEGREES and the where of peek / inspect become named parameters; other
     verbs take up to two words (target, destination)."""
-    words = shlex.split(line)
-    name = words[0]
     if line.startswith("{"):
         return json.loads(line)
-    if name == "wait":
-        return {"action": "wait", "seconds": int(words[1]) if len(words) > 1 else 1}
+    name = line.split(None, 1)[0]
+    # free text before shlex: what people say holds unpaired apostrophes
     if name in ("speak", "announce", "refuse", "explain", "confirm", "handoff"):
         return {"action": name, "text": line.partition(" ")[2]}
-    if name == "ask" and len(words) >= 3:
-        return {"action": "ask", "target": words[1], "topic": " ".join(words[2:])}
+    asked = re.fullmatch(r"""ask\s+("[^"]+"|'[^']+'|[^\s"']\S*)\s+(.+)""", line)
+    if asked:       # quotes around the whole target or the whole topic are not part of it
+        target, topic = (re.sub(r"""^(["'])((?:(?!\1).)*)\1$""", r"\2", text) for text in asked.groups())
+        return {"action": "ask", "target": target, "topic": topic}
+    words = shlex.split(line)
+    if name == "wait":
+        return {"action": "wait", "seconds": int(words[1]) if len(words) > 1 else 1}
     if name == "face" and len(words) == 2:
         try:
             return {"action": "face", "deg": float(words[1])}
@@ -100,8 +104,8 @@ def interactive(env):
         if not line:
             continue
         try:
-            words = shlex.split(line)
-            name = words[0]
+            name = line.split(None, 1)[0]
+            words = shlex.split(line) if name in ("describe", "affordances", "save", "replay_log") else [name]
             if name in ("quit", "exit"):
                 break
             if name == "help":
@@ -459,9 +463,9 @@ def check_file(path, workers=None, ids=None, seeds=None, perception=None, camera
     specs = data.get("specs", []) if isinstance(data, dict) else data
     if ids:
         specs = [s for s in specs if s.get("catalog_id") in set(ids)]
-        if not specs:
-            print("No specs with those ids in", path)
-            return 1
+    if not specs:
+        print("No specs{} in {}".format(" with those ids" if ids else " (a \"specs\" list)", path))
+        return 1
     options = {}
     if modes:
         wanted = []
