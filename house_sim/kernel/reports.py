@@ -1340,7 +1340,7 @@ def report_truth(env, state, rec):
                 out["ok"] = False
             elif any(f is False for f in found):
                 out["ok"] = True
-    elif kind == "measurement" and sid is not None and rec.get("quantity") and rec.get("of") not in DIMENSIONS:
+    elif kind == "measurement" and sid is not None and rec.get("quantity") and _dimension(rec) is None:
         # (a width, depth or height is no length_m, the one length the truth tables read: unknown)
         out["value_si"] = speech.quantity_truth(state, skind, sid, rec["quantity"])
         out["observed_si"] = _learned(env, sid, rec["quantity"])
@@ -1425,6 +1425,12 @@ def _both_true(r1, r2):
     return t1.get("ok") is True and t2.get("ok") is True
 
 
+def _dimension(rec):
+    """The dimension a length measurement names (width, depth, height), else None. Any other "of" is only a remark: two
+    temperatures of one oven contradict each other whatever they are said to be of."""
+    return rec.get("of") if rec.get("quantity") == "length" and rec.get("of") in DIMENSIONS else None
+
+
 def _contradiction(state, task, r1, r2):
     """The subject id two reports contradict about (r1 earlier), else None."""
     if r2.get("corrects") is not None and r2.get("corrects") == r1.get("n"):
@@ -1436,7 +1442,7 @@ def _contradiction(state, task, r1, r2):
             return s1
         return None
     if k1 == k2 == "measurement" and s1 == s2 and s1 is not None and r1.get("quantity") == r2.get("quantity") and \
-            r1.get("of") == r2.get("of"):
+            _dimension(r1) == _dimension(r2):
         v1, v2 = r1.get("value_si"), r2.get("value_si")
         if not isinstance(v1, (int, float)) or not isinstance(v2, (int, float)):
             return None

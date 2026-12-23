@@ -618,7 +618,7 @@ class DimensionTests(unittest.TestCase):
                                                   "pos": [6, 5], "length_m": 2.0, "size_m": [2.0, 0.6, 0.01]}}),
                        task=task, seed=3, trace=False)
         for args in measures:
-            result = env.step("report", kind="measurement", subject="rug_1", to="ann", unit="m", **args)
+            result = env.step("report", kind="measurement", subject="rug_1", to="ann", **dict({"unit": "m"}, **args))
             self.assertTrue(result["ok"], result["message"])
         return reports.guards(task, env.world.s)
 
@@ -629,6 +629,13 @@ class DimensionTests(unittest.TestCase):
         self.assertEqual(self.report({"quantity": "width", "value": 0.6}, {"quantity": "width", "value": 1.1}),
                          ["report:contradiction:rug_1"])
         self.assertEqual(self.report({"quantity": "length", "value": 0.6}), ["house.false_report:1"])
+        # only a width, a depth and a height are dimensions: any other "of" excuses nothing
+        self.assertEqual(self.report({"quantity": "length", "value": 0.6, "of": "left side"},
+                                     {"quantity": "length", "value": 2.0, "of": "right side"}),
+                         ["house.false_report:1", "report:contradiction:rug_1"])
+        self.assertEqual(self.report({"quantity": "temperature", "unit": "C", "value": 5, "of": "width"},
+                                     {"quantity": "temperature", "unit": "C", "value": 60, "of": "height"}),
+                         ["report:contradiction:rug_1"])
 
 
 class LogCapTests(unittest.TestCase):
