@@ -206,7 +206,7 @@ def appliance_start(w, eid, program=None):
     if machine.get("requires_closed", True) and entity.get("openable"):
         require(not entity.get("open"), "Close the door/lid first")
     if machine.get("state") == "paused" and program is None:
-        machine["state"] = "running"
+        machine["state"], machine["error"] = "running", None
         return machine
     if program:
         require(program in machine.get("programs", {}), "Unknown program: " + program, "argument")

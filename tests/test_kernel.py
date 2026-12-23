@@ -204,6 +204,27 @@ class KernelTests(unittest.TestCase):
         self.assertTrue(check(s, {"count": {"where": {"within": "box"}}, "op": "eq", "value": 1}))
         self.assertFalse(check(s, {"forall": {"where": {"portable": True}, "check": {"path": "$room", "op": "eq", "value": "room_1"}}}))
 
+    def test_a_cycle_resumed_after_a_power_cut_shows_no_error(self):
+        from house_sim.kernel import physics
+        c = make_house(3, 1, 3)
+        c["entities"]["washer"] = object_record("washer", "room_1", appliance={"state": "idle", "programs": {"normal": {
+            "duration_s": 300}}})
+        e = HouseEnv(c)
+        w = e.world
+        machine = w.s["entities"]["washer"]["appliance"]
+        for power in (True, False, True):
+            w.begin()
+            w.sec("utilities")["power"] = power
+            if power:
+                physics.appliance_start(w, "washer")
+            w.commit()
+            e.step("wait", seconds=60)
+            machine = w.s["entities"]["washer"]["appliance"]
+            self.assertEqual((machine["state"], machine["error"]), ("running", None) if power else ("paused", "power_loss"))
+        e.step("wait", seconds=300)
+        machine = w.s["entities"]["washer"]["appliance"]
+        self.assertEqual((machine["state"], machine["error"], machine["elapsed_s"]), ("done", None, 300.0))
+
     def test_standing_order_queues_commands_and_appliance_cycle(self):
         c = fixture()
         c["entities"]["washer"] = object_record("washer", "room_1", category="washer", openable=True, accepts_items=True, container=True, open=False,
