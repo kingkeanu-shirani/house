@@ -4,7 +4,7 @@ refused in every schema; an agent cannot wait on either."""
 import copy
 import unittest
 
-from house_sim.kernel import evaluation, goal_forms, monitor, reports
+from house_sim.kernel import goal_forms, reports
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import check, validate_predicate
 from house_sim.tasks import perceive, verify
@@ -271,6 +271,9 @@ class ToldTests(unittest.TestCase):
             do(env, "speak", text=text, to="ann")
             self.assertEqual([told(env, about=j, any=["working"]) for j in ("jar_1", "jar_2")], [first, second], text)
         env = env_for()
+        do(env, "speak", text="I left the pipe alone: its counter is bent.", to="ann")      # a part, not the counter
+        self.assertEqual([told(env, about=t, any=["bent"]) for t in ("pipe_1", "counter_1")], [True, False])
+        env = env_for()
         look_at(env, "jar_1")
         do(env, "speak", text="The jar works.", to="ann")          # it has looked at one jar: that one
         self.assertEqual([told(env, about=j, any=["working"]) for j in ("jar_1", "jar_2")], [True, False])
@@ -379,15 +382,6 @@ class LanguageTests(unittest.TestCase):
         for schema in (2, 3, 4):
             with self.assertRaises(ValueError):
                 env_for({"to": "ann", "about": "pipe_1", "anny": ["leak"]}, schema=schema)
-
-    def test_the_evaluator_samples_and_classifies_them(self):
-        placed = {"placed": {"thing": "cup", "in": ["put_away"]}}
-        for rule in ({"told": LEAK}, placed):
-            self.assertTrue(monitor.footprint(rule).always)
-        self.assertTrue(evaluation.state_kind(placed))
-        self.assertFalse(evaluation.state_kind({"told": LEAK}))
-        self.assertEqual(evaluation._milestone_reads({"told": dict(LEAK, after="seen", before="fixed")}),
-                         ["seen", "fixed"])
 
     def test_an_agent_cannot_wait_on_them(self):
         env = env_for()

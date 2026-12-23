@@ -37,6 +37,8 @@ REQUESTS = frozenset(("keep", "leave", "please", "make", "get", "let", "do", "st
 # after one of BEFORE_STATE ("it is off now")
 SMALL = frozenset(("in", "on", "off", "up", "out", "back", "there", "set", "found", "going"))
 BEFORE_STATE = frozenset(("is", "are", "was", "were", "be", "been", "still", "left", "turned", "switched"))
+# severity aliases that say nothing of the kind in a sentence ("some 5 mm wide", "the hall light")
+NO_SEVERITY = frozenset(("some", "light", "no", "nothing"))
 # verbs of a trial, read as SMALL is (the speech parser would take "I passed the stove" for a claim about the stove)
 TRIAL = {"work": "working", "pass": "working", "passed": "working", "fail": "not_working", "failed": "not_working"}
 ALL_OF = frozenset(("all", "both", "every", "each", "none", "neither"))
@@ -159,7 +161,7 @@ def _signed(word):
 def _canonical(word):
     """(issue, state, severity) a word names; an issue that is a state of the thing (left_open: open) names both."""
     word = TRIAL.get(word, word)
-    issue, severity = reports.issue_of(word), reports.severity_of(word)
+    issue, severity = reports.issue_of(word), None if word in NO_SEVERITY else reports.severity_of(word)
     spec = dialogue.vocabulary()["issues"].get(issue) or {}
     return issue, reports.state_of(word) or spec.get("state"), severity if severity != "none" else None
 
@@ -403,7 +405,8 @@ def _clauses_about(state, text, about):
     group, current = [], set()
     for tokens, sign in _clauses(text):
         runs = [(not index[name][0][0], i, -n, name) for i in range(len(tokens)) for n in (4, 3, 2, 1)
-                for name in ("_".join(tokens[i:i + n]),) if i + n <= len(tokens) and name in index]
+                for name in ("_".join(tokens[i:i + n]),) if i + n <= len(tokens) and name in index and
+                not (i and tokens[i - 1] in ("its", "their"))]          # "its cord": a part of what it goes on about
         if runs:
             named = [e for _, e in index[min(runs)[3]]]
             group = sorted([e for e in named if e in seen] or named, key=lambda e: (seen.get(e, 0.0), e))
