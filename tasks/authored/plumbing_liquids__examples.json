@@ -3058,6 +3058,9 @@
      ]
     },
     {
+     "request": {
+      "from": "{req}"
+     },
      "+setup": [
       {
        "op": "person",
