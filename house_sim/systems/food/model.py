@@ -165,14 +165,17 @@ def is_package(rec):
     return bool(rec.get("package"))
 
 
-def set_qty(w, eid, grams):
-    """Set the food mass of an entity and keep mass/volume/count consistent."""
+def set_qty(w, eid, grams, keep_count=False):
+    """Set the food mass of an entity and keep mass/volume/count consistent. keep_count: the items got lighter (peeled,
+    pitted, trimmed), not fewer, so their number stays and unit_g follows."""
     m = w.mut(eid)
     f = m["food"]
     grams = max(0.0, round(float(grams), 3))
     old = float(f.get("qty_g", 0.0))
     f["qty_g"] = grams
-    if f.get("unit_g") and f.get("count") is not None and f.get("discrete", True):
+    if keep_count and f.get("unit_g") and f.get("count") and grams > 0:
+        f["unit_g"] = round(grams / int(f["count"]), 4)
+    elif f.get("unit_g") and f.get("count") is not None and f.get("discrete", True):
         f["count"] = int(round(grams / float(f["unit_g"]))) if grams > 0 else 0
     comp = f.get("composition")
     if isinstance(comp, dict) and comp and old > 0:
@@ -301,6 +304,8 @@ def portion_record(state, src, grams, units=None):
     if not f.get("composition"):
         f["composition"] = {f.get("kind", "food"): total}
     resize(rec, grams)
+    if int(f.get("pieces", 1) or 1) > 1 and total > 0:
+        f["pieces"] = max(1, int(round(int(f["pieces"]) * grams / total)))
     if f.get("unit_g") and units is not None:
         f["count"] = int(units)
     elif f.get("unit_g") and f.get("count") is not None:
@@ -546,11 +551,11 @@ def merge_into(w, dst_id, src):
     return dst_id
 
 
-def take(w, src_id, grams=None, units=None):
+def take(w, src_id, grams=None, units=None, keep_count=False):
     """Remove a portion from a food entity; returns the portion record (not in the world).
 
     The whole entity is NOT moved; callers place the returned record. grams/units are clamped
-    to what is available.
+    to what is available. keep_count: as in set_qty (a carrot being grated stays one carrot).
     """
     src = w.ent(src_id)
     f = src["food"]
@@ -561,7 +566,9 @@ def take(w, src_id, grams=None, units=None):
     grams = max(0.0, min(available, float(grams if grams is not None else available)))
     rec = portion_record(w.s, src, grams, units)
     rec["derived_from"] = derivation_root(w.s, src_id)
-    set_qty(w, src_id, available - grams)
+    set_qty(w, src_id, available - grams, keep_count)
+    if int(f.get("pieces", 1) or 1) > 1:
+        w.mut(src_id)["food"]["pieces"] = max(1, int(f["pieces"]) - int(rec["food"]["pieces"]))
     return rec, grams
 
 
@@ -1717,15 +1724,16 @@ def spill(w, near, kind_name, grams, phase="solid", by="robot"):
     return target
 
 
-def add_scraps(w, where, label, grams, stream, source=None):
-    """Add inedible trimmings to the scraps pile on a board (or into a scrap bowl/bin). A new pile is refuse from its
-    creation (waste: true, hardening.refuse; VERIFY_HARDENING 6.4-6.5): it belongs in the compost or the trash. Trimmings
-    join only a refuse pile, never one someone keeps (hardening.kept: it is no refuse)."""
+def add_scraps(w, where, label, grams, stream, source=None, hand=None):
+    """Add inedible trimmings to the scraps pile on a board (or into a scrap bowl/bin); where may also be a room (its
+    floor) or "robot" (held in `hand`). A new pile is refuse from its creation (waste: true, hardening.refuse;
+    VERIFY_HARDENING 6.4-6.5): it belongs in the compost or the trash. Trimmings join only a refuse pile, never one
+    someone keeps (hardening.kept: it is no refuse)."""
     state = w.s
     grams = round(float(grams), 2)
     if grams <= 0:
         return None
-    rel = "in" if state["entities"].get(where, {}).get("container") else "on"
+    rel = "held" if where == "robot" else "in" if state["entities"].get(where, {}).get("container") else "on"
     for other in w.children(where):
         orec = state["entities"][other]
         if orec.get("type") == "prep_scraps" and orec.get("waste_stream") == stream and orec.get("relation") == rel \
@@ -1743,7 +1751,12 @@ def add_scraps(w, where, label, grams, stream, source=None):
     m = w.mut(eid)
     m["food"]["composition"] = {label: grams}
     m["waste"] = True
-    if rel == "on":
+    if rel == "held":
+        m["held_hand"] = hand
+        w.robot_m()["hands"][hand] = eid
+    elif where in state["rooms"]:
+        place_new(w, eid, where)
+    elif rel == "on":
         spot = geometry.surface_spot(state, where, eid)
         if spot is None:
             m["spos"] = [0.0, 0.0]

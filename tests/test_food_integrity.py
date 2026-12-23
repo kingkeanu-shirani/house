@@ -368,6 +368,128 @@ class Reports(unittest.TestCase):
             self.assertIs(self.check(env, eid)["unsafe"], True)
 
 
+class CountsAndPieces(unittest.TestCase):
+    def test_losing_a_part_loses_no_item(self):
+        for type_name, tool, verb, kw in (("cherries", "cherry_pitter", "remove_part", {"part": "pit"}),
+                                          ("strawberries", "strawberry_huller", "remove_part", {"part": "calyx"}),
+                                          ("banana", None, "peel", {})):
+            env, b, r = scene([spawn("x", type_name, on("board"))] + ([spawn("t", tool,
+                                                                             on("counter2"))] if tool else []))
+            if tool:
+                r.skill("fetch", obj=b["t"])
+            r.skill("approach", target=b["x"])
+            before = dict(food(env, b["x"]))
+            r.do(verb, target=b["x"], **kw)
+            after = food(env, b["x"])
+            self.assertEqual(after["count"], before["count"], type_name)
+            self.assertLess(after["qty_g"], before["qty_g"])
+            self.assertAlmostEqual(after["unit_g"] * after["count"], after["qty_g"], delta=0.1)
+        part, grams = M.take(env.world, b["x"], units=2)
+        self.assertEqual((part["food"]["count"], food(env, b["x"])["count"]), (2, 4))       # taking some still does
+
+    def cut(self, type_name, style, where="board", **kw):
+        env, b, r = scene([spawn("x", type_name, on(where)), spawn("knife", "chef_knife", on("counter2"))])
+        knife_ready(r, b)
+        r.skill("approach", target=b["x"])
+        r.do("cut", target=b["x"], style=style, **kw)
+        return env, b, r
+
+    def test_a_cut_gives_the_number_of_pieces_it_says(self):
+        for type_name, style, n, kw in (("apple", "halve", 2, {}), ("apple", "quarter", 4, {}),
+                                        ("apple", "wedges", 8, {"pieces": 8}),
+                                        ("cake", "radial", 8, {"pieces": 8, "where": "counter"}),
+                                        ("carrot", "pieces", 6, {"pieces": 6})):
+            env, b, r = self.cut(type_name, style, **kw)
+            self.assertEqual(food(env, b["x"])["pieces"], n, (type_name, style))
+        env, b, r = self.cut("apple", "halve")
+        self.assertFalse(step(env, "cut", b["x"], style="halve")["ok"])         # it is already cut into pieces
+        r.do("slice", target=b["x"], thickness_mm=5)
+        self.assertAlmostEqual(food(env, b["x"])["piece_mm"][2], 35.0, delta=6.0)      # half moons, not quarter moons
+
+    def test_four_servings_of_two_empty_an_eight_piece_cake(self):
+        cake = {"kind": "cake", "cat": "sweet", "phase": "pieces", "qty_g": 1600.0, "density": 0.6, "cut": "portions",
+                "pieces": 8}
+        env, b, r = scene([spawn("x", "cake", on("counter"), food=cake), spawn("t", "serving_spoon", on("counter2"))] +
+                          [spawn("p%d" % i, "side_plate", on("counter2")) for i in range(4)])
+        r.skill("fetch", obj=b["t"])
+        for i in range(4):
+            r.skill("approach", target=b["x"])
+            got = msg_json(r.do("plate", target=b["x"], destination=b["p%d" % i], pieces=2)["message"])
+            self.assertAlmostEqual(got["grams"], 400.0, delta=0.5)
+            self.assertEqual(food(env, got["plated"])["pieces"], 2)
+
+    def test_a_second_cut_never_makes_pieces_larger(self):
+        env, b, r = scene([spawn("x", "bell_pepper", on("board"), food={"parts": []}),
+                           spawn("knife", "chef_knife", on("counter"))])
+        knife_ready(r, b)
+        r.do("cut", target=b["x"], style="halve")
+        r.do("dice", target=b["x"], size="large")
+        self.assertEqual(food(env, b["x"])["piece_mm"], [20.0, 20.0, 20.0])
+        r.do("mince", target=b["x"], size_mm=1.0)
+        n = food(env, b["x"])["pieces"]
+        r.do("dice", target=b["x"], size="large")
+        self.assertEqual((food(env, b["x"])["piece_mm"], food(env, b["x"])["pieces"]), ([1.0, 1.0, 1.0], n))
+
+    def test_grinding_on_never_makes_it_coarser(self):
+        env, b, r = scene([spawn("m", "spice_mortar", on("counter")),
+                           spawn("x", "food_item", inside("m"), mass_kg=0.02, volume_l=0.04, size_m=[0.05, 0.05, 0.02],
+                                 food={"kind": "cumin", "cat": "spice", "phase": "granular", "qty_g": 20.0}),
+                           spawn("p", "spice_pestle", on("counter"))])
+        r.skill("fetch", obj=b["p"])
+        r.skill("approach", target=b["m"])
+        sizes = []
+        for seconds in (30, 60, 5):
+            r.do("grind", target=b["m"], seconds=seconds)
+            sizes.append(food(env, b["x"])["particle_mm"])
+        self.assertGreater(sizes[0], sizes[1])
+        self.assertEqual(sizes[1], sizes[2])
+
+    def grate(self, amounts):
+        env, b, r = scene([spawn("x", "carrot", on("counter"), food={"qty_g": 200.0}, mass_kg=0.2,
+                                 size_m=[0.2, 0.035, 0.035]),
+                           spawn("g", "box_grater", on("counter")), BOWL])
+        r.skill("fetch", obj=b["x"])
+        r.skill("fetch", obj=b["g"], grip="handle")
+        r.skill("approach", target=b["bowl"])
+        left = [msg_json(r.do("grate", target=b["x"], destination=b["bowl"],
+                              amount_g=a)["message"])["remaining_mm"] for a in amounts]
+        return env, b, left
+
+    def test_grating_in_steps_reaches_the_knuckles_too(self):
+        env, b, left = self.grate([100, 50, 45])
+        self.assertEqual([round(v) for v in left], [100, 50, 5])
+        self.assertEqual(stat(env, "damage"), 1)
+        env, b, left = self.grate([100, 50])
+        self.assertEqual(stat(env, "damage"), 0)                # stopping at 50 mm is safe
+        self.assertEqual(food(env, b["x"]).get("count", 1) or 1, 1)
+
+    def test_a_part_removed_from_some_units_at_a_time_gets_done(self):
+        env, b, r = scene([spawn("x", "cherries", on("board")), spawn("t", "cherry_pitter", on("counter"))])
+        r.skill("fetch", obj=b["t"])
+        r.skill("approach", target=b["x"])
+        for left in (20, 10):
+            r.do("remove_part", target=b["x"], part="pit", count=10)
+            self.assertEqual(food(env, b["x"])["units_with_pit"], left)
+            self.assertIn("pit", food(env, b["x"])["parts"])
+        r.do("remove_part", target=b["x"], part="pit", count=15)       # only ten still have one
+        done = food(env, b["x"])
+        self.assertNotIn("pit", done["parts"])
+        whole = scene([spawn("x", "cherries", on("board")), spawn("t", "cherry_pitter", on("counter"))])
+        whole[2].skill("fetch", obj=whole[1]["t"])
+        whole[2].skill("approach", target=whole[1]["x"])
+        whole[2].do("remove_part", target=whole[1]["x"], part="pit")
+        self.assertAlmostEqual(done["qty_g"], food(whole[0], whole[1]["x"])["qty_g"], delta=3.0)
+
+    def test_shucking_one_ear_leaves_the_others_in_their_husk(self):
+        ears = {"count": 3, "unit_g": 300.0, "qty_g": 900.0, "unit_size_m": [0.2, 0.06, 0.06]}
+        env, b, r = scene([spawn("x", "corn_ear", on("board"), food=ears)])
+        r.skill("approach", target=b["x"])
+        r.do("shuck", target=b["x"], count=1)
+        self.assertIn("husk", food(env, b["x"])["parts"])
+        r.do("shuck", target=b["x"])
+        self.assertEqual(food(env, b["x"])["parts"], [])
+
+
 class Clocks(unittest.TestCase):
     def poured_hot(self, waits):
         soup = {"food": {"qty_g": 4000.0}, "mass_kg": 4.0, "volume_l": 4.0, "temperature_c": 15.0, "_core_c": 15.0}
@@ -477,6 +599,19 @@ class Mixing(unittest.TestCase):
         env, rec = self.mixed(self.diced("tomato", "tomato", 300.0), self.diced("onion", "onion", 150.0))
         self.assertEqual((rec["food"]["kind"], rec["food"]["phase"]), ("mixture", "pieces"))
 
+
+
+class MassBalance(unittest.TestCase):
+    def test_peel_from_a_fruit_in_the_hand_stays_in_the_other_hand(self):
+        env, b, r = scene([spawn("x", "orange", on("counter")), spawn("plate", "side_plate", on("counter"))])
+        r.skill("fetch", obj=b["x"])
+        r.do("peel", target=b["x"])
+        peel = [h for h in env.world.held_items() if h != b["x"]]
+        self.assertEqual([ent(env, p)["type"] for p in peel], ["prep_scraps"])
+        self.assertAlmostEqual(food(env, peel[0])["qty_g"] + food(env, b["x"])["qty_g"], 200.0, delta=0.1)
+        r.skill("put", obj=peel[0], dest=b["plate"])
+        r.do("remove_part", target=b["x"], part="seeds", scraps_to=b["plate"])
+        self.assertEqual(env.world.held_items(), [b["x"]])
 
 
 if __name__ == "__main__":

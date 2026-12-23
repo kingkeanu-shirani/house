@@ -575,8 +575,6 @@ def plate(ctx):
     else:
         grams = float(ctx.args.get("amount_g") or 0) or M.qty(frec)
     part, moved = M.take(w, fid, grams)
-    if pieces and part["food"].get("pieces"):
-        part["food"]["pieces"] = pieces
     top = ctx.args.get("on_top_of")
     if top:
         trec = ctx.obj(top, touch=True)

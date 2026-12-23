@@ -299,7 +299,6 @@
   "food.phase": "identity",
   "food.piece_cv": "identity",
   "food.piece_ml": "identity",
-  "food.piece_ml_target": "identity",
   "food.piece_mm": "identity",
   "food.pieces": "identity",
   "food.pith_after_hand_peel": "identity",
