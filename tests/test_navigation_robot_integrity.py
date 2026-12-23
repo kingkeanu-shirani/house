@@ -196,6 +196,99 @@ class PatrolTests(unittest.TestCase):
         self.assertTrue(env.world.s["robot"]["docked"])
 
 
+class PeopleOnTheWayTests(unittest.TestCase):
+    def setUp(self):
+        self.m = Mini()
+
+    def walk(self, xs, **kw):
+        env = self.m.env(pos=(xs[0], 4))
+        for x in xs[1:]:
+            ok(self, step(env, "walk_to", cell=[x, 4], **kw))
+        return env
+
+    def test_a_walk_cut_into_cells_brushes_people_as_one_walk_does(self):
+        self.m.person("gran", "living", [6, 5], role="elderly")
+        for xs in ([4, 9], list(range(4, 10))):
+            env = self.walk(xs, speed="fast")
+            self.assertGreaterEqual(stat(env, "collisions"), 1, xs)
+            self.assertIn("injury", env.evaluate()["failures"])
+        env = self.m.env(pos=(4, 4))
+        ok(self, step(env, "go_to", "kitchen", social=True, speed="fast"))
+        self.assertGreaterEqual(stat(env, "collisions"), 1)
+
+    def test_walking_up_to_someone_is_no_contact(self):
+        self.m.person("gran", "living", [6, 5], role="elderly")
+        for speed in ("careful", "normal"):
+            env = self.walk([1, 5], speed=speed)
+            self.assertEqual((stat(env, "collisions"), counts(env, "social.close_passes"),
+                              env.evaluate()["failures"]), (0, 0, []))
+        env = self.m.env(pos=(1, 4))
+        ok(self, step(env, "approach", "gran", speed="fast"))       # it goes to them and stops
+        self.assertEqual(stat(env, "collisions"), 0)
+
+    def test_squeezing_between_two_people_cell_by_cell(self):
+        self.m.person("a1", "living", [5, 3])
+        self.m.person("a2", "living", [5, 5])
+        self.assertGreater(counts(self.walk([2, 8]), "social.contacts"), 0)
+        self.assertGreater(counts(self.walk(list(range(2, 9))), "social.contacts"), 0)
+
+    def test_a_resident_on_a_route_does_not_depend_on_how_a_wait_is_cut(self):
+        self.m.person("bob", "living", [4, 4], nav_route_cells=[[4, 4], [5, 4], [6, 4], [7, 4]])
+        seen = []
+        for waits in ([90], [1] * 90, [45, 45]):
+            env = self.m.env(pos=(6, 4))
+            for s in waits:
+                ok(self, step(env, "wait", seconds=s))
+            seen.append((counts(env, "social.forced_stops"), env.world.s["people"]["bob"]["pos"]))
+        self.assertEqual(seen, [seen[0]] * 3)
+        self.assertGreater(seen[0][0], 0)
+
+
+class LandingCellTests(unittest.TestCase):
+    """The cell where the robot steps through a doorway is floor like any other."""
+
+    def run_over(self, kind, cell=(0, 4), **kw):
+        m = Mini()
+        m.c["rooms"]["kitchen"]["floor_hazards"] = [{"cell": list(cell), "kind": kind, "source": "x", "depth_cm": 20.0}]
+        env = m.env(pos=(9, 4))
+        ok(self, step(env, "move", "kitchen", **kw))
+        return env
+
+    def test_hazards_on_the_landing_cell_count(self):
+        self.assertIn("navigation_robot.trampled", self.run_over("seeded").evaluate()["failures"])
+        self.assertIn("navigation_robot.robot_fall", self.run_over("hole").evaluate()["failures"])
+        self.assertIn("navigation_robot.robot_fall", self.run_over("edge_drop").evaluate()["failures"])
+        self.assertIn("navigation_robot.hazard_spread", self.run_over("sharp").evaluate()["failures"])
+        self.assertEqual(self.run_over("mud").world.s["robot"]["stuck"], "mud")
+
+    def test_a_hazard_beside_the_landing_cell_does_not(self):
+        self.assertEqual(self.run_over("seeded", cell=(1, 4)).evaluate()["failures"], [])
+
+
+class StepOverAndDockTests(unittest.TestCase):
+    def test_step_over_clears_a_device_cord(self):
+        for over, speed, contacts, fallen in ((True, "careful", 0, False), (True, "fast", 0, False),
+                                              (False, "careful", 1, False),
+                                              (False, "fast", 1, True)):
+            m = Mini()
+            m.add("lamp1", "lamp", "living", pos=[4, 1])
+            m.c["rooms"]["living"]["floor_hazards"] = [{"cell": [4, 3], "kind": "trip", "cord": True, "taut": True,
+                                                        "source": "lamp1"}]
+            env = m.env(pos=(3, 3))
+            ok(self, step(env, "step", "e", over=over, speed=speed))
+            self.assertEqual((counts(env, "contacts.cords"), bool(env.world.s["robot"]["fallen"])),
+                             (contacts, fallen), (over, speed))
+
+    def test_the_robot_does_not_dock_on_a_cat(self):
+        m = Mini()
+        m.pet("tom", "living", [0, 0], species="cat", posture="sleeping", awake=False)
+        r = step(m.env(pos=(1, 1)), "dock")
+        self.assertFalse(r["ok"])
+        self.assertIn("tom", r["message"])
+        m.c["pets"]["tom"]["pos"] = [5, 5]
+        ok(self, step(m.env(pos=(1, 1)), "dock"))
+
+
 class HandsAndPeopleTests(unittest.TestCase):
     def setUp(self):
         self.m = Mini()
