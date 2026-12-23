@@ -264,6 +264,12 @@ class EscapeScopeTests(unittest.TestCase):
         self.assertEqual(self.keys(instruction="Hold {cup} for me.", **held), [])
         self.assertEqual(self.keys(instruction="Hold {cup} for me.", phrasings=["Take {cup}."], **held),
                          [("held_at_end", "{cup}")])
+        for text in ("Hold on to the {cup}.", "If you are not busy, keep holding {cup}."):
+            self.assertEqual(self.keys(instruction=text, **held), [], text)
+        # holding something else, or not holding it, does not excuse a cup left in the robot's hand
+        for text in ("Hold the door and put {cup} into {sink}.", "Put {cup} away and hold {lamp}.",
+                     "Do not hold {cup}.", "Put it down, don't keep holding {cup}."):
+            self.assertEqual(self.keys(instruction=text, **held), [("held_at_end", "{cup}")], text)
         # a variant with its own instruction is read with that one
         self.assertEqual(self.keys(instruction="Hold {cup} for me.", variants=[{"instruction": "Take {cup}."}], **held),
                          [("held_at_end", "{cup}")])
@@ -275,6 +281,19 @@ class EscapeScopeTests(unittest.TestCase):
                 {"id": "B7.early@1#1", "outcome": "fails", "accepted": ["budget"]},
                 {"id": "B7.timer@0#0", "outcome": "fails", "accepted": ["budget", "goal:x"]}]
         self.assertEqual(verify._budget_only({"battery": {"runs": runs}}), ["B7.early"])
+
+    def test_success_written_in_the_variants_needs_a_state_label_too(self):
+        told = {"path": "facts.last_speech.text", "op": "eq", "value": "done"}
+        moved = {"path": "entities.{book}.location", "op": "eq", "value": "{shelf}"}
+
+        def missing(base, *variants):
+            spec = book_spec(success=base, variants=[{"+success": rules} for rules in variants])
+            return verify.escape_facts(spec, {}, [], ["B2"], False)["no_state_label"]
+        self.assertTrue(missing([told]))
+        self.assertTrue(missing([], [told], [told]))
+        self.assertFalse(missing([], [moved], [told]))          # a branch where telling is all there is to do
+        self.assertTrue(missing([told], [moved]))
+        self.assertFalse(missing([moved], [told]))
 
     def test_a_covered_label_is_covered_in_every_variant_that_declares_it(self):
         gone = {"label": "gone", "pred": {"path": "entities.{book}.wet", "op": "is_false"}}

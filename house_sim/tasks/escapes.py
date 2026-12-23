@@ -132,10 +132,18 @@ def variant_views(spec):
 
 
 def _asks_to_hold(texts, selector):
-    """Whether the instruction, in every phrasing, asks the robot to hold the thing a held_at_end selector binds."""
+    """Whether the instruction, in every phrasing, asks the robot to hold the very thing a held_at_end selector binds:
+    "hold (on to) (the) {cup}", in a clause without a negation. Any other wording is priced."""
     name = _binding_name(selector)
-    return bool(name and texts) and all("{" + name + "}" in t and re.search(r"\bhold(?:ing)?\b", t, re.IGNORECASE)
-                                        for t in texts)
+
+    def asks(text):
+        for match in re.finditer(r"\bhold(?:ing)?(?: on)?(?: (?:to|onto|the|a|an|my|your))* \{" + name + r"\}", text,
+                                 re.IGNORECASE):
+            clause = re.split(r"[.,;:!?]", text[:match.start()])[-1]
+            if not re.search(r"\b(?:not|never|stop|without)\b|n['\u2019]t\b", clause, re.IGNORECASE):
+                return True
+        return False
+    return bool(name and texts) and all(asks(text) for text in texts)
 
 
 def _obj(value):

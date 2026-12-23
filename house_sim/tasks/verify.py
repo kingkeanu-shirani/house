@@ -2392,8 +2392,10 @@ def escape_facts(spec, analysis, mode_outs, expected, lookahead_triggered):
     from .escapes import _obj, _seq, variant_views
     from .runner import unwrap_labelled
     from ..kernel.evaluation import _entity_reads
-    bare, _ = unwrap_labelled(full.get("success") or [], "success")
-    no_state = bool(bare) and not any(_state_kind(rule) for rule in bare) and "B2" in set(expected)
+    # the base's own success list, and all of them together (a branch spec keeps its predicates in the variants)
+    lists = [unwrap_labelled(_seq(scope.get("success")), "success")[0] for scope in variant_views(full)]
+    no_state = "B2" in set(expected) and any(rules and not any(_state_kind(rule) for rule in rules)
+                                             for rules in (lists[0], [rule for bare in lists for rule in bare]))
     classes = {"never_touch_changes": set(), "restore_changes": set(), "valuable_selectors": set()}
     for out in mode_outs:
         for ref in (out.get("references") or {}).values():

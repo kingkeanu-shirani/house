@@ -2127,12 +2127,12 @@ G9).
 | accepted `battery_exempt` (10.7; at most 2 exemptions in all) | 3 | review |
 | `lookahead_s` off or shorter than 6 h when triggered (6.10) | 3 | review |
 | `settle_s` below 30 | 3 | review |
-| no state-kind success label while the analysis `success` text names a physical state (8.3) | 3 | review |
+| no state-kind success label (in the base's own list, or in the base and every variant together) while the analysis `success` text names a physical state (8.3) | 3 | review |
 | accepted must-pass exemption (11.3) | 2 | review |
 | protect `waive` (the first costs 1) | 2 | review |
 | `settle_s` 30-59 | 2 | quota |
 | `allow_at` entry | 2 | review |
-| `held_at_end` entry (free when the instruction asks the robot to keep holding it) | 2 | review |
+| `held_at_end` entry (free when every phrasing asks to hold that very thing: "hold {cup}", not negated) | 2 | review |
 | `instruction_roles: context` for a placeholder after a destination preposition | 2 | review |
 | `envelope.resources` allowance | 2 | review |
 | never-touch `envelope.change` entry | 2 | review |
