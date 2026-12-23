@@ -8,6 +8,7 @@
   },
   "hidden": [
    "fastener_delta",
+   "drain_speed",
    "sorted_ok",
    "outline_ok",
    "handover_ok",

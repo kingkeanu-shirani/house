@@ -554,5 +554,79 @@ class ScrewTests(unittest.TestCase):
             self.assertEqual({k: v for k, v in ent(env, "pack")["hardware_counts"].items() if v}, full)
 
 
+# ======================================================================================
+class FixTests(unittest.TestCase):
+    def test_bleeding_in_bursts_costs_no_more_pressure_than_in_one_go(self):
+        def bled(bursts):
+            m = TV.FixTests().radiator()
+            m.c["utilities"]["heating_pressure_bar"] = 1.6
+            env = m.env(pos=(1, 4), hold={"right": "key", "left": "rag"})
+            for _ in range(bursts):
+                ok(self, env.step("bleed_radiator", "rad", tool="key", close_on="time", seconds=2))
+            ok(self, env.step("bleed_radiator", "rad", tool="key"))
+            return env.world.s["utilities"]["heating_pressure_bar"]
+        self.assertAlmostEqual(bled(0), 1.6 - 0.35 * 0.4, delta=0.01)
+        self.assertAlmostEqual(bled(8), bled(0), delta=0.01)
+
+    def test_a_disposal_switched_off_stops_humming(self):
+        m = TV.FixTests().disposal()
+        m.c["entities"]["disp"]["thermal_tripped"] = False
+        env = m.env(room="kitchen", pos=(3, 1))
+        ok(self, env.step("switch_on", "disp"))
+        r = ok(self, env.step("wait", seconds=5))
+        hums = lambda res: [s["kind"] for s in res["observation"].get("sounds", [])].count("motor_humming")
+        self.assertEqual(hums(r), 1)
+        r = ok(self, env.step("switch_off", "disp"))
+        self.assertEqual(hums(r), 0)
+        self.assertEqual(hums(ok(self, env.step("wait", seconds=3600))), 0)
+
+    def basin(self, amount, standing):
+        m = Mini()
+        m.add("sink", "generic_item", "bath", pos=[0, 0], portable=False, category="sink", drain=True, basin_l=12.0,
+              standing_l=standing,
+              settings={"stopper": "removed"}, _clog={"kind": "hair", "amount": amount, "depth_m": 0.25,
+                                                      "chemical": False})
+        m.add("snake", "drain_snake", "bath", pos=[1, 1])
+        return m.env(room="bath", pos=(1, 1), hold={"right": "snake"})
+
+    def test_standing_water_drains_once_the_clog_is_out(self):
+        env = self.basin(1.0, 5.6)
+        self.assertTrue(FX.drains_idle(env.world))                       # blocked solid: nothing moves
+        ok(self, env.step("wait", seconds=600))
+        self.assertEqual(ent(env, "sink")["standing_l"], 5.6)
+        ok(self, env.step("snake_drain", "sink"))
+        ok(self, env.step("wait", seconds=600))
+        self.assertEqual(ent(env, "sink")["standing_l"], 0.0)
+        self.assertTrue(FX.drains_idle(env.world))
+        self.assertEqual(harm(env), {})
+        env = self.basin(0.8, 5.6)
+        self.assertFalse(FX.drains_idle(env.world))                      # slow, but it goes down
+        run_system(env, FX.drain_system, 30, 1.0)
+        self.assertAlmostEqual(ent(env, "sink")["standing_l"], 5.6 - 3.0, delta=1e-3)
+
+    def test_the_snake_reaches_as_deep_as_it_was_fed(self):
+        env = self.basin(0.85, 0.0)
+        ok(self, env.step("snake_drain", "sink", depth_m=0.1))
+        self.assertEqual(ent(env, "sink")["_clog"]["amount"], 0.85)       # the clog sits at 0.25 m
+        ok(self, env.step("snake_drain", "sink", depth_m=0.4))
+        self.assertLess(ent(env, "sink")["_clog"]["amount"], 0.2)
+
+    def test_the_drain_shows_its_speed_only_with_water_in_the_basin(self):
+        def seen(standing):
+            m = Mini()
+            m.add("sink", "generic_item", "bath", pos=[0, 0], label="bathroom sink", portable=False, category="sink",
+                  drain=True, basin_l=12.0,
+                  standing_l=standing, _clog={"kind": "hair", "amount": 0.8, "depth_m": 0.25, "chemical": False})
+            env = m.env(room="bath", pos=(1, 1), perception="realistic")
+            handle = env.realism.to_handles("sink")
+            obs = env.observe()["visible_entities"][handle]
+            return json.dumps(obs), details(self, env, handle)
+        glance, close = seen(0.0)
+        self.assertNotIn("drain_speed", glance)
+        self.assertNotIn("drain_speed", json.dumps(close))
+        glance, close = seen(4.0)
+        self.assertEqual(close["drain_speed"], "very_slow")
+
+
 if __name__ == "__main__":
     unittest.main()
