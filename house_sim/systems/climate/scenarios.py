@@ -96,17 +96,20 @@ def hvac_helper(ctx, system="furnace_ac", mode=None, units=None, heat_c=21.0, co
                 filter_dirt=0.3, merv=8, nominal=None, spare=True, power_source="c_wire", battery_charge=1.0, zone_rooms=None,
                 room_temp_c=None, condenser=True, schedule_enabled=None):
     cfg = ctx.config
-    # the old system with its filters (the wrapped spare beside it too) and its units' remotes with their wall holders
+    # the old system with the filter in it, and its units' remotes with their wall holders
     remotes = [e for e, r in cfg["entities"].items() if r.get("category") == "remote" and
                C.is_kind(cfg["entities"].get(r.get("controls_device")), *HVAC_KINDS)]
     holders = [h for h in (cfg["entities"][e].get("location") for e in remotes)
                if (cfg["entities"].get(h) or {}).get("category") == "remote_holder"]
-    old = [e for e, r in cfg["entities"].items() if r.get("climate_kind") in HVAC_KINDS + ("hvac_filter",)]
+    old = [e for e, r in cfg["entities"].items() if r.get("climate_kind") in HVAC_KINDS or
+           (r.get("climate_kind") == "hvac_filter" and C.is_kind(cfg["entities"].get(r.get("location")), *HVAC_KINDS))]
     _remove(cfg, old + remotes + holders)
+    spares = [e for e, r in cfg["entities"].items() if r.get("climate_kind") == "hvac_filter"]
     units = _units(ctx, units)
     troom = _room(ctx, thermostat_room) if thermostat_room else None
     out = furnish.build_hvac(cfg, ctx.placer, ctx.rng, system, units, mode, heat_c, cool_c, thermostat_type, troom, register_kind,
                              condenser, merv, filter_dirt, spare, nominal, set_temps=room_temp_c is None, setback_c=setback_c, night_c=night_c)
+    _remove(cfg, spares)        # the old spare goes last: the new system then stands where it always stood in this scene
     tid = out.get("thermostat")
     if tid:
         rec = cfg["entities"][tid]
