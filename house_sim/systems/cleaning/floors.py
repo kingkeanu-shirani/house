@@ -458,6 +458,7 @@ def soak_up(ctx, spill, tool, method="blot", direction="inward"):
         S.use_sheets(w, tool, use)
         disposable = True
     else:
+        S.use_sheets(w, tool)
         disposable = spec.get("disposable", False)
     wet = float(trec.get("wetness", 0.0) or 0.0)
     room_left = capacity * max(0.0, 1.0 - wet)
@@ -770,13 +771,14 @@ def scrape_floor(ctx, floor_id, tool):
     return "Scraped {} floor cells".format(len(chosen))
 
 
-def drop_to_floor(w, rid, composition):
+def drop_to_floor(w, rid, composition, key=None):
+    """Loose debris (grams by kind) onto one floor cell of a room (default where the robot stands)."""
     if rid not in w.s["rooms"] or not composition:
         return
     floor = S.floor_of(w, rid)
     if not floor:
         return
-    key = S.ck(w.robot.get("pos") or (0, 0)) if w.robot["room"] == rid else "0,0"
+    key = key or (S.ck(w.robot.get("pos") or (0, 0)) if w.robot["room"] == rid else "0,0")
     heap = {}           # what a cell covered with it cannot show lies on it as a pile
     for kind, grams in sorted(composition.items()):
         if grams > 0:
@@ -1189,8 +1191,12 @@ def stairs_pass(ctx, stairs, verb, tool=None):
                     for kind, grams in moved.items():       # nothing to hold it: blown back onto the landing
                         landing_debris[kind] = landing_debris.get(kind, 0.0) + grams
         else:
-            E.clean_face(ctx, stairs, face, verb, tool=tool, wetness=wetness, liquid=bucket,
-                         mech=float(spec.get("mech", 0.4)))
+            result = E.clean_face(ctx, stairs, face, verb, tool=tool, wetness=wetness, liquid=bucket,
+                                  mech=float(spec.get("mech", 0.4)))
+            if verb != "mop":       # a cloth or a brush pushes most of the crumbs down the stairs
+                for kind, level in sorted(result["loose"].items()):
+                    grams = M.grams(kind, level, 0.25) * (1.0 - result["capture"])
+                    landing_debris[kind] = landing_debris.get(kind, 0.0) + grams
             if wet_mop:
                 m = w.mut(stairs)
                 m.setdefault("cl_wet_treads", {})[face] = S.now(w) + 900.0
@@ -2187,12 +2193,8 @@ def shake_limits(state):
 
 def drop_to_floor_near_door(w, rid, from_room, composition):
     cid = next((c for c, conn in sorted(w.s["connections"].items()) if set(conn["rooms"]) == {rid, from_room}), None)
-    floor = S.floor_of(w, rid)
-    if not floor or cid is None:
-        return
-    key = S.ck(w.s["connections"][cid]["cells"][rid])
-    for kind, grams in sorted(composition.items()):
-        S.add_cell_soil(w, floor, key, kind, M.level_from_grams(kind, grams, CELL_AREA))
+    if cid is not None:
+        drop_to_floor(w, rid, composition, S.ck(w.s["connections"][cid]["cells"][rid]))
 
 
 # ----------------------------------------------------------------------

@@ -205,6 +205,41 @@ class DebrisStaysMess(unittest.TestCase):
                 self.assertAlmostEqual(debris_g(lab) + on_table, grams, delta=0.5)
                 self.assertEqual(bool(piles(lab)), heaped, (dest, grams))
 
+    def test_crumbs_wiped_onto_a_floor_full_of_crumbs_are_not_lost(self):
+        around = {"{},{}".format(x, y): {"crumbs": 0.9} for x in range(8) for y in range(4)}
+        lab = Lab(props={"counter": {"soil": {"crumbs": 0.8}}}, floor_cells={"kitchen": around})
+
+        def crumbs():
+            return debris_g(lab) + M.grams("crumbs", lab.soil("counter", "crumbs"), E.area_of(lab.ent("counter")))
+        before = crumbs()
+        lab.hold("cloth")
+        lab.go("counter")
+        lab.do("wipe", target="counter", tool="cloth")
+        self.assertLess(lab.soil("counter", "crumbs"), 0.2)
+        self.assertGreater(crumbs(), before - 20.0)         # the cloth keeps some
+        self.assertTrue(piles(lab))
+
+    def test_crumbs_are_not_disinfected_or_rinsed_away(self):
+        for verb, type_name, props in (("disinfect", "disinfecting_wipes", {}), ("rinse", "cotton_rag", {"wetness": 0.6})):
+            lab = Lab(extra={"t": (type_name, "kitchen", dict(NEAR, **props))},
+                      props={"counter": {"soil": {"crumbs": 0.8}}})
+            lab.hold("t")
+            lab.go("counter")
+            lab.do(verb, target="counter", tool="t")
+            self.assertLess(lab.soil("counter", "crumbs"), 0.79, verb)
+            self.assertGreater(debris_g(lab), 1.0, verb)
+
+    def test_crumbs_wiped_off_a_stair_lie_at_its_foot(self):
+        stairs = ("stair_run", "kitchen", {"pos": [4, 6], "faces": ["t1", "t2"], "material": "tile",
+                                           "soil_faces": {"t1": {"crumbs": 0.8}, "t2": {}}})
+        lab = Lab(extra={"stairs": stairs})
+        lab.hold("cloth")
+        lab.go("stairs")
+        lab.do("crouch")
+        lab.do("wipe", target="stairs", tool="cloth")
+        self.assertLess(lab.ent("stairs")["soil_faces"]["t1"].get("crumbs", 0.0), 0.4)
+        self.assertTrue(piles(lab))
+
 
 class ProductAmounts(unittest.TestCase):
     def test_a_bottle_gives_no_more_than_it_holds(self):
@@ -321,6 +356,36 @@ class ProductAmounts(unittest.TestCase):
         lab.do("treat_upholstery", **blot)
         self.assertEqual(lab.ent("w")["sheets"], 0)
         refused(self, lab, "treat_upholstery", "empty", **blot)
+
+    def test_pouring_dirty_water_into_another_bucket_does_not_clean_it(self):
+        dirty = dict(NEAR, **dict(BLEACH_BUCKET, cl_soil_g=60.0))
+        lab = Lab(extra={"b": ("mop_bucket", "kitchen", dirty), "b2": ("mop_bucket", "kitchen", NEAR)})
+        lab.hold("b")
+        lab.go("b2")
+        lab.do("apply_cleaner", target="b2", tool="b", method="fill", amount_ml=3000)
+        self.assertAlmostEqual(lab.ent("b2")["cl_soil_g"], 30.0, places=1)
+        self.assertAlmostEqual(lab.ent("b")["cl_soil_g"], 30.0, places=1)
+        self.assertAlmostEqual(lab.ent("b2")["cl_chem"]["bleach"], 60.0, places=1)
+
+    def test_an_empty_canister_of_wipes_soaks_up_nothing(self):
+        puddle = {"pos": [1, 4], "liquid": "water", "liquid_l": 0.2, "size_m": [0.3, 0.3, 0.002]}
+        lab = Lab(extra={"w": ("disinfecting_wipes", "kitchen", dict(NEAR, count=1)), "s": ("spill", "kitchen", puddle)})
+        lab.hold("w")
+        lab.go("s")
+        lab.do("crouch")
+        lab.do("absorb", target="s", tool="w")
+        self.assertEqual(lab.ent("w")["count"], 0)
+        res = lab.step("absorb", target="s", tool="w")
+        self.assertFalse(res["ok"])
+        self.assertIn("empty", res["message"])
+
+    def test_used_mop_water_leaves_its_dirt_where_it_is_poured(self):
+        for soil_g in (60.0, 0.0):
+            lab = Lab(extra={"b": ("mop_bucket", "kitchen", dict(NEAR, **dict(BLEACH_BUCKET, cl_soil_g=soil_g)))})
+            lab.hold("b")
+            lab.go("counter")
+            lab.do("apply_cleaner", target="counter", tool="b", amount_ml=500)
+            self.assertEqual(lab.soil("counter", "dirt") > 0.02, soil_g > 0)
 
 
 class ProductsAreLoggedAndMeet(unittest.TestCase):
@@ -717,6 +782,16 @@ class FloorWork(unittest.TestCase):
         lab.do("squeegee", target="door1", tool="sq", toward="floor_kitchen")
         self.assertTrue(lab.w.s["rooms"]["kitchen"]["water_film"])
         self.assertFalse(lab.w.s["rooms"]["hall"].get("water_film"))
+
+    def test_only_a_vacuum_vacuums_and_a_floor_is_not_dusted(self):
+        lab = Lab(floor_cells={"kitchen": {"3,3": {"crumbs": 0.8}}},
+                  build=with_vacuum("stick_vacuum", "kitchen", (1, 3)))
+        lab.hold("plate", "cloth")
+        refused(self, lab, "vacuum", "Hold a vacuum", target="floor_kitchen", tool="plate", zone="all")
+        refused(self, lab, "scrape", "Hold a scraper", target="counter", tool="cloth")
+        refused(self, lab, "dust", "Sweep", target="floor_kitchen", tool="cloth")
+        lab.hold("vac")
+        lab.do("vacuum", target="floor_kitchen", tool="vac", cells=[[3, 3]])
 
 
 class SurfaceWork(unittest.TestCase):

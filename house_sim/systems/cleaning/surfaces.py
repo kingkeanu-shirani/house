@@ -71,10 +71,9 @@ def drop_loose(ctx, eid, loose, into=None, capture=0.0, tool=None, area=1.0):
     if to_floor:
         floor, keys = surface_floor_cell(w, eid, count=4)
         if floor and keys:
-            cell_area = S.floor_area_m2()
-            for kind, grams in sorted(to_floor.items()):
-                for key in keys:
-                    S.add_cell_soil(w, floor, key, kind, M.level_from_grams(kind, grams / len(keys), cell_area))
+            from . import floors
+            for key in keys:
+                floors.drop_to_floor(w, w.ent(floor)["location"], {k: g / len(keys) for k, g in to_floor.items()}, key)
             S.glog(w, "debris_to_floor", source=eid, floor=floor, cells=keys, grams=round(sum(to_floor.values()), 2))
             S.flow(w, "debris", S.load_grams(to_floor), ("entity", eid), S.mess_loc(w.s, w.ent(floor).get("location")))
     return to_floor
@@ -321,7 +320,9 @@ def apply_cleaner(ctx):
     classes = E.dispensed_classes(brec, product, strength)
     solution = "dirty_water" if S.turbidity(brec) > 2.0 else brec.get("liquid") or "water"
     liquid = product if brec.get("product") else solution
+    dirt = float(brec.get("cl_soil_g", 0.0) or 0.0)
     amount, poured = take_from_bottle(w, bottle, float(ctx.args.get("amount_ml") or default_ml))
+    dirt -= float(w.ent(bottle).get("cl_soil_g", 0.0) or 0.0)       # what came out with a used solution
     for name in sorted(poured):
         S.log_product(w, name, target)
     rid = w.robot["room"]
@@ -340,10 +341,12 @@ def apply_cleaner(ctx):
         absorb = max(0.02, float(S.tool_spec(trec).get("absorb_l", 0.1)))
         m["wetness"] = S.rnd(M.clamp(float(m.get("wetness", 0.0) or 0.0) + amount / 1000.0 / absorb))
         ctx.data["seconds"] = 3.0
+        if dirt > 0:
+            S.load_tool(w, target, dirt / 200.0)
         run_off(w, target, bottle, liquid, amount, 1000.0 * absorb)
         return "Applied {} ml of {} to {}".format(round(amount), S.product_text(ctx, product, bottle), target)
     if liquid_target:
-        return dose_container(ctx, target, product, amount, poured, classes, bottle=bottle)
+        return dose_container(ctx, target, product, amount, poured, classes, bottle, dirt)
     if S.is_floor(trec) or S.is_stairs(trec):
         from . import floors
         message = floors.apply_to_floor(ctx, target, product, amount, strength, classes, bottle=bottle)
@@ -355,6 +358,8 @@ def apply_cleaner(ctx):
         message = apply_to_face(ctx, target, product, amount, strength, classes,
                                 method or ("paste" if pinfo.get("granular") else "spray"), bottle=bottle, timing=timing)
         area = E.area_of(trec) * len(E.parse_faces(ctx, trec, ctx.args.get("face"), "apply"))
+    if dirt > 0:
+        deposit_waste(w, target, {"dirt": dirt}, source=bottle)      # used mop water leaves its dirt there
     if not pinfo.get("granular"):
         run_off(w, target, bottle, liquid, amount, 1000.0 * area)
     return message
@@ -414,8 +419,8 @@ def take_from_bottle(w, bottle, amount_ml):
     return amount_ml, poured
 
 
-def dose_container(ctx, target, product, amount, poured, classes, bottle):
-    """amount ml out of a bottle, holding `poured` {product: ml}, into the liquid of target."""
+def dose_container(ctx, target, product, amount, poured, classes, bottle, dirt):
+    """amount ml out of a bottle, holding `poured` {product: ml} and `dirt` grams, into the liquid of target."""
     w = ctx.w
     rec = w.ent(target)
     rid = w.root_room(target) or w.robot["room"]
@@ -438,6 +443,8 @@ def dose_container(ctx, target, product, amount, poured, classes, bottle):
             chem[name] = S.rnd(float(chem.get(name, 0.0)) + ml, 2)
         if m.get("liquid") in (None, "water"):
             m["liquid"] = "cleaning_solution"
+    if dirt > 0:
+        m["cl_soil_g"] = S.rnd(float(m.get("cl_soil_g", 0.0) or 0.0) + dirt, 3)
     m["_cl_ref_l"] = m["liquid_l"]
     if capacity and float(m["liquid_l"]) > capacity + 1e-9:
         over = float(m["liquid_l"]) - capacity
@@ -609,6 +616,7 @@ def dust(ctx):
     trec = w.ent(tool)
     spec = S.tool_spec(trec)
     rec = E.reach_target(ctx, target, tool)
+    require(not S.is_floor(rec), "Sweep, vacuum or dust-mop a floor", "argument")
     held = target in w.held_items()
     faces = E.parse_faces(ctx, rec, ctx.args.get("face"), "dust", held=held)
     wetness = tool_wetness(w, tool)
@@ -695,9 +703,9 @@ def settle_dust(ctx, target, loose, capture, tool):
     floor, keys = surface_floor_cell(w, target, count=8)
     if floor and keys:
         # fine dust drifts down all around the piece, not onto a single tile
-        for kind, grams in sorted(falling.items()):
-            for key in keys:
-                S.add_cell_soil(w, floor, key, kind, M.level_from_grams(kind, grams / len(keys), S.floor_area_m2()))
+        from . import floors
+        for key in keys:
+            floors.drop_to_floor(w, rid, {k: g / len(keys) for k, g in falling.items()}, key)
     S.glog(w, "dust_redistributed", source=target, below=below)
 
 
@@ -1125,8 +1133,10 @@ def rinse(ctx):
     seconds, share = _rinse_time(ctx, 5.0 + len(faces) * E.area_of(rec) / (0.3 if not hose else 0.6))
     for face in faces:
         E.check_face_access(ctx, target, face, tool)
-        E.clean_face(ctx, target, face, "rinse", tool=tool, wetness=1.0 if hose else 0.5, mech=0.3 if not hose else 0.45,
-                     contact_s=10.0 * share)
+        result = E.clean_face(ctx, target, face, "rinse", tool=tool, wetness=1.0 if hose else 0.5,
+                              mech=0.3 if not hose else 0.45, contact_s=10.0 * share)
+        if not hose:
+            drop_loose(ctx, target, result["loose"], capture=result["capture"], tool=tool, area=E.area_of(rec))
         if soapy:
             S.add_residue(w, target, cloth_classes, 0.2)
             S.add_face_soil(w, target, face, "streaks", 0.15)
@@ -1348,7 +1358,8 @@ def disinfect(ctx):
         if method == "spray" and (rec.get("liquid_sensitive") or rec.get("electronic") or M.material(rec).get("screen") or rec.get("water_safe") is False):
             E.liquid_ingress(w, target, product + " sprayed directly")
         if method == "wipe":
-            E.clean_face(ctx, target, face, "wipe", tool=tool, wetness=0.5, mech=0.2)
+            result = E.clean_face(ctx, target, face, "wipe", tool=tool, wetness=0.5, mech=0.2)
+            drop_loose(ctx, target, result["loose"], capture=result["capture"], tool=tool, area=E.area_of(rec))
             E.accidental_input(w, target)
         E.check_chemicals(w, target, classes, product, face)
         wet_s = float(pinfo.get("wet_s", 600.0))

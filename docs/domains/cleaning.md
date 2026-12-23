@@ -1013,7 +1013,8 @@ it must not touch. The rules they left:
   drain, a box one can carry; not a drawer or a cupboard), else on the floor cell or the surface as soil. `waste.tip_out`
   lays the things of a tipped container in the destination, or on it or the floor when it is no container. A pulled liner
   takes the can's sweepings and its food flags along. Shaking, dumping from high, granules, the brush roll's scatter and
-  a vacuumed pile move grams and make none; more than a floor cell or a surface can show lies on the floor as a pile.
+  a vacuumed pile move grams and make none; more than a floor cell or a surface can show lies on the floor as a pile,
+  and what a disinfecting wipe, a rinse cloth or a cloth on the stairs loosens falls to the floor.
 * **A container is emptied by handling it**: lids open, not into something inside it, held or light enough to tip.
 * **Products are bookkept.** `surfaces.take_from_bottle` returns the millilitres that came out and what was in them.
   `engine.work_products` is the one place where a tool's and a bucket's products reach a face or floor cell: they are
@@ -1021,7 +1022,8 @@ it must not touch. The rules they left:
   `_cell_residue`, which wiping halves and rinsing cuts to a tenth) or dissolved there. Two cells of one floor never react.
   Everything mixed into a refill bottle or a bucket counts, not its strongest product alone
   (`engine.dispensed_classes`), and what a surface or a cloth cannot hold of a big pour runs off as a spill
-  (`surfaces.run_off`).
+  (`surfaces.run_off`); the dirt of used mop water goes with it. A tool named in the command must fit the verb as one
+  picked from the hands must (`state.held_tool`).
 * **Germs die where they are treated** (`state.scale_contamination(face=)`), and a cloth and a surface move toward equal
   (`state.zone_transfer`), so a further pass never makes a surface worse.
   Germs a scene puts on a floor without naming cells are where soil that carries them is (`state.GERMY`), else where any

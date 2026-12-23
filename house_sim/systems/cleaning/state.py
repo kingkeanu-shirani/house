@@ -1425,9 +1425,9 @@ def held_tool(ctx, param="tool", kinds=None, predicate=None, required=True, mess
                 "precondition")
         refuse_unfamiliar(ctx, explicit)
         rec = w.ent(explicit)
-        if kinds is not None:
+        if kinds is not None or predicate is not None:
             spec = tool_spec(rec)
-            ok = spec.get("tool_kind") in kinds or spec.get("kind") in kinds or (predicate and predicate(rec))
+            ok = kinds and (spec.get("tool_kind") in kinds or spec.get("kind") in kinds) or predicate and predicate(rec)
             require(ok, message or "That is not a suitable tool for this", "capability")
         return explicit
     for eid in held:
