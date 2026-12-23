@@ -699,6 +699,64 @@ class ViewerTests(unittest.TestCase):
         self.assertTrue(data["meta"]["done_declared"])
         self.assertTrue(viewer.decode_deltas(data["evals"])[-1]["s"])
 
+    def test_a_log_without_a_saved_replay_keeps_the_episodes_handles(self):
+        """The rebuild ignored the log's episode nonce: every obj_... handle of the re-issued commands was unknown, and
+        a successful episode was shown as failed."""
+        from house_sim.eval.agents import make_agent
+        from house_sim.eval.run import run_episode
+        chosen, spec, _, _ = self.buildable_spec()
+        run = self.tmp / "results" / "run_no_replays"
+        episode = {"catalog_id": chosen, "split": "dev", "seed": 0, "seed_tag": "dev:0", "phrasing": None,
+                   "perception": "realistic"}
+        record = run_episode(spec, episode, make_agent("oracle", seed=0), out_dir=run, save_replay=False)
+        self.assertTrue(record["success"], record)
+        log = json.loads((run / record["log"]).read_text(encoding="utf-8"))
+        data = viewer.build_viewer_data(run / record["log"])
+        self.assertEqual(data["meta"]["warnings"], [])
+        self.assertEqual([s["ok"] for s in data["steps"]], [s["result"]["ok"] for s in log["steps"] if "result" in s])
+        self.assertTrue(viewer.decode_deltas(data["evals"])[-1]["s"])
+        self.assertNotIn(log["episode_nonce"], json.dumps(data))      # a page never carries the nonce
+
+    def test_a_private_log_is_rebuilt_with_the_split_keys_nonce_and_digest(self):
+        """The key holder's page: the nonce is derived (the log holds only its scheme) and the instruction is checked
+        against its keyed digest, which crashed (hmac was not imported)."""
+        from house_sim.eval import run
+        from house_sim.kernel.realism import NONCE_KEY
+        chosen, _, _, task = self.buildable_spec()
+        tag = "test:0123456789abcdef"
+        digest = run.private_text_digest("instruction", chosen, tag, task["instruction"])
+        for keyed, told in ((digest, True), ("00" * 32, False)):
+            log = {"format": "house-harness-log-v1", "catalog_id": chosen, "split": "test", "seed_tag": tag,
+                   "perception": "realistic", "episode_nonce_scheme": run.NONCE_SCHEME, "instruction_hmac": keyed,
+                   "steps": [{"sent": {"action": "look"}, "result": {"ok": True}}]}
+            episode, warnings = viewer.load_source(log, private=True), []
+            episode["seed"] = 0                          # what the private manifest gives for the tag
+            with mock.patch.object(viewer, "_test_phrasing", lambda spec, seed: None):
+                viewer._prepare_log(episode, warnings)
+            self.assertEqual(episode["task"][NONCE_KEY], run.episode_nonce(True, chosen, tag))
+            self.assertEqual(episode["task"]["instruction"] == task["instruction"], told)
+            self.assertEqual(len(warnings), 0 if told else 1)
+
+    def badge(spec, **row):
+            (self.tmp / "reports" / "verification.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+            with mock.patch.object(leaderboard, "ROOT", self.tmp):
+                return viewer._spec_status(spec, False)
+        record = record_of(spec, passed=True, fingerprint=now, implementation_hash=now,
+                           evidence=bound(spec, status="current"))
+        self.assertEqual(badge(spec, **record), {"state": "verified (current evidence)", "passed": True})
+        out = badge(spec, **dict(record, verdict="PENDING_GATE"))
+        self.assertEqual((out["passed"], out["state"]),
+                         (False, "unverified (verdict PENDING_GATE (only HARDENED counts))"))
+        self.assertFalse(badge(spec, **dict(record, fingerprint="older"))["passed"])
+        old = {"catalog_id": legacy["catalog_id"], "passed": True, "implementation_hash": now,
+               "spec_hash": verify.spec_hash(legacy)}
+        self.assertTrue(badge(legacy, **old)["passed"])
+        self.assertFalse(badge(legacy, **dict(old, implementation_hash="older"))["passed"])
+        self.assertFalse(badge(legacy, catalog_id="T-another-01")["passed"])
+        for verdict, passed in (("PENDING_GATE", False), (splits.HARDENED, True)):
+            with mock.patch.object(verify, "verify_many", lambda *a, **k: [{"passed": True, "verdict": verdict}]):
+                self.assertEqual(viewer._spec_status(spec, True)["passed"], passed)
+
     def test_the_perceived_layout_reads_the_minds_known_map(self):
         """The perceived-only page's known rooms come from env.known_map() (the Mind's map; env._known_map is a
         read-only compatibility view of it)."""

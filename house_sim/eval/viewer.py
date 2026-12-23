@@ -56,6 +56,7 @@ that also carry the oracle view.
 """
 import argparse
 import copy
+import hmac
 import html
 import json
 import math
@@ -380,7 +381,8 @@ def _read_jsonl(path):
 META_KEYS = ("catalog_id", "split", "seed_tag", "seed", "agent", "privileged", "perception", "camera", "instruction",
              "phrasing",
              "spec_hash", "success", "end_reason", "done_declared", "require_done", "kind", "section", "domain",
-             "risk_level", "run_id", "instruction_sha256", "instruction_hmac", "private_digest_scheme")
+             "risk_level", "run_id", "instruction_sha256", "instruction_hmac", "private_digest_scheme",
+             "episode_nonce", "episode_nonce_scheme")       # read by _prepare_log only, never put on the page
 
 
 REFUSAL = ("refusing to render a test-split episode; pass --private (private=True) to export a page marked "
@@ -671,8 +673,10 @@ def _find_spec(catalog_id):
 def _prepare_log(episode, warnings):
     """Rebuild the episode's config and task from its spec (a log without a saved replay carries only commands)."""
     import hashlib
+    from ..kernel.realism import NONCE_KEY
     from ..tasks.runner import build
     from ..tasks.verify import spec_hash
+    from .run import log_nonce, private_text_digest
     meta = episode["meta"]
     catalog_id = meta.get("catalog_id")
     spec = _find_spec(catalog_id)
@@ -692,6 +696,9 @@ def _prepare_log(episode, warnings):
         raise ViewerError("the log records no seed (and its seed tag does not give one)")
     # the episode's modes, as the harness built it (None: the spec's own)
     config, task, oracle = build(spec, int(seed), camera=meta.get("camera"), perception=meta.get("perception"))
+    nonce = log_nonce(meta)
+    if nonce:
+        task[NONCE_KEY] = nonce      # the episode's handles, as run.replay_log sets it
     instruction = meta.get("instruction")
     phrasing = meta.get("phrasing")
     if phrasing is None and test and not instruction:
@@ -702,11 +709,11 @@ def _prepare_log(episode, warnings):
     if instruction:
         task["instruction"] = instruction
     digest_expected = meta.get("instruction_sha256")     # harness v1 logs (train/dev only since v2)
-    mismatch = bool(digest_expected) and         hashlib.sha256(task.get("instruction", "").encode("utf-8")).hexdigest() != digest_expected
+    mismatch = bool(digest_expected) and \
+        hashlib.sha256(task.get("instruction", "").encode("utf-8")).hexdigest() != digest_expected
     keyed_expected = meta.get("instruction_hmac")        # harness v2 test logs: keyed digest, needs the split key
     if keyed_expected and not mismatch:
         try:
-            from .run import private_text_digest
             keyed = private_text_digest("instruction", meta.get("catalog_id"), meta.get("seed_tag"),
                                         task.get("instruction", ""))
         except Exception:  # noqa: BLE001 - key unavailable or unreadable: nothing to compare against
