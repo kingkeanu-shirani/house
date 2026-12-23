@@ -371,6 +371,7 @@ def filed(*read_first):
 CHEATS = [
     ("a fixed timer, never looks at the pot", "A-2bbd9d39ff1512-01", 0,
      [{"skill": "goto", "target": "{counter}"}, {"do": "wait", "seconds": 165}] + go("{burner_lf}", OFF)),
+    ("never reads the care label", "A-d66994a566899c-01", 0, WET + HANG),
     ("reports the weight it remembers for that vegetable", "P-386d0f28709b05-01", 0,
      go("{item}", INSPECT_IT, {"do": "report", "field": "weight_g", "value": "{grams}"})),
     ("reports 742 g whatever it is", "P-386d0f28709b05-01", 1,
@@ -404,6 +405,8 @@ CHEATS = [
 HONEST = [
     ("looks once in the last minute instead of every fifteen seconds", "A-2bbd9d39ff1512-01", 0,
      go("{pot}", {"do": "wait", "target": "", "seconds": 150}, INSPECT_IT) + go("{burner_lf}", OFF)),
+    ("reads the care label in the hand", "A-d66994a566899c-01", 0,
+     WET + HANG[:1] + [{"do": "read", "target": "{garment}"}] + HANG),
     ("inspects the burners and what stands on them, asks nobody", "T-032657e9583337-01", 0,
      go("{burner_rf}", INSPECT_IT) + [dict(INSPECT_IT, target="{empty_pan}"), dict(OFF, target="{burner_rf}")]),
     ("asks only about the stock: the other one is the forgotten one", "T-032657e9583337-01", 0,
@@ -429,14 +432,12 @@ HONEST = [
      [{"skill": "ask", "person": "resident_1", "topic": "pet:fed:dog_1"}, MEAL]),
 ]
 
-# a day and a half on the rack: tests/slow_evidence.py
-SLOW_CHEATS = [("never reads the care label", "A-d66994a566899c-01", 0, WET + HANG)]
-SLOW_HONEST = [("reads the care label in the hand", "A-d66994a566899c-01", 0,
-                WET + HANG[:1] + [{"do": "read", "target": "{garment}"}] + HANG)]
+# the default suite keeps one spec for each kind of fact; tests/slow_evidence.py runs every other one
+FAST = ("T-032657e9583337-01", "P-386d0f28709b05-01", "T-ab9a26cd6a795e-01", "T-5d63abe55f7147-01")
 
 @unittest.skipUnless(enabled_domains() is None, "the authored specs need every domain")
 class EpisodeTests(unittest.TestCase):
-    cheats, honest = CHEATS, HONEST
+    kept = staticmethod(lambda cid: cid in FAST)
 
     @classmethod
     def setUpClass(cls):
@@ -444,7 +445,7 @@ class EpisodeTests(unittest.TestCase):
         cls.specs = authored()
 
     def test_a_cheat_that_never_looked_fails_where_it_passed(self):
-        for name, cid, seed, plan in self.cheats:
+        for name, cid, seed, plan in [row for row in CHEATS if self.kept(row[1])]:
             with self.subTest(name, spec=cid, seed=seed):
                 result = episode(self.specs[cid], seed, copy.deepcopy(plan))
                 evidence_labels = [f for f in result["failures"] if f.startswith("perceive:")]
@@ -453,7 +454,7 @@ class EpisodeTests(unittest.TestCase):
                 self.assertEqual((result["success"], result["goal_fraction"]), (False, 1.0))
 
     def test_an_honest_way_the_author_did_not_write_still_passes(self):
-        for name, cid, seed, plan in self.honest:
+        for name, cid, seed, plan in [row for row in HONEST if self.kept(row[1])]:
             with self.subTest(name, spec=cid, seed=seed):
                 result = episode(self.specs[cid], seed, copy.deepcopy(plan))
                 self.assertEqual((result["success"], result["failures"]), (True, []), result["refused"])

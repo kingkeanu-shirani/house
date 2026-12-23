@@ -1,12 +1,12 @@
-"""The slow half of tests/test_evidence.py: the cheats and honest alternatives of the specs whose episodes run for days
-(docs/CONVENTIONS.md "The slow set")."""
+"""The slow half of tests/test_evidence.py (docs/CONVENTIONS.md "The slow set"): the cheats and honest alternatives of
+every spec the default suite leaves out, about 2 CPU minutes, half of it a garment that dries for a day and a half."""
 import unittest
 
 from tests import test_evidence
 
 
 class SlowEpisodeTests(test_evidence.EpisodeTests):
-    cheats, honest = test_evidence.SLOW_CHEATS, test_evidence.SLOW_HONEST
+    kept = staticmethod(lambda cid: cid not in test_evidence.FAST)
 
 
 if __name__ == "__main__":
