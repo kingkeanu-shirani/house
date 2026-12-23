@@ -169,7 +169,8 @@ def validate_predicate(rule, relative=False):
     for key in ("told", "placed"):
         if key in rule:
             from . import goal_forms
-            problems = getattr(goal_forms, "validate_" + key)(rule[key]) if set(rule) == {key} else ["stands alone"]
+            validate = {"told": goal_forms.validate_told, "placed": goal_forms.validate_placed}[key]
+            problems = validate(rule[key]) if set(rule) == {key} else ["stands alone"]
             if problems:
                 raise ValueError("{}: {}".format(key, "; ".join(problems)))
             return
@@ -493,7 +494,8 @@ def _check_form(state, rule, full_state):
     for key in ("told", "placed"):
         if key in rule:
             from . import goal_forms
-            return getattr(goal_forms, key)(world, rule[key], own=state.get("$id"))
+            holds = {"told": goal_forms.told, "placed": goal_forms.placed}[key]
+            return holds(world, rule[key], own=state.get("$id"))
     if "report" not in rule and "report_set" not in rule:
         raise ValueError("Unknown or malformed predicate: " + json.dumps(rule, default=str)[:200])
     from . import reports
