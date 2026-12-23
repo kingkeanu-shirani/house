@@ -8,8 +8,7 @@ What this file pins:
 * the vocabulary: issue and state synonyms, severities and their aliases, unknown words kept as issue_raw /
   state_raw with stats.reports_unclassified and suggestions -- a static list per perceived category, identical for
   every member of a look-alike group;
-* units: conversions to the canonical unit (F to C, lb to kg, gal to l), tolerances in the expectation's unit, the
-  household's display units (format_quantity);
+* units: conversions to the canonical unit (F to C, lb to kg, gal to l), tolerances in the expectation's unit;
 * preconditions: a subject the robot has not perceived is refused; to + channel reachability (in_person, phone,
   text, app, intercom, note, household) with the fixed wording; delivery records (heard; a text is read later);
 * the legacy target / field / value form: its store and messages unchanged, no report_log, seen by match() as a
@@ -525,15 +524,6 @@ class UnitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reports.convert(1, "%", None)                       # percent or humidity: ambiguous without a quantity
         self.assertAlmostEqual(reports.convert(40, "%", "humidity"), 40.0)
-
-    def test_the_household_reads_its_own_units(self):
-        us = {"metadata": {"region": "us", "units": "imperial"}}
-        eu = {"metadata": {"region": "eu", "units": "metric"}}
-        self.assertEqual(reports.format_quantity(us, 100.0, "temperature"), "212 F")
-        self.assertEqual(reports.format_quantity(eu, 21.55, "temperature"), "21.6 C")
-        self.assertEqual(reports.format_quantity(us, 1.0, "mass"), "2.2 lb")
-        self.assertEqual(reports.format_quantity(eu, 0.25, "volume"), "250 ml")
-        self.assertEqual(reports.format_quantity({}, 3, "count"), "3")
 
     def test_the_domains_report_words_load_after_the_kernels(self):
         """The adoption round's report vocabulary (data/vocab/<domain>.json, one file per domain, all kernel-owned):

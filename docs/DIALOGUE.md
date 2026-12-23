@@ -333,9 +333,7 @@ path>` instead of `value`: the value, or any of the list of values, the path hol
 readings, `mind.readings.<id>.<field>`, as the legacy `ref`).
 
 **Units.** Every quantity has a canonical unit; `canonical = value x a + b` from the unit's `[a, b]` (tables below):
-72 F is 22.2 C, 10 lb is 4.536 kg, 1 gal is 3.785 l. `reports.format_quantity(state, value, quantity)` shows a
-canonical value in the household's units (metadata.region, else metadata.units): "72 F" in a US house, "22.2 C" in a UK
-one -- for domains writing label text.
+72 F is 22.2 C, 10 lb is 4.536 kg, 1 gal is 3.785 l.
 
 **Perceivability (verification).** `reports.perceivability_gaps(env, records, notices, granted)` lists the scored
 finding / status / measurement records without evidence the reference run perceived: one of the issue's or state's

@@ -189,23 +189,6 @@ def household_unit(state, quantity):
     return spec.get("canonical")
 
 
-def format_quantity(state, value, quantity):
-    """A canonical value as the household reads it (locale units, sweep 15): "72 F", "22.5 C", "3.5 lb", "250 ml"."""
-    q = quantity_of(quantity) or quantity
-    unit = household_unit(state, q)
-    if unit is None or isinstance(value, bool) or not isinstance(value, (int, float)):
-        return str(value)
-    shown = from_canonical(value, unit, q)
-    digits = 0 if abs(shown) >= 100 or q == "count" else 1
-    text = ("{:.%df}" % digits).format(shown)
-    if "." in text:
-        text = text.rstrip("0").rstrip(".")
-    if text == "-0":
-        text = "0"
-    label = unit.replace("_us", "").replace("pct_rh", "% RH").replace("pct", "%").replace("_", " ")
-    return text + ("" if label.startswith("%") else " ") + label if q != "count" else text
-
-
 def issue_words(category):
     """The vocabulary words of an issue category (sweep 5.2): an issue class name (condition, moisture, ...) gives that
     class's issues; an entity category (plant, appliance, ...) gives the issues of the classes the vocabulary lists for

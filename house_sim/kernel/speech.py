@@ -291,7 +291,6 @@ def lexicon():
     lex["days"] = _Phrases([(_phrase_tuple(p), v) for p, v in raw["days"].items()])
     lex["roles"] = _Phrases([(_phrase_tuple(p), dialogue.phrase(p, stop=False)) for p in raw["roles"]])
     lex["negators"] = frozenset(raw["negators"])
-    lex["issue_negators"] = frozenset(raw["issue_negators"])
     lex["clause_words"] = frozenset(raw["clause_words"])
     lex["question_aux"] = frozenset(raw["question_aux"])
     lex["fillers"] = frozenset(raw["fillers"])

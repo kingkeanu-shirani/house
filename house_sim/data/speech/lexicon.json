@@ -41,7 +41,6 @@
                         "back to", "in the", "over to"],
   "negators": ["not", "no", "never", "n't", "none", "nothing", "nobody", "without", "cannot", "neither", "nor"],
   "negation_window": 4,
-  "issue_negators": ["no", "none", "nothing"],
   "hedges": ["not sure", "unsure", "i don't know if", "i don't know whether", "don't know if", "don't know whether",
              "do not know if", "i don't think", "don't think", "i do not think", "i think", "i guess", "i believe",
              "i suppose", "i assume", "i suspect", "i reckon", "maybe", "perhaps", "might", "may", "could", "probably",
