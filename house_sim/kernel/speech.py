@@ -2447,6 +2447,10 @@ def _field(state, kind, sid, rec, field):
         if not isinstance(leak, dict):
             return MISSING
         return not leak.get("fixed") and leak.get("when") != "never"
+    if field.startswith("$issue:"):
+        # the truth of an issue of the thing (any of its conditions), as a field
+        held = issue_truth(state, kind, sid, field[len("$issue:"):]) if kind == "entity" else None
+        return MISSING if held is None else held
     if field.startswith("$max:"):
         # the highest level of a {kind: level} dict field (soil, contamination): 0 when it records none, unknown
         # when the record has no such field
