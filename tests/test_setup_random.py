@@ -668,7 +668,8 @@ class DiskCacheTests(unittest.TestCase):
         path = disk_cache.entry_path(self.SEED, self.ARGS, root=self.tmp)
         path.parent.mkdir(parents=True)
         fresh = generate_house(self.SEED, **self.ARGS)
-        for blob in (b"not gzip", gzip.compress(b"{not json"),
+        damaged = gzip.compress(b"{}")[:10] + b"\xff" * 12        # a good gzip header, then no deflate block
+        for blob in (b"not gzip", damaged, gzip.compress(b"{not json"),
                      gzip.compress(json.dumps({"format": disk_cache.FORMAT, "fingerprint": "other",
                                                "key": disk_cache.house_key(self.SEED, self.ARGS),
                                                "config": {}}).encode("utf-8"))):
