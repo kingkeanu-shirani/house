@@ -730,6 +730,8 @@ def _door_hits_wall(ctx, result):
     swing = rec.get("_swing")
     if not isinstance(swing, dict) or rec.get("stop_ok"):
         return
+    if float((rec.get("mech") or {}).get("open_frac", 1.0)) < 1.0:
+        return              # opened part-way, or stopped by something on the floor: the handle never reaches the wall
     wall = swing.get("wall")
     if wall in w.s["entities"]:
         m = w.mut(wall)

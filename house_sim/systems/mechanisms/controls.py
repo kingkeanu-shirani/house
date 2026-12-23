@@ -158,7 +158,8 @@ def rotary_turn(ctx, eid, turns, direction, force):
                         "turns": "?number", "degrees": "?number", "push": {"type": "bool", "default": False},
                         "squeeze": {"type": "bool", "default": False}, "hold_s": {"type": "number", "default": 0.0, "min": 0.0, "max": 60.0},
                         "code": "?str", "part": "?str", "force": {"type": "str", "default": "normal", "choices": list(C.FORCES)},
-                        "grip_force_n": {"type": "number", "default": 120.0, "min": 5.0, "max": 600.0}, "grip_aid": "?entity",
+                        "grip_force_n": {"type": "number", "default": L.GRIP_N, "min": 5.0, "max": 600.0},
+                        "grip_aid": "?entity",
                         "start": {"type": "str", "default": "aligned", "choices": ["aligned", "tilted"]}, "torque_nm": "?number",
                         "pages": "?int"},
         duration=lambda ctx: 2.0 + ctx.data.get("extra_s", 0.0), energy=0.004, category="physical", operates=True,
@@ -484,14 +485,15 @@ def press(ctx):
             return L.break_vacuum(ctx, eid, ctx.args.get("tool"))
         return L.tap_lid(ctx, eid)
     if kind == "flip_top":
-        rm, mech = C.mut_mech(w, eid)
+        from . import closures as K
         opening = not rec.get("open")
-        rm["open"] = opening
-        mech["open_frac"] = 1.0 if opening else 0.0
-        rm["sealed"] = not opening
+        if opening:
+            K.open_shut(ctx, eid, 1.0, ctx.args["force"], "press")
+        else:
+            K.shut(ctx, eid, ctx.args["force"], "press")
         return "Flipped the cap {}".format("open" if opening else "shut with a click")
     if kind == "hidden_button":
-        found = C.mget(rec, "button_found") or (ctx.w.s.get("facts", {}).get("inspected", {}).get(eid) is not None)
+        found = C.mget(rec, "button_found")         # a close, lit look finds it (world._inspect); a pull test does not
         if ctx.realistic and not found:
             # before a close look it is a plain closed case: the same answer as any case without a button
             raise ActionError("There is no button to press there", "precondition")

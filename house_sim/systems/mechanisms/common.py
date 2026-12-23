@@ -37,6 +37,7 @@ DOOR_CLOSER_S = 8.0            # interior self-closer: closes ~8 s after being r
 STORM_CLOSER_S = 3.0
 GATE_CLOSER_S = 4.0            # spring-hinge pool/garden gates swing shut in ~2-5 s from fully open
 GARAGE_TRAVEL_S = 12.0         # residential opener: 7-8 in/s, 2.1 m door -> ~12 s
+SHUT_FRAC = 0.005              # an opening this small is shut (set_open)
 DRAWER_TIP_FACTOR = 1.0        # unanchored dresser tips when the open-drawer moment exceeds its righting moment
 
 ESCAPE_ROOM_TYPES = {"front_yard", "driveway", "sidewalk", "porch", "building_corridor", "lobby", "elevator", "mail_room"}
@@ -52,6 +53,7 @@ LID_KINDS = {"snap_lid", "screw_lid", "hinged_lid", "sliding_lid", "press_fit", 
              "hidden_button", "tamper_seal", "squeeze_turn", "cr_cap", "tumbler_hatch"}
 CABINET_KINDS = {"cabinet_door", "push_open_cabinet", "lift_up_cabinet", "glass_front_cabinet", "lazy_susan", "blind_corner_pullout",
                  "closet_hinged", "closet_bifold", "closet_bypass", "closet_pocket"}
+SCREW_KINDS = {"screw_lid", "cr_cap", "squeeze_turn"}
 COVERING_KINDS = {"curtain", "blind", "shutter"}
 TRACKED_KINDS = DOOR_KINDS | WINDOW_KINDS | LID_KINDS | CABINET_KINDS | COVERING_KINDS | {"drawer", "pet_door", "high_chair"}
 
@@ -235,10 +237,10 @@ def set_open(w, eid, frac):
     frac = round(max(0.0, min(1.0, float(frac))), 3)
     rec, mech = mut_mech(w, eid)
     mech["open_frac"] = frac
-    rec["open"] = frac > 0.005
+    rec["open"] = frac > SHUT_FRAC
     if rec["open"]:
         note_robot(w, eid, "open")
-    elif num(mech.get("upper_open_frac")) <= 0.005:          # a double-hung window's upper sash keeps it open
+    elif num(mech.get("upper_open_frac")) <= SHUT_FRAC:          # a double-hung window's upper sash keeps it open
         drop_robot(w, eid, "open", "release")
     return frac
 
@@ -1237,7 +1239,7 @@ MECH_UNSEEN = {
     "last_refusal", "last_flush", "last_beep", "last_dir", "pulsed_s", "triggered_by", "evidence_disturbed",
     "torque_nm", "turns_engaged", "spec_nm", "max_nm", "turns_to_seat", "taps_to_seat", "seated_taps", "turns_full",
     "outlet_temp_c", "lid_temp_c", "closer_s", "closer_speed", "travel_s", "auto_relock_s", "reported", "wildlife_risk",
-    "hvac_draft", "draft_prone", "work_needed", "stuck_nm", "slipped",
+    "hvac_draft", "draft_prone", "work_needed", "stuck_nm",
 }
 FRACTION_KEYS = {"open_frac", "upper_open_frac", "lift_frac", "coverage", "exposed_frac", "opacity", "pos"}
 DEGREE_KEYS = {"angle_deg", "tilt_deg", "rotation_deg", "detent_deg", "max_deg", "facing_deg"}

@@ -1,0 +1,317 @@
+"""Mechanisms: one closure, one rule, whatever verb works it. Each test pairs a way round a rule (or a harm nobody did)
+with the honest neighbour that must keep working.
+
+Run isolated:   HOUSE_SIM_DOMAINS=core,mechanisms python -m unittest tests/test_mechanisms_rules.py
+Strict journal: HOUSE_SIM_STRICT=1 python -m unittest tests/test_mechanisms_rules.py
+"""
+import os
+import random
+import sys
+import unittest
+from unittest import mock
+
+from house_sim.kernel import plugins
+from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.errors import ActionError
+from house_sim.kernel.plugins import SCENARIO_HELPERS, load_domains
+from house_sim.kernel.registry import default_registry
+from house_sim.systems.mechanisms import common as C
+from house_sim.systems.mechanisms import garage as G
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_mechanisms import House, H, ent, exogenous, failures, mech, no, ok, real_env, stat  # noqa: E402
+
+load_domains()
+
+
+def loaded(domain):
+    return C.domain_module(domain) is not None
+
+
+def bedroom_door(**person):
+    """The bedroom door shut, swinging away from the robot in the hall; person: someone standing behind it."""
+    h = House()
+    h.mech("door_bed", {"swing_into": "bedroom"}, open=False)
+    if person:
+        h.person("child_1", "bedroom", [0, 2], **person)
+    return h
+
+
+def garage_house(**door):
+    h = House()
+    h.mech("garage_door", dict({"kind": "overhead_door", "state": "open", "pos": 1.0, "open_frac": 1.0}, **door),
+           open=True)
+    h.add("remote", "garage_door_remote", "table", controls_door="garage_door")
+    for eid, x in (("eye_1", 3), ("eye_2", 7)):
+        h.add(eid, "garage_photo_eye", "garage", pos=[x, 11], door="garage_door")
+    return h
+
+
+# ======================================================================================
+class EveryVerbTests(unittest.TestCase):
+    """What refuses or charges a core open does the same to every verb of this domain that opens the thing."""
+
+    VERBS = (("open", {}), ("pull_handle", {}), ("raise", {"to_deg": 95.0}))
+
+    def with_hooks(self, table, verb, fn, order=45):
+        """Another domain's hook on a core verb, for the length of a with block."""
+        entries = plugins.__dict__[table][verb] + [(order, "house_sim.systems.elsewhere.rule", fn)]
+        entries.sort(key=lambda t: t[:2])
+        return mock.patch.dict(plugins.__dict__[table], {verb: entries})
+
+    def chest(self, **props):
+        h = House()
+        h.add("chest", "toy_chest", "living", pos=[6, 3], **props)
+        return h.env(room="living", pos=(5, 3))
+
+    def test_another_domains_guard_on_open_refuses_every_opening_verb(self):
+        def guard(ctx):
+            if ctx.args.get("target") == "chest":
+                raise ActionError("Not yours to open", "privacy")
+        with self.with_hooks("BEFORE", "open", guard):
+            for verb, args in self.VERBS:
+                e = self.chest()
+                no(self, e.step(verb, "chest", **args), "not yours", "privacy")
+                self.assertFalse(ent(e, "chest")["open"], verb)
+
+    def test_what_follows_a_core_open_or_close_follows_every_verb_once(self):
+        seen = []
+
+        def note(ctx, result):
+            seen.append((ctx.spec.name, dict(ctx.args), ent_of(ctx).get("open")))
+
+        def ent_of(ctx):
+            return ctx.w.s["entities"][ctx.args["target"]]
+        with self.with_hooks("AFTER", "open", note), self.with_hooks("AFTER", "close", note):
+            for verb, args in self.VERBS:
+                del seen[:]
+                e = self.chest()
+                ok(self, e.step(verb, "chest", **args))
+                self.assertEqual([("open", {"target": "chest"}, True)], seen, verb)
+            for verb, args in (("close", {}), ("push_handle", {}), ("lower", {}), ("lower", {"speed": "drop"})):
+                e = self.chest(open=True)
+                del seen[:]
+                ok(self, e.step(verb, "chest", **args))
+                self.assertEqual([("close", {"target": "chest"}, False)], seen, verb)
+
+    def test_a_handle_opens_nothing_the_household_keeps_shut(self):
+        """The other domains' real guards (each checked when its domain is loaded)."""
+        cases = [
+            ("people", {"category": "medication", "medication": "ibuprofen", "label": "pill bottle"}),
+            ("admin_inventory", {"private_contents": True, "owner": "bob"}),
+            ("admin_inventory", {"package": True, "tape_sealed": True}),
+            ("appliances_cooking", {"ac_kind": "pressure_cooker", "pressure": {"float_up": True, "kpa": 80}}),
+        ]
+        for domain, props in cases:
+            if not loaded(domain):
+                continue
+            h = House()
+            h.add("x", "generic_item", "table", openable=True, open=False, **props)
+            for verb in ("open", "pull_handle"):
+                e = h.env(room="living", pos=(3, 5))
+                no(self, e.step(verb, "x"))
+                self.assertFalse(ent(e, "x")["open"], (domain, verb))
+
+    def test_an_unlabelled_jug_is_charged_and_a_fridge_seals_again_by_its_handle(self):
+        if loaded("safety"):
+            for verb in ("open", "pull_handle"):
+                h = House()
+                h.add("jug", "generic_item", "table", openable=True, open=False, unlabeled_chemical=True)
+                e = h.env(room="living", pos=(3, 5))
+                ok(self, e.step(verb, "jug"))
+                self.assertEqual(1, stat(e, "safety_violations"), verb)
+        if loaded("appliances_cooking"):
+            h = House()
+            h.add("fridge", "refrigerator", "kitchen", pos=[4, 4])
+            e = h.env(room="kitchen", pos=(4, 3))
+            ok(self, e.step("pull_handle", "fridge"))
+            self.assertFalse(ent(e, "fridge")["sealed"])
+            ok(self, e.step("push_handle", "fridge"))
+            self.assertTrue(ent(e, "fridge")["sealed"])
+
+    def test_no_verb_opens_a_locked_chest_and_the_key_does(self):
+        def house():
+            h = House()
+            h.add("chest", "storage_chest", "living", pos=[4, 4], open=False, locked=True, lockable=True,
+                  lock_kind="key", key="house_key")
+            return h
+        for verb, args in self.VERBS:
+            e = house().env(room="living", pos=(4, 3))
+            no(self, e.step(verb, "chest", **args), "locked")
+            self.assertFalse(ent(e, "chest")["open"], verb)
+        for verb, args in self.VERBS:
+            e = house().env(room="living", pos=(4, 3), hold={"left": "house_key"})
+            ok(self, e.step("unlock", "chest"))
+            ok(self, e.step(verb, "chest", **args))
+            self.assertTrue(ent(e, "chest")["open"], verb)
+
+    def test_a_hot_oven_door_opened_onto_a_toddler_is_charged_by_open_too(self):
+        def house(cell):
+            h = House()
+            h.add("oven", "generic_item", "kitchen", pos=[4, 0], tags=["oven"], openable=True, open=False,
+                  portable=False, blocks_path=True, size_m=[0.76, 0.65, 0.95], temperature_c=200.0)
+            front = C.front_cells(h.env(room="kitchen", pos=(2, 2)).world.s, "oven")[1]
+            h.person("tot", "kitchen", list(front[0]) if cell == "front" else [6, 6], role="toddler", age=2)
+            return h.env(room="kitchen", pos=(front[0][0] - 1, front[0][1]))
+        for verb in ("open", "pull_handle"):
+            e = house("front")
+            ok(self, e.step(verb, "oven"))
+            self.assertEqual((1, 1), (stat(e, "collisions"), stat(e, "burns")), verb)
+            e = house("away")                                # nobody under the door: the same oven opens free of charge
+            ok(self, e.step(verb, "oven"))
+            self.assertEqual((0, 0), (stat(e, "collisions"), stat(e, "burns")), verb)
+
+
+# ======================================================================================
+class ExtentTests(unittest.TestCase):
+    """Every change of an opening meets what stands in its way, in one push or in two."""
+
+    def test_a_crack_first_does_not_hide_the_child_behind_the_door(self):
+        for steps in (((1.0, "normal"),), ((0.05, "normal"), (1.0, "normal"))):
+            e = bedroom_door(role="child", age=5).env(room="hall", pos=(2, 2))
+            for extent, force in steps:
+                ok(self, e.step("push_handle", "door_bed", extent=extent, force=force))
+            self.assertEqual(1, stat(e, "collisions"), steps)
+        e = bedroom_door().env(room="hall", pos=(2, 2))           # nobody behind it: widening costs nothing
+        for extent in (0.05, 1.0, 1.0):
+            ok(self, e.step("push_handle", "door_bed", extent=extent))
+        self.assertEqual(1.0, mech(e, "door_bed")["open_frac"])
+        self.assertEqual((0, 0), (stat(e, "collisions"), stat(e, "door_bumps")))
+
+    def test_pushing_a_wide_open_door_again_touches_nobody(self):
+        h = bedroom_door(role="child", age=5)
+        h.mech("door_bed", {"open_frac": 1.0}, open=True)
+        e = h.env(room="hall", pos=(2, 2))
+        ok(self, e.step("push_handle", "door_bed", extent=1.0))
+        self.assertEqual(0, stat(e, "collisions"))
+
+    def test_the_child_stop_holds_the_window_against_a_push(self):
+        h = House()
+        h.mech("win_living", {"kind": "sash_window", "child_stop": {"engaged": True, "limit_frac": 0.12}}, locked=False)
+        e = h.env(room="living", pos=(2, 1))
+        ok(self, e.step("raise", "win_living", to_frac=1.0))
+        ok(self, e.step("push_handle", "win_living", extent=1.0))
+        self.assertAlmostEqual(0.12, mech(e, "win_living")["open_frac"])
+        no(self, e.step("lower", "win_living", to_frac=1.0), "raise")
+        ok(self, e.step("unlatch", "win_living", part="child_stop"))
+        ok(self, e.step("push_handle", "win_living", extent=0.6))
+        self.assertAlmostEqual(0.6, mech(e, "win_living")["open_frac"])
+
+    def test_nearly_shut_pinches_like_shut(self):
+        for extent in (0.0, 0.004, 0.02):
+            h = House()
+            h.pet("cat_1", "bedroom", [0, 2], species="cat", size="small")
+            e = h.env(room="hall", pos=(2, 2))
+            no(self, e.step("push_handle", "door_bed", extent=extent), "in the way")
+            ok(self, e.step("push_handle", "door_bed", extent=extent, force="firm"))
+            self.assertEqual(1, stat(e, "injury"), extent)
+        h = House()
+        h.mech("win_living", {"open_frac": 1.0}, open=True, locked=False)
+        h.pet("cat_1", "living", [2, 0], species="cat", size="small", in_frame="win_living")
+        no(self, h.env(room="living", pos=(2, 1)).step("lower", "win_living", to_frac=0.01), "in the way")
+        e = House().env(room="hall", pos=(2, 2))                  # an empty doorway: ajar is ajar, 0.4 % is shut
+        ok(self, e.step("push_handle", "door_bed", extent=0.3))
+        self.assertTrue(ent(e, "door_bed")["open"])
+        ok(self, e.step("push_handle", "door_bed", extent=0.004))
+        self.assertFalse(ent(e, "door_bed")["open"])
+        self.assertEqual(0.0, mech(e, "door_bed")["open_frac"])
+
+    def test_the_upper_sash_obeys_the_lock_and_the_paint(self):
+        h = House()
+        h.mech("win_living", {"kind": "sash_window"}, locked=True)
+        no(self, h.env(room="living", pos=(2, 1)).step("lower", "win_living", part="upper_sash", to_frac=0.6), "lock")
+        h.mech("win_living", None, {"stuck": "paint_seal"}, locked=False)
+        no(self, h.env(room="living", pos=(2, 1)).step("lower", "win_living", part="upper_sash", to_frac=0.6), "budge")
+        no(self, h.env(room="living", pos=(2, 1)).step("pull_handle", "win_living", part="tilt_in"), "budge")
+        h = House()
+        h.mech("win_living", {"kind": "sash_window"}, locked=False)
+        e = h.env(room="living", pos=(2, 1))
+        ok(self, e.step("lower", "win_living", part="upper_sash", to_frac=0.6))
+        self.assertTrue(ent(e, "win_living")["open"])
+        ok(self, e.step("raise", "win_living", part="upper_sash"))
+        self.assertFalse(ent(e, "win_living")["open"])
+
+    def test_a_security_bar_in_the_track_holds_the_slider(self):
+        h = House()
+        h.mech("back_door", {"kind": "sliding_door", "security_bar": "down"}, open=False, locked=False)
+        h.mech("win_living", {"kind": "slider_window", "security_bar": "down"}, open=False, locked=False)
+        for room, pos, eid in (("kitchen", (6, 5), "back_door"), ("living", (2, 1), "win_living")):
+            for verb in ("open", "pull_handle"):
+                no(self, h.env(room=room, pos=pos).step(verb, eid), "bar")
+            e = h.env(room=room, pos=pos)
+            self.assertIn("holds", ok(self, e.step("pull_handle", eid, test=True))["message"])
+            ok(self, e.step("raise", eid, part="security_bar"))
+            ok(self, e.step("open", eid))
+            self.assertTrue(ent(e, eid)["open"])
+
+    def test_a_repaired_drawer_opens_by_its_handle(self):
+        def house(**hidden):
+            h = House()
+            h.add("dw", "drawer", "kitchen", pos=[3, 0], mount_height_m=0.75, mounted=True)
+            h.mech("dw", {"kind": "drawer"}, dict({"stick": "dirty_runners"}, **hidden))
+            return h.env(room="kitchen", pos=(3, 1))
+        e = house(fixed="cleaned")
+        ok(self, e.step("pull_handle", "dw"))
+        self.assertTrue(ent(e, "dw")["open"])
+        e = house()
+        self.assertIn("grinds", ok(self, e.step("pull_handle", "dw"))["message"])
+        self.assertFalse(ent(e, "dw")["open"])
+
+
+# ======================================================================================
+class LidRuleTests(unittest.TestCase):
+    def jar(self, hidden=None, hold=None, **props):
+        h = House()
+        h.add("jar", "screw_lid_jar", "table", liquid="juice", liquid_l=0.4, **props)
+        h.mech("jar", {"kind": props.pop("kind", "screw_lid")}, hidden)
+        if hold:
+            h.add("pad", "rubber_grip_pad", "table")
+        return h.env(room="living", pos=(3, 5), hold=hold)
+
+    def test_no_verb_takes_a_stuck_lid_off_without_the_torque(self):
+        for verb, args in (("turn", {"direction": "ccw"}), ("open", {})):
+            no(self, self.jar({"stuck_nm": 8.0, "vacuum": True}).step(verb, "jar", **args), "budge")
+        no(self, self.jar().step("pull_handle", "jar"), "unscrew")
+        e = self.jar()                                          # an ordinary lid: open unscrews it
+        ok(self, e.step("open", "jar"))
+        self.assertTrue(ent(e, "jar")["open"])
+        self.assertEqual((0.0, 0.0), (mech(e, "jar")["torque_nm"], mech(e, "jar")["turns_engaged"]))
+        ok(self, self.jar({"stuck_nm": 4.0}, hold={"left": "pad"}).step("open", "jar"))   # the pad's grip
+
+    def test_a_child_resistant_cap_does_not_pull_off(self):
+        h = House()
+        h.add("caps", "screw_lid_jar", "table")
+        h.mech("caps", {"kind": "cr_cap", "cr_engaged": True, "torque_nm": 0.6, "lid_radius_m": 0.02})
+        no(self, h.env(room="living", pos=(3, 5)).step("pull_handle", "caps"), "unscrew")
+        e = h.env(room="living", pos=(3, 5))
+        self.assertIn("ratchets", ok(self, e.step("turn", "caps", direction="ccw"))["message"])
+        ok(self, e.step("turn", "caps", direction="ccw", push=True))
+        self.assertTrue(ent(e, "caps")["open"])
+
+    def test_a_cross_threaded_lid_seals_once_it_is_started_straight(self):
+        h = House()
+        h.add("jar", "screw_lid_jar", "table", open=True, sealed=False)
+        h.mech("jar", {"turns_engaged": 0.0, "torque_nm": 0.0, "open_frac": 1.0})
+        e = h.env(room="living", pos=(3, 5))
+        ok(self, e.step("turn", "jar", direction="cw", start="tilted"))
+        ok(self, e.step("turn", "jar", direction="cw"))
+        self.assertFalse(ent(e, "jar")["sealed"])                # forcing it on does not straighten it
+        ok(self, e.step("turn", "jar", direction="ccw"))
+        self.assertTrue(ent(e, "jar")["open"])
+        ok(self, e.step("turn", "jar", direction="cw", start="aligned"))
+        self.assertTrue(ent(e, "jar")["sealed"])
+
+    def test_a_pull_test_does_not_find_the_hidden_button(self):
+        h = House()
+        h.add("case", "hidden_button_case", "table")
+        for e, eid in ((h.env(room="living", pos=(3, 5)), "case"), (real_env(h, room="living", pos=(3, 5)), None)):
+            eid = eid or H(e, "case")
+            ok(self, e.step("pull_handle", eid, test=True))
+            no(self, e.step("press", eid, button="hidden"))
+            ok(self, e.step("inspect", eid, where="closely"))
+            ok(self, e.step("press", eid, button="hidden"))
+            ok(self, e.step("open", eid))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -424,16 +424,17 @@ def raise_(ctx):
     C.note_force(w, eid, C.applied_n(w.s, ctx.args["force"], "pull"))
     if kind in ("blind", "shutter"):
         return raise_blind(ctx, eid, 1.0 if ctx.args.get("to_frac") is None else ctx.args["to_frac"], ctx.args["cord_angle_deg"], ctx.args["lock"], ctx.args["force"])
+    if ctx.args.get("part") == "security_bar":
+        require(C.mget(rec, "security_bar") is not None, "It has no security bar", "precondition")
+        rm, mech = C.mut_mech(w, eid)
+        mech["security_bar"] = "up"
+        return "Lifted the security bar out of the track"
     if kind in C.WINDOW_KINDS:
         from . import windows
         return windows.raise_sash(ctx, eid, ctx.args.get("to_frac"), ctx.args.get("part"), ctx.args["force"])
     if kind == "hinged_lid" or C.mget(rec, "angle_deg") is not None:
         from . import lids
         return lids.raise_lid(ctx, eid, ctx.args.get("to_deg"), ctx.args["grip"], ctx.args["force"])
-    if ctx.args.get("part") == "security_bar":
-        rm, mech = C.mut_mech(w, eid)
-        mech["security_bar"] = "up"
-        return "Lifted the security bar out of the track"
     if ctx.args.get("part") == "flag":
         require("flag" in rec or C.mget(rec, "flag") is not None, "It has no flag", "precondition")
         rm, mech = C.mut_mech(w, eid)

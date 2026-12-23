@@ -13,12 +13,13 @@ latch, swing/slide it fully, guide it shut until the latch catches). This module
   fast speed, pets dashing through an opened exterior door or gate, child locks re-engaging on
   close, self-closing doors closing behind the robot, passing through a forced door.
 
-handles.py (pull_handle/push_handle) and latches.py reuse check_open/apply_open/check_close/
-apply_close with explicit extents and forces.
+Every other verb that works a closure (pull_handle, push_handle, raise, lower, turn, press) goes through
+open_shut, shut and move_extent with its extent and force, so the other domains' rules for a core open or
+close (a guard on medicine, an unlabelled jug's harm, a fridge's seal) hold for it too (domain_hooks).
 """
 from ...kernel import geometry
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, before, hook, run_hooks
+from ...kernel.plugins import ACTIONS, AFTER, BEFORE, after, before, hook, run_hooks
 from ..core import subtree_mass
 from . import common as C
 
@@ -40,6 +41,8 @@ def secure_now(rec):
     """Whether a closed closure would hold a gentle test now: a lockable one must be locked (bolt home, or a padlock
     through its hasp), a lid sealed or clasped, a latch-only one latched (handles._test, the derived test_held)."""
     kind = C.kind_of(rec)
+    if C.mget(rec, "security_bar") == "down":
+        return True
     locked = bool(rec.get("locked"))
     if locked and C.mget(rec, "bolt_throw", 1.0) is not None and C.num(C.mget(rec, "bolt_throw", 1.0), 1.0) < 0.9:
         locked = False
@@ -168,7 +171,80 @@ def describe_obstruction(w, kind, oid, ctx=None):
 
 
 # ----------------------------------------------------------------------------------
+# one closure, one rule, whatever verb works it
+
+CLOSE_ORDER = 90        # where _after_close runs among the hooks of a core close
+PACKAGE = "house_sim.systems."
+# other domains' hooks a verb of this domain leaves out because the rule is applied already: pets follows the handle
+# verbs with hooks of its own (its door gap also covers a door opened wider) and a pinch is crush's; turn asks the
+# approval open:<id> for medicine (lids.turn_lid)
+_PETS_DOORS = (PACKAGE + "pets.behavior._door_opened", PACKAGE + "pets.behavior._door_closed")
+OWN_RULE = {"pull_handle": _PETS_DOORS, "push_handle": _PETS_DOORS, "turn": (PACKAGE + "people.care._med_open_guard",)}
+# their hooks on `open` that follow the leaf itself: what it nudges aside, the wall its handle hits, the angle it is at
+SWING_HOOKS = (PACKAGE + "navigation_robot.paths._door_swing", PACKAGE + "tools_vehicles.hanging._door_hits_wall")
+
+
+def domain_hooks(ctx, eid, verb, table, *result, keep=lambda order, label: True):
+    """The other domains' @before / @after hooks of a core verb (open, close, lock, unlock) for a verb of this domain
+    that does the same to eid; they see the core command. keep(order, label): only these."""
+    skip = OWN_RULE.get(ctx.spec.name, ())
+    spec, args = ctx.spec, ctx.args
+    ctx.spec, ctx.args = ACTIONS[verb], {"target": eid}
+    try:
+        for order, label, fn in table.get(verb, ()):
+            if label not in skip and not label.startswith(PACKAGE + "mechanisms.") and keep(order, label):
+                fn(ctx, *result)
+    finally:
+        ctx.spec, ctx.args = spec, args
+
+
+def open_shut(ctx, eid, extent=1.0, force="normal", via="open", held_back=False, check=True):
+    """A verb of this domain opens a shut closure: refused by whatever refuses a core open, followed by whatever follows
+    one. check False: it moves on its own (a test of a latch that does not hold)."""
+    domain_hooks(ctx, eid, "open", BEFORE)
+    if check:
+        check_open(ctx, eid, force, via)
+        require(not ctx.w.ent(eid).get("obstructed"), "Something is obstructing it")
+    apply_open(ctx, eid, extent, force, via, held_back=held_back)
+    domain_hooks(ctx, eid, "open", AFTER, "Opened " + eid)
+
+
+def shut(ctx, eid, force="normal", via="close", obstacles=None, **how):
+    """A verb of this domain shuts an open closure, with the other domains' rules for a core close on either side of
+    this domain's own. obstacles: what a falling lid or sash lands on (given: nothing holds it back)."""
+    domain_hooks(ctx, eid, "close", BEFORE)
+    if obstacles is None:
+        obstacles = check_close(ctx, eid, force, via)
+    ctx.w.mut(eid)["open"] = False
+    domain_hooks(ctx, eid, "close", AFTER, "Closed " + eid, keep=lambda order, _: order < CLOSE_ORDER)
+    apply_close(ctx, eid, force, via, obstacles=obstacles, **how)
+    domain_hooks(ctx, eid, "close", AFTER, "Closed " + eid, keep=lambda order, _: order >= CLOSE_ORDER)
+
+
+def move_extent(ctx, eid, extent, force, via):
+    """An open closure moved to another opening (C.SHUT_FRAC or less is shut's). Wider, it does what opening does: the
+    window stop, who and what stands in its swing. Narrower, it meets a person or pet in the opening."""
+    w = ctx.w
+    rec = w.ent(eid)
+    current = C.num(C.mget(rec, "open_frac", 1.0), 1.0)
+    if C.mget(rec, "track") == "derailed":
+        raise ActionError(OFF_TRACK, "precondition")
+    if extent > current + 1e-6:
+        apply_open(ctx, eid, extent, force, via)
+        domain_hooks(ctx, eid, "open", AFTER, "Opened " + eid, keep=lambda _, label: label in SWING_HOOKS)
+        return
+    if extent < current - 1e-6:
+        obstacles = check_close(ctx, eid, force, via, kinds=("agent", "user"))
+        crush(ctx, eid, obstacles, C.applied_n(w.s, force, "pull" if via == "pull" else "push"))
+        C.set_open(w, eid, extent)
+    run_hooks("mechanisms.opened", ctx, eid, extent)
+
+
+# ----------------------------------------------------------------------------------
 # opening
+
+OFF_TRACK = "It is off its track; re-seat it first (push_handle lift=true)"
+
 
 def child_lock_check(ctx, rec, eid, forcing=False):
     """Refuse (or break when forcing) an engaged child lock. Returns True if a lock was broken."""
@@ -202,7 +278,13 @@ def check_open(ctx, eid, force="normal", via="open"):
     if kind in C.COVERING_KINDS or kind == "overhead_door":
         return
     if C.mget(rec, "track") == "derailed":
-        raise ActionError("It is off its track; re-seat it first (push_handle lift=true)", "precondition")
+        raise ActionError(OFF_TRACK, "precondition")
+    if C.mget(rec, "security_bar") == "down" and not rec.get("open"):
+        raise ActionError("The security bar lies in the track; lift it out first (raise part=security_bar)",
+                          "precondition")
+    if kind in C.SCREW_KINDS and not rec.get("open"):
+        from . import lids
+        lids.check_unscrews(ctx, eid, via)
     # childproof knob cover on a door
     if C.mget(rec, "knob_cover") and not _latch_held(w, rec):
         if C.yanked(newtons):
@@ -259,6 +341,7 @@ def check_open(ctx, eid, force="normal", via="open"):
         raise ActionError("The sash lock is engaged; unlock it first", "precondition")
     if kind in C.WINDOW_KINDS and C.mget(rec, "tilted_in"):
         raise ActionError("The sash is tilted in; tilt it back first (push_handle part=tilt_in)", "precondition")
+    require(not rec.get("locked") or rec.get("open"), "It is locked; unlock it first")
     if kind == "drawer" and not rec.get("open"):
         owner = dresser_of(w.s, eid)
         if owner and w.ent(owner).get("interlock"):
@@ -366,8 +449,12 @@ def apply_open(ctx, eid, extent=1.0, force="normal", via="open", held_back=False
         C.tell(ctx, "Opened standing up, the lid half swung out and the case tipped")
     if kind in C.LID_KINDS:
         rr = w.mut(eid)
-        if "sealed" in rr or kind in ("snap_lid", "screw_lid", "press_fit", "cr_cap", "squeeze_turn"):
+        if "sealed" in rr or kind in ("snap_lid", "press_fit") or kind in C.SCREW_KINDS:
             rr["sealed"] = False
+        if kind in C.SCREW_KINDS:
+            rr, mech = C.mut_mech(w, eid)
+            mech["turns_engaged"] = mech["torque_nm"] = 0.0
+            mech["cross_threaded"] = False                # it is off: started straight it goes on straight
         if kind == "tumbler_hatch":
             _tumbler_dump(ctx, eid)
     run_hooks("mechanisms.opened", ctx, eid, extent)
@@ -895,15 +982,16 @@ def _tumbler_dump(ctx, eid):
 # ----------------------------------------------------------------------------------
 # closing
 
-def check_close(ctx, eid, force="normal", via="close"):
+def check_close(ctx, eid, force="normal", via="close", kinds=None):
+    """What stands in the way of closing it (of these kinds only): a refusal, or with a firm push the list for crush."""
     w = ctx.w
     rec = w.ent(eid)
     kind = C.kind_of(rec)
     if kind in C.COVERING_KINDS or kind == "overhead_door":
         return []
     if C.mget(rec, "track") == "derailed":
-        raise ActionError("It is off its track; re-seat it first (push_handle lift=true)", "precondition")
-    obstacles = close_obstructions(w, eid)
+        raise ActionError(OFF_TRACK, "precondition")
+    obstacles = [o for o in close_obstructions(w, eid) if kinds is None or o[0] in kinds]
     newtons = C.applied_n(w.s, force, "pull" if via == "pull" else "push")
     if obstacles and newtons < C.FORCE_N["firm"]:
         kind0, oid = obstacles[0]
