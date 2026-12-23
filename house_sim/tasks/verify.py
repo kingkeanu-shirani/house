@@ -2725,6 +2725,8 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     if progress:
         progress("core trials: {} job(s) over {} seed(s) and modes {}".format(len(jobs), len(V), run_modes))
     outs = _run_jobs(jobs, workers)
+    # 22.6: what the core trials took counts towards the battery's CPU cap, the same whether they ran or came cached
+    core_cpu = cpu["S1"] + sum(out.get("run_cpu_s", 0.0) for out in outs)
     # 6.10: the look-ahead also triggers when a reference run opened or operated a restore-class appliance (its
     # writes and trace: a fetch from the fridge opens it although no plan step names it); the plan-text check of
     # _lookahead_s only spares this re-run when it already saw it
@@ -2740,9 +2742,8 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
                 progress("look-ahead triggered by the reference ({}): core trials again with {} s".format(
                     ", ".join(operated[:4]), int(lookahead)))
             outs = _run_jobs(jobs, workers)
+            core_cpu += sum(out.get("run_cpu_s", 0.0) for out in outs)
     record["lookahead"] = {"s": lookahead, "triggered": bool(triggered), "operated": operated}
-    # 22.6: what the core trials took counts towards the battery's CPU cap, the same whether they ran or came cached
-    core_cpu = cpu["S1"] + sum(out.get("run_cpu_s", 0.0) for out in outs)
     merged = {}
     for out in outs:
         m = merged.setdefault(out["mode"], {"mode": out["mode"], "trials": [], "references": {}, "cpu_s": 0.0})

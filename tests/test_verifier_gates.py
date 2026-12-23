@@ -112,6 +112,23 @@ class BatteryHandoverTests(unittest.TestCase):
         self.assertNotIn("skipped:na", probes())
         self.assertEqual(probes(protect_live=["house:moved"]), ["skipped:na"])
 
+    def test_the_cap_counts_a_look_ahead_rerun_the_same_fresh_or_cached(self):
+        """The core trials run twice when a reference opens a restore-class appliance; the first round was counted
+        only when it did not come from the run cache."""
+        def handed(cached):
+            def run_jobs(jobs, _workers):
+                wrong = [{"name": n, "ok": True, "attributed": True} for n in ("a", "b")]
+                return [{"mode": job[2], "references": {}, "cpu_s": 0.0 if cached else 40.0, "run_cpu_s": 40.0,
+                         "trials": [{"seed": 0, "mode": job[2], "initial_fails": True, "idle_fails": True,
+                                     "wrong": wrong, "reference": {
+                                         "passes": True, "operates_appliances": ["fridge_1"]}}]} for job in jobs]
+            stub = StubBattery()
+            with mock.patch.object(verify, "_run_jobs", run_jobs):
+                self.assertTrue(verified(book_spec(), stub)["lookahead"]["triggered"])
+            return stub.got["cpu_s"]
+        for cached in (False, True):
+            self.assertTrue(80.0 <= handed(cached) < 120.0, cached)     # two rounds of 40 s and the seed coverage
+
     def test_c_random_is_taken_over_the_audit_builds(self):
         answers = {"x": {"kind": "word", "values": ["a", "b"]}}
         rand = {"answers": answers, "b5a_discordant_failure_share": 1.0}
