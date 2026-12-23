@@ -383,6 +383,17 @@ class OutsideDoorTests(unittest.TestCase):
         self.walk(env, "lane", "kitchen")
         self.assertEqual(self.door(env), (False, True))
 
+    def test_a_plan_that_ends_outdoors_goes_back_in_and_locks_up(self):
+        for steps in (["lane"], ["yard", {"skill": "open", "target": "gate_yard"}, "lane"]):
+            env = self.home().env()
+            self.walk(env, *(steps + [{"skill": "lock_up"}]))
+            self.assertEqual(self.door(env), (False, True))
+            self.assertEqual(env.world.s["robot"]["room"], "kitchen")
+            self.assertEqual(self.door(env, "gate_yard")[0], len(steps) > 1)      # the gate the plan opened is its own
+        env = self.home(locked=False).env()
+        self.walk(env, "yard", {"skill": "lock_up"})                 # found unlocked and shut again: nothing left to do
+        self.assertEqual((self.door(env), env.world.s["robot"]["room"]), ((False, False), "yard"))
+
     def test_the_key_in_hand_locks_it_from_outside(self):
         env = self.home().env(hold={"left": "key_house"})
         self.walk(env, "yard")

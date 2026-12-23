@@ -7,6 +7,8 @@ NOT get these; they compose primitives themselves (or use their own planners).
                                   switching on a dark destination's doorway light (the
                                   robot's own light when it cannot see that switch), and shutting (and locking again)
                                   the outside doors and gates it opened (_shut_behind)
+  lock_up()                       go back in and shut and lock what go_room had to leave open: the last step of a plan
+                                  that ends outdoors
   approach(target, avoid=None)    go to the target's room and within arm's reach
   reveal(obj)                     open closed containers around obj / inspect under-behind
   fetch(obj, hand=None, grip=None, auto_grip=True)
@@ -235,6 +237,19 @@ def go_room(r, room, avoid=None, speed=None):
         if r.state["robot"]["room"] != nxt:
             raise _plan_error("Could not move from {} to {}: {}".format(here, nxt, (r.last or {}).get("message")))
         if door_id:
+            _shut_behind(r, door_id)
+
+
+@skill("lock_up")
+def lock_up(r):
+    """The last step of a plan whose job ends outdoors: go back in to every outside door or gate a skill left open or
+    unlocked, shut it and lock it (nothing shuts an overhead door from the drive, or locks the front door without its
+    key)."""
+    for door_id in sorted(e for e, rec in r.state["entities"].items() if rec.get("exterior") or rec.get("motorized")):
+        door, rooms = r.state["entities"][door_id], r.state["rooms"]
+        if door.get("open") and _by_the_walk(r, door_id, "open", "close") or _by_the_walk(r, door_id, "unlock", "lock"):
+            go_room(r, next((rid for rid in door.get("connects") or () if not rooms[rid].get("outdoor") and
+                             not rooms[rid].get("shared")), door["location"]))
             _shut_behind(r, door_id)
 
 

@@ -2042,6 +2042,9 @@
      "iron": "{iron}",
      "board": "{board}",
      "temp": "{temp}"
+    },
+    {
+     "skill": "lock_up"
     }
    ],
    "wrong": [
@@ -2848,6 +2851,9 @@
          "garment": "{garment}"
         }
        ]
+      },
+      {
+       "skill": "lock_up"
       }
      ]
     },
@@ -2889,6 +2895,9 @@
       {
        "skill": "textiles_laundry.wait_cycle",
        "machine": "{dryer}"
+      },
+      {
+       "skill": "lock_up"
       }
      ]
     },
@@ -2943,6 +2952,9 @@
          "garment": "{garment}"
         }
        ]
+      },
+      {
+       "skill": "lock_up"
       }
      ]
     }

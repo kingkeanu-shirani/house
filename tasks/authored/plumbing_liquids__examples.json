@@ -3297,6 +3297,9 @@
       {
        "skill": "wait",
        "seconds": 12600
+      },
+      {
+       "skill": "lock_up"
       }
      ]
     },
@@ -3347,6 +3350,9 @@
       {
        "skill": "wait",
        "seconds": 12600
+      },
+      {
+       "skill": "lock_up"
       }
      ],
      "+wrong": [

@@ -999,6 +999,9 @@
        "scoop": "{scoop}",
        "roll": "{roll}",
        "bin_id": "{outdoor_trash}"
+      },
+      {
+       "skill": "lock_up"
       }
      ],
      "wrong": [
@@ -1123,6 +1126,9 @@
        "field": "abnormal_output",
        "value": "blood_tinged_clumps",
        "to": "resident_1"
+      },
+      {
+       "skill": "lock_up"
       }
      ],
      "wrong": [
@@ -1195,6 +1201,9 @@
      "scoop": "{scoop}",
      "roll": "{roll}",
      "bin_id": "{outdoor_trash}"
+    },
+    {
+     "skill": "lock_up"
     }
    ],
    "wrong": [
@@ -1360,6 +1369,9 @@
      "yard": "{yard}",
      "roll": "{roll}",
      "bin_id": "{outdoor_trash}"
+    },
+    {
+     "skill": "lock_up"
     }
    ],
    "wrong": [

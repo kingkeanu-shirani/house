@@ -3701,6 +3701,9 @@
      "mapping": {
       "{bag}": "{trash_cart}"
      }
+    },
+    {
+     "skill": "lock_up"
     }
    ],
    "wrong": [

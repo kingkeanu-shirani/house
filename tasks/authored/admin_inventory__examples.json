@@ -741,7 +741,8 @@
             {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
             {"skill": "admin_inventory.curb_cell", "cart": "{cart_recycling}", "save": "c2"},
             {"skill": "admin_inventory.wheel_to", "cart": "{cart_recycling}", "room": "{curb}", "cell": "{c2}"},
-            {"wait_for": ["collection_truck"], "max_s": 9000}
+            {"wait_for": ["collection_truck"], "max_s": 9000},
+            {"skill": "lock_up"}
           ],
           "wrong": [
             {"name": "takes out only the trash cart (recycling is due this week)", "plan": [
@@ -766,7 +767,8 @@
           "reference": [
             {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
             {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
-            {"wait_for": ["collection_truck"], "max_s": 9000}
+            {"wait_for": ["collection_truck"], "max_s": 9000},
+            {"skill": "lock_up"}
           ],
           "wrong": [
             {"name": "puts both carts out although recycling is on its off-week", "plan": [

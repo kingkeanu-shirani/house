@@ -290,9 +290,9 @@ def h_crowded_strip(ctx, room, devices, near=None, look="black 2-prong plug", st
         rec.setdefault("plug_required", True)
         rec["plug_look"] = spec.get("look", look)
         rec.update(plugged_in=True, outlet=strip, _socket=socket, plug_seated=1.0)
-        socket += 1
         if spec.get("var"):
-            out[spec["var"]] = eid
+            out[spec["var"]], out[spec["var"] + "_socket"] = eid, socket
+        socket += 1
     F.settle(ctx.config)
     return out
 

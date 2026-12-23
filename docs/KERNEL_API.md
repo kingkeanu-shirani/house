@@ -291,7 +291,8 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
   detours on indoor trips +0.5); go_room passes a door held partly open (open_angle_deg < 75) at careful speed.
   go_room shuts the outside doors and gates (`exterior`) that a skill opened on its way, and locks again what it unlocked
   (thumb turn from inside, the key in hand from outside; a garage door from its wall button, once back in the garage). A
-  door the plan's own step names stays the plan's to shut.
+  door the plan's own step names stays the plan's to shut. A reference whose job ends outdoors ends with the skill
+  `lock_up`: back in, and shut and lock what the walk had to leave.
 * `@hook("path_blocked")` functions may take a 4th parameter `ignore_sources` (tuple of ids): find_path passes the
   approach target and what it rests on; a hook that derives rings around agents/objects (sleeping, tail, fragile,
   hot) must not block cells whose ring comes from one of those sources. 3-parameter hooks keep working.
