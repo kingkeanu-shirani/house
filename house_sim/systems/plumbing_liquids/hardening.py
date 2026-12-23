@@ -137,13 +137,20 @@ def liquid_class(name, chem=None, liters=None, soil_g=None, mix=None):
     return "water"
 
 
-def pollutes(name):
+PRODUCT_SHARE = 0.002           # water with 2 ml/L of a product in it is that product's water (liquids.derive_name)
+
+
+def pollutes(name, mix=None):
     """Liquid that does harm in a storm drain, on the ground or on a plant: any product, chemical, fertilizer or grease,
     sewage, and used or soapy cleaning water. Clean water, drinks and condensate do not (a storm drain takes clean water
-    only: transfer.deliver)."""
+    only: transfer.deliver). mix: its composition {liquid: liters} when known. Drain cleaner under three parts of water
+    is named "water", detergent under one part "mixed": a product stays one however it is stretched."""
     info = C.info(name)
-    return bool(info.get("product") or info.get("fertilizer") or name == "soapy_water" or
-                liquid_class(name) in ("chemical", "grease", "dirty_water", "mop_water"))
+    if info.get("product") or info.get("fertilizer") or name == "soapy_water" or \
+            liquid_class(name) in ("chemical", "grease", "dirty_water", "mop_water"):
+        return True
+    trace = PRODUCT_SHARE * sum((mix or {}).values())
+    return any(v > trace and k not in MOP_NAMES + SEWAGE_NAMES and k != name and pollutes(k) for k, v in (mix or {}).items())
 
 
 def liquid_kind(name, chem=None, liters=None, soil_g=None, mix=None):

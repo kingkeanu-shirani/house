@@ -683,14 +683,15 @@ def make_spill(w, location, liquid, liters, cell=None, source=None, surface=None
     return spill
 
 
-def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, cause=None, mess_kind=None):
+def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, cause=None, mess_kind=None,
+                    mix=None):
     """Water reaching a floor: a spill, a wet cell, and flood accounting per source (plumbing.floor_water). The flood
     flag counts the robot's water (harm_by of cause, default the source) from 4 L per source on."""
     if liters <= 0:
         return None
     if is_outdoor(w, rid):
         return outdoor_water(w, rid, cell, liquid, liters, source, unidentified=unidentified, origin=origin,
-                             mess_kind=mess_kind)
+                             mess_kind=mess_kind, mix=mix)
     sec = psec(w)
     reached = liters
     if in_system():
@@ -724,11 +725,12 @@ def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=Fals
     return spill
 
 
-def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, mess_kind=None):
-    """Water on outdoor ground: grass/soil absorbs it; hardscape gets a puddle (ice when freezing)."""
+def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, mess_kind=None, mix=None):
+    """Water on outdoor ground: grass/soil absorbs it; hardscape gets a puddle (ice when freezing). mix: what it is made
+    of, when known (hardening.pollutes)."""
     ground = floor_material(w, rid)
     from . import hardening
-    if hardening.pollutes(liquid):
+    if hardening.pollutes(liquid, mix):
         pollution(w, rid, liquid, liters, kind="ground", source=source)
     if ground in ("grass", "soil", "mulch"):
         sec = psec(w)

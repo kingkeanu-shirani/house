@@ -269,9 +269,10 @@ def derive_name(mix, chem, total):
     if waterish >= 0.7:
         if frac.get("liquid_fertilizer", 0.0) > 0 or frac.get("fertilizer_solution", 0.0) > 0:
             return "fertilizer_solution"
-        if frac.get("bleach", 0.0) > 0 or other_chem > 0 and surf_ml <= 0:
-            return "mop_water" if other_chem / (total * 1000.0) > 0.002 or frac.get("bleach", 0.0) > 0 else "water"
-        surf = surf_ml / (total * 1000.0) + sum(v for k, v in products.items() if C.info(k).get("surfactant"))
+        strong = any(C.info(k).get("chemical") for k in products)          # bleach, drain cleaner
+        if strong or other_chem > 0 and surf_ml <= 0:
+            return "mop_water" if other_chem / (total * 1000.0) > 0.002 or strong else "water"
+        surf = surf_ml / (total * 1000.0) + sum(v for k, v in products.items() if not C.info(k).get("potable"))
         if surf > 0.0002:
             return "soapy_water"
         if frac.get("soapy_water", 0.0) > 0.2:

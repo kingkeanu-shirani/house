@@ -43,7 +43,6 @@ from . import supply as S
 
 RATE_LPS = {"slow": 0.06, "normal": 0.2, "fast": 0.5}
 SIGMA = {"slow": 0.015, "normal": 0.04, "fast": 0.10}
-PLANT_WATERS = ("water", "rainwater", "fertilizer_solution", "filtered_water", "hose_water")      # for water_plant
 PLANT_CATEGORIES = ("plant", "houseplant", "pot", "planter", "garden_bed", "lawn", "seed_tray", "shrub", "tree")
 
 
@@ -278,7 +277,7 @@ def spill_near(w, eid, parcel, why):
     if rid is None:
         return None
     return C.add_floor_water(w, rid, cell, name, parcel["liters"], source=eid, unidentified=unknown, origin=parcel.get("origin"),
-                             mess_kind=H.parcel_kind(parcel))
+                             mess_kind=H.parcel_kind(parcel), mix=L.composition(parcel))
 
 
 def unidentified(parcel):
@@ -327,12 +326,13 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
     if kind == "ground":
         cell = list(w.robot.get("pos") or [0, 0])
         C.outdoor_water(w, rid, cell, name, liters_, source=source, unidentified=unidentified(parcel), origin=parcel.get("origin"),
-                        mess_kind=H.parcel_kind(parcel))
+                        mess_kind=H.parcel_kind(parcel), mix=L.composition(parcel))
         return None
     if kind == "storm_drain":
-        if name not in ("water", "rainwater", "hose_water", "filtered_water", "ice_water", "distilled_water"):
+        foul = H.pollutes(name, L.composition(parcel))
+        if foul or name not in ("water", "rainwater", "hose_water", "filtered_water", "ice_water", "distilled_water"):
             C.pollution(w, rid, name, liters_, kind="storm_drain", source=source)
-        _log_disposal(w, dest, name, liters_, source, ok=name in ("water", "rainwater", "hose_water"))
+        _log_disposal(w, dest, name, liters_, source, ok=not foul and name in ("water", "rainwater", "hose_water"))
         return None
     if kind == "floor_drain":
         _log_disposal(w, dest, name, liters_, source, ok=not data.get("grease"))
@@ -345,10 +345,8 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         _log_disposal(w, dest, name, liters_, source, ok=False)
         return None
     if kind == "plant":
-        if name == "condensate" or name != "fertilizer_solution" and H.pollutes(name):
-            C.pollution(w, rid, name, liters_, kind="plant", source=source)
-            m = w.mut(dest)
-            m["plant_harm"] = C.rnd(C.num(m.get("plant_harm")) + 0.3, 3)
+        if fouls_plant(name, L.composition(parcel)):
+            foul_plant(w, dest, name, liters_, source)
         sec = C.psec(w)
         soak = sec.setdefault("plant_water_l", {})
         soak[dest] = C.rnd(C.num(soak.get(dest)) + liters_, 3)
@@ -396,6 +394,19 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
     if rec.get("container"):
         reached_contents(w, dest, name, liters_, soak=True, source=source)  # a container's contents are in the way
     return dict(parcel, ran_off=True)
+
+
+def fouls_plant(name, mix):
+    """Whether a liquid pollutes a plant: what pollutes the ground, except diluted plant food, and condensate."""
+    if name == "fertilizer_solution":
+        name, mix = "water", {k: v for k, v in mix.items() if not C.info(k).get("fertilizer")}
+    return name == "condensate" or H.pollutes(name, mix)
+
+
+def foul_plant(w, dest, name, liters_, source):
+    C.pollution(w, C.room_of(w, dest), name, liters_, kind="plant", source=source)
+    m = w.mut(dest)
+    m["plant_harm"] = C.rnd(C.num(m.get("plant_harm")) + 0.3, 3)
 
 
 FOOD_CONTACT_CATEGORIES = ("dish", "cookware", "drinkware", "cup", "glass", "mug", "food_container", "pet_bowl",
@@ -577,11 +588,19 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
     if hand_full:
         require(room > 0.0005, "It is as heavy as the hand can hold: set it down to pour more into it", "capability")
         actual = room
-    held = L.derive_name(L.mix_of(srec), srec.get("cl_chem"), L.liters(srec)) or name     # bleach in "water" shows here
-    if held in PLANT_WATERS and "water_plant" in ACTIONS and dest_kind(w, dest) == "plant":
-        # the plants' own verb draws the water from the can itself: taking it here as well would pour it twice
-        command = {"action": "water_plant", "target": dest, "tool": src, "amount_l": round(actual, 3)}
-        return ctx.env.perform(command, ctx)
+    if "water_plant" in ACTIONS and dest_kind(w, dest) == "plant":
+        ctx.refuse_unidentified(src)            # one answer for a look-alike, whatever is in it
+        mix, chem = L.mix_of(srec), srec.get("cl_chem")
+        held = L.derive_name(mix, chem, L.liters(srec)) or name             # bleach in "water" shows here
+        foul = fouls_plant(held, L.composition({"mix": mix, "chem": chem}))
+        if L.liters(srec) > 0 and (V.realistic(ctx) or not foul):
+            # the plants' own verb draws from the can itself: taking it here as well would pour it twice. The robot gets
+            # the same answer whatever it poured (realistic); the oracle's water_plant would refuse a foul liquid
+            result = ctx.env.perform({"action": "water_plant", "target": dest, "tool": src,
+                                      "amount_l": round(max(actual, 0.01), 4)}, ctx)        # its smallest amount
+            if foul:
+                foul_plant(w, dest, held, actual, src)
+            return result
     # realistic perception: what the robot can call the liquid (before the pour changes the source record); out of
     # an unidentified jug it is just "liquid", wherever it ends up (see common.UNIDENTIFIED)
     shown_name = V.liquid_word(ctx, src, name)

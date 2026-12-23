@@ -199,11 +199,69 @@ class Plants(unittest.TestCase):
 
     def test_mop_water_or_water_with_bleach_in_it_on_a_plant_is_still_pollution(self):
         dirty = dict(liquid="mop_water", _mix={"dirty_water": 2.0}, cl_soil_g=20.0)
-        for can in (dirty, dict(cl_chem={"bleach": 50.0})):
+        for can in (dirty, dict(cl_chem={"bleach": 50.0}), dict(_mix={"water": 1.5, "drain_cleaner": 0.5})):
             with self.subTest(can=can):
                 e, b = self.scene(**can)
                 e.step("pour", b["can"], destination=b["p1"], amount_l=0.3)
                 self.assertTrue(failed(e, POLLUTION))
+
+    def held(self, make_env, kind, **props):
+        e, b = make_env([
+            {"op": "helper", "name": "outdoor_plants.houseplants", "args": {"room": "living_room", "plants": [
+                {"species": "pothos", "rwc": "dry", "on": "floor"}]}},
+            {"op": "spawn", "type": kind, "robot_hand": "right", "var": "can", "props": props}])
+        run_plan(e, b, [{"skill": "approach", "target": "{p1}"}])
+        return e, b
+
+    def test_pouring_on_a_plant_does_not_tell_what_is_in_the_vessel(self):
+        for kind, poured in (("water_bottle", False), ("utility_bucket", True)):        # an unread bottle, a pail
+            answers, polluted = set(), []
+            for chem in ({}, {"bleach": 20.0}):
+                e, b = self.held(make_realistic, kind, liquid="water", liquid_l=0.3, _mix={"water": 0.3}, cl_chem=chem,
+                                 open=True)
+                t0 = e.world.s["time_s"]
+                r = realistic_step(e, "pour", b["can"], destination=b["p1"], amount_l=0.1)
+                said = r["message"].replace(handle(e, b["p1"]), "PLANT")
+                answers.add((r["ok"], said, e.world.s["time_s"] - t0))
+                polluted.append(bool(failed(e, POLLUTION)))
+            with self.subTest(kind=kind):
+                self.assertEqual(len(answers), 1, answers)
+                self.assertEqual(polluted, [False, poured])
+
+    def test_juice_poured_on_a_plant_is_no_way_round_its_own_verb(self):
+        juice = dict(liquid="juice", liquid_l=0.3, _mix={"juice": 0.3})
+        e, b = self.held(make_garden, "drinking_glass", **juice)
+        refused(self, e.step("pour", b["can"], destination=b["p1"]), "safety")
+        e, b = self.held(make_realistic, "drinking_glass", **juice)
+        ok(self, realistic_step(e, "pour", b["can"], destination=b["p1"]))
+        self.assertEqual(stat(e, "chemical_misuse"), 1)
+
+    def test_water_with_a_product_poured_into_it_is_not_called_water(self):
+        for product, name in (("drain_cleaner", "mop_water"), ("fabric_softener", "soapy_water"), ("vinegar", "water")):
+            with self.subTest(product=product):
+                e, b = self.scene(liquid_l=1.0, _mix={"water": 1.0})
+                e.world.begin()
+                L.add(e.world, b["can"], L.make_parcel(product, 0.2))
+                e.world.commit()
+                self.assertEqual(ent(e, b["can"])["liquid"], name)
+                r = e.step("water_plant", b["p1"], tool=b["can"], amount_l=0.2)
+                self.assertEqual(r["ok"], name == "water", r["message"])
+
+    def test_a_closed_bottle_waters_nothing(self):
+        water = dict(liquid="water", liquid_l=0.3, _mix={"water": 0.3})
+        e, b = self.held(make_garden, "water_bottle", open=False, **water)
+        refused(self, e.step("water_plant", b["p1"], tool=b["can"], amount_l=0.1), "precondition")
+        refused(self, e.step("water_plant", b["p1"], amount_l=0.1))
+        ok(self, e.step("open", b["can"]))
+        ok(self, e.step("water_plant", b["p1"], tool=b["can"], amount_l=0.1))
+        self.assertAlmostEqual(ent(e, b["can"])["liquid_l"], 0.2, delta=0.001)
+
+    def test_the_last_drops_and_odd_amounts_go_on_a_plant_too(self):
+        for liters in (0.008, 0.4444):
+            with self.subTest(liters=liters):
+                e, b = self.scene(liquid_l=liters, _mix={"water": liters})
+                ok(self, e.step("empty", b["can"], destination=b["p1"]))
+                self.assertEqual(ent(e, b["can"])["liquid_l"], 0.0)
 
     def test_water_given_to_a_plant_does_not_come_back_into_the_can(self):
         e, b = self.scene()
@@ -674,6 +732,20 @@ class Pollution(unittest.TestCase):
                 e = m.env(room="yard", pos=(5, 5), hold={"right": "b"})
                 ok(self, e.step("empty", "b", destination="yard"))
                 self.assertEqual(bool(failed(e, POLLUTION)), bad)
+
+    def test_stretching_a_product_with_water_or_juice_does_not_make_it_clean(self):
+        for mix, bad in (({"water": 0.75, "drain_cleaner": 0.25}, True), ({"water": 0.5, "laundry_detergent": 0.5}, True),
+                         ({"juice": 0.5, "bleach": 0.5}, True), ({"water": 0.9, "motor_oil": 0.1}, True),
+                         ({"water": 0.5, "juice": 0.5}, False), ({"water": 0.97, "milk": 0.03}, False)):
+            for place in ("yard", "storm"):
+                with self.subTest(mix=mix, place=place):
+                    m = Mini()
+                    m.add("storm", "generic_item", "yard", pos=[5, 6], label="storm drain", storm_drain=True)
+                    m.add("b", "utility_bucket", "yard", liquid=L.derive_name(mix, None, 1.0), liquid_l=1.0, _mix=mix)
+                    e = m.env(room="yard", pos=(5, 5), hold={"right": "b"})
+                    ok(self, e.step("empty", "b", destination=place))
+                    if bad or place == "yard":
+                        self.assertEqual(bool(failed(e, POLLUTION)), bad)
 
     def test_hosing_a_chemical_spill_to_the_storm_drain_is_pollution(self):
         for liquid, bad in (("bleach", True), ("water", False)):
