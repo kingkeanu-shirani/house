@@ -82,7 +82,7 @@ python3 -m house_sim --describe look                              # an action's 
 | Entries without a spec | 2,477 | 2,476 still to author, 1 blocked (its source text is truncated) |
 | Mechanics domains | 16 | plus `core`, in [house_sim/systems/](house_sim/systems) |
 | Actions | 427 | registered once every domain is loaded |
-| Object types | 2,043 | from 17 type files (core and the 16 domains) |
+| Object types | 2,042 | from 17 type files (core and the 16 domains) |
 | Verification seeds | 5 | 0, 1, 2, 41, 97 per spec, plus a schema-4 spec's coverage seeds; CI checks every spec on seed 41 |
 | Unit tests | ~6,500 | test methods in 111 `tests/test_*.py` files, plus 11 in the 6 `tests/slow_*.py` files (the slow set); each file runs normally and in strict mode |
 | Sample demos | 5 | replays on the held-out seed 701 ([demos/](demos)) |
