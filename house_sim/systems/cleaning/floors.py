@@ -169,12 +169,15 @@ def cell_faces(cells):
     return ["cell:" + key for key in cells]
 
 
-def work_cells(ctx, floor_id, cells, verb, sources_for, mech, wetness, kinds=None, tool=None, force="normal"):
+def work_cells(ctx, floor_id, cells, verb, sources_for, mech, wetness, kinds=None, tool=None, force="normal",
+               bucket=None):
     """Apply one cleaning pass to floor cells; returns total removed {kind: level-sum}."""
     w = ctx.w
     rec = w.ent(floor_id)
     S.reconcile(w, floor_id)
     S.locate_contamination(w, floor_id)         # while the soil that marks the place is still there
+    E.work_products(w, floor_id, cell_faces(cells), tool, bucket)
+    S.scale_cell_residue(w, floor_id, cells, 0.1 if verb == "rinse" else 0.5)
     removed = {}
     for key in cells:
         soil = dict(S.cell_soil(w.ent(floor_id), key))
@@ -434,9 +437,9 @@ def soak_up(ctx, spill, tool, method="blot", direction="inward"):
     capacity = max(0.01, float(spec.get("absorb_l", 0.1)))
     if spec.get("tool_kind") == "paper_towel":
         sheets = int(trec.get("sheets", 40))
-        use = min(sheets, int(ctx.args.get("sheets") or 4))
+        use = max(1, min(sheets, int(ctx.args.get("sheets") or 4)))
         capacity = 0.05 * use
-        w.mut(tool)["sheets"] = sheets - use
+        S.use_sheets(w, tool, use)
         disposable = True
     else:
         disposable = spec.get("disposable", False)
@@ -538,6 +541,7 @@ def clean_floor_cells(ctx, floor_id, verb):
         require(w.robot.get("posture") in ("crouching", "kneeling"), "Crouch or kneel to work the floor by hand", "precondition")
     chosen, skipped = floor_cells_param(ctx, floor_id, {"head_m": 0.02, "reach_m": 0.6})
     require(chosen, "None of those cells can be reached ({})".format(", ".join(sorted(set(skipped.values()))) or "none"), "precondition")
+    S.use_sheets(w, tool, len(chosen))
     rid = rec["location"]
     wet = float(w.ent(tool).get("wetness", 0.0) or 0.0)
     if w.ent(tool).get("cl_chem"):
@@ -590,6 +594,7 @@ def apply_to_floor(ctx, floor_id, product, amount, strength, classes, bottle=Non
                                  cells=ctx.args.get("cells"))
     require(chosen, "No reachable floor cells there", "precondition")
     ctx.data["cl_cells"] = len(chosen)
+    E.react(w, floor_id, classes, cell_faces(chosen))
     t = S.now(w)
     pinfo = M.PRODUCTS.get(product, {})
     m = w.mut(floor_id)
@@ -600,7 +605,7 @@ def apply_to_floor(ctx, floor_id, product, amount, strength, classes, bottle=Non
         applied.append({"p": product, "by": S.actor(w), "face": "cell:" + key, "t": t, "wet_until": t + float(pinfo.get("wet_s", 300.0)),
                         "s": S.rnd(strength, 3), "ml": S.rnd(per_cell, 2)})
     E.check_chemicals(w, floor_id, classes, product)
-    S.add_residue(w, floor_id, classes, 0.2)
+    S.add_residue(w, floor_id, classes, 0.2, cells=chosen)
     if pinfo.get("oily"):
         room = w.room_m(rec["location"])
         hazards = room.setdefault("floor_hazards", [])
@@ -690,6 +695,9 @@ def disinfect_floor(ctx, target, product, strength, tool, bottle=None):
         ctx.data["seconds"] = SPILL_DISINFECT_S
         return spill_disinfect_text(ctx, product, bottle)
     chosen = disinfect_cells(ctx, target)
+    ctx.data["cl_cells"] = len(chosen)
+    classes = {c: p * strength for c, p in M.product_classes(product).items()}
+    E.react(w, target, classes, cell_faces(chosen))
     pinfo = M.PRODUCTS[product]
     t = S.now(w)
     m = w.mut(target)
@@ -697,9 +705,8 @@ def disinfect_floor(ctx, target, product, strength, tool, bottle=None):
     for key in chosen:
         m.setdefault("cl_applied", []).append({"p": product, "by": S.actor(w), "face": "cell:" + key, "t": t, "wet_until": t + float(pinfo.get("wet_s", 600)),
                                                "s": S.rnd(strength, 3), "kill_s": pinfo["kill_s"]})
-    classes = {c: p * strength for c, p in M.product_classes(product).items()}
     E.check_chemicals(w, target, classes, product)
-    S.add_residue(w, target, classes, 0.3)
+    S.add_residue(w, target, classes, 0.3, cells=chosen)
     ctx.data["seconds"] = floor_disinfect_seconds(len(chosen))
     return "Applied {} to {} floor cells".format(S.product_text(ctx, product, bottle), len(chosen))
 
@@ -1778,7 +1785,7 @@ def mop(ctx):
         tm = w.mut(tool)
         tm["soil_load"] = S.rnd(M.clamp(float(tm.get("soil_load", 0.0) or 0.0) + 0.3 * len(pasted)))
         consequences.append("loose debris turned to paste/mud under the mop ({} cells) - sweep first".format(len(pasted)))
-    removed = work_cells(ctx, target, chosen, "mop", sources, mech, wet, tool=tool,
+    removed = work_cells(ctx, target, chosen, "mop", sources, mech, wet, tool=tool, bucket=bucket,
                          kinds=[k for k in M.SOILS if k not in M.FLOOR_LOOSE] + ["dust", "hair", "pet_hair", "lint"])
     for kind, amount in removed.items():
         removed_total[kind] = removed_total.get(kind, 0.0) + amount
@@ -1952,6 +1959,7 @@ def absorb(ctx):
     if S.is_floor(rec):
         return clean_floor_cells(ctx, target, "dry")
     ctx.obj(target, touch=True)
+    S.use_sheets(w, tool)
     moisture = float(rec.get("moisture_inner", 0.0) or 0.0)
     wetness = float(rec.get("wetness", 0.0) or 0.0)
     spec = S.tool_spec(trec)

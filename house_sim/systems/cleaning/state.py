@@ -952,13 +952,16 @@ def contamination_of(rec):
     return cont if isinstance(cont, dict) else {}
 
 
-def add_residue(w, eid, classes, amount=1.0):
+def add_residue(w, eid, classes, amount=1.0, cells=()):
+    """Product left on a thing. cells: the floor cells it is on, so that what is used on another cell never meets it."""
     if not classes:
         return
     m = w.mut(eid)
-    res = m.setdefault("_chem_residue", {})
-    for cls, power in sorted(classes.items()):
-        res[cls] = rnd(M.clamp(float(res.get(cls, 0.0)) + float(power) * float(amount)))
+    left = [m.setdefault("_chem_residue", {})]
+    left += [m.setdefault("_cell_residue", {}).setdefault(key, {}) for key in cells]
+    for res in left:
+        for cls, power in sorted(classes.items()):
+            res[cls] = rnd(M.clamp(float(res.get(cls, 0.0)) + float(power) * float(amount)))
     if robot_acting(w):
         m["_cl_residue_robot"] = True     # what this residue later causes (fumes in a heated oven) is the robot's
 
@@ -974,7 +977,23 @@ def scale_residue(w, eid, factor):
             del m["_chem_residue"][cls]
 
 
-def residue_of(rec):
+def scale_cell_residue(w, floor_id, cells, factor):
+    """What a pass over some floor cells takes off of the product left on them."""
+    residue = w.ent(floor_id).get("_cell_residue") or {}
+    if not any(key in residue for key in cells):
+        return
+    residue = w.mut(floor_id)["_cell_residue"]
+    for key in cells:
+        kept = {cls: rnd(float(v) * factor) for cls, v in (residue.pop(key, None) or {}).items()}
+        kept = {cls: v for cls, v in kept.items() if v >= 0.005}
+        if kept:
+            residue[key] = kept
+
+
+def residue_of(rec, face=None):
+    """{class: level} of the product left on a thing; on a floor, on the cell named ("cell:c,r")."""
+    if face and face.startswith("cell:"):
+        return dict((rec.get("_cell_residue") or {}).get(face[5:]) or {})
     return dict(rec.get("_chem_residue") or {})
 
 
@@ -1031,6 +1050,12 @@ def strength_of(rec, product):
     if info.get("concentrate"):
         return (ml / liters) / float(info.get("dose_ml_per_l", 10.0))
     return ml / (liters * 1000.0)
+
+
+def ready_ml(product, ml):
+    """What `ml` of a product make at its label strength (a concentrate is diluted; the others are used as they are)."""
+    info = M.PRODUCTS.get(product, {})
+    return float(ml) * (1000.0 / float(info.get("dose_ml_per_l", 10.0)) if info.get("concentrate") else 1.0)
 
 
 def turbidity(rec):
@@ -1487,6 +1512,18 @@ def sanitize_tool(w, tool_id):
     if isinstance(m.get("contamination"), dict):
         for kind in list(m["contamination"]):
             m["contamination"][kind] = 0.0
+
+
+def use_sheets(w, tool_id, count=1):
+    """One wipe out of a canister, or one sheet off a paper towel roll, per face or cell worked; an empty one does
+    nothing."""
+    rec = w.ent(tool_id)
+    field = {"wipe": "count", "paper": "sheets"}.get(tool_spec(rec).get("kind"))
+    if field is None or rec.get(field) is None:
+        return
+    left = int(rec[field])
+    require(left >= count, "It is empty" if left <= 0 else "There are not enough sheets left in it", "resource")
+    w.mut(tool_id)[field] = left - count
 
 
 def load_tool(w, tool_id, amount):

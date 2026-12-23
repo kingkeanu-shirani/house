@@ -159,7 +159,7 @@ def chemistry(w, dt, tick):
                         S.add_cell_soil(w, eid, face[5:], "streaks", 0.3)
                     elif face != "all":
                         S.add_face_soil(w, eid, face, "streaks", 0.3)
-                S.add_residue(w, eid, classes, 0.2 * strength)
+                S.add_residue(w, eid, classes, 0.2 * strength, cells=[face[5:]] if face.startswith("cell:") else ())
         if changed or len(keep) != len(applied):
             w.mut(eid)["cl_applied"] = keep
     S.set_watched(w, "chem", [e for e in ids if _chem_active(ents.get(e))] + [e for e in S.watched(w, "chem") if e not in ids])
