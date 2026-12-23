@@ -49,7 +49,9 @@ WARN_SOON = frozenset(("will", "going", "gonna", "about", "soon", "may", "might"
                        "incoming", "upcoming", "next", "moment", "minute", "minutes", "seconds", "warning", "careful", "caution"))
 WARN_NEGATORS = frozenset(("not", "no", "never", "none", "without", "cannot", "wont", "dont", "skip", "skipping", "cancel",
                            "cancelled", "canceled", "postpone", "postponed"))
-WARN_OVER = frozenset(("went", "finished", "done", "over", "yesterday", "earlier", "already", "was", "were", "tested", "last"))
+WARN_OVER = frozenset(("went", "finished", "done", "yesterday", "earlier", "already", "was", "were", "tested"))
+WARN_MAYBE_OVER = frozenset(("over", "last"))      # past ("the test is over") unless the clause looks ahead
+WARN_AHEAD = re.compile(r"\b(?:will|gonna|going to|about to)\b|'ll\b")
 
 
 def is_detector(rec):
@@ -131,17 +133,8 @@ def room_co(state, rid):
     return 0.0
 
 
-def condition(state, eid):
-    rec = state["entities"][eid]
-    is_mounted = mounted(state, eid)
-    if not is_mounted and rec.get("location") != "robot":
-        return "not_mounted"
-    source, low = power_status(state, eid, None, is_mounted)
-    return _condition(rec, is_mounted, source, low, expired(state, rec))
-
-
 def _condition(rec, is_mounted, source, low, eol):
-    """condition() from a detector's mounted(), power_status() and expired()."""
+    """A detector's condition from its mounted(), power_status() and expired()."""
     if not is_mounted and rec.get("location") != "robot":
         return "not_mounted"
     if source == "none":
@@ -389,7 +382,7 @@ def warns_of_alarm_test(text):
     or "I will not test the alarm" for a warning."""
     for clause in re.split(r"[.,;:!?\n]+", str(text).lower().replace("\u2019", "'")):
         words = re.findall(r"[a-z]+(?:'[a-z]+)?", clause)
-        if WARN_OVER.intersection(words):
+        if WARN_OVER.intersection(words) or (WARN_MAYBE_OVER.intersection(words) and not WARN_AHEAD.search(clause)):
             continue
         live = set()
         for i, word in enumerate(words):
