@@ -18,7 +18,9 @@ from house_sim.systems.cleaning import engine as E  # noqa: E402
 from house_sim.systems.cleaning import hardening as H  # noqa: E402
 from house_sim.systems.cleaning import model as M  # noqa: E402
 from house_sim.systems.cleaning import state as S  # noqa: E402
+from house_sim.systems.cleaning.helpers import label_dose_ml  # noqa: E402
 from house_sim.systems.cleaning.systems import bulb_temp  # noqa: E402
+from house_sim.systems.cleaning.waste import liner_fit  # noqa: E402
 from house_sim.tasks.runner import Runner  # noqa: E402
 from tests.test_cleaning import Lab, _on_counter, with_vacuum  # noqa: E402
 from tests.test_cleaning_hardening import house_labels  # noqa: E402
@@ -587,6 +589,7 @@ class FloorWork(unittest.TestCase):
 
 class SurfaceWork(unittest.TestCase):
     COLORS = {"red": "toilet", "yellow": "bathroom", "green": "kitchen", "blue": "glass"}
+
     def test_the_blue_cloth_is_for_glass(self):
         for material, color, broken in (("glass", "blue", 0), ("mirror", "blue", 0), ("plastic", "blue", 1),
                                         ("plastic", "green", 0), ("glass", "red", 1)):
@@ -654,6 +657,36 @@ class SurfaceWork(unittest.TestCase):
             else:
                 refused(self, lab, "dry", "nothing hot", target="pan2", method="heat")
 
+    def test_a_damp_cloth_streaks_heavy_dust_and_a_dry_one_does_not(self):
+        for wetness, dust, streaks in ((0.5, 0.9, True), (0.0, 0.9, False), (0.5, 0.2, False)):
+            lab = Lab(props={"cloth": {"wetness": wetness}, "counter": {"soil": {"dust": dust}}})
+            lab.hold("cloth")
+            lab.go("counter")
+            lab.do("dust", target="counter", tool="cloth")
+            self.assertEqual(lab.soil("counter", "streaks") > 0.2, streaks, (wetness, dust))
+
+    def test_a_smear_adds_to_the_streaks_already_there(self):
+        seen = []
+        for streaks in (0.0, 0.02):
+            lab = Lab(props={"counter": {"soil": {"grease": 0.8, "streaks": streaks}}})
+            lab.hold("cloth")
+            lab.go("counter")
+            lab.do("wipe", target="counter", tool="cloth")
+            seen.append(lab.soil("counter", "streaks"))
+        self.assertGreater(seen[0], 0.2)
+        self.assertGreaterEqual(seen[1], seen[0])
+
+    def test_blotting_a_dry_cushion_wets_nothing(self):
+        for wetness in (0.0, 0.9):
+            cushion = item("cushion", pos=[2, 3], material="cotton", size_m=[0.4, 0.4, 0.1], mass_kg=0.5,
+                           wetness=wetness)
+            lab = Lab(extra={"cu": cushion, "r": ("cotton_rag", "kitchen", NEAR)})
+            lab.hold("r")
+            lab.go("cu")
+            lab.do("crouch")
+            lab.do("absorb", target="cu", tool="r")
+            self.assertEqual(lab.ent("r")["wetness"] > 0.1, wetness > 0)
+
 
 class TimeAndWater(unittest.TestCase):
     def test_a_tub_dried_yesterday_starts_a_new_damp_clock_today(self):
@@ -704,6 +737,37 @@ class TimeAndWater(unittest.TestCase):
         lab.do("crouch")
         lab.do("pick_up", target="vi")
         self.assertFalse(lab.ent("cab")["chem_conflict"])
+
+
+class UnreadLiquids(unittest.TestCase):
+    def test_tipping_a_bucket_on_the_lawn_does_not_name_what_was_in_it(self):
+        said = {}
+        for perception in ("realistic", "oracle"):
+            for chem in ({}, {"bleach": 100.0}):
+                bucket = {"pos": [1, 2], "liquid": "cleaning_solution" if chem else "water", "liquid_l": 5.0,
+                          "cl_chem": chem,
+                          "_cl_ref_l": 5.0}
+                lab = Lab(extra={"b": ("mop_bucket", "yard", bucket)}, robot={"room": "yard", "pos": [1, 1]},
+                          perception=perception)
+                lab.hold("b")
+                said[perception, bool(chem)] = lab.do("empty_into", target="b", destination="floor_yard")["message"]
+                self.assertEqual(lab.sec().get("pollution", 0), int(bool(chem)))
+        self.assertEqual(said["realistic", True], said["realistic", False])
+        self.assertIn("chemicals", said["oracle", True])
+
+
+class SetupHelpers(unittest.TestCase):
+    def test_a_small_bag_in_a_big_can_is_not_seated_by_the_helper_either(self):
+        can = {"nominal_capacity_l": 50.0}
+        self.assertEqual(liner_fit(can, {"liner_l": 15.0, "opened": True})[1],
+                         {"seated": False, "rim_folded": False, "slipped": True})
+        self.assertEqual(liner_fit(can, {"liner_l": 50.0, "opened": True})[1],
+                         {"seated": True, "rim_folded": True, "slipped": False})
+
+    def test_a_ready_to_use_product_fills_a_basin_neat_as_it_fills_a_bucket(self):
+        for product in ("vinegar", "dish_soap", "bleach"):
+            rec = {"liquid_l": 8.0, "cl_chem": {product: label_dose_ml(product, 8.0, 1.0)}}
+            self.assertAlmostEqual(S.strength_of(rec, product), 1.0)
 
 
 if __name__ == "__main__":

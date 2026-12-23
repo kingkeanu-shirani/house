@@ -607,10 +607,11 @@ def dust(ctx):
         if spec.get("kind") == "air":
             result = compressed_air(ctx, target, face)
         else:
+            heavy = float(S.face_soil(rec, face).get("dust", 0.0)) > 0.3
             result = E.clean_face(ctx, target, face, "dust", tool=tool, wetness=wetness)
             if result["loose"]:
                 settle_dust(ctx, target, result["loose"], result["capture"], tool)
-            if wetness >= 0.4 and float(S.face_soil(rec, face).get("dust", 0.0)) > 0.3:
+            if wetness >= 0.4 and heavy:
                 S.add_face_soil(w, target, face, "streaks", 0.3)
             if wetness > 0:
                 E.check_water(w, target, wetness, "damp duster")

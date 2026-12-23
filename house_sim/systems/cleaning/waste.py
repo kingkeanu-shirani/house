@@ -421,6 +421,14 @@ def private_waste_reading(ctx):
             S.glog(w, "read_private_waste", item=target)
 
 
+def liner_fit(can, liner):
+    """How a liner sits in a can by their sizes: an opened one of about its size is seated with its rim folded over."""
+    can_l = float(can.get("nominal_capacity_l") or can.get("capacity_l") or 20.0)
+    ratio = float(liner.get("liner_l", 50.0)) / max(0.1, can_l)
+    seated = bool(liner.get("opened")) and 0.85 <= ratio <= 1.6
+    return ratio, {"seated": seated, "rim_folded": seated, "slipped": ratio < 0.85}
+
+
 @hook("part_installed")
 def liner_installed(ctx, device, slot, part):
     w = ctx.w
@@ -428,15 +436,10 @@ def liner_installed(ctx, device, slot, part):
     prec = w.ent(part)
     if not (prec.get("liner") or S.is_a(prec, "trash_liner")):
         return
-    can_l = float(drec.get("nominal_capacity_l") or drec.get("capacity_l") or 20.0)
-    liner_l = float(prec.get("liner_l", 50.0))
-    ratio = liner_l / max(0.1, can_l)
+    ratio, fit = liner_fit(drec, prec)
     m = w.mut(part)
     m["opened"] = bool(prec.get("opened"))
-    seated = bool(prec.get("opened")) and 0.85 <= ratio <= 1.6
-    m["seated"] = seated
-    m["rim_folded"] = seated
-    m["slipped"] = ratio < 0.85
+    m.update(fit)
     dm = w.mut(device)
     dm["liner_bunched"] = ratio > 1.6 and bool(drec.get("openable"))
     if not prec.get("opened"):

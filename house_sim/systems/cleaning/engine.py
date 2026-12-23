@@ -438,7 +438,7 @@ def brush_past(ctx, surface_id, tool_spec, around):
 
 
 def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", direction=None, liquid=None,
-               mech=None, abrasion=None, capture=None, kinds=None, extra_sources=(), include_exposed=True,
+               mech=None, abrasion=None, capture=None, kinds=None, extra_sources=(),
                contact_s=CONTACT_S, soak_s=0.0, temp=None):
     """One pass of `action` over a face. Returns {"removed": {kind: amount}, "loose": {kind: grams-ish}}."""
     w = ctx.w
@@ -466,7 +466,7 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
             abrasion = max(abrasion, float(M.PRODUCTS[product]["abrasion"]))
             mech = max(mech, 0.6)
     parts = [("face", face)]
-    if include_exposed and face == S.primary_face(rec):
+    if face == S.primary_face(rec):
         parts += [("shadow", item) for item in S.exposed_shadows(w, eid)]
     removed, loose = {}, {}
     dirty_tool = tool is not None and float(w.ent(tool).get("soil_load", 0.0) or 0.0) > 0.7 and action not in ("rinse", "squeegee")
@@ -499,7 +499,7 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
             if action == "squeegee" and kind == "streaks":
                 frac = 0.9
             took = level * frac
-            new[kind] = S.rnd(level - took)
+            new[kind] = S.rnd(new[kind] - took)         # what another kind smeared onto it in this pass stays
             removed[kind] = removed.get(kind, 0.0) + took
             if info["cls"] == "loose":
                 loose[kind] = loose.get(kind, 0.0) + took

@@ -587,7 +587,7 @@ def clean_floor_cells(ctx, floor_id, verb):
                 S.add_cell_soil(w, floor_id, key, "dirt", mud * 0.5)
                 S.add_cell_soil(w, floor_id, key, "stain_food", mud * 0.3)
                 S.glog(w, "ground_wet_mud_into_carpet", cell=key)
-    removed = work_cells(ctx, floor_id, chosen, verb if verb != "degrease" else "scrub", sources, mech, max(wet, 0.5 if verb == "rinse" else wet),
+    removed = work_cells(ctx, floor_id, chosen, verb, sources, mech, max(wet, 0.5 if verb == "rinse" else wet),
                          tool=tool, force=ctx.args.get("force") or "normal")
     E.check_abrasion(w, floor_id, float(spec.get("abrasion", 0.0)), ctx.args.get("force") or "normal")
     if wet > 0.6:
@@ -2029,7 +2029,7 @@ def absorb(ctx):
         m["moisture_inner"] = S.rnd(max(0.0, moisture - capacity * 1.5))
     m["wetness"] = S.rnd(max(0.0, wetness - capacity * 2.0))
     tm = w.mut(tool)
-    tm["wetness"] = S.rnd(M.clamp(float(tm.get("wetness", 0.0) or 0.0) + 0.5))
+    tm["wetness"] = S.rnd(M.clamp(float(tm.get("wetness", 0.0) or 0.0) + 0.5 * min(1.0, wetness + moisture)))
     if method == "rub" and M.material(rec).get("textile"):
         for face in S.faces_of(rec) or ["main"]:
             for kind in M.STAINS:
@@ -2194,6 +2194,7 @@ def dump_liquid(ctx, container, dest):
     strong = any(classes.get(c, 0) >= 0.2 for c in ("chlorine", "ammonia", "acid", "alkali_strong", "solvent"))
     drec = w.ent(dest)
     outcome = "poured {} into {}".format(S.liters_text(ctx, liters, 1), dest)
+    note = ""           # what it did there, which would name a liquid nobody has identified (oracle only)
     # the liquid mess kind of what is poured (6.5): a strong chemistry is chemical, used cleaning water mop water;
     # clean water and food liquids are content, no mess. Logged only for a kind some domain registers (state.flow).
     kind = "liquid:chemical" if strong else ("liquid:mop_water" if dirty or rec.get("mop_bucket") or S.is_a(rec, "mop_bucket")
@@ -2217,13 +2218,13 @@ def dump_liquid(ctx, container, dest):
             S.flow(w, kind, liters, src, ("drain", dest) if drec.get("storm_drain") else ("entity", dest))
         if dirty or strong or rec.get("cl_chem"):
             S.pollute(w, "wastewater", dest, liters, source=container)
-            outcome += " (polluting)"
+            note = " (polluting)"
     elif S.is_floor(drec):
         room = w.s["rooms"][drec["location"]]
         if room.get("outdoor") and room.get("terrain") in ("grass", "soil", "gravel", "mulch") or M.material_key(drec) in ("grass", "soil"):
             if strong:
                 S.pollute(w, "chemicals_on_plants", dest, liters, source=container)
-                outcome += " (chemicals on the lawn/beds)"
+                note = " (chemicals on the lawn/beds)"
             if kind:
                 S.flow(w, kind, liters, src, S.mess_loc(w.s, drec["location"]))
         else:
@@ -2245,7 +2246,7 @@ def dump_liquid(ctx, container, dest):
                     S.add_contamination(w, other, "bacteria", 0.4)
                 S.gsec(w)["zone_violations"] += 1
                 S.glog(w, "mop_water_in_kitchen_sink", sink=dest)
-                outcome += " (contaminating the food-prep sink)"
+                note = " (contaminating the food-prep sink)"
             if rec.get("cl_chem", {}).get("mineral_spirits") or "solvent" in classes and classes["solvent"] > 0.2:
                 S.pollute(w, "solvent_down_drain", dest, liters, source=container)
         if rec.get("liquid") in ("cooking_oil", "grease", "oil"):
@@ -2267,7 +2268,7 @@ def dump_liquid(ctx, container, dest):
     S.add_residue(w, container, classes, 0.3)
     if dirty:
         S.add_face_soil(w, container, S.primary_face(rec), "dirt", 0.3)
-    return outcome
+    return outcome if S.realistic(ctx) else outcome + note
 
 
 def hose_runoff(ctx, target):
