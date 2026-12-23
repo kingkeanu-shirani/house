@@ -753,7 +753,20 @@ class Rates(unittest.TestCase):
             self.assertAlmostEqual(whole[field], short[field], delta=tol, msg=field)
         self.assertGreater(short["bowels"], 0.21)
 
-    def test_a_bird_eats_and_leaves_hulls(self):
+    def test_a_drink_is_the_same_drink_in_short_steps(self):
+        seen = []
+        for seconds, times in ((60, 1), (1, 60)):
+            h = House()
+            h.pet("dog_1", "dog", room="living", pos=[5, 5], water_deficit_ml=300.0)
+            h.add("wb", "dog_water_bowl", "living", pos=[5, 8], liquid_l=1.5, _last_l=1.5, owner="dog_1")
+            env = h.env("kitchen", [4, 5])
+            for _ in range(times):
+                step(env, "wait", seconds=seconds)
+            seen.append((pet(env, "dog_1")["drank_ml"], ent(env, "wb")["debris"], ent(env, "wb")["liquid_l"]))
+        for one, many in zip(*seen):
+            self.assertAlmostEqual(one, many, delta=0.002 * max(1.0, one))
+        self.assertGreater(seen[0][0], 290.0)
+
         h = House()
         h.add("cage", "bird_cage", "living", pos=[5, 3], occupant="p")
         h.pet("p", "bird", room="living", pos=[5, 3], enclosure="cage")

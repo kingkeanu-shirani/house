@@ -3,7 +3,8 @@ exploring (counter-surfing, raiding, chewing, ingestion), stress, escapes, outdo
 and health progression (toxins -> signs after their onset).
 
 What grows or decays over time is kept to 8 decimals: a coarser rounding loses the small share of a short step, and the
-number of steps the robot takes would decide when a dog needs out. Values are rounded where they are shown.
+number of steps the robot takes would decide when a dog needs out. Realistic perception rounds what it shows (oracle mode
+shows the state as it is).
 
 Fidelity: S/G. Rates use real magnitudes (dogs gulp ~1.5 g/s of kibble, cats eat ~0.12 g/s and leave part
 of a meal; water need 45-55 ml/kg/day; a dog finds unattended food on a counter it can reach within a few
@@ -622,7 +623,11 @@ def _drink(w, pid, dt, idx, rooms):
     pet = state["pets"][pid]
     deficit = C.num(pet.get("water_deficit_ml"))
     daily = C.water_need_ml_s(pet, 21.0) * 86400.0
-    if deficit < 0.12 * daily:
+    # one that began goes on until it has had enough: what it drinks and leaves in the bowl is the same in short ticks
+    drinking = pet.get("_drinking")
+    if drinking:
+        w.pet_m(pid).pop("_drinking")
+    elif deficit < 0.12 * daily:
         return
     desperate = deficit > 0.5 * daily
     box = C.holder_of(state, pet)
@@ -661,7 +666,8 @@ def _drink(w, pid, dt, idx, rooms):
     m["liquid_l"] = round(before_l - drink / 1000.0, 4)
     m["_last_l"] = m["liquid_l"]
     m["water_level"] = round(m["liquid_l"] / max(0.01, C.num(rec.get("capacity_l"), C.num(rec.get("bowl_capacity_l"), 1.0))), 2)
-    m["debris"] = round(min(1.0, C.num(rec.get("debris")) + (0.04 if C.species(pet) == "dog" else 0.01)), 3)
+    if drinking != eid:
+        m["debris"] = round(min(1.0, C.num(rec.get("debris")) + (0.04 if C.species(pet) == "dog" else 0.01)), 3)
     medicated = rec.get("medicated")
     if isinstance(medicated, dict):
         from . import health
@@ -670,6 +676,8 @@ def _drink(w, pid, dt, idx, rooms):
     pm["water_deficit_ml"] = round(deficit - drink, 2)
     pm["activity"] = "drinking"
     pm["last_drank_s"] = C.now(state)
+    if drink == 25.0 * dt:
+        pm["_drinking"] = eid
     pm["drank_ml"] = round(C.num(pm.get("drank_ml")) + drink, 1)
     if pm.get("dehydrated") and deficit - drink < 0.3 * daily:
         pm["dehydrated"] = False
