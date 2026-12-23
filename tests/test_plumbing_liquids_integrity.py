@@ -61,8 +61,8 @@ class HoseFedAppliances(unittest.TestCase):
     def laundry(self):
         m = Mini()
         m.add("washer", "generic_item", "kitchen", pos=[5, 0], label="washing machine", category="washer",
-              openable=True,
-              open=False, container=True, blocks_path=True, size_m=[0.6, 0.6, 0.85], mass_kg=30.0, movable=True)
+              openable=True, open=False, container=True, blocks_path=True, size_m=[0.6, 0.6, 0.85], mass_kg=30.0,
+              movable=True)
         m.add("valve", "shutoff_valve", "kitchen", pos=[7, 0], mounted=True, mount_height_m=1.1, line="cold",
               feeds=["washer"])
         m.add("hose", "appliance_supply_hose", "washer", relation="behind", slack_m=0.3)
@@ -93,8 +93,7 @@ class Reach(unittest.TestCase):
               cl_soil_g=20.0)
         m.add("rag", "generic_item", "garage", **CLOTH)
         m.add("tray", "ice_cube_tray", "garage", ice_g=380.0, ice_cubes=14, frozen_frac=1.0, cell_fill=0.95,
-              temperature_c=-4.0,
-              _warm_s=90.0)
+              temperature_c=-4.0, _warm_s=90.0)
         return m, dict(room="garage", pos=pos)
 
     def test_a_sink_across_the_room_takes_nothing(self):
@@ -123,12 +122,10 @@ class Reach(unittest.TestCase):
 class WaterNearPower(unittest.TestCase):
     def pick_from_puddle(self, **device):
         m = Mini()
-        m.add("toy", "generic_item", "kitchen", label="toy car", pos=[1, 4], portable=True, mass_kg=0.05, size_m=[0.07,
-                                                                                                                  0.04,
-                                                                                                                  0.03])
+        m.add("toy", "generic_item", "kitchen", label="toy car", pos=[1, 4], portable=True, mass_kg=0.05,
+              size_m=[0.07, 0.04, 0.03])
         m.add("puddle", "generic_item", "kitchen", label="puddle", category="spill", liquid="water", liquid_l=0.6,
-              area_m2=0.4,
-              size_m=[0.6, 0.6, 0.002], pos=[1, 4], portable=False, mass_kg=0.0)
+              area_m2=0.4, size_m=[0.6, 0.6, 0.002], pos=[1, 4], portable=False, mass_kg=0.0)
         extra = device.pop("extra", None)
         m.add("dev", "generic_item", "kitchen", pos=[0, 4], **device)
         if extra:
@@ -142,8 +139,7 @@ class WaterNearPower(unittest.TestCase):
         wall = dict(mounted=True, size_m=[0.3, 0.05, 0.3])
         self.assertEqual(self.pick_from_puddle(label="wall outlet", category="outlet", mount_height_m=1.1, **wall), 0)
         self.assertEqual(self.pick_from_puddle(label="wall clock", category="clock", plug_required=True,
-                                               plugged_in=True,
-                                               mount_height_m=1.8, **wall), 0)
+                                               plugged_in=True, mount_height_m=1.8, **wall), 0)
 
     def test_a_live_thing_on_the_floor_an_outlet_at_the_water_and_a_cord_down_to_the_floor_are(self):
         fan = dict(label="floor fan", category="fan", plug_required=True, plugged_in=True)
@@ -287,8 +283,7 @@ class DrinkingWater(unittest.TestCase):
     def test_a_glass_emptied_and_refilled_at_a_good_tap_is_drinkable(self):
         m = standing()
         glass(m, "g", "kitchen", liquid="water", liquid_l=0.2, _mix={"water": 0.2}, _nonpotable=True, potable=False,
-              stale=True,
-              filled_s=-3 * 86400.0)
+              stale=True, filled_s=-3 * 86400.0)
         e = m.env(room="kitchen", pos=(3, 2), hold={"right": "g"})
         ok(self, e.step("approach", "ksink"))
         ok(self, e.step("empty", "g", destination="ksink"))
@@ -373,12 +368,10 @@ class Drains(unittest.TestCase):
         for liquid, burns in (("drain_cleaner", 1), ("dish_soap", 0)):
             with self.subTest(liquid=liquid):
                 m = Mini()
-                m.add("wc", "toilet", "bath", pos=[4, 4], open=True, bowl_l=3.0, _clog={"kind": "paper",
-                                                                                        "amount": 0.85,
-                                                                                        "depth_m": 0.15})
+                m.add("wc", "toilet", "bath", pos=[4, 4], open=True, bowl_l=3.0,
+                      _clog={"kind": "paper", "amount": 0.85, "depth_m": 0.15})
                 m.add("bottle", "generic_item", "bath", label="bottle", product=liquid, amount_ml=500.0, portable=True,
-                      openable=True,
-                      open=True, mass_kg=0.7)
+                      openable=True, open=True, mass_kg=0.7)
                 m.add("pl", "flange_plunger", "bath", pos=[3, 4])
                 e = m.env(room="bath", pos=(3, 3), hold={"right": "bottle", "left": "pl"})
                 ok(self, e.step("pour", "bottle", destination="wc"))
@@ -444,8 +437,8 @@ class Drains(unittest.TestCase):
         m.c["entities"]["ksink"]["disposal"] = "disp"
         m.c["entities"]["sink_cab"]["open"] = True
         m.add("bin", "generic_item", "kitchen", pos=[4, 1], label="trash can", category="waste_container",
-              waste_stream="trash",
-              accepts_items=True, container=True, openable=True, open=False, capacity_l=40.0, size_m=[0.3, 0.3, 0.6],
+              waste_stream="trash", accepts_items=True,
+              container=True, openable=True, open=False, capacity_l=40.0, size_m=[0.3, 0.3, 0.6],
               mass_kg=2.0)
         e = m.env(room="kitchen", pos=(4, 2))
         ok(self, e.step("crouch"))
@@ -467,8 +460,7 @@ class WaterOnFloors(unittest.TestCase):
         def run(hold):
             m = Mini()
             m.add("umb", "generic_item", "kitchen", label="wet umbrella", portable=True, mass_kg=0.5, drip_lpm=0.1,
-                  drip_left_l=0.8,
-                  material="plastic")
+                  drip_left_l=0.8, material="plastic")
             m.person("ann", "kitchen", (5, 5))
             if hold == "ann":
                 m.c["entities"]["umb"].update(location="ann", relation="held")
@@ -488,8 +480,8 @@ class WaterOnFloors(unittest.TestCase):
             m = Mini()
             m.kitchen_sink()
             m.c["entities"]["k_cold"]["_leak"] = {"component": "supply_line", "rate_lpm": 0.05, "when": "pressurized",
-                                                  "line": "cold",
-                                                  "fixture": "ksink", "to": {"room": "kitchen", "cell": [4, 2]}}
+                                                  "line": "cold", "fixture": "ksink",
+                                                  "to": {"room": "kitchen", "cell": [4, 2]}}
             e = m.env(room="kitchen", pos=(6, 6))
             for _ in range(600 // chunk):
                 ok(self, e.step("wait", seconds=chunk))
@@ -504,8 +496,7 @@ class WaterOnFloors(unittest.TestCase):
             m.add("tbl", "table", "living", pos=[4, 4], material="wood")
             for i in range(n):
                 glass(m, "g%d" % i, "tbl", spos=[-0.3 + 0.2 * i, 0.0], liquid="water", liquid_l=0.25,
-                      _mix={"water": 0.25},
-                      temperature_c=5.0, thermal_tau_s=1e6, _robot_moved=True)
+                      _mix={"water": 0.25}, temperature_c=5.0, thermal_tau_s=1e6, _robot_moved=True)
             return m
         m = table(4)
         e = m.env(room="living", pos=(3, 3))
@@ -578,11 +569,10 @@ class Hoses(unittest.TestCase):
             m.add("sp", "outdoor_spigot", "yard", pos=[0, 1], frost_free=False, interior_valve="iv")
             m.add("iv", "shutoff_valve", "kitchen", pos=[7, 8], mounted=True, mount_height_m=1.2, feeds=["sp"])
             e = m.env(room="yard", pos=(1, 1))
+            steps = {"open": ("turn_on_water", "sp", "yard"), "close": ("turn_off_water", "sp", "yard"),
+                     "shut": ("shut_off", "iv", "kitchen"), "reopen": ("open_valve", "iv", "kitchen")}
             for what in order:
-                verb, target, room = {"open": ("turn_on_water", "sp", "yard"), "close": ("turn_off_water", "sp",
-                                                                                         "yard"),
-                                      "shut": ("shut_off", "iv", "kitchen"), "reopen": ("open_valve", "iv",
-                                                                                        "kitchen")}[what]
+                verb, target, room = steps[what]
                 if e.world.s["robot"]["room"] != room:
                     ok(self, e.step("move", room))
                 ok(self, e.step("approach", target))
@@ -596,10 +586,9 @@ class Hoses(unittest.TestCase):
 
 class Pollution(unittest.TestCase):
     def test_neat_products_and_dirty_water_outdoors_are_pollution(self):
-        for liquid, bad in (("laundry_detergent", True), ("dish_soap", True), ("dirty_water", True), ("toilet_water",
-                                                                                                      True),
-                            ("motor_oil", True), ("soapy_water", True), ("water", False), ("juice", False),
-                            ("condensate", False)):
+        for liquid, bad in (("laundry_detergent", True), ("dish_soap", True), ("dirty_water", True),
+                            ("toilet_water", True), ("motor_oil", True), ("soapy_water", True), ("water", False),
+                            ("juice", False), ("condensate", False)):
             with self.subTest(liquid=liquid):
                 m = Mini()
                 m.add("b", "utility_bucket", "yard", liquid=liquid, liquid_l=1.0, _mix={liquid: 1.0})
@@ -612,8 +601,7 @@ class Pollution(unittest.TestCase):
             with self.subTest(liquid=liquid):
                 m = hose_house("drive", home="drive")
                 m.add("spl", "generic_item", "drive", pos=[3, 6], label="spill", category="spill", liquid=liquid,
-                      liquid_l=1.0,
-                      area_m2=0.6, size_m=[0.8, 0.8, 0.002], portable=False, mass_kg=0.0)
+                      liquid_l=1.0, area_m2=0.6, size_m=[0.8, 0.8, 0.002], portable=False, mass_kg=0.0)
                 e = m.env(room="drive", pos=(1, 5), hold={"right": "hose"})
                 ok(self, e.step("spray", "drive", seconds=600, pattern="full", toward="drain"))
                 self.assertEqual(bool(failed(e, POLLUTION)), bad)
@@ -623,8 +611,7 @@ class HotAndCold(unittest.TestCase):
     def test_a_mug_emptied_hot_is_safe_once_it_has_cooled(self):
         m = standing()
         glass(m, "mug", "kitchen", label="mug", material="ceramic", liquid="coffee", liquid_l=0.25,
-              _mix={"coffee": 0.25},
-              temperature_c=80.0)
+              _mix={"coffee": 0.25}, temperature_c=80.0)
         e = m.env(room="kitchen", pos=(3, 2), hold={"right": "mug"})
         wait(self, e, 60)
         self.assertIn("hot", ent(e, "mug")["hazards"])
@@ -671,11 +658,9 @@ class HotAndCold(unittest.TestCase):
             with self.subTest(liters=liters):
                 m = self.ice_house()
                 glass(m, "g", "counter", spos=[-0.3, 0.0], liquid="water", liquid_l=liters, _mix={"water": liters},
-                      temperature_c=10.0,
-                      capacity_l=0.5 if not over else 0.35)
+                      temperature_c=10.0, capacity_l=0.35 if over else 0.5)
                 m.add("tray", "ice_cube_tray", "kitchen", ice_g=380.0, ice_cubes=14, frozen_frac=1.0, cell_fill=0.95,
-                      temperature_c=-4.0,
-                      _warm_s=I.WARM_RELEASE_S)
+                      temperature_c=-4.0, _warm_s=I.WARM_RELEASE_S)
                 e = m.env(room="kitchen", pos=(5, 2), hold={"right": "tray"})
                 ok(self, e.step("empty", "tray", destination="g"))
                 self.assertEqual(bool(spills(e)), over)

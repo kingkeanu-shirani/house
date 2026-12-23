@@ -34,7 +34,6 @@ from ...kernel.plugins import scenario_helper
 from ...kernel.util import setup_first as _first
 
 
-
 def _ents(ctx):
     return ctx.config["entities"]
 
