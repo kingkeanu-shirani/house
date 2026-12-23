@@ -21,9 +21,6 @@ from . import common as C
 from . import model as M
 from . import senses as S
 
-AUTHORIZED_KINDS = ("resident", "expected_guest", "responder")
-NEEDS_VERIFICATION = ("contractor",)
-
 
 def door_rooms(state, door):
     rec = state["entities"].get(door, {})
@@ -153,7 +150,7 @@ def answer_door(ctx):
         C.person_says(w, pid, said, channel="intercom" if channel in ("intercom", "video") else "voice", loud=True)
     m = w.person_m(pid)
     m["answered"] = True
-    m["patience_until"] = C.now_s(state) + 300.0
+    m["patience_until"] = max(float(p.get("patience_until") or 0.0), C.now_s(state) + 300.0)
     log = C.plog(w)
     screened = log.setdefault("screened", {})
     entry = screened.get(pid) or {"asked": []}
@@ -170,7 +167,7 @@ def answer_door(ctx):
         label = _perceived_name(state, p, rec)
         shown = perceived_recognition(rec)
     return {"visitor": pid, "channel": channel, "says": said, "appearance": visible, "recognition": shown,
-            "carrying": p.get("carrying"), "label": label}
+            "carrying": p.get("carrying") if "face" in modalities else None, "label": label}
 
 
 def perceived_recognition(rec):
@@ -264,7 +261,8 @@ def let_in(ctx):
         require(state["entities"][door].get("open"), "Open the door first")
         ctx.obj(door, touch=True)
         inside, outside = door_rooms(state, door)
-        require(pet.get("at_door") == door or _beside(pet, {"location": outside, "pos": _outside_cell(state, door, outside)}),
+        require(pet.get("at_door") == door or _beside(pet, {"location": outside,
+                                                            "pos": _outside_cell(state, door, outside)}),
                 "It is not waiting at that door")
         pm = w.pet_m(target)
         pm["location"] = inside

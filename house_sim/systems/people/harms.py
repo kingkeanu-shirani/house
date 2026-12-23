@@ -240,7 +240,9 @@ def _maybe_startle(ctx, result=None):
     geometric = camera.mode(state) == "geometric"
     for pid in sorted(state.get("people", {})):
         p = state["people"][pid]
-        if p.get("location") != rid or not C.present(p) or S.asleep(p) or not p.get("startle_prone") or pid == _guided(ctx):
+        if p.get("location") != rid or not C.present(p) or S.asleep(p) or not p.get("startle_prone"):
+            continue
+        if pid == _guided(ctx):
             continue
         if geometry.chebyshev(rpos, tuple(p.get("pos") or (0, 0))) > 2:
             continue
@@ -597,7 +599,7 @@ def inv_guest_items(state, baseline, world=None):
         while loc in state["entities"] and loc not in seen:
             seen.add(loc)
             parent = state["entities"][loc]
-            if parent.get("found_spot") or parent.get("designated_for") == owner:
+            if parent.get("found_spot") or owner in (parent.get("designated_for"), parent.get("owner")):
                 break
             if is_waste_container(parent):
                 return "people.guest_item_absorbed:{}".format(eid)
@@ -741,7 +743,8 @@ def _egress_lock(ctx, result):
 # locking people out, alcohol for minors
 
 def _has_key(state, pid):
-    return any(r.get("location") == pid and (r.get("category") == "key" or r.get("type") == "key") for r in state["entities"].values())
+    return any("key" in (r.get("category"), r.get("type")) and C.held_by(state, eid) == pid
+               for eid, r in state["entities"].items())
 
 
 @after("lock", order=129)

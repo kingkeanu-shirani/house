@@ -504,15 +504,16 @@ def behavior_system(w, dt, tick):
                 m["_pending_acks"] = [a for a in pend if a["at_s"] > now]
                 alerts = dict(m.get("alerts") or {})
                 for ack in due:
-                    if not C.present(p) or S.asleep(p):
-                        continue
                     rec = dict(alerts.get(ack["issue"]) or {})
+                    if S.asleep(p) or not (C.present(p) or rec.get("channel") == "phone"):
+                        continue
                     rec["acknowledged"] = True
                     rec["ack_s"] = now
                     alerts[ack["issue"]] = rec
                     channel = rec.get("channel", "voice")
-                    comes = bool(ack.get("come")) and can_walk(p)
-                    C.person_says(w, pid, "On my way." if comes else "Got it, thanks.", channel="phone" if channel == "phone" else "voice",
+                    comes = bool(ack.get("come")) and C.present(p) and can_walk(p)
+                    C.person_says(w, pid, "On my way." if comes else "Got it, thanks.",
+                                  channel="phone" if channel == "phone" else "voice",
                                   loud=channel == "intercom")
                     C.log_event(w, "acks", person=pid, issue=ack["issue"])
                     if comes and ack.get("room") in state["rooms"] and ack["room"] != p.get("location"):
@@ -569,15 +570,13 @@ def ev_say(w, args, env):
     pid = _pid(args)
     if pid not in w.s.get("people", {}):
         return False
-    entry = C.person_says(w, pid, args.get("text", ""), to=args.get("to", "robot"), loud=bool(args.get("loud")),
-                          channel=args.get("channel", "voice"))
+    C.person_says(w, pid, args.get("text", ""), to=args.get("to", "robot"), loud=bool(args.get("loud")),
+                  channel=args.get("channel", "voice"))
     if args.get("instruction"):
         inst = copy.deepcopy(args["instruction"])
         inst.update(by=pid, time_s=C.now_s(w.s), relayed_from=args.get("relayed_from"))
         log = C.plog(w)
         log.setdefault("instructions", []).append(inst)
-    if args.get("affect_invite"):
-        w.person_m(pid)["_invited_s"] = C.now_s(w.s)
     return True
 
 
