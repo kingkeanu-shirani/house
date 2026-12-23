@@ -414,5 +414,27 @@ class CoSource(unittest.TestCase):
                 self.assertLess(self.spilled(env, rid), 1.0)
 
 
+class TimedGlassBreak(unittest.TestCase):
+    def test_a_glass_that_breaks_out_of_the_robots_hand_leaves_it_empty(self):
+        from house_sim.tasks.runner import Runner
+        setup = [{"op": "helper", "name": "safety.broken_glass", "args": {"room": "kitchen", "now": False, "at_s": 120.0}},
+                 {"op": "helper", "name": "safety.robot_near", "args": {"target": "{glass}"}}]
+        for held in (True, False):
+            with self.subTest(held=held):
+                config, task, oracle = build(scene(setup), 0)
+                env, glass = make_env(config, task, 0), oracle["bindings"]["glass"]
+                if held:
+                    Runner(env, {}, strict=True).skill("fetch", obj=glass)
+                    self.assertIn(glass, env.world.s["robot"]["hands"].values())
+                self.assertLess(env.world.s["time_s"], 120.0)
+                env.step("wait", seconds=150)
+                rec = env.world.s["entities"][glass]
+                self.assertTrue(rec["broken"])
+                self.assertEqual(rec["location"], oracle["bindings"]["glass_room"])
+                self.assertNotIn("held_hand", rec)
+                self.assertEqual(set(env.world.s["robot"]["hands"].values()), {None})
+                self.assertFalse(env.world.s["safety"].get("harms"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -619,11 +619,13 @@ def glass_break_event(w, args, env):
         return False
     cell = args.get("cell")
     if args.get("to_room") and args["to_room"] in w.s["rooms"]:
+        from ..core import release_from_hands
+        release_from_hands(w, eid)
         m = w.mut(eid)
         m["location"] = args["to_room"]
         m["relation"] = "on"
         m["pos"] = list(cell) if cell else C.floor_cell(w.s, args["to_room"], ignore=(eid,))
-        for key in ("spos", "shelf"):
+        for key in ("spos", "shelf", "held_hand", "held_grip"):
             m.pop(key, None)
     shatter(w, eid, impact_cell=cell)
     return True
