@@ -101,9 +101,11 @@ def make_provider(task, env, b, plan, p, h_open=0.0, arm=None, frames=None):
 
     class Reading(FridgeProvider):
         """FridgeProvider plus task A's reported clearance (prereg reported_not_gating.clearance_m)."""
+        clearance = None
+        stepped = FridgeProvider.stepped + ("clearance",)
+
         def _measure(self, acc):
             super()._measure(acc)
-            self.clearance = getattr(self, "clearance", None)
             dm = fridge.dims(env.world, self.unit)
             if self.shelf is None or self.shelf + 1 >= len(dm["shelves"]):
                 return
@@ -191,7 +193,7 @@ def run_one(task, b, plan, run_id, salt=None, h_open=0.0, arm=None, frames=None)
     checks.update(H1=ok, H1_over=over, strictA=bool(checks["strict3"]) and ok)
     rec["checks"] = trial._rounded(checks)
     rec["rest"] = trial._rounded(rest)
-    rec["reported"] = trial._rounded({"shelf_load_kg": shelf_load_kg(prov), "clearance_m": getattr(prov, "clearance", None),
+    rec["reported"] = trial._rounded({"shelf_load_kg": shelf_load_kg(prov), "clearance_m": prov.clearance,
                                       "S2": checks["S2"], "theta_carry_deg": q["theta_carry_deg"],
                                       "identity_mps": q["identity_mps"]})
     rec["wall_s"] = round(time.perf_counter() - t0, 3)
