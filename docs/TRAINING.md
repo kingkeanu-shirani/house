@@ -267,7 +267,7 @@ with 400 digits. Both are now unreadable replies.
 `timeout_s` is long for the same reason: a slow answer is not a hung one. Most resets take about 1 s and most steps far
 less, but the first build of one of the 12 schema-4 specs in a process also runs its references on the verification
 seeds (16 to 151 s, T-ba18cc4b56e89d-01 the slowest), its first verdict takes up to 28 s, and one `wait` of a week, the
-longest the house accepts, takes 63 to 84 s. Those are times of a process that runs alone; many workers are slower.
+longest the house accepts, takes 63 to 84 s. Those are times on a desktop with other jobs running; a fuller one is slower.
 
 **One build per group.** Building a house does not depend on the nonce, so the first member of a group builds it and the
 others start from a copy; a member waits while another worker builds its house. This changes no episode: for all 243

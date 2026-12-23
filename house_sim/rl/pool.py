@@ -178,7 +178,7 @@ class RolloutPool(object):
     is marked: it is never training data.
 
     timeout_s: the longest a worker may take for one answer, the start of its process and the reset included. It has to
-    be far above the slowest honest one, or a policy could end an episode without its reward: run alone, the first
+    be far above the slowest honest one, or a policy could end an episode without its reward. Measured: the first
     build of a schema-4 spec takes up to 151 s (it runs the spec's references) and one wait of a week 84 s."""
     env_class = PoolEnv
 
