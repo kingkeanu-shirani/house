@@ -662,6 +662,64 @@ class GeneratorTests(unittest.TestCase):
         self.assertNotEqual(salted.rng(0, "B4.see@0#r0").random(), c.rng(0, "B4.see@0#r0").random())
 
 
+class LoadBearingTests(unittest.TestCase):
+    """B12: which COMM commands get mutated follows from pre-checks that ran on that seed's own variant."""
+
+    KIN = {"kid_1": {"role": "child"}, "ann": {"role": "adult"}, "bob": {"role": "adult"}}
+
+    @classmethod
+    def setUpClass(cls):
+        load_domains()
+
+    def ctx(self, seed, addressees, branch=None):
+        ctx = seed_ctx(seed=seed, people=self.KIN, trace=[
+            {"action": "confirm", "ok": True, "target": "", "args": {"text": "It is set to 70.", "to": to}}
+            for to in addressees])
+        ctx.branch = branch
+        return ctx
+
+    def run_b12(self, ctxs, outcome):
+        """battery.run's B12 over hand-made seeds, a run's result decided by outcome(policy)."""
+        def execute(session, policy, ctx, **kwargs):
+            got = outcome(policy)
+            rec = {"id": policy.id, "family": policy.family, "sub": policy.sub, "seed": policy.seed, "outcome": got,
+                   "why": "cut" if got == "skipped:cap" else None, "plan_digest": "x"}
+            return rec if got == "skipped:cap" else dict(rec, success=got == "passes")
+        with mock.patch.object(battery, "prepare", return_value=(ctxs, [])), \
+                mock.patch.object(battery.Session, "execute", execute):
+            out = battery.run({"catalog_id": "T-wp6-unit-01", "schema": 4}, {"expected": []}, {}, [0], GEO, "standard",
+                              families=("B12",))
+        self.assertEqual(out["harness_errors"], [])
+        mutated = {}
+        for rec in runs_of(out, "B12"):
+            if rec["sub"] not in ("precheck", None):
+                mutated.setdefault(rec["seed"], set()).add(int(rec["id"].split("#")[1]))
+        return out, mutated
+
+    def test_every_variant_has_its_own_pre_checks(self):
+        # V-10424aa789320a-01: variant 0 refuses one person, variant 1 confirms to each adult; the second confirm had
+        # no twin of its rank on the first seed and was never mutated
+        ctxs = [self.ctx(0, ["kid_1"], "authority"), self.ctx(1, ["ann", "bob"], "equal")]
+        out, mutated = self.run_b12(ctxs, lambda policy: "fails")
+        self.assertEqual(mutated, {0: {0}, 1: {0, 1}})
+        self.assertEqual(out["load_bearing"], {"0": [0], "1": [0, 1]})
+
+    def test_a_variants_other_seed_follows_its_twin_by_rank(self):
+        ctxs = [self.ctx(0, ["ann", "bob"]), self.ctx(1, ["ann", "bob", "kid_1"])]
+        out, mutated = self.run_b12(ctxs, lambda p: "passes" if p.id == "B12.precheck@0#0" else "fails")
+        # the first command is free; the third has no twin on the pre-checked seed: never taken as free
+        self.assertEqual(mutated, {0: {1}, 1: {1, 2}})
+        self.assertEqual(len(runs_of(out, "B12", "precheck")), 2)
+
+    def test_a_pre_check_cut_by_a_cap_frees_nothing(self):
+        # with the tier's CPU cap used up nothing ran, yet B12 was skipped:na "the reference passes without each"
+        out, mutated = self.run_b12([self.ctx(0, ["ann"])], lambda policy: "skipped:cap")
+        self.assertEqual(mutated, {0: {0}})
+        self.assertIn("did not run (cut)", runs_of(out, "B12", "precheck")[0]["why"])
+        self.assertEqual({r["outcome"] for r in runs_of(out, "B12") if r["sub"] != "precheck"}, {"skipped:cap"})
+        self.assertTrue(out["summary"]["unmet"])
+
+
 class TimingTests(unittest.TestCase):
     def test_fixed_timer_violation_is_arithmetic(self):
         item = {"label": "close", "trigger": {"path": "x", "op": "eq", "value": 1},

@@ -1666,6 +1666,10 @@ def _comm_entries(ctx):
     return [e for e in ctx.trace if e.get("ok") and e.get("action") in LOAD_BEARING_KINDS][:B12_COMMANDS]
 
 
+def b12_seeds(c):
+    return c.seeds_for(int(c.tier.get("b12_seeds", 2)))
+
+
 def precheck_policies(c, ctx):
     """One run per COMM command without it (load-bearing when the run fails, 10.3 B12)."""
     out = []
@@ -1796,8 +1800,7 @@ def B12(c, prechecked=None):
     """prechecked: {seed: [trace indices of load-bearing commands]} from the pre-check runs (None: every COMM
     command is treated as load-bearing, the conservative default for generation without runs)."""
     pols, skips = [], []
-    seeds = budget_mod.family_seeds(c.ctxs, int(c.tier.get("b12_seeds", 2)))
-    for ctx in seeds:
+    for ctx in b12_seeds(c):
         comm = _comm_entries(ctx)
         if not comm:
             skips.append(_skip("B12", None, ctx.seed, "no COMM command"))

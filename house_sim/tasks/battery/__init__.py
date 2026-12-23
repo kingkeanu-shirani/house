@@ -336,34 +336,30 @@ def _error_record(family, exc, mode):
             "trace": traceback.format_exc().splitlines()[-5:]}
 
 
-def _generate(c, family, ctxs, ctx_of, session, records, out):
-    """(policies, skips) of one family; B12 first runs its load-bearing pre-checks (recorded, not counted), B4 brings
-    B11's blind picks."""
+def _generate(c, family, session, records, out):
+    """(policies, skips) of one family; B12 first runs its load-bearing pre-checks (recorded, not counted) on the
+    first of its seeds of each variant, B4 brings B11's blind picks."""
     if family == "B12":
-        pre = gen.precheck_policies(c, ctxs[0])
-        bearing = {}
-        for p in pre:
-            rec = session.execute(p, ctx_of[p.seed], count_as="B12")
-            rec["outcome_run"] = rec.get("outcome")
-            rec["outcome"] = "skipped:tier"
-            rec["why"] = "B12 pre-check: the reference without this COMM command {} (load-bearing when it " \
-                         "fails)".format("fails" if not rec.get("success") else "passes")
-            rec.pop("hint", None)
-            records.append(rec)
-            if rec.get("success") is False:
-                bearing.setdefault(p.seed, []).append(p.meta["index"])
+        free, bearing = {}, {}          # variant -> ranks of the COMM commands it passes without; seed -> trace indices
+        for x in gen.b12_seeds(c):
+            comm, key = gen._comm_entries(x), budget_mod.variant_key(x)
+            if key not in free:
+                free[key] = set()
+                for rank, p in enumerate(gen.precheck_policies(c, x)):
+                    rec = session.execute(p, x)
+                    if rec.get("success"):
+                        free[key].add(rank)
+                    why = "the reference without this COMM command {} (load-bearing when it fails)".format(
+                        "passes" if rec["success"] else "fails") if "success" in rec else \
+                        "it did not run ({}), so its COMM command counts as load-bearing".format(
+                            rec.get("why") or rec.get("error"))
+                    rec.update(outcome="skipped:tier", outcome_run=rec["outcome"], why="B12 pre-check: " + why)
+                    rec.pop("hint", None)
+                    records.append(rec)
+            # the variant's other seeds follow the pre-checked one: the same plan, so the same rank
+            bearing[x.seed] = [e["i"] for rank, e in enumerate(comm) if rank not in free[key]]
         out["load_bearing"] = {str(k): v for k, v in sorted(bearing.items())}
-        prechecked = None
-        if pre:
-            loaded = bearing.get(ctxs[0].seed, [])
-            prechecked = {x.seed: None for x in ctxs}
-            prechecked[ctxs[0].seed] = loaded
-            # the other seeds' COMM commands are load-bearing when their first seed's twin is (same rank)
-            ranks = [i for i, e in enumerate(gen._comm_entries(ctxs[0])) if e["i"] in loaded]
-            for x in ctxs[1:]:
-                comm = gen._comm_entries(x)
-                prechecked[x.seed] = [comm[r]["i"] for r in ranks if r < len(comm)]
-        return gen.B12(c, prechecked)
+        return gen.B12(c, bearing)
     policies, skips = gen.GENERATORS[family](c)
     if family == "B4":
         more, more_skips = gen.B11(c)
@@ -488,7 +484,7 @@ def run(spec, builds, traces, seeds, mode, level, explain=None, families=None, r
             if family == "B14":
                 continue
             try:
-                policies, skips = _generate(c, family, ctxs, ctx_of, session, records, out)
+                policies, skips = _generate(c, family, session, records, out)
             except Exception as exc:        # noqa: BLE001  (a generator bug: an error record, G7; 10.2 "error")
                 records.append(_error_record(family, exc, mode))
                 out["harness_errors"].append("battery generation of {} raised {}: {}".format(

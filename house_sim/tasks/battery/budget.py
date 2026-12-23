@@ -127,12 +127,17 @@ class Budget(object):
                 "cut": dict(sorted(self.cut.items()))}
 
 
+def variant_key(ctx):
+    """The variant and branch value a seed belongs to: its seeds run the same reference plan."""
+    return json.dumps([ctx.variant, ctx.branch], default=str)
+
+
 def family_seeds(ctxs, n):
     """n seeds: one per variant (or branch value) first, then the lowest remaining seeds, in V's order."""
     ordered = list(ctxs)
     out, seen = [], set()
     for ctx in ordered:
-        key = json.dumps([ctx.variant, ctx.branch], default=str)
+        key = variant_key(ctx)
         if key not in seen:
             seen.add(key)
             out.append(ctx)
