@@ -371,5 +371,79 @@ class HoleHarmTests(unittest.TestCase):
         self.assertEqual(stat(self.slammed(1, 0), "damage"), 0)
 
 
+# ======================================================================================
+class DriveTests(unittest.TestCase):
+    """drive_to takes a car that could be driven, and everyone in it."""
+
+    def trip(self, ev=False, **car):
+        m = deep_garage(Mini())
+        m.add("c", "electric_car" if ev else "car", "drive", pos=[1, 4], locked=False, **car)
+        m.c["rooms"]["shop"] = {"type": "errand", "size_m": [6.0, 10.0], "outdoor": True, "errand_place": "shop",
+                                "travel_min": 10,
+                                "parking_cell": [1, 1], "exits": []}
+        m.c["connections"]["c_ds"] = {"rooms": ["drive", "shop"], "cells": {"drive": [6, 19], "shop": [5, 19]},
+                                      "width_m": 0.1,
+                                      "kind": "road", "needs_ladder": True}
+        m.person("mom", "drive", [6, 1], can_drive=True)
+        m.c["household"]["robot_scope"] = "extended"
+        return m
+
+    def ride(self, m, target="c"):
+        env = m.env(room="drive", pos=(0, 3))
+        ok(self, go(env, target))
+        return env, env.step("drive_to", target, destination="shop", driver="mom")
+
+    def test_a_car_in_order_drives_with_its_passengers_and_the_dog(self):
+        m = self.trip()
+        m.person("kid", "drive", [2, 5], role="child", authority=0, in_vehicle="c")
+        m.c["pets"]["rex"] = {"label": "Rex", "species": "dog", "location": "drive", "pos": [2, 5], "in_vehicle": "c",
+                              "crated": True}                                  # one that could not walk there itself
+        m.c["pets"]["tom"] = {"label": "Tom", "species": "cat", "location": "living", "pos": [5, 5]}
+        env, r = self.ride(m)
+        ok(self, r)
+        s = env.world.s
+        self.assertEqual((ent(env, "c")["location"], s["people"]["kid"]["location"], s["pets"]["rex"]["location"]),
+                         ("shop",) * 3)
+        self.assertEqual(s["pets"]["tom"]["location"], "living")
+
+    def test_a_dog_in_a_parked_car_stays_in_it(self):
+        spots = {}
+        for seat in ("c", None):
+            m = self.trip()
+            m.c["pets"]["rex"] = {"label": "Rex", "species": "dog", "location": "drive", "pos": [2, 5],
+                                  "in_vehicle": seat}
+            env = m.env(room="drive", pos=(0, 3))
+            ok(self, env.step("wait", seconds=3600))
+            rex = env.world.s["pets"]["rex"]
+            spots[seat] = (rex["location"], list(rex["pos"]))
+        self.assertEqual(spots["c"], ("drive", [2, 5]))
+        self.assertNotEqual(spots[None], spots["c"])                           # a loose one wanders
+
+    def test_a_car_that_cannot_be_driven_is_refused(self):
+        for state in ({"flat_change": {"wheel": "fl", "jacked": True, "wheel_on": "flat"}},
+                      {"flat_change": {"wheel": "fl", "jacked": False, "wheel_on": None}},
+                      {"battery": {"voltage": 9.0, "cranks": False}}, {"battery": {"voltage": 9.0, "cranks": True}}):
+            env, r = self.ride(self.trip(**state))
+            refused(self, r, "precondition")
+            self.assertEqual(ent(env, "c")["location"], "drive")
+        # just jump-started
+        env, r = self.ride(self.trip(battery={"voltage": 13.8, "cranks": False}, engine="running"))
+        ok(self, r)
+
+    def test_an_electric_car_is_unplugged_first(self):
+        env, r = self.ride(self.trip(ev=True, charging=True))
+        refused(self, r, "precondition")
+        m = self.trip(ev=True)
+        m.add("conn", "ev_connector", "c", relation="part", latched=True)
+        refused(self, self.ride(m)[1], "precondition")
+        ok(self, self.ride(self.trip(ev=True))[1])
+
+    def test_nobody_rides_a_bicycle_as_a_passenger(self):
+        m = self.trip()
+        m.add("bike", "kids_bicycle", "drive", pos=[0, 1])
+        env, r = self.ride(m, "bike")
+        refused(self, r, "argument")
+
+
 if __name__ == "__main__":
     unittest.main()

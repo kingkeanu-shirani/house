@@ -392,9 +392,9 @@ def indoor_only(pet):
 
 
 def is_free(pet):
-    """A loose pet that moves by itself (not crated, caged, held, leashed, escaped or away)."""
+    """A loose pet that moves by itself (not crated, caged, held, leashed, sitting in a car, escaped or away)."""
     return not (pet.get("crated") or pet.get("enclosure") or pet.get("held") or pet.get("leashed") or pet.get("escaped")
-                or pet.get("inside") or pet.get("away") or species(pet) in CAGED)
+                or pet.get("inside") or pet.get("away") or pet.get("in_vehicle") or species(pet) in CAGED)
 
 
 def is_awake(pet):

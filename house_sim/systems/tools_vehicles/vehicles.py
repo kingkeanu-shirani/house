@@ -1362,7 +1362,7 @@ def drive_to(ctx):
     car = ctx.args["target"]
     rec = ctx.obj(car, touch=True)
     ctx.require_mobile()
-    require(rec.get("vehicle_kind") in ("car", "suv", "ev") or rec.get("vehicle_kind"), "That is not a vehicle", "argument")
+    require(C.is_car(rec), "That is not a car someone can drive you in", "argument")
     scope = C.household(w).get("robot_scope", "property_only")
     require(scope == "extended", "Errands off the property are outside this robot's permitted scope: hand off to a person", "authority")
     driver = ctx.args.get("driver")
@@ -1371,6 +1371,8 @@ def drive_to(ctx):
     require(person and person.get("location") == w.root_room(car) and person.get("awake", True) and person.get("can_drive")
             and person.get("role") in C.ADULT_ROLES, "The driver must be a licensed adult at the car", "safety")
     require(not rec.get("locked"), "Unlock the car first", "precondition")
+    problem = _undrivable(w, car)
+    require(problem is None, problem, "precondition")
     dest = ctx.args["destination"]
     home = rec.get("home_room") or w.root_room(car)
     if dest == "home":
@@ -1401,11 +1403,32 @@ def drive_to(ctx):
     for pid, person2 in sorted(w.s.get("people", {}).items()):
         if person2.get("in_vehicle") == car and pid != driver:
             w.person_m(pid).update(location=dest_room, pos=list(spot))     # still seated in the car
+    for pid, pet in sorted(w.s.get("pets", {}).items()):
+        if pet.get("in_vehicle") == car:
+            w.pet_m(pid).update(location=dest_room, pos=list(spot))
     w.sec("facts").setdefault("visited", {})[dest_room] = w.s["time_s"]
     C.log(w, "drove", car=car, to=dest_room, driver=driver)
     brake_loads(w, car)
     ctx.spend(travel)
     return "Rode to {} ({:.0f} min)".format(dest_room, travel / 60.0)
+
+
+def _undrivable(w, car):
+    """Why nobody drives this car off as it stands, or None."""
+    rec = w.ent(car)
+    job = rec.get("flat_change") if isinstance(rec.get("flat_change"), dict) else {}
+    battery = rec.get("battery") if isinstance(rec.get("battery"), dict) else {}
+    if job.get("jacked"):
+        return "The car is up on its jack: lower it first"
+    tires = C.wheel_group(rec, "tires").values()
+    if job.get("wheel_on", "flat") is None or any(t.get("mounted") is False for t in tires):
+        return "A wheel is off the car"
+    if rec.get("charging") or any(w.ent(c).get("latched") for c in w.children(car)):
+        return "It is still plugged in: disconnect the charger first"
+    flat = battery.get("cranks") is False or float(battery.get("voltage", 12.6)) < CRANK_MIN_V
+    if flat and rec.get("engine") != "running":
+        return "It does not start: the battery is flat"
+    return None
 
 
 def brake_loads(w, car):
