@@ -340,7 +340,8 @@ def details(w, eid, rec, out, ctx):
                                                                                      "frost_ridge": "has a frost ridge on the rim"}[k]))
             out["cold"]["seal_problems"] = causes
         from .cold import unit_contents
-        therm = [c for c in C.inside(state, eid, unit_contents(state, eid)) if state["entities"][c].get("tool_kind") == "fridge_thermometer"]
+        therm = [c for c in C.inside(state, eid, unit_contents(state, eid))
+                 if state["entities"][c].get("tool_kind") == "fridge_thermometer"]
         if therm and rec.get("open"):
             out["cold"]["thermometer_c"] = round(C.num(rec.get("internal_temp_c")))
     if kind == "microwave":
