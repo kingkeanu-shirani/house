@@ -186,10 +186,20 @@
   },
   "T-020dc4b5a8de89-01": {
    "waits 300 s, then closes the closet without checking": {
+    "state": "unrealised",
+    "refusals": [
+     [
+      "precondition",
+      "It won't close: cat_1 is in the way"
+     ]
+    ],
     "labels": [],
-    "seed": 0,
-    "state": "pending",
-    "unmet": []
+    "unmet": [
+     "success_0",
+     "success_1",
+     "success_2"
+    ],
+    "seed": 0
    }
   },
   "T-032657e9583337-01": {
