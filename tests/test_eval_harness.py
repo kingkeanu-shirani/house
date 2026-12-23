@@ -31,6 +31,7 @@ from house_sim.eval import leaderboard as LB
 from house_sim.eval import llm as L
 from house_sim.eval import run as R
 from house_sim.kernel import replays
+from house_sim.rl.profile import MAX_SHOWS
 
 WET = "T-089c40fb507289-01"        # "Avoid wet floors": one-step reference, success = robot in the goal room
 GLASSES = "T-6af2ea41755bbe-01"    # "Retrieve an object on request": hand the reading glasses to the requester
@@ -1575,6 +1576,14 @@ class TestEndToEnd(Temp):
         self.assertIn("DRY RUN", out.getvalue())
         self.assertIn("VERIFY CURRENT PRICES", out.getvalue())
         self.assertFalse((self.tmp / "dry").exists())
+
+    def test_the_worst_case_of_a_dry_run_counts_the_show_requests_of_the_compact_prompt(self):
+        report = R.run("llm:anthropic:claude-opus-5-5", "dev", self.specs[:1], self.tmp / "dry", dry_run=True, verify="none",
+                       seeds=[0], caps={"max_steps": 10}, emit=None, agent_options={"profile": "compact"})
+        row = report["episodes"][0]
+        agent = L.LLMAgent(profile="compact", transport=L.FakeTransport(None))
+        request = agent.worst_case(row["input_tokens"] // row["steps"], agent.provider.max_output_tokens)
+        self.assertAlmostEqual(row["worst_usd"], row["steps"] * (1 + MAX_SHOWS) * request, 3)
 
     def test_cli(self):
         out, err = io.StringIO(), io.StringIO()
