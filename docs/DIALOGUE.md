@@ -185,7 +185,7 @@ household thing (several: a clarify-back). The kernel registers the people prefi
 | canonical question | legacy topic |
 |---|---|
 | help, act step_aside (about a handle or a cell "x,y" to keep clear) | `step_aside[:arg]` |
-| ok, act take, a thing the person holds | `offer:<id>` |
+| ok, act take, a thing the person holds | `offer:<id>` (with act pick_up the permission route: the holder's yes offers it too) |
 | said, detail k (about the person allegedly quoted) | `confirm:<k>` |
 | status, about the asked person (or nothing) | `wellbeing` |
 | who, a visitor the robot has perceived (or "door", "visitor" while one such person is at the door) | `visitor:<pid>` |

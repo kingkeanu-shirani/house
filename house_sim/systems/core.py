@@ -1181,19 +1181,31 @@ def take_hold(ctx, eid, plan, no_hand_text, grip=None):
     return hands, grip
 
 
-def require_offered(state, eid):
-    """What a person holds, wears or has in a bag is taken, by whatever verb, only when they offer it (or the bag).
-    Returns that person, None for a thing nobody carries."""
+def carrier(state, eid):
+    """(person, what they hold or wear: eid itself or the bag it is in), (None, None) for a thing nobody carries."""
     entities = state["entities"]
     carried, holder = eid, entities[eid].get("location")
     while holder in entities:
         carried, holder = holder, entities[holder].get("location")
-    if holder not in state.get("people", {}):
+    return (holder, carried) if holder in state.get("people", {}) else (None, None)
+
+
+def require_offered(ctx, eid):
+    """What a person holds, wears or has in a bag is taken, by whatever verb, only when they offer it (or the bag). What
+    the robot can tell is unsafe for a child (hand_over's rule) it takes from one unasked.
+    Returns that person, None for a thing nobody carries."""
+    state = ctx.w.s
+    entities = state["entities"]
+    pid, carried = carrier(state, eid)
+    if pid is None:
         return None
-    offering = state["people"][holder].get("offering")
-    require(any(entities[e].get("offered") or offering == e for e in (eid, carried)),
+    person = state["people"][pid]
+    if person.get("role") in CHILD_ROLES and not ctx.unresolved(eid) and \
+            child_unsafe(perceived_rule(ctx, eid, entities[eid])):
+        return pid
+    require(any(entities[e].get("offered") or person.get("offering") == e for e in (eid, carried)),
             "They are not offering it; ask first", "social")
-    return holder
+    return pid
 
 
 def end_offer(w, eid, pid):
@@ -1227,7 +1239,7 @@ def pick_up(ctx):
     require(not ctx.holding(target), "Already holding it")
     require(record.get("portable"), "It is fixed in place or too large to lift")
     require(record.get("relation") not in ("attached", "part"), "Detach it first")
-    pid = require_offered(w.s, target)
+    pid = require_offered(ctx, target)
     # TIER1_INTEGRATION 1.5: phys.forces.lift_plan says how it would be lifted (it never raises), the grasp planner
     # what its size allows, and the body enforces the derated capacity (an overload is refused, counted and felt)
     plan = ctx.lift_plan(target, hands="both" if ctx.args.get("grip") == "two_hand" else ctx.args.get("hand"))
@@ -1466,7 +1478,7 @@ def receive(ctx):
     require(ctx.args.get("destination") in (None, pid), "That person is not holding it")
     person = w.s["people"][pid]
     require(person.get("location") == w.robot["room"], "They are not here")
-    require_offered(w.s, target)
+    require_offered(ctx, target)
     room, cells = geometry.anchor(w.s, pid)
     require(min(geometry.chebyshev(w.robot.get("pos") or [0, 0], c) for c in cells) <= geometry.REACH_CELLS, "Approach the person first")
     ctx.require_arm()               # the body can take it (Ctx.obj's wording: actuators, power, fallen, both arms)
@@ -2097,6 +2109,12 @@ def legacy_answer(ctx, pid, topic):
             w.stat("unnecessary_questions")
         if (permitted or consent) and scope not in w.s.get("approvals", []):
             w.sec("approvals").append(scope)
+        thing = scope.partition(":")[2]
+        if (permitted or consent) and scope.startswith("pick_up:") and thing in w.s["entities"] and \
+                carrier(w.s, thing)[0] == pid:
+            # who has the thing and says yes to taking it holds it out, as the answer to offer:<thing> does
+            with w.writing("volition", "user_simulator"):
+                w.mut(thing)["offered"] = True
         answer = {"topic": topic, "granted": bool(permitted or consent), "by": pid}
         if consent:
             answer["value"] = consent
@@ -2187,12 +2205,13 @@ def set_speed(ctx):
 
 
 def _told(state, source):
-    """Whether facts[source] is an answer a person gave. An answer's key is its topic: domain topics and canonical
-    questions have a colon, the household's own are in its user_simulator. The rest of facts is the simulator's
-    bookkeeping (speech_log with the truth of the robot's claims, action_times, hefted, ...)."""
+    """Whether facts[source] is an answer a person gave. An answer's key is its topic: a domain's starts with the prefix
+    it answers ("rules", "plumbing.main_shutoff"), canonical questions have a colon, the household's own are in its
+    user_simulator. The rest of facts is the simulator's bookkeeping (speech_log with the truth of the robot's claims,
+    action_times, hefted, ...)."""
     sim = state.get("user_simulator") or {}
     tables = [sim.get("answers") or {}] + list((sim.get("by_person") or {}).values())
-    return ":" in source or any(source in table for table in tables)
+    return ":" in source or source.startswith(tuple(ANSWERERS)) or any(source in table for table in tables)
 
 
 @action("remember", params={"target": "str", "value": "?any", "destination": "?str", "scope": "?str"}, duration=1.0,

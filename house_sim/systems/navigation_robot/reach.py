@@ -212,7 +212,7 @@ def use_reacher(ctx):
     rec = ctx.obj(target, touch=True, reach=False)
     require(rec.get("portable") and rec.get("relation") not in ("attached", "part"), "It is fixed in place", "precondition")
     require(not ctx.holding(target), "Already holding it")
-    owner = require_offered(state, target)
+    owner = require_offered(ctx, target)
     room, cells = geometry.anchor(state, target)
     require(room == state["robot"]["room"], "Go to the room containing it first", "precondition")
     if cells:

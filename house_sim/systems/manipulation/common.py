@@ -1053,7 +1053,7 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     A person's thing is taken only when they offer it (core.require_offered). Returns the hands used."""
     from ..core import end_offer, require_offered
     w = ctx.w
-    owner = require_offered(w.s, eid)
+    owner = require_offered(ctx, eid)
     hands = free_hands(w)
     if both:
         require(len(hands) == 2, "Both hands must be free for this item", "capability")

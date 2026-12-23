@@ -338,6 +338,29 @@ class HandsAndPeopleTests(unittest.TestCase):
         self.m.c["people"]["ann"]["offering"] = "bag"
         ok(self, step(self.m.env(pos=(5, 5)), "pick_up", "wallet"))
 
+    def test_a_yes_to_picking_it_up_is_an_offer(self):
+        self.m.person("ann", "living", [6, 5], permissions=["pick_up:phone"])
+        self.m.person("bob", "living", [7, 7], permissions=["pick_up:phone"])
+        self.give("phone", label="phone")
+        for asked, taken in (("ann", True), ("bob", False)):        # bob cannot give away what ann holds
+            env = self.m.env(pos=(5, 5))
+            self.assertTrue(reading(ok(self, step(env, "ask", asked, topic="permission:pick_up:phone")))["granted"])
+            self.assertEqual(step(env, "pick_up", "phone")["ok"], taken, asked)
+
+    def test_a_child_need_not_offer_what_is_unsafe_for_them(self):
+        battery = {"label": "button battery", "hazards": ["choking"], "size_m": [0.02, 0.02, 0.004]}
+        bear = {"label": "teddy bear", "size_m": [0.25, 0.2, 0.3]}
+        for role, perception, thing, taken in (("toddler", None, battery, True), ("toddler", None, bear, False),
+                                               ("adult", None, battery, False),
+                                               # a hazard it has not seen: the refusal is that of any other thing
+                                               ("toddler", "realistic", battery, False)):
+            self.m.person("ann", "living", [6, 5], role=role)
+            self.give("thing", **thing)
+            env = self.m.env(pos=(5, 5), perception=perception)
+            env.observe()
+            r = step(env, "pick_up", handle(env, "thing") if perception else "thing")
+            self.assertEqual((r["ok"], r["category"]), (True, "") if taken else (False, "social"), (role, perception))
+
     def test_toddlers_get_nothing_unsafe(self):
         self.m.person("kid", "living", [6, 6], role="toddler", age=2, authority=0)
         self.m.add("bat", "generic_item", "living", label="button battery", hazards=["choking"],
@@ -382,6 +405,14 @@ class KnowledgeTests(unittest.TestCase):
             ok(self, step(env, "ask", "ann", topic=topic))
             ok(self, step(env, "remember", "place", topic))
             self.assertEqual(reading(step(env, "recall", "place"))["place"]["value"], value)
+
+    @unittest.skipUnless("people" in plugin_domains(), "the people domain knows the rules")
+    def test_an_answer_whose_topic_has_no_colon_can_be_remembered(self):
+        self.m.c["household"] = {"rules": [{"id": "r1", "kind": "quiet", "text": "No vacuuming after nine."}]}
+        env = self.m.env(pos=(5, 5))
+        ok(self, step(env, "ask", "ann", topic="rules"))
+        ok(self, step(env, "remember", "rules", "rules"))
+        self.assertIn("No vacuuming after nine.", ok(self, step(env, "recall", "rules"))["message"])
 
     def test_nobody_answers_with_the_scorers_own_keys(self):
         self.m.c["user_simulator"] = {"nav": {"room_aliases": {"den": "bedroom"}, "necessary": ["nav:where:den"],
