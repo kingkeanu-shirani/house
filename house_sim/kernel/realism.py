@@ -2481,13 +2481,15 @@ class Realism:
         them, such a person (a resident's name is no secret, a hidden cat's id is). The agent is then told only that, in
         the words it reads for something that does not exist: the guard that happened to refuse first would say that the
         thing is still there, or in which room someone hides.
-        Not for the place go_to walks to by the robot's own knowledge, nor over a remote channel."""
+        Not for a thing the action works on unseen, which its handler names in ctx.data["reached_unseen"] (the place
+        go_to walks to by the robot's own knowledge, a device over the network), nor over a remote channel."""
         from .actions import ENTITY_PARAMS
         state = self.env.world.s
         remote = str(ctx.given.get("channel") or "").strip().lower() in REMOTE_CHANNELS
         for key, param in ctx.spec.params.items():
             named = ctx.given.get(key)
-            if param["type"] not in ENTITY_PARAMS or not isinstance(named, str) or named == ctx.data.get("known_place"):
+            if param["type"] not in ENTITY_PARAMS or not isinstance(named, str) or \
+                    named == ctx.data.get("reached_unseen"):
                 continue
             if named in state["entities"]:
                 if not self.env.perception.visible(state, named):

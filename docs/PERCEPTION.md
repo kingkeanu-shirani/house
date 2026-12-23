@@ -43,9 +43,11 @@ a thing the robot neither sees nor holds, a pet it cannot make out, or (when the
 a person, reads "That is not visible here" (category perception) whichever guard refused it
 (`Realism.refused_unseen`): "Hold it first" would say that a thing seen earlier still exists, "They are not here"
 that the cat is not hiding in this room. Pets read like an id no pet has; a resident's name is no secret. What refuses
-a command whatever it names comes first (its form, a stopped or powered-down robot, quiet mode). Two refusals keep
-their reason: `go_to` a thing whose place the robot knows (a locked door on the way), and one about a person reached
-over a remote channel. `raw_message` (the task runner's privileged results) keeps the guard's own words.
+a command whatever it names comes first (its form, a stopped or powered-down robot, quiet mode). Three refusals keep
+their reason: `go_to` a thing whose place the robot knows (a locked door on the way), one about a device the verb works
+on over the network from any room (`set` through its app, `print`; a handler names such a thing in
+`ctx.data["reached_unseen"]`), and one about a person reached over a remote channel. `raw_message` (the task runner's
+privileged results) keeps the guard's own words.
 
 **The episode nonce** (review H8 / I5). An agent harness gives every episode a secret nonce in its task
 (`task["episode_nonce"]`, any non-empty string; `realism.new_nonce()` makes one). It is mixed into the handle salt and

@@ -616,6 +616,27 @@ class RefusalTests(unittest.TestCase):
                 self.assertEqual((result["ok"], result["category"], result["message"]),
                                  (False, "perception", "That is not visible here"), (as_target, destroyed))
 
+    def test_a_refusal_of_a_verb_that_works_over_the_network_keeps_its_reason(self):
+        """From another room the robot sets a lamp in its app and prints: "That is not visible here" would hide what is
+        wrong with the command, and that the device exists is what the command succeeding tells too."""
+        lamp = thing("hall", pos=[1, 3], label="lamp", smart=True, settings={"brightness": 50},
+                     setting_options={"brightness": {"min": 0, "max": 100}}, control_kinds={"brightness": "app"})
+        printer = thing("hall", pos=[2, 4], label="printer", size=(0.4, 0.4, 0.3), printer=True, files={"list.pdf": {}})
+        for verb, eid, good, bad, why in (
+                ("set", "lamp_1", {"setting": "brightness", "value": 20}, {"setting": "brightness", "value": 500},
+                 "brightness must be between 0 and 100"),
+                ("print", "printer_1", {"file": "list.pdf"}, {"file": "lits.pdf"}, "No such file")):
+            if verb not in ACTIONS:
+                continue
+            env = env_of({"lamp_1": lamp, "printer_1": printer})
+            handle = env.realism.handles.handle(eid)
+            self.assertIn(why, env.step(verb, handle, **bad)["message"])
+            self.assertTrue(env.step(verb, handle, **good)["ok"], verb)
+            env.world.begin()
+            env.world.robot_m()["network"] = False
+            env.world.commit()
+            self.assertEqual(env.step(verb, handle, **bad)["message"], "That is not visible here")
+
     def test_a_refusal_about_a_thing_in_view_or_in_hand_keeps_its_reason(self):
         env = env_of({"cup_1": thing(pos=[2, 1], label="cup", portable=True)})
         handle = shown_handle(env, "cup_1")

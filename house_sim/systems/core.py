@@ -48,7 +48,7 @@ from ..kernel import mind as mind_mod
 from ..kernel.actions import action, owner_asks, require_access
 from ..kernel.phys import contain, impact, lawbook, liquids, support
 from ..kernel.errors import ActionError, require
-from ..kernel.plugins import ANSWERERS, INSPECTORS, after, run_hooks
+from ..kernel.plugins import ANSWERERS, INSPECTORS, after, before, run_hooks
 from ..kernel.predicates import get_path
 # re-exported for domains and tests (the same objects: extending core.OBSERVABLE_FIELDS extends the timeline rule)
 from ..kernel.timeline import (AGENT_OBSERVABLE_FIELDS, NUMERIC_OPS, OBSERVABLE_FIELDS,  # noqa: F401
@@ -1804,15 +1804,25 @@ def _set_inverse(ctx, before):
     return {"action": "set", "target": ctx.args["target"], "setting": setting, "value": (entity.get("settings") or {}).get(setting)}
 
 
+def _via_app(ctx):
+    """Whether `set` changes this setting in the device's app: over the network, from any room."""
+    entity = ctx.w.s["entities"].get(ctx.args["target"], {})
+    return bool((entity.get("control_kinds") or {}).get(ctx.args.get("setting")) == "app" and
+                ctx.robot.get("network", True) and (entity.get("smart") or entity.get("remote_status")))
+
+
+@before("set", order=0)
+def _reached_by_app(ctx):
+    if _via_app(ctx):
+        ctx.data["reached_unseen"] = ctx.args["target"]
+
+
 @action("set", params={"target": "entity", "setting": "str", "value": "any"}, duration=2.0, category="physical",
         inverse=_set_inverse, doc="Change a device setting (temperature, mode, volume, time, speed...). Devices with physical controls may require the matching control action instead.", operates=True)
 def set_(ctx):
     target = ctx.args["target"]
-    entity = ctx.w.s["entities"].get(target, {})
-    app_kind = (entity.get("control_kinds") or {}).get(ctx.args.get("setting"))
-    via_app = app_kind == "app" and ctx.robot.get("network", True) and (entity.get("smart") or entity.get("remote_status"))
-    if via_app:
-        record = entity
+    if _via_app(ctx):
+        record = ctx.w.s["entities"][target]
         ctx.check_permission(target, record, "set")
     else:
         record = ctx.obj(target, touch=not record_remote(ctx, target), reach=not record_remote(ctx, target))
