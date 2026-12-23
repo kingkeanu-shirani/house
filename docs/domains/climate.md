@@ -587,7 +587,8 @@ no species, no die-off in hot water, the temperature sampled once per 300 s; at 
 old 4-decimal rounding is kept bit for bit and drops each write's residual, so that curve stays within about 0.0075 of
 the closed form either way (from any 4-decimal starting value) and, from clean water (0), runs up to 14 % of the growth
 behind in the first hour; a tank whose stored value lands on 0.9999 stays there, the last 1e-4 to the cap of 1 never
-being written, as before, with at most about 20 s carried, e.g. by cold water). G: window
+being written, as before, with at most about 20 s carried, e.g. by cold water; every real dump and every fill of an
+empty tank rinses 70 % of the film away, so rinsing again and again cleans more than it would in a home). G: window
 apertures and sun rays, glare points, outdoor shade casters, filter fit dimensions, cord routes, clearance distances,
 fan cones. S: thermostat/HVAC state machines, schedules, holds, approvals. Pull chains need mechanisms' `press`; plugging
 and unplugging need electrical; real fires need safety (this domain marks `burnt` and raises the `fire` stat).
