@@ -297,7 +297,7 @@ def draw_w(state, eid, rec=None, memo=None):
     rec = rec if rec is not None else state["entities"].get(eid) or {}
     if rec.get("dedicated_circuit") or rec.get("power_w") is None and rec.get("_load_w") is None:
         return 0.0
-    if rec.get("battery_powered") and not rec.get("plug_required"):
+    if (rec.get("battery_powered") or rec.get("rechargeable")) and not rec.get("plug_required"):      # its battery pays
         return 0.0
     if not supply_ok(state, eid, 0, memo):
         return 0.0

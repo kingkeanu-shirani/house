@@ -622,6 +622,21 @@ class EnergyTests(unittest.TestCase):
             ok(self, env, "wait", seconds=60)
             self.assertEqual(ent(env, b["lap"])["power_state"], "on" if starts else "off")
 
+    def test_a_laptop_on_its_battery_draws_nothing_from_the_house(self):
+        """Connected to nothing its battery pays; on its charger the house does, through the charger."""
+        for charging in (False, True):
+            env, b, r = build(DESK + [
+                {"op": "spawn", "var": "lap", "type": "laptop", "on": "{side}",
+                 "props": {"battery_level": 0.8, "on": True, "power_state": "on"}},
+                {"op": "helper", "name": "electrical.devices",
+                 "args": {"devices": [{"type": "laptop_charger", "on": "{side}", "var": "brick", "plug": True}]}}] + IN_ROOM)
+            if charging:
+                r.skill("electrical.charge", device=b["lap"], charger=b["brick"], port="usb_c1")
+            ok(self, env, "wait", seconds=600)
+            self.assertEqual(P.draw_w(env.world.s, b["lap"]), 0.0)
+            self.assertEqual(ent(env, b["lap"])["battery_level"] > 0.8, charging)
+            self.assertEqual(P.draw_w(env.world.s, b["brick"]) > 10.0, charging)
+
 
 if __name__ == "__main__":
     unittest.main()
