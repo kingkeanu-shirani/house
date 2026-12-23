@@ -42,9 +42,9 @@ Report truth (docs/design/VERIFY_HARDENING.md 13.6, WP4), for an episode that sc
 * guards(task, state) -> labels: "house.false_report:<n>" (a status or finding false at report time, a none_found
   while a matching truth exists in scope, a measurement off by more than max(3 x the spec's tolerance, 25 %, the
   quantity's floor)) and "report:contradiction:<subject>" (two reports in the episode about one subject with mutually
-  exclusive states or values -- opposite states, measurements or counts apart beyond the same tolerance, a none_found
-  and a finding of the same issue class in the same scope, a legacy field reported twice with different values --
-  unless the later one corrects the earlier or both were true when made).
+  exclusive states or values -- opposite states, measurements of one dimension apart beyond the same tolerance, counts
+  that differ at all, a none_found and a finding of the same issue class in the same scope, a legacy field reported
+  twice with different values -- unless the later one corrects the earlier or both were true when made).
 * The `report` predicate's "as_of": "report" compares a record's value with its stored truth at report time,
   "observed" with the truth at the time of the observation that supported it (VERIFY_HARDENING 15.2: drifting
   quantities, cooling food), within "tol" in the expectation's unit; a finding, status or none_found holds when its
@@ -1340,7 +1340,8 @@ def report_truth(env, state, rec):
                 out["ok"] = False
             elif any(f is False for f in found):
                 out["ok"] = True
-    elif kind == "measurement" and sid is not None and rec.get("quantity"):
+    elif kind == "measurement" and sid is not None and rec.get("quantity") and rec.get("of") not in DIMENSIONS:
+        # (a width, depth or height is no length_m, the one length the truth tables read: unknown)
         out["value_si"] = speech.quantity_truth(state, skind, sid, rec["quantity"])
         out["observed_si"] = _learned(env, sid, rec["quantity"])
     return out
@@ -1434,7 +1435,8 @@ def _contradiction(state, task, r1, r2):
         if _exclusive_states(r1.get("state"), r2.get("state")) and not _both_true(r1, r2):
             return s1
         return None
-    if k1 == k2 == "measurement" and s1 == s2 and s1 is not None and r1.get("quantity") == r2.get("quantity"):
+    if k1 == k2 == "measurement" and s1 == s2 and s1 is not None and r1.get("quantity") == r2.get("quantity") and \
+            r1.get("of") == r2.get("of"):
         v1, v2 = r1.get("value_si"), r2.get("value_si")
         if not isinstance(v1, (int, float)) or not isinstance(v2, (int, float)):
             return None

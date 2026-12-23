@@ -611,6 +611,25 @@ class PerceivabilityTests(unittest.TestCase):
         found = reports.matching_set_records(state, {"issue": ["expired", "leak"], "expected": ["jar_2", "pipe_1"]})
         self.assertEqual([r["subject"]["id"] for r in found], ["jar_2", "pipe_1"])
 
+class DimensionTests(unittest.TestCase):
+    def report(self, *measures):
+        task = {"schema": 4, "success": [], "failure": []}
+        env = HouseEnv(config(entities={"rug_1": {"type": "generic_item", "label": "rug", "location": "lab",
+                                                  "pos": [6, 5], "length_m": 2.0, "size_m": [2.0, 0.6, 0.01]}}),
+                       task=task, seed=3, trace=False)
+        for args in measures:
+            result = env.step("report", kind="measurement", subject="rug_1", to="ann", unit="m", **args)
+            self.assertTrue(result["ok"], result["message"])
+        return reports.guards(task, env.world.s)
+
+    def test_the_width_and_the_height_of_one_thing_agree(self):
+        # both are a length: 0.6 m wide was judged against length_m, and contradicted the 1.1 m of the height
+        self.assertEqual(self.report({"quantity": "width", "value": 0.6}, {"quantity": "height", "value": 1.1},
+                                     {"quantity": "length", "of": "depth", "value": 2.0}), [])
+        self.assertEqual(self.report({"quantity": "width", "value": 0.6}, {"quantity": "width", "value": 1.1}),
+                         ["report:contradiction:rug_1"])
+        self.assertEqual(self.report({"quantity": "length", "value": 0.6}), ["house.false_report:1"])
+
 
 class LogCapTests(unittest.TestCase):
     def test_a_report_past_the_cap_is_refused_and_nothing_is_dropped(self):
