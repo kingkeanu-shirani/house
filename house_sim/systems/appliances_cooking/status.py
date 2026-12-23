@@ -76,13 +76,14 @@ def _power_before(ctx):
 
 
 def _power_cut(ctx, result):
-    """Pulling the plug (its own or its strip's), a strip's switch or a breaker stops an intended appliance too."""
+    """Pulling the plug (its own or its strip's), a strip's switch, a breaker or a smart plug's relay stops an intended
+    appliance too."""
     for eid in ctx.data.get("intended_at_work") or ():
         if eid in ctx.w.s["entities"] and not C.powered(ctx.w, eid):
             intent_violation(ctx, eid, "power_cut")
 
 
-for _verb in ("unplug", "switch_off"):
+for _verb in ("unplug", "switch_off", "set"):
     before(_verb, order=66)(_power_before)
     after(_verb, order=67)(_power_cut)
 

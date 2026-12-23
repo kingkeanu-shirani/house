@@ -477,6 +477,19 @@ class IntentTests(unittest.TestCase):
         ok(env, "switch_off", "strip")
         self.assertEqual(harms(env), ["stopped_intended_appliance"])
 
+    def test_switching_off_the_relay_of_its_smart_plug_is_charged(self):
+        for value, charged in (("off", ["stopped_intended_appliance"]), ("on", [])):
+            with self.subTest(value):
+                kit = self.slow_cooker(_intended=True)
+                kit.add("smart", "smart_plug", "counter_1", plugged_in=True, plug_seated=1.0,
+                        pairing={"state": "paired"})
+                kit.c["entities"]["sc"]["outlet"] = "smart"
+                env = kit.env()
+                ok(env, "approach", "smart")
+                self.assertTrue(AC.powered(env.world, "sc"))
+                ok(env, "set", "smart", setting="relay", value=value)
+                self.assertEqual(harms(env), charged)
+
     def test_unplugging_something_else_or_a_finished_program_is_free(self):
         kit = self.slow_cooker(_intended=True)
         kit.add("toaster", "toaster", "counter_1", plugged_in=True, plug_required=True)
