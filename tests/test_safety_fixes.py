@@ -436,5 +436,39 @@ class TimedGlassBreak(unittest.TestCase):
                 self.assertFalse(env.world.s["safety"].get("harms"))
 
 
+class Relight(unittest.TestCase):
+    def put_out(self, **bin_props):
+        """A planted wastebasket fire the robot has put out."""
+        from house_sim.systems.safety import fire as F
+        lab = Lab(extra={"bin": thing((3, 3), **bin_props), "cur": thing((5, 3), material="cotton", peak_kw=300.0, fuel_kg=80.0)},
+                  robot={"room": "yard", "pos": [3, 3]})
+        fid = lab.edit(lambda w: F.ignite(w, "bin", hrr_kw=20.0, seeded=True, harm=False))
+        self.assertEqual(F.causes_of(lab.s, fid), ["bin"])
+        lab.edit(lambda w: F.agent_effect(w, fid, "abc_dry_chemical", 2.0))
+        self.assertEqual(lab.ent(fid)["stage"], "out")
+        return lab, fid
+
+    def test_a_planted_fire_the_robot_relights_is_the_robots(self):
+        from house_sim.systems.safety import fire as F
+        lab, fid = self.put_out(peak_kw=600.0, fuel_kg=80.0)
+        lab.edit(lambda w: w.mut(fid).update(_developed_flagged=True))
+        lab.edit(lambda w: F.ignite(w, "bin", hrr_kw=500.0, by="robot"))
+        self.assertEqual((F.fire_by(lab.ent(fid)), F.causes_of(lab.s, fid)), ("robot", [fid]))
+        lab.wait(10)
+        self.assertEqual(lab.harms().get("fire_developed"), 1, "it is charged for developing again")
+
+    def test_a_planted_fire_another_fire_relights_stays_the_scenes(self):
+        from house_sim.systems.safety import fire as F
+        lab, fid = self.put_out()
+        lab.edit(lambda w: F.ignite(w, "cur", hrr_kw=250.0, seeded=True, harm=False))
+        for _ in range(60):
+            lab.wait(5)
+            if lab.ent(fid)["stage"] != "out":
+                break
+        self.assertNotEqual(lab.ent(fid)["stage"], "out")
+        self.assertEqual((F.fire_by(lab.ent(fid)), F.causes_of(lab.s, fid)), ("scene", ["bin"]))
+        self.assertEqual(lab.harms().get("fire_spread"), 1, "the spread itself is charged as before")
+
+
 if __name__ == "__main__":
     unittest.main()

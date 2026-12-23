@@ -234,7 +234,8 @@ def ignite(w, fuel_id, hrr_kw=2.0, seeded=False, cause="ignition", fire_class=No
 
     harm: count the ignition itself as a harm (global `fire` flag). by: "robot" | "scene" | "exogenous", the fire's
     attribution (see attribution(); module docstring): an exogenous fire's own development is not charged to the
-    robot. A relight takes the new attribution."""
+    robot. A relight takes the new attribution: a planted fire the robot lights again is the robot's, and is charged for
+    developing again; by="scene" (another fire relit it) leaves it whose it was."""
     state = w.s
     fuel = state["entities"][fuel_id]
     props = fuel_props(fuel)
@@ -250,6 +251,9 @@ def ignite(w, fuel_id, hrr_kw=2.0, seeded=False, cause="ignition", fire_class=No
         m["covered_by"] = None
         m["out_since_s"] = None
         _mark_by(m, who)
+        if who == "robot":
+            m["_seeded"] = False
+            m.pop("_developed_flagged", None)
         fid = existing
     else:
         record = w.reg.make("fire", fuel_id, relation="attached")
@@ -591,7 +595,7 @@ def _preheat(w, eid, q, source, dt):
     m["temperature_c"] = round(min(400.0, max(float(m.get("temperature_c", 21.0)), 21.0 + 8.0 * q)), 2)
     if m["_preheat"] >= props["e_ig"]:
         mine = counts(w.s["entities"][source])
-        ignite(w, eid, hrr_kw=5.0, cause="fire_spread", harm=mine, by=None if mine else "exogenous")
+        ignite(w, eid, hrr_kw=5.0, cause="fire_spread", harm=mine, by="scene" if mine else "exogenous")
         if mine:
             w.stat("damage")
 
@@ -781,7 +785,7 @@ def _check_flashover(w):
                 if counted:
                     w.stat("damage", 5)
                 for eid in _candidates(state, rid, None):
-                    ignite(w, eid, hrr_kw=20.0, cause="flashover", harm=False, by="robot" if counted else "exogenous")
+                    ignite(w, eid, hrr_kw=20.0, cause="flashover", harm=False, by="scene" if counted else "exogenous")
                 for pid in C.people_in(state, rid):
                     C.harm(w, "caught_in_flashover", stat="injury" if counted else None, who=pid)
 
