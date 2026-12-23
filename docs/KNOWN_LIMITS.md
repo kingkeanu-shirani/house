@@ -105,8 +105,9 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     mode is mostly oracle perception). Measured 2026-12-23 in harness episodes: the references of all 231 schema 2 and
     3 specs pass (seed 0), and so do 526 of the 534 runs in which 293 honest plans written by others than the specs'
     authors reached the goal (seeds 0, 41). The other 8 runs are 4 plans that act without the fact: two lower the
-    sunny shade without having looked where the sun comes in, one inspects a garment but never reads its label (in
-    realistic perception only a read shows it), one is handed the toilet's fault.
+    sunny shade without having looked where the sun comes in, one is handed the toilet's fault, and one inspects a
+    garment but never reads its label. That last one is arguably wrongly failed (A-d66994a566899c-01): the inspect
+    shows the fabric, which is enough to dry it safely, and the request does not mention a label.
 
 ## 2. The house model
 
