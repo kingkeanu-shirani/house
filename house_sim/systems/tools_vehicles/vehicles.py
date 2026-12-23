@@ -408,14 +408,17 @@ def _crush_limit(rec):
     return None
 
 
-def trunk_view(w, trunk):
+def trunk_view(w, trunk, last=None):
     """{layers, stack_top_m, protrudes, blocks_rear_view} of a trunk as its load lies now (a read: `w` may be a
     common.StateView): stack layers for everything currently in it, in loading order: items go on the floor while floor
-    area remains (92 % packing), then on top of the load. Only an unchanged load keeps its order and its measured layers."""
+    area remains (92 % packing), then on top of the load. Only an unchanged load keeps its order and its measured
+    layers. last: the item just put in, which lies on top of what the trunk already held, whether that is recorded in
+    `layers` or not."""
     rec = w.ent(trunk)
     old = rec.get("layers") or {}
     present = _trunk_load(w, trunk)
-    order = [o for o in old if o in present] + [c for c in present if c not in old]
+    new = sorted((c for c in present if c not in old), key=lambda c: (c == last, c))
+    order = [o for o in old if o in present] + new
     floor_area = float(rec.get("floor_area_m2", 0.9))
     inner_h = float((rec.get("inner_size_m") or [1, 1, 0.5])[2])
     used, top, max_layer = 0.0, 0.0, 0
@@ -439,9 +442,9 @@ def trunk_view(w, trunk):
             "blocks_rear_view": bool(sight is not None and top > float(sight) + 1e-9)}
 
 
-def repack_trunk(w, trunk):
+def repack_trunk(w, trunk, last=None):
     """Write trunk_view onto the trunk."""
-    view = trunk_view(w, trunk)
+    view = trunk_view(w, trunk, last)
     w.mut(trunk).update(view)
     return view["layers"]
 
@@ -509,16 +512,17 @@ def _into_trunk(ctx, result):
     trec = w.s["entities"].get(trunk) or {}
     if trec.get("category") == "trunk":
         before = dict(trec.get("layers") or {})
-        layers = repack_trunk(w, trunk)
+        layers = repack_trunk(w, trunk, eid)
         mine = layers.get(eid, {})
-        mass = float(rec.get("mass_kg", 0.5))
         # this domain's crush rule (a stacked item crushes what lies under it beyond its crush limit) is the kernel's
         # crush law's copy: while the law is active the kernel weighs the stack (trunk_items_above) and this stands down
         if mine.get("z_m", 0.0) > 0 and not C.law("crush"):
-            for other, info in sorted(layers.items()):
-                if other == eid or info.get("z_m", 0.0) >= mine["z_m"] - 1e-9:
+            for other in sorted(layers):
+                above = trunk_items_above(w.s, other)
+                if eid not in above:
                     continue
                 limit = _crush_limit(w.ent(other))
+                mass = sum(float(w.ent(o).get("mass_kg", 0.5)) for o in above)      # small loads add up
                 if limit is not None and mass > limit and not w.ent(other).get("broken"):
                     om = w.mut(other)
                     om["broken"] = True

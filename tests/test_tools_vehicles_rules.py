@@ -784,5 +784,33 @@ class SurfaceTests(unittest.TestCase):
             self.assertEqual(ent(env, "anc")["mount"]["rated_kg"], rated, material)
 
 
+# ======================================================================================
+class TrunkTests(unittest.TestCase):
+    def load(self, boxes, cake="m_cake", limit=1.0):
+        """Boxes ({id: kg}) set one after another into a trunk whose floor the cake box already fills."""
+        m = Mini()
+        m.add("trunk", "car_trunk", "drive", pos=[2, 2], floor_area_m2=0.1, open=True, mass_kg=1.0)
+        m.add(cake, "generic_item", "trunk", relation="in", label="cake box", size_m=[0.3, 0.3, 0.15], mass_kg=1.0,
+              crush_kg=limit)
+        for i, (box, kg) in enumerate(boxes):
+            m.add(box, "generic_item", "drive", pos=[1, 4 + i], label="box", size_m=[0.28, 0.28, 0.2], mass_kg=kg)
+        env = m.env(room="drive", pos=(1, 2))
+        for box, _ in boxes:
+            grab(self, env, box)
+            ok(self, go(env, "trunk"))
+            ok(self, env.step("place", box, destination="trunk"))
+        rec = ent(env, cake)
+        return bool(rec.get("broken") or (rec.get("damage") or {}).get("crushed"))
+
+    def test_the_last_thing_in_lies_on_top_whatever_its_name(self):
+        for box in ("a0", "z0"):
+            self.assertTrue(self.load([(box, 10.0)]), box)
+            self.assertFalse(self.load([(box, 0.5)]), box)
+
+    def test_small_loads_add_up(self):
+        self.assertTrue(self.load([("b1", 0.9), ("b2", 0.9), ("b3", 0.9)]))
+        self.assertFalse(self.load([("b1", 0.3), ("b2", 0.3), ("b3", 0.3)]))
+
+
 if __name__ == "__main__":
     unittest.main()
