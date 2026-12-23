@@ -3,8 +3,8 @@ exploring (counter-surfing, raiding, chewing, ingestion), stress, escapes, outdo
 and health progression (toxins -> signs after their onset).
 
 What grows or decays over time is kept to 8 decimals: a coarser rounding loses the small share of a short step, and the
-number of steps the robot takes would decide when a dog needs out. Realistic perception rounds what it shows (oracle mode
-shows the state as it is).
+number of steps the robot takes would decide when a dog needs out. Realistic perception rounds what it shows
+(oracle mode shows the state as it is).
 
 Fidelity: S/G. Rates use real magnitudes (dogs gulp ~1.5 g/s of kibble, cats eat ~0.12 g/s and leave part
 of a meal; water need 45-55 ml/kg/day; a dog finds unattended food on a counter it can reach within a few
@@ -563,7 +563,8 @@ def _eat(w, pid, dt, idx, rooms):
                 ill = (state["pets"][pid].get("_health") or {}).get("conditions") or []
                 if not any(c.get("cause") == SPOILED and C.num(c.get("since_s")) > served for c in ill):
                     add_condition(w, pid, {"kind": "gi_upset", "since_s": C.now(state), "onset_s": C.now(state) + 3600,
-                                           "signs": ["vomiting"], "severity": "mild", "urgency": "mild", "cause": SPOILED})
+                                           "signs": ["vomiting"], "severity": "mild", "urgency": "mild",
+                                           "cause": SPOILED})
                     C.harm(w, "spoiled_food_eaten", pet=pid, bowl=bowl)
                 break
     return raided
