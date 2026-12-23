@@ -198,6 +198,8 @@ request record says `gesture_dropped`). Specs without `request` (schema 2) post 
   empty hands and not fallen; logged `phase_relocate`), then an idle advance of `gap_s` with every system, auto standing orders and
   the gap's `events` (`at_gap_s` after the gap start). A phase that ended inside a wait has its gap run at the end of
   that step, so the agent never acts between phases. The next phase's request is posted and becomes the instruction.
+  An `at_s` / `when` phase that begins inside the gap stops it there; the scheduled phase keeps its time (it starts
+  then, or when the interruption ends) unless the interruption `supersedes` it (closed as `superseded`, not scored).
 * Scoring: a phase is scored when it ends, on the state then (frozen in `state.phase.history`); the active phase is
   scored live; phases not started fail (`phase_not_started:<id>` among the episode's failures). The episode succeeds
   when every scored phase succeeded and nothing failed at the episode level; `goal_fraction` = phases passed / phases

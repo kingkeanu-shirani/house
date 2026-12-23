@@ -1234,7 +1234,8 @@ monitor)`; `post_request(env, request, phase_id)`, `relocate_to_dock(env, phase_
 request)` (relayed requests are spoken by the relayer; the message's room only for in-person, overheard and
 intercom requests; a gesture fires people's `people.point` at once). An `"optional": true` phase (start when / at_s)
 that has not started is unscored and keeps nobody waiting; another one not started fails the episode as
-`phase_not_started:<id>`. State: list section `requests`, section `phase` = `{"active", "started_s", "started_step", "stats",
+`phase_not_started:<id>`. An at_s / when phase that starts inside a gap stops it; `pending` keeps the scheduled phase and
+its time meanwhile. State: list section `requests`, section `phase` = `{"active", "started_s", "started_step", "stats",
 "pending", "history"}` (+ `notice_mark` `{"step", "t", "n"}` once `phase_done` ran with the notice bus on). Hooks `phase_start` / `phase_end`: `fn(w, env, phase)`. Event-log kinds `phase_start`,
 `phase_end`, `phase_relocate`.
 
