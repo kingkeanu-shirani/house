@@ -15,7 +15,12 @@ Evidence is reused while the behaviour it was measured on is unchanged. Every ch
               the domains' hardening.py: derived fields, mess measures, hazard zones; manipulation's records and verify,
               people's harms) a replay cannot see a change of judgment: nothing is carried; the records that used the changed component
               are `stale` without a replay.
-  harness     (house_sim/eval, the viewer, the leaderboard, tools, docs, tests) nothing.
+  harness     (house_sim/eval, the viewer, the leaderboard, tools, docs, tests) nothing: the code fingerprint leaves it
+              out.
+
+The list is `git diff` against --since plus the untracked files, so --since names the revision the records' code was at.
+A record whose fingerprint differs while the list holds no simulation or evaluator file is `stale`: nothing explains the
+change.
 
 The run fingerprint (run_fingerprint): per seed of V in the evaluation mode the digest of the reference trace (commands,
 arguments, refusals, step results), the state digests after every top-level step and after settle, the digest of the
@@ -280,7 +285,8 @@ def replay_status(record, spec, current_fingerprint, today=None, replay=None, ch
     current: the record's fingerprint is the code's. Otherwise, by the class of the change (changed: the files changed
     since the record): an evaluator change that meets a component the record used is stale without a replay; a simulation
     change compares `replay` (run_fingerprint now, or None when the footprint does not meet the change) with the record's
-    evidence.run_fingerprint; a harness-only change keeps the record. A carried record is overdue after 14 days.
+    evidence.run_fingerprint; a list without either cannot explain a new fingerprint: stale. A carried record is overdue
+    after 14 days.
     suspended (miss_rate): a simulation change that meets the footprint is stale whatever the replay says."""
     from house_sim.eval import splits
     from house_sim.tasks.verify import spec_hash
@@ -296,8 +302,8 @@ def replay_status(record, spec, current_fingerprint, today=None, replay=None, ch
         return stale("the record is not bound to its analysis record and exemptions")
     if evidence["inputs"] != splits.bound_inputs(record.get("catalog_id") or spec.get("catalog_id"), spec_hash(spec)):
         return stale("the analysis record or the accepted exemptions changed since the record")    # B-gaming-1
-    if record.get("fingerprint") == current_fingerprint and not evidence.get("carried_from"):
-        evidence["status"] = "current"
+    if record.get("fingerprint") == current_fingerprint:
+        evidence.update(status="current", carried_from=None)       # also when the code went back to the record's own
         return {"status": "current", "why": None, "evidence": evidence}
     last_full = evidence.get("last_full") or str(record.get("date") or today)
     age = _days_between(last_full, today)
@@ -310,6 +316,9 @@ def replay_status(record, spec, current_fingerprint, today=None, replay=None, ch
             return overdue
         return {"status": "carried", "why": None, "evidence": evidence}
     classes = changed_classes or {}
+    if not classes.get("evaluator") and not classes.get("simulation"):
+        return stale("the code changed since the record and no changed file explains it (--since: the revision of the "
+                     "record's code)")
     table = components()
     used = set(evidence.get("components") or record_components(spec, record, table))
     hit = sorted(used & set(changed_components(classes.get("evaluator") or (), table)))
@@ -491,11 +500,15 @@ def write_back(path, rows):
 
 
 def changed_since(rev, root=ROOT):
-    res = subprocess.run(["git", "-C", str(root), "diff", "--name-only", rev], capture_output=True, text=True,
-                         encoding="utf-8", errors="replace")
-    if res.returncode != 0:
-        raise SystemExit("git diff failed: " + res.stderr.strip())
-    return [line.strip() for line in res.stdout.splitlines() if line.strip()]
+    """The files that differ from a revision: committed since, edited, and new ones git does not track yet."""
+    files = set()
+    for argv in (["diff", "--name-only", rev], ["ls-files", "--others", "--exclude-standard"]):
+        res = subprocess.run(["git", "-C", str(root)] + argv, capture_output=True, text=True, encoding="utf-8",
+                             errors="replace")
+        if res.returncode != 0:
+            raise SystemExit("git {} failed: {}".format(argv[0], res.stderr.strip()))
+        files.update(line.strip() for line in res.stdout.splitlines() if line.strip())
+    return sorted(files)
 
 
 def split_classes(files):
@@ -557,7 +570,7 @@ def run(evidence=None, changed=None, workers=1, today=None, ids=None, specs=None
 
 def main(argv=None):
     p = argparse.ArgumentParser(description="Behavioural evidence reuse (VERIFY_HARDENING 22.7)")
-    p.add_argument("--changed", nargs="*", help="the changed files (default: git diff against --since, default HEAD)")
+    p.add_argument("--changed", nargs="*", help="the changed files (default: git diff against --since, and new files)")
     p.add_argument("--since", default="HEAD", help="the revision the records' code was at (default HEAD)")
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--out", help="output folder (default reports)")

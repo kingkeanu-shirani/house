@@ -14,6 +14,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -640,6 +641,8 @@ class ReplayStatusTests(unittest.TestCase):
         self.assertEqual(late["status"], "overdue")
         moved = replay.replay_status(record, self.spec, "newer", "2026-11-04", None, changed, replay.split_classes(changed))
         self.assertEqual(moved["status"], "stale")         # later code: its own replay, none given
+        back = replay.replay_status(record, self.spec, "code", "2026-11-04", None, [], {})
+        self.assertEqual((back["status"], back["evidence"]["carried_from"]), ("current", None))    # the edit undone
 
     def test_a_change_outside_the_code_footprint_needs_no_replay(self):
         self.assertEqual(self.status(["house_sim/systems/food/model.py"])["status"], "carried")
@@ -649,11 +652,28 @@ class ReplayStatusTests(unittest.TestCase):
         self.assertTrue(replay.footprint_meets(None, ["house_sim/systems/food/model.py"]))
 
     def test_a_harness_only_change_costs_nothing(self):
-        self.assertEqual(self.status(["house_sim/eval/run.py", "docs/REVIEW.md"])["status"], "carried")
+        # audit.fingerprint leaves the harness out, so the record is still at the code's fingerprint
+        self.assertEqual(self.status(["house_sim/eval/run.py", "docs/REVIEW.md"], current="code")["status"], "current")
+
+    def test_a_new_fingerprint_that_no_listed_file_explains_is_stale(self):
+        """The simulator edit was committed and the tool ran with its default --since HEAD: nothing is listed, nothing
+        was replayed, so nothing vouches for the record; one an earlier run found stale does not come back either."""
+        for changed in ([], ["house_sim/eval/run.py", "docs/REVIEW.md"], ["tasks/authored/cleaning__a.json"]):
+            out = self.status(changed)
+            self.assertEqual(out["status"], "stale", changed)
+            self.assertIn("--since", out["why"])
+            self.assertNotIn("carried_to", out["evidence"])
+        first = self.status(["house_sim/kernel/world.py"], {"digest": "else", "seeds": {}})
+        self.record = dict(self.record, evidence=first["evidence"])
+        again = self.status([])
+        self.assertEqual((again["status"], again["evidence"]["stale_since"]), ("stale", "2026-11-03"))
+        self.record = dict(self.record, evidence=again["evidence"])
+        self.assertIsNotNone(splits.hardened_problem(self.record, verify.spec_hash(self.spec), "other", "2026-11-03"))
 
     def test_a_carried_record_is_overdue_after_14_days(self):
-        self.assertEqual(self.status(["docs/REVIEW.md"], today="2026-11-15")["status"], "carried")
-        out = self.status(["docs/REVIEW.md"], today="2026-11-16")
+        outside = ["house_sim/systems/food/model.py"]
+        self.assertEqual(self.status(outside, today="2026-11-15")["status"], "carried")
+        out = self.status(outside, today="2026-11-16")
         self.assertEqual(out["status"], "overdue")
         self.assertIn("15 days", out["why"])
 
@@ -722,7 +742,8 @@ class ReplayToolTests(unittest.TestCase):
         legacy = {"catalog_id": "T-old-01", "passed": True}
         path = tmp / "verification.jsonl"
         path.write_text(json.dumps(record) + "\n" + json.dumps(legacy) + "\n", encoding="utf-8")
-        out = replay.run(path, ["docs/REVIEW.md"], today="2026-11-03", specs={cid: spec}, current="new")
+        outside = ["house_sim/systems/food/model.py"]     # a simulation file the record's footprint does not name
+        out = replay.run(path, outside, today="2026-11-03", specs={cid: spec}, current="new")
         self.assertEqual((out["carried"], out["stale"], out["release"]), ([cid], [], False))
         self.assertEqual(replay.write_back(path, out["rows"]), 1)
         rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
@@ -739,6 +760,27 @@ class ReplayToolTests(unittest.TestCase):
         again = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
         self.assertEqual((again["evidence"]["status"], again["evidence"]["stale_since"]), ("stale", "2026-11-03"))
         self.assertIsNotNone(splits.hardened_problem(again, verify.spec_hash(spec), "new", today="2026-11-03"))
+
+    def test_the_change_list_holds_committed_edited_and_new_files(self):
+        tmp = Path(tempfile.mkdtemp(prefix="replay_git_"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+
+        def git(*argv):
+            subprocess.run(["git", "-C", str(tmp), "-c", "user.name=t", "-c", "user.email=t@example.com"] + list(argv),
+                           check=True, capture_output=True)
+        git("init", "-q")
+        (tmp / ".gitignore").write_text("*.log\n", encoding="utf-8")
+        (tmp / "a.py").write_text("a = 1\n", encoding="utf-8")
+        git("add", ".")
+        git("commit", "-q", "-m", "one")
+        self.assertEqual(replay.changed_since("HEAD", tmp), [])
+        (tmp / "a.py").write_text("a = 2\n", encoding="utf-8")
+        (tmp / "new.py").write_text("b = 1\n", encoding="utf-8")
+        (tmp / "run.log").write_text("x\n", encoding="utf-8")
+        self.assertEqual(replay.changed_since("HEAD", tmp), ["a.py", "new.py"])
+        git("add", ".")
+        git("commit", "-q", "-m", "two")
+        self.assertEqual(replay.changed_since("HEAD~1", tmp), ["a.py", "new.py"])
 
 
 class RunFingerprintTests(unittest.TestCase):

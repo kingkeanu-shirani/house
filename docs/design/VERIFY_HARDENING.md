@@ -2314,7 +2314,7 @@ python -m house_sim --draft-hardening FILE --ids ID [--out DRAFT.json]
 python -m house_sim --verify [--verify-only ID|SECTION|FILE ...] [--level full]
 python tools/harden_audit.py [--files GLOB] [--level standard|full] [--workers N] [--out DIR] [--cost]
 python tools/battery_review.py list [--pending] | show ID | accept ID POLICY --reviewer owner|agent [--session ID] [--note TEXT] | reject ID POLICY --reviewer R
-python tools/evidence_replay.py [--changed FILES] [--workers N] [--out DIR]
+python tools/evidence_replay.py [--changed FILES | --since REV] [--workers N] [--out DIR]
 python tools/protect_map.py ID [--json]
 python tools/field_census.py [--domains D ...] [--unclassified] [--out FILE]
 ```
@@ -2628,6 +2628,7 @@ reused while the behaviour it was measured on is unchanged.
 | simulation code and data: kernel world, engine, physics, camera and realism, the domain systems, skills, generator, setup and type data | `tools/evidence_replay.py` replays every spec whose code footprint (the modules its last full run executed, recorded by a module-level call hook at under 2 % overhead) intersects the change: the reference on every seed of V in the evaluation mode and the idle run on the first seed, with fine ticks. Every digest identical: the record is `carried` (verdict kept, `carried_from` set). Any digest different: the record is `stale` and the spec runs `full` |
 | evaluator code and data: ledger, evaluation, speech, reports, perceive, verify, battery, strength, escapes, `house_sim/data/verify/*`, `house_sim/data/speech/*` | a replay cannot see a change of judgment, so nothing is carried: the specs whose records used the changed component are `stale` (`house_sim/data/verify/components.json` maps files to components; each record lists the components its runs exercised, such as `speech` for a spec with COMM commands or `said` predicates). Evaluator changes ship as **evaluator releases**, verified on the affected specs on the gate machine before they become the gate's evaluator; until then the previous evaluator's evidence stands |
 | harness-only code (`house_sim/eval`, viewer, leaderboard) | nothing (the separate harness fingerprint) |
+| none listed, or harness files only, while the record's code fingerprint differs | the record is `stale`: nothing was replayed and nothing explains the change (for example the edit was committed and `--since` still names `HEAD`) |
 
 * **Cost**: a kernel commit replays all 2,720 specs, about 6 CPU-hours (45 minutes on 8 workers) [est: 7.8 CPU-s per
   spec on the catalog mix], plus a full run of each stale spec (about 390 CPU-s each on the mix). A domain commit
