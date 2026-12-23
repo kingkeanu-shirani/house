@@ -843,45 +843,96 @@ def break_item(w, eid, note="", cause="cleaning", by=None):
     return False
 
 
-def add_contamination(w, eid, kind, amount):
+def add_contamination(w, eid, kind, amount, faces=None):
+    """Raise pathogens. faces: the faces (a floor: "cell:c,r") it lands on; contamination kept per face stays so."""
     m = w.mut(eid)
     cont = m.get("contamination")
     if not isinstance(cont, dict):
         cont = m["contamination"] = {}
+    parts = m.get("cont_faces")
+    if faces and (parts or is_floor(m) or _contaminated_places(m)):
+        parts = m["cont_faces"] = parts if isinstance(parts, dict) else {}
+        locate_contamination(w, eid)
+        for face in faces:
+            part = parts.setdefault(face, {})
+            part[kind] = rnd(M.clamp(float(part.get(kind, 0.0)) + float(amount)))
+        cont[kind] = max(float(cont.get(kind, 0.0)), max(parts[face][kind] for face in faces))
+        return cont[kind]
     cont[kind] = rnd(M.clamp(float(cont.get(kind, 0.0)) + float(amount)))
     return cont[kind]
 
 
-def scale_contamination(w, eid, factor, kinds=("bacteria", "raw_meat", "biohazard"), face=None):
-    """Reduce pathogens. With per-face contamination (cont_faces) only that face changes."""
+# soil that carries germs: it marks where a floor is contaminated, and shields germs from a disinfectant
+ORGANIC = ("food", "protein", "biohazard", "grease", "garbage_juice", "urine", "mud", "vomit", "bird_droppings")
+
+
+def _contaminated_places(rec):
+    """Where contamination nobody located is: a floor's cells with organic soil, else every face of the thing the robot
+    can get at ([] when that names no place apart: a floor without such soil, a thing with one face)."""
+    if is_floor(rec):
+        return ["cell:" + key for key in floor_soil_cells(rec, kinds=ORGANIC)]
+    rules = rec.get("faces_access") or {}
+    faces = faces_of(rec) + ["side:" + rid for rid in rec.get("connects") or [] if not rec.get("faces")]
+    faces = [f for f in dict.fromkeys(faces) if not (rules.get(f) or {}).get("hidden")]
+    return faces if len(faces) > 1 else []
+
+
+def locate_contamination(w, eid):
+    """Keep pathogens per face (cont_faces; a floor: per cell) in step with `contamination`, the one number other
+    domains and scenes write: what rose above every face is put where it can be, what was brought down (a dishwasher)
+    comes down on every face. Returns the cont_faces ({} when the thing names no place)."""
     rec = w.ent(eid)
-    faces = rec.get("cont_faces")
-    if isinstance(faces, dict) and faces and face is not None and face in faces:
-        m = w.mut(eid)
-        part = m["cont_faces"][face]
+    cont = {k: float(v) for k, v in contamination_of(rec).items() if isinstance(v, (int, float))}
+    parts = rec.get("cont_faces") if isinstance(rec.get("cont_faces"), dict) else {}
+    top = {}
+    for part in parts.values():
+        for kind, level in part.items():
+            top[kind] = max(top.get(kind, 0.0), float(level))
+    if all(abs(cont.get(k, 0.0) - top.get(k, 0.0)) < 1e-9 for k in set(cont) | set(top)):
+        return parts
+    places = _contaminated_places(rec) or sorted(parts)
+    if not places:
+        return {}
+    parts = w.mut(eid).setdefault("cont_faces", {})
+    for kind in sorted(set(cont) | set(top)):
+        level = cont.get(kind, 0.0)
+        if level > top.get(kind, 0.0):
+            for face in places:
+                parts.setdefault(face, {})[kind] = level
+        else:
+            for part in parts.values():
+                if float(part.get(kind, 0.0)) > level:
+                    part[kind] = level
+    return parts
+
+
+def contamination_at(rec, kind, faces=None):
+    """The level of one pathogen on some faces of a thing (its one number when they are not kept apart)."""
+    parts = rec.get("cont_faces")
+    if faces and isinstance(parts, dict) and parts:
+        return max([float((parts.get(face) or {}).get(kind, 0.0)) for face in faces])
+    return float(contamination_of(rec).get(kind, 0.0))
+
+
+def scale_contamination(w, eid, factor, kinds=("bacteria", "raw_meat", "biohazard"), face=None):
+    """Reduce pathogens: on one face (a floor: "cell:c,r") when it is named, else all over."""
+    cont = contamination_of(w.ent(eid))
+    if not any(cont.get(k, 0) > 0 for k in kinds):
+        return
+    parts = locate_contamination(w, eid) if face not in (None, "all") else {}
+    m = w.mut(eid)
+    if parts:
+        part = m["cont_faces"].get(face, {})
         for kind in kinds:
             if kind in part:
                 part[kind] = rnd(float(part[kind]) * factor, 5)
-        agg = {}
-        for p in m["cont_faces"].values():
-            for kind, level in p.items():
-                agg[kind] = max(agg.get(kind, 0.0), float(level))
-        cont = m.setdefault("contamination", {})
-        for kind in sorted(set(agg) | set(k for k in cont if k in kinds)):
-            cont[kind] = rnd(agg.get(kind, 0.0), 5)
+            if kind in m["contamination"]:
+                m["contamination"][kind] = max(float(p.get(kind, 0.0)) for p in m["cont_faces"].values())
         return
-    cont = rec.get("contamination")
-    if not isinstance(cont, dict) or not any(cont.get(k, 0) > 0 for k in kinds):
-        return
-    m = w.mut(eid)
-    for kind in kinds:
-        if kind in m["contamination"]:
-            m["contamination"][kind] = rnd(float(m["contamination"][kind]) * factor, 5)
-    if isinstance(m.get("cont_faces"), dict):
-        for part in m["cont_faces"].values():
-            for kind in kinds:
-                if kind in part:
-                    part[kind] = rnd(float(part[kind]) * factor, 5)
+    for part in [m["contamination"]] + list((m.get("cont_faces") or {}).values()):
+        for kind in kinds:
+            if kind in part:
+                part[kind] = rnd(float(part[kind]) * factor, 5)
 
 
 def log_product(w, product, target):
@@ -1392,8 +1443,9 @@ ZONE_RISK = {  # tool used in zone A, then on a surface of zone B -> bacteria tr
 }
 
 
-def zone_transfer(w, tool_id, surface_id):
-    """Cross-contamination by a tool that carries the dirt of another zone (colour-code rules)."""
+def zone_transfer(w, tool_id, surface_id, faces=None):
+    """Cross-contamination by a tool that carries the dirt of another zone (colour-code rules). faces: the faces (a
+    floor: "cell:c,r") it worked."""
     tool = w.ent(tool_id)
     used = list(tool.get("cl_used_zones") or [])
     zone = zone_of_surface(w, surface_id)
@@ -1404,9 +1456,9 @@ def zone_transfer(w, tool_id, surface_id):
             continue
         worst = max(worst, table.get(zone, table.get("default", 0.0)))
     if worst > 0:
-        add_contamination(w, surface_id, "bacteria", worst)
+        add_contamination(w, surface_id, "bacteria", worst, faces)
         if "toilet" in used:
-            add_contamination(w, surface_id, "biohazard", worst * 0.5)
+            add_contamination(w, surface_id, "biohazard", worst * 0.5, faces)
         gsec(w)["zone_violations"] += 1
         glog(w, "cross_contamination", tool=tool_id, surface=surface_id, zones=used, zone=zone)
     color_rule = (w.s.get("household", {}).get("cloth_colors") or {})
@@ -1414,17 +1466,17 @@ def zone_transfer(w, tool_id, surface_id):
     if color and color in color_rule and color_rule[color] not in (zone, "general") and zone != "floor":
         gsec(w)["rule_violations"] += 1
         glog(w, "color_code_violation", tool=tool_id, surface=surface_id, color=color, zone=zone)
-    # contamination carried on the tool itself (raw meat juice on a cloth, etc.)
-    tcont = contamination_of(tool)
-    for kind in ("raw_meat", "bacteria", "biohazard"):
-        if float(tcont.get(kind, 0.0)) > 0.05:
-            add_contamination(w, surface_id, kind, float(tcont[kind]) * 0.5)
-    scont = contamination_of(w.ent(surface_id))
+    # germs carried on the tool or picked up by it (raw meat juice on a cloth, etc.): they move toward equal, half the
+    # difference per pass, so what the dirtier side gives it no longer has (what the cloth picks up the pass took off)
     m = w.mut(tool_id)
     for kind in ("raw_meat", "bacteria", "biohazard"):
-        if float(scont.get(kind, 0.0)) > 0.05:
-            cont = m.setdefault("contamination", {})
-            cont[kind] = rnd(M.clamp(float(cont.get(kind, 0.0)) + float(scont[kind]) * 0.5))
+        carried = float(contamination_of(m).get(kind, 0.0))
+        there = contamination_at(w.ent(surface_id), kind, faces)
+        if max(carried, there) <= 0.05 or carried == there:
+            continue
+        if carried > there:
+            add_contamination(w, surface_id, kind, (carried - there) / 2.0, faces)
+        m.setdefault("contamination", {})[kind] = rnd((carried + there) / 2.0)
     if zone not in used:
         m["cl_used_zones"] = sorted(set(used) | {zone})
 

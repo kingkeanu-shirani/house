@@ -40,8 +40,10 @@ def parse_faces(ctx, rec, value, action, held=False):
     if value == "all":
         return list(faces) if faces else ["main"]
     names = [v.strip() for v in str(value).split(",") if v.strip()]
+    if faces and "main" not in faces:       # its main face is one of the faces it has
+        names = [faces[0] if name == "main" else name for name in names]
     for name in names:
-        require(not faces or name in faces or name == "main",
+        require(not faces or name in faces,
                 "No face named {}; faces: {}".format(name, ", ".join(faces) or "main"), "argument")
     return names
 
@@ -495,10 +497,10 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
         factor = 0.35 if surf >= 0.3 else 0.6
         if action == "rinse":
             factor = 0.7
-        S.scale_contamination(w, eid, factor, kinds=("bacteria", "raw_meat", "biohazard"))
+        S.scale_contamination(w, eid, factor, face=face)
         allergens = [k for k in cont if k.startswith("allergen")]
         if allergens and surf >= 0.3:
-            S.scale_contamination(w, eid, 0.1, kinds=tuple(allergens))
+            S.scale_contamination(w, eid, 0.1, kinds=tuple(allergens), face=face)
     # wiping removes products that were dwelling on the face (ending their contact time)
     if action in ("wipe", "scrub", "dry", "squeegee", "rinse", "wash", "mop", "polish"):
         rec = w.ent(eid)
@@ -528,7 +530,7 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
             for kind, amount in sorted(removed.items()):
                 if M.soil_info(kind)["cls"] in ("film", "adhered", "bio", "stain"):
                     carried[kind] = S.rnd(M.clamp(carried.get(kind, 0.0) + amount * 0.3))
-        S.zone_transfer(w, tool, eid)
+        S.zone_transfer(w, tool, eid, (face,))
     return {"removed": {k: S.rnd(v) for k, v in sorted(removed.items())}, "loose": loose, "capture": capture}
 
 

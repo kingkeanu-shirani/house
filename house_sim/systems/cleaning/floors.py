@@ -164,11 +164,17 @@ def floor_target(ctx, target):
     return rec
 
 
+def cell_faces(cells):
+    """Floor cells as the face names contamination, residue and dwelling products go by."""
+    return ["cell:" + key for key in cells]
+
+
 def work_cells(ctx, floor_id, cells, verb, sources_for, mech, wetness, kinds=None, tool=None, force="normal"):
     """Apply one cleaning pass to floor cells; returns total removed {kind: level-sum}."""
     w = ctx.w
     rec = w.ent(floor_id)
     S.reconcile(w, floor_id)
+    S.locate_contamination(w, floor_id)         # while the soil that marks the place is still there
     removed = {}
     for key in cells:
         soil = dict(S.cell_soil(w.ent(floor_id), key))
@@ -190,7 +196,7 @@ def work_cells(ctx, floor_id, cells, verb, sources_for, mech, wetness, kinds=Non
         part.update({k: v for k, v in new.items() if v > 0.0005})
     applied = rec.get("cl_applied") or []
     if applied and verb in ("wipe", "scrub", "mop", "rinse", "dry"):
-        faces = {"cell:" + k for k in cells}
+        faces = set(cell_faces(cells))
         w.mut(floor_id)["cl_applied"] = [a for a in applied if a.get("face") not in faces]
     S.sync(w, floor_id)
     if tool:
@@ -396,7 +402,7 @@ def finish_spill(w, spill, residue_scale=1.0):
                 for kind, level in sorted(residue.items()):
                     S.add_cell_soil(w, floor, key, kind, level * residue_scale)
             for kind, level in sorted((rec.get("contamination") or {}).items()):
-                S.add_contamination(w, floor, kind, level * residue_scale * 0.5)
+                S.add_contamination(w, floor, kind, level * residue_scale * 0.5, cell_faces(spill_cells(w, spill)))
             for key in spill_cells(w, spill):
                 S.set_film(w, loc, key, max(S.film_of(w, loc, key), 0.03 * residue_scale))
     elif loc in w.s["entities"]:
@@ -404,7 +410,7 @@ def finish_spill(w, spill, residue_scale=1.0):
         for kind, level in sorted(residue.items()):
             S.add_face_soil(w, loc, face, kind, level * residue_scale)
         for kind, level in sorted((rec.get("contamination") or {}).items()):
-            S.add_contamination(w, loc, kind, level * residue_scale)
+            S.add_contamination(w, loc, kind, level * residue_scale, (face,))
     w.destroy(spill)
 
 
@@ -567,7 +573,7 @@ def clean_floor_cells(ctx, floor_id, verb):
     if wet > 0.6:
         for key in chosen:
             S.set_film(w, rid, key, max(S.film_of(w, rid, key), 0.05 if wet < 0.9 else 0.2))
-    S.zone_transfer(w, tool, floor_id)
+    S.zone_transfer(w, tool, floor_id, cell_faces(chosen))
     ctx.data["seconds"] = 5.0 + 6.0 * len(chosen)
     return "{} {} floor cells ({})".format(verb.capitalize(), len(chosen), S.removed_text(ctx, removed))
 
@@ -1821,7 +1827,7 @@ def mop(ctx):
     else:
         tm = w.mut(tool)
         tm["wetness"] = S.rnd(max(0.0, float(tm.get("wetness", 0.0) or 0.0) - area * 0.1))
-    S.zone_transfer(w, tool, target)
+    S.zone_transfer(w, tool, target, cell_faces(chosen))
     ctx.data["seconds"] = 15.0 + area / 0.2 + (8.0 * math.ceil(area / 4.0) if bucket else 0.0)
     summary = "Mopped {} cells {} ({})".format(len(chosen), wetness_name, S.removed_text(ctx, removed_total, empty="no soil"))
     if skipped:

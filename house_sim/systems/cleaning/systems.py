@@ -22,7 +22,6 @@ from . import state as S
 
 KILL_LOG = {"bleach": 3.0, "disinfectant": 3.0, "disinfecting_wipes": 3.0, "isopropyl_alcohol": 3.0,
             "hydrogen_peroxide": 2.5, "mildew_remover": 3.0}
-ORGANIC = ("food", "protein", "biohazard", "grease", "garbage_juice", "urine", "mud", "vomit", "bird_droppings")
 
 
 def _face_soil_for(w, eid, face):
@@ -69,6 +68,8 @@ def seed_watch_lists(w, env):
         S.set_watched(w, "chem", chem)
     for eid in sorted(e for e, rec in ents.items() if rec.get("product") and "fill_level" in rec):
         S.sync_product_fill(w, eid)
+    for eid in [e for e in sorted(ents) if S.contamination_of(ents[e]) and S.is_floor(ents[e])]:
+        S.locate_contamination(w, eid)          # while the soil that marks the place is still there
     judged = [e for e in sorted(ents) if ents[e].get("in_stream") is not None]
     if judged:
         S.set_watched(w, "stream", S.watched(w, "stream") + judged)
@@ -120,9 +121,9 @@ def chemistry(w, dt, tick):
                 changed = True
                 if wet_until >= start + float(kill_s) and strength >= 0.5:
                     soil = _face_soil_for(w, eid, face)
-                    organic = sum(float(v) for k, v in soil.items() if k in ORGANIC)
+                    organic = sum(float(v) for k, v in soil.items() if k in S.ORGANIC)
                     log = KILL_LOG.get(product, 2.0) if organic < 0.15 else 0.5
-                    S.scale_contamination(w, eid, math.pow(10.0, -log))
+                    S.scale_contamination(w, eid, math.pow(10.0, -log), face=face)
                     S.glog(w, "disinfected", target=eid, face=face, log=log)
                 else:
                     S.glog(w, "disinfectant_dried_early", target=eid, face=face)
