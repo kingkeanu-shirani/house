@@ -737,6 +737,23 @@ class ViewerTests(unittest.TestCase):
             self.assertEqual(episode["task"]["instruction"] == task["instruction"], told)
             self.assertEqual(len(warnings), 0 if told else 1)
 
+    def test_a_replay_starts_as_the_engine_starts_it(self):
+        """The viewer's re-run had no writer log on its World: a cleaning robot that tips the dustpan down the kitchen
+        sink is charged for it, and the page did not say so."""
+        from house_sim.eval.common import load_authored
+        from house_sim.tasks.runner import build, make_env, run_plan
+        config, task, oracle = build(load_authored()[0]["T-d389e2979f6aad-01"], 0)
+        plan = next(w["plan"] for w in oracle["wrong"] if "sink" in w["name"])
+        env = make_env(config, task, 0, fast=False)
+        run_plan(env, plan, oracle["bindings"], strict=False)
+        failures = env.evaluate()["failures"]
+        self.assertIn("house.wrong_sink:debris", failures)
+        path = self.tmp / "sink.json"
+        env.save_replay(path)
+        data = viewer.build_viewer_data(path)
+        self.assertEqual(data["meta"]["warnings"], [])
+        self.assertEqual(sorted(viewer.decode_deltas(data["evals"])[-1]["f"]), sorted(failures))
+
     def badge(spec, **row):
             (self.tmp / "reports" / "verification.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
             with mock.patch.object(leaderboard, "ROOT", self.tmp):
