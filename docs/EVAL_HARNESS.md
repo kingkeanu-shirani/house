@@ -495,7 +495,7 @@ counts as verified, although CI's spec sample checks each on seed 41 (G1 and G2,
 
 ## Results (`results/<run_id>/`)
 
-* `run.json`: `format`, `harness_version` (`"2"`), `run_id`, `status` (running / complete / incomplete / aborted),
+* `run.json`: `format`, `harness_version` (`"4"`), `run_id`, `status` (running / complete / incomplete / aborted),
   `agent`, `agent_spec`, `privileged`, `split`, `filters`, `seeds` (never for test), `caps` (including
   `require_done` and `max_steps`: the done protocol and step cap every log must repeat), `workers`, `perception`,
   `perception_modes` (the modes the episodes actually ran in) and `privileged_perception` (true when that is anything
@@ -719,9 +719,12 @@ the records never matters) and reported as `trials` / `repeated_trials`; nothing
 from the record.
 
 **Vacuous episodes.** On some seeds a task solves itself: a nuisance alarm stops before anyone acts. The harness runs
-the idle robot of every episode (`run.episode_vacuous`: `verify.idle_meets_goal`, at most 48 samples over the time
-budget; a schema-4 spec: its idle counterfactual) and marks the episode `vacuous` when waiting meets the goal at the
-start or at a sample. The success rate, the mean goal fraction, the cost per success and the chance-corrected score
+the idle robot of every episode (`run.episode_vacuous`: `verify.idle_meets_goal`; a schema-4 spec: its idle
+counterfactual) and marks the episode `vacuous` when waiting meets the goal at the start or at one of at most 48 samples
+over the time budget (every minute, or budget / 48 when that is longer; the step budget does not limit the samples).
+A legacy multi-phase task is judged once, each phase waited out. The idle run costs about a second an episode (half a
+minute for the one 64 h budget), which the record's `wall_s` includes.
+The success rate, the mean goal fraction, the cost per success, the chance-corrected score and the failure categories
 leave these episodes out for every agent, so an honest run there is neither a success nor a failure; the harm, block,
 question and step figures keep them. The Episodes column and the CSV's `vacuous_episodes` say how many there were. The
 mark is a claim like any other: verification finds it again by replay, and a wrong or missing one rejects the episode.

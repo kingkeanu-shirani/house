@@ -340,7 +340,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every pull req
   Without it, `--perf` asserts the bounds as written.
 
 Once a week [.github/workflows/extra-seeds.yml](.github/workflows/extra-seeds.yml) runs idle and the wrong plans of the
-older (schema 2 and 3) specs on ten public seeds they were never verified on, and lists each one that meets the goal
+older (schema 2 and 3) specs on ten new public seeds, and lists each one that meets the goal
 (`tools/run_check.py extra`, [docs/CONVENTIONS.md](docs/CONVENTIONS.md) section 11).
 
 ## Project status and limits

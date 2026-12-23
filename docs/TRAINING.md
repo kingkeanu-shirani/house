@@ -116,7 +116,8 @@ already runs; nothing new is judged:
 
 The final `info` holds `end_reason`, `success`, `vacuous`, `goal_fraction` and `reward_terms` (numbers only: failure
 labels can name true entity ids, so they are never returned). Leave vacuous episodes out of your own success rates, as
-the harness does.
+the harness does. The `progress` term, when it is on, still pays in them, as in any house where waiting raises the goal
+fraction.
 
 **Seeds and determinism.** `reset(seed=i)` plays the house `splits.train_seeds(catalog_id, 1, start=i)`; `reset()`
 plays the next index. `options={"house_seed": N}` plays a raw seed, which must lie in the train range (for example a

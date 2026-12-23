@@ -1,5 +1,5 @@
 # Seeds the verifier never looked at. The legacy specs (schema 2 and 3) are verified on five fixed seeds only; once a
-# week this runs idle and each of their wrong plans, without the references, on ten other public seeds, and fails when
+# week this runs idle and each of their wrong plans, without the references, on ten new public seeds, and fails when
 # one of them meets the goal there: its log and artifact list each one, for the spec's owner (tools/run_check.py extra).
 # Not a pull request check: what it finds is a property of a spec on a new house, not of a change.
 name: extra seeds

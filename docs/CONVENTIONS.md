@@ -342,11 +342,14 @@ wear, take_off.
 
 * **What.** A legacy spec is verified on five fixed seeds, so a house in which idle or one of its wrong plans meets the
   goal goes unseen. `.github/workflows/extra-seeds.yml` runs `python tools/run_check.py extra --all` every Monday on ten
-  public seeds, new ones each week (run N: 10N to 10N + 9): idle and every wrong plan of the legacy specs, no reference.
+  public seeds, new ones each week (run N: 10N to 10N + 9, so runs 4 and 9 also meet the verification seeds 41 and
+  97): idle and every wrong plan of the legacy specs, no reference.
   It is no pull request check and no required one: a finding belongs to the spec, not to a change.
 * **A finding** is a line `PASSES <id>  seed <n>  <plan>` and a red run. The spec's owner decides. A goal that accepts a
   wrong end state is tightened. A plan that does not make its mistake in that house is rewritten until it does. If doing
   nothing is enough there and the scene cannot be made to need the robot, nothing changes: the harness marks the episode
   vacuous and leaves it out. An honest agent never fails for any of this.
+* **No evidence.** `NOT_RUN` (a plan that stops, or is refused everything, before its mistake) and `NOT_BUILT` (no such
+  scene in that house) are listed and counted but do not turn the run red: they say nothing about the goal.
 * **By hand** after authoring or editing a legacy spec: `python tools/run_check.py extra FILE --ids ID` (seeds 3, 8, 13,
   24, 55, 4, 5, 6, 7 and 9).
