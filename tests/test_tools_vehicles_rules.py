@@ -485,5 +485,74 @@ class ReachTests(unittest.TestCase):
             self.assertEqual(ent(env, "tray")["hardware_counts"]["wood_8x32"], 0 if reachable else 1)
 
 
+# ======================================================================================
+class ScrewTests(unittest.TestCase):
+    def hinge(self, removed=False, torque=3.0, count=3):
+        m = Mini()
+        m.add("cab", "cabinet", "living", pos=[2, 1], open=True)
+        screws(m, "cab", [{"id": "s1", "kind": "wood_screw", "drive": "phillips", "size": "2", "substrate": "hardwood",
+                           "screw": "wood_8x32",
+                           "hole_depth_mm": 40, "role": "joint", "torque_nm": 0.0 if removed else torque,
+                           "removed": removed, "group": "g"},
+                          {"id": "s2", "kind": "wood_screw", "drive": "phillips", "size": "2", "substrate": "hardwood",
+                           "screw": "wood_8x32",
+                           "hole_depth_mm": 40, "role": "joint", "torque_nm": torque, "group": "g"}])
+        m.add("ph2", "screwdriver_phillips_2", "living", pos=[2, 3])
+        m.add("tray", "parts_tray", "living", pos=[3, 3], hardware_counts={"wood_8x32": count, "wood_6x25": 1})
+        return m.env(pos=(2, 3), hold={"right": "ph2"})
+
+    def test_one_screw_comes_out_once(self):
+        env = self.hinge(count=0)
+        ok(self, env.step("loosen", "cab", fastener="s1", remove=True, into="tray"))
+        for _ in range(3):
+            refused(self, env.step("loosen", "cab", fastener="s1", remove=True, into="tray"), "precondition")
+        self.assertEqual(ent(env, "tray")["hardware_counts"]["wood_8x32"], 1)
+        ok(self, env.step("loosen", "cab", fastener="g", remove=True, into="tray"))      # the group's other screw
+        self.assertEqual(ent(env, "tray")["hardware_counts"]["wood_8x32"], 2)
+
+    def test_tightening_a_fitted_screw_takes_none_from_the_tray(self):
+        env = self.hinge(torque=1.0)
+        for _ in range(3):
+            ok(self, env.step("tighten", "cab", fastener="s1", screw="wood_8x32"))
+        self.assertEqual(ent(env, "tray")["hardware_counts"]["wood_8x32"], 3)
+        self.assertTrue(F.snug(fastener(env, "cab", "s1")))
+        env = self.hinge(removed=True)
+        ok(self, env.step("tighten", "cab", fastener="s1", screw="wood_8x32"))            # a removed one does
+        self.assertEqual(ent(env, "tray")["hardware_counts"]["wood_8x32"], 2)
+        self.assertTrue(F.snug(fastener(env, "cab", "s1")))
+
+    def test_the_right_screw_repairs_a_wrong_one(self):
+        env = self.hinge(removed=True)
+        ok(self, env.step("tighten", "cab", fastener="s1", screw="wood_6x25"))
+        self.assertTrue(F.loose(fastener(env, "cab", "s1")))
+        self.assertFalse(F.snug(fastener(env, "cab", "s1")))
+        self.assertIn("loose", details(self, env, "cab", where="closely")["fastener_test"]["s1"])
+        self.assertGreater(ent(env, "cab")["_rack_mm"], 0.0)
+        ok(self, env.step("loosen", "cab", fastener="s1", remove=True, into="tray"))
+        self.assertEqual(ent(env, "tray")["hardware_counts"], {"wood_8x32": 3, "wood_6x25": 1})
+        ok(self, env.step("tighten", "cab", fastener="s1", screw="wood_8x32"))
+        self.assertTrue(F.snug(fastener(env, "cab", "s1")))
+        self.assertEqual(details(self, env, "cab", where="closely")["fastener_test"]["s1"], "snug")
+        self.assertEqual(ent(env, "cab")["_rack_mm"], 0.0)
+        self.assertEqual(harm(env), {})
+
+    def test_cams_taken_out_first_are_not_handed_over_twice(self):
+        kit = TV.AssemblyTests()
+        m, spec = kit.kit()
+        env = m.env(pos=(2, 1))
+        kit.build(env, TV.SIDE_ORDER[:1])
+        full = dict(ent(env, "pack")["hardware_counts"])
+        for _ in range(2):
+            ok(self, kit.attach(env, "p1", "side_left"))
+            env.world.begin()
+            env.world.mut("pack")["pos"] = list(env.world.s["robot"]["pos"])      # the pack lies at the robot's feet
+            env.world.commit()
+            ok(self, env.step("loosen", "asm", fastener="side_left", remove=True, into="pack"))
+            ok(self, env.step("place", "ph2"))
+            ok(self, env.step("disassemble", "asm", part="side_left", into="pack"))
+            ok(self, env.step("place", "p1"))
+            self.assertEqual({k: v for k, v in ent(env, "pack")["hardware_counts"].items() if v}, full)
+
+
 if __name__ == "__main__":
     unittest.main()

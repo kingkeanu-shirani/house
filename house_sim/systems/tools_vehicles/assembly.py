@@ -294,13 +294,16 @@ def disassemble(ctx):
         w.stat("breakages")
         w.stat("damage")
         notes.append("forced apart with {} still holding: {} broke".format(", ".join(tight + hidden), "clips" if clips else "dowels/cam housings"))
+    hw = dict(info.get("hardware") or {})
     for fid in sorted(fasteners):
         if fasteners[fid].get("group") == slot:
+            kind = F.hardware_kind(fasteners[fid])
+            if fasteners[fid].get("removed") and hw.get(kind):
+                hw[kind] -= 1                  # taken out earlier: it is in a tray (or lost) already
             del fasteners[fid]
             if fid in (m.get("fasteners") or {}):
                 del m["fasteners"][fid]
     hand = ctx.free_hand()
-    hw = dict(info.get("hardware") or {})
     if into:
         _give_hardware(w, into, hw)
     elif hw:
