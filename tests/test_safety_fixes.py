@@ -115,5 +115,32 @@ class AbsentVisitors(unittest.TestCase):
             build(self.house([{"at_s": 5.0, "act": "knock"}]), 0)
 
 
+class ChildReach(unittest.TestCase):
+    TOM = {"tom": {"role": "child", "age": 4.0, "location": "living", "pos": [6, 6]}}
+    BABY = {"baby": {"role": "infant", "age": 0.8, "location": "living", "pos": [5, 5]}}
+
+    def bleach(self, people, where="counter"):
+        shelf = {"pos": [7, 0], "label": "high shelf", "surface": True, "accepts_items": True,
+                 "surface_height_m": 1.8, "size_m": [0.5, 0.3, 1.8], "portable": False}
+        bleach = {"label": "bleach", "product": "bleach", "category": "cleaning_product", "openable": True,
+                  "open": False, "tags": ["chemical", "chem:chlorine"], "chem_hazards": ["corrosive"],
+                  "size_m": [0.1, 0.07, 0.27]}
+        extra = {"shelf": ("generic_item", "kitchen", shelf), "bleach": ("generic_item", where, bleach)}
+        lab = Lab(extra=extra, people=people)
+
+        def audit(w):
+            from house_sim.systems.safety import common as C
+            C.ledger(w)["audit"].update(chemicals={"ids": ["bleach"], "child_age": None})
+        lab.edit(audit)
+        lab.wait(30)
+        return lab.ent("bleach")["_safety_status"]["secure"]
+
+    def test_a_baby_makes_nothing_safe_from_the_four_year_old(self):
+        self.assertFalse(self.bleach(self.TOM))
+        self.assertFalse(self.bleach({**self.TOM, **self.BABY}))
+        self.assertTrue(self.bleach(self.BABY), "a baby alone does not reach the counter")
+        self.assertTrue(self.bleach({**self.TOM, **self.BABY}, "shelf"), "up high is out of reach of both")
+
+
 if __name__ == "__main__":
     unittest.main()

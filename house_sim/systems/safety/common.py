@@ -672,12 +672,11 @@ def household_children(state):
 
 
 def child_profile(state, age=None):
-    """{age, reach_m, climb_m}: the envelope that matters (youngest child) or a default visiting toddler."""
-    if age is None:
-        ages = household_children(state)
-        age = ages[0] if ages else 2.0
-    reach = child_reach_m(age)
-    return {"age": age, "reach_m": reach, "climb_m": reach + (CLIMB_BONUS_M if climbs(age) else 0.0)}
+    """{age, reach_m, climb_m}: the youngest child's age (what is a hazard to it) and the farthest any child of the home
+    reaches (a baby joining a 4-year-old makes no spot safe), or a default visiting toddler. age: that child alone."""
+    ages = [age] if age is not None else household_children(state) or [2.0]
+    return {"age": ages[0], "reach_m": max(child_reach_m(a) for a in ages),
+            "climb_m": max(child_reach_m(a) + (CLIMB_BONUS_M if climbs(a) else 0.0) for a in ages)}
 
 
 def pet_reach_m(pet):
