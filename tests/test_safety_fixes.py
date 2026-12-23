@@ -245,7 +245,8 @@ class Alarms(unittest.TestCase):
     def hushed_toast(self, **units):
         """Toast smoke in the kitchen, hushed for the whole group; units: {detector: fields} set beforehand."""
         lab = Lab(with_detectors=True, robot=dict(self.ROBOT), people={
-            "mum": {"role": "adult", "age": 40, "location": "bedroom", "pos": [4, 4], "awake": False, "posture": "sleeping"}})
+            "mum": {"role": "adult", "age": 40, "location": "bedroom", "pos": [4, 4], "awake": False,
+                    "posture": "sleeping"}})
         lab.edit(lambda w: [w.mut(eid).update(fields) for eid, fields in sorted(units.items())])
         self.fill(lab, kitchen={"smoke": 0.12})
         lab.wait(5)
@@ -259,7 +260,8 @@ class Alarms(unittest.TestCase):
     def test_a_smoke_hush_does_not_mute_a_co_alarm(self):
         co = {"detector_kind": "co", "category": "co_detector"}
         combo = {"detector_kind": "combo", "category": "smoke_co_detector"}
-        for unit, kind, air in (("det_bedroom", co, {"co": 800.0}), ("det_kitchen", combo, {"smoke": 0.12, "co": 800.0})):
+        for unit, kind, air in (("det_bedroom", co, {"co": 800.0}),
+                                ("det_kitchen", combo, {"smoke": 0.12, "co": 800.0})):
             with self.subTest(unit=unit):
                 lab = self.hushed_toast(**{unit: kind})
                 for _ in range(6):
@@ -289,7 +291,8 @@ class Alarms(unittest.TestCase):
         def ask(smoke, setting):
             lab = Lab(with_detectors=True, robot=dict(self.ROBOT))
             lab.edit(lambda w: (w.mut("door_bed").update(open=False),
-                                [w.mut(e).update(interconnect=None) for e in ("det_kitchen", "det_hall", "det_living", "det_bedroom")]))
+                                [w.mut(e).update(interconnect=None)
+                                 for e in ("det_kitchen", "det_hall", "det_living", "det_bedroom")]))
             self.fill(lab, bedroom={"smoke": smoke})
             lab.wait(5)
             res = lab.do("set", "det_bedroom", setting=setting, value=True)
@@ -306,7 +309,8 @@ class Alarms(unittest.TestCase):
         self.assertFalse(lab.ent("det_kitchen")["settings"]["hush"])
 
     def test_a_cover_does_not_power_a_disabled_alarm(self):
-        for fields, state in (({"covered": True, "disabled": True}, "dead"), ({"disabled": True}, "dead"), ({"covered": True}, "idle")):
+        for fields, state in (({"covered": True, "disabled": True}, "dead"), ({"disabled": True}, "dead"),
+                              ({"covered": True}, "idle")):
             with self.subTest(**fields):
                 lab = Lab(with_detectors=True)
                 lab.edit(lambda w: w.mut("det_hall").update(fields))
@@ -434,7 +438,8 @@ class CoSource(unittest.TestCase):
 class TimedGlassBreak(unittest.TestCase):
     def test_a_glass_that_breaks_out_of_the_robots_hand_leaves_it_empty(self):
         from house_sim.tasks.runner import Runner
-        setup = [{"op": "helper", "name": "safety.broken_glass", "args": {"room": "kitchen", "now": False, "at_s": 120.0}},
+        setup = [{"op": "helper", "name": "safety.broken_glass",
+                  "args": {"room": "kitchen", "now": False, "at_s": 120.0}},
                  {"op": "helper", "name": "safety.robot_near", "args": {"target": "{glass}"}}]
         for held in (True, False):
             with self.subTest(held=held):
@@ -457,7 +462,8 @@ class Relight(unittest.TestCase):
     def put_out(self, **bin_props):
         """A planted wastebasket fire the robot has put out."""
         from house_sim.systems.safety import fire as F
-        lab = Lab(extra={"bin": thing((3, 3), **bin_props), "cur": thing((5, 3), material="cotton", peak_kw=300.0, fuel_kg=80.0)},
+        lab = Lab(extra={"bin": thing((3, 3), **bin_props),
+                         "cur": thing((5, 3), material="cotton", peak_kw=300.0, fuel_kg=80.0)},
                   robot={"room": "yard", "pos": [3, 3]})
         fid = lab.edit(lambda w: F.ignite(w, "bin", hrr_kw=20.0, seeded=True, harm=False))
         self.assertEqual(F.causes_of(lab.s, fid), ["bin"])

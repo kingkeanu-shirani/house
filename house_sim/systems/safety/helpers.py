@@ -1202,7 +1202,7 @@ def _clear_stovetop(ctx, rid, pan, keep=(), clearance_m=STOVE_CLEARANCE_M):
 def stove_helper(ctx, room="kitchen", contents="oil", oil_l=0.6, on=True, heat="high", fuel="electric", pan_temp_c=None,
                  burning=False, hrr_kw=40.0, lid=True, lid_material="metal", baking_soda=True, cabinets_above=True,
                  flame_out=False, prefix=""):
-    """A stand-in range burner at a reachable counter-height spot with a pan and optional cabinets 0.55-0.6 m above it."""
+    """A stand-in range burner at a reachable counter-height spot with a pan, and cabinets 0.55-0.6 m above it."""
     from . import fire as F
     rid = _room(ctx, room)
     burner_props = dict(label="stove burner", category="burner", safety_burner=True, switchable=True, on=bool(on), fuel=fuel,
@@ -1536,7 +1536,8 @@ def co_source_helper(ctx, room="garage", source="car", co_ppm=250.0, spread=True
     if "_co_source" not in rec:
         # the house's own appliance: a car left idling, or a cracked heat exchanger / back-drafting flue that spills CO
         # whenever the burner fires (averaged over its cycles; a water heater has no switch)
-        rec["_co_source"] = dict(props["_co_source"], needs="running" if source == "car" else "on" if "on" in rec else None)
+        needs = "running" if source == "car" else "on" if "on" in rec else None
+        rec["_co_source"] = dict(props["_co_source"], needs=needs)
         if rec["_co_source"]["needs"] == "on":
             rec["on"] = True
         if source == "car":
