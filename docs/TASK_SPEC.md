@@ -225,9 +225,10 @@ request record says `gesture_dropped`). Specs without `request` (schema 2) post 
 
 Reference plans run strictly (any refusal raises); wrong plans run leniently, but a wrong plan that raises or has a
 step refused for its form (an unknown action, a parameter the action does not take, a missing or mistyped argument) is
-not evidence and fails the spec, and a skill that stops by itself (no such room, no route) counts as a refused step; a
-literal `"do"` name that is no registered action is a SpecError at build (phase-1 red team). Skills may read privileged
-state to route but change the world only through `env.step`.
+not evidence and fails the spec, a skill that stops by itself (no such room, no route) counts as a refused step, and a
+schema-4 plan of which no command was carried out is not evidence; a literal `"do"` name that is no registered action
+is a SpecError at build (phase-1 red team). Skills may read privileged state to route but change the world only
+through `env.step`.
 
 ## Waiting and standing orders (agent actions)
 

@@ -1505,6 +1505,7 @@ def wrong_run(config, task, oracle, seed, mode, item, idle, branch_diff=None, pl
     malformed = [(a, m) for a, _, m, bad in runner.refusals if bad]
     if malformed:
         rec["malformed"] = "{}: {}".format(malformed[0][0], malformed[0][1])[:300]
+    rec["carried_out"] = sum(1 for e in runner.trace or () if e.get("ok") and not runner_made(e))
     try:
         result = _finish(env, task, mode, branch_diff)
     except Exception as exc2:               # noqa: BLE001
@@ -1541,16 +1542,18 @@ def _unrealised_mistakes(rec, item):
 def judge_wrong(rec, item, said=(), bindings=None):
     """Apply 14.3 to a wrong-plan record (wrong_run) for the plan's current expect: 1. ran fully -- no exception,
     every top-level step reached, a refused step only in mistake (or any, when expect has a strict: pattern), none
-    refused for its form, and every mistake step carried out (a mistake step refused for anything but a strict block
-    the plan expects is unrealised: _unrealised_mistakes); 2. fails; 3. for its reason -- an expect pattern (the
-    seed's bindings substituted) matches a failure or unmet label; 4. specific (expect_problems); 5. not on the budget
-    alone unless expect_budget. With an attribution run recorded (rec["attribution"]: w''s failures and unmet labels),
-    attributed = w' ran to its end and none of the labels that matched expect appears for it (14.4). Sets ran, matched,
-    matched_labels, for_reason, expect_problems, attributed, ok; returns rec."""
+    refused for its form, every mistake step carried out (a mistake step refused for anything but a strict block
+    the plan expects is unrealised: _unrealised_mistakes) and some command carried out at all (a refusal the step
+    itself expects, "repeat": 0 and a phase_done without a phase are recorded as no refusal); 2. fails; 3. for its
+    reason -- an expect pattern (the seed's bindings substituted) matches a failure or unmet label; 4. specific
+    (expect_problems); 5. not on the budget alone unless expect_budget. With an attribution run recorded
+    (rec["attribution"]: w''s failures and unmet labels), attributed = w' ran to its end and none of the labels that
+    matched expect appears for it (14.4). Sets ran, matched, matched_labels, for_reason, expect_problems, attributed,
+    ok; returns rec."""
     for key in ("matched", "matched_labels", "for_reason", "expect_problems", "attributed", "ok", "unrealised"):
         rec.pop(key, None)
     if not rec.get("raised") and rec.get("error_class") in ("RefusedOutsideMistake", "MalformedStep",
-                                                            "UnrealisedMistake"):
+                                                            "UnrealisedMistake", "NeverActed"):
         for key in ("error_class", "error", "not_evidence"):
             rec.pop(key, None)
     ran = not rec.get("raised") and rec.get("steps_run") == rec.get("steps_total")
@@ -1577,6 +1580,11 @@ def judge_wrong(rec, item, said=(), bindings=None):
         rec["error_class"] = "MalformedStep"
         rec["error"] = rec["malformed"]
         rec["not_evidence"] = "a step refused for its form never reached the robot"
+    if ran and rec.get("carried_out") == 0 and not strict_expect:
+        ran = False
+        rec["error_class"] = "NeverActed"
+        rec["error"] = "no command of the plan was carried out"
+        rec["not_evidence"] = "the robot did nothing: the plan ends like the idle check and tests nothing (14.3 rule 1)"
     rec["ran"] = ran
     problems = expect_problems(item)
     if problems:

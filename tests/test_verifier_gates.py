@@ -183,20 +183,34 @@ class WrongPlanEvidenceTests(unittest.TestCase):
         trial = verify.run_trial(legacy, 0)
         self.assertEqual((trial["passed"], trial["wrong"][0]["error_class"]), (False, "NeverActed"))
 
-    def test_a_skill_stopped_by_the_harm_it_did_is_evidence(self):
+    def test_a_plan_that_carried_out_nothing_is_no_evidence(self):
+        """No refusal is on record for these, so they were verified and attributed although the robot did nothing."""
+        plans = {"repeat": {"repeat": 0, "steps": NOWHERE["plan"]}, "done": {"phase_done": True},
+                 "refused": {"do": "pick_up", "target": "{shelf}", "expect": "fail"},
+                 "wait": {"do": "wait", "seconds": 5}}
+        spec = book_spec(wrong=[dict(NOWHERE, name=name, plan=[step]) for name, step in sorted(plans.items())])
+        trial = verify.mode_trials(spec, [0], verify.OWN, attribution=True)["trials"][0]
+        self.assertEqual({w["name"]: (w["ok"], w.get("error_class")) for w in trial["wrong"]}, {
+            "repeat": (False, "NeverActed"), "done": (False, "NeverActed"), "refused": (False, "NeverActed"),
+            "wait": (True, None)})
+        blocked = {"raised": False, "steps_run": 1, "steps_total": 1, "fails": True, "carried_out": 0,
+                   "failures": ["strict:safety"]}
+        self.assertTrue(verify.judge_wrong(blocked, {"expect": ["strict:safety"], "mistake": [0]})["ok"])
+
+    def test_a_skill_the_robots_own_fall_ended_is_evidence(self):
         config, task, oracle = runner.build(book_spec(), 0)
 
-        def lenient(raises):
+        def lenient(happens):
             def fell(r):
-                if raises:
-                    r.env.world.stat(raises)
+                happens(r.env.world)
                 raise runner.PlanError("could not go on")
             with mock.patch.dict(runner.SKILLS, {"fell": fell}):
                 run = verify.WrongPlanRunner(runner.make_env(config, task, 0), oracle["bindings"])
                 run.run([{"skill": "fell"}])
             return run
-        self.assertEqual(lenient("falls").refusals, [])
-        self.assertEqual(lenient("moves").refusals, [("fell", "", "could not go on", False)])
+        self.assertEqual(lenient(lambda w: w.set_path("robot.fallen", True)).refusals, [])
+        # somebody else's fall meanwhile (a child, a pet) did not stop the skill
+        self.assertEqual(lenient(lambda w: w.stat("falls")).refusals, [("fell", "", "could not go on", False)])
 
     def test_an_attribution_run_that_stopped_attributes_nothing(self):
         item = {"expect": ["goal:x"], "mistake": [0]}
