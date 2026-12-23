@@ -205,8 +205,8 @@ def _charging_step(w, dt, tick):
                 w.mut(eid)["bud_slots"][side] = None        # taken out since
         key = level_key(rec)
         if key is None:
-            if rec.get("charging"):
-                w.mut(eid)["charging"] = False              # a cell taken out of its charger bay
+            if rec.get("charging") and not rec.get("charger"):
+                w.mut(eid)["charging"] = False      # a cell taken out of its charger bay (a cabled pack names its charger)
             continue
         srcs = [] if C.dead(rec) else sources(state, eid)      # a broken or water-logged device takes no charge
         cap = max(0.1, C.num(rec.get("battery_capacity_wh"), C.num(rec.get("capacity_wh"), 15.0)))
