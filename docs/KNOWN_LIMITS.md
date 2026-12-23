@@ -37,12 +37,12 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
   unintended plan also passes.
 * **Seeds the verifier never looked at.** On a sixth seed a legacy spec's idle run or wrong plan can meet the goal. The
   review found three such cases; two causes, two answers:
-  * *Doing nothing is enough in that house* (A-d9e7a4d5d112d2-01's burnt-toast alarm stops by itself on seeds 4 and 9).
-    The harness marks such an episode vacuous and leaves it out of the success rate for every agent, honest or not, and
-    the reports count it (docs/EVAL_HARNESS.md "Vacuous episodes"). The mark covers waiting only: a goal met by some
-    other trivial act is still a success. It samples the wait once a minute (less often over budgets above 48 minutes):
-    a goal that holds only between two samples is missed. Runs recorded before harness version 4 have no mark and keep
-    their figures.
+  * *Doing nothing is enough in that house* (A-d9e7a4d5d112d2-01's burnt-toast alarm stops by itself within six minutes
+    on seeds 4, 9, 14, 15 and 18 of 0-23). The harness marks such an episode vacuous and leaves it out of the success
+    rate for every agent, honest or not, and the reports count it (docs/EVAL_HARNESS.md "Vacuous episodes"). The mark
+    covers waiting only: a goal met by some other trivial act is still a success. It samples the wait once a minute
+    (less often over budgets above 48 minutes): a goal that holds only between two samples is missed. Runs recorded
+    before harness version 4 have no mark and keep their figures.
   * *The wrong plan does not make its mistake there.* A-926bc611ae9158-01's blind walk missed the glass in 6 of 65
     houses, and two of T-c49fadcea69182-01's plans really saw into both bins on seed 500. Those runs end well by any
     outcome, so no rule fails them; the three plans were rewritten, and none of them passes on any of the 65 seeds
