@@ -171,16 +171,7 @@ def domain_of(source):
 
 
 # ----------------------------------------------------------------------------------------------------------------
-# the proposals of a spec
-
-def proposals(spec, record=None, exemptions=None, sessions=None, reviews=None, key=None):
-    """The escapes of a spec, priced (escapes.price), each with the fields the blind form must hide apart."""
-    from house_sim.tasks import escapes
-    from house_sim.tasks.spec import expand
-    full = expand(spec)
-    priced = escapes.price(full, record, exemptions=exemptions, sessions=sessions, reviews=reviews, key=key)
-    return full, priced
-
+# the runs of a policy
 
 def policy_runs(record, policy):
     """The evidence record's runs of a policy key, public and must-pass (private runs carry no instance details)."""
@@ -777,7 +768,7 @@ def cmd_show(args):
 
 
 def _batch_state(spec, source, args):
-    """(paused why or None, default-fix why or None) of a spec's batch and key."""
+    """(why the review of the spec's batch is paused or None, the review queue)."""
     queue = review_queue(_queue_items(args))
     paused = None
     if source in queue["paused"]:
