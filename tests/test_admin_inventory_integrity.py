@@ -231,7 +231,7 @@ class ChildAndPetReach(unittest.TestCase):
         ok(self, env, "unlock", b["cab"])
         ok(self, env, "wait", seconds=600)
         self.assertTrue(ent(env, b["cab"])["open"])
-        # the unlocked door let the child at the pills; the open one lets the dog at the desiccant, and that is not its doing
+        # unlocked, it lets the child at the pills; that it also stands open for the dog is the resident's doing
         self.assertEqual(admin_failures(env), ["admin_inventory.child_access:" + b["pills"]])
 
     def _padlocked(self, extra=()):
