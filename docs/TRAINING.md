@@ -172,12 +172,12 @@ prompt's turn, the last result, the observation, the action's description) and n
 with a show request, and it may only ask for what the prompt names.
 
 ```console
-py tools\rl_prompt_check.py --out reports\prompt_check.jsonl      # every authored spec, about 30 minutes; resumes
+py tools\rl_prompt_check.py --out reports\prompt_check.jsonl   # every authored spec, about 30 minutes; resumes
 ```
 
-On 2026-12-23 all 243 authored specs passed on their first train house, 217 with the room camera and 26 with the
-geometric one: no value out of reach, every command valid under the schema, no prompt over 8,000. Prompt tokens by
-`estimate_tokens`, over 5,049 turns:
+On 2026-12-23 all 243 authored specs (217 with the room camera, 26 with the geometric one) passed on both their first
+and their second train house (`--index 1`): no value out of reach, every command valid under the schema, no prompt over
+8,000. Prompt tokens by `estimate_tokens` on the first house, over 5,049 turns:
 
 | prompt | mean | median | p95 | max |
 |---|---|---|---|---|
@@ -185,16 +185,19 @@ geometric one: no value out of reach, every command valid under the schema, no p
 | full, every turn | 36,147 | 36,171 | 36,778 | 37,639 |
 | compact, at reset | 6,251 | 6,286 | 6,634 | 6,952 |
 | compact, every turn | 6,448 | 6,481 | 6,819 | 7,632 |
-| compact, after a show request | 6,524 | 6,526 | 6,869 | 7,224 |
+| compact, after a show request | 6,523 | 6,526 | 6,878 | 7,224 |
+
+On the second house (4,762 turns) the compact prompt's p95 is 6,794 and the longest prompt 7,641.
 
 The estimate is on the safe side. Llama 3.1's own tokenizer counts a median of 30,676 for the full prompt and 5,441 for
 the compact one (p95 5,881, max 6,444; 1,859 of the turns), and 5,678 (max 6,651) when every digit is a token of its
 own, as in some other tokenizers.
 
-Of the 4,806 commands, 4,291 use a generic verb, 358 an action the turn listed and 157 one that had to be asked for. The
-scripted model made 362 show requests, at most 7 in an episode. Two references are not a clean success on that house:
-X-bf82170244be22-01's fails with and without the compact prompt, and T-e262f715d0bd60-01's succeeds here but not in the
-reference's own run, which is judged without schema 4's settle window.
+Of the 4,806 commands on the first house, 4,291 use a generic verb, 358 an action the turn listed and 157 one that had
+to be asked for. The scripted model made 359 show requests, at most 7 in an episode. Three references are not a clean
+success. X-bf82170244be22-01's (first house) and T-5a9598c809336a-01's (second) fail here and in the reference's own
+run, so the prompt is not the cause; T-e262f715d0bd60-01's (first) succeeds here but not in its own run, which is judged
+without schema 4's settle window.
 
 What this does not show:
 
@@ -202,10 +205,10 @@ What this does not show:
   request costs a generation.
 * that a model remembers. A value counts as known once a prompt showed it. Prompts keep only the last steps, so what is
   needed later must go in the memory note (600 characters; 1,500 in the full profile).
-* anything about values the agent is never given (1,708 uses, 1,348 of them hazard kinds such as `person_down` and
+* anything about values the agent is never given (1,710 uses, 1,348 of them hazard kinds such as `person_down` and
   `dock_zone` in `avoid`, else amounts and spots the plan's author chose). A model has to do without them.
-* other houses: it is one train house per spec (`--index N` plays another). The token limit holds on every house, as the
-  renderer cuts to it and says so where it cut.
+* other houses: it is two train houses per spec. The token limit holds on every house, as the renderer cuts to it and
+  says so where it cut.
 
 The full profile hides two things that compact does not. It cuts every result at 600 characters: a long `inspect` can
 lose the handles at its end (in T-ae4fd543d7c772-01 the reference uses one that no full prompt has shown). And it drops
