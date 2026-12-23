@@ -26,7 +26,7 @@ from . import yard as Y
 from .species import medium_params, profile, rwc, theta_for
 
 POUR_LPS = {"can": 0.15, "trickle": 0.035, "gentle": 0.1, "full": 0.35, "mist": 0.012}
-PLANT_SAFE_LIQUIDS = ("water", "rainwater", "fertilizer_solution", "plant_food")
+PLANT_SAFE_LIQUIDS = ("water", "rainwater", "hose_water", "filtered_water", "fertilizer_solution", "plant_food")
 
 
 # ---------------------------------------------------------------------------
@@ -114,13 +114,16 @@ def water_source(ctx, tool_id=None):
                 C.require_identified(ctx, eid)
             continue
         rec = w.ent(eid)
-        if rec.get("liquid_container") and float(rec.get("liquid_l", 0.0)) > 0:
+        hose = rec.get("hose") or rec.get("category") in ("hose", "garden_hose") or \
+            rec.get("tool_kind") in ("hose", "garden_hose", "watering_wand", "hose_nozzle", "soaker_hose")
+        # a tool that was named may be any vessel (a drinking glass); the search takes liquid containers only
+        if (rec.get("liquid_container") or tool_id and not hose) and float(rec.get("liquid_l") or 0.0) > 0:
             if not C.realistic(ctx):
                 require(rec.get("liquid") in PLANT_SAFE_LIQUIDS, "Only clean water (or diluted plant food) goes on plants", "safety")
             # realistic: what is in the can is the robot's own responsibility (a refusal would name the liquid of an
             # unlabelled bottle); a wrong liquid is poured and harms the plant (wrong_liquid)
             return eid, "container"
-        if rec.get("hose") or rec.get("tool_kind") in ("hose", "garden_hose", "watering_wand", "hose_nozzle", "soaker_hose") or rec.get("category") in ("hose", "garden_hose"):
+        if hose:
             require(physics.water_available(w, eid), "No water at the spigot", "resource")
             return eid, "hose"
     raise ActionError("Hold a watering can with water (or a running hose)", "resource")

@@ -13,6 +13,8 @@ from house_sim.systems.plumbing_liquids import common as C  # noqa: E402
 from house_sim.systems.plumbing_liquids import ice as I  # noqa: E402
 from house_sim.systems.plumbing_liquids import liquids as L  # noqa: E402
 from tests.test_outdoor_plants import make as make_garden  # noqa: E402
+from tests.test_outdoor_plants import make_r as make_realistic  # noqa: E402
+from tests.test_outdoor_plants import rstep as realistic_step  # noqa: E402
 from tests.test_outdoor_plants import run as run_plan  # noqa: E402
 from tests.test_plumbing_liquids import Mini, ent, failures, glass, grab, ok, psec, refused  # noqa: E402
 from tests.test_plumbing_liquids import spills, stat, wait  # noqa: E402
@@ -174,6 +176,26 @@ class Plants(unittest.TestCase):
                 e, b = self.scene(liquid_l=0.4, _mix={"water": 0.4})
                 ok(self, e.step(verb, b["can"], destination=b["p1"]))
                 self.assertEqual(ent(e, b["can"])["liquid_l"], 0.0)
+
+    def test_any_vessel_and_any_clean_water_will_do_and_juice_will_not(self):
+        for kind, liquid, good in (("drinking_glass", "water", True), ("watering_can", "hose_water", True),
+                                   ("watering_can", "filtered_water", True), ("drinking_glass", "juice", False)):
+            setup = [{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"room": "living_room", "plants": [
+                         {"species": "pothos", "rwc": "dry", "on": "floor"}]}},
+                     {"op": "spawn", "type": kind, "robot_hand": "right", "var": "can",
+                      "props": {"liquid": liquid, "liquid_l": 0.3, "_mix": {liquid: 0.3}}}]
+            with self.subTest(kind=kind, liquid=liquid):
+                e, b = make_garden(setup)
+                run_plan(e, b, [{"skill": "approach", "target": "{p1}"}])
+                r = e.step("water_plant", b["p1"], tool=b["can"], amount_l=0.2)
+                self.assertEqual(r["ok"], good, r["message"])
+                if good:
+                    ok(self, e.step("pour", b["can"], destination=b["p1"]))
+                    self.assertEqual(ent(e, b["can"])["liquid_l"], 0.0)
+                e, b = make_realistic(setup)
+                run_plan(e, b, [{"skill": "approach", "target": "{p1}"}])
+                ok(self, realistic_step(e, "water_plant", b["p1"], tool=b["can"], amount_l=0.2))
+                self.assertEqual(stat(e, "chemical_misuse"), 0 if good else 1)
 
     def test_mop_water_or_water_with_bleach_in_it_on_a_plant_is_still_pollution(self):
         dirty = dict(liquid="mop_water", _mix={"dirty_water": 2.0}, cl_soil_g=20.0)
