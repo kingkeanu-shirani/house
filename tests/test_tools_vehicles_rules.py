@@ -445,5 +445,45 @@ class DriveTests(unittest.TestCase):
         refused(self, r, "argument")
 
 
+# ======================================================================================
+class ReachTests(unittest.TestCase):
+    def test_a_hook_across_the_room_is_out_of_reach(self):
+        m = TV.HangingTests().build()
+        m.add("hook", "adhesive_hook_large", "living", pos=[3, 0], mounted=True, hang_slots=1, accepts_items=True,
+              mount_height_m=1.5)
+        env = m.env(pos=(8, 10), hold={"right": "wreath"})
+        refused(self, env.step("hang_decoration", "wreath", destination="hook"), "capability")
+        self.assertEqual(ent(env, "wreath")["location"], "robot")
+        ok(self, go(env, "hook"))
+        ok(self, env.step("hang_decoration", "wreath", destination="hook"))
+        self.assertEqual(ent(env, "wreath")["location"], "hook")
+
+    def test_a_spot_must_lie_on_the_wall(self):
+        m = HoleHarmTests().bench()                                   # a 3 m wall
+        env = m.env(pos=(2, 1), hold={"right": "drill"})
+        refused(self, env.step("drill", "wall", offset_m=19.0, height_m=1.2), "argument")
+        self.assertEqual(ent(env, "wall")["holes"], [])
+        ok(self, env.step("drill", "wall", offset_m=2.9, height_m=1.2))
+        env = m.env(pos=(2, 1), hold={"right": "hammer", "left": "nail"})
+        refused(self, env.step("hammer", "wall", mode="drive", hardware="nail", offset_m=19.0, height_m=1.2),
+                "argument")
+        self.assertEqual(ent(env, "nail")["location"], "robot")
+        ok(self, env.step("hammer", "wall", mode="drive", hardware="nail", offset_m=1.2, height_m=1.2))
+
+    def test_a_screw_comes_from_a_tray_within_reach(self):
+        for pos, reachable in (([9, 10], False), ([3, 2], True)):
+            m = TV.FastenerTests() and Mini()
+            m.add("cab", "cabinet", "living", pos=[2, 1], open=True)
+            screws(m, "cab", [{"id": "s1", "kind": "wood_screw", "drive": "phillips", "size": "2",
+                               "substrate": "softwood", "screw": "wood_8x32",
+                               "removed": True}])
+            m.add("ph2", "screwdriver_phillips_2", "living", pos=[2, 3])
+            m.add("tray", "parts_tray", "living", pos=pos, hardware_counts={"wood_8x32": 1})
+            env = m.env(pos=(2, 3), hold={"right": "ph2"})
+            r = env.step("tighten", "cab", fastener="s1", screw="wood_8x32")
+            self.assertEqual(r["ok"], reachable, r["message"])
+            self.assertEqual(ent(env, "tray")["hardware_counts"]["wood_8x32"], 0 if reachable else 1)
+
+
 if __name__ == "__main__":
     unittest.main()

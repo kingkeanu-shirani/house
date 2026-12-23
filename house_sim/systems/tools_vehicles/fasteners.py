@@ -750,7 +750,8 @@ def _reinsert(ctx, eid, fid, st, screw, notes):
     w = ctx.w
     rec = w.ent(eid)
     source = None
-    for holder in C.known_held(w, ctx) + sorted(w.children(eid)) + [c for c in w.children(w.robot["room"])]:
+    near = [c for c in w.children(w.robot["room"]) if C.at_hand(w, c)]
+    for holder in C.known_held(w, ctx) + sorted(w.children(eid)) + near:
         counts = (w.s["entities"].get(holder) or {}).get("hardware_counts") or {}
         if counts.get(screw, 0) > 0:
             source = holder

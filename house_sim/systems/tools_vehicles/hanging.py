@@ -58,6 +58,14 @@ def wall_axis(w, eid):
     return "x" if (y == 0 or y == rows - 1) else "y"
 
 
+def check_offset(w, surface, offset_m):
+    """A commanded offset along a surface must lie on it (it runs from the surface's left or upper end)."""
+    if offset_m is not None:
+        width = max(float(v) for v in (w.ent(surface).get("size_m") or [C.CELL])[:2])
+        require(float(offset_m) <= width + 1e-6, "That is past the end of it (it is about {:.1f} m wide)".format(width),
+                "argument")
+
+
 def spot_point(w, surface, offset_m=None, height_m=None):
     """(room, [x, y, z]) of a spot on a mounting surface."""
     rec = w.ent(surface)
@@ -210,6 +218,7 @@ def mount_hardware(ctx, hw, surface, height_m=None, offset_m=None, method="adhes
         require(not hwrec.get("needs_hammer"), "Nails need a hammer (hammer mode=drive)", "capability")
     if hwrec.get("anchor_kind"):
         method = "anchor"
+    check_offset(w, surface, offset_m)
     room, point = spot_point(w, surface, offset_m, height_m)
     require(point is not None, "No reachable spot there")
     robot_reach = geometry.robot_reach_m(w.s)
@@ -436,8 +445,12 @@ def hang_decoration(ctx):
         if not hwrec.get("mounted"):
             msg = mount_hardware(ctx, hw, dest, ctx.args.get("height_m"), ctx.args.get("offset_m"),
                                  method="tape" if hwrec.get("tape_kind") else "adhesive", notes=notes, item=eid)
+        else:
+            ctx.obj(hw, touch=True)
         dest = hw
         drec = w.ent(hw)
+    else:
+        ctx.obj(dest, touch=True)
     require(drec.get("mounted") and int(drec.get("hang_slots", 0)) > 0 or drec.get("tape_kind"), "Hang it on a mounted hook or strip", "precondition")
     used = sum(1 for c in w.children(dest) if w.ent(c).get("relation") == "hung")
     require(used < max(1, int(drec.get("hang_slots", 1))), "That hook is already in use")

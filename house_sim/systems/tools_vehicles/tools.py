@@ -773,6 +773,7 @@ def drill(ctx):
         ctx.spend(10.0)
         return "The bit spins backwards and only burnishes the surface (drill set to reverse)"
     C.drain_battery(w, tool, 0.01)
+    from .hanging import check_offset
     purpose = ctx.args.get("purpose") or "hole"
     wall = eid
     if purpose == "anti_tip":
@@ -816,6 +817,7 @@ def drill(ctx):
         if ctx.realistic:
             return "The bit skates and will not cut this surface{}".format(": " + "; ".join(notes) if notes else "")
         return "The bit will not cut {}{}".format(material, ": " + "; ".join(notes) if notes else "")
+    check_offset(w, wall, ctx.args.get("offset_m"))
     offset = float(ctx.args.get("offset_m") if ctx.args.get("offset_m") is not None else rec.get("anchor_offset_m", 0.5))
     height = float(ctx.args.get("height_m") if ctx.args.get("height_m") is not None else rec.get("anchor_height_m", 1.0))
     approved = drill_permission(w, wall) or (purpose == "anti_tip" and drill_permission(w, eid))
