@@ -136,19 +136,23 @@ def attach_fasteners(record, specs, replace=False):
     return record
 
 
-def mismatched(truth):
-    """A screw that does not belong in this hole was driven in: however tight, it holds nothing."""
-    return bool(truth.get("screw") and truth.get("installed_screw") and truth["installed_screw"] != truth["screw"])
-
-
-def hardware_kind(truth):
-    """What a fastener counts as in a hardware tray or pack: the screw in the hole, else the one that belongs there (a
-    flat-pack cam goes by the pack's own name)."""
-    if truth.get("installed_screw") or truth.get("screw"):
-        return truth.get("installed_screw") or truth["screw"]
+def own_kind(truth):
+    """What belongs in this hole, by its name in a hardware tray or pack (a flat-pack cam goes by the pack's own name)."""
+    if truth.get("screw"):
+        return truth["screw"]
     if truth.get("kind") == "cam_lock":
         return "cam_lock"
     return "{}_{}".format(truth.get("kind"), str(truth.get("size")).replace("/", "_"))
+
+
+def hardware_kind(truth):
+    """What a fastener counts as in a hardware tray or pack: what was last driven in, else what belongs there."""
+    return truth.get("installed_screw") or own_kind(truth)
+
+
+def mismatched(truth):
+    """A screw that does not belong in this hole was driven in: however tight, it holds nothing."""
+    return hardware_kind(truth) != own_kind(truth)
 
 
 def snug(truth):
@@ -767,7 +771,8 @@ def _reinsert(ctx, eid, fid, st, screw, notes):
     w = ctx.w
     rec = w.ent(eid)
     source = None
-    near = [c for c in w.children(w.robot["room"]) if C.at_hand(w, c)]
+    near = [c for c in sorted(w.s["entities"])
+            if w.ent(c).get("hardware_counts") and C.at_hand(w, c) and ctx.visible(c)]
     for holder in C.known_held(w, ctx) + sorted(w.children(eid)) + near:
         counts = (w.s["entities"].get(holder) or {}).get("hardware_counts") or {}
         if counts.get(screw, 0) > 0:
@@ -778,7 +783,6 @@ def _reinsert(ctx, eid, fid, st, screw, notes):
     hm["hardware_counts"][screw] -= 1
     st["removed"] = False
     st["torque_nm"] = 0.0
-    want = st.get("screw")
     st["installed_screw"] = screw
     length = _screw_length(screw)
     depth = st.get("hole_depth_mm")
@@ -791,7 +795,7 @@ def _reinsert(ctx, eid, fid, st, screw, notes):
         # realistic: the hole depth was never measured; the robot sees the tip break through
         notes.append("the screw is too long for this hole and punched through" if ctx.realistic else
                      "the {} mm screw is too long for this {} mm hole and punched through".format(length, depth))
-    elif want and screw != want:
+    elif mismatched(st):
         notes.append("that screw does not match the hole")
 
 

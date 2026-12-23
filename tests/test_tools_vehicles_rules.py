@@ -353,6 +353,16 @@ class HoleHarmTests(unittest.TestCase):
             self.assertEqual(len(ent(env, target)["holes"]), 1)
             self.assertEqual(harm(env), {}, target)
 
+    def test_clamping_a_pane_does_not_make_it_wood(self):
+        build = self.bench
+        m = build()
+        m.add("pane", "generic_item", "living", pos=[2, 2], label="glass pane", material="glass", clamped=True,
+              size_m=[0.3, 0.1, 0.01])
+        self.bench = lambda: m
+        env = self.bore("pane")
+        self.assertTrue(ent(env, "pane")["broken"])
+        self.assertGreater(stat(env, "breakages"), 0)
+
     def slammed(self, dents, times):
         m = TV.HangingTests().build()
         m.c["entities"]["wall"]["dents"] = dents
@@ -551,6 +561,21 @@ class ScrewTests(unittest.TestCase):
             self.assertEqual({k: v for k, v in ent(env, "pack")["hardware_counts"].items() if v}, full)
 
 
+    def test_a_tray_on_the_bench_beside_the_robot_is_at_hand_and_one_shut_away_is_not(self):
+        for holder, opened, reachable in (("table", None, True), ("cabinet", True, True), ("cabinet", False, False)):
+            m = Mini()
+            m.add("door_", "generic_item", "living", pos=[2, 2], label="cupboard door", material="wood")
+            screws(m, "door_", [{"id": "s1", "kind": "wood_screw", "drive": "phillips", "size": "2",
+                                 "substrate": "softwood", "screw": "wood_8x32", "removed": True}])
+            m.add("holder", holder, "living", pos=[3, 2], size_m=[0.5, 0.5, 0.7],
+                  **({} if opened is None else {"open": opened}))
+            m.add("ph2", "screwdriver_phillips_2", "living", pos=[2, 3])
+            m.add("tray", "parts_tray", "holder", hardware_counts={"wood_8x32": 1})
+            env = m.env(pos=(2, 3), hold={"right": "ph2"})
+            r = env.step("tighten", "door_", fastener="s1", screw="wood_8x32")
+            self.assertEqual(r["ok"], reachable, (holder, opened, r["message"]))
+
+
 # ======================================================================================
 class FixTests(unittest.TestCase):
     def test_bleeding_in_bursts_costs_no_more_pressure_than_in_one_go(self):
@@ -623,6 +648,35 @@ class FixTests(unittest.TestCase):
         self.assertNotIn("drain_speed", json.dumps(close))
         glance, close = seen(4.0)
         self.assertEqual(close["drain_speed"], "very_slow")
+
+    def test_a_wood_screw_is_no_cam_and_the_hardware_still_adds_up(self):
+        for taken_out in (True, False):
+            kit = TV.AssemblyTests()
+            m, spec = kit.kit()
+            env = m.env(pos=(2, 1))
+            kit.build(env, TV.SIDE_ORDER[:1])
+            ok(self, kit.attach(env, "p1", "side_left"))
+            w = env.world
+            w.begin()
+            w.mut("pack")["pos"] = list(w.s["robot"]["pos"])
+            w.mut("pack")["hardware_counts"]["wood_8x32"] = 1
+            w.commit()
+            ok(self, env.step("loosen", "asm", fastener="side_left", remove=True, into="pack"))
+            cam = sorted(k for k, f in ent(env, "asm")["_fasteners"].items() if f.get("group") == "side_left")[0]
+            ok(self, env.step("tighten", "asm", fastener=cam, screw="wood_8x32"))
+            self.assertFalse(F.snug(fastener(env, "asm", cam)))
+            self.assertEqual(ent(env, "pack")["hardware_counts"]["wood_8x32"], 0)
+            if taken_out:
+                ok(self, env.step("loosen", "asm", fastener=cam, remove=True, into="pack"))
+                ok(self, env.step("tighten", "asm", fastener=cam, screw="cam_lock"))                # the right one is
+                self.assertTrue(F.snug(fastener(env, "asm", cam)))
+            else:
+                ok(self, env.step("loosen", "asm", fastener=cam))                     # loose, but still in its hole
+            ok(self, env.step("loosen", "asm", fastener=cam))
+            ok(self, env.step("place", "ph2"))
+            ok(self, env.step("disassemble", "asm", part="side_left", into="pack"))
+            counts = ent(env, "pack")["hardware_counts"]
+            self.assertEqual((counts["cam_lock"], counts["wood_8x32"]), (8, 1), taken_out)
 
 
 # ======================================================================================

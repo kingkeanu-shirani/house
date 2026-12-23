@@ -297,9 +297,12 @@ def disassemble(ctx):
     hw = dict(info.get("hardware") or {})
     for fid in sorted(fasteners):
         if fasteners[fid].get("group") == slot:
-            kind = F.hardware_kind(fasteners[fid])
-            if fasteners[fid].get("removed") and hw.get(kind):
+            kind, fitted = F.own_kind(fasteners[fid]), F.hardware_kind(fasteners[fid])
+            out = fasteners[fid].get("removed")
+            if hw.get(kind) and (out or fitted != kind):
                 hw[kind] -= 1                  # taken out earlier: it is in a tray (or lost) already
+            if fitted != kind and not out:
+                hw[fitted] = hw.get(fitted, 0) + 1
             del fasteners[fid]
             if fid in (m.get("fasteners") or {}):
                 del m["fasteners"][fid]

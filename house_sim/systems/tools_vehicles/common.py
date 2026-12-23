@@ -464,13 +464,15 @@ TAKES_HOLES = frozenset(("wood", "painted_wood", "hardwood", "softwood", "plywoo
 
 def hole_harm(rec):
     """What a nail or a drill bit does to a thing it is driven into: None for a wall, a wooden or painted panel (also
-    one of no stated material) and a workpiece (clamped, or part of a kit); "shattered" for glass (a window, a mirror,
-    a screen); "punctured" for anything else (an appliance, electronics, metal, plastic, ceramic)."""
+    one of no stated material) and a workpiece (clamped, or part of a kit); "shattered" for glass, clamped or not (a
+    window, a mirror, a screen); "punctured" for anything else (an appliance, electronics, metal, plastic, ceramic)."""
     category, material = rec.get("category"), str(rec.get("material") or "wood")
-    if category in ("wall", "wall_surface") or any(rec.get(k) for k in ("wall_material", "clamped", "assembly")):
+    if category in ("wall", "wall_surface") or rec.get("wall_material"):
         return None
     if material.startswith("glass") or category in ("window", "mirror", "tv", "monitor"):
         return "shattered"
+    if rec.get("clamped") or rec.get("assembly"):
+        return None
     sound = (material in TAKES_HOLES or rec.get("paintable")) and not rec.get("electronic") and category != "appliance"
     return None if sound else "punctured"
 
