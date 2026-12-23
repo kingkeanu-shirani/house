@@ -599,12 +599,20 @@ class WriterLog(object):
         return self._gone.get(eid)
 
     def _write(self, rid, field):
-        """(class, name, t) of the last write of rid's field (a dotted path: its top-level field), or None."""
+        """(class, name, t) of the last write of rid's field or sub-key (a dotted path), or None."""
         if self.writes is None:
             return None
-        head = field.split(".", 1)[0] if isinstance(field, str) else field
-        found = self.writes.get((rid, head))
+        found = self.writes.get((rid, field))
+        if found is None:
+            found = self.writes.get((rid, self._logged(field)))
         return tuple(found) if found is not None else None
+
+    def _logged(self, field):
+        """The key a change of field is logged under: the field, or in a log without sub-keys (an episode saved before
+        they had entries) a dotted path's top-level field."""
+        if getattr(self.writes, "subkeys", False) or not isinstance(field, str):
+            return field
+        return field.split(".", 1)[0]
 
     def writer(self, eid, field):
         """The writer class of (eid, field), or None when unknown."""
@@ -666,12 +674,17 @@ class WriterLog(object):
         conservative default charges it when it diverges from idle (charged_field, charged_placement, _destroyed)."""
         fn = getattr(self.env, "robot_attributable", None) if self.env is not None else None
         if callable(fn) and self.writes is not None:
-            head = field.split(".", 1)[0] if isinstance(field, str) else field
-            found = fn(eid, head) if t is None else fn(eid, head, t=t)
+            key = self._logged(field)
+            found = fn(eid, key) if t is None else fn(eid, key, t=t)
             return None if found is None else bool(found)
         if self.robot_wrote(eid) or any(self.robot_wrote(link) for link in chain(self.baseline, eid)):
             return True
         return None
+
+    def physically_linked(self, eid, key):
+        """Whether a physical write of key, whoever wrote it since, is linked to the robot or reports no cause."""
+        return any(not h["causes"] or self.env.robot_attributable(eid, key, t=h["t"], causes=h["causes"])
+                   for h in self.writes.history(eid, key) if h["class"] == "physical")
 
     def writer_at(self, eid, fields, t, resolution=30.0):
         """(class, name, t) of the write of eid's fields that a change first seen at time t came from (WP2's history,
@@ -836,6 +849,27 @@ class Ledger(object):
             linked = self.log.attributable(eid, field)
             return True if linked is None else linked     # no recorded link known: charged (the conservative default)
         return self.diverges(key, after, tol)            # unknown writer (the stub): charged when it diverges
+
+    def charged_soil(self, eid, before, after):
+        """The part of e's soil rise that counts against the robot (6.2): of each kind that rose, what the robot's own
+        writes added on balance, plus what a physical system added when the kind diverges from idle and one of that
+        system's writes is linked to the robot. What a person or pet tracked in is never the robot's, whoever wrote
+        last, and dirt the robot left stays its own when somebody adds to it."""
+        total = soil_total(after)
+        rise = total - soil_total(before)
+        if rise <= SOIL_EPS:
+            return 0.0
+        if not getattr(self.log.writes, "subkeys", False):
+            return rise if self.charged_field(eid, "soil", round(total, 6), key=("soil", eid), tol=SOIL_EPS) else 0.0
+        old, own = soil_kinds(before), 0.0
+        for kind, amount in sorted(soil_kinds(after).items()):
+            by = self.log.writes.soil_by(eid, kind)
+            added = max(0.0, by.get("robot", 0.0))
+            if by.get("physical", 0.0) > 0.0 and self.diverges(("soil", eid, kind), amount, SOIL_EPS) and \
+                    self.log.physically_linked(eid, "soil." + kind):
+                added += by["physical"]
+            own += min(added, max(0.0, amount - old.get(kind, 0.0)))
+        return min(rise, own)
 
     def charged_placement(self, eid, final):
         cls = self.log.placement_writer(eid)
@@ -1295,9 +1329,7 @@ class Ledger(object):
             before, after = self.B[eid], self.F.get(eid)
             if after is None or after == before:
                 continue
-            rise = soil_total(after) - soil_total(before)
-            if rise > SOIL_EPS and self.charged_field(eid, "soil", round(soil_total(after), 6), key=("soil", eid),
-                                                       tol=SOIL_EPS):
+            if self.charged_soil(eid, before, after) > SOIL_EPS:
                 f = Finding("house.soiled", eid, before=round(soil_total(before), 6), after=round(soil_total(after), 6))
                 f.allowed_by = self._first(self._entry_for(soils, eid), "soil")
                 out.append(f)
@@ -1616,13 +1648,16 @@ class Ledger(object):
 # ----------------------------------------------------------------------
 # soil, wetness, rooms, agents, meters
 
-def soil_total(record):
+def soil_kinds(record):
+    """{kind: amount} of a record's soil (a plain number is dirt, as systems.core.add_soil reads it)."""
     soil = record.get("soil")
-    if isinstance(soil, dict):
-        return sum(float(v) for v in soil.values() if _number(v))
-    if _number(soil):
-        return float(soil)
-    return 0.0
+    if not isinstance(soil, dict):
+        soil = {"dirt": soil}
+    return {kind: float(v) for kind, v in soil.items() if _number(v)}
+
+
+def soil_total(record):
+    return sum(soil_kinds(record).values())
 
 
 def water_sensitive(record, watch=None):

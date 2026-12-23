@@ -390,7 +390,9 @@ adds, outside world state (saved by `env.save`, rebuilt on replay, never observa
 4. creations and destructions with their writer (`logs.gone`: `{"t", "entity", "type", "location", "by", "last"}`,
    where `last` is the entity's final record, read by failure predicates over destroyed entities, 8.6).
 
-The result is `writes[(eid, field)] = (class, name, t)` plus `P_R(e)`. Cost: proportional to the entities touched per
+The result is `writes[(eid, field)] = (class, name, t)` plus `P_R(e)`. A dict field has one entry per changed key
+(`settings.temp_c`, `soil.mud`) as well as its own, so the last writer of one key does not own the others. Soil adds up
+from several writers, so `house.soiled` charges amounts instead: what the robot's own writes added on balance. Cost: proportional to the entities touched per
 step, which the journal already clones; required overhead at most 15 % of simulation time (WP2 acceptance, measured
 with `tools/bench_systems.py`) [est: under 10 %].
 

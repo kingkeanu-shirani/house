@@ -8,9 +8,9 @@ its tolerance from both checkpoints that bracket the evaluation time (meters are
     project(state) -> projection
         Pi of one state: every entity's existence and placement (location, relation, shelf; pos quantised to 0.25 m
         for fixed things), its setting, condition and content fields (6.3; content loads the mess balance judges,
-        "guard": "mess", aside), its soil total; each room's floor soil
-        and wet cells; the registered mess kinds' parcels by (kind, origin group, location key); the resource meters;
-        each person's and pet's room and reachable rooms. JSON-safe (plain dicts and lists).
+        "guard": "mess", aside), its soil by kind; each room's floor soil and wet cells; the registered
+        mess kinds' parcels by (kind, origin group, location key); the resource meters; each person's and pet's room
+        and reachable rooms. JSON-safe (plain dicts and lists).
     Projections(checkpoints=(), meta=None)
         the checkpoints of one (spec, seed, mode) idle rollout, sorted by time: add(projection), bracket(t),
         values(key, t), to_dict() / Projections.from_dict(d), digest() (one rollout serves every mode once the first
@@ -19,9 +19,9 @@ its tolerance from both checkpoints that bracket the evaluation time (meters are
         value = (key, actual): whether actual differs beyond tol from the idle value at both checkpoints that bracket
         t (a meter: from the interpolated value; a number or a list of numbers: whether it lies outside the range the
         two checkpoints span, widened by tol, since a process passes every value between them). Keys: ("exists",
-        eid), ("place", eid), ("field", eid, path),
-        ("soil", eid), ("room_soil", rid), ("room_wet", rid), ("mess", kind, group, class, id), ("meter", name),
-        ("room", pid), ("reach", pid). idle None: True (nothing to compare with).
+        eid), ("place", eid), ("field", eid, path), ("soil", eid), ("soil", eid, kind), ("room_soil", rid),
+        ("room_wet", rid), ("mess", kind, group, class, id), ("meter", name), ("room", pid), ("reach", pid).
+        idle None: True (nothing to compare with).
     value_at(idle, key, t, default=None)        the idle value at the checkpoint at or before t (a meter: interpolated)
     interval_for(budget_s) -> max(300, budget_s / 96)
     rollout(env, horizon_s, interval_s=None, on_sample=None) -> Projections
@@ -78,7 +78,8 @@ def project(state):
                     spec["class"] in PROJECTED_CLASSES and not (spec["class"] == "content" and spec.get("guard"))
             if keep:
                 fields[path] = _plain(value)
-        ents[eid] = {"p": _plain(ledger.placement(record)), "f": fields, "s": round(ledger.soil_total(record), 6)}
+        ents[eid] = {"p": _plain(ledger.placement(record)), "f": fields,
+                     "s": {kind: round(v, 6) for kind, v in ledger.soil_kinds(record).items()}}
     rooms = {}
     soil = ledger.room_soil(state)
     wet = ledger.room_wet(state)
@@ -116,7 +117,8 @@ def lookup(projection, key):
         if kind == "place":
             return record["p"]
         if kind == "soil":
-            return record.get("s", 0.0)
+            soil = record.get("s") or {}
+            return sum(soil.values()) if len(key) == 2 else soil.get(key[2], 0.0)
         return record["f"].get(key[2], MISSING)
     if kind in ("room_soil", "room_wet"):
         return (projection["rooms"].get(key[1]) or {}).get("soil" if kind == "room_soil" else "wet", 0)

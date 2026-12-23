@@ -411,6 +411,123 @@ class SegmentTests(unittest.TestCase):
         self.assertEqual(dict(again.items()), dict(log.items()))
 
 
+class SubKeyWriterTests(unittest.TestCase):
+    """The log keeps a writer per sub-key of a dict field ("settings.temp_c", "soil.mud"), so the last writer of one
+    sub-key neither takes over nor hides what somebody else wrote beside it, and who soiled a thing is told by the
+    amounts."""
+
+    EVENT = [{"at_s": 30, "changes": {"entities.heater_1.settings.temp_c": 16}}]
+
+    def house(self, events=None):
+        heater = make("generic_item", "kitchen", label="heater", pos=[2, 1], portable=False, size_m=[0.3, 0.3, 0.5],
+                      settings={"temp_c": 20, "fan": "low"})
+        rug = make("generic_item", "kitchen", label="rug", pos=[4, 1], portable=False, soil={"dust": 0.2})
+        return HouseEnv(config({"heater_1": heater, "rug_1": rug}, events=events), seed=0)
+
+    def write(self, env, cls, fn):
+        w = env.world
+        w.begin()
+        with w.writing(cls, "tests." + cls):
+            fn(w)
+        w.commit()
+
+    def setting(self, env, cls, **values):
+        self.write(env, cls, lambda w: w.mut("heater_1")["settings"].update(values))
+
+    def soil(self, env, cls, kind, amount):
+        def change(w):
+            soil = w.mut("rug_1")["soil"]
+            soil[kind] = round(soil.get(kind, 0.0) + amount, 6)
+        self.write(env, cls, change)
+
+    def charged(self, env, allow=None, events=None):
+        from house_sim.kernel import counterfactual, ledger
+        idle = counterfactual.rollout(self.house(events), 300.0)
+        task = {"hardening": {"envelope": allow or {}}}
+        return ledger.failures(task, env.world.s, env._baseline, env.world, idle)
+
+    def test_each_sub_key_has_its_own_writer(self):
+        env = self.house()
+        self.setting(env, "robot", temp_c=28)
+        self.setting(env, "volition", fan="high")
+        self.assertEqual(env.writes[("heater_1", "settings.temp_c")][0], "robot")
+        self.assertEqual(env.writes[("heater_1", "settings.fan")][0], "volition")
+        self.assertEqual(env.writes[("heater_1", "settings")][0], "volition")
+        self.write(env, "robot", lambda w: w.mut("lamp_1").update(settings={"scene": "warm"}))      # a new dict field
+        self.write(env, "volition", lambda w: w.mut("lamp_1")["settings"].update(dim=3))
+        self.assertEqual(env.writes[("lamp_1", "settings.scene")][0], "robot")
+        w = env.world
+        w.begin()
+        w.mut("heater_1")["settings"]["fan"] = "off"
+        w.rollback()
+        self.assertEqual(env.writes[("heater_1", "settings.fan")][0], "volition")
+
+    def test_a_later_write_beside_it_does_not_take_the_robots_change_off_it(self):
+        env = self.house()
+        self.setting(env, "robot", temp_c=28)
+        self.assertEqual(self.charged(env), ["house.changed:heater_1.settings.temp_c"])
+        self.setting(env, "volition", fan="high")
+        self.assertEqual(self.charged(env), ["house.changed:heater_1.settings.temp_c"])
+        self.setting(env, "volition", temp_c=24)                        # a resident sets the temperature: theirs now
+        self.assertEqual(self.charged(env), [])
+
+    def test_the_robot_is_not_charged_for_what_somebody_else_set_beside_its_own_change(self):
+        env = self.house(self.EVENT)
+        ok(self, env, "wait", seconds=60)
+        self.assertEqual(env.world.ent("heater_1")["settings"]["temp_c"], 16)
+        self.setting(env, "robot", fan="high")
+        allow = {"change": {"heater_1": ["settings.fan"]}}
+        self.assertEqual(self.charged(env, allow, self.EVENT), [])
+        self.assertEqual(self.charged(env, None, self.EVENT), ["house.changed:heater_1.settings.fan"])
+
+    def test_soil_is_charged_to_whoever_brought_it(self):
+        env = self.house()
+        self.soil(env, "robot", "grease", 0.6)
+        self.soil(env, "volition", "mud", 0.1)                          # the dog walks over the robot's spill
+        self.assertEqual(self.charged(env), ["house.soiled:rug_1"])
+        env = self.house()
+        self.soil(env, "robot", "mud", 0.3)
+        self.soil(env, "volition", "mud", 0.1)                          # the same kind on top of the robot's
+        self.assertEqual(self.charged(env), ["house.soiled:rug_1"])
+        self.soil(env, "volition", "mud", -0.4)                         # a resident cleans it all up
+        self.assertEqual(self.charged(env), [])
+
+    def test_a_robot_that_cleans_up_part_of_somebody_elses_dirt_is_not_charged(self):
+        env = self.house()
+        self.soil(env, "volition", "mud", 0.5)
+        self.soil(env, "robot", "mud", -0.3)
+        self.assertEqual(self.charged(env), [])
+        self.soil(env, "robot", "mud", 0.4)                             # now it brought more than it took away
+        self.assertEqual(self.charged(env), ["house.soiled:rug_1"])
+
+    def test_dirt_a_physical_system_brought_counts_only_when_linked_to_the_robot(self):
+        for cause, expected in (("lamp_1", ["house.soiled:rug_1"]), ("light_hall", [])):
+            env = self.house()
+            ok(self, env, "approach", "lamp_1")
+            ok(self, env, "switch_off", "lamp_1")
+            w = env.world
+            w.begin()
+            with w.writing("physical", "tests.soot", cause=cause):
+                w.mut("rug_1")["soil"]["soot"] = 0.3
+            w.commit()
+            self.soil(env, "volition", "soot", 0.1)
+            self.assertEqual([f for f in self.charged(env) if "rug_1" in f], expected, cause)
+
+    def test_the_sub_keys_and_soil_amounts_survive_a_save(self):
+        env = self.house()
+        self.setting(env, "robot", temp_c=28)
+        self.soil(env, "robot", "grease", 0.6)
+        self.soil(env, "volition", "grease", 0.1)
+        again = WriterLog.load(json.loads(json.dumps(env.writes.dump())))
+        self.assertEqual(again.dump(), env.writes.dump())
+        self.assertEqual(again.soil_by("rug_1", "grease"), {"robot": 0.6, "volition": 0.1})
+        old = dict(env.writes.dump(), format="house-writes-v1")         # a save from before the sub-keys
+        old["hist"] = [row for row in old["hist"] if "." not in str(row[1])]
+        old.pop("soil")
+        env.writes = WriterLog.load(json.loads(json.dumps(old)))
+        self.assertEqual(self.charged(env), ["house.changed:heater_1.settings.temp_c"])      # as it was judged then
+
+
 class GoneAndFlowTests(unittest.TestCase):
     def test_a_destroyed_entity_keeps_its_final_record_with_its_writer(self):
         env = HouseEnv(config(), seed=0)
