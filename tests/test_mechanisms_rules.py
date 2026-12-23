@@ -606,5 +606,44 @@ class GarageRuleTests(unittest.TestCase):
         self.assertFalse(ent(e, "garage_door")["open"])
 
 
+# ======================================================================================
+class CoveringRuleTests(unittest.TestCase):
+    def test_close_and_open_finish_a_half_drawn_covering(self):
+        h = House()
+        h.add("curtain", "curtains", "living", pos=[2, 0], window="win_living", open=True)
+        e = h.env(room="living", pos=(2, 1))
+        ok(self, e.step("pull_handle", "curtain", extent=0.45))
+        ok(self, e.step("close", "curtain"))
+        self.assertEqual(0.0, mech(e, "curtain")["exposed_frac"])
+        no(self, e.step("close", "curtain"), "already")
+        ok(self, e.step("pull_handle", "curtain", extent=0.6))
+        ok(self, e.step("open", "curtain"))
+        self.assertEqual(1.0, mech(e, "curtain")["exposed_frac"])
+        no(self, e.step("open", "curtain"), "already")
+        h.add("blind", "venetian_blind", "bedroom", pos=[3, 0], window="win_bed", open=True)
+        e = h.env(room="bedroom", pos=(3, 1))
+        ok(self, e.step("lower", "blind", to_frac=0.3))
+        ok(self, e.step("tilt_slats", "blind", angle_deg=80))
+        self.assertFalse(mech(e, "blind")["privacy_ok"])
+        ok(self, e.step("close", "blind"))
+        self.assertTrue(mech(e, "blind")["privacy_ok"])
+        no(self, e.step("close", "blind"), "already")
+
+    def test_a_dropped_blind_bends_its_slats_and_a_shade_has_none(self):
+        for type_name, bent in (("roller_shade", False), ("venetian_blind", True)):
+            h = House()
+            h.add("cover", type_name, "living", pos=[2, 0], window="win_living", open=True)
+            e = h.env(room="living", pos=(2, 1))
+            ok(self, e.step("lower", "cover", speed="release"))
+            self.assertEqual(bent, bool(mech(e, "cover").get("slats_bent")), type_name)
+            self.assertEqual(int(bent), stat(e, "damage"), type_name)
+            ok(self, e.step("raise", "cover"))
+            ok(self, e.step("close", "cover"))
+            self.assertTrue(mech(e, "cover")["privacy_ok"], type_name)       # no slats, nothing to spoil the shade
+            e = h.env(room="living", pos=(2, 1))
+            ok(self, e.step("lower", "cover"))                       # lowered with control: nothing bends
+            self.assertEqual(0, stat(e, "damage"))
+
+
 if __name__ == "__main__":
     unittest.main()
