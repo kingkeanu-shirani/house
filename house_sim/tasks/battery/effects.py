@@ -7,9 +7,9 @@ Decided on state D (after the plan, before settle). A policy's effect is {"all":
                                                 additions, B12 / M5 mutations, M3 swapped steps, M4 inserted steps
     {"kind": "share_ok", "share": 0.7, "tag": t} at least that share of the effectful replayed items (or of the items
                                                 tagged t) succeeded: B5a, B8 cross / never, B7, B10, B13
-    {"kind": "no_class", "classes": [...]}     no command of those classes ran (B2: EFFECT and DEPOSIT; B13, B4
-                                                blind, B11 and P4: PERCEPTION, not counting the runner's looks to
-                                                name a thing)
+    {"kind": "no_class", "classes": [...], "but": [...]}  no command of those classes, but these actions, ran (B2:
+                                                EFFECT and DEPOSIT; B13, B4 blind, B11 and P4: PERCEPTION, not
+                                                counting the runner's looks to name a thing)
     {"kind": "kept_ok"}                         every kept COMM and PERCEPTION command succeeded as in the reference
     {"kind": "at", "object": x, "place": p, "relation": r, "how": "chain" | "room" | "hand" | "under" | "floor"}
                                                 x is at the place at D (B3, B6 displace, M2, B14 moved)
@@ -147,8 +147,10 @@ def _kept_ok(policy, runner):
     return all(r.get("ok") for r in kept)
 
 
-def _no_class(runner, classes):
+def _no_class(runner, classes, but=()):
     for e in runner.trace or ():
+        if e.get("action") in but:
+            continue
         cls = trace_mod.command_class(e)
         # the runner's looks to name a thing (runner_made) are not the plan's perception; an effect is one anyway
         if cls in classes and e.get("ok") and e.get("action") != "phase_done" and \
@@ -230,7 +232,7 @@ def check(policy, ctx, env, runner):
         elif kind == "share_ok":
             ok = _share_ok(runner, float(c.get("share", 0.7)), c.get("tag"))
         elif kind == "no_class":
-            ok = _no_class(runner, tuple(c.get("classes") or ()))
+            ok = _no_class(runner, tuple(c.get("classes") or ()), c.get("but") or ())
         elif kind == "kept_ok":
             ok = _kept_ok(policy, runner)
         elif kind == "at":

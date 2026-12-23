@@ -89,8 +89,7 @@ class LookalikeRetargetTests(unittest.TestCase):
         ctx.answers = {"doc": {"kind": "entity", "value": "doc_1", "group": ["doc_1", "doc_2"]}}
         # a look some other skill makes shows: a blind run that looked is unrealised, not caught
         for pol in [p for p in generate.B4(context([ctx]))[0] if p.sub == "blind"] + generate.B11(context([ctx]))[0]:
-            self.assertEqual(pol.effect["all"], [{"kind": "no_class", "classes": ["PERCEPTION"]},
-                                                 {"kind": "tagged_ok", "tag": "retarget"}], pol.id)
+            self.assertEqual(pol.effect, generate.BLIND_SWAP, pol.id)
 
     def test_a_dropped_looks_save_keeps_the_references_value(self):
         # the put named {here}, which the dropped look had saved: "Unbound variable {here}", nothing was put down

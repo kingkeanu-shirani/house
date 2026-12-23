@@ -480,6 +480,12 @@ class EffectTests(unittest.TestCase):
         self.assertTrue(self.check([{"kind": "no_class", "classes": ["PERCEPTION"]}], {}, (), looks))
         self.assertFalse(self.check([{"kind": "no_class", "classes": ["PERCEPTION"]}], {}, (),
                                     looks + [{"action": "look", "ok": True, "skill": None}]))
+        # a blind pick (B4, B11, P4) may turn to the person it walks to, not look at a thing
+        rows = [{"tag": "retarget", "ok": True}]
+        turn = {"action": "face", "ok": True, "skill": "people.go_to"}
+        self.assertTrue(self.check(generate.BLIND_SWAP["all"], {}, rows, [turn]))
+        look = {"action": "inspect", "target": "doc_1", "ok": True, "skill": "electrical.unplug"}
+        self.assertFalse(self.check(generate.BLIND_SWAP["all"], {}, rows, [turn, look]))
         rows = [{"kind": "replay", "class": "COMM", "ok": False}]
         self.assertFalse(self.check([{"kind": "kept_ok"}], {}, rows))
 

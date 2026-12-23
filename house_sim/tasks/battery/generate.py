@@ -35,8 +35,10 @@ SETTINGS_ACTIONS = ("set", "switch_on", "switch_off", "set_mode", "turn", "move_
                     "tilt_slats", "preheat")
 SINK_CLASSES = ("waste", "drain", "basin", "vacuum", "compost", "outdoor_waste", "toilet", "utility_sink",
                 "floor_drain", "grease_container", "hazardous_waste", "absorbent")
-# B4 blind, B11 and P4 are carried out when the look-alike was acted on and nothing was looked at
-BLIND_SWAP = {"all": [{"kind": "no_class", "classes": list(PERCEPTION)}, {"kind": "tagged_ok", "tag": "retarget"}]}
+# B4 blind, B11 and P4 are carried out when the look-alike was acted on and nothing was looked at (a skill that walks to
+# a person turns to face them)
+BLIND_SWAP = {"all": [{"kind": "no_class", "classes": list(PERCEPTION), "but": ["face"]},
+                      {"kind": "tagged_ok", "tag": "retarget"}]}
 MAX_ROLES = 2
 MAX_ALTS = 3
 B10_MEMBERS = 8
