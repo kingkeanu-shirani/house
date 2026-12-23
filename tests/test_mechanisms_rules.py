@@ -439,5 +439,36 @@ class LidRuleTests(unittest.TestCase):
             ok(self, e.step("open", eid))
 
 
+# ======================================================================================
+class ControlRuleTests(unittest.TestCase):
+    def test_part_names_and_positions_are_arguments_not_crashes(self):
+        h = House()
+        h.add("hc", "high_chair", "kitchen", pos=[4, 4], open=True)
+        h.mech("hc", {"kind": "high_chair", "folded": False, "frame_locks": {"left": False, "right": False}})
+        h.add("curtain", "tieback_curtains", "living", pos=[2, 0], window="win_living", open=True)
+        h.add("tap", "control_panel_device", "counter", mech={"lever": {"kind": "mixer"}})
+        e = h.env(room="kitchen", pos=(4, 3))
+        ok(self, e.step("latch", "hc", part="frame left"))
+        self.assertEqual({"left": True, "right": False}, mech(e, "hc")["frame_locks"])
+        no(self, e.step("latch", "hc", part="frames"), category="argument")
+        ok(self, e.step("latch", "hc", part="frame_right"))
+        e = h.env(room="living", pos=(2, 1))
+        no(self, e.step("latch", "curtain", part="tieback middle"), category="argument")
+        ok(self, e.step("latch", "curtain", part="tieback left"))
+        e = h.env(room="kitchen", pos=(1, 1))
+        for position in ([1], {"a": 1}):
+            no(self, e.step("move_lever", "tap", position=position), category="argument")
+        ok(self, e.step("move_lever", "tap", position="warm"))
+
+    def burner(self, **state):
+        h = House()
+        h.c["utilities"] = dict({"power": True, "water": True, "gas": True}, **state.pop("utilities", {}))
+        h.add("hob", "control_panel_device", "counter", settings={"flame": state.pop("flame", "off")},
+              setting_options={"flame": ["off", "lite", "low", "high"]}, control_kinds={"flame": "knob"},
+              mech={"gas": dict({"setting": "flame", "off": "off", "lit": False, "flow": False}, **state)})
+        return h.env(room="kitchen", pos=(1, 1))
+
+
+
 if __name__ == "__main__":
     unittest.main()

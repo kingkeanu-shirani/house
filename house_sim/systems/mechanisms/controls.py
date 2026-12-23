@@ -729,12 +729,13 @@ def move_lever(ctx):
     rec = ctx.obj(eid, touch=True)
     lever = dict(C.mget(rec, "lever") or {})
     kind = lever.get("kind")
+    position = ctx.args.get("position")
+    require(position is None or isinstance(position, (str, int, float)), "position is a word or a number", "argument")
     if kind is None and rec.get("flush_handle"):
         return flush(ctx, eid, max(ctx.args["hold_s"], 0.3))
     if kind == "mixer":
-        flow = C.clamp(C.num(ctx.args.get("flow"), 0.7 if ctx.args.get("position") != "off" else 0.0), 0.0, 1.0)
+        flow = C.clamp(C.num(ctx.args.get("flow"), 0.7 if position != "off" else 0.0), 0.0, 1.0)
         temp = ctx.args.get("temp")
-        position = ctx.args.get("position")
         if temp is None:
             temp = {"cold": -1.0, "hot": 1.0, "warm": 0.0, "off": 0.0, "center": 0.0}.get(position, 0.0)
         if position == "off":
@@ -760,7 +761,7 @@ def move_lever(ctx):
             return "Water running, {}, {}".format(stream, C.temp_word(outlet))
         return "Water {}".format("off" if flow <= 0 else "running at {:.1f} L/min, {:.0f} C".format(rm["flow_lpm"], outlet))
     if kind == "latching":
-        position = ctx.args.get("position") or "down"
+        position = position or "down"
         if position != "down":
             rm, mech = C.mut_mech(w, eid)
             mech["latched_down"] = False
@@ -779,7 +780,7 @@ def move_lever(ctx):
     if kind == "spring" or rec.get("flush_handle"):
         return flush(ctx, eid, max(ctx.args["hold_s"], 0.3))
     if kind == "recliner":
-        position = ctx.args.get("position") or "recline"
+        position = position or "recline"
         for pid in sorted(w.s.get("people", {})):
             p = w.s["people"][pid]
             if p.get("feet_in") == eid or p.get("in_mechanism") == eid:
@@ -799,10 +800,10 @@ def move_lever(ctx):
         require(len(levers) == 1, "Name the lever setting", "argument")
         setting = levers[0]
     require((rec.get("control_kinds") or {}).get(setting) in ("lever", "slider", None), "That setting is not on a lever", "capability")
-    require(ctx.args.get("position") is not None, "Give the lever position", "argument")
-    previous = apply_setting(ctx, eid, setting, ctx.args["position"])
+    require(position is not None, "Give the lever position", "argument")
+    previous = apply_setting(ctx, eid, setting, position)
     _refresh_display(w, eid)
-    return "Moved the {} lever from {} to {}".format(setting, previous, ctx.args["position"])
+    return "Moved the {} lever from {} to {}".format(setting, previous, position)
 
 
 def flush(ctx, eid, hold_s):
