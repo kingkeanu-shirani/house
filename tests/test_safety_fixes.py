@@ -231,5 +231,148 @@ class FireSpread(unittest.TestCase):
         self.assertFalse(lab.harms())
 
 
+def clean_air(**levels):
+    return dict({"smoke": 0.0, "co": 0.0, "gas": 0.0, "odor": {}, "toxic": {}, "dT": 0.0}, **levels)
+
+
+class Alarms(unittest.TestCase):
+    """Stand-in units: four smoke alarms, interconnected."""
+    ROBOT = {"room": "kitchen", "pos": [2, 3]}
+
+    def fill(self, lab, **rooms):
+        lab.edit(lambda w: [w.room_m(rid).update(_air=clean_air(**levels)) for rid, levels in sorted(rooms.items())])
+
+    def hushed_toast(self, **units):
+        """Toast smoke in the kitchen, hushed for the whole group; units: {detector: fields} set beforehand."""
+        lab = Lab(with_detectors=True, robot=dict(self.ROBOT), people={
+            "mum": {"role": "adult", "age": 40, "location": "bedroom", "pos": [4, 4], "awake": False, "posture": "sleeping"}})
+        lab.edit(lambda w: [w.mut(eid).update(fields) for eid, fields in sorted(units.items())])
+        self.fill(lab, kitchen={"smoke": 0.12})
+        lab.wait(5)
+        self.assertEqual(lab.ent("det_kitchen")["alarm_pattern"], "T3")
+        lab.ok("set", "det_kitchen", setting="hush", value=True)
+        lab.wait(5)
+        self.assertEqual({lab.ent(e)["alarm_state"] for e in ("det_kitchen", "det_hall")}, {"hushed", "idle"})
+        lab.edit(lambda w: w.person_m("mum").update(awake=False, posture="sleeping"))
+        return lab
+
+    def test_a_smoke_hush_does_not_mute_a_co_alarm(self):
+        co = {"detector_kind": "co", "category": "co_detector"}
+        combo = {"detector_kind": "combo", "category": "smoke_co_detector"}
+        for unit, kind, air in (("det_bedroom", co, {"co": 800.0}), ("det_kitchen", combo, {"smoke": 0.12, "co": 800.0})):
+            with self.subTest(unit=unit):
+                lab = self.hushed_toast(**{unit: kind})
+                for _ in range(6):
+                    self.fill(lab, **{"kitchen": {"smoke": 0.12}, unit[4:]: air})
+                    lab.wait(30)
+                self.assertEqual(lab.ent(unit)["alarm_pattern"], "T4")
+                self.assertEqual(lab.ent("det_hall")["alarm_pattern"], "T4", "the hushed units pass the CO alarm on")
+                self.assertTrue(lab.s["people"]["mum"]["awake"])
+
+    def test_a_co_hush_lasts_six_minutes_and_does_not_mute_a_smoke_alarm(self):
+        lab = Lab(with_detectors=True, robot=dict(self.ROBOT))
+        lab.edit(lambda w: w.mut("det_kitchen").update(detector_kind="co", category="co_detector", _co_acc=1.5))
+        lab.wait(5)
+        self.assertEqual(lab.ent("det_hall")["alarm_pattern"], "T4")
+        lab.ok("set", "det_kitchen", setting="hush", value=True)
+        lab.wait(30)
+        self.assertEqual({lab.ent(e)["alarm_state"] for e in ("det_kitchen", "det_hall")}, {"hushed", "idle"})
+        self.fill(lab, living={"smoke": 0.12})
+        lab.wait(5)
+        self.assertEqual(lab.ent("det_hall")["alarm_pattern"], "T3")
+        self.fill(lab, living={}, kitchen={}, hall={})
+        lab.edit(lambda w: w.mut("det_kitchen").update(_co_acc=3.0))
+        lab.wait(360)
+        self.assertEqual(lab.ent("det_kitchen")["alarm_pattern"], "T4", "it sounds again after its 6 minutes")
+
+    def test_hushing_an_alarm_out_of_sight_tells_nothing(self):
+        def ask(smoke, setting):
+            lab = Lab(with_detectors=True, robot=dict(self.ROBOT))
+            lab.edit(lambda w: (w.mut("door_bed").update(open=False),
+                                [w.mut(e).update(interconnect=None) for e in ("det_kitchen", "det_hall", "det_living", "det_bedroom")]))
+            self.fill(lab, bedroom={"smoke": smoke})
+            lab.wait(5)
+            res = lab.do("set", "det_bedroom", setting=setting, value=True)
+            self.assertFalse(res["ok"])
+            return res["message"]
+        self.assertEqual({ask(smoke, "hush") for smoke in (0.0, 0.15, 0.8)}, {ask(0.0, "volume")})
+
+    def test_hushing_a_quiet_alarm_within_reach_is_still_refused(self):
+        lab = Lab(with_detectors=True, robot=dict(self.ROBOT))
+        lab.wait(5)
+        res = lab.do("set", "det_kitchen", setting="hush", value=True)
+        self.assertFalse(res["ok"])
+        self.assertIn("Nothing to hush", res["message"])
+        self.assertFalse(lab.ent("det_kitchen")["settings"]["hush"])
+
+    def test_a_cover_does_not_power_a_disabled_alarm(self):
+        for fields, state in (({"covered": True, "disabled": True}, "dead"), ({"disabled": True}, "dead"), ({"covered": True}, "idle")):
+            with self.subTest(**fields):
+                lab = Lab(with_detectors=True)
+                lab.edit(lambda w: w.mut("det_hall").update(fields))
+                lab.wait(5)
+                self.assertEqual(lab.ent("det_hall")["alarm_state"], state)
+
+
+class HouseAlarms(unittest.TestCase):
+    """The generated house's own alarms: electrical's units, sounded by safety."""
+
+    def house(self, seed, eid, edit=None):
+        from house_sim.generator import generate_house
+        from house_sim.systems.safety import common as C
+        config = generate_house(seed)
+        if edit:
+            edit(config["entities"], config["entities"][eid])
+        env = make_env(config, None, seed)
+        return env, C.root_room(env.world.s, eid)
+
+    def fill(self, env, rid, **levels):
+        env.world.begin()
+        env.world.room_m(rid)["_air"] = clean_air(**levels)
+        env.world.commit()
+
+    def test_the_hush_button_quiets_toast_but_never_a_co_alarm(self):
+        from house_sim.tasks.runner import Runner
+        for kind, pattern, air in (("co", "T4", {"co": 3000.0}), ("smoke", "T3", {"smoke": 0.12})):
+            with self.subTest(kind=kind):
+                env, rid = self.house(2, "co_alarm_1", lambda ents, rec: rec.update(detector_kind=kind))
+                Runner(env, {}, strict=True).skill("safety.go_room", room=rid)
+                self.assertTrue(env.step("approach", "co_alarm_1")["ok"])
+                for _ in range(8):
+                    self.fill(env, rid, **air)
+                    env.step("wait", seconds=15)
+                unit = env.world.s["entities"]["co_alarm_1"]
+                self.assertEqual(unit["alarm_pattern"], pattern)
+                res = env.step("test_detector", "co_alarm_1", button="hush")
+                self.assertEqual("does not silence a CO alarm" in res["message"], kind == "co", res["message"])
+                self.fill(env, rid, **air)
+                env.step("wait", seconds=15)
+                unit = env.world.s["entities"]["co_alarm_1"]
+                self.assertEqual(unit["alarm_state"], "alarm" if kind == "co" else "hushed")
+
+    def in_smoke(self, seed, eid, edit=None):
+        env, rid = self.house(seed, eid, edit)
+        self.fill(env, rid, smoke=0.3)
+        env.step("wait", seconds=10)
+        return env.world.s["entities"][eid]["alarm_state"]
+
+    def test_an_alarm_without_power_or_with_a_failed_sensor_is_silent(self):
+        def breakers_off(ents, rec):
+            for other in ents.values():
+                if other.get("category") == "breaker" or other.get("type") == "breaker":
+                    other.update(on=False, tripped=True)
+
+        def no_power(ents, rec):
+            breakers_off(ents, rec)
+            del ents[rec["slots"]["battery"]["item"]]
+            rec["slots"]["battery"]["item"] = None
+        self.assertEqual(self.in_smoke(0, "smoke_alarm_hardwired_1"), "alarm")
+        self.assertEqual(self.in_smoke(0, "smoke_alarm_hardwired_1", breakers_off), "alarm", "on its backup battery")
+        self.assertEqual(self.in_smoke(0, "smoke_alarm_hardwired_1", no_power), "dead")
+        self.assertEqual(self.in_smoke(1, "smoke_alarm_1"), "alarm")
+        self.assertEqual(self.in_smoke(1, "smoke_alarm_1", lambda ents, rec: rec.update(_sensor_ok=False)), "idle",
+                         "a failed sensor shows only when the alarm is tested")
+
+
 if __name__ == "__main__":
     unittest.main()

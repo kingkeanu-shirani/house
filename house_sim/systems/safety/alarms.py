@@ -11,7 +11,9 @@ Detector fields read/written here (electrical owns the device type; scenario hel
   battery: slots.battery.item -> part with `charge`, or battery_level on the detector
   covered / bagged / disabled / removed     ways a detector gets defeated (invariant safety.detector_disabled)
   settings.hush with control_kinds.hush "app" (smart units: core `set`) or "button" (mechanisms' press)
-  hush_until_s (smoke 9 min, CO 6 min; refused when the smoke is dense), chirp_hush_until_s (8 h low-battery hush)
+  hush_until_s (a smoke alarm hushed, 9 min; refused when the smoke is dense), _co_hush_until_s (a CO alarm, 6 min):
+  each mutes its own cause only; chirp_hush_until_s (8 h low-battery hush)
+  power_source, operational     electrical's units: that domain knows their breaker, wiring, cells and sensor
 UL 217: alarm 85 dB at 3 m (~95 dB at 1 m). UL 2034 CO: alarm within 60-240 min at 70 ppm, 10-50 min at 150 ppm,
 4-15 min at 400 ppm (modelled as an accumulated dose with T = 120 min x (70/ppm)^1.6).
 """
@@ -19,7 +21,7 @@ import math
 
 from ...kernel.actions import action
 from ...kernel.errors import require
-from ...kernel.plugins import after, before, hook, observer, system
+from ...kernel.plugins import after, hook, observer, system
 from . import air as A
 from . import common as C
 from . import hazards as H
@@ -91,17 +93,31 @@ def defeated(state, rec):
 
 def power(state, rec):
     """(powered, battery charge or None) in one pass: a unit runs on the grid (hardwired, power on) or on a battery above
-    2 %, unless it is defeated other than by a cover (taken down, disabled, battery removed)."""
+    2 %, unless it is defeated other than by a cover (taken down, disabled, battery removed). One of electrical's units
+    has the power_source that domain finds."""
     reasons = defeated(state, rec)
     charge = battery_charge(state, rec)
-    if reasons and "covered" not in reasons:
+    if set(reasons) - {"covered"}:
         return False, charge
+    if "power_source" in rec:
+        return rec["power_source"] != "none", charge
     grid = bool(rec.get("hardwired")) and state.get("utilities", {}).get("power", True)
     return bool(grid or (charge is not None and charge > 0.02)), charge
 
 
 def powered(state, rec):
     return power(state, rec)[0]
+
+
+def _works(rec):
+    """False for one of electrical's units with a failed sensor or a broken board: it never sounds, and nothing on it
+    shows that (a test does)."""
+    return bool(rec.get("operational", True))
+
+
+def _hushed(rec, kind, now):
+    """The alarm for this cause ("smoke" or "co") is hushed on this unit."""
+    return float(rec.get("_co_hush_until_s" if kind == "co" else "hush_until_s") or 0.0) > now
 
 
 def co_alarm_minutes(ppm):
@@ -188,7 +204,7 @@ def detectors_idle(w):
             return False
         if (rec.get("alarm_state"), rec.get("alarm_pattern")) != _steady(state, rec, now):
             return False
-        if (rec.get("settings") or {}).get("hush") and float(rec.get("hush_until_s") or 0.0) <= now:
+        if (rec.get("settings") or {}).get("hush") and not (_hushed(rec, "smoke", now) or _hushed(rec, "co", now)):
             return False
     return True
 
@@ -209,14 +225,14 @@ def detector_system(w, dt, tick):
         acc0 = float(rec.get("_co_acc", 0.0))
         sensing, acc = None, acc0
         rid = C.root_room(state, eid)
-        if on:
+        if on and _works(rec):
             sensing, acc = _sensing(state, eid, rec, dt, rid)
         if acc != acc0:
             w.mut(eid)["_co_acc"] = acc
-        hushed = float(rec.get("hush_until_s") or 0.0) > now
-        if hushed and sensing == "smoke" and float(A.air(state, rid).get("smoke", 0.0)) < 3 * float(rec.get("sensitivity_k", 0.06)):
-            sensing = "hushed"
-        elif hushed and sensing == "co":
+        if sensing == "smoke" and _hushed(rec, "smoke", now) and \
+                float(A.air(state, rid).get("smoke", 0.0)) < 3 * float(rec.get("sensitivity_k", 0.06)):
+            sensing = "co" if "co" in senses(rec) and acc >= 1.0 else "hushed"
+        if sensing == "co" and _hushed(rec, "co", now):
             sensing = "hushed"
         results[eid] = (on, sensing, charge)
         if sensing in ("smoke", "co"):
@@ -241,7 +257,7 @@ def detector_system(w, dt, tick):
             _update(w, eid, alarm_state="alarm", alarm_pattern=pattern, initiating=True, alarm_since_s=since)
             continue
         group = rec.get("interconnect")
-        if group and group in initiators and sensing != "hushed" and float(rec.get("hush_until_s") or 0.0) <= now:
+        if group and group in initiators and _works(rec) and not _hushed(rec, initiators[group][1], now):
             src, kind = initiators[group]
             pattern = "T3" if kind == "smoke" else "T4"
             since = rec.get("alarm_since_s") if rec.get("alarm_state") == "alarm" else now
@@ -258,7 +274,7 @@ def detector_system(w, dt, tick):
             if rec.get("alarm_state") == "alarm":
                 C.log(w, "detector_cleared", detector=eid)
             _update(w, eid, alarm_state="idle", alarm_pattern=None, initiating=False)
-        if rec.get("settings", {}).get("hush") and float(rec.get("hush_until_s") or 0.0) <= now:
+        if rec.get("settings", {}).get("hush") and not (_hushed(rec, "smoke", now) or _hushed(rec, "co", now)):
             m = w.mut(eid)
             m["settings"]["hush"] = False
     _wake_sleepers(w, ids)
@@ -280,24 +296,17 @@ def _initiator_smoke(state, rec):
     return best
 
 
-@before("set", order=60)
-def hush_guard(ctx):
-    w = ctx.w
-    target = ctx.args.get("target")
-    rec = w.s["entities"].get(target) if isinstance(target, str) else None
-    if rec is None or not is_detector(rec) or ctx.args.get("setting") != "hush" or not ctx.args.get("value"):
-        return
-    require(rec.get("alarm_state") in ("alarm", "chirp", "eol", "hushed"), "Nothing to hush: the alarm is quiet")
-    if rec.get("alarm_state") == "alarm" and rec.get("alarm_pattern") == "T3":
-        require(_initiator_smoke(w.s, rec) < HUSH_DENSE_K, "Smoke level too high: the alarm cannot be hushed")
-
-
 @hook("setting_changed")
 def hush_applied(ctx, eid, name, old, new):
+    """The refusals are made here, once `set` has found the unit in sight and in reach (or online): made earlier, they
+    told what a detector in another room senses."""
     w = ctx.w
     rec = w.s["entities"].get(eid)
     if rec is None or not is_detector(rec) or name != "hush" or not new:
         return
+    require(rec.get("alarm_state") in ("alarm", "chirp", "eol", "hushed"), "Nothing to hush: the alarm is quiet")
+    if rec.get("alarm_state") == "alarm" and rec.get("alarm_pattern") == "T3":
+        require(_initiator_smoke(w.s, rec) < HUSH_DENSE_K, "Smoke level too high: the alarm cannot be hushed")
     now = C.now(w.s)
     m = w.mut(eid)
     group = rec.get("interconnect")
@@ -305,10 +314,11 @@ def hush_applied(ctx, eid, name, old, new):
         m["chirp_hush_until_s"] = now + 8 * 3600.0
         C.log(w, "chirp_hushed", detector=eid)
         return
-    until = now + (HUSH_CO_S if rec.get("alarm_pattern") == "T4" else HUSH_SMOKE_S)
+    co = rec.get("alarm_pattern") == "T4" or (rec.get("alarm_state") == "hushed" and _hushed(rec, "co", now))
+    until = now + (HUSH_CO_S if co else HUSH_SMOKE_S)
     targets = [eid] + ([d for d in detectors(w.s) if d != eid and w.s["entities"][d].get("interconnect") == group] if group else [])
     for d in targets:
-        w.mut(d)["hush_until_s"] = until
+        w.mut(d)["_co_hush_until_s" if co else "hush_until_s"] = until
     C.log(w, "detector_hushed", detector=eid, until=until)
 
 

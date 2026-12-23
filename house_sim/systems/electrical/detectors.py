@@ -437,7 +437,7 @@ def test_detector(ctx):
         m = w.mut(eid)
         if rec.get("alarm_state") == "alarm":
             smoke = room_smoke(state, C.room_of(state, eid) or "")
-            if rec.get("alarm_cause") == "co":
+            if rec.get("alarm_cause") == "co" or rec.get("alarm_pattern") == "T4":     # (T4: sounded by safety)
                 return "Hush does not silence a CO alarm; ventilate and get everyone out"
             if smoke >= HUSH_MAX_SMOKE:
                 return "Hush rejected: smoke is too dense; this is not a nuisance alarm"
