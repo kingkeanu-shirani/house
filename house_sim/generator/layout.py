@@ -266,7 +266,6 @@ def build_structure(seed, opts, registry):
         if i == 0 and plan["bathrooms"] >= 2:
             ensuite = b.add_room("bathroom", bedroom_floor, label="En-suite bathroom")
             b.connect(rid, ensuite, door_type="door", door_props=door_for("bathroom"))
-            wardrobe_room = None
     shared_baths = plan["bathrooms"] - (1 if plan["bathrooms"] >= 2 else 0)
     for i in range(max(1, shared_baths)):
         rid = b.add_room("bathroom", bedroom_floor, label="Bathroom" if i == 0 else "Bathroom {}".format(i + 1))
