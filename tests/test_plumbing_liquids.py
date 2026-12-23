@@ -4029,6 +4029,22 @@ class Phase1Finish(unittest.TestCase):
             self.assertEqual(stat(e, "spills"), 0 if caught else 1, props)
             self.assertEqual(ent(e, "g")["liquid_l"], 0.0)
 
+    def test_ice_goes_into_an_upright_glass_only(self):
+        for orientation, goes_in in (("upside_down", False), ("on_side", False), ("upright", True)):
+            m = self.kitchen()
+            m.add("bin", "ice_storage_bin", "counter", spos=[0.0, 0.0], ice_g=1500.0, ice_cubes=60)
+            glass(m, "g", "counter", spos=[0.6, 0.0], orientation=orientation)
+            m.add("scoop", "generic_item", "counter", spos=[0.8, 0.0], tool_kind="ice_scoop", capabilities=["scoop"],
+                  label="ice scoop")
+            e = m.env(room="kitchen", pos=[5, 1])
+            ok(self, e.step("pick_up", "scoop"))
+            e.step("open", "bin")
+            r = e.step("fill", "g", source="bin", count=3, tool="scoop")
+            self.assertEqual(r["ok"], goes_in, r["message"])
+            self.assertEqual(bool(ent(e, "g").get("ice_g")), goes_in, orientation)
+            if not goes_in:
+                self.assertIn("upright", r["message"])
+
     def test_a_glass_is_filled_upright(self):
         for orientation in ("upside_down", "on_side"):
             m = self.kitchen()

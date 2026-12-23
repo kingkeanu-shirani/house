@@ -1120,13 +1120,13 @@ def fill(ctx):
     require(source in w.s["entities"], "Unknown source", "argument")
     srec = ctx.obj(source, touch=False)
     V.refuse_novel(ctx, source)         # an unfamiliar source is no tap, dispenser or container to the robot yet
+    require(trec.get("orientation") not in PL.SIDE_ORIENTATIONS + PL.INVERTED_ORIENTATIONS, "Turn it upright first",
+            "precondition")
     if srec.get("ice_g") is not None and (srec.get("ice_bin") or srec.get("ice_tray") or (srec.get("food") or {}).get("kind") == "ice") or (srec.get("food") or {}).get("kind") == "ice":
         from . import ice
         return ice.add_ice(ctx, target, source)
     if trec.get("openable") and not trec.get("open"):
         raise ActionError("Open the {} first".format(trec.get("label", "container")), "precondition")
-    require(trec.get("orientation") not in PL.SIDE_ORIENTATIONS + PL.INVERTED_ORIENTATIONS, "Turn it upright first",
-            "precondition")
     if faucet_source(w, source):
         require(L.holds_liquid(trec) or trec.get("ice_tray") or trec.get("reservoir_l") is not None, "That cannot hold water", "argument")
         return fill_from_fixture(ctx, target, source)
