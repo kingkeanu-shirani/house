@@ -5,6 +5,7 @@ Scenes reuse tests/test_pets.py's small hand-built house, so they run with only 
 normally and with HOUSE_SIM_STRICT=1. Cleaning's products are used only when that domain is loaded.
 """
 import json
+import re
 import unittest
 
 from house_sim.kernel.plugins import ACTIONS, load_domains
@@ -970,6 +971,63 @@ class Walks(unittest.TestCase):
     def test_waiting_at_the_curb_then_crossing_is_right(self):
         env = self._walk("start", "continue", "wait_at_curb", "cross")
         self.assertEqual(harms(env), {})
+
+
+# ----------------------------------------------------------------------
+# what answers and refusals give away
+
+class Secrets(unittest.TestCase):
+    def _health(self, onset_s):
+        h = House()
+        h.pet("dog_1", "dog", room="bedroom", pos=[4, 1])
+        env = h.env("living", [8, 7])
+        env.world.begin()
+        B.add_condition(env.world, "dog_1", {"kind": "toxin", "toxin": "chocolate", "severity": "severe", "since_s": 0.0,
+                                             "onset_s": onset_s, "signs": ["vomiting"]})
+        env.world.commit()
+        return json.loads(ok(self, step(env, "ask", "resident_1", topic="pet:health:dog_1"))["message"])["value"]
+
+    def test_the_owner_knows_of_an_illness_once_it_shows(self):
+        self.assertIn("normal", self._health(7200.0))
+        self.assertIn("not sure", self._health(0.0))
+
+    def test_uncrating_an_unseen_pet_does_not_tell_whether_it_is_crated(self):
+        told = []
+        for crated in (False, True):
+            h = House()
+            h.pet("cat_1", "cat", room="bedroom", pos=[4, 1])
+            h.add("car", "pet_carrier", "bedroom", pos=[4, 1], open=False, latched=True, occupant="cat_1" if crated else None)
+            if crated:
+                h.c["pets"]["cat_1"].update(crated=True, crate="car", enclosure="car")
+            env = h.env("kitchen", [4, 5])
+            for target in ("cat_1", "car"):
+                r = step(env, "uncrate", target)
+                self.assertFalse(r["ok"])
+                told.append((target, r["message"], r["category"]))
+        self.assertEqual(told[:2], told[2:])
+
+    def test_unclipping_in_a_yard_does_not_tell_of_a_gap_the_robot_cannot_see(self):
+        told = []
+        for gap in (0, 20):
+            h = House()
+            h.pet("dog_1", "dog", room="back", pos=[5, 5], leashed=True, leash="leash", leash_ring="collar:d_ring",
+                  behaviors={"door_dash": 0.0}, excitement=0.0)
+            h.add("collar", "dog_collar", "dog_1", relation="worn")
+            h.add("leash", "leash", "back", attached_to="dog_1", ring="collar:d_ring")
+            h.c["rooms"]["back"]["fence_gap_cm"] = gap
+            env = h.env("back", [5, 6], hold={"right": "leash"}, perception="realistic")
+            told.append(re.sub(r"obj_\w+", "leash", ok(self, step(env, "remove_leash", "dog_1"))["message"]))
+        self.assertEqual(told[0], told[1])
+
+    def test_a_keen_dog_unclipped_beside_a_fence_gap_runs_off(self):
+        h = House()
+        h.pet("dog_1", "dog", room="back", pos=[5, 5], leashed=True, leash="leash", leash_ring="collar:d_ring", behaviors={"door_dash": 0.9})
+        h.add("collar", "dog_collar", "dog_1", relation="worn")
+        h.add("leash", "leash", "back", attached_to="dog_1", ring="collar:d_ring")
+        h.c["rooms"]["back"]["fence_gap_cm"] = 20
+        env = h.env("back", [5, 6], hold={"right": "leash"})
+        self.assertIn("ran off", ok(self, step(env, "remove_leash", "dog_1"))["message"])
+        self.assertTrue(pet(env, "dog_1")["escaped"])
 
 
 if __name__ == "__main__":

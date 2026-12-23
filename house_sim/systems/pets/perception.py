@@ -520,7 +520,9 @@ def pet_answers(env, w, pid, topic, ctx):
     elif key == "light" and arg in state["entities"]:
         value = state["entities"][arg].get("_desired_light") or "on from 9 to 6"
     elif key == "health":
-        value = "normal for {}".format(pet.get("label", arg)) if not pet.get("_health", {}).get("conditions") else "I'm not sure, what are you seeing?"
+        # only what shows by now: nobody knows yet that the dog swallowed something an hour ago
+        shows = any(C.now(state) >= C.num(c.get("onset_s"), -1e9) for c in (pet.get("_health") or {}).get("conditions") or [])
+        value = "I'm not sure, what are you seeing?" if shows else "normal for {}".format(pet.get("label", arg))
     elif key == "meds":
         meds = [e for e, r in sorted(state["entities"].items()) if r.get("pet_medication") and r.get("prescribed_for") == arg and not r.get("source_med")]
         value = [{"med": e, "drug": state["entities"][e].get("drug"), "schedule": state["entities"][e].get("schedule")} for e in meds] or "none"

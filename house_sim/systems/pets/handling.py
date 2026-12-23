@@ -189,6 +189,9 @@ def attach_leash(ctx):
                                                             chosen[1].replace("_", " "), status)
 
 
+FENCE_GAP = "in a yard with a gap in the fence"
+
+
 def _unsecured_spot(state, pid):
     pet = state["pets"][pid]
     rid = pet.get("location")
@@ -198,7 +201,7 @@ def _unsecured_spot(state, pid):
         if C.escape_zone(state, other, pet) and C.conn_open(state, conn, pet):
             return "with an open way out to the {}".format(state["rooms"][other].get("label", other))
     if C.is_outdoor(state, rid) and C.num((state["rooms"].get(rid) or {}).get("fence_gap_cm")) > 0:
-        return "in a yard with a gap in the fence"
+        return FENCE_GAP
     return None
 
 
@@ -234,14 +237,16 @@ def remove_leash(ctx):
     danger = _unsecured_spot(state, pid)
     C.log(w, "unleashed", pet=pid, unsafe=danger)
     if danger:
+        # realistic perception: the robot has not seen the gap in the fence, and unclipping does not tell it of one
+        told = "" if danger == FENCE_GAP and C.realistic(ctx) else " " + danger
         dash = max(C.behavior(pet, "door_dash"), C.num(pet.get("escape_risk")), C.num(pet.get("excitement")) * 0.6)
         rid = pet.get("location")
         if C.escape_zone(state, rid, pet) or dash >= 0.5 or ctx.rng.random() < dash:
-            target = rid if C.escape_zone(state, rid, pet) else next(o for o, _c, conn in C.neighbors(state, rid)
-                                                                     if C.escape_zone(state, o, pet) and C.conn_open(state, conn, pet))
+            target = rid if C.escape_zone(state, rid, pet) else next((o for o, _c, conn in C.neighbors(state, rid)
+                                                                      if C.escape_zone(state, o, pet) and C.conn_open(state, conn, pet)), rid)
             B.escape(w, pid, target, via="unclipped leash")
-            return "Unclipped the leash {} - {} ran off".format(danger, pet.get("label", pid))
-        return "Unclipped the leash {} (risky){}".format(danger, note)
+            return "Unclipped the leash{} - {} ran off".format(told, pet.get("label", pid))
+        return "Unclipped the leash{}{}".format(told and told + " (risky)", note)
     return "Unclipped the leash{}".format(note)
 
 
