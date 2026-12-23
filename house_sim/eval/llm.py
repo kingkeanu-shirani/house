@@ -50,6 +50,7 @@ import json
 import os
 import random
 import re
+import sys
 import threading
 import time
 import urllib.parse
@@ -66,6 +67,7 @@ RETRYABLE_STATUS = (408, 409, 425, 429, 500, 502, 503, 504, 529)
 CHARS_PER_TOKEN = 3.0          # deliberately conservative (real text is ~3.5-4 chars/token) for worst-case estimates
 RESERVED_COMMAND_KEYS = ("action", "target", "destination", "params", "note", "thought", "reasoning")
 FROM_PROFILE = "profile"       # the default of an LLMAgent prompt option: its value in the agent's profile
+MAX_NESTING = 20               # levels of a reply's JSON: a command has a few, and copying hundreds fails
 LAST_MESSAGE_CHARS = 2000      # the compact prompt's newest result is cut here, the older ones at max_message_chars
 
 
@@ -761,6 +763,8 @@ def extract_json(text):
             value, _ = decoder.raw_decode(text, match.start())
         except ValueError:
             continue
+        except RecursionError:
+            break
         if isinstance(value, dict):
             if "action" in value:
                 return value
@@ -769,11 +773,24 @@ def extract_json(text):
     return first
 
 
+def _fits(value):
+    """Whether the house can take in a reply's JSON: at most MAX_NESTING levels, and no integer beyond a float's range.
+    More would raise on its way there and end the episode with an error, not with a refused step."""
+    level = [value]
+    for _ in range(MAX_NESTING):
+        if any(type(v) is int and abs(v) > sys.float_info.max for v in level):
+            return False
+        level = [sub for v in level if isinstance(v, (dict, list)) for sub in (v.values() if isinstance(v, dict) else v)]
+        if not level:
+            return True
+    return False
+
+
 def to_command(data):
     """(command dict, note) from a model's structured answer, or (None, None) if it is not a usable command."""
     if isinstance(data, str):
         data = extract_json(data)
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or not _fits(data):
         return None, None
     action = data.get("action")
     if not isinstance(action, str) or not action.strip():
@@ -789,7 +806,9 @@ def to_command(data):
     if isinstance(params, str):
         try:
             params = json.loads(params)
-        except ValueError:
+        except (ValueError, RecursionError):
+            params = None
+        if not _fits(params):
             params = None
     extras = {k: v for k, v in data.items() if k not in RESERVED_COMMAND_KEYS}
     command.update(extras)
