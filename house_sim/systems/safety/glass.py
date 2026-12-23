@@ -14,7 +14,8 @@ clean_shards target=<floor or room> method=pick|sweep|damp_wipe|vacuum [radius=0
   sweep      broom + dustpan held: large and small on hard floors (60 % of slivers stay); poor on carpet
   damp_wipe  damp paper towel / tape (`sliver_pickup` or a wet paper towel) held, crouched: small + slivers
   vacuum     a vacuum held: small + slivers (large pieces cut the hose/bag: vacuum damaged)
-Collected shards go into the held dustpan/box/bag (destination) - then stage_hazardous prep=wrap_label to bundle them.
+Collected shards go into the held dustpan/box/bag (destination: an open container; the vacuum takes them in itself) -
+then stage_hazardous prep=wrap_label to bundle them.
 Loose shards put in a trash bag are a harm (safety.loose_sharps_in_trash). Driving over shards pushes them along the
 cells the robot actually walked (the motion record, cut short by a slip or a stop), never shards that broke during that
 same motion (spreading the field). People/pets stepping on shard cells barefoot get cut (walkers.py, evac, toddler).
@@ -386,6 +387,17 @@ def _damp_pickup(w):
     return None
 
 
+def _require_glass_receiver(ctx, receiver):
+    """The glass goes into something that holds it: a dustpan or an open container, as core `place` judges one (never
+    the floor itself, a pair of gloves or a shut cabinet)."""
+    rec = ctx.w.ent(receiver)
+    ctx.refuse_unfamiliar(receiver)
+    inside = rec.get("container") or rec.get("openable") or rec.get("accepts_in")
+    require(rec.get("dustpan") or rec.get("tool_kind") == "dustpan" or (rec.get("accepts_items") and inside),
+            "That cannot hold the glass: use a dustpan, box or bag")
+    require(not rec.get("openable") or rec.get("open"), "Open it first")
+
+
 @action("clean_shards", params={"target": "target", "method": "str:pick|sweep|damp_wipe|vacuum",
                                 "radius": {"type": "number", "default": 1.0, "min": 0.5, "max": 1.5},
                                 "destination": "?entity"},
@@ -394,6 +406,7 @@ def _damp_pickup(w):
             "dustpan), damp_wipe (damp paper towel/tape for slivers, crouched), vacuum. Shards go into the held "
             "dustpan/box/bag or destination container.")
 def clean_shards(ctx):
+    from . import disposal as D
     w = ctx.w
     state = w.s
     target = ctx.args["target"]
@@ -427,6 +440,7 @@ def clean_shards(ctx):
     else:
         tool = _held_kind(w, "vacuum", "vacuum_cleaner")
         require(tool is not None, "Hold a vacuum", "capability")
+        receiver = receiver or tool         # it sucks the glass into its own bin or bag
         sizes = ("large", "small", "sliver")
     if receiver is None:
         receiver = _held_kind(w, "dustpan", "box", "bag", "container")
@@ -434,6 +448,8 @@ def clean_shards(ctx):
             "capability")
     if receiver not in w.held_items():
         ctx.obj(receiver, touch=True)
+    if method != "vacuum" or receiver != tool:
+        _require_glass_receiver(ctx, receiver)
     pos = tuple(robot.get("pos") or (0, 0))
     floor_mat = state["rooms"][rid].get("floor_material", "tile")
     hard = floor_mat in HARD_FLOORS
@@ -484,6 +500,7 @@ def clean_shards(ctx):
             m["spotted"] = True       # realistic: a sliver nobody saw stays unseen in the dustpan too
         seen_collected += 1 if seen else 0
         collected.append(sid)
+        D.check_disposal(w, sid)      # loose glass straight into the trash is the harm it is by way of a dustpan
     if damaged_tool and tool:
         tm = w.mut(tool)
         tm["damaged"] = True
