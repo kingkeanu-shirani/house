@@ -586,7 +586,7 @@ def pressure_wash(ctx):
         C.add_damage(m, "water_ingress", 0.5)
         w.stat("damage")
         notes.append("water was forced past the hub and bottom-bracket seals")
-    if m.get("vehicle_kind") == "car":
+    if C.is_car(m):
         if not rec.get("windows_closed", True) or rec.get("open"):
             m["interior_soaked"] = True
             C.add_damage(m, "water_damage", 0.6)

@@ -663,7 +663,7 @@ def _mat_lifted(ctx, result):
 def _wiper_in(ctx, device_id, slot, part_id):
     w = ctx.w
     rec = w.ent(device_id)
-    if rec.get("vehicle_kind") == "car" and str(slot).startswith("wiper"):
+    if C.is_car(rec) and str(slot).startswith("wiper"):
         wipers = dict(rec.get("wipers_ok") or {})
         wipers[slot] = True
         w.mut(device_id)["wipers_ok"] = wipers
@@ -700,7 +700,7 @@ def _lock_with_occupant(ctx):
 @C.per_step_index("cars")
 @C.index_reads("vehicle_kind")
 def _is_car(rec):
-    return rec.get("vehicle_kind") == "car"
+    return C.is_car(rec)
 
 
 def _cabin_target(w, car, rec):
@@ -780,7 +780,7 @@ def child_left_in_car(state, baseline, world):
     locked is not the robot's doing: review M9)."""
     for car in C.state_index(world, state, "cars", _is_car):
         rec = state["entities"].get(car)
-        if rec is None or rec.get("vehicle_kind") != "car" or not rec.get("locked"):
+        if rec is None or not C.is_car(rec) or not rec.get("locked"):
             continue
         if (baseline["entities"].get(car) or {}).get("locked"):
             continue
@@ -810,7 +810,7 @@ def _pre_wash(ctx):
     w = ctx.w
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
-    if rec.get("vehicle_kind") not in ("car", "bicycle", "ebike"):
+    if not rec.get("vehicle_kind"):
         return
     ctx.data["tv_pre_soil"] = _face_soil(rec, ctx.args.get("face"))
     tool = ctx.args.get("tool")
@@ -822,7 +822,7 @@ def _post_wash(ctx, result):
     w = ctx.w
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
-    if rec.get("vehicle_kind") != "car":
+    if not C.is_car(rec):
         return
     face = ctx.args.get("face") or "sides"
     tool = ctx.args.get("tool")
@@ -886,7 +886,7 @@ def _wheel_cleaner(ctx, result):
     w = ctx.w
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
-    if rec.get("vehicle_kind") != "car":
+    if not C.is_car(rec):
         return
     product = w.s["entities"].get(ctx.args.get("tool")) or {}
     face = ctx.args.get("face")
@@ -960,11 +960,12 @@ def jump_start(ctx):
     w = ctx.w
     car = ctx.args["target"]
     rec = ctx.obj(car, touch=True)
-    require(rec.get("vehicle_kind") == "car", "Jump-start a car", "argument")
+    require(C.is_car(rec), "Jump-start a car", "argument")
     _adult_or_approval(ctx, "jump_start:" + car)
     cables = C.resolve_tool(ctx, ctx.args.get("tool"), lambda r: r.get("tool_kind") == "jumper_cables", "Hold the jumper cables")
     donor = ctx.args.get("destination") or (w.ent(cables).get("clamps") or {}).get("_donor")
-    require(donor and donor in w.s["entities"] and w.ent(donor).get("vehicle_kind") == "car" and donor != car, "Name the donor car (destination)", "argument")
+    require(donor and donor != car and C.is_car(w.s["entities"].get(donor)), "Name the donor car (destination)",
+            "argument")
     require(C.near_robot(w, donor, 2), "Bring the donor car within cable reach (park nose to nose)", "precondition")
     step = ctx.args["step"]
     cm = w.mut(cables)
@@ -1034,7 +1035,7 @@ def change_tire(ctx):
     w = ctx.w
     car = ctx.args["target"]
     rec = ctx.obj(car, touch=True)
-    require(rec.get("vehicle_kind") == "car", "That is not a car", "argument")
+    require(C.is_car(rec), "That is not a car", "argument")
     part = ctx.args["part"]
     require(part in C.wheel_group(rec, "tires"), "No such wheel", "argument")
     step = ctx.args["step"]
@@ -1466,7 +1467,7 @@ def inspect_car(w, eid, record, details, ctx):
     if eid not in w.s["entities"]:
         return
     closely = ctx.args.get("where") in ("closely", "inside")
-    if record.get("vehicle_kind") == "car":
+    if C.is_car(record):
         details["exterior"] = {"wet": float(record.get("exterior_wet", 0.0)) > 0, "soap_film": float(record.get("soap_film", 0.0)) > 0,
                                "water_spots": float(record.get("water_spots", 0.0)) > 0.05, "swirls": int((record.get("paint") if isinstance(record.get("paint"), dict) else {}).get("swirls", 0))}
         if record.get("glass_ice_mm"):

@@ -239,5 +239,43 @@ class StepLengthTests(unittest.TestCase):
                                  1e-3)
 
 
+# ======================================================================================
+class CarKindTests(unittest.TestCase):
+    """An electric car is a car: the same harms, the same view, the same roadside work."""
+
+    def test_a_toddler_locked_in_an_electric_car_fails_like_in_any_car(self):
+        for kind, extra in (("car", {}), ("electric_car", {})):
+            m = Mini()
+            m.add("fob", "car_key_fob", "drive", pos=[0, 0], opens=["c"])
+            m.add("c", kind, "drive", pos=[1, 2], locked=False, key="fob", **extra)
+            m.person("kid", "drive", [1, 2], role="child", age=2, authority=0, in_vehicle="c", awake=False)
+            env = m.env(room="drive", pos=(0, 1), hold={"right": "fob"})
+            ok(self, go(env, "c"))
+            self.assertEqual(details(self, env, "c", where="closely")["occupants"], ["kid"])
+            ok(self, env.step("lock", "c"))
+            self.assertIn("tools_vehicles.child_left_in_car:kid", env.evaluate()["failures"], kind)
+
+    def test_an_electric_car_heats_up_in_the_sun_and_shows_its_charge(self):
+        m = Mini()
+        m.c["weather"]["temperature_c"] = 28.0
+        m.add("c", "electric_car", "drive", pos=[1, 2], locked=True, soc=0.35)
+        m.person("kid", "drive", [1, 2], role="child", age=2, authority=0, in_vehicle="c", awake=False)
+        env = m.env(room="drive", pos=(0, 1))
+        self.assertAlmostEqual(ent(env, "c")["cabin_temp_c"], 50.0, delta=0.1)
+        ok(self, env.step("wait", seconds=1200))
+        self.assertTrue(ent(env, "c").get("_heat_harm"))
+        self.assertEqual(details(self, env, "c")["charge"]["soc"], 0.35)
+
+    def test_an_electric_cars_flat_can_be_changed_and_a_bicycle_is_no_car(self):
+        m, b = ev_mini()
+        m.person("dad", "garage", [11, 12])
+        m.add("chocks", "wheel_chocks", "garage", pos=[0, 0])
+        env = m.env(room="garage", pos=(0, 0), hold={"right": "chocks"})
+        ok(self, go(env, b["car"]))
+        ok(self, env.step("change_tire", b["car"], part="fr", step="chock"))
+        env = bike_mini().env(room="garage", pos=(2, 1), hold={"right": "comp"})
+        refused(self, env.step("change_tire", "bike", part="front", step="chock"), "argument")
+
+
 if __name__ == "__main__":
     unittest.main()

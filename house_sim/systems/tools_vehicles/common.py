@@ -364,6 +364,14 @@ def wheel_group(rec, key):
     return {k: v for k, v in group.items() if isinstance(v, dict)}
 
 
+CAR_KINDS = ("car", "ev")
+
+
+def is_car(rec):
+    """A car of any drive (`vehicle_kind` "car", or "ev" for an electric one), not a bicycle."""
+    return bool(rec) and rec.get("vehicle_kind") in CAR_KINDS
+
+
 def is_kind(rec, *names):
     if not rec:
         return False
