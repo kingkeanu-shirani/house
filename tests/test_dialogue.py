@@ -423,8 +423,8 @@ class HouseholdRealismTests(unittest.TestCase):
         people = copy.deepcopy(config()["people"])
         people["sam"]["label"] = "Samuel"
         env = task_env("Tidy the living room", perception="realistic", people=people)
-        for about, shown in (("Samuel", "samuel"), ("Zedekiah", "zedekiah"), ("the hallway", "hallway"), ("Hall", "hall"),
-                             ("Rex", "rex"), ("kim", "kim"), ("lab", "lab")):
+        for about, shown in (("Samuel", "samuel"), ("Zedekiah", "zedekiah"), ("the hallway", "hallway"),
+                             ("Hall", "hall"), ("Rex", "rex"), ("kim", "kim"), ("lab", "lab")):
             self.assertEqual(ask(env, "ann", aspect="status", about=about)[1]["about"], shown, about)
         self.assertEqual(env.world.s["dialogue"]["ann"]["last"]["subject"]["id"], "lab")
 

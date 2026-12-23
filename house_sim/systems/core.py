@@ -2045,8 +2045,9 @@ ASK_CANONICAL = ("about", "aspect", "detail", "act", "options", "channel", "lang
 def legacy_answer(ctx, pid, topic):
     """The answer to a legacy topic, exactly as ask has always produced it: the domain answerer with the longest
     matching prefix, else a permission:<scope> request (granted by an adult with that permission; one nobody modelled
-    is not granted, and the requester says so in "said"), else the exact user_simulator answers / by_person keys (counted necessary or unnecessary), else "I have no additional information
-    about that." (counted unnecessary). Canonical questions reach it through the dialogue routes."""
+    is not granted, and the requester says so in "said"), else the exact user_simulator answers / by_person keys
+    (counted necessary or unnecessary), else "I have no additional information about that." (counted unnecessary).
+    Canonical questions reach it through the dialogue routes."""
     w = ctx.w
     person = w.s.get("people", {})[pid]
     answer = None
