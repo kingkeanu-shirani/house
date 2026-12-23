@@ -705,7 +705,7 @@ def tip_out(w, item, dest):
     for key in ("pos", "spos", "shelf"):
         m.pop(key, None)
     drec = w.ent(dest)
-    if S.holds_loose(drec):
+    if drec.get("container") or S.holds_loose(drec):
         m["location"], m["relation"] = dest, "in"
         return
     spot = None if S.is_floor(drec) else geometry.surface_spot(w.s, dest, item)

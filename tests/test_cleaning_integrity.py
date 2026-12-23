@@ -146,6 +146,20 @@ class DebrisStaysMess(unittest.TestCase):
             self.assertGreater(lab.soil(into, "crumbs"), 0.5, into)
             self.assertFalse(lab.ent(into).get("cl_load"))
 
+    def test_crumbs_wiped_into_a_cupboard_dirty_it_and_things_tipped_into_it_stay_in_it(self):
+        lab = Lab(props={"counter": {"soil": {"crumbs": 0.2}}, "pan": {"cl_load": {"crumbs": 5.0}, "cl_load_g": 5.0}},
+                  extra={"cab": ("generic_item", "kitchen", dict(CUPBOARD, pos=[2, 2])),
+                         "toy": item("toy brick", size_m=[0.03, 0.02, 0.02])})
+        put_in(lab, "toy", "pan", "in")
+        lab.hold("cloth", "pan")
+        lab.go("cab")
+        lab.do("wipe", target="counter", tool="cloth", into="cab")
+        wiped = lab.soil("cab", "crumbs")
+        self.assertGreater(wiped, 0.1)
+        lab.do("empty_into", target="pan", destination="cab")
+        self.assertGreater(lab.soil("cab", "crumbs"), wiped)
+        self.assertEqual((lab.ent("toy")["location"], lab.ent("toy")["relation"]), ("cab", "in"))
+
     def test_a_dustpan_tipped_onto_the_floor_or_a_table_makes_it_dirty(self):
         for dest in ("floor_kitchen", "table"):
             lab = Lab(props={"pan": {"cl_load": {"crumbs": 50.0}, "cl_load_g": 50.0}, "table": {"pos": [3, 2]}},
@@ -537,11 +551,12 @@ class FloorWork(unittest.TestCase):
         lab.go("stairs")
         refused(self, lab, "mop", "mop is dry", target="stairs", tool="m")
         lab = Lab(extra={"m": ("flat_mop", "kitchen", NEAR), "stairs": stairs,
-                         "b": ("mop_bucket", "kitchen", dict(BUCKET[2], pos=[3, 6]))})
+                         "b": ("mop_bucket", "kitchen", dict(BLEACH_BUCKET, pos=[3, 6]))})
         lab.hold("m")
         lab.go("b")
         lab.do("mop", target="stairs", tool="m", bucket="b")
         self.assertLess(lab.ent("stairs")["soil_faces"]["t1"]["mud"], 0.4)
+        self.assertEqual(lab.sec()["products_on"], {"stairs": ["bleach"]})
 
     def test_a_dustpan_on_the_floor_needs_a_crouch_and_has_a_size(self):
         cells = [[x, y] for x in range(1, 7) for y in range(3, 7)]
@@ -620,7 +635,7 @@ class SurfaceWork(unittest.TestCase):
         self.assertEqual(lab.stat("burns"), 0)
 
     def test_switching_a_hot_lamp_does_not_cool_it_and_waiting_does(self):
-        for switches, wait, burns in ((("off", "on", "off"), 0, 1), (("off",), 900, 0)):
+        for switches, wait, burns in ((("off", "on"), 0, 1), (("off", "on", "off"), 0, 1), (("off",), 900, 0)):
             lab = self._lamp(True)
             for switch in switches:
                 lab.do("switch_" + switch, target="lamp")

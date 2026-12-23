@@ -1110,9 +1110,10 @@ def sync_product_fill(w, eid):
 
 
 def holds_loose(rec):
-    """Whether loose waste put into rec stays in it: a dustpan, a container, basin or bucket, a bag."""
-    return bool(rec.get("container") or rec.get("liner") or rec.get("dustpan") or is_a(rec, "dustpan") or
-                is_liquid_container(rec) or is_waste_container(rec) or has_drain(rec))
+    """Whether loose waste put into rec stays in it: a dustpan, a bin, basin or bucket, a bag, a box one can carry.
+    Fixed furniture (a drawer, a cupboard) is only dirtied by it."""
+    return bool((rec.get("container") and rec.get("portable")) or rec.get("liner") or rec.get("dustpan") or
+                is_a(rec, "dustpan") or is_liquid_container(rec) or is_waste_container(rec) or has_drain(rec))
 
 
 def is_liquid_container(rec):

@@ -1147,7 +1147,10 @@ def stairs_pass(ctx, stairs, verb, tool=None):
     from .surfaces import tool_wetness
     wetness = tool_wetness(w, tool)
     wet_mop = verb == "mop" and not (spec.get("dry") or ctx.args.get("wetness") == "dry")
-    if wet_mop and (mop_water(ctx, tool) or spec.get("steam")):
+    bucket = mop_water(ctx, tool) if wet_mop else None
+    if bucket:
+        S.norm_solution(w, bucket)
+    if bucket or (wet_mop and spec.get("steam")):
         wetness = max(wetness, 0.4)
     for face in treads:
         soil = dict(S.face_soil(w.ent(stairs), face))
@@ -1179,7 +1182,8 @@ def stairs_pass(ctx, stairs, verb, tool=None):
                     for kind, grams in moved.items():       # nothing to hold it: blown back onto the landing
                         landing_debris[kind] = landing_debris.get(kind, 0.0) + grams
         else:
-            E.clean_face(ctx, stairs, face, verb, tool=tool, wetness=wetness, mech=float(spec.get("mech", 0.4)))
+            E.clean_face(ctx, stairs, face, verb, tool=tool, wetness=wetness, liquid=bucket,
+                         mech=float(spec.get("mech", 0.4)))
             if wet_mop:
                 m = w.mut(stairs)
                 m.setdefault("cl_wet_treads", {})[face] = S.now(w) + 900.0
