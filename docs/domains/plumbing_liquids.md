@@ -91,17 +91,20 @@ S for controller modes. Hidden ground truth uses `_` keys (`_leak`, `_clog`, `_w
   `flood` from 4 L per source), opacity of soapy/dirty water deeper than 4 cm (`opaque_cover`: contents hidden).
 * **Liquids in containers.** `liquid`, `liquid_l`, `capacity_l` (basins: `basin_l`), `fill_line_l`, `temperature_c`,
   hidden composition `_mix` {liquid: L} (`liquid_l` is the truth: litres another domain or the kernel moved scale the
-  composition, `liquids.mix_of`), dissolved products `cl_chem` {product: ml} (cleaning's solution model) with derived
+  composition, `liquids.mix_of`, and what was dissolved or loose in them, `liquids.dissolved`), dissolved products
+  `cl_chem` {product: ml} (cleaning's solution model; a filter pitcher's reservoir has its own) with derived
   `soap_ml_per_l` and `chem_ml_per_l`, `potable` (what an emptied vessel's water was goes with it; bathroom water poured
   into a sink never changes what that sink's own tap gives), `filled_s` (staleness clock: water older than 24 h is not
-  drinking water, and pouring it onto fresh water does not freshen it; containers left with water/sugary drinks grow
+  drinking water, and pouring it onto fresh water does not freshen it, while a splash of old milk does not age a
+  coffee; containers left with water/sugary drinks grow
   `mildew`), `solids`, `ice_g`/`ice_cubes`, `foam_l`, `fizz`. A container emptied to 0 L keeps `liquid` as the name of
   the residue it holds.
 * **Where water goes.** Every liter is accounted: `utilities.water_l` and `plumbing.meter_l` decrease/increase; floors
   get spill entities (cleaning's `spill` type when loaded, else `generic_item` category spill) and
   `rooms.<id>.wet_cells`; outdoor grass/soil soaks it (`plumbing.ground_soak_l`), hardscape puddles (ice at or below 0
   C); a leak too slow to make a puddle in one step keeps its drops in `plumbing.floor_pending` until they do; storm
-  drains and gardens record pollution.
+  drains and gardens record pollution, judged by what a liquid is made of (`hardening.pollutes`: bleach stretched with
+  juice is still bleach).
 
 ---------------------------------------------------------------------------------------------------------------
 
@@ -452,8 +455,9 @@ waste receptacle, `transfer.is_bin`: food, mail or packing material that names i
 runs over); poured or emptied into the garbage disposal it goes down the disposal's sink; what liquid reaches gets wet
 through the kernel's wetting (`common.wet`, section 0d); products: `product_tag` mismatch sets `product_mismatch`,
 undiluted liquid soap in a `foaming` pump sets `clogged`, `requires_liquid` (distilled water appliances) sets
-`wrong_liquid`; clean water or plant food for a plant is outdoor_plants' `water_plant` when loaded, which draws it from
-the can itself.
+`wrong_liquid`; what goes on a plant goes through outdoor_plants' `water_plant` when loaded, which draws it from the can
+itself (in realistic perception whatever is in the can, so the answer does not tell; what pollutes the ground pollutes a
+plant too, `transfer.fouls_plant`).
 
 Hooks on other verbs: `place` (displacement overflow when lowering items into a full basin; hose coiling on
 `hose_storage`; tray tilt on soft/lumpy supports), `pick_up` (gloves for anything in a toilet bowl - safety;
