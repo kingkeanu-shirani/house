@@ -179,7 +179,8 @@ class Plants(unittest.TestCase):
 
     def test_any_vessel_and_any_clean_water_will_do_and_juice_will_not(self):
         for kind, liquid, good in (("drinking_glass", "water", True), ("watering_can", "hose_water", True),
-                                   ("watering_can", "filtered_water", True), ("drinking_glass", "juice", False)):
+                                   ("watering_can", "filtered_water", True), ("water_pitcher", "distilled_water", True),
+                                   ("drinking_glass", "juice", False)):
             setup = [{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"room": "living_room", "plants": [
                          {"species": "pothos", "rwc": "dry", "on": "floor"}]}},
                      {"op": "spawn", "type": kind, "robot_hand": "right", "var": "can",

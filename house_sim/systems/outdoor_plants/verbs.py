@@ -26,7 +26,8 @@ from . import yard as Y
 from .species import medium_params, profile, rwc, theta_for
 
 POUR_LPS = {"can": 0.15, "trickle": 0.035, "gentle": 0.1, "full": 0.35, "mist": 0.012}
-PLANT_SAFE_LIQUIDS = ("water", "rainwater", "hose_water", "filtered_water", "fertilizer_solution", "plant_food")
+PLANT_SAFE_LIQUIDS = ("water", "rainwater", "hose_water", "filtered_water", "distilled_water", "ice_water",
+                      "fertilizer_solution", "plant_food")
 
 
 # ---------------------------------------------------------------------------
