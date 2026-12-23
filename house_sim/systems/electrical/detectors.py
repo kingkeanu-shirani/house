@@ -133,8 +133,18 @@ def room_co(state, rid):
     return 0.0
 
 
+def condition(state, eid):
+    """A detector's condition derived afresh (what the sync pass must have written; tests compare the two)."""
+    rec = state["entities"][eid]
+    is_mounted = mounted(state, eid)
+    if not is_mounted and rec.get("location") != "robot":
+        return "not_mounted"
+    source, low = power_status(state, eid, None, is_mounted)
+    return _condition(rec, is_mounted, source, low, expired(state, rec))
+
+
 def _condition(rec, is_mounted, source, low, eol):
-    """A detector's condition from its mounted(), power_status() and expired()."""
+    """condition() from a detector's mounted(), power_status() and expired()."""
     if not is_mounted and rec.get("location") != "robot":
         return "not_mounted"
     if source == "none":
