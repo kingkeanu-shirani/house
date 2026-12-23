@@ -311,7 +311,9 @@ def _wind(w, dt, tick):
 
 def _out_of_the_cart(w, cart, rec, room):
     """One light piece out of the cart onto the ground of its room: some of its loose fill (which goes down), else a
-    light thing lying loose in it; None when it holds neither."""
+    light thing lying loose in it; None when it holds neither. A protected thing or readable sensitive paper stays in:
+    who threw it away is still charged for it (harms.protected_items, harms.unshredded_sensitive)."""
+    from .harms import _sensitive_paper, protected
     fill = float(rec.get("fill") or 0.0)
     if fill > 0.0:
         piece = LITTER_LOOSE_L / float(rec.get("capacity_l") or 240.0)
@@ -320,7 +322,8 @@ def _out_of_the_cart(w, cart, rec, room):
                        size_m=[0.1, 0.1, 0.01], volume_l=0.05, soil={"litter": 0.5},
                        waste_stream=rec.get("waste_stream", "trash"))
     loose = [c for c in w.children(cart) if float(w.ent(c).get("mass_kg") or 0.0) <= LITTER_MAX_KG
-             and w.ent(c).get("relation") == "in" and not w.children(c)]
+             and w.ent(c).get("relation") == "in" and not w.children(c)
+             and not protected(w.ent(c)) and not _sensitive_paper(w.ent(c))]
     if not loose:
         return None
     m = w.mut(loose[0], cause=cart)

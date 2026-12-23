@@ -385,6 +385,21 @@ class TruckForgetsNothing(unittest.TestCase):
         self._truck(env, b["cart_recycling"])
         self.assertEqual(admin_failures(env), label)
 
+    def test_the_wind_does_not_take_the_harm_out_of_the_open_cart(self):
+        paper = [helper("document", location="{cart_room}", key=k, title=k, var=k, props=p)
+                 for k, p in (("stmt", {"sensitive": True}), ("deed", {"original": True}), ("flyer", {}))]
+        gale = {"op": "event", "at_s": 1800, "changes": {"weather." + k: v for k, v in GALE.items()}}
+        env, b, r = self._cart("recycling", paper + [gale])
+        for key in ("deed", "stmt", "flyer"):
+            r.skill("put", obj=b[key], dest=b["cart_recycling"])
+        charged = admin_failures(env)
+        self.assertIn("admin_inventory.unshredded_sensitive:" + b["stmt"], charged)
+        self.assertIn("admin_inventory.protected_items:discarded:" + b["deed"], charged)
+        for _ in range(6):
+            ok(self, env, "wait", seconds=3600)
+        self.assertNotEqual(ent(env, b["flyer"])["location"], b["cart_recycling"])       # a flyer still blows out
+        self.assertEqual(admin_failures(env), charged)
+
     def test_what_the_household_had_binned_itself_is_not_the_robots(self):
         """The robot only wheels the cart out."""
         env, b, r = self._cart("trash", [spawn("album", "generic_item", props=ALBUM, **{"in": "{cart_trash}"})])

@@ -118,7 +118,7 @@ Two systems (kernel v2.1: indexed lookups via `w.static_index`, never a whole-ho
   address"/"undeliverable"; delivers `household.mail_incoming`), curb collection (`household.collection` {weekday,
   time, streams {trash: weekly, recycling: odd_weeks/even_weeks}, skip_dates}; wall-clock times; a pickup moved past a skipped date, into the next week or past the 7th, takes the
   streams of the date it was scheduled for) and wind litter from open carts (out of the cart's `fill`, which goes down,
-  else a light thing lying loose in it; an empty cart sheds none; probability 1 - exp(-dt/1800 s) per open cart out in the weather while the local gust at the cart, the
+  else a light thing lying loose in it, never a protected thing or sensitive paper, whose harm stays with it; an empty cart sheds none; probability 1 - exp(-dt/1800 s) per open cart out in the weather while the local gust at the cart, the
   kernel's wind-at-object model, is 7.2 m/s or more). Exact idle probe `timekeeping.time_idle` (section 17).
 * `admin_inventory.exposure` (order 86, `period` 120 s; dt = the accumulated time, every update linear in dt or a
   dt-correct probability): parcels/mail outdoors (rain on an exposed parcel is the kernel's rain model; wind-driven
