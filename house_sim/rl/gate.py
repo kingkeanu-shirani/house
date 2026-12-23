@@ -260,14 +260,15 @@ def _reads(rule, state, eid, field=None, places=(), prefix=""):
     return any(_reads(item, state, eid, field, places, prefix) for item in rule.values())
 
 
-def _undone(goal, entry, checks, state):
-    """Of the values that the opposite command restores, each as a check of its own, those the goal reads."""
+def _undone(goal, entry, checks, state, changed):
+    """Of the values that the opposite command restores, each as a check of its own, those the goal reads. changed: the
+    fields the command changed on its destination, which the opposite command changes back (a cap seals the bottle)."""
     into, out = entry["destination"], []
     for check in checks:
         out += [{"placements": [[eid, place]]} for eid, place in check.get("placements") or ()
                 if _reads(goal, state, eid, "location", (into, place["location"]))]
         out += [{"fields": [[eid, field, value]]} for eid, field, value in check.get("fields") or ()
-                if _reads(goal, state, eid, field) or into and _reads(goal, state, into)]
+                if _reads(goal, state, eid, field) or any(_reads(goal, state, into, name) for name in changed)]
     return out
 
 
@@ -278,13 +279,15 @@ def _undo(episode):
     for i in range(len(seen.trace) - 1, -1, -1):
         entry = seen.trace[i]
         steps, checks = trace.effectful(entry, seen.baseline) and generate._inverse(seen, i) or ((), ())
-        undone = _undone(goal, entry, checks, episode.state)
+        was, now = [seen.record_at(i, str(entry["destination"]), when) or {} for when in ("pre", "post")]
+        changed = sorted(name for name in set(was) | set(now) if was.get(name) != now.get(name))
+        undone = _undone(goal, entry, checks, episode.state, changed)
         before = [effects._fields_back(episode.state, check) for check in undone]
         if tries == TRIES or all(before):
             continue        # no opposite command, nothing the goal reads, or the reference itself put it back
         tries += 1
         refused = episode.run(steps)
-        if any(effects._fields_back(episode.state, check) and not was for check, was in zip(undone, before)):
+        if any(effects._fields_back(episode.state, check) and not back for check, back in zip(undone, before)):
             return
     raise Unrealised("nothing the reference did that the goal reads could be undone ({} tries): {}".format(
         tries, refused[-1:]))

@@ -119,9 +119,9 @@ class UndoTests(unittest.TestCase):
         "scale_1": {"type": "scale", "location": "kitchen_1"}, "can_1": {"type": "can", "location": "kitchen_1"},
         "cap_1": {"type": "cap", "location": "bottle_1"}, "bottle_1": {"type": "bottle", "location": "kitchen_1"}}}
 
-    def undone(self, goal, action, target, destination, **checks):
+    def undone(self, goal, action, target, destination, changed=(), **checks):
         entry = {"action": action, "target": target, "destination": destination, "args": {}}
-        return bool(gate._undone([goal], entry, [checks], self.STATE))
+        return bool(gate._undone([goal], entry, [checks], self.STATE, changed))
 
     def test_only_a_place_that_the_goal_reads_counts(self):
         """Taking the bowl off the scale again undoes nothing when the goal reads what is in the bowl."""
@@ -142,8 +142,9 @@ class UndoTests(unittest.TestCase):
         self.assertFalse(self.undone({"path": "entities.can_1.slots.liner.item"}, "close", "can_1", "", **lid))
         self.assertTrue(self.undone({"path": "entities.can_1.open"}, "close", "can_1", "", **lid))
         cap = {"fields": [["cap_1", "attached_to", None]]}      # what a cap does shows on the bottle it is put on
-        self.assertTrue(self.undone({"path": "entities.bottle_1.sealed"}, "snap", "cap_1", "bottle_1", **cap))
-        self.assertFalse(self.undone({"path": "entities.can_1.open"}, "snap", "cap_1", "bottle_1", **cap))
+        for goal, read in (("entities.bottle_1.sealed", True), ("entities.bottle_1.broken", False),
+                           ("entities.can_1.sealed", False)):
+            self.assertEqual(self.undone({"path": goal}, "snap", "cap_1", "bottle_1", changed=["sealed"], **cap), read)
 
     def test_an_opposite_command_without_effect_is_no_undo(self):
         spec = legacy_spec()
