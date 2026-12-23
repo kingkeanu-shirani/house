@@ -767,36 +767,38 @@ def B5(c):
                                accept={"answers": list(answers_mod.declared(dst).values())},
                                meta={"from": src.seed, "discordant": _discordant(src, dst)},
                                dropped=dropped, effectful_total=total))
-    if not declared:
-        skips.append(_skip("B5", "b", None, "no answers declared"))
-        skips.append(_skip("B5", "c", None, "no answers declared"))
+    if not pols:
+        skips.append(_skip("B5", "a", None, "no two seeds paired over V differ in a declared answer (by rank in its "
+                                            "group): the variation is judged by 9.3 and the audits"))
+    names = sorted({k for ctx in seeds for k, a in answers_mod.declared(ctx).items() if a.get("kind") != "branch"})
+    if not names:
+        why = "only a branch answer, which B8 judges" if declared else "no answers declared"
+        skips.extend(_skip("B5", sub, None, why) for sub in ("b", "c"))
         return pols, skips
     # B5b: B's reference with A's answer, substituted at its source, on every seed of V
     for x, dst in enumerate(seeds):
-        src = seeds[(x + 1) % n] if n > 1 else None
-        if src is None:
-            continue
+        src = seeds[(x + 1) % n]
         for name, ans in sorted(answers_mod.declared(dst).items()):
-            if ans.get("kind") == "branch":
+            if name not in names:
                 continue
             other = (src.answers or {}).get(name) or {}
-            if "value" not in other:
-                continue
-            wrong = answers_mod.value_on(other, ans)
+            wrong = answers_mod.value_on(other, ans) if "value" in other else None
+            why = None
             if wrong is None or answers_mod.same(wrong, ans.get("value"), ans.get("kind"), ans.get("tol") or 0.0):
-                continue
-            items, changed = answers_mod.substituted(dst, name, wrong)
-            if not changed:
-                skips.append(_skip("B5", "b", dst.seed, "answer {!r} reaches no command of the trace".format(name)))
+                why = "seed {} has no other value of answer {!r}".format(src.seed, name)
+            else:
+                items, changed = answers_mod.substituted(dst, name, wrong)
+                if not changed:
+                    why = "answer {!r} reaches no command of the trace".format(name)
+            if why:
+                skips.append(_skip("B5", "b", dst.seed, why))
                 continue
             pols.append(Policy(_pid("B5", "b", dst.seed, name), "B5", "b", dst.seed, items,
                                effect={"all": [{"kind": "tagged_ok", "tag": "substituted"}]},
                                accept={"answers": [ans]}, meta={"answer": name, "value": wrong, "from": src.seed}))
     # B5c: constants (the 4 most frequent values over V), each on up to 3 seeds where it is wrong
-    for name in sorted({k for ctx in seeds for k in answers_mod.declared(ctx)}):
-        kinds = {(ctx.answers.get(name) or {}).get("kind") for ctx in seeds}
-        if "branch" in kinds:
-            continue
+    for name in names:
+        made = len(pols)
         for v_index, value in enumerate(answers_mod.domain(seeds, name)):
             used = 0
             for ctx in seeds:
@@ -820,6 +822,9 @@ def B5(c):
                 used += 1
                 if used >= 3:
                     break
+        if len(pols) == made:
+            skips.append(_skip("B5", "c", None, "no value of answer {!r} over V is wrong on another seed and reaches a "
+                                                "command there".format(name)))
     return pols, skips
 
 

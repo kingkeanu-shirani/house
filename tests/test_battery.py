@@ -556,8 +556,25 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual(items[0].get("tag"), None)
         self.assertEqual([i.get("tag") for i in items[1:]], ["substituted", "substituted"])
 
+    def test_an_answer_named_later_in_a_text_is_substituted_too(self):
+        # the text's provenance keeps its first name only: "{nick}, the box is {word}." had no B5b and no B5c run
+        ctx = SeedStub(0, {"nick": "Sweetie", "word": "red"})
+        ctx.answers = {"word": {"bind": "word", "kind": "word", "value": "red"}}
+        ctx.saves = []
+        ctx.oracle = {"reference": [{"foreach": "{kids}", "as": "k", "steps": [
+            {"do": "speak", "text": "{nick}, the box is {word}.", "to": "{k}"},
+            {"do": "speak", "text": "{nick}, {k} has the red one.", "to": "{k}"}]}]}
+        texts = ["Sweetie, the box is red.", "Sweetie, ann has the red one."]
+        ctx.trace = [{"i": i, "top": 0, "action": "speak", "target": "", "args": {"text": text},
+                      "prov": {"text": "binding:nick"}} for i, text in enumerate(texts)]
+        items, changed = answers.substituted(ctx, "word", "blue")
+        self.assertEqual(changed, 1)
+        self.assertEqual([it["entry"]["args"]["text"] for it in items],
+                         ["Sweetie, the box is blue.", texts[1]])
+
     def test_by_rank_and_domain(self):
         self.assertEqual(answers.by_rank("b_2", ["b_1", "b_2"], ["c_1", "c_2"]), "c_2")
+        self.assertEqual(answers.by_rank("b_2", ["b_2", "b_1"], ["c_1", "c_2"]), "c_2")     # not by its place
         self.assertEqual(answers.by_rank(["b_1", "b_2"], ["b_1", "b_2"], ["c_1", "c_2"]), ["c_1", "c_2"])
         ctxs = [SeedStub(i, {}, answers={"w": {"value": v}}) for i, v in enumerate(["sink", "sink", "fridge"])]
         self.assertEqual(answers.domain(ctxs, "w"), ["sink", "fridge"])

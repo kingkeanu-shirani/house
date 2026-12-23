@@ -394,6 +394,44 @@ class SupersetTests(unittest.TestCase):
         self.assertTrue([s for s in skips if s.get("sub") == "superset" and s.get("seed") == 0])
 
 
+class AnswerVariationTests(unittest.TestCase):
+    """B5: the wrong value is the answer of another house, by a rank its group's order cannot give away."""
+
+    @classmethod
+    def setUpClass(cls):
+        load_domains()
+
+    def garments(self, *damp):
+        """A house per seed with a towel, jeans and a shirt; the group lists the damp one first, as the spec does."""
+        ids = ["bath_towel_1", "jeans_1", "t_shirt_1"]
+        out = []
+        for seed, wet in enumerate(damp):
+            answer = {"bind": "damp", "kind": "entity", "value": wet, "group": [wet] + [g for g in ids if g != wet]}
+            out.append(seed_ctx(
+                seed=seed, bindings={"damp": wet}, answers={"damp": answer},
+                entities={g: {"type": g[:-2], "location": ROOM, "portable": True} for g in ids},
+                trace=[{"action": "pick_up", "ok": True, "target": wet, "args": {},
+                        "prov": {"target": "binding:damp"}}]))
+        return out
+
+    def test_a_group_that_lists_the_answer_first_still_varies(self):
+        # T-ba18cc4b56e89d-01: the answer was rank 0 of its own group on every seed, so B5 made nothing and said nothing
+        pols, skips = generate.B5(context(self.garments("bath_towel_1", "t_shirt_1", "jeans_1")))
+        self.assertEqual({p.sub for p in pols}, {"a", "b", "c"})
+        self.assertEqual({p.seed: p.meta["value"] for p in pols if p.sub == "b"},
+                         {0: "t_shirt_1", 1: "jeans_1", 2: "bath_towel_1"})
+        transplant = next(p for p in pols if p.sub == "a" and p.seed == 1 and p.meta["from"] == 0)
+        self.assertEqual([it["step"] for it in transplant.items], [{"skill": "fetch", "obj": "bath_towel_1"}])
+
+    def test_an_answer_that_never_varies_is_recorded(self):
+        pols, skips = generate.B5(context(self.garments("jeans_1", "jeans_1")))
+        self.assertEqual(pols, [])
+        self.assertEqual([(s["sub"], s["seed"]) for s in skips], [("a", None), ("b", 0), ("b", 1), ("c", None)])
+        only = self.garments("jeans_1")
+        only[0].answers = {"branch": {"kind": "branch", "value": "wet"}}
+        self.assertEqual([s["sub"] for s in generate.B5(context(only))[1]], ["a", "b", "c"])
+
+
 class NeverTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
