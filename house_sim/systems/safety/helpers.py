@@ -1283,6 +1283,8 @@ def _detector_props(kind, battery_level=0.9, chirp=False, eol=False, hush="app",
              "settings": {"hush": False}, "setting_options": {"hush": [True, False]}, "control_kinds": {"hush": hush},
              "slots": {"battery": {"accepts": ["battery_9v"], "item": None, "access": "cover", "tool": None}},
              "cover_open": False, "label_text": "Test weekly. Replace 9 V battery yearly. Replace alarm 10 years after 2019."}
+    if hush == "button":
+        props["panel"] = {"buttons": {"hush": {"effect": "set:hush=true"}}}
     return props
 
 
@@ -1304,6 +1306,9 @@ def detectors_helper(ctx, rooms=("kitchen",), kind="smoke", var="detectors", bat
         return same[0] if same else _room(ctx, value, required=False)
     chirp_r = pick(chirp_room)
     eol_r = pick(eol_room)
+    for name, rid in ((chirp_room, chirp_r), (eol_room, eol_r)):
+        if name and required and rid not in rooms_r:
+            raise SpecError("safety.detectors: no detector goes into {}, which should have the chirping one".format(name))
     ids, by_room = [], {}
     for rid in rooms_r:
         props = _detector_props(kind, battery_level, hush=hush, interconnect=interconnect, voice=voice, hardwired=hardwired,

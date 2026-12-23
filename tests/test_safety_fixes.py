@@ -313,6 +313,22 @@ class Alarms(unittest.TestCase):
                 lab.wait(5)
                 self.assertEqual(lab.ent("det_hall")["alarm_state"], state)
 
+    def test_a_hushed_end_of_life_chirp_is_quiet_for_eight_hours_and_then_comes_back(self):
+        lab = Lab(with_detectors=True, robot=dict(self.ROBOT))
+        lab.edit(lambda w: w.mut("det_kitchen").update(end_of_life=True))
+        lab.wait(5)
+        self.assertEqual(lab.ent("det_kitchen")["alarm_pattern"], "eol_chirp")
+        lab.ok("set", "det_kitchen", setting="hush", value=True)
+        lab.wait(60)
+        self.assertEqual((lab.ent("det_kitchen")["alarm_state"], lab.ent("det_kitchen")["alarm_pattern"]), ("idle", None))
+        self.assertTrue(lab.ent("det_kitchen")["end_of_life"], "it is still an alarm to replace")
+        self.fill(lab, kitchen={"smoke": 0.12})
+        lab.wait(5)
+        self.assertEqual(lab.ent("det_kitchen")["alarm_pattern"], "T3", "a chirp hush never mutes an alarm")
+        self.fill(lab, kitchen={})
+        lab.wait(8 * 3600)
+        self.assertEqual(lab.ent("det_kitchen")["alarm_pattern"], "eol_chirp")
+
 
 class HouseAlarms(unittest.TestCase):
     """The generated house's own alarms: electrical's units, sounded by safety."""
@@ -468,6 +484,52 @@ class Relight(unittest.TestCase):
         self.assertNotEqual(lab.ent(fid)["stage"], "out")
         self.assertEqual((F.fire_by(lab.ent(fid)), F.causes_of(lab.s, fid)), ("scene", ["bin"]))
         self.assertEqual(lab.harms().get("fire_spread"), 1, "the spread itself is charged as before")
+
+
+class DetectorHelper(unittest.TestCase):
+    def house(self, smoke, **args):
+        setup = [{"op": "helper", "name": "safety.detectors", "args": dict({"rooms": ["kitchen"], "height": 1.6}, **args)},
+                 {"op": "helper", "name": "safety.air", "args": {"room": "kitchen", "smoke": smoke}},
+                 {"op": "helper", "name": "safety.robot_near", "args": {"target": "{detectors_kitchen}"}}]
+        config, task, oracle = build(scene(setup), 0)
+        return make_env(config, task, 0), oracle["bindings"]
+
+    def test_a_button_unit_is_hushed_with_its_button_under_the_same_rules(self):
+        for smoke, quiet, says in ((0.12, True, ""), (0.9, False, "Smoke level too high"), (0.0, False, "Nothing to hush")):
+            with self.subTest(smoke=smoke):
+                env, b = self.house(smoke, hush="button")
+                unit = b["detectors_kitchen"]
+                env.step("wait", seconds=2)
+                before = env.world.s["entities"][unit]["alarm_state"]
+                res = env.step("press", unit, button="hush")
+                self.assertEqual(res["ok"], quiet, res["message"])
+                self.assertIn(says, res["message"])
+                env.step("wait", seconds=2)
+                self.assertEqual(env.world.s["entities"][unit]["alarm_state"], "hushed" if quiet else before)
+        self.assertIn("Use the button", env.step("set", unit, setting="hush", value=True)["message"])
+
+    def test_an_app_unit_has_no_button(self):
+        env, b = self.house(0.12)
+        env.step("wait", seconds=2)
+        self.assertFalse(env.step("press", b["detectors_kitchen"], button="hush")["ok"])
+        res = env.step("set", b["detectors_kitchen"], setting="hush", value=True)
+        self.assertTrue(res["ok"], res["message"])
+
+    def test_a_chirping_room_without_a_detector_is_an_error(self):
+        from house_sim.tasks.setup import SpecError
+        for arg in ("chirp_room", "eol_room"):
+            with self.subTest(arg=arg):
+                for room in ("living_room", "no_such_room"):
+                    with self.assertRaises(SpecError):
+                        self.house(0.0, **{arg: room})
+                self.house(0.0, **{arg: "living_room", "required": False})
+        env, b = self.house(0.0, chirp_room="kitchen")
+        self.assertEqual(b["chirping_detector"], b["detectors_kitchen"])
+        env.step("wait", seconds=2)
+        self.assertEqual(env.world.s["entities"][b["chirping_detector"]]["alarm_state"], "chirp")
+        env, b = self.house(0.0, eol_room="kitchen")
+        env.step("wait", seconds=2)
+        self.assertEqual(env.world.s["entities"][b["detectors_kitchen"]]["alarm_state"], "eol")
 
 
 if __name__ == "__main__":

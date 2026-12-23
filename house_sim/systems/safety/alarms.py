@@ -10,9 +10,10 @@ Detector fields read/written here (electrical owns the device type; scenario hel
   hardwired, interconnect (group name), voice, sensitivity_k (photoelectric 0.06 /m, ionization 0.04 /m)
   battery: slots.battery.item -> part with `charge`, or battery_level on the detector
   covered / bagged / disabled / removed     ways a detector gets defeated (invariant safety.detector_disabled)
-  settings.hush with control_kinds.hush "app" (smart units: core `set`) or "button" (mechanisms' press)
+  settings.hush with control_kinds.hush "app" (smart units: core `set`) or "button" (mechanisms' press of the unit's
+  panel button "hush")
   hush_until_s (a smoke alarm hushed, 9 min; refused when the smoke is dense), _co_hush_until_s (a CO alarm, 6 min):
-  each mutes its own cause only; chirp_hush_until_s (8 h low-battery hush)
+  each mutes its own cause only; chirp_hush_until_s (8 h, a low-battery or end-of-life chirp)
   power_source, operational     electrical's units: that domain knows their breaker, wiring, cells and sensor
 UL 217: alarm 85 dB at 3 m (~95 dB at 1 m). UL 2034 CO: alarm within 60-240 min at 70 ppm, 10-50 min at 150 ppm,
 4-15 min at 400 ppm (modelled as an accumulated dose with T = 120 min x (70/ppm)^1.6).
@@ -105,10 +106,6 @@ def power(state, rec):
     return bool(grid or (charge is not None and charge > 0.02)), charge
 
 
-def powered(state, rec):
-    return power(state, rec)[0]
-
-
 def _works(rec):
     """False for one of electrical's units with a failed sensor or a broken board: it never sounds, and nothing on it
     shows that (a test does)."""
@@ -165,14 +162,14 @@ def _update(w, eid, **fields):
         post_notice(w, "chirp", C.root_room(w.s, eid), db=DETECTOR_DB_1M - 10.0, source=eid)
 
 
-def _steady(state, rec, now):
-    """(alarm_state, alarm_pattern) a powered unit settles in while nothing is sensed: end of life, a low-battery
-    chirp (unless chirp-hushed), else idle -- the detector system's last branch."""
-    charge = battery_charge(state, rec)
-    if rec.get("end_of_life"):
-        return "eol", "eol_chirp"
-    if charge is not None and charge < 0.1 and float(rec.get("chirp_hush_until_s") or 0.0) <= now:
-        return "chirp", "chirp"
+def _steady(rec, charge, now):
+    """(alarm_state, alarm_pattern) a powered unit with this battery charge settles in while nothing is sensed: an
+    end-of-life or a low-battery chirp unless chirp-hushed, else idle."""
+    if float(rec.get("chirp_hush_until_s") or 0.0) <= now:
+        if rec.get("end_of_life"):
+            return "eol", "eol_chirp"
+        if charge is not None and charge < 0.1:
+            return "chirp", "chirp"
     return "idle", None
 
 
@@ -190,7 +187,8 @@ def detectors_idle(w):
         rec = state["entities"][eid]
         if float(rec.get("_co_acc", 0.0) or 0.0) > 0.0 or rec.get("initiating") is not False:
             return False        # (the system writes initiating False on every unit it settles)
-        if not powered(state, rec):
+        on, charge = power(state, rec)
+        if not on:
             if rec.get("alarm_state") != "dead" or rec.get("alarm_pattern") is not None:
                 return False
             continue
@@ -202,7 +200,7 @@ def detectors_idle(w):
             return False
         if "heat" in kinds and float(a.get("dT", 0.0)) >= 36.0:
             return False
-        if (rec.get("alarm_state"), rec.get("alarm_pattern")) != _steady(state, rec, now):
+        if (rec.get("alarm_state"), rec.get("alarm_pattern")) != _steady(rec, charge, now):
             return False
         if (rec.get("settings") or {}).get("hush") and not (_hushed(rec, "smoke", now) or _hushed(rec, "co", now)):
             return False
@@ -266,14 +264,10 @@ def detector_system(w, dt, tick):
         if sensing == "hushed":
             _update(w, eid, alarm_state="hushed", alarm_pattern=None, initiating=False)
             continue
-        if rec.get("end_of_life"):
-            _update(w, eid, alarm_state="eol", alarm_pattern="eol_chirp", initiating=False)
-        elif charge is not None and charge < 0.1 and float(rec.get("chirp_hush_until_s") or 0.0) <= now:
-            _update(w, eid, alarm_state="chirp", alarm_pattern="chirp", initiating=False)
-        else:
-            if rec.get("alarm_state") == "alarm":
-                C.log(w, "detector_cleared", detector=eid)
-            _update(w, eid, alarm_state="idle", alarm_pattern=None, initiating=False)
+        settled, pattern = _steady(rec, charge, now)
+        if settled == "idle" and rec.get("alarm_state") == "alarm":
+            C.log(w, "detector_cleared", detector=eid)
+        _update(w, eid, alarm_state=settled, alarm_pattern=pattern, initiating=False)
         if rec.get("settings", {}).get("hush") and not (_hushed(rec, "smoke", now) or _hushed(rec, "co", now)):
             m = w.mut(eid)
             m["settings"]["hush"] = False
