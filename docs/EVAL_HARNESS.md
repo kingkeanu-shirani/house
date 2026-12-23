@@ -156,11 +156,12 @@ same text.
 * **Too many or too large entities**: fewer are listed (80, 56, 39 ... 5) until the text fits, and
   `visible_entities_omitted` says how many are not ("farther" ones, or "other" ones when a nearer thing had to make
   room). Kept first, nearest first in each group: what the robot holds and dangers (a fire, a thing burning, leaking,
-  beeping ..., the source of a sound, smell, notice or floor hazard); the eight things mentioned last in the note and
-  the commands (the commands count as later), and the four things the instruction names best (its words are the whole
-  label or kind); what is within about an arm's reach; what else the note mentions or shares a word with the
-  instruction; the rest. A thing inside something that is itself inside something counts as
-  far. People, pets, sounds, notices and messages are channels of their own and are not touched here.
+  beeping ..., the source of a sound, smell, notice or floor hazard) and what a message, request or answer refers to
+  by its handle; the eight things mentioned last in the note and the commands (the commands count as later), and the
+  four things the instruction names best (its words are the whole label or kind); what is within about an arm's
+  reach; what else the note mentions or shares a word with the instruction; the rest. A thing inside something that is
+  itself inside something counts as far. People, pets, sounds, notices and messages are channels of their own and are
+  not touched here.
 * **Still too large** (a small `max_obs_chars`): every channel is shortened by structure (`_fit_dict`). Small values
   stay whole, large ones share the space by weight (`WEIGHTS`: people, entities, what is held, alerts and the room
   weigh most), keys without room for even a count are counted, and `shortened` tells the agent how to see more. At
