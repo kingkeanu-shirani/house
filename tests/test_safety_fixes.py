@@ -322,6 +322,15 @@ class Alarms(unittest.TestCase):
                 self.assertEqual(lab.ent("det_hall")["alarm_pattern"], "T4", "the hushed units pass the CO alarm on")
                 self.assertTrue(lab.s["people"]["mum"]["awake"])
 
+    def test_smoke_that_turns_dense_sounds_the_whole_hushed_group(self):
+        units = ("det_kitchen", "det_hall", "det_living", "det_bedroom")
+        for smoke, patterns in ((0.12, {None}), (0.9, {"T3"})):
+            with self.subTest(smoke=smoke):
+                lab = self.hushed_toast()
+                self.fill(lab, kitchen={"smoke": smoke}, hall={}, living={}, bedroom={})
+                lab.wait(5)
+                self.assertEqual({lab.ent(e)["alarm_pattern"] for e in units}, patterns)
+
     def test_a_co_hush_lasts_six_minutes_and_does_not_mute_a_smoke_alarm(self):
         lab = Lab(with_detectors=True, robot=dict(self.ROBOT))
         lab.edit(lambda w: w.mut("det_kitchen").update(detector_kind="co", category="co_detector", _co_acc=1.5))
@@ -444,6 +453,21 @@ class HouseAlarms(unittest.TestCase):
         self.assertEqual(self.in_smoke(1, "smoke_alarm_1"), "alarm")
         self.assertEqual(self.in_smoke(1, "smoke_alarm_1", lambda ents, rec: rec.update(_sensor_ok=False)), "idle",
                          "a failed sensor shows only when the alarm is tested")
+
+    def test_an_alarm_with_a_dead_horn_is_silent_but_trips_the_others(self):
+        for horn in (True, False):
+            with self.subTest(horn=horn):
+                env, rid = self.house(0, "smoke_alarm_hardwired_1",
+                                      lambda ents, rec: rec.update(_sounder_ok=horn))
+                ents = env.world.s["entities"]
+                others = [e for e, r in sorted(ents.items()) if e != "smoke_alarm_hardwired_1" and
+                          r.get("interconnect") and r["interconnect"] == ents["smoke_alarm_hardwired_1"]["interconnect"]]
+                self.assertTrue(others)
+                self.fill(env, rid, smoke=0.3)
+                env.step("wait", seconds=10)
+                ents = env.world.s["entities"]
+                self.assertEqual(ents["smoke_alarm_hardwired_1"]["alarm_state"], "alarm" if horn else "idle")
+                self.assertEqual({ents[e]["alarm_pattern"] for e in others}, {"T3"})
 
 
 class CoSource(unittest.TestCase):

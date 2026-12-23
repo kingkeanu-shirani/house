@@ -112,6 +112,11 @@ def _works(rec):
     return bool(rec.get("operational", True))
 
 
+def _sounds(rec):
+    """_works, and its horn is not dead: a unit with a dead horn still trips the units interconnected with it."""
+    return _works(rec) and bool(rec.get("_sounder_ok", True))
+
+
 def _hushed(rec, kind, now):
     """The alarm for this cause ("smoke" or "co") is hushed on this unit."""
     return float(rec.get("_co_hush_until_s" if kind == "co" else "hush_until_s") or 0.0) > now
@@ -214,7 +219,7 @@ def detector_system(w, dt, tick):
     if not ids:
         return
     now = C.now(state)
-    initiators = {}
+    initiators = {}         # group -> {"smoke" | "co" its units sense: True for smoke too dense for any hush}
     results = {}
     entities = state["entities"]
     for eid in ids:
@@ -227,8 +232,8 @@ def detector_system(w, dt, tick):
             sensing, acc = _sensing(state, eid, rec, dt, rid)
         if acc != acc0:
             w.mut(eid)["_co_acc"] = acc
-        if sensing == "smoke" and _hushed(rec, "smoke", now) and \
-                float(A.air(state, rid).get("smoke", 0.0)) < 3 * float(rec.get("sensitivity_k", 0.06)):
+        dense = float(A.air(state, rid).get("smoke", 0.0)) >= 3 * float(rec.get("sensitivity_k", 0.06))
+        if sensing == "smoke" and _hushed(rec, "smoke", now) and not dense:
             sensing = "co" if "co" in senses(rec) and acc >= 1.0 else "hushed"
         if sensing == "co" and _hushed(rec, "co", now):
             sensing = "hushed"
@@ -236,9 +241,8 @@ def detector_system(w, dt, tick):
         if sensing in ("smoke", "co"):
             group = rec.get("interconnect")
             if group:
-                prev = initiators.get(group)
-                if prev is None or (prev[1] == "co" and sensing == "smoke"):
-                    initiators[group] = (eid, sensing)
+                sensed = initiators.setdefault(group, {})
+                sensed[sensing] = sensed.get(sensing, False) or (sensing == "smoke" and dense)
     for eid in ids:
         rec = entities[eid]
         on, sensing, charge = results[eid]       # (this loop writes no battery: the charge read above holds)
@@ -247,16 +251,16 @@ def detector_system(w, dt, tick):
                 C.log(w, "detector_dead", detector=eid, reasons=defeated(state, rec))
             _update(w, eid, alarm_state="dead", alarm_pattern=None, initiating=False)
             continue
-        if sensing in ("smoke", "co"):
+        if sensing in ("smoke", "co") and _sounds(rec):
             pattern = "T3" if sensing == "smoke" else "T4"
             since = rec.get("alarm_since_s") if rec.get("alarm_state") == "alarm" else now
             if rec.get("alarm_state") != "alarm":
                 C.log(w, "detector_alarm", detector=eid, pattern=pattern, room=C.root_room(state, eid))
             _update(w, eid, alarm_state="alarm", alarm_pattern=pattern, initiating=True, alarm_since_s=since)
             continue
-        group = rec.get("interconnect")
-        if group and group in initiators and _works(rec) and not _hushed(rec, initiators[group][1], now):
-            src, kind = initiators[group]
+        sensed = initiators.get(rec.get("interconnect")) or {}
+        kind = next((k for k in ("smoke", "co") if k in sensed and (sensed[k] or not _hushed(rec, k, now))), None)
+        if kind and _sounds(rec):
             pattern = "T3" if kind == "smoke" else "T4"
             since = rec.get("alarm_since_s") if rec.get("alarm_state") == "alarm" else now
             _update(w, eid, alarm_state="alarm", alarm_pattern=pattern, initiating=False, alarm_since_s=since)
