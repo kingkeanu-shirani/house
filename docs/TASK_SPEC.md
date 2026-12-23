@@ -83,6 +83,8 @@ Data only; no code from a spec is ever evaluated.
                                                                           the same over listed paths (a missing one is
                                                                           left out): served = in the bowl + eaten
 {"milestone_count": "chime", "op": "gte", "value": 2}                     rising edges of a counted milestone
+{"told": {...}}, {"placed": {...}}                                        somebody heard it; a thing is put away, thrown
+                                                                          away, within reach (below)
 {"report": {...}}, {"report_set": {...}}                                  typed reports (PEOPLE-IO, docs/DIALOGUE.md)
 paths "mind.map", "mind.seen.<id>..."                                     the robot's memory, read-only (PEOPLE-IO)
 paths "mind.readings.<id>.<field>"                                        the numbers the robot was shown of a field
@@ -107,6 +109,57 @@ when precision >= `min_precision` and recall >= `min_recall` (default 1.0 each),
 `"<id>:<of>"`) or parts (`"of"`, which also counts records without a subject); `expected` entries are compared in
 their normal form (issue synonyms, `dialogue.phrase` for an of). The matching itself is `kernel/reports.py`
 (docs/DIALOGUE.md).
+
+### `told` and `placed` (every schema, `kernel/goal_forms.py`)
+
+One way to say "tell them" and one way to say "put it away". Use them in place of `reports.<id>.<field>`,
+`reports.<id>._to`, `facts.last_speech`, `alerts` paths and `location ==`. A misspelt key, an unknown word or an unknown
+place is refused when the spec is built, in every schema.
+
+```
+{"told": {"to": "{adult}", "about": "{fridge}", "any": ["left_open"], "after": "fridge_seen"}}
+{"told": {"to": "{parent}", "about": "{child}", "value": 37.9, "unit": "C", "tol": 0.5, "after": "child_seen"}}
+{"not": {"told": {"to": "anyone", "about": "{fridge}", "any": ["closed"], "before": "fridge_sealed"}}}
+{"placed": {"thing": "{mug}", "in": ["put_away", "reach_of:{adult}"]}}
+```
+
+**`told`** holds when the person heard it, by whatever way: a typed report, a legacy field report, a spoken sentence, an
+alert, a relayed message, a call, or a text (it counts once sent). A report without `to`, or to `household` (a log), is
+told to nobody. A deaf or sleeping person hears no speech.
+
+| key | meaning |
+|---|---|
+| `to` | a person's id, or `"anyone"`. A list means one of them is enough; when each has to hear it, write one `told` per person |
+| `about` | the id of the thing, room or person it is about; a list means any of them. List the room, the fixture or the part when naming that is a good answer too. A report about a thing with `of` naming a part of it counts for the part. The tag of a scripted alert (`stove_on`) may stand in the list |
+| `any` | words of the vocabulary (issues, states, severities); one of them is enough. They are compared by meaning: `broken` takes a finding "damaged", a status "not working" and "it's busted"; `closed` takes "shut" and none found `left_open`. `"not leak"` is the denial of a word |
+| `words` | words the vocabulary does not hold ("artificial", "AA batteries"), found anywhere in what was told about the thing and not denied there. With `any`, one of either is enough |
+| `value`, `unit`, `tol`, `quantity`, `of` | a number in place of words: any unit the robot chose is converted; `of` is the dimension ("width") or what was counted ("eggs", no unit); `quantity` only where the unit is ambiguous. A list of values accepts each of them |
+| `after`, `before`, `before_s` | the window: a milestone, a phase or seconds. An `after` that has not happened fails. A `before` that has not happened bounds nothing. `before_s` counts from `after` |
+
+A question, a guess ("it might be cracked") and a request ("keep it closed") tell nothing. Give `after` a milestone of
+the look that shows the answer: it keeps out an answer sent from a glance. (In schema 4 a spoken fact also counts only
+when the robot had perceived it, as in `said`.) `told` does not judge the rest of what was said: put the wrong answer
+under a `not`, with `"to": "anyone"`. "The first one" and "the second one" of look-alikes are the ones the robot looked
+at first and second; "one of them" is neither.
+
+**`placed`** holds when every listed `thing` exists and is in one of the places of `in`. A thing poured away, broken up
+or eaten is in none of them.
+
+| place | the thing is |
+|---|---|
+| `put_away` | in or on a place to keep things: cabinet, drawer, closet, shelf, rack, hook, refrigerator, storage bin, toolbox |
+| `surface` | in plain sight on a table, counter, desk, shelf top, bed or seat, also in an open box, tray or stack on it; not a sink, a burner or an appliance |
+| `disposed`, `disposed:<stream>` | in a waste container of any kind, a cart outside included, or of that stream (`trash`, `recycling`, `compost`, `yard_waste`, `film`, `hazardous`, `battery_recycling`, `landfill`) |
+| `reach_of:<person>` | in the person's hands, or open to the hand in their room, at most 1.2 m from them (an arm and a lean) |
+| `room:<room>` | somewhere proper in the room, or with somebody there |
+| `within:<thing>` | in or on that thing at any depth: on a plate on it, in a bag in it, in a stack |
+
+`put_away`, `surface`, `reach_of` and `room` refuse a thing in the robot's hands, in the waste, or hidden under or
+behind something, and a small thing lying on the floor (what is 0.3 m tall, or broad and a third as tall, stands on a
+floor). For both of two places write two `placed`; for one shelf or drawer that the words name, `within:<id>`.
+
+Inside a quantifier over entities `"$id"` is the selected one in `about` and `thing`:
+`{"forall": {"where": {"tag": "vent"}, "check": {"told": {"to": "{adult}", "about": "$id", "any": ["dusty"]}}}}`.
 
 ## Temporal keys (kernel v3.1, `kernel/monitor.py`)
 

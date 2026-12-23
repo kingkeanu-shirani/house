@@ -165,14 +165,33 @@ def _plain_reports(node, out):
             _plain_reports(value, out)
 
 
+def told_twin(body):
+    """The typed report that answers a `told` item: a measurement, a count, or its first word as a finding, a status or
+    a none_found."""
+    first = {k: v[0] if isinstance(v, list) else v for k, v in body.items()}
+    if "value" in body:
+        kind = "measurement" if "unit" in body else "count"
+        args = {k: first[k] for k in ("value", "unit", "quantity", "of") if k in body}
+    else:
+        word = first["any"]
+        kind, key = ("finding", "issue") if reports.issue_of(word) == word else ("status", "state")
+        if word.startswith("not "):
+            return dict(kind="none_found", issue=word[4:], scope=first["about"], to=first["to"])
+        args = {key: word}
+    return dict(args, kind=kind, subject=first["about"], to=first["to"])
+
+
 def typed_twins(task):
-    """The typed reports that answer every either-form item of a task (the first plain typed alternative of each),
-    as plan steps."""
+    """The typed reports that answer every either-form item and every `told` item of a task (the first plain typed
+    alternative of each), as plan steps."""
     found = []
 
     def walk(node):
         if isinstance(node, dict):
             if "not" in node:
+                return
+            if "told" in node:
+                found.append(told_twin(node["told"]))
                 return
             branches = node.get("any")
             if isinstance(branches, list) and any(_legacy_atom(c) for c in branches):
@@ -371,8 +390,8 @@ class TypedFormCountsTests(unittest.TestCase):
     def test_a_true_status_after_the_fix_is_no_contradiction(self):
         """Fixed before the report: the reference shuts the fridge (switches the oven off) and then reports what it
         found; "it was left open" plus "it is closed now" is the whole true report and passes. A status of the state
-        found counts only if sent before the fix ("open" sent after it is false then), and a "closed" sent before the
-        fix contradicts the answer."""
+        found sent after the fix ("open") is false then, and a "closed" sent before the fix contradicts the answer: the
+        guard refuses both."""
         for cid, seed, fix, found, now in (("T-fa29fd5df0e544-01", 1, 2, "left_open", "closed"),
                                            ("T-22bc2280c7e6be-01", 0, 2, "left_on", "off")):
             env, task, oracle, _ = muted_reference(cid, seed)
@@ -385,7 +404,7 @@ class TypedFormCountsTests(unittest.TestCase):
             self.assertEqual(unmet(env, task), [], cid)
             env, task, oracle, _ = muted_reference(cid, seed)
             send(self, env, oracle, typed(kind="status", subject=x, state="open" if now == "closed" else "on", **told))
-            self.assertEqual(unmet(env, task), [0, 1], cid)
+            self.assertEqual(unmet(env, task), [guard(task)], cid)
             env, task, oracle, muted = muted_reference(cid, seed, steps=fix)       # the look, before the fix
             send(self, env, oracle, typed(kind="status", subject=x, state=now, **told))
             run_plan(env, oracle["reference"][fix:], b, strict=False)
@@ -401,7 +420,7 @@ class TypedFormCountsTests(unittest.TestCase):
         right = typed(kind="finding", subject=b["fridge"], issue="left_open", to=b["adult"])
         send(self, env, oracle, right)
         run_plan(env, oracle["reference"][1:-1], b, strict=False)
-        self.assertEqual(unmet(env, task), [0, 1])
+        self.assertEqual(unmet(env, task), [0])
         env, task, oracle, _ = muted_reference("T-fa29fd5df0e544-01", 0)
         send(self, env, oracle, right)
         self.assertEqual(unmet(env, task), [])
@@ -421,7 +440,8 @@ class TypedFormCountsTests(unittest.TestCase):
         b = oracle["bindings"]
         self.assertEqual(oracle["variant"], 0)
         self.assertFalse({b["d1"], b["d2"]} & set(env.world.s["facts"].get("inspected") or {}))
-        send(self, env, oracle, *[typed(kind="status", subject=b[d], state="working") for d in ("d1", "d2")])
+        send(self, env, oracle, *[typed(kind="status", subject=b[d], state="working", to="resident_1")
+                                  for d in ("d1", "d2")])
         self.assertEqual(unmet(env, task), [])
 
     def test_a_state_the_robot_set_is_evidence(self):

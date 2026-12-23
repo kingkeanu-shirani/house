@@ -112,6 +112,7 @@
  "severity_aliases": {
   "no": "none", "nothing": "none", "ok": "none",
   "low": "minor", "slight": "minor", "mild": "minor", "small": "minor", "light": "minor",
+  "cosmetic": "minor", "superficial": "minor",
   "medium": "moderate", "some": "moderate", "noticeable": "moderate", "average": "moderate",
   "high": "major", "severe": "major", "serious": "major", "bad": "major", "large": "major",
   "urgent": "critical", "emergency": "critical", "dangerous": "critical", "extreme": "critical"
@@ -212,8 +213,8 @@
   "spill": {"class": "safety", "synonyms": ["spilled", "spilt", "puddle_spill"], "evidence": [{"field": "wetness", "near": true}, {"field": "spilled"}, {"field": "liquid_l"}]},
   "unsecured": {"class": "safety", "synonyms": ["not_secured", "unanchored", "loose_furniture"], "evidence": [{"field": "secured"}, {"field": "anchored"}]},
   "unlocked": {"class": "safety", "synonyms": ["not_locked", "left_unlocked"], "evidence": [{"field": "locked"}]},
-  "left_open": {"class": "safety", "synonyms": ["open", "ajar", "not_closed", "wide_open"], "evidence": [{"field": "open"}]},
-  "left_on": {"class": "safety", "synonyms": ["still_on", "running", "not_turned_off"], "evidence": [{"field": "on"}, {"field": "running"}]},
+  "left_open": {"class": "safety", "state": "open", "synonyms": ["open", "ajar", "not_closed", "wide_open"], "evidence": [{"field": "open"}]},
+  "left_on": {"class": "safety", "state": "on", "synonyms": ["still_on", "running", "not_turned_off"], "evidence": [{"field": "on"}, {"field": "running"}]},
   "pests": {"class": "living", "synonyms": ["pest", "bugs", "insects", "mice", "rodents", "infestation", "ants", "roaches"], "evidence": [{"field": "pests"}, {"field": "pest"}, {"field": "droppings"}, {"field": "appearance"}]},
   "droppings": {"class": "living", "synonyms": ["poop", "feces", "dung", "mess_animal"], "evidence": [{"field": "droppings"}]},
   "sick": {"class": "living", "synonyms": ["ill", "unwell", "poorly"], "applies_to": ["person", "pet", "plant"], "evidence": [{"field": "sick"}, {"field": "health"}]},

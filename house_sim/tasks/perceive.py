@@ -1021,12 +1021,15 @@ def _item_perceived(idx, env, item, default_entity, step):
 
 
 def _scored_records(env, rules):
-    from ..kernel import reports
+    from ..kernel import goal_forms, reports
     from ..kernel.evaluation import evaluation_view
     from ..kernel.predicates import report_bounds
     view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
     out, keys = [], set()
     for rule in rules:
+        told = goal_forms.telling(view, rule["told"]) if isinstance(rule.get("told"), dict) else ()
+        out.extend(dict(rec, _tol=float(rule["told"].get("tol") or 0.0), _as_of=None, _rule=rule["told"],
+                        _spec=rule["told"]) for how, rec in told if how == "report" and not rec.get("legacy"))
         for key in ("report", "report_set"):
             if not isinstance(rule.get(key), dict):
                 continue

@@ -286,6 +286,10 @@ generic list, identical for every member of a group), never filtered by anything
 | `note` | the robot holds a writable thing (`writable`, or a sticky note, paper, notepad) or stands at a whiteboard | the note's `text` gets the rendered report ("Leak: pipe (minor)", written with what the robot perceives, never a true label it has not resolved); people read notes (people's system) |
 | `household` (`to`) | always | logged for the household; nobody is told |
 
+A legacy report (`target`, `field`, `value`) with `to` is told to that person. Reported again, the field keeps the last
+value and its own recipient, or none; the values it replaced stay in `reports.<target>._earlier` with their recipient
+and time, so two true reports in a row ("ajar", then "closed") both count for a `told` goal.
+
 People decide who heard through `report_delivered`. The reply says how the report was understood and delivered
 (`issue`, `state`, `quantity`, `unit`, `channel`, `to`, `written_on`, `unclassified`, `suggest`) and never whether it
 is right.
@@ -895,7 +899,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 ### Severities
 
 Ordered: `none` < `minor` < `moderate` < `major` < `critical`.
-Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor, mild = minor, small = minor, light = minor, medium = moderate, some = moderate, noticeable = moderate, average = moderate, high = major, severe = major, serious = major, bad = major, large = major, urgent = critical, emergency = critical, dangerous = critical, extreme = critical.
+Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor, mild = minor, small = minor, light = minor, cosmetic = minor, superficial = minor, medium = moderate, some = moderate, noticeable = moderate, average = moderate, high = major, severe = major, serious = major, bad = major, large = major, urgent = critical, emergency = critical, dangerous = critical, extreme = critical.
 
 ### Word synonyms (subjects of questions)
 

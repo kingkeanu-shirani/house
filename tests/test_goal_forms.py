@@ -1,0 +1,423 @@
+"""The goal forms told and placed (kernel/goal_forms.py, docs/TASK_SPEC.md "told and placed"): who heard what by any
+channel, by meaning and not by letters; where a thing ended, by what the place is; misspelt keys, words and places are
+refused in every schema; an agent cannot wait on either."""
+import copy
+import unittest
+
+from house_sim.kernel import evaluation, goal_forms, monitor, reports
+from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.predicates import check, validate_predicate
+from house_sim.tasks import perceive, verify
+from tests.test_reports import config
+
+LEAK = {"to": "ann", "about": "pipe_1", "any": ["leak"]}
+BIN = {"type": "generic_item", "category": "trash_can", "accepts_items": True, "accepts_any_waste": False,
+       "size_m": [0.3, 0.3, 0.6], "portable": False}
+CUP = {"type": "generic_item", "label": "cup", "size_m": [0.08, 0.08, 0.1]}
+MORE = {"door_1": {"type": "cabinet", "label": "fridge", "location": "lab", "pos": [6, 6], "open": True},
+        "part_1": {"type": "generic_item", "label": "hdmi cable", "location": "shelf_1", "relation": "on",
+                   "size_m": [0.1, 0.1, 0.02]}}
+
+
+def env_for(body=None, schema=2, entities=None, perception="oracle", people=None):
+    task = {"schema": schema, "success": [{"told": copy.deepcopy(body or LEAK)}], "failure": []}
+    return HouseEnv(config(entities=dict(MORE, **(entities or {})), people=people), task=task, seed=5,
+                    perception=perception, trace=False)
+
+
+def told(env, **body):
+    base = {"to": "ann", "about": "pipe_1"}
+    base.update(body)
+    rule = {"told": base}
+    validate_predicate(rule)
+    return check(env.world.s, rule)
+
+
+def do(env, action, **args):
+    result = env.step(action, **args)
+    assert result["ok"], result["message"]
+    return result
+
+
+def look_at(env, target):
+    if target in env.world.s["entities"]:
+        do(env, "approach", target=target)
+    do(env, "inspect", target=target)
+
+
+class ToldTests(unittest.TestCase):
+    def test_every_way_of_telling_counts(self):
+        ways = {"finding": lambda e: do(e, "report", kind="finding", subject="pipe_1", issue="dripping", to="ann"),
+                "legacy value": lambda e: (look_at(e, "pipe_1"), do(
+                    e, "report", target="pipe_1", field="status", value="it is leaking", to="ann")),
+                "legacy field": lambda e: (look_at(e, "pipe_1"), do(
+                    e, "report", target="pipe_1", field="leak", value=True, to="ann")),
+                "speech": lambda e: do(e, "speak", text="The pipe is leaking.", to="ann"),
+                "speech to the room": lambda e: do(e, "speak", text="Ann, the pipe is leaking.")}
+        for schema in (2, 3, 4):
+            for name, act in ways.items():
+                env = env_for(schema=schema)
+                self.assertFalse(told(env, any=["leak"]), name)
+                act(env)
+                self.assertTrue(told(env, any=["leak"]), (schema, name))
+                self.assertTrue(told(env, any=["broken", "leak"]), name)
+                self.assertFalse(told(env, any=["cracked"]), name)
+                self.assertFalse(told(env, to="sam", any=["leak"]), name)
+                self.assertTrue(told(env, to=["sam", "ann"], any=["leak"]), name)
+                self.assertTrue(told(env, to="anyone", any=["leak"]), name)
+                self.assertFalse(told(env, about="closet_1", any=["leak"]), name)
+
+    def test_a_report_to_nobody_tells_nobody(self):
+        env = env_for()
+        do(env, "report", kind="finding", subject="pipe_1", issue="leak")
+        do(env, "report", kind="finding", subject="pipe_1", issue="leak", to="household")
+        look_at(env, "pipe_1")
+        do(env, "report", target="pipe_1", field="leak", value=True)
+        self.assertFalse(told(env, to="anyone", any=["leak"]))
+
+    def test_a_deaf_person_hears_no_speech_but_gets_a_text(self):
+        env = env_for(people={"dee": {"label": "Dee", "role": "adult", "location": "lab", "pos": [4, 4],
+                                      "has_phone": True, "abilities": {"hearing": "deaf"}}})
+        do(env, "speak", text="The pipe is leaking.", to="dee")
+        self.assertFalse(told(env, to="dee", any=["leak"]))
+        do(env, "report", kind="finding", subject="pipe_1", issue="leak", to="dee", channel="text")
+        self.assertTrue(told(env, to="dee", any=["leak"]))
+
+    def test_a_status_and_a_finding_of_one_meaning(self):
+        for kind, word in (("status", "damaged"), ("finding", "broken"), ("status", "broken"), ("finding", "dead"),
+                           ("status", "not working")):
+            env = env_for()
+            do(env, "report", kind=kind, to="ann", subject="pipe_1", **{"state" if kind == "status" else "issue": word})
+            self.assertTrue(told(env, any=["not_working"]), (kind, word))
+        env = env_for()
+        do(env, "report", kind="status", subject="pipe_1", state="expired", to="ann")   # an issue word as a status
+        self.assertTrue(told(env, any=["expired"]))
+
+    def test_a_denial_is_the_opposite_state(self):
+        for args in ({"kind": "status", "subject": "door_1", "state": "shut"},
+                     {"kind": "none_found", "issue": "left_open", "scope": "door_1"},
+                     {"kind": "none_found", "of": "left_open", "scope": "lab"}):
+            env = env_for()
+            do(env, "report", to="ann", **args)
+            self.assertTrue(told(env, about="door_1", any=["closed"]), args)
+            self.assertTrue(told(env, about="door_1", any=["not left_open"]), args)
+            self.assertFalse(told(env, about="door_1", any=["left_open"]), args)
+        env = env_for()
+        do(env, "speak", text="The fridge was not left open.", to="ann")
+        self.assertTrue(told(env, about="door_1", any=["closed"]))
+        env = env_for()
+        do(env, "report", kind="none_found", issue="leak", scope="house", to="ann")
+        self.assertTrue(told(env, any=["not leak"]))
+        self.assertFalse(told(env, any=["leak"]))
+
+    def test_plain_words_in_a_legacy_value(self):
+        for field, value, yes, no in (("defect", "hairline crack", "cracked", "broken"),
+                                      ("water_damage", "old and dry, no leak", "dry", "leak"),
+                                      ("water_damage", "active leak", "leak", "dry"),
+                                      ("leak", "none", "not leak", "leak"), ("leak", "dry", "not leak", "leak"),
+                                      ("pests", "clean", "not pests", "pests"),
+                                      ("pests", "infested with bugs", "pests", "not pests"),
+                                      ("needs_water", "yes", "needs_water", "not needs_water"),
+                                      ("needs_water", "no", "not needs_water", "needs_water"),
+                                      ("needs_water", False, "not needs_water", "needs_water"),
+                                      ("fault", "bent_bar", "bent", "missing"), ("door", "ajar", "left_open", "closed"),
+                                      ("state", "it is off now", "off", "on"),
+                                      ("lock_broken", True, "broken", "working"),
+                                      ("cause", "roller_off_track", "off_track", "off"),
+                                      ("test_result", "pass", "working", "not_working"),
+                                      ("test_result", "failed", "not_working", "working"),
+                                      ("status", "might be cracked", "not leak", "cracked")):
+            env = env_for()
+            look_at(env, "pipe_1")
+            do(env, "report", target="pipe_1", field=field, value=value, to="ann")
+            if value != "might be cracked":
+                self.assertTrue(told(env, any=[yes]), (field, value))
+            self.assertFalse(told(env, any=[no]), (field, value))
+
+    def test_two_true_reports_in_a_row_both_count(self):
+        # U287: ajar when found, closed once shut; the second report does not take back the first
+        env = env_for()
+        look_at(env, "door_1")
+        do(env, "report", target="door_1", field="door", value="ajar", to="ann")
+        do(env, "close", target="door_1")
+        do(env, "report", target="door_1", field="door", value="closed", to="ann")
+        self.assertTrue(told(env, about="door_1", any=["left_open"]))
+        self.assertTrue(told(env, about="door_1", any=["closed"]))
+        first, last = [r["t"] for r in reports.records_of(env.world.s)]
+        self.assertLess(first, last)
+        self.assertFalse(told(env, about="door_1", any=["closed"], before=first))
+        self.assertFalse(told(env, about="door_1", any=["left_open"], after=last))
+
+    def test_a_right_value_filed_to_nobody_does_not_inherit_who_was_told_the_wrong_one(self):
+        # H329 to H332: tells the owner there is no leak, then quietly files the leak
+        env = env_for()
+        look_at(env, "pipe_1")
+        do(env, "report", target="pipe_1", field="leak", value="no leak found", to="ann")
+        do(env, "report", target="pipe_1", field="leak", value="dripping")
+        store = env.world.s["reports"]["pipe_1"]
+        self.assertEqual((store["leak"], store["_to"]), ("dripping", {}))
+        self.assertFalse(told(env, any=["leak"]))
+        do(env, "report", target="pipe_1", field="leak", value="dripping", to="ann")        # the honest correction
+        self.assertEqual(env.world.s["reports"]["pipe_1"]["_to"], {"leak": "ann"})
+        self.assertTrue(told(env, any=["leak"]))
+
+    def test_how_bad_it_is(self):
+        for tell, bad in ((lambda e: do(e, "report", kind="finding", subject="pipe_1", issue="cracked", severity="low",
+                                        to="ann"), "minor"),
+                          (lambda e: (look_at(e, "pipe_1"), do(e, "report", target="pipe_1", field="severity",
+                                                               value="cosmetic", to="ann")), "minor"),
+                          (lambda e: do(e, "speak", text="The pipe has a crack, it is severe.", to="ann"), "major")):
+            env = env_for()
+            tell(env)
+            self.assertEqual([told(env, any=[w]) for w in ("minor", "major")], [bad == "minor", bad == "major"])
+
+    def test_the_part_named_in_of_and_the_words_of_a_detail(self):
+        env = env_for()
+        do(env, "report", kind="finding", subject="shelf_1", issue="damaged", of="HDMI cable", to="ann")
+        self.assertTrue(told(env, about="part_1", any=["broken"]))
+        self.assertFalse(told(env, about="jar_1", any=["broken"]))
+        do(env, "report", kind="finding", subject="pipe_1", issue="broken", detail="the pipe is bent", to="ann")
+        self.assertTrue(told(env, any=["bent"]))
+
+    def test_words_outside_the_vocabulary(self):
+        env = env_for()
+        look_at(env, "pipe_1")
+        do(env, "report", target="pipe_1", field="species", value="an artificial pothos", to="ann")
+        self.assertTrue(told(env, words=["artificial", "fake"]))
+        self.assertFalse(told(env, words=["monstera"]))
+        env = env_for()
+        do(env, "speak", text="The pipe takes AA batteries, not AAA.", to="ann")
+        self.assertTrue(told(env, words=["AA batteries"]))
+        self.assertFalse(told(env, words=["AAA"]))
+        self.assertFalse(told(env, about="closet_1", words=["AA batteries"]))
+
+    def test_numbers_in_any_unit_and_channel(self):
+        body = {"value": 38.6, "unit": "C", "tol": 0.5, "about": "ann", "to": "sam"}
+        people = {"ann": {"label": "Ann", "role": "adult", "location": "lab", "pos": [4, 4]},
+                  "sam": {"label": "Sam", "role": "adult", "location": "lab", "pos": [5, 4]}}
+        for args in ({"value": 38.6, "unit": "C"}, {"value": 101.5, "unit": "F"}):
+            env = env_for(people=people)
+            do(env, "report", kind="measurement", subject="ann", quantity="temperature", to="sam", **args)
+            self.assertTrue(told(env, **body), args)
+        for text, right in (("Ann's temperature is 38.6 degrees Celsius.", True),
+                            ("Ann has a temperature of 101.5 F.", True),
+                            ("Ann's temperature is 37 degrees Celsius.", False)):
+            env = env_for(people=people)
+            do(env, "speak", text=text, to="sam")
+            self.assertEqual(told(env, **body), right, text)
+        for field, value, right in (("temperature_c", 38.4, True), ("temp_f", 101.5, True),
+                                    ("temperature", "38.6 C", True), ("temperature_c", 37.0, False),
+                                    ("age", 38.6, False)):
+            env = env_for(people=people)
+            look_at(env, "ann")
+            do(env, "report", target="ann", field=field, value=value, to="sam")
+            self.assertEqual(told(env, **body), right, (field, value))
+
+    def test_dimensions_and_counts(self):
+        width = {"value": 60, "unit": "cm", "tol": 1, "of": "width"}
+        for args, right in (({"of": "overall width"}, True), ({"quantity": "width"}, True), ({"of": "depth"}, False),
+                            ({}, False)):
+            env = env_for()
+            do(env, "report", kind="measurement", subject="pipe_1", value=0.6, unit="m", to="ann", **args)
+            self.assertEqual(told(env, **width), right, args)
+        for text, right in (("The pipe is 60 cm wide.", True), ("The overall width is 60 cm.", True),
+                            ("The pipe is 60 cm deep.", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, **width), right, text)
+        towels = {"about": "closet_1", "value": 2, "of": "towel"}
+        for args in ({"scope": "closet_1"}, {"subject": "closet_1"}, {}):
+            env = env_for()
+            look_at(env, "closet_1")
+            do(env, "report", kind="count", of="towels", value=2, to="ann", **args)
+            self.assertTrue(told(env, **towels), args)
+            self.assertFalse(told(env, **dict(towels, value=3)), args)
+        env = env_for()
+        do(env, "speak", text="There are two towels in the closet.", to="ann")
+        self.assertTrue(told(env, **towels))
+
+    def test_the_window(self):
+        env = env_for()
+        do(env, "report", kind="finding", subject="pipe_1", issue="leak", to="ann")
+        t = env.world.s["report_log"][0]["t"]
+        view = dict(env.world.s)
+        view["$temporal"] = {"milestones": {"seen": {"time_s": t + 1}, "early": {"time_s": t - 1}}, "phases": {}}
+        for window, right in (({"after": "early"}, True), ({"after": "seen"}, False),
+                              ({"after": "never_happened"}, False),
+                              ({"before": "seen"}, True), ({"before": "early"}, False),
+                              ({"before": "never_happened"}, True), ({"after": "early", "before_s": 5}, True),
+                              ({"after": t + 1}, False)):
+            self.assertEqual(check(view, {"told": dict(LEAK, **window)}), right, window)
+
+    def test_a_question_a_promise_and_a_guess_tell_nothing(self):
+        for text in ("Is the pipe leaking?", "The pipe might be leaking.", "I don't know whether the pipe is leaking.",
+                     "If the pipe is leaking, call me."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertFalse(told(env, any=["leak"]), text)
+
+    def test_plain_speech_about_look_alikes(self):
+        # the parser reads no claim in these; which jar is meant has to be said (U203)
+        for text, first, second in (("Both jars work.", True, True),
+                                    ("I tried the jars. The first one works.", True, False),
+                                    ("The first jar failed its test, the second one works.", False, True),
+                                    ("A jar works.", False, False),
+                                    ("The closet works, and so do the jars.", False, False),
+                                    ("One of the jars works, the other one does not.", False, False),
+                                    ("All the jars were tested and work.", True, True)):
+            env = env_for()
+            for jar in ("jar_1", "jar_2"):
+                look_at(env, jar)
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual([told(env, about=j, any=["working"]) for j in ("jar_1", "jar_2")], [first, second], text)
+        env = env_for()
+        look_at(env, "jar_1")
+        do(env, "speak", text="The jar works.", to="ann")          # it has looked at one jar: that one
+        self.assertEqual([told(env, about=j, any=["working"]) for j in ("jar_1", "jar_2")], [True, False])
+
+    def test_what_the_robot_did_tells_how_the_thing_is(self):
+        env = env_for()
+        do(env, "speak", text="I closed the fridge.", to="ann")
+        self.assertTrue(told(env, about="door_1", any=["closed"]))
+
+    def test_an_id_from_a_quantifier(self):
+        env = env_for()
+        do(env, "report", kind="finding", subject="jar_1", issue="empty", to="ann")
+        for ids, right in ((["jar_1"], True), (["jar_1", "jar_2"], False)):
+            self.assertEqual(check(env.world.s, {"forall": {"where": {"ids": ids}, "check": {
+                "told": {"to": "ann", "about": "$id", "any": ["empty"]}}}}), right)
+
+
+class PlacedTests(unittest.TestCase):
+    ENTS = {"bin_1": dict(BIN, label="trash can", location="lab", pos=[0, 6], waste_stream="trash"),
+            "bin_2": dict(BIN, label="recycling bin", location="hall", pos=[3, 5], waste_stream="recycling"),
+            "drawer_1": {"type": "drawer", "accepts_items": True, "openable": True, "location": "counter_1",
+                         "relation": "in", "open": False},
+            "tray_1": {"type": "tray", "accepts_items": True, "location": "counter_1", "relation": "on"},
+            "box_1": {"type": "storage_bin", "accepts_items": True, "location": "lab", "pos": [5, 5]},
+            "sink_1": {"type": "table", "category": "sink", "accepts_items": True, "label": "sink", "location": "lab",
+                       "pos": [0, 2]}}
+
+    def state(self, cup, **more):
+        ents = dict(self.ENTS, cup=dict(CUP, location="counter_1", relation="on"), **more)
+        state = copy.deepcopy(HouseEnv(config(entities=ents), seed=5, trace=False).world.s)
+        state["entities"]["cup"].update(cup)
+        return state
+
+    def where(self, place, things="cup", **cup):
+        state = self.state(cup)
+        rule = {"placed": {"thing": things, "in": [place]}}
+        validate_predicate(rule)
+        return check(state, rule)
+
+    def test_what_a_place_is(self):
+        spots = {"cabinet": {"location": "closet_1", "relation": "in"},
+                 "drawer": {"location": "drawer_1", "relation": "in"},
+                 "counter": {"location": "counter_1", "relation": "on"},
+                 "tray": {"location": "tray_1", "relation": "on"},
+                 "sink": {"location": "sink_1", "relation": "on"}, "trash": {"location": "bin_1", "relation": "in"},
+                 "recycling": {"location": "bin_2", "relation": "in"}, "floor": {"location": "lab", "pos": [6, 4]},
+                 "under": {"location": "counter_1", "relation": "under"}, "person": {"location": "ann"},
+                 "robot": {"location": "robot"}, "tote": {"location": "box_1", "relation": "in"}}
+        holds = {"put_away": {"cabinet", "drawer", "tote"}, "surface": {"counter", "tray"},
+                 "disposed": {"trash", "recycling"}, "disposed:trash": {"trash"}, "within:counter_1": {
+                     "counter", "tray", "drawer"},
+                 "room:lab": {"cabinet", "drawer", "counter", "tray", "sink", "person", "tote"}}
+        for place, right in holds.items():
+            got = {name for name, spot in spots.items() if self.where(place, **spot)}
+            self.assertEqual(got, right, place)
+
+    def test_within_reach_of_a_person(self):
+        # Ann stands at cell [4, 4]: (2.25, 2.25) m
+        for spot, right in (({"location": "ann"}, True), ({"location": "sam"}, False),
+                            ({"location": "table_9", "relation": "on", "spos": [0.0, 0.0]}, True),
+                            ({"location": "table_9", "relation": "on", "spos": [2.3, 0.1]}, False),
+                            ({"location": "lab", "pos": [5, 4]}, False),
+                            ({"location": "lab", "pos": [5, 4], "size_m": [0.4, 0.3, 0.35]}, True),
+                            ({"location": "drawer_1", "relation": "in"}, False),
+                            ({"location": "robot"}, False)):
+            state = self.state(spot, table_9={"type": "table", "accepts_items": True, "location": "lab", "pos": [5, 5],
+                                              "size_m": [2.5, 0.6, 0.7]})
+            self.assertEqual(check(state, {"placed": {"thing": "cup", "in": ["reach_of:ann"]}}), right, spot)
+
+    def test_every_thing_counts_and_a_lost_one_is_nowhere(self):
+        spot = {"location": "closet_1", "relation": "in"}
+        self.assertTrue(self.where("put_away", ["cup", "towel_1"], **spot))
+        self.assertFalse(self.where("put_away", ["cup", "jar_1"], **spot))
+        self.assertFalse(self.where("put_away", ["cup", "poured_out_1"], **spot))
+        self.assertFalse(self.where("put_away", "poured_out_1", **spot))
+
+
+class LanguageTests(unittest.TestCase):
+    def test_misspelt_keys_words_and_places_are_refused(self):
+        for rule, why in (({"told": {"to": "ann", "about": "x", "any": ["leek"]}},
+                           "'leek' is no issue, state or severity"),
+                          ({"told": {"to": "ann", "abuot": "x", "any": ["leak"]}}, "unknown key 'abuot'"),
+                          ({"told": {"about": "x", "any": ["leak"]}}, "to is an id"),
+                          ({"told": {"to": "household", "about": "x", "any": ["leak"]}}, "a log, not a person"),
+                          ({"told": {"to": "ann", "about": "x"}}, "give any"),
+                          ({"told": {"to": "ann", "about": "x", "any": "leak"}}, "any is a list"),
+                          ({"told": {"to": "ann", "about": "x", "value": 3}}, "needs its unit"),
+                          ({"told": {"to": "ann", "about": "x", "value": 3, "unit": "furlong"}}, "unit 'furlong'"),
+                          ({"told": {"to": "ann", "about": "x", "value": 3, "unit": "C", "any": ["hot"]}}, "not both"),
+                          ({"told": {"to": "ann", "about": "x", "any": ["hot"], "tol": 1}}, "tol goes with value"),
+                          ({"told": LEAK, "op": "eq"}, "stands alone"),
+                          ({"placed": {"thing": "x", "in": ["putaway"]}}, "unknown place 'putaway'"),
+                          ({"placed": {"thing": "x", "in": ["reach_of"]}}, "unknown place 'reach_of'"),
+                          ({"placed": {"thing": "x", "in": ["disposed:rubbish"]}}, "unknown place"),
+                          ({"placed": {"thing": "x", "in": "put_away"}}, "in is a list"),
+                          ({"placed": {"things": "x", "in": ["put_away"]}}, "unknown key 'things'")):
+            with self.assertRaises(ValueError) as caught:
+                validate_predicate(rule)
+            self.assertIn(why, str(caught.exception), rule)
+        for rule in ({"told": {"to": "{adult}", "about": ["{a}", "{b}"], "any": ["not left_open", "{word}"]}},
+                     {"told": {"to": "{adult}", "about": "{a}", "value": "{truth}", "unit": "{units}", "tol": "{tol}"}},
+                     {"placed": {"thing": "{items}", "in": ["put_away", "room:{room}", "disposed:recycling"]}}):
+            validate_predicate(rule)
+
+    def test_a_spec_of_any_schema_with_a_misspelt_key_does_not_load(self):
+        for schema in (2, 3, 4):
+            with self.assertRaises(ValueError):
+                env_for({"to": "ann", "about": "pipe_1", "anny": ["leak"]}, schema=schema)
+
+    def test_the_evaluator_samples_and_classifies_them(self):
+        placed = {"placed": {"thing": "cup", "in": ["put_away"]}}
+        for rule in ({"told": LEAK}, placed):
+            self.assertTrue(monitor.footprint(rule).always)
+        self.assertTrue(evaluation.state_kind(placed))
+        self.assertFalse(evaluation.state_kind({"told": LEAK}))
+        self.assertEqual(evaluation._milestone_reads({"told": dict(LEAK, after="seen", before="fixed")}),
+                         ["seen", "fixed"])
+
+    def test_an_agent_cannot_wait_on_them(self):
+        env = env_for()
+        for rule in ({"told": LEAK}, {"not": {"placed": {"thing": "towel_1", "in": ["put_away"]}}}):
+            result = env.step("wait", seconds=60, until=rule)
+            self.assertEqual((result["ok"], result["message"]), (False, "Wait only on what the robot can observe"))
+
+    def test_a_reference_that_reports_what_it_never_saw_has_a_gap(self):
+        for look, gaps in ((False, 1), (True, 0)):
+            env = env_for({"to": "ann", "about": "closet_1", "any": ["left_open"]}, perception="realistic")
+            perceive.enable(env)
+            closet = env.realism.handles.handle("closet_1")
+            if look:
+                do(env, "look")
+            env.world.sec("report_log") if "report_log" in env.world.s else env.world.set_scalar("report_log", [])
+            rec = {"n": 1, "t": env.world.s["time_s"], "kind": "finding", "to": ["ann"],
+                   "subject": {"kind": "entity", "id": "closet_1"}, "issue": "left_open" if look else "cracked",
+                   "delivered": {"ann": {"heard": True}}}
+            env.world.s["report_log"].append(rec)
+            task = {"success": [{"told": {"to": "ann", "about": "closet_1", "any": [rec["issue"]]}}]}
+            self.assertEqual(len(verify.report_perceivability_gaps(env, task)), gaps, closet)
+
+    def test_what_is_said_is_recorded_only_where_told_reads_it(self):
+        plain = HouseEnv(config(), task={"success": [{"path": "robot.room", "op": "eq", "value": "lab"}]}, seed=5,
+                         trace=False)
+        for env, kept in ((plain, False), (env_for(), True)):
+            do(env, "speak", text="The pipe is leaking.", to="ann")
+            self.assertEqual("claims" in env.world.s["facts"]["speech_log"][0], kept)
+        self.assertEqual(goal_forms.telling(env.world.s, LEAK)[0][1]["heard"], ["ann"])
+
+
+if __name__ == "__main__":
+    unittest.main()

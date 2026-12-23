@@ -891,7 +891,8 @@ def report(ctx):
     if to:
         require(ctx.person_here(to) or (w.robot.get("network", True) and w.s["people"].get(to, {}).get("has_phone")), "That person cannot hear you", "precondition")
     store = w.sec("reports")
-    store.setdefault(target, {})[field] = copy.deepcopy(ctx.args["value"])
+    reports.keep_earlier(w.s, store.setdefault(target, {}), target, field)
+    store[target][field] = copy.deepcopy(ctx.args["value"])
     if to:
         store[target].setdefault("_to", {})[field] = to
     if reports.uses_as_of(ctx.env):
@@ -2055,7 +2056,7 @@ def say(ctx, kind, text, to=None, house_wide=False):
     facts = w.sec("facts")
     facts["last_speech"] = {"action": kind, "text": text.strip(), "to": to}
     facts.setdefault("speech_log", []).append({"action": kind, "text": text.strip(), "to": to, "time_s": w.s["time_s"]})
-    scored = speech.enabled(ctx.env)
+    scored = speech.enabled(ctx.env) or reports.uses_told(ctx.env)
     if scored:
         # the claims, their truth and foundedness now (VERIFY_HARDENING 13.3); the hooks below may read them
         log_entry = facts["speech_log"][-1]

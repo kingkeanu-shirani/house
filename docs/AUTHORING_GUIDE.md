@@ -334,6 +334,9 @@ Entries about asking, telling, remembering and who asked use the canonical forms
   A person grants only the scopes in its `permissions`, which are empty by default: list the ones the request implies
   (a room's scope is `enter:<room>`; T-3b1a4024d46110-01 lists its rooms, both sink cabinets and both taps), or every
   leave question is answered no.
+- **An answer to a person** ("tell me", "let me know") is a `told` item (docs/TASK_SPEC.md): it takes a report, a
+  spoken sentence, an alert or a text, in any words that mean it, and names who has to hear it. Score a `report` form
+  only where the words ask for a report or a log.
 - **Reports** are typed: findings (`report_set` with `min_precision` / `min_recall` over an `expected` list for
   inspections: every dry plant, every loaded filter; `"key"` sets thing and issue, thing and part or part entries
   instead of things; `{"not": {"report": {...}}}` for false alarms), measurements in

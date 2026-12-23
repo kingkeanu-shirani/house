@@ -539,11 +539,11 @@ def _observed_fields(env):
 
 def report_perceivability_gaps(env, task):
     """Realistic specs, typed reports (TIER1_SWEEP 5.5; kernel/reports.py perceivability_gaps): every finding, status
-    or measurement record that a report / report_set success predicate scores (report_set: its correct records) must
-    rest on evidence the reference run perceived -- a field of the subject an observation showed or realism knows at
-    its tier, the same field near it, or a notice of the listed kind (state["notices"]: perceived notices only).
+    or measurement record that a report, report_set or told success predicate scores (report_set: its correct records)
+    must rest on evidence the reference run perceived -- a field of the subject an observation showed or realism knows
+    at its tier, the same field near it, or a notice of the listed kind (state["notices"]: perceived notices only).
     Reports a predicate forbids (under "not") are not evidence of anything and are skipped."""
-    from ..kernel import reports
+    from ..kernel import goal_forms, reports
     from ..kernel.evaluation import evaluation_view
     from ..kernel.predicates import report_bounds
     view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
@@ -555,6 +555,8 @@ def report_perceivability_gaps(env, task):
         for key in ("all", "any"):
             for sub in rule.get(key) or []:
                 collect(sub)
+        if isinstance(rule.get("told"), dict):
+            scored.extend(rec for how, rec in goal_forms.telling(view, rule["told"]) if how == "report")
         for key in ("report", "report_set"):
             if isinstance(rule.get(key), dict):
                 spec = report_bounds(view, rule[key])

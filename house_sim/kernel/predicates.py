@@ -33,6 +33,9 @@ Kernel v3.1 forms (TIER1_SWEEP 5.4, 8.1, 8.4; TIME-EVAL):
     {"said": {"to", "asserts", "forbids", "heard", "audience", "after", "before_s", ...}}
                                                       what the robot said, by its claims (kernel/speech.py match;
         VERIFY_HARDENING 13.2): the window as for report
+    {"told": {"to", "about", "any" | "words" | "value", ...}}, {"placed": {"thing", "in"}}
+                                                      a person heard it, in whatever way; a thing is put away, thrown
+        away, within a person's reach or in a room (kernel/goal_forms.py)
     paths "mind.<...>"                                the robot's memory (read-only view), evaluation only
 The temporal and memory forms read the evaluation overlay of a state (kernel/evaluation.py evaluation_view: the "mind"
 view and the "$temporal" record of milestones and phase starts); on a plain state they see nothing (counts 0, mind
@@ -163,6 +166,13 @@ def validate_predicate(rule, relative=False):
         if problems:
             raise ValueError("said: " + "; ".join(problems))
         return
+    for key in ("told", "placed"):
+        if key in rule:
+            from . import goal_forms
+            problems = getattr(goal_forms, "validate_" + key)(rule[key]) if set(rule) == {key} else ["stands alone"]
+            if problems:
+                raise ValueError("{}: {}".format(key, "; ".join(problems)))
+            return
     keys = set(rule)
     if keys == {"path", "op"} and rule.get("op") in ("is_true", "is_false"):
         keys = {"path", "op", "value"}          # is_true / is_false need no value (kernel v3.1)
@@ -480,6 +490,10 @@ def _check_form(state, rule, full_state):
         from . import speech
         spec = report_bounds(world, rule["said"])
         return spec is not None and speech.match(world, spec)
+    for key in ("told", "placed"):
+        if key in rule:
+            from . import goal_forms
+            return getattr(goal_forms, key)(world, rule[key], own=state.get("$id"))
     if "report" not in rule and "report_set" not in rule:
         raise ValueError("Unknown or malformed predicate: " + json.dumps(rule, default=str)[:200])
     from . import reports
