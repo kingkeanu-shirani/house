@@ -1213,18 +1213,17 @@ def stove_helper(ctx, room="kitchen", contents="oil", oil_l=0.6, on=True, heat="
     counter = None
     burner = _replace_cooktop(ctx, rid, burner_props)
     for cid in ([] if burner else ctx.placer.find("counter", rid)):
-        if _surface_in(ctx, rid, prefer=("counter",)) == cid or True:
-            state = ctx.placer.state()
-            rec = ctx.config["entities"][cid]
-            cells = set(geometry.footprint(rec))
-            reach = C.reachable_cells(state, rid)
-            if rec.get("location") == rid and any(c in reach for c in geometry.near_cells(cells, ctx.config["rooms"][rid]) - cells):
-                spot = ctx.placer.on(cid, "generic_item", eid=None, size_m=[0.6, 0.5, 0.05], surface_size_m=[0.6, 0.5], mass_kg=15.0,
-                                     **dict(burner_props, label="cooktop burner"))
-                if spot:
-                    counter = cid
-                    burner = spot
-                    break
+        state = ctx.placer.state()
+        rec = ctx.config["entities"][cid]
+        cells = set(geometry.footprint(rec))
+        reach = C.reachable_cells(state, rid)
+        if rec.get("location") == rid and any(c in reach for c in geometry.near_cells(cells, ctx.config["rooms"][rid]) - cells):
+            spot = ctx.placer.on(cid, "generic_item", eid=None, size_m=[0.6, 0.5, 0.05], surface_size_m=[0.6, 0.5], mass_kg=15.0,
+                                 **dict(burner_props, label="cooktop burner"))
+            if spot:
+                counter = cid
+                burner = spot
+                break
     if counter is None and burner is None:
         burner = _reachable_furniture(ctx, rid, "generic_item", wall=True, surface_height_m=0.9, blocks_path=True, size_m=[0.76, 0.6, 0.9],
                                       surface_size_m=[0.76, 0.6], mass_kg=60.0, **burner_props)
@@ -1274,7 +1273,7 @@ def stove_helper(ctx, room="kitchen", contents="oil", oil_l=0.6, on=True, heat="
 # detectors, panel, air
 
 
-def _detector_props(kind, battery_level=0.9, chirp=False, eol=False, hush="app", interconnect=None, voice=False, hardwired=False):
+def _detector_props(kind, eol=False, hush="app", interconnect=None, voice=False, hardwired=False):
     cat = {"smoke": "smoke_detector", "co": "co_detector", "combo": "smoke_co_detector"}[kind]
     props = {"label": {"smoke": "smoke alarm", "co": "carbon monoxide alarm", "combo": "smoke and CO alarm"}[kind], "category": cat,
              "detector_kind": kind, "mount_height_m": 2.4 if kind != "co" else 1.5, "size_m": [0.13, 0.13, 0.05], "blocks_path": False,
@@ -1311,7 +1310,7 @@ def detectors_helper(ctx, rooms=("kitchen",), kind="smoke", var="detectors", bat
             raise SpecError("safety.detectors: no detector goes into {}, which should have the chirping one".format(name))
     ids, by_room = [], {}
     for rid in rooms_r:
-        props = _detector_props(kind, battery_level, hush=hush, interconnect=interconnect, voice=voice, hardwired=hardwired,
+        props = _detector_props(kind, hush=hush, interconnect=interconnect, voice=voice, hardwired=hardwired,
                                 eol=(rid == eol_r))
         if height is not None:
             props["mount_height_m"] = float(height)
@@ -2403,7 +2402,7 @@ def flood_helper(ctx, room="basement", depth_cm=4.0, trend="rising", energized=F
     r["_flood_max_cm"] = float(max_cm)
     cols, rows = geometry.grid_size(r)
     if cells is None:
-        cells = [[x, y] for x in range(cols) for y in range(rows) if (x + y) % 1 == 0 and y >= rows // 2]
+        cells = [[x, y] for x in range(cols) for y in range(rows) if y >= rows // 2]
     r["wet_cells"] = [list(c) for c in cells]
     out = {var: rid}
     if sump:

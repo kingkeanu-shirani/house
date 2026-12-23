@@ -622,7 +622,6 @@ CHILD_ROLES = ("child", "toddler", "infant")
 # toddlers reach ~0.9-1.1 m and climbing adds ~0.45 m seat height).
 CHILD_REACH_BY_AGE = ((1.0, 0.6), (1.5, 0.75), (2.0, 0.9), (3.0, 1.05), (4.0, 1.15), (5.0, 1.25), (8.0, 1.5), (12.0, 1.75))
 CLIMB_BONUS_M = 0.45          # chair/sofa seat a toddler can climb onto (from ~18 months)
-SECURE_HEIGHT_M = 1.5         # "up high": 150 cm is above a climbing 3-year-old's reach (1.05 + 0.45)
 PET_REACH_M = {"dog_small": 0.4, "dog_medium": 0.7, "dog_large": 1.0, "cat": 1.8, "rabbit": 0.25, "bird": 2.0}
 
 
@@ -664,9 +663,6 @@ def household_children(state):
             ages.append(age_of(p))
     hh = state.get("household", {}) or {}
     for age in hh.get("visiting_children", []) or []:
-        ages.append(float(age))
-    audit = ledger_r(state).get("audit", {})
-    for age in (audit.get("child") or {}).get("ages", []) or []:
         ages.append(float(age))
     return sorted(ages)
 

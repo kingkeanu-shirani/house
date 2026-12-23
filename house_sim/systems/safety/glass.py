@@ -204,8 +204,6 @@ def shatter(w, eid, impact_cell=None, seed=None, floor_material=None, kernel_bre
     m["safe_grips"] = ["edges"]
     m["handled_with"] = ["cut_resistant_gloves", "rubber_gloves"]
     m["label"] = "broken " + str(rec.get("label", "glass"))
-    if m.get("location") not in state["rooms"] and C.root_room(state, eid):
-        pass
     sec = C.ledger(w)
     sec.setdefault("glass_events", []).append({"time_s": C.now(state), "item": eid, "room": rid, "impact": list(impact_cell),
                                                "shards": len(created)})

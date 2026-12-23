@@ -298,7 +298,7 @@ def ignite(w, fuel_id, hrr_kw=2.0, seeded=False, cause="ignition", fire_class=No
 # suppression
 
 
-def agent_effect(w, fire_id, agent, kg, aim="base", sweep=True, distance=None, rng_note=""):
+def agent_effect(w, fire_id, agent, kg, aim="base", sweep=True, distance=None):
     """Apply extinguishing agent mass to a fire. Returns a short outcome string."""
     state = w.s
     rec = state["entities"].get(fire_id)
@@ -633,14 +633,11 @@ def _tick_fire(w, fid, dt):
     alpha = float(m.get("_alpha", 0.012))
     peak = float(m.get("_peak_kw", 50.0))
     fuel_mj = float(m.get("_fuel_mj", 1.0))
-    if m.get("smothered"):
-        hrr *= math.exp(-dt / 4.0)
-    else:
-        t = math.sqrt(max(0.0, hrr) / alpha) + dt
-        hrr = min(peak, alpha * t * t)
-        # a fire on the burner keeps getting heat; an oil fire keeps burning while there is oil
-        if fuel_mj <= 0.08 * float(m.get("_fuel_mj0", fuel_mj or 1.0)):
-            hrr *= math.exp(-dt / 20.0)
+    t = math.sqrt(max(0.0, hrr) / alpha) + dt
+    hrr = min(peak, alpha * t * t)
+    # a fire on the burner keeps getting heat; an oil fire keeps burning while there is oil
+    if fuel_mj <= 0.08 * float(m.get("_fuel_mj0", fuel_mj or 1.0)):
+        hrr *= math.exp(-dt / 20.0)
     burned_mj = min(fuel_mj, hrr * dt / 1000.0)
     fuel_mj = max(0.0, fuel_mj - burned_mj)
     m["_fuel_mj"] = round(fuel_mj, 4)
@@ -656,8 +653,7 @@ def _tick_fire(w, fid, dt):
             fm = w.mut(fuel_id)         # a solid fuel is burnt through (a pan whose oil burned off is not)
             fm["burnt"] = True
             fm["broken"] = True
-        _put_out(w, fid, method="burned_out" if fuel_mj <= 0.0 else ("smothered" if m.get("smothered") else "burned_out"),
-                 smothered=bool(m.get("smothered")))
+        _put_out(w, fid, method="burned_out")
         return
     diameter = float(m.get("_diameter_m", 0.3))
     flame = flame_height(hrr, diameter)
@@ -690,9 +686,9 @@ def _tick_fire(w, fid, dt):
         fm["damage"] = dmg
     # air: smoke, CO, heat, odor
     vol = C.room_volume_m3(state, rid)
-    ys = float(m.get("_smoke_yield", 0.03)) * (2.0 if m.get("smothered") else 1.0)
+    ys = float(m.get("_smoke_yield", 0.03))
     A.add(w, rid, "smoke", 7.6 * ys * hrr / 20.0 * dt / vol)
-    A.add(w, rid, "co", (0.01 if not m.get("smothered") else 0.05) * hrr / 20.0 * dt / vol * A.CO_PPM_PER_G_M3)
+    A.add(w, rid, "co", 0.01 * hrr / 20.0 * dt / vol * A.CO_PPM_PER_G_M3)
     a = A.air_m(w, rid)
     target = 3.0 * hrr ** (2.0 / 3.0) * min(1.0, 50.0 / vol) ** 0.5
     a["dT"] = round(float(a.get("dT", 0.0)) + (target - float(a.get("dT", 0.0))) * (1.0 - math.exp(-dt / 60.0)), 3)
@@ -750,7 +746,7 @@ def _check_rekindle(w, fid, dt):
     ember = float(rec.get("_ember", 0.0))
     if ember > 0.25:
         since = C.now(state) - float(rec.get("out_since_s") or C.now(state))
-        if since >= 90.0 and not rec.get("_soaked"):
+        if since >= 90.0:
             m = w.mut(fid)
             m["_ember"] = 0.0
             m["hrr_kw"] = 4.0
