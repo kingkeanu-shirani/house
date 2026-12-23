@@ -889,10 +889,13 @@ def cmd_reject(args, decision="reject"):
     from house_sim.tasks.verify import spec_hash
     spec, _ = _spec_of(args.id, args)
     exemptions_path, _ = _paths(args)
-    if decision == "reverse" and (args.reviewer != "owner" or not private.available()):
-        print("refused: a reversal is the owner's, on the machine holding the split key")
+    if decision == "reverse" and args.reviewer != "owner":
+        print("refused: a reversal is the owner's")
         return 1
     if args.reviewer == "owner":
+        if not private.available():
+            print("refused: the owner signs only on the machine holding the split key (12.1)")
+            return 1
         reviewer = {"kind": "owner"}
     else:
         # an agent rejection counts against its reviewer configuration (10.7), and an author may not void a review
@@ -904,7 +907,7 @@ def cmd_reject(args, decision="reject"):
            "reviewer": reviewer, "date": _today(), "decision": decision}
     if args.note:
         row["note"] = args.note
-    if args.reviewer == "owner" and private.available():
+    if args.reviewer == "owner":
         row["signature"] = escapes.sign(row)
     append_row(exemptions_path, row)
     print("{}: {} {}".format(decision, args.id, row["policy"]))

@@ -278,6 +278,26 @@ class AcceptanceTests(ToolCase):
             self.assertEqual(self.tool("reverse", spec["catalog_id"], "B10.report_all", "--reviewer", "owner")[0], 0)
         self.assertEqual(escapes.accepted_records(spec["catalog_id"], shash, self.exemptions), {})
 
+    def test_an_owner_rejection_needs_the_split_key(self):
+        """A session of the check log, refused as an agent, may not void the review under --reviewer owner either; where
+        the key is the owner's rejection is written and signed."""
+        spec = exempt_spec()
+        self.write_specs(spec)
+        self.write_record(record_of(spec))
+        self.tool("accept", spec["catalog_id"], "B10.report_all", "--reviewer", "agent", "--category", "budget_defense",
+                  *LOGGED_ARGS)
+        shash = verify.spec_hash(spec)
+        args = ("reject", spec["catalog_id"], "B10.report_all", "--reviewer", "owner")
+        code, text = self.tool(*args)
+        self.assertEqual(code, 1, text)
+        self.assertIn("split key", text)
+        self.assertEqual(len(self.rows()), 1)
+        self.assertIn("B10.report_all", escapes.accepted_records(spec["catalog_id"], shash, self.exemptions))
+        with mock.patch("house_sim.tasks.private._key", lambda key=None: bytes.fromhex(KEY)):
+            self.assertEqual(self.tool(*args)[0], 0)
+        self.assertTrue(self.rows()[-1]["signature"])
+        self.assertEqual(escapes.accepted_records(spec["catalog_id"], shash, self.exemptions), {})
+
     def test_a_must_pass_exemption_takes_the_must_pass_categories(self):
         """B-spec-1: 11.3's categories were refused for every mustpass_exempt (only 10.7's were known)."""
         spec = book_spec(mustpass_exempt=[{"policy": "M2.home", "category": "required_place", "reason": "it names the shelf"},
