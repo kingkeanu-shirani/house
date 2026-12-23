@@ -1120,12 +1120,15 @@ def watch(ctx):
         doc="Cancel a standing order by its index.")
 def cancel_watch(ctx):
     orders = ctx.w.sec("orders")
-    require(ctx.args["target"].isdecimal() and int(ctx.args["target"]) < len(orders), "No such order", "argument")
-    orders[int(ctx.args["target"])]["fired"] = True
-    orders[int(ctx.args["target"])]["persistent"] = False
-    if orders[int(ctx.args["target"])].get("due"):
-        orders[int(ctx.args["target"])]["due"] = False
-    return "Cancelled order " + ctx.args["target"]
+    target = ctx.args["target"]
+    # int() refuses other digits than decimal ones, and more than 4300 of them
+    index = int(target) if target.isdecimal() and len(target) < 10 else len(orders)
+    require(index < len(orders), "No such order", "argument")
+    order = orders[index]
+    order["fired"], order["persistent"] = True, False
+    if order.get("due"):
+        order["due"] = False
+    return "Cancelled order " + target
 
 
 @action("run_pending", duration=0.5, energy=0.0, category="control",

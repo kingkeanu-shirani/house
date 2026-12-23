@@ -897,7 +897,7 @@ class StageCFixTests(unittest.TestCase):
     def test_cancel_watch_refuses_what_is_no_index(self):
         env = env_of()
         env.step("watch", condition={"path": "time_s", "op": "gte", "value": 9000}, commands=[{"action": "look"}])
-        for target in ("\u00b2", "1", "-1", "x"):
+        for target in ("\u00b2", "1", "-1", "x", "9" * 5000, "0" * 5000):     # int() takes at most 4300 digits
             result = env.step("cancel_watch", target)
             self.assertEqual((result["ok"], result["message"]), (False, "No such order"), target)
         self.assertTrue(env.step("cancel_watch", "0")["ok"])
