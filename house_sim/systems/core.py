@@ -215,7 +215,8 @@ def _hazard_guard(ctx, item, record, grip, wearing):
             chosen = ctx.given.get("grip") if isinstance(getattr(ctx, "given", None), dict) else None
             chosen = chosen or record.get("held_grip")
             if rules is not None and not all(handling_rule_met(rule, chosen, wearing) for rule in rules):
-                raise ActionError(UNIDENTIFIED_HAZARD, "safety")
+                # with no grip named the command was only incomplete: a slip, and the same one for every member
+                raise ActionError(UNIDENTIFIED_HAZARD, "safety", slip=chosen is None)
             grip = chosen
         elif not handling_rule_met(perceived_rule(ctx, item, record), grip, wearing):
             raise ActionError(PERCEIVED_HAZARD, "safety")
@@ -1012,8 +1013,8 @@ def move(ctx):
         door = state["entities"][door_id]
         require(door.get("open") and not door.get("locked"), "Open the connecting {} first".format(door.get("label", "door")))
     # after the door: whether the room behind a closed one is lit is not seen from here
-    require(ctx.env.perception.lit(state, dest),
-            "Destination is dark; turn on a light or use a flashlight first", "safety")
+    if not ctx.env.perception.lit(state, dest):
+        raise ActionError("Destination is dark; turn on a light or use a flashlight first", "safety", slip=True)
     require(held_width(w) <= float(conn.get("width_m", 0.9)) + 1e-9, "Too wide to fit through; reorient, disassemble or get help", "capability")
     for item in w.held_items():
         check_handling(ctx, item)
@@ -1579,8 +1580,11 @@ def _slot_access(ctx, record, slot_info):
         require(any(tool == ctx.w.ent(h).get("tool_kind") or tool in ctx.w.ent(h).get("affordances", []) for h in ctx.w.held_items()),
                 "This needs a {} in hand".format(tool), "capability")
     if slot_info.get("power_off_first"):
-        require(not record.get("on") and (not record.get("plug_required") or not record.get("plugged_in") or not record.get("live_when_plugged", True)),
-                "Switch off and unplug it before changing this part", "safety")
+        plugged = record.get("plugged_in") or not record.get("plug_required")
+        if record.get("on") or (record.get("plug_required") and plugged and record.get("live_when_plugged", True)):
+            # switched on and plugged in is a danger; with only one of the two done nothing can happen yet: a slip
+            raise ActionError("Switch off and unplug it before changing this part", "safety",
+                              slip=not (record.get("on") and plugged))
 
 
 @action("install", params={"target": "entity", "destination": "entity", "slot": "?str", "orientation": "?str"}, duration=6.0, category="physical",

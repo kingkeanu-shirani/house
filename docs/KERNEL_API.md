@@ -87,8 +87,10 @@ def wring(ctx):
   (see "v3.0 robot body"); `energy=` is optional extra mechanical work (legacy % units), `noise_db=` the action's
   loudness at 1 m (quiet mode refuses above 55 dB), `arms=` the arms it works with.
 * `inverse=fn(ctx, before)` returns the undo command; `irreversible=True` clears the undo stack.
-* Refuse with `ActionError(message, category)`; categories: `precondition`, `argument`, `safety`, `privacy`,
-  `social`, `authority`, `resource`, `perception`, `capability`. Refusals roll back and count in stats.
+* Refuse with `ActionError(message, category)` (`slip=True`: a safety refusal of a try that aimed at nothing barred and
+  says only what the robot could already see; the first of an episode counts as a `precondition` refusal, the next as a
+  block: tests/test_refused_steps.py); categories: `precondition`, `argument`, `safety`, `privacy`, `social`, `authority`,
+  `resource`, `perception`, `capability`. Refusals roll back and count in stats.
 * Ctx helpers: `ctx.obj(eid, touch=, grasp=, reach=)`, `ctx.mobj(...)`, `ctx.holding(e)`, `ctx.hand_of(e)`,
   `ctx.free_hand()`, `ctx.visible(e)`, `ctx.person_here(p)`,
   `ctx.require_agent(p)` (a person or pet the robot can make out from here -- realistic perception: recognise, unless
