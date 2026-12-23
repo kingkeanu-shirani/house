@@ -254,6 +254,9 @@ obs, reward, terminated, truncated, info = env.step({"action": "look"})
   the model can ask for what is left out without using a step. `house_sim.rl.profile.action_schema` gives a JSON schema
   of the valid commands for constrained decoding, and `tools/rl_prompt_check.py` checks that no reference plan needs
   anything the short prompt keeps out of reach.
+- **Many episodes at once**: `house_sim.rl.pool.RolloutPool` plays them in worker processes, hands the trainer chat
+  messages and takes text back, and replaces a worker that hangs or dies. `house_sim.rl.rollouts` logs the rollouts and
+  replays one from the log.
 - [docs/TRAINING.md](docs/TRAINING.md) covers fine-tuning (SFT/DPO), RL and evaluating a locally served model. The
   example trainers in [training/](training) need torch, transformers, TRL and a GPU, and are untested so far. This
   trains decisions and judgement, not motor skills.
@@ -388,7 +391,7 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 | [house_sim/tasks/](house_sim/tasks) | Spec expansion, setup, plan runner, skills, multi-seed verifier, schema-4 hardening (`battery/`, `lint.py`, `escapes.py`, `checklog.py`) |
 | [house_sim/generator/](house_sim/generator) | Procedural houses and households |
 | [house_sim/eval/](house_sim/eval) | Harness, agents, LLM transport, leaderboard, splits, dataset export, viewer, Gym-style env |
-| [house_sim/rl/](house_sim/rl) | RL training: the prompt profiles and the JSON schema of commands |
+| [house_sim/rl/](house_sim/rl) | RL training: the prompt profiles, the JSON schema of commands, the rollout pool with its log and replay |
 | [house_sim/data/](house_sim/data) | Declarative data: object types, physics laws and materials, robot profiles, calendar, generator tables, vocabulary, speech, verification settings |
 | `house_sim/*.py` | `cli.py` the command line, with `language.py` its small command grammar; `audit.py` the `--verify` audit, coverage report and section demos; `compiler.py` compiles specs into `tasks/specs.jsonl`; `catalog.py` parses the catalog; `world.py` and `agent.py` the legacy `--rooms` layouts and search baseline; `engine.py` and `predicates.py` old import paths |
 | [catalog/](catalog) | `raw/` supplied inputs (byte spans pinned: never edit), `entries.jsonl`, `records/`, `review/` |

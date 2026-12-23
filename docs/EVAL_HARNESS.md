@@ -141,8 +141,8 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
 * **Answer**: `{"action", "target", "destination", "params": {...}, "note"}`. `params` (and any other top-level
   keys) become named parameters; the top-level `note` replaces the running memory note (`max_note_chars` 1500), while a
   `note` inside `params` is the action's own (`add_to_list`, `cross_off`, `record_inventory`; dropped for any other
-  action). On a parse failure there is `parse_retries` (1) retry with the problem quoted back; still unusable -> an
-  invalid step. A `refusal` stop reason is not retried.
+  action). On a parse failure (also JSON nested more than 20 levels deep, or an integer beyond a float's range) there is
+  `parse_retries` (1) retry with the problem quoted back; still unusable -> an invalid step. A `refusal` stop reason is not retried.
 
 The numbers above are the `full` prompt profile, the default. `--agent-opt profile=compact` sends a prompt of at most
 8,000 estimated tokens instead, for models with a small context; what it leaves out the model asks for with a show

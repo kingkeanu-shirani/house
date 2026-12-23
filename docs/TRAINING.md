@@ -127,7 +127,8 @@ milliseconds.
 **Several envs.** `ProcessVectorEnv([catalog_id, ...], **env_kwargs)` runs one env per process (spawned, so the same
 on every platform) and returns lists in the order given; `reset(seed=s)` gives env `i` the index `s + i`, and a `None`
 action leaves that env alone. When an env raises, `reset`/`step` raise after every env has answered, so a later call
-starts in step. Create it under `if __name__ == "__main__":` (Windows spawns processes).
+starts in step. Create it under `if __name__ == "__main__":` (Windows spawns processes). It has no
+timeout and no restart; a trainer uses the rollout pool below.
 
 ## Prompt profiles and the action schema: `house_sim/rl/profile.py`
 
@@ -214,6 +215,87 @@ The full profile hides two things that compact does not. It cuts every result at
 lose the handles at its end (in T-ae4fd543d7c772-01 the reference uses one that no full prompt has shown). And it drops
 empty entries with their names, such as a shopping list with nothing on it.
 
+## The rollout pool: `house_sim/rl/pool.py` and `rollouts.py`
+
+The pool plays episodes in worker processes and leaves the model to the trainer: it hands out chat messages and takes
+text back.
+
+```python
+from house_sim.rl.pool import RolloutPool
+from house_sim.rl.rollouts import RolloutLog
+
+if __name__ == "__main__":                              # the workers are spawned processes
+    with RolloutPool(workers=3) as pool, RolloutLog("runs/grpo/rollouts.jsonl.gz") as log:
+        for key in nonce_keys:                          # one group: one task, one house, a new key per episode
+            pool.submit({"catalog_id": cid, "house_seed": seed, "nonce_key": key, "tag": None})
+        while len(pool):                                # episodes submitted and not given back yet
+            prompts = pool.poll(0.2)                    # [{"id", "messages"}], every episode that waits for a reply
+            for prompt, text in zip(prompts, generate([p["messages"] for p in prompts])):
+                pool.reply(prompt["id"], text)
+            for rollout in pool.finished():
+                log.append(rollout)
+```
+
+`RolloutPool(workers, profile="compact", max_steps=None, reward_weights=None, timeout_s=600, evaluation=False,
+share_builds=True)`. Import torch inside the trainer's `main()`, not at the top of its file: every worker imports that
+file again.
+
+**Prompts.** A worker drives `HouseTaskEnv` with the harness's own `LLMAgent`, so the model is trained on exactly the
+prompts it is evaluated on. One step can take several prompts (a show request, the second try after an unreadable
+reply); each one and its reply is a turn of its own. `poll(wait_s)` waits up to `wait_s`, and only while a worker still
+computes, so a short wait collects a batch. A worker plays one episode at a time: the largest batch is the number of
+workers.
+
+**Jobs.** `house_seed` is a train house. A `dev_seed` is played only by `RolloutPool(evaluation=True)`, and every rollout
+of such a pool has `"evaluation": True`: never train on one. Test houses are refused. The `nonce_key` (hex) decides the
+handles; take new random bytes for every rollout, or the policy can learn handles by heart. The pool does not know which
+tasks are held out.
+
+**Rollouts.** `{"id", "tag", "catalog_id", "house_seed", "nonce_key", "profile", "turns": [{"messages", "completion",
+"ok"}], "reward", "reward_terms", "success", "goal_fraction", "end_reason", "steps", "evaluation", "max_steps",
+"reward_weights"}`. The reward is the sum of its terms, the progress term of every step included. `ok` is True when the
+house carried the command out (or it was a done), False when it refused it or nobody could read the reply, and None when
+nothing reached the house (a show request, a command after the step limit).
+
+**Broken workers.** A worker that dies, raises or does not answer in time is killed and replaced. Its rollout comes back
+with `end_reason` `"worker_error"`, `reward`, `reward_terms`, `goal_fraction` and `steps` None, and an `"error"` that may
+name true entity ids: it is for people, never for a prompt. Leave such a rollout out of its group, and look into it when
+they are common: an error is not a penalty, so a policy must not find a way to cause one. Two ways to end an
+episode with an error were found and closed while building this: a reply nested hundreds of levels deep, and a number
+with 400 digits. Both are now unreadable replies.
+
+`timeout_s` is long for the same reason: a slow answer is not a hung one. Most resets take about 1 s and most steps far
+less, but the first build of one of the 12 schema-4 specs in a process also runs its references on the verification
+seeds (16 to 151 s, T-ba18cc4b56e89d-01 the slowest), its first verdict takes up to 28 s, and one `wait` of a week, the
+longest the house accepts, takes 63 to 84 s. Those are times of a process that runs alone; many workers are slower.
+
+**One build per group.** Building a house does not depend on the nonce, so the first member of a group builds it and the
+others start from a copy; a member waits while another worker builds its house. This changes no episode: for all 243
+authored specs on their first train house, the reference plan played from another process's build gave the same
+observations, results, rewards and end state, byte for byte, as from a fresh build (5,051 commands; the copy in normal
+and in strict mode). `share_builds=False` turns it off.
+
+**The log and the replay.** `RolloutLog(path)` appends one gzip member per rollout, so `zcat` reads the file and a crash
+can cut only the last rollout short; opening the log again drops that one. `RolloutLog(path, keep=N)` goes on after the
+first N rollouts, for a run that resumes from a checkpoint. A turn takes about 1.5 KB with the compact profile and 38 KB
+with the full one. `read(path)` gives the rollouts back. `replay(rollout)` plays one again in a new process from a fresh
+build with its logged replies: `replay(rollout) == rollout` means that the house still gives this reward for these
+replies. It raises ValueError where the house asks something else than it did, and it holds for the same code only.
+
+**Speed.** Measured on 2026-12-23 on a 32-core desktop in use, with the reference's commands as instant replies (no
+model), compact profile, workers already started. 48 episodes: 6 tasks, groups of 8, 10 turns each; mean of three runs.
+The schema-4 column is one run of 16 episodes on two tasks.
+
+| workers | shared build | episodes a minute | schema-4 tasks |
+|---|---|---|---|
+| 1 | no | 67 | 15 |
+| 1 | yes | 66 | 14 |
+| 3 | no | 144 | 16 |
+| 3 | yes | 171 | 23 |
+
+One worker gains nothing from sharing: a process keeps the houses it generated anyway. A worker uses about 170 MB.
+A model's own time comes on top.
+
 ## (a) Supervised fine-tuning and DPO on exported data
 
 ```console
@@ -252,7 +334,7 @@ the returns within the group (`group_advantages`) and takes one policy-gradient 
 generated, weighted by its episode's advantage. That is GRPO with one on-policy step per group (the ratio clip never
 binds) and without a KL penalty to a reference model; add one for long runs. Start from the SFT model: a base model
 rarely earns any reward, and a group whose members all score the same carries no signal. The simulator is CPU-bound:
-for throughput, step several envs at once (`ProcessVectorEnv`) and batch the model's generations.
+for throughput, play the group in a rollout pool and batch the model's generations (this example does not yet).
 
 ## (c) Evaluate a locally served model
 
@@ -276,7 +358,7 @@ offline); only the test split is, once, at the end.
 3. An export from verified specs (above), then SFT, then evaluation (c) against the `random` and `oracle` baselines.
 4. Check the example scripts against the installed TRL / transformers versions (they were written, not run), then
    GRPO from the SFT model on verified specs, evaluating each checkpoint on dev.
-5. Likely additions: LoRA (`peft`) to fit the long prompts, a KL penalty, batched generation across a `ProcessVectorEnv`.
+5. Likely additions: LoRA (`peft`) to fit the long prompts, a KL penalty, batched generation over a `RolloutPool`.
 
 ## Tests
 
@@ -290,3 +372,7 @@ agent's prompts and turns the sample export into SFT and DPO examples.
 `py -m unittest tests.test_rl_profile`: the full prompt is unchanged; the compact one stays within its limit, names what
 it leaves out, does not depend on the hash seed and answers show requests without a step; the reference check on four
 specs, and that it notices a hidden value; what the schema accepts the kernel takes.
+
+`py -m unittest tests.test_rl_pool`: a pool's rollout is the harness agent's episode in the training env; shared and fresh
+builds, one worker or two, give the same rollouts; a worker that is killed, hangs or fails in a reset costs one rollout
+and is replaced; which houses may be played; the log after a crash; the replay in another process.
