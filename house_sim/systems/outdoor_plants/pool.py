@@ -126,7 +126,7 @@ def skim(ctx, pid, tool_id, select, destination, depth):
     caught = []
     targets = []
     if isinstance(select, list):
-        targets = [t for t in select if t in w.s["entities"]]
+        targets = [t for t in select if isinstance(t, str) and t in w.s["entities"]]
     elif select == "all":
         targets = [c for c in w.children(pid) if w.s["entities"][c].get("relation") in ("on", "in")
                    and nettable(w.s["entities"][c])]

@@ -1563,8 +1563,7 @@ def mulch(ctx):
         kind = next((C.pinfo(w.s["entities"][c]).get("kind") for c in w.children(source) if w.s["entities"][c].get("product")), None)
     require(kind in ("mulch", "compost", "straw", "wood_chips"), "That is not mulch", "precondition")
     require(C.reachable(ctx, target, 2), "Work from beside the bed (approach it)", "precondition")
-    sw, sd = (rec.get("surface_size_m") or (rec.get("size_m") or [3.0, 1.0])[:2])[:2]
-    area = C.numbers(ctx.args.get("area") or [0.0, 0.0, sw, sd], 4, "area")
+    area = Gd.bed_box(rec, ctx.args.get("area"))
     need_l = (area[2] - area[0]) * (area[3] - area[1]) * float(ctx.args["depth_cm"]) * 10.0
     got = Gd.draw_material(ctx, source, need_l, ("mulch", "compost", "straw", "wood_chips"))
     require(got >= need_l * 0.5, "Not enough mulch: need about {:.0f} L, have {:.0f} L".format(need_l, got), "resource")
@@ -1632,7 +1631,7 @@ def weed(ctx):
     if method == "hoe":
         area = ctx.args.get("area")
         require(area is not None, "Give the hoe strip area=[x0,y0,x1,y1] (m)", "argument")
-        area = C.numbers(area, 4, "area")
+        area = Gd.bed_box(rec, area)
         selected = []
         for pid in Gd.plants_on(w, bed):
             x, y = Gd.plant_xy_on_bed(w, pid)
@@ -1649,7 +1648,8 @@ def weed(ctx):
     flags_total = {"kind": "weeds", "kg": 0.0, "diseased": False, "seeding": False, "invasive": False, "thorny": False, "toxic": False, "green": True, "species": []}
     removed, wanted = [], []
     for pid in selected:
-        require(pid in w.s["entities"] and w.s["entities"][pid].get("location") == bed, "{} is not in that bed".format(pid), "argument")
+        require(isinstance(pid, str) and w.s["entities"].get(pid, {}).get("location") == bed,
+                "{} is not in that bed".format(pid), "argument")
         flags, was_wanted = Gd.remove_plant_as_weed(ctx, pid, method, tool_kind, dest)
         for key in ("diseased", "seeding", "invasive", "thorny", "toxic"):
             flags_total[key] = flags_total[key] or flags.get(key)
@@ -1986,8 +1986,7 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
     if C.is_type(drec, "garden_bed"):
         thick = thickness_cm if thickness_cm is not None else (ctx.args.get("thickness_cm"))
         require(thick is not None, "Give thickness_cm for a layer on a bed", "argument")
-        sw, sd = (drec.get("surface_size_m") or (drec.get("size_m") or [3.0, 1.0])[:2])[:2]
-        box = C.numbers(ctx.args["area"] if isinstance(ctx.args.get("area"), list) else [0.0, 0.0, sw, sd], 4, "area")
+        box = Gd.bed_box(drec, ctx.args["area"] if isinstance(ctx.args.get("area"), list) else None)
         need = (box[2] - box[0]) * (box[3] - box[1]) * float(thick) * 10.0
         got = Gd.draw_material(ctx, source, need)
         require(got >= need * 0.5, "Not enough material", "resource")

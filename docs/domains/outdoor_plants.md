@@ -348,8 +348,8 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
 * **Water and soil balance.** A seed tray's bottom tray holds 3 cm; the rest runs over the rim (a spill indoors). A topped-up
   tray holds the mixture of both mixes, a full one takes none. `repot` keeps the root ball's water and adds what the bag
   gave, nearly dry: water it in afterwards. Leaves that fall or are raked into a pool stay in `debris_kg` and `debris_grid`.
-* **Refusals instead of crashes**: patches and areas off the lawn (an area that is partly on it covers that part), lists of
-  the wrong length or type, a product that is only a name.
+* **Refusals instead of crashes**: patches and areas off the lawn or the bed (an area that is partly on it covers that part,
+  whichever corners name it), lists of the wrong length or type, a product that is only a name.
 * A plant set into a hole dug in the lawn stands in the yard with a root zone of its own (`medium`, the hole's volume at the
   turf's moisture). `rake` takes a lawn patch as `cell=[c,r]` (the engine accepts only text as `destination`).
 

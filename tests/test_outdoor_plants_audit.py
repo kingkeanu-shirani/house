@@ -701,6 +701,30 @@ class ArgumentTests(Case):
         do(self, env, "secure_outdoor", y.lawn, method="flag", cells=[[1, 1]])
         do(self, env, "dig", y.bed, spos=[0.5, 0.5], diameter_cm=20.0, depth_cm=20.0)
 
+    def test_an_area_of_a_bed_is_the_part_of_it_that_is_bed(self):
+        for area, share in (([0, 0, 0.75, 1], 0.5), ([0.75, 1, 0, 0], 0.5), ([0.75, 0, 9, 9], 0.5), ([5, 0, 6, 1], None)):
+            y = Yard()                                          # the bed is 1.5 x 1.0 m
+            y.hold("bag", "compost_bag", product={"kind": "compost", "qty": 200.0, "unit": "l"})
+            env = y.env()
+            args = {"destination": y.bed, "thickness_cm": 4.0, "area": area}
+            if share is None:
+                self.refused(env, "spread_granular", "bag", **args)
+                self.refused(env, "mulch", y.bed, source="bag", area=area)
+                continue
+            do(self, env, "spread_granular", "bag", **args)
+            self.assertAlmostEqual(200.0 - ent(env, "bag")["product"]["qty"], 60.0 * share, places=2, msg=area)
+            self.assertAlmostEqual(status(env, y.bed)["compost_cm"], 4.0 * share, places=2, msg=area)
+
+    def test_a_selection_of_things_that_are_no_names_selects_nothing(self):
+        y = Yard()
+        y.hold("net", "pool_skimmer_net")
+        y.add("pool", "pool", "yard", pos=[9, 6], size_m=[3.0, 2.0, 1.5], debris_kg=0.0)
+        env = y.env()
+        for select in ([["fern"]], [{"id": "fern"}], [None, 1]):
+            self.refused(env, "weed", y.bed, select=select)
+            res = do(self, env, "skim", "pool", select=select)
+            self.assertEqual(json.loads(res["message"])["caught"], [])
+
     def test_a_thing_whose_product_is_only_a_name_yields_no_material(self):
         y = Yard()
         y.hold("bag", "generic_item", label="bag of mulch", product="mulch", mass_kg=5.0)
@@ -851,6 +875,7 @@ class GardenWorkTests(Case):
         rec = ent(env, "lilac")
         self.assertEqual((rec["location"], rec["pos"], rec["rooted"]), ("yard", [6, 6], True))
         self.assertNotIn(hole, env.world.s["entities"])
+        self.assertFalse(status(env, "lilac")["crowded"])           # the fern beside it stands in a pot
         self.assertTrue(status(env, "lilac")["sun_match"])
         env.world.s["robot"]["hands"].update(left=None, right=None)
         ent(env, "spade").update(location="yard", relation="on", pos=[1, 1])

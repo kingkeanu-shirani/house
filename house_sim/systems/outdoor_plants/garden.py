@@ -39,6 +39,15 @@ def bed_area(bed):
     return float(size[0]) * float(size[1])
 
 
+def bed_box(bed, area=None):
+    """The part [x0, y0, x1, y1] (m) of the bed that an area argument covers (default: the whole bed)."""
+    sw, sd = (float(v) for v in (bed.get("surface_size_m") or bed.get("size_m") or [3.0, 1.0])[:2])
+    x0, y0, x1, y1 = C.numbers(area or [0.0, 0.0, sw, sd], 4, "area")
+    box = [max(0.0, min(x0, x1)), max(0.0, min(y0, y1)), min(sw, max(x0, x1)), min(sd, max(y0, y1))]
+    require(box[0] < box[2] and box[1] < box[3], "That area is off the bed", "argument")
+    return box
+
+
 def plants_on(w, bed_id, include_weeds=True):
     result = []
     for child in C.kids_of_type(w, bed_id, "plant"):
@@ -481,7 +490,8 @@ def spacing_check(w, pid, host_id):
     worst = None
     for other in P.plants_in_world(w, room=C.room_of(w, pid)) if in_yard else plants_on(w, host_id):
         orec = w.s["entities"][other]
-        if other == pid or orec.get("role") == "weed" or in_yard and not orec.get("rooted", True):
+        potted = C.is_type(w.s["entities"].get(orec.get("location")) or {}, "plant_pot") or not orec.get("rooted", True)
+        if other == pid or orec.get("role") == "weed" or in_yard and potted:
             continue
         d = C.dist(here, where(w, other))
         worst = d if worst is None else min(worst, d)
