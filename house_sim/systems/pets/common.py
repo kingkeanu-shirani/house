@@ -11,6 +11,7 @@ Everything here is deterministic and only reads state, except the small mutation
 (move_pet, log, harm) which go through the journaled World API.
 """
 import math
+import re
 import weakref
 
 from ...kernel import clock, geometry
@@ -215,9 +216,9 @@ def odor_level(rec, kind=None):
 def odor_with(rec, kind, value):
     """New odor dict with `kind` set to value (other kinds kept; legacy float folded into `kind`)."""
     old = (rec or {}).get("odor")
-    value = round(max(0.0, min(1.0, num(value))), 3)
+    value = round(max(0.0, min(1.0, num(value))), 8)
     out = dict(old) if isinstance(old, dict) else {}
-    if value > 1e-4:
+    if value > 1e-6:
         out[kind] = value
     else:
         out.pop(kind, None)
@@ -286,7 +287,6 @@ TOXIN_WORDS = (("xylitol", "xylitol"), ("sugar-free gum", "xylitol"), ("sugar fr
                ("antifreeze", "antifreeze"), ("rat poison", "rodenticide"), ("detergent pod", "detergent_pod"),
                ("chicken bone", "cooked_bone"), ("wine", "alcohol"), ("beer", "alcohol"))
 FOOD_APPEAL = {"dog": 0.75, "cat": 0.35}
-CHEW_WORDS = ("sock", "shoe", "slipper", "glove", "underwear", "tissue", "cord", "charger", "cable", "remote", "pen", "toy")
 
 
 def num(value, default=0.0):
@@ -395,6 +395,11 @@ def is_free(pet):
     """A loose pet that moves by itself (not crated, caged, held, leashed, sitting in a car, escaped or away)."""
     return not (pet.get("crated") or pet.get("enclosure") or pet.get("held") or pet.get("leashed") or pet.get("escaped")
                 or pet.get("inside") or pet.get("away") or pet.get("in_vehicle") or species(pet) in CAGED)
+
+
+def holder_of(state, pet):
+    """What the pet is shut in: a cage or carrier, a wire crate, a drum or cupboard; None for one in the open."""
+    return next((pet[k] for k in ("enclosure", "crate", "inside") if pet.get(k) in state["entities"]), None)
 
 
 def is_awake(pet):
@@ -1226,7 +1231,8 @@ def pet_can_open(state, pet, eid):
 
 def pet_access(state, pid, eid, rooms=None):
     """(accessible, reason). A pet gets at an item when it can enter the item's room, nothing it cannot
-    open encloses it, and the item lies within its reach envelope."""
+    open encloses it, and the item lies within its reach envelope. One shut in a crate, cage or drum gets at what is in
+    there with it, nothing else."""
     pet = state["pets"][pid]
     entities = state["entities"]
     rec = entities.get(eid)
@@ -1242,6 +1248,11 @@ def pet_access(state, pid, eid, rooms=None):
         location = entities[location].get("location")
     if location == "robot" or location in state.get("people", {}):
         return False, "held"
+    holder = holder_of(state, pet)
+    if holder is not None:
+        if holder not in chain:
+            return False, "confined"
+        chain = chain[:chain.index(holder)]
     if rec.get("openable") and not rec.get("open") and is_edible(rec) and not pet_can_open(state, pet, eid):
         return False, "sealed"
     if location in state.get("pets", {}) and location != pid:
@@ -1274,6 +1285,18 @@ def label_text_of(rec):
     if isinstance(food, dict) and food.get("kind"):
         parts.append(str(food["kind"]))
     return " ".join(parts).lower().replace("_", " ")
+
+
+def chew_words(pet):
+    """What this pet chews (behaviors.chews), as words for named_any."""
+    chews = (pet.get("behaviors") or {}).get("chews")
+    return tuple(sorted(str(c).lower() for c in chews)) if isinstance(chews, (list, tuple)) else ()
+
+
+def named_any(rec, words):
+    """The thing is called by one of the words (whole words and their plurals: a cordless drill is no cord)."""
+    pattern = r"\b(?:{})(?:s|es)?\b".format("|".join(map(re.escape, words)))
+    return bool(words) and re.search(pattern, label_text_of(rec)) is not None
 
 
 def toxin_of(rec):
@@ -1341,11 +1364,7 @@ def appeal(rec, pet):
         return 0.35
     if toxin == "antifreeze":
         return 0.6 if sp == "dog" else 0.3
-    chews = (pet.get("behaviors") or {}).get("chews") or []
-    text = label_text_of(rec)
-    if isinstance(chews, list) and any(word in text for word in chews):
-        return 0.4
-    return 0.0
+    return 0.4 if named_any(rec, chew_words(pet)) else 0.0
 
 
 # ----------------------------------------------------------------------
@@ -1496,6 +1515,7 @@ def move_pet(w, pid, rid, near=None, why=None, mode="settle"):
     m = w.pet_m(pid)
     before = m.get("location")
     m["location"], m["pos"] = rid, cell
+    m.pop("in_den", None)               # it got up and left the den
     if before != rid:
         m.pop("hiding_under", None)
         m.pop("revealed", None)
@@ -1558,11 +1578,6 @@ def held_with(ctx, predicate, tool_id=None, message="Hold a suitable item first"
     if tool_id:
         require(ctx.holding(tool_id), "Hold the {} first".format(w.s["entities"].get(tool_id, {}).get("label", tool_id)), "precondition")
     raise ActionError(message, category)
-
-
-def reachable_entity(ctx, eid, what="it"):
-    """Entity visible and within reach (touch) - returns its record."""
-    return ctx.obj(eid, touch=True)
 
 
 def water_source_near(ctx):

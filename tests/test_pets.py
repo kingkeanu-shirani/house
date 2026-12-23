@@ -1662,7 +1662,7 @@ class CageTests(unittest.TestCase):
         ok(self, step(env, "bag_waste", "dish", destination="tray"))
         ok(self, step(env, "feed", "dish", food="seed", amount=20, unit="g", measure="eyeball"))
         ok(self, step(env, "close", "cage"))
-        self.assertEqual(ent(env, "dish")["hull_g"], 0.0)
+        self.assertAlmostEqual(ent(env, "dish")["hull_g"], 0.0, delta=0.01)      # (the bird goes on eating)
         self.assertGreater(ent(env, "dish")["food_g"]["bird_seed"], 10)
         self.assertTrue(ent(env, "cage")["latched"])
 
@@ -1670,7 +1670,7 @@ class CageTests(unittest.TestCase):
         env = self._bird().env("living", [7, 8], hold={"right": "seed"})
         ok(self, step(env, "open", "cage"))
         ok(self, step(env, "feed", "dish", food="seed", amount=20, unit="g", measure="eyeball"))
-        self.assertEqual(ent(env, "dish")["hull_g"], 9.0)
+        self.assertAlmostEqual(ent(env, "dish")["hull_g"], 9.0, delta=0.01)      # (the bird goes on eating)
         self.assertLess(ent(env, "dish")["food_g"]["bird_seed"], 20.0)
 
     def test_fan_or_open_window_when_opening_cage(self):
@@ -1813,7 +1813,7 @@ class ExposureTests(unittest.TestCase):
         for product, expect in (("pine", 1), ("soap", 0)):
             env = h.env("kitchen", [4, 1])
             ctx = Ctx()
-            ctx.w, ctx.args = env.world, {"target": "counter", "product": product}
+            ctx.w, ctx.args, ctx.data = env.world, {"target": "counter", "product": product}, {}
             env.world.begin()
             X._chemical_exposure(ctx, None)
             env.world.commit()
@@ -2013,7 +2013,7 @@ class SkillTests(unittest.TestCase):
               capacity_l=20.0)
         env = h.env("living")
         self.run_skill(env, "pets.refill_seed", cage="cage", dish="dish", seed_bag="seed", grams=20)
-        self.assertEqual(ent(env, "dish")["hull_g"], 0.0)
+        self.assertAlmostEqual(ent(env, "dish")["hull_g"], 0.0, delta=0.01)      # (the bird goes on eating)
         self.assertTrue(ent(env, "cage")["latched"])
         self.run_skill(env, "pets.replace_liner", cage="cage", tray="tray", new_liner="new_liner", roll_or_bag="bag")
         self.assertFalse(ent(env, "tray")["open"])

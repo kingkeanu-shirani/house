@@ -1822,6 +1822,7 @@ def mop(ctx):
         ctx.data["seconds"] = 10.0 + len(chosen) * CELL_AREA / 0.3
         return "Dust-mopped {} cells ({} in the head)".format(len(chosen), S.grams_text(ctx, sum(taken.values())))
     bucket = mop_water(ctx, tool)
+    ctx.data["mop_bucket"] = bucket      # pets/exposure.py reads which bucket it was
     wet = M.WETNESS_LEVEL.get(wetness_name, 0.4)
     film = M.MOP_FILM_MM.get(wetness_name, 0.035)
     consequences = []

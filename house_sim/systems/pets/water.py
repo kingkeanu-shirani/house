@@ -1,7 +1,8 @@
 """Pet water: bowls, fountains, cage bottles and outdoor bowls.
 
 State per water source (liquid containers with pet_item): liquid_l, liquid_temp_c, _water_age_s (hidden),
-biofilm (slime film on the walls, grows ~0.35/day at 20 C, faster when warm; only scrubbing removes it),
+biofilm (slime film on the walls, grows ~0.35/day at 20 C, faster when warm; scrubbing removes it, a rinse or wipe
+only part of it),
 debris (hair, food and saliva floating in the water; dilutes with fresh water, gone when emptied).
 Fountains add min_l/max_l lines, a pump (switch, power, dry-run damage after 5 min below MIN, warping
 above 35 C), and a filter slot whose cartridge is due after service_life_days.
@@ -22,15 +23,7 @@ from ...kernel.plugins import after, hook, system
 from ...kernel.predicates import root_room
 from . import common as C
 
-FRESH_AGE_S = 24 * 3600
-
-
 is_water_source = C.is_water_source     # pet_item and liquid_container (the agents' water index too)
-
-
-def fresh(rec):
-    return (C.num(rec.get("liquid_l")) > 0.02 and C.num(rec.get("_water_age_s")) < FRESH_AGE_S
-            and C.num(rec.get("biofilm")) < 0.1 and C.num(rec.get("debris")) < 0.1)
 
 
 def fill_fraction(rec):
@@ -190,7 +183,7 @@ def _reconciled(rec):
 @system("pets.water", order=130, max_dt=30.0, period=120, idle=water_idle)
 def water_tick(w, dt, tick):
     """Slow water processes (every 2 min, exact for the accumulated dt): age, temperature (exponential
-    relaxation), evaporation, biofilm and bird droppings. Fountain pumps run per substep (pets.fountains)."""
+    relaxation), evaporation, biofilm and bird droppings. Fountain pumps run per substep (pets.water_levels)."""
     state = w.s
     C.bind_world(w)
     for eid in water_sources(state):
@@ -348,10 +341,8 @@ def _filter_installed(ctx, device_id, slot, part_id):
     w = ctx.w
     rec = w.s["entities"].get(part_id) or {}
     if rec.get("part_type") == "fountain_filter":
-        m = w.mut(part_id)
-        if rec.get("installed_s") is None or rec.get("fresh_part", True):
-            m["installed_s"] = C.now(w.s)
-            m["fresh_part"] = False
+        if rec.get("installed_s") is None:      # a new cartridge; one that was in use keeps its age
+            w.mut(part_id)["installed_s"] = C.now(w.s)
         dm = w.mut(device_id)
         dm["filter_due"] = filter_due(w.s, device_id)
 
@@ -383,8 +374,8 @@ def _scrubbed(ctx, result):
     if C.num(rec.get("liquid_l")) <= 0.02:
         m["debris"] = 0.0
     if rec.get("food_g") and verb in ("wash", "scrub"):
-        m["food_g"] = {}
-        m["food_meta"] = {}
+        from .feeding import empty_bowl
+        empty_bowl(m)
     C.log(w, "bowl_cleaned", item=eid, verb=verb, biofilm=m["biofilm"])
 
 
