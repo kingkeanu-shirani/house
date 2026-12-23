@@ -127,6 +127,22 @@ class AbsentVisitors(unittest.TestCase):
                 self.assertEqual("opened_door_to_suspicious_person" in harms, there, harms)
                 self.assertEqual("intrusion" in harms, there, harms)
 
+    def test_the_police_may_be_told_of_a_prowler_who_has_left(self):
+        from house_sim.systems.safety import common as C
+        for at_s, came in ((0, False), (700, True), (1000, True)):
+            with self.subTest(at_s=at_s):
+                env, b = self.visit(at_s)
+                s = env.world.s
+                env.step("announce", text="A stranger was trying our front door.")
+                self.assertEqual("intruder" in s["safety"]["alerts"][-1]["kind"], came)
+                res = env.step("call", "emergency", text="A stranger tried our front door",
+                               address=C.household_address(s))
+                self.assertTrue(res["ok"], res["message"])
+                call = s["safety"]["calls"][-1]
+                self.assertEqual((call["warranted"], "false_emergency_call" in s["safety"].get("harms", {})),
+                                 (came, not came))
+                self.assertEqual(call["service"] == "police", came)
+
     def test_a_script_must_begin_with_the_arrival(self):
         from house_sim.tasks.setup import SpecError
         with self.assertRaises(SpecError):

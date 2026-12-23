@@ -217,7 +217,7 @@ def record_call(w, callee, text, args, via="call"):
     low = callee.lower()
     emergency = any(k == low or k in low for k in EMERGENCY_CALLEES)
     sec = C.ledger(w)
-    hz = H.active_hazards(state)
+    hz = H.reportable_hazards(state)
     kind = args.get("kind") or args.get("reason") or args.get("nature")
     if not kind:
         kind = next((k for k in ("fire", "co", "gas", "medical", "intruder", "flood", "chemical") if k in hz), None)
