@@ -170,7 +170,7 @@ def respond_to_alarm(w, pid, kind):
 
 
 def _pet_hiding(pet):
-    return bool(pet.get("hiding") or pet.get("posture") == "hiding")
+    return bool(pet.get("hiding") or pet.get("posture") == "hiding" or pet.get("concealed") and not pet.get("revealed"))
 
 
 @action("evacuate", params={"target": "target", "destination": "?room"}, duration=lambda ctx: ctx.data.get("seconds", 4.0),

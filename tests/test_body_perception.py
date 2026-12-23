@@ -543,6 +543,7 @@ class MergeSeamTests(unittest.TestCase):
             result = off.step("inspect", shape)
             self.assertEqual((result["ok"], result["message"], result["category"]),
                              (False, IMAGING_OFF_TEXT, "perception"), camera_mode)
+            self.assertTrue(off.step("approach", shape)["ok"], camera_mode)     # listed, so it can be walked up to
 
     def test_setup_sensors_and_faults_reach_the_verbs_and_the_observation_alike(self):
         for camera_mode in ("room", "geometric"):

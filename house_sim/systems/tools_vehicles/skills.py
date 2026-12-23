@@ -227,7 +227,7 @@ def _detour_via_doorway(state, rid, start, goals, contact):
 def see_first(r, target):
     """Geometric camera: a target out of the robot's sight is walked into view first (the core approach skill's
     viewpoint walk); a no-op in room mode or once it is in sight."""
-    if base._geometric(r) and target in r.state["entities"] and not base._in_sight(r, target):
+    if base._geometric(r) and not base._in_sight(r, target):
         base._to_viewpoint(r, target)
 
 

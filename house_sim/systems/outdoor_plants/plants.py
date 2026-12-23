@@ -1304,5 +1304,5 @@ def _derived(w):
 
 @system("outdoor_plants.derive", order=44, max_dt=30.0, idle=_derived)
 def derive_system(w, dt, tick):
-    """Fallback for worlds that skipped episode_start (reset(preserve_world=True)): O(1) once derived."""
+    """Fallback for a world whose episode_start did not derive it: O(1) once derived."""
     _derive_once(w)

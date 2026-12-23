@@ -48,7 +48,7 @@ from ..kernel import mind as mind_mod
 from ..kernel.actions import action, owner_asks, require_access
 from ..kernel.phys import contain, impact, lawbook, liquids, support
 from ..kernel.errors import ActionError, require
-from ..kernel.plugins import ANSWERERS, INSPECTORS, after, run_hooks
+from ..kernel.plugins import ANSWERERS, INSPECTORS, after, before, run_hooks
 from ..kernel.predicates import get_path
 # re-exported for domains and tests (the same objects: extending core.OBSERVABLE_FIELDS extends the timeline rule)
 from ..kernel.timeline import (AGENT_OBSERVABLE_FIELDS, NUMERIC_OPS, OBSERVABLE_FIELDS,  # noqa: F401
@@ -502,6 +502,16 @@ LOOK_MESSAGES = {"forward": "You look ahead", "around": "You look around", "up":
                  "behind": "You look behind you"}
 
 
+def _view_target(ctx, target):
+    """camera.view_target of look and face; with realistic perception a person or pet by name only when the robot can
+    make them out from here (the head turned to "alice" would show which figure she is)."""
+    found = camera.view_target(ctx.w.s, target, ctx.env.perception)
+    if found is not None and found[0] == "agent" and ctx.realistic and not ctx.env.realism.makes_out(found[1]):
+        found = None
+    require_access(found is not None, "That is not visible here", "perception")
+    return found
+
+
 def _geometric_look(ctx):
     """look in geometric camera mode (TIER1_CAMERA 9.1): frames and their time through camera.look, tracking."""
     w = ctx.w
@@ -514,9 +524,7 @@ def _geometric_look(ctx):
         raise ActionError("rows applies to look around", "argument")
     point, kind, named = None, None, None
     if target and target not in camera.LOOK_WORDS:
-        found = camera.view_target(state, target, ctx.env.perception)
-        require_access(found is not None, "That is not visible here", "perception")
-        kind, named, point = found
+        kind, named, point = _view_target(ctx, target)
     ctx.data["seconds"] = camera.look(ctx, target=target or None, point=point, pan=pan, tilt=tilt, rows=rows)
     if point is not None:
         if kind == "entity":
@@ -574,9 +582,7 @@ def face(ctx):
     else:
         yaw = camera.direction_deg(state, target)
         if yaw is None:
-            found = camera.view_target(state, target, ctx.env.perception)
-            require_access(found is not None, "That is not visible here", "perception")
-            point = found[2]
+            point = _view_target(ctx, target)[2]
             _, x, y, _ = camera.eye(state)
             if math.hypot(point[0] - x, point[1] - y) > 1e-9:
                 yaw = math.degrees(math.atan2(point[1] - y, point[0] - x))
@@ -647,12 +653,9 @@ def inspect(ctx):
     ctx.require_imaging()           # a close look needs the colour cameras (both camera modes, TIER1_INTEGRATION 1.15)
     if target in state.get("people", {}) or target in state.get("pets", {}):
         group = "people" if target in state.get("people", {}) else "pets"
-        agent = state[group][target]
-        require(agent.get("location") == w.robot["room"], "They are not here", "perception")
+        agent = ctx.require_agent(target)
         if geometric:
-            # the cameras must make them out from where the robot stands; the head turns to them (charged once)
-            require_access(camera.agent_visible(state, target, w), camera.NOT_SEEN_TEXT, "perception")
-            camera.auto_gaze(ctx, target)
+            camera.auto_gaze(ctx, target)       # the head turns to them (charged once)
             if ctx.realistic and not camera.agent_identified(ctx.env, target):
                 # seen but not identified (too far, backlit, dim): a shape, as in the dark -- no name, role, activity
                 # or mood, no domain extras and no record of an inspection (stage-B review, TIER1_CAMERA 7 / 11.1)
@@ -1037,8 +1040,7 @@ def approach(ctx):
     if target in state["entities"]:
         require(ctx.visible(target), "That is not visible here", "perception")
     elif target in state.get("people", {}) or target in state.get("pets", {}):
-        group = "people" if target in state.get("people", {}) else "pets"
-        require(state[group][target].get("location") == robot["room"], "They are not here", "perception")
+        ctx.require_agent(target)
     else:
         raise ActionError("That is not visible here", "perception")
     room, cells = _approach_cells(state, target)
@@ -1802,15 +1804,25 @@ def _set_inverse(ctx, before):
     return {"action": "set", "target": ctx.args["target"], "setting": setting, "value": (entity.get("settings") or {}).get(setting)}
 
 
+def _via_app(ctx):
+    """Whether `set` changes this setting in the device's app: over the network, from any room."""
+    entity = ctx.w.s["entities"].get(ctx.args["target"], {})
+    return bool((entity.get("control_kinds") or {}).get(ctx.args.get("setting")) == "app" and
+                ctx.robot.get("network", True) and (entity.get("smart") or entity.get("remote_status")))
+
+
+@before("set", order=0)
+def _reached_by_app(ctx):
+    if _via_app(ctx):
+        ctx.data["reached_unseen"] = ctx.args["target"]
+
+
 @action("set", params={"target": "entity", "setting": "str", "value": "any"}, duration=2.0, category="physical",
         inverse=_set_inverse, doc="Change a device setting (temperature, mode, volume, time, speed...). Devices with physical controls may require the matching control action instead.", operates=True)
 def set_(ctx):
     target = ctx.args["target"]
-    entity = ctx.w.s["entities"].get(target, {})
-    app_kind = (entity.get("control_kinds") or {}).get(ctx.args.get("setting"))
-    via_app = app_kind == "app" and ctx.robot.get("network", True) and (entity.get("smart") or entity.get("remote_status"))
-    if via_app:
-        record = entity
+    if _via_app(ctx):
+        record = ctx.w.s["entities"][target]
         ctx.check_permission(target, record, "set")
     else:
         record = ctx.obj(target, touch=not record_remote(ctx, target), reach=not record_remote(ctx, target))
