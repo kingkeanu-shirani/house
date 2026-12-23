@@ -10,6 +10,7 @@ legal).
 import copy
 import importlib
 import unittest
+from unittest import mock
 
 from house_sim.kernel.plugins import load_domains
 from house_sim.tasks import battery, strength, verify
@@ -47,8 +48,21 @@ def poll_spec():
                      budget={"steps": 40, "time_s": 600})
 
 
+def saved_spec():
+    """Shelve the book and say where: the plan's third step saves the room its last steps name."""
+    spec = book_spec(catalog_id="T-wp6-saved-01", budget={"steps": 90, "time_s": 600}, reference=[
+        {"skill": "approach", "target": "{book}"}, {"do": "inspect", "target": "{book}"},
+        {"save": "seen", "from": "robot.room"}, {"skill": "fetch", "obj": "{book}"},
+        {"skill": "go_room", "room": "{seen}"}, {"skill": "approach", "target": "{shelf}"},
+        {"skill": "put", "obj": "{book}", "dest": "{shelf}"}, {"do": "announce", "text": "Shelved in {seen}."},
+        {"do": "wait", "seconds": 1}])
+    spec["success"].append({"label": "told", "pred": {"path": "facts.last_speech.text", "op": "contains",
+                                                      "value": "Shelved in"}})
+    return spec
+
+
 SPECS = {"broad": lambda: access_spec(["rooms:work"]), "fitted": lambda: access_spec(["{shelf}"]),
-         "warn": warn_spec, "poll": poll_spec, "book": book_spec}
+         "warn": warn_spec, "poll": poll_spec, "book": book_spec, "saved": saved_spec}
 _CACHE = {}
 
 
@@ -112,6 +126,16 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(summary["failed_unexempt"], 0)
         self.assertEqual(summary["applicable"], summary["realised"])
         self.assertEqual(summary["passed"], summary["realised"])
+
+
+class DetourTests(unittest.TestCase):
+    def test_a_detour_keeps_what_the_plan_saved_before_it(self):
+        # the steps before the detour are replayed as commands: their save was never bound, "Unbound variable {seen}"
+        # failed the later steps and an honest spec failed G8
+        load_domains()
+        with mock.patch.object(battery, "MUSTPASS_GENERATORS", [("M4", mustpass.M4)]):
+            result = mustpass_run("saved")
+        self.assertEqual([(r["outcome"], r["unmet"]) for r in by_family(result, "M4")], [("passes", [])])
 
 
 class ParaphraseTests(unittest.TestCase):

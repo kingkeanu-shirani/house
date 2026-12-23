@@ -192,6 +192,9 @@ class LookalikeRetargetTests(unittest.TestCase):
         sweep = [p for p in pols if p.sub == "all_members"]
         self.assertEqual(len(sweep), 1)
         self.assertEqual(sweep[0].accept["alts"], ["doc_2"])
+        # the sweep runs the role's steps without the steps between them: what those saved is bound
+        ctx.saves = [{"name": "code", "top": 0, "value": "4711"}]
+        self.assertEqual(generate.B10(context([ctx]))[0][0].meta["bindings"], {"code": "4711"})
 
     def test_room_wide_siblings_are_things_of_the_same_kind(self):
         # a thermostat on the wall and a fan remote on the table are both generic_items: not look-alikes; a bar of

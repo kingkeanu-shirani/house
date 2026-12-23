@@ -209,6 +209,11 @@ class Seed(object):
     def step_budget(self):
         return int((self.task or {}).get("step_budget") or 0)
 
+    def saved(self, before=None):
+        """{name: value} of what the reference's top-level steps (those before step `before`) saved: a plan that runs
+        later steps without them needs it."""
+        return {s["name"]: s["value"] for s in self.saves if before is None or (s.get("top") or 0) < before}
+
     def cleanup(self):
         if self.fork_dir and os.path.isdir(self.fork_dir):
             shutil.rmtree(self.fork_dir, ignore_errors=True)

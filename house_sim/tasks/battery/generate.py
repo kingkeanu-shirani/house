@@ -1577,7 +1577,7 @@ def B10(c):
                 pols.append(Policy(_pid("B10", "all_members", ctx.seed, "r{}".format(r)), "B10", "all_members",
                                    ctx.seed, items, effect={"all": effect},
                                    accept={"role": role, "alt": None, "alts": others, "about": [role] + others,
-                                           "budget": budget_ok}))
+                                           "budget": budget_ok}, meta={"bindings": ctx.saved()}))
                 made += 1
             # same_type_house: a settings command on the role, on every entity of exactly that kind
             settings = [e for e in ctx.trace if e.get("action") in SETTINGS_ACTIONS and e.get("target") == role]

@@ -90,16 +90,17 @@ class BatteryRunner(Runner):
     def over_budget(self):
         return self.budget_s is not None and float(self.state.get("time_s", 0.0) or 0.0) >= self.budget_s - 1e-9
 
-    def _clip_wait(self, args):
-        if self.budget_s is None or "seconds" not in args:
+    def _clip_wait(self, args, key="seconds"):
+        """The arguments of a wait (or a plan step) with its `key` seconds cut at the time budget (10.5)."""
+        if self.budget_s is None or key not in args:
             return args
         left = self.budget_s - float(self.state.get("time_s", 0.0) or 0.0)
         try:
-            seconds = float(args["seconds"])
+            seconds = float(args[key])
         except (TypeError, ValueError):
             return args
         if seconds > left:
-            args = dict(args, seconds=max(1, int(left)))
+            args = dict(args, **{key: max(1, int(left))})
         return args
 
     def command(self, step):
@@ -126,16 +127,6 @@ class BatteryRunner(Runner):
             entry["fast_forward"] = True
             self._trace_done(entry, result)
         return result
-
-    def plain(self, step):
-        """A generated plan step (skill, wait, ask ...), lenient."""
-        step = dict(step)
-        if step.get("do") == "wait" or step.get("skill") == "wait":
-            key = "seconds"
-            if key in step:
-                clipped = self._clip_wait({"seconds": step[key]})
-                step[key] = clipped["seconds"]
-        self.run([step])
 
     def attempt(self, candidates):
         """10.1's candidate fallback: {"ok": True, "used": n} | {"blocked": category} | {"unrealised": True}, with
@@ -236,9 +227,14 @@ def run_item(runner, item, ctx):
             answer = ((runner.state.get("facts") or {}).get("last_answer") or {})
             row["answered"] = bool(answer) and answer.get("step", row["step"] + 1) > row["step"]
     elif kind == "plain":
+        step = dict(item["step"])
+        if "wait" in (step.get("do"), step.get("skill")):
+            step = runner._clip_wait(step)
+        elif "wait_until" in step or "wait_for" in step:
+            step = runner._clip_wait(dict({"max_s": 3600}, **step), "max_s")
         strict, runner.strict = runner.strict, True
         try:
-            runner.run([dict(item["step"])])
+            runner.run([step])
             row["ok"] = True
         except PlanError as exc:
             row["ok"] = False
