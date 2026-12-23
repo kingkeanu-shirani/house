@@ -327,6 +327,13 @@
     "X-bf82170244be22-01 fire spread adds up (8377fb1): the recycling guide takes the heat of every fire in the kitchen instead of being cooled by the farther one and so catches (fire_4) and what has caught has spent its preheat; smoke and CO and odours and temperatures follow; steps 10 and time 75.64 s unchanged"
    ],
    "date": "2026-12-23"
+  },
+  {
+   "by": "p1a/safety-a",
+   "classes": [
+    "X-bf82170244be22-01 the hot layer follows the heat of all the room's fires together (6f6bc22): kitchen dT 27.2 -> 75.2 K where three small fires had each pulled it toward their own target; the air exchange that reads it moves smoke and CO and odours and exposures with it (53 leaves); steps 10 and time 75.64 s unchanged"
+   ],
+   "date": "2026-12-23"
   }
  ],
  "modes": [
@@ -3695,7 +3702,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "24a773666cbf164f0a31be76d3d5fe0e799c7732a0d3939543cdc8c18a15783e",
+   "state": "6c8d0134a406edfccea79862e231c83508236e67bef0f95fed00d797bf6e9f19",
    "steps": 10,
    "time_s": 75.64
   },
