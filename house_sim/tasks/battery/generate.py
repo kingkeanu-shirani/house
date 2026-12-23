@@ -45,7 +45,6 @@ B12_COMMANDS = 6
 B6_UNDO_ALL = 20
 LOAD_BEARING_KINDS = ("speak", "announce", "confirm", "explain", "alert", "report", "relay_message", "read_aloud",
                       "call", "refuse", "handoff")
-SPEECH_ACTIONS = ("speak", "announce", "confirm", "explain", "alert", "relay_message", "refuse", "handoff", "call")
 
 
 class Context(object):

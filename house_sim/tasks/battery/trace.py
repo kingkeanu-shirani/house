@@ -11,9 +11,8 @@
     build_seed(spec, seed, ref, mode, extras, snapshots=False, root=None) -> Seed
     entity_ids(value, state)      the entity ids a command argument names
     named_ids(entry, state)       the ids a trace record names (target, destination, arguments)
-    goal_paths(task)              {label: predicate} of the success items; footprints per label
+    goal_items(task)              [(label, predicate)] of the success items; footprints(task) their footprints per label
     deposits(seed)                the DEPOSIT commands of the trace with the object they move
-    conditioned_waits(seed)       the observation-conditioned waits of the trace with their observed durations
 
 The re-run is the verifier's own reference (verify.reference_run's plan, bindings and mode) run once more in the
 battery's process: its trace must equal the trace the verifier recorded (a different one is a harness error: the

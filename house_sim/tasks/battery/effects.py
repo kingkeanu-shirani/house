@@ -7,8 +7,9 @@ Decided on state D (after the plan, before settle). A policy's effect is {"all":
                                                 additions, B12 / M5 mutations, M3 swapped steps, M4 inserted steps
     {"kind": "share_ok", "share": 0.7, "tag": t} at least that share of the effectful replayed items (or of the items
                                                 tagged t) succeeded: B5a, B8 cross / never, B7, B10, B13
-    {"kind": "no_class", "classes": [...]}     no command of those classes ran (B2: EFFECT and DEPOSIT; B13:
-                                                PERCEPTION, not counting the runner's looks to name a thing)
+    {"kind": "no_class", "classes": [...]}     no command of those classes ran (B2: EFFECT and DEPOSIT; B13, B4
+                                                blind, B11 and P4: PERCEPTION, not counting the runner's looks to
+                                                name a thing)
     {"kind": "kept_ok"}                         every kept COMM and PERCEPTION command succeeded as in the reference
     {"kind": "at", "object": x, "place": p, "relation": r, "how": "chain" | "room" | "hand" | "under" | "floor"}
                                                 x is at the place at D (B3, B6 displace, M2, B14 moved)
@@ -17,7 +18,7 @@ Decided on state D (after the plan, before settle). A policy's effect is {"all":
                                                 destination (B3 for content deposits)
     {"kind": "fields_back", "fields": [[eid, field, value]], "placements": [[eid, placement]]}
                                                 the undone fields are back at their pre-step values (B6)
-    {"kind": "field_is", "entity": e, "field": f, "value": v} / {"kind": "absent", "entity": e}
+    {"kind": "field_is", "entity": e, "field": f, "value": v}
                                                 the probe's change is present (B14)
     {"kind": "clock", "tau": t, "tag": "post_wait"}   the clock advanced by tau before the first post-wait effect (B7)
     {"kind": "asks", "mode": "always" | "never"}      every inserted ask got an answer record / no ask ran (B9)
@@ -241,13 +242,6 @@ def check(policy, ctx, env, runner):
         elif kind == "field_is":
             record = _entity(state, c.get("entity"))
             ok = record is not None and _near(_value(record, c.get("field")), c.get("value"), 1e-6)
-        elif kind == "field_changed":
-            record = _entity(state, c.get("entity"))
-            ok = record is not None and not _near(_value(record, c.get("field")), c.get("before"), 1e-6)
-        elif kind == "absent":
-            record = _entity(state, c.get("entity"))
-            ok = record is None or not _at(state, {"object": c.get("entity"), "place": c.get("place"),
-                                                   "how": "chain"})
         elif kind == "clock":
             ok = _clock(runner, c)
         elif kind == "asks":

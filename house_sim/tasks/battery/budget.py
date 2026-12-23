@@ -9,7 +9,7 @@
                                                       of the tier and level, the simulated-hours cap)
         .spend(key, cpu_s, sim_s)                      book a run
         .summary()
-    family_seeds(family, ctxs, tier) -> [seed]        10.5's seed subsets: one per variant or branch value first, then
+    family_seeds(ctxs, n) -> [trace.Seed]             10.5's seed subsets: one per variant or branch value first, then
                                                       the lowest seeds
 FAMILY_CAPS (10.5), MUSTPASS_CAPS (11.4), PRIVATE_CAPS (12.2) and the per-spec totals are the spec's numbers.
 """
