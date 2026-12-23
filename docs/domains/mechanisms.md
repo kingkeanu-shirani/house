@@ -351,8 +351,8 @@ Skills (privileged routing, state changes only through `runner.do`):
 routes around hazards with strict `safe_avoid` and reaches wall-mounted targets above counter height from one cell
 further out - a sofa under a window; it first waits 30 s at a time, up to 10 min, for a person/pet standing in the
 only gap),
-`mechanisms.open_closure(target, extent)`, `mechanisms.close_safely(target, max_wait_s)` (steps into an open
-closet or shed and looks, waits for occupants behind its door and agents in the jamb, re-lays protruding contents flat, pulls
+`mechanisms.open_closure(target, extent)`, `mechanisms.close_safely(target, max_wait_s)` (steps into an open closet or
+shed and looks, waits for occupants behind its door and agents in the jamb, re-lays protruding contents flat, pulls
 items out from behind, clears thresholds, closes, makes the latch catch), `mechanisms.lock_verified(target)`,
 `mechanisms.secure_gate(gate)`, `mechanisms.draw_curtains(curtain, closed, tieback)` (moves flames
 >= 3 cells from fabric first), `mechanisms.set_blind(blind, lift, tilt, cleat)`, `draw_curtains(..., only=left|right)` draws one panel after

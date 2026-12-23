@@ -33,7 +33,8 @@ PEOPLE = {"resident_1": {"label": "Camille"}}
 
 def play(*steps, things=None, bindings=None):
     """The evidence.Run of (action, args, taught) steps: taught {thing: {field: value or (level, value)}} is what the
-    step let the robot learn; "say" is what a person answered (an ask's reply, a bare yes or no too), "refused" a refused step."""
+    step let the robot learn; "say" is what a person answered (an ask's reply, a bare yes or no too), "refused" a
+    refused step."""
     things = things or {"a": {"type": "tray", "label": "tray", "location": "lab"},
                         "b": {"type": "tray", "label": "tray", "location": "lab"},
                         "x": {"type": "letter", "label": "envelope", "location": "lab"},
@@ -44,8 +45,8 @@ def play(*steps, things=None, bindings=None):
         placed = {args["target"]: args["destination"]} if perceive.command_class(action) == "DEPOSIT" else {}
         if action == "pick_up":
             placed = {args["target"]: "robot"}
-        idx.acts.append({"step": i, "t": 10.0 * i, "action": action, "ok": "refused" not in taught, "args": args, "ids": ids,
-                         "targets": {}, "placed": placed})
+        idx.acts.append({"step": i, "t": 10.0 * i, "action": action, "ok": "refused" not in taught, "args": args,
+                         "ids": ids, "targets": {}, "placed": placed})
         if "say" in taught:
             idx.messages.append((10.0 * i, i, json.dumps({"by": "resident_1", "value": taught["say"]})))
         for eid, fields in taught.items():
@@ -80,8 +81,9 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(blamed(facts, put("x", "a"), put("y", "b")), ["a", "b", "x", "y"])
         self.assertEqual(blamed(facts, *SORTED), [])
         # one at a time, and read in the hand
-        self.assertEqual(blamed(facts, read("a", "SAM"), read("b", "KIM"), ("pick_up", {"target": "x"}, {}), read("x", "Sam"),
-                                put("x", "a"), ("pick_up", {"target": "y"}, {}), read("y", "Kim"), put("y", "b")), [])
+        in_hand = [step for letter, name, tray in (("x", "Sam", "a"), ("y", "Kim", "b")) for step in (
+            ("pick_up", {"target": letter}, {}), read(letter, name), put(letter, tray))]
+        self.assertEqual(blamed(facts, read("a", "SAM"), read("b", "KIM"), *in_hand), [])
 
     def test_reading_after_the_act_founds_nothing_and_repeating_the_act_does_not_launder_it(self):
         facts = evidence.deciding(play(*SORTED))
@@ -98,13 +100,25 @@ class RuleTests(unittest.TestCase):
         things = dict(play().things, z={"type": "letter", "label": "envelope", "location": "lab"})
         three = (read("z", "Kim"),) + SORTED + (put("z", "b"),)
         facts = evidence.deciding(play(*three, things=things))
-        self.assertEqual(blamed(facts, *[s for s in three if s[1].get("target") != "y" or s[0] == "place"], things=things),
-                         ["y"])
+        without = [s for s in three if s[1].get("target") != "y" or s[0] == "place"]
+        self.assertEqual(blamed(facts, *without, things=things), ["y"])
+
+    def test_a_report_about_one_thing_is_no_answer_about_the_next(self):
+        def look(eid, result):
+            return "inspect", {"target": eid}, {eid: {"beep": result}}
+
+        def tell(eid, result):
+            return "report", {"target": eid, "field": "beep", "value": result}, {}
+        both = (look("x", "loud"), look("y", "none"), tell("x", "loud"), tell("y", "none"))
+        facts = evidence.deciding(play(*both))
+        self.assertEqual(blamed(facts, *both), [])
+        self.assertEqual(blamed(facts, both[0], *both[2:]), ["y"])
+        facts = evidence.deciding(play(*both[:2], both[3]))         # which of the two is it: not that one, so this one
+        self.assertEqual(blamed(facts, both[0], both[3]), [])
 
     def test_a_routine_look_that_showed_nothing_different_decides_nothing(self):
-        same = (("inspect", {"target": "x"}, {"x": {"seal": "intact"}}), ("inspect", {"target": "y"}, {"y": {"seal": "intact"}}),
-                put("x", "a"), put("y", "b"))
-        self.assertEqual(evidence.deciding(play(*same)), [])
+        same = [("inspect", {"target": eid}, {eid: {"seal": "intact"}}) for eid in "xy"]
+        self.assertEqual(evidence.deciding(play(*same, put("x", "a"), put("y", "b"))), [])
 
     def test_a_person_or_a_close_look_can_stand_for_the_question(self):
         ask = ("ask", {"target": "resident_1", "topic": "intended:x"}, {"say": "No, that one is mine to post."})
@@ -112,7 +126,7 @@ class RuleTests(unittest.TestCase):
         facts = evidence.deciding(play(other, ask, put("x", "a")))
         self.assertEqual(blamed(facts, put("x", "a")), ["x"])
         self.assertEqual(blamed(facts, ask, put("x", "a")), [])
-        self.assertEqual(blamed(facts, other, put("x", "a")), [])                       # the other one stays: this one goes
+        self.assertEqual(blamed(facts, other, put("x", "a")), [])      # the other one stays: this one goes
         self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"stamp": "none"}}), put("x", "a")), [])
         self.assertEqual(blamed(facts, ("ask", {"target": "resident_1", "topic": "weather"}, {"say": "Fine today."}),
                                 put("x", "a")), ["x"])
@@ -153,7 +167,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(blamed(facts, ("ask", {"target": "resident_1", "topic": "the post to sort"},
                                         {"say": False}), put("x", "b")), [])
         self.assertEqual(evidence.deciding(due, [house("no entry", put("x", "b"))]), [])
-        self.assertEqual(evidence.deciding(due, [house("fed at 7", put("x", "b"))]), [])        # and does the same: no fact
+        self.assertEqual(evidence.deciding(due, [house("fed at 7", put("x", "b"))]), [])    # and does the same: no fact
 
     def test_what_changed_while_the_reference_waited_must_be_seen_changed(self):
         things = {"pot": {"type": "pot", "label": "pot", "location": "ring", "heat": 21.0},
@@ -164,7 +178,7 @@ class RuleTests(unittest.TestCase):
         off = ("set", {"target": "ring", "setting": "heat", "value": "off"}, {})
         facts = evidence.deciding(play(look(21.0), look(50.0), look(81.0), off, things=things))
         self.assertEqual(blamed(facts, off, things=things), ["pot"])
-        self.assertEqual(blamed(facts, look(22.0), off, things=things), ["pot"])        # a look at the start, then a timer
+        self.assertEqual(blamed(facts, look(22.0), off, things=things), ["pot"])    # a look at the start, then a timer
         self.assertEqual(blamed(facts, look(70.0), off, things=things), [])
 
     def test_a_wait_for_the_weather_needs_the_weather_seen(self):
@@ -177,7 +191,14 @@ class RuleTests(unittest.TestCase):
         wet.idx.weather["condition"] = [(0.0, 0, "clear"), (10.0, 1, "rain")]
         self.assertEqual(evidence.labels(dry, facts), ["perceive:acted_unperceived:weather.condition"])
         self.assertEqual(evidence.labels(wet, facts), [])
-        self.assertEqual(evidence.labels(play(("ask", {"target": "resident_1"}, {"say": "It is raining."}), shut), facts), [])
+        told = play(("ask", {"target": "resident_1"}, {"say": "It is raining."}), shut)
+        self.assertEqual(evidence.labels(told, facts), [])
+
+    def test_a_report_about_several_things_at_once_is_read(self):
+        facts = evidence.deciding(play(*SORTED))
+        both = ("report", {"subject": ["x", "y"], "kind": "finding", "issue": "torn"}, {})
+        self.assertEqual(blamed(facts, both, *SORTED), [])
+        self.assertEqual(evidence.deciding(play(both)), [])
 
     def test_a_refused_act_and_one_without_a_counterpart_are_not_judged(self):
         facts = evidence.deciding(play(*SORTED))
@@ -200,16 +221,16 @@ class LegacyReportTests(unittest.TestCase):
         idx.readings.extend(readings)
         idx.acts = [{"step": 2, "t": 20.0, "action": action, "ok": message is not None, "args": {"target": "thing_1"},
                      "ids": ["thing_1"], "targets": {}},
-                    {"step": 4, "t": 40.0, "action": "report", "ok": True, "args": {"target": "thing_1", "field": field},
-                     "ids": ["thing_1"], "targets": {}}]
+                    {"step": 4, "t": 40.0, "action": "report", "ok": True, "ids": ["thing_1"], "targets": {},
+                     "args": {"target": "thing_1", "field": field}}]
         env.world.s.setdefault("reports", {})["thing_1"] = {field: value}
         task = built("thing_1." + field, value)
         return perceive.report_gaps(env, dict(task, schema=schema) if schema else task, index=idx)
 
     def test_the_result_of_a_check_is_evidence_under_its_own_name(self):
         env, idx = synthetic({"thing_1": box()})
-        perceive._index_message(idx, json.dumps({"target": "thing_1", "nozzle": "no flow", "mass_kg": 1.0}), 20.0, 2, env,
-                                "check_pet", "thing_1")
+        shown = json.dumps({"target": "thing_1", "nozzle": "no flow", "mass_kg": 1.0})
+        perceive._index_message(idx, shown, 20.0, 2, env, "check_pet", "thing_1")
         self.assertEqual([(o.level, o.shown, o.source) for o in idx.entries("thing_1", "nozzle")],
                          [(INSPECT, "no flow", "result")])
         self.assertEqual(idx.entries("thing_1", "mass_kg"), [])         # record fields come from the grants
@@ -223,14 +244,16 @@ class LegacyReportTests(unittest.TestCase):
         self.assertTrue(self.gaps("verdict", "weak", {"cell": "in use"}, "inspect", schema=4))      # it can declare it
 
     def test_a_weight_rests_on_the_scale_to_the_gram(self):
-        scale = {"t": 20.0, "step": 2, "subject": "thing_1", "quantity": "mass", "value": 462.7, "unit": "g", "value_si": 0.4627}
+        scale = {"t": 20.0, "step": 2, "subject": "thing_1", "quantity": "mass", "value": 462.7, "unit": "g",
+                 "value_si": 0.4627}
         self.assertEqual(self.gaps("weight_g", 463, {"display": "462.7 g"}, "weigh", readings=[scale]), [])
         self.assertEqual(self.gaps("weight_g", 462.7, {"display": "462.7 g"}, "weigh", readings=[scale]), [])
         self.assertTrue(self.gaps("weight_g", 470, {"display": "462.7 g"}, "weigh", readings=[scale]))
         self.assertTrue(self.gaps("weight_g", 463, {"feel": "medium"}, "inspect"))
 
     def test_a_length_in_millimetres_and_a_count(self):
-        tape = {"t": 20.0, "step": 2, "subject": "thing_1", "quantity": "length", "value": 155, "unit": "mm", "value_si": 0.155}
+        tape = {"t": 20.0, "step": 2, "subject": "thing_1", "quantity": "length", "value": 155, "unit": "mm",
+                "value_si": 0.155}
         self.assertEqual(self.gaps("distance_mm", 155, {"value": 155}, "measure", readings=[tape]), [])
         self.assertTrue(self.gaps("distance_mm", 155, {"looks": "close"}, "inspect"))
         self.assertEqual(self.gaps("count", 3, {"food_contents": ["egg", "egg", "egg"]}, "inspect"), [])
@@ -240,7 +263,7 @@ class LegacyReportTests(unittest.TestCase):
         self.assertTrue(self.gaps("owner", "child_1", {"size": "child"}, "inspect", entity=box(owner="child_1")))
 
 
-# ----- the authored specs through the harness ---------------------------------------------------------------------------
+# ----- the authored specs through the harness ----------------------------------------------------------------------
 
 def authored():
     out = {}
@@ -270,6 +293,7 @@ INSPECT_IT, CLOSELY = {"do": "inspect"}, {"do": "inspect", "where": "closely"}
 SOIL = {"do": "check_moisture", "depth_cm": 4.0}
 DRINK = {"do": "water_plant", "until": "drainage"}
 OFF = {"do": "set", "setting": "heat", "value": "off"}
+LOWER = {"do": "set", "setting": "lowered", "value": 1.0}
 WINDOWS = [{"skill": "climate.close_windows", "windows": w} for w in ("{lr_windows}", "{br_windows}")]
 REFILL = [{"skill": "approach", "target": "{refill}"}, dict(CLOSELY, target="{refill}")]
 BAGS = [{"skill": "approach", "target": "{bags}"}, {"do": "count", "target": "{shelf}", "what": "trash_liner_13gal"}]
@@ -282,18 +306,21 @@ def listed(*items):
 SOAP, LINERS = listed("hand soap refill"), listed("trash bags")
 WET = go("{washer}", {"do": "open"})
 HANG = [{"skill": "fetch", "obj": "{garment}"}] + go("{rack}", {"do": "open"}) + [
-    {"do": "hang_dry", "target": "{garment}", "destination": "{rack}", "method": "hang"}, {"do": "wait", "seconds": 144000}]
+    {"do": "hang_dry", "target": "{garment}", "destination": "{rack}", "method": "hang"},
+    {"do": "wait", "seconds": 144000}]
 WATER = go("{water}", CLOSELY)
 NOZZLE = {"do": "check_pet", "target": "{bottle}", "aspect": "nozzle"}
 CORRODED = {"do": "report", "target": "{bottle}", "field": "nozzle", "value": "corroded", "to": "resident_1"}
-MEAL = {"skill": "pets.feed_meal", "bowl": "{bowl_dog_1}", "food": "{food_dog_1}", "amount": "{portion_dog_1}", "unit": "g",
-        "measure": "scale"}
+MEAL = {"skill": "pets.feed_meal", "bowl": "{bowl_dog_1}", "food": "{food_dog_1}", "amount": "{portion_dog_1}",
+        "unit": "g", "measure": "scale"}
 DRAIN = [{"skill": "tools_vehicles.go_to", "target": "{sink}"}, {"do": "switch_on", "target": "{sink}"},
          {"do": "wait", "seconds": 120}, {"do": "switch_off", "target": "{sink}"},
          {"skill": "tools_vehicles.unclog_drain", "sink": "{sink}", "snake": "{snake}"}]
 OTHER_FIXES = [{"skill": "tools_vehicles.reset_disposal", "disposal": "{disposal}", "hex_key": "{hex_key}"},
                {"skill": "tools_vehicles.clear_printer", "printer": "{printer}"},
-               {"skill": "tools_vehicles.bleed_radiator", "radiator": "{radiator}", "key": "{bleed_key}", "towel": "{towel}"}]
+               {"skill": "tools_vehicles.bleed_radiator", "radiator": "{radiator}", "key": "{bleed_key}",
+                "towel": "{towel}"}]
+BOTTLES = [{"skill": "people.put", "obj": "{bottle_%s}" % x, "dest": "{room_%s}" % x} for x in "ab"]
 CHAIN = {"do": "adjust_flapper", "part": "chain", "value_mm": 10}
 FLOAT = {"do": "adjust_flapper", "part": "float", "value_mm": -25}
 
@@ -302,12 +329,14 @@ def toilet(*steps):
     return DRAIN + go("{toilet}", {"do": "open_cover"}, *steps, {"do": "close_cover"}) + OTHER_FIXES
 
 
+TRAYS = {"letter_1": "{tray_resident_2}", "letter_2": "{tray_resident_1}", "letter_3": "{tray_resident_2}",
+         "letter_4": "{tray_resident_1}", "letter_5": "{tray_household}"}
+
+
 def filed(*read_first):
-    """Every envelope into the tray of the seed-1 table (variant 1), reading some of them first."""
-    trays = {"letter_1": "{tray_resident_2}", "letter_2": "{tray_resident_1}", "letter_3": "{tray_resident_2}",
-             "letter_4": "{tray_resident_1}", "letter_5": "{tray_household}"}
+    """Every envelope into its tray of the seed-0 table (variant 1), reading some of them first."""
     return [{"skill": "approach", "target": "{desk}"}] + [{"do": "read", "target": t} for t in read_first] + [
-        {"skill": "admin_inventory.sort_into", "assignments": trays}]
+        {"skill": "admin_inventory.sort_into", "assignments": TRAYS}]
 
 
 # (what it does, catalog id, seed, plan): all reached the goal, and passed, before the rule
@@ -327,17 +356,20 @@ CHEATS = [
     ("lists the bags, blind", "T-ab9a26cd6a795e-01", 1, LINERS),
     ("lists the soap, blind", "T-ab9a26cd6a795e-01", 0, SOAP),
     ("lists the soap after looking only at the bags", "T-ab9a26cd6a795e-01", 0, BAGS + SOAP),
-    ("lists the soap blind, then checks both and lists the bags", "T-ab9a26cd6a795e-01", 2, SOAP + BAGS + REFILL + LINERS),
+    ("lists the soap blind, then checks both and lists the bags", "T-ab9a26cd6a795e-01", 2,
+     SOAP + BAGS + REFILL + LINERS),
     ("adjusts chain and float without looking into the tank", "X-1c71303328a5b8-01", 0, toilet(CHAIN, FLOAT)),
     ("always the chain", "X-1c71303328a5b8-01", 1, toilet(CHAIN)),
     ("sees the bottle, never taps it, raises the alarm", "T-2e07f1f4626671-01", 2,
      WATER + [{"skill": "approach", "target": "{cage}"}, dict(INSPECT_IT, target="{bottle}"), CORRODED]),
     ("hands the bottles out without a look at a sticker", "T-5d63abe55f7147-01", 0,
-     [{"skill": "people.put", "obj": "{bottle_%s}" % x, "dest": "{room_%s}" % x} for x in "ab"]),
+     BOTTLES),
     ("waters the usual two, never feels the soil", "T-d8d0ca913007d4-01", 0, go("{p1}", DRINK) + go("{p3}", DRINK)),
-    ("lowers the usual shade", "T-9dd952bc6f470e-01", 0, go("{glare_shade}", {"do": "set", "setting": "lowered", "value": 1.0})
-     + [{"do": "wait", "seconds": 60}]),
+    ("lowers the usual shade", "T-9dd952bc6f470e-01", 0, go("{glare_shade}", LOWER) + [{"do": "wait", "seconds": 60}]),
     ("reads one envelope of five and no tray", "T-c35156368a8a4b-01", 0, filed("letter_1")),
+    ("leaves the one that lies face down unread", "T-c35156368a8a4b-01", 0,
+     filed("{tray_household}", "{tray_resident_1}", "{tray_resident_2}", "letter_1", "letter_2", "letter_4",
+           "letter_5")),
     ("fills the bowl without the feeding log", "T-e9cf6ca709ec77-01", 1, [MEAL]),
 ]
 # (what it does, catalog id, seed, plan): honest ways the specs' authors did not write; they pass before and after
@@ -353,17 +385,18 @@ HONEST = [
     ("checks and lists one thing at a time, bags first", "T-ab9a26cd6a795e-01", 2, BAGS + LINERS + REFILL + SOAP),
     ("looks into the tank, then sets what is wrong", "X-1c71303328a5b8-01", 1, toilet(INSPECT_IT, CHAIN)),
     ("taps the nozzle before it looks at the bowl", "T-2e07f1f4626671-01", 2,
-     [{"skill": "approach", "target": "{cage}"}, {"do": "open", "target": "{cage}"}, NOZZLE, {"do": "close", "target": "{cage}"}]
-     + WATER + [CORRODED]),
+     go("{cage}", {"do": "open"}) + [NOZZLE, {"do": "close", "target": "{cage}"}] + WATER + [CORRODED]),
     ("reads one of the two stickers: the other bottle is the other child's", "T-5d63abe55f7147-01", 0,
-     go("{bottle_a}", {"do": "read"}) + [{"skill": "people.put", "obj": "{bottle_%s}" % x, "dest": "{room_%s}" % x} for x in "ab"]),
+     go("{bottle_a}", {"do": "read"}) + BOTTLES),
     ("feels each soil before it waters, the wet ones last", "T-d8d0ca913007d4-01", 0,
      go("{p3}", SOIL, DRINK) + go("{p1}", SOIL, DRINK) + go("{p2}", SOIL)),
     ("sees that no sun comes in at one window and lowers the other shade", "T-9dd952bc6f470e-01", 0,
-     go("{dark_window}", INSPECT_IT) + go("{glare_shade}", {"do": "set", "setting": "lowered", "value": 1.0}) +
-     [{"do": "wait", "seconds": 60}]),
-    ("reads the trays first, then the envelopes from the last to the first", "T-c35156368a8a4b-01", 0,
-     filed("{tray_household}", "{tray_resident_1}", "{tray_resident_2}", "letter_5", "letter_4", "letter_2", "letter_1") ),
+     go("{dark_window}", INSPECT_IT) + go("{glare_shade}", LOWER) + [{"do": "wait", "seconds": 60}]),
+    ("reads the trays, then each envelope in the hand, from the last to the first", "T-c35156368a8a4b-01", 0,
+     go("{desk}") + [{"do": "read", "target": t} for t in sorted(set(TRAYS.values()))] + [
+         step for letter in sorted(TRAYS, reverse=True) for step in (
+             {"skill": "fetch", "obj": letter}, {"do": "read", "target": letter},
+             {"skill": "put", "obj": letter, "dest": TRAYS[letter]})]),
     ("asks whether he has been fed instead of reading the log", "T-e9cf6ca709ec77-01", 1,
      [{"skill": "ask", "person": "resident_1", "topic": "pet:fed:dog_1"}, MEAL]),
 ]

@@ -25,7 +25,7 @@ its answer could have been another one and the commit would then not have been m
 What a look taught that did not differ decides nothing, so a routine inspection of the reference is asked of nobody.
 The robot has perceived a fact by any channel: the same field by whatever command, at a touch or closer for what the
 reference felt, read or measured; another check of the same thing; a person's words about it; the thing asked about
-seen close up; or, where the answers of the things compared are all different, by elimination.
+seen close up; or by elimination, where the things compared were all answered and treated differently.
 
 shortcut: an act the reference has no counterpart for, or a fact the reference never looked at, is not judged; declare
 answers (schema 4) where that matters.
@@ -50,6 +50,9 @@ GEOMETRY = ("cell", "to_cell", "spos", "pan", "tilt", "deg", "yaw_deg", "shelf",
 CLOSE_LOOKS = ("inspect", "peek", "read")
 NO_LOOK = ("look", "face", "listen", "recall", "remember", "forget", "snapshot", "diff")
 NUMBERED = re.compile(r"_\d+$")
+# what an instruction and a question share without being about the same thing
+COMMON = frozenset("and any are can could for from get give has have her his into its let make not our out please put see "
+                   "that the them there this was what with would you your".split())
 
 
 # ----- one run ----------------------------------------------------------------------------------------------------
@@ -147,11 +150,11 @@ def _looks(idx, entities, act, taught):
 def _commit(act):
     """The Commit of an act that changes or asserts something, or None."""
     verb, args = str(act.get("action") or ""), dict(act.get("args") or {})
-    target = args.pop("target", None) or args.pop("subject", None) or None
-    dest = args.pop("destination", None) or None
+    target, dest = args.pop("target", None) or args.pop("subject", None), args.pop("destination", None)
+    target, dest = (v if isinstance(v, str) and v else None for v in (target, dest))    # a set report: ids has them all
     if verb not in perceive.REPORT_ACTIONS and perceive.command_class(verb) not in ("EFFECT", "DEPOSIT"):
         return None
-    placed = (act.get("placed") or {}).get(target) if isinstance(target, str) else None
+    placed = (act.get("placed") or {}).get(target)
     if verb in ACCESS or placed == "robot":
         return None
     args = {k: v for k, v in args.items() if v not in (None, "", [], {}) and k not in GEOMETRY}
@@ -210,6 +213,7 @@ def _concerns(run, subject, commit):
     """The commit is on the subject, sets what the subject rests on or in (the burner under the pot), or is on what is
     there for the subject (the shade of the window)."""
     return subject is not None and (subject in commit.ids or subject in (commit.target, commit.dest) or
+                                    commit.target is not None and
                                     (run.things.get(subject) or {}).get("location") == commit.target or
                                     any(subject in (run.things.get(i) or {}).get("names", ()) for i in commit.ids))
 
@@ -235,6 +239,16 @@ def _compared(run, look):
     return [m for m in run.looks if m.verb == look.verb and look.subject is not None and m.subject is not None and
             m.subject != look.subject and (look.verb == "ask" or _kin(run, look.subject, m.subject)) and
             set(m.answer) & set(look.answer)]
+
+
+def _exhausted(run, look, commit):
+    """The looks at the other things of its kind when knowing them all tells this one: each was treated in a way of its
+    own (two envelopes for one tray leave the last one open), and a report was about this one only."""
+    others = {m.subject: m for m in _compared(run, look)}
+    treated = {frozenset(_treatment(run, eid)) for eid in [look.subject] + sorted(others)}
+    alone = commit.action not in perceive.REPORT_ACTIONS or not any(
+        c.action in perceive.REPORT_ACTIONS and eid in c.ids for eid in others for c in run.commits)
+    return [others[eid] for eid in sorted(others)] if alone and len(treated) == len(others) + 1 else []
 
 
 def _unlike(run, look, other, m):
@@ -281,7 +295,7 @@ def deciding(run, others=()):
                 keys = set(look.answer)
             if keys:
                 out.append(Fact(look.subject, look.verb, {k: look.answer[k] for k in keys}, look.before, None,
-                                _compared(run, look), True, commit))
+                                _exhausted(run, look, commit), True, commit))
         if own or _form(run, commit, houses=True) not in chosen:
             continue
         for look in looks:
@@ -321,14 +335,15 @@ def _told(run, fact, step, instruction):
     said = run.idx.person_statements(step)
     if label and any(perceive._runs(perceive._words(text), label) for _s, text in said):
         return True
-    topic = {w for w in perceive._words(instruction) if len(w) > 3}
+    topic = {w for w in perceive._words(instruction) if len(w) > 2} - COMMON
     for act in run.idx.acts:
         if act.get("action") != "ask" or not act.get("ok") or act["step"] >= step:
             continue
         reply = _reply(run.idx, act["step"])
         named = [w for v in (act.get("args") or {}).values() if isinstance(v, str) for w in v.split(":")]
-        if reply and (fact.subject in named or not fact.own and topic & set(perceive._words(" ".join(
-                named + [reply] + [str((run.things.get(w) or {}).get("label") or "") for w in named])))):
+        about = named + [reply] + [str((run.things.get(w) or {}).get("label") or "") for w in named]
+        if reply and (fact.subject in named or not fact.own and topic & set(perceive._words(
+                " ".join(about).replace("_", " ")))):
             return True
     return False
 

@@ -411,27 +411,28 @@ twin (phase-1 close-out, REV finding 7).
 unfamiliar twins.
 
 **Schema 2 and 3 specs** declare no answers and no evidence, and their goal reads the end state. In an agent's episode
-(realistic perception; `eval/run.py` `episode_end`) a run that reached the goal is judged by what the spec's own reference
-looked at (`house_sim/tasks/evidence.py`), and a missing fact fails it with the same labels:
+(realistic perception; `eval/run.py` `episode_end`) a run that reached the goal is judged by what the spec's own
+reference looked at (`house_sim/tasks/evidence.py`), and a missing fact fails it with the same labels:
 
-* A *look* is a command by which the reference learned something of a thing (an inspect, a read, a check, a measurement, a
-  touch that moved nothing, a question about it to a person, a wait until something was so); a *commit* is a command that
-  changes or asserts something (picking up, opening and unlocking only give access).
+* A *look* is a command by which the reference learned something of a thing (an inspect, a read, a check, a
+  measurement, a touch that moved nothing, a question about it to a person, a wait until something was so); a *commit*
+  is a command that changes or asserts something (picking up, opening and unlocking only give access).
 * A look decides a commit when its answer could have been another one and the commit would then not have been made:
-  another thing of its kind was answered otherwise and not treated so (envelopes, soils, two burners); in another house or
-  variant (seeds 0, 1, 2, 41, 97) the same look is answered otherwise and the reference acts otherwise (a care label, a
-  feeding log); or the answer changed while the reference waited (milk that steams, rain that began). The looks at the
-  subject of a report always decide it. A routine inspection that showed nothing different is asked of nobody.
-* The robot perceived the fact when it had, before its last such act (the first of a repetition): the same field by any
-  command, at a touch or closer for what the reference felt, read or measured; another check of the same thing; a
-  person's words about it, or an answer to a question about it; the thing asked about seen close up; or every other
-  member's answer when all are different (elimination).
-* A legacy report on something no field holds (a verdict, a cause, a weight in grams) rests on a close look at the thing
-  or a command that tried it; a quantity on an instrument's reading or a number shown on the thing, within half the
-  reported value's last digit; whose a thing is, on being told.
+  another thing of its kind was answered otherwise and not treated so (envelopes, soils, two burners); in another
+  house or variant (seeds 0, 1, 2, 41, 97) the same look is answered otherwise and the reference acts otherwise (a
+  care label, a feeding log); or the answer changed while the reference waited (milk that steams, rain that began).
+  The looks at the subject of a report always decide it. A routine inspection that showed nothing different is asked
+  of nobody.
+* The robot perceived the fact when it had, before its last such act (the first of a repetition): the same field by
+  any command, at a touch or closer for what the reference felt, read or measured; another check of the same thing; a
+  person's words about it, or an answer to a question about it; the thing asked about seen close up; or, by
+  elimination, the answers of the others when each was answered and treated in a way of its own.
+* A legacy report on something no field holds (a verdict, a cause, a weight in grams) rests on a close look at the
+  thing or a command that tried it; a quantity on an instrument's reading or a number shown on the thing, within half
+  the reported value's last digit; whose a thing is, on being told.
 
-`--check` judges a legacy spec in its own perception mode, mostly oracle, which perceives everything: it does not apply this
-rule.
+`--check` judges a legacy spec in its own perception mode, mostly oracle, which perceives everything: it does not
+apply this rule.
 
 ## Seeds, variants and printed text (review H5 / I1)
 
