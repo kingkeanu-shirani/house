@@ -448,9 +448,12 @@ def mark_contents_from(w, dest, source):
 
 
 def clear_contents_from(w, eid):
-    """dest no longer holds anything that came from elsewhere (emptied, rinsed, refilled from an identified source)."""
-    if isinstance(eid, str) and "contents_from" in (w.s["entities"].get(eid) or {}):
-        w.mut(eid).pop("contents_from", None)
+    """dest no longer holds anything that came from elsewhere (emptied, rinsed, refilled from an identified source): its
+    provenance and a soak's products (soak_agents) went with the liquid."""
+    rec = (w.s["entities"].get(eid) or {}) if isinstance(eid, str) else {}
+    for key in ("contents_from", "soak_agents"):
+        if key in rec:
+            w.mut(eid).pop(key, None)
 
 
 def answer_from_simulator(w, pid, topic):
@@ -1950,12 +1953,12 @@ def pause(ctx):
 
 
 @action("cancel", params={"target": "entity"}, duration=1.0, category="physical", irreversible=True,
-        doc="Cancel a running or paused appliance cycle.", operates=True)
+        doc="Cancel a running, paused or delayed appliance cycle.", operates=True)
 def cancel(ctx):
     target = ctx.args["target"]
     record = ctx.obj(target, touch=True)
     machine = record.get("appliance") or {}
-    require(machine.get("state") in ("running", "paused"), "Nothing to cancel")
+    require(machine.get("state") in ("running", "paused", "delayed"), "Nothing to cancel")
     m = ctx.w.mut(target)["appliance"]
     m["state"], m["remaining_s"] = "idle", 0.0
     return "Cancelled " + target
