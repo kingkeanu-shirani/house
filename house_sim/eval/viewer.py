@@ -334,27 +334,14 @@ def _resolve_test_seed(catalog_id, seed_tag):
     splits = _splits()
     if splits is None:
         raise ViewerError("cannot resolve a test-split seed: house_sim/eval/splits.py is not available")
-    if hasattr(splits, "resolve_test_tag"):
-        try:
-            seed = splits.resolve_test_tag(catalog_id, seed_tag)
-        except Exception as exc:  # noqa: BLE001
-            raise ViewerError("cannot resolve a test-split seed without the split key and private manifest ({})".format(
-                type(exc).__name__))
-        if seed is None:
-            raise ViewerError("test seed for {} ({}) is not in the private manifest".format(catalog_id, seed_tag))
-        return int(seed)
     try:
-        manifest = splits.load_manifest(required=True)
+        seed = splits.resolve_test_tag(catalog_id, seed_tag)
     except Exception as exc:  # noqa: BLE001
-        raise ViewerError("cannot resolve a test-split seed without the private manifest ({})".format(type(exc).__name__))
-    entry = manifest.get(catalog_id) or {}
-    for seed in entry.get("seeds", []):
-        try:
-            if splits.seed_tag(catalog_id, seed) == seed_tag:
-                return int(seed)
-        except Exception:  # noqa: BLE001
-            break
-    raise ViewerError("test seed for {} ({}) is not in the private manifest".format(catalog_id, seed_tag))
+        raise ViewerError("cannot resolve a test-split seed without the split key and private manifest ({})".format(
+            type(exc).__name__))
+    if seed is None:
+        raise ViewerError("test seed for {} ({}) is not in the private manifest".format(catalog_id, seed_tag))
+    return int(seed)
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -381,7 +368,7 @@ def _read_jsonl(path):
 META_KEYS = ("catalog_id", "split", "seed_tag", "seed", "agent", "privileged", "perception", "camera", "instruction",
              "phrasing",
              "spec_hash", "success", "end_reason", "done_declared", "require_done", "kind", "section", "domain",
-             "risk_level", "run_id", "instruction_sha256", "instruction_hmac", "private_digest_scheme",
+             "risk_level", "instruction_sha256", "instruction_hmac", "private_digest_scheme",
              "episode_nonce", "episode_nonce_scheme")       # read by _prepare_log only, never put on the page
 
 
@@ -786,7 +773,7 @@ def compute_layout(state):
         while len(seen) < len(members):
             remaining = [r for r in members if r not in seen]
             root = start if start in remaining else sorted(remaining, key=lambda r: (-len(adjacency[r]), r))[0]
-            components.append(_bfs_layers(root, adjacency, seen)[0])
+            components.append(_bfs_layers(root, adjacency, seen))
         best = None
         for vertical in (False, True):   # layers as columns or as rows: keep the shape closest to the map panel
             placed, offset, extent = [], 0.0, 0.0
@@ -888,7 +875,6 @@ def _floor_name(floor):
 def _bfs_layers(root, adjacency, seen):
     layers, frontier = [], [root]
     seen.add(root)
-    order = {root: 0}
     while frontier:
         layers.append(frontier)
         nxt = []
@@ -896,10 +882,9 @@ def _bfs_layers(root, adjacency, seen):
             for other in sorted(adjacency[rid]):
                 if other not in seen:
                     seen.add(other)
-                    order[other] = len(order)
                     nxt.append(other)
         frontier = nxt
-    return layers, order
+    return layers
 
 
 def _place_layers(layers, adjacency, info, vertical=False):
@@ -2007,7 +1992,7 @@ def export_viewer(source, out_path=None, view="both", private=False, verify_spec
             # a test-split page made from a results/<run_id>/ log or record: results/ stays publishable, so the
             # page goes where the harness keeps the run's private artifacts (house_sim/eval/run.py
             # default_private_dir), never next to the public logs
-            run_id = _safe_name(data["meta"].get("run_id") or Path(out_path).parent.parent.name)
+            run_id = _safe_name(Path(out_path).parent.parent.name)
             out_path = Path.home() / ".house_ai" / "private_results" / run_id / "viewer" / Path(out_path).name
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
