@@ -22,7 +22,7 @@ cursors move only when there is something to process, so a skipped substep chang
 import math
 
 from ...kernel.perception import light_level
-from ...kernel.plugins import after, hook, system
+from ...kernel.plugins import ACTIONS, after, hook, system
 from . import common as C
 
 AROUSAL_TAU_S = 240.0
@@ -449,23 +449,31 @@ def _record_peaks(w, sources):
 
 
 WALKS = ("move", "approach", "walk_to", "guide")
+# what lets light into a room: a control anywhere in the house (a breaker feeds lamps two floors up), or an opening
+# of that room
+LIGHT_CONTROLS = ("light", "light_bulb", "switch", "breaker", "breaker_panel", "outlet", "outlet_timer", "power_strip",
+                  "smart_plug", "hub")
+OPENINGS = ("door", "gate", "hatch", "window", "blind", "curtain", "shade", "shutter")
 
 
 def _light_by_robot(w, rid, dt):
-    """Whether light that suddenly reaches a sleeper in rid is the robot's: it operated a thing in this step (a switch,
-    a curtain, a door), or a lamp it had switched on shines there or next door (a timer it set) -- and nobody at home
-    flipped a switch at this moment."""
+    """Whether light that suddenly reaches a sleeper in rid is the robot's: in this step it operated what lets light in
+    there (a switch, a breaker, a curtain or door of that room), or a lamp it had switched on shines there or next door
+    (a timer it set) -- and nobody at home flipped a switch at this moment."""
     state = w.s
     since = C.now_s(state) - dt - 1e-6
     if any(e.get("on") and e["time_s"] >= since for e in C.plog_read(state).get("person_lights") or ()):
         return False
+    ents = state["entities"]
+    near = {rid} | {r for conn in state.get("connections", {}).values() if rid in conn["rooms"] for r in conn["rooms"]}
     trail = state.get("action_log") or ()
     last = trail[-1] if trail else {}
-    if last.get("step") == state.get("steps") and last.get("ok") and last.get("target") and \
-            last.get("action") not in WALKS:
-        return True
-    near = {rid} | {r for conn in state.get("connections", {}).values() if rid in conn["rooms"] for r in conn["rooms"]}
-    ents = state["entities"]
+    spec = ACTIONS.get(last.get("action"))
+    if last.get("step") == state.get("steps") and last.get("ok") and spec is not None and \
+            spec.category == "physical" and spec.name not in WALKS:
+        kind = (ents.get(last.get("target")) or {}).get("category")
+        if kind in LIGHT_CONTROLS or kind in OPENINGS and C.room_of(state, last["target"]) in near:
+            return True
     return any(ents[e].get("on") and ents[e].get("_robot_started") and C.room_of(state, e) in near
                for e in C.static_ids(w, "lights"))
 

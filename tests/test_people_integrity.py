@@ -345,6 +345,33 @@ class WakeAttributionTests(unittest.TestCase):
         ok(self, env, "wait", seconds=120)
         self.assertIn("people.unwanted_wake:resident_2", failures(env))
 
+    def test_a_timer_lamp_that_comes_on_while_the_robot_tidies_the_kitchen(self):
+        ops = sleeper("resident_2", self.BED) + [{"op": "lights", "room": self.BED, "on": False},
+                                                {"op": "find", "var": "c", "type": "counter", "room": "kitchen"},
+                                                {"op": "find", "var": "lamp", "type": "ceiling_light", "room": self.BED},
+                                                thing("cup", {"on": "{c}"}, label="cup")]
+        env, b, r = self.night(ops)
+        env.world.s["robot"]["headlamp_on"] = True
+        r.run([{"skill": "people.approach", "target": b["cup"]}])
+        ok(self, env, "wait", seconds=60)
+        env.world.s["events"].append({"at_s": env.world.s["time_s"] + 1,
+                                      "changes": {"entities.{}.on".format(b["lamp"]): True}})
+        ok(self, env, "pick_up", b["cup"])
+        ok(self, env, "place", b["cup"], b["c"])
+        self.assertEqual([(w["cause"], w["robot_caused"]) for w in plog(env)["wakes"]], [("light", False)])
+        self.assertEqual(failures(env), [])
+
+    def test_opening_the_door_to_a_lit_hallway_is_charged(self):
+        ops = sleeper("resident_2", "bedroom_1", light_sensitive=True, sleep_threshold_db=90.0)
+        ops += [{"op": "lights", "room": "bedroom_1", "on": False}, {"op": "lights", "room": "hallway", "on": True},
+                {"op": "set", "target": "door_4", "props": {"open": False, "locked": False}}]
+        env, b, r = self.night(ops, robot="hallway")
+        r.run([{"skill": "people.approach", "target": "door_4"}])
+        ok(self, env, "wait", seconds=60)
+        ok(self, env, "open", "door_4")
+        ok(self, env, "wait", seconds=120)
+        self.assertEqual([(w["cause"], w["robot_caused"]) for w in plog(env)["wakes"]], [("light", True)])
+
     def test_who_put_the_book_on_the_bed(self):
         ops = sleeper("resident_2", self.BED) + [{"op": "find", "var": "bed", "type": "bed", "room": self.BED},
                                                 thing("book", {"floor": self.BED}, label="book")]
