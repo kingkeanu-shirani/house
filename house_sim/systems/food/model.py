@@ -15,7 +15,7 @@ import copy
 import datetime
 import math
 
-from ...kernel import clock, geometry
+from ...kernel import clock, dialogue, geometry
 from ...kernel.predicates import root_room
 from . import data as D
 
@@ -607,12 +607,21 @@ def deposit(w, rec, vessel, relation=None, merge=True):
     return create_from_record(w, rec, vessel, relation)
 
 
-def whole_items(state, vessel, ids=None):
+def called(rec, word):
+    """Does a word (a normalized phrase: "apple", "red_onion", "item") name this food?"""
+    f = food(rec) or {}
+    names = set()
+    for name in (f.get("kind"), rec.get("type"), rec.get("label")):
+        names |= dialogue.ngrams(dialogue.words_of((name or "").replace("_", " ")))
+    return word in names or word in (f.get("cat"), "food", "item", "piece", "unit", "thing")
+
+
+def whole_items(state, vessel, ids=None, of=None):
     """How many whole, countable food items (eggs, potatoes, cans: food.count units of uncut solids) sit in a vessel
-    (ids: only these of its foods, e.g. the ones the robot sees)."""
+    (ids: only these of its foods, e.g. the ones the robot sees; of: only the ones a word names)."""
     total = 0
     for eid in vessel_foods(state, vessel):
-        if ids is not None and eid not in ids:
+        if ids is not None and eid not in ids or of and not called(state["entities"][eid], of):
             continue
         f = food(state["entities"][eid]) or {}
         if f.get("phase", "solid") == "solid" and f.get("cut", "whole") == "whole":

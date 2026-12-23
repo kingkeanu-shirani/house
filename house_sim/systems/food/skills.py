@@ -402,16 +402,16 @@ def audit_dates(r, items, field="status", window_days=3, report_to=None, ignore_
             status = "expiring_soon"
         else:
             status = "ok"
-        args = {"target": eid, "field": field, "value": _status_value(field, status)}
+        args = {"target": eid, "field": field, "value": _status_value(field, status, days_left)}
         if report_to:
             args["to"] = report_to
         r.do("report", **args)
 
 
-def _status_value(field, status):
+def _status_value(field, status, days_left):
     """The report value for a field: the status class itself, or the yes/no answer a boolean field asks for."""
     if field in ("expired", "past_date"):
-        return status in ("unsafe", "quality_expired")
+        return days_left is not None and days_left < 0
     if field in ("unsafe", "spoiled", "discard"):
         return status == "unsafe"
     if field in ("safe", "still_good", "good"):

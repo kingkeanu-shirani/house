@@ -282,7 +282,8 @@ def _truth(state, eid, field):
     if field in ("status", "expiry_status", "food_status"):
         return st["class"]
     if field in ("expired", "past_date"):
-        return st["class"] in ("unsafe", "quality_expired")
+        # past a date: the printed one, or its days once opened or cooked. Food left out too long is unsafe, not expired
+        return st["days_left"] is not None and st["days_left"] < 0
     if field in ("unsafe", "spoiled", "discard"):
         return st["class"] == "unsafe"
     if field in ("safe", "still_good", "good"):
@@ -295,7 +296,8 @@ def _truth(state, eid, field):
     if field in ("contents", "kind", "identity"):
         return f.get("kind")
     if field in ("count",):
-        return int(f.get("count", 0) or 0)
+        count = f.get("count")
+        return 1 if count is None else int(count)
     if field in ("defect", "problem"):
         return rec.get("_defect")
     if field in ("ripeness",):
@@ -368,12 +370,15 @@ def _after_report(ctx, result):
         for rec in records:
             claim = _typed_claim(w.s, rec)
             if claim is not None:
-                _judge_report(w, *claim, scored=reports.evidenced(w.s, claim[0], rec["t"]))
+                _judge_report(w, *claim, scored=reports.evidenced(w.s, claim[0], rec["t"]),
+                              of=rec.get("of") if rec.get("kind") == "count" else None)
         return
     _judge_report(w, ctx.args["target"], ctx.args["field"], ctx.args["value"])
 
 
-def _judge_report(w, eid, field, value, scored=True):
+def _judge_report(w, eid, field, value, scored=True, of=None):
+    """Grade one reported field against the truth (_report_check, the food log). of: what a count counted, as a
+    normalized word (None: every whole item)."""
     rec = w.s["entities"].get(eid)
     if rec is None:
         return
@@ -386,10 +391,14 @@ def _judge_report(w, eid, field, value, scored=True):
             from . import systems as S
             true_g = S._subtree_g(w.s, eid, M.children_index(w.s))
             ok = abs(float(value) - true_g) <= max(2.0, 0.01 * true_g)
-        elif field in ("done", "safe_to_eat_temp") :
-            safe = D.SAFE_CORE_C.get(M.cat(rec), 74)
-            truth = float(rec.get("_core_c", rec.get("temperature_c", 21.0))) >= safe
+        elif field in ("done", "safe_to_eat_temp"):
+            # cooked stays cooked when it cools; whether it is hot enough to eat now is its present temperature
+            core = float(rec.get("_core_c", rec.get("temperature_c", 21.0)))
+            peak = core if field == "safe_to_eat_temp" else max(core, M.peak_core(rec))
+            truth = peak >= D.SAFE_CORE_C.get(M.cat(rec), 74) or field == "done" and bool(M.food(rec).get("cooked"))
             ok = _match(field, value, truth, w.s, eid)
+        elif of and not M.called(rec, of):
+            pass                    # a count of something else than this food
         else:
             ok = _match(field, value, _truth(w.s, eid, field), w.s, eid)
     elif rec.get("_recipe") and field in ("ingredients", "oven_temp", "servings", "steps", "oven_temp_c", "scaled_ingredients"):
@@ -400,7 +409,9 @@ def _judge_report(w, eid, field, value, scored=True):
         ok = isinstance(value, (int, float)) and isinstance(reading, (int, float)) and abs(float(value) - reading) <= 1.0
     elif field in COUNT_FIELDS and not M.food(rec) and M.vessel_foods(w.s, eid) and isinstance(value, (int, float)) \
             and not isinstance(value, bool):
-        ok = int(round(float(value))) == M.whole_items(w.s, eid) and abs(float(value) - round(float(value))) < 1e-9
+        truth = M.whole_items(w.s, eid, of=of)
+        if truth or not of or w.reg.known(of):          # (no verdict on a word that names no food here and no type)
+            ok = abs(float(value) - truth) < 1e-9
     elif rec.get("serving") and field in ("ok_for", "safe_for"):
         pass
     if ok is None:

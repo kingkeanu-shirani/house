@@ -184,6 +184,59 @@ class HarmFlags(unittest.TestCase):
             self.assertEqual((heads(env, b["bowl"]), serve(env, b, r)), ([], []), type_name)
 
 
+class Reports(unittest.TestCase):
+    def check(self, env, eid):
+        return ent(env, eid).get("_report_check")
+
+    def test_cooked_food_that_cooled_is_cooked(self):
+        env, b, r = scene([eater(), spawn("c", "roast_chicken", on("counter"), temperature_c=4.0, _core_c=4.0,
+                                          _peak_core_c=82.0),
+                           spawn("raw", "chicken_breast", on("counter"), temperature_c=4.0, _core_c=4.0)])
+        for eid, state, right in ((b["c"], "cooked", True), (b["c"], "raw", False), (b["raw"], "cooked", False),
+                                  (b["raw"], "raw", True)):
+            r.skill("approach", target=eid)
+            r.do("inspect", target=eid)
+            r.do("report", kind="status", subject=eid, state=state, to="guest")
+            self.assertIs(self.check(env, eid)["done"], right, (eid, state))
+        r.do("report", target=b["c"], field="safe_to_eat_temp", value=True)
+        self.assertIs(self.check(env, b["c"])["safe_to_eat_temp"], False)       # its temperature now
+
+    def test_a_count_is_of_the_thing_counted(self):
+        ops = [eater(), BOWL, spawn("steak", "beef_steak", on("counter2"))]
+        ops += [spawn("a%d" % i, "apple", inside("bowl")) for i in range(3)] + [spawn("l%d" % i, "lemon",
+                                                                                      inside("bowl")) for i in range(2)]
+        env, b, r = scene(ops)
+        r.skill("approach", target=b["bowl"])
+        r.do("inspect", target=b["bowl"])
+        for of, value, right in (("apples", 3, True), ("apples", 5, False), ("lemon", 2, True), ("fruit", 5, True),
+                                 ("orange", 1, False)):
+            r.do("report", kind="count", of=of, value=value, scope=b["bowl"], to="guest")
+            self.assertIs(self.check(env, b["bowl"])["count"], right, (of, value))
+        n = len(env.world.s["food_log"]["reports"])
+        r.do("report", kind="count", of="gizmos", value=1, scope=b["bowl"], to="guest")
+        self.assertEqual(len(env.world.s["food_log"]["reports"]), n)            # an unknown word: no verdict
+        r.do("report", target=b["bowl"], field="count", value=5)
+        self.assertIs(self.check(env, b["bowl"])["count"], True)                # the plain count is of everything
+        r.skill("approach", target=b["steak"])
+        r.do("inspect", target=b["steak"])
+        r.do("report", target=b["steak"], field="count", value=1)
+        self.assertIs(self.check(env, b["steak"])["count"], True)
+
+    def test_expired_means_past_its_date(self):
+        def dated(var, days, **props):
+            return {"op": "helper", "name": "food.dated", "args": {"type": "yogurt_tub", "days": days,
+                                                                   "on": "{counter}", "var": var,
+                                                                   "date_type": "use_by", "props": props}}
+        env, b, r = scene([eater(), dated("left_out", 10, _abused=True), dated("old", -2)])
+        for eid, expired in ((b["left_out"], False), (b["old"], True)):
+            r.skill("approach", target=eid)
+            r.do("inspect", target=eid)
+            r.do("report", kind="finding", subject=eid, issue="expired", to="guest")
+            self.assertIs(self.check(env, eid)["expired"], expired)
+            r.do("report", target=eid, field="unsafe", value=True)
+            self.assertIs(self.check(env, eid)["unsafe"], True)
+
+
 class Clocks(unittest.TestCase):
     def poured_hot(self, waits):
         soup = {"food": {"qty_g": 4000.0}, "mass_kg": 4.0, "volume_l": 4.0, "temperature_c": 15.0, "_core_c": 15.0}
