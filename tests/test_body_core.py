@@ -176,6 +176,10 @@ class LiftTests(CoreTestCase):
         self.assertEqual(limp.world.s["stats"].get("overload_attempts", 0), 0)    # the limp derate is no overload
         self.ok(limp, "pick_up", "tub")
         self.assertEqual(ent(limp, "tub")["held_hand"], "both")
+        for battery in (100.0, 4.0):                    # weak legs: charging would not help
+            weak = make({"battery": battery, "fault_state": {"legs_weak": {"kind": "legs_weak"}}},
+                        entities={"drum": thing("drum", 11.0, [0.4, 0.4, 0.4])})
+            self.check(weak, {"action": "pick_up", "target": "drum"}, body.WEAK_LEGS_LIFT_TEXT, "capability")
 
     def test_the_total_carry_counts_what_the_other_hand_holds(self):
         things = {"tote": held("tote", "right", mass_kg=8.0, size_m=[0.4, 0.3, 0.3]),

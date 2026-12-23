@@ -84,6 +84,7 @@ ENERGY_TEXT = "Not enough battery left to finish this; dock or swap the battery 
 OVERLOAD_TEXT = "Object and contents exceed carrying capacity; get help or slide it"
 WEAK_ARM_TEXT = "The {} arm could not take the load (actuator weakness detected)"
 LIMP_LIFT_TEXT = "The battery is too low for a lift this heavy; charge first"
+WEAK_LEGS_LIFT_TEXT = "Weak legs: a lift this heavy is not safe now"
 QUIET_TEXT = "Quiet mode is on: that is too loud now"
 OVERHEAT_TEXT = "Battery overheating; let it cool"
 LOCALIZATION_TEXT = "Localization lost: look around in a lit room or request remote help"
@@ -902,7 +903,8 @@ def check_lift(w, eid, hands, mass=None):
             raise _refuse(w, WEAK_ARM_TEXT.format(side), "capability",
                           (_overload_effect(eid, mass / max(cap, EPS), "arm_weak_" + side),), grants)
         if limp(state) and mass <= believed / DERATE["limp"] + EPS:
-            raise _refuse(w, LIMP_LIFT_TEXT, "capability")
+            weak_legs = float(get(state, "legs_health")) <= LEGS_LIMP + EPS
+            raise _refuse(w, WEAK_LEGS_LIFT_TEXT if weak_legs else LIMP_LIFT_TEXT, "capability")
     ratio = max(mass / max(cap, EPS), (carried + mass) / max(limit_kg, EPS))
     raise _refuse(w, OVERLOAD_TEXT, "safety", (_overload_effect(eid, ratio),), grants)
 
@@ -1815,7 +1817,8 @@ def ev_network(w, args, env=None):
     """Event effect robot.network {ok, until_s}: the network goes down (network_down, restored at until_s) or up."""
     from . import body_faults
     if args.get("ok", False):
-        body_faults.clear_fault(w, "network_down", "event")
+        if not body_faults.clear_fault(w, "network_down", "event"):
+            set_network(w, True, "event")           # down without a fault record (robot.network in the config)
     else:
         body_faults.add_fault(w, "network_down", until_s=args.get("until_s"), source="event")
     return True
