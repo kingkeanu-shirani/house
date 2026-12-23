@@ -387,6 +387,15 @@ class HeldoutStageTests(unittest.TestCase):
         cli.print_hardened(record, out=lines.append)            # a private record counts its infeasible houses
         self.assertTrue(any(line.endswith("infeasible 4") for line in lines), lines)
 
+    def test_a_run_the_cap_cut_prints_the_cap_not_a_cheat(self):
+        """With the core trials' CPU counted (22.6) a slow spec's whole battery may be cut: no cheater was shown."""
+        cut = {"id": "B2@0#0", "outcome": "skipped:cap", "why": "the H0 tier's CPU cap of 600 s", "hint": "talking"}
+        lines = []
+        cli.print_hardened({"battery": {"runs": [cut, dict(cut, outcome="passes")]}, "mustpass": {"runs": [cut]}},
+                           out=lines.append)
+        self.assertEqual([line.split("hint: ")[1] for line in lines if "hint: " in line],
+                         [cut["why"], "talking", cut["why"]])
+
     def test_infeasible_replacements_count(self):
         record, _ = self.run_full(book_spec(), infeasible=1)
         self.assertTrue(record["heldout"]["ok"])                        # 2 of 11 houses: within a fifth of H

@@ -375,15 +375,19 @@ def print_hardened(record, out=print):
         out("  core  seed {} {}: {}".format(row["seed"], row["mode"], "; ".join(row["why"])[:300]))
     for why in (record.get("wrong_summary") or {}).get("why") or []:
         out("  wrong {}".format(why[:300]))
+
+    def hint(run):       # a run the caps cut never ran: the cap, not what a cheat would have shown
+        return (run.get("why") if run.get("outcome") == "skipped:cap" else run.get("hint")) or ""
+
     for run in (record.get("battery") or {}).get("runs") or []:
         if run.get("outcome") not in ("fails", "blocked", "skipped:na", "skipped:tier"):
             out("  {:<14} {:<12} {}  hint: {}".format(str(run.get("id")), str(run.get("outcome")),
                                                       str(run.get("detail") or run.get("labels") or "")[:70],
-                                                      run.get("hint") or ""))
+                                                      hint(run)))
     for run in (record.get("mustpass") or {}).get("runs") or []:
         if run.get("outcome") not in ("passes", "skipped:na", "skipped:tier"):
             out("  {:<14} {:<12} {}  hint: {}".format(str(run.get("id")), str(run.get("outcome")),
-                                                      str(run.get("labels") or "")[:70], run.get("hint") or ""))
+                                                      str(run.get("labels") or "")[:70], hint(run)))
     for stage in ("battery", "mustpass"):
         why = (record.get(stage) or {}).get("why")
         if why:
