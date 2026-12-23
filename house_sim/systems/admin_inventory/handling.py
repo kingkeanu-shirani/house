@@ -19,7 +19,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.phys import impact as phys_impact, lawbook, statics as phys_statics, support as phys_support
 from ...kernel.phys import props as phys_props, thermal as phys_thermal
 from ...kernel.plugins import after, before, hook
-from ..core import subtree_mass
+from ..core import release_from_hands, subtree_mass
 from .common import admin_facts, drop_cell, visual_event
 from .common import require_readable
 from .perceive import dumps, hide_on, order_ids, realism_of, tier_on
@@ -71,7 +71,7 @@ def rotate_stock(ctx):
     require(rec.get("shelf_heights") or rec.get("deep_shelf"), "It has no shelves to rotate", "argument")
     require(not rec.get("openable") or rec.get("open"), "Open it first", "precondition")
     shelf = ctx.args.get("shelf") or 0
-    peers = _shelf_peers(w, target, shelf)
+    peers = everything = _shelf_peers(w, target, shelf)
     if ctx.realistic:
         # rotating reads every date label: it needs light and a clean camera, and the robot then knows those labels
         require_readable(ctx)
@@ -85,7 +85,8 @@ def rotate_stock(ctx):
     # equal dates keep a neutral order (by handle in realistic mode: true ids would rank look-alikes by type)
     rank = {p: i for i, p in enumerate(order_ids(ctx.env, peers))}
     ordered = sorted(peers, key=lambda p: (_date_key(w.ent(p)), rank[p]))
-    for i, item in enumerate(ordered):
+    behind = sorted(set(everything) - set(peers), key=lambda p: (w.ent(p).get("depth_rank", 0), p))
+    for i, item in enumerate(ordered + behind):
         if w.ent(item).get("depth_rank") != i:
             w.mut(item)["depth_rank"] = i
     ctx.data["seconds"] = 5.0 + 3.0 * len(peers)
@@ -293,6 +294,7 @@ def _event_relocate(w, args, env):
     # a person carrying something off is seen where it was and where it ends up (geometric camera: a "visual" notice
     # when a frame of the robot's covers it): an exogenous change in view never happens unseen
     visual_event(w, "resident_moved_item", source=item, size_m=0.5)
+    release_from_hands(w, item)
     m = w.mut(item)
     before_loc = m.get("location")
     for key in ("spos", "pos", "shelf", "held_hand", "revealed"):
@@ -329,6 +331,7 @@ def _event_consume(w, args, env):
             visual_event(w, "resident_used_item", source=item, size_m=0.5)      # someone takes it and uses it up
             for child in w.descendants(item):
                 w.destroy(child)
+            release_from_hands(w, item)
             w.destroy(item)
             used.append(item)
     item = args.get("item")
