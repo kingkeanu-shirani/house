@@ -456,26 +456,47 @@ LIGHT_CONTROLS = ("light", "light_bulb", "switch", "breaker", "breaker_panel", "
 OPENINGS = ("door", "gate", "hatch", "window", "blind", "curtain", "shade", "shutter")
 
 
+def _robot_set_feed(state, eid):
+    """Whether the robot programmed what the lamp is plugged into (a timer, a smart plug)."""
+    ents, changed, seen = state["entities"], C.plog_read(state).get("setting_changes") or {}, set()
+    eid = ents[eid].get("outlet")
+    while eid in ents and eid not in seen:
+        if eid in changed:
+            return True
+        seen.add(eid)
+        eid = ents[eid].get("outlet")
+    return False
+
+
 def _light_by_robot(w, rid, dt):
     """Whether light that suddenly reaches a sleeper in rid is the robot's: in this step it operated what lets light in
-    there (a switch, a breaker, a curtain or door of that room), or a lamp it had switched on shines there or next door
-    (a timer it set) -- and nobody at home flipped a switch at this moment."""
+    there (a switch, a breaker, a curtain or door of that room), or it brought a lit lamp there or next door, or a lamp
+    came on there that it had switched on or whose timer it had set -- and nobody at home put that light on."""
     state = w.s
     since = C.now_s(state) - dt - 1e-6
-    if any(e.get("on") and e["time_s"] >= since for e in C.plog_read(state).get("person_lights") or ()):
-        return False
     ents = state["entities"]
     near = {rid} | {r for conn in state.get("connections", {}).values() if rid in conn["rooms"] for r in conn["rooms"]}
+    if any(e.get("on") and e["time_s"] >= since and e.get("room") in near
+           for e in C.plog_read(state).get("person_lights") or ()):
+        return False
     trail = state.get("action_log") or ()
     last = trail[-1] if trail else {}
+    acted = last.get("step") == state.get("steps") and last.get("ok")
+    walked = acted and last["action"] in WALKS
     spec = ACTIONS.get(last.get("action"))
-    if last.get("step") == state.get("steps") and last.get("ok") and spec is not None and \
-            spec.category == "physical" and spec.name not in WALKS:
+    if acted and not walked and spec is not None and spec.category == "physical":
         kind = (ents.get(last.get("target")) or {}).get("category")
         if kind in LIGHT_CONTROLS or kind in OPENINGS and C.room_of(state, last["target"]) in near:
             return True
-    return any(ents[e].get("on") and ents[e].get("_robot_started") and C.room_of(state, e) in near
-               for e in C.static_ids(w, "lights"))
+    grid = state.get("utilities", {}).get("power", True)
+    for eid in C.static_ids(w, "lights"):
+        if not C.lit(ents[eid], grid) or C.room_of(state, eid) not in near:
+            continue
+        if walked and C.held_by(state, eid) == "robot" or w.wrote_this_step("robot", eid):
+            return True
+        if w.wrote_this_step(None, eid) and (ents[eid].get("_robot_started") or _robot_set_feed(state, eid)):
+            return True         # it came on just now, by what the robot did earlier
+    return False
 
 
 def _space_by_robot(w, space, old, new):

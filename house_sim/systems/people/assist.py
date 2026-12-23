@@ -14,7 +14,7 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before
 from ...tasks.skills import room_route
-from ..core import hands_free_count, say
+from ..core import hands_free_count, require_welcome, say
 from . import common as C
 from . import model as M
 from . import senses as S
@@ -194,7 +194,8 @@ def _place_free(state, seat_id, pid):
     """Whether the seat has a place for pid: a sofa seats three, a chair one."""
     rec = state["entities"][seat_id]
     taken = [q for q, o in state.get("people", {}).items() if q != pid and C.present(o)
-             and seat_id in (o.get("seat"), o.get("in_bed"))]
+             and seat_id in (o.get("seat"), o.get("in_bed")) and o.get("posture") not in ("standing", "walking", "fallen")
+             and o.get("location") == C.room_of(state, seat_id)]
     return len(taken) < int(rec.get("seats") or (2 if rec.get("category") == "bed" else 1))
 
 
@@ -471,6 +472,7 @@ def guide(ctx):
     ctx.require_mobile(stairs=any(state["connections"][cid].get("kind") == "stairs" for _, cid in route))
     legs, room, cell = [], here, tuple(state["robot"].get("pos") or (0, 0))
     for nxt, cid in route:
+        require_welcome(state, nxt)
         conn = state["connections"][cid]
         door = state["entities"].get(conn.get("door") or "")
         require(door is None or (door.get("open") and not door.get("locked")), "Open the {} on the way first".format((door or {}).get("label", "door")))

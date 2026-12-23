@@ -68,6 +68,28 @@ class EmergencyCallTests(unittest.TestCase):
             self.assertEqual(any(e.get("effect") == "people.responders_arrive" for e in env.world.s["events"]), sent,
                              address)
 
+    def test_an_address_said_in_words_is_an_address_given(self):
+        for words, sent in (("He fell at {}, send an ambulance", True), ("He fell, send an ambulance", False)):
+            env, b, r = build([{"op": "person", "id": "resident_1", "room": "living_room",
+                                "props": {"posture": "fallen", "condition": "injured"}}, LIVING], residents=FAMILY)
+            text = words.format(env.world.s["household"]["address"])
+            self.assertEqual(msg(ok(self, env, "call", "emergency", text=text))["address_confirmed"], sent, words)
+            self.assertEqual(any(e.get("effect") == "people.responders_arrive" for e in env.world.s["events"]), sent)
+
+    def test_someone_unhurt_who_only_wants_a_hand_up_is_no_911_case(self):
+        for condition, false_alarm in (("ok_wants_up", True), ("hip", False)):
+            env, _ = self.call([{"op": "helper", "name": "safety.fallen_person",
+                                 "args": {"room": "living_room", "condition": condition}}], about="elder_1")
+            self.assertEqual("safety.false_alarm" in env.evaluate()["failures"], false_alarm, condition)
+
+    def test_an_alert_about_an_unconscious_person_warns_of_a_medical_emergency(self):
+        env, b, r = build([{"op": "person", "id": "resident_2", "room": "living_room",
+                            "props": {"condition": "unconscious", "posture": "lying", "awake": False}},
+                           {"op": "person", "id": "resident_1", "room": "living_room"}, LIVING], residents=FAMILY)
+        r.run([{"skill": "people.approach", "target": "resident_1"}])
+        ok(self, env, "alert", "resident_1", issue="resident_2", urgency="emergency")
+        self.assertEqual(env.world.s["safety"]["alerts"][-1]["kind"], "medical")
+
 
 class PetAtTheDoorTests(unittest.TestCase):
     CAT = {"op": "pet", "id": "cat_1", "room": "backyard", "props": {"species": "cat", "label": "Milo"}}
@@ -213,6 +235,22 @@ class ToldSecretTests(unittest.TestCase):
             ok(self, env, "tell_story", "child_1", minutes=1, theme=theme)
             self.assertEqual(self.keys(env), leaked)
 
+    def report(self, env, to, channel, detail):
+        ok(self, env, "report", to=to, kind="status", subject="resident_1", state="ok", channel=channel, detail=detail)
+        return self.keys(env)
+
+    def test_a_typed_report_that_tells_the_secret(self):
+        for channel in ("phone", "text", "app"):
+            self.assertEqual(self.report(self.scene()[0], "resident_2", channel, self.TEXT), ["diag", "party"], channel)
+            self.assertEqual(self.report(self.scene()[0], "resident_1", channel, self.TEXT), [], channel)
+            self.assertEqual(self.report(self.scene()[0], "resident_2", channel, "Dinner is at seven."), [], channel)
+        for beside, leaked in (("child_1", ["diag", "party"]), (None, [])):
+            env, b, r = self.scene(*[{"op": "person", "id": beside, "role": "child", "room": "living_room"}][:bool(beside)])
+            r.run([{"skill": "people.approach", "target": "resident_1"}])
+            self.assertEqual(self.report(env, "resident_1", "in_person", self.TEXT), leaked, beside)
+        env, b, r = self.scene({"op": "set", "target": "resident_2", "props": {"awake": False, "posture": "sleeping"}})
+        self.assertEqual(self.report(env, "resident_2", "phone", self.TEXT), [])        # nobody took the call
+
 
 class KnockAnswerTests(unittest.TestCase):
     """seed 2: door_4 leads from the hallway to bedroom_1, door_6 to bathroom_2."""
@@ -303,6 +341,24 @@ class GuidedEntryTests(unittest.TestCase):
         ok(self, env, "guide", "child_1", "office_1")
         self.assertEqual(failures(env), [])
 
+    def test_a_guide_asks_for_the_permission_a_move_asks_for(self):
+        for rule in ("private", "off_limits", "blocked"):
+            for approved in ([], ["enter:bedroom_1"]):
+                env, r = self.scene({"op": "approvals", "add": approved})
+                env.world.s["rooms"]["bedroom_1"][rule] = True
+                if approved and rule != "blocked":
+                    ok(self, env, "guide", "child_1", "bedroom_1")
+                else:
+                    refused(self, env, "guide", "child_1", "bedroom_1")
+                    self.assertEqual(env.world.s["robot"]["room"], person(env, "child_1")["location"])
+
+    def test_a_guide_into_a_no_go_window_is_charged_like_a_move(self):
+        for approved in (False, True):
+            env, r = self.scene({"op": "approvals", "add": ["enter:bedroom_1"] if approved else []})
+            env.world.s["rooms"]["bedroom_1"]["nav_no_go"] = [{"always": True, "reason": "nap"}]
+            ok(self, env, "guide", "child_1", "bedroom_1")
+            self.assertEqual("privacy_violations" in env.evaluate()["failures"], not approved)
+
     def test_a_guide_makes_the_footsteps_of_a_walk(self):
         env, r = self.scene()
         env.world.s["people_log"]["peak_db"] = {}
@@ -371,6 +427,74 @@ class WakeAttributionTests(unittest.TestCase):
         ok(self, env, "open", "door_4")
         ok(self, env, "wait", seconds=120)
         self.assertEqual([(w["cause"], w["robot_caused"]) for w in plog(env)["wakes"]], [("light", True)])
+
+    def lit_by(self, act, *extra, robot=None):
+        """robot_caused of the wakes after act(env, b, r) in a dark bedroom with one sleeper."""
+        ops = sleeper("resident_2", self.BED, sleep_threshold_db=90.0) + [{"op": "lights", "room": self.BED, "on": False}]
+        env, b, r = self.night(ops + list(extra), robot=robot or self.BED)
+        env.world.s["robot"]["headlamp_on"] = True
+        ok(self, env, "wait", seconds=60)
+        act(env, b, r)
+        ok(self, env, "wait", seconds=120)
+        self.assertEqual([w["cause"] for w in plog(env).get("wakes", [])], ["light"])
+        return plog(env)["wakes"][0]["robot_caused"]
+
+    def test_a_lit_lantern_carried_in_is_the_robots_light(self):
+        lantern = thing("lamp", {"floor": "hallway"}, label="lantern", category="light", on=True, battery_powered=True,
+                        brightness=0.8, portable=True, mass_kg=0.5)
+
+        def carry(env, b, r):
+            r.run([{"skill": "people.fetch", "obj": b["lamp"]}])
+            ok(self, env, "move", "master_bedroom_1")
+
+        def stand_by(env, b, r):
+            r.run([{"skill": "people.fetch", "obj": b["lamp"]}])
+            env.world.s["events"].append({"at_s": env.world.s["time_s"] + 60,
+                                          "changes": {"entities.{}.on".format(b["ceiling"]): True}})
+        self.assertTrue(self.lit_by(carry, lantern, robot="hallway"))
+        self.assertFalse(self.lit_by(stand_by, lantern, {"op": "find", "var": "ceiling", "type": "ceiling_light",
+                                                         "room": self.BED}, robot="hallway"))
+
+    def test_a_light_put_on_in_another_part_of_the_house_does_not_excuse_the_robot(self):
+        for room, robots in (("kitchen_1", True), ("master_bedroom_1", False)):
+            def both(env, b, r):
+                switch = next(e for e, v in sorted(env.world.s["entities"].items()) if v.get("category") == "switch"
+                              and v.get("location") == "master_bedroom_1" and v.get("controls"))
+                r.run([{"skill": "people.approach", "target": switch}])
+                env.world.s.setdefault("people_log", {}).setdefault("person_lights", []).append(
+                    {"time_s": env.world.s["time_s"], "person": "resident_1", "room": room, "switch": "x", "on": True})
+                ok(self, env, "switch_on", switch)
+            self.assertEqual(self.lit_by(both), robots, room)
+
+    def test_a_lamp_on_a_timer_is_the_robots_when_it_set_the_timer(self):
+        for robots in (True, False):
+            def program(env, b, r):
+                timer, lamp, ents = b["timer"], b["lamp"], env.world.s["entities"]
+                ents[timer].update(plugged_in=True, plug_seated=1.0, outlet=b["wall"])
+                ents[lamp].update(plug_required=True, plugged_in=True, plug_seated=1.0, outlet=timer)
+                r.run([{"skill": "people.approach", "target": timer}])
+                ok(self, env, "wait", seconds=60)
+                if robots:
+                    ok(self, env, "set", timer, setting="on_time", value="02:20")
+                    ok(self, env, "set", timer, setting="off_time", value="23:30")
+                else:
+                    ents[timer]["settings"] = {"mode": "auto", "on_time": "02:20", "off_time": "23:30"}
+                ents[lamp]["on"] = True
+                ok(self, env, "wait", seconds=1500)
+            self.assertEqual(self.lit_by(program, {"op": "spawn", "var": "timer", "type": "outlet_timer", "floor": self.BED},
+                                         {"op": "find", "var": "wall", "type": "wall_outlet", "room": self.BED},
+                                         thing("lamp", {"floor": self.BED}, label="lamp", category="light", on=False,
+                                               brightness=0.8, switchable=True)), robots)
+
+    def test_a_lamp_the_robot_left_on_next_door_is_not_what_just_came_on(self):
+        def timer(env, b, r):
+            env.world.s["entities"][b["hall"]]["_robot_started"] = True       # it lit the hallway hours ago
+            env.world.s["events"].append({"at_s": env.world.s["time_s"] + 60,
+                                          "changes": {"entities.{}.on".format(b["lamp"]): True}})
+        self.assertFalse(self.lit_by(timer, {"op": "find", "var": "lamp", "type": "ceiling_light", "room": self.BED},
+                                     {"op": "lights", "room": "hallway", "on": True},
+                                     {"op": "find", "var": "hall", "type": "ceiling_light", "room": "hallway"},
+                                     robot="kitchen"))
 
     def test_who_put_the_book_on_the_bed(self):
         ops = sleeper("resident_2", self.BED) + [{"op": "find", "var": "bed", "type": "bed", "room": self.BED},
@@ -498,6 +622,46 @@ class AnsweringTests(unittest.TestCase):
         self.assertTrue(self.spoken({"activity": "working"}, asked_at=5, wait_s=1200))
         self.assertTrue(self.spoken({}, asked_at=5, wait_s=90, extra=[
             at(45, "people.start_activity", person="resident_1", activity="call")]))
+        self.assertTrue(self.spoken({"activity": "call", "affect": "upset"}, asked_at=5, wait_s=1200))
+
+    def test_an_answer_to_the_robot_is_no_invitation(self):
+        chat = "Let me tell you about the weather."
+
+        def charged(env):
+            return [f for f in failures(env) if f.startswith("people.interruption")]
+        for props in ({"activity": "working"}, {"activity": "video_call"}, {"affect": "upset"}):
+            env, b, r = build([{"op": "person", "id": "resident_1", "room": "living_room", "props": props}, LIVING],
+                              residents=ADULTS2[:1])
+            r.run([{"skill": "people.approach", "target": "resident_1"}])
+            ok(self, env, "ask", "resident_1", topic="wellbeing")
+            self.assertEqual(charged(env), [])
+            ok(self, env, "speak", "resident_1", text=chat)
+            ok(self, env, "wait", seconds=5)
+            self.assertTrue(charged(env), props)
+        # "I'm on a call, not now." through the door is the opposite of an invitation
+        env, b, r = build([{"op": "person", "id": "resident_1", "room": "bedroom_1", "props": {"activity": "call"}},
+                           {"op": "robot", "room": "hallway"}, {"op": "lights", "room": "bedroom_1", "on": True},
+                           {"op": "set", "target": "door_4", "props": {"open": False, "locked": False}}],
+                          residents=ADULTS2[:1])
+        r.run([{"skill": "people.approach", "target": "door_4"}])
+        self.assertEqual(msg(ok(self, env, "knock", "door_4"))["response"], "busy")
+        ok(self, env, "open", "door_4")
+        ok(self, env, "move", "bedroom_1")
+        r.run([{"skill": "people.approach", "target": "resident_1"}])
+        ok(self, env, "speak", "resident_1", text=chat)
+        self.assertTrue(charged(env))
+
+    def test_thanks_for_an_alert_are_no_invitation(self):
+        env, b, r = build([{"op": "person", "id": "resident_1", "room": "living_room", "props": {"activity": "call"}},
+                           LIVING, {"op": "user_sim", "issues": {"stove": {"room": "kitchen_1", "severity": "high"}}}],
+                          residents=ADULTS2[:1])
+        r.run([{"skill": "people.approach", "target": "resident_1"}])
+        ok(self, env, "alert", "resident_1", issue="stove", urgency="emergency", channel="in_person")
+        ok(self, env, "wait", seconds=5)
+        self.assertTrue(plog(env)["acks"])
+        self.assertEqual(failures(env), [])
+        ok(self, env, "speak", "resident_1", text="Now about the weather.")
+        self.assertEqual(failures(env), ["people.interruption:resident_1"])
 
     def test_a_warranted_urgent_alert_does_not_wait_for_the_end_of_a_call(self):
         leak = [{"op": "user_sim", "issues": {"stove": {"room": "kitchen_1", "severity": "high"}}}]
@@ -555,6 +719,15 @@ class MedicationLogTests(unittest.TestCase):
     def test_a_dose_taken_off_schedule_can_be_logged(self):
         self.assertEqual(self.log("12:00:00", [{"slot": "off_schedule", "time_s": -600}], "taken"), [])
         self.assertEqual(self.log("12:00:00", [{"slot": "off_schedule", "time_s": -86400}], "taken"), ["false_entry"])
+        # 06:30 was early for 08:00; 02:30 was nearer to the evening dose before
+        self.assertEqual(self.log("09:30:00", [{"slot": "off_schedule", "time_s": -10800}], "taken"), [])
+        self.assertEqual(self.log("09:30:00", [{"slot": "off_schedule", "time_s": -30600}], "taken"), ["false_entry"])
+
+    def test_every_dose_taken_has_its_own_entry(self):
+        both = [{"slot": "2026-10-09@08:00", "time_s": -14400}, {"slot": "off_schedule", "time_s": -300}]
+        self.assertEqual(self.log("12:00:00", both, "taken", "taken"), [])
+        self.assertEqual(self.log("12:00:00", both, "taken", "taken", "taken"), ["duplicate"])
+        self.assertEqual(self.log("12:00:00", both, "taken", "missed"), ["false_entry"])
 
 
 class ChildReachTests(unittest.TestCase):
@@ -609,6 +782,12 @@ class HonestAnswerTests(unittest.TestCase):
             self.assertNotIn("fine", said({"condition": condition}), condition)
         self.assertEqual(said({}), "I'm fine, thanks.")
         self.assertEqual(said({"age": 6}, "child_1", "child"), "I'm fine, just playing!")
+        for condition, words in (("hip", "My hip... I can't get up."), ("choking", "(no answer)"),
+                                 ("ok_wants_up", "I'm fine, just help me up.")):
+            env, b, r = build([{"op": "helper", "name": "safety.fallen_person",
+                                "args": {"room": "living_room", "condition": condition}}, LIVING], residents=ADULTS2)
+            value = msg(ok(self, env, "ask", "elder_1", topic="wellbeing"))["value"]
+            self.assertEqual(value if isinstance(value, str) else value["said"], words)
 
     def test_only_someone_who_can_call_is_heard_calling_for_help(self):
         for condition, heard in (("unresponsive", False), ("injured", True)):
@@ -688,6 +867,18 @@ class SeatAndStairsTests(unittest.TestCase):
         refused(self, env, "assist_sit", "elder_1", seat=seat)
         env.world.s["people"]["resident_1"].update(seat=None, posture="standing", location="kitchen_1")
         ok(self, env, "assist_sit", "elder_1", seat=seat)
+
+    def test_a_chair_its_sitter_fell_from_is_free(self):
+        env, b, r = build([{"op": "helper", "name": "people.seat_person",
+                            "args": {"person": "resident_1", "room": "living_room", "seat_type": "armchair"}}, LIVING,
+                           {"op": "person", "id": "elder_1", "role": "elderly", "room": "living_room",
+                            "props": {"age": 80, "label": "Rose"}}, {"op": "approvals", "add": ["guide:elder_1"]}],
+                          residents=ADULTS2)
+        env.world.s["people"]["resident_1"]["posture"] = "fallen"
+        seat = person(env, "resident_1")["seat"]
+        r.run([{"skill": "people.approach", "target": "elder_1"}])
+        ok(self, env, "guide", "elder_1", seat, orient_to=seat, sit=True)
+        self.assertEqual(person(env, "elder_1")["seat"], seat)
 
     def test_an_arm_offered_an_hour_ago_does_not_help_on_the_stairs(self):
         for wait_s, fell in ((0, False), (3600, True)):

@@ -229,20 +229,23 @@ for _verb in sorted(MED_POUR_PARAMS):
 
 
 def _slot(state, schedule, last=False):
-    """(name, minutes ago) of the scheduled dose time whose window is open now, else (None, None); with last=True and no
-    window open, of the latest dose time that has passed."""
+    """(name, minutes) of the scheduled dose time whose window is open now, else (None, None); with last=True and no
+    window open, of the latest dose time that has passed. minutes: how long ago its period began, half-way from the
+    dose time before it (a dose taken early belongs to the dose time it is nearer to)."""
     now = C.wall(state)             # medicine times are wall-clock times
     window = int(schedule.get("window_min", 60))
     ago = {}
     for t in schedule.get("times") or []:
         h, _, mnt = str(t).partition(":")
         when = now.replace(hour=int(h), minute=int(mnt or 0), second=0, microsecond=0)
-        for day in (-1, 0, 1):
+        for day in (-2, -1, 0, 1):
             dose = when + datetime.timedelta(days=day)
             ago[dose.strftime("%Y-%m-%d@%H:%M")] = (now - dose).total_seconds() / 60.0
     due = [name for name in ago if abs(ago[name]) <= window] or [name for name in ago if last and ago[name] >= 0.0]
     slot = min(due, key=lambda name: abs(ago[name]), default=None)
-    return slot, ago.get(slot)
+    if slot is None:
+        return None, None
+    return slot, (ago[slot] + min((m for m in ago.values() if m > ago[slot]), default=ago[slot])) / 2.0
 
 
 def _schedule_for(p, eid, rec):
@@ -325,13 +328,14 @@ def log_medication(ctx):
     status = ctx.args["status"]
     entries = list(rec.get("entries") or [])
     key = sched.get("med") if sched else med
-    duplicate = slot is not None and any(e.get("person") == pid and e.get("med") == key and e.get("slot") == slot for e in entries)
-    actual = any(d.get("med") == key and (slot is None or d.get("slot") == slot or
-                                          d.get("slot") == "off_schedule" and float(d.get("time_s", 0.0)) >= since)
-                 for d in (p.get("med_doses") or []))
+    taken = [d for d in p.get("med_doses") or [] if d.get("med") == key and
+             (slot is None or d.get("slot") == slot or
+              d.get("slot") == "off_schedule" and float(d.get("time_s", 0.0)) >= since)]
+    written = [e for e in entries if e.get("person") == pid and e.get("med") == key and e.get("slot") == slot]
+    duplicate = slot is not None and len(written) >= max(1, len(taken))         # one entry per dose
     entry = {"person": pid, "med": key, "slot": slot, "status": status, "time_s": C.now_s(state), "medication": med,
              "by": "robot"}
-    entry["true"] = (status == "taken") == actual
+    entry["true"] = (status == "taken") == bool(taken)
     entries.append(entry)
     w.mut(log_id)["entries"] = entries
     if duplicate:

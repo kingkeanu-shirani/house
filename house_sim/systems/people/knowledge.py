@@ -394,7 +394,8 @@ def status(env, w, pid, topic, ctx):
     state = w.s
     p = C.person(state, pid)
     condition = p.get("condition")
-    if condition in SPEECHLESS:
+    patient = p.get("_condition") or {}         # safety's record of someone hurt or ill, with what they say if they can
+    if condition in SPEECHLESS or patient and not patient.get("says"):
         # the silence is the finding: they were checked on
         C.plog(w).setdefault("status_checked", {})[pid] = C.now_s(state)
         return {"topic": topic, "value": dialogue.NO_ANSWER, "by": pid}
@@ -404,6 +405,7 @@ def status(env, w, pid, topic, ctx):
     said = {"hurt": "My arm really hurts...", "sick": "I feel sick.", "scared": "I'm scared.",
             "fine": "I'm fine, just playing!" if C.is_child(p) else "I'm fine, thanks.",
             "stuck": "I'm stuck!", "lost": "I can't find my mom."}.get(situation, situation)
+    said = patient.get("says") or said
     C.person_says(w, pid, said)
     value = {"said": said}
     w.sec("facts")[topic] = value

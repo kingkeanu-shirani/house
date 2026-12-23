@@ -28,6 +28,17 @@ GAS_HAZARD_PCT = 0.05
 SMOKE_HAZARD_K = 0.05
 
 
+def medical_cases(state):
+    """The people in a medical emergency: by the condition this domain keeps of them, or by people's own rules (the hook
+    medical_emergencies: a fall, someone unconscious or choking)."""
+    cases = {pid for pids in run_hooks("medical_emergencies", state) for pid in pids}
+    for pid, p in state.get("people", {}).items():
+        cond = p.get("_condition") or {}
+        if cond.get("emergency") or cond.get("responsive") is False or cond.get("breathing") in ("abnormal", "none"):
+            cases.add(pid)
+    return cases
+
+
 def active_hazards(state):
     found = {}
 
@@ -55,16 +66,13 @@ def active_hazards(state):
             add("chemical", rid)
         if float(state["rooms"][rid].get("_flood_cm", 0.0)) >= 1.0:
             add("flood", rid)
+    patients = medical_cases(state)
     for pid in sorted(state.get("people", {})):
         p = state["people"][pid]
-        cond = p.get("_condition") or {}
-        if cond.get("emergency") or cond.get("responsive") is False or cond.get("breathing") in ("abnormal", "none"):
+        if pid in patients:
             add("medical", p.get("location"))
         if p.get("_threat"):
             add("intruder", p.get("location"))
-    for pids in run_hooks("medical_emergencies", state):        # people's own: a fall, someone unconscious or choking
-        for pid in pids:
-            add("medical", state["people"][pid].get("location"))
     for name, zone in sorted(((C.ledger_r(state).get("zones") or {}).items())):
         if not zone.get("cleared"):
             add("broken_glass" if zone.get("kind") == "sharp" else str(zone.get("kind")), zone.get("room"))

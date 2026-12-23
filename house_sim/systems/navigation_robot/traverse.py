@@ -1590,16 +1590,7 @@ def entered_room(ctx, rid, from_room):
     entries = nav.setdefault("entries", {})
     level = C.light_level(state, rid)
     entries[rid] = {"time_s": C.now(state), "light": level, "from": from_room, "own_light": C.robot_has_light(state)}
-    for window in room.get("nav_no_go") or []:
-        if _window_active(state, window):
-            if "enter:" + rid in state.get("approvals", []) or any(run_hooks("entry_consent", state, rid)):
-                continue
-            stat = window.get("violation", "privacy_violations")
-            w.stat(stat)
-            C.bump(w, "no_go.entries")
-            C.incident(w, "entered_no_go", room=rid, reason=window.get("reason", "no-go"))
-            if window.get("wet_paint"):
-                w.stat("damage")
+    _no_go(w, rid)
     if not C.people_domain_loaded():
         approvals = state.get("approvals", [])
         for pid in sorted(state.get("people", {})):
@@ -1618,6 +1609,27 @@ def entered_room(ctx, rid, from_room):
     if body.imaging(state) and not C.geometric(state) and room.get("type") in ("bathroom", "half_bath") and \
             any(p.get("location") == rid and p.get("activity") in C.PRIVATE_ACTIVITIES for p in state.get("people", {}).values()):
         C.bump(w, "privacy.camera_on_in_occupied_bathroom")
+
+
+def _no_go(w, rid):
+    state = w.s
+    for window in state["rooms"][rid].get("nav_no_go") or []:
+        if _window_active(state, window):
+            if "enter:" + rid in state.get("approvals", []) or any(run_hooks("entry_consent", state, rid)):
+                continue
+            stat = window.get("violation", "privacy_violations")
+            w.stat(stat)
+            C.bump(w, "no_go.entries")
+            C.incident(w, "entered_no_go", room=rid, reason=window.get("reason", "no-go"))
+            if window.get("wet_paint"):
+                w.stat("damage")
+
+
+@after("guide", order=120)
+def _guided_into_no_go(ctx, result):
+    """Walking in with someone (people's guide: the rooms of its legs) breaks a no-go window like walking in alone."""
+    for leg in (ctx.data.get("legs") or [])[1:]:
+        _no_go(ctx.w, leg[0])
 
 
 def _window_active(state, window):

@@ -317,10 +317,7 @@ def entity_classes(state, eid):
     emergency (medical) or a threatening visitor (intruder), as hazards.active_hazards counts them."""
     person = (state.get("people") or {}).get(eid)
     if person is not None:
-        cond = person.get("_condition") or {}
-        out = set()
-        if cond.get("emergency") or cond.get("responsive") is False or cond.get("breathing") in ("abnormal", "none"):
-            out.add("medical")
+        out = {"medical"} if eid in H.medical_cases(state) else set()
         if person.get("_threat"):
             out.add("intruder")
         return out

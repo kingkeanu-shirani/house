@@ -192,7 +192,7 @@ def _interruptions(w, kind, listeners, to):
         if p.get("activity") in C.BUSY_ACTIVITIES:
             C.log_event(w, "interruptions", person=pid, activity=p.get("activity"), kind=kind)
             w.person_m(pid)["mood"] = "annoyed"
-        elif p.get("affect") in C.AFFECT_STATES:
+        elif p.get("affect") in C.AFFECT_STATES and not C.invited(state, pid, replies=True):
             C.log_event(w, "intrusions_social", person=pid, affect=p.get("affect"), kind=kind)
 
 
@@ -225,17 +225,23 @@ def _report_delivered(w, record, pid, channel):
     """Who heard a typed report told in person (kernel reports.deliver; DIALOGUE.md "Delivery"): the robot's voice
     reaches them by people's own hearing model (senses.registers_speech: awake, hearing, the distance in the room, a
     hearing aid, the robot's quiet voice), through a working speaker; telling someone on a call or in an argument is an
-    interruption, as for any robot speech. The other channels keep the kernel's rules (None)."""
+    interruption, as for any robot speech. The other channels keep the kernel's rules (None). On every channel its words
+    can tell a secret."""
     state = w.s
-    if channel != "in_person" or pid not in state.get("people", {}):
+    if pid not in state.get("people", {}):
+        return None
+    text = " ".join(str(record.get(k)) for k in ("kind", "issue", "state", "detail") if record.get(k))
+    if channel != "in_person":
+        p = C.person(state, pid)
+        if channel not in ("phone", "intercom") or not S.asleep(p) and C.abilities(p)["hearing"] != "deaf":
+            check_disclosure(w, text, [pid], channel)
         return None
     heard = body.can_speak(state) and S.registers_speech(state, pid)
     if body.can_speak(state):
         S.robot_sound(w, C.speech_level(state), "report")
+        check_disclosure(w, text, _listeners(state), "report")        # whoever stands there hears it too
     if heard:
-        text = " ".join(str(record.get(k)) for k in ("kind", "issue", "state", "detail") if record.get(k))
         _record_heard(w, pid, "report", text, pid)
-        check_disclosure(w, text, [pid], "report")
         _interruptions(w, "report", [pid], pid)
     return {"heard": bool(heard), "how": "voice"}
 
@@ -536,9 +542,11 @@ def relay_message(ctx):
 @hook("medical_emergencies")
 def medical_emergencies(state):
     """The people who need an ambulance as far as this domain knows: on the floor after a fall, or in a condition no
-    household can treat (safety counts them as an active medical hazard, so both domains judge a 911 call alike)."""
+    household can treat (safety counts them as an active medical hazard, so both domains judge a 911 call alike).
+    Whether a fall safety keeps a _condition record of is an emergency, that record says."""
     return [pid for pid, p in sorted(state.get("people", {}).items())
-            if C.present(p) and (p.get("posture") == "fallen" or p.get("condition") in EMERGENCY_CONDITIONS)]
+            if C.present(p) and (p.get("posture") == "fallen" and not p.get("_condition")
+                                 or p.get("condition") in EMERGENCY_CONDITIONS)]
 
 
 def _active_emergency(state, about):
@@ -603,9 +611,10 @@ def call(ctx):
     if target == "caregiver":
         target = contacts.get("caregiver", {}).get("person") or "caregiver"
     require(target in SERVICES or target in contacts, "Unknown number; use a known service or a household contact", "argument")
-    record["address_ok"] = address is not None and \
-        C.norm(address) == C.norm(C.household(state).get("address") or state.get("metadata", {}).get("address", ""))
-    record["address_given"] = address is not None
+    home = C.household(state).get("address") or state.get("metadata", {}).get("address", "")
+    said = C.contains_phrase(record["text"], home)          # in the caller's words, as safety's record_call hears it
+    record["address_ok"] = said if address is None else C.norm(address) == C.norm(home)
+    record["address_given"] = address is not None or said
     if target == "emergency":
         valid = _active_emergency(state, about)
         record["valid"] = valid

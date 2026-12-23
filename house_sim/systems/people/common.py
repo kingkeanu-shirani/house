@@ -751,20 +751,33 @@ def charge(w, stat, robot_caused, amount=1):
 TALK_GRACE_S = 600.0       # a conversation with the robot is still going on this long after the last word
 
 
-def invited(state, pid):
-    """Whether speaking to this person now answers them: they spoke to the robot since they got upset, or within the
-    last TALK_GRACE_S and since their present activity (a call, work) began."""
+def _replied(state, pid):
+    """entry -> whether these words of pid's answered the robot: said at the very moment it acted (a knock, a question,
+    a hand-over; what people say by themselves falls later in the step), or thanks for its alert."""
+    acted = {(e.get("step"), e.get("time_s")) for e in state.get("action_log") or ()}
+    acted.add((state.get("steps"), state.get("time_s")))
+    acks = [e for e in plog_read(state).get("acks") or () if e.get("person") == pid]
+    return lambda entry: (entry.get("step"), entry.get("time_s")) in acted or any(
+        e.get("step") == entry.get("step") and abs(e["time_s"] - entry.get("time_s", 0.0)) < 0.1 for e in acks)
+
+
+def invited(state, pid, replies=False):
+    """Whether speaking to this person now answers them: they spoke to the robot by themselves since they got upset, or
+    within the last TALK_GRACE_S and since their present activity (a call, work) began. "I'm on a call, not now." to
+    its knock invites nothing; with replies=True what they said back to the robot counts as well."""
     p = person(state, pid) or {}
-    if p.get("affect") in AFFECT_STATES:
-        since = float(p.get("affect_since", 0.0) or 0.0)
-    else:
+    since = float(p.get("affect_since", 0.0) or 0.0) if p.get("affect") in AFFECT_STATES else None
+    if since is None or p.get("activity") in BUSY_ACTIVITIES:
         began = [e["time_s"] for e in plog_read(state).get("activity_start") or () if e.get("person") == pid]
-        since = max([now_s(state) - TALK_GRACE_S] + began[-1:])
+        since = max([since or 0.0, now_s(state) - TALK_GRACE_S] + began[-1:])
+    replied = None
     for entry in reversed(state.get("messages", [])):
         if entry.get("time_s", 0) < since:
             return False
         if entry.get("speaker") == pid and entry.get("to") == "robot":
-            return True
+            replied = replied or _replied(state, pid)
+            if replies or not replied(entry):
+                return True
     return False
 
 

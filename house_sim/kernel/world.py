@@ -75,8 +75,8 @@ World in a test) logs nothing and keeps every state exactly as before:
                             "connections:<id>", "rooms:<id>", "people:<id>", "pets:<id>")
     w.writer                the current (class, name)
     w.wrote_this_step(cls, eid)
-                            whether a writer of class cls wrote entity eid in the running step (env.writes has the
-                            steps before it)
+                            whether a writer of class cls (None: any) wrote entity eid in the running step (env.writes
+                            has the steps before it)
     w.mess_flow(kind, amount, src, dst, origin=None, cause=None)
                             mess of a registered kind moved (6.5): appended to logs.mess_flows with the writer of the
                             current window; src / dst are location keys "class:id" (or (class, id) pairs) with class
@@ -622,9 +622,9 @@ class World:
         return self._wtrack
 
     def wrote_this_step(self, cls, eid):
-        """Whether a writer of class cls wrote entity eid in the running frame: a system asks who just moved a thing
-        (the settle pass's _robot_moved marker says only that the robot arranged it at some time)."""
-        return any(seg[0][0] == cls for seg in self._wseg.get(("entities", eid)) or ())
+        """Whether a writer of class cls (None: any) wrote entity eid in the running frame: a system asks who just moved
+        a thing (the settle pass's _robot_moved marker says only that the robot arranged it at some time)."""
+        return any(cls in (None, seg[0][0]) for seg in self._wseg.get(("entities", eid)) or ())
 
     def writing(self, cls, name=None, cause=None):
         """Context manager: the writes inside it are of writer class `cls` (WRITER_CLASSES) under `name` (default:

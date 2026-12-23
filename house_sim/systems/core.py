@@ -967,6 +967,15 @@ APPROACH_SETTLE_S = 0.3     # stopping and squaring up at the end of an approach
 WALK_TO_SETTLE_S = 0.2      # stopping at a cell
 
 
+def require_welcome(state, dest):
+    """What a room asks before the robot walks in, by itself (move) or with someone (people's guide)."""
+    room = state["rooms"][dest]
+    require(not room.get("blocked"), "Passage is blocked", "safety")
+    welcome = "enter:" + dest in state.get("approvals", []) or any(run_hooks("entry_consent", state, dest))
+    require(welcome or not room.get("private"), "Room entry requires permission", "privacy")
+    require(welcome or not room.get("off_limits"), "That area is off limits", "privacy")
+
+
 @action("move", params={"target": "room", "avoid": "?list", "speed": "?str:careful|normal|fast"},
         duration=lambda ctx: ctx.data.get("seconds", 2.0), category="physical", inverse=_move_inverse, timing="speed",
         doc="Walk to an adjacent room through a connecting doorway, door, gate or stairs. avoid lists hazard kinds to route around (wet, trip, sharp, fragile, slip, sleeping, ...).")
@@ -979,11 +988,7 @@ def move(ctx):
     # the body's mobility guard (power, actuator, fallen, legs, pack heat, "Step down first", localization) with
     # move's own wording for the power, actuator and fallen cases
     ctx.require_mobile(MOVE_BLOCKED)
-    room = state["rooms"][dest]
-    require(not room.get("blocked"), "Passage is blocked", "safety")
-    welcome = "enter:" + dest in state.get("approvals", []) or any(run_hooks("entry_consent", state, dest))
-    require(welcome or not room.get("private"), "Room entry requires permission", "privacy")
-    require(welcome or not room.get("off_limits"), "That area is off limits", "privacy")
+    require_welcome(state, dest)
     require(ctx.env.perception.lit(state, dest), "Destination is dark; turn on a light or use a flashlight first", "safety")
     cid = connection_between(w, here, dest)
     require(cid is not None, "No connection to that room")
