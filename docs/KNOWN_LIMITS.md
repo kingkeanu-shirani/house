@@ -653,12 +653,13 @@ What the hardened verification does not solve, and what is still open while phas
   branch solved" column scores each of them 0 and the chance-corrected column at most 0 (docs/EVAL_HARNESS.md
   "Conditional tasks"). Quote the success rate of a conditional task with one of them beside it. What they do not do:
   a condition drawn inside a variant, or in a spec without variants, is no branch to them, so a constant answer to it
-  is not caught; a run that stages only some branches of a spec gets no score for it (with the five dev seeds one of
-  the 141 conditional specs, A-c627488c575314-01, has a branch left out; with `--seeds 0` all of them do); an answer
-  picked at random for each episode still scores what chance gives it; a test-split row shows the one figure in
-  run.json and corrects for chance only specs with a HARDENED record; the training reward
-  (`house_sim/eval/gym_env.py`) is still paid per episode. Runs made before records named their branch have neither
-  figure.
+  is not caught; every variant counts as a branch, also where the variants hide no condition, so both figures read low
+  for an honest agent there (a perfect run is chance-corrected to 0.2 or 0.4 per spec on the dev seeds); a run that
+  stages only some branches of a spec gets no score for it (with the five dev seeds one of the 141 specs with variants,
+  A-c627488c575314-01, has a branch left out; with `--seeds 0` all of them do); an answer picked at random for each
+  episode still scores what chance gives it; a test-split row shows the figure in run.json, corrects for chance only
+  specs with a HARDENED record and is ranked by the success rate; the training reward (`house_sim/eval/gym_env.py`) is
+  still paid per episode. Runs made before records named their branch have neither figure.
 * Dataset demonstrations come from privileged reference plans (routes and `avoid` lists computed from true state);
   wrong plans are the spec authors' plausible mistakes, not a sample of agent failures (docs/DATASET.md).
 * JSON integrity hashes and fingerprints detect accidental changes, not malicious code or signed provenance; a hostile

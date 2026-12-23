@@ -562,7 +562,8 @@ both current fingerprints.
 
 **Test split**: episodes come from `splits.episodes("test", ...)` (split key and private manifest required; raw
 `--seeds` are refused). Records and logs carry only the seed tag, never the raw seed, the branch it stages or the
-private phrasing (the branches only enter run.json's `totals.branch_success`, one figure for the whole run), and
+private phrasing (the branches only enter run.json's `totals.branch_success`, one figure per camera mode; in a run of
+one or two specs that figure and the published outcomes can tell which hidden seeds share a branch), and
 never an **unkeyed** digest of private text: a plain SHA-256 of the instruction could be recovered offline by
 enumerating the public phrasings and room ids (or used to confirm a guessed paraphrase). The log's
 `instruction_hmac` and `agent_info.memory_note_hmac` (an LLM's free-text memory note, which could paraphrase the
@@ -727,23 +728,29 @@ also scores whole specs, next to the success rate and never instead of it:
 * a spec scores the agent's success rate on the branch it did worst on (repeated trials averaged inside their
   branch). A fixed answer scores 0 when one branch proves it wrong; looking and then answering keeps 100 %; an agent
   that loses one branch for another reason, such as the budget, loses that spec only. A spec without variants scores
-  its plain success rate. The value is the mean over the scored specs;
-* a branch is a variant, or the variants that share a `"branch"` value (`runner.branch_value`);
+  its plain success rate. The value is the mean over the scored specs. A worst case reads low for everyone: an agent
+  that never guesses but misses now and then scores below its success rate here;
+* a branch is a variant, or the variants that share a `"branch"` value (`runner.branch_value`). Variants that differ
+  only in the scene or in a value the instruction states count too, so not every spec scored this way hides a condition;
 * a spec with a branch the run never staged is not scored, only counted (`partly_staged`; `one_branch` of them had a
   single branch). One missing branch is enough: a constant answer can be right on two branches of three;
 * each run is judged on its own, then the runs of a row are averaged, so two runs with opposite constant answers do not
-  add up to one that looked;
+  add up to one that looked. The counts are per run: a spec played in two runs counts twice;
 * a run in which some record names no `branch` (every run made before the field existed) has an empty column. Old
   results are not re-scored;
-* a test-split row has only the aggregate in run.json (which branch a hidden seed stages would give the answer away), so
-  it is empty under `--verified-only` when that drops an episode.
+* a test-split row has only the aggregate in run.json (which branch a hidden seed stages would give the answer away),
+  one per camera mode as rows are, so it is empty under `--verified-only` when that drops an episode;
+* the rank still follows the success rate.
 
 The chance-corrected column is the agent's success rate on a spec minus the best constant policy's pass share, averaged
-over specs. The share is the spec's HARDENED record's; without one it is the most a constant answer can pass of the
-episodes the run staged when some branch proves it wrong: all but those of the rarest branch. (The commonest branch's
-share would be too low, since two branches can share an answer.) So a constant answer that fails a branch never scores
-above 0. It needs every branch staged and the episodes' branches, so on a test-split row only specs with a HARDENED
-record are corrected; the rest are counted as `uncorrected_specs`.
+over specs. The share is the higher of two: the one in the spec's HARDENED record, measured on seeds of its own, and the
+most a constant answer can pass of the episodes each run staged when some branch proves it wrong, which is all but those
+of that run's rarest branch. (The commonest branch's share would be too low, since two branches can share an answer.) So
+on dev and train rows a constant answer that fails a branch never scores above 0, whatever seeds its runs chose. The
+price is a low ceiling: a perfect run scores the rarest branch's share, 0.2 or 0.4 on the five dev seeds, also on a spec
+whose variants hide no condition. Compare rows of the same seeds by it, not with 100 %. A spec with a branch some run
+left unstaged is counted in `uncorrected_specs`, and so is one with neither share. A test-split row names no branches, so
+there only specs with a HARDENED record are corrected, by that share alone.
 
 **Verification** (`verify_submission`, `--verify-submission`, `--leaderboard --verify`). A run passes only if
 
@@ -760,8 +767,9 @@ record are corrected; the rest are counted as `uncorrected_specs`.
   min(task step budget, `caps.max_steps`), none after the simulated time budget or after `max_consecutive_invalid`
   consecutive refusals, a done or a step-budget end only where the harness allows it, nothing logged after the item
   that ended the episode) and every score field re-scores identically (an absent field is a mismatch);
-* every record's `branch` is the one its seed stages (all records name one or none does), and run.json's
-  `totals.branch_success`, when present, is what the replayed episodes give;
+* every dev or train record's `branch` is the one its seed stages, and `totals.branch_success` is what the replayed
+  episodes give. Only a run of an older harness, which needs `--allow-mixed`, may name neither. A record's `camera` is
+  its log's;
 * tokens and cost equal the log's usage totals, which cover the per-step usage and add up to the transcript's per-call
   usage when there is one; kind / section / domain match the catalog and risk level / fidelity the built task;
 * the run's code and harness fingerprints equal the current ones (`--allow-mixed` relaxes this and labels the verdict).
