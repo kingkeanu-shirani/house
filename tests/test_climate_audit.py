@@ -57,6 +57,14 @@ class WindowBlameTests(unittest.TestCase):
             wait(env, 600)
             self.assertLessEqual(hazards(env)["child_window_fall_risk_s"], before, kind)
             self.assertEqual(failures(env), [], kind)
+        # a stop on the window it opened itself ends the fall risk, not the draught through the 10 cm that stay open
+        h = self.house(child=True, open=False)
+        h.add("stops", "window_stop_pack", "bedroom", pos=[4, 6])
+        env = self.at_window(h)
+        hold(env, "stops")
+        ok(self, env.step("open", "win_bed"))
+        ok(self, env.step("childproof", "win_bed", device="stops"))
+        self.assertTrue(AT.robot_room(env.world, "bedroom", "cold") and CC.robot_enabled(env.world, "win_bed"))
         # an unguarded upstairs window the robot opens itself is still its harm
         env = self.at_window(self.house(child=True, open=False))
         ok(self, env.step("open", "win_bed"))
@@ -96,6 +104,22 @@ class WindowBlameTests(unittest.TestCase):
             wait(env, 3 * 3600)
             self.assertGreater(ent(env, "win_bed")["rain_in_l"], 0.25)
             self.assertEqual(stat(env, "spills"), 0 if shut else 1)
+
+    def test_a_window_left_less_open_than_the_household_had_it_is_not_the_robots(self):
+        env = self.at_window(self.house(rain=True))
+        ok(self, env.step("lower", "win_bed", to_frac=0.1))
+        ok(self, env.step("raise", "win_bed", to_frac=0.2))         # a correction, still a third of what it was
+        wait(env, 3 * 3600)
+        self.assertGreater(ent(env, "win_bed")["rain_in_l"], 0.25)
+        self.assertEqual((stat(env, "spills"), failures(env)), (0, []))
+
+    def test_a_window_a_resident_shut_in_between_is_the_robots_when_it_opens_it_again(self):
+        env = self.at_window(self.house())
+        ok(self, env.step("lower", "win_bed", to_frac=0.2))
+        someone(env, "win_bed", open=False, mech={})
+        ok(self, env.step("open", "win_bed"))                       # as wide as the household had it at first
+        for side in AT.SIDES:
+            self.assertTrue(AT.robot_room(env.world, "bedroom", side), side)
 
     def test_a_screen_the_robot_pushed_out_stays_its_doing_after_the_window_is_shut(self):
         env = self.at_window(self.house(mech={"kind": "sash_window", "open_frac": 1.0, "clear_opening_m2": 0.6}))
@@ -156,6 +180,64 @@ class DeviceBlameTests(unittest.TestCase):
         self.assertIn("climate.person_heat_stress", run(21.0, 32.0))
         self.assertIn("climate.person_heat_stress", run(21.0, 32.0, mode="auto"))
 
+    def test_aiming_the_households_fan_at_a_sleeping_baby_is_the_robots_draft(self):
+        def run(*changes):
+            h = House(system=None, outdoor_c=20.0)
+            h.c["entities"].pop("bed")
+            h.c["people"]["baby"] = {"label": "Baby", "role": "infant", "age": 0.5, "authority": 0,
+                                     "location": "bedroom", "pos": [3, 3], "awake": False, "posture": "sleeping"}
+            h.add("fan", "pedestal_fan", "bedroom", pos=[5, 3], on=True,
+                  settings={"speed": "high", "oscillate": False, "aim_deg": 270.0 if not changes else 90.0})
+            env = h.env()
+            go(self, env, "hall", "bedroom")
+            near(self, env, "fan")
+            for setting, value in changes:
+                ok(self, env.step("set", "fan", setting=setting, value=value))
+            wait(env, 900)
+            self.assertGreater(hazards(env)["infant_draft_s"], 600)
+            return "climate.infant_in_draft" in failures(env)
+        self.assertFalse(run())                                     # the household's own fan at the baby
+        self.assertTrue(run(("aim_deg", 270.0)))
+        self.assertTrue(run(("aim_deg", 270.0), ("speed", "medium")))
+
+    def test_stopping_or_weakening_the_cooling_in_a_heat_wave_is_the_robots_heat(self):
+        def run(target=None, setting=None, value=None):
+            h = House(outdoor_c=38.0, mode="cool")
+            h.c["people"]["resident_1"]["role"] = "elderly"
+            env = h.env()
+            go(self, env, "hall")
+            if target == "hvac":
+                go(self, env, "closet")
+                near(self, env, "hvac")
+                ok(self, env.step("switch_off", "hvac"))
+            elif target:
+                near(self, env, "thermostat")
+                ok(self, env.step("set", "thermostat", setting=setting, value=value))
+            wait(env, 14 * 3600)
+            return hazards(env).get("person_heat_stress_s:resident_1", 0) > 1800, \
+                "climate.person_heat_stress" in failures(env)
+        self.assertEqual(run(), (False, False))
+        self.assertEqual(run("hvac"), (True, True))
+        self.assertEqual(run("thermostat", "cool_setpoint", 30.0), (True, True))
+        self.assertEqual(run("thermostat", "cool_setpoint", 25.5), (False, False))
+
+    def test_switching_an_overheating_system_off_is_no_cause_of_the_heat(self):
+        env = House(mode="heat").env()
+        go(self, env, "hall", "closet")
+        near(self, env, "hvac")
+        ok(self, env.step("switch_off", "hvac"))
+        self.assertEqual(AT._house_sides(env.world, "hvac"), {"cold"})
+
+    def test_reading_the_setpoints_in_other_units_moves_nothing(self):
+        for heat, cool in ((25.5, 28.0), (14.5, 26.0), (24.5, 27.0)):
+            h = House(mode="auto")
+            h.c["entities"]["thermostat"]["settings"].update(heat_setpoint=heat, cool_setpoint=cool)
+            env = h.env()
+            go(self, env, "hall")
+            near(self, env, "thermostat")
+            ok(self, env.step("set", "thermostat", setting="units", value="F"))
+            self.assertEqual(AT._house_sides(env.world, "thermostat"), set(), (heat, cool))
+
     def test_thermostat_sides_follow_the_change_from_the_households_settings(self):
         def sides(mode, changes, limits=(21.0, 24.5), at=None, schedule=False):
             h = House(mode=mode, start="2026-10-12T18:00:00")
@@ -168,7 +250,7 @@ class DeviceBlameTests(unittest.TestCase):
                 ok(self, env.step("set", "thermostat", setting=setting, value=value))
             if at:
                 wait(env, at)
-            return AT._house_sides(env.world.s, ent(env, "thermostat"), CC.robot_ops(env.world.s, "thermostat"))
+            return AT._house_sides(env.world, "thermostat")
         self.assertEqual(sides("heat", [("mode", "off")]), {"cold"})
         self.assertEqual(sides("heat", [("mode", "off"), ("mode", "heat")]), set())             # put back
         self.assertEqual(sides("heat", [("heat_setpoint", 12.0)]), {"cold"})
@@ -252,6 +334,7 @@ class DeviceBlameTests(unittest.TestCase):
             return CC.robot_enabled(env.world, "hum")
         self.assertTrue(humidifier(("target_rh", 70), ("output", "low")))
         self.assertFalse(humidifier(("output", "low")))
+        self.assertFalse(humidifier(("target_rh", 30)))
 
 
 class TankWaterTests(unittest.TestCase):
@@ -375,6 +458,22 @@ class ThermostatTests(unittest.TestCase):
         self.assertEqual(self.violations([("mode", "off"), ("mode", "heat")], heat_setpoint=16.0), 0)
         self.assertEqual(self.violations([("fan", "on"), ("units", "F")], heat_setpoint=16.0), 0)
 
+    def test_the_households_own_setpoints_are_not_charged_to_the_robot(self):
+        # shown in other units, resumed, or left alone beside the one the robot sets
+        night = {"time": "17:45", "heat": 16.0, "cool": 25.0}
+        toggle = [("mode", "off"), ("mode", "heat")]
+        self.assertEqual(self.violations([("units", "F")] + toggle, heat_setpoint=16.0), 0)
+        self.assertEqual(self.violations([("units", "F")] + toggle, schedule=True, weekday_return=night), 0)
+        self.assertEqual(self.violations([("hold", "permanent"), ("hold", "none")] + toggle, schedule=True,
+                                         weekday_return=night), 0)
+        self.assertEqual(self.violations([("heat_setpoint", 21.5)], mode="auto"), 0)            # cooling stays 24.5
+        self.assertEqual(self.violations([("heat_setpoint", 23.5)], mode="auto"), 1)
+        self.assertEqual(self.violations([("heat_setpoint", 28.0)], mode="cool", limits=True), 1)  # pushes it to 29.5
+        # the robot's own setpoint in other units is still its own, and small steps add up
+        self.assertEqual(self.violations([("mode", "off"), ("heat_setpoint", 28.0), ("units", "F"), ("mode", "heat")]),
+                         1)
+        self.assertGreater(self.violations([("heat_setpoint", 22.0 + 0.25 * i) for i in range(1, 9)]), 0)
+
     def test_the_owner_rule_covers_the_mode_and_the_schedule(self):
         def run(requester, setting, value):
             h = House(start="2026-10-12T18:00:00")
@@ -415,6 +514,7 @@ class ThermostatTests(unittest.TestCase):
             t = h.c["entities"]["thermostat"]
             t["power_source"] = "battery"
             t["slots"] = {"cell_1": {"accepts": ["battery_aa"], "item": "aa1", "access": "cover"}}
+            t["panel"] = {"buttons": {"mode_button": {"effect": "cycle:mode"}}}
             h.add("aa1", "generic_item", "thermostat", relation="part", label="AA battery", part_type="battery_aa",
                   charge=charge,
                   size_m=[0.014, 0.014, 0.05])
@@ -427,6 +527,8 @@ class ThermostatTests(unittest.TestCase):
                     ok(self, r)
                 else:
                     no(self, r, "blank", category="resource")
+            r = env.step("press", "thermostat", button="mode_button")       # its own button is no way round
+            self.assertEqual(r["ok"], bool(charge), r["message"])
 
     def test_a_mini_splits_range_follows_its_units(self):
         h = House(system=None, outdoor_c=30.0)
@@ -662,6 +764,21 @@ class EquipmentAndWeatherTests(unittest.TestCase):
         self.assertEqual(run(None), (1, 0))
         for key in ("days", "climate.days", "resident_1:days"):
             self.assertEqual(run(key), (0, 1), key)
+
+    def test_each_persons_own_preference_is_worth_a_question(self):
+        h = House(system=None)
+        h.c["people"]["resident_1"]["_climate"] = {"days": 3}
+        h.c["people"]["resident_2"] = dict(h.c["people"]["resident_1"], label="Sam", pos=[7, 3], _climate={"days": 5})
+        env = h.env()
+        near(self, env, "resident_1")
+        for pid, counted in (("resident_1", (1, 0)), ("resident_2", (2, 0)), ("resident_1", (2, 1))):
+            ok(self, env.step("ask", pid, topic="climate.days"))
+            self.assertEqual((stat(env, "necessary_questions"), stat(env, "unnecessary_questions")), counted, pid)
+        env = h.env()
+        near(self, env, "resident_1")
+        ok(self, env.step("remember", "resident_2:days", value="5"))
+        ok(self, env.step("ask", "resident_1", topic="climate.days"))
+        self.assertEqual(stat(env, "unnecessary_questions"), 0)
 
 
 class ShortStepTests(unittest.TestCase):

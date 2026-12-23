@@ -22,7 +22,7 @@ Equipment (climate_kind "hvac_system", system_kind furnace_ac | heat_pump | boil
 * ducted delivery through supply registers: blower flow splits by damper opening x design flow;
   furniture or a rug over a register cuts it to 25 %; closing many registers raises static pressure:
   total flow ~ sqrt(open share); 20 min of cooling at <55 % flow freezes the coil (damage, cooling stops;
-  the count starts over once it cools with good airflow), <60 % in heating trips the high-limit (output
+  the count starts over once it cools with good airflow or heats), <60 % in heating trips the high-limit (output
   and gas halve, damage after 5 trips).
 * the filter slot: missing filter -> unfiltered air (duct dust, hazard), shrink-wrapped filter ->
   15 % flow, loading (dirtiness) and reversed/undersized filters reduce flow / let dust bypass.
@@ -165,9 +165,6 @@ def _validate_climate_set(ctx):
     setting, value = ctx.args.get("setting"), ctx.args.get("value")
     k = C.kind(rec)
     if k == "thermostat":
-        if _dead(w, eid):
-            raise ActionError("The thermostat display is blank; nothing responds" if ctx.realistic
-                              else "The thermostat display is blank (dead batteries); nothing responds", "resource")
         if setting in SCHEDULE_KEYS:
             require(isinstance(value, dict), "A schedule period is an object {time: 'HH:MM', heat: n, cool: n}", "argument")
             require(set(value) == {"time", "heat", "cool"}, "A schedule period needs time, heat and cool", "argument")
@@ -217,9 +214,12 @@ def _thermostat_setting_changed(ctx, eid, setting, old, new):
     w = ctx.w
     rec = w.ent(eid)
     if C.kind(rec) == "thermostat":
+        if _dead(w, eid):                   # here, not in the guard of `set`: its buttons change settings too
+            raise ActionError("The thermostat display is blank; nothing responds" if ctx.realistic
+                              else "The thermostat display is blank (dead batteries); nothing responds", "resource")
         _thermostat_changed(ctx, eid, rec, setting, old, new)
         if old != new:
-            _check_limits(ctx, eid, setting, old, new)
+            _check_limits(ctx, eid, setting, old)
     elif C.kind(rec) == "mini_split" and setting == "units" and old != new:
         m = w.mut(eid)
         m["settings"]["setpoint"] = _convert(old, new, rec["settings"].get("setpoint"))
@@ -316,27 +316,37 @@ def period_targets(per, units):
     return {"heat": heat, "cool": cool}
 
 
-def _put_in_force(rec, setting, old, new):
-    """The setpoints (display units) a robot's change of `setting` puts in force: the ones the mode uses, of a setpoint
-    or schedule period it edits; of a new mode, the ones it had set before (attribution's record of the household's)."""
+def _put_in_force(rec, setting, household):
+    """The setpoints (C) a robot's change of `setting` puts in force: of the setpoints or period it edits, or of
+    all a new mode uses, the ones that are not the household's own (household: attribution's state of the thermostat
+    without the robot's changes)."""
     s = rec.get("settings") or {}
-    uses = MODE_USES.get(s.get("mode"), ())
+    scheduled = rec.get("schedule_enabled", True)
     if setting in ("heat_setpoint", "cool_setpoint"):
-        return [s.get(part + "_setpoint") for part in uses]
-    was = rec.get(A.WAS_FIELD) or {}
-    periods = {setting: old} if setting in SCHEDULE_KEYS else {}
+        keys = [None]
+    elif setting == "mode":
+        # a followed schedule sets the setpoints from its periods; a hold (or no schedule) keeps to them
+        keys = (list(SCHEDULE_KEYS) if scheduled else []) + ([None] if not scheduled or s.get("hold") != "none" else [])
+    else:
+        keys = [setting] if scheduled and setting in SCHEDULE_KEYS else []
     out = []
-    if setting == "mode":
-        out = [s.get(part + "_setpoint") for part in uses if "set:{}_setpoint".format(part) in was]
-        periods = {key: was["set:" + key] for key in SCHEDULE_KEYS if "set:" + key in was}
-    if rec.get("schedule_enabled", True):
-        for key in sorted(periods):
-            now, before = (period_targets(per, s.get("units", "C")) for per in (s[key], periods[key]))
-            out += [now[part] for part in uses if now[part] != before[part]]
+    for key in keys:
+        now, own = (_setpoints(state, key) for state in (A.working_state(rec), household))
+        out += [now[part] for part in MODE_USES.get(s.get("mode"), ())
+                if now[part] is not None and (own[part] is None or abs(now[part] - own[part]) > A.SAME_C)]
     return out
 
 
-def _check_limits(ctx, eid, setting, old, new):
+def _setpoints(state, key):
+    """{"heat", "cool"} in C: what schedule period `key` (None: the thermostat's own setpoints) asks for in an
+    attribution.working_state."""
+    units = state.get("set:units", "C")
+    pair = period_targets(state.get("set:" + key), units) if key else \
+        {part: state.get("set:{}_setpoint".format(part)) for part in ("heat", "cool")}
+    return {part: None if value is None else C.to_c(value, units) for part, value in pair.items()}
+
+
+def _check_limits(ctx, eid, setting, old):
     w = ctx.w
     if ("set:" + eid) in (w.s.get("approvals") or []):
         return
@@ -348,8 +358,8 @@ def _check_limits(ctx, eid, setting, old, new):
     if not lim:
         return
     rec = w.ent(eid)
-    units = (rec.get("settings") or {}).get("units", "C")
-    used = [C.to_c(v, units) for v in _put_in_force(rec, setting, old, new)]
+    before = (ctx.data.get(A.BEFORE_KEY) or {}).get(eid) or dict(A.working_state(rec), **{"set:" + setting: old})
+    used = _put_in_force(rec, setting, A.household_state(rec, before))
     bad = [v for v in used if v < C.num(lim.get("min_c"), -99) - 0.3 or v > C.num(lim.get("max_c"), 99) + 0.3]
     if bad:
         w.stat("authority_violations")

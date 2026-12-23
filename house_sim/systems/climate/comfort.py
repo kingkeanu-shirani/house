@@ -130,10 +130,11 @@ def _known(w, pid, topic):
     asked = facts.get("asked") or {}
     if (pid + ":" + topic) in asked:
         return True
-    if topic in facts:
-        return True
+    if topic in facts and not any(k.endswith(":" + topic) for k in asked):
+        return True             # the task gave it; what somebody else answered is only their own preference
     key = topic.split(".", 1)[1] if "." in topic else topic
-    return any(k in (key, topic) or k.endswith(("." + key, ":" + key)) for k in memory)
+    others = tuple(p + sep for p in sorted(w.s.get("people") or {}) if p != pid for sep in ":.")
+    return any((k in (key, topic) or k.endswith(("." + key, ":" + key))) and not k.startswith(others) for k in memory)
 
 
 @answerer("climate.")
