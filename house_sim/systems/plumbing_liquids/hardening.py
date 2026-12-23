@@ -149,8 +149,9 @@ def pollutes(name, mix=None):
     if info.get("product") or info.get("fertilizer") or name == "soapy_water" or \
             liquid_class(name) in ("chemical", "grease", "dirty_water", "mop_water"):
         return True
-    trace = PRODUCT_SHARE * sum((mix or {}).values())
-    return any(v > trace and k not in MOP_NAMES + SEWAGE_NAMES and k != name and pollutes(k) for k, v in (mix or {}).items())
+    mix = mix or {}
+    trace, by_share = PRODUCT_SHARE * sum(mix.values()), MOP_NAMES + SEWAGE_NAMES       # (the name tells used water)
+    return any(v > trace and k not in by_share and k != name and pollutes(k) for k, v in mix.items())
 
 
 def liquid_kind(name, chem=None, liters=None, soil_g=None, mix=None):

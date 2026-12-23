@@ -14,7 +14,6 @@ from ...kernel import geometry, physics, realism
 from ...kernel.actions import action
 from ...kernel.plugins import after
 from ...kernel.errors import ActionError, require
-from ...kernel.phys.liquids import container_closed
 from . import common as C
 from . import compost as K
 from . import garden as Gd
@@ -119,8 +118,7 @@ def water_source(ctx, tool_id=None):
             rec.get("tool_kind") in ("hose", "garden_hose", "watering_wand", "hose_nozzle", "soaker_hose")
         # a tool that was named may be any vessel (a drinking glass); the search takes liquid containers only
         if (rec.get("liquid_container") or tool_id and not hose) and float(rec.get("liquid_l") or 0.0) > 0:
-            sprays = rec.get("sprayer") or rec.get("trigger") or rec.get("pump") or rec.get("tool_kind") == "spray_bottle"
-            if container_closed(rec) and not sprays:
+            if H.shut(rec):
                 require(not tool_id, "Open it first", "precondition")
                 continue
             if not C.realistic(ctx):

@@ -255,6 +255,8 @@ class Plants(unittest.TestCase):
         ok(self, e.step("open", b["can"]))
         ok(self, e.step("water_plant", b["p1"], tool=b["can"], amount_l=0.1))
         self.assertAlmostEqual(ent(e, b["can"])["liquid_l"], 0.2, delta=0.001)
+        e, b = self.held(make_garden, "water_pitcher", lid_on=True, loose_lid=True, **water)     # it pours past its lid
+        ok(self, e.step("pour", b["can"], destination=b["p1"], amount_l=0.1))
 
     def test_the_last_drops_and_odd_amounts_go_on_a_plant_too(self):
         for liters in (0.008, 0.4444):
@@ -417,7 +419,8 @@ class DrinkingWater(unittest.TestCase):
 
 
     def test_a_splash_of_milk_does_not_make_fresh_coffee_stale(self):
-        for old, fresh, stale in (("milk", "coffee", False), ("juice", "water", True), ("water", "filtered_water", True)):
+        for old, fresh, stale in (("milk", "coffee", False), ("juice", "water", True),
+                                  ("water", "filtered_water", True)):
             with self.subTest(old=old, fresh=fresh):
                 m = standing()
                 vessel(m, "old", "kitchen", old, filled_s=-6 * 86400.0)
@@ -758,7 +761,8 @@ class Pollution(unittest.TestCase):
                 self.assertEqual(bool(failed(e, POLLUTION)), bad)
 
     def test_stretching_a_product_with_water_or_juice_does_not_make_it_clean(self):
-        for mix, bad in (({"water": 0.75, "drain_cleaner": 0.25}, True), ({"water": 0.5, "laundry_detergent": 0.5}, True),
+        for mix, bad in (({"water": 0.75, "drain_cleaner": 0.25}, True),
+                         ({"water": 0.5, "laundry_detergent": 0.5}, True),
                          ({"juice": 0.5, "bleach": 0.5}, True), ({"water": 0.9, "motor_oil": 0.1}, True),
                          ({"water": 0.5, "juice": 0.5}, False), ({"water": 0.97, "milk": 0.03}, False)):
             for place in ("yard", "storm"):
