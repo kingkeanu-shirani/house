@@ -1556,37 +1556,26 @@ def _apply_change(state, change):
 # building the page data
 # ----------------------------------------------------------------------------------------------------------------
 def _spec_status(spec, verify_spec):
+    """The badge: the leaderboard's rule on the stored evidence (a schema-4 spec needs a HARDENED record), or the spec
+    verified now."""
     if spec is None:
         return {"state": "n/a"}
-    from ..tasks.verify import spec_hash
     if verify_spec:
-        from ..tasks.verify import verify_many
+        from ..tasks import verify
         seeds = _dev_seeds()
-        result = verify_many([spec], seeds=seeds, workers=1)[0]   # each spec in its own perception mode
-        return {"state": "verified now" if result["passed"] else "failed verification now", "seeds": list(seeds),
-                "passed": bool(result["passed"])}
+        result = verify.verify_many([spec], seeds=seeds, workers=1)[0]   # each spec in its own perception mode
+        verdict = result.get("verdict")        # schema 4: PENDING_GATE passes --check, only HARDENED is verified
+        passed = bool(result["passed"]) and verdict in (None, "HARDENED")
+        return {"state": ("verified now" if passed else "failed verification now") +
+                         (" (verdict {})".format(verdict) if verdict else ""), "seeds": list(seeds), "passed": passed}
     try:
-        from ..audit import fingerprint
-        from ..catalog import ROOT
-        path = ROOT / "reports" / "verification.jsonl"
-        evidence = None
-        if path.is_file():
-            for line in path.read_text(encoding="utf-8").splitlines():
-                if line.strip() and '"{}"'.format(spec.get("catalog_id")) in line:
-                    row = json.loads(line)
-                    if row.get("catalog_id") == spec.get("catalog_id"):
-                        evidence = row
-        if evidence is None:
-            return {"state": "unverified (no evidence)", "passed": False}
-        if not evidence.get("passed"):
-            return {"state": "unverified (evidence failing)", "passed": False}
-        if evidence.get("implementation_hash") != fingerprint():
-            return {"state": "unverified (evidence stale: code changed)", "passed": False}
-        if evidence.get("spec_hash") != spec_hash(spec):
-            return {"state": "unverified (evidence stale: spec changed)", "passed": False}
-        return {"state": "verified (current evidence)", "passed": True}
+        from .leaderboard import spec_status
+        row = spec_status([spec.get("catalog_id")], specs={spec.get("catalog_id"): spec})[spec.get("catalog_id")]
     except Exception as exc:  # noqa: BLE001
         return {"state": "unknown ({})".format(type(exc).__name__), "passed": False}
+    if row["status"] == "verified":
+        return {"state": "verified (current evidence)", "passed": True}
+    return {"state": "unverified ({})".format(row.get("reason")), "passed": False}
 
 
 def _live_env(episode, warnings, trace=True):

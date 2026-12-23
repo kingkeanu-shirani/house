@@ -156,12 +156,14 @@ seed cannot be shown to be public: it is refused without `--private` and exporte
 
 ## Spec status badge
 
-When the episode's catalog id has an authored spec, the header shows whether it is verified: a passing record in
-`reports/verification.jsonl` whose `implementation_hash` equals `house_sim.audit.fingerprint()` and whose spec
-hash matches ("verified (current evidence)"), otherwise "unverified (no evidence / evidence failing / evidence
-stale: ...)". Unverified specs are never shown as verified. `--verify-spec` instead verifies the spec now with
-`house_sim.tasks.verify.verify_many` on the dev seeds, in the spec's own perception mode ("verified now" / "failed
-verification now"); it takes as long as `--check` for that one spec.
+When the episode's catalog id has an authored spec, the header shows whether it is verified, by the leaderboard's rule
+(`leaderboard.spec_status`): a legacy spec needs a passing record in `reports/verification.jsonl` whose
+`implementation_hash` equals `house_sim.audit.fingerprint()` and whose spec hash matches, a schema-4 spec a current
+HARDENED record (`splits.hardened_problem`; PENDING_GATE is not enough). The badge reads "verified (current evidence)"
+or "unverified (<reason>)". Unverified specs are never shown as verified. `--verify-spec` instead verifies the spec now
+with `house_sim.tasks.verify.verify_many` on the dev seeds, in the spec's own perception mode ("verified now" / "failed
+verification now", with the verdict of a schema-4 spec, which must be HARDENED); it takes as long as `--check` for that
+one spec.
 
 ## Data format (embedded JSON, `format: "house-viewer-v1"`)
 

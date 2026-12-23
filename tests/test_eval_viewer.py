@@ -475,7 +475,8 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(again["meta"]["agent"], "scripted-test")
         # explicit on-the-fly verification of the episode's spec (dev seeds, the spec's own perception mode)
         checked = viewer.build_viewer_data(run / "logs" / (name + ".json"), view="oracle", verify_spec=True)
-        self.assertIn(checked["meta"]["spec_status"]["state"], ("verified now", "failed verification now"))
+        self.assertIn(checked["meta"]["spec_status"]["state"].split(" (verdict ")[0],     # schema 4 names its verdict
+                      ("verified now", "failed verification now"))
         self.assertEqual(checked["meta"]["spec_status"]["seeds"], [0, 1, 2, 41, 97])
         self.assertNotIn("pframes", checked)
 
@@ -754,7 +755,17 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(data["meta"]["warnings"], [])
         self.assertEqual(sorted(viewer.decode_deltas(data["evals"])[-1]["f"]), sorted(failures))
 
-    def badge(spec, **row):
+    def test_the_badge_needs_a_hardened_record_for_a_schema_4_spec(self):
+        """A PENDING_GATE record passes --check on an authoring machine; it does not verify the spec."""
+        from house_sim import audit
+        from house_sim.eval import leaderboard, splits
+        from house_sim.tasks import verify
+        from tests.test_review_tools import bound, record_of
+        from tests.test_verify_hardening import book_spec, legacy_spec
+        spec, legacy, now = book_spec(), legacy_spec(), audit.fingerprint()
+        (self.tmp / "reports").mkdir(exist_ok=True)
+
+        def badge(spec, **row):
             (self.tmp / "reports" / "verification.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
             with mock.patch.object(leaderboard, "ROOT", self.tmp):
                 return viewer._spec_status(spec, False)
