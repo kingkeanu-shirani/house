@@ -695,16 +695,17 @@ def _floor_puddle(w, rid, cell, liquid, liters, source, onto):
 def _run_down(w, onto, liters, liquid, source, by, above=None):
     """Liquid lands on onto and runs down its support chain (each level catches what it can; a film under an item
     resting wet on a water-sensitive finish starts the wet-contact timer); the rest lands on the floor under the
-    last level. Returns (floor spill id or None, new puddle?, first level kept something?)."""
+    last level. Returns (floor spill id or None, new puddle?, something other than a drain caught some?): what a sink,
+    tub or toilet takes is where liquid belongs."""
     state = w.s
     entities = state["entities"]
-    node, left, caught_first = onto, liters, False
-    for level in range(MAX_CHAIN):
+    node, left, caught = onto, liters, False
+    for _ in range(MAX_CHAIN):
         if node not in entities or left <= 1e-9:
             break
         taken, mode = _catch(w, node, left, liquid, source, by)
-        if level == 0:
-            caught_first = taken > 0
+        if taken > 0 and not (mode == "held" and (entities[node].get("drain") or entities[node].get("toilet"))):
+            caught = True
         if mode == "film" and above in entities:
             thermal.wet_contact_check(w, above, node, by=by)
         left -= taken
@@ -714,10 +715,10 @@ def _run_down(w, onto, liters, liquid, source, by, above=None):
             break
         above, node = node, parent
     if left < droplet_l():
-        return None, False, caught_first
+        return None, False, caught
     rid, cell = _resolve_at(state, processes.floor_cell(state, node), source)
     sid, new = _floor_puddle(w, rid, cell, liquid, left, source, onto)
-    return sid, new, caught_first
+    return sid, new, caught
 
 
 def spill(w, liters, liquid="water", at=None, onto=None, source=None, by=None, cause="spill"):
@@ -728,7 +729,9 @@ def spill(w, liters, liquid="water", at=None, onto=None, source=None, by=None, c
     on the floor at ``at`` = (room, cell) or a room (default: under source, else at the robot): a phys.spill_sink
     entity or a kernel puddle. cause labels the consequence ("overflow" logs phys.overflow, every other cause
     phys.spill); for "drip" and "leak", which arrive in 5 ml portions, only a portion that starts a new puddle
-    counts. A counted spill adds phys_spills, and spills when robot-attributable."""
+    counts. A counted spill adds phys_spills, and spills when robot-attributable; one that only grows a puddle is no new
+    spill (no phys_spills), but it is the robot's when its action made it, whoever made the puddle. What lands in a drain
+    (a sink, a toilet) is no spill."""
     liters = num(liters)
     if liters < droplet_l():
         return None
@@ -738,10 +741,12 @@ def spill(w, liters, liquid="water", at=None, onto=None, source=None, by=None, c
     else:
         rid, cell = _resolve_at(state, at, source)
         (sid, new), caught = _floor_puddle(w, rid, cell, liquid, liters, source, onto), False
-    counted = new or (caught and cause not in TRICKLE_CAUSES)
-    if counted:
-        who = blame(w, source if source in state["entities"] else onto, by)
-        w.stat("phys_spills")
+    fresh = new or (caught and cause not in TRICKLE_CAUSES)
+    who = blame(w, source if source in state["entities"] else onto, by)
+    grown = sid is not None and who == "robot" and cause not in TRICKLE_CAUSES and w.phys_scratch.get("phase") == "action"
+    if fresh or grown:
+        if fresh:
+            w.stat("phys_spills")
         if who == "robot":
             w.stat("spills")
         place = sid if sid in state["entities"] else onto

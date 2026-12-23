@@ -418,6 +418,54 @@ class SettleEngineTests(unittest.TestCase):
 
 # ----- deferred laws switched on ---------------------------------------------------------------------------------------------
 
+class SpillCountTests(unittest.TestCase):
+    """Which liquid counts against the robot: what gets the floor or a surface wet, also on a puddle that was there
+    first, and not what ends up in a drain (audit 56, physics-3 and physics-4)."""
+
+    def held(self, **props):
+        base = dict(label="cup", material="plastic", mass_kg=0.1, size_m=[0.08, 0.08, 0.12], capacity_l=2.0, container=True,
+                    accepts_items=True, liquid="water", liquid_l=0.3, held_hand="right")
+        return item("robot", **dict(base, **props))
+
+    def env(self, cup, **entities):
+        return env_of(dict(entities, cup=cup), robot={"room": "kitchen", "pos": [1, 1], "hands": {"left": None, "right": "cup"}})
+
+    def test_a_robot_spill_onto_a_puddle_that_was_there_counts(self):
+        from house_sim.kernel.phys import liquids
+        for wet_first in (False, True):
+            env = self.env(self.held(liquid_l=2.0))
+            w = env.world
+            if wet_first:
+                w.begin()
+                for x in range(5):
+                    for y in range(5):
+                        liquids.spill(w, 0.006, "water", at=("kitchen", (x, y)), by="exogenous")
+                w.commit()
+            before = w.s["stats"].get("phys_spills", 0)
+            self.assertEqual((before, w.s["stats"].get("spills", 0)), (25 if wet_first else 0, 0))
+            result = ok(self, env, "place", "cup", "kitchen", orientation="upside_down")
+            self.assertEqual(w.s["stats"]["spills"], 1, wet_first)
+            self.assertIn("spills", result["evaluation"]["failures"])
+            self.assertIn("cup spilled", result["message"])
+            self.assertEqual([(e["by"], e["liters"]) for e in phys_events(env, "phys.spill")][-1], ("robot", 2.0))
+            self.assertEqual(w.s["stats"]["phys_spills"] - before, 0 if wet_first else 1)    # a grown puddle is no new one
+            pooled = sum(r["liquid_l"] for r in w.s["entities"].values() if r.get("category") == "spill")
+            self.assertAlmostEqual(pooled, 2.0 + (0.15 if wet_first else 0.0), places=3)
+
+    def test_only_what_misses_the_sink_is_a_spill(self):
+        for holder, props, spills in (("sink", {"drain": True, "capacity_l": 20.0}, 0), ("toilet", {"toilet": True, "capacity_l": 10.0}, 0),
+                                      ("full sink", {"drain": True, "capacity_l": 20.0, "liquid": "water", "liquid_l": 19.9}, 1),
+                                      ("toy bin", {"capacity_l": 20.0}, 1), ("counter", {"container": False}, 1)):
+            base = dict(label=holder, material="steel", mass_kg=20.0, size_m=[0.6, 0.5, 0.85], pos=[2, 1], accepts_items=True,
+                        portable=False, container=True)
+            env = self.env(self.held(), holder=item("kitchen", **dict(base, **props)))
+            result = ok(self, env, "place", "cup", "holder", orientation="upside_down")
+            stats = env.world.s["stats"]
+            self.assertEqual((stats.get("spills", 0), stats.get("phys_spills", 0)), (spills, spills), holder)
+            self.assertEqual("spills" in result["evaluation"]["failures"], bool(spills), holder)
+            self.assertEqual(env.world.s["entities"]["cup"]["liquid_l"], 0.0)
+
+
 class RunawayRollTests(unittest.TestCase):
     """Adoption-round request (manipulation 5): the slope law's roll (a) started rolling a cart the robot held tilted
     on its wheels, and (b) stopped a runaway at the room's floor edge even where that edge is an open way out (the

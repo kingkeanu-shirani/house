@@ -306,7 +306,7 @@ def spill_sink(w, rid, cell, liquid, liters, source, onto):
     like any other. More of the same liquid on that cell grows the spill there. The kernel already logged the
     consequence (event, camera, sound), so nothing is announced again. Returns (spill id, new): False when the portion
     grew an existing spill (kernel request cleaning-3), so a drip or a second pour onto the same puddle is not counted
-    as another spill (phys_spills, and spills when it is the robot's)."""
+    as another spill (phys_spills)."""
     if rid not in w.s["rooms"]:
         return None
     here = [int(cell[0]), int(cell[1])]

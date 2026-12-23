@@ -783,7 +783,7 @@ Sources: `docs/reviews/2026-10-22_independent_review/REVIEW_REPORT.md` (section 
   `cleaning.streams` system drops `in_stream` / `stream_ok` (and the container's error entry, and refills it) as soon as
   the item is no longer in a container of that stream, by any route (a tipped bin, a pet, a bag carried away).
 * **Adopted kernel request cleaning-3**: `phys.spill_sink` returns `(id, new)`, so a portion that grows a puddle is not
-  counted as another spill (`phys_spills`, `spills`).
+  counted as another spill (`phys_spills`; `spills` only when an action of the robot spilled it).
 * **Unread bottles**: `absorb` treats any unidentified bottle of a look-alike group as an unread bottle and refuses a
   named tool that soaks nothing up (a spray bottle "blotted" a counter); `apply_cleaner` with an unread granular bottle
   took a paste's 20 s; `empty_into` leaves a closed container's liquid in it.
