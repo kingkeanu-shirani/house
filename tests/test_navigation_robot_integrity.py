@@ -392,5 +392,49 @@ class KnowledgeTests(unittest.TestCase):
             self.assertEqual("blue mug" in ok(self, step(env, "listen"))["message"], heard)
 
 
+class MeasureTests(unittest.TestCase):
+    def setUp(self):
+        self.m = Mini()
+
+    def test_a_guess_does_not_make_a_mark_precise(self):
+        self.m.add("wall1", "wall_surface", "living", pos=[3, 0])
+        self.m.add("pencil", "carpenter_pencil", "living")
+        self.m.add("tape", "tape_measure", "living")
+        errors = {}
+        for how in ("none", "estimate", "tape"):
+            env = self.m.env(pos=(3, 1), hold=dict({"left": "pencil"}, **({"right": "tape"} if how == "tape" else {})))
+            if how == "none":
+                ok(self, step(env, "wait", seconds=1))
+            else:
+                ok(self, step(env, "measure", "wall1", method=how))
+            ok(self, step(env, "mark", "wall1", height_m=1.2))
+            errors[how] = abs(env.world.s["entities"]["wall1"]["marks"][-1]["height_m"] - 1.2) * 1000.0
+        self.assertAlmostEqual(errors["estimate"], errors["none"], places=6)
+        self.assertGreater(errors["estimate"], 1.0)
+        self.assertLessEqual(errors["tape"], 1.0)
+
+    def test_no_distance_to_another_room(self):
+        self.m.add("tape", "tape_measure", "living")
+        self.m.add("sofa1", "sofa", "living", pos=[6, 0])
+        self.m.add("chair", "generic_item", "living", pos=[9, 2], label="chair")
+        self.m.add("t1", "table", "kitchen", pos=[7, 0])
+        env = self.m.env(pos=(6, 3), hold={"right": "tape"})
+        self.assertFalse(step(env, "measure", "sofa1", "t1")["ok"])
+        self.assertFalse(step(env, "measure", "sofa1", "kitchen")["ok"])
+        ok(self, step(env, "measure", "sofa1", "chair", support=True))
+        self.m.c["entities"]["sofa1"]["_measure"] = {"to:t1": 4200.0}       # a span the author gave
+        env = self.m.env(pos=(6, 3), hold={"right": "tape"})
+        r = reading(ok(self, step(env, "measure", "sofa1", "t1", support=True, add_case=True)))
+        self.assertAlmostEqual(r["value"], 4200, delta=3)
+
+    def test_a_doorway_is_taped_at_the_doorway(self):
+        self.m.add("tape", "tape_measure", "living")
+        self.m.c["connections"]["c_lk"]["_clear_width_mm"] = 862.0
+        self.assertFalse(step(self.m.env(pos=(0, 9), hold={"right": "tape"}), "measure", "c_lk", add_case=True)["ok"])
+        r = reading(ok(self, step(self.m.env(pos=(10, 4), hold={"right": "tape"}), "measure", "c_lk", add_case=True)))
+        self.assertEqual(r["dimension"], "width")
+        self.assertAlmostEqual(r["value"], 862, delta=2)
+
+
 if __name__ == "__main__":
     unittest.main()
