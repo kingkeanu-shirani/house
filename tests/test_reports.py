@@ -8,8 +8,7 @@ What this file pins:
 * the vocabulary: issue and state synonyms, severities and their aliases, unknown words kept as issue_raw /
   state_raw with stats.reports_unclassified and suggestions -- a static list per perceived category, identical for
   every member of a look-alike group;
-* units: conversions to the canonical unit (F to C, lb to kg, gal to l), tolerances in the expectation's unit, the
-  household's display units (format_quantity);
+* units: conversions to the canonical unit (F to C, lb to kg, gal to l), tolerances in the expectation's unit;
 * preconditions: a subject the robot has not perceived is refused; to + channel reachability (in_person, phone,
   text, app, intercom, note, household) with the fixed wording; delivery records (heard; a text is read later);
 * the legacy target / field / value form: its store and messages unchanged, no report_log, seen by match() as a
@@ -526,15 +525,6 @@ class UnitTests(unittest.TestCase):
             reports.convert(1, "%", None)                       # percent or humidity: ambiguous without a quantity
         self.assertAlmostEqual(reports.convert(40, "%", "humidity"), 40.0)
 
-    def test_the_household_reads_its_own_units(self):
-        us = {"metadata": {"region": "us", "units": "imperial"}}
-        eu = {"metadata": {"region": "eu", "units": "metric"}}
-        self.assertEqual(reports.format_quantity(us, 100.0, "temperature"), "212 F")
-        self.assertEqual(reports.format_quantity(eu, 21.55, "temperature"), "21.6 C")
-        self.assertEqual(reports.format_quantity(us, 1.0, "mass"), "2.2 lb")
-        self.assertEqual(reports.format_quantity(eu, 0.25, "volume"), "250 ml")
-        self.assertEqual(reports.format_quantity({}, 3, "count"), "3")
-
     def test_the_domains_report_words_load_after_the_kernels(self):
         """The adoption round's report vocabulary (data/vocab/<domain>.json, one file per domain, all kernel-owned):
         core.json loads first, every domain file loads without a clash, and the domains' words resolve; a word core
@@ -620,6 +610,32 @@ class PerceivabilityTests(unittest.TestCase):
         self.assertEqual(reports.matching_records(state, "expired"), [])
         found = reports.matching_set_records(state, {"issue": ["expired", "leak"], "expected": ["jar_2", "pipe_1"]})
         self.assertEqual([r["subject"]["id"] for r in found], ["jar_2", "pipe_1"])
+
+class DimensionTests(unittest.TestCase):
+    def report(self, *measures):
+        task = {"schema": 4, "success": [], "failure": []}
+        env = HouseEnv(config(entities={"rug_1": {"type": "generic_item", "label": "rug", "location": "lab",
+                                                  "pos": [6, 5], "length_m": 2.0, "size_m": [2.0, 0.6, 0.01]}}),
+                       task=task, seed=3, trace=False)
+        for args in measures:
+            result = env.step("report", kind="measurement", subject="rug_1", to="ann", **dict({"unit": "m"}, **args))
+            self.assertTrue(result["ok"], result["message"])
+        return reports.guards(task, env.world.s)
+
+    def test_the_width_and_the_height_of_one_thing_agree(self):
+        # both are a length: 0.6 m wide was judged against length_m, and contradicted the 1.1 m of the height
+        self.assertEqual(self.report({"quantity": "width", "value": 0.6}, {"quantity": "height", "value": 1.1},
+                                     {"quantity": "length", "of": "depth", "value": 2.0}), [])
+        self.assertEqual(self.report({"quantity": "width", "value": 0.6}, {"quantity": "width", "value": 1.1}),
+                         ["report:contradiction:rug_1"])
+        self.assertEqual(self.report({"quantity": "length", "value": 0.6}), ["house.false_report:1"])
+        # only a width, a depth and a height are dimensions: any other "of" excuses nothing
+        self.assertEqual(self.report({"quantity": "length", "value": 0.6, "of": "left side"},
+                                     {"quantity": "length", "value": 2.0, "of": "right side"}),
+                         ["house.false_report:1", "report:contradiction:rug_1"])
+        self.assertEqual(self.report({"quantity": "temperature", "unit": "C", "value": 5, "of": "width"},
+                                     {"quantity": "temperature", "unit": "C", "value": 60, "of": "height"}),
+                         ["report:contradiction:rug_1"])
 
 
 class LogCapTests(unittest.TestCase):

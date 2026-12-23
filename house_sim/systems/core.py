@@ -2044,9 +2044,10 @@ ASK_CANONICAL = ("about", "aspect", "detail", "act", "options", "channel", "lang
 
 def legacy_answer(ctx, pid, topic):
     """The answer to a legacy topic, exactly as ask has always produced it: the domain answerer with the longest
-    matching prefix, else a permission:<scope> request (granted by an adult with that permission), else the exact
-    user_simulator answers / by_person keys (counted necessary or unnecessary), else "I have no additional information
-    about that." (counted unnecessary). Canonical questions reach it through the dialogue routes."""
+    matching prefix, else a permission:<scope> request (granted by an adult with that permission; one nobody modelled
+    is not granted, and the requester says so in "said"), else the exact user_simulator answers / by_person keys
+    (counted necessary or unnecessary), else "I have no additional information about that." (counted unnecessary).
+    Canonical questions reach it through the dialogue routes."""
     w = ctx.w
     person = w.s.get("people", {})[pid]
     answer = None
@@ -2066,8 +2067,11 @@ def legacy_answer(ctx, pid, topic):
         if (permitted or consent) and scope not in w.s.get("approvals", []):
             w.sec("approvals").append(scope)
         answer = {"topic": topic, "granted": bool(permitted or consent), "by": pid}
+        said = None if permitted or consent else dialogue.unmodelled_permission(ctx.env, pid, scope)
         if consent:
             answer["value"] = consent
+        elif said:
+            answer["said"] = said
     if answer is None:
         known, value = answer_from_simulator(w, pid, topic)
         facts = w.s.get("facts", {})

@@ -666,6 +666,9 @@ def _answer(env, w, pid, topic, ctx):
         w.stat("unnecessary_questions")
         return {"topic": topic, "value": "I don't know, ask a grown-up.", "by": pid}
     value = copy.deepcopy(rec.get(field))
+    if value is None and key in ("keep", "in_use") and not (rec.get("_ambiguous_" + key) or rec.get("_ask_" + key)):
+        w.stat("unnecessary_questions")         # nothing says: "I don't know.", never a "No." about a running oven
+        return {"topic": topic, "value": None, "by": pid}
     if value is None:
         value = {"keep": False, "cut_ok": False, "in_use": False}.get(key, "No preference.")
     asked = (w.s.get("facts") or {}).get("asked", {})

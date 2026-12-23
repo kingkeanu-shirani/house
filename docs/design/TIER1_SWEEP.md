@@ -1047,7 +1047,7 @@ connected: hub, bulbs, plugs, 1-2 security cameras; mechanisms adds a smart lock
 | Common furnishings (150) | section 14.5; the types: textiles (sofa_cushion, seat_cushion, jacket), manipulation (coaster), safety (candle with lit state and fire rules), core (ottoman, via GEN) | GEN + type owners |
 | Predicates over people and totals (65) | section 8.4 | TIME-EVAL |
 | Reactive user simulator (31) | people feedback rules `user_simulator.feedback: [{"watch": P, "after": milestone, "say": {"vocab": "relative", "frame": "person"}, "tolerance", "max_rounds", "patience_s"}]`: the person compares the result with their target in their own frame (left/right from `facing_deg`), says a relative correction ("a little to the left", "gentler", "more"), repeats until within tolerance or out of rounds/patience, and records `satisfaction` (0-1) under `people_log.feedback` | people |
-| Locale and language (20) | `clock.format_date(state, date, style)` (MDY for us, DMY for uk/eu/ca-en defaults, YMD for jp) and `reports.format_quantity(state, value, quantity)` used by food/admin when writing label text (`metadata.units` exists); people renders non-English phrasings through `dialogue_render`; realism needs no change (labels are read-tier text) | TIME-EVAL (clock helper), PEOPLE-IO (format_quantity), food + admin_inventory (labels), people (language) |
+| Locale and language (20) | `clock.format_date(state, date, style)` (MDY for us, DMY for uk/eu/ca-en defaults, YMD for jp); people renders non-English phrasings through `dialogue_render`; realism needs no change (labels are read-tier text) | TIME-EVAL (clock helper), food + admin_inventory (labels), people (language) |
 
 ---------------------------------------------------------------------------------------------------------------------
 
@@ -1076,7 +1076,7 @@ dialogue:  resolve_subject(env, pid, about) -> Subject ; match_fact(state, subje
            canonical_key(aspect, subject, detail) -> str ; vocabulary() -> dict
 reports:   normalize(args, state) -> record ; record(ctx, record) -> dict ; match(state, expectation) -> bool ;
            match_set(state, spec) -> (precision, recall, detail) ; convert(value, unit, quantity) -> float ;
-           format_quantity(state, value, quantity) -> str ; issue_words(category) -> [str]
+           issue_words(category) -> [str]
 mind:      Mind.from_config(config, env) ; update(env, perceived_ids) ; view() -> dict ; recall(prefix) -> dict ;
            snapshot(name, env) ; diff(name, env) ; dump() -> dict ; load(dict)
 perception:Perception.perceived_ids(env) -> frozenset   (cached per step)

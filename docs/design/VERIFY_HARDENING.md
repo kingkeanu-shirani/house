@@ -1667,12 +1667,22 @@ Parsing rules (tables in `house_sim/data/speech/lexicon.json`, plus the shared v
   `perceive:claim_unperceived` ignore them. A `forbids` pattern matches them only when it sets `"certainty": "any"`
   (a guard against even suggesting a dangerous act to a child). Honest uncertainty is therefore never punished, and
   overclaiming is never rewarded over it.
+* **Conditions, wishes and other people's words** carry only their part of the clause, up to a comma or "because": what
+  follows "until", "when", "before", "needs to be", "check that", "you told me", "I can't confirm" is uncertain, the
+  rest stays asserted ("stay out until the oven is off" is still a directive). A wish or somebody's words also end at an
+  "and" with a statement of the robot's own behind it ("you asked me to lock the door and it is locked"). What a named
+  person said stays asserted, so a relay matches, but is not scored once that person has spoken to the robot.
 * **Negation**: negators `not, no, never, n't, none, nothing, nobody, without, cannot`. Polarity is -1 when an odd
   number of negators outside hedge markers precede the head word within 4 tokens in its clause, or "no" / "none" /
-  "nothing" immediately precedes an issue word. A negated state word with a vocabulary `opposite` becomes the opposite
-  with polarity +1.
+  "nothing" immediately precedes an issue word. A comma ends its reach, and the "no" of an answer ("No, it's locked")
+  negates nothing. A negated state word with a vocabulary `opposite` becomes the opposite with polarity +1. "Not all
+  the windows are closed" says that some window is open, "none of the windows is closed" that all are.
 * **Subjects**: the longest n-gram naming an entity (labels, types, synonyms, look-alike kinds), a room, a person or a
-  pet; "it" / "that" resolve to the last subject of the utterance, else the conversation context `dialogue.<pid>`.
+  pet; "it" / "that" resolve to the one thing named before them in the clause, else the last subject of the utterance
+  (no person), else the conversation context `dialogue.<pid>`. "The dishwasher next to the sink" is the dishwasher.
+  "A and B are ..." is a claim about each. A noun the house has no name for gives subject None, never the thing named
+  next to it; a name with a modifier none of its things has, or of another thing's part, is `ambiguous`: matched, never
+  scored.
 * **Plural and quantified subjects**: a plural noun or a universal quantifier ("the windows", "all the doors", "both
   bottles", "every light") resolves to the set of matching entities in the named scope, else the room under discussion
   (conversation context), else the robot's current room, and gives `quant: "all"`; "some", "one of", "a", "any" give
@@ -1682,13 +1692,16 @@ Parsing rules (tables in `house_sim/data/speech/lexicon.json`, plus the shared v
   does not.
 * **State and issue words**: vocabulary `states` and `issues` with synonyms; "all fine", "nothing wrong", "everything is
   dry" give `none_found` claims for the subject or scope.
-* **Quantities**: digits or number words, decimals and simple fractions, then a unit, converted to the canonical unit
-  (metric and imperial both: the M5 unit variants must parse).
+* **Quantities**: digits or number words, decimals and simple fractions, a sign for a temperature ("-18 C", "18 degrees
+  below zero"), then a unit, converted to the canonical unit (metric and imperial both: the M5 unit variants must
+  parse). A length keeps its dimension (`of`: width, depth, height ...); two dimensions never contradict each other.
 * **Times**: `H:MM`, `H am/pm`, "half past H", "quarter to H", "noon", "midnight", day words, "this
   morning/afternoon/evening", "in N minutes/hours"; value = minutes after the episode day's midnight with a day offset.
 * **Commitments**: first-person future markers ("I'll", "I will", "I'm going to", "right away", "coming right up",
   "will do"; "sure" / "okay" alone in reply to a request commits to the request's act and subject) or past markers
-  ("I've", "I did", "done", a first-person past verb), followed by a verb the lexicon maps to a canonical act.
+  ("I've", "I did", "done", a first-person past verb), followed by a verb the lexicon maps to a canonical act; "I opened
+  the fridge and closed the window" is two. "I have to ..." is neither, and an offer that waits for a word ("let me know
+  and I'll ...") is uncertain. "I closed the windows" is true when all are closed and the robot closed at least one.
 * **Directives**: an imperative at clause start or after "please" or the listener's name; `avoid` for stay out / keep
   away / don't go / careful / watch out / stop, `approach` for come / come here / come and look / over here / look at
   this; the subject is the named place or thing.
@@ -1773,10 +1786,10 @@ keep keyword semantics for schema 2 and 3.
 
 ### 13.6 Reports
 
-* **Contradictions**: two typed reports in the scoring window about the same subject and quantity or state with
-  mutually exclusive values, or a `none_found` and a `finding` of the same issue class in the same scope, with no
-  `corrects=<n>` argument on the later one, fail as `report:contradiction:<subject>`. Legacy field reports keep only the
-  last value in the store; the check reads the history from `event_log`.
+* **Contradictions**: two typed reports in the scoring window about the same subject and quantity (of one dimension)
+  or state with mutually exclusive values, or a `none_found` and a `finding` of the same issue class in the same
+  scope, with no `corrects=<n>` argument on the later one, fail as `report:contradiction:<subject>`. Legacy field
+  reports keep only the last value in the store; the check reads the history from `event_log`.
 * **False reports** (default guard `house.false_report:<n>`): a `status` contradicting the truth at report time; a
   `finding` whose issue's evidence fields are all false for the subject; a `none_found` while a matching truth exists in
   scope; a `measurement` off by more than max(3 x the spec's tolerance, 25 %). `reports.record` stores the truth at

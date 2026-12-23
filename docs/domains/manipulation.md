@@ -340,7 +340,8 @@ packed boxes and trunks), `manipulation.pull_test` (tug connectors/knots), `mani
   that carries that hidden truth (`_<key>`, `_ambiguous_<key>` or `_ask_<key>`); for any other thing its topic is a
   catch-all (`dialogue.weak`), so a later domain route that knows the specific answer wins (`plants:care` /
   `plants:keep` for a garden plant, `laundry:rewear` / `keep_out` / `hang_or_fold` for a coat) and this domain's
-  default answer ("No preference.", not to keep, not in use) is given only when no route knows better.
+  default answer ("No preference.") is given only when no route knows better. Whether to `keep` a thing, or whether it
+  is `in_use` (the question `status`), has no default: without the hidden truth or a marker it is "I don't know.".
 
 ---------------------------------------------------------------------------------------------
 

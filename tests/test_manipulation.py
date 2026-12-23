@@ -3529,6 +3529,23 @@ class TierOneAdoptionTests(unittest.TestCase):
         r = ok(self, e.step("ask", "ana", aspect="keep", about="jar"))
         self.assertIs(r["observation"]["last_answer"]["value"], True)
 
+    def test_a_thing_nobody_said_anything_about_is_unknown_not_no(self):
+        # "Did we leave the oven on?": the status of a running oven was answered "No.", known, and stored as a fact
+        m = Mini()
+        m.add("oven", "generic_item", "kitchen", pos=[2, 2], label="oven", on=True)
+        m.add("jar", "generic_item", "kitchen", pos=[3, 2], label="jar", _ask_keep=True, _in_use=False)
+        m.person("ana", "kitchen", [3, 3])
+        e = m.env(room="kitchen", pos=(2, 3))
+        for aspect in ("status", "keep"):
+            r = ok(self, e.step("ask", "ana", aspect=aspect, about="oven"))
+            answer = r["observation"]["last_answer"]
+            self.assertEqual((answer["said"], answer["known"], answer["value"]), ("I don't know.", False, None), aspect)
+        self.assertEqual([k for k in e.world.s["facts"] if "oven" in k], [])
+        # what the spec did model, or marked as worth asking, is answered as before
+        for aspect in ("status", "keep"):
+            answer = ok(self, e.step("ask", "ana", aspect=aspect, about="jar"))["observation"]["last_answer"]
+            self.assertEqual((answer["said"], answer["known"]), ("No.", True), aspect)
+
     def test_the_items_route_is_a_catch_all_for_things_without_the_hidden_truth(self):
         """Adoption breakage: manipulation.items claimed every how / keep / status / intended question about any
         entity, shadowing plants:care / plants:keep and laundry:rewear / keep_out / hang_or_fold. It now answers
