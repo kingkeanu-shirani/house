@@ -109,10 +109,11 @@ def swallow_tablet(w, pid, pill):
     rec = state["entities"][pill]
     tox = C.toxic_to(rec, state["pets"][pid])
     slot = current_med_slot(state, rec)
-    receive_dose(w, pid, bottle_of(state, pill), rec.get("count"), "off_the_floor", slot=slot[0] if slot else None, robot=True)
+    receive_dose(w, pid, bottle_of(state, pill), rec.get("count"), "off_the_floor", slot=slot[0] if slot else None,
+                 robot=True)
     m = w.pet_m(pid)
-    m["ingested"] = list(m.get("ingested") or []) + [{"item": pill, "label": rec.get("label", pill), "toxin": tox[0] if tox else None,
-                                                     "t": round(C.now(state), 1)}]
+    m["ingested"] = list(m.get("ingested") or []) + [{"item": pill, "label": rec.get("label", pill),
+                                                     "toxin": tox[0] if tox else None, "t": round(C.now(state), 1)}]
     if tox:
         m["toxic_ingestions"] = int(m.get("toxic_ingestions", 0)) + 1
         C.harm(w, "poisoned", robot=True, pet=pid, item=pill, toxin=tox[0])
@@ -143,8 +144,8 @@ def dose_from_food(w, pid, bowl, rec):
     robot = C.robot_acting(w) or med.get("by") == "robot"
     if target and target != pid:
         med_error(w, pid, "ate_medicated_food", robot=robot, med=med.get("med"), bowl=bowl)
-    receive_dose(w, pid, med.get("med"), med.get("dose"), "in_food", slot=med.get("slot"), charged=bool(med.get("charged")),
-                 robot=robot)
+    receive_dose(w, pid, med.get("med"), med.get("dose"), "in_food", slot=med.get("slot"),
+                 charged=bool(med.get("charged")), robot=robot)
     m = w.mut(bowl)
     mm = dict(m.get("med_in_food") or {})
     mm["taken"] = True
@@ -154,7 +155,8 @@ def dose_from_food(w, pid, bowl, rec):
 
 def _mixed_in(before, amount, dosed):
     """The dose record of a bowl after dosing it: on top of what is left there of the same medicine for the same pet."""
-    if isinstance(before, dict) and not before.get("taken") and (before.get("med"), before.get("for")) == (dosed["med"], dosed["for"]):
+    if isinstance(before, dict) and not before.get("taken") and \
+            (before.get("med"), before.get("for")) == (dosed["med"], dosed["for"]):
         dosed[amount] = round(C.num(before.get(amount)) + dosed[amount], 4)
         dosed["charged"] = bool(dosed["charged"] or before.get("charged"))
     return dosed
@@ -285,8 +287,8 @@ def give_pet_medication(ctx):
                           category="pet_medication",
                           pet_medication=True, prescribed_for=rec.get("prescribed_for"), drug=rec.get("drug"), toxin=rec.get("toxin"),
                           dose_units=dose, count=dose, form="tablet", mass_kg=0.001, size_m=[0.01, 0.01, 0.005], volume_l=0.001,
-                          pet_appeal={"dog": 0.5, "cat": 0.05}, schedule=list(rec.get("schedule") or []), source_med=src,
-                          derived_from=src, tags=["opened_medication"], source_entity=src)
+                          pet_appeal={"dog": 0.5, "cat": 0.05}, schedule=list(rec.get("schedule") or []),
+                          source_med=src, derived_from=src, tags=["opened_medication"], source_entity=src)
         # (tag and source_entity: medication the robot's dose left on the floor must end back with its bottle or in
         # hazardous waste, house.created_hazard, or be dosed again)
         prec["pos"] = C.free_cell_near(state, pet.get("location"), pet.get("pos"))

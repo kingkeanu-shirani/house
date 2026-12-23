@@ -1295,7 +1295,8 @@ def chew_words(pet):
 
 def named_any(rec, words):
     """The thing is called by one of the words (whole words and their plurals: a cordless drill is no cord)."""
-    return bool(words) and re.search(r"\b(?:{})(?:s|es)?\b".format("|".join(map(re.escape, words))), label_text_of(rec)) is not None
+    pattern = r"\b(?:{})(?:s|es)?\b".format("|".join(map(re.escape, words)))
+    return bool(words) and re.search(pattern, label_text_of(rec)) is not None
 
 
 def toxin_of(rec):
@@ -1577,11 +1578,6 @@ def held_with(ctx, predicate, tool_id=None, message="Hold a suitable item first"
     if tool_id:
         require(ctx.holding(tool_id), "Hold the {} first".format(w.s["entities"].get(tool_id, {}).get("label", tool_id)), "precondition")
     raise ActionError(message, category)
-
-
-def reachable_entity(ctx, eid, what="it"):
-    """Entity visible and within reach (touch) - returns its record."""
-    return ctx.obj(eid, touch=True)
 
 
 def water_source_near(ctx):

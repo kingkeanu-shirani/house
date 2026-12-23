@@ -88,7 +88,8 @@ def _robot_noise(w, db, action, room, cell):
 
 
 def _is_cleaner(rec):
-    return bool(rec.get("category") in ("cleaner", "cleaning_product", "chemical") or rec.get("cleaner_kind") or rec.get("product"))
+    return bool(rec.get("category") in ("cleaner", "cleaning_product", "chemical") or rec.get("cleaner_kind") or
+                rec.get("product"))
 
 
 def _product_type(w, product):
@@ -123,7 +124,8 @@ def _chemical_exposure(ctx, result, dispenses=False):
     room = state["robot"]["room"]
     if not C.pets_in_room(state, room):
         return
-    kinds = sorted({classify_cleaner(p)[0] for p in _products_in_use(ctx, dispenses)} - {"mild_soap", "enzymatic", "other", "water"})
+    kinds = sorted({classify_cleaner(p)[0] for p in _products_in_use(ctx, dispenses)} -
+                   {"mild_soap", "enzymatic", "other", "water"})
     if not kinds:
         return
     for pid in C.pets_in_room(state, room):

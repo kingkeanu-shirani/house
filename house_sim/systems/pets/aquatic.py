@@ -138,7 +138,8 @@ def _filter_power(w, eid, dt):
         for part in media_parts(w.s, eid):
             prec = w.s["entities"][part]
             if C.num(prec.get("bacteria")) > 0 and off > 3600:
-                w.mut(part, cause=(part, eid))["bacteria"] = round(C.num(prec.get("bacteria")) * math.exp(-dt / (12 * 3600.0)), 8)
+                alive = C.num(prec.get("bacteria")) * math.exp(-dt / (12 * 3600.0))
+                w.mut(part, cause=(part, eid))["bacteria"] = round(alive, 8)
     else:
         changes["_off_s"] = 0.0
         if not rec.get("pump_ok", True):
@@ -162,7 +163,8 @@ def _filter_power(w, eid, dt):
             for part in parts:
                 prec = w.s["entities"][part]
                 if C.num(prec.get("clog")) < 1.0:
-                    w.mut(part, cause=(part, eid))["clog"] = round(min(1.0, C.num(prec.get("clog")) + dt / (30 * 86400.0)), 8)
+                    clog = min(1.0, C.num(prec.get("clog")) + dt / (30 * 86400.0))
+                    w.mut(part, cause=(part, eid))["clog"] = round(clog, 8)
     changes = {k: v for k, v in changes.items() if rec.get(k) != v}
     if changes:
         w.mut(eid, cause=(eid, rec.get("serves")) if rec.get("serves") else eid).update(changes)
@@ -547,7 +549,8 @@ def change_aquarium_water(ctx):
         source = ctx.args.get("source")
         if bucket:
             brec = ctx.obj(bucket, touch=True)
-            require(C.num(brec.get("liquid_l")) > 0.1 and brec.get("liquid") in ("water", None), "The bucket holds no clean water", "precondition")
+            require(C.num(brec.get("liquid_l")) > 0.1 and brec.get("liquid") in ("water", None),
+                    "The bucket holds no clean water", "precondition")
             add = C.num(brec.get("liquid_l"))
             new_t = C.num(brec.get("liquid_temp_c"), C.num(brec.get("temperature_c"), 18.0))
             conditioned = min(add, C.num(brec.get("conditioned_l")))
@@ -638,7 +641,8 @@ def change_aquarium_water(ctx):
             source = ctx.args.get("source") or C.water_source_near(ctx)
             require(source, "Rinse it in a bucket of tank water (or at a tap)", "precondition")
             srec = ctx.obj(source, touch=True)
-            require(srec.get("water_source") and physics.water_available(w, source), "That faucet has no water", "resource")
+            require(srec.get("water_source") and physics.water_available(w, source),
+                    "That faucet has no water", "resource")
             hot = C.num(ctx.args.get("temp_c"), 15.0) > 40.0
             kill = 0.95 if hot else 0.75
             H.count_water(w, RINSE_TAP_L)

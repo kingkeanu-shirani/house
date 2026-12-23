@@ -25,8 +25,9 @@ CLUMP_LITTER_KG = 0.045
 STOOL_LITTER_KG = 0.010
 CLUMP_WASTE_KG = 0.03
 STOOL_KG = 0.03
-TOILET_CLOGS = {"litter_clumps": "cat_litter", "cat_feces": "cat_litter", "litter": "cat_litter", "herbivore_bedding": "pet_bedding",
-                "soiled_bedding": "pet_bedding", "soiled_liner": "pet_bedding"}      # waste kind -> what then clogs the toilet
+# waste kind -> what then clogs the toilet
+TOILET_CLOGS = {"litter_clumps": "cat_litter", "cat_feces": "cat_litter", "litter": "cat_litter",
+                "herbivore_bedding": "pet_bedding", "soiled_bedding": "pet_bedding", "soiled_liner": "pet_bedding"}
 BARE_CM = 2.0               # a cage with less bedding than this is as good as empty
 WASH_L = 15.0               # litres a box wash draws at the tap
 UNSAFE_SUBSTRATE = ("cedar", "pine")
@@ -536,7 +537,8 @@ def change_litter(ctx):
         waste = (int(rec.get("clumps", 0)) + int(rec.get("_buried", 0))) * 30.0 + int(rec.get("feces", 0)) * 30.0
         add_waste(w, bag, "litter", kg * 1000.0 + waste, source=box, parcel_g=waste)
         m = w.mut(box)
-        m.update(litter_kg=0.0, clumps=0, feces=0, _buried=0, _abnormal={}, depth_cm=0.0, litter_mix=[], odor=C.odor_with({}, "litter", 0.3), wet_clumped=False, clumped_kg=0.0)
+        m.update(litter_kg=0.0, clumps=0, feces=0, _buried=0, _abnormal={}, depth_cm=0.0, litter_mix=[],
+                 odor=C.odor_with({}, "litter", 0.3), wet_clumped=False, clumped_kg=0.0)
         m["emptied_s"] = C.now(state)
         ctx.data["seconds"] = 45.0
         C.log(w, "litter_emptied", box=box, into=bag, kg=round(kg, 2))
@@ -662,9 +664,11 @@ def _cage_step(ctx, cage, rec, step):
         old_cm, old_kind = C.num(sub.get("depth_cm")), sub.get("kind")
         bare = old_cm < BARE_CM
         # poured up from the depth the robot sees, as kg_to_reach does for a litter box (oracle mode: the true depth)
-        seen_cm = old_cm if bare else C.estimate(ctx, cage, "substrate.depth_cm", old_cm, absolute=1.0, rel=0.05, step=1.0, lo=0.0)
+        seen_cm = old_cm if bare else C.estimate(ctx, cage, "substrate.depth_cm", old_cm, absolute=1.0, rel=0.05,
+                                                 step=1.0, lo=0.0)
         need_l = (depth - seen_cm) * l_per_cm
-        require(need_l > 0.5, "The bedding already looks that deep" if C.realistic(ctx) else "The bedding is already that deep", "precondition")
+        require(need_l > 0.5, "The bedding already looks that deep" if C.realistic(ctx) else
+                "The bedding is already that deep", "precondition")
         have = C.num(src.get("remaining_l"))
         require(have > 0.5, "The bedding bag is empty", "resource")
         used = min(need_l, have)
@@ -673,7 +677,7 @@ def _cage_step(ctx, cage, rec, step):
         if bare or not old_kind:
             sub["kind"] = kind
         elif kind != old_kind:
-            # on top of the old bedding: a mix goes by its resinous share, whose fumes stay, else by what there is more of
+            # on top of the old bedding: a mix goes by its resinous share, whose fumes stay, else by the larger part
             resinous = [k for k in (old_kind, kind) if k in UNSAFE_SUBSTRATE]
             sub["kind"] = resinous[0] if resinous else kind if used > old_cm * l_per_cm else old_kind
         m = w.mut(cage)

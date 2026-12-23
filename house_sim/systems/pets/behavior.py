@@ -83,7 +83,8 @@ def _called(words):
     """The index predicate of the things a pet with these chew words goes for: loose things and cords called so."""
     @C.index_reads("portable", "category", "label", "type", "food")
     def called(rec):
-        return bool(rec.get("portable") or rec.get("category") in ("cord", "cable", "power_cord")) and C.named_any(rec, words)
+        loose = rec.get("portable") or rec.get("category") in ("cord", "cable", "power_cord")
+        return bool(loose) and C.named_any(rec, words)
     return called
 
 
@@ -125,7 +126,8 @@ def build_index(state):
     bowls = [e for e in cand["bowls"] if ents[e].get("bowl_kind") == "food" or (ents[e].get("food_g") and ents[e].get("pet_item"))]
     water = [e for e in cand["water"] if ents[e].get("liquid", "water") in ("water", "medicated_water")]
     items = [e for e in cand["items"] if _appeal_item(ents[e])]
-    return {"bowls": bowls, "water": water, "boxes": list(cand["boxes"]), "items": items, "noisy": noisy, "maskers": maskers}
+    return {"bowls": bowls, "water": water, "boxes": list(cand["boxes"]), "items": items, "noisy": noisy,
+            "maskers": maskers}
 
 
 # ----------------------------------------------------------------------
@@ -222,7 +224,8 @@ def _needs(w, pid, dt):
     temp = physics.room_temperature(state, rid) if rid in state["rooms"] else 21.0
     m = w.pet_m(pid)
     # (an animal that nibbles all day, a bird or a hamster, is empty after a day)
-    interval = C.num((pet.get("diet") or {}).get("meal_interval_h"), C.SPECIES.get(C.species(pet), {}).get("meal_interval_h", 24.0)) * 3600.0
+    usual_h = C.SPECIES.get(C.species(pet), {}).get("meal_interval_h", 24.0)
+    interval = C.num((pet.get("diet") or {}).get("meal_interval_h"), usual_h) * 3600.0
     m["hunger"] = round(min(1.0, C.num(pet.get("hunger")) + dt / interval), 8)
     deficit = C.num(pet.get("water_deficit_ml")) + C.water_need_ml_s(pet, temp) * dt
     m["water_deficit_ml"] = round(deficit, 8)
@@ -547,7 +550,8 @@ def _eat(w, pid, dt, idx, rooms):
         budget -= got
         record_intake(w, pid, taken, source=bowl)
         if sp == "cat":
-            w.pet_m(pid)["_meal_left_g"] = round(max(0.0, C.num(state["pets"][pid].get("_meal_left_g"), M.portion_g(pet) * 0.8) - got), 8)
+            meal_left = C.num(state["pets"][pid].get("_meal_left_g"), M.portion_g(pet) * 0.8)
+            w.pet_m(pid)["_meal_left_g"] = round(max(0.0, meal_left - got), 8)
         for kind, grams in taken.items():
             meta = metas.get(kind) or {}
             if meta.get("wet") and C.now(state) - C.num(meta.get("served_s"), C.now(state)) > 4 * 3600:
@@ -1423,7 +1427,7 @@ def _door_pushed_open(ctx, result):
 
 @after("close", order=60)
 def _door_closed(ctx, result):
-    """Closing a door on a pet standing in the doorway pinches it; closing a pet into a small room traps it."""
+    """Closing a door on a pet standing in the doorway pinches it."""
     w = ctx.w
     state = w.s
     eid = ctx.args.get("target")

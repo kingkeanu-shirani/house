@@ -629,7 +629,7 @@ def hopper_mix(rec):
 
 
 def set_hopper(m, mix):
-    """Write a feeder's hopper: hopper_g in all, hopper_kind most of it, hopper_mix only while it holds several foods."""
+    """Write a feeder's hopper: hopper_g in all, hopper_kind most of it, hopper_mix only while it holds several."""
     mix = {k: round(g, 2) for k, g in sorted(mix.items()) if g > 0.05}
     m["hopper_g"] = round(sum(mix.values()), 1)
     if mix:

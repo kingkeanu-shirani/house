@@ -680,7 +680,7 @@
     },
     "bird_seed_dish": {
       "is_a": "pet_food_bowl",
-      "doc": "Cage seed cup (30 ml). food_g holds edible seed; hull_g the empty husks left on top (they look like food from a distance).",
+      "doc": "Cage seed cup (60 ml). food_g holds edible seed; hull_g the empty husks left on top (they look like food from a distance).",
       "props": {"label": "seed cup", "size_m": [0.08, 0.06, 0.05], "bowl_capacity_l": 0.06, "material": "plastic", "mass_kg": 0.03,
                 "hull_g": 0.0, "for_species": "bird"}
     },
@@ -698,7 +698,7 @@
     "bird_seed": {
       "is_a": "pet_food_bag",
       "props": {"label": "bag of cockatiel seed mix", "mass_kg": 1.0, "size_m": [0.18, 0.08, 0.25], "volume_l": 2.0, "remaining_g": 900.0,
-                "pet_food": {"kind": "bird_seed", "species": "bird", "wet": false, "kcal_per_g": 3.9, "density_g_per_ml": 0.6, "hull_frac": 0.28},
+                "pet_food": {"kind": "bird_seed", "species": "bird", "wet": false, "kcal_per_g": 3.9, "density_g_per_ml": 0.6},
                 "label_text": "Cockatiel seed mix. Refresh the seed cup daily; blow off empty hulls."}
     },
     "small_animal_cage": {

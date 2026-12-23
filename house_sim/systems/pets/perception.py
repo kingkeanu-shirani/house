@@ -521,7 +521,8 @@ def pet_answers(env, w, pid, topic, ctx):
         value = state["entities"][arg].get("_desired_light") or "on from 9 to 6"
     elif key == "health":
         # only what shows by now: nobody knows yet that the dog swallowed something an hour ago
-        shows = any(C.now(state) >= C.num(c.get("onset_s"), -1e9) for c in (pet.get("_health") or {}).get("conditions") or [])
+        conditions = (pet.get("_health") or {}).get("conditions") or []
+        shows = any(C.now(state) >= C.num(c.get("onset_s"), -1e9) for c in conditions)
         value = "I'm not sure, what are you seeing?" if shows else "normal for {}".format(pet.get("label", arg))
     elif key == "meds":
         meds = [e for e, r in sorted(state["entities"].items()) if r.get("pet_medication") and r.get("prescribed_for") == arg and not r.get("source_med")]
@@ -663,7 +664,8 @@ def _dash_through(w, env, door, inside_room):
     rooms = rec.get("connects") or []
     if len(rooms) != 2:
         return
-    conn = next((state["connections"][c] for c in sorted(state["connections"]) if state["connections"][c].get("door") == door), {})
+    conn = next((state["connections"][c] for c in sorted(state["connections"])
+                 if state["connections"][c].get("door") == door), {})
     import random as _r
     rng = _r.Random("{}:{}:arrival:{}".format(env.seed if env else 0, state.get("steps", 0), door))
     for pid in C.pet_ids(state):

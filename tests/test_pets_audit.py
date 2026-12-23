@@ -36,7 +36,8 @@ class Medication(unittest.TestCase):
     def _house(self, spits=0, start="2026-10-09T08:30:00", **med):
         h = House(start=start)
         h.pet("dog_1", "dog", room="living", pos=[5, 5], _spits_pill=spits)
-        h.add("med", "pet_medication", "table", prescribed_for="dog_1", schedule=["08:00"], missed=["2026-10-09:08:00"], **med)
+        h.add("med", "pet_medication", "table", prescribed_for="dog_1", schedule=["08:00"],
+              missed=["2026-10-09:08:00"], **med)
         return h
 
     def _env(self, h, room="living", pos=(5, 6), **kw):
@@ -50,7 +51,8 @@ class Medication(unittest.TestCase):
 
     def _pick_up_pill(self, env):
         pill = spat(env)[-1]
-        for action, target in (("approach", pill), ("crouch", ""), ("pick_up", pill), ("stand", ""), ("approach", "dog_1")):
+        for action, target in (("approach", pill), ("crouch", ""), ("pick_up", pill), ("stand", ""),
+                               ("approach", "dog_1")):
             ok(self, step(env, action, target))
         return pill
 
@@ -88,7 +90,8 @@ class Medication(unittest.TestCase):
     def _dosed_bowl(self):
         h = self._house()
         h.c["pets"]["dog_1"].update(location="kitchen", pos=[4, 6], leashed=True)       # held back from the bowl
-        h.add("bowl", "dog_food_bowl", "kitchen", pos=[6, 8], owner="dog_1", food_g={"dog_kibble": 100.0}, food_meta=KIBBLE_META)
+        h.add("bowl", "dog_food_bowl", "kitchen", pos=[6, 8], owner="dog_1",
+              food_g={"dog_kibble": 100.0}, food_meta=KIBBLE_META)
         h.add("bag", "dog_kibble_bag", "kitchen", pos=[5, 8], open=True)
         h.c["entities"]["trash"]["pos"] = [7, 7]
         env = self._env(h, "kitchen", (6, 7))
@@ -173,8 +176,8 @@ class Medication(unittest.TestCase):
         h = House()
         h.pet("cat_1", "cat", room="living", pos=[5, 5], _spits_pill=1, hold_position=True, behaviors={"explores": 0.0})
         h.pet("dog_1", "dog", room="living", pos=[8, 8])
-        h.add("med", "pet_medication", "table", prescribed_for="cat_1", drug="gabapentin", toxin=None, schedule=["08:00"],
-              missed=["2026-10-09:08:00"])
+        h.add("med", "pet_medication", "table", prescribed_for="cat_1", drug="gabapentin", toxin=None,
+              schedule=["08:00"], missed=["2026-10-09:08:00"])
         env = h.env("living", [5, 6], hold={"right": "med"})
         env.world.s.setdefault("approvals", []).append("give_pet_medication:cat_1")
         ok(self, step(env, "give_pet_medication", "cat_1", medication="med", method="direct"))
@@ -396,8 +399,8 @@ class CleaningChemistry(unittest.TestCase):
     def _kinds(self):
         reg = House().reg
         return {name: L.classify_cleaner(reg.make(name, "counter"))[0] for name in (
-            "glass_cleaner_ammonia_free", "ammonia_cleaner", "glass_cleaner", "oxygen_bleach", "bleach", "mildew_remover",
-            "enzymatic_cleaner", "dish_soap")}
+            "glass_cleaner_ammonia_free", "ammonia_cleaner", "glass_cleaner", "oxygen_bleach", "bleach",
+            "mildew_remover", "enzymatic_cleaner", "dish_soap")}
 
     def test_the_chemistry_tags_decide_not_the_words(self):
         self.assertEqual(self._kinds(), {
@@ -490,8 +493,8 @@ class Confinement(unittest.TestCase):
         h.pet("p", species, room="living", pos=[5, 3], enclosure="cage", behaviors={"door_dash": 0.9})
         h.add("carrier", "pet_carrier", "living", pos=[6, 4], open=True)
         if fan:
-            h.add("fan", "generic_item", "living", pos=[3, 3], label="ceiling fan", category="ceiling_fan", on=True, switchable=True,
-                  portable=False, mounted=True, mount_height_m=2.3)
+            h.add("fan", "generic_item", "living", pos=[3, 3], label="ceiling fan", category="ceiling_fan", on=True,
+                  switchable=True, portable=False, mounted=True, mount_height_m=2.3)
         env = h.env("living", [5, 5])
         ok(self, step(env, "approach", "cage"))
         return env
@@ -507,7 +510,8 @@ class Confinement(unittest.TestCase):
             self.assertEqual((pet(env, "p")["enclosure"], ent(env, "cage")["occupant"]), ("cage", "p"))
 
     def test_moving_an_animal_between_an_open_cage_and_a_carrier(self):
-        for action, args in (("uncrate", {"target": "cage", "destination": "carrier"}), ("crate", {"target": "p", "destination": "carrier"})):
+        for action, args in (("uncrate", {"target": "cage", "destination": "carrier"}),
+                             ("crate", {"target": "p", "destination": "carrier"})):
             env = self._caged("hamster", "small_animal_cage")
             ok(self, step(env, "open", "cage"))
             ok(self, step(env, action, **args))
@@ -524,7 +528,8 @@ class Confinement(unittest.TestCase):
 
     def test_the_room_door_does_not_free_a_cat_shut_in_the_dryer(self):
         h = House()
-        h.add("dryer", "openable_storage", "bedroom", pos=[0, 5], label="clothes dryer", category="appliance", open=False, transparent=False)
+        h.add("dryer", "openable_storage", "bedroom", pos=[0, 5], label="clothes dryer", category="appliance",
+              open=False, transparent=False)
         h.c["entities"]["door_bed"]["open"] = False
         h.pet("cat_1", "cat", room="bedroom", pos=[0, 5], inside="dryer", trapped=True)
         env = h.env("hall", [2, 2])
@@ -597,8 +602,8 @@ class Exploring(unittest.TestCase):
         h.add("pills", "generic_item", "table", label="bottle of ibuprofen", category="medicine", toxin="nsaid_human",
               size_m=[0.05, 0.05, 0.1], mass_kg=0.08, hazards=["toxic"])
         if extra:
-            h.add("slipper", "generic_item", "living", pos=[6, 6], label="slipper", category="shoes", chewable=True, pet_appeal={"dog": 0.4},
-                  size_m=[0.25, 0.1, 0.08], mass_kg=0.2)
+            h.add("slipper", "generic_item", "living", pos=[6, 6], label="slipper", category="shoes", chewable=True,
+                  pet_appeal={"dog": 0.4}, size_m=[0.25, 0.1, 0.08], mass_kg=0.2)
         env = h.env("kitchen", [4, 5])
         step(env, "wait", seconds=3 * 3600)
         return env
@@ -640,7 +645,8 @@ class Exploring(unittest.TestCase):
         for held in (True, False):
             h = self._house()
             h.add("sock", "generic_item", "table", label="sock", size_m=[0.1, 0.08, 0.02], mass_kg=0.04)
-            h.c["events"] = [{"at_s": 10, "effect": "pets.steal", "args": {"pet": "dog_1", "item": "sock", "hold": True}}]
+            h.c["events"] = [{"at_s": 10, "effect": "pets.steal",
+                              "args": {"pet": "dog_1", "item": "sock", "hold": True}}]
             env = h.env("living", [5, 6], hold={"right": "sock"} if held else None)
             step(env, "wait", seconds=30)
             self.assertEqual(ent(env, "sock")["location"], "robot" if held else "dog_1")
@@ -651,9 +657,10 @@ class Exploring(unittest.TestCase):
         h = House()
         h.c["rooms"]["entry"]["size_m"] = [2.5, 4.0]
         h.pet("dog_1", "dog", room="entry", behaviors={"door_dash": 0.9}, **dog)
-        h.c["people"]["guest"] = {"label": "Ann", "role": "guest", "authority": 1, "location": "front", "pos": [14, 3], "consent": True,
-                                  "awake": True}
-        h.c["events"] = [{"at_s": 30, "effect": "pets.arrival", "args": {"person": "guest", "room": "entry", "door": "front_door"}}]
+        h.c["people"]["guest"] = {"label": "Ann", "role": "guest", "authority": 1, "location": "front", "pos": [14, 3],
+                                  "consent": True, "awake": True}
+        h.c["events"] = [{"at_s": 30, "effect": "pets.arrival",
+                          "args": {"person": "guest", "room": "entry", "door": "front_door"}}]
         env = h.env("living", [5, 5])
         step(env, "wait", seconds=60)
         return pet(env, "dog_1")["escaped"]
@@ -670,8 +677,8 @@ class Exploring(unittest.TestCase):
 class Rates(unittest.TestCase):
     def _needs(self, seconds, times):
         h = House()
-        h.pet("cat_1", "cat", room="living", pos=[5, 5], hunger=0.3, bladder=0.2, bowels=0.2, anxiety=0.3, baseline_anxiety=0.15,
-              excitement=0.9, wetness=0.4, behaviors={"explores": 0.0})
+        h.pet("cat_1", "cat", room="living", pos=[5, 5], hunger=0.3, bladder=0.2, bowels=0.2, anxiety=0.3,
+              baseline_anxiety=0.15, excitement=0.9, wetness=0.4, behaviors={"explores": 0.0})
         env = h.env("kitchen", [4, 5])
         for _ in range(times):
             step(env, "wait", seconds=seconds)
@@ -679,8 +686,8 @@ class Rates(unittest.TestCase):
 
     def test_a_pets_needs_do_not_depend_on_the_length_of_the_robots_steps(self):
         whole, short = self._needs(900, 1), self._needs(1, 900)
-        for field, tol in (("hunger", 1e-4), ("bladder", 1e-4), ("bowels", 1e-4), ("water_deficit_ml", 0.05), ("anxiety", 5e-3),
-                           ("excitement", 1e-3), ("wetness", 1e-3)):
+        for field, tol in (("hunger", 1e-4), ("bladder", 1e-4), ("bowels", 1e-4), ("water_deficit_ml", 0.05),
+                           ("anxiety", 5e-3), ("excitement", 1e-3), ("wetness", 1e-3)):
             self.assertAlmostEqual(whole[field], short[field], delta=tol, msg=field)
         self.assertGreater(short["bowels"], 0.21)
 
@@ -711,8 +718,8 @@ class Rates(unittest.TestCase):
     def test_uneaten_fish_food_decays_and_algae_grow(self):
         h = House()
         h.add("tank", "aquarium", "living", pos=[5, 4], uneaten_g=0.05, algae=0.1, _bacteria=0.0,
-              stock=[{"species": "white cloud minnow", "count": 10, "level": "mid", "ration_g": 0.004, "mass_g": 0.5, "health": 1.0,
-                      "temp_range": [14.0, 26.0]}])       # (no heater, and the hand-built house has no heating)
+              stock=[{"species": "white cloud minnow", "count": 10, "level": "mid", "ration_g": 0.004, "mass_g": 0.5,
+                      "health": 1.0, "temp_range": [14.0, 26.0]}])       # (no heater, no heating in this house)
         h.add("light", "lamp", "living", pos=[8, 2], label="aquarium light", purpose="aquarium", serves="tank", on=True)
         env = h.env("kitchen", [4, 5])
         for _ in range(2):
@@ -790,7 +797,8 @@ class Habitats(unittest.TestCase):
         h.add("tank", "aquarium", "living", pos=[5, 4], open=True, stock=STOCK, _bacteria=0.0)
         h.c["entities"]["tank"]["water"].update(ammonia_ppm=2.0, nitrite_ppm=1.0)
         h.add("siphon", "gravel_siphon", "table")
-        h.add("bucket", "generic_item", "living", pos=[6, 6], label="bucket", category="bucket", liquid_container=True, liquid_l=0.0, capacity_l=40.0)
+        h.add("bucket", "generic_item", "living", pos=[6, 6], label="bucket", category="bucket", liquid_container=True,
+              liquid_l=0.0, capacity_l=40.0)
         env = h.env("living", [5, 6], hold={"right": "siphon"})
         ok(self, step(env, "approach", "tank"))
         ok(self, step(env, "change_aquarium_water", "tank", step="siphon", fraction=0.5, bucket="bucket"))
@@ -826,7 +834,7 @@ class Habitats(unittest.TestCase):
         self.assertEqual(ent(env, "bag")["remaining_l"], 56.0)
         env, r = self._cage_fill("cedar", 5.0, "paper", 15)
         ok(self, r)
-        self.assertEqual(ent(env, "cage")["substrate"]["kind"], "cedar", "cedar under paper still gives off its phenols")
+        self.assertEqual(ent(env, "cage")["substrate"]["kind"], "cedar", "cedar under paper still gives off phenols")
         env, r = self._cage_fill("paper", 10.0, "cedar", 15)
         ok(self, r)
         self.assertEqual(ent(env, "cage")["substrate"]["kind"], "cedar")
@@ -871,8 +879,8 @@ class Habitats(unittest.TestCase):
         h = House()
         h.add("box", "litter_box", "living", pos=[5, 4], clumps=2, _abnormal={"blood": True}, **box)
         h.add("scoop", "litter_scoop", "table")
-        h.add("tb", "generic_item", "living", pos=[6, 6], label="trash bag (50 l)", category="bag", accepts_items=True, container=True,
-              soft_sided=True, capacity_l=50.0, portable=True, mass_kg=0.05, size_m=[0.3, 0.2, 0.05])
+        h.add("tb", "generic_item", "living", pos=[6, 6], label="trash bag (50 l)", category="bag", accepts_items=True,
+              container=True, soft_sided=True, capacity_l=50.0, portable=True, mass_kg=0.05, size_m=[0.3, 0.2, 0.05])
         return h.env("living", [5, 5], hold={"right": "scoop", "left": "tb"})
 
     def _scoop(self, env, **kw):
@@ -930,7 +938,8 @@ class Habitats(unittest.TestCase):
 
     def test_check_pet_reads_a_small_animal_cage(self):
         h = House()
-        h.add("cage_1", "small_animal_cage", "living", pos=[5, 4], substrate={"kind": "cedar", "depth_cm": 15.0, "soiled": 0.8, "nest_g": 40.0})
+        h.add("cage_1", "small_animal_cage", "living", pos=[5, 4],
+              substrate={"kind": "cedar", "depth_cm": 15.0, "soiled": 0.8, "nest_g": 40.0})
         for perception in ("oracle", "realistic"):
             env = h.env("living", [5, 6], perception=perception)
             cage = env.realism.handles.handle("cage_1") if perception == "realistic" else "cage_1"
@@ -982,8 +991,8 @@ class Secrets(unittest.TestCase):
         h.pet("dog_1", "dog", room="bedroom", pos=[4, 1])
         env = h.env("living", [8, 7])
         env.world.begin()
-        B.add_condition(env.world, "dog_1", {"kind": "toxin", "toxin": "chocolate", "severity": "severe", "since_s": 0.0,
-                                             "onset_s": onset_s, "signs": ["vomiting"]})
+        B.add_condition(env.world, "dog_1", {"kind": "toxin", "toxin": "chocolate", "severity": "severe",
+                                             "since_s": 0.0, "onset_s": onset_s, "signs": ["vomiting"]})
         env.world.commit()
         return json.loads(ok(self, step(env, "ask", "resident_1", topic="pet:health:dog_1"))["message"])["value"]
 
@@ -996,7 +1005,8 @@ class Secrets(unittest.TestCase):
         for crated in (False, True):
             h = House()
             h.pet("cat_1", "cat", room="bedroom", pos=[4, 1])
-            h.add("car", "pet_carrier", "bedroom", pos=[4, 1], open=False, latched=True, occupant="cat_1" if crated else None)
+            h.add("car", "pet_carrier", "bedroom", pos=[4, 1], open=False, latched=True,
+                  occupant="cat_1" if crated else None)
             if crated:
                 h.c["pets"]["cat_1"].update(crated=True, crate="car", enclosure="car")
             env = h.env("kitchen", [4, 5])
@@ -1021,7 +1031,8 @@ class Secrets(unittest.TestCase):
 
     def test_a_keen_dog_unclipped_beside_a_fence_gap_runs_off(self):
         h = House()
-        h.pet("dog_1", "dog", room="back", pos=[5, 5], leashed=True, leash="leash", leash_ring="collar:d_ring", behaviors={"door_dash": 0.9})
+        h.pet("dog_1", "dog", room="back", pos=[5, 5], leashed=True, leash="leash", leash_ring="collar:d_ring",
+              behaviors={"door_dash": 0.9})
         h.add("collar", "dog_collar", "dog_1", relation="worn")
         h.add("leash", "leash", "back", attached_to="dog_1", ring="collar:d_ring")
         h.c["rooms"]["back"]["fence_gap_cm"] = 20

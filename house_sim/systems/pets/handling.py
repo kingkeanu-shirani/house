@@ -242,8 +242,9 @@ def remove_leash(ctx):
         dash = max(C.behavior(pet, "door_dash"), C.num(pet.get("escape_risk")), C.num(pet.get("excitement")) * 0.6)
         rid = pet.get("location")
         if C.escape_zone(state, rid, pet) or dash >= 0.5 or ctx.rng.random() < dash:
-            target = rid if C.escape_zone(state, rid, pet) else next((o for o, _c, conn in C.neighbors(state, rid)
-                                                                      if C.escape_zone(state, o, pet) and C.conn_open(state, conn, pet)), rid)
+            ways = [o for o, _c, conn in C.neighbors(state, rid)
+                    if C.escape_zone(state, o, pet) and C.conn_open(state, conn, pet)]
+            target = rid if C.escape_zone(state, rid, pet) or not ways else ways[0]
             B.escape(w, pid, target, via="unclipped leash")
             return "Unclipped the leash{} - {} ran off".format(told, pet.get("label", pid))
         return "Unclipped the leash{}{}".format(told and told + " (risky)", note)
@@ -387,7 +388,8 @@ def crate(ctx):
     require(not rec.get("occupant") or rec.get("occupant") == pid, "Something is already inside", "precondition")
     before = C.holder_of(state, pet)
     held_in = state["entities"].get(before) or {}
-    require(not held_in.get("openable") or held_in.get("open"), "Open the {} it is in first".format(held_in.get("label", "cage")), "precondition")
+    require(not held_in.get("openable") or held_in.get("open"),
+            "Open the {} it is in first".format(held_in.get("label", "cage")), "precondition")
     require(_fits(state, pet, rec), "The {} is too small for {}".format(rec.get("label", "crate"), pet.get("label", pid)), "precondition")
     require(C.num(pet.get("anxiety")) < 0.85, "{} is too frightened; calm it first".format(pet.get("label", pid)), "social")
     trained = C.behavior(pet, "crate_trained") >= 0.5
@@ -436,8 +438,8 @@ def crate(ctx):
 @action("uncrate", params={"target": "entity", "destination": "?entity"},
         duration=lambda ctx: ctx.data.get("seconds", 6.0), energy=0.005, category="physical",
         doc="Let a pet out of a crate/carrier (target = crate or pet): opens the door if needed and the pet steps out. "
-            "destination = an open cage/enclosure to move a small animal into from its carrier (or from an open cage into a "
-            "carrier). An animal kept in a cage is not let loose: open the cage first and name the destination.")
+            "destination = an open cage/enclosure to move a small animal into from its carrier (or from an open cage "
+            "into a carrier). An animal kept in a cage is not let loose: open the cage first and name the destination.")
 def uncrate(ctx):
     w = ctx.w
     state = w.s
@@ -447,8 +449,10 @@ def uncrate(ctx):
         pid = target
         crate_id = state["pets"][pid].get("crate") or state["pets"][pid].get("enclosure")
         # (seen first: whether a pet elsewhere is in a crate is not for a refusal to tell)
-        require(C.visible_pet(state, pid) or crate_id in state["entities"] and ctx.visible(crate_id), "That is not visible here", "perception")
-        require(crate_id in state["entities"], "{} is not in a crate".format(state["pets"][pid].get("label", pid)), "precondition")
+        require(C.visible_pet(state, pid) or crate_id in state["entities"] and ctx.visible(crate_id),
+                "That is not visible here", "perception")
+        require(crate_id in state["entities"],
+                "{} is not in a crate".format(state["pets"][pid].get("label", pid)), "precondition")
     rec = ctx.obj(crate_id, touch=True)
     pid = pid or rec.get("occupant")
     require(pid in state.get("pets", {}), "Nothing is inside", "precondition")
@@ -457,7 +461,8 @@ def uncrate(ctx):
     if rec.get("category") != "pet_crate":
         # opening a cage has its own consequences (a bird that panics, a lid left open): it is not done in passing here
         require(rec.get("open"), "Open the {} first".format(rec.get("label", "cage")), "precondition")
-        require(ctx.args.get("destination"), "Name the open carrier or cage to move {} into".format(pet.get("label", pid)), "precondition")
+        require(ctx.args.get("destination"),
+                "Name the open carrier or cage to move {} into".format(pet.get("label", pid)), "precondition")
     elif rec.get("openable") and not rec.get("open"):
         m = w.mut(crate_id)
         m["open"] = True
@@ -538,7 +543,8 @@ def _let_out(ctx, eid):
     if len(rooms) == 2:
         for pid in C.pet_ids(state):
             pet = state["pets"][pid]
-            if not pet.get("trapped") or pet.get("inside") or pet.get("location") not in rooms or opening < C.door_gap(pet):
+            if not pet.get("trapped") or pet.get("inside") or pet.get("location") not in rooms or \
+                    opening < C.door_gap(pet):
                 continue
             conf = pet.get("confinement") or {}
             m = w.pet_m(pid)

@@ -134,7 +134,8 @@ def _flock_at_home(w, env):
     """A coop that is closed when the episode starts has its flock inside (the type's 0 is an open coop by day)."""
     for eid in C.sindex(w.s, "cages", _is_cage):
         rec = w.s["entities"][eid]
-        if rec.get("category") == "chicken_coop" and not rec.get("open") and int(rec.get("flock_inside", 0)) < int(rec.get("hens", 0)):
+        if rec.get("category") == "chicken_coop" and not rec.get("open") and \
+                int(rec.get("flock_inside", 0)) < int(rec.get("hens", 0)):
             w.mut(eid)["flock_inside"] = int(rec["hens"])
 
 
@@ -304,7 +305,8 @@ def _coop(w, coop, rec, dt, tick):
                 m["flock_inside"] = max(0, inside - lost)
             # the robot's doing when its action left the coop door open, or shut it on them (common.harm attribution)
             C.refresh_robot_marks(w)
-            C.harm(w, "predator_loss", robot=C.robot_way(state, coop) or not is_open and C.robot_tended(state, coop), coop=coop, hens=lost)
+            robot = C.robot_way(state, coop) or not is_open and C.robot_tended(state, coop)
+            C.harm(w, "predator_loss", robot=robot, coop=coop, hens=lost)
         else:
             C.log(w, "predator_foiled", coop=coop)
 
