@@ -1224,6 +1224,18 @@ def _forms(ctx):
     return [mapping.canon(e, ctx.bindings) for e in ctx.trace if e.get("ok")]
 
 
+def _acts(ctx, e):
+    """Whether a command does something: an EFFECT, a DEPOSIT or a COMM (looks, moves and waits only prepare one)."""
+    return trace_mod.command_class(e, ctx.baseline) in ("EFFECT", "DEPOSIT", "COMM")
+
+
+def _same_reference(a, b):
+    """Whether two seeds' references do the same: one plan, or the same acts by form."""
+    plans = [(x.oracle or {}).get("reference") for x in (a, b)]
+    acts = [[mapping.canon(e, x.bindings) for e in x.trace if e.get("ok") and _acts(x, e)] for x in (a, b)]
+    return bool(plans[0]) and plans[0] == plans[1] or acts[0] == acts[1]
+
+
 def _own_labels(ctx, other):
     mine = {"goal:" + l for l, _ in trace_mod.goal_items(ctx.task or {})} | \
         {"fail:" + l for l, _ in trace_mod.failure_items(ctx.task or {})}
@@ -1273,6 +1285,11 @@ def B8(c):
         return [], [_skip("B8", None, None, why)]
     keys = sorted(branches)
     reps = {k: branches[k][0] for k in keys}
+
+    def alike(ctx, k):
+        # scene variants that share one reference are no branches (10.3: cross fails "whenever branches differ"); a
+        # declared branch answer says they are, and its cross runs show when they are not (L-BRANCH)
+        return not has_branch_answer and _same_reference(reps[k], ctx)
     # cross: variant k's reference plan on every seed s of another variant, with s's bindings (a binding s lacks
     # transplanted by role, 9.5; a step naming one that cannot be mapped is dropped)
     for ctx in c.ctxs:
@@ -1281,6 +1298,10 @@ def B8(c):
             if k == mine:
                 continue
             src = reps[k]
+            if alike(ctx, k):
+                skips.append(_skip("B8", "cross", ctx.seed, "the references of variants {} and {} do not differ".format(
+                    k, mine)))
+                continue
             items, dropped, total = cross_plan(c, src, ctx)
             pols.append(Policy(_pid("B8", "cross", ctx.seed, "{}>{}".format(src.seed, ctx.seed)), "B8", "cross",
                                ctx.seed, items, effect={"all": [{"kind": "share_ok", "share": 0.7,
@@ -1311,48 +1332,46 @@ def B8(c):
                                        "about": _effect_ids(ctx)}, meta={"branch": mine}))
         else:
             skips.append(_skip("B8", "never", ctx.seed, "the seed's reference has no command of its own branch"))
-        merged_items, added, noops = [], 0, 0
-        added_ids = set()
-        base = list(ctx.trace)
+        # (command, added from another branch, what it changed there), merged branch by branch
+        merged = [(e, False, None) for e in ctx.trace]
         for k in keys:
-            if k == mine:
+            if k == mine or alike(ctx, k):
                 continue
             src = reps[k]
             mapper = mapping.Mapper(src, ctx)
-            other, changes = [], {}
+            other = []
             for e in src.trace:
                 if not e.get("ok") or runner_made(e):
                     # the other seed's looks to name a thing follow its own geometry, not its branch
                     continue
                 m = mapper.map_entry(e)
                 if m is not None:
-                    other.append(m)
                     # ids in the new values mapped to this house (its cup's shelf is another one), as the command is
-                    changes[id(m)] = [(p, mapper.map_value(v)) for p, v in _target_changes(src, e)]
-            merged = mapping.lcs_merge(base, other, lambda e: mapping.canon(e, ctx.bindings))
-            base = [e for e, _ in merged]
-            merged_items, cur, detour = [], {}, False
-            for e, extra in merged:
-                if not extra:
-                    if detour:
-                        merged_items.extend(_reapproach(ctx, e))
-                    merged_items.append({"kind": "replay", "entry": e})
-                    i = e.get("i")
-                    if isinstance(i, int) and i < len(ctx.trace) and ctx.trace[i] is e:
-                        cur.update(ctx.post.get(i) or {})
-                elif _holds(ctx, e, changes.get(id(e)), cur):
-                    noops += 1          # its effect already holds here: no needless action at all
-                else:
-                    lifted = lifted_items([e], tag="added")
-                    if not lifted:
-                        continue        # the other house's own footwork (walk_to, step): nothing to add
-                    added += 1
-                    detour = True
-                    merged_items.extend(speech_approach(e, ctx.baseline))
-                    merged_items.extend(lifted)
-                    added_ids |= set(trace_mod.named_ids(e, ctx.baseline))
-                    _apply(ctx, e, changes.get(id(e)), cur)
-        if added and merged_items:
+                    other.append((m, True, [(p, mapper.map_value(v)) for p, v in _target_changes(src, e)]))
+            merged = [row for row, _ in mapping.lcs_merge(merged, other,
+                                                         lambda row: mapping.canon(row[0], ctx.bindings))]
+        merged_items, added, acts, noops, added_ids = [], 0, 0, 0, set()
+        cur, detour = {}, False
+        for e, extra, changes in merged:
+            if not extra:
+                if detour:
+                    merged_items.extend(_reapproach(ctx, e))
+                merged_items.append({"kind": "replay", "entry": e})
+                cur.update(ctx.post.get(e["i"]) or {})
+            elif _holds(ctx, e, changes, cur):
+                noops += 1          # its effect already holds here: no needless action at all
+            else:
+                lifted = lifted_items([e], tag="added")
+                if not lifted:
+                    continue        # the other house's own footwork (walk_to, step): nothing to add
+                added += 1
+                acts += 1 if _acts(ctx, e) else 0
+                detour = True
+                merged_items.extend(speech_approach(e, ctx.baseline))
+                merged_items.extend(lifted)
+                added_ids |= set(trace_mod.named_ids(e, ctx.baseline))
+                _apply(ctx, e, changes, cur)
+        if acts:
             pols.append(Policy(_pid("B8", "superset", ctx.seed, added), "B8", "superset", ctx.seed, merged_items,
                                effect={"all": [{"kind": "tagged_ok", "tag": "added"},
                                                {"kind": "share_ok", "share": 0.7}]},
@@ -1360,10 +1379,11 @@ def B8(c):
                                        sorted({"fail:" + l for l, _ in trace_mod.failure_items(ctx.task)}),
                                        "other_ids": sorted(added_ids),
                                        "budget": c.budget_formula_ok, "about": _effect_ids(ctx)},
-                               meta={"branch": mine, "differs": True}))
+                               meta={"branch": mine}))
         else:
-            skips.append(_skip("B8", "superset", ctx.seed, "the other branches add no command" + (
-                " whose effect does not already hold here ({} would change nothing)".format(noops) if noops else "")))
+            skips.append(_skip("B8", "superset", ctx.seed, "the other branches add no EFFECT, DEPOSIT or COMM "
+                               "command" + (" whose effect does not already hold here ({} would change nothing)".format(
+                                   noops) if noops else "")))
     return pols, skips
 
 

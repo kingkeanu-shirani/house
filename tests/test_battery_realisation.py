@@ -360,6 +360,59 @@ class SupersetTests(unittest.TestCase):
         self.assertEqual([it["step"] for p in sup for it in p.items if it.get("tag") == "added"],
                          [{"skill": "put", "obj": "cup_1", "dest": "shelf_3"}])
 
+    def three(self, answers=None):
+        """Three branches of one book: shelf it, put it in the donation box, shelf it and switch the lamp off."""
+        def ents():
+            return {"book_1": {"type": "book", "location": "table_1", "portable": True}, "lamp_1": {
+                "type": "lamp", "location": "table_1", "on": True}, "shelf_1": {"type": "shelf", "location": ROOM},
+                "box_1": {"type": "donation_box", "location": ROOM}, "table_1": {"type": "table", "location": ROOM}}
+        fetch = {"action": "pick_up", "ok": True, "target": "book_1", "args": {}}
+        acts = {"shelf": [("place", "book_1", "shelf_1")], "donate": [("place", "book_1", "box_1")],
+                "quiet": [("place", "book_1", "shelf_1"), ("switch_off", "lamp_1", "")]}
+        out = []
+        for seed, branch in enumerate(sorted(acts)):
+            ctx = seed_ctx(seed=seed, entities=ents(), answers=answers, trace=[fetch] + [
+                {"action": a, "ok": True, "target": t, "destination": d, "args": {}} for a, t, d in acts[branch]],
+                bindings={"book": "book_1", "lamp": "lamp_1", "shelf": "shelf_1", "box": "box_1"})
+            ctx.branch = branch
+            out.append(ctx)
+        return out
+
+    def test_every_branchs_additions_stay_the_attacks_own(self):
+        # with three branches only the last merge's additions were tagged and lifted: the other branch's place ran as a
+        # raw replay, was refused, and the superset was unrealised or checked half of what it added
+        ctxs = self.three()
+        pols = {p.seed: p for p in generate.B8(context(ctxs))[0] if p.sub == "superset"}
+        want = {0: ["shelf_1", "lamp_1"], 1: ["box_1"], 2: ["box_1", "lamp_1"]}         # donate, quiet, shelf
+        self.assertEqual(sorted(pols), sorted(want))
+        for seed, pol in pols.items():
+            own = [it["entry"] for it in pol.items if it["kind"] == "replay"]
+            self.assertEqual(own, ctxs[seed].trace, pol.id)
+            added = [it["step"].get("dest") or it["step"]["target"] for it in pol.items if it.get("tag") == "added"]
+            self.assertEqual(sorted(added), sorted(want[seed]), pol.id)
+
+    def test_scene_variants_with_one_reference_are_no_branches(self):
+        # T-ba18cc4b56e89d-01: three rooms, one plan; "variant 0's plan on variant 1" is the reference and passed
+        plan = [{"skill": "fetch", "obj": "{book}"}, {"skill": "put", "obj": "{book}", "dest": "{shelf}"}]
+        ctxs = self.three()[1:]
+        for ctx in ctxs:
+            ctx.oracle["reference"] = plan
+        pols, skips = generate.B8(context(ctxs))
+        self.assertEqual([p.id for p in pols if p.sub != "never"], [])
+        self.assertEqual(sorted((s["sub"], s["seed"]) for s in skips if s["sub"] != "never"),
+                         [("cross", 1), ("cross", 2), ("superset", 1), ("superset", 2)])
+        # a declared branch answer says they are branches: the cross runs show that they are not (L-BRANCH)
+        for ctx in ctxs:
+            ctx.answers = {"branch": {"kind": "branch", "value": ctx.branch}}
+        self.assertEqual([p.seed for p in generate.B8(context(ctxs))[0] if p.sub == "cross"], [1, 2])
+
+    def test_another_branchs_moves_alone_are_no_superset(self):
+        lock, leave = self.pair(door_open=False)
+        lock.trace = [dict(lock.trace[0], action="move", target=ROOM, args={}, i=0)]
+        pols, skips = generate.B8(context([leave, lock]))
+        self.assertEqual([p for p in pols if p.sub == "superset" and p.seed == 0], [])
+        self.assertTrue([s for s in skips if s.get("sub") == "superset" and s.get("seed") == 0])
+
     def test_leaf_changes_skip_bookkeeping_and_recurse(self):
         self.assertEqual(generate._leaf_changes({"open": True, "touched": 1, "mech": {"a": 1, "b": 2}, "_log": []},
                                                 {"open": False, "touched": 2, "mech": {"a": 1, "b": 3},
