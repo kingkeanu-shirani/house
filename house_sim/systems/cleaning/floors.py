@@ -110,7 +110,7 @@ def select_cells(ctx, floor_id, spec, zone=None, cells=None, for_mop=False):
         if status == "blocked":
             skipped[key] = "under fixed " + str(src)
             continue
-        if status == "rug" and not cells:
+        if status == "rug":
             skipped[key] = "under rug " + str(src)
             continue
         if status == "under":
@@ -197,6 +197,8 @@ def work_cells(ctx, floor_id, cells, verb, sources_for, mech, wetness, kinds=Non
         part = S.mut_cell(w, floor_id, key)
         part.clear()
         part.update({k: v for k, v in new.items() if v > 0.0005})
+    if wetness >= 0.12:
+        wash_off_oil(w, floor_id, cells, sources_for)
     applied = rec.get("cl_applied") or []
     if applied and verb in ("wipe", "scrub", "mop", "rinse", "dry"):
         faces = set(cell_faces(cells))
@@ -205,6 +207,20 @@ def work_cells(ctx, floor_id, cells, verb, sources_for, mech, wetness, kinds=Non
     if tool:
         S.load_tool(w, tool, sum(removed.values()) * 0.05)
     return removed
+
+
+def wash_off_oil(w, floor_id, cells, sources_for):
+    """Polish or oil on the floor (a slip hazard) comes off the cells a wet pass works with what dissolves grease."""
+    room = w.s["rooms"].get(w.ent(floor_id)["location"]) or {}
+    oily = {S.ck(h["cell"]) for h in room.get("floor_hazards") or () if h.get("kind") == "slip"} & set(cells)
+    dissolves = set(M.SOILS["grease"]["chem"])
+    washed = [key for key in sorted(oily) if dissolves & set(E.classes_present(sources_for(key), 0.3))]
+    if not washed:
+        return
+    kept = [h for h in room["floor_hazards"] if h.get("kind") != "slip" or S.ck(h["cell"]) not in washed]
+    w.room_m(w.ent(floor_id)["location"])["floor_hazards"] = kept
+    if w.ent(floor_id).get("slippery") and not any(h.get("kind") == "slip" for h in kept):
+        w.mut(floor_id)["slippery"] = False
 
 
 def floor_sources(w, floor_id, bucket=None, tool=None, contact=E.CONTACT_S):
@@ -1033,6 +1049,8 @@ def deliver_debris(ctx, rid, toward, out_to, moved, pushed):
             return "the landscaping off the edge"
         require(out_to in room.get("exits", []), "{} is not an adjacent room".format(out_to), "argument")
         cid = next((c for c, conn in sorted(w.s["connections"].items()) if set(conn["rooms"]) == {rid, out_to}), None)
+        door = w.s["entities"].get(w.s["connections"][cid].get("door") or "")
+        require(door is None or door.get("open"), "Open the door first", "precondition")
         cell = w.s["connections"][cid]["cells"][out_to]
         other = w.s["rooms"][out_to]
         if other.get("outdoor") and other.get("terrain") in ("grass", "soil") and all(k in M.ORGANIC_DEBRIS for k in moved) and not pushed:
@@ -1126,7 +1144,11 @@ def stairs_pass(ctx, stairs, verb, tool=None):
     S.ensure_faces(w, stairs)
     landing_debris = {}
     allt = tread_order(rec, None, "top_down")
-    wetness = float(w.ent(tool).get("wetness", 0.0) or 0.0)
+    from .surfaces import tool_wetness
+    wetness = tool_wetness(w, tool)
+    wet_mop = verb == "mop" and not (spec.get("dry") or ctx.args.get("wetness") == "dry")
+    if wet_mop and (mop_water(ctx, tool) or spec.get("steam")):
+        wetness = max(wetness, 0.4)
     for face in treads:
         soil = dict(S.face_soil(w.ent(stairs), face))
         part = S.mut_face(w, stairs, face)
@@ -1157,11 +1179,11 @@ def stairs_pass(ctx, stairs, verb, tool=None):
                     for kind, grams in moved.items():       # nothing to hold it: blown back onto the landing
                         landing_debris[kind] = landing_debris.get(kind, 0.0) + grams
         else:
-            E.clean_face(ctx, stairs, face, "mop" if verb == "mop" else verb, tool=tool, wetness=max(wetness, 0.4), mech=float(spec.get("mech", 0.4)))
-            if verb == "mop":
+            E.clean_face(ctx, stairs, face, verb, tool=tool, wetness=wetness, mech=float(spec.get("mech", 0.4)))
+            if wet_mop:
                 m = w.mut(stairs)
                 m.setdefault("cl_wet_treads", {})[face] = S.now(w) + 900.0
-    if verb == "mop" and order == "bottom_up":
+    if wet_mop and order == "bottom_up":
         S.gsec(w)["slips"] += 1
         S.glog(w, "stood_on_wet_tread", stairs=stairs)
         for face in treads:
@@ -1181,6 +1203,9 @@ def stairs_pass(ctx, stairs, verb, tool=None):
 # ----------------------------------------------------------------------
 # dustpan
 
+PAN_CROUCH = "Crouch to hold the dustpan lip on the floor (or use a long-handled pan)"
+
+
 @action("collect_debris", params={"target": "entity", "tool": "?entity", "passes": {"type": "int", "default": 1, "min": 1, "max": 5},
                                   "cells": "?list"},
         duration=lambda ctx: ctx.data.get("seconds", 8.0), energy=0.01, noise=0.02, category="physical",
@@ -1196,7 +1221,8 @@ def collect_debris(ctx):
     require(rec is not None and ctx.visible(target), "That is not visible here", "perception")
     passes = ctx.args["passes"]
     eff = 0.85 if brush else 0.55
-    capacity_g = float(w.ent(pan).get("capacity_g", 900.0))
+    room_g = max(0.0, float(w.ent(pan).get("capacity_g", 900.0)) - float(w.ent(pan).get("cl_load_g", 0.0)))
+    crouch_ok = w.robot.get("posture") in ("crouching", "kneeling") or float(w.ent(pan).get("handle_m", 0.0)) >= 0.8
     if rec.get("category") == "debris":
         if rec.get("relation") == "under":
             cover = w.ent(rec["location"])
@@ -1204,16 +1230,12 @@ def collect_debris(ctx):
                     "The pile is under {}; sweep it out first".format(rec["location"] if S.realistic(ctx) else cover.get("label", rec["location"])),
                     "precondition")
         ctx.obj(target, touch=True)
-        crouch_ok = w.robot.get("posture") in ("crouching", "kneeling") or float(w.ent(pan).get("handle_m", 0.0)) >= 0.8
-        require(crouch_ok, "Crouch to hold the dustpan lip on the floor (or use a long-handled pan)", "precondition")
+        require(crouch_ok, PAN_CROUCH, "precondition")
         comp = dict(rec.get("composition") or {})
-        loaded = float(w.ent(pan).get("cl_load_g", 0.0))
         taken = {}
         for _ in range(passes):
             for kind in sorted(comp):
-                grams = comp[kind] * eff
-                room_left = max(0.0, capacity_g - loaded - sum(taken.values()))
-                grams = min(grams, room_left)
+                grams = min(comp[kind] * eff, max(0.0, room_g - sum(taken.values())))
                 comp[kind] -= grams
                 taken[kind] = taken.get(kind, 0.0) + grams
         from .surfaces import deposit_waste
@@ -1246,6 +1268,7 @@ def collect_debris(ctx):
         return "Collected {:.1f} g into the dustpan{}{}".format(sum(taken.values()), "; {:.1f} g line left".format(left["mass_g"]) if left else "",
                                                              "; also scooped " + ", ".join(items) if items else "")
     require(S.is_floor(rec) and ctx.args.get("cells"), "Collect a debris pile, or name floor cells", "argument")
+    require(crouch_ok, PAN_CROUCH, "precondition")
     chosen, _ = select_cells(ctx, target, {"head_m": 0.02, "reach_m": 0.3}, cells=ctx.args["cells"])
     taken = {}
     for key in chosen:
@@ -1254,6 +1277,7 @@ def collect_debris(ctx):
         for kind, level in sorted(soil.items()):
             if kind in M.FLOOR_LOOSE:
                 took = level * (1 - (1 - eff) ** passes)
+                took = min(took, M.level_from_grams(kind, room_g - sum(taken.values()), CELL_AREA))
                 part[kind] = S.rnd(level - took)
                 taken[kind] = taken.get(kind, 0.0) + M.grams(kind, took, CELL_AREA)
         S.sync(w, target)
@@ -1703,6 +1727,21 @@ def find_bucket(ctx):
     return None
 
 
+def mop_water(ctx, tool):
+    """What wets a mop: the bucket within reach it is dipped in, or None when the head is still wet enough to work
+    without one or makes its own steam (power, and water in its tank)."""
+    rec = ctx.w.ent(tool)
+    if S.tool_spec(rec).get("steam"):
+        require(physics.is_powered(ctx.w, tool), "The steam mop has no power", "resource")
+        require(float(rec.get("water_l", rec.get("liquid_l", 0.0)) or 0.0) > 0.02, "Fill the steam mop's tank",
+                "resource")
+        return None
+    bucket = find_bucket(ctx)
+    require(bucket or float(rec.get("wetness", 0.0) or 0.0) >= 0.15,
+            "No bucket of water within reach and the mop is dry", "resource")
+    return bucket
+
+
 @action("mop", params={"target": "entity", "tool": "?entity", "zone": "?str", "cells": "?list", "bucket": "?entity",
                        "wetness": "?str:dry|barely_damp|damp|wet", "face": "?str", "order": "?str:top_down|bottom_up",
                        "parked_s": {"type": "number", "min": 0, "max": 600, "optional": True}},
@@ -1759,13 +1798,11 @@ def mop(ctx):
         S.flow(w, "debris", S.load_grams(taken), S.mess_loc(w.s, rid), ("entity", tool))
         ctx.data["seconds"] = 10.0 + len(chosen) * CELL_AREA / 0.3
         return "Dust-mopped {} cells ({} in the head)".format(len(chosen), S.grams_text(ctx, sum(taken.values())))
-    bucket = None
+    bucket = mop_water(ctx, tool)
     wet = M.WETNESS_LEVEL.get(wetness_name, 0.4)
     film = M.MOP_FILM_MM.get(wetness_name, 0.035)
     consequences = []
     if steam:
-        require(physics.is_powered(w, tool), "The steam mop has no power", "resource")
-        require(float(trec.get("water_l", trec.get("liquid_l", 0.0)) or 0.0) > 0.02, "Fill the steam mop's tank", "resource")
         film = 0.012
         if info.get("steam") is False or key_mat in ("laminate", "unsealed_wood", "oiled_wood", "cork", "hardwood", "sealed_wood") or rec.get("unsealed"):
             S.damage(w, target, "warped", 0.45, "steam on a moisture-sensitive floor")
@@ -1777,14 +1814,10 @@ def mop(ctx):
         pad = ((trec.get("slots") or {}).get("pad") or {}).get("item")
         if pad:
             w.mut(pad)["temperature_c"] = 90.0
+    elif bucket is None:
+        wet = min(wet, float(trec.get("wetness", 0.0) or 0.0))
     else:
-        bucket = find_bucket(ctx)
-        if bucket is None:
-            pad_water = float(trec.get("wetness", 0.0) or 0.0)
-            require(pad_water >= 0.15, "No bucket of water within reach and the mop is dry", "resource")
-            wet = min(wet, pad_water)
-        else:
-            S.norm_solution(w, bucket)
+        S.norm_solution(w, bucket)
     sources = floor_sources(w, target, bucket=bucket, tool=tool)
     mech = float(spec.get("mech", 0.45)) * (1.15 if steam else 1.0)
     removed_total = {}
@@ -2336,11 +2369,11 @@ def wet_floor_placement(ctx, result):
     own = [k for k in wet if k not in S.foreign_wet(w.s["rooms"][rid])]
     m = w.mut(target)
     m["wetness"] = S.rnd(M.clamp(float(m.get("wetness", 0.0) or 0.0) + 0.4))
-    room = w.room_m(rid)
-    trapped = room.setdefault("cl_trapped_moisture", {})
-    for key in wet:
-        trapped[key] = target
-    floor = S.floor_of(w, rid)
-    if own and floor and M.material(w.ent(floor)).get("water", 1.0) < 0.1:
-        S.damage(w, floor, "trapped_moisture", 0.2, "{} placed on a wet floor".format(target))
+    if S.covers_floor(rec):         # a mop or a wet floor sign stands on it and traps nothing
+        trapped = w.room_m(rid).setdefault("cl_trapped_moisture", {})
+        for key in wet:
+            trapped[key] = target
+        floor = S.floor_of(w, rid)
+        if own and floor and M.material(w.ent(floor)).get("water", 1.0) < 0.1:
+            S.damage(w, floor, "trapped_moisture", 0.2, "{} placed on a wet floor".format(target))
     S.glog(w, "placed_on_wet_floor", item=target, cells=wet)

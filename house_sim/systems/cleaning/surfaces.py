@@ -878,8 +878,10 @@ def squeegee(ctx):
             S.add_face_soil(w, target, face, "water_spots", 0.15)
         out.append("{}: {}".format(face, E.describe(result, ctx)))
     toward = ctx.args.get("toward")
-    if toward and toward in w.s["entities"] and S.is_floor(w.ent(toward)):
+    if toward:
         from . import floors
+        require(S.is_floor(w.ent(toward)) and w.ent(toward)["location"] == w.root_room(target),
+                "toward must be the floor of this room", "argument")
         floors.wet_cells_near(w, toward, target, 0.3)
     ctx.data["seconds"] = 3.0 + len(faces) * E.area_of(rec) / 0.3
     return "Squeegeed {} ({})".format(target, "; ".join(out))
@@ -992,6 +994,8 @@ def rinse(ctx):
         require(drec.get("water_source"), "That has no running water", "precondition")
         require(physics.water_available(w, dest), "No water at that tap", "resource")
         if not held:
+            require(target == dest or trec.get("location") == dest,
+                    "Hold it under the tap (or put it in the basin) to rinse it", "precondition")
             ctx.obj(target, touch=True)
         sink_contamination(ctx, dest, target)
         if item_zone(w, target) == "toilet" and sink_zone(w, dest) != "toilet":
@@ -1175,6 +1179,24 @@ def toilet_flushed(w, toilet):
     water_use(w, 6.0)
 
 
+DRYING_HEAT_C = 50.0
+
+
+def heat_within_reach(w, target):
+    """Something to dry target by: the thing itself, what holds it or a thing within reach at DRYING_HEAT_C or more,
+    or a running heater or hair dryer."""
+    ents = w.s["entities"]
+    near = [target] + [e for e in w.ancestors(target) if e in ents]
+    for eid in near + [e for e in sorted(ents) if e not in near]:
+        rec = ents[eid]
+        temps = [v for v in (rec.get("temperature_c"), rec.get("internal_temp_c")) if isinstance(v, (int, float))]
+        blows = rec.get("on") and (rec.get("heater_type") or S.is_a(rec, "hair_dryer") or S.is_a(rec, "pet_dryer"))
+        if (blows or max(temps or [0.0]) >= DRYING_HEAT_C) and \
+                (eid in near or w.root_room(eid) == w.robot["room"] and geometry.reach_problem(w.s, eid) is None):
+            return True
+    return False
+
+
 @action("dry", params={"target": "entity", "tool": "?entity", "face": FACE_PARAM, "cells": "?list", "method": "?str:towel|buff|heat"},
         duration=lambda ctx: ctx.data.get("seconds", 8.0), energy=0.005, category="physical",
         doc="Towel-dry (or buff dry) an item, surface face, floor cells or the robot's own grippers (robot_hand) with a clean, "
@@ -1192,6 +1214,7 @@ def dry(ctx):
     if method == "heat":
         if target not in w.held_items():
             ctx.obj(target, touch=True)
+        require(heat_within_reach(w, target), "There is nothing hot to dry it by within reach", "precondition")
         key = M.material_key(trec)
         if key in ("leather", "suede", "faux_leather", "plastic", "eps_foam", "rubber", "vinyl") or trec.get("heat_sensitive"):
             S.damage(w, target, "heat_damaged", 0.5, "dried on heat")
