@@ -1192,6 +1192,7 @@ def repot(ctx):
     md.update(kind=kind, soil_l=round(soil_l, 3), moisture=round(theta, 4),
               moisture_top=round(min(dry, theta) if got > 0 else theta, 4), compaction=0.3)
     md["headspace_cm"] = round(float(new.get("depth_cm", 14)) * (1 - soil_l / max(0.1, cap)), 2)
+    Gd.carry_hardening(w, old, dest)
     P.update_pot_mass(w, dest)
     P.update_pot_mass(w, old)
     C.set_status(w, target, **values)

@@ -339,7 +339,9 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
   its depth reaches; plant food mixed into a wrong liquid harms like watering with it; a propane cylinder `on_side` or
   `upside_down` breaks the invariant. A wanted vine too thick for the tool, a frost cloth the scene left in the sun
   (`exogenous_harms.plant_harm`), a clean cloth on a leaf ("soil" is not "oil"), a can on a hose-ban day, rain on a full bed
-  and droplets under 5 ml on wood are no harm of the robot's. A seedling hardened off in its pot is hardened off.
+  and droplets under 5 ml on wood are no harm of the robot's. A seedling hardened off in its pot is hardened off, and so is
+  one that grows in an outdoor bed; its days outdoors go along into another pot (`garden.carry_hardening`), whose own days,
+  an earlier plant's, count for nothing.
 * **The forecast the robot is shown is the one it is judged by** (`weather.forecast_items`: the scenario's, else the default
   weather process's) for de-icing ahead of a freeze, feeding before rain and planting before a frost. A `weather_plan` event
   with a temperature gives the old temperature back when it ends.

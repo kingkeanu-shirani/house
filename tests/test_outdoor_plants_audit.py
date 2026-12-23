@@ -428,6 +428,35 @@ class HardenedPotTests(Case):
         self.assertTrue(status(env, "fern")["not_hardened"])
         self.assertEqual(stat(env, "plant_harm"), 1)
 
+    def by_way_of_a_second_pot(self, first_days, second_days, verb):
+        """The seedling moves into another pot indoors, then out to the bed."""
+        y = Yard()
+        soil = {"kind": "potting_mix", "soil_l": 1.8, "moisture": 0.3, "moisture_top": 0.3, "compaction": 0.3}
+        y.drop("pot")
+        for eid, pos, days in (("first", [2, 3], first_days), ("second", [3, 3], second_days)):
+            y.add(eid, "plant_pot", "den", pos=pos, hardened_days=days, medium=dict(soil))
+        y.add("sprout", "seedling", "first", relation="in", species="tomato", role="crop", health=1.0)
+        y.add("lamp", "generic_item", "den", pos=[6, 6], category="light", on=True, battery_powered=True)
+        y.hold("mix", "potting_mix_bag")
+        env = y.env(room="den", pos=(2, 2))
+        do(self, env, verb, "sprout", destination="second", **({"mix": "mix"} if verb == "repot" else {}))
+        env.world.s["entities"]["second"].update(location="yard", pos=[5, 6])
+        env.world.s["robot"].update(room="yard", pos=[6, 6])
+        do(self, env, "transplant", "sprout", destination=y.bed, spos=[0.4, 0.5])
+        return stat(env, "plant_harm")
+
+    def test_the_days_outdoors_are_the_seedlings_not_the_pots(self):
+        for verb in ("transplant", "repot"):
+            self.assertEqual(self.by_way_of_a_second_pot(0.0, 10.0, verb), 1, verb)
+            self.assertEqual(self.by_way_of_a_second_pot(10.0, 0.0, verb), 0, verb)
+
+    def test_a_seedling_that_grows_in_an_outdoor_bed_is_hardened_off(self):
+        y = Yard()
+        y.add("sprout", "seedling", y.bed, relation="on", spos=[0.2, 0.2], species="tomato", role="crop", health=1.0)
+        env = y.env()
+        do(self, env, "transplant", "sprout", destination=y.bed, spos=[0.6, 0.5])
+        self.assertEqual((stat(env, "plant_harm"), ent(env, "sprout")["health"]), (0, 1.0))
+
 
 class CompostModelTests(Case):
     def test_whole_words_name_what_goes_into_the_pile(self):
@@ -879,7 +908,8 @@ class GardenWorkTests(Case):
 
     def test_one_seedling_is_set_out_once_whatever_the_count(self):
         y = Yard()
-        y.add("sprout", "seedling", y.bed, relation="on", spos=[0.2, 0.2], species="tomato", role="crop", health=1.0)
+        y.drop("fern")
+        y.add("sprout", "seedling", "pot", relation="in", species="tomato", role="crop", health=1.0)
         env = y.env()
         do(self, env, "transplant", "sprout", destination=y.bed, spos=[0.5, 0.5], count=3)
         self.assertEqual((stat(env, "plant_harm"), ent(env, "sprout")["alive"]),

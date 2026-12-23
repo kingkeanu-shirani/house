@@ -14,6 +14,7 @@ Fidelity G/P-approx:
 * Germination depends on sowing depth (light-germinating seeds must stay at the
   surface), moisture and soil temperature; seeds wash out under a strong jet.
 """
+import copy
 import math
 
 from ...kernel.errors import require
@@ -779,8 +780,12 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
         candidates = None
     crop = source.get("species") if candidates else sow_rec.get("crop")
     p = profile(crop)
-    pot = w.s["entities"].get(source.get("location")) or {}         # a potted seedling hardens off in its pot
-    hardened = max(float(rec.get("hardened_days", 0.0)) for rec in (source, pot)) >= 7.0
+    grew_in = source.get("location") if candidates else source_id
+    grew = w.s["entities"].get(grew_in) or {}                       # a potted seedling hardens off in its pot
+    days_out = max(float(rec.get("hardened_days", 0.0)) for rec in (source, grew))
+    if C.is_type(grew, "garden_bed") and C.is_outdoor_room(w, C.room_of(w, source_id)):
+        days_out = max(days_out, 7.0)                               # it lives outside already
+    hardened = days_out >= 7.0
     created = []
     n = 1 if candidates else min(max(1, int(count or 1)), int(sow_rec.get("seedlings", 0)))
     for i in range(n):
@@ -796,6 +801,8 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
             m["location"], m["relation"] = dest_id, "in"
             for key in ("spos", "pos", "held_hand"):
                 m.pop(key, None)
+            carry_hardening(w, grew_in, dest_id)
+            m["hardened_days"] = days_out
         else:
             require(C.is_type(dest, "garden_bed"), "Transplant into a pot or a bed", "argument")
             x = base[0] + i * float(spacing_cm or p.get("spacing_cm", 30)) / 100.0
@@ -1296,6 +1303,15 @@ def _has_seedlings(w, cid, rec, holders=None):
     if holders is not None:
         return cid in holders
     return bool(C.kids_of_type(w, cid, ["seedling", "nursery_plant"]))
+
+
+def carry_hardening(w, old_id, new_id):
+    """The days outdoors are the plant's, kept on what it grows in: they go along into another pot, which has none of
+    its own (an earlier plant's days harden nothing)."""
+    old, new = w.s["entities"].get(old_id) or {}, w.mut(new_id)
+    for key, none in (("_harden_log", {}), ("hardened_days", 0.0)):
+        if key in old or key in new:
+            new[key] = copy.deepcopy(old.get(key, none))
 
 
 def harden_step(w, days, t_air, sun):
