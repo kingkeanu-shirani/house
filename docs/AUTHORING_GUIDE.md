@@ -10,8 +10,9 @@ Tools:
   success, plausible-wrong behaviors, protected side effects, conditional branches, user-sim needs). Run
   `python tools/make_batches.py` first: it writes the git-ignored `catalog/analysis/batches/`.
 - `python -m house_sim --check FILE --workers 2 [--ids ID ...] [--seeds 0]` — verify (all 5 seeds by default; a
-  schema-4 spec: its coverage seeds at `--level standard`, with `--level quick|full`, `--heldout N`, `--json OUT`,
-  `--no-cache` and the debugging options `--battery`, `--mustpass`, `--modes`; docs/KERNEL_API.md "Verification core").
+  schema-4 spec: its coverage seeds at `--level standard`, with `--level quick|full`, `--json OUT`,
+  `--no-cache` and the debugging options `--battery`, `--mustpass`, `--modes`, `--heldout N`; docs/KERNEL_API.md
+  "Verification core").
 - `python tools/show_house.py SEED [room ...]` — ASCII room grids; `python -m house_sim --describe ACTION`.
 
 ## Non-negotiable rules

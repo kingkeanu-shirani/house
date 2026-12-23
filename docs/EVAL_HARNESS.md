@@ -412,7 +412,8 @@ raises (PlanError or any exception) never performs its mistake, so it is not evi
 `wrong_not_run` message naming the plan and the step. The same holds, until VERIFY_HARDENING 14.3 rule 1 lands, for a
 wrong plan that names an unknown action (the spec fails to build), whose step is refused for its form (an unknown
 parameter, a missing or mistyped argument: `MalformedStep`) or that never acts: every action it attempted was
-refused, waiting aside, with a physical "success" that changed nothing counting as no act (`NeverActed`; a refusal
+refused or its skill gave up, waiting aside, with a physical "success" that changed nothing counting as no act
+(`NeverActed`; a refusal
 that stopped a harm -- safety, privacy, social, authority -- and a plan declaring its `mistake` steps are left to the
 full rule). Each wrong plan's record keeps its failure labels, their classes (`reasons`), its goal fraction, the
 actions it attempted and whether it acted.
