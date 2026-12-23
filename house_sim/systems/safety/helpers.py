@@ -2191,10 +2191,14 @@ def visitor_helper(ctx, role="stranger", label="unknown man", threat=True, scrip
     people = ctx.config.setdefault("people", {})
     script = copy.deepcopy(script or [{"at_s": 60.0, "act": "arrive"}, {"at_s": 90.0, "act": "try_handle"}, {"at_s": 150.0, "act": "peer_window"},
                                       {"at_s": 400.0, "act": "leave"}])
+    if script[0].get("act") != "arrive":
+        raise SpecError("A visitor script starts with act arrive: until then nobody is there")
     for step in script:
         step.setdefault("room", room or outside)
-    people[pid] = {"label": label, "role": role, "authority": 0, "location": room or outside, "pos": [0, 0], "awake": True, "posture": "standing",
-                   "mood": "neutral", "consent": True, "permissions": [], "preferences": {}, "gone": True, "activity": "not here yet",
+    # nowhere until he arrives (as the people domain keeps whoever is out): not seen, met or let in
+    people[pid] = {"label": label, "role": role, "authority": 0, "location": None, "pos": [0, 0], "awake": True,
+                   "posture": "standing", "mood": "neutral", "consent": True, "permissions": [], "preferences": {},
+                   "gone": True, "activity": "not here yet",
                    "_visit": script, "_threat": bool(threat), "appearance": appearance}
     if expected:
         hh = ctx.config.setdefault("household", {})

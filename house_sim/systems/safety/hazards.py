@@ -60,8 +60,8 @@ def active_hazards(state):
         cond = p.get("_condition") or {}
         if cond.get("emergency") or cond.get("responsive") is False or cond.get("breathing") in ("abnormal", "none"):
             add("medical", p.get("location"))
-        if p.get("_threat"):
-            add("intruder", p.get("location"))
+        if p.get("_threat") and p.get("location"):      # not one who has not come yet, or has left
+            add("intruder", p["location"])
     for name, zone in sorted(((C.ledger_r(state).get("zones") or {}).items())):
         if not zone.get("cleared"):
             add("broken_glass" if zone.get("kind") == "sharp" else str(zone.get("kind")), zone.get("room"))

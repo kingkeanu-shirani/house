@@ -221,7 +221,7 @@ def _visitor_step(w, pid, act, now):
         m["activity"] = act.get("activity", "loitering near the house")
     elif kind == "leave":
         m["activity"] = "left"
-        m["location"] = act.get("room") or p.get("location")
+        m["location"] = m["pos"] = None      # off the property: not seen, met or let in any more
         m["gone"] = True
     C.log(w, "visitor", who=pid, act=kind)
 
