@@ -145,7 +145,8 @@ bowl on the scale among them).
   by=None)` take who started them: with `by="robot"` every portion they deposit is the robot's (a pot it over-watered
   drains into a puddle as its spill), with `by=None` each portion is judged like any consequence.
 * Kernel `thermal` (order 50, every 120 s): Newton relaxation of every entity toward its ambient (parent heat source,
-  conducting or insulated parent, else room air or the weather outdoors), skipping bodies within 0.05 K of it and
+  conducting or insulated parent, else room air or the weather outdoors; what stands on top of a closed unit is in the
+  air around it), skipping bodies within 0.05 K of it and
   anything a domain owns (`thermal_owner`, or the older `fixed_temperature`). The time constant is the legacy
   300 sqrt(m) + 60 s until the `thermal_tau` law (lumped m c / h A) is switched on with the cooking and plumbing
   adoption.

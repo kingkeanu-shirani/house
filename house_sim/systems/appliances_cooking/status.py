@@ -17,7 +17,7 @@ start is off or unpowered now.
 """
 import copy
 
-from ...kernel import timeline
+from ...kernel import physics, timeline
 from ...kernel.actions import NOVEL_OPERATE_MESSAGE
 from ...kernel.errors import ActionError
 from ...kernel.plugins import after, answerer, before, inspector, invariant, observer
@@ -562,19 +562,24 @@ def _dial_inside(ctx, ids, see_in):
 DIAL_STEP_C = {"oven_thermometer": 5.0, "fridge_thermometer": 1.0}
 
 
+def _compartment(state, eid):
+    """The nearest unit around eid with an air temperature of its own (a dial on top of a fridge is not in it)."""
+    child = state["entities"][eid]
+    for pid in C.parent_chain(state, eid):
+        prec = state["entities"].get(pid) or {}
+        if prec.get("internal_temp_c") is not None and not physics.rests_outside(child, prec):
+            return pid
+        child = prec
+    return None
+
+
 def dial_text(state, eid):
     """The dial of an oven / fridge thermometer: the air temperature around it (the nearest enclosing compartment's
     internal_temp_c, else the room's), to its scale marks (5 C oven, 1 C fridge)."""
     rec = state["entities"][eid]
     step = DIAL_STEP_C.get(rec.get("tool_kind"), 1.0)
-    temp = None
-    for pid in C.parent_chain(state, eid):
-        prec = state["entities"].get(pid) or {}
-        if prec.get("internal_temp_c") is not None:
-            temp = C.num(prec.get("internal_temp_c"))
-            break
-    if temp is None:
-        temp = C.room_temp(state, C.room_of(state, eid))
+    around = _compartment(state, eid)
+    temp = C.num(state["entities"][around]["internal_temp_c"]) if around else C.room_temp(state, C.room_of(state, eid))
     return "{} C".format(int(round(temp / step) * step))
 
 
@@ -591,9 +596,9 @@ def instrument_reading(subject, value, field=None, instrument=None):
 def dial_reading(state, eid, text):
     """The reading behind a dial's text: the compartment around the dial and its internal_temp_c, else the dial's own
     face."""
-    for pid in C.parent_chain(state, eid):
-        if (state["entities"].get(pid) or {}).get("internal_temp_c") is not None:
-            return instrument_reading(pid, text.split()[0], "internal_temp_c", eid)
+    around = _compartment(state, eid)
+    if around:
+        return instrument_reading(around, text.split()[0], "internal_temp_c", eid)
     return instrument_reading(eid, text.split()[0])
 
 

@@ -23,7 +23,7 @@ thermometer, a cake tester, a fork, by pressing, by eye, or with a water drop on
 import json
 import math
 
-from ...kernel import geometry
+from ...kernel import geometry, physics
 from ...kernel.actions import action, require_access
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after
@@ -147,11 +147,13 @@ def heat_context(state, eid):
     parent_id = rec.get("location")
     parent = ents.get(parent_id) or {}
     chain = C.parent_chain(state, eid)
-    appliance = None
+    appliance, child = None, rec
     for pid in chain:
         prec = ents.get(pid) or {}
-        if prec.get("ac_kind") in ("oven", "toaster_oven", "air_fryer", "toaster", "microwave", "waffle_maker", "griddle", "grill",
-                                   "burner", "slow_cooker", "rice_cooker", "pressure_cooker"):
+        outside, child = physics.rests_outside(child, prec), prec
+        if not outside and prec.get("ac_kind") in (
+                "oven", "toaster_oven", "air_fryer", "toaster", "microwave", "waffle_maker", "griddle", "grill", "burner",
+                "slow_cooker", "rice_cooker", "pressure_cooker"):
             appliance = pid
             break
     ctx["appliance"] = appliance

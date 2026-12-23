@@ -106,7 +106,8 @@ def wring(ctx):
   `room_temperature(state, rid)`, `appliance_start(w, eid, program)`; appliance hooks
   `@hook("cycle_check:<type>")` (return an error string to refuse), `cycle_start:<type>`, `cycle_tick:<type>` (w, eid, dt),
   `cycle_complete:<type>`. Thermal: entities relax to their parent's `internal_temp_c` (ovens, fridges, burners),
-  a `conducts_heat` parent's temperature (pots), else room/outdoor temperature.
+  a `conducts_heat` parent's temperature (pots), else room/outdoor temperature. What stands `on` a container is outside it
+  (`rests_outside(entity, holder)`): a dish on top of a closed fridge is in room air, one `on` a grill grate is in its heat.
 * Geometry in `house_sim.kernel.geometry`: `CELL`=0.5 m, `grid_size`, `footprint`, `blocked_cells`, `hazard_cells`,
   `find_path`, `anchor`, `height_m`, `reach_problem`, `surface_spot`, `fits_inside`, `free_floor_cell`.
   Floor hazards: an entity with `floor_hazard` ("wet", "trip", "sharp", "fragile", "slip", ...) or room `wet_cells` /

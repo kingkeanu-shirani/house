@@ -504,7 +504,8 @@ def _uncovering(ctx, result):
 def _cold(state, eid):
     rec = state["entities"][eid]
     parent = state["entities"].get(rec.get("location")) or {}
-    if parent.get("internal_temp_c") is not None and C.num(parent.get("internal_temp_c")) <= 7.0:
+    if parent.get("internal_temp_c") is not None and C.num(parent.get("internal_temp_c")) <= 7.0 and \
+            not physics.rests_outside(rec, parent):
         return True
     return C.num(rec.get("temperature_c"), 21.0) <= 7.0
 

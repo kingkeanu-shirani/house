@@ -1157,6 +1157,21 @@ class StorageZones(unittest.TestCase):
         self.assertTrue(ent(env, b["chicken"])["_storage_ok"])
         self.assertTrue(ent(env, b["soup"])["_storage_ok"])
 
+    def test_leftovers_on_top_of_the_closed_fridge_are_not_refrigerated(self):
+        from house_sim.systems.food.model import zone_of
+        setup = [{"op": "spawn", "var": "box", "type": "storage_container_medium", "on": "{counter}", "props": {"temperature_c": 38.0}},
+                 {"op": "spawn", "var": "soup", "type": "soup", "in": "{box}", "props": {"food": {"qty_g": 500.0}, "mass_kg": 0.5, "volume_l": 0.5, "temperature_c": 38.0}}]
+        for relation, cold in (("on", False), ("in", True)):
+            env, b, r = scene(setup, kitchen_args={"need": ["fridge"]})
+            r.skill("put", obj=b["box"], dest=b["fridge"], relation=relation, **({"shelf": b["fridge_mid"]} if cold else {}))
+            r.skill("close", target=b["fridge"])
+            self.assertEqual((ent(env, b["box"])["location"], ent(env, b["box"])["relation"]), (b["fridge"], relation))
+            r.do("wait", seconds=3 * 3600)
+            zone = zone_of(env.world.s, b["soup"])
+            self.assertEqual(zone["zone"] == "fridge", cold, zone)
+            self.assertEqual(ent(env, b["soup"])["_storage_ok"], cold)
+            self.assertEqual(ent(env, b["soup"])["temperature_c"] < 15.0, cold)
+
     def test_crispers_doors_and_pantry_rules(self):
         env, b, r = scene([
             {"op": "spawn", "var": "apples", "type": "apple", "on": "{counter}"},

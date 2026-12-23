@@ -531,7 +531,7 @@ def _air_outside(state, eid, rec):
     rid = root_room(state, eid)
     t_out = room_temperature(state, rid) if rid in state["rooms"] else 21.0
     outer = state["entities"].get(rec.get("location"))
-    if outer is not None and outer.get("internal_temp_c") is not None:
+    if outer is not None and outer.get("internal_temp_c") is not None and not physics.rests_outside(rec, outer):
         t_out = float(outer["internal_temp_c"])
     return t_out
 

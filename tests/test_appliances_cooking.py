@@ -2824,6 +2824,27 @@ class RealisticPerceptionTests(unittest.TestCase):
         self.assertEqual(env.realism.knowledge.data[f["fridge"]]["fields"]["internal_temp_c"][0], 4)
         self.assertNotEqual(seen(env, f["fridge"]).get("internal_temp_c"), ent(env, f["fridge"])["internal_temp_c"])
 
+    def test_a_dial_on_top_of_the_fridge_reads_the_room(self):
+        from house_sim.systems.appliances_cooking import status
+        for relation, reads in (("on", "21 C"), ("in", "6 C")):
+            kit, f = self.fridge_kit(ajar=False)
+            kit.add("fridge_dial_1", "fridge_thermometer", f["fridge"], relation=relation)
+            kit.c["entities"][f["fridge"]]["internal_temp_c"] = 6.4
+            state = kit.env().world.s
+            self.assertEqual(status.dial_text(state, "fridge_dial_1"), reads)
+            subject = f["fridge"] if relation == "in" else "fridge_dial_1"
+            self.assertEqual(status.dial_reading(state, "fridge_dial_1", reads)["subject"], subject)
+
+    def test_food_on_top_of_a_hot_oven_does_not_bake(self):
+        from house_sim.systems.appliances_cooking import cook
+        for relation, mode in (("on", "air"), ("in", "oven")):
+            kit = Kit("electric_coil")
+            oven = kit.k["oven"]
+            kit.c["entities"][oven]["internal_temp_c"] = 200.0
+            kit.item("chicken_1", oven, relation=relation, label="chicken breast", size_m=[0.18, 0.1, 0.03], mass_kg=0.25,
+                     food={"kind": "chicken", "cat": "poultry"})
+            self.assertEqual(cook.heat_context(kit.env().world.s, "chicken_1")["mode"], mode)
+
     def test_probe_thermometer_reads_the_core_to_its_accuracy(self):
         kit = Kit("electric_coil")
         kit.add("probe_1", "instant_read_thermometer", "counter_2")
