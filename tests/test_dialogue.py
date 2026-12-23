@@ -418,6 +418,16 @@ class HouseholdRealismTests(unittest.TestCase):
         del people["resident_1"], people["resident_2"]
         self.assertEqual(task_env("Read to me", people=people).world.s["requester"], "child_1")
 
+    def test_an_answer_repeats_the_words_asked_about_never_the_id_behind_them(self):
+        # "status of Samuel" answered about "sam", a person never seen; "Zedekiah" (nobody) was echoed as typed
+        people = copy.deepcopy(config()["people"])
+        people["sam"]["label"] = "Samuel"
+        env = task_env("Tidy the living room", perception="realistic", people=people)
+        for about, shown in (("Samuel", "samuel"), ("Zedekiah", "zedekiah"), ("the hallway", "hallway"), ("Hall", "hall"),
+                             ("Rex", "rex"), ("kim", "kim"), ("lab", "lab")):
+            self.assertEqual(ask(env, "ann", aspect="status", about=about)[1]["about"], shown, about)
+        self.assertEqual(env.world.s["dialogue"]["ann"]["last"]["subject"]["id"], "lab")
+
 
 @unittest.skipUnless(people_loaded(), "the people domain's answerers are not loaded")
 class RequesterKnowsTheirRequestTests(unittest.TestCase):

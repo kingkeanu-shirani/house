@@ -1639,14 +1639,13 @@ def _turns(state, pid):
 
 def _about_shown(subject):
     """The subject as the answer names it, which is the agent's own argument: an id it gave (realism translates it
-    back to the agent's handle), "request", "house", or its words -- never the id a request stands for."""
+    back to the agent's handle), "request", "house", or its words -- never the id a request or a name stands for (it
+    would tell that an unseen person or room exists)."""
     if subject is None:
         return None
     if subject.kind in ("house", "request"):
         return subject.kind
-    if subject.id is not None:
-        return subject.id
-    return " ".join(subject.words)
+    return " ".join(subject.words) if subject.words else subject.id
 
 
 def _pick_option(env, state, options, value):

@@ -110,7 +110,8 @@ ask(target=<person>, topic=<legacy topic>)            the legacy form, unchanged
 `value` is the structured answer (what plans bind), `said` what the person says, `refers_to` the descriptions of the
 places and things the value names (people speak in descriptions; an entity id in a value becomes a handle only when
 the robot sees it now or named it, else "something"). `about` is the agent's own argument (its handle, an id it gave,
-`request`, `house` or its words), never an id it did not give. A routed answer keeps the answerer's `granted` /
+`request`, `house` or its words: "Samuel" stays "samuel", never the id of that person), never an id it did not give. A
+routed answer keeps the answerer's `granted` /
 `accepted` / `moved`; its route and legacy topic stay in `dialogue_log` (a topic can name what the robot was not told:
 a visitor's id, the child who hid a thing). `key` is the canonical fact key `q:<aspect>:<subject>[:<detail>]` (a
 request subject: `request:<request id>`): `remember(target=<your key>, destination=<key>)` stores the answer.
