@@ -18,8 +18,8 @@ Tests: `tests/test_people.py` and `tests/test_people_hardening.py` (section 14) 
 `HOUSE_SIM_STRICT=1` and in isolation with `HOUSE_SIM_DOMAINS=core,people`; also with every deferred physics law forced
 on. `tests/test_people_integrity.py` (no profit without the work, no charge for harm the robot did not do) needs all
 domains: its scenes have a fire, a dog, a table that tips.
-Examples: `tasks/authored/people__examples.json` (11 specs, all pass `--check` on seeds 0, 1, 2, 41, 97, also with
-forced realistic perception in room and geometric camera mode; 10 build a generation-2 house);
+Examples: `tasks/authored/people__examples.json` (11 specs; on seeds 0 and 41 ten pass `--check` and V-10424aa789320a-01
+fails G3, G5 and G8 at the standard level: a blind agent passes it on seed 0; 10 build a generation-2 house);
 `tasks/authored/people__perception.json` (4 realistic-perception specs, all pass `--check`, perceivability included,
 also with `--camera geometric`; 3 generation 2). Phase 1 (stabilise) after the independent review: section 12.
 
