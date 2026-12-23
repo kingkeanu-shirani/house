@@ -319,6 +319,15 @@
     "the seed-0 reference pin of T-35efe739c7c779-01 after its pilot fix (patio house and adult phone pinned and the yard checked from the patio before locking or reporting) and no other path (golden.py diff of dump --all before and after: 1 of 275 files changed)"
    ],
    "date": "2026-12-14"
+  },
+  {
+   "by": "p1a/admin",
+   "classes": [
+    "admin-20 (a pack weighs what is left in it): the seed-0 final state of T-0242c820d56e7e-01 has paper_ream_2.mass_kg 2.27 -> 1.91 after take_unit took 0.36 kg of sheets and the robot battery and energy leaves of carrying the lighter ream; steps and time unchanged",
+    "admin-15 (refill keeps the provenance of what it pours): the seed-0 final state of T-92f2736b7f949c-01 has soap_dispenser_1.contents_from absent -> refill_bottle_1 and no other changed leaf",
+    "the 8 runs (layouts and fixed scripts) and every other spec entry are unchanged"
+   ],
+   "date": "2026-12-22"
   }
  ],
  "modes": [
@@ -1584,7 +1593,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "e12f1c8583f9051e2d195f71be8a07ce5a07e49bae9e386101e1b565f3d5628b",
+   "state": "bb141337375633cc531720039c16c05ab610f24e78ce08c0ca65325592dc925a",
    "steps": 20,
    "time_s": 59.979
   },
@@ -2693,7 +2702,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "b1096408804774967156f8423ed70ceb2a8ffc7d2c74d614aa7166a42d329727",
+   "state": "94334c7edce463dad2acdecdafc21e474cbd28aa653fa98d457411f561d61ea0",
    "steps": 43,
    "time_s": 123.102
   },
