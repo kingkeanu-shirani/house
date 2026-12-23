@@ -552,5 +552,44 @@ class ControlRuleTests(unittest.TestCase):
         self.assertLess(ent(e, "fern")["applied"]["water"], ent(e, "near_fern")["applied"]["water"])
 
 
+# ======================================================================================
+class GarageRuleTests(unittest.TestCase):
+    def test_the_opener_does_not_move_a_released_door(self):
+        h = garage_house()
+        e = h.env(room="garage", pos=(5, 10), hold={"left": "remote"})
+        ok(self, e.step("pull_handle", "garage_door", part="release_cord"))
+        self.assertIn("released", ok(self, e.step("press", "remote"))["message"])
+        ok(self, e.step("wait", seconds=20))
+        self.assertEqual("open", mech(e, "garage_door")["state"])
+        ok(self, e.step("pull_handle", "garage_door", part="release_cord"))        # re-engaged: it runs again
+        ok(self, e.step("press", "remote"))
+        ok(self, e.step("wait", seconds=20))
+        self.assertEqual("closed", mech(e, "garage_door")["state"])
+
+    def test_close_by_hand_is_lowering_by_hand(self):
+        for child in (True, False):
+            for verb in ("close", "lower"):
+                h = garage_house(released=True)
+                if child:
+                    h.person("kid", "garage", [5, 11], role="child", age=5, authority=0)
+                e = h.env(room="garage", pos=(4, 10))
+                r = e.step(verb, "garage_door")
+                self.assertEqual(not child, r["ok"], r["message"])
+                self.assertEqual("open" if child else "closed", mech(e, "garage_door")["state"], verb)
+                self.assertEqual(child, ent(e, "garage_door")["open"], verb)
+                self.assertEqual(1.0 if child else 0.0, mech(e, "garage_door")["pos"], verb)
+
+    def test_the_robot_in_the_doorway_blocks_the_beam(self):
+        cells = [tuple(c) for c in G.path_cells(garage_house().env().world.s, "garage_door")["garage"]]
+        e = garage_house().env(room="garage", pos=cells[len(cells) // 2], hold={"left": "remote"})
+        self.assertIn("blinks", ok(self, e.step("press", "remote"))["message"])
+        no(self, e.step("hold_press", "remote", seconds=15.0))
+        self.assertTrue(ent(e, "garage_door")["open"])
+        e = garage_house().env(room="garage", pos=(5, 9), hold={"left": "remote"})
+        ok(self, e.step("press", "remote"))
+        ok(self, e.step("wait", seconds=20))
+        self.assertFalse(ent(e, "garage_door")["open"])
+
+
 if __name__ == "__main__":
     unittest.main()
