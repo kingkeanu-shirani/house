@@ -1106,6 +1106,14 @@ class HarnessTests(unittest.TestCase):
         self.assertFalse(record["success"])
         self.assertAlmostEqual(record["goal_fraction"], 0.0)
 
+    def test_a_goal_that_holds_only_at_the_start_makes_a_schema_4_episode_vacuous(self):
+        """Done declared at once is doing nothing too: the goal is gone before the idle run's first sample at 60 s."""
+        spec = book_spec(success=[{"label": "early", "pred": {"path": "time_s", "op": "lt", "value": 50}}])
+        record, extra = self.run_one(spec, _Script([]))
+        self.assertIsNone(extra["error"])
+        self.assertTrue(record["success"], record["failures"])
+        self.assertTrue(record["vacuous"])
+
     def test_holding_the_book_fails_on_the_ledger_in_a_real_episode(self):
         """The schema-4 ending in a real episode: a legacy evaluate() would only see the goal unmet; finish sees the house."""
         from house_sim.tasks.runner import build

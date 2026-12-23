@@ -112,8 +112,8 @@ class HouseTaskEnv(object):
         env = HouseEnv(config, task, house_seed, perception=PERCEPTION, camera=self.camera, trace=False,
                        observe_on_step=True)
         run.episode_start(env, self.spec, config, task, house_seed, PERCEPTION, env.camera_mode)
-        self._env, self._task, self._seed, self._over = env, task, house_seed, False
         self._vacuous = run.episode_vacuous(self.spec, config, task, house_seed, PERCEPTION, env.camera_mode)
+        self._env, self._task, self._seed, self._over = env, task, house_seed, False
         self._steps = 0
         self._max = int(task.get("step_budget", 400))
         if self.max_steps is not None:

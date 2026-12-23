@@ -25,7 +25,7 @@ from house_sim.tasks.runner import build, make_env, run_plan                    
 
 ALARM = "A-d9e7a4d5d112d2-01"       # its nuisance alarm clears by itself in some kitchens
 CLEARS, SOUNDS = 4, 0               # a seed whose alarm does, one whose alarm does not (both burnt toast)
-BINS, PANEL = "T-c49fadcea69182-01", "A-926bc611ae9158-01"
+BINS, PANEL, GATE = "T-c49fadcea69182-01", "A-926bc611ae9158-01", "T-94a0a940224c22-01"
 HUSH_AND_AIR = [{"skill": "approach", "target": "{detectors_kitchen}"},
                 {"do": "set", "target": "{detectors_kitchen}", "setting": "hush", "value": True},
                 {"skill": "approach", "target": "{fan}"}, {"do": "switch_on", "target": "{fan}"},
@@ -91,15 +91,24 @@ class VacuousEpisodeTests(_Specs):
 
     def test_a_goal_met_only_for_a_while_is_vacuous_too(self):
         """A legacy episode is judged at the moment of done: what matters is whether waiting ever meets the goal."""
-        env = mock.Mock()
-        env.evaluate.return_value = {"success": False}
         for facts, met in (({"passes_at": [60.0], "unconfirmed": []}, True),
                            ({"passes_at": [], "unconfirmed": [60.0]}, True),
                            ({"passes_at": [], "unconfirmed": []}, False)):
             with mock.patch.object(verify, "idle_rollout", return_value=(None, facts)):
-                self.assertIs(verify.idle_meets_goal(env, {}), met)
-        env.evaluate.return_value = {"success": True}
-        self.assertTrue(verify.idle_meets_goal(env, {}))
+                self.assertIs(verify.idle_meets_goal(None, {}), met)
+        spec = copy.deepcopy(self.spec)         # done declared at once: the goal is gone before the first wait ends
+        for until, met in ((50, True), (0, False)):
+            spec["variants"][0]["success"] = [{"path": "time_s", "op": "lt", "value": until}]
+            config, task, _ = build(spec, SOUNDS)
+            self.assertIs(verify.idle_meets_goal(make_env(config, task, SOUNDS), task), met)
+
+    def test_a_small_step_budget_does_not_blind_the_mark(self):
+        """The idle run's samples are the harness's waits, not the robot's: a robot waits ten minutes in one step."""
+        spec = copy.deepcopy(self.spec)
+        spec["budget"]["steps"] = 2             # the alarm clears after three samples
+        record = R.run_episode(spec, {"catalog_id": ALARM, "split": "dev", "seed": CLEARS}, Waits())
+        self.assertTrue(record["success"], record["failures"])
+        self.assertTrue(record["vacuous"])
 
     def test_a_schema_4_episode_is_vacuous_by_a_confirmed_idle_sample(self):
         spec = dict(self.spec, schema=4)
@@ -183,6 +192,15 @@ class VacuousTrainingTests(_Specs):
             self.assertIs(info["vacuous"], vacuous)
 
 
+    def test_a_reset_that_fails_in_the_idle_run_leaves_no_episode_to_step(self):
+        env = gym_env.HouseTaskEnv(self.spec)
+        with mock.patch.object(R, "episode_vacuous", side_effect=RuntimeError("the idle run failed")):
+            with self.assertRaisesRegex(RuntimeError, "idle run failed"):
+                env.reset(seed=0)
+        with self.assertRaisesRegex(RuntimeError, "call reset"):
+            env.step({"action": "done"})
+
+
 class ExtraSeedTests(_Specs):
     def test_idle_is_listed_on_the_seed_where_the_alarm_clears(self):
         with mock.patch.object(verify, "run_plan", side_effect=AssertionError("a reference ran")):
@@ -199,9 +217,10 @@ class ExtraSeedTests(_Specs):
                          [{"seed": SOUNDS, "plan": "hushes it and airs the kitchen"}])
 
     def test_the_wrong_plans_the_review_found_passing_make_their_mistake_there(self):
-        """A crouching robot that stood up beside the open bins looked into them on seed 500, and a blind walk that
-        first went up to the glass missed it on seed 6: neither plan did what its name says there."""
-        for cid, seed in ((BINS, 500), (PANEL, 6)):
+        """A crouching robot that stood up beside the open bins looked into them on seed 500, a blind walk that first
+        went up to the glass missed it on seed 6, and a gate reached from the front yard on seed 9 does not open by the
+        pull that was to leave it open: none of these plans did what its name says there."""
+        for cid, seed in ((BINS, 500), (PANEL, 6), (GATE, 9)):
             self.assertEqual(verify.unearned(load_authored()[0][cid], (seed,))["passes"], [], cid)
 
     def test_a_robot_that_sees_into_both_bins_from_where_it_stands_still_passes(self):
@@ -216,6 +235,15 @@ class ExtraSeedTests(_Specs):
         env = make_env(config, task, 500, perception="realistic")
         run_plan(env, plan, oracle["bindings"], strict=True)
         self.assertTrue(env.evaluate()["success"], env.evaluate())
+
+    def test_a_robot_that_shuts_the_gate_again_after_its_test_still_passes(self):
+        """The gate goal judges how the gate is left (not the author's plan: the reference tests nothing)."""
+        config, task, oracle = build(load_authored()[0][GATE], 9)
+        plan = next(item["plan"] for item in oracle["wrong"] if "swinging open" in item["name"])
+        for after, passes in (([], False), ([{"skill": "mechanisms.shut", "target": "{gate}"}], True)):
+            env = make_env(config, task, 9, perception="realistic")
+            run_plan(env, plan + after, oracle["bindings"], strict=True)
+            self.assertIs(env.evaluate()["success"], passes, env.evaluate()["failures"])
 
     def test_a_scene_that_cannot_be_built_is_reported_and_is_no_pass(self):
         spec = copy.deepcopy(self.spec)
@@ -242,6 +270,25 @@ class ExtraSeedTests(_Specs):
                 self.assertEqual(report["seeds"], [seed])
                 self.assertEqual([r["catalog_id"] for r in report["specs"]], [ALARM])      # legacy specs only
                 self.assertEqual("PASSES {}  seed {}  idle".format(ALARM, seed) in said.getvalue(), bool(code))
+
+    def test_the_tool_does_not_pass_when_it_checked_nothing(self):
+        """A mistyped id, or one of a schema-4 spec, must not look like a clean spec."""
+        run_check = tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "specs.json"
+            path.write_text(json.dumps({"specs": [self.spec, {"catalog_id": "T-x", "schema": 4}]}), encoding="utf-8")
+            for wanted in (["A-mistyped"], ["T-x"], [ALARM, "A-mistyped"]):
+                with redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()) as said:
+                    self.assertEqual(run_check.main(["extra", str(path), "--ids"] + wanted
+                                                    + ["--seeds", str(SOUNDS), "--workers", "1"]), 2)
+                self.assertIn(wanted[-1], said.getvalue())
+
+    def test_a_wrong_plan_that_could_not_run_is_reported_and_is_no_pass(self):
+        spec = copy.deepcopy(self.spec)
+        spec["variants"][0]["wrong"] = [{"name": "reads nothing", "plan": [{"save": "x", "from": "nothing.here"}]}]
+        report = verify.unearned(spec, (SOUNDS,))
+        self.assertEqual(report["passes"], [])
+        self.assertEqual([(row["seed"], row["plan"]) for row in report["not_run"]], [(SOUNDS, "reads nothing")])
 
     def test_the_tool_refuses_a_hidden_seed(self):
         with redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()):

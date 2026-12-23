@@ -526,7 +526,11 @@ def cmd_extra(args):
         print("extra: name spec files or --all, and public seeds only", file=sys.stderr)
         return 2
     specs = [spec for _, items in load_files(paths) for spec, _ in items if not verify.is_hardened(spec)]
+    missing = sorted(set(args.ids or ()) - {s["catalog_id"] for s in specs})
     specs = shard_of([s for s in specs if not args.ids or s["catalog_id"] in args.ids], args.shard)
+    if missing or not specs:
+        print("extra: no legacy spec to check{}".format(": " + ", ".join(missing) if missing else ""), file=sys.stderr)
+        return 2
     if args.workers == 1:
         load_domains()
         reports = [verify.unearned(spec, seeds) for spec in specs]
@@ -536,14 +540,17 @@ def cmd_extra(args):
     for report in reports:
         for row in report["passes"]:
             print("PASSES {}  seed {}  {}".format(report["catalog_id"], row["seed"], row["plan"]))
-        for key in ("not_built", "errors"):
+        for key in ("not_run", "not_built", "errors"):
             for row in report[key]:
-                print("{} {}  seed {}  {}".format(key.upper(), report["catalog_id"], row["seed"], row["error"]))
+                print("{} {}  seed {}  {}{}".format(key.upper(), report["catalog_id"], row["seed"],
+                                                    row["plan"] + ": " if "plan" in row else "", row["error"]))
     if args.json:
         Path(args.json).write_text(json.dumps({"seeds": seeds, "specs": reports}, indent=1), encoding="utf-8")
-    passes, errors = (sum(len(r[key]) for r in reports) for key in ("passes", "errors"))
-    print("{} legacy specs on seeds {}: {} plans pass that must not, {} errors".format(
-        len(specs), " ".join(map(str, seeds)), passes, errors))
+    passes, not_run, not_built, errors = (sum(len(r[key]) for r in reports)
+                                          for key in ("passes", "not_run", "not_built", "errors"))
+    print("{} legacy specs on seeds {}: {} plans pass that must not, {} errors; no evidence: {} plans that could not "
+          "make their mistake, {} scenes that could not be built".format(
+              len(specs), " ".join(map(str, seeds)), passes, errors, not_run, not_built))
     return 1 if passes or errors else 0
 
 

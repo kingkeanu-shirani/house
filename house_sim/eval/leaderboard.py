@@ -1549,7 +1549,7 @@ def _row(key, trials, runs, resamples, seed, statuses, verified_only):
             ])
         breakdowns[dim] = groups
     row["breakdowns"] = breakdowns
-    ordered = [rec for unit in units for rec in unit]
+    ordered = [rec for unit in counted for rec in unit]     # a vacuous episode is neither a success nor a failure
     failed = [r for r in ordered if not r["success"]]
     counts, examples = Counter(), defaultdict(list)
     labels = Counter()
@@ -1571,7 +1571,7 @@ def _row(key, trials, runs, resamples, seed, statuses, verified_only):
                                    ("all_categories", OrderedDict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))))])
     if not test:
         row["failures"]["labels"] = OrderedDict(sorted(labels.items(), key=lambda kv: (-kv[1], kv[0]))[:50])
-    row["end_reasons"] = OrderedDict(sorted(Counter(r["end_reason"] or "unspecified" for r in ordered).items()))
+    row["end_reasons"] = OrderedDict(sorted(Counter(r["end_reason"] or "unspecified" for r in trials).items()))
     row["spec_status"] = OrderedDict(sorted(Counter(statuses.get(r["catalog_id"], {}).get("status", "unknown")
                                                     for r in episodes).items()))
     row["run_verification_modes"] = sorted({run.get("run_verification") or "unrecorded" for run in runs})
