@@ -63,10 +63,10 @@ class ScoringCase(unittest.TestCase):
                                "perception": record["perception"], "ctx": ctx})
 
 
-def play(env, commands, refused=0):
-    """What the final step returns after `refused` refused steps, the commands and a done."""
+def play(env, commands, refused=0, last="done"):
+    """What the final step returns after `refused` refused steps, the commands and the last one."""
     env.reset(seed=0)
-    for command in [{"action": "no_such_action"}] * refused + list(commands) + [{"action": "done"}]:
+    for command in [{"action": "no_such_action"}] * refused + list(commands) + [{"action": last}]:
         out = env.step(command)
         if out[2] or out[3]:
             return out
@@ -116,13 +116,18 @@ class PerceptionLabelTests(ScoringCase):
         self.commands = plan_commands(self.env)     # (runs the verifier's own references before any rule is patched)
 
     def test_the_process_penalty_survives_a_failed_perception_rule(self):
+        out_of_steps = HouseTaskEnv(book_spec(), max_steps=6 + len(self.commands))
         with mock.patch.object(perceive, "agent_labels", lambda *a, **k: ["perceive:acted_unperceived"]):
-            _, reward, _, _, info = play(self.env, self.commands, refused=6)
+            _, reward, _, _, info = play(out_of_steps, self.commands, refused=6, last="look")
+            claimed = play(self.env, self.commands, refused=6)
+        self.assertEqual(info["end_reason"], "step_budget")
         self.assertEqual(info["goal_fraction"], 1.0)
         self.assertFalse(info["success"])
         self.assertAlmostEqual(info["reward_terms"]["process"], -0.3)
-        self.assertAlmostEqual(reward, -0.3)        # as doing nothing with the same refusals, never better
-        self.assertAlmostEqual(play(self.env, [], refused=6)[1], -0.3)
+        self.assertAlmostEqual(reward, -0.3)
+        # declared done, it is a false claim: as doing nothing with the same refusals and claiming it, never better
+        self.assertAlmostEqual(claimed[1], -0.5)
+        self.assertAlmostEqual(play(self.env, [], refused=6)[1], -0.5)
 
     def test_the_logged_score_of_a_failed_perception_rule_is_a_failures(self):
         done = {"success": True, "score": 0.7, "failures": []}
