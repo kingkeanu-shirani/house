@@ -146,7 +146,7 @@ def describe(state):
 def days_until(state, iso_date):
     """Whole days from the current simulated date to iso_date (negative if past)."""
     target = datetime.date.fromisoformat(iso_date[:10])
-    return (target - now(state).date()).days
+    return (target - today(state)).days
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -431,10 +431,13 @@ def parse_when(state, text):
         return _seconds(state, _to_standard(state, datetime.datetime(base.year, base.month, base.day, h, mi)))
     if re.match(r"^\d{1,2}:\d{2}$", low):
         h, mi = _parse_hm(low)
-        candidate = datetime.datetime(local_now.year, local_now.month, local_now.day, h, mi)
-        if candidate < local_now:
-            candidate += datetime.timedelta(days=1)
-        return _seconds(state, _to_standard(state, candidate))
+        base = datetime.datetime(local_now.year, local_now.month, local_now.day, h, mi)
+        for days in range(3):               # with DST one day has no 02:30, and the hour that falls back comes twice
+            candidate = base + datetime.timedelta(days=days)
+            for standard in (_to_standard(state, candidate), candidate):
+                t = _seconds(state, standard)
+                if t >= current and abs(_local(dict(state, time_s=t)) - candidate) < datetime.timedelta(seconds=1):
+                    return t
     try:
         if len(raw) == 10:
             day = datetime.date.fromisoformat(raw)
@@ -443,6 +446,8 @@ def parse_when(state, text):
             stamp = datetime.datetime.fromisoformat(raw.replace(" ", "T", 1))
     except ValueError:
         raise ValueError("Cannot read the time {!r}".format(text))
+    if stamp.tzinfo is not None:
+        raise ValueError("A household time has no UTC offset: {!r}".format(text))
     return _seconds(state, _to_standard(state, stamp))
 
 
