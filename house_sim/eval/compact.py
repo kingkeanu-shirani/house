@@ -16,6 +16,7 @@ MAX_DEPTH = 32          # deeper nesting is counted, not shown (observations nes
 NEAR_CELLS = 4          # about the arms' reach in half-metre cells
 FAR = 10 ** 6
 NAMED_FIRST = 4         # so many things the instruction names outrank what is merely within reach
+RECENT_FIRST = 8        # and so many just used or noted: a note may list more handles than there is room for
 MARK = 24               # room for the longest marker, its key and a comma
 RECORD = 60             # an object is worth showing from this size on (its label and one field more)
 GONE = object()         # not even a count of the value fits
@@ -39,6 +40,10 @@ COMMON_WORDS = frozenset("""
     these they thing this those to too under until up us use was we what when where which while who will with
     would you your
 """.split())
+
+# where a text may end: at a space, quote or bracket, a comma outside a number, or Chinese and Japanese punctuation
+# (no spaces there); not at a colon or slash, which stand inside ids ("q:which:drawer")
+ENDS = re.compile(r'[\s;|"()\[\]{}\u3001\u3002\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|(?<!\d),|,(?!\d)')
 
 OMITTED = "{} {} entities not listed; move closer or look to see them"
 SHORTENED = "+N more = left out; inspect, move closer, look or recall may show it"
@@ -66,8 +71,8 @@ def empty(v):
 
 
 def _prune(value, max_list=None, drop=True, depth=0):
-    """A copy without empty fields (drop), lists capped at max_list, floats rounded; non-finite floats become words
-    ("nan", "inf": JSON has no such numbers) and nesting below MAX_DEPTH a count."""
+    """A copy with lists capped at max_list, without empty fields and with floats rounded (drop); non-finite floats
+    become words ("nan", "inf": JSON has no such numbers) and nesting below MAX_DEPTH a count."""
     if isinstance(value, dict):
         if value and depth >= MAX_DEPTH:
             return {"...": "+{} more".format(len(value))}
@@ -83,7 +88,7 @@ def _prune(value, max_list=None, drop=True, depth=0):
         items = [_prune(v, max_list, drop, depth + 1) for v in value[:max_list]]
         return items + [_more(len(value) - len(items))] if len(value) > len(items) else items
     if isinstance(value, float):
-        return round(value, 3) if math.isfinite(value) else str(value)
+        return str(value) if not math.isfinite(value) else round(value, 3) if drop else value
     return value
 
 
@@ -93,16 +98,19 @@ def cut_text(text, limit, size=len, mark="...(+{} chars)"):
     if size(text) <= limit:
         return text
     keep = min(len(text), max(0, limit))
-    while keep > 0:
-        keep = max(text.rfind(c, 0, keep) for c in " \t\r\n;|\"()[]{}")
-        head = text[:max(0, keep)].rstrip()
+    ends = [m.start() for m in ENDS.finditer(text, 0, keep + 1)]
+    while ends:
+        end = ends.pop()
+        if end >= keep:
+            continue
+        head = text[:end].rstrip()
         if not head:
             break
         short = head + mark.format(len(text) - len(head))
         over = size(short) - limit
         if over <= 0:
             return short
-        keep -= over - 1        # a character less is at least one less in size
+        keep = end - over + 1       # a character less is at least one less in size
     short = mark.format(len(text))
     return short if size(short) <= limit else ""
 
@@ -156,7 +164,7 @@ def _fit_dict(value, limit, max_list=None):
     for key in sorted(kept, key=lambda k: cost[k] / WEIGHTS.get(k, 1)):
         share = room * WEIGHTS.get(key, 1) // left - _size(str(key)) - 2
         left -= WEIGHTS.get(key, 1)
-        if key == "visible_entities" and cost[key] > share:
+        if key == "visible_entities" and isinstance(value[key], dict) and cost[key] > share:
             short = dict(_front(list(value[key].items()), share, max_list)) if share >= MARK + 2 else GONE
         else:
             short = _fit(value[key], share, max_list)
@@ -171,8 +179,9 @@ def _fit_dict(value, limit, max_list=None):
 
 # ----- what matters ---------------------------------------------------------------------------------------------------
 def _ids(text):
-    """The words and ids of a text, which may be JSON: the n of an escaped line break is no part of the id after it."""
-    return set(re.findall(r"[\w-]+", re.sub(r"\\[bfnrt]", " ", text)))
+    """The words and ids of a text and the place of their last mention. The text may be JSON: the n of an escaped line
+    break is no part of the id after it."""
+    return {word: place for place, word in enumerate(re.findall(r"[\w-]+", re.sub(r"\\[bfnrt]", " ", text)))}
 
 
 def _words(text):
@@ -214,13 +223,15 @@ def _distance(record, entities, robot_pos):
 
 def _ranked(obs, entities, instruction, recent):
     """The handles in the order they are kept, and nearest first. Kept, nearest first in each group: held things and
-    dangers; what was just used or noted (recent) and the few things the instruction names best; what is within reach;
-    what shares a word with the instruction; the rest."""
+    dangers; the few things last mentioned in recent (just used or noted) and those the instruction names best; what is
+    within reach; what else is noted or shares a word with the instruction; the rest."""
     robot_pos = _dict(obs.get("robot")).get("pos") or [0, 0]
-    alerts = _ids(dumps([_prune(obs.get(k)) for k in ALERT_CHANNELS]))
+    alerts = set(_ids(dumps([_prune(obs.get(k)) for k in ALERT_CHANNELS])))
     alerts.update(str(h.get("source")) for h in _dict(obs.get("grid")).get("hazards") or ()
                   if isinstance(h, dict) and h.get("kind") not in MUNDANE_HAZARDS)
-    used, held = _ids(str(recent or "")), set(obs.get("holding") or ())
+    held, said = set(obs.get("holding") or ()), _ids(str(recent or ""))
+    last = {h: max(said.get(h, -1), said.get(h.replace("obj_", "", 1), -1)) for h in entities}  # a note may drop obj_
+    used = sorted((h for h in entities if last[h] >= 0), key=lambda h: (-last[h], h))
     here = _words(obs.get("room_id"))
     named = _forms(_words(instruction) - here)
     like = {h: _likeness(_dict(r), named, here) for h, r in entities.items()}
@@ -232,11 +243,11 @@ def _ranked(obs, entities, instruction, recent):
         if (far[handle] < 0 or handle in held or handle in alerts or fields.get("kind") in DANGER_KINDS
                 or any(fields.get(f) for f in DANGER_FIELDS)):
             return 0
-        if handle in asked or handle in used or handle.replace("obj_", "", 1) in used:  # notes often drop the obj_
+        if handle in asked or handle in used[:RECENT_FIRST]:
             return 1
         if far[handle] <= NEAR_CELLS or fields.get("location") in held:
             return 2
-        return 3 if like[handle] else 4
+        return 3 if like[handle] or handle in used else 4
 
     nearest = sorted(entities, key=lambda h: (far[h], h))
     return sorted(nearest, key=group), nearest
@@ -256,7 +267,7 @@ def compact_observation(obs, max_list=25, max_entities=80, max_chars=12000, inst
     cleaned = {handle: {k: v for k, v in record.items() if BORING.get(k, GONE) != v}
                if isinstance(record, dict) else record for handle, record in _dict(obs.get("visible_entities")).items()}
     ranked, nearest = _ranked(obs, cleaned, instruction, recent)
-    limit = max(1, int(max_entities))
+    most = limit = max(1, int(max_entities))
     while True:
         keep = set(ranked[:limit])
         trimmed = dict(obs)
@@ -271,11 +282,14 @@ def compact_observation(obs, max_list=25, max_entities=80, max_chars=12000, inst
         if limit <= 5:
             break
         limit = max(5, int(limit * 0.7))
-    everything = _prune(dict(obs, visible_entities={h: cleaned[h] for h in ranked}))
+    everything = _prune(dict(obs, visible_entities={h: cleaned[h] for h in ranked[:most]}))
     if max_chars < MIN_OBS_CHARS:
         return dumps({"...": "+{} more".format(len(everything))})
     note = {"shortened": SHORTENED}
-    note.update(_fit_dict(everything, max_chars - _size(note), max_list))
+    note.update(_fit_dict(everything, max_chars - _size(note) - (MARK if len(ranked) > most else 0), max_list))
+    if len(ranked) > most and "visible_entities" in note:       # those beyond max_entities count too
+        shown = {h: r for h, r in note["visible_entities"].items() if h != "..."}
+        note["visible_entities"] = dict(shown, **{"...": "+{} more".format(len(ranked) - len(shown))})
     return dumps(note)
 
 
@@ -289,7 +303,10 @@ def compact_message(message, limit):
     except (ValueError, RecursionError):
         value = None
     if isinstance(value, (dict, list)):
-        short = _fit(_prune(value, drop=False), limit - len(NARROW))
+        value = _prune(value, drop=False)
+        if _size(value) <= limit:       # only the spaces had to go
+            return dumps(value)
+        short = _fit(value, limit - len(NARROW))
         if short is not GONE:
             return dumps(short) + NARROW
     return cut_text(text, limit)

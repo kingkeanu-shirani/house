@@ -79,6 +79,28 @@ def half_tokens(string, source):
     return tokens(MARKER.sub(" ", string)) - source
 
 
+def untrue_count(shown, source):
+    """The first place where what is shown and the count of what is missing do not add up to the source, or None."""
+    if isinstance(shown, dict):
+        kept = {k: v for k, v in shown.items() if k not in ("...", "shortened")}
+        missing = len(source) - len(kept)
+        if shown.get("...", "+0 more") != "+{} more".format(missing):
+            return "{} of {} fields, {!r}".format(len(kept), len(source), shown.get("..."))
+        return next(filter(None, (untrue_count(v, source[k]) for k, v in kept.items())), None)
+    if isinstance(shown, list):
+        more = re.fullmatch(r"\.\.\.\(\+(\d+) more\)", str(shown[-1])) if shown else None
+        kept = shown[:-1] if more else shown
+        if len(kept) + (int(more.group(1)) if more else 0) != len(source):
+            return "{} of {} items, {!r}".format(len(kept), len(source), shown[-1:])
+        return next(filter(None, map(untrue_count, kept, source)), None)
+    if shown == source:
+        return None
+    more = re.search(r"\.\.\.\(\+(\d+) chars\)$", str(shown))
+    if more and source.startswith(shown[:more.start()]) and len(source) == more.start() + int(more.group(1)):
+        return None
+    return "{!r} for {!r}".format(shown, source)
+
+
 def strings(value):
     if isinstance(value, dict):
         for key, item in value.items():
@@ -281,6 +303,16 @@ class SelectionTests(unittest.TestCase):
         near = {"label": "vase", "pos": [1, 0], "location": "hall_1"}
         self.assertIn("obj_near", self.kept(dict(mugs, obj_near=near), instruction="wash the mugs"))
 
+    def test_a_note_full_of_handles_leaves_room_for_what_is_within_reach(self):
+        far = {"obj_far%05d" % i: {"label": "sock", "pos": [40 + i, 0], "location": "hall_1"} for i in range(60)}
+        near = {"obj_near%04d" % i: {"label": "jar", "pos": [1, i], "location": "hall_1"} for i in range(4)}
+        self.obs["visible_entities"].update(far, **near)
+        note = "socks seen: " + " ".join(sorted(far)) + '\n{"action": "inspect", "target": "obj_00000029"}'
+        shown = set(strict(C.compact_observation(self.obs, max_entities=20, recent=note))["visible_entities"])
+        self.assertLessEqual(set(near), shown)
+        self.assertIn("obj_00000029", shown, "the last command still counts first")
+        self.assertLessEqual(set(sorted(far)[-7:]), shown, "so do the things the note mentions last")
+
     def test_the_words_of_the_room_name_nothing_in_it(self):
         extra = {"obj_aaaaaaaa": {"label": "hall window", "pos": [90, 9], "location": "hall_1"}}
         self.assertNotIn("obj_aaaaaaaa", self.kept(extra, instruction="Find the keys in the hall"))
@@ -310,6 +342,9 @@ class PropertyTests(unittest.TestCase):
         source = tokens("\n".join(strings(C._prune(obs)))) | OWN_WORDS
         for string in strings(data):
             self.assertEqual(half_tokens(string, source), set(), string[:200])
+        if "shortened" in data:
+            whole = C._prune({k: v for k, v in obs.items() if k not in C.OBS_DROP})
+            self.assertIsNone(untrue_count(data, whole))
         return data
 
     def test_random_observations(self):
@@ -325,6 +360,18 @@ class PropertyTests(unittest.TestCase):
                 self.assertEqual(list(data), ["..."], case)
         self.assertGreater(short, 40, "most cases must reach the structural path")
 
+    def test_max_entities_holds_when_the_channels_are_shortened(self):
+        crowd = {"obj_%08x" % i: {"label": "mug", "pos": [i, 0]} for i in range(60)}
+        people = {"adult_%d" % i: {"label": "person " * 9} for i in range(300)}
+        for most in (1, 3, 40):
+            data = strict(C.compact_observation({"people": people, "visible_entities": crowd}, max_entities=most,
+                                                max_chars=9000))
+            self.assertIn("shortened", data)
+            shown = [h for h in data["visible_entities"] if h != "..."]
+            self.assertLessEqual(len(shown), most)
+            self.assertEqual(shown, sorted(crowd)[:len(shown)])
+            self.assertEqual(data["visible_entities"]["..."], "+{} more".format(60 - len(shown)))
+
     def test_random_messages(self):
         rng = random.Random("compact-message")
         for case in range(300):
@@ -337,7 +384,7 @@ class PropertyTests(unittest.TestCase):
             if len(whole) <= limit:
                 self.assertEqual(text, whole, case)
             elif text.endswith(C.NARROW):
-                strict(text[:-len(C.NARROW)])
+                self.assertIsNone(untrue_count(strict(text[:-len(C.NARROW)]), C._prune(value, drop=False)))
 
     def test_an_observation_the_old_renderer_showed_whole_is_byte_identical(self):
         rng = random.Random("compact-identity")
@@ -413,6 +460,33 @@ class MessageAndNoteTests(unittest.TestCase):
         self.assertEqual(data["..."], "+{} more".format(40 - len(shown)))
         self.assertGreater(len(shown), 2)
         self.assertTrue(all(data[k]["label"] == "mug" and data[k]["room"] == "kitchen_1" for k in shown))
+
+    def test_a_list_under_the_name_of_the_entities_is_a_list(self):
+        message = json.dumps({"visible_entities": ["obj_%08x" % i for i in range(100)], "room": "kitchen_1"})
+        data = strict(C.compact_message(message, 600)[:-len(C.NARROW)])
+        self.assertEqual((data["room"], data["visible_entities"][0]), ("kitchen_1", "obj_00000000"))
+        self.assertEqual(data["visible_entities"][-1], "...(+{} more)".format(101 - len(data["visible_entities"])))
+
+    def test_numbers_in_an_answer_keep_their_digits(self):
+        answer = {"co_fraction": 0.0004, "ph": 7.12345, "seen": ["obj_%08x" % i for i in range(100)]}
+        data = strict(C.compact_message(json.dumps(answer), 300)[:-len(C.NARROW)])
+        self.assertEqual((data["co_fraction"], data["ph"]), (0.0004, 7.12345))
+
+    def test_an_answer_that_only_loses_its_spaces_carries_no_remark(self):
+        answer = {"field_%d" % i: i for i in range(40)}
+        self.assertGreater(len(json.dumps(answer)), 600)
+        self.assertEqual(C.compact_message(json.dumps(answer), 600), C.dumps(answer))
+
+    def test_a_note_without_spaces_keeps_its_beginning(self):
+        handles = ["obj_%08x" % i for i in range(200)]
+        text = C.cut_text(",".join(handles), 1500)
+        self.assertGreater(len(text), 1400)
+        self.assertLessEqual(tokens(MARKER.sub("", text)), set(handles))
+        # "check the cups in the kitchen," in Chinese, which has no spaces
+        text = C.cut_text("\u68c0\u67e5\u53a8\u623f\u91cc\u7684\u676f\u5b50\uff0c" * 300, 1500)
+        self.assertGreater(len(text), 1400)
+        self.assertEqual(C.cut_text("paid 1,234,567 euros", 19), "paid...(+16 chars)")
+        self.assertEqual(C.cut_text("answer q:which:drawer now", 24), "answer...(+19 chars)")
 
     def test_plain_text_is_cut_between_words(self):
         self.assertEqual(C.compact_message("Walked  to\n[5, 7]", 600), "Walked to [5, 7]")
