@@ -345,10 +345,10 @@ class ExtentTests(unittest.TestCase):
             self.assertTrue(ent(e, eid)["open"])
 
     def test_wind_does_not_slam_a_door_that_is_wedged_open(self):
-        def run(wedged):
+        def run(wedged, **door):
             h = House()
             h.c["weather"]["wind_mps"] = 12.0
-            h.mech("back_door", None, None, open=True, locked=False, latched=False)
+            h.mech("back_door", None, None, open=True, locked=False, latched=False, **door)
             h.add("wedge", "door_wedge", "table")
             e = h.env(room="kitchen", pos=(6, 5), hold={"left": "wedge"})
             if wedged:
@@ -358,6 +358,7 @@ class ExtentTests(unittest.TestCase):
             return mech(e, "back_door").get("slams", 0)
         self.assertEqual(0, run(True))
         self.assertGreater(run(False), 0)
+        self.assertGreater(run(False, _closer_ok=False), 0)       # a broken closer holds nothing
 
     def test_a_repaired_drawer_opens_by_its_handle(self):
         def house(**hidden):

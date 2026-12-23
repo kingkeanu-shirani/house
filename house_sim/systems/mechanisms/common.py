@@ -997,12 +997,18 @@ def describe_agent(state, group, aid):
 
 
 def held_open(rec, now, w=None, eid=None):
-    """A prop, a hold-open setting/washer or someone holding it keeps a self-closer from closing
-    (mechanisms' propped_by/held_until/hold_open, safety's propped and wedges located at the door, navigation's
-    settings.hold_open); a broken closer (safety's ``_closer_ok`` false) does not close either."""
+    """What keeps a self-closer from closing: something holds the door open (propped_open), or the closer is broken
+    (safety's ``_closer_ok`` false)."""
+    return rec.get("_closer_ok") is False or propped_open(rec, now, w, eid)
+
+
+def propped_open(rec, now, w=None, eid=None):
+    """A prop, a hold-open setting/washer or someone holding it keeps the door open, against a closer, a draft or the
+    wind (mechanisms' propped_by/held_until/hold_open, safety's propped and wedges located at the door, navigation's
+    settings.hold_open)."""
     m = rec.get("mech") or {}
     if (m.get("propped_by") or m.get("hold_open") or rec.get("propped") or (rec.get("settings") or {}).get("hold_open")
-            or num(m.get("held_until"), -1) >= now or rec.get("_closer_ok") is False):
+            or num(m.get("held_until"), -1) >= now):
         return True
     if w is not None and eid is not None:
         ents = w.s["entities"]

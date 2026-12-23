@@ -60,13 +60,13 @@ def _closer_busy(w, eid, rec, now, wind):
             return True
     if wind >= 6.0 and "latched" in rec and not rec.get("latched") and C.kind_of(rec) in ("gate", "hinged_door", "double_door", "storm_door") \
             and any(C.is_outdoor(state, r) for r in C.door_rooms(state, eid)):
-        return not (rec.get("open") and C.held_open(rec, now, w, eid))
+        return not (rec.get("open") and C.propped_open(rec, now, w, eid))
     return False
 
 
 def _draft_possible(w, eid, rec, wind):
     """_draft gets past its early returns (it then rolls the draft's random draw)."""
-    if C.held_open(rec, w.s["time_s"], w, eid):
+    if C.propped_open(rec, w.s["time_s"], w, eid):
         return False
     rooms = set(C.door_rooms(w.s, eid))
     draft = any((w.s["entities"].get(wid) or {}).get("location") in rooms and (w.s["entities"].get(wid) or {}).get("open")
@@ -476,7 +476,7 @@ def _draft_windows(w, eid):
 
 
 def _draft(w, eid, rec, dt, wind, tick):
-    if C.held_open(rec, w.s["time_s"], w, eid):
+    if C.propped_open(rec, w.s["time_s"], w, eid):
         return
     rooms = set(C.door_rooms(w.s, eid))
     draft = False
@@ -511,7 +511,7 @@ def _draft(w, eid, rec, dt, wind, tick):
 
 
 def _wind(w, eid, rec, dt, wind, tick):
-    if rec.get("open") and C.held_open(rec, w.s["time_s"], w, eid):
+    if rec.get("open") and C.propped_open(rec, w.s["time_s"], w, eid):
         return                              # wedged, hooked back or held: the wind does not move it
     rng = tick.rng("wind:" + eid)
     leaves = C.leaf_state(rec)
