@@ -809,10 +809,14 @@ def _heating_pad(w, eid, rec, dt):
         return
     level = (rec.get("settings") or {}).get("level", "low")
     p = state["people"][user]
-    if rec.get("_on_body") not in (None, user):
-        m["on_body_s"] = 0.0            # another person's skin
-    m["_on_body"] = user
-    m["on_body_s"] = round(float(rec.get("on_body_s", 0.0)) + dt, 1)
+    # the heat each person's skin has taken: it recovers in the time it spends without the warm pad
+    now = C.now_s(state)
+    taken = dict(rec.get("_on_body") or {})
+    seconds, until = taken.get(user) or (0.0 if taken else float(rec.get("on_body_s", 0.0)), now - dt)
+    seconds = max(0.0, seconds - (now - dt - until)) + dt
+    taken[user] = [round(seconds, 1), now]
+    m["_on_body"] = taken
+    m["on_body_s"] = round(seconds, 1)
     awake_min, asleep_min = BURN_MIN.get(level, (600.0, 600.0))
     limit = (asleep_min if S.asleep(p) else awake_min) * 60.0
     if C.role(p) == "elderly" or C.is_child(p) or C.abilities(p).get("sensation") == "reduced":

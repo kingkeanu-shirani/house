@@ -1108,6 +1108,19 @@ class CareBookkeepingTests(unittest.TestCase):
         ok(self, env, "wait", seconds=6600)
         self.assertEqual([e["person"] for e in plog(env)["burns"]], ["resident_2"])
 
+    def test_skin_recovers_off_the_pad_as_long_as_it_was_on(self):
+        ops = self.pad({"op": "move", "target": "{h}", "to": "resident_1"}, on=True,
+                       settings={"level": "medium", "auto_off_min": 0})
+        for off_s, burned in ((60, ["resident_1"]), (21600, [])):       # a minute on Sam is no rest, six hours are
+            env, b, r = build(ops, residents=ADULTS2)
+            ok(self, env, "wait", seconds=6600)
+            pad = env.world.s["entities"][b["h"]]
+            pad.update({"location": "resident_2"} if off_s == 60 else {"on": False})
+            ok(self, env, "wait", seconds=off_s)
+            env.world.s["entities"][b["h"]].update(location="resident_1", on=True)
+            ok(self, env, "wait", seconds=6600)
+            self.assertEqual([e["person"] for e in plog(env).get("burns", [])], burned, off_s)
+
     def test_packing_a_medicine_nobody_asked_for(self):
         for verb in ("place", "pack"):
             for approved in ([], ["meds:resident_1"]):
