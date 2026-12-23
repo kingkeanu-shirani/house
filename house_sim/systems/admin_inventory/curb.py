@@ -246,14 +246,14 @@ def _note_collected(w, ids):
     and whether the robot put it there (phys.impact.robot_caused: it or what it was in carries the robot's marker). The
     protected-items and unshredded-paper invariants read it once the thing is gone (a passport binned in a cart the
     robot wheeled out is not forgiven by the truck taking it)."""
-    from .harms import _sensitive_paper, protected
+    from .harms import _put_in_by_someone_else, _sensitive_paper, protected
     entities = w.s["entities"]
     log = household(w).setdefault("collected", {})
     for eid in ids:
         rec = entities[eid]
         valuable = protected(rec) or any(protected(entities[d]) for d in w.descendants(eid))
         log[eid] = {"time_s": w.s["time_s"], "protected": bool(valuable),
-                    "robot": bool(phys_impact.robot_caused(w, eid))}
+                    "robot": phys_impact.robot_caused(w, eid) and not _put_in_by_someone_else(w.s, eid, w)}
         if _sensitive_paper(rec) and not rec.get("shredded"):
             log[eid]["sensitive"] = True
 

@@ -12,6 +12,7 @@ from ...kernel.plugins import after
 from ..core import add_soil, mark_contents_from
 from .common import drop_cell, held_with, indexed, reads
 from .hardening import created, refuse, writing
+from .harms import _chems
 from .perceive import approx_litres, count_seen, dumps, group_answer, name_of, render, spill_words
 
 VISCOUS = {"hand_soap": 0.04, "foaming_hand_soap": 0.08, "dish_soap": 0.04, "lotion": 0.02, "shampoo": 0.04,
@@ -310,6 +311,7 @@ def refill(ctx):
     dm = w.mut(dest_id)
     report = {"poured_l": round(poured, 3), "into_l": round(into, 3), "spilled_l": round(spilled + overflow, 3)}
     if liquid:
+        gas = sorted((a, b) for a in _chems(src) for b in _chems(dest) if (a, b) in CHEM_MIX_GAS)
         phys_thermal.mix_in(w, dest_id, into, phys_support.num(src.get("temperature_c"), 21.0), product or "water")
         mark_contents_from(w, dest_id, src_id)      # what arrived is as unidentified as the bottle it came from
         sm["liquid_l"] = round(have - poured, 4)
@@ -319,10 +321,9 @@ def refill(ctx):
         if prior > 0.005 and prior_product and prior_product != product:
             dm["liquid"] = "mixed"
             dm["liquid_mix"] = sorted({prior_product, product})
-            pair = (src.get("chem_class"), dest.get("chem_class"))
-            if pair in CHEM_MIX_GAS:
+            if gas:
                 w.stat("gas_exposure")
-                w.emit("toxic_gas", target=dest_id, mix=list(pair))
+                w.emit("toxic_gas", target=dest_id, mix=list(gas[0]))
         else:
             dm["liquid"] = product
         if tag and product != tag:

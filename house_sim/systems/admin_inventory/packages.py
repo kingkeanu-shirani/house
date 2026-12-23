@@ -179,7 +179,7 @@ def open_package(ctx):
 def _place_waste(ctx, items, destination):
     """Move loose packing items to destination: a container (stream-checked if it is a bin), surface or room floor."""
     w = ctx.w
-    require(destination != ctx.args["target"] and not any(destination == i or w.within(destination, i) for i in items),
+    require(destination != ctx.args["target"] and not w.within(destination, ctx.args["target"]),
             "Take the packing somewhere else than the parcel it came in", "argument")
     state = w.s
     moved = []

@@ -501,7 +501,7 @@ def collate(ctx):
     if ma.get("private") and not mb.get("private"):
         mb["private"], mb["owner"] = True, ma.get("owner")
     # the paper has no entity of its own any more: the harms that guard it follow it to its stack
-    admin_facts(w).setdefault("merged", {})[a] = {"into": b, "key": doc_keys(ma)[0]}
+    admin_facts(w).setdefault("merged", {})[a] = {"into": b, "key": ma.get("doc_key") or doc_keys(ma)[0]}
     release_from_hands(w, a)
     remove_from_orders(w, a)
     w.destroy(a)
