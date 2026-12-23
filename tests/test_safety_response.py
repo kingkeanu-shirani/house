@@ -611,8 +611,9 @@ class CleaningBiohazards(unittest.TestCase):
 
     def test_a_thing_with_a_like_name_is_no_tool_or_bag(self):
         for step, kind, spill in (("steam", "steaming_pitcher", "blood_spill"), ("scoop", "cabbage", "vomit_spill"),
-                                  ("scoop", "bread_slice", "vomit_spill"), ("vacuum", "robot_vacuum_dock", "blood_spill"),
-                                  ("steam", "steam_mop", "blood_spill"), ("scoop", "kitchen_trash_can", "vomit_spill"),
+                                  ("scoop", "bread_slice", "vomit_spill"), ("steam", "steam_mop", "blood_spill"),
+                                  ("vacuum", "robot_vacuum_dock", "blood_spill"),
+                                  ("scoop", "kitchen_trash_can", "vomit_spill"),
                                   ("vacuum", "handheld_vacuum", "blood_spill")):
             with self.subTest(step=step, kind=kind):
                 lab = self.lab(spill, liquid_l=0.0)
