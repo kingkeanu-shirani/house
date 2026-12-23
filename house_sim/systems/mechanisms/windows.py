@@ -74,7 +74,7 @@ def _move_upper(ctx, eid, value):
     require(C.kind_of(rec) == "sash_window", "Only a double-hung window has an upper sash", "precondition")
     if value > C.num(C.mget(rec, "upper_open_frac")):
         require(not rec.get("locked"), "The sash lock is engaged; unlock it first", "precondition")
-        require(not C.mget(rec, "tilted_in"), "The sash is tilted in; tilt it back first (push_handle part=tilt_in)")
+        require(not C.mget(rec, "tilted_in"), K.TILTED_IN)
         require(not C.hidden(rec).get("stuck"), "It will not budge; something is holding it (inspect it closely)")
     rm, mech = C.mut_mech(w, eid)
     mech["upper_open_frac"] = round(value, 3)

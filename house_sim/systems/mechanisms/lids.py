@@ -69,14 +69,27 @@ def _budges(ctx, need, capacity):
         need, capacity), "precondition")
 
 
+def screwed_on(rec):
+    return C.num(C.mget(rec, "turns_engaged", C.mget(rec, "turns_to_seat", 1.25))) > 0
+
+
 def check_unscrews(ctx, eid, via):
     """A screwed-on lid does not pull off; the ordinary `open` unscrews it (pressing or squeezing a child-resistant
     cap), with the torque `turn` would have."""
     rec = ctx.w.ent(eid)
-    if C.num(C.mget(rec, "turns_engaged", C.mget(rec, "turns_to_seat", 1.25))) <= 0:
+    if not screwed_on(rec):
         return
     require(via == "open", "The lid is screwed on; unscrew it (turn direction=ccw)", "precondition")
     _budges(ctx, breakaway_nm(rec), capacity_nm(ctx, rec, min(GRIP_N, C.grip_limit(ctx.w.s))))
+
+
+def break_free(ctx, eid, need):
+    """The first twist of a screwed-on lid that needed `need` N m: it is stuck no more, and a hard one splashes."""
+    w = ctx.w
+    C.mut_hidden(w, eid)["stuck_nm"] = 0.0
+    if need > 3.0 and C.num(w.ent(eid).get("liquid_l")) > 0 and C.speed(w) != "careful":
+        C.spill_out(w, eid, 0.03, why="the lid broke free suddenly")
+        C.tell(ctx, "The lid broke free suddenly and liquid splashed")
 
 
 def turn_lid(ctx, eid, direction, turns, push, grip_force_n, grip_aid, start, torque_limit, squeeze=False):
@@ -117,12 +130,8 @@ def turn_lid(ctx, eid, direction, turns, push, grip_force_n, grip_aid, start, to
         engaged = max(0.0, C.num(C.mget(rec, "turns_engaged", seat)) - float(turns))
         mech["turns_engaged"] = round(engaged, 3)
         mech["torque_nm"] = 0.0
-        hh = C.mut_hidden(w, eid)
-        hh["stuck_nm"] = 0.0
         rm["sealed"] = False
-        if need > 3.0 and C.num(rec.get("liquid_l")) > 0 and C.speed(w) != "careful":
-            C.spill_out(w, eid, 0.03, why="the lid broke free suddenly")
-            C.tell(ctx, "The lid broke free suddenly and liquid splashed")
+        break_free(ctx, eid, need)
         if engaged <= 0.0:
             K.open_shut(ctx, eid, 1.0, "normal", "turn")
             if ctx.realistic:

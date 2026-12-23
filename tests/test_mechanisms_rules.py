@@ -162,6 +162,36 @@ class EveryVerbTests(unittest.TestCase):
             self.assertEqual((0, 0), (stat(e, "collisions"), stat(e, "burns")), verb)
 
 
+    def test_an_oven_goes_on_baking_whatever_verb_opens_it(self):
+        if not loaded("appliances_cooking"):
+            return
+        for verb in ("open", "pull_handle"):
+            for type_name, state in (("range_oven", "running"), ("microwave", "paused")):
+                h = House()
+                h.add("machine", type_name, "kitchen", pos=[4, 0])
+                rec = h.c["entities"]["machine"]
+                rec["appliance"] = dict(rec["appliance"], state="running", remaining_s=600.0)
+                front = C.front_cells(h.env(room="kitchen", pos=(6, 8)).world.s, "machine")[1]
+                e = h.env(room="kitchen", pos=front[0])
+                ok(self, e.step(verb, "machine"))
+                self.assertEqual(state, ent(e, "machine")["appliance"]["state"], (verb, type_name))
+
+    def test_a_fridge_forced_shut_on_someone_pinches_once(self):
+        if not loaded("appliances_cooking"):
+            return
+        h = House()
+        h.add("fridge", "refrigerator", "kitchen", pos=[4, 4], open=True)
+        h.person("ann", "kitchen", [5, 3], using="fridge")
+        e = h.env(room="kitchen", pos=(4, 3))
+        no(self, e.step("push_handle", "fridge"), "using it")
+        ok(self, e.step("push_handle", "fridge", force="firm"))
+        self.assertEqual(1, stat(e, "injury"))
+        h.c["people"]["ann"].pop("using")
+        e = h.env(room="kitchen", pos=(4, 3))
+        ok(self, e.step("push_handle", "fridge", force="firm"))
+        self.assertEqual(0, stat(e, "injury"))
+
+
 # ======================================================================================
 class OtherLockTests(unittest.TestCase):
     def test_a_thumb_turn_is_no_way_in_from_the_yard(self):
@@ -330,6 +360,37 @@ class ExtentTests(unittest.TestCase):
         ok(self, e.step("push_handle", "win_living", extent=0.6))
         self.assertAlmostEqual(0.6, mech(e, "win_living")["open_frac"])
 
+    def test_a_sash_tilted_in_does_not_slide(self):
+        h = House()
+        h.mech("win_living", {"kind": "sash_window"}, open=False, locked=False)
+        for verb, args in (("pull_handle", {"extent": 0.8}), ("push_handle", {"extent": 0.8}), ("raise", {})):
+            e = h.env(room="living", pos=(2, 1))
+            ok(self, e.step("pull_handle", "win_living", part="tilt_in"))
+            no(self, e.step(verb, "win_living", **args), "tilt")
+            ok(self, e.step("push_handle", "win_living", part="tilt_in"))
+            ok(self, e.step("raise", "win_living", to_frac=0.5))
+            ok(self, e.step(verb, "win_living", **args))
+            self.assertGreaterEqual(mech(e, "win_living")["open_frac"], 0.8, verb)
+
+    def test_a_child_stop_below_the_sash_does_not_pull_it_down(self):
+        h = House()
+        stop = {"engaged": True, "limit_frac": 0.12}
+        h.mech("win_living", {"kind": "sash_window", "open_frac": 0.6, "child_stop": stop}, open=True, locked=False)
+        e = h.env(room="living", pos=(2, 1))
+        ok(self, e.step("push_handle", "win_living", extent=0.8))
+        self.assertEqual(0.6, mech(e, "win_living")["open_frac"])
+
+    def test_a_door_left_wide_enough_touches_nobody_in_the_doorway(self):
+        h = House()
+        h.person("ann", "bedroom", [0, 2])
+        e = h.env(room="hall", pos=(2, 2))
+        for extent, force in ((0.9, "normal"), (0.6, "firm")):
+            ok(self, e.step("push_handle", "door_bed", extent=extent, force=force))
+            self.assertEqual((0, 0), (stat(e, "injury"), stat(e, "collisions")), extent)
+        no(self, e.step("push_handle", "door_bed", extent=0.3), "in the way")
+        ok(self, e.step("push_handle", "door_bed", extent=0.3, force="firm"))
+        self.assertEqual(1, stat(e, "injury"))
+
     def test_nearly_shut_pinches_like_shut(self):
         for extent in (0.0, 0.004, 0.02):
             h = House()
@@ -376,6 +437,9 @@ class ExtentTests(unittest.TestCase):
             ok(self, e.step("raise", eid, part="security_bar"))
             ok(self, e.step("open", eid))
             self.assertTrue(ent(e, eid)["open"])
+        e = h.env(room="back", pos=(0, 1))                        # the bar lies inside: no way in from the yard
+        no(self, e.step("raise", "back_door", part="security_bar"), "other side")
+        no(self, e.step("open", "back_door"), "bar")
 
     def test_wind_does_not_slam_a_door_that_is_wedged_open(self):
         def run(wedged, **door):
@@ -426,6 +490,15 @@ class LidRuleTests(unittest.TestCase):
         self.assertTrue(ent(e, "jar")["open"])
         self.assertEqual((0.0, 0.0), (mech(e, "jar")["torque_nm"], mech(e, "jar")["turns_engaged"]))
         ok(self, self.jar({"stuck_nm": 4.0}, hold={"left": "pad"}).step("open", "jar"))   # the pad's grip
+
+    def test_a_lid_that_breaks_free_splashes_whatever_verb_unscrews_it(self):
+        for verb, args in (("turn", {"direction": "ccw"}), ("open", {})):
+            for stuck, spills in ((3.0, 1), (0.0, 0)):
+                e = self.jar({"stuck_nm": stuck}, hold={"left": "pad"})
+                ok(self, e.step(verb, "jar", **args))
+                self.assertTrue(ent(e, "jar")["open"])
+                self.assertEqual(spills, stat(e, "spills"), (verb, stuck))
+                self.assertAlmostEqual(0.4 - 0.03 * spills, ent(e, "jar")["liquid_l"])
 
     def test_a_child_resistant_cap_does_not_pull_off(self):
         h = House()

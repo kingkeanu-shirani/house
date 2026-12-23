@@ -102,7 +102,7 @@ def _open_to(ctx, eid, rec, extent, force, via, held_back=False):
     running = machine.get("state") == "running"
     require(not running or not machine.get("door_interlock", True), "The door is interlocked while running", "safety")
     K.open_shut(ctx, eid, extent, force, via, held_back=held_back)
-    if running:
+    if running and machine.get("requires_closed", True):         # an oven goes on baking with its door open
         _interrupt_cycle(ctx, eid)
 
 

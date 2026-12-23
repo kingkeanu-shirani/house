@@ -217,6 +217,7 @@ def shut(ctx, eid, force="normal", via="close", obstacles=None, **how):
     domain_hooks(ctx, eid, "close", BEFORE)
     if obstacles is None:
         obstacles = check_close(ctx, eid, force, via)
+    ctx.data["mech_obstacles"] = obstacles              # crush charges whom it pinches (cold._cold_closed does not)
     ctx.w.mut(eid)["open"] = False
     domain_hooks(ctx, eid, "close", AFTER, "Closed " + eid, keep=lambda order, _: order < CLOSE_ORDER)
     apply_close(ctx, eid, force, via, obstacles=obstacles, **how)
@@ -225,19 +226,26 @@ def shut(ctx, eid, force="normal", via="close", obstacles=None, **how):
 
 def move_extent(ctx, eid, extent, force, via):
     """An open closure moved to another opening (C.SHUT_FRAC or less is shut's). Wider, it does what opening does: the
-    window stop, who and what stands in its swing. Narrower, it meets a person or pet in the opening."""
+    window stop, who and what stands in its swing. Narrower than ROOMY_FRAC, it meets a person or pet in the opening."""
     w = ctx.w
     rec = w.ent(eid)
     current = C.num(C.mget(rec, "open_frac", 1.0), 1.0)
     if C.mget(rec, "track") == "derailed":
         raise ActionError(OFF_TRACK, "precondition")
+    require(not C.mget(rec, "tilted_in"), TILTED_IN)
     if extent > current + 1e-6:
+        if C.kind_of(rec) in C.WINDOW_KINDS:
+            require(not rec.get("locked"), "The sash lock is engaged; unlock it first")
+            if window_limit(rec) <= current:
+                C.tell(ctx, "A child window stop limits the opening")
+                return
         apply_open(ctx, eid, extent, force, via)
         domain_hooks(ctx, eid, "open", AFTER, "Opened " + eid, keep=lambda _, label: label in SWING_HOOKS)
         return
     if extent < current - 1e-6:
-        obstacles = check_close(ctx, eid, force, via, kinds=("agent", "user"))
-        crush(ctx, eid, obstacles, C.applied_n(w.s, force, "pull" if via == "pull" else "push"))
+        if extent < ROOMY_FRAC:
+            obstacles = check_close(ctx, eid, force, via, kinds=("agent", "user"))
+            crush(ctx, eid, obstacles, C.applied_n(w.s, force, "pull" if via == "pull" else "push"))
         C.set_open(w, eid, extent)
     run_hooks("mechanisms.opened", ctx, eid, extent)
 
@@ -246,6 +254,8 @@ def move_extent(ctx, eid, extent, force, via):
 # opening
 
 OFF_TRACK = "It is off its track; re-seat it first (push_handle lift=true)"
+ROOMY_FRAC = 0.5        # a door half open (0.4 m) still has room for whoever stands in it
+TILTED_IN = "The sash is tilted in; tilt it back first (push_handle part=tilt_in)"
 
 
 def child_lock_check(ctx, rec, eid, forcing=False):
@@ -342,7 +352,7 @@ def check_open(ctx, eid, force="normal", via="open"):
     if kind in C.WINDOW_KINDS and rec.get("locked"):
         raise ActionError("The sash lock is engaged; unlock it first", "precondition")
     if kind in C.WINDOW_KINDS and C.mget(rec, "tilted_in"):
-        raise ActionError("The sash is tilted in; tilt it back first (push_handle part=tilt_in)", "precondition")
+        raise ActionError(TILTED_IN, "precondition")
     require(not rec.get("locked") or rec.get("open"), "It is locked; unlock it first")
     if kind == "drawer" and not rec.get("open"):
         owner = dresser_of(w.s, eid)
@@ -454,6 +464,9 @@ def apply_open(ctx, eid, extent=1.0, force="normal", via="open", held_back=False
         if "sealed" in rr or kind in ("snap_lid", "press_fit") or kind in C.SCREW_KINDS:
             rr["sealed"] = False
         if kind in C.SCREW_KINDS:
+            from . import lids
+            if lids.screwed_on(rec):                      # `open` unscrews it; `turn` has already done so
+                lids.break_free(ctx, eid, lids.breakaway_nm(rec))
             rr, mech = C.mut_mech(w, eid)
             mech["turns_engaged"] = mech["torque_nm"] = 0.0
             mech["cross_threaded"] = False                # it is off: started straight it goes on straight

@@ -412,6 +412,12 @@ def tilt(ctx, eid, angle):
 # ----------------------------------------------------------------------------------
 # verbs: raise, lower, tilt_slats (blinds, sashes, hinged lids, security bars, seats)
 
+def _at_bar(ctx, rec):
+    """A slider's security bar lies in the track on the inside: nobody works it from the yard."""
+    require(C.mget(rec, "security_bar") is not None, "It has no security bar", "precondition")
+    require(rec.get("location") == ctx.w.robot["room"], "The security bar is on the other side", "precondition")
+
+
 @action("raise", params={"target": "entity", "to_frac": "?number", "to_deg": "?number", "part": "?str",
                          "cord_angle_deg": {"type": "number", "default": 0.0, "min": 0.0, "max": 80.0},
                          "lock": {"type": "bool", "default": True}, "force": {"type": "str", "default": "normal", "choices": list(C.FORCES)},
@@ -430,7 +436,7 @@ def raise_(ctx):
     if kind in ("blind", "shutter"):
         return raise_blind(ctx, eid, 1.0 if ctx.args.get("to_frac") is None else ctx.args["to_frac"], ctx.args["cord_angle_deg"], ctx.args["lock"], ctx.args["force"])
     if ctx.args.get("part") == "security_bar":
-        require(C.mget(rec, "security_bar") is not None, "It has no security bar", "precondition")
+        _at_bar(ctx, rec)
         rm, mech = C.mut_mech(w, eid)
         mech["security_bar"] = "up"
         return "Lifted the security bar out of the track"
@@ -481,7 +487,7 @@ def lower(ctx):
         rm["flag"] = "down"
         return "Lowered the flag"
     if ctx.args.get("part") == "security_bar":
-        require(C.mget(rec, "security_bar") is not None, "It has no security bar", "precondition")
+        _at_bar(ctx, rec)
         require(not rec.get("open"), "Close the slider first", "precondition")
         rm, mech = C.mut_mech(w, eid)
         mech["security_bar"] = "down"

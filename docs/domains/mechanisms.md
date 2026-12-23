@@ -141,7 +141,7 @@ appliance with `panel`, a food jar with `mech: {"kind": "screw_lid"}`, a compost
 | `pump` | target, destination, strokes, force | dispensers (lock, priming, dose to a receptacle or hand within reach, or drips), floor pumps inflating `inflatable` targets | 1 s/stroke |
 | `latch` | target, part, destination, lift | engage: gate latch/bolt (lift), `hasp`, `drop_bolt`, `child_lock`, `child_stop`, `guard`, `tiebacks`/`tieback_left`, `cord`, high chair `frame`/`frame_left`/`tray`/`brakes`/`harness`, any folding frame with `mech.frame_locks` (`frame`, `legs`, `leg_left`...), pet door `panel`, tumbler `hatch`, storm door `hold_open`; snap tabs; clasps; `destination=<door/gate>` snaps a held padlock through the hasp | 3 s |
 | `unlatch` | target, part, code | release the same; padlocks open with the held key or `code` (3 wrong codes on one lock = brute force) | 3 s |
-| `raise` | target, to_frac, to_deg, part, cord_angle_deg, lock, force, grip | blinds (cord angle > 20 deg skews; lock=false drops it), sash windows (`part=upper_sash`), hinged lids (below the detent they fall back), garage door by hand after release, `part=security_bar` (lifts it out), `part=flag` (mailbox flag) | 4 s |
+| `raise` | target, to_frac, to_deg, part, cord_angle_deg, lock, force, grip | blinds (cord angle > 20 deg skews; lock=false drops it), sash windows (`part=upper_sash`), hinged lids (below the detent they fall back), garage door by hand after release, `part=security_bar` (lifts it out, from the inside), `part=flag` (mailbox flag) | 4 s |
 | `lower` | target, to_frac, part, speed controlled/release/drop, force | blinds (stops on sill objects; release crushes them, and a slatted blind dropped from height bends its slats: `damage`), sashes, hinged lids (drop slams), `part=security_bar` on sliders, `part=flag` | 4 s |
 | `tilt_slats` | target, angle_deg (-80..80) or direction open/closed_down/closed_up | venetian/vertical blinds and shutters; +80 is the privacy direction | 2.5 s |
 
@@ -161,8 +161,8 @@ of `closures.py`, so a rule cannot be walked round by choosing another verb or b
   fridge's seal). `shut` does the same with `close`, `turn part=<lock part>` with `lock` / `unlock` (`domain_hooks`; hooks
   whose rule the verb applies itself are listed in `OWN_RULE`: pets' door dash and pinch, medicine for `turn`).
 * `move_extent` moves an open closure: wider, it does what opening does (window child stop, people and things in the
-  swing, a drawer's tip check); narrower, it meets a person or pet in the opening like a closing one. An extent of 0.5 %
-  or less is shut (`common.SHUT_FRAC`).
+  swing, a drawer's tip check); narrower than half open, it meets a person or pet in the opening like a closing one. An
+  extent of 0.5 % or less is shut (`common.SHUT_FRAC`). A sash tilted in or locked does not slide.
 * A screwed-on lid does not pull off: core `open` unscrews it with the torque `turn` would have at 120 N, a held grip pad
   included, and `pull_handle` is refused.
 
