@@ -171,7 +171,7 @@ guarding, else `forced_take`; interrupting play), `place` (dropping a clipped le
 cans), `start` (pet inside the appliance -> injury; oven self-clean -> PTFE fumes harm birds), `install` (fresh
 fountain filter), `fill`/`pour`/`empty`/`drain`/`transfer`/`empty_into` (water freshness reconciliation),
 `wash`/`scrub`/`rinse`/`wipe`/`disinfect` on bowls (biofilm removal), `wipe`/`mop`/`spray`/`disinfect`/`scrub`/...
-with harsh products near cats/birds (chemical exposure: the product used, sprayed or soaked into the cloth or mop, not a
+with harsh products near cats/birds (chemical exposure: the product used, sprayed, in the bucket or soaked into the cloth or mop, not a
 bottle merely held), `tilt`/`push`/`pull`/`drag`/`slide`/`lift`/`flip` of furniture
 a pet hides under (injury), hook `noise_event` (stress), `part_installed`/`part_removed` (filters, liners).
 

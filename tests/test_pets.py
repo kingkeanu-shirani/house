@@ -1813,7 +1813,7 @@ class ExposureTests(unittest.TestCase):
         for product, expect in (("pine", 1), ("soap", 0)):
             env = h.env("kitchen", [4, 1])
             ctx = Ctx()
-            ctx.w, ctx.args = env.world, {"target": "counter", "product": product}
+            ctx.w, ctx.args, ctx.data = env.world, {"target": "counter", "product": product}, {}
             env.world.begin()
             X._chemical_exposure(ctx, None)
             env.world.commit()
