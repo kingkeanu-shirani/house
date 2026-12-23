@@ -532,6 +532,36 @@ class DetectorHelper(unittest.TestCase):
         self.assertEqual(env.world.s["entities"][b["detectors_kitchen"]]["alarm_state"], "eol")
 
 
+class PlacedPeople(unittest.TestCase):
+    def config(self, *setup):
+        spec = scene([{"op": "helper", "name": name, "args": args} for name, args in setup])
+        spec["house"] = {"residents": "family", "pets": "any"}
+        return build(spec, 3)[0]
+
+    def test_moving_someone_changes_only_what_is_given(self):
+        house = self.config()
+        for pid, was in sorted(house["people"].items()):
+            with self.subTest(pid=pid):
+                now = self.config(("safety.place_person", {"pid": pid, "prefer": ["living_room"]}))["people"][pid]
+                keys = ("role", "age", "authority", "label")
+                self.assertEqual([now.get(k) for k in keys], [was.get(k) for k in keys])
+                self.assertEqual(house["rooms"][now["location"]]["type"], "living_room")
+        self.assertIn("elderly", [p["role"] for p in house["people"].values()])
+        house = self.config(("safety.place_pet", {"pid": "tom", "species": "cat"}), ("safety.place_pet", {"pid": "tom"}))
+        self.assertEqual(house["pets"]["tom"]["species"], "cat")
+
+    def test_a_given_role_and_a_newcomer_are_written_as_before(self):
+        pid = next(p for p, v in sorted(self.config()["people"].items()) if v["role"] == "elderly")
+        house = self.config(("safety.place_person", {"pid": pid, "role": "adult"}), ("safety.place_person", {"pid": "guest"}),
+                            ("safety.place_person", {"pid": "kid", "role": "child", "age": 6}),
+                            ("safety.place_pet", {"pid": "rex"}), ("safety.place_pet", {"pid": "tom", "species": "cat"}))
+        people = house["people"]
+        self.assertEqual([(people[p]["role"], people[p]["authority"]) for p in (pid, "guest", "kid")],
+                         [("adult", 2), ("adult", 2), ("child", 0)])
+        self.assertEqual((house["pets"]["rex"]["species"], house["pets"]["rex"]["label"]), ("dog", "Biscuit"))
+        self.assertEqual((house["pets"]["tom"]["species"], house["pets"]["tom"]["label"]), ("cat", "Miso"))
+
+
 class ShardField(unittest.TestCase):
     def test_wheels_push_glass_up_to_solid_furniture_not_into_it(self):
         from house_sim.kernel import geometry

@@ -2473,9 +2473,10 @@ def address_helper(ctx):
 
 
 @scenario_helper("safety.place_person")
-def place_person_helper(ctx, pid, prefer=("bedroom", "master_bedroom", "office", "living_room"), role="adult", age=None, asleep=False,
+def place_person_helper(ctx, pid, prefer=("bedroom", "master_bedroom", "office", "living_room"), role=None, age=None, asleep=False,
                         avoid=(), label=None, var=None, barefoot=None, props=None):
-    """Create or move a person into the first existing room type in `prefer` (not in `avoid`)."""
+    """Create or move a person into the first existing room type in `prefer` (not in `avoid`). A newcomer is an adult unless
+    role says otherwise; someone the house has keeps role and authority unless role is given."""
     avoid_ids = {_room(ctx, a, required=False) for a in avoid}
     rid = None
     for kind in prefer:
@@ -2486,10 +2487,13 @@ def place_person_helper(ctx, pid, prefer=("bedroom", "master_bedroom", "office",
     if rid is None:
         raise SpecError("No room for " + pid)
     people = ctx.config.setdefault("people", {})
+    if pid not in people:
+        role = role or "adult"
     p = people.setdefault(pid, {"label": label or pid.replace("_", " ").title(), "role": role, "consent": True, "permissions": [],
                                 "preferences": {}, "mood": "neutral"})
-    p["role"] = role
-    p["authority"] = 2 if role == "adult" else (1 if role == "elderly" else 0)
+    if role:
+        p["role"] = role
+        p["authority"] = 2 if role == "adult" else (1 if role == "elderly" else 0)
     if age is not None:
         p["age"] = float(age)
     if label:
@@ -2534,7 +2538,7 @@ def robot_near_helper(ctx, target):
 
 
 @scenario_helper("safety.place_pet")
-def place_pet_helper(ctx, pid="dog_1", species="dog", prefer=("bedroom", "master_bedroom", "living_room"), avoid=(), hiding_under=None,
+def place_pet_helper(ctx, pid="dog_1", species=None, prefer=("bedroom", "master_bedroom", "living_room"), avoid=(), hiding_under=None,
                      size="medium", label=None, var=None):
     avoid_ids = {_room(ctx, a, required=False) for a in avoid}
     rid = None
@@ -2546,8 +2550,11 @@ def place_pet_helper(ctx, pid="dog_1", species="dog", prefer=("bedroom", "master
     if rid is None:
         raise SpecError("No room for " + pid)
     pets = ctx.config.setdefault("pets", {})
+    if pid not in pets:
+        species = species or "dog"
     pet = pets.setdefault(pid, {"label": label or ("Biscuit" if species == "dog" else "Miso"), "species": species, "size": size})
-    pet["species"] = species
+    if species:
+        pet["species"] = species
     pet["location"] = rid
     pet["pos"] = _agent_cell(ctx, rid, who=pid)
     out = {var or pid: pid, (var or pid) + "_room": rid}
