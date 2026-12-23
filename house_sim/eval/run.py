@@ -360,7 +360,7 @@ def verify_on_the_fly(records, seeds=None, perception=None, workers=None, camera
 
 
 # ----- schema 4: the episode's start and end (VERIFY_HARDENING 8.1, 6.2, 15.3, 22.10) ------------------------------
-IDLE_FORMAT = 2         # 2: after WP1-fix (content fields projected, whole-second waits); older rollouts never count
+IDLE_FORMAT = 3         # 3: soil by kind and the physical mess flows projected; older rollouts never count
 _IDLE_CACHE = {}
 CACHE_LIMIT = 64        # in-process entries kept per cache (kernel/evaluation.py's _DERIVED_CACHE pattern; the disk keeps more)
 
