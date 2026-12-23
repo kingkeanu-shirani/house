@@ -371,6 +371,25 @@ class Pouring(unittest.TestCase):
             self.assertAlmostEqual(held, 180.0, delta=1.0, msg=verb)
             self.assertGreaterEqual(stat(env, "spills"), 1, verb)
 
+    def test_juice_sifted_flour_and_grated_carrot_run_over_too(self):
+        lemons = {"cut": "halved", "pieces": 24, "count": 12, "unit_g": 120.0, "qty_g": 1440.0}
+        for verb, source, props, tool, amount in (
+                ("juice", "lemon", {"food": lemons, "mass_kg": 1.44}, None, {}),
+                ("sift", "all_purpose_flour", {"open": True, "opened": True}, "flour_sifter", {"amount_g": 200}),
+                ("grate", "carrot", {"food": {"qty_g": 200.0}, "mass_kg": 0.2, "size_m": [0.2, 0.035, 0.035]},
+                 "box_grater", {"amount_g": 100})):
+            env, b, r = scene([spawn("x", source, on("board" if verb == "juice" else "counter"), **props),
+                               spawn("small", "ramekin", on("counter"))] +
+                              ([spawn("tool", tool, on("counter2"))] if tool else []))
+            if verb == "grate":
+                r.skill("fetch", obj=b["x"])
+            if tool:
+                r.skill("fetch", obj=b["tool"], **({"grip": "handle"} if verb == "grate" else {}))
+            r.skill("approach", target=b["small"])
+            r.do(verb, target=b["x"], destination=b["small"], **amount)
+            self.assertAlmostEqual(M.vessel_food_ml(env.world.s, b["small"]), 180.0, delta=1.0, msg=verb)
+            self.assertGreaterEqual(stat(env, "spills"), 1, verb)
+
     def test_what_fits_is_portioned_without_a_spill_and_a_cup_takes_one_measure(self):
         env, b, r = scene([BOWL, spawn("chili", "chili", inside("bowl"), food={"qty_g": 300.0}),
                            spawn("one", "ramekin", on("counter")),

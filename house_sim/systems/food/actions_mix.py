@@ -111,6 +111,7 @@ def crack_egg(ctx):
         M.spill(w, dest, "raw_egg", spilled, "liquid")
         M.add_contam(w, w.ent(dest).get("location") if w.ent(dest).get("location") in w.s["entities"] else dest, "raw_meat", 0.3)
     new = X.add(w, portion, dest, "in")
+    C.overflow(w, dest, new)
     C.touch_food(ctx, new, 0.3)
     C.soil_hands(ctx, "food", 0.05, hands=ctx.hand_of(eid))      # a smear of white on the fingertips
     M.contact(w, dest, new, 0.4)
@@ -714,6 +715,7 @@ def sift(ctx):
         M.spill(w, dest, k, spill, "powder")
     M.resize(portion, grams - spill)
     new = X.add(w, portion, dest, "in")
+    C.overflow(w, dest, new)
     M.contact(w, tool_id, new, 0.4)
     C.seconds(ctx, 10.0 + C.pour_ml(srec, grams) / 27.0)     # by volume (~ grams / 15 for flour)
     return {"sifted": new, "grams": round(grams - spill, 1), "spilled_g": round(spill, 1), "_subject": new}

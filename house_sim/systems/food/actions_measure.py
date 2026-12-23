@@ -252,7 +252,7 @@ def scoop(ctx):
         M.contact(w, tool_id, new, 0.5)
         news.append(new)
     require(total > 0, "Nothing left to scoop", "precondition")
-    lost = sum(C.overflow(w, dest, new) for new in sorted(set(news)) if dest and w.ent(new).get("relation") == "in")
+    lost = sum(C.overflow(w, dest, new) for new in sorted(set(news)) if dest)
     if lost:
         out["overflow_g"] = round(lost, 1)
     out.update({"grams": round(total, 1), "per_scoop_g": round(per, 1), "into": dest or tool_id, "portion": news[-1] if news else None})
@@ -442,7 +442,7 @@ def transfer(ctx):
         add_soil(w, dest, "food", 0.15)
         w.mut(dest)["rim_smears"] = True
         out["warning"] = "sauce smeared on the rim; the lid will not seal"
-    loss = C.overflow(w, dest, new) if relation == "in" else 0.0
+    loss = C.overflow(w, dest, new)
     if loss:
         out["overflow_g"] = round(loss, 1)
     if src_arg != fid and M.qty(w.ent(fid)) <= 0.01:
@@ -598,7 +598,7 @@ def plate(ctx):
         w.mut(dest)["rim_smears"] = True
     if src_arg_empty(w, fid, ctx.args["target"]):
         M.destroy_food(w, fid)
-    lost = C.overflow(w, dest, new) if w.ent(new).get("relation") == "in" else 0.0
+    lost = C.overflow(w, dest, new)
     C.seconds(ctx, 8.0 + C.pour_ml(frec, moved) / 100.0)
     out = {"plated": new, "grams": round(moved - lost, 1), "on": dest, "_subject": new}
     if lost:

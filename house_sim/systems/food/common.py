@@ -335,7 +335,7 @@ def vessel_reach(ctx, vessel):
 
 def overflow(w, vessel, fid):
     """What was just put in a vessel (fid) and does not fit runs over its rim; returns the grams spilled."""
-    if fid == vessel:           # ice that went into a bowl's water bath is no food of its own
+    if fid == vessel or w.ent(fid).get("relation") != "in":     # (ice in a bowl's water bath is no food of its own)
         return 0.0
     rec, cap = w.ent(fid), M.capacity_ml(w.ent(vessel))
     over, loss = M.vessel_food_ml(w.s, vessel) - cap, 0.0

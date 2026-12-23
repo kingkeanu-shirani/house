@@ -909,6 +909,7 @@ def grate(ctx):
     pf["density"] = round(min(M.density(portion), 0.45), 3)    # loose shreds (1 cup shredded cheese ~ 113 g)
     M.resize(portion, grams * (0.85 if extra.get("smeared") else 1.0))      # soft cheese sticks to the grater
     new = X.add(w, portion, dest, "on" if drec.get("surface") and not drec.get("container") else "in")
+    C.overflow(w, dest, new)
     M.contact(w, grater, new, 0.4)
     C.seconds(ctx, 8.0 + grams / 6.0)
     return {"target": fid, "grated": new, "grams": round(grams, 1), "remaining_mm": round(remaining_mm, 1),
@@ -944,6 +945,7 @@ def zest(ctx):
                                "cut": "zest"},
                          perishable=False, allergens=list(rec.get("allergens", [])))
     new = X.add(w, made, dest, "in" if drec.get("container") else "on")
+    C.overflow(w, dest, new)
     if f.get("waxed") and not f.get("washed"):
         M.add_contam(w, new, "wax", 0.5)
     for k, v in sorted((rec.get("contamination") or {}).items()):
@@ -996,6 +998,7 @@ def juice(ctx):
                                "pulp": pulp, "acid": True},
                          perishable=True, life_days=3, allergens=list(rec.get("allergens", [])), storage="fridge")
     new = X.add(w, made, dest, "in")
+    C.overflow(w, dest, new)
     for k, v in sorted((rec.get("contamination") or {}).items()):
         M.add_contam(w, new, k, v * 0.5)
     if tool_id:

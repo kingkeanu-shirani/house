@@ -154,6 +154,9 @@ cooked while they were good (`food.made_on`) goes by the leftover rule. In a mix
 opened life, its USE BY (before any best-before date) and, in a dish, the oldest leftover. Food that is already unsafe makes
 what it is mixed into unsafe.
 
+What is transferred, portioned, plated, scooped, juiced, zested, grated, sifted or cracked into a vessel beyond its capacity
+runs over the rim and is a spill (`common.overflow`).
+
 What a mix still needs (`model.join_doneness`, also for a coating): raw meat stirred into something cooked makes it raw until
 74 C (seafood meant to be eaten raw does not); raw or runny egg counts for vulnerable eaters until 71 C; parts that are cooked
 through (`food.cooked`) stay done, also when food that came cooked is only warmed up.
