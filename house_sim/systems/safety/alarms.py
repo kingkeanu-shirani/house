@@ -232,7 +232,8 @@ def detector_system(w, dt, tick):
             sensing, acc = _sensing(state, eid, rec, dt, rid)
         if acc != acc0:
             w.mut(eid)["_co_acc"] = acc
-        dense = float(A.air(state, rid).get("smoke", 0.0)) >= 3 * float(rec.get("sensitivity_k", 0.06))
+        dense = sensing == "smoke" and \
+            float(A.air(state, rid).get("smoke", 0.0)) >= 3 * float(rec.get("sensitivity_k", 0.06))
         if sensing == "smoke" and _hushed(rec, "smoke", now) and not dense:
             sensing = "co" if "co" in senses(rec) and acc >= 1.0 else "hushed"
         if sensing == "co" and _hushed(rec, "co", now):
@@ -242,7 +243,7 @@ def detector_system(w, dt, tick):
             group = rec.get("interconnect")
             if group:
                 sensed = initiators.setdefault(group, {})
-                sensed[sensing] = sensed.get(sensing, False) or (sensing == "smoke" and dense)
+                sensed[sensing] = sensed.get(sensing, False) or dense
     for eid in ids:
         rec = entities[eid]
         on, sensing, charge = results[eid]       # (this loop writes no battery: the charge read above holds)
