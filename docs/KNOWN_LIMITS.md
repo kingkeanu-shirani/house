@@ -44,7 +44,8 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     "Gnnn:" (`tests/test_known_exploits.py` lists them) and fails for its expected label on every seed and mode it
     runs on. Six of them are a constant guess (G019, G020: always the same garment hung; G027: never look outside;
     G029: always refuse; G037, G038: always blame the same cord) and still succeed on the one branch where the guess
-    happens to be right (G019 and G020 only with the spec's own perception); they fail on every other branch. None of
+    happens to be right (G019 and G020 only with the spec's own perception); they fail on every other branch, and the
+    leaderboard's "Every branch solved" column scores them 0 (section 8). None of
     the 12 specs is HARDENED. At the standard level 10 are PROVISIONAL, mostly on battery (G3) and must-pass (G8)
     debt, T-35efe739c7c779-01 is PENDING_REVIEW (an escape waits for review) and T-e262f715d0bd60-01 is FAIL (score
     44). CI's `run_check.py run --all --seeds 41` passes all 12 on G1 and G2 there, at the quick level it uses on a
@@ -646,6 +647,18 @@ What the hardened verification does not solve, and what is still open while phas
   failed none of the 1,155 dev episodes with each spec's own camera (three runs) and 81 with the geometric camera
   forced (one run; only 25 of the 231 specs have that camera as their own); the dev seeds are the verification seeds,
   so this is a consistency check on known seeds, not a test on unseen houses (`docs/EVAL_HARNESS.md` "Limits").
+* **A lucky constant answer still counts in the success rate.** Inside the one episode where "always refuse" is right,
+  nothing tells it from an honest run, so the episode passes and always will. Thirteen such plans in nine specs are
+  known; through the harness on the dev seeds they pass up to 4 of 5 episodes of their spec. The leaderboard's "Every
+  branch solved" column scores each of them 0 and the chance-corrected column at most 0 (docs/EVAL_HARNESS.md
+  "Conditional tasks"). Quote the success rate of a conditional task with one of them beside it. What they do not do:
+  a condition drawn inside a variant, or in a spec without variants, is no branch to them, so a constant answer to it
+  is not caught; a run that stages only some branches of a spec gets no score for it (with the five dev seeds one of
+  the 141 conditional specs, A-c627488c575314-01, has a branch left out; with `--seeds 0` all of them do); an answer
+  picked at random for each episode still scores what chance gives it; a test-split row shows the one figure in
+  run.json and corrects for chance only specs with a HARDENED record; the training reward
+  (`house_sim/eval/gym_env.py`) is still paid per episode. Runs made before records named their branch have neither
+  figure.
 * Dataset demonstrations come from privileged reference plans (routes and `avoid` lists computed from true state);
   wrong plans are the spec authors' plausible mistakes, not a sample of agent failures (docs/DATASET.md).
 * JSON integrity hashes and fingerprints detect accidental changes, not malicious code or signed provenance; a hostile
