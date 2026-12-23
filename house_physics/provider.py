@@ -289,13 +289,16 @@ class MujocoProvider:
         self.bodies = [b for b in range(1, self.m.nbody)]
 
     def _snapshot(self):
-        return {name: copy.deepcopy(getattr(self, name)) for name in self.stepped}
+        return {name: copy.deepcopy(getattr(self, name)) for name in self.stepped}, len(self.frames or ())
 
     def _restore(self, saved):
+        state, shown = saved
         for e in self.log:                          # HOUSE rolled this step back: its physics is erased, say so
             if e["step"] == self.sync.open:
                 e["undone"] = True
-        vars(self).update(saved)
+        vars(self).update(state)
+        if self.frames:                             # the replay shows the steps HOUSE kept
+            del self.frames[shown:]
 
     # ----- the seam ---------------------------------------------------------------------------------------------
     def __call__(self, ctx, verb, plan):

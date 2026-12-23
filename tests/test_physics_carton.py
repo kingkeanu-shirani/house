@@ -1,6 +1,6 @@
 """house_physics round 4, task C: a broth carton poured into a measuring jug by a gantry hand with a tilting wrist,
-judged by HOUSE's unchanged check (house_physics/tasks.py, carton_provider.py, pour.py; seam v3.4). The first classes are
-standard library; the last needs mujoco (Python >= 3.10) and skips cleanly without it."""
+judged by HOUSE's unchanged check (house_physics/tasks.py, carton_provider.py, pour.py; seam v3.4). The first classes
+are standard library; the last needs mujoco (Python >= 3.10) and skips cleanly without it."""
 import importlib
 import importlib.util
 import sys
@@ -32,7 +32,7 @@ def provider_class(module, name):
 def bare(cls, **state):
     """An instance without its engine scene, holding `state` and the step transactions."""
     prov = object.__new__(cls)
-    prov.log = []
+    prov.log, prov.frames = [], None
     vars(prov).update(state)
     prov.sync = bridge.StepSync(prov._snapshot, prov._restore)
     return prov
@@ -81,7 +81,7 @@ class UndoneStepTests(unittest.TestCase):
 
     def test_a_pour_house_refuses_leaves_the_carton_full(self):
         class Pouring(provider_class("carton_provider", "CartonProvider")):
-            def __call__(self, ctx, verb, plan):            # the real pour's effects on the provider, without its engine
+            def __call__(self, ctx, verb, plan):        # the real pour's effects on the provider, without its engine
                 if verb != "pour" or not self.sync.begin(ctx.env):
                     return None
                 self.d["tilt"] = 80.0
@@ -102,7 +102,8 @@ class UndoneStepTests(unittest.TestCase):
         self.assertEqual((refused["ok"], refused["message"]), (False, "Holding the lid needs a free hand"))
         prov.sync.end(env)
         carton = env.world.s["entities"][bb["carton"]]
-        self.assertEqual((carton["liquid_l"], prov.volume_l, prov.m.body_mass[1], prov.d["tilt"]), (0.95, 0.95, 1.0, 1.0))
+        self.assertEqual((carton["liquid_l"], prov.volume_l, prov.m.body_mass[1], prov.d["tilt"]),
+                         (0.95, 0.95, 1.0, 1.0))
         self.assertTrue(prov.log[-1]["undone"])
         self.assertTrue(env.step("pour", **pour)["ok"])     # the pour HOUSE keeps stays poured
         prov.sync.end(env)
@@ -111,8 +112,8 @@ class UndoneStepTests(unittest.TestCase):
         self.assertNotIn("undone", prov.log[-1])
 
     def test_a_close_house_refuses_leaves_the_jar_to_be_moved(self):
-        prov = bare(provider_class("door_provider", "DoorProvider"), d="in the bin", v_peak=0.5, shelf=None, dest_geom=None,
-                    ignore={3}, teleported=None)
+        prov = bare(provider_class("door_provider", "DoorProvider"), d="in the bin", v_peak=0.5, shelf=None,
+                    dest_geom=None, ignore={3}, teleported=None, frames=["f1"])
         start = prov._snapshot()
         env = types.SimpleNamespace(world=types.SimpleNamespace(s={"steps": 0}), _history=[])
         for kept in (False, True):
@@ -121,6 +122,7 @@ class UndoneStepTests(unittest.TestCase):
             prov.d, prov.v_peak, prov.shelf, prov.dest_geom = "on the shelf", 0.9, 1, "fridge_shelf_1"
             prov.ignore.add(7)
             prov.teleported = [1.0, 2.0, 1]
+            prov.frames.append("f2")
             moved = prov._snapshot()
             env._history.append({"ok": kept})
             prov.sync.end(env)
@@ -139,6 +141,29 @@ class CartonWithEngineTests(unittest.TestCase):
         self.assertEqual(prov.m.nu, 5)
         self.assertAlmostEqual(float(prov.m.body_mass[prov.body]), 0.05 + 0.95, places=6)
         self.assertAlmostEqual(prov.held_above, 0.12 - scene.value("pad_clear_m"))
+
+    def test_a_simulated_pour_house_refuses_is_undone(self):
+        from house_physics.carton_provider import CartonProvider
+        b = task_c()
+        bb = b["bindings"]
+        env = make_env(b["config"], b["task"], b["seed"])
+        prov = CartonProvider(env, bb["carton"], bb["cup"], bb["counter"], frames=[])
+        env.outcome_provider = prov
+        self.assertIsNone(capture_run(env, b["plans"]["reference"][:3], bb)[2])
+        prov.sync.end(env)
+        env.outcome_provider = None                         # the other hand is filled by HOUSE's rule
+        self.assertTrue(env.step("pick_up", target="salt_shaker_1")["ok"])
+        env.outcome_provider = prov
+
+        def state():
+            return (prov.state_sha256(), float(prov.d.time), prov.v_peak, prov.volume_l,
+                    float(prov.m.body_mass[prov.body]), len(prov.frames))
+        before = state()
+        refused = env.step("pour", target=bb["carton"], destination=bb["cup"], amount_l=bb["amount_l"], hold_lid=True)
+        self.assertEqual((refused["ok"], refused["message"]), (False, "Holding the lid needs a free hand"))
+        self.assertGreater(prov.d.time, before[1])          # it was simulated
+        prov.sync.end(env)
+        self.assertEqual(state(), before)
 
     def test_blown_up_numerics_never_reach_house(self):
         """The peak free-body speed is read each step; past V_DIVERGED, or once MuJoCo warns of bad qpos/qvel/qacc

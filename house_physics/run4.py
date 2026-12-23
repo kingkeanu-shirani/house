@@ -58,8 +58,7 @@ def changes_after_freeze(task):
     return "changes after the freeze ({}): {}".format(frozen["commit"].split()[0], "; ".join(changed) or "none")
 
 
-def word(ok):
-    return {True: "held", False: "MISSED", None: "NOT TESTED"}[ok]
+word = trial.word
 
 
 def claim(*groups):
@@ -160,7 +159,7 @@ def run_one(task, b, plan, run_id, salt=None, h_open=0.0, arm=None, frames=None)
         steps.append({"step": i + 1, "action": h["command"]["action"], "ok": h["ok"],
                       "label": PHYSICAL if i + 1 in simulated else RULE, "house_s": round(h["time_s"] - house_t, 3)})
         house_t = h["time_s"]
-    place = [e for e in prov.log if e["verb"] == "place" and "planned_xy" in e]
+    place = [e for e in prov.log if e["verb"] == "place" and "planned_xy" in e and not e.get("undone")]
     facts = [e["facts"] for e in prov.log if "facts" in e and not e.get("undone")]
     speeds = {}
     for fct in facts:
