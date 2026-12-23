@@ -470,14 +470,21 @@ def _after_place(ctx, result):
     if eid in ctx.w.s["entities"] and ctx.w.ent(eid).get("relation") == "hung":
         _check_hook_load(ctx, eid)
     if eid in ctx.w.s["entities"]:
-        if ctx.args.get("orientation") not in LEVEL:
-            turn_out(ctx, eid, ctx.args["orientation"])      # (core place has poured out the liquid)
         after_placement(ctx, eid, kernel_setdown=True)
         if ctx.args.get("relation") in (None, "on") and ctx.w.ent(eid).get("relation") == "on":
             parent = ctx.w.s["entities"].get(ctx.w.ent(eid).get("location"))
             if parent is not None and parent.get("portable") and not parent.get("surface"):
                 from . import stacking
                 stacking.settle_stack(ctx, eid)
+
+
+@after("place", order=129)          # after the people domain's rule for a coat's pockets (128), which breaks a phone
+def _turned_as_placed(ctx, result):
+    """Set down on its side or upside down a thing loses what it holds, as with set_orientation (core place has poured
+    out the liquid)."""
+    eid = ctx.args.get("target")
+    if ctx.args.get("orientation") not in LEVEL and eid in ctx.w.s["entities"]:
+        turn_out(ctx, eid, ctx.args["orientation"])
 
 
 @before("open", order=40)
