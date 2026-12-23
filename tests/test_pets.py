@@ -445,7 +445,8 @@ class WaterTests(unittest.TestCase):
         env = self.h.env("living")
         step(env, "wait", seconds=86400)
         step(env, "wait", seconds=86400)
-        self.assertGreater(ent(env, "wb")["biofilm"], 0.5)
+        # 0.35 a day at 20 C, less in the 17 C this unheated room cools to
+        self.assertGreater(ent(env, "wb")["biofilm"], 0.45)
 
         class Spec:
             name = "scrub"
