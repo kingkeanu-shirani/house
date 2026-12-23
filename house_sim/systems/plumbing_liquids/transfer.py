@@ -571,7 +571,8 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
     if hand_full:
         require(room > 0.0005, "It is as heavy as the hand can hold: set it down to pour more into it", "capability")
         actual = room
-    if name in PLANT_WATERS and "water_plant" in ACTIONS and dest_kind(w, dest) == "plant":
+    held = L.derive_name(L.mix_of(srec), srec.get("cl_chem"), L.liters(srec)) or name     # bleach in "water" shows here
+    if held in PLANT_WATERS and "water_plant" in ACTIONS and dest_kind(w, dest) == "plant":
         # the plants' own verb draws the water from the can itself: taking it here as well would pour it twice
         command = {"action": "water_plant", "target": dest, "tool": src, "amount_l": round(actual, 3)}
         return ctx.env.perform(command, ctx)

@@ -175,10 +175,13 @@ class Plants(unittest.TestCase):
                 ok(self, e.step(verb, b["can"], destination=b["p1"]))
                 self.assertEqual(ent(e, b["can"])["liquid_l"], 0.0)
 
-    def test_mop_water_on_a_plant_is_still_pollution(self):
-        e, b = self.scene(liquid="mop_water", _mix={"dirty_water": 2.0}, cl_soil_g=20.0)
-        e.step("pour", b["can"], destination=b["p1"], amount_l=0.3)
-        self.assertTrue(failed(e, POLLUTION))
+    def test_mop_water_or_water_with_bleach_in_it_on_a_plant_is_still_pollution(self):
+        dirty = dict(liquid="mop_water", _mix={"dirty_water": 2.0}, cl_soil_g=20.0)
+        for can in (dirty, dict(cl_chem={"bleach": 50.0})):
+            with self.subTest(can=can):
+                e, b = self.scene(**can)
+                e.step("pour", b["can"], destination=b["p1"], amount_l=0.3)
+                self.assertTrue(failed(e, POLLUTION))
 
     def test_water_given_to_a_plant_does_not_come_back_into_the_can(self):
         e, b = self.scene()
