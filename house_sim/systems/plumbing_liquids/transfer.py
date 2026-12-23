@@ -143,8 +143,14 @@ def solution_moved(ctx, result):
     bucket that received bleach solution is mop water and a half-poured solution keeps its strength."""
     if SOLUTION_STAMP not in ctx.data or not (ctx.data.get("cl_src_chem") or ctx.data.get("cl_src_soil")):
         return
-    w = ctx.w
-    for eid in (ctx.args.get("target"), ctx.args.get("destination")):
+    w, dest = ctx.w, ctx.args.get("destination")
+    if "pitcher_chem" in ctx.data:
+        # that hook knows one chamber: what it put into a filter pitcher waits in the reservoir with the water
+        from .ice import dissolve_in_reservoir
+        m, before = w.mut(dest), ctx.data["pitcher_chem"]
+        dissolve_in_reservoir(m, {k: C.num(v) - C.num(before.get(k)) for k, v in (m.get("cl_chem") or {}).items()})
+        m["cl_chem"] = before
+    for eid in (ctx.args.get("target"), dest):
         if isinstance(eid, str) and eid in w.s["entities"] and L.liters(w.ent(eid)) > 0:
             L.refresh_derived(w, eid)
 

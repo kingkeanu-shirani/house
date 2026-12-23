@@ -320,13 +320,8 @@ def pitcher_receive(ctx, pitcher, parcel):
     m = w.mut(pitcher)
     m["reservoir_l"] = C.rnd(have + into, 4)
     m["_reservoir_mix"] = {k: C.rnd(v, 5) for k, v in sorted(mix.items())}
-    if kept["chem"]:
-        # the cleaner is counted in the pitcher's own solution, as cleaning's pour hook does.
-        # shortcut: pour the lower chamber out early and the rest of the reservoir runs through clean; give the
-        # reservoir its own cl_chem when a task turns on it
-        chem = dict(m.get("cl_chem") or {})
-        chem.update({k: C.rnd(C.num(chem.get(k)) + v, 3) for k, v in kept["chem"].items()})
-        m["cl_chem"] = chem
+    ctx.data["pitcher_chem"] = dict(m.get("cl_chem") or {})        # for transfer.solution_moved
+    dissolve_in_reservoir(m, kept["chem"])
     m["reservoir_temp_c"] = C.rnd(C.num(parcel.get("temp_c"), 12.0), 1)
     if C.num(parcel.get("temp_c"), 12.0) > 30.0:
         cart = _cartridge(w, pitcher)
@@ -340,6 +335,16 @@ def pitcher_receive(ctx, pitcher, parcel):
         C.plog(w, "reservoir_overflow", pitcher=pitcher, liters=C.rnd(over["liters"], 3))
         return over
     return None
+
+
+def dissolve_in_reservoir(m, chem):
+    """Cleaner {product: ml} poured in waits in the reservoir and runs through with its water."""
+    held = dict(m.get("_reservoir_chem") or {})
+    for product, ml in chem.items():
+        if ml > 0:
+            held[product] = C.rnd(C.num(held.get(product)) + ml, 3)
+    if held:
+        m["_reservoir_chem"] = held
 
 
 def reservoir_mix(rec):
@@ -383,14 +388,17 @@ def pitcher_step(w, eid, dt):
         rated = C.num(crec.get("rated_l"), 150.0)
         if cm["used_l"] >= rated and (rec.get("settings") or {}).get("indicator") != "replace":
             w.mut(eid)["settings"]["indicator"] = "replace"
-    waiting = reservoir_mix(rec)
+    waiting, chem = reservoir_mix(rec), dict(rec.get("_reservoir_chem") or {})
     m = w.mut(eid)
     m["reservoir_l"] = C.rnd(res - move, 4)
     m["_reservoir_mix"] = {k: C.rnd(v * (res - move) / res, 5) for k, v in waiting.items()}
+    if chem:
+        m["_reservoir_chem"] = {k: v * (res - move) / res for k, v in chem.items()}
     if m["reservoir_l"] <= 1e-6:
-        m.pop("_reservoir_flags", None)
-        m.pop("_reservoir_mix", None)
-    parcel = L.make_parcel(name, move, temp_c=C.num(rec.get("reservoir_temp_c"), 12.0), flags=flags, source=eid)
+        for left in ("_reservoir_flags", "_reservoir_mix", "_reservoir_chem"):
+            m.pop(left, None)
+    parcel = L.make_parcel(name, move, temp_c=C.num(rec.get("reservoir_temp_c"), 12.0), flags=flags, source=eid,
+                           chem={k: v * move / res for k, v in chem.items()})
     parcel["mix"] = {}
     for liquid, liters in waiting.items():
         out = name if liquid in C.WATERLIKE else liquid

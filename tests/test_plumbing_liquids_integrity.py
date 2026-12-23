@@ -399,13 +399,22 @@ class FilterPitcher(unittest.TestCase):
                 self.assertEqual(ent(self.filtered(liquid, {liquid: 1.0}), "pitcher")["liquid"], liquid)
         self.assertTrue(failed(self.filtered("toilet_water", {"toilet_water": 1.0}), NONPOTABLE))
 
-    def test_cleaner_emptied_into_it_stays_in_the_water(self):
-        m = self.scene(liquid="mop_water", liquid_l=0.9, _mix={"water": 0.9}, cl_chem={"bleach": 8.0})
-        e = m.env(room="kitchen", pos=(5, 2), hold={"right": "jug"})
-        ok(self, e.step("approach", "pitcher"))
-        ok(self, e.step("empty", "jug", destination="pitcher"))
-        wait(self, e, 600)
-        self.assertFalse(ent(e, "pitcher")["potable"])
+    def test_cleaner_that_went_in_comes_out_with_the_water(self):
+        for verb in ("empty", "pour"):
+            with self.subTest(verb=verb):
+                m = self.scene(liquid="mop_water", liquid_l=0.9, _mix={"water": 0.9}, cl_chem={"bleach": 8.0})
+                e = m.env(room="kitchen", pos=(5, 2), hold={"right": "jug"})
+                ok(self, e.step("approach", "pitcher"))
+                ok(self, e.step(verb, "jug", destination="pitcher"))
+                wait(self, e, 120)
+                e.world.begin()
+                first = L.take(e.world, "pitcher", 9.0)     # the first glass out does not clean the rest
+                e.world.commit()
+                wait(self, e, 600)
+                pitcher = ent(e, "pitcher")
+                self.assertFalse(pitcher["potable"])
+                self.assertGreater(first["chem"]["bleach"], 1.0)
+                self.assertAlmostEqual(first["chem"]["bleach"] + pitcher["cl_chem"]["bleach"], 8.0, delta=0.05)
 
     def test_the_first_fill_of_a_new_cartridge_carries_fines_and_the_next_does_not(self):
         m = self.scene(discard_fills=1)
