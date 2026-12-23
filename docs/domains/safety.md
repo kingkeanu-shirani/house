@@ -656,6 +656,10 @@ I (X-befab43585cde3-01, X-404f39e74f6d5f-01), J (T-301e5aee8a71a0-01).
 
 ## 10. Cross-domain notes and limits
 
+* Hot layer with several fires in one room: each fire pulls the room's `dT` toward its own target in turn, so a small
+  second fire cools what a big one heats (300 kW alone 63 K after a minute, with a 12 kW fire beside it 47 K). Heat
+  alarms, heat injuries, the robot's heat damage and the air flow between rooms read that value; the smoke and CO a
+  fire makes, its spread and flashover do not.
 * Partly owned elsewhere: main/fixture water shutoffs (plumbing_liquids) in X-8b36620949ffa7-01; standing on chairs
   and stools (navigation_robot `climb_on`) and pan heat (kernel thermal + core `max_touch_temp_c`) in
   A-dd98761c9087df-01; wet tools mildewing in closed storage (cleaning drying) in T-ff901ae1c4bb23-01; raw meat over
