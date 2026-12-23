@@ -917,7 +917,6 @@ def fix_toilet(r, toilet, fault, new_flapper=None):
     approach(r, toilet)
     if not r.state["entities"][toilet].get("cover_open"):
         r.do("open_cover", target=toilet)
-    r.do("inspect", target=toilet)          # the chain slack and the water level tell which part is at fault
     if fault == "chain":
         r.do("adjust_flapper", target=toilet, part="chain", value_mm=10)
     elif fault == "float":
