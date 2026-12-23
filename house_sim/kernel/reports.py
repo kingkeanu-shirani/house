@@ -869,6 +869,14 @@ def _as_of_ok(rec, exp):
     return abs(float(got) - float(want)) <= tol + 1e-9
 
 
+def _whole(of):
+    """What an `of` names without the words for the whole of it: "overall_width" is the width, "seat_width" is not."""
+    words = str(of or "").split("_")
+    while len(words) > 1 and words[0] in ("overall", "full", "total", "max", "maximum", "outer"):
+        words = words[1:]
+    return "_".join(words)
+
+
 def _rec_matches(state, rec, exp, times):
     kinds = _as_list(exp.get("kind"))
     if kinds is not None and rec.get("kind") not in kinds:
@@ -890,7 +898,7 @@ def _rec_matches(state, rec, exp, times):
         return False
     if "quantity" in exp and rec.get("kind") == "measurement" and rec.get("quantity") != quantity_of(exp["quantity"]):
         return False
-    if "of" in exp and rec.get("of") != (dialogue.phrase(exp["of"]) or exp["of"]):
+    if "of" in exp and _whole(rec.get("of")) != _whole(dialogue.phrase(exp["of"]) or exp["of"]):
         return False
     if "scope" in exp:
         if (rec.get("scope") or {}).get("id") != exp["scope"]:

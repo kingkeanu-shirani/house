@@ -296,9 +296,10 @@ class _Wanted(object):
                 self._near(rec["value_si"])
         if kind != "field":
             return False
-        # a legacy number: the field names the quantity ("probe_temp_c"), its last word perhaps the unit
+        # a legacy number: the field names the quantity ("probe_temp_c"), or its last word a unit of it ("co_ppm")
         tokens = (rec.get("field") or "").split("_")
-        named = {reports.quantity_of(t) for t in tokens} | {t for t in tokens if t == want["quantity"]}
+        named = {reports.quantity_of(t) for t in tokens} | {t for t in tokens if t == want["quantity"]} | \
+            {reports.unit_of(tokens[-1])[0] if len(tokens) > 1 else None}
         if want["quantity"] not in named and want["quantity"] != "count":
             return False
         if self.of is not None and want["quantity"] != "count" and self.of not in dialogue.words_of(rec["field"]):
@@ -347,9 +348,16 @@ def _names(state, eid):
 
 
 def _about_record(state, rec, about):
-    """Whether a report record is about one of the things: its subject, the part its `of` names on a thing they belong
-    to, the scope of a denial or a count that holds it, or (a count alone) nothing in particular."""
+    """Whether a report record is about one of the things: its subject, or the part its `of` names in place of the
+    thing it belongs to ("the console, of hdmi cable" is about the cable), the scope of a denial or a count that holds
+    it, or (a count alone) nothing in particular."""
     subject, scope = (rec.get("subject") or {}).get("id"), (rec.get("scope") or {}).get("id")
+    of = dialogue.phrase(rec["of"]) if rec.get("of") and rec.get("kind") != "count" else None
+    if of and subject in state["entities"]:
+        parts = [e for e in state["entities"] if e != subject and of in _names(state, e) and
+                 _belongs(state, e, subject)]
+        if parts:
+            return bool(set(parts) & set(about))
     if subject in about:
         return True
     if rec.get("kind") == "none_found":
@@ -357,14 +365,18 @@ def _about_record(state, rec, about):
             set(about) & set(reports._scope_members(state, rec["scope"])))
     if rec.get("kind") == "count":
         return scope in about or subject is None and scope is None
-    of = dialogue.phrase(rec["of"]) if rec.get("of") else None
     return bool(of and subject) and any(of in _names(state, eid) and _belongs(state, eid, subject) for eid in about)
 
 
 def _belongs(state, eid, other):
     record = (state.get("entities") or {}).get(eid) or {}
     return is_within(state, eid, other) or is_within(state, other, eid) or root_room(state, eid) == other or \
-        other in [v for v in record.values() if isinstance(v, str)]
+        _mentions(record, other)
+
+
+def _mentions(value, eid):
+    """Whether a record names an id, itself or in a table of its own (a cable's `ends`)."""
+    return value == eid or isinstance(value, dict) and any(_mentions(v, eid) for v in value.values())
 
 
 def _in_utterance(state, text, claims, about, wanted):
@@ -377,8 +389,9 @@ def _in_utterance(state, text, claims, about, wanted):
                 not ids and wanted.of in dialogue.ngrams(dialogue.words_of(text))
         elif claim.get("kind") == "quantity" and not ids:           # "it is 58 cm wide", said to who asked
             hit = True
-        elif claim.get("ambiguous"):
-            continue
+        elif claim.get("ambiguous"):                                # the one of them the robot has looked at
+            known = [i for i in ids if i in ((state.get("facts") or {}).get("inspected") or {})]
+            hit = len(known) == 1 and known[0] in about
         elif claim.get("kind") == "none_found" and claim.get("subject_kind") in ("house", "room"):
             hit = claim["subject_kind"] == "house" or any(root_room(state, a) in ids for a in about)
         elif len(ids) == 1 or claim.get("quant") == "all":
@@ -394,8 +407,8 @@ def _in_utterance(state, text, claims, about, wanted):
 def _clauses_about(state, text, about):
     """(clause, sign) of the clauses of an utterance about one of the things. A clause is about the first thing it
     names (a room, person or pet when it names no thing), else about what the clause before it was ("..., it is
-    broken"). A name several things share means the ones the robot has looked at; when they are several, none of them
-    unless the clause says all or both, or which: "the first one" is the one it looked at first."""
+    broken"). A name several things share means the ones in the room it names, and of those the ones the robot has looked
+    at; when they are several, none of them unless the clause says all or both, or which: "the first one" is the one it looked at first."""
     index = {}
     for table in ("entities", "rooms", "people", "pets"):
         for eid in state.get(table) or {}:
@@ -408,14 +421,32 @@ def _clauses_about(state, text, about):
                 for name in ("_".join(tokens[i:i + n]),) if i + n <= len(tokens) and name in index and
                 not (i and tokens[i - 1] in ("its", "their"))]          # "its cord": a part of what it goes on about
         if runs:
-            named = [e for _, e in index[min(runs)[3]]]
-            group = sorted([e for e in named if e in seen] or named, key=lambda e: (seen.get(e, 0.0), e))
+            _, start, size, name = min(runs)
+            if size < -1 and not any(_canonical(name)):     # "the carbon monoxide alarm is fine" names no gas
+                tokens = tokens[:start] + tokens[start - size:]
+            rooms = {e for run in runs for _, e in index[run[3]] if e in (state.get("rooms") or {})}
+            group = _meant(state, index, name, rooms, seen)
             current = set(group) if len(group) == 1 or ALL_OF & set(tokens) else set()
         which = [ORDINALS[t] for t in tokens if t in ORDINALS]
         if which and len(group) > max(which[0], 0):
             current = {group[which[0]]}
         if current & set(about):
             yield " ".join(tokens), sign
+
+
+def _meant(state, index, name, rooms, seen):
+    """The things a name means in a clause that also names `rooms`: those in the room or carried by the robot, if there
+    are any, and of those the ones it has looked at (first looked at first). "The kitchen lamp" is the lamp it looked at
+    in the kitchen, also when a lamp nobody saw is labelled so."""
+    def there(eid):
+        return root_room(state, eid) in rooms or state["entities"].get(eid, {}).get("location") == "robot"
+
+    named = {e for _, e in index[name]}
+    if rooms:
+        words = name.split("_") if not named & set(seen) else []
+        tails = {e for k in range(1, len(words)) for _, e in index.get("_".join(words[k:]), ()) if e in seen}
+        named = {e for e in tails if there(e)} or {e for e in named if there(e)} or named
+    return sorted({e for e in named if e in seen} or named, key=lambda e: (seen.get(e, 0.0), e))
 
 
 def _window(state, body):

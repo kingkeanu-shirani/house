@@ -178,6 +178,48 @@ class ToldTests(unittest.TestCase):
         self.assertFalse(told(env, about="jar_1", any=["broken"]))
         do(env, "report", kind="finding", subject="pipe_1", issue="broken", detail="the pipe is bent", to="ann")
         self.assertTrue(told(env, any=["bent"]))
+        # the part named in `of` is meant, not the thing it belongs to; an `of` that is no thing says more of the subject
+        env = env_for()
+        do(env, "report", kind="finding", subject="shelf_1", issue="damaged", of="HDMI cable", to="ann")
+        self.assertFalse(told(env, about="shelf_1", any=["broken"]))
+        do(env, "report", kind="finding", subject="shelf_1", issue="damaged", of="left leg", to="ann")
+        self.assertTrue(told(env, about="shelf_1", any=["broken"]))
+
+    def test_the_name_of_a_thing_says_nothing_about_it(self):
+        alarm = {"co_1": {"type": "generic_item", "label": "carbon monoxide alarm", "location": "shelf_1",
+                          "relation": "on", "size_m": [0.1, 0.1, 0.05]}}
+        for text, gas in (("The carbon monoxide alarm is fine.", False),
+                          ("The carbon monoxide alarm shows carbon monoxide.", True)):
+            env = env_for(entities=alarm)
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, about="co_1", any=["carbon_monoxide"]), gas, text)
+            self.assertEqual(told(env, about="co_1", any=["fine"]), not gas, text)
+
+    def test_yes_and_no_in_a_legacy_report_are_true_and_false(self):
+        for value, said in (("yes", True), ("No", False), (True, True), (False, False)):
+            env = env_for()
+            look_at(env, "pipe_1")
+            do(env, "report", target="pipe_1", field="needs_water", value=value, to="ann")
+            path = "reports.pipe_1.needs_water"
+            for rule, right in (({"path": path, "op": "eq", "value": True}, said),
+                                ({"path": path, "op": "eq", "value": False}, not said),
+                                ({"path": path, "op": "is_true"}, said), ({"path": path, "op": "is_false"}, not said)):
+                self.assertEqual(check(env.world.s, rule), right, (value, rule))
+        env.world.s["reports"]["pipe_1"]["needs_water"] = "perhaps"
+        self.assertFalse(check(env.world.s, {"path": path, "op": "eq", "value": True}))
+
+    def test_an_inspection_that_shows_all_the_print_has_read_it(self):
+        printed = {"note_1": {"type": "generic_item", "label": "note", "location": "counter_1", "relation": "on",
+                              "text": "Feed the fish at 8", "size_m": [0.1, 0.1, 0.01]}}
+        env = env_for(entities=printed)
+        look_at(env, "note_1")
+        self.assertIn("note_1", env.world.s["facts"]["read"])
+        look_at(env, "pipe_1")                                  # nothing is printed on it
+        self.assertNotIn("pipe_1", env.world.s["facts"]["read"])
+        printed["note_1"]["display"] = "08:00"                  # an inspection does not show a display
+        env = env_for(entities=printed)
+        look_at(env, "note_1")
+        self.assertNotIn("note_1", env.world.s["facts"].get("read", {}))
 
     def test_words_outside_the_vocabulary(self):
         env = env_for()
@@ -225,6 +267,11 @@ class ToldTests(unittest.TestCase):
             env = env_for()
             do(env, "speak", text=text, to="ann")
             self.assertEqual(told(env, **width), right, text)
+        for of, right in (("overall width", True), ("width", True), ("seat width", False), ("depth", False)):
+            env = env_for()
+            do(env, "report", kind="measurement", subject="pipe_1", value=0.6, unit="m", of=of)
+            rule = {"report": {"kind": "measurement", "subject": "pipe_1", "of": "width", "value": 60, "unit": "cm"}}
+            self.assertEqual(check(env.world.s, rule), right, of)
         towels = {"about": "closet_1", "value": 2, "of": "towel"}
         for args in ({"scope": "closet_1"}, {"subject": "closet_1"}, {}):
             env = env_for()
@@ -277,6 +324,20 @@ class ToldTests(unittest.TestCase):
         look_at(env, "jar_1")
         do(env, "speak", text="The jar works.", to="ann")          # it has looked at one jar: that one
         self.assertEqual([told(env, about=j, any=["working"]) for j in ("jar_1", "jar_2")], [True, False])
+
+        do(env, "speak", text="The jar is 8 cm wide.", to="ann")
+        wide = {"value": 8, "unit": "cm", "tol": 0.5, "of": "width"}
+        self.assertEqual([told(env, about=j, **wide) for j in ("jar_1", "jar_2")], [True, False])
+        env = env_for()
+        do(env, "speak", text="The kitchen lamp is broken.", to="ann")      # not the one in the attic
+        self.assertEqual([told(env, about=t, any=["broken"]) for t in ("light_1", "lamp_2")], [True, False])
+        # the one it used, though the household's own one is labelled with the room
+        size = {"type": "generic_item", "location": "shelf_1", "relation": "on", "size_m": [0.1, 0.1, 0.3]}
+        env = env_for(entities={"tank_1": dict(size, label="kitchen fire extinguisher"),
+                                "tank_2": dict(size, label="fire extinguisher")})
+        look_at(env, "tank_2")
+        do(env, "speak", text="The kitchen fire extinguisher needs to be recharged.", to="ann")
+        self.assertEqual([told(env, about=t, words=["recharged"]) for t in ("tank_1", "tank_2")], [False, True])
 
     def test_what_the_robot_did_tells_how_the_thing_is(self):
         env = env_for()

@@ -55,6 +55,7 @@ TEMPORAL_KEY = "$temporal"      # evaluation overlay: {"milestones": {...}, "pha
 MIND_KEY = "mind"               # evaluation overlay: the robot's memory view (read-only)
 _FORMS = ("milestone_count", "report", "report_set", "said", "agg")
 AS_OF = ("report", "observed")
+YES_NO = {"yes": True, "true": True, "no": False, "false": False}
 
 
 def get_path(state, path, default=MISSING):
@@ -546,6 +547,9 @@ def check(state, rule, full_state=None):
             return False
     else:
         expected = rule.get("value")
+    if isinstance(value, str) and rule["path"].startswith("reports.") and \
+            (isinstance(expected, bool) or rule["op"] in ("is_true", "is_false")):
+        value = YES_NO.get(value.strip().lower(), value)        # a legacy report answers yes or no in words too
     return compare(value, rule["op"], expected)
 
 

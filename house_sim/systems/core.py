@@ -770,9 +770,15 @@ def inspect(ctx):
     if ctx.realistic:
         ctx.grant(target, "inspect")
         details = ctx.perceived(target, details, "inspect")
+    printed = [key for key in LEGIBLE if printed_value(record.get(key))]
+    if printed and all(details.get(key) == record[key] for key in printed):
+        w.sec("facts").setdefault("read", {})[target] = state["time_s"]     # it showed all the print there is
     return json.dumps(details, sort_keys=True, default=str)
 
 
+# the fields that print on a thing
+LEGIBLE = ("text", "label_text", "expiration", "care_label", "instructions", "recipient", "address", "display", "steps",
+           "date_label")
 CONTENT_FIELDS = {"liquid", "contents", "product", "chemical", "substance", "ingredient", "ingredients", "medication", "drug",
                   "active_ingredient", "species", "variety", "flavor", "kind"}
 # what read shows of an unfamiliar (novel) thing: its printed text alone, the same key set whatever it is
@@ -799,12 +805,11 @@ def read(ctx):
         require(w.robot.get("camera_clean", 1.0) >= 0.4, "Camera too dirty to read text; clean the camera", "perception")
         problem = geometry.reach_problem(w.s, target)
         require_access(problem is None or "Crouch" in problem, problem or "", "precondition")
-    legible = ("text", "label_text", "expiration", "care_label", "instructions", "recipient", "address", "display", "steps", "date_label")
     from ..kernel.realism import read_tier_fields
-    text = {k: copy.deepcopy(record[k]) for k in legible if k in record}      # an empty label still reads as blank
+    text = {k: copy.deepcopy(record[k]) for k in LEGIBLE if k in record}      # an empty label still reads as blank
     labelled = bool(any(record.get(k) for k in ("text", "label_text", "name_label")) or record.get("printed"))
     blank = ("label_text" in record or "text" in record) and not labelled     # a blank label: nothing else is printed
-    for k in sorted(read_tier_fields(ctx.env.registry, record) - set(legible)) if not blank else ():
+    for k in sorted(read_tier_fields(ctx.env.registry, record) - set(LEGIBLE)) if not blank else ():
         # what a container holds is legible only from a label; a document's own fields (title, date) are its print
         if k in CONTENT_FIELDS and not labelled:
             continue
