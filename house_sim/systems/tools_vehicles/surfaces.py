@@ -508,12 +508,13 @@ def regrout(ctx):
         ctx.spend(300.0 * cracked)
         return "Raked out {:.1f} m of cracked grout{}".format(cracked, ": " + "; ".join(notes) if notes else "")
     tool = C.resolve_tool(ctx, ctx.args.get("tool"), lambda r: r.get("tool_kind") == "grout_float", "Hold a grout float")
-    bag = next((e for e in sorted(w.s["entities"]) if w.ent(e).get("product") == "grout" and (ctx.holding(e) or C.near_robot(w, e, 2)) and not C.must_identify(ctx, e)), None)
-    require(bag, "Have grout within reach", "resource")
+    bags = [e for e in sorted(w.s["entities"]) if w.ent(e).get("product") == "grout"
+            and (ctx.holding(e) or C.near_robot(w, e, 2)) and not C.must_identify(ctx, e)]
+    require(bags, "Have grout within reach", "resource")
     need = 0.1 * cracked
+    bag = next((e for e in bags if float(w.ent(e).get("amount", 1.0)) >= max(need - 1e-9, 1e-9)), None)
+    require(bag, "There is not enough grout left in the bag for these joints", "resource")
     have = float(w.ent(bag).get("amount", 1.0))
-    require(have > 0.0 and have >= need - 1e-9, "There is not enough grout left in the bag for these joints",
-            "resource")
     C.use_tool(ctx, tool, "float_grout")
     if not g.get("raked"):
         g["skim"] = True
@@ -603,7 +604,8 @@ def pressure_wash(ctx):
         m["soap_film"] = 0.0
         m["exterior_wet"] = 1.0
         m["wet_at"] = C.now(w)
-        m["wet_age_s"] = 0.0             # wet all over again: the drying clock starts afresh
+        m["wet_age_s"] = 0.0             # wet all over again: the drying clock and the towelling start afresh
+        m.pop("dried_faces", None)
         if p_eff > 45.0:
             m["paint_chipped"] = True
             C.add_damage(m, "paint_chipped", 0.4)

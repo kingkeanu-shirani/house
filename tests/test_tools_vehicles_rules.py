@@ -240,6 +240,26 @@ class StepLengthTests(unittest.TestCase):
                                  1e-3)
 
 
+    def test_a_flushed_cartridge_and_a_running_toilet(self):
+        def housing():
+            m = TV.FilterTests().build()
+            m.add("tap", "generic_item", "kitchen", pos=[2, 0], label="faucet", portable=False, on=True, flow_lpm=1.9)
+            m.add("drain", "generic_item", "kitchen", pos=[2, 0], label="sink", portable=False, category="sink",
+                  drain=True)
+            m.c["entities"]["tap"].update(location="drain", relation="part")
+            m.c["entities"]["housing"]["flush_outlet"] = "tap"
+            return m.env(room="kitchen", pos=(2, 1))
+        slot = FT.filter_slot(ent(housing(), "housing"))
+
+        def used(env):
+            return ent(env, ent(env, "housing")["slots"][slot]["item"])["used_l"]
+
+        def toilet():
+            return TV.FixTests().toilet(flapper_seal=0.4).env(room="bath", pos=(3, 1))
+        self.assertSameAtAnyStep(housing, FT.water_filter_system, used, 600, 3019.0, 1e-3)
+        self.assertSameAtAnyStep(toilet, FX.toilet_system, lambda e: ent(e, "toilet")["wasted_l"], 600)
+
+
 # ======================================================================================
 class CarKindTests(unittest.TestCase):
     """An electric car is a car: the same harms, the same view, the same roadside work."""
@@ -860,6 +880,17 @@ class SurfaceTests(unittest.TestCase):
         refused(self, env.step("regrout", "tile", mode="fill"), "resource")
         self.assertEqual(ent(env, "tile")["grout"]["state"], "raked")
 
+    def test_an_empty_bag_beside_a_full_one_stops_nobody(self):
+        env = self.tile(amount=0.0)
+        w = env.world
+        w.begin()
+        w.mut(w.spawn("grout_bag", "bath", pos=[1, 2]))["amount"] = 1.0
+        w.commit()
+        ok(self, env.step("regrout", "tile", mode="rake"))
+        ok(self, env.step("regrout", "tile", mode="fill"))
+        self.assertEqual(sorted(r["amount"] for r in w.s["entities"].values() if r.get("product") == "grout"),
+                         [0.0, 0.95])
+
     def test_a_masonry_anchor_holds_its_rating_in_brick_and_concrete(self):
         for material, rated in (("brick", 45.0), ("concrete", 45.0), ("masonry", 45.0), ("drywall", 0.0)):
             m = Mini()
@@ -1043,6 +1074,28 @@ class SmallRuleTests(unittest.TestCase):
         run_system(env, V.cabin_system, 1850, 25.0)                      # left alone it does air-dry with spots
         self.assertEqual((ent(env, "c")["water_spots"], ent(env, "c")["exterior_wet"]), (0.5, 0.0))
 
+    def test_a_car_wet_again_is_towelled_all_over_again(self):
+        m = Mini()
+        m.add("c", "car", "garage", pos=[3, 3], size_m=[1.0, 1.0, 1.4], locked=False)
+        m.add("washer", "pressure_washer", "garage", pos=[1, 1], plugged_in=True)
+        m.add("towel", "drying_towel", "garage", pos=[1, 2])
+        m.person("dad", "garage", [11, 12], wearing=["goggles"])
+        env = m.env(room="garage", pos=(2, 2), hold={"right": "washer"})
+        w = env.world
+
+        def dry(*faces):                                    # the after-hook of the cleaning domain's dry verb
+            w.begin()
+            for face in faces:
+                V._post_wash(SimpleNamespace(w=w, args={"target": "c", "tool": "towel", "face": face}, data={},
+                                             spec=SimpleNamespace(name="dry")), None)
+            w.commit()
+            return ent(env, "c")["exterior_wet"]
+        faces = ("roof", "hood", "trunk_lid", "sides")
+        for _ in range(2):
+            ok(self, env.step("pressure_wash", "c", nozzle="40", distance_m=1.0))
+            self.assertEqual(dry("roof"), 1.0)
+            self.assertEqual(dry(*faces[1:]), 0.0)
+
     def turn(self, env, verb, by_deg=None, yaw_deg=None):
         """The manipulation verb; with only this domain loaded there is none: its hooks around the same yaw change."""
         if verb in ACTIONS:
@@ -1054,7 +1107,8 @@ class SmallRuleTests(unittest.TestCase):
         w.begin()
         if verb == "rotate":
             FT._yaw_before(ctx)
-            w.mut("f")["yaw_deg"] = float(yaw_deg if yaw_deg is not None else by_deg) % 360.0
+            before = float(ent(env, "f").get("yaw_deg", 0.0))
+            w.mut("f")["yaw_deg"] = float(yaw_deg if yaw_deg is not None else before + by_deg) % 360.0
         FT._flip_arrow(ctx, None)
         w.commit()
 
@@ -1072,6 +1126,11 @@ class SmallRuleTests(unittest.TestCase):
                              "away_from_blower" if reversed_ else "toward_blower", args)
         self.turn(env, "flip")
         self.assertEqual(ent(env, "f")["filter_spec"]["arrow"], "away_from_blower")
+        arrows = []
+        for _ in range(4):                                               # quarter turns add up
+            self.turn(env, "rotate", by_deg=90)
+            arrows.append(ent(env, "f")["filter_spec"]["arrow"])
+        self.assertEqual(arrows, ["away_from_blower", "toward_blower", "toward_blower", "away_from_blower"])
 
     def test_an_egg_boiled_is_no_oil(self):
         self.assertIsNone(T._lube_product({"food": {"kind": "hard_boiled_egg"}}))

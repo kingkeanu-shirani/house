@@ -388,7 +388,7 @@ def toilet_system(w, dt, tick):
             continue
         liters = leak * dt / 60.0
         m = w.mut(eid, cause=eid)
-        m["wasted_l"] = C.rnd(float(m.get("wasted_l", 0.0)) + liters, 3)
+        m["wasted_l"] = C.rnd(float(m.get("wasted_l", 0.0)) + liters, C.SUM_DIGITS)
         u = w.sec("utilities")
         u["water_l"] = round(float(u.get("water_l", 1e5)) - liters, 3)
         tank = rec.get("_tank") or {}

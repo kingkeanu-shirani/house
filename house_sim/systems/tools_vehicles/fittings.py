@@ -618,8 +618,8 @@ def water_filter_system(w, dt, tick):
         flow = float(orec.get("flow_lpm", rec.get("flow_lpm", 1.9))) * dt / 60.0
         causes = _filter_causes(w, host, item) + [outlet]
         fm = w.mut(item, cause=causes)
-        fm["flushed_l"] = C.rnd(float(fm.get("flushed_l", 0.0)) + flow, 3)
-        fm["used_l"] = C.rnd(float(fm.get("used_l", 0.0)) + flow, 3)
+        fm["flushed_l"] = C.rnd(float(fm.get("flushed_l", 0.0)) + flow, C.SUM_DIGITS)
+        fm["used_l"] = C.rnd(float(fm.get("used_l", 0.0)) + flow, C.SUM_DIGITS)
         hm = w.mut(host, cause=causes)
         hm["water_quality"] = "clear" if fm["flushed_l"] >= float(fm.get("flush_l", 15.0)) else "fines"
         utilities = w.sec("utilities")
@@ -634,7 +634,7 @@ def water_filter_system(w, dt, tick):
             cap = float(dm.get("capacity_l", 1.0))
             have = float(dm.get("liquid_l", 0.0))
             room_left = max(0.0, cap - have)
-            dm["liquid_l"] = C.rnd(min(cap, have + flow), 3)
+            dm["liquid_l"] = C.rnd(min(cap, have + flow), C.SUM_DIGITS)
             dm["liquid"] = "water"
             if not dm.get("liquid_container"):
                 dm["liquid_container"] = True
@@ -643,7 +643,7 @@ def water_filter_system(w, dt, tick):
             overflow = flow
         if overflow > 1e-6:
             om = w.mut(outlet, cause=causes)
-            om["spilled_l"] = C.rnd(float(om.get("spilled_l", 0.0)) + overflow, 3)
+            om["spilled_l"] = C.rnd(float(om.get("spilled_l", 0.0)) + overflow, C.SUM_DIGITS)
             C.log_spill(w, "water", overflow, outlet, room=w.root_room(outlet), cause=causes)
             if om["spilled_l"] >= 0.2 and om["spilled_l"] - overflow < 0.2:
                 # the robot's when it ran the flush or set up what catches it (review M9)
@@ -724,16 +724,20 @@ def _yaw_before(ctx):
 
 
 def _flip_arrow(ctx, result):
-    """Turned over, or turned in place by more toward a half turn than not, the arrow points the other way (shortcut:
-    each rotate is judged alone, so small turns that add up to a half turn leave it)."""
+    """Turned over, or turned in place by more toward a half turn than not (small turns add up), the arrow points the
+    other way."""
     w = ctx.w
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
-    if "tv_yaw" in ctx.data and not 90.0 < (yaw_of(rec) - ctx.data["tv_yaw"]) % 360.0 < 270.0:
-        return
     spec = rec.get("filter_spec")
     if isinstance(spec, dict) and spec.get("arrow"):
         m = w.mut(target)
+        if "tv_yaw" in ctx.data:
+            turned = (float(rec.get("_arrow_turn", 0.0)) + yaw_of(rec) - ctx.data["tv_yaw"]) % 360.0
+            reverses = 90.0 < turned < 270.0
+            m["_arrow_turn"] = (turned - 180.0 * reverses) % 360.0      # since the arrow last changed
+            if not reverses:
+                return
         m["filter_spec"]["arrow"] = "away_from_blower" if spec["arrow"] == "toward_blower" else "toward_blower"
 
 
