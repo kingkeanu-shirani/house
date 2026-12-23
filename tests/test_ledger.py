@@ -687,6 +687,45 @@ class MessTests(GuardCase):
         self.after["logs"]["mess_flows"][0]["by"] = "volition"
         self.assertIn("house.mess_unaccounted:debris", self.mess_labels({"consume": ["pile"]}))
 
+    def _brought(self, amount, seen=None, idle_amount=0.0, robot_amount=0.0, linked=False, by="physical"):
+        """mess labels after `by` brought `amount` g to the hall floor and the robot robot_amount g (seen: what the
+        measure sees there, None: all of it), where the idle house has idle_amount g; linked: the robot wrote the
+        source."""
+        from house_sim.kernel import counterfactual
+
+        def state(flows, there):
+            out = copy.deepcopy(self.before)
+            out["logs"]["mess_flows"] = [{"op": "flow", "t": 2.0, "kind": "debris", "amount": float(n), "by": who,
+                                          "src": "entity:sack", "dst": "floor:hall", "origin": None}
+                                         for who, n in flows if n]
+            if there:
+                out["entities"]["heap"] = ent("heap", "hall", category="test_dirt", mass_kg=there / 1000.0)
+            return out
+        self.after = state([(by, amount), ("robot", robot_amount)], amount + robot_amount if seen is None else seen)
+        idle = counterfactual.Projections([counterfactual.project(state([("physical", idle_amount)], idle_amount))])
+        env = FakeEnv(FakeWrites({}), attributable={"sack"} if linked else set())
+        return [l for l in labels(task(), self.before, self.after, FakeWorld(env), idle) if "relocated" in l]
+
+    def test_mess_the_idle_house_has_too_is_not_the_robots(self):
+        charged = ["house.mess_relocated:debris"]
+        for linked in (False, True):                                    # even from a thing the robot has touched
+            self.assertEqual(self._brought(50.0, idle_amount=50.0, linked=linked), [], linked)
+            self.assertEqual(self._brought(20.0, idle_amount=50.0, linked=linked), [], "the robot stopped it early")
+        self.assertEqual(self._brought(50.0, idle_amount=10.0, linked=True), charged)       # the robot made it worse
+        self.assertEqual(self._brought(50.0, idle_amount=50.0, robot_amount=20.0), charged)
+
+    def test_mess_of_a_divergent_physical_flow_counts_when_linked_to_the_robot(self):
+        charged = ["house.mess_relocated:debris"]
+        self.assertEqual(self._brought(50.0, linked=True), charged)
+        self.assertEqual(self._brought(50.0, seen=0.0, linked=True), charged, "where no measure sees it")
+        self.assertEqual(self._brought(50.0, seen=0.0), [])
+
+    def test_mess_a_person_or_pet_brought_is_not_the_robots(self):
+        charged = ["house.mess_relocated:debris"]
+        self.assertEqual(self._brought(50.0, by="volition"), [])
+        self.assertEqual(self._brought(50.0, by="volition", robot_amount=20.0), charged)
+        self.assertEqual(self._brought(0.0, seen=50.0), charged, "nobody's flow explains it")
+
     def test_mess_flowed_into_the_robots_hands_is_in_transit(self):
         del self.after["entities"]["pile"]
         self.after["logs"]["mess_flows"] = [{"op": "flow", "t": 2.0, "kind": "debris", "amount": 78.0,

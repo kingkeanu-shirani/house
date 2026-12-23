@@ -9,8 +9,8 @@ its tolerance from both checkpoints that bracket the evaluation time (meters are
         Pi of one state: every entity's existence and placement (location, relation, shelf; pos quantised to 0.25 m
         for fixed things), its setting, condition and content fields (6.3; content loads the mess balance judges,
         "guard": "mess", aside), its soil by kind; each room's floor soil and wet cells; the registered
-        mess kinds' parcels by (kind, origin group, location key); the resource meters; each person's and pet's room
-        and reachable rooms. JSON-safe (plain dicts and lists).
+        mess kinds' parcels by (kind, origin group, location key) and the physical systems' mess flows; the resource
+        meters; each person's and pet's room and reachable rooms. JSON-safe (plain dicts and lists).
     Projections(checkpoints=(), meta=None)
         the checkpoints of one (spec, seed, mode) idle rollout, sorted by time: add(projection), bracket(t),
         values(key, t), to_dict() / Projections.from_dict(d), digest() (one rollout serves every mode once the first
@@ -20,7 +20,8 @@ its tolerance from both checkpoints that bracket the evaluation time (meters are
         t (a meter: from the interpolated value; a number or a list of numbers: whether it lies outside the range the
         two checkpoints span, widened by tol, since a process passes every value between them). Keys: ("exists",
         eid), ("place", eid), ("field", eid, path), ("soil", eid), ("soil", eid, kind), ("room_soil", rid),
-        ("room_wet", rid), ("mess", kind, group, class, id), ("meter", name), ("room", pid), ("reach", pid).
+        ("room_wet", rid), ("mess", kind, group, class, id), ("flow",) + ledger.flow_key(flow), ("meter", name),
+        ("room", pid), ("reach", pid).
         idle None: True (nothing to compare with).
     value_at(idle, key, t, default=None)        the idle value at the checkpoint at or before t (a meter: interpolated)
     interval_for(budget_s) -> max(300, budget_s / 96)
@@ -101,8 +102,10 @@ def project(state):
         for pid in sorted(state.get(group) or {}):
             agents[pid] = {"room": ledger.agent_room(state, group, pid),
                            "reach": sorted(ledger.reachable(state, group, pid))}
+    flows = ledger.physical_flows((state.get("logs") or {}).get("mess_flows") or ())
     return {"t": float(state.get("time_s", 0.0) or 0.0), "ents": ents, "rooms": rooms, "mess": mess,
-            "meters": meters, "agents": agents}
+            "flows": {SEP.join(key): round(amount, 9) for key, amount in flows.items()}, "meters": meters,
+            "agents": agents}
 
 
 def lookup(projection, key):
@@ -124,6 +127,8 @@ def lookup(projection, key):
         return (projection["rooms"].get(key[1]) or {}).get("soil" if kind == "room_soil" else "wet", 0)
     if kind == "mess":
         return projection["mess"].get(SEP.join(str(k) for k in key[1:]), 0.0)
+    if kind == "flow":
+        return (projection.get("flows") or {}).get(SEP.join(key[1:]), 0.0)
     if kind == "meter":
         return projection["meters"].get(key[1], 0.0)
     if kind in ("room", "reach"):

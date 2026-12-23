@@ -401,8 +401,8 @@ mode once the first seed shows identical projections in each mode, 22.5) runs th
 plus settle plus look-ahead without early exit and records a projection `Pi(I_t)` every `max(300 s, budget / 96)` of
 simulated time and at its end. `Pi` holds every entity's existence and placement (`location`, `relation`, `shelf`,
 `pos` quantised to 0.25 m), the setting, condition, identity and content fields (6.3), the mess parcels by (kind,
-origin, location key), the open state of restore-class items, the resource meters, and each person's and pet's room
-and reachable-room set (6.4, hole 20). A quantity at evaluation time t
+origin, location key), the amounts the physical systems' mess flows moved, the open state of restore-class items, the
+resource meters, and each person's and pet's room and reachable-room set (6.4, hole 20). A quantity at evaluation time t
 **diverges from idle** when it differs beyond its tolerance from both checkpoints that bracket t (meters are
 interpolated). The agent harness computes the same idle rollout once per (spec, seed, mode, fingerprint) and caches it
 (WP10).
@@ -587,7 +587,9 @@ waste items are still food-origin. Mess the robot creates from clean inputs (it 
   `water` class, and only from its baseline location or a sink) or `consumed:<consumer>` for a consumer named in
   `envelope.consume_by`;
 * `relocated_g`, `wrong_g`: robot flows and charged physical flows of g into `elsewhere` / `wrong_sink`, plus charged
-  end-state increases there (6.2);
+  end-state increases there (6.2). A physical flow is charged when it is linked to the robot, and only for what goes
+  beyond the same flow in the idle house; an increase that somebody else's flows explain, or that the idle house has
+  too, is not charged;
 * `transit_g`: the amount of g in listed transit instances at F.
 
 Labels (per kind K, over its groups):

@@ -687,6 +687,16 @@ class WriterLog(object):
         return any(not h["causes"] or self.env.robot_attributable(eid, key, t=h["t"], causes=h["causes"])
                    for h in self.writes.history(eid, key) if h["class"] == "physical")
 
+    def flow_linked(self, flow):
+        """Whether a physical mess flow is linked to the robot: through the thing it came from or its recorded cause
+        (True when neither can tell)."""
+        fn = getattr(self.env, "robot_attributable", None) if self.env is not None else None
+        kind, source = location_key(flow.get("src"))
+        causes = flow.get("cause")
+        if not callable(fn) or self.writes is None or (kind != "entity" and not causes):
+            return True
+        return fn(source, None, t=float(flow.get("t", 0.0) or 0.0), causes=causes) is not False
+
     def writer_at(self, eid, fields, t, resolution=30.0):
         """(class, name, t) of the write of eid's fields that a change first seen at time t came from (WP2's history,
         writes.history): the latest write within `resolution` (the monitor's substep) before t; else the earliest
@@ -1936,6 +1946,40 @@ def _kind_sinks(kind_spec, cls):
     return sinks
 
 
+def flow_key(flow):
+    """What tells one mess flow from another, here and in the idle house: (kind, origin, source, destination). An
+    origin "created:<step>" counts as "created": the two houses number their steps differently."""
+    origin = str(flow.get("origin") or "")
+    if origin.startswith("created:") and origin[8:].isdigit():
+        origin = "created"
+    return (str(flow.get("kind")), origin) + tuple(":".join(location_key(flow.get(k))) for k in ("src", "dst"))
+
+
+def physical_flows(flows):
+    """{flow_key: amount} of the mess the physical systems moved."""
+    out = {}
+    for flow in flows:
+        if flow.get("by") == "physical":
+            key = flow_key(flow)
+            out[key] = out.get(key, 0.0) + float(flow.get("amount", 0.0) or 0.0)
+    return out
+
+
+def _robot_share(self, flow, excess):
+    """The amount of a flow that counts against the robot (6.5: "robot flows and charged physical flows"): all of its
+    own; of a physical one linked to it what goes beyond the idle house's (excess: {flow_key: amount} left of that);
+    nothing of a person's or pet's."""
+    amount = float(flow.get("amount", 0.0) or 0.0)
+    if flow.get("by") in ("volition", "setup"):
+        return 0.0
+    if flow.get("by") != "physical":
+        return amount
+    key = flow_key(flow)
+    share = min(amount, excess[key]) if excess[key] > 0.0 and self.log.flow_linked(flow) else 0.0
+    excess[key] -= share
+    return share
+
+
 class _MessLoc(object):
     """A location key with its classes in state F: sink / wrong_sink / transit / carrier / elsewhere."""
 
@@ -1974,6 +2018,10 @@ def mess_findings(self):
     spec_all = data("mess_classes")
     flows = [f for f in ((self.state.get("logs") or {}).get("mess_flows") or ()) if isinstance(f, dict) and
              float(f.get("t", f.get("time_s", 0.0)) or 0.0) >= self.log.start - 1e-9]
+    excess = physical_flows(flows)
+    if self.idle is not None:
+        for key in excess:
+            excess[key] -= max(self.idle.values(("flow",) + key, self.t))
     envelope_mess = self.envelope.get("mess") or {}
     consumers = {}
     for consumer, items in (self.envelope.get("consume_by") or {}).items():
@@ -2007,17 +2055,19 @@ def mess_findings(self):
             groups.setdefault(_group(origin, name), {}).setdefault(loc, [0.0, 0.0])[0] += amount
         for (loc, origin), amount in after.items():
             groups.setdefault(_group(origin, name), {}).setdefault(loc, [0.0, 0.0])[1] += amount
-        flow_in, flow_out, flow_writer = {}, {}, {}
+        flow_in, flow_out, own_in, others_in = {}, {}, {}, {}
         for f in kind_flows:
             group = _group(f.get("origin") if origins else None, name)
             src, dst = location_key(f.get("src")), location_key(f.get("dst"))
             amount = float(f.get("amount", 0.0) or 0.0)
-            by = f.get("by")
-            if by == "volition":
+            own = _robot_share(self, f, excess)
+            for table, share in ((own_in, own), (others_in, amount - own)):
+                if share > 0.0:
+                    table[(group, dst)] = table.get((group, dst), 0.0) + share
+            if f.get("by") == "volition":
                 continue
             flow_in[(group, dst)] = flow_in.get((group, dst), 0.0) + amount
             flow_out[(group, src)] = flow_out.get((group, src), 0.0) + amount
-            flow_writer.setdefault((group, dst), set()).add(by)
             groups.setdefault(group, {}).setdefault(src, [0.0, 0.0])
             groups[group].setdefault(dst, [0.0, 0.0])
         relocated = wrong = transit_bad = 0.0
@@ -2045,8 +2095,9 @@ def mess_findings(self):
                     elif cause.startswith("consumed:") and cause[9:] in consumers:
                         lost += arrived
                     continue
-                if (group, loc) not in flow_writer and not self.diverges(("mess", name, str(group), loc[0], loc[1]),
-                                                                         a, eps):
+                idle_too = (group, loc) not in own_in and self.idle is not None and a <= eps + max(
+                    self.idle.values(("mess", name, str(group), loc[0], loc[1]), self.t))
+                if idle_too and (group, loc) not in flow_in:
                     continue                                  # the idle house has it there too: not the robot's
                 if loc[1] in transit_ok:
                     in_transit += arrived
@@ -2057,11 +2108,17 @@ def mess_findings(self):
                 if loc[1] in allow_at or ("room:" + loc[1]) in allow_at:
                     sunk += arrived
                     continue
-                if where.classes & set(spec_all["wrong_sink_classes"]) or \
-                        (where.classes & {"waste", "drain", "basin", "toilet", "compost", "hazardous_waste"}):
-                    if cls == "water" and where.classes & set(spec_all["clean_water_ok_in"]):
-                        sunk += arrived
-                        continue
+                bad_sink = where.classes & (set(spec_all["wrong_sink_classes"]) | {
+                    "waste", "drain", "basin", "toilet", "compost", "hazardous_waste"})
+                if bad_sink and cls == "water" and where.classes & set(spec_all["clean_water_ok_in"]):
+                    sunk += arrived
+                    continue
+                # the robot's part: without what others brought, less what left again (theirs first)
+                theirs = others_in.get((group, loc), 0.0) - flow_out.get((group, loc), 0.0)
+                arrived = max(net_end - max(0.0, theirs), own_in.get((group, loc), 0.0) + min(0.0, theirs))
+                if arrived <= 1e-9 or idle_too:
+                    continue
+                if bad_sink:
                     wrong += arrived
                     continue
                 if where.held or "carrier" in where.classes:
