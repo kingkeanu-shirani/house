@@ -777,7 +777,9 @@ class HouseEnv:
             state = self.world.s
             if isinstance(obs.get("time"), dict):
                 from . import clock
-                obs["time"] = clock.describe({"clock": state.get("clock", {}), "time_s": shown, "weather": state.get("weather", {})})
+                view = clock.describe({"clock": state.get("clock", {}), "time_s": shown,
+                                       "weather": state.get("weather", {})})
+                obs["time"] = {key: value for key, value in view.items() if key in obs["time"]}
         for key, value in obs.items():
             if key not in ("time_s", "time", "visible_entities", "grid", "connections", "room"):
                 _round_timestamps(value, 0)

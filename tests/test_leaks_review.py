@@ -780,7 +780,7 @@ class RenderingTests(unittest.TestCase):
                     env = HouseEnv(cfg, seed=0, perception=perception, camera=camera_mode)
                     self.assertEqual(env.world.s["robot"]["power_state"], "off")
                     obs = env.observe()
-                    seen.append((obs["room"], obs.get("camera")))
+                    seen.append((obs["room"], obs.get("camera"), obs["time"]))
                 self.assertEqual(seen[0], seen[1], (perception, camera_mode))
                 self.assertIn("grid", seen[0][0])           # its map stays
 
@@ -837,6 +837,7 @@ class ApparentSizeTests(unittest.TestCase):
             self.assertEqual(rows[0], rows[1], col)
 
     def test_the_apparent_view_is_the_group_size_and_idempotent(self):
+                    cfg["weather"] = {"condition": "clear" if on else "rain", "temperature_c": 15.0}
         env = self.twin(self.MEMBERS[1])
         record = env.world.s["entities"]["probe_1"]
         found = camera.acuity(env, "probe_1")

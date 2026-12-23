@@ -682,6 +682,8 @@ class Perception:
             lidar = camera.lidar_block(sv)
             if lidar is not None:
                 obs["lidar"] = lidar
+        if not powered:
+            obs["time"].pop("daylight", None)       # darker under clouds: the clock alone does not tell it
         # the weather is felt outdoors and seen through a window (with the cameras on); nothing while powered down
         if powered and (room.get("outdoor") or imaging and any(e.get("category") == "window" and e.get("location") == rid
                                                                for e in state["entities"].values())):
