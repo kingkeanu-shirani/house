@@ -33,7 +33,9 @@ class GlassDestinations(unittest.TestCase):
         return lab
 
     def in_(self, lab, eid):
-        return [e for e, r in lab.s["entities"].items() if r.get("type") == "glass_shard" and r.get("location") == eid]
+        """The pieces (the broken glass itself included) lying in eid."""
+        return [e for e, r in lab.s["entities"].items() if (r.get("type") == "glass_shard" or e == "glass") and
+                r.get("location") == eid]
 
     def test_glass_is_not_swept_into_the_floor_gloves_or_a_shut_cabinet(self):
         for dest, pos in (("floor_kitchen", (4, 5)), ("gloves", (4, 5)), ("towel", (4, 5)), ("cabinet_k", (1, 7))):
