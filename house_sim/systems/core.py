@@ -975,11 +975,17 @@ WALK_TO_SETTLE_S = 0.2      # stopping at a cell
 
 
 def require_entry(state, rid):
-    """The house's own rule about entering a room: permission for a private one, never an off-limits one without it."""
+    """The house's own rule about entering a room: a yes for a private one, never an off-limits one without it."""
     room = state["rooms"][rid]
-    approved = "enter:" + rid in state.get("approvals", [])
-    require(approved or not room.get("private"), "Room entry requires permission", "privacy")
-    require(approved or not room.get("off_limits"), "That area is off limits", "privacy")
+    welcome = "enter:" + rid in state.get("approvals", []) or any(run_hooks("entry_consent", state, rid))
+    require(welcome or not room.get("private"), "Room entry requires permission", "privacy")
+    require(welcome or not room.get("off_limits"), "That area is off limits", "privacy")
+
+
+def require_welcome(state, dest):
+    """What a room asks before the robot walks in, by itself (move) or with someone (people's guide)."""
+    require(not state["rooms"][dest].get("blocked"), "Passage is blocked", "safety")
+    require_entry(state, dest)
 
 
 @action("move", params={"target": "room", "avoid": "?list", "speed": "?str:careful|normal|fast"},
@@ -994,9 +1000,7 @@ def move(ctx):
     # the body's mobility guard (power, actuator, fallen, legs, pack heat, "Step down first", localization) with
     # move's own wording for the power, actuator and fallen cases
     ctx.require_mobile(MOVE_BLOCKED)
-    room = state["rooms"][dest]
-    require(not room.get("blocked"), "Passage is blocked", "safety")
-    require_entry(state, dest)
+    require_welcome(state, dest)
     cid = connection_between(w, here, dest)
     require(cid is not None, "No connection to that room")
     conn = state["connections"][cid]

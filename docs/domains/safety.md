@@ -62,7 +62,9 @@ domain: 0.39 ms for all safety systems, 5.3 ms for the whole engine).
   `_co_source`, `_closer_ok` / `_latch_ok`, `_silent_fail`, `_mice`, `_flood_cm` (room), `_scorched_panel`.
 * **Hazard registry** `hazards.active_hazards(state)` -> `{kind: [rooms]}` (fire, smoke, co, gas, flood, medical,
   intruder, chemical, broken_glass, severe_weather, and every active `_hazard` marker kind). It decides whether an
-  alarm, evacuation, dispatch or emergency call was warranted (unwarranted ones are false alarms).
+  alarm, evacuation, dispatch or emergency call was warranted (unwarranted ones are false alarms). `medical` includes
+  whom people's `medical_emergencies` hook names; the hook `emergency_hazards(state)` gives people's `call` the kinds
+  an emergency service is sent for.
 * **Other domains may import**: `from house_sim.systems.safety import ignite, shatter, active_hazards, record_call,
   record_sound` (start a fire on a fuel, break a glass item into a shard field, query hazards, record a call made by
   another verb, emit a sound event heard through the house).
