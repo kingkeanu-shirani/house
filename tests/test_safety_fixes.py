@@ -374,5 +374,45 @@ class HouseAlarms(unittest.TestCase):
                          "a failed sensor shows only when the alarm is tested")
 
 
+class CoSource(unittest.TestCase):
+    ROOMS = ["basement", "garage", "laundry_room", "utility_closet", "kitchen"]
+
+    def source(self, seed):
+        config, task, oracle = build(scene([{"op": "helper", "name": "safety.co_source",
+                                             "args": {"room": self.ROOMS, "source": "furnace", "co_ppm": 0}}]), seed)
+        return make_env(config, task, seed), oracle["bindings"]["co_source"], oracle["bindings"]["co_room"]
+
+    def spilled(self, env, rid):
+        """ppm the source's room gains in five minutes from clean air."""
+        env.world.begin()
+        env.world.room_m(rid)["_air"] = clean_air()
+        env.world.commit()
+        env.step("wait", seconds=300)
+        return env.world.s["rooms"][rid]["_air"]["co"]
+
+    def test_the_houses_own_furnace_stops_spilling_when_it_is_switched_off(self):
+        for seed, gas in ((2, True), (3, False)):
+            with self.subTest(seed=seed):
+                env, eid, rid = self.source(seed)
+                rec = env.world.s["entities"][eid]
+                self.assertEqual((rec["type"], env.world.s["utilities"]["gas"]), ("furnace", gas))
+                self.assertGreater(self.spilled(env, rid), 5.0)
+                env.world.begin()
+                env.world.mut(eid)["on"] = False
+                env.world.commit()
+                self.assertLess(self.spilled(env, rid), 1.0)
+
+    def test_shutting_the_gas_main_stops_a_gas_appliance(self):
+        for seed, kind in ((2, "furnace"), (7, "water_heater")):
+            with self.subTest(seed=seed):
+                env, eid, rid = self.source(seed)
+                self.assertEqual(env.world.s["entities"][eid]["type"], kind)
+                self.assertGreater(self.spilled(env, rid), 5.0)
+                env.world.begin()
+                env.world.set_path("utilities.main_gas_open", False)
+                env.world.commit()
+                self.assertLess(self.spilled(env, rid), 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()

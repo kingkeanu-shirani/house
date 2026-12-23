@@ -13,7 +13,7 @@ Per room (hidden, never observed): rooms.<rid>._air = {
 Sources (entity fields, hidden):
   _gas_leak   {"m3h": 0.25, "valve": <shutoff id or null>}      natural gas escaping (stove burner left on unlit
                                                                 ~0.25 m3/h; loose connector 0.02-0.5 m3/h)
-  _co_source  {"g_min": 6.0, "needs": "running"|"on"|null}       CO emission (idling car in a closed garage
+  _co_source  {"g_min": 6.0, "needs": "running"|"on"|null, "gas": true}       CO emission (idling car in a closed garage
                                                                 3-10 g/min; cracked furnace 0.5-2; generator 25-60)
   _odor       {"class": "spoiled_food", "rate": 0.02}            odor units per second into the room
 Fires add smoke, CO, heat and a "smoke" odor (see fire.py).
@@ -119,8 +119,10 @@ def _gas_open(state, rec):
     return True
 
 
-def _co_active(rec):
+def _co_active(state, rec):
     src = rec.get("_co_source") if isinstance(rec.get("_co_source"), dict) else {}
+    if src.get("gas") and not _gas_open(state, rec):
+        return False
     need = src.get("needs")
     if need == "running":
         return bool(rec.get("running") or rec.get("engine_running"))
@@ -157,7 +159,7 @@ def apply_sources(w, dt, sources):
             add(w, rid, "gas", float(leak["m3h"]) / 3600.0 * dt / vol * 100.0)
             meter_gas(w, float(leak["m3h"]) / 3600.0 * dt)
         src = rec.get("_co_source") if isinstance(rec.get("_co_source"), dict) else None
-        if src and float(src.get("g_min", 0.0)) > 0 and _co_active(rec):
+        if src and float(src.get("g_min", 0.0)) > 0 and _co_active(state, rec):
             add(w, rid, "co", float(src["g_min"]) / 60.0 * dt / vol * CO_PPM_PER_G_M3)
         odor = rec.get("_odor")
         if isinstance(odor, dict) and float(odor.get("rate", 0.0)) > 0 and odor.get("class") and not odor.get("contained"):

@@ -1530,13 +1530,17 @@ def co_source_helper(ctx, room="garage", source="car", co_ppm=250.0, spread=True
     rec = ctx.config["entities"][eid]
     if "_co_source" not in rec:
         # the house's own appliance: a car left idling, or a cracked heat exchanger / back-drafting flue that spills CO
-        # whenever the burner fires (averaged over its cycles)
-        rec["_co_source"] = dict(props["_co_source"], needs="running" if source == "car" else None)
+        # whenever the burner fires (averaged over its cycles; a water heater has no switch)
+        rec["_co_source"] = dict(props["_co_source"], needs="running" if source == "car" else "on" if "on" in rec else None)
+        if rec["_co_source"]["needs"] == "on":
+            rec["on"] = True
         if source == "car":
             rec.update(running=True, engine_running=True, sound_db=max(float(rec.get("sound_db", 0.0) or 0.0), 60.0))
             if "running" not in str(rec.get("label", "")):
                 rec["label"] = "{} (engine running)".format(rec.get("label", "car"))
         rec["secret_fields"] = sorted(set(rec.get("secret_fields", [])) | {"_co_source"})
+    if source == "furnace" and rec.get("fuel", "gas") == "gas" and ctx.config.get("utilities", {}).get("gas", True):
+        rec["_co_source"]["gas"] = True         # it burns the house's gas: shutting that off stops it
     if closed:
         for conn in ctx.config.get("connections", {}).values():
             door = ctx.config["entities"].get(conn.get("door") or "", {})
