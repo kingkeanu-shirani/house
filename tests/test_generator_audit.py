@@ -110,7 +110,8 @@ class OptionsAreChecked(unittest.TestCase):
     def test_unknown_names_and_values_are_refused(self):
         for opts in ({"bedroom": 1}, {"residents": "minmal"}, {"residents": {"composition": "couple_with_infant"}},
                      {"pets": "cat"}, {"dwelling": "flat"}, {"region": "fr"}, {"gen": 2, "residents": "minmal"},
-                     {"gen": 2, "pets": "cat"}, {"gen": 2, "region": "fr"}, {"gen": 2, "bedroom": 1}):
+                     {"gen": 2, "pets": "cat"}, {"gen": 2, "region": "fr"}, {"gen": 2, "bedroom": 1},
+                     {"floors": -1}, {"floors": "2"}, {"bedrooms": 0}, {"bathrooms": 1.5}, {"gen": 2, "bedrooms": -1}):
             with self.assertRaises(ValueError, msg=opts):
                 generate_house(3, **dict({"furnish": False}, **opts))
 
@@ -160,7 +161,8 @@ class NobodySleepsThroughWork(unittest.TestCase):
         """Every half hour of a week, for every role, sleep habit and weekly pattern."""
         prof = profile.profile_person(random.Random("p"), {"role": "adult", "age": 40}, "us")
         for role, age in self.PEOPLE:
-            patterns = ("school",) if role in ("teen", "child") else ("office", "remote", "shift", "home", "retired")
+            patterns = ("school",) if role in ("teen", "child") else ("office", "remote", "shift", "home", "retired",
+                                                                        "school")
             for pattern in patterns:
                 for chronotype in ("early", "intermediate", "late"):
                     for draw in range(6):
@@ -175,17 +177,18 @@ class NobodySleepsThroughWork(unittest.TestCase):
             when = datetime.datetime(2026, 10, 5) + datetime.timedelta(minutes=30 * half_hour)
             self.assertFalse(profile.asleep_at(blocks, when) and profile.asleep_at(busy, when), (who, when, blocks))
 
-    def test_a_shift_worker_sleeps_as_long_as_drawn_and_a_night_owl_is_unchanged(self):
+    def test_only_a_night_that_overlaps_work_or_school_moves_and_it_stays_as_long(self):
         prof = profile.profile_person(random.Random("p"), {"role": "adult", "age": 40}, "us")
 
-        def night(role, age, chronotype, draw=0):
-            habits = dict(prof, weekly_pattern="shift", chronotype=chronotype)
+        def night(role, age, chronotype, draw=0, pattern="shift"):
+            habits = dict(prof, weekly_pattern=pattern, chronotype=chronotype)
             blocks = profile.schedule(random.Random(draw), {"role": role, "age": age}, habits, "bedroom_1", None)
             return blocks[0]["from"], blocks[0]["to"]
         self.assertEqual(night("elderly", 72, "early"), ("00:00", "09:30"))          # 21:30-07:00 after the shift
         self.assertEqual({night("adult", 40, "early", d) for d in range(30)}, {("00:00", "08:00"), ("00:00", "08:30")})
-        self.assertEqual({night("adult", 40, "late", d) for d in range(30)},
-                         {tuple(w) for w in profile.households()["profile"]["sleep"]["late"]})
+        late = {tuple(w) for w in profile.households()["profile"]["sleep"]["late"]}
+        self.assertEqual({night("adult", 40, "late", d) for d in range(30)}, late)
+        self.assertEqual({night("adult", 19, "late", d, "school") for d in range(30)}, late - {("00:30", "08:30")})
 
     def test_a_shift_worker_is_up_until_the_shift_ends_and_then_in_bed(self):
         """Friday: the shift runs until 23:00 (house 1, resident_2)."""

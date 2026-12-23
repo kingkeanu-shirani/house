@@ -71,6 +71,9 @@ def _generate(seed, registry=None, furnish=True, start="2026-10-09T10:00:00", re
     unknown = sorted(set(opts) - set(OPTIONS))
     if unknown:
         raise ValueError("Unknown house options: " + ", ".join(unknown))
+    for name in ("floors", "bedrooms", "bathrooms"):
+        if opts.get(name) is not None and not (isinstance(opts[name], int) and opts[name] > 0):
+            raise ValueError("{} must be a whole number above 0, not {!r}".format(name, opts[name]))
     if region not in (None,) + tuple(REGIONS):
         raise ValueError("Unknown region {!r} (known: {})".format(region, ", ".join(sorted(REGIONS))))
     load_domains()

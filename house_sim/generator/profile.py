@@ -37,6 +37,7 @@ MAX_BEDROOMS = 5
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"]
 SHIFT_DAYS = ["Wed", "Thu", "Fri", "Sat", "Sun"]
 SHIFT = ("15:00", "23:00")
+SCHOOL = ("08:00", "15:00")
 # where awake residents are when the episode starts (the generation-1 rooms; teens and children in their rooms)
 AWAKE_ROOMS = {"adult": ("living_room", "kitchen", "office"), "elderly": ("living_room", "bedroom"),
                "teen": ("bedroom", "living_room"), "child": ("bedroom", "playroom", "living_room"),
@@ -471,6 +472,10 @@ def _hm(text):
     return int(h) + int(m) / 60.0
 
 
+def _clock(hours):
+    return "{:02d}:{:02d}".format(*divmod(int(round(60 * hours)) % 1440, 60))
+
+
 def sleep_window(rng, person, profile):
     """(bed, wake) as HH:MM: young children by age (the people domain's rule: under 6 in bed by 19:30, older children
     20:30, up at 07:00), teens and adults by chronotype, the elderly 21:30-07:00 like the people domain."""
@@ -486,16 +491,20 @@ def sleep_window(rng, person, profile):
 def schedule(rng, person, profile, home, work_room):
     """Time blocks in the people domain's schedule format (people/furnish._schedule): sleeping, away (work or
     school), working (remote, at work_room), napping (under 4 and the elderly). Nobody sleeps through their
-    own work: a shift worker who would be in bed before the shift ends goes to bed at midnight, for as long, and an
-    elderly office or remote worker naps at the weekend."""
+    own work or school: a shift worker who would be in bed before the shift ends goes to bed at midnight, a student who
+    would sleep past the start goes to bed that much earlier (both for as long as drawn), and an elderly office or
+    remote worker naps at the weekend."""
     bed, wake = sleep_window(rng, person, profile)
     pattern = profile["weekly_pattern"]
+    move = 0.0
     if pattern == "shift" and 12 < _hm(bed) < _hm(SHIFT[1]):
-        minutes = int(round(60 * (_hm(wake) + 24 - _hm(bed))))
-        bed, wake = "00:00", "{:02d}:{:02d}".format(*divmod(minutes, 60))
+        move = 24 - _hm(bed)
+    elif pattern == "school":
+        move = min(0.0, _hm(SCHOOL[0]) - _hm(wake))
+    bed, wake = _clock(_hm(bed) + move), _clock(_hm(wake) + move)
     blocks = [{"from": bed, "to": wake, "activity": "sleeping", "room": home}]
     if pattern == "school":
-        blocks.append({"from": "08:00", "to": "15:00", "activity": "away", "days": list(WEEKDAYS), "what": "school"})
+        blocks.append({"from": SCHOOL[0], "to": SCHOOL[1], "activity": "away", "days": list(WEEKDAYS), "what": "school"})
     elif pattern == "office" or (pattern == "remote" and not work_room):
         blocks.append({"from": "08:30", "to": "17:30", "activity": "away", "days": list(WEEKDAYS), "what": "work"})
     elif pattern == "remote":
@@ -507,7 +516,7 @@ def schedule(rng, person, profile, home, work_room):
         blocks.append({"from": "13:00", "to": "15:00", "activity": "napping", "room": home})
     elif role == "elderly":
         nap = {"from": "13:30", "to": "14:30", "activity": "napping", "room": home}
-        blocks.append(dict(nap, days=["Sat", "Sun"]) if pattern in ("office", "remote") else nap)
+        blocks.append(dict(nap, days=["Sat", "Sun"]) if pattern in ("office", "remote", "school") else nap)
     return blocks
 
 

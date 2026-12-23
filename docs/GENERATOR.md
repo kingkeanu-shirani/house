@@ -19,7 +19,7 @@ never another house. Options:
 |---|---|
 | `gen` | `1` (default) or `2`, see below |
 | `dwelling` | `house`, `apartment`, `townhouse` (drawn when omitted) |
-| `floors`, `bedrooms`, `bathrooms` | counts (drawn when omitted; a count given is the count built) |
+| `floors`, `bedrooms`, `bathrooms` | whole numbers above 0 (drawn when omitted; a count given is the count built) |
 | `features` / `require` | rooms and features the house must have (`garage`, `porch`, `nursery`, `basement`, ...): a drawn dwelling that cannot hold one gives way (a patio needs a house or townhouse, a balcony an apartment, a half bath two floors); what cannot be built with the rest is a `ValueError` |
 | `residents` | `random`, `minimal` (one adult), `none`, a list of person records (`{"id", "role", "age", ...}`, kept as given), or in generation 2 `{"composition": preset}` |
 | `pets` | `random`, `none`, or a list of pet records |
@@ -103,12 +103,12 @@ pets domain's generation-2 furnisher (habitats are its follow-up). No two pets o
 Each resident gets `profile` {tidiness 0..1, chronotype, diet, allergies, drinks {hot, cold}, fold_style, bed_style,
 pillow_layout, tech_level, weekly_pattern (office/remote/shift/home/retired/school), relation}, `home_room`,
 `privacy_zones`, a `schedule` in the people domain's format (sleeping by chronotype or age, away for work or school,
-working at home for remote workers, naps for the youngest and the elderly; nobody sleeps through their own work: a shift
-worker goes to bed when the shift is over, an elderly office or remote worker naps at the weekend) and matching
-`preferences` (`diet`, `allergies`, `drink`, `cold_drink`, `fold_style`, `bed_style`, `pillow_layout`, `storage`). These
-are written before the furnishers run, so the people and textiles domains keep them (they only fill what is missing); every one of them
-is never perceived (people records are rendered from a fixed field list). The first adult's fold style becomes
-`household.fold_style`.
+working at home for remote workers, naps for the youngest and the elderly; nobody sleeps through their own work or
+school: a shift worker goes to bed when the shift is over, a student who would oversleep goes to bed earlier, an elderly
+office or remote worker naps at the weekend) and matching `preferences` (`diet`, `allergies`, `drink`, `cold_drink`,
+`fold_style`, `bed_style`, `pillow_layout`, `storage`). These are written before the furnishers run, so the people and
+textiles domains keep them (they only fill what is missing); every one of them is never perceived (people records are
+rendered from a fixed field list). The first adult's fold style becomes `household.fold_style`.
 
 `household.profile` = {gen, composition, relation, members {pid: role, age, relation, home_room}, sharing,
 overflow, season, hemisphere, region, smart_home (none/basic/connected, 55/30/15 %), pets_pending}. Domains furnish
