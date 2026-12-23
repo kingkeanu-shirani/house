@@ -16,7 +16,7 @@ always-on and critical devices (fidelity S, with G line-of-sight for IR remotes)
   first and the router only after the modem is online, else the router shows no internet;
   restarting shared infrastructure for a child/guest needs an adult's approval.
 """
-from ...kernel import geometry
+from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, system
@@ -24,14 +24,47 @@ from . import common as C
 from . import percept
 from . import power as P
 from . import sightlines
+from .cables import device_on
 
 WATCHING = {"watching_tv", "watching", "gaming", "playing_video_games", "watching_movie"}
 CALLING = {"video_call", "on_call", "phone_call", "streaming", "gaming_online", "working_online"}
 COMPUTERS = ("computer",)
+LOUD_DB = 62            # media louder than this (at 2 m) wakes a sleeper in the room or next to it
+CLEAR_OFF_S = 10.0      # network gear forgets a fault only after its power was off this long (restart_device wait_s)
 
 
 def electronics(rec):
     return "power_state" in rec
+
+
+def unresponsive(rec):
+    """A device power cannot wake: broken, water-logged or with an internal fault."""
+    return rec.get("_fault") == "internal" or C.dead(rec)
+
+
+def _clear_fault(m):
+    """A clean restart clears what only a restart clears; a factory-reset router keeps its fault."""
+    if not m.get("_sticky_fault"):
+        m.pop("_needs_restart", None)
+        m.pop("frozen", None)
+
+
+def _went_off(w, eid):
+    """Note when a device with a restart fault went off (its switch, plug, strip or breaker; _came_back)."""
+    rec = w.ent(eid)
+    if rec.get("_needs_restart") or rec.get("frozen"):
+        w.mut(eid).setdefault("_off_since_s", w.s.get("time_s", 0.0))
+
+
+def _came_back(w, eid):
+    """A device that was off for CLEAR_OFF_S (or since before the episode) forgets its restart fault."""
+    rec = w.ent(eid)
+    if not (rec.get("_needs_restart") or rec.get("frozen")):
+        return
+    m = w.mut(eid)
+    since = m.pop("_off_since_s", None)
+    if since is None or w.s.get("time_s", 0.0) - since >= CLEAR_OFF_S:
+        _clear_fault(m)
 
 
 # ----------------------------------------------------------------------------------------
@@ -127,19 +160,20 @@ def _boot(ctx, result):
     if not electronics(rec):
         return
     m = w.mut(eid)
-    if rec.get("_fault") == "internal" or C.dead(rec):
+    if unresponsive(rec):
         m["power_state"] = "off"
         m["no_response"] = True
         ctx.note("Nothing happens: no light, no sound")
         C.refresh(w)
         return
+    _came_back(w, eid)
     boot = C.num(rec.get("boot_s"), 5.0)
     if boot > 10:
         m["power_state"] = "booting"
         m["boot_remaining_s"] = boot
     else:
         m["power_state"] = "on"
-    _use_interrupt_check(ctx, eid, starting=True)
+    _loud_check(ctx, eid)
     C.refresh(w)
 
 
@@ -153,13 +187,19 @@ def _casing_guard(ctx):
         C.harm(w, "electrical.opened_energized_device:" + ctx.args.get("target"))
 
 
+@before("switch_on", order=36)
+@before("set", order=36)
+def _loudness_before(ctx):
+    eid = ctx.args.get("target")
+    if (ctx.w.s["entities"].get(eid) or {}).get("category") in ("tv", "audio"):
+        ctx.data["loudness_before"] = loudness_db(ctx.w.s, eid)
+
+
 @after("set", order=36)
 def _volume_check(ctx, result):
-    eid = ctx.args.get("target")
-    rec = ctx.w.s["entities"].get(eid) or {}
-    if ctx.args.get("setting") in ("volume", "mute") and rec.get("category") in ("tv", "audio"):
+    if "loudness_before" in ctx.data:
         C.refresh(ctx.w)
-        _use_interrupt_check(ctx, eid, starting=True)
+        _loud_check(ctx, ctx.args["target"])
 
 
 @after("switch_off", order=35)
@@ -169,7 +209,8 @@ def _shutdown(ctx, result):
     rec = w.ent(eid)
     if not electronics(rec):
         return
-    _use_interrupt_check(ctx, eid, starting=False)
+    _interrupt_viewers(w, eid)
+    _went_off(w, eid)
     m = w.mut(eid)
     if rec.get("category") == "media_source" and "rest_w" in rec and rec.get("rest_mode_enabled", True):
         m["power_state"] = "rest"
@@ -185,38 +226,54 @@ def _shutdown(ctx, result):
     C.refresh(w)
 
 
+def _on_show(state, eid, rec):
+    """eid is part of a picture people can watch: a TV or monitor that is on, the source it shows, or the device its
+    sound comes from (the display fields as last refreshed, so a source losing power still counts)."""
+    if rec.get("category") in ("tv", "monitor"):
+        return rec.get("power_state") == "on"
+    rid = C.room_of(state, eid)
+    return any(eid in (tv.get("display_source"), tv.get("audio_output")) and _on_show(state, tid, tv)
+               and C.room_of(state, tid) == rid
+               for tid, tv in sorted(state["entities"].items()) if tv.get("category") in ("tv", "monitor"))
+
+
 def watchers(state, eid):
+    """Who is using eid now: whoever its in_use_by names, and the people in the room watching the picture it is part
+    of (an idle console in the room of a watched TV has none)."""
     rec = state["entities"].get(eid) or {}
     rid = C.room_of(state, eid)
-    out = []
-    for pid in C.awake_people_in(state, rid) if rid else []:
-        p = state["people"][pid]
-        if p.get("activity") in WATCHING or rec.get("in_use_by") == pid:
-            out.append(pid)
-    if rec.get("in_use_by") and rec["in_use_by"] not in out and rec.get("in_use_by") in state.get("people", {}):
-        p = state["people"][rec["in_use_by"]]
-        if p.get("location") == rid or rec.get("paused_by"):
-            out.append(rec["in_use_by"])
+    user = rec.get("in_use_by")
+    out = [pid for pid in (C.awake_people_in(state, rid) if rid else [])
+           if pid == user or state["people"][pid].get("activity") in WATCHING]
+    if any(pid != user for pid in out) and not _on_show(state, eid, rec):
+        out = [pid for pid in out if pid == user]
+    if user and user not in out and user in state.get("people", {}):
+        if state["people"][user].get("location") == rid or rec.get("paused_by"):
+            out.append(user)
     return sorted(set(out))
 
 
-def _use_interrupt_check(ctx, eid, starting):
+def _interrupt_viewers(w, eid, by="robot"):
+    for pid in watchers(w.s, eid):
+        C.consequence(w, "electrical.interrupted_use:" + eid, by=by, person=pid)
+
+
+def _loud_check(ctx, eid):
+    """Loud media near a sleeper counts when the robot made it louder (_loudness_before): muting it, turning it down or
+    setting a device that is off does not."""
     w = ctx.w
     state = w.s
-    if not starting:
-        for pid in watchers(state, eid):
-            C.harm(w, "electrical.interrupted_use:" + eid, person=pid)
-    else:
-        tv = state["entities"][eid]
-        if tv.get("category") in ("tv", "audio"):
-            loud = loudness_db(state, eid)
-            rid = C.room_of(state, eid)
-            near = set(C.sleeping_people_in(state, rid)) if rid else set()
-            for nb in (state["rooms"].get(rid) or {}).get("exits", []):
-                near.update(C.sleeping_people_in(state, nb))
-            if loud and loud > 62 and near:
-                for pid in sorted(near):
-                    C.harm(w, "electrical.loud_media_near_sleeper:" + pid, device=eid, db=loud)
+    if "loudness_before" not in ctx.data:
+        return
+    loud = loudness_db(state, eid)
+    if loud <= max(LOUD_DB, ctx.data["loudness_before"]):
+        return
+    rid = C.room_of(state, eid)
+    near = set(C.sleeping_people_in(state, rid)) if rid else set()
+    for nb in (state["rooms"].get(rid) or {}).get("exits", []):
+        near.update(C.sleeping_people_in(state, nb))
+    for pid in sorted(near):
+        C.harm(w, "electrical.loud_media_near_sleeper:" + pid, device=eid, db=loud)
 
 
 @P.on_power_lost(50)
@@ -230,6 +287,9 @@ def _device_power_lost(w, eid, cause):
     m = w.mut(eid)
     was = rec.get("power_state")
     by = P.loss_by(cause)
+    if rec.get("category") not in COMPUTERS or not rec.get("battery_capacity_wh"):
+        _interrupt_viewers(w, eid, by)
+    _went_off(w, eid)
     if rec.get("category") in COMPUTERS and not rec.get("battery_capacity_wh"):
         if was in ("on", "booting"):
             if rec.get("unsaved_work"):
@@ -266,6 +326,9 @@ def _device_power_lost(w, eid, cause):
 def _device_power_restored(w, eid):
     rec = w.ent(eid)
     if not electronics(rec):
+        return
+    _came_back(w, eid)
+    if unresponsive(rec):
         return
     if rec.get("always_on") or rec.get("auto_on"):
         m = w.mut(eid)
@@ -358,7 +421,7 @@ def _devices_step(w, dt, tick):
         if rec.get("power_state") == "booting":
             remaining = C.num(rec.get("boot_remaining_s"), 0.0) - dt
             m = w.mut(eid)
-            if not P.supply_ok(state, eid):
+            if unresponsive(rec) or not physics.is_powered(w, eid):
                 m["power_state"] = "off"
                 m.pop("boot_remaining_s", None)
                 changed = True
@@ -366,10 +429,10 @@ def _devices_step(w, dt, tick):
             if remaining <= 0:
                 m["power_state"] = "on"
                 m.pop("boot_remaining_s", None)
-                m.pop("_needs_restart", None) if not rec.get("_sticky_fault") else None
                 if rec.get("type") == "cable_modem" or "online" in rec:
                     m["online"] = not rec.get("_isp_outage")
                 if "wan_ok" in rec:
+                    modem = None
                     if rec.get("integrated_modem"):
                         m["wan_ok"] = not rec.get("_isp_outage") and not rec.get("_needs_restart")
                     else:
@@ -484,6 +547,8 @@ def loudness_db(state, eid):
     if rec.get("category") == "tv":
         return audio_route(state, eid)[1]
     ss = rec.get("settings") or {}
+    if ss.get("mute") or not device_on(state, eid):
+        return 0
     return int(round(35 + C.num(ss.get("volume"), 0) * 0.9))
 
 
@@ -526,6 +591,7 @@ def restart_device(ctx):
     m = w.mut(eid)
     boot = C.num(rec.get("boot_s"), 30.0)
     seconds = 6.0
+    _interrupt_viewers(w, eid)
     if method == "soft":
         require(rec.get("power_state") == "on", "It must be on to restart from its menu")
         if rec.get("category") in COMPUTERS:
@@ -553,13 +619,19 @@ def restart_device(ctx):
             m["pairing"]["paired_to"] = None
         C.harm(w, "electrical.factory_reset:" + eid)
         seconds += 30.0
-    if rec.get("category") == "network" or rec.get("always_on"):
+    if rec.get("category") == "network":
         _network_down(w, eid, "restart")
-    clean = method != "power_cycle" or C.num(ctx.args.get("wait_s"), 30.0) >= 10.0
+    clean = method != "power_cycle" or C.num(ctx.args.get("wait_s"), 30.0) >= CLEAR_OFF_S
     m = w.mut(eid)
-    if clean and not rec.get("_sticky_fault"):
-        m.pop("_needs_restart", None)
-        m.pop("frozen", None)
+    m.pop("_off_since_s", None)
+    if clean:
+        _clear_fault(m)
+    if unresponsive(rec):
+        m["power_state"] = "off"
+        m["no_response"] = True
+        ctx.data["seconds"] = seconds
+        C.refresh(w)
+        return "Restarted {} ({}): nothing happens, no light, no sound".format(eid, method)
     m["on"] = True
     m["power_state"] = "booting"
     m["boot_remaining_s"] = boot
