@@ -15,7 +15,7 @@ Evidence is reused while the behaviour it was measured on is unchanged. Every ch
               the domains' hardening.py: derived fields, mess measures, hazard zones; manipulation's records and verify,
               people's harms) a replay cannot see a change of judgment: nothing is carried; the records that used the changed component
               are `stale` without a replay.
-  harness     (house_sim/eval, the viewer, the leaderboard, tools, docs, tests) nothing.
+  harness     (house_sim/eval, house_sim/rl, the viewer, the leaderboard, tools, docs, tests) nothing.
 
 The run fingerprint (run_fingerprint): per seed of V in the evaluation mode the digest of the reference trace (commands,
 arguments, refusals, step results), the state digests after every top-level step and after settle, the digest of the

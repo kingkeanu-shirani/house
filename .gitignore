@@ -62,4 +62,5 @@ episode_nonce.key
 /reports/coverage_summary.json
 /reports/leaderboard.*
 /reports/evidence_replay.json
+/reports/rl_eligible.jsonl
 /reports/harden_audit/

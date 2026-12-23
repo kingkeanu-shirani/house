@@ -17,9 +17,9 @@ FIDELITY_NOTE = {"S": "Symbolic state and predicates", "G": "Geometric grid/box 
 
 def fingerprint(root=ROOT):
     source = Path(__file__).resolve().parent
-    # simulation code and data only: evaluation tooling (house_sim/eval) does not change outcomes
+    # simulation code and data only: evaluation and training tooling (house_sim/eval, house_sim/rl) changes no outcome
     paths = sorted(p for p in source.rglob("*.py") if "__pycache__" not in p.parts
-                   and "eval" not in p.relative_to(source).parts)
+                   and not {"eval", "rl"} & set(p.relative_to(source).parts))
     paths += sorted(p for p in (source / "data").rglob("*.json"))
     templates = root / "tasks" / "templates"
     if templates.is_dir():
