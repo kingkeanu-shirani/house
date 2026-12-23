@@ -139,7 +139,8 @@ def patch(ctx):
         h["state"] = "failed"
         notes.append("spackle alone sags out of a hole this size: use a mesh patch")
         return "Patch failed: " + "; ".join(notes)
-    passes = int(h.get("passes", 0)) + 1
+    # more spackle on a pass that has not dried is still that pass: only a dry one can take the second
+    passes = max(1, int(h.get("passes", 0)) + (h.get("state") != "filled_wet"))
     h["passes"] = passes
     h["shrinks"] = d > 12.7 and passes < 2
     h["state"] = "filled_wet"
@@ -220,6 +221,7 @@ def sand(ctx):
         _update_hole_time(w, h)
         if h.get("state") == "filled_wet":
             h["state"] = "gouged"
+            h["passes"] = max(0, int(h.get("passes", 1)) - 1)      # that pass is spoiled
             notes.append("the spackle was still wet: it smeared and gouged")
         elif h.get("state") == "filled":
             h["state"] = "sanded"
@@ -500,12 +502,18 @@ def regrout(ctx):
         C.use_tool(ctx, tool, "rake_grout")
         g["raked"] = True
         g["state"] = "raked"
+        g.pop("skim", None)              # what was wrong with the last fill came out with it
+        g.pop("washed_out", None)
         _mess(w, eid, "dust", 0.1, notes, "grout dust")
         ctx.spend(300.0 * cracked)
         return "Raked out {:.1f} m of cracked grout{}".format(cracked, ": " + "; ".join(notes) if notes else "")
     tool = C.resolve_tool(ctx, ctx.args.get("tool"), lambda r: r.get("tool_kind") == "grout_float", "Hold a grout float")
     bag = next((e for e in sorted(w.s["entities"]) if w.ent(e).get("product") == "grout" and (ctx.holding(e) or C.near_robot(w, e, 2)) and not C.must_identify(ctx, e)), None)
     require(bag, "Have grout within reach", "resource")
+    need = 0.1 * cracked
+    have = float(w.ent(bag).get("amount", 1.0))
+    require(have > 0.0 and have >= need - 1e-9, "There is not enough grout left in the bag for these joints",
+            "resource")
     C.use_tool(ctx, tool, "float_grout")
     if not g.get("raked"):
         g["skim"] = True
@@ -515,7 +523,7 @@ def regrout(ctx):
         notes.append("the joints were wet")
     g.update(state="filled", filled_at=C.now(w), cure_s=float(w.ent(bag).get("cure_s", 259200.0)), cured=False)
     bm = w.mut(bag)
-    bm["amount"] = C.rnd(max(0.0, float(bm.get("amount", 1.0)) - 0.1 * cracked), 3)
+    bm["amount"] = C.rnd(max(0.0, have - need), 3)
     ctx.spend(400.0 * cracked)
     return "Grouted the joints{}".format(": " + "; ".join(notes) if notes else "")
 

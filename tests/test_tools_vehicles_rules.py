@@ -717,5 +717,72 @@ class RoadsideTests(unittest.TestCase):
         self.assertEqual(harm(env), {})
 
 
+# ======================================================================================
+class SurfaceTests(unittest.TestCase):
+    def patched(self, *waits):
+        env = TV.SurfaceTests().wall(holes=((16.0, "open"),)).env(pos=(3, 1), hold={"right": "knife"})
+        for seconds in waits:
+            ok(self, env.step("patch", "wall", spot="h1", material="spackle"))
+            ok(self, env.step("wait", seconds=seconds))
+        return ent(env, "wall")["holes"][0]["state"]
+
+    def test_a_second_pass_counts_only_on_dry_spackle(self):
+        self.assertEqual(self.patched(3700), "recessed")
+        self.assertEqual(self.patched(60, 3700), "recessed")
+        self.assertEqual(self.patched(3700, 3700), "filled")
+
+    def test_smearing_the_wet_first_pass_does_not_make_two(self):
+        env = TV.SurfaceTests().wall(holes=((16.0, "open"),)).env(pos=(3, 1), hold={"right": "knife", "left": "block"})
+        ok(self, env.step("patch", "wall", spot="h1", material="spackle"))
+        ok(self, env.step("sand", "wall", spot="h1", tool="block"))
+        ok(self, env.step("patch", "wall", spot="h1", material="spackle"))
+        ok(self, env.step("wait", seconds=3700))
+        self.assertEqual(ent(env, "wall")["holes"][0]["state"], "recessed")
+
+    def tile(self, amount=1.0, wetness=0.0):
+        m = Mini()
+        m.add("tile", "wall_surface", "bath", pos=[1, 0], mounted=True, blocks_path=False, category="wall",
+              wall_material="tile", material="tile",
+              size_m=[1.5, 0.1, 2.0], wetness=wetness, grout={"state": "cracked", "cracked_m": 0.5})
+        m.add("bag", "grout_bag", "bath", pos=[1, 2], amount=amount)
+        m.add("float", "grout_float", "bath", pos=[1, 2])
+        m.add("saw", "grout_saw", "bath", pos=[1, 2])
+        return m.env(room="bath", pos=(1, 1), hold={"right": "float", "left": "saw"})
+
+    def cured(self, env):
+        w = env.world
+        w.begin()
+        w.mut("tile")["grout"]["filled_at"] -= 72 * 3600.0
+        w.commit()
+        run_system(env, SF.cure_system, 1, 1.0)
+        return ent(env, "tile")["grout"]["state"]
+
+    def test_grout_raked_out_after_a_mistake_is_a_fresh_start(self):
+        env = self.tile()
+        ok(self, env.step("regrout", "tile", mode="fill"))                   # over the cracked grout
+        self.assertEqual(self.cured(env), "failed")
+        ok(self, env.step("regrout", "tile", mode="rake"))
+        ok(self, env.step("regrout", "tile", mode="fill"))
+        self.assertEqual(self.cured(env), "cured")
+
+    def test_an_empty_bag_grouts_nothing(self):
+        env = self.tile(amount=0.0)
+        ok(self, env.step("regrout", "tile", mode="rake"))
+        refused(self, env.step("regrout", "tile", mode="fill"), "resource")
+        self.assertEqual(ent(env, "tile")["grout"]["state"], "raked")
+
+    def test_a_masonry_anchor_holds_its_rating_in_brick_and_concrete(self):
+        for material, rated in (("brick", 45.0), ("concrete", 45.0), ("masonry", 45.0), ("drywall", 0.0)):
+            m = Mini()
+            m.add("wall", "wall_surface", "living", pos=[2, 0], mounted=True, blocks_path=False, category="wall",
+                  wall_material=material,
+                  mount_surface=True, holes=[{"id": "h1", "offset_m": 0.5, "height_m": 1.5, "diameter_mm": 6.0,
+                                              "state": "open"}])
+            m.add("anc", "wall_anchor_masonry", "living", pos=[2, 2])
+            env = m.env(pos=(2, 1), hold={"right": "anc"})
+            ok(self, env.step("hang_decoration", "anc", destination="wall", offset_m=0.5, height_m=1.5))
+            self.assertEqual(ent(env, "anc")["mount"]["rated_kg"], rated, material)
+
+
 if __name__ == "__main__":
     unittest.main()

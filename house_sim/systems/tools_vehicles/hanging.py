@@ -242,7 +242,9 @@ def mount_hardware(ctx, hw, surface, height_m=None, offset_m=None, method="adhes
         require(d >= need - 0.6, "The hole is too small for this anchor ({:.0f} mm needed)".format(need), "precondition")
         material = srec.get("wall_material", "drywall")
         rated = hwrec.get("rated_kg") or {}
-        anchor_rating = float(rated.get(material, 0.0)) if isinstance(rated, dict) else float(rated)
+        if isinstance(rated, dict):     # brick, concrete, stone and block are masonry to an anchor's package
+            rated = rated.get(material, rated.get("masonry", 0.0) if material in RIGID_WALLS else 0.0)
+        anchor_rating = float(rated)
         if hole.get("stud"):
             anchor_rating = max(anchor_rating, 45.0)
         if d > need + 2.0:
