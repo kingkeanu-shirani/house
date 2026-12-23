@@ -99,6 +99,12 @@ class VacuousEpisodeTests(_Specs):
         env.evaluate.return_value = {"success": True}
         self.assertTrue(verify.idle_meets_goal(env, {}))
 
+    def test_a_schema_4_episode_is_vacuous_by_a_confirmed_idle_sample(self):
+        spec = dict(self.spec, schema=4)
+        for passes, vacuous in (([], False), ([120.0], True)):
+            with mock.patch.object(R, "idle_counterfactual", return_value=mock.Mock(meta={"passes_at": passes})):
+                self.assertIs(R.episode_vacuous(spec, {}, {}, 0, "realistic", "room"), vacuous)
+
     def test_a_run_leaves_vacuous_episodes_out_of_its_success_rate_and_says_how_many(self):
         flags = iter((False, True))     # the dev seeds hold no vacuous episode of this spec: the second is called one
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(R, "episode_vacuous", lambda *a, **k: next(flags)):

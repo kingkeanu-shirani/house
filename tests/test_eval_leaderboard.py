@@ -322,6 +322,25 @@ class StatisticsTests(_TempDirCase):
         self.assertEqual(boot([fake_record("T-x", 0, success=False)], 100, "cost_per_success")["value"], None)
         self.assertEqual(boot(all_ok, 200), boot(all_ok, 200))
 
+    def test_vacuous_episodes_are_left_out_of_success_and_counted_in_every_report(self):
+        records = [fake_record("T-a", 0, success=True, cost=0.02), fake_record("T-a", 1, success=False, cost=0.02),
+                   fake_record("T-a", 2, success=True, cost=0.5, vacuous=True),
+                   fake_record("T-b", 0, success=False, failures=["damage"], vacuous=True)]
+        summary = lb.aggregate(lb.load_runs([write_run(self.tmp, "run_vacuous", records)]), resamples=50,
+                               spec_statuses={})
+        row = summary["rows"][0]
+        self.assertEqual((row["episodes"], row["vacuous_episodes"]), (4, 2))
+        m = row["metrics"]
+        self.assertEqual((m["success_rate"]["value"], m["success_rate"]["n"]), (0.5, 2))
+        self.assertEqual(m["cost_per_success"]["value"], 0.04)
+        self.assertEqual(m["harm_rate"]["value"], 0.25)                 # what the agent broke still counts
+        lb.write_reports(summary, self.tmp / "out")
+        for name in ("leaderboard.md", "leaderboard.html"):
+            text = (self.tmp / "out" / name).read_text(encoding="utf-8")
+            self.assertIn("4 (2 vacuous)", text, name)
+        with (self.tmp / "out" / "leaderboard.csv").open(encoding="utf-8", newline="") as stream:
+            self.assertEqual(next(csv.DictReader(stream))["vacuous_episodes"], "2")
+
     def test_rates_breakdowns_and_failure_taxonomy(self):
         records = [
             fake_record("T-a", 0, success=True, cost=0.02, steps=10, sim=100.0),
