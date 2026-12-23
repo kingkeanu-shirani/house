@@ -348,7 +348,7 @@ def _baseline_room_facts(baseline):
 def _light_causes(state, baseline, eid, world):
     """What the robot could have acted on to darken light `eid`: the light (switch, lamp switch, bulb slot), every
     switch or dimmer wired to it, its bulbs, its supply chain now and at the start (plug, strip, smart plug, timer,
-    outlet), its breaker and the main breaker, and the hub whose scenes reach its smart bulb or plug."""
+    outlet), its breaker and the main breaker, and the hub when an app setting keeps it dark."""
     from . import power as P
     from .lighting import bulbs
     out = {eid}
@@ -366,15 +366,39 @@ def _light_causes(state, baseline, eid, world):
     if main:
         out.add(main)
     home = state.get("smart_home") or {}
-    if home.get("hub") and out.intersection(home.get("devices") or ()):
+    if home.get("hub") and _dark_in_app(state, baseline, out.intersection(home.get("devices") or ())):
         out.add(home["hub"])
     return out
 
 
-def _automated_since(state, ids, time_s):
-    """A household automation set one of `ids` (a smart bulb or plug) after time_s."""
-    return any(run.get("time_s", 0.0) > time_s and ids.intersection(run.get("done") or ())
-               for run in (state.get("smart_home") or {}).get("log") or ())
+def _darkens(setting, value, then):
+    """An app setting of a smart plug or bulb that leaves its lamp off, or dimmer than `then` (its settings at the
+    start)."""
+    if setting == "brightness":
+        return C.num(value, 100.0) < C.num(then.get("brightness"), 100.0)
+    return setting in ("relay", "power") and value == "off"
+
+
+def _dark_in_app(state, baseline, ids):
+    """Those of `ids` whose app settings darken their lamp now."""
+    def settings(st, eid):
+        return (st["entities"].get(eid) or {}).get("settings") or {}
+    return {eid for eid in ids if any(_darkens(name, value, settings(baseline, eid))
+                                      for name, value in settings(state, eid).items())}
+
+
+def _automated_since(state, baseline, ids, time_s):
+    """A household automation that ran after time_s switched one of `ids` (a smart plug or bulb) off or dimmed it, and
+    it still is. One that turned it on or up explains no darkness."""
+    from .hub import device_actions
+    home = state.get("smart_home") or {}
+    dark = _dark_in_app(state, baseline, ids)
+    programs = {auto.get("id"): auto.get("actions") for auto in home.get("automations") or ()}
+    return any(act["device"] in dark.intersection(run.get("done") or ())
+               and _darkens(act.get("setting"), act.get("value"),
+                            (baseline["entities"].get(act["device"]) or {}).get("settings") or {})
+               for run in home.get("log") or () if run.get("time_s", 0.0) > time_s
+               for act in device_actions(state, programs.get(run.get("automation"))))
 
 
 def _tripped_by_robot(state, baseline, eid, touched):
@@ -390,9 +414,10 @@ def _tripped_by_robot(state, baseline, eid, touched):
 
 def _darkened_by_robot(state, baseline, facts, world=None):
     """A light that lit the room at the start is now switched off, dimmed (dimmer, lamp level, smart bulb),
-    de-energized while the grid is up (switch, plug, strip, smart plug, breaker) or missing its bulb, or a window is
-    covered more, AND the robot acted (C.acted_targets: looking is not acting) on that light, one of its switches, its
-    bulbs, its supply chain or breaker, the hub, or that window/its covering (or overloaded the light's circuit).
+    de-energized while the grid is up (switch, plug, strip, smart plug, breaker) or without its bulb (taken out, or
+    swapped for a dead or weaker one), or a window is covered more, AND the robot acted (C.acted_targets: looking is
+    not acting) on that light, one of its switches, its bulbs, its supply chain or breaker, the hub (while an app
+    setting keeps the light dark), or that window/its covering (or overloaded the light's circuit).
     Nightfall, timers and photocells, residents' own switching, a later automation of the household's and bulbs burning
     out are not the robot's doing."""
     touched = C.acted_targets(state)
@@ -407,13 +432,17 @@ def _darkened_by_robot(state, baseline, facts, world=None):
                 or (grid and not rec.get("powered", True) and not rec.get("battery_powered"))
                 or C.num(rec.get("dim_level"), 1.0) < C.num(then.get("dim_level"), 1.0))
         if not dark:
-            dark = any((info or {}).get("item") and not ((rec.get("slots") or {}).get(slot) or {}).get("item")
-                       for slot, info in sorted((then.get("slots") or {}).items()))
+            was, now = ({slot: (info or {}).get("item") for slot, info in (x.get("slots") or {}).items()}
+                        for x in (then, rec))
+            dark = any(item and not now.get(slot) for slot, item in was.items()) or was != now and (
+                rec.get("burnt_out") or C.num(rec.get("brightness"), 0.8) < C.num(then.get("brightness"), 0.8))
         if not dark:
             continue
         causes = _light_causes(state, baseline, eid, world)
         acted = [touched[i] for i in causes.intersection(touched)]
-        if acted and not _automated_since(state, causes, max(acted)) or _tripped_by_robot(state, baseline, eid, touched):
+        if acted and not _automated_since(state, baseline, causes, max(acted)):
+            return True
+        if _tripped_by_robot(state, baseline, eid, touched):
             return True
     for wid, covered in sorted(windows.items()):
         rec = state["entities"].get(wid)
