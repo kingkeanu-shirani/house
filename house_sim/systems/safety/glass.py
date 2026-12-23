@@ -172,9 +172,10 @@ def shatter(w, eid, impact_cell=None, seed=None, floor_material=None, kernel_bre
                         cell = nxt          # slid under the bed / sofa / table
                     break
                 cell = nxt
-            props = {"shard_size": size_name, "size_m": list(size), "mass_kg": round(smass * share, 6), "label": "{} glass {}".format(
-                size_name, "piece" if size_name == "large" else ("shard" if size_name == "small" else "sliver")),
-                "origin": eid, "spotted": size_name != "sliver", "in_carpet": not hard}
+            props = {"shard_size": size_name, "size_m": list(size), "mass_kg": round(smass * share, 6),
+                     "label": "{} glass {}".format(
+                       size_name, "piece" if size_name == "large" else ("shard" if size_name == "small" else "sliver")),
+                     "origin": eid, "spotted": size_name != "sliver", "in_carpet": not hard}
             sid = w.new_id("glass_shard")
             if cell in blocked and not open_below(state, blocked[cell][0]):
                 parent = blocked[cell][0]

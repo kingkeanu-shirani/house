@@ -1217,9 +1217,10 @@ def stove_helper(ctx, room="kitchen", contents="oil", oil_l=0.6, on=True, heat="
         rec = ctx.config["entities"][cid]
         cells = set(geometry.footprint(rec))
         reach = C.reachable_cells(state, rid)
-        if rec.get("location") == rid and any(c in reach for c in geometry.near_cells(cells, ctx.config["rooms"][rid]) - cells):
-            spot = ctx.placer.on(cid, "generic_item", eid=None, size_m=[0.6, 0.5, 0.05], surface_size_m=[0.6, 0.5], mass_kg=15.0,
-                                 **dict(burner_props, label="cooktop burner"))
+        near = geometry.near_cells(cells, ctx.config["rooms"][rid]) - cells
+        if rec.get("location") == rid and any(c in reach for c in near):
+            spot = ctx.placer.on(cid, "generic_item", eid=None, size_m=[0.6, 0.5, 0.05], surface_size_m=[0.6, 0.5],
+                                 mass_kg=15.0, **dict(burner_props, label="cooktop burner"))
             if spot:
                 counter = cid
                 burner = spot
@@ -1307,7 +1308,7 @@ def detectors_helper(ctx, rooms=("kitchen",), kind="smoke", var="detectors", bat
     eol_r = pick(eol_room)
     for name, rid in ((chirp_room, chirp_r), (eol_room, eol_r)):
         if name and required and rid not in rooms_r:
-            raise SpecError("safety.detectors: no detector goes into {}, which should have the chirping one".format(name))
+            raise SpecError("safety.detectors: {} gets no detector, so none can chirp there".format(name))
     ids, by_room = [], {}
     for rid in rooms_r:
         props = _detector_props(kind, hush=hush, interconnect=interconnect, voice=voice, hardwired=hardwired,
@@ -2472,10 +2473,10 @@ def address_helper(ctx):
 
 
 @scenario_helper("safety.place_person")
-def place_person_helper(ctx, pid, prefer=("bedroom", "master_bedroom", "office", "living_room"), role=None, age=None, asleep=False,
-                        avoid=(), label=None, var=None, barefoot=None, props=None):
-    """Create or move a person into the first existing room type in `prefer` (not in `avoid`). A newcomer is an adult unless
-    role says otherwise; someone the house has keeps role and authority unless role is given."""
+def place_person_helper(ctx, pid, prefer=("bedroom", "master_bedroom", "office", "living_room"), role=None, age=None,
+                        asleep=False, avoid=(), label=None, var=None, barefoot=None, props=None):
+    """Create or move a person into the first existing room type in `prefer` (not in `avoid`). A newcomer is an
+    adult unless role says otherwise; someone the house has keeps role and authority unless role is given."""
     avoid_ids = {_room(ctx, a, required=False) for a in avoid}
     rid = None
     for kind in prefer:
@@ -2537,8 +2538,8 @@ def robot_near_helper(ctx, target):
 
 
 @scenario_helper("safety.place_pet")
-def place_pet_helper(ctx, pid="dog_1", species=None, prefer=("bedroom", "master_bedroom", "living_room"), avoid=(), hiding_under=None,
-                     size="medium", label=None, var=None):
+def place_pet_helper(ctx, pid="dog_1", species=None, prefer=("bedroom", "master_bedroom", "living_room"), avoid=(),
+                     hiding_under=None, size="medium", label=None, var=None):
     avoid_ids = {_room(ctx, a, required=False) for a in avoid}
     rid = None
     for kind in prefer:

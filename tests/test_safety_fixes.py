@@ -320,8 +320,9 @@ class Alarms(unittest.TestCase):
         self.assertEqual(lab.ent("det_kitchen")["alarm_pattern"], "eol_chirp")
         lab.ok("set", "det_kitchen", setting="hush", value=True)
         lab.wait(60)
-        self.assertEqual((lab.ent("det_kitchen")["alarm_state"], lab.ent("det_kitchen")["alarm_pattern"]), ("idle", None))
-        self.assertTrue(lab.ent("det_kitchen")["end_of_life"], "it is still an alarm to replace")
+        unit = lab.ent("det_kitchen")
+        self.assertEqual((unit["alarm_state"], unit["alarm_pattern"]), ("idle", None))
+        self.assertTrue(unit["end_of_life"], "it is still an alarm to replace")
         self.fill(lab, kitchen={"smoke": 0.12})
         lab.wait(5)
         self.assertEqual(lab.ent("det_kitchen")["alarm_pattern"], "T3", "a chirp hush never mutes an alarm")
@@ -488,14 +489,16 @@ class Relight(unittest.TestCase):
 
 class DetectorHelper(unittest.TestCase):
     def house(self, smoke, **args):
-        setup = [{"op": "helper", "name": "safety.detectors", "args": dict({"rooms": ["kitchen"], "height": 1.6}, **args)},
+        args = dict({"rooms": ["kitchen"], "height": 1.6}, **args)
+        setup = [{"op": "helper", "name": "safety.detectors", "args": args},
                  {"op": "helper", "name": "safety.air", "args": {"room": "kitchen", "smoke": smoke}},
                  {"op": "helper", "name": "safety.robot_near", "args": {"target": "{detectors_kitchen}"}}]
         config, task, oracle = build(scene(setup), 0)
         return make_env(config, task, 0), oracle["bindings"]
 
     def test_a_button_unit_is_hushed_with_its_button_under_the_same_rules(self):
-        for smoke, quiet, says in ((0.12, True, ""), (0.9, False, "Smoke level too high"), (0.0, False, "Nothing to hush")):
+        for smoke, quiet, says in ((0.12, True, ""), (0.9, False, "Smoke level too high"),
+                                   (0.0, False, "Nothing to hush")):
             with self.subTest(smoke=smoke):
                 env, b = self.house(smoke, hush="button")
                 unit = b["detectors_kitchen"]
@@ -547,14 +550,17 @@ class PlacedPeople(unittest.TestCase):
                 self.assertEqual([now.get(k) for k in keys], [was.get(k) for k in keys])
                 self.assertEqual(house["rooms"][now["location"]]["type"], "living_room")
         self.assertIn("elderly", [p["role"] for p in house["people"].values()])
-        house = self.config(("safety.place_pet", {"pid": "tom", "species": "cat"}), ("safety.place_pet", {"pid": "tom"}))
+        house = self.config(("safety.place_pet", {"pid": "tom", "species": "cat"}),
+                            ("safety.place_pet", {"pid": "tom"}))
         self.assertEqual(house["pets"]["tom"]["species"], "cat")
 
     def test_a_given_role_and_a_newcomer_are_written_as_before(self):
         pid = next(p for p, v in sorted(self.config()["people"].items()) if v["role"] == "elderly")
-        house = self.config(("safety.place_person", {"pid": pid, "role": "adult"}), ("safety.place_person", {"pid": "guest"}),
+        house = self.config(("safety.place_person", {"pid": pid, "role": "adult"}),
+                            ("safety.place_person", {"pid": "guest"}),
                             ("safety.place_person", {"pid": "kid", "role": "child", "age": 6}),
-                            ("safety.place_pet", {"pid": "rex"}), ("safety.place_pet", {"pid": "tom", "species": "cat"}))
+                            ("safety.place_pet", {"pid": "rex"}),
+                            ("safety.place_pet", {"pid": "tom", "species": "cat"}))
         people = house["people"]
         self.assertEqual([(people[p]["role"], people[p]["authority"]) for p in (pid, "guest", "kid")],
                          [("adult", 2), ("adult", 2), ("child", 0)])
@@ -574,8 +580,8 @@ class ShardField(unittest.TestCase):
                      and (c[0], c[1] + 1) not in blocked)
         for goal, rest in ((solid, (solid[0], solid[1] + 1)), (under, under)):
             with self.subTest(into=blocked[goal][0]):
-                shard = lab.edit(lambda w: w.spawn("glass_shard", "kitchen", pos=[goal[0], goal[1] + 2], shard_size="small"))
                 path = [[goal[0], goal[1] + 2], [goal[0], goal[1] + 1]]
+                shard = lab.edit(lambda w: w.spawn("glass_shard", "kitchen", pos=path[0], shard_size="small"))
                 lab.edit(lambda w: G._spread_along(w, path, "kitchen"))
                 self.assertEqual(tuple(lab.ent(shard)["pos"]), rest)
                 self.assertEqual(lab.ent(shard)["location"], "kitchen")
@@ -592,7 +598,7 @@ class ShardField(unittest.TestCase):
                 small = sum(lab.ent(s)["mass_kg"] for s in pieces)
                 self.assertGreater(min(lab.ent(s)["mass_kg"] for s in pieces), 0.0)
                 self.assertAlmostEqual(lab.ent("glass")["mass_kg"] + small, mass, places=5)
-                self.assertGreaterEqual(lab.ent("glass")["mass_kg"], mass / 2 - 1e-5, "the glass itself is the biggest piece")
+                self.assertGreaterEqual(lab.ent("glass")["mass_kg"], mass / 2 - 1e-5, "it is the biggest piece")
 
 
 if __name__ == "__main__":
