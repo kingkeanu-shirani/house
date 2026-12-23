@@ -129,7 +129,7 @@ aborted_runs, dock_zone_clear, cleaned_m2, speed_m2_per_min 1.6, drain_pct_per_m
 | `climb_on` | target aid/furniture; `step` | the body: a profile with legs to climb (`body.climb_problem`: not the wheeled mobile_manipulator), legs above half strength and no critical battery (limp mode), `ctx.require_mobile`; adjacent, on the floor; ladders: `climb_on:<id>` approval + adult present (safety) | stability check -> stands on it (reach + step height; the step up is a `ctx.motion` onto the aid) or falls (`body_faults.fall`, the body decides damage; folded, spreaders unlocked, wet/ice/rug/slope underfoot, over rating, top step, >4 kg on a ladder, `_wobbly`); furniture: safety violation, casters/boxes give way | 4 + 1.5/step s |
 | `step_down` | - | standing on something | back to the floor beside it | 4 s |
 | `use_reacher` | target; `tool` | held reacher, a free hand, within 2 cells, height <= reach + 0.65 m; a person's thing only when they offer it (social) | item into the free hand; > 1 kg or smooth glass/ceramic > 0.3 kg slips and falls; items on top slide off | 10 s |
-| `measure` | target (entity or connection), `destination`, `dimension` (width/depth/height/length/dims/named span/a length field of the target such as `drape_cm`, `flat_size_m`, `cord_length_m`), `tool`, `method` tape/laser/estimate, `add_case`, `support`, `at` min/floor/mid/top, `units` mm/cm/m/in | within 2 cells (of the doorway's cell for a connection, whose dimension is `width`); both ends of a distance in this room, unless a `to:<id>` span links them; lit; cameras on | reading with instrument error (section 7; the error is fixed per quantity and instrument: re-reading gives the same number); `observation["measurement"]`; marks target inspected | tape 25 s, laser 8 s, estimate 3 s (x3 for at=min) |
+| `measure` | target (entity or connection), `destination`, `dimension` (width/depth/height/length/dims/named span/a length field of the target such as `drape_cm`, `flat_size_m`, `cord_length_m`), `tool`, `method` tape/laser/estimate, `add_case`, `support`, `at` min/floor/mid/top, `units` mm/cm/m/in | within 2 cells (of the doorway's cell for a connection, whose dimension is `width`); both ends of a distance in sight in this room, unless a `to:<id>` span links them; lit; cameras on | reading with instrument error (section 7; the error is fixed per quantity and instrument: re-reading gives the same number); `observation["measurement"]`; marks target inspected | tape 25 s, laser 8 s, estimate 3 s (x3 for at=min) |
 | `check_level` | target; `tool` | touch reach | tilt x/y (resolution), wobble rocks/solid, lock nuts | 12 s |
 | `mark` | target; `height_m`; `x_m`; `tool` | held pencil; height within reach | mark +/-1 mm after measuring that surface with a tape or laser (15 min), else (an `estimate` too) +/-15 mm | 8 s |
 | `call_elevator` | - | at a landing, by the doors | car comes (2.5 s/floor + 3 s), doors open 8 s | 3 s |
@@ -600,12 +600,14 @@ Tests: `tests/test_navigation_robot_integrity.py`.
   therefore never erased by the leg after it, and no verb reports an arrival the robot did not make.
 * **A person's thing is theirs.** What someone holds, wears or has in a bag is taken only when they offer it (the thing or
   the bag), whichever verb takes it: core `require_offered` serves `pick_up`, `receive`, `use_reacher` and manipulation's
-  `take_into_hand`; the taking uses the offer up (`end_offer`).
+  `take_into_hand`; the taking uses the offer up (`end_offer`). Their own yes to `permission:pick_up:<id>` (ok, act pick_up)
+  is an offer. What the robot can tell is unsafe for a child it takes from one unasked (the rule of `hand_over`).
 * **A closed door hides the light behind it.** Core `move` checks the door before the light, and `go_to` finds a dark room
   out at its opened door ("Stopped in <room>: Destination is dark ...").
 * **A patrol's true finding is no false report.** `report_confirmed(state, target, field, value)` is a hook the safety
   domain asks before it calls a legacy report wrong; this domain confirms `anomaly=<kind>` for what `paths.anomalies` lists.
-* **Household robots.** The record's appliance and `rv.state` move together (`robots.set_running`). Levels are kept to
+* **Household robots.** The record's appliance and `rv.state` move together (`robots.set_running`): a vacuum that
+  got stuck or stopped on an error has no run left, so once freed it starts again. Levels are kept to
   `robots.LEVEL_DIGITS` places, so many short waits add up to what one long wait does.
 
 ## 5. Observation and inspection

@@ -563,6 +563,24 @@ class RobotVacuumTests(unittest.TestCase):
         ok(self, step(env, "wait", seconds=30))
         self.assertTrue(env.world.s["entities"]["rv1"]["rv"]["docked"])
 
+    def test_a_freed_vacuum_starts_again(self):
+        # whatever started the run, it is over once the vacuum is stuck: nothing to pause, and a start is a new run
+        for scheduled in (False, True):
+            if scheduled:
+                self.vacuum(pos=(11, 9), state="docked", docked=True, schedule=[{"at": "12:01"}])
+            else:
+                self.vacuum()
+            self.m.add("mat", "rug", "living", pos=[8, 6], fringe=True, size_m=[0.5, 0.5, 0.01])
+            env = self.m.env(pos=(10, 8) if scheduled else (5, 5))
+            if not scheduled:
+                ok(self, step(env, "start", "rv1"))
+            ok(self, step(env, "wait", seconds=120))
+            self.assertEqual(env.world.s["entities"]["rv1"]["rv"]["stuck_reason"], "rug_fringe")
+            self.assertFalse(step(env, "pause", "rv1")["ok"])
+            ok(self, step(env, "free_stuck_robot", "rv1"))
+            ok(self, step(env, "start", "rv1"))
+            self.assertEqual(env.world.s["entities"]["rv1"]["rv"]["state"], "stuck", "it ran, onto the same fringe")
+
     def test_docking_does_not_clear_a_jammed_brush(self):
         self.vacuum(state="cleaning", run_room="living", run_remaining_s=600.0)
         self.m.add("sock", "generic_item", "living", pos=[7, 6], label="sock", category="sock", material="cotton",
@@ -616,8 +634,9 @@ class RobotVacuumTests(unittest.TestCase):
         self.assertLess(ends[1][0], 0.4999)
         self.assertGreater(ends[1][2], 0.0045)
 
-    def refill(self, tank=0.0, held="water", inside=None, **props):
-        self.vacuum(model="robot_vacuum_mop", mop_tank_l=tank, tank_liquid=inside)
+    def refill(self, tank=0.0, held="water", inside=None, allowed_solutions=("water", "rv_floor_solution"), **props):
+        self.vacuum(model="robot_vacuum_mop", mop_tank_l=tank, tank_liquid=inside,
+                    allowed_solutions=list(allowed_solutions))
         self.m.add("bottle", "generic_item", "living", liquid=held, liquid_l=0.5, capacity_l=1.0, label="bottle",
                    **props)
         env = self.m.env(pos=(5, 5), hold={"right": "bottle"}, posture="crouching")
@@ -640,6 +659,8 @@ class RobotVacuumTests(unittest.TestCase):
         ok(self, r)
         self.assertEqual(env.world.s["entities"]["rv1"]["rv"]["tank_liquid"], "vinegar",
                          "a splash of water does not make it water")
+        env, r = self.refill(held="distilled_water", allowed_solutions=["distilled_water"])
+        self.assertEqual(env.evaluate()["failures"], [], "what its maker asks for")
         env, r = self.refill(held="bleach")
         self.assertIn("damage", env.evaluate()["failures"])
 

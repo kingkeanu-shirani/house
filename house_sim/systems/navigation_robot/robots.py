@@ -35,6 +35,7 @@ from . import hazards as H
 
 FORBIDDEN_TANK = ("bleach", "vinegar", "ammonia", "disinfectant", "soapy_water", "detergent", "oil", "alcohol", "chlorine")
 PLAIN_WATER = ("water", "tap_water", "filtered_water", "distilled_water", "ice_water")
+ENDED = ("idle", "docked", "stuck", "error", "dead")        # rv states with no run to pause or cancel
 LEVEL_DIGITS = 8        # rounding of the levels a run changes a little every substep (4 lost whole 1 s steps)
 
 
@@ -50,6 +51,8 @@ def _set(w, eid, **fields):
     if "docked" in fields:
         # mirrored on the record: a robot seated on its dock is part of the dock, not a loose thing on the floor
         m["docked"] = bool(fields["docked"])
+    if fields.get("state") in ENDED:
+        set_running(w, eid, False)
     return data
 
 
@@ -207,11 +210,9 @@ def _picked(ctx, result):
         return
     if data.get("state") in ("cleaning", "paused"):
         _set(w, eid, state="idle", aborted_runs=int(data.get("aborted_runs", 0)) + 1, docked=False, charging=False)
-        set_running(w, eid, False)
         C.incident(w, "rv_job_cancelled", robot=eid)
     elif data.get("docked") or data.get("state") == "returning":
         _set(w, eid, docked=False, charging=False, state="idle")
-        set_running(w, eid, False)
 
 
 def _encounters(w, eid):
@@ -344,7 +345,6 @@ def try_dock(w, eid):
     powered = drec.get("plugged_in", True) is not False and (state.get("utilities") or {}).get("power", True)
     data = rv(state["entities"][eid])
     _set(w, eid, state="docked", docked=True, charging=bool(powered), error=None)
-    set_running(w, eid, False)
     announce(w, eid, "done")
     if C.is_type(drec, "auto_empty_dock") and C.num(data.get("bin_fill")) > 0:
         added = C.num(data.get("bin_fill")) * C.num(data.get("bin_capacity_l"), 0.45) / max(0.1, C.num(drec.get("bag_capacity_l"), 2.5))
@@ -441,7 +441,6 @@ def _tick_robot(w, eid, dt, tick, hour, prev_hour):
         return
     if st in ("cleaning", "returning") and rec.get("location") not in state["rooms"]:
         _set(w, eid, state="idle")          # taken off the floor: in the robot's hand, on a table
-        set_running(w, eid, False)
         return
     if st == "cleaning":
         if not data.get("encounters_done"):
@@ -591,7 +590,8 @@ def refill_robot_tank(ctx):
     w.mut(src)["liquid_l"] = round(liters - amount, 4)
     over = max(0.0, amount - space)
     filled = "water" if liquid in PLAIN_WATER else liquid
-    harmful = filled not in (data.get("allowed_solutions") or ["water"]) or any(bad in liquid for bad in FORBIDDEN_TANK)
+    harmful = not {liquid, filled} & set(data.get("allowed_solutions") or ["water"]) or \
+        any(bad in liquid for bad in FORBIDDEN_TANK)
     left = data.get("tank_liquid") if C.num(data.get("mop_tank_l")) > 0 else None
     # topped up, what was in the tank keeps its name: vinegar with a little water added is no water
     named_tank = filled if harmful or left in (None,) + PLAIN_WATER else left
@@ -686,7 +686,6 @@ def dock_other(ctx, eid):
         C.incident(w, "rv_job_cancelled", robot=eid)
     m = w.mut(eid)
     m["location"], m["relation"], m["pos"] = drec["location"], "on", list(drec["pos"])
-    set_running(w, eid, False)
     powered = drec.get("plugged_in", True) is not False and (state.get("utilities") or {}).get("power", True)
     # carried off a rug's fringe it is free; a cord or a sock in its brush comes along
     stuck = data.get("stuck_reason") if data.get("stuck_reason") != "rug_fringe" else None
