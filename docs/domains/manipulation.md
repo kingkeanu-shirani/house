@@ -751,7 +751,8 @@ thing has), `safe_handling(ctx, eid)` (check_handling with the grip the robot re
   safely"), never a number. Oracle: "About 1.4 kg: ...". The impression is remembered (`facts.hefted`): `inspect`
   shows it as the `mass_kg` bucket, even for an unresolved look-alike. Lifting (`pick_up`, kernel) and taking into
   a hand (`unstack`, `unpack`, `extract`, `untwist`, `unscrew_apart`, `detach`, `unclip`, `unsnap`, `uncover`,
-  `remove_label`, `catch`) grant the same touch.
+  `remove_label`, `catch`) grant the same touch. Taking into a hand needs the owner's offer when a person holds,
+  wears or carries the thing (core `require_offered`).
 * `shake` (held): a closed container (lid, cap, seal, or a trigger/pump head, which is shut unless it is worked)
   reports by feel "liquid sloshes inside" / "broken pieces clink inside" / "something shifts inside" / "it feels
   empty"; shaking anything held grants touch on its mass (realistic only). "fizz builds up" (pressure in a closed

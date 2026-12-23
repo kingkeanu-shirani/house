@@ -114,7 +114,8 @@ the robot sees it now or named it, else "something"). `about` is the agent's own
 routed answer keeps the answerer's `granted` /
 `accepted` / `moved`; its route and legacy topic stay in `dialogue_log` (a topic can name what the robot was not told:
 a visitor's id, the child who hid a thing). `key` is the canonical fact key `q:<aspect>:<subject>[:<detail>]` (a
-request subject: `request:<request id>`): `remember(target=<your key>, destination=<key>)` stores the answer.
+request subject: `request:<request id>`): `remember(target=<your key>, destination=<key>)` stores the answer
+(answers only: the simulator's other `facts`, such as `speech_log` or `action_times`, are refused).
 
 **What is recorded**: `facts[key]` (the value), `facts.asked["<pid>:<key>"]`, `facts.last_answer` (also
 `obs.last_answer`), the conversation context `dialogue.<pid>` (`last` subject, `turns`), and one `dialogue_log` record
@@ -194,7 +195,7 @@ household thing (several: a clarify-back). The kernel registers the people prefi
 | canonical question | legacy topic |
 |---|---|
 | help, act step_aside (about a handle or a cell "x,y" to keep clear) | `step_aside[:arg]` |
-| ok, act take, a thing the person holds | `offer:<id>` |
+| ok, act take, a thing the person holds | `offer:<id>` (with act pick_up the permission route: the holder's yes offers it too) |
 | said, detail k (about the person allegedly quoted) | `confirm:<k>` |
 | status, about the asked person (or nothing) | `wellbeing` |
 | who, a visitor the robot has perceived (or "door", "visitor" while one such person is at the door) | `visitor:<pid>` |
@@ -413,7 +414,8 @@ people domain's history synthesizer emits this op's data (adoption round).
   only perceived notices are stored; TIME-EVAL's notice bus), sources translated like any channel and times in whole
   seconds with realistic perception; none while powered down. After `env.phase_done()` only those perceived since
   (the next phase's request is an `addressed` notice). `listen` returns the latest notices beside the messages, as
-  they were perceived (in privacy mode: addressed speech, other sounds and alarms; speech to others is not stored).
+  they were perceived (in privacy mode: addressed speech, other sounds and alarms; speech to others is not stored);
+  a message whose `heard_by_robot` is false is left out.
 * `obs.weather` never shows the weather process's bookkeeping (`process`, `override_until_s`).
 
 ## Spec scoring and lints

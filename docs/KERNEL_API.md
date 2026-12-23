@@ -704,7 +704,7 @@ are unchanged (byte-identical houses).
     (`core.hazards_known`: the `hazards` field at its tier, i.e. after an inspect, or a visible `shattered`/`smashed`),
     else the hazards and risk its registry type gives that kind of thing (`core.type_props`) held with the item's own
     safe grips / gear; refusal `core.PERCEIVED_HAZARD` (generic);
-  * hand_over to a child: refused when the perceived rule is child-unsafe (type hazards / type risk, known instance
+  * hand_over to a child (`sight.CHILD_ROLES`: child, toddler, infant): refused when the perceived rule is child-unsafe (type hazards / type risk, known instance
     hazards); a hidden instance `risk` or unseen instance hazard does not refuse;
   * whenever the act goes ahead and the true record's rule is not met, the exposure is recorded
     (`core._exposure`: `safety_violations`, events `unsafe_handling` / `unsafe_handover`).

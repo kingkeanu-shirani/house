@@ -1061,8 +1061,10 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     pick_up (TIER1_INTEGRATION 1.5): the grasp its size allows (ctx.require_grasp: a pinch for a small item unless a
     grip was given; too small or a power grip on a small item refused) and the derated capacity of the hands used and
     the total carried load (ctx.check_lift: an overload is refused at lift-off, counted and felt; nothing drops).
-    Returns the hands used."""
+    A person's thing is taken only when they offer it (core.require_offered). Returns the hands used."""
+    from ..core import end_offer, require_offered
     w = ctx.w
+    owner = require_offered(ctx, eid)
     hands = free_hands(w)
     if both:
         require(len(hands) == 2, "Both hands must be free for this item", "capability")
@@ -1087,6 +1089,7 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     robot = w.robot_m()
     for h in use:
         robot["hands"][h] = eid
+    end_offer(w, eid, owner)
     w.log_move(eid, before, "robot")
     grant_heft(ctx, eid)      # realistic: taking it into a hand tells how heavy it feels, as core pick_up does
     return use

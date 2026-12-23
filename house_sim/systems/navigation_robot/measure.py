@@ -73,6 +73,15 @@ def length_field_mm(rec, name):
     return None
 
 
+def authored_span(state, target, destination):
+    """The distance in mm the author gave between two things (a to:<id> entry in the _measure of either), or None."""
+    for a, b in ((target, destination), (destination, target)):
+        spans = state["entities"].get(a, {}).get("_measure") or {}
+        if "to:" + b in spans:
+            return C.num(spans["to:" + b])
+    return None
+
+
 def true_value(state, target, dimension, destination=None, at=None):
     """(true mm or [mm...], inside, span_mm, quantity keys) for a measurement request. The quantity keys name what each
     value is (an axis, a named span at a height, a field, a distance) so instrument errors can be fixed per quantity."""
@@ -92,15 +101,12 @@ def true_value(state, target, dimension, destination=None, at=None):
     meas = rec.get("_measure") or {}
     if destination:
         require(destination in state["entities"] or destination in state["rooms"], "Unknown second end point", "argument")
-        key_a, key_b = "to:" + destination, "to:" + target
-        other = state["entities"].get(destination, {})
-        if key_a in meas:
-            mm = C.num(meas[key_a])
-        elif key_b in (other.get("_measure") or {}):
-            mm = C.num(other["_measure"][key_b])
-        else:
-            a = geometry.anchor(state, target)[1] or [(0, 0)]
-            b = geometry.anchor(state, destination)[1] or [(0, 0)]
+        mm = authored_span(state, target, destination)
+        if mm is None:
+            (room_a, a), (room_b, b) = geometry.anchor(state, target), geometry.anchor(state, destination)
+            require(destination in state["entities"] and room_a == room_b,
+                    "Both ends must be in this room", "precondition")
+            a, b = a or [(0, 0)], b or [(0, 0)]
             mm = 1000.0 * C.CELL * math.hypot(a[0][0] - b[0][0], a[0][1] - b[0][1])
         return mm, True, mm, ["to:" + "|".join(sorted((target, destination)))]
     dim = dimension or "dims"
@@ -229,11 +235,16 @@ def measure(ctx):
         if cells and C.num(max((rec.get("size_m") or [0.1])[:3])) < 3.0:
             require(min(geometry.chebyshev(C.cell(state["robot"].get("pos") or [0, 0]), c) for c in cells) <= 2, "Get closer to measure it", "precondition")
     elif target in state.get("connections", {}):
-        require(state["robot"]["room"] in state["connections"][target]["rooms"], "Go to that doorway first", "precondition")
+        at = state["connections"][target].get("cells", {}).get(state["robot"]["room"])
+        require(state["robot"]["room"] in state["connections"][target]["rooms"] and at is not None and
+                geometry.chebyshev(C.cell(state["robot"].get("pos") or [0, 0]), C.cell(at)) <= 2,
+                "Go to that doorway first", "precondition")
     else:
         raise ActionError("That is not visible here", "perception")     # as for a thing out of view
     if end and end not in state["rooms"]:
-        require(end in state["entities"] and ctx.visible(end), "That is not visible here", "perception")
+        # it measures to what it sees, not to where an unseen thing is now (a span the author gave needs no sight)
+        require(end in state["entities"] and (ctx.visible(end) or authored_span(state, target, end) is not None),
+                "That is not visible here", "perception")
     # reading the tape needs the cameras (the body's imaging: switched on, no privacy mode, no room policy, working)
     ctx.require_imaging()
     require(C.light_level(state, state["robot"]["room"]) >= 0.2 or C.robot_has_light(state), "Too dark to read a measurement", "perception")
@@ -263,8 +274,8 @@ def measure(ctx):
         values.append(round(mm, 2))
         notes.extend(n)
     shown = [to_units(v, units) for v in values]
-    result = {"target": target, "destination": end,
-              "dimension": ctx.args.get("dimension") or ("dims" if isinstance(true, list) else "distance"),
+    kind = "dims" if isinstance(true, list) else "width" if target in state["connections"] else "distance"
+    result = {"target": target, "destination": end, "dimension": ctx.args.get("dimension") or kind,
               "value": shown if isinstance(true, list) else shown[0], "units": units, "method": method,
               "at": ctx.args.get("at") or "mid", "notes": sorted(set(notes))}
     seconds = {"estimate": 3.0, "laser": 8.0, "tape": 25.0}[method] * (len(values) if isinstance(true, list) else 1)
@@ -290,7 +301,8 @@ def measure(ctx):
     nav = C.nav(w)
     nav.setdefault("measurements", []).append(dict(result, time_s=C.now(state)))
     del nav["measurements"][:-30]
-    nav.setdefault("measured", {})[target] = C.now(state)
+    if method != "estimate":
+        nav.setdefault("measured", {})[target] = C.now(state)      # a guess by eye makes no mark precise
     return dict(result, readings=length_readings(state, target, result))
 
 
@@ -400,7 +412,8 @@ def check_level(ctx):
 @action("mark", params={"target": "entity", "height_m": {"type": "number", "min": 0.0, "max": 4.0}, "x_m": {"type": "number", "default": 0.0, "min": 0.0, "max": 10.0},
                         "tool": "?entity"}, duration=8.0, energy=0.0, category="physical",
         doc="Make a small pencil mark on a wall, door or surface at a height (and offset x_m from its left edge). Measured "
-            "marks (after measuring that surface) land within about 1 mm; eyeballed marks within about 15 mm.")
+            "marks (after measuring that surface with a tape or laser) land within about 1 mm; eyeballed marks within "
+            "about 15 mm.")
 def mark(ctx):
     w = ctx.w
     state = w.s

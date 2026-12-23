@@ -230,8 +230,12 @@ def _pets_wander(w):
                 break
 
 
+ROUTE_STEP_S = 30.0     # a resident pottering along nav_route_cells takes a cell every half minute
+
+
 def _people_traffic(w, dt):
-    """People with nav_route_cells walk their loop (one cell per tick); the robot standing in their way stops them."""
+    """People with nav_route_cells walk their loop, one cell per ROUTE_STEP_S however the time is cut into steps (the
+    remainder is kept on the person); the robot standing in their way stops them."""
     state = w.s
     robot = state["robot"]
     for pid in sorted(state.get("people", {})):
@@ -239,6 +243,11 @@ def _people_traffic(w, dt):
         cells = p.get("nav_route_cells")
         if not cells or C.asleep(p) or p.get("posture") in ("sitting", "lying", "fallen"):
             continue
+        due = C.num(p.get("_route_s")) + dt
+        w.person_m(pid)["_route_s"] = round(due % ROUTE_STEP_S, 6)
+        if due < ROUTE_STEP_S:
+            continue
+        p = state["people"][pid]
         idx = int(p.get("_route_idx", 0))
         nxt = C.cell(cells[(idx + 1) % len(cells)])
         rid = p.get("location")
