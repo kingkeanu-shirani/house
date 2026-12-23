@@ -775,8 +775,6 @@ def _ui_timeout(w, eid, rec, now):
     rm["display"] = render(rm["ui"])
 
 
-
-
 @after("tape", order=80)
 def _after_tape(ctx, result):
     """manipulation's tape on a garage safety sensor defeats it (a safety violation)."""
@@ -927,7 +925,6 @@ def _after_pickup(ctx, result):
     if door and door in w.s["entities"]:
         C.release_prop(w, door, eid)
     if rec.get("in_track"):
-        host = rec.get("location")
         w.mut(eid).pop("in_track", None)
 
 

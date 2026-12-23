@@ -260,16 +260,6 @@ def turn_lock_part(ctx, eid, part, value, force):
     return "{} {}".format(part.replace("_", " ").capitalize(), "locked" if want else "unlocked")
 
 
-def door_secure(rec):
-    """Ground truth used by checks and invariants: shut, latched and deadbolt fully thrown."""
-    if rec.get("open"):
-        return False
-    points = C.mget(rec, "lock_points")
-    if isinstance(points, dict) and "deadbolt" in points:
-        return bool(points["deadbolt"])
-    return bool(rec.get("locked")) and C.num(C.mget(rec, "bolt_throw", 1.0), 1.0) >= 0.9
-
-
 DIGITS = re.compile(r"\d[\d\- ]{2,}\d")
 
 

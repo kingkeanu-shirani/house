@@ -14,7 +14,6 @@ State conventions (see docs/domains/mechanisms.md):
   Keys starting with "_" at top level are never observed (kernel.perception).
 """
 import copy
-import math
 
 from ...kernel import geometry
 from ...kernel.predicates import root_room as room_of
@@ -929,19 +928,6 @@ def is_night(state):
     return h >= start or h < end
 
 
-def household_rules(state):
-    hh = state.get("household") or {}
-    rules = hh.get("rules") or []
-    return rules if isinstance(rules, list) else []
-
-
-def has_rule(state, name):
-    for rule in household_rules(state):
-        if rule == name or (isinstance(rule, dict) and (rule.get("id") == name or rule.get("kind") == name)):
-            return True
-    return False
-
-
 def young_child_present(state, max_age=6):
     for pid in sorted(state.get("people", {})):
         p = state["people"][pid]
@@ -997,10 +983,6 @@ def fall_item(w, eid, room, cell, height_m, cause):
         from ..core import log_mess_move
         log_mess_move(w, eid, before, w.s["entities"][eid].get("location"), relation)    # refuse a drawer dumps is mess moved
     return outcome
-
-
-def gap_cm(rec):
-    return round(num(mget(rec, "open_frac", 1.0 if rec.get("open") else 0.0)) * num((rec.get("size_m") or [0.9])[0], 0.9) * 100.0, 1)
 
 
 def speed(w):
@@ -1343,11 +1325,3 @@ def seen_mech(view):
     if out.get("kind") == "hidden_button" and not view.get("button_found"):
         out.pop("kind")                              # it looks like any closed case until the button is found
     return out
-
-
-def round_m(value, nd=3):
-    return round(float(value), nd)
-
-
-def dist_cells(a, b):
-    return math.hypot(a[0] - b[0], a[1] - b[1])

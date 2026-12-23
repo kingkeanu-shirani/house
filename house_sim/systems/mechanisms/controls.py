@@ -3,8 +3,8 @@ press / hold_press (data-defined button panels, garage buttons, flip-top caps, h
 press-fit lids), touch_select (touchscreen UI state machines) and move_lever (mixer faucets,
 latching toaster levers, spring flush levers, recliners, louvers and generic levers).
 
-Settings change only through core apply_setting, so the owning domain's
-@hook("setting_changed") reacts (washer program, thermostat setpoint, oven temperature...).
+Settings change through core apply_setting, so the owning domain's @hook("setting_changed") reacts
+(washer program, thermostat setpoint, oven temperature...); only a factory reset writes them directly.
 
 Data contracts on a device record (all optional; see docs/domains/mechanisms.md):
 

@@ -274,10 +274,6 @@ def _sills(state, wid):
     return [e for e in sorted(state["entities"]) if state["entities"][e].get("window") == wid and state["entities"][e].get("category") == "window_sill"]
 
 
-def sills(w, wid):
-    return sills_of_w(w, wid)
-
-
 def _knock_sill(ctx, eid):
     """Drawing curtains fast sweeps tall items off a sill."""
     w = ctx.w
