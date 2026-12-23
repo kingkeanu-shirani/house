@@ -6939,8 +6939,14 @@
     ],
     "storage": "fridge",
     "perishable": false,
-    "allergens": [],
-    "diet_tags": [],
+    "allergens": [
+     "soy",
+     "wheat",
+     "gluten"
+    ],
+    "diet_tags": [
+     "gluten"
+    ],
     "mass_kg": 0.25,
     "volume_l": 0.25
    }

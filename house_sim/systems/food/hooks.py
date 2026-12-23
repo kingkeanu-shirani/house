@@ -210,7 +210,8 @@ def consume(w, pid, item, by="robot"):
     flags = set()
     for issue in issues:
         head = issue.split(":")[0]
-        if head in ("allergen", "choking", "infant_forbidden", "texture"):
+        if head in ("allergen", "choking", "infant_forbidden", "texture", "vulnerable_runny_egg", "vulnerable_raw",
+                    "sodium", "glass"):
             flags.add("safety_violations")
         elif head in ("unsafe_food", "raw_animal", "pathogen", "undercooked", "chemical"):
             flags.add("food_poisoning_risk")

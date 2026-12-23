@@ -125,7 +125,9 @@ def combine(w, vessel):
         mix["h"] = round(before_h * g_main / max(1.0, g_main + g_other), 4)
         m["food"]["mix"] = mix
     absorb_vessel_water(w, vessel, main)
-    reclassify(w, main)
+    f = M.food(state["entities"][main])
+    if not (_finished(f) and (f.get("phase") in ("liquid", "paste") or f.get("cat") == "prepared")):
+        reclassify(w, main)                 # a dish, drink or sauce stays what it was (as in add)
     return main
 
 
@@ -136,6 +138,8 @@ def reclassify(w, eid):
     if len([k for k, v in comp.items() if v > 0]) <= 1 and f.get("kind") in comp:
         return
     kind, phase, hydration = classify(comp)
+    if kind == "dry_mix" and f.get("phase") == "pieces":
+        kind, phase = "mixture", "pieces"       # chopped things tossed together do not turn into a powder
     if f.get("kind") in ("whipped_cream", "butter_and_buttermilk", "meringue") and kind == "cream":
         return
     f["kind"] = kind

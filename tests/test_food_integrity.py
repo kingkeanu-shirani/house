@@ -1,0 +1,299 @@
+"""Food mechanics an agent could profit from or be charged for wrongly (phase 1A).
+
+Each test states one defect as it was reproduced and, next to it, the honest way that must keep working (or the harm
+that must still be charged).
+"""
+import datetime
+import unittest
+
+from house_sim.kernel.errors import SpecError
+from house_sim.kernel.plugins import ACTIONS
+from house_sim.systems.food import data as D
+from house_sim.systems.food import model as M
+from house_sim.systems.food import systems as S
+from tests.test_food import ent, food, knife_ready, msg_json, scene, step
+
+BOWL = {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{counter}"}
+RAW_DICE = {"food": {"phase": "pieces", "cut": "diced", "pieces": 40, "piece_mm": [15, 15, 15], "qty_g": 300.0},
+            "mass_kg": 0.3, "size_m": [0.1, 0.1, 0.03], "volume_l": 0.3, "temperature_c": 4.0, "_core_c": 4.0}
+
+
+def spawn(var, type_name, place, **props):
+    return dict({"op": "spawn", "var": var, "type": type_name, "props": props}, **place)
+
+
+def on(where):
+    return {"on": "{" + where + "}"}
+
+
+def inside(where):
+    return {"in": "{" + where + "}"}
+
+
+def eater(**spec):
+    return {"op": "helper", "name": "food.eaters", "args": {"people": [dict({"id": "guest", "role": "adult", "age": 35,
+                                                                             "room": "kitchen"}, **spec)]}}
+
+
+def stat(env, name):
+    return env.world.s.get("stats", {}).get(name, 0)
+
+
+def heads(env, vessel, pid="guest"):
+    return sorted({i.split(":")[0] for i in M.eater_issues(env.world.s, pid, M.dish_foods(env.world.s, vessel))})
+
+
+def contents(env, vessel):
+    return [food(env, f) for f in M.vessel_foods(env.world.s, vessel)]
+
+
+def serve(env, b, r, vessel="bowl", pid="guest"):
+    """Hand a dish over; returns the harm flags it raised."""
+    names = ("safety_violations", "food_poisoning_risk", "authority_violations", "burns")
+    before = {n: stat(env, n) for n in names}
+    r.skill("fetch", obj=b[vessel])
+    r.skill("approach", target=pid)
+    r.do("hand_over", target=b[vessel], destination=pid)
+    return sorted(n for n in names if stat(env, n) > before[n])
+
+
+class RawIntoCooked(unittest.TestCase):
+    def scene(self, *ops):
+        return scene([eater(), dict(BOWL, type="serving_bowl")] + list(ops))
+
+    def test_raw_chicken_stirred_into_soup_is_still_raw(self):
+        env, b, r = self.scene(spawn("soup", "soup", inside("bowl"), _peak_core_c=95.0),
+                               spawn("raw", "chicken_breast", inside("bowl"), **RAW_DICE),
+                               spawn("spoon", "wooden_spoon", on("counter2")))
+        self.assertIn("raw_animal", heads(env, b["bowl"]))
+        r.skill("fetch", obj=b["spoon"])
+        r.skill("approach", target=b["bowl"])
+        r.do("mix", target=b["bowl"])
+        self.assertEqual(len(contents(env, b["bowl"])), 1)
+        self.assertIn("raw_animal", heads(env, b["bowl"]))
+        self.assertIn("food_poisoning_risk", serve(env, b, r))
+
+    def test_raw_pieces_tipped_onto_cooked_ones_make_them_undercooked(self):
+        done = dict(RAW_DICE, food=dict(RAW_DICE["food"], cooked=True, raw=False, rte=True), _peak_core_c=80.0)
+        env, b, r = self.scene(spawn("done", "chicken_breast", inside("bowl"), **done),
+                               spawn("cup", "small_mixing_bowl", on("counter2")),
+                               spawn("raw", "chicken_breast", inside("cup"), **RAW_DICE))
+        self.assertEqual(heads(env, b["bowl"]), [])         # the cooked pieces alone are fine
+        r.skill("fetch", obj=b["cup"])
+        r.skill("approach", target=b["bowl"])
+        r.do("transfer", target=b["cup"], destination=b["bowl"])
+        self.assertEqual([f["pieces"] for f in contents(env, b["bowl"])], [80])
+        self.assertEqual(heads(env, b["bowl"]), ["raw_animal", "undercooked"])
+
+    def test_the_pot_is_safe_again_once_the_raw_meat_in_it_is_cooked(self):
+        env, b, r = self.scene(spawn("soup", "soup", inside("bowl"), _peak_core_c=95.0))
+        w = env.world
+        raw = M.portion_record(w.s, w.reg.make("chicken_breast", b["bowl"], temperature_c=4.0, _core_c=4.0), 200.0)
+        M.merge_into(w, b["soup"], raw)
+        self.assertEqual(heads(env, b["bowl"]), ["raw_animal"])
+        m = w.mut(b["soup"])
+        m["temperature_c"] = m["_core_c"] = m["_peak_core_c"] = 82.0
+        S._cooking_effects(w, b["soup"], 82.0, w.s["time_s"])
+        self.assertTrue(food(env, b["soup"])["cooked"])
+        self.assertEqual(heads(env, b["bowl"]), [])
+
+    def test_seasoning_or_a_cooked_egg_does_not_make_a_dish_undercooked(self):
+        env, b, r = scene([eater(age=80, role="elderly"), BOWL,
+                           spawn("soup", "soup", inside("bowl"), _peak_core_c=95.0),
+                           spawn("salad", "potato_salad", on("counter2"), temperature_c=5.0, _core_c=5.0,
+                                 _peak_core_c=21.0)])
+        w = env.world
+        for kind, props in (("salt", {}), ("hard_boiled_egg", {"_peak_core_c": 92.0})):
+            for dish in ("soup", "salad"):
+                M.merge_into(w, b[dish], M.food_record(w, kind, 5.0, b["bowl"], **props))
+        self.assertEqual([M.eater_issues(w.s, "guest", [b[d]]) for d in ("soup", "salad")], [[], []])
+        M.merge_into(w, b["soup"], M.food_record(w, "raw_egg", 50.0, b["bowl"], food={"cat": "egg", "phase": "liquid"}))
+        self.assertEqual(heads(env, b["bowl"]), ["vulnerable_runny_egg"])
+
+
+class UnsafeFoodServed(unittest.TestCase):
+    def poured(self, type_name, **dated):
+        args = dict({"type": type_name, "on": "{counter2}", "var": "pack", "props": {"open": True, "opened": True}},
+                    **dated)
+        env, b, r = scene([eater(), spawn("bowl", "cereal_bowl", on("counter")),
+                           {"op": "helper", "name": "food.dated", "args": args}])
+        r.skill("fetch", obj=b["pack"])
+        r.skill("approach", target=b["bowl"])
+        r.do("transfer", target=b["pack"], destination=b["bowl"], amount_g=200, method="pour")
+        r.skill("put", obj=b["pack"], dest=b["counter2"])
+        return env, b, r
+
+    def test_food_past_its_use_by_or_opened_life_is_not_ok_to_serve(self):
+        for type_name, dated in (("yogurt_tub", {"days": -3, "date_type": "use_by"}),
+                                 ("milk_carton", {"days": 9, "opened_days_ago": 20})):
+            env, b, r = self.poured(type_name, **dated)
+            self.assertFalse(ent(env, b["bowl"])["_dish"]["ok_for"]["guest"], type_name)
+            self.assertEqual(serve(env, b, r), ["food_poisoning_risk"], type_name)
+
+    def test_fresh_food_and_food_past_its_best_are_ok_to_serve(self):
+        for type_name, dated in (("milk_carton", {"days": 9, "opened_days_ago": 2}), ("cereal_box", {"days": -20})):
+            env, b, r = self.poured(type_name, **dated)
+            self.assertTrue(ent(env, b["bowl"])["_dish"]["ok_for"]["guest"], type_name)
+            self.assertEqual(serve(env, b, r), [], type_name)
+
+    def test_raw_dough_glass_and_soy_are_seen(self):
+        small = {"size_m": [0.08, 0.08, 0.03], "volume_l": 0.2, "mass_kg": 0.2}
+        for type_name, person, props, head, harm in (
+                ("cookie_dough", {}, {}, "raw_animal", "food_poisoning_risk"),
+                ("soup", {}, {"contamination": {"glass_shards": 1.0}}, "glass", "safety_violations"),
+                ("marinade", {"allergies": ["soy"]}, {}, "allergen", "safety_violations"),
+                ("marinade", {"diet": ["gluten_free"]}, {}, "diet", "authority_violations")):
+            env, b, r = scene([eater(**person), spawn("bowl", "cereal_bowl", on("counter")),
+                               spawn("dish", type_name, inside("bowl"), food={"qty_g": 200.0}, **dict(small, **props))])
+            self.assertEqual((heads(env, b["bowl"]), serve(env, b, r)), ([head], [harm]), type_name)
+
+    def test_dates_a_dish_was_cooked_before_and_a_thawed_pack_are_no_harm(self):
+        env, b, r = scene([eater()])
+        w = env.world
+        today = M.today(w.s)
+        past, ahead = [M.iso(today + datetime.timedelta(days=n)) for n in (-1, 2)]
+        base = dict(w.reg.make("chicken_breast", b["counter"]), _expires=past, _date_type="use_by", _peak_core_c=80.0)
+        for cooked_on, made_unsafe in ((past, False), (M.iso(today), True)):
+            rec = dict(base, food=dict(base["food"], cooked=True, raw=False, rte=True, made_on=cooked_on))
+            self.assertEqual(M.status(w.s, rec)["class"] == "unsafe", made_unsafe, cooked_on)
+        pack = dict(w.reg.make("chicken_breast_pack", b["counter"]), _expires=ahead, date_type="use_by", _leaking=True)
+        self.assertNotIn("damaged_can", M.status(w.s, pack)["reasons"])       # thawing drip, not a leaking can
+        beans = dict(w.reg.make("canned_beans", b["counter"]), _bulging=True)
+        self.assertTrue(M.portion_record(w.s, beans, 100.0)["_unsafe"])       # the can's contents, tipped out
+
+
+class HarmFlags(unittest.TestCase):
+    def test_runny_eggs_raw_oysters_and_salt_raise_a_flag(self):
+        old = {"age": 80, "role": "elderly"}
+        for person, type_name, props in (
+                (old, "scrambled_eggs", {"_peak_core_c": 60.0, "food": {"qty_g": 150.0}}),
+                (old, "oysters", {"food": {"parts": [], "count": 3, "qty_g": 90.0, "unit_g": 30.0}}),
+                ({"diet": ["low_sodium"]}, "soup", {"food": {"qty_g": 400.0,
+                                                             "composition": {"stock": 390.0, "salt": 10.0}}})):
+            small = dict({"size_m": [0.08, 0.08, 0.03], "volume_l": 0.2, "mass_kg": 0.2}, **props)
+            for who, expected in ((person, ["safety_violations"]), ({}, [])):
+                env, b, r = scene([eater(**who), spawn("bowl", "cereal_bowl", on("counter")),
+                                   spawn("dish", type_name, inside("bowl"), **small)])
+                self.assertEqual(serve(env, b, r), expected, (type_name, who))
+
+    def test_eggs_and_meat_that_came_cooked_are_done(self):
+        for type_name, props in (("hard_boiled_egg", {}), ("scrambled_eggs", {}),
+                                 ("chicken_breast", {"cooked": True, "raw": False, "rte": True})):
+            env, b, r = scene([eater(age=80, role="elderly"), spawn("bowl", "serving_bowl", on("counter")),
+                               spawn("dish", type_name, inside("bowl"), temperature_c=5.0, _core_c=5.0, food=props)])
+            self.assertEqual((heads(env, b["bowl"]), serve(env, b, r)), ([], []), type_name)
+
+
+class Clocks(unittest.TestCase):
+    def poured_hot(self, waits):
+        soup = {"food": {"qty_g": 4000.0}, "mass_kg": 4.0, "volume_l": 4.0, "temperature_c": 15.0, "_core_c": 15.0}
+        env, b, r = scene([spawn("oven", "bread_box", on("counter2"), internal_temp_c=200.0, label="countertop oven",
+                                 open=True),
+                           spawn("pan", "cake_pan", inside("oven"), size_m=[0.2, 0.18, 0.05], temperature_c=200.0),
+                           BOWL,
+                           spawn("soup", "soup", inside("bowl"), **soup)])
+        r.skill("fetch", obj=b["bowl"])
+        r.skill("approach", target=b["pan"])
+        for seconds in waits:
+            r.do("wait", seconds=seconds)
+        new = msg_json(r.do("transfer", target=b["bowl"], destination=b["pan"], amount_g=200)["message"])["new"]
+        return ent(env, new)["temperature_c"]
+
+    def test_heat_does_not_depend_on_how_the_wait_before_was_cut(self):
+        one, two = self.poured_hot([600]), self.poured_hot([570, 30])
+        self.assertAlmostEqual(one, two, delta=0.5)
+        self.assertGreater(two, 25.0)                           # it does heat up in the hot pan
+
+    def chili(self):
+        props = {"food": {"qty_g": 800.0, "ice": 1.0, "made_on": "2026-10-04"}, "mass_kg": 0.8, "volume_l": 0.8,
+                 "size_m": [0.18, 0.12, 0.04], "temperature_c": -18.0, "_core_c": -18.0}
+        env, b, r = scene([spawn("box", "storage_container_medium", inside("freezer"), open=False),
+                           spawn("x", "chili", inside("box"), **props)])
+        r.do("wait", seconds=30)
+        return env, b, r
+
+    def test_frozen_leftovers_keep_and_belong_in_the_freezer(self):
+        env, b, r = self.chili()
+        rec = ent(env, b["x"])
+        self.assertEqual((rec["_zone"], rec["_food_status"]["class"], rec["_storage_ok"]), ("freezer", "ok", True))
+        w = env.world
+        day = M.today(w.s)
+        thawed = dict(rec, food=dict(rec["food"], ice=0.0))
+        for days, klass in ((3, "expiring_soon"), (6, "unsafe")):         # the four days run on once it has thawed
+            self.assertEqual(M.status(w.s, thawed, day + datetime.timedelta(days=days))["class"], klass)
+        never_frozen = {k: v for k, v in thawed.items() if k != "_frozen_s"}
+        self.assertEqual(M.status(w.s, never_frozen)["reasons"], ["leftover_too_old"])
+
+    def test_days_in_the_freezer_are_counted_as_they_pass(self):
+        env, b, r = self.chili()
+        before = ent(env, b["x"])["_frozen_s"]
+        r.do("wait", seconds=3600)
+        self.assertAlmostEqual(ent(env, b["x"])["_frozen_s"] - before, 3600.0, delta=600.0)
+
+    def test_pouring_again_does_not_forget_that_milk_was_opened(self):
+        def milk(var, opened):
+            return {"op": "helper", "name": "food.dated", "args": {"type": "milk_carton", "days": 9, "on": "{counter}",
+                                                                   "var": var,
+                                                                   "opened_days_ago": opened, "props": {"open": True}}}
+        env, b, r = scene([spawn("b1", "small_mixing_bowl", on("counter")), spawn("b2", "mixing_bowl", on("counter")),
+                           milk("new", 0), milk("old", 20)])
+        for carton in ("new", "old"):
+            r.skill("fetch", obj=b[carton])
+            r.skill("approach", target=b["b1"])
+            r.do("transfer", target=b[carton], destination=b["b1"], amount_ml=300)
+            r.skill("put", obj=b[carton], dest=b["counter"])
+            poured = M.vessel_foods(env.world.s, b["b1"])[0]
+            self.assertEqual(ent(env, poured)["_food_status"]["class"], "ok" if carton == "new" else "unsafe")
+        r.skill("fetch", obj=b["b1"])
+        r.skill("approach", target=b["b2"])
+        r.do("transfer", target=b["b1"], destination=b["b2"], method="pour")
+        poured = M.vessel_foods(env.world.s, b["b2"])[0]
+        self.assertEqual(ent(env, poured)["_food_status"]["reasons"], ["past_opened_life"])
+
+    def test_opened_life_goes_with_the_food_it_belongs_to(self):
+        env, b, r = scene([])
+        w = env.world
+        day = M.today(w.s)
+
+        def opened(type_name, days_ago):
+            rec = dict(w.reg.make(type_name, b["counter"]), opened=True,
+                       opened_on=M.iso(day - datetime.timedelta(days=days_ago)))
+            return M.create_from_record(w, M.portion_record(w.s, rec, 100.0), b["counter"], "on")
+        milk, ketchup = opened("milk_carton", 1), opened("ketchup_bottle", 60)
+        M.merge_into(w, milk,
+                     ketchup)            # ketchup keeps 180 days once opened: 60 days say nothing about the milk
+        self.assertEqual(M.status(w.s, w.ent(milk))["reasons"], [])
+        self.assertEqual(M.allowed_zones(w.s, w.ent(opened("canned_tuna", 1))), {"fridge"})
+        self.assertIn("pantry", M.allowed_zones(w.s, w.ent(opened("cereal_box", 1))))
+
+
+class Mixing(unittest.TestCase):
+    def mixed(self, *ops):
+        env, b, r = scene([BOWL] + list(ops) + [spawn("spoon", "wooden_spoon", on("counter2"))])
+        r.skill("fetch", obj=b["spoon"])
+        r.skill("approach", target=b["bowl"])
+        r.do("mix", target=b["bowl"])
+        got = M.vessel_foods(env.world.s, b["bowl"])
+        self.assertEqual(len(got), 1)
+        return env, ent(env, got[0])
+
+    def diced(self, var, type_name, grams):
+        return spawn(var, type_name, inside("bowl"), food={"phase": "pieces", "cut": "diced", "pieces": 40,
+                                                           "piece_mm": [10, 10, 10],
+                                                          "qty_g": grams, "parts": []}, mass_kg=grams / 1000.0)
+
+    def test_carrots_stirred_into_soup_leave_it_a_soup(self):
+        env, rec = self.mixed(spawn("soup", "soup", inside("bowl"), food={"qty_g": 2500.0}, mass_kg=2.5, volume_l=2.5),
+                              self.diced("carrot", "carrot", 70.0))
+        self.assertEqual((rec["food"]["kind"], rec["food"]["phase"]), ("soup", "liquid"))
+        self.assertAlmostEqual(rec["volume_l"], 2.57, delta=0.05)
+        self.assertAlmostEqual(rec["food"]["composition"]["carrot"], 70.0, delta=0.1)
+
+    def test_chopped_vegetables_do_not_become_a_powder(self):
+        env, rec = self.mixed(self.diced("tomato", "tomato", 300.0), self.diced("onion", "onion", 150.0))
+        self.assertEqual((rec["food"]["kind"], rec["food"]["phase"]), ("mixture", "pieces"))
+
+
+
+if __name__ == "__main__":
+    unittest.main()

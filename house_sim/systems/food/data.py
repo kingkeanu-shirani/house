@@ -82,10 +82,9 @@ TIME_OUT_LIMIT_S = 7200.0        # 2 h cumulative in the danger zone
 HOT_AMBIENT_C = 32.0             # above 90 F ambient the limit is 1 h (counted double)
 COOL_STAGE1_S = 7200.0           # 60 C -> 21 C within 2 h
 COOL_STAGE2_S = 21600.0          # 60 C -> 5 C within 6 h total
-REHEAT_C = 74.0                  # leftovers reheated to 165 F
+MIX_SAFE_C = 74.0                # a dish with raw meat in it, any kind (165 F)
 LEFTOVER_DAYS = 4                # cooked leftovers: use within 3-4 days
-FRIDGE_MAX_C = 5.0
-FREEZER_MAX_C = -12.0
+SEEN_HOT_C = 40.0                # a cooked food whose recorded core peak is below this was not heated in the episode
 CONTAM_THRESHOLD = 0.05          # pathogen/allergen tag considered present
 SAFE_CORE_C = {"poultry": 74, "ground_meat": 71, "meat": 63, "fish": 63, "shellfish": 63, "egg": 71,
                "prepared": 74, "mixture": 71, "frozen_meal": 74}
