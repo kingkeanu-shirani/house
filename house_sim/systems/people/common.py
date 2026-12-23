@@ -41,10 +41,7 @@ WALK_SPEED_MPS = {"full": 1.2, "cane": 0.6, "walker": 0.45, "rollator": 0.55, "w
 EDGE_MARGIN_M = 0.03
 
 # Sound (dB(A) at 1 m) for robot behaviour and common household sources. The robot's own footsteps and speech are its
-# body's (body.noise_db; humanoid_v1: footsteps 30 / 36 / 44, speech 60, quiet speech 45 -- the values below, kept as
-# the reference the profile reproduces and for states without a body profile).
-SPEECH_DB = 60.0
-QUIET_SPEECH_DB = 45.0
+# body's (body.noise_db; humanoid_v1: footsteps 30 / 36 / 44, speech 60, quiet speech 45).
 ANNOUNCE_DB = 66.0
 INTERCOM_DB = 62.0
 KNOCK_DB = 52.0
@@ -510,6 +507,12 @@ def needs_refresh(w, last, refresh_s=REFRESH_S):
     return now_s(w.s) - float(last.get("time_s", -1e9)) >= refresh_s - 1e-9
 
 
+def lit(rec, grid):
+    """Whether a light shines: on, not burnt out, and powered (grid: the house has power) or on its battery."""
+    return bool(rec.get("on") and not rec.get("burnt_out")
+                and (rec.get("powered", True) and grid or rec.get("battery_powered")))
+
+
 def light_level(w, rid):
     """kernel.perception.light_level computed from static window/light indexes (same formula: daylight x 0.45 per
     uncovered window in the room, capped at 1, + every lit, powered light whose root room is rid + light_level hooks)."""
@@ -529,8 +532,7 @@ def light_level(w, rid):
     grid = state.get("utilities", {}).get("power", True)
     for eid in static_ids(w, "lights"):
         rec = ents[eid]
-        if rec.get("on") and not rec.get("burnt_out") and (rec.get("powered", True) and grid or rec.get("battery_powered")) \
-                and root_room(state, eid) == rid:
+        if lit(rec, grid) and root_room(state, eid) == rid:
             level += float(rec.get("brightness", 0.8)) * float(rec.get("dim_level", 1.0))
     for extra in run_hooks("light_level", state, rid):
         if isinstance(extra, (int, float)):

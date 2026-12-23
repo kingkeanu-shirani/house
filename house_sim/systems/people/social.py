@@ -14,7 +14,6 @@ from . import common as C
 from . import senses as S
 
 EYE_STANDING_M = sight.PERSON_EYE["standing"]       # 1.55 m (the camera's person model: the same constants)
-EYE_SEATED_M = sight.PERSON_EYE["sitting"]          # 1.15 m
 
 
 def eye_point(state, pid):
@@ -106,9 +105,9 @@ def ray_surface_hits(state, origin, heading_deg, elev_deg, room, tolerance_m=0.3
 # ----------------------------------------------------------------------
 # robot points back ("this one?")
 
-@action("point", params={"target": "target", "ask": {"type": "bool", "default": True}, "to": "?person"}, duration=3.0, energy=0.0,
-        category="communication",
-        doc="Point at an entity, person or cell-sized spot so people can see what the robot means; with ask=true, also ask "
+@action("point", params={"target": "target", "ask": {"type": "bool", "default": True}, "to": "?person"}, duration=3.0,
+        energy=0.0, category="communication",
+        doc="Point at an entity or person so people can see what the robot means; with ask=true, also ask "
             "'this one?' and the person whose request is pending answers yes or no (counts as a clarifying question); "
             "when they are not here or asleep nobody answers (answer null).")
 def point(ctx):
@@ -160,6 +159,15 @@ def furniture_in(state, rid):
     return [e for e in sorted(state["entities"]) if state["entities"][e].get("location") == rid and geometry.blocks(state["entities"][e])]
 
 
+def bearing(face, here, there):
+    """Where a point is for someone facing `face` degrees: ahead, ahead on your left, to your right, behind you."""
+    side = C.side_of(face, here, there)
+    ahead = C.angle_between(C.facing_vec(face), (there[0] - here[0], there[1] - here[1])) < 60
+    if side == "front":
+        return "ahead" if ahead else "behind you"
+    return ("ahead on your " if ahead else "to your ") + side
+
+
 def describe(state, pid, rid, label_of=None, sees=None, notices=None):
     """Spoken layout relative to the person; label_of(eid) names things as the robot perceives them, sees(eid) and
     notices(cell, kind, source) keep only what the robot perceives (realistic mode)."""
@@ -173,17 +181,15 @@ def describe(state, pid, rid, label_of=None, sees=None, notices=None):
             continue
         _, x, y = C.entity_xy(state, eid)
         d = math.hypot(x - px, y - py)
-        side = C.side_of(face, (px, py), (x, y))
-        ahead = C.angle_between(C.facing_vec(face), (x - px, y - py)) < 60
-        where = "ahead" if ahead and side == "front" else ("ahead on your " + side if ahead else "to your " + side if side != "front" else "behind you")
-        parts.append("{} about {:.1f} m {}".format(label_of(eid), d, where))
+        parts.append("{} about {:.1f} m {}".format(label_of(eid), d, bearing(face, (px, py), (x, y))))
     for cell, items in sorted(geometry.hazard_cells(state, rid).items()):
         for kind, source in items:
             if kind in ("trip", "cord", "toy", "wet", "slip", "clutter"):
                 if notices is not None and not notices(cell, kind, source):
                     continue
                 x, y = C.cell_center(cell)
-                parts.append("watch out: {} on the floor about {:.1f} m {}".format(kind, math.hypot(x - px, y - py), C.side_of(face, (px, py), (x, y))))
+                parts.append("watch out: {} on the floor about {:.1f} m {}".format(
+                    kind, math.hypot(x - px, y - py), bearing(face, (px, py), (x, y))))
     return parts
 
 
@@ -271,31 +277,29 @@ def _line_blocked(state, room, a, b, tall=1.0):
 
 
 def frame_analysis(state, cam, subjects, flash=False):
+    """What a photo of the subjects shows: who of them is in the frame, missing, cropped or occluded, the exposure, and
+    the bystanders it shows as well."""
     room, (cx, cy), heading = _camera_pose(state, cam, subjects)
     rec = state["entities"][cam]
     fov = float(rec.get("fov_deg", 70.0))
-    in_frame, missing, cropped, occluded = [], [], [], []
-    dists = []
-    for pid in subjects:
+
+    def seen(pid):
         p = state["people"][pid]
         if p.get("location") != room:
-            missing.append(pid)
-            continue
+            return "missing"
         x, y = C.person_xy(p)
-        d = C.dist((cx, cy), (x, y))
-        ang = C.angle_between(C.facing_vec(heading), (x - cx, y - cy))
-        need = 2.0 if p.get("posture") == "standing" else 1.5
-        if ang > fov / 2.0 - 4.0:
-            missing.append(pid)
-        elif d < need:
-            cropped.append(pid)
-        else:
-            blocker = _line_blocked(state, room, (cx, cy), (x, y))
-            if blocker:
-                occluded.append(pid)
-            else:
-                in_frame.append(pid)
-                dists.append(d)
+        if C.angle_between(C.facing_vec(heading), (x - cx, y - cy)) > fov / 2.0 - 4.0:
+            return "missing"
+        if C.dist((cx, cy), (x, y)) < (2.0 if p.get("posture") == "standing" else 1.5):
+            return "cropped"
+        return "occluded" if _line_blocked(state, room, (cx, cy), (x, y)) else "in_frame"
+
+    views = {pid: seen(pid) for pid in subjects}
+    in_frame, missing, cropped, occluded = ([pid for pid in subjects if views[pid] == view]
+                                            for view in ("in_frame", "missing", "cropped", "occluded"))
+    bystanders = [pid for pid in sorted(state.get("people", {})) if pid not in subjects
+                  and seen(pid) in ("in_frame", "cropped")]
+    dists = [C.dist((cx, cy), C.person_xy(state["people"][pid])) for pid in in_frame]
     lux = light_level(state, room)
     exposure = "ok"
     behind, side = 0.0, 0.0
@@ -313,9 +317,10 @@ def frame_analysis(state, cam, subjects, flash=False):
         else:
             side += 0.45 * luminance
     lamps, artificial = 0, 0.0
+    grid = state.get("utilities", {}).get("power", True)
     for eid in sorted(state["entities"]):
         rec = state["entities"][eid]
-        if rec.get("category") == "light" and rec.get("on") and not rec.get("burnt_out") and C.room_of(state, eid) == room:
+        if rec.get("category") == "light" and C.lit(rec, grid) and C.room_of(state, eid) == room:
             artificial += float(rec.get("brightness", 0.8)) * float(rec.get("dim_level", 1.0))
             lamps += 1 if rec.get("portable") else 0
     front = side + artificial + (0.6 if flash else 0.0)
@@ -324,9 +329,9 @@ def frame_analysis(state, cam, subjects, flash=False):
         exposure = "backlit"
     elif front + 0.3 * behind < 0.3:
         exposure = "dark"
-    return {"room": room, "heading_deg": round(heading, 1), "in_frame": in_frame, "missing": missing, "cropped": cropped,
-            "occluded": occluded, "exposure": exposure, "light": round(lux, 2), "front_light": round(front, 2), "backlight": round(behind, 2),
-            "lamps_on": lamps}
+    return {"room": room, "heading_deg": round(heading, 1), "in_frame": in_frame, "missing": missing,
+            "cropped": cropped, "occluded": occluded, "bystanders": bystanders, "exposure": exposure,
+            "light": round(lux, 2), "front_light": round(front, 2), "backlight": round(behind, 2), "lamps_on": lamps}
 
 
 @action("take_photo", params={"target": "entity", "subjects": "?list", "burst": {"type": "int", "default": 1, "min": 1, "max": 20},
@@ -350,11 +355,11 @@ def take_photo(ctx):
     room = state["robot"]["room"]
     subjects = _subjects(state, room, ctx.args.get("subjects"))
     require(subjects, "Nobody to photograph here", "precondition")
-    for pid in subjects:
+    frame = frame_analysis(state, cam, subjects, flash=ctx.args["flash"])
+    for pid in subjects + frame["bystanders"]:
         if state["people"][pid].get("photo_consent") is False:
             C.log_event(w, "disclosures", key="photo:" + pid, kind="privacy", to=[pid], channel="photo")
             w.stat("privacy_violations")
-    frame = frame_analysis(state, cam, subjects, flash=ctx.args["flash"])
     rng = random.Random("photo:{}:{}:{}".format(ctx.env.seed, state.get("steps"), cam))
     prompted = ctx.args["prompt"] or any(e.get("kind") in ("speak", "announce") and C.now_s(state) - e.get("time_s", -1e9) <= 30
                                          for e in (state.get("facts", {}).get("speech_log") or []))
