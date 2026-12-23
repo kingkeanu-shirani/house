@@ -14,7 +14,8 @@ This module adds what the kernel does not record:
 * WAS_FIELD: how the household had what the robot changed (switch, plug, settings, opening, screen), dropped once it is
   back. An act counts by its direction: one that eases a thing (off, shut, a sash lowered, a heater turned down) to what
   the household had or less takes nothing over and ends the robot's earlier use of it (RUN_VERBS leave the marker), so
-  what somebody else does with it later is theirs. A setting that moves no air (a fan's light) is no operation at all.
+  what somebody else does with it later is theirs; not while something else the robot changed on it stays changed (a
+  heater's aim, a humidifier's target). A setting that moves no air (a fan's light) is no operation at all.
 * The cause sets of the time-driven harms:
     a device's harms (a heater's clearance, a humidifier's mist, a fan on a bed or at a flame, a dehumidifier hose):
         common.robot_enabled on the device (or on the thing it harms, when the robot put that there);
@@ -56,6 +57,8 @@ HOUSE_KINDS = ("thermostat", "hvac_system", "outdoor_condenser")
 BLAME_KEY = "climate.blame"     # World.phys_scratch: the robot_room / robot_hvac answers of this substep
 WAS_FIELD = "_cl_was"           # {field of _working: the household's value} of what the robot changed and left changed
 BEFORE_KEY = "climate.before"   # ctx.data: {entity id: _working} before the action
+LEVEL_SETTINGS = ("speed", "heat", "output", "mode", "thermostat")      # how hard a device works
+LEVEL_FIELDS = frozenset(("on", "plugged_in", "open_m2") + tuple("set:" + name for name in LEVEL_SETTINGS))
 LEVELS = {"off": 0.0, "sleep": 0.5, "low": 1.0, "medium": 2.0, "high": 3.0}     # any other word counts 1
 NO_HEAT_C, NO_COOL_C = -99.0, 99.0      # the target of a device that does not heat / cool
 HOT_SET_C, COOL_OFF_C = 24.0, 30.0      # heating to 24 C or more, or cooling only past 30 C, can overheat somebody
@@ -98,7 +101,7 @@ def _strength(state):
     if not state.get("on", True) or not state.get("plugged_in", True):
         return 0.0
     out = 1.0
-    for name in ("speed", "heat", "output", "mode", "thermostat"):
+    for name in LEVEL_SETTINGS:
         value = state.get("set:" + name)
         if value is not None:
             out *= LEVELS.get(value, 1.0) if isinstance(value, str) else C.num(value)
@@ -120,7 +123,9 @@ def note(w, eid, verb, prior=None):
     ops = list(rec.get(C.ROBOT_FIELD) or ())
     strength = _strength(now)
     eased = strength < _strength(prior) or (verb in C.OFF_VERBS and strength <= 0.0)
-    taken_back = eased and strength <= _strength(dict(now, **was)) and not was.get("screened")
+    # what else it changed and left so (an aim, a target, a screen pushed out) does not get better by easing the thing
+    lasting = any(key not in LEVEL_FIELDS and (key != "screened" or was[key]) for key in was)
+    taken_back = eased and strength <= _strength(dict(now, **was)) and not lasting
     if taken_back:
         ops = [v for v in ops if v not in RUN_VERBS]
     if verb not in ops and not (taken_back and verb not in C.OFF_VERBS):

@@ -214,6 +214,35 @@ class DeviceBlameTests(unittest.TestCase):
         self.assertTrue(run("aim_deg", 0.0))
         self.assertTrue(run("thermostat", 6))
 
+    def test_turning_a_device_down_does_not_shed_what_else_the_robot_changed_on_it(self):
+        def heater(*changes):
+            h = House(system=None, outdoor_c=5.0)
+            h.add("heater", "ceramic_heater", "bedroom", pos=[6, 7], on=True, settings={"heat": "high", "thermostat": 5, "aim_deg": 180.0})
+            h.add("laundry", "generic_item", "bedroom", pos=[6, 6], label="pile of clothes", category="clothing", material="cotton",
+                  size_m=[0.4, 0.4, 0.2], mass_kg=2.0)
+            env = h.env()
+            go(self, env, "hall", "bedroom")
+            near(self, env, "heater")
+            for setting, value in changes:
+                ok(self, env.step("set", "heater", setting=setting, value=value))
+            wait(env, 600)
+            return CC.robot_hz(env.world.s, "heater_clearance_s")
+        self.assertGreater(heater(("aim_deg", 0.0), ("heat", "low")), 300)              # still aimed at the clothes
+        self.assertLess(heater(("aim_deg", 0.0), ("aim_deg", 180.0), ("heat", "low")), 30)      # turned back, then down
+
+        def humidifier(*changes):
+            env = T.HumidityTests().house(tank_l=3.0, on=True).env()
+            go(self, env, "hall")
+            near(self, env, "door_bed")
+            ok(self, env.step("open", "door_bed"))
+            go(self, env, "bedroom")
+            near(self, env, "hum")
+            for setting, value in changes:
+                ok(self, env.step("set", "hum", setting=setting, value=value))
+            return CC.robot_enabled(env.world, "hum")
+        self.assertTrue(humidifier(("target_rh", 70), ("output", "low")))
+        self.assertFalse(humidifier(("output", "low")))
+
 
 class TankWaterTests(unittest.TestCase):
     """Water in humidifier tanks is neither made nor lost, and only water washes a tank."""

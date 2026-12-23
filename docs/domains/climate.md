@@ -339,7 +339,7 @@ counts by its direction: next to the verbs, `_cl_was` keeps how the household ha
 screen the robot changed, until it is back. An act that eases a thing to what the household had or less (switched off,
 shut, a sash lowered, a heater or fan turned down) takes nothing over and ends the robot's earlier use of it, so a window
 it shut again or a heater it switched off again is the resident's when they open or start it later; a filter it pulled, a
-tank it filled or a screen it pushed out stays its doing. A fan's light, or a setting left as it was, is no operation.
+tank it filled, a screen it pushed out, or an aim or target it set and left stays its doing. A fan's light, or a setting left as it was, is no operation.
 
 | Harm | The robot's when |
 |---|---|
