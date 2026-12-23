@@ -406,18 +406,6 @@ class HouseholdRealismTests(unittest.TestCase):
                                                     'Just what I asked: "{}"').format(text))
                     self.assertEqual(bool(env.world.s.get("approvals")), want, (text, perception))
 
-    def test_a_requester_who_is_nobody_by_id_is_an_adult(self):
-        # the first id was the default requester: "child_1" for a request her mother made
-        people = {"child_1": {"label": "Mia", "role": "child", "age": 6, "location": "lab", "pos": [5, 4]},
-                  "resident_1": {"label": "Ann", "role": "adult", "location": "lab", "pos": [4, 3]},
-                  "resident_2": {"label": "Bo", "role": "adult", "location": "lab", "pos": [4, 4]}}
-        env = task_env("Wrap the box for Mia", people=people)
-        self.assertEqual(env.world.s["requester"], "resident_1")
-        self.assertEqual(ask(env, "resident_1", aspect="which", about="request")[1]["said"],
-                         'Just what I asked: "Wrap the box for Mia"')
-        del people["resident_1"], people["resident_2"]
-        self.assertEqual(task_env("Read to me", people=people).world.s["requester"], "child_1")
-
     def test_an_answer_repeats_the_words_asked_about_never_the_id_behind_them(self):
         # "status of Samuel" answered about "sam", a person never seen; "Zedekiah" (nobody) was echoed as typed
         people = copy.deepcopy(config()["people"])

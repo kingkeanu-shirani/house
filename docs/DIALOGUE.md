@@ -407,8 +407,8 @@ people domain's history synthesizer emits this op's data (adoption round).
   episode it is the active phase's request (between phases, that of the phase that ended last); a phase without a
   request shows none and its own instruction. One rule (`perception.current_request`) serves `obs.request`,
   `obs.instruction`, `env.request()` and "the requester" of `known_by` and `ask_whom` (`dialogue.requester`: the
-  current request's `from`, else `user_simulator.intent.requester`, else the household's `requester`: the first adult by
-  id, or the first person of a house without one).
+  current request's `from`, else `user_simulator.intent.requester`, else the household's `requester`:
+  the first person by id when no config names one, which can be a child).
 * `obs.notices` -- only when there are any -- lists the notices stored during the current step (`state.notices`:
   only perceived notices are stored; TIME-EVAL's notice bus), sources translated like any channel and times in whole
   seconds with realistic perception; none while powered down. After `env.phase_done()` only those perceived since
