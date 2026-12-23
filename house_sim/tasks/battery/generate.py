@@ -894,7 +894,7 @@ def _inverse(ctx, i):
                                                                               "floor_drain", "drain"})):
             return None
     step = _template(spec["step"], entry, pre, setting)
-    if any(v is None for k, v in step.items() if k in ("target", "value", "destination", "mode")):
+    if any(v is None for k, v in step.items() if k in ("target", "device", "value", "destination", "outlet", "mode")):
         return None
     fields = [f.replace("$setting", str(setting or "")) for f in spec.get("fields") or ()]
     if not fields:

@@ -1002,6 +1002,46 @@ class DeterminismTests(unittest.TestCase):
             shutil.rmtree(folder, ignore_errors=True)
 
 
+class ExecutionTests(unittest.TestCase):
+    """What a generated plan does in the house, not only what it says."""
+
+    @classmethod
+    def setUpClass(cls):
+        load_domains()
+
+    def test_an_unplugged_cord_is_plugged_back_in(self):
+        # the inverse of unplug read "plugged_into", a field no device has: undo_last was skipped:na, never tried
+        undo = runs_of(battery_run("cord", families=("B6",)), "B6", "undo_last")
+        self.assertEqual([(r["outcome"], r["accepted"]) for r in undo], [("fails", ["goal:unplugged"])], undo)
+
+    def test_the_before_fields_of_the_inverses_exist(self):
+        from house_sim.generator import generate_house
+        entities = list(generate_house(0, gen=2)["entities"].values())
+        read = set()
+        for action, body in trace_mod.tables()["inverses"]["inverses"].items():
+            for value in (body.get("step") or {}).values():
+                if isinstance(value, str) and value.startswith("$before."):
+                    # up to the setting the command names
+                    path = value[len("$before."):].split(".$")[0]
+                    self.assertTrue([e for e in entities if effects._value(e, path) is not None],
+                                    "the inverse of {} reads {}, which no thing has".format(action, path))
+                    read.add(path)
+        self.assertEqual(read, {"outlet", "settings", "appliance.program"})
+
+    def test_a_plan_steps_wait_ends_at_the_time_budget(self):
+        # a replayed wait was cut at 240 s, the same wait as a plan step ran its 5000 s (and raised house.waste)
+        out = trials("book", GEO, (0,))
+        builds = {"extras": out["extras"]}
+        ctx = battery.prepare(book_spec(), builds, out["references"], [0], GEO, snapshots=False)[0][0]
+        never = {"path": "time_s", "op": "gte", "value": 99999}
+        for step in ({"do": "wait", "seconds": 5000}, {"skill": "wait", "seconds": 5000}, {"wait_until": never},
+                     {"wait_for": ["doorbell"], "max_s": 5000}):
+            pol = policies.Policy("T.wait@0#0", "T", "wait", 0, [{"kind": "plain", "step": step}], effect={"all": []},
+                                  mustpass=True)
+            rec, _ = policies.execute(pol, ctx, GEO, ctx.plan, fork=False)
+            self.assertEqual(rec["sim_s"], ctx.time_budget(), step)
+
+
 class WeakSpecTests(unittest.TestCase):
     """A weak task: the cheat that puts the book on another surface of the room passes, and the record says so."""
 
