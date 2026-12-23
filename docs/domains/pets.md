@@ -9,10 +9,11 @@ Code: `house_sim/systems/pets/` (package, ~12 400 lines). Types: `house_sim/data
 realistic-perception block, 18 with a camera `view` block, 5 look-alike groups plus the shared pill-bottle group, a
 file-level `field_tiers` block for fields pets writes onto other entities and rooms).
 Tests: `tests/test_pets.py` (283 tests), `tests/test_pets_audit.py` (bugs found by reading, each with its honest neighbour)
-and `tests/test_pets_hardening.py` (section 13); all pass normally, with HOUSE_SIM_STRICT=1,
-every domain loaded, and with only core and pets loaded: HOUSE_SIM_DOMAINS=core,pets.
+and `tests/test_pets_hardening.py` (section 13); all pass with every domain loaded, normally and with HOUSE_SIM_STRICT=1.
+With only core and pets loaded (HOUSE_SIM_DOMAINS=core,pets) two of the hardening file's whole-spec tests fail: they need other domains.
 Examples: `tasks/authored/pets__examples.json` (12 oracle specs) and `tasks/authored/pets__perception.json` (3 realistic
-specs); all pass `--check` on seeds 0, 1, 2, 41, 97 with every domain loaded, the realistic ones also with
+specs); all pass `--check` on seeds 0, 1, 2, 41, 97 with every domain loaded, except T-457afb032d7be7-01 and
+A-afe8d8c6d6d883-01, which fail its gates G3 and G5 (level standard); the realistic ones pass also with
 `--camera geometric`; 13 of them run in generation-2 houses (`"house.gen": 2`). See section 5a for what the robot can
 perceive (kernel v2.4 - v2.8), section 6 for who a harm is charged to, section 11 for the tier-1 kernel (physics,
 camera, robot body, notices, questions, generation 2) and section 12 for the phase-1 stabilisation after the
