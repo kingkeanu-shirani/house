@@ -497,7 +497,7 @@ def bind_streams(ctx, created):
     """Group items by the stream they should END in when handled correctly (caps fixed, rinsed)."""
     from .waste import acceptable
     view = _View(ctx)
-    out = {"waste_items": list(created), "trash": [], "recycling": [], "compost": [], "keep": [], "hazardous": [], "dropoff": [],
+    out = {"waste_items": list(created), "trash": [], "recycling": [], "compost": [], "keep": [], "hazardous": [],
            "yard_waste": [], "shred": [], "special": [], "fix_caps": [], "rinse": [], "remove_sticker": []}
     fixable = {"cap_on": "fix_caps", "cap_loose": "fix_caps", "not_rinsed": "rinse", "sticker": "remove_sticker"}
     for eid in created:
@@ -607,6 +607,14 @@ def rules_helper(ctx, preset=None, overrides=None, guide=True):
     return {"rules": full, "caps": full["caps"], "compost": full["compost"], "guide": guide_id}
 
 
+def label_dose_ml(product, liters, dose):
+    """The ml of a product in `liters` of solution: a concentrate at its label dose, a ready-to-use one neat (dose 1.0 =
+    label strength)."""
+    info = M.PRODUCTS[product]
+    per_l = float(info.get("dose_ml_per_l", 10.0)) if info.get("concentrate") else 1000.0
+    return round(per_l * float(liters) * float(dose), 2)
+
+
 @scenario_helper("cleaning.bucket")
 def bucket_helper(ctx, room=None, near=None, liters=6.0, product="floor_cleaner", dose=1.0, soil_g=0.0, cell=None, eid=None, type_name="mop_bucket"):
     rid = _room(ctx, room) if room else ctx.config.get("robot", {}).get("room") or ctx.config["start_room"]
@@ -623,10 +631,7 @@ def bucket_helper(ctx, room=None, near=None, liters=6.0, product="floor_cleaner"
     rec["_cl_ref_l"] = float(liters)
     rec["cl_chem"] = {}
     if product and product not in ("water",):
-        info = M.PRODUCTS[product]
-        # concentrates at their label dose; ready-to-use products poured in neat (dose 1.0 = label strength)
-        ml = (float(info.get("dose_ml_per_l", 10.0)) * liters if info.get("concentrate") else liters * 1000.0) * float(dose)
-        rec["cl_chem"][product] = round(ml, 2)
+        rec["cl_chem"][product] = label_dose_ml(product, liters, dose)
     rec["cl_soil_g"] = float(soil_g)
     rec["temperature_c"] = 35.0
     return {"bucket": new}
@@ -642,8 +647,7 @@ def basin_helper(ctx, sink, liters=8.0, product="dish_soap", dose=1.0, temp_c=45
     rec["liquid_temp_c"] = float(temp_c)
     rec["cl_chem"] = {}
     if product:
-        info = M.PRODUCTS[product]
-        rec["cl_chem"][product] = round(float(info.get("dose_ml_per_l", 2.0)) * liters * float(dose), 2)
+        rec["cl_chem"][product] = label_dose_ml(product, liters, dose)
     rec["cl_soil_g"] = float(soil_g)
     rec.setdefault("capacity_l", 20.0)
     rec["container"] = True
@@ -1072,7 +1076,9 @@ def liner_helper(ctx, container, liner_type="trash_liner_13gal", installed=True,
         return {"liner": None}
     new = ctx.placer.make(liner_type, container)
     lrec = ctx.config["entities"][new]
-    lrec.update(relation="part", slot="liner", opened=bool(opened), folded=not opened, seated=bool(opened), rim_folded=bool(opened))
+    lrec.update(relation="part", slot="liner", opened=bool(opened), folded=not opened)
+    from .waste import liner_fit
+    lrec.update(liner_fit(rec, lrec)[1])
     slot["item"] = new
     return {"liner": new}
 

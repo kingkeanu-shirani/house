@@ -2424,6 +2424,12 @@
     "soil_faces.*": {
       "class": "process"
     },
+    "cont_faces": {
+      "class": "process"
+    },
+    "cont_faces.*": {
+      "class": "process"
+    },
     "pretreat": {
       "class": "process"
     },
