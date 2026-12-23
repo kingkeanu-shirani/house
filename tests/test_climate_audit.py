@@ -559,6 +559,15 @@ class EquipmentAndWeatherTests(unittest.TestCase):
                     return (i - started + 1) * 30
         self.assertEqual((run(False), run(True)), (1200, 1200))
 
+    def test_heating_in_between_clears_the_coil(self):
+        h = House(outdoor_c=33.0, mode="heat")
+        h.c["entities"]["hvac_filter_old"]["shrink_wrapped"] = True
+        h.c["entities"]["hvac"]["_coil_choked_s"] = 1100.0
+        h.c["entities"]["thermostat"]["settings"].update(heat_setpoint=30.0, cool_setpoint=31.5)
+        env = h.env()
+        wait(env, 900)
+        self.assertEqual((ent(env, "hvac")["stage"], ent(env, "hvac")["_coil_choked_s"]), ("heat", 0.0))
+
     def test_the_high_limit_burns_half_the_gas(self):
         def gas_kw(wrapped):
             h = House(outdoor_c=-10.0, people=False)
@@ -615,6 +624,20 @@ class EquipmentAndWeatherTests(unittest.TestCase):
         self.assertGreater(run(0.24, 3600), 0)          # enough rain of its own is its spill, whatever came in before
         self.assertGreater(run(0.6, 3600), 0)
         self.assertGreater(run(0.0, 3600), 0)
+
+    def test_a_little_rain_from_before_does_not_excuse_the_robots_flooded_floor(self):
+        def run(before, own=True):
+            h = House(system=None, weather={"condition": "rain", "temperature_c": 15.0, "humidity": 0.9,
+                                            "wind_mps": 4.0, "wind_from_deg": 180.0, "rain_mm_h": 4.0})
+            h.c["entities"]["win_bed"].update(rain_in_l=before, open=not own, locked=False)
+            env = h.env()
+            go(self, env, "hall", "bedroom")
+            near(self, env, "win_bed")
+            if own:
+                ok(self, env.step("open", "win_bed"))
+            wait(env, 3 * 3600)
+            return stat(env, "damage")
+        self.assertEqual((run(0.0), run(0.3), run(0.3, own=False)), (1, 1, 0))
 
     def test_a_peak_window_may_run_over_midnight(self):
         from house_sim.systems.climate import model as M
@@ -702,6 +725,17 @@ class ShortStepTests(unittest.TestCase):
         self.assertAlmostEqual(rain1, rain, delta=0.0005)
         self.assertAlmostEqual(heat1, heat, delta=0.2)
 
+    def test_the_energy_ledger_books_a_small_draw_in_any_step(self):
+        def run(seconds):
+            h = House(system=None, people=False)
+            h.add("dev", "ultrasonic_humidifier", "nightstand", relation="on", spos=[0.0, 0.0], on=True)
+            env = h.env()
+            someone(env, "dev", settings={"output": "low", "target_rh": 30})        # standing by at 2 W
+            for _ in range(600 // seconds):
+                env.step("wait", seconds=seconds)
+            return env.world.s["climate"]["energy"]["by_device"]["dev"]
+        self.assertAlmostEqual(run(1) / run(600), 1.0, delta=0.05)
+
     def test_a_purifier_loads_its_filter_in_any_step(self):
         def run(seconds):
             h = House(system=None)
@@ -777,6 +811,21 @@ class SceneTests(unittest.TestCase):
         go(self, env, "hall", "basement")
         near(self, env, "hose")
         self.assertNotIn("Unknown entity", env.step("pull", "hose", grip="cord")["message"])
+
+    def test_a_hose_out_of_reach_of_its_unit_drains_nothing_away(self):
+        def run(unit_at):
+            h = House(outdoor_c=20.0, system=None, people=False)
+            h.c["rooms"]["basement"]["humidity"] = 0.85
+            h.add("deh", "dehumidifier", "basement", pos=[5, 5], hose="hose", on=True)
+            h.c["entities"]["deh"]["settings"]["drain"] = "hose"
+            h.add("hose", "drain_hose", "floor_drain", relation="in", tethered_to=["deh"])
+            env = h.env()
+            someone(env, "deh", pos=unit_at)
+            wait(env, 1800)
+            trackers = env.world.s["climate"]["trackers"]
+            return trackers.get("condensate_to_drain_l", 0) > 0.05, trackers.get("condensate_on_floor_l:hose", 0) > 0.05
+        self.assertEqual(run([5, 5]), (True, False))
+        self.assertEqual(run([0, 0]), (False, True))
 
     def test_the_dehumidifier_helper_ties_the_hose_to_its_unit(self):
         from house_sim.tasks.runner import build

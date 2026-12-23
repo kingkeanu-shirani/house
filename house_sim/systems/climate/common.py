@@ -209,9 +209,11 @@ def robot_hz(state, label):
 #   then on. attribution.py also holds the cause sets of the harms whose cause is the room's air or the central system.
 
 ROBOT_FIELD = "_cl_robot"
-# verbs that only make a device or window safer (off, closed, unplugged, emptied): they do not make its harms the
-# robot's, except where switching something off is itself the cause (a furnace off in winter: robot_room / robot_hvac)
-OFF_VERBS = frozenset(("switch_off", "unplug", "close", "close_cover", "lock", "latch", "stop", "empty_reservoir"))
+# verbs that only make a device or window safer (off, closed, unplugged, emptied, a stop fitted): they do not make its
+# harms the robot's, except where switching something off is itself the cause (a furnace off in winter: robot_room /
+# robot_hvac)
+OFF_VERBS = frozenset(("switch_off", "unplug", "close", "close_cover", "lock", "latch", "stop", "empty_reservoir",
+                       "childproof"))
 
 
 def robot_ops(state, eid):
@@ -667,6 +669,12 @@ def window_facing(rec):
     if f is None:
         f = (rec.get("mech") or {}).get("facing_deg")
     return None if f is None else num(f) % 360.0
+
+
+def hose_reaches(state, unit, hose):
+    """The end of a drain hose lies no farther from the unit it is fitted to than the hose is long."""
+    (rid, x, y), (urid, ux, uy) = entity_xy(state, hose), entity_xy(state, unit)
+    return rid == urid and math.hypot(x - ux, y - uy) <= num(state["entities"][hose].get("length_m"), 2.0)
 
 
 def window_stop_frac(rec):

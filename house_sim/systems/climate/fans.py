@@ -705,10 +705,7 @@ def _hose_after_place(ctx, result):
         return
     unit = next((d for d in C.static_ids(ctx.w, "climate.kinds", C.has_kind)
                  if state["entities"][d].get("hose") == eid), None)
-    if unit is None:
-        return
-    (rid, x, y), (urid, ux, uy) = C.entity_xy(state, eid), C.entity_xy(state, unit)
-    require(rid == urid and math.hypot(x - ux, y - uy) <= C.num(rec.get("length_m"), 2.0),
+    require(unit is None or C.hose_reaches(state, unit, eid),
             "The hose does not reach that far from the unit it is fitted to", "precondition")
 
 

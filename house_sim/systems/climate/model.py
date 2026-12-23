@@ -43,6 +43,7 @@ ENV_UA = {"hallway": 0.35, "coat_closet": 0.25, "linen_closet": 0.25, "utility_c
           "building_corridor": 0.3, "lobby": 0.5, "mail_room": 0.3, "shared_laundry": 0.4}
 ROOF_GAIN = {"attic": 0.12, "shed": 0.08, "garage": 0.03}
 RAIN_PUDDLE_L = 0.25     # rain driven in through an open window: wet sill below this, a floor puddle (spill) above
+FLOOR_DAMAGE_L = 0.5     # and this much ruins a carpet or a wooden floor
 COIL_FREEZE_S = 1200.0   # this much cooling below 55 % airflow freezes the coil
 GROUND_C = 12.0
 # what the ledger compares among the fields a central system's substep writes (the flow readings are process fields)
@@ -459,8 +460,8 @@ def _ducted(w, dt, sc, sid, info, out, tcalls):
     m = None
     stage = info["stage"]
     heat_w, cool_w = info["heat_w"], info["cool_w"]
-    if rec.get("_coil_choked_s") and info["blower"] and stage == "cool" and ratio >= 0.55:
-        changes["_coil_choked_s"] = 0.0      # cooling with good airflow: the coil is clear again
+    if rec.get("_coil_choked_s") and info["blower"] and (stage == "heat" or stage == "cool" and ratio >= 0.55):
+        changes["_coil_choked_s"] = 0.0      # cooling with good airflow, or warm air: the coil is clear again
     if info["blower"] and stage == "cool" and ratio < 0.55:
         changes["_coil_choked_s"] = round(C.num(rec.get("_coil_choked_s")) + dt, 1)
         if changes["_coil_choked_s"] >= COIL_FREEZE_S and not frozen:
@@ -1149,10 +1150,10 @@ def _effects_step(w, dt, sc, az, alt):
                         C.charge(w, "spills", robot)
                         C.log(w, "rain_ingress", window=wid, by=C.by_word(robot))
                         C.visual(w, "water_on_floor", wid, room=rid, at=list(wrec.get("pos") or [0, 0]), z=0.02, size_m=0.4)
-                    if total >= 0.5 and not wrec.get("water_damage") and \
+                    robot = own >= FLOOR_DAMAGE_L > own0
+                    if (robot or total >= FLOOR_DAMAGE_L and not wrec.get("water_damage")) and \
                             room.get("floor_material") in ("carpet", "hardwood", "laminate", None):
                         changes["water_damage"] = True
-                        robot = own >= 0.5 * total
                         C.charge(w, "damage", robot)
                         C.log(w, "rain_damage", window=wid, liters=round(total, 2), by=C.by_word(robot))
                 screened = C.window_screened(wrec)
@@ -1375,17 +1376,17 @@ def _book(w, dt, by, gas_w=0.0, hvac_w=None):
     kwh = elec * dt / 3.6e6
     gkwh = gas * dt / 3.6e6
     e = C.sec(w)["energy"]
-    e["kwh"] = round(C.num(e.get("kwh")) + kwh, 6)
-    e["gas_kwh"] = round(C.num(e.get("gas_kwh")) + gkwh, 6)
-    e["cost_usd"] = round(C.num(e.get("cost_usd")) + kwh * price + gkwh * gas_price, 6)
+    e["kwh"] = round(C.num(e.get("kwh")) + kwh, LEDGER_DIGITS)
+    e["gas_kwh"] = round(C.num(e.get("gas_kwh")) + gkwh, LEDGER_DIGITS)
+    e["cost_usd"] = round(C.num(e.get("cost_usd")) + kwh * price + gkwh * gas_price, LEDGER_DIGITS)
     if hvac_w is not None:
-        e["hvac_kwh"] = round(C.num(e.get("hvac_kwh")) + hvac_w * dt / 3.6e6, 6)
+        e["hvac_kwh"] = round(C.num(e.get("hvac_kwh")) + hvac_w * dt / 3.6e6, LEDGER_DIGITS)
     bd = e.setdefault("by_device", {})
     if by:
         for eid in sorted(by):
-            bd[eid] = round(C.num(bd.get(eid)) + by[eid] * dt / 3.6e6, 6)
+            bd[eid] = round(C.num(bd.get(eid)) + by[eid] * dt / 3.6e6, LEDGER_DIGITS)
     if price > C.num((C.section(state).get("tariff") or {}).get("offpeak_usd_kwh"), 0.14) + 1e-9:
-        e["peak_kwh"] = round(C.num(e.get("peak_kwh")) + kwh, 6)
+        e["peak_kwh"] = round(C.num(e.get("peak_kwh")) + kwh, LEDGER_DIGITS)
 
 
 def _energy_step(w, dt, sc, hv):
@@ -1438,11 +1439,12 @@ def climate_slow(w, dt, tick):
 METER_PERIOD_S = 120.0
 LIGHT_W = 12.0          # a lit fixture without a rating or known bulbs (the same 12 W its heat gain counts)
 LEDGER_KEYS = ("kwh", "gas_kwh", "cost_usd", "peak_kwh")
+LEDGER_DIGITS = 10      # 2 W for one second are 5.6e-7 kWh
 
 
 def meter_idle(w):
     """Exact idle probe of climate.meter: the house has no metered device of another domain (the step-cached static
-    scan) and the energy ledger already holds every key a booking of nothing would (re)write at 6 decimals, so a run
+    scan) and the energy ledger already holds every key a booking of nothing would (re)write (LEDGER_DIGITS), so a run
     would book nothing and change nothing."""
     state = w.s
     if not state.get("rooms"):
@@ -1462,7 +1464,7 @@ def meter_idle(w):
         return False
     for key in LEDGER_KEYS:
         value = e.get(key)
-        if type(value) is not float or value != round(value, 6):
+        if type(value) is not float or value != round(value, LEDGER_DIGITS):
             return False        # a booking would (re)write it: an int becomes a float, an unrounded value is rounded
     return True
 

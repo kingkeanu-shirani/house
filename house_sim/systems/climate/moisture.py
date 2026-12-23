@@ -333,25 +333,27 @@ def dehumidifier_tick(w, eid, dt, room_rh, room_t):
 
 def _hose_discharge(w, dev, hose, liters, robot=False):
     """Condensate from a hose end: into the drain or sink it lies in, else onto the floor (a puddle: spills; past 4 L a
-    flood) -- the robot's harm when it set the unit to drain by hose, switched it on or laid the hose (robot)."""
+    flood) -- the robot's harm when it set the unit to drain by hose, switched it on or laid the hose (robot). A hose
+    farther from the unit than it is long (one of them was carried or pushed away) has come off: it runs out there."""
     state = w.s
     hrec = state["entities"][hose]
     parent = state["entities"].get(hrec.get("location")) or {}
-    if hrec.get("relation") == "in" and (parent.get("drain") or parent.get("category") in DRAIN_CATS):
+    end = hose if C.hose_reaches(state, dev, hose) else dev
+    if end == hose and hrec.get("relation") == "in" and (parent.get("drain") or parent.get("category") in DRAIN_CATS):
         C.tracker(w, "condensate_to_drain_l", liters)
         return
-    rid = C.room_of(state, hose)
+    rid = C.room_of(state, end)
     prev = C.num((C.section(state).get("trackers") or {}).get("condensate_on_floor_l:" + hose))
     floor_l = C.tracker(w, "condensate_on_floor_l:" + hose, liters)
     if prev <= 0.0:
         C.charge(w, "spills", robot)
         C.log(w, "condensate_on_floor", hose=hose, device=dev, by=C.by_word(robot))
-        C.visual(w, "water_on_floor", hose, size_m=0.3)
+        C.visual(w, "water_on_floor", end, size_m=0.3)
     if floor_l >= 4.0 and prev < 4.0:
         C.charge(w, "flood", robot)
         C.log(w, "floor_flooded", hose=hose, by=C.by_word(robot))
     if rid:
-        _wet_cell(w, rid, hrec.get("pos"), cause=(dev, hose))
+        _wet_cell(w, rid, state["entities"][end].get("pos"), cause=(dev, hose))
 
 
 def _wet_cell(w, rid, cell, cause=()):
