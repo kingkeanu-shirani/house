@@ -492,7 +492,7 @@ def _wash_load(w, eid, cycle, upto, final=False, completed=False, drained=False)
     if completed and clog >= 0.8:
         cycle["clogged"] = True
     shed_level = 0.3 * shed / total_mass
-    hair_level = hair / total_mass
+    hair_level = cycle["hair"] = max(hair / total_mass, cycle.get("hair", 0.0))     # what came off stays in the water
     pocket_effects = []
     for item in others:
         hazard = _laundry_hazard(w.ent(item)) if share > 0 else None
@@ -515,13 +515,13 @@ def _wash_load(w, eid, cycle, upto, final=False, completed=False, drained=False)
             release_spill(w, item, "drain:" + eid, cause=eid)
         if share > 0:
             _wash_item(w, eid, item, cycle, spec, t, base, chem, share, bleed, shed_level, hair_level,
-                       zipper_open, heavy, pocket_effects)
-        _leave_wash(w, eid, item, cycle, spec, t, base, chem, sanitize, share, water, final, completed)
+                       zipper_open, heavy, pocket_effects, final)
+        washed = _leave_wash(w, eid, item, cycle, spec, t, base, chem, sanitize, share, water, final, completed)
         if germs and not sanitize and spec["agitation"] > 0 and share > 0:
             m = w.mut(item)
             cont = dict(m.get("contamination") or {})
             for key, value in sorted(germs.items()):
-                cont[key] = round(max(float(cont.get(key, 0.0)), value * 0.3 * share), 4)
+                cont[key] = round(max(float(cont.get(key, 0.0)), value * 0.3 ** share * washed), 4)
             m["contamination"] = cont
         if completed and clog >= 0.8:
             w.mut(item)["wetness"] = 0.95
@@ -584,9 +584,10 @@ def finish_wash(w, eid, cycle, completed=True, drained=True):
 
 
 def _wash_item(w, washer, item, cycle, spec, t, base, chem, share, bleed, shed_level, hair_level,
-               zipper_open, heavy, pocket_effects):
-    """What `share` of a whole wash phase does to an item in the drum."""
+               zipper_open, heavy, pocket_effects, final):
+    """What `share` of a whole wash phase does to an item in the drum. final: the cycle ends with it."""
     rec = w.ent(item)
+    washed = min(1.0, float(rec.get("_wash_share", 0.0) or 0.0) + share)    # of this wash, with its earlier parts
     fab = M.fabric(rec)
     c = M.care(rec)
     bagged = _in_mesh_bag(w, item, washer)
@@ -686,12 +687,15 @@ def _wash_item(w, washer, item, cycle, spec, t, base, chem, share, bleed, shed_l
             mult = 1.0
         removal = min(0.995, base * mult)
         level = float(soil[kind]) * (stays * (1.0 - removal)) ** share
-        if cls == "protein" and t >= 40 and level >= M.STAIN_DONE and spec["agitation"] > 0:
+        # heat sets what the wash leaves: when it goes on after the door was opened, what the rest of it will leave
+        left = level if final else level * (stays * (1.0 - removal)) ** (1.0 - washed)
+        if cls == "protein" and t >= 40 and left >= M.STAIN_DONE and spec["agitation"] > 0:
             newly_set.append(kind)
         soil[kind] = level
     # --- exchanges with the rest of the load
     if bleed > 0.004 and rec.get("color_class") in ("white", "light") and float(rec.get("bleed", 0.0) or 0.0) < 0.05:
-        dye = round(float(rec.get("dye_damage", 0.0) or 0.0) + bleed * share * (0.5 if bagged else 1.0), 4)
+        lost = 2.0 * (1.0 - 0.5 ** share)       # of the dye a whole wash takes out of the bleeding item (below)
+        dye = round(float(rec.get("dye_damage", 0.0) or 0.0) + bleed * lost * (0.5 if bagged else 1.0), 4)
         w.mut(item)["dye_damage"] = dye
         if dye >= 0.06:
             M.add_damage(w, item, "dye_transfer", dye, why="dye bled from another item in the load")
@@ -703,7 +707,7 @@ def _wash_item(w, washer, item, cycle, spec, t, base, chem, share, bleed, shed_l
     if shed_level > 0 and float(M.fabric(rec).get("lint_shed", 0.0)) < 0.5:
         soil["lint"] = float(soil.get("lint", 0.0)) + shed_level * magnet * share
     if hair_level > 0.05:
-        soil["pet_hair"] = max(float(soil.get("pet_hair", 0.0)) * 0.5 ** share, hair_level * 0.6 * share)
+        soil["pet_hair"] = max(float(soil.get("pet_hair", 0.0)) * 0.5 ** share, hair_level * 0.6 * washed)
     for hazard in pocket_effects:
         if hazard == "ink":
             soil["stain_ink"] = float(soil.get("stain_ink", 0.0)) + 0.35 * share
@@ -729,17 +733,18 @@ def _wash_item(w, washer, item, cycle, spec, t, base, chem, share, bleed, shed_l
 
 def _leave_wash(w, washer, item, cycle, spec, t, base, chem, sanitize, share, water, final, completed):
     """How an item comes out of this part of the cycle: contamination, softener, odour, wrinkles, water. final: the
-    cycle ended (completed: it ran to its end); water: fresh water ran in during this part."""
+    cycle ended (completed: it ran to its end); water: fresh water ran in during this part. Returns the share of a
+    whole wash phase the item has had in this wash."""
     rec = w.ent(item)
     m = w.mut(item)
     washed = min(1.0, float(m.get("_wash_share", 0.0) or 0.0) + share)      # of this wash, also before the door opened
     contamination = dict(m.get("contamination") or {})
-    if contamination and share > 0:
+    if contamination:
         for key in sorted(contamination):
             left = 0.0 if sanitize and washed > 0.99 else float(contamination[key]) * 0.3 ** share
             contamination[key] = round(left, 4)
         m["contamination"] = {k: v for k, v in contamination.items() if v > 0.001}
-    if chem.get("softener") == "ok" and completed and water:
+    if chem.get("softener") == "ok" and water and cycle["done"] >= RINSED:      # it was there for the last rinse
         m["softened"] = True
         if chem.get("scented"):
             m["scented"] = True
@@ -789,6 +794,7 @@ def _leave_wash(w, washer, item, cycle, spec, t, base, chem, sanitize, share, wa
             m["pretreat"] = {}
         if washed > 0.99:                           # a whole wash phase brings up what cloth and scraper left
             m.pop("_lifted", None)
+            m.pop("_soaked_soil", None)
         m["last_washed_s"] = M.now(w)
         cool = min(float(m.get("temperature_c", 21.0)), 21.0)
         m["temperature_c"] = round(cool if t < 30 else 21.0 + (t - 21.0) * 0.2, 2)
@@ -802,6 +808,7 @@ def _leave_wash(w, washer, item, cycle, spec, t, base, chem, sanitize, share, wa
         m["relation"] = "behind"
         m["revealed"] = False
         m.pop("_cling", None)
+    return washed
 
 
 def _unfold_state(m):
