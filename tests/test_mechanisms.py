@@ -460,16 +460,17 @@ class LockTests(unittest.TestCase):
         self.assertIn("scrape marks", r["message"])
 
     def test_knob_lock_alone_is_not_secure(self):
-        from house_sim.systems.mechanisms import locks
         h = House()
         h.c["entities"]["back_door"]["open"] = False
         h.mech("back_door", {"kind": "hinged_door", "lock_points": {"knob": False, "deadbolt": False}})
         e = h.env(room="kitchen", pos=(6, 5))
         ok(self, e.step("turn", "back_door", part="knob_lock", value="locked"))
         self.assertTrue(ent(e, "back_door")["locked"])
-        self.assertFalse(locks.door_secure(ent(e, "back_door")))
+        self.assertFalse(mech(e, "back_door")["lock_points"]["deadbolt"])
+        self.assertEqual(0.0, mech(e, "back_door")["bolt_throw"])
         ok(self, e.step("turn", "back_door", part="deadbolt", value="locked"))
-        self.assertTrue(locks.door_secure(ent(e, "back_door")))
+        self.assertTrue(mech(e, "back_door")["lock_points"]["deadbolt"])
+        self.assertEqual(1.0, mech(e, "back_door")["bolt_throw"])
 
     def test_smart_lock_app_can_misreport(self):
         h = House()

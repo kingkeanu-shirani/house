@@ -1699,13 +1699,9 @@ def held_key_for(w, target, record):
     return None
 
 
-def _lock(ctx, locking):
+def lock_access(ctx, target, record):
+    """Refuse a lock the robot cannot work from where it stands with what it holds."""
     w = ctx.w
-    target = ctx.args["target"]
-    record = ctx.obj(target, touch=True)
-    require(record.get("lockable"), "It has no lock")
-    require(not record.get("open"), "Close it before locking or unlocking")
-    require(bool(record.get("locked")) != locking, "It is already " + ("locked" if locking else "unlocked"))
     key = record.get("key")
     kind = record.get("lock_kind", "key" if key else "thumb_turn")
     inside = record.get("thumb_turn_inside") and w.robot["room"] == record.get("location")
@@ -1720,6 +1716,16 @@ def _lock(ctx, locking):
         side = record.get("thumb_turn_side")
         require(side is None or side == w.robot["room"], "The thumb turn is on the other side")
     require(hands_free_count(w) >= 1 or ctx.holding(key or ""), "You need a free hand", "capability")
+
+
+def _lock(ctx, locking):
+    w = ctx.w
+    target = ctx.args["target"]
+    record = ctx.obj(target, touch=True)
+    require(record.get("lockable"), "It has no lock")
+    require(not record.get("open"), "Close it before locking or unlocking")
+    require(bool(record.get("locked")) != locking, "It is already " + ("locked" if locking else "unlocked"))
+    lock_access(ctx, target, record)
     w.mut(target)["locked"] = locking
     return "{} {}".format("Locked" if locking else "Unlocked", target)
 

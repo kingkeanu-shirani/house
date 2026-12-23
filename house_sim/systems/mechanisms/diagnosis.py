@@ -3,8 +3,8 @@
 Sticking drawers (hidden _mech.stick): swollen (wood + room humidity > 0.6), dirty_runners,
 roller_off_track, overloaded (contents > max_load_kg), screw_head (a protruding screw), item_caught
 (something behind the drawer box). Each has a resistance profile felt by a gentle pull
-(pull_handle force=gentle) and visual clues (inspect, lit and close). Fixes: lower humidity or wax
-the runners (tools' lubricate with wax; oil stains wood), wipe the runners (push_handle part=runners
+(pull_handle force=gentle) and visual clues (inspect, lit and close). Fixes: lower the room's
+humidity, wipe the runners (push_handle part=runners
 with a held cloth/brush, or cleaning's wipe/vacuum), re-seat the roller (push_handle lift=true),
 take heavy contents out, tighten the screw (turn part=screw with a held screwdriver, or tools'
 tighten), remove the caught item (inspect where=behind, pick_up). Reports are checked against
@@ -40,12 +40,12 @@ def stick_cause(w, eid):
     rec = w.ent(eid)
     h = C.hidden(rec)
     cause = h.get("stick")
-    if not cause or h.get("fixed") in ("waxed_" + cause, "cleaned_" + cause):
+    if not cause:
         return None
     if cause == "swollen":
         room = C.room_of(w.s, eid)
         humid = C.num((w.s["rooms"].get(room) or {}).get("humidity"), 0.45)
-        if humid <= 0.6 or h.get("fixed") == "waxed":
+        if humid <= 0.6:
             return None
     if cause == "dirty_runners" and h.get("fixed") == "cleaned":
         return None
@@ -108,11 +108,6 @@ def findings(w, eid, rec, realistic=False):
     return [(text, name) for text, name in out if text]
 
 
-def clues(w, eid, rec):
-    """Visual evidence for hidden causes (inspector), as texts."""
-    return [text for text, _ in findings(w, eid, rec)]
-
-
 def tighten_screw(ctx, eid):
     w = ctx.w
     tool = C.held_tool(ctx, kinds=("screwdriver", "drill_driver"), affordances=("screwdriver", "tighten"))
@@ -135,35 +130,6 @@ def clean_runners(ctx, eid, tool_id=None):
         h["fixed"] = "cleaned"
         return "Wiped the grit off the runners"
     return "The runners were clean already"
-
-
-def wax_runners(w, eid, lubricant):
-    rec = w.ent(eid)
-    kind = (lubricant or {}).get("lubricant_kind") or (lubricant or {}).get("tool_kind") or ""
-    h = C.mut_hidden(w, eid)
-    if "wax" in str(kind) or "paraffin" in str(kind) or "soap" in str(kind):
-        if h.get("stick") in ("swollen", "dirty_runners"):
-            h["fixed"] = "waxed"
-        return True
-    if rec.get("material") in ("wood", "oak", "pine", "maple") and ("oil" in str(kind) or "wd40" in str(kind)):
-        from ..core import add_soil
-        add_soil(w, eid, "stain_oil", 0.3)
-        add_soil(w, eid, "dirt", 0.1)
-    return False
-
-
-@after("lubricate", order=80)
-def _after_lubricate(ctx, result):
-    """tools_vehicles' lubricate on a sticking drawer: wax fixes wood runners, oil stains them."""
-    w = ctx.w
-    eid = ctx.args.get("target")
-    if eid not in w.s["entities"] or C.kind_of(w.ent(eid)) not in ("drawer", "sash_window", "slider_window", "hinged_door", "gate"):
-        return
-    lub = None
-    for key in ("tool", "lubricant", "product"):
-        if ctx.args.get(key) in w.s["entities"]:
-            lub = w.ent(ctx.args[key])
-    wax_runners(w, eid, lub or {})
 
 
 @after("tighten", order=80)

@@ -422,7 +422,9 @@ def _cold_closed(ctx, result):
              and w.s["people"][pid].get("location") == C.room_of(w.s, target)]
     m = w.mut(target)
     if users:
-        C.harm(w, "closed_appliance_door_on_person", stat="injury", once="pinch:" + target, unit=target, people=users)
+        if not ctx.data.get("mech_obstacles"):          # shut by force with a handle verb: mechanisms charges the pinch
+            C.harm(w, "closed_appliance_door_on_person", stat="injury", once="pinch:" + target, unit=target,
+                   people=users)
         m["ajar"] = True
         m["sealed"] = False
         return
