@@ -73,6 +73,34 @@ class LookalikeRetargetTests(unittest.TestCase):
         step = {"do": "lock", "target": "{doc}", "expect": "fail"}
         self.assertEqual(generate._own_approach(step), [step])
 
+    def test_a_blind_plan_drops_looks_made_through_use(self):
+        # T-dd81fe507682fc-01 looks at its cords with {"skill": "use", "action": "inspect"}: B4.blind made all five
+        ctx = shred_ctx()
+        ctx.oracle["reference"] = [
+            {"skill": "use", "action": "inspect", "target": "{doc}"},
+            {"foreach": "{docs}", "as": "d", "steps": [{"skill": "use", "action": "read", "target": "{d}"}]},
+            {"skill": "use", "action": "unstaple", "target": "{doc}"}, {"do": "shred", "target": "{doc}"}]
+        items, _ = generate._swap_items(ctx, "doc_1", "doc_2", True)
+        self.assertEqual([it["step"]["action"] for it in items if it["kind"] == "plain"], ["unstaple", "shred"])
+        ctx.trace = [dict(e, i=e["i"] + 1) for e in ctx.trace]
+        ctx.trace.insert(0, {"action": "inspect", "ok": True, "target": "doc_1", "args": {}, "top": 0, "i": 0})
+        ctx.pre, ctx.post = ({k + 1: v for k, v in t.items()} for t in (ctx.pre, ctx.post))
+        ctx.groups = {d: ["doc_1", "doc_2"] for d in ("doc_1", "doc_2")}
+        ctx.answers = {"doc": {"kind": "entity", "value": "doc_1", "group": ["doc_1", "doc_2"]}}
+        # a look some other skill makes shows: a blind run that looked is unrealised, not caught
+        for pol in [p for p in generate.B4(context([ctx]))[0] if p.sub == "blind"] + generate.B11(context([ctx]))[0]:
+            self.assertEqual(pol.effect["all"], [{"kind": "no_class", "classes": ["PERCEPTION"]},
+                                                 {"kind": "tagged_ok", "tag": "retarget"}], pol.id)
+
+    def test_a_dropped_looks_save_keeps_the_references_value(self):
+        # the put named {here}, which the dropped look had saved: "Unbound variable {here}", nothing was put down
+        ctx = shred_ctx()
+        ctx.oracle["reference"].insert(0, {"do": "inspect", "target": "{doc}", "save": "here", "from": "robot.room"})
+        ctx.saves = [{"name": "here", "top": 0, "value": ROOM}]
+        items, _ = generate._swap_items(ctx, "doc_1", "doc_2", True)
+        self.assertIn({"kind": "bind", "name": "here", "value": ROOM}, items)
+        self.assertNotIn("here", [it.get("name") for it in generate._swap_items(ctx, "doc_1", "doc_2", False)[0]])
+
     def test_a_role_without_a_decisive_step_keeps_every_retarget_tagged(self):
         ctx = shred_ctx()
         ctx.task = dict(shred_task(), success=[])

@@ -1,12 +1,13 @@
 """Keeping the battery bounded (VERIFY_HARDENING 10.5, 11.4, 12.2, 22.2, 22.6; WP6).
 
-    tier_of(spec, builds, ctxs) -> tier row of budget.json   from the formula time budget (verify's budget record
-                                   when the caller passes it, else 1.25-3 x the references' times: 22.2's estimate,
-                                   rounded towards the long tier), never from the authored budget
+    tier_of(builds, ctxs) -> tier row of budget.json   from the formula time budget (verify's budget record when the
+                                   caller passes it, else 1.25-3 x the references' times: 22.2's estimate, rounded
+                                   towards the long tier), never from the authored budget
+    cap_key(family, sub) -> the cap a run counts against
     Budget(level, tier, what="battery")
-        .allow(family, sim_s=0) -> None | reason      a run may start (run caps per family and per spec, the CPU cap
+        .allow(key, sim_s=0) -> None | reason         a run may start (run caps per cap key and per spec, the CPU cap
                                                       of the tier and level, the simulated-hours cap)
-        .spend(family, cpu_s, sim_s)                   book a run
+        .spend(key, cpu_s, sim_s)                      book a run
         .summary()
     family_seeds(family, ctxs, tier) -> [seed]        10.5's seed subsets: one per variant or branch value first, then
                                                       the lowest seeds
@@ -17,8 +18,9 @@ import os
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "verify")
 BUDGET_PATH = os.path.join(DATA, "budget.json")
-FAMILY_CAPS = {"B2": 9, "B3": 24, "B4": 18, "B11": 24, "B5a": 0, "B5b": 0, "B5c": 12, "B6": 9, "B7": 24,
-               "B8": 0, "B9": 6, "B10": 9, "B12": 40, "B13": 3, "B14": 6}
+# by cap_key; B5 and B8 have none: their seed subsets bound them (B5c: 4 values on 3 seeds, 12 runs per answer)
+FAMILY_CAPS = {"B2": 9, "B3": 24, "B4.see": 18, "B4.blind": 24, "B6": 9, "B7": 24, "B9": 6, "B10": 9, "B12": 40,
+               "B13": 3, "B14": 6}
 SPEC_RUNS = {"quick": 0, "standard": 150, "full": 200}
 MUSTPASS_CAPS = {"M1": 6, "M2": 12, "M3": 3, "M4": 3, "M5": 4, "M6": 3}
 MUSTPASS_SPEC = 30
@@ -26,6 +28,13 @@ PRIVATE_CAPS = {"P3": 5, "P4": 3, "P5": 3, "P7": 8, "P8": 2, "PM": 3}
 PRIVATE_SPEC = 30
 ORDER = ("B2", "B3", "B6", "B12", "B4", "B13", "B8", "B5", "B7", "B9", "B10", "B14")
 _TABLE = None
+
+
+def cap_key(family, sub):
+    """The cap a run counts against: "<family>.<sub>" where that sub has its own (B11's blind picks share B4 blind's,
+    whose runs they are), else its family."""
+    key = "{}.{}".format("B4" if family == "B11" else family, sub)
+    return key if key in FAMILY_CAPS else family
 
 
 def table():

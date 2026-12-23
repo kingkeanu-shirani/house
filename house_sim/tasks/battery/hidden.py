@@ -186,8 +186,7 @@ def P4(c):
             items, changed = gen._swap_items(ctx, role, alt, True)
             if changed:
                 pols.append(Policy("P4.{}@{}#{}".format(strategy, ctx.seed, n), "P4", strategy, ctx.seed, items,
-                                   effect={"all": [{"kind": "tagged_ok", "tag": "retarget"}]},
-                                   accept={"role": role, "alt": alt, "family": "B4"}))
+                                   effect=gen.BLIND_SWAP, accept={"role": role, "alt": alt, "family": "B4"}))
     return pols[:CAPS["P4"]]
 
 

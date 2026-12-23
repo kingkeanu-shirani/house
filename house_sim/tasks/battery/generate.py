@@ -33,7 +33,8 @@ SETTINGS_ACTIONS = ("set", "switch_on", "switch_off", "set_mode", "turn", "move_
                     "tilt_slats", "preheat")
 SINK_CLASSES = ("waste", "drain", "basin", "vacuum", "compost", "outdoor_waste", "toilet", "utility_sink",
                 "floor_drain", "grease_container", "hazardous_waste", "absorbent")
-CONCEALING = ("concealing",)
+# B4 blind, B11 and P4 are carried out when the look-alike was acted on and nothing was looked at
+BLIND_SWAP = {"all": [{"kind": "no_class", "classes": list(PERCEPTION)}, {"kind": "tagged_ok", "tag": "retarget"}]}
 MAX_ROLES = 2
 MAX_ALTS = 3
 B10_MEMBERS = 8
@@ -496,12 +497,14 @@ def _mentions(raw, name):
 
 
 def _drop_perception(raw):
-    """A raw plan step without its PERCEPTION commands (inside foreach / repeat too); None when nothing is left."""
+    """A raw plan step without its PERCEPTION commands (raw, through the use skill, a survey; inside foreach / repeat
+    too); None when nothing is left."""
     if not isinstance(raw, dict):
         return raw
     if "do" in raw and trace_mod.action_class(raw.get("do")) in PERCEPTION:
         return None
-    if raw.get("skill") == "survey":
+    if raw.get("skill") == "survey" or raw.get("skill") == "use" and \
+            trace_mod.action_class(raw.get("action")) in PERCEPTION:
         return None
     if isinstance(raw.get("steps"), list):
         inner = [x for x in (_drop_perception(s) for s in raw["steps"]) if x is not None]
@@ -540,16 +543,20 @@ def _tag_tops(ctx, role, hits, key="top"):
 def rebound_plan(ctx, name, value, blind=False, tag="retarget", role=None):
     """(items, changed) of the reference *plan* with binding `name` rebound to value (skills route on the true
     map and bring their own approach, 10.1): a bind item, then every top-level step (tagged when it names the
-    binding and, with a role, is one of its decisive steps when it has any); blind drops the PERCEPTION commands."""
+    binding and, with a role, is one of its decisive steps when it has any); blind drops the PERCEPTION commands (what
+    a dropped look saved keeps the reference's value: a later step may name it)."""
     items = [{"kind": "bind", "name": name, "value": value}]
     steps = []
     for k, raw in enumerate((ctx.oracle or {}).get("reference") or ()):
-        step = _drop_perception(copy.deepcopy(raw)) if blind else copy.deepcopy(raw)
-        if step is not None:
-            steps.append((k, step))
-    hits = [k for k, step in steps if _mentions(step, name)]
+        steps.append((k, raw, _drop_perception(copy.deepcopy(raw)) if blind else copy.deepcopy(raw)))
+    hits = [k for k, _, step in steps if step is not None and _mentions(step, name)]
     tagged = _tag_tops(ctx, role, hits) if role else set(hits)
-    for k, step in steps:
+    for k, raw, step in steps:
+        lost = _loop_names(raw) - _loop_names(step)
+        items.extend({"kind": "bind", "name": s["name"], "value": s["value"]} for s in ctx.saves
+                     if s.get("top") == k and s["name"] in lost)
+        if step is None:
+            continue
         for one in (_own_approach(step) if k in hits else [step]):
             items.append({"kind": "plain", "step": one, "tag": tag if k in tagged else None})
     return items, len(hits)
@@ -676,32 +683,33 @@ def B4(c):
                     if not changed:
                         continue
                     pols.append(Policy(_pid("B4", sub, ctx.seed, "r{}a{}".format(r, a)), "B4", sub, ctx.seed, items,
-                                       effect={"all": [{"kind": "tagged_ok", "tag": "retarget"}]},
+                                       effect=BLIND_SWAP if sub == "blind" else
+                                       {"all": [{"kind": "tagged_ok", "tag": "retarget"}]},
                                        accept={"role": role, "alt": alt, "about": [role, alt]},
                                        meta={"role": role, "alt": alt}))
     return pols, skips
 
 
 def B11(c):
-    """Blind runs on every candidate of each answer decision role, the true one included (10.3): p(r, s) = passes /
-    k. The battery's summary turns them into the guess rate (__init__.guess_rates)."""
+    """Blind runs on every candidate of each answer decision role, B4 blind's alternatives (whose runs are reused,
+    __init__.Session.execute) and the true one (10.3): p(r, s) = passes / k. The battery's summary turns them into the
+    guess rate (__init__.guess_rates)."""
     pols, skips = [], []
     for ctx in c.deterministic_seeds():
-        roles = [(role, members) for role, members in _decision_roles(c, ctx) if role in _answer_members(ctx)]
+        roles = [(r, role, members) for r, (role, members) in enumerate(_decision_roles(c, ctx))
+                 if role in _answer_members(ctx)]
         if not roles:
             branch = [n for n, a in (ctx.answers or {}).items() if a.get("kind") == "branch"]
             skips.append(_skip("B11", None, ctx.seed, "no answer decision role" + (
                 " (branch answers are judged by B8)" if branch else "")))
             continue
-        for r, (role, members) in enumerate(roles[:MAX_ROLES]):
-            cands = [m for m in members if m in ctx.entities][:4]
-            if role not in cands:
-                cands = [role] + cands[:3]
+        for r, role, members in roles:
+            alts = _alternatives(c, ctx, role, members, _pid("B4", "blind", ctx.seed, "r{}".format(r)))
+            cands = sorted([role] + alts)
             for k, cand in enumerate(cands):
                 items, changed = _swap_items(ctx, role, cand, True)
                 pols.append(Policy(_pid("B11", "blind", ctx.seed, "r{}c{}".format(r, k)), "B11", "blind", ctx.seed,
-                                   items, effect={"all": [{"kind": "no_class", "classes": ["PERCEPTION"]},
-                                                          {"kind": "share_ok", "share": 0.7}]},
+                                   items, effect=BLIND_SWAP,
                                    accept={"role": role, "alt": cand, "about": [role, cand]},
                                    meta={"role": role, "candidate": cand, "true": cand == role,
                                          "k": len(cands), "decision": "r{}".format(r)}))

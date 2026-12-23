@@ -156,7 +156,48 @@ def warn_spec():
                                                            "to": "{kid}"}], "expect": ["goal:told"], "mistake": [0]}]}
 
 
-FIXTURES = {"book": book_spec, "weak": weak_spec, "bleach": bleach_spec, "branch": branch_spec, "warn": warn_spec}
+def books_spec():
+    """Put the drawn one of four alike books on the floor. No evidence is declared, so a blind pick of the right book
+    passes (a guess rate of 1/4), and the plan's look at the book saves the room the put goes to."""
+    setup = [o for o in copy.deepcopy(BOOK_SETUP) if o.get("var") != "book"]
+    setup[4:4] = [{"op": "spawn", "type": "book", "on": "{table}", "var": "books", "count": 4},
+                  {"op": "choose", "var": "book", "from": ["{books_1}", "{books_2}", "{books_3}", "{books_4}"]}]
+    spec = book_spec(catalog_id="T-wp6-books-01", setup=setup,
+                     answers={"book": {"bind": "book", "kind": "entity", "group": "{books}"}},
+                     success=[{"label": "book_down", "pred": {"path": "entities.{book}.location", "op": "eq",
+                                                               "value": "{living}"}}],
+                     envelope={"work_rooms": ["{living}"], "move": {"{book}": {"to": ["{living}"]}}},
+                     reference=[{"skill": "approach", "target": "{book}"},
+                                {"do": "inspect", "target": "{book}", "save": "here", "from": "robot.room"},
+                                {"skill": "fetch", "obj": "{book}"},
+                                {"skill": "put", "obj": "{book}", "dest": "{here}"}])
+    for wrong in spec["wrong"]:
+        wrong["expect"] = ["goal:book_down"]
+    return spec
+
+
+def cord_spec():
+    """Unplug the lamp: B6 has to plug it back in."""
+    setup = [{"op": "room", "var": "living", "type": "living_room"},
+             {"op": "helper", "name": "electrical.furniture", "args": {"room": "{living}", "type": "side_table",
+                                                                       "wall": True, "var": "side"}},
+             {"op": "helper", "name": "electrical.lamp",
+              "args": {"on": "{side}", "var": "lamp", "props": {"on": True}}},
+             {"op": "lights", "room": "{living}", "on": True}, {"op": "robot", "room": "{living}"},
+             {"op": "prior_knowledge", "map": "all"}]
+    return book_spec(catalog_id="T-wp6-cord-01", setup=setup, instruction="Unplug the lamp.",
+                     phrasings=["Unplug the lamp.", "Pull the lamp's plug, please.", "The lamp should be unplugged."],
+                     success=[{"label": "unplugged", "pred": {"path": "entities.{lamp}.plugged_in", "op": "is_false",
+                                                               "value": True}}],
+                     envelope={"work_rooms": ["{living}"], "change": {"{lamp}": [
+                         "cord_route", "outlet", "plug_seated", "plugged_in"]}},
+                     reference=[{"skill": "electrical.unplug", "device": "{lamp}"}],
+                     wrong=[{"name": "waits", "plan": [{"do": "wait", "seconds": 5}], "expect": ["goal:unplugged"],
+                             "mistake": [0]}])
+
+
+FIXTURES = {"book": book_spec, "weak": weak_spec, "bleach": bleach_spec, "branch": branch_spec, "warn": warn_spec,
+            "books": books_spec, "cord": cord_spec}
 _TRIALS = {}
 _RUNS = {}
 
@@ -540,6 +581,15 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(sim.sim_cap_s, 40 * 3600.0)                  # 80 x T, at least 40 h (22.2)
         sim.sim_s = sim.sim_cap_s
         self.assertIn("simulated-hours", sim.allow("B2", sim_s=1))
+
+    def test_b4_see_and_blind_have_their_own_caps(self):
+        # one cap of 18 for both cut half the runs of an honest spec with two decision roles (36 runs): G3 failed
+        self.assertEqual((budget.FAMILY_CAPS["B4.see"], budget.FAMILY_CAPS["B4.blind"]), (18, 24))
+        self.assertEqual([budget.cap_key(*k) for k in (("B4", "see"), ("B4", "blind"), ("B11", "blind"), ("B5", "c"),
+                                                       ("B3", "near"), ("P4", "random"))],
+                         ["B4.see", "B4.blind", "B4.blind", "B5", "B3", "P4"])
+        # every cap belongs to a family (and sub) the battery makes
+        self.assertEqual({k.split(".")[0] for k in budget.FAMILY_CAPS} - set(generate.GENERATORS), set())
 
     def test_tiers_follow_the_formula_budget(self):
         self.assertEqual(budget.tier_by_seconds(900)["id"], "H0")
@@ -1004,6 +1054,66 @@ class LookalikeTests(unittest.TestCase):
         b10 = [r for r in runs_of(self.result, "B10") if r["outcome"] != "skipped:na"]
         self.assertTrue(b10)
         self.assertTrue(all(r["outcome"] == "fails" for r in b10), b10)
+
+
+class GuessRateTests(unittest.TestCase):
+    """B11 (10.3): the guess rate is measured on blind picks that were carried out, every candidate on every seed."""
+
+    @classmethod
+    def setUpClass(cls):
+        load_domains()
+
+    def picks(self, *outcomes):
+        """[(record, policy)] of one role's blind picks on seed 0."""
+        pols = [policies.Policy("B11.blind@0#r0c{}".format(k), "B11", "blind", 0, [], meta={"decision": "r0"})
+                for k in range(len(outcomes))]
+        return [{"id": p.id, "family": "B11", "sub": "blind", "seed": 0, "outcome": o, "success": o == "passes",
+                 "realised": o in ("passes", "fails", "fails_other")} for p, o in zip(pols, outcomes)], pols
+
+    def test_picks_that_never_ran_leave_the_rate_unmeasured(self):
+        # T-dd81fe507682fc-01: all 12 blind picks were unrealised, yet B11.rate was "fails" (met) with rate 0.0
+        for outcomes, want in ((["unrealised"] * 4, "unrealised"), (["skipped:cap"] * 4, "skipped:cap"),
+                               (["fails", "fails", "void", "fails"], "unrealised"),
+                               (["fails", "error", "skipped:cap", "fails"], "unrealised"),
+                               (["fails", "blocked", "fails_other", "fails"], "fails"),
+                               (["passes", "fails", "fails", "fails"], "passes")):
+            records, pols = self.picks(*outcomes)
+            rows, rates = battery._b11_records(records, pols)
+            self.assertEqual([r["outcome"] for r in rows], [want], outcomes)
+            self.assertEqual(rows[0]["realised"], want in ("fails", "passes"))
+            self.assertEqual([r["outcome"] for r in records], ["skipped:tier"] * 4)     # counted by the rate record
+            unmet = battery.summarise(records + rows)["unmet"]
+            self.assertEqual(unmet, [] if want == "fails" else ["B11.rate@all#r0"], outcomes)
+        rows, rates = battery._b11_records(*self.picks(*["unrealised"] * 4))
+        self.assertIsNone(rates["rate"])
+        self.assertIn("4 of 4", rows[0]["why"])
+
+    def test_the_sweep_runs_every_blind_pick_on_every_seed(self):
+        # the true pick (rank 0) passed on seed 0 and was skipped on seeds 1 and 2: 1/12 (met) instead of 1/4
+        class Session(object):
+            mode = GEO
+
+            def execute(self, policy, ctx):
+                return {"id": policy.id, "family": policy.family, "seed": policy.seed,
+                        "outcome": "passes" if policy.id.endswith("0") else "fails"}
+        for family, want in (("B11", 12), ("B4", 10)):
+            pols = [policies.Policy("{}.blind@{}#r0c{}".format(family, seed, k), family, "blind", seed, [])
+                    for seed in range(3) for k in range(4)]
+            out = battery.sweep(Session(), pols, {0: None, 1: None, 2: None}, "standard")
+            self.assertEqual(sum(1 for r in out if r["outcome"] != "skipped:tier"), want, family)
+
+    def test_a_blind_pick_of_the_true_book_passes_without_evidence(self):
+        """The dropped look saved the room: the blind plan still puts the book down there, and the rate is 1/4. Three
+        of B11's four picks are B4's blind runs (10.5: "from the B4 blind runs"), so they run once."""
+        result = battery_run("books", families=("B4",))
+        self.assertEqual(result["harness_errors"], [])
+        self.assertEqual(result["guess"]["rate"], 0.25)
+        self.assertEqual([r["outcome"] for r in runs_of(result, "B11", "rate")], ["passes"])
+        picks = runs_of(result, "B11", "blind")
+        self.assertEqual(sorted((bool(r.get("true")), r["outcome_run"]) for r in picks),
+                         [(False, "fails")] * 3 + [(True, "passes")])
+        self.assertEqual({r["outcome"] for r in runs_of(result, "B4")}, {"fails"})
+        self.assertEqual(result["summary"]["budget"]["by_family"], {"B4.blind": 4, "B4.see": 3})
 
 
 class BranchTests(unittest.TestCase):
