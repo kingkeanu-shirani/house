@@ -258,6 +258,8 @@ def check_tire(ctx):
     tool = C.resolve_tool(ctx, ctx.args.get("tool"), lambda r: "measure_pressure" in C.tool_caps(r) or r.get("gauge"), "Hold a tire gauge")
     cap, nut = _valve_fasteners(rec, ctx.args.get("part") or "")
     require(cap is None or float(cap.get("torque_nm", 0.0)) <= 0.01, "Take the valve cap off first", "precondition")
+    if infl.get("valve") == "presta" and nut is not None and float(nut.get("torque_nm", 0.0)) > 0.01:
+        return "0.00 bar: no air reaches the gauge, the Presta valve nut is closed (this is no reading of the tire)"
     reading = gauge_reading(w, eid, keys, tool)
     if ctx.realistic:
         # the gauge's own accuracy (accuracy_bar, +-0.05 bar for a pencil gauge), read to its resolution; the same state
@@ -266,8 +268,6 @@ def check_tire(ctx):
         true_p = float(infl.get("pressure_bar", 0.0))
         reading = max(0.0, C.reading(ctx, true_p, acc / 2.0, acc, eid, ctx.args.get("part") or "", tool, "gauge", C.rnd(true_p, 3)))
         ctx.grant(eid, "measure", [keys[0]])
-    if infl.get("valve") == "presta" and nut is not None and float(nut.get("torque_nm", 0.0)) > 0.01:
-        reading = 0.0
     key = "{}:{}".format(eid, ctx.args.get("part") or "")
     readings = C.tv_facts(w).setdefault("readings", {})
     history = readings.setdefault(key, [])
@@ -279,7 +279,7 @@ def check_tire(ctx):
         drop = history[-2]["bar"] - history[-1]["bar"]
         hours = max(1e-6, (history[-1]["t"] - history[-2]["t"]) / 3600.0)
         if drop > 0.08:
-            trend = "; down {:.2f} bar in {:.0f} min: it is leaking".format(drop, hours * 60)
+            trend = "; down {:.2f} bar in {:.0f} min: it may be leaking".format(drop, hours * 60)
     text = "{:.2f} bar ({:.0f} psi){}".format(reading, C.bar_to_psi(reading), trend)
     return pressure_message(text, eid, ctx.args.get("part"), reading) if ctx.realistic else text
 
@@ -1518,6 +1518,12 @@ def _step_out_cell(state, room, car, taken=()):
 # =============================================================================================
 # perception for cars
 
+def _kit_name(ctx, rec):
+    """An item's name on a kit's checklist: its own, else its type's (the car helper leaves some of them blank)."""
+    from ..core import type_props
+    return rec.get("kit_item") or type_props(ctx, rec).get("kit_item")
+
+
 @inspector("tools_vehicles.car", order=72)
 def inspect_car(w, eid, record, details, ctx):
     if eid not in w.s["entities"]:
@@ -1544,7 +1550,7 @@ def inspect_car(w, eid, record, details, ctx):
             details["charge_display" if C.realistic(ctx) else "charge"] = {"soc": round(float(record.get("soc", 0.0)), 2),
                                                                            "target": record.get("soc_target"),
                                                                            "charging": bool(record.get("charging"))}
-    if record.get("category") == "trunk":
+    if record.get("category") == "trunk" and record.get("open"):
         top = record.get("stack_top_m", 0.0)
         if C.realistic(ctx) and isinstance(top, (int, float)):
             top = round(round(float(top) * 20.0) / 20.0, 2)          # an eye estimate of the stack height (5 cm)
@@ -1565,7 +1571,8 @@ def inspect_car(w, eid, record, details, ctx):
                                    "harness_snug": inst.get("harness_snug"), "recline_ok": inst.get("recline_ok")}
         w.sec("facts").setdefault("tested", {})[eid] = w.s["time_s"]
     if record.get("category") == "emergency_kit" and (record.get("open") or closely):
-        # generic kit item names; anything else by how the robot perceives it (a look-alike goes by its descriptor)
-        present = sorted({w.ent(c).get("kit_item") or C.seen_label(w, ctx, c) for c in w.children(eid)})
-        details["kit_items_present"] = present
+        if record.get("open"):
+            # generic kit item names; anything else by how the robot perceives it (a look-alike goes by its descriptor)
+            details["kit_items_present"] = sorted({_kit_name(ctx, w.ent(c)) or C.seen_label(w, ctx, c)
+                                                   for c in w.children(eid)})
         details["kit_checklist"] = record.get("kit_checklist") or []

@@ -858,5 +858,65 @@ class PoweredToolTests(unittest.TestCase):
             self.assertEqual(ent(env, "bike")["wheels"]["rear"]["pressure_bar"] > 1.0, plugged)
 
 
+# ======================================================================================
+class PerceptionTests(unittest.TestCase):
+    def test_a_shut_kit_and_a_shut_trunk_keep_their_contents(self):
+        m, b = car_mini(room="garage")
+        kit, trunk = b["kit"], b["trunk"]
+        m.c["entities"][b["car"]]["locked"] = False
+        m.c["entities"][trunk]["stack_top_m"] = 0.4
+        for perception in (None, "realistic"):
+            env = m.env(room="garage", pos=(0, 0), perception=perception)
+            h = env.realism.to_handles if perception else (lambda e: e)
+            ok(self, env.step("approach", h(trunk)))
+            self.assertNotIn("load", details(self, env, h(trunk), where="closely"))
+            if perception:                                                  # nor does what the robot then knows of it
+                seen = env.observe()["visible_entities"][h(trunk)]
+                self.assertFalse({"layers", "stack_top_m"} & set(seen))
+            ok(self, env.step("open", h(trunk)))
+            self.assertIn("stack_top_m", details(self, env, h(trunk))["load"])
+            shut = details(self, env, h(kit), where="closely")
+            self.assertNotIn("kit_items_present", shut)
+            ok(self, env.step("open", h(kit)))
+            view = details(self, env, h(kit), where="closely")
+            self.assertIn("jumper cables", view["kit_items_present"])
+
+    def test_an_open_kit_lists_every_item_by_the_checklists_name(self):
+        m, b = car_mini(room="garage")
+        m.c["entities"][b["car"]]["locked"] = False
+        env = m.env(room="garage", pos=(0, 0))
+        ok(self, go(env, b["trunk"]))
+        ok(self, env.step("open", b["trunk"]))
+        ok(self, env.step("open", b["kit"]))
+        view = details(self, env, b["kit"], where="closely")
+        # the one that is missing
+        self.assertEqual(sorted(set(view["kit_checklist"]) - set(view["kit_items_present"])), ["first-aid kit"])
+
+    def test_a_person_answers_from_their_own_job(self):
+        m = Mini()
+        m.person("mom", "living", [2, 4])
+        m.person("dad", "living", [3, 4])
+        m.c["user_simulator"] = {"intent": {"mom": {"job": "secret job"}, "color": "blue"}}
+        env = m.env(pos=(2, 3))
+        r = env.step("ask", "dad", topic="tools_vehicles.mom")
+        self.assertNotIn("secret", r["message"])
+        self.assertIn("secret job", ok(self, env.step("ask", "mom", topic="tools_vehicles.job"))["message"])
+        # household-wide
+        self.assertIn("blue", ok(self, env.step("ask", "dad", topic="tools_vehicles.color"))["message"])
+
+    def test_a_shut_presta_nut_is_no_leak(self):
+        env = bike_mini(start=6.0).env(room="garage", pos=(2, 1), hold={"right": "gauge"})
+        ok(self, env.step("loosen", "bike", fastener="front_cap"))
+        ok(self, env.step("loosen", "bike", fastener="front_valve_nut"))
+        first = ok(self, env.step("check_tire", "bike", part="front", tool="gauge"))["message"]
+        self.assertIn("6.00 bar", first)
+        ok(self, env.step("tighten", "bike", fastener="front_valve_nut"))
+        shut = ok(self, env.step("check_tire", "bike", part="front", tool="gauge"))["message"]
+        self.assertNotIn("leak", shut)
+        self.assertIn("nut", shut)
+        ok(self, env.step("loosen", "bike", fastener="front_valve_nut"))
+        self.assertEqual(ok(self, env.step("check_tire", "bike", part="front", tool="gauge"))["message"], first)
+
+
 if __name__ == "__main__":
     unittest.main()
