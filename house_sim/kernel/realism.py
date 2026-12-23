@@ -95,6 +95,10 @@ FAR_WHO = "You cannot tell who that is from here; get closer or address the shap
 REMOTE_CHANNELS = ("phone", "text", "app")
 # the robot's own memory: `target` is a name the robot made up, and what it stores is kept as it wrote it
 MEMORY_ACTIONS = ("remember", "recall", "forget", "snapshot", "diff")
+# the household's lists, records and logs: a handle written there stays as typed. Their verbs join words into keys
+# ("about obj_1a2b3c4d" -> about_obj_1a2b3c4d), where no translation would find the true id again
+RECORD_ACTIONS = ("add_to_list", "write_list", "cross_off", "remove_from_list", "record_inventory", "count",
+                  "log_fault", "place_order")
 UNNAMED_TEXT = "someone"            # a person's id in free text while the robot cannot tell who is who
 # hazard kinds of a lying agent (asleep and awake look the same: realistic observations show "lying"; fallen stays
 # person_down) and the postures that look like lying down
@@ -750,7 +754,7 @@ class Realism:
         self._step_gone = {}       # records destroyed by the step in progress (their message still names them)
         self._agent_text = ()      # the agent's own free-text arguments of the step in progress (as converted)
         self._named = set()        # ids the agent named by handle in the step in progress (echoed as those handles)
-        self._shapes_named = set()  # ... and the people and pets it addressed by a shape's handle
+        self._shapes_named = {}    # ... and the people and pets it addressed by a shape's handle {id: that handle}
         self._names = {}           # look-alike group -> true names of its member types (message substitution)
         # darkness: people/pets in the robot's dark room are shapes keyed by a handle that changes with every dark
         # spell (a spell starts whenever the robot's view of a room turns dark)
@@ -2128,7 +2132,7 @@ class Realism:
         self._memory_out = False
         self._named_plain = set()       # people the command named over a remote channel (kept plain in its message)
         self._named = set()             # things the command named by handle (_resolve_handle)
-        self._shapes_named = set()
+        self._shapes_named = {}
         state = self.env.world.s
         self._names_before = (state.get("steps", 0), dict(self._dark_agents(state)))
         self._answer_was = copy.deepcopy((state.get("facts") or {}).get("last_answer"))
@@ -2475,6 +2479,14 @@ class Realism:
             (aid in self._shapes_named or
              aid not in self._dark_agents(world.s) and camera.agent_recognizable(self.env, aid))
 
+    def _told_apart(self, state, aid):
+        """Whether the robot sees who person or pet aid is now: identified in the last view (geometric camera), or in
+        its lit room (room mode; _dark_agents lists who is there in the dark)."""
+        if isinstance((state.get("robot") or {}).get("view"), dict):
+            return aid in self._geo_named
+        agent = (state.get("people") or {}).get(aid) or (state.get("pets") or {}).get(aid) or {}
+        return agent.get("location") == state["robot"].get("room")
+
     def refused_unseen(self, ctx, category):
         """Whether a refused command named, in a parameter for one thing or being, something the robot does not
         perceive: a thing it neither sees nor holds, a pet it cannot make out or, when the refusal is about perceiving
@@ -2522,25 +2534,28 @@ class Realism:
         finally:
             self._dark_now, self._plain_now = now
 
-    def _resolve_handle(self, text, state, dark, entity_param=True, own_words=False):
+    def _resolve_handle(self, text, state, dark, entity_param=True, own_words=False, record=False):
         """A handle the agent typed -> the true id. Only handles this episode issued resolve: one remembered from
         another episode of the same house, or computed offline from the public spec and seed, is refused exactly like
         anything out of view (review I5 / R5). In an entity parameter the thing must still exist (else "not visible",
         as for anything out of view); in any other parameter (free text, a memory key, a predicate path, ask's about)
         a thing destroyed since resolves too, so the reply never says that something seen earlier is gone (review
         I6). own_words (free text, what the robot remembers): a shape's handle stays as written -- it lasts one dark
-        spell, and the person's id stored in its place would name them as soon as the light is on."""
+        spell, and the person's id stored in its place would name them as soon as the light is on. record (what a
+        RECORD_ACTIONS verb writes down): every handle stays as written."""
         eid = self.handles.by_handle.get(text)
         if isinstance(eid, str) and eid.startswith("shape:"):
             if own_words:
                 return text
             pid = eid.split(":")[1]
             if dark.get(pid) == text:
-                self._shapes_named.add(pid)
+                self._shapes_named[pid] = text
                 return pid          # a shape the robot sees now (people/pets in the dark are addressed by their shape)
             raise ActionError(NOT_VISIBLE, "perception")
         if eid is None or (eid not in state["entities"] and (entity_param or eid not in self._ever)):
             raise ActionError(NOT_VISIBLE, "perception")
+        if record:
+            return text
         self._named.add(eid)
         return eid
 
@@ -2581,12 +2596,12 @@ class Realism:
         pets keep their ids, but in the dark a person or pet named by id is refused (DARK_WHO): the robot sees shapes,
         addressed by their shape handle. That holds for every parameter (about, subject, options, a predicate path...),
         not only the person-typed ones: a typed id never comes back as a shape handle; in free text (text parameters)
-        such an id becomes "someone". A command over a remote channel (channel phone, text or app) names people as
-        they are -- a call needs no sight of who is who -- and its message keeps them plain. In a name the robot makes
-        up for its memory (MEMORY_ACTIONS' target) such a word keeps apart from every other one: its underscores become
-        hyphens (todo_1 is todo-1), which no id has. The converted free-text
-        arguments are remembered for outbound_message (the agent's own words are never rewritten as if they were the
-        domain's)."""
+        such an id becomes "someone". What a RECORD_ACTIONS verb writes down keeps its handles as typed. A command over
+        a remote channel (channel phone, text or app) names people as they are -- a call needs no sight of who is who --
+        and its message keeps them plain. In a name the robot makes up for its memory (MEMORY_ACTIONS' target) such a
+        word keeps apart from every other one: its underscores become hyphens (todo_1 is todo-1), which no id has. The
+        converted free-text arguments are remembered for outbound_message (the agent's own words are never rewritten as
+        if they were the domain's)."""
         state = self.env.world.s
         dark = self._dark_agents(state)
         agents = {a.lower() for group in ("people", "pets") for a in (state.get(group) or {})}
@@ -2634,15 +2649,16 @@ class Realism:
         # only `names`, what the robot can know of the target (phase-1 red team)
         struct_names = set()
 
-        memory = action in MEMORY_ACTIONS
+        memory, record = action in MEMORY_ACTIONS, action in RECORD_ACTIONS
 
         def conv(value, entity_param=False, text_param=False, name_param=False):
-            own_words = text_param or memory
+            written = record and not entity_param
+            own_words = text_param or memory or written
             refused = unaddressed if entity_param else unnamed
             if isinstance(value, str):
                 low_value = value.strip().lower()
                 if HANDLE_RE.match(value.lower()):
-                    return self._resolve_handle(value.lower(), state, dark, entity_param, own_words)
+                    return self._resolve_handle(value.lower(), state, dark, entity_param, own_words, written)
                 if low_value in refused and not text_param:
                     raise who_refusal(low_value)
                 if entity_param and low_value in entities and low_value not in public:
@@ -2652,7 +2668,7 @@ class Realism:
                     word = match.group(0)
                     low = word.lower()
                     if HANDLE_RE.match(low):
-                        return self._resolve_handle(low, state, dark, entity_param, own_words)
+                        return self._resolve_handle(low, state, dark, entity_param, own_words, written)
                     if low in refused:
                         if text_param:
                             return UNNAMED_TEXT
@@ -2848,7 +2864,9 @@ class Realism:
             return message
         state = self.env.world.s
         entities, plain = state["entities"], self._plain_ids(state)
-        dark = self._dark_agents(state)
+        # someone addressed as a shape who left before the robot could tell who it was stays that shape
+        dark = {pid: handle for pid, handle in self._shapes_named.items() if not self._told_apart(state, pid)}
+        dark.update(self._dark_agents(state))
         perception = self.env.perception
         involved = set(involved)
         ever, by_id = self._ever, self.handles.by_id
@@ -3813,7 +3831,7 @@ class Realism:
         if self._geo_spell or self._geo_keyed:
             out["geo"] = {"spell": dict(sorted(self._geo_spell.items())), "keyed": sorted(self._geo_keyed),
                           "named": sorted(self._geo_named)}
-        if self._names_before[1] or self._answer_names:
+        if self._names_before[0] >= 0 or self._answer_names:       # nobody a shape then ({}) is a fact too
             out["names"] = {"before": [self._names_before[0], dict(self._names_before[1])],
                             "answer": dict(self._answer_names)}
         observed = self._dump_observed()

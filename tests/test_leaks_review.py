@@ -698,6 +698,38 @@ class ShapeHandleTests(unittest.TestCase):
         self.assertEqual(env.observe()["last_answer"]["by"], "alice")
 
 
+    def test_someone_sent_out_of_the_dark_stays_a_shape_in_the_reply(self):
+        """evacuate answered "Evacuating alice to hall" about a shape: she had left the dark room by then."""
+        if "evacuate" not in ACTIONS:
+            return
+        for camera_mode in ("room", "geometric"):
+            env, shape = self.dark_env(camera_mode)
+            result = env.step("evacuate", shape, destination="hall")
+            self.assertTrue(result["ok"], result["message"])
+            self.assertIn(shape, result["message"])
+            self.assertNotIn("alice", json.dumps(result))
+
+    def test_a_fork_keeps_who_was_named_before_the_light_went_out(self):
+        env = HouseEnv(config(people=RefusalTests().people(alice={"location": "lab", "pos": [4, 2]})), seed=0,
+                       perception="realistic")
+        env.world.begin()
+        env.world.sec("messages").append({"step": env.world.s["steps"], "time_s": env.world.s["time_s"], "to": "robot",
+                                          "speaker": "alice", "text": "Mind the step.", "heard_by_robot": True})
+        env.world.commit()
+        env.step("wait", seconds=1)
+        env.world.begin()
+        env.world.set_path("entities.light_1.on", False)
+        env.world.commit()
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "state.json")
+            env.save(path)
+            fork = HouseEnv.load(path)
+        for run in (env, fork):
+            obs = run.observe()
+            self.assertTrue(obs["dark"])
+            self.assertEqual(obs["messages"][-1]["speaker"], "alice")
+
+
 class OwnNamesTests(unittest.TestCase):
     """Audit perception-10: every memory key and snapshot name shaped like an id became "something", so the second
     entry overwrote the first and a diff compared the wrong snapshot."""
@@ -717,6 +749,34 @@ class OwnNamesTests(unittest.TestCase):
         self.assertEqual(len(json.loads(env.step("diff", "before_1")["message"])), 1)
         self.assertTrue(env.step("forget", "todo_2")["ok"])
         self.assertFalse(env.step("forget", "todo_2")["ok"])
+
+    def test_a_handle_written_into_a_list_or_a_log_stays_a_handle(self):
+        """add_to_list item "about obj_1a2b3c4d" answered "Added about_chlorine_bleach_bottle_1": the true id of a thing
+        the robot had not identified, or the name of a shape in the dark, for one command."""
+        commands = [{"action": "add_to_list", "target": "shopping", "item": None},
+                    {"action": "add_to_list", "target": None, "item": "milk"},
+                    {"action": "write_list", "target": "note", "items": [None]},
+                    {"action": "record_inventory", "target": "pantry", "item": None, "count": 1},
+                    {"action": "record_inventory", "target": "pantry", "entries": {None: {"count": 1}}},
+                    {"action": "count", "target": "light_2", "what": None}, {"action": "log_fault", "target": None},
+                    {"action": "place_order", "target": None}]
+
+        def fill(value, words):
+            if isinstance(value, dict):
+                return {fill(k, words): fill(v, words) for k, v in value.items()}
+            return [fill(v, words) for v in value] if isinstance(value, list) else words if value is None else value
+        for command in [c for c in commands if c["action"] in ACTIONS]:
+            for form in ("{}", "about {}", "{0}-x {0}"):
+                bottle = env_of({"bleach_7": thing(pos=[3, 1], label="bottle", portable=True)})
+                dark, shape = ShapeHandleTests().dark_env()
+                for env, handle, secret in ((bottle, shown_handle(bottle, "bleach_7"), "bleach"),
+                                            (dark, shape, "alice")):
+                    sent = fill(command, form.format(handle))
+                    if command["action"] == "count":
+                        sent["target"] = env.realism.handles.handle("light_1")
+                    told = [env.step(**sent), env.step("move", "hall")]
+                    self.assertTrue(told[1]["ok"])
+                    self.assertNotIn(secret, json.dumps(told), sent)
 
     def test_the_reply_does_not_tell_whether_a_thing_has_that_name(self):
         replies = []
@@ -777,6 +837,7 @@ class RenderingTests(unittest.TestCase):
                     cfg = config(robot={"battery": 0.0, "docked": False, "charging": False})
                     cfg["entities"]["light_1"]["on"] = on
                     cfg["rooms"]["lab"].update(temperature_c=degrees, humidity=humidity)
+                    cfg["weather"] = {"condition": "clear" if on else "rain", "temperature_c": 15.0}
                     env = HouseEnv(cfg, seed=0, perception=perception, camera=camera_mode)
                     self.assertEqual(env.world.s["robot"]["power_state"], "off")
                     obs = env.observe()
@@ -837,7 +898,6 @@ class ApparentSizeTests(unittest.TestCase):
             self.assertEqual(rows[0], rows[1], col)
 
     def test_the_apparent_view_is_the_group_size_and_idempotent(self):
-                    cfg["weather"] = {"condition": "clear" if on else "rain", "temperature_c": 15.0}
         env = self.twin(self.MEMBERS[1])
         record = env.world.s["entities"]["probe_1"]
         found = camera.acuity(env, "probe_1")

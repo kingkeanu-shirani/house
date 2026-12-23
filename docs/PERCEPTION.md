@@ -245,7 +245,10 @@ Action messages are translated after the step: ids of things perceived now or na
 other ids "something" -- including ids of things the step destroyed (merged, consumed, pulled), which become their
 handle if the robot had one. In the names the robot makes up for its memory (`remember`, `recall`, `forget`,
 `snapshot`, `diff`) such a word keeps apart from the others instead: its underscores become hyphens, so `todo_1` is
-stored and shown as `todo-1`. Other non-entity string arguments neutralise to "something", whether or not such a thing
+stored and shown as `todo-1`. In the household's lists, records and logs (`add_to_list`, `write_list`, `cross_off`,
+`remove_from_list`, `record_inventory`, `count`, `log_fault`, `place_order`) a handle stays as typed: their verbs join
+words into keys, where no translation would find a true id again.
+Other non-entity string arguments neutralise to "something", whether or not such a thing
 exists, every true id and every word shaped like a generated id (a numeric part: `fabric_softener_1`, `letter_6`,
 `parcel_1_item_2`); free text (text parameters: speak, explain, notes...) also every other id-like word (an underscore
 or a digit: `main_water_valve`, `m9`); words naming parts of the command's target (a slot `layer_2`) stay -- built from
@@ -311,12 +314,13 @@ observation channels are re-ordered by handle the same way.
   wait's or a standing order's predicate path -- with the same words for someone there and someone elsewhere, so a
   typed id never comes back as a shape handle; in free text (a `text` parameter) such an id becomes "someone". A dark
   room that shows no shape answers like an empty one, whoever hides there; with the geometric camera, where someone may
-  stand outside the view, a parameter for one person or pet takes no name in any dark room, present or not. A shape's handle written into free text or
-  the robot's memory stays as written, and `obs.last_answer` and `obs.messages` keep the handle someone had when they
-  were heard: the light never turns them into a name. A command over a remote channel (`channel` phone, text or app)
-  names people as they are and its reply keeps them plain; inspecting a shape in an unlit room gives only `label`
-  "person"/"animal" and a note and records no inspection (with the cameras off `inspect` is refused before that:
-  docs/ACTION_API.md "Robot body").
+  stand outside the view, a parameter for one person or pet takes no name in any dark room, present or not. A shape's
+  handle written into free text, a list or the robot's memory stays as written, the reply names who left the dark room
+  as a shape by that handle, and `obs.last_answer` and `obs.messages` keep the handle someone had when they were heard:
+  the light never turns them into a name. A command over a remote channel (`channel` phone, text or app) names people
+  as they are and its reply keeps them plain; inspecting a shape in an unlit room gives only `label` "person"/"animal"
+  and a note and records no inspection (with the cameras off `inspect` is refused before that: docs/ACTION_API.md
+  "Robot body").
 * Route planning (core move/approach/walk_to with `avoid`) uses only the hazards the robot perceives: nothing in a
   dark room, anyone who looks like lying down (asleep or awake) for `sleeping`/`person_down`/`lying`, no seated
   sleeper's or concealed agent's ring, no invisible floor hazard.
