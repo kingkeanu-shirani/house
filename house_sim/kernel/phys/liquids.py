@@ -345,11 +345,11 @@ def _mix_into(w, eid, liters, liquid, density=None):
     volume-averaged into liquid_density."""
     rec = w.ent(eid)
     have = num(rec.get("liquid_l"))
+    mine = liquid_density_kg_l(rec) if have > 0 else 0.0        # before the mixture takes another name
     m = w.mut(eid)
     if have <= 1e-9 or not rec.get("liquid") or (rec.get("liquid") != liquid and liters > have):
         m["liquid"] = liquid
     if density is not None or "liquid_density" in rec:
-        mine = liquid_density_kg_l(rec) if have > 0 else 0.0
         incoming = density if density is not None else num(props.liquid_props(liquid).get("rho"), 1000.0) / 1000.0
         m["liquid_density"] = round((have * mine + liters * incoming) / max(1e-9, have + liters), 4)
     m["liquid_l"] = round(have + liters, 4)
@@ -382,15 +382,18 @@ def _drain(w, eid, liters):
         m.pop("contents_from", None)
 
 
-def _mark_provenance(w, dst, src):
+def _origin(state, src):
+    """Where src's contents came from: its contents_from while that thing exists, else src itself."""
+    origin = state["entities"][src].get("contents_from")
+    return origin if isinstance(origin, str) and origin in state["entities"] else src
+
+
+def _mark_provenance(w, dst, origin):
     """Kernel v2.9 contents_from contract (as core.mark_contents_from; the kernel never imports systems.core): dst
-    now holds what came from the origin of src's contents, so realistic perception renders it as that origin's
-    look-alike until the robot identifies it."""
+    now holds what came from origin (_origin), so realistic perception renders it as that origin's look-alike until
+    the robot identifies it. A puddle taken up whole is gone and names nothing."""
     entities = w.s["entities"]
-    origin = entities[src].get("contents_from")
-    if not (isinstance(origin, str) and origin in entities and origin != src):
-        origin = src
-    if origin != dst and entities[dst].get("contents_from") != origin:
+    if origin in entities and origin != dst and entities[dst].get("contents_from") != origin:
         w.mut(dst)["contents_from"] = origin
 
 
@@ -446,10 +449,11 @@ def transfer(w, src, dst, liters, by=None):
     liquid = rec.get("liquid") or "water"
     temp_c = num(rec.get("temperature_c"), 21.0)
     density = finite(rec.get("liquid_density"))
+    origin = _origin(w.s, src)              # an emptied source forgets it, a puddle taken up whole is gone
     _drain(w, src, amount)
     delivered, spilled = pour_in(w, dst, amount, liquid, temp_c=temp_c, source=src, density=density, by=by)
     if delivered > 0 and dst in w.s["entities"]:
-        _mark_provenance(w, dst, src)
+        _mark_provenance(w, dst, origin)
     return delivered, spilled
 
 
@@ -871,6 +875,8 @@ def _flow_tick(w, eid, dt, kind):
     mode = p.get("src")
     buf = num(p.get("buf_l"))
     release = num(p.get("l_per_h")) * dt / 3600.0
+    if mode == "wet":
+        release = min(release, _held_water_l(state, eid)[0])        # dried or wrung out meanwhile: it holds less
     left = finite(p.get("left_l"))
     if left is not None:
         release = min(release, left)
@@ -879,8 +885,12 @@ def _flow_tick(w, eid, dt, kind):
         release = max(0.0, min(release, free_liquid_l(rec) - buf))
     buf += release
     if mode == "wet" and release > 0:
+        # what this tick sheds comes off the wetness it has now (it may have taken up more); as the difference of two
+        # rounded totals, so a slow drip loses exactly its water over many ticks
+        def at(shed):
+            return round(num(p.get("wet0")) - shed / max(1e-9, num(p.get("wet_cap_l"))), 4)
         shed = num(p.get("wet_l")) - left
-        after = round(max(DAMP_WETNESS, num(p.get("wet0")) - shed / max(1e-9, num(p.get("wet_cap_l")))), 4)
+        after = round(max(DAMP_WETNESS, num(rec.get("wetness")) + at(shed) - at(shed - release)), 4)
         if after < num(rec.get("wetness")):
             w.mut(eid)["wetness"] = after
     if mode == "liquid":

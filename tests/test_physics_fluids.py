@@ -649,6 +649,28 @@ class PourTests(PhysTest):
         self.assertEqual(w.s["entities"]["jar"]["temperature_c"], 30.0)
         self.assertNotIn("contents_from", w.s["entities"]["jar"])
 
+    def test_the_whole_source_can_be_transferred(self):
+        w = self.kitchen()
+        w.s["entities"]["carton"] = item("kitchen", pos=[0, 0], capacity_l=1.0)
+        w.s["entities"]["pitcher"].update(contents_from="carton", liquid_l=0.4)
+        self.assertEqual(liquids.transfer(w, "pitcher", "jar", 0.4), (0.4, 0.0))           # all of it
+        self.assertEqual(w.s["entities"]["jar"]["contents_from"], "carton")                # still the carton's
+        w = self.kitchen()
+        puddle = liquids.spill(w, 0.3, "water", at=("kitchen", (0, 0)))
+        self.assertEqual(liquids.transfer(w, puddle, "jar", 1.0), (0.3, 0.0))
+        self.assertNotIn(puddle, w.s["entities"])                                          # used up
+        self.assertEqual(w.s["entities"]["jar"]["liquid_l"], 0.3)
+        self.assertNotIn("contents_from", w.s["entities"]["jar"])
+
+    def test_a_mixture_keeps_its_mass_when_the_larger_volume_renames_it(self):
+        w = self.kitchen(liquid="honey", liquid_l=0.1)
+        w.s["entities"]["pitcher"].update(liquid_density=1.0, liquid_l=0.2)
+        mass = lambda: sum(liquids.liquid_mass(w.s["entities"][e]) for e in ("jar", "pitcher"))
+        before = mass()
+        liquids.transfer(w, "pitcher", "jar", 0.2)
+        self.assertEqual(w.s["entities"]["jar"]["liquid"], "water")
+        self.assertAlmostEqual(mass(), before, places=4)                                   # 0.142 + 0.2 kg
+
     def test_mouth_fraction_from_a_declared_opening(self):
         bottle = item("kitchen", size_m=[0.08, 0.08, 0.3], capacity_l=1.0, liquid_l=0.9, opening_m=0.02)
         self.assertAlmostEqual(liquids.mouth_frac(bottle), 0.25)
@@ -883,6 +905,28 @@ class OpenSpillTests(PhysTest):
         [puddle] = puddles(w)
         self.assertAlmostEqual(w.s["entities"][puddle]["liquid_l"], 0.3, places=4)
         self.assertFalse(liquids.leak_start(w, "jug"))
+
+    def test_a_dripping_towel_keeps_the_water_it_takes_up_meanwhile(self):
+        towel = dict(material="cotton", mass_kg=0.5, size_m=[0.6, 0.4, 0.02], wetness=0.5)
+        w = world({"towel": item("kitchen", pos=[1, 1], **towel)})
+        cap = liquids.absorb_capacity_l(self.fake.props.props(w.s, "towel"))
+        held = lambda: w.s["entities"]["towel"]["wetness"] * cap
+        dripped = lambda: sum(r["liquid_l"] for r in w.s["entities"].values() if r.get("category") == "spill")
+        self.assertTrue(liquids.drip_start(w, "towel", 0.6))
+        start = held()
+        advance(w, 60)
+        taken = liquids.absorb(w, "towel", liters=0.4)
+        self.assertEqual(taken, 0.4)
+        advance(w, 60)
+        self.assertAlmostEqual(held() + dripped(), start + 0.4, delta=0.0055)              # 5 ml may be on its way
+        advance(w, 3600 * 3)                                                                # it runs its course
+        self.assertFalse(processes.is_active(w.s, "dripping", "towel"))
+        self.assertAlmostEqual(held() + dripped(), start + 0.4, delta=0.001)
+        w = world({"towel": item("kitchen", pos=[1, 1], **towel)})
+        liquids.drip_start(w, "towel", 0.6)
+        w.mut("towel")["wetness"] = 0.15                                                    # wrung out: little left to drip
+        advance(w, 3600 * 3)
+        self.assertAlmostEqual(dripped(), 0.05 * cap, delta=0.005)                          # a last droplet leaves no mark
 
     def test_a_drip_or_leak_started_by_the_robot_is_the_robots(self):
         """Adoption request outdoor_plants 2: a drip had no `by`, so a pot the robot over-watered drained as an
