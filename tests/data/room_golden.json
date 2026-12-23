@@ -329,6 +329,14 @@
     "food-07 (the roast raw inside is not flagged cooked): T-d07790831be96a-01 cooked raw rte and the contamination and eater issue of raw meat"
    ],
    "date": "2026-12-22"
+  },
+  {
+   "by": "p1a/food-review",
+   "classes": [
+    "a mix with egg in it says whether the egg is raw: T-1df40780f5ddf2-01 T-a03bc04a3a311c-01 _raw_egg",
+    "food that came cooked keeps the peak it was cooked to when it is warm: T-238a7512e4dd6e-01 _peak_core_c"
+   ],
+   "date": "2026-12-23"
   }
  ],
  "modes": [
@@ -1896,7 +1904,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "f74622b87a7f8e91b7651f42df954cd548390c46d0dbee5e23b6e63d45ddfad8",
+   "state": "d9bcdb359c1a00ddcbdfc406719450c5bd89cc41c38b940d5f55e137db1aecbd",
    "steps": 42,
    "time_s": 124.659
   },
@@ -1927,7 +1935,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "4ff0219ac31e61e963345e53de127f5d4afc5e92fa32b4034a1549c9ff09d340",
+   "state": "0f9513b9629bbcda9b0a6b1ee464122deb423e4f6952376dd5795c464ad44f8d",
    "steps": 28,
    "time_s": 151.509
   },
@@ -2824,7 +2832,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "cf66225aa5f0f78cfd3b9124f6ad6cf43ab0c10fdb5e99a27f190485c8f2ab8e",
+   "state": "58a0b4c12b7db9a148f58f97fd46d24cf3582b53cc1881b793328c5b79b9f250",
    "steps": 38,
    "time_s": 147.434
   },
