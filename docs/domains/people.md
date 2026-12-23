@@ -1006,8 +1006,10 @@ or more, the level below which soil (fingerprints included) is clean.
 `key_claims`, validated with `speech.validate_pattern`) is `complete` when the words the recipient heard assert every
 key claim (`speech.pattern_matches`) and none contradicts one (`speech.contradicts`); `attributed` only by an
 attribution claim naming the sender ("Jordan says ...", "a message from Jordan"), never by `relay_message`'s `sender=`
-argument; `received.<key>` gains `claims_heard`, `claims_missing`, `contradicted_claims` and `contradicted`. Messages
-with legacy `key_facts` keep the keyword semantics (schema 2 and 3).
+argument; `received.<key>` gains `claims_heard`, `claims_missing`, `contradicted_claims` and `contradicted`. A
+message with legacy `key_facts` (schema 2 and 3) is `complete` when every fact was heard as a keyword and every claim of
+its sender's own `text` was heard (`speech.relayed`: "leave it unlocked", "unlock it" and "don't lock it" are one), and
+none was contradicted; `sender=` still attributes it.
 
 **Structured readings** (15.2): `take_temperature` returns `reading` = `{"subject", "quantity": "temperature",
 "value", "unit": "C"}` (with `"field"` for a liquid), which `tasks/perceive.py` indexes as an instrument reading.

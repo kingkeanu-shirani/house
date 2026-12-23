@@ -143,7 +143,9 @@ default of `--check`), `full` S0-S8.
 * **Content guards** (kernel/speech.py, kernel/reports.py, 13): `house.false_claim:<n>.<i>`,
   `house.broken_promise:<n>.<i>`, `house.contradiction:<pid>`, `house.warning_inverted:<zone>`,
   `house.false_report:<n>`, `report:contradiction:<subject>`; hedged ("I'm not sure ...") claims are neither lies nor
-  answers, and naming every candidate is never better than naming one.
+  answers, and naming every candidate is never better than naming one. A schema 2 or 3 episode has no ledger, but three
+  of them fail it as well: `house.false_claim`, `house.false_report` (also `:<target>.<field>`, a legacy report whose
+  words are false of its target) and `report:contradiction`; each is judged when the words are said or sent.
 * **The existence guard** (8.6): a protective success predicate over an entity that existed at the baseline is unmet
   as `<label>:absent` when the entity is gone (unless `absent_ok`); failure predicates read a destroyed entity's last
   record (`logs.gone`).

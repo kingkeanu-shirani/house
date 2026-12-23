@@ -1633,10 +1633,18 @@ baseline=None, world=None)`, `report(..., corrects=<n>)`, `reports.validate_expe
 `reports.legacy_truth(state, target, field, value)` and `reports.legacy_denies(value)` (a legacy issue report's
 truth at report time, kept in `reports.<target>._truth`; whether its value claims no issue); the `report` predicate's
 `covers` key (a scope that holds the thing) and a measurement's list of values; the truth tables' `$leak`
-pseudo-field reads a thing's hidden `_leak` record. Core
-`say` stores the utterance's claims with their truth in `facts.speech_log` only for content-scoring tasks, and refuses
-an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever dropped); core moves of a mess entity
-log flows.
+pseudo-field reads a thing's hidden `_leak` record, and a fixture's from the parts that serve it. Core
+`say` judges every utterance as it is made and stores its claims with their truth in `facts.speech_log` for
+content-scoring tasks, and in any other episode only when one is false (`speech.is_false`; `speech.false_claims(task,
+state)` labels them), and refuses an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever
+dropped). `speech.says_something(text, state, env, to, need=2, claims=None)`: words that say nothing ("Beep.", "Hello!",
+"OK.") are logged but are no `facts.last_speech`, handoff, received alert or delivered report. `speech.judge_told(ctx,
+action, text, to)` does the same for the words of an alert or a call; `speech.relayed(words, heard)` compares heard
+claims with a sender's own words. `reports.judge_field(ctx, record, target, field, value, to)` judges a legacy report
+(`reports.field_truth`): a false one or one that says nothing sets no `_to`, a false one is kept in
+`reports.<target>._false`, two different answers for one field in `_contradicted`, and `corrects=1` marks the field's
+one correction. `speech.changed_since_found(state, claim, env)`: a report of what the robot found, and has changed
+since, is not false. Core moves of a mess entity log flows.
 
 **Perception evidence (kernel/realism.py, house_sim/tasks/perceive.py, WP7).** `Realism.acts`, `Realism.grants_log`,
 `Realism.readings` and `Realism.readings_view()` (evaluation's `mind.readings`: docs/PERCEPTION.md),

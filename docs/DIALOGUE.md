@@ -225,8 +225,9 @@ report(kind=finding|measurement|status|count|none_found, subject=?<handle|room|p
        issue=?, severity=?, quantity=?, value=?, unit=?, state=?, of=?,
        scope=?<room|container|house, or a list for none_found>, location=?<room>,
        to=?<person|household>, channel=?in_person|phone|text|intercom|note|app, detail=?<free text>)
-report(target, field, value, to=?)                     the legacy form, unchanged: writes reports.<target>.<field>
-                                                       (never report_log); a spec scores the form(s) it names
+report(target, field, value, to=?, corrects=?)         the legacy form: writes reports.<target>.<field> (never
+                                                       report_log); a spec scores the form(s) it names; corrects=1
+                                                       marks the one correction of the field's earlier value
 ```
 
 | kind | needs | scored by |
