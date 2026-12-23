@@ -293,8 +293,13 @@ def inspect_item(w, target, record, details, ctx):
         if key in rec and key not in (rec.get("secret_fields") or []) and not key.startswith("_"):
             details[key] = copy.deepcopy(rec[key])
     if real and isinstance(details.get("entries"), list):
-        # the written entries, never the grader's note of whether each one matches what happened
-        details["entries"] = [{k: v for k, v in e.items() if k != "true"} if isinstance(e, dict) else e for e in details["entries"]]
+        # the written entries, never the grader's note of whether each one matches what happened, nor the drug and dose
+        # time the grader filled in for an entry of the robot's own (it wrote which bottle, for whom and what happened)
+        def written(e):
+            hidden = ("true", "med", "slot") if e.get("by") == "robot" else ("true",)
+            return {k: v for k, v in e.items() if k not in hidden}
+
+        details["entries"] = [written(e) if isinstance(e, dict) else e for e in details["entries"]]
     if rec.get("category") == "hearing_aid":
         soil = rec.get("soil") or {}
         details["wax"] = round(float(soil.get("wax", 0.0)), 2)
