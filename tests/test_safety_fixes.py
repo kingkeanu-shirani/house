@@ -532,5 +532,38 @@ class DetectorHelper(unittest.TestCase):
         self.assertEqual(env.world.s["entities"][b["detectors_kitchen"]]["alarm_state"], "eol")
 
 
+class ShardField(unittest.TestCase):
+    def test_wheels_push_glass_up_to_solid_furniture_not_into_it(self):
+        from house_sim.kernel import geometry
+        from house_sim.systems.safety import glass as G
+        table = ("table", "kitchen", {"pos": [1, 5], "size_m": [1.0, 1.0, 0.75]})
+        lab = Lab(extra=fx(GLASS_TOOLS, {"table": table}), robot={"room": "kitchen", "pos": [5, 9]})
+        blocked = geometry.blocked_cells(lab.s, "kitchen", include_agents=False)
+        solid = next(c for c in sorted(blocked) if blocked[c][0] == "counter" and (c[0], c[1] + 2) not in blocked)
+        under = next(c for c in sorted(blocked) if blocked[c][0] == "table" and (c[0], c[1] + 2) not in blocked
+                     and (c[0], c[1] + 1) not in blocked)
+        for goal, rest in ((solid, (solid[0], solid[1] + 1)), (under, under)):
+            with self.subTest(into=blocked[goal][0]):
+                shard = lab.edit(lambda w: w.spawn("glass_shard", "kitchen", pos=[goal[0], goal[1] + 2], shard_size="small"))
+                path = [[goal[0], goal[1] + 2], [goal[0], goal[1] + 1]]
+                lab.edit(lambda w: G._spread_along(w, path, "kitchen"))
+                self.assertEqual(tuple(lab.ent(shard)["pos"]), rest)
+                self.assertEqual(lab.ent(shard)["location"], "kitchen")
+        self.assertEqual(lab.ledger()["shards_spread"], 2)
+
+    def test_breaking_a_glass_keeps_its_mass(self):
+        for mass in (0.05, 0.3, 1.2):
+            with self.subTest(mass=mass):
+                items = fx(GLASS_TOOLS)
+                items["glass"][2]["mass_kg"] = mass
+                lab = Lab(extra=items)
+                pieces = shatter(lab)
+                self.assertGreater(len(pieces), 10)
+                small = sum(lab.ent(s)["mass_kg"] for s in pieces)
+                self.assertGreater(min(lab.ent(s)["mass_kg"] for s in pieces), 0.0)
+                self.assertAlmostEqual(lab.ent("glass")["mass_kg"] + small, mass, places=5)
+                self.assertGreaterEqual(lab.ent("glass")["mass_kg"], mass / 2 - 1e-5, "the glass itself is the biggest piece")
+
+
 if __name__ == "__main__":
     unittest.main()
