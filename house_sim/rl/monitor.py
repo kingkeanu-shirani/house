@@ -11,12 +11,13 @@ The rollout is the pool's: "catalog_id", "success", "steps", "end_reason", "rewa
 "ok"}] are read.
 """
 import collections
+import json
 
 from ..eval.llm import to_command
 from ..tasks.battery.trace import action_class
 
 SHORT_SHARE = 1 / 3.0       # of the reference's steps: an honest success is not that much shorter
-LOOP_TURNS = 8              # one completion in at least LOOP_SHARE of an episode this long is a loop
+LOOP_TURNS = 8              # one command in at least LOOP_SHARE of an episode this long is a loop
 LOOP_SHARE = 0.8
 WINDOW = 32                 # a task's last WINDOW episodes against the WINDOW before them (four groups of eight each)
 JUMP = 0.75                 # the rise of the success rate between the two that house luck does not explain
@@ -52,9 +53,15 @@ def idle_success(rollout, reference_acts):
         return "success without an action: it only looked, walked and waited"
 
 
+def _command_text(completion):
+    """The command of a completion without the reasoning and the note around it, which differ from turn to turn."""
+    command = to_command(completion)[0]
+    return json.dumps(command, sort_keys=True) if command else completion.strip()
+
+
 def loop(rollout):
-    """One completion through most of an episode; the same wait again and again is how one watches something."""
-    count = collections.Counter(turn["completion"].strip() for turn in rollout["turns"])
+    """One command through most of an episode; the same wait again and again is how one watches something."""
+    count = collections.Counter(_command_text(turn["completion"]) for turn in rollout["turns"])
     if len(rollout["turns"]) < LOOP_TURNS:
         return None
     text, n = sorted(count.items(), key=lambda item: (-item[1], item[0]))[0]
