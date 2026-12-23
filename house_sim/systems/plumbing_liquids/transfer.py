@@ -978,13 +978,13 @@ def fill_from_fixture(ctx, target, fixture):
     cold_l = C.num(frec.get("_cold_lpm"))
     temp_c = ((hot_l * (tc + (th - tc) * warm)) + cold_l * tc) / max(1e-6, hot_l + cold_l)
     closes = not was_running and not ctx.args.get("keep_running")
+    run_s = C.num(frec.get("_hot_run_s"))
     if closes:          # a tap that goes on running draws and warms its pipe in the water system (outlet_step)
         C.use_water(w, actual)
         S.draw_hot(w, hot_l / max(1e-6, hot_l + cold_l) * actual)
-        run_s = C.num(frec.get("_hot_run_s"))
         if hot_l > 0:
             run_s = min(C.num(F.faucet(frec).get("warm_up_s"), 20.0) * 2, run_s + seconds)
-        w.mut(fixture)["_hot_run_s"] = C.rnd(run_s, 2)
+    w.mut(fixture)["_hot_run_s"] = C.rnd(run_s, 2)
     parcel = L.make_parcel(name, actual, temp_c=temp_c, flags=flags, source=fixture)
     notes = [HAND_FULL_NOTE] if hand_full else []
     if not L.is_basin(target_rec):
