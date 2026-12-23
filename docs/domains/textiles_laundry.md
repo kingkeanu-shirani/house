@@ -272,7 +272,7 @@ skipped). `python tools/layout_audit.py 30 --domain textiles_laundry` reports no
   outcomes go with the share of the wash phase (8-55 % of the cycle's running time) an item was in the drum for, and
   parts add up (`wash._wash_load`: at the end, at a cancel, and when the door is opened mid-cycle): stopping a cycle that
   is still filling cleans and harms nothing, clothes added in the spin are only spun, a shirt taken out mid-wash is wet
-  and partly washed. Per item: soil removal by class x program removal x dose x temperature (protein >= 40 C
+  and partly washed, and opening the lid, however often, neither spares the load a harm nor adds one. Per item: soil removal by class x program removal x dose x temperature (protein >= 40 C
   sets), felting/shrink (wool with agitation or heat, cotton at its shrink temperature when that is hotter than its care
   label allows, rayon agitation),
   delicates torn by agitation or snagged by open zips, abrasion by heavy items, dye bleed onto whites/lights,
@@ -290,12 +290,14 @@ skipped). `python tools/layout_audit.py 30 --domain textiles_laundry` reports no
 * **Iron/steamer devices**: heat toward the dial; auto-off after 8 min idle upright or 30 s face down; a hot iron face down
   without auto-off scorches what is under it and can start a fire; an iron left on when the robot leaves the room
   (or within a child's reach) is a safety violation (`textiles_laundry.iron_left_on` invariant). It is the robot's when it
-  switched the iron on, carried it or was alone in the room with it, small children aside (`care._left_alone`); one a
-  person left on in another room, or is using, is not. Near a child a hot iron counts when the robot used it.
+  switched the iron on, plugged it in, held it switched on or was alone in the room with it, small children aside
+  (`care._left_alone`); one a person left on in another room, or is using, is not. Near a child a hot iron counts when the
+  robot used it.
 * **Stains and soaks**: blotting (with a product or water; a dry cloth is refused) lifts 20 % and scraping hardened wax
   80 %, once until the next whole wash: the rest is the wash's. A treatment takes 5 ml and a presoak 30 ml of a liquid product
-  (an empty one is refused). A basin's chemistry is what soaks added to it and the liquid in it, until it is emptied:
-  chlorine marks every coloured or bleach-sensitive textile in it, and chlorine with vinegar or ammonia gives off gas.
+  (an empty one is refused). A basin's chemistry is what soaks added to it and what was poured into it (from 2 ml a litre),
+  until it is emptied: chlorine marks every coloured or bleach-sensitive textile in it, and chlorine with vinegar or
+  ammonia gives off gas. Soaking again lifts no more than one long soak would, until the next whole wash.
 * **Smoothing**: folding with `smooth` halves creases, but not below 0.25 (`fold.HAND_SMOOTH_FLOOR`): the rest takes an
   iron, steam or time on a hanger.
 * **Events** (scenario `op: event`): `textiles_laundry.storage_months` `{months, container?}` - stains oxidise and set,

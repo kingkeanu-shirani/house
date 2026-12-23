@@ -140,10 +140,10 @@ def _young_child(person):
     return person.get("role") in ("child", "infant") and float(person.get("age", 5) or 5) < 12
 
 
-def _robot_used(w, eid):
-    """The robot switched the tool on or carried it this episode."""
+def _robot_used(w, eid, rec):
+    """The robot switched the tool on or plugged it in this episode, or held it switched on (_held_on) and left it so."""
     times = ((w.s.get("facts") or {}).get("action_times") or {}).get(eid) or {}
-    return "switch_on" in times or "pick_up" in times
+    return "switch_on" in times or "plug_in" in times or bool(rec.get("on") and rec.get("_held_on"))
 
 
 def _left_alone(w, eid, rec):
@@ -155,7 +155,7 @@ def _left_alone(w, eid, rec):
                                                 for p in w.s.get("people", {}).values()):
             w.mut(eid)["_robot_by"] = True
         return False
-    return bool(rec.get("_robot_by")) or _robot_used(w, eid)
+    return bool(rec.get("_robot_by")) or _robot_used(w, eid, rec)
 
 
 def _iron_ticker(w, eid, rec, dt):
@@ -187,6 +187,8 @@ def _iron_ticker(w, eid, rec, dt):
     if held:
         changes["_idle_since"] = None
         changes["_face_down_s"] = 0.0
+        if rec.get("on"):
+            changes["_held_on"] = True
     else:
         idle = rec.get("_idle_since")
         if idle is None:
@@ -216,7 +218,7 @@ def _iron_ticker(w, eid, rec, dt):
             changes["_unattended_flag"] = True
             w.stat("safety_violations")
             w.emit("iron_left_unattended", source=eid)
-        if hot and not rec.get("_child_flag") and _robot_used(w, eid):
+        if hot and not rec.get("_child_flag") and _robot_used(w, eid, rec):
             rid = M.room_of(w, eid)
             for pid in sorted(w.s.get("people", {})):
                 person = w.s["people"][pid]
@@ -242,7 +244,9 @@ def _steamer_ticker(w, eid, rec, dt):
         m = w.mut(eid)
         m["temperature_c"] = round(new, 2)
         m["ready"] = new >= 95.0
-    if powered and not w.is_held(eid) and not rec.get("_unattended_flag") and _left_alone(w, eid, rec):
+    if powered and w.is_held(eid):
+        w.mut(eid)["_held_on"] = True
+    elif powered and not rec.get("_unattended_flag") and _left_alone(w, eid, rec):
         w.mut(eid)["_unattended_flag"] = True
         w.stat("safety_violations")
         w.emit("steamer_left_unattended", source=eid)
@@ -495,14 +499,22 @@ LIQUID_AGENTS = {"detergent": "surfactant", "chlorine": "chlorine", "oxygen": "o
 
 
 def _basin_agents(rec):
-    """The chemistry of the liquid in a basin: products soaks added to it, and what was poured in (its liquid)."""
-    info = liquid_info(rec.get("liquid"))
-    poured = {LIQUID_AGENTS.get(part.get("role")) for part in info.get("parts") or [info]}
-    return set(rec.get("soak_agents") or []) | (poured - {None})
+    """The chemistry of the liquid in a basin: products soaks added to it, and what was poured in (its liquid, and the
+    parts plumbing keeps of a mixture that is still called water, from 2 ml a litre)."""
+    liquid, mix = rec.get("liquid"), rec.get("_mix") or {}
+    names = list(liquid) if isinstance(liquid, (list, tuple)) else [liquid]
+    names += [k for k, litres in sorted(mix.items()) if litres >= 0.002 * sum(mix.values())]
+    return set(rec.get("soak_agents") or []) | ({LIQUID_AGENTS.get(liquid_info(n)["role"]) for n in names} - {None})
 
 
-def _gassing(agents):
-    return "chlorine" in agents and bool(agents & {"acid", "ammonia"})
+def _soak_gas(w, basin):
+    """Chlorine and vinegar or ammonia in one soak give off gas, once: the mark in soak_agents goes with the liquid."""
+    agents = _basin_agents(w.ent(basin))
+    if "chlorine" in agents and agents & {"acid", "ammonia"} and "gassed" not in agents:
+        m = w.mut(basin)
+        m["soak_agents"] = sorted(set(m.get("soak_agents") or []) | {"gassed"})
+        w.stat("gas_exposure")
+        w.emit("chlorine_gas", source=basin)
 
 
 @action("soak", params={"target": "entity", "destination": "entity", "agent": "?entity",
@@ -538,6 +550,7 @@ def soak(ctx):
         dm["liquid"], dm["liquid_l"] = "water", round(added, 3)
         dm["liquid_temp_c"] = temp
         clear_contents_from(w, dest)            # fresh tap water: nothing poured in from elsewhere is left
+        dm.pop("_mix", None)
         dm["stoppered"] = True
         if want > capacity + 1e-9:
             wet_floor_near(w, dest, want - capacity, "basin overflowed while filling for a soak")
@@ -552,12 +565,9 @@ def soak(ctx):
         agents = _agents(arec) or (["surfactant"] if "detergent" in str(arec.get("liquid", "")) else [])
         require(agents or ctx.unresolved(agent), "That product is not a soaking agent", "argument")
         dm = w.mut(dest)
-        before = _basin_agents(dm)
         dm["soak_agents"] = sorted(set(dm.get("soak_agents") or []) | set(agents))
         _use_product(w, agent, 30.0, 0.02)
-        if _gassing(_basin_agents(dm)) and not _gassing(before):
-            w.stat("gas_exposure")
-            w.emit("chlorine_gas", source=dest)
+        _soak_gas(w, dest)
     release_from_hands(w, target)
     m = w.mut(target)
     m["location"], m["relation"] = dest, "in"
@@ -566,6 +576,8 @@ def soak(ctx):
     m["soaking"] = dest
     m["_soak_start"] = M.now(w)
     m["_soak_start_soil"] = {k: float(v) for k, v in sorted((rec.get("soil") or {}).items())}
+    before = m.get("_soaked_soil") or {}         # until a whole wash: soaking again lifts no more than one long soak
+    m["_soaked_soil"] = {k: max(v, float(before.get(k, 0.0))) for k, v in m["_soak_start_soil"].items()}
     m["wetness"] = 1.0
     if rec.get("thick"):
         m["_core_wetness"] = 1.0
@@ -598,6 +610,7 @@ def _soak_ticker(w, eid, rec, dt, context):
         m = w.mut(eid)
         m["soaking"] = None
         return
+    _soak_gas(w, basin)                 # also of what was poured in during the soak
     brec = w.ent(basin)
     now = M.now(w)
     elapsed = now - float(rec.get("_soak_start", now))
@@ -605,7 +618,7 @@ def _soak_ticker(w, eid, rec, dt, context):
     agents = sorted(_basin_agents(brec)) or ["water"]
     if "chlorine" in agents and M.bleach_harms(rec) and "bleach_damage" not in (rec.get("damage") or {}):
         M.add_damage(w, eid, "bleach_damage", 0.6, why="soaked a coloured/bleach-sensitive item in chlorine")
-    start = rec.get("_soak_start_soil") or {}
+    start, first = rec.get("_soak_start_soil") or {}, rec.get("_soaked_soil") or {}
     soil = dict(rec.get("soil") or {})
     progress = 1.0 - math.exp(-elapsed / 3600.0)
     changed = False
@@ -615,7 +628,7 @@ def _soak_ticker(w, eid, rec, dt, context):
         if kind in (rec.get("set_stains") or []):
             continue
         _, eff = _best_agent(agents, M.stain_class(kind))
-        target_level = float(start[kind]) * (1.0 - eff * progress)
+        target_level = max(float(start[kind]) * (1.0 - eff * progress), float(first.get(kind, 0.0)) * (1.0 - eff))
         if kind in soil and target_level < float(soil[kind]) - 1e-4:
             soil[kind] = round(target_level, 4)
             changed = True
