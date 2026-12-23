@@ -562,6 +562,29 @@ class BudgetAndSpotCheckTests(ToolCase):
         self.assertEqual(code, 1)
         self.assertIn("review pauses", text)
 
+    def test_an_accepted_proposal_leaves_the_queue_of_its_batch(self):
+        """The budget and the pause read the acceptances where list reads them: --exemptions and --sessions."""
+        spec = exempt_spec()
+        spec["battery_exempt"] += [dict(spec["battery_exempt"][0], policy=p) for p in ("B10.second", "B10.third")]
+        self.write_specs(spec)
+        self.write_record(record_of(spec))
+
+        def batch():
+            return json.loads(self.tool("budget", "--json")[1])["batches"][self.spec_file.name]
+        accept = ("--reviewer", "agent", "--category", "budget_defense") + tuple(LOGGED_ARGS)
+        self.assertEqual((batch()["queue"], batch()["budget"], batch()["paused"]), (3, 2, True))
+        code, text = self.tool("accept", spec["catalog_id"], "B10.report_all", *accept)
+        self.assertEqual(code, 1)
+        self.assertIn("review pauses", text)                    # three open proposals are over the budget of two
+        with mock.patch("house_sim.tasks.private._key", lambda key=None: bytes.fromhex(KEY)):
+            code, text = self.tool("accept", spec["catalog_id"], "B10.report_all", "--reviewer", "owner", "--category",
+                                   "budget_defense")            # the owner is not held by the pause
+            self.assertEqual(code, 0, text)
+            self.assertEqual((batch()["queue"], batch()["paused"]), (2, False))
+            code, text = self.tool("accept", spec["catalog_id"], "B10.second", *accept)
+            self.assertEqual(code, 0, text)
+            self.assertEqual(batch()["queue"], 1)
+
     def agent_row(self, i, decision="accept", config="m", date="2026-11-02"):
         return {"catalog_id": "T-{:03d}".format(i), "policy": "B3.floor", "spec_hash": "h{}".format(i), "decision": decision,
                 "date": date, "reviewer": {"kind": "agent", "session_id": "s{}".format(i), "model": config,

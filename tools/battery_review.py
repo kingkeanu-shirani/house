@@ -505,14 +505,13 @@ def review_queue(items):
             "default_fix": [r for r in rows if r["default_fix"]]}
 
 
-def _queue_items(spec_file=None, evidence=None, root=ROOT):
-    from house_sim.tasks import escapes
-    from house_sim.tasks.spec import expand
+def _queue_items(args, files=None):
+    """review_queue's items for the schema-4 specs of files (default: the specs of the common options)."""
     items = []
-    for spec, source in load_specs(spec_file, root):
-        if spec.get("schema") != 4:
-            continue
-        items.append((spec, source, escapes.price(expand(spec), evidence_record(spec["catalog_id"], evidence, root))))
+    for path in files or [args.spec_file]:
+        for spec, source in load_specs(path):
+            if spec.get("schema") == 4:
+                items.append((spec, source, _priced(spec, _evidence(args, spec)[0], args)))
     return items
 
 
@@ -779,8 +778,7 @@ def cmd_show(args):
 
 def _batch_state(spec, source, args):
     """(paused why or None, default-fix why or None) of a spec's batch and key."""
-    items = _queue_items(args.spec_file, args.evidence)
-    queue = review_queue(items)
+    queue = review_queue(_queue_items(args))
     paused = None
     if source in queue["paused"]:
         row = queue["batches"][source]
@@ -915,14 +913,7 @@ def cmd_reject(args, decision="reject"):
 
 
 def cmd_budget(args):
-    items = []
-    from house_sim.tasks import escapes
-    files = args.files or [None]
-    for path in files:
-        for spec, source in load_specs(path or args.spec_file):
-            if spec.get("schema") == 4:
-                priced = escapes.price(_expanded(spec), evidence_record(spec["catalog_id"], args.evidence))
-                items.append((spec, source, priced))
+    items = _queue_items(args, args.files)
     queue = review_queue(items)
     if args.json:
         print(json.dumps(queue, indent=1, sort_keys=True))
