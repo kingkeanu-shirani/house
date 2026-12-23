@@ -18,6 +18,7 @@ from house_sim.systems.cleaning import engine as E  # noqa: E402
 from house_sim.systems.cleaning import hardening as H  # noqa: E402
 from house_sim.systems.cleaning import model as M  # noqa: E402
 from house_sim.systems.cleaning import state as S  # noqa: E402
+from house_sim.systems.cleaning.systems import bulb_temp  # noqa: E402
 from house_sim.tasks.runner import Runner  # noqa: E402
 from tests.test_cleaning import Lab, _on_counter, with_vacuum  # noqa: E402
 from tests.test_cleaning_hardening import house_labels  # noqa: E402
@@ -586,6 +587,44 @@ class FloorWork(unittest.TestCase):
 
 class SurfaceWork(unittest.TestCase):
     COLORS = {"red": "toilet", "yellow": "bathroom", "green": "kitchen", "blue": "glass"}
+    def test_the_blue_cloth_is_for_glass(self):
+        for material, color, broken in (("glass", "blue", 0), ("mirror", "blue", 0), ("plastic", "blue", 1),
+                                        ("plastic", "green", 0), ("glass", "red", 1)):
+            panel = item("panel", pos=[4, 0], material=material, portable=False, mounted=True, mount_height_m=1.0,
+                         size_m=[0.6, 0.02, 0.8])
+            lab = Lab(extra={"c": ("microfiber_cloth", "kitchen", dict(NEAR, color=color)), "win": panel},
+                      household={"cloth_colors": self.COLORS})
+            lab.hold("c")
+            lab.go("win")
+            lab.do("wipe", target="win", tool="c")
+            self.assertEqual(lab.sec().get("rule_violations", 0), broken, (material, color))
+
+    def _lamp(self, on):
+        lamp = _on_counter("generic_item", 0.5, label="desk lamp", category="light", bulb_type="halogen", on=on,
+                           switchable=True,
+                           size_m=[0.15, 0.15, 0.4], mass_kg=1.0, soil={"dust": 0.5})
+        lab = Lab(extra={"lamp": lamp, "d": ("microfiber_duster", "kitchen", NEAR)})
+        lab.hold("d")
+        lab.go("lamp")
+        return lab
+
+    def test_a_lamp_on_for_seconds_is_not_hot(self):
+        lab = self._lamp(False)
+        lab.do("switch_on", target="lamp")
+        lab.do("switch_off", target="lamp")
+        self.assertLess(bulb_temp(lab.w, "lamp"), 60.0)
+        lab.do("dust", target="lamp", tool="d")
+        self.assertEqual(lab.stat("burns"), 0)
+
+    def test_switching_a_hot_lamp_does_not_cool_it_and_waiting_does(self):
+        for switches, wait, burns in ((("off", "on", "off"), 0, 1), (("off",), 900, 0)):
+            lab = self._lamp(True)
+            for switch in switches:
+                lab.do("switch_" + switch, target="lamp")
+            lab.wait(wait or 1)
+            lab.do("dust", target="lamp", tool="d")
+            self.assertEqual(lab.stat("burns"), burns, switches)
+
     def test_only_what_is_held_or_in_the_basin_is_rinsed_under_the_tap(self):
         residue = {"_chem_residue": {"quat": 0.6}}
         lab = Lab(props={"counter": residue, "cloth": {"wetness": 0.6}, "plate": residue})
@@ -614,6 +653,57 @@ class SurfaceWork(unittest.TestCase):
                 self.assertEqual(lab.ent("pan2")["wetness"], 0.0)
             else:
                 refused(self, lab, "dry", "nothing hot", target="pan2", method="heat")
+
+
+class TimeAndWater(unittest.TestCase):
+    def test_a_tub_dried_yesterday_starts_a_new_damp_clock_today(self):
+        tub = item("plastic tub", material="plastic", size_m=[0.15, 0.15, 0.1], mass_kg=0.1, wetness=0.6)
+        lab = Lab(extra={"cup": tub, "tw": ("cotton_rag", "kitchen", NEAR),
+                         "cab": ("generic_item", "kitchen", CUPBOARD)})
+        lab.hold("cup", "tw")
+        lab.wait(300)
+        for _ in range(3):
+            lab.do("dry", target="cup", tool="tw")
+        self.assertEqual(lab.ent("cup")["wetness"], 0.0)
+        lab.wait(24 * 3600)
+        lab.hold("cup")
+        lab.go("sink")
+        lab.do("rinse", target="cup", destination="sink")
+        lab.go("cab")
+        lab.do("place", target="cup", destination="cab")
+        lab.do("close", target="cab")
+        lab.wait(600)
+        self.assertEqual(lab.soil("cup", "mildew"), 0.0)
+        lab.wait(24 * 3600)
+        self.assertGreater(lab.soil("cup", "mildew"), 0.05)      # shut up wet for a day, it does grow
+
+    def test_one_flush_is_metered_once(self):
+        """Plumbing meters its tank as it refills; without that domain, cleaning meters the flush it makes itself."""
+        def plumbed_toilet(ents, add):
+            ents.pop("toilet")
+            add("toilet", "toilet", "bath", pos=[1, 3])
+        verb, build = ("flush", plumbed_toilet) if "flush" in ACTIONS else ("rinse", None)
+        lab = Lab(build=build, robot=dict(IN_BATH))
+        lab.go("toilet")
+        lab.do(verb, target="toilet")
+        lab.wait(600)
+        metered = lab.w.s["plumbing"]["meter"]["l"]
+        self.assertTrue(4.0 < metered < 8.0, metered)
+
+    def test_dish_soap_on_another_shelf_does_not_part_bleach_and_vinegar(self):
+        cab = dict(CUPBOARD, size_m=[0.5, 0.5, 1.2], capacity_l=200, inner_size_m=[0.45, 0.45, 1.1],
+                   shelf_heights=[0.3, 0.8])
+        lab = Lab(extra={"cab": ("generic_item", "kitchen", cab), "bl": ("bleach", "cab",
+                                                                         {"relation": "in", "shelf": 0}),
+                         "vi": ("cleaning_vinegar", "kitchen", NEAR)})
+        for bottle, shelf in (("vi", 0), ("soap", 1)):
+            lab.hold(bottle)
+            lab.go("cab")
+            lab.do("place", target=bottle, destination="cab", shelf=shelf)
+            self.assertTrue(lab.ent("cab")["chem_conflict"], bottle)
+        lab.do("crouch")
+        lab.do("pick_up", target="vi")
+        self.assertFalse(lab.ent("cab")["chem_conflict"])
 
 
 if __name__ == "__main__":

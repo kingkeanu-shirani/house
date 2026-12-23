@@ -1496,7 +1496,8 @@ def zone_transfer(w, tool_id, surface_id, faces=None):
         glog(w, "cross_contamination", tool=tool_id, surface=surface_id, zones=used, zone=zone)
     color_rule = (w.s.get("household", {}).get("cloth_colors") or {})
     color = tool.get("color")
-    if color and color in color_rule and color_rule[color] not in (zone, "general") and zone != "floor":
+    zones = (zone, "general", "glass" if M.material(w.ent(surface_id)).get("lint_shows") else zone)
+    if color and color in color_rule and color_rule[color] not in zones and zone != "floor":
         gsec(w)["rule_violations"] += 1
         glog(w, "color_code_violation", tool=tool_id, surface=surface_id, color=color, zone=zone)
     # germs carried on the tool or picked up by it (raw meat juice on a cloth, etc.): they move toward equal, half the

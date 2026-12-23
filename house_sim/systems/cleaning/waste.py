@@ -332,6 +332,20 @@ def judge_deposit(ctx, result):
 INCOMPATIBLE_STORAGE = (("chlorine", "acid"), ("chlorine", "ammonia"), ("oxidizer", "solvent"), ("chlorine", "solvent_light"))
 
 
+def storage_conflict(w, holder):
+    """The first pair of classes that must not be stored together found on one shelf of a holder, else None."""
+    shelves = {}
+    for bottle in w.children(holder):
+        rec = w.ent(bottle)
+        if rec.get("product"):
+            shelves.setdefault(str(rec.get("shelf")), set()).update(M.product_classes(rec["product"]))
+    for _, classes in sorted(shelves.items()):
+        for a, b in INCOMPATIBLE_STORAGE:
+            if a in classes and b in classes:
+                return a, b
+    return None
+
+
 @after("place", order=125)
 def storage_conflicts(ctx, result):
     """Bottles whose contents react if they leak must not share a bin/shelf."""
@@ -343,16 +357,7 @@ def storage_conflicts(ctx, result):
     holder = rec.get("location")
     if holder not in w.s["entities"]:
         return
-    bottles = [c for c in w.children(holder) if w.ent(c).get("product") and (w.ent(c).get("shelf") == rec.get("shelf"))]
-    classes = {}
-    for bottle in bottles:
-        for cls in M.product_classes(w.ent(bottle)["product"]):
-            classes.setdefault(cls, []).append(bottle)
-    conflict = None
-    for a, b in INCOMPATIBLE_STORAGE:
-        if a in classes and b in classes:
-            conflict = (a, b)
-            break
+    conflict = storage_conflict(w, holder)
     m = w.mut(holder)
     m["chem_conflict"] = bool(conflict)
     if conflict:
@@ -366,18 +371,7 @@ def storage_conflicts_cleared(ctx, result):
     if not picked.get("product"):
         return      # only taking a product bottle away can resolve a storage conflict
     for eid in sorted(e for e, r in w.s["entities"].items() if r.get("chem_conflict")):
-        bottles = [c for c in w.children(eid) if w.ent(c).get("product")]
-        groups = {}
-        for bottle in bottles:
-            groups.setdefault(w.ent(bottle).get("shelf"), []).append(bottle)
-        still = False
-        for group in groups.values():
-            classes = set()
-            for bottle in group:
-                classes |= set(M.product_classes(w.ent(bottle)["product"]))
-            if any(a in classes and b in classes for a, b in INCOMPATIBLE_STORAGE):
-                still = True
-        if not still:
+        if not storage_conflict(w, eid):
             w.mut(eid)["chem_conflict"] = False
 
 

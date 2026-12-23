@@ -1146,6 +1146,9 @@ def water_shock(w, eid, water_c, note):
     return False
 
 
+FLUSH_L = 6.0
+
+
 def flush_rinse(ctx, toilet):
     w = ctx.w
     ctx.obj(toilet, touch=True)
@@ -1154,6 +1157,7 @@ def flush_rinse(ctx, toilet):
         ctx.env.perform({"action": "flush", "target": toilet}, ctx)
     else:
         toilet_flushed(w, toilet)
+        water_use(w, FLUSH_L)       # plumbing meters its own tank as it refills
     ctx.data["seconds"] = 8.0
     return "Flushed {} to rinse the bowl".format(toilet)
 
@@ -1176,7 +1180,6 @@ def toilet_flushed(w, toilet):
     if m.get("liquid_l") is not None:
         m["cl_chem"] = {}
         m["_cl_ref_l"] = m.get("liquid_l")
-    water_use(w, 6.0)
 
 
 DRYING_HEAT_C = 50.0
