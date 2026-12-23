@@ -136,11 +136,56 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   multi-phase episode -- else the episode's), step number (`of at most N` when `--max-steps` is set), the memory note, the last
   `history` (8) steps as `command -> ok|refused[category]: message`, and the compacted observation: empty fields
   and unremarkable defaults (clean, looks dry, room temperature) dropped, lists capped at `max_list` (25), at most
-  `max_entities` (80) entities, nearest first, every handle verbatim, at most `max_obs_chars` (12000).
+  `max_entities` (80) entities, every handle verbatim, at most `max_obs_chars` (12000) characters. What happens when
+  it does not fit: "What the agent is shown when it does not fit" below.
 * **Answer**: `{"action", "target", "destination", "params": {...}, "note"}`. `params` (and any other top-level
   keys) become named parameters; `note` replaces the running memory note (`max_note_chars` 1500). On a parse
   failure there is `parse_retries` (1) retry with the problem quoted back; still unusable -> an invalid step. A
   `refusal` stop reason is not retried.
+
+### What the agent is shown when it does not fit (compact.py)
+
+No text is cut in the middle of a word, number or id, and every shortened JSON text is still valid JSON. A count
+stands where something is missing: `"...(+3 more)"` at the end of a list, `"...": "+3 more"` in an object,
+`...(+40 chars)` at the end of a text. The choice uses only what the agent was shown or wrote itself (the
+observation, its instruction, its note, the commands listed under RECENT STEPS), and the same input always gives the
+same text.
+
+* **Fits**: an observation within `max_entities` and `max_obs_chars` is rendered whole.
+* **Too many or too large entities**: fewer are listed (80, 56, 39 ... 5) until the text fits, and
+  `visible_entities_omitted` says how many are not ("farther" ones, or "other" ones when a nearer thing had to make
+  room). Kept first, nearest first in each group: what the robot holds and dangers (a fire, a thing burning, leaking,
+  beeping ..., the source of a sound, smell, notice or floor hazard); what was just used or is in the note, and the
+  four things the instruction names best (its words are the whole label or kind); what is within about an arm's reach;
+  what shares a word with the instruction; the rest. A thing inside something that is itself inside something counts as
+  far. People, pets, sounds, notices and messages are channels of their own and are not touched here.
+* **Still too large** (a small `max_obs_chars`): every channel is shortened by structure (`_fit_dict`). Small values
+  stay whole, large ones share the space by weight (`WEIGHTS`: people, entities, what is held, alerts and the room
+  weigh most), keys without room for even a count are counted, and `shortened` tells the agent how to see more.
+* **Minimum**: below `MIN_OBS_CHARS` (200) the text is `{"...":"+<n> more"}`, the number of channels, whatever the
+  limit.
+* **Result messages** over `max_message_chars` (600): a JSON answer (`inspect`, `recall`, `count`) is shortened by
+  structure in the same way, so its small fields all stay, and a remark on the counts follows it; other text ends
+  between words, as do the memory note and a quoted unusable reply.
+* NaN and infinity become the words `"nan"`, `"inf"`, `"-inf"`; nesting deeper than 32 levels is counted, not shown.
+
+Up to 2026-12-22 the last resort was a raw cut of the JSON text, and entities were kept by distance alone. Measured on
+the recorded Claude runs of December 2026 (13,363 prompts):
+
+* The raw cut never reached an observation: at 12,000 characters the entity steps always sufficed. A smaller limit did
+  break them: at 6,000 characters 13 of 41 sampled specs' first observations were no longer JSON, at 4,000 40 of 41.
+* It did cut 470 of 12,459 result messages, 19 of them inside a handle; an `inspect` lost its last fields that way.
+* Of 4,197 prompts rebuilt with their raw observations (all of the re-run, 569 of the runs without a step limit; 4,196
+  equal the recorded prompt), 3,456 listed only the nearest 12 to 27 things. 435 of them left out a visible thing whose
+  whole label stands in the instruction (the armchair to measure, the router to restart) and 451 a thing the robot had
+  just used; now none of the latter, and 89 of 718 of the former (labels such as `book`, which many things share).
+* The fire itself was missing from all 29 prompts in which one was in view (the burning frying pan task, both models);
+  the pan was listed. Now it is always there.
+* The price: other things make room. In the 1,646 observations that changed, 11,876 of 37,221 things within reach
+  (counted through every container they are in) are left out, where it was 11,223.
+* Every observation and message that fits is unchanged, byte for byte, and so is an observation whose nearest things
+  were also the ones that matter: 2,551 of the 4,197 observations and 2,290 whole prompts, whose cached answers stay
+  valid. The others differ from what the recorded agents saw, so new runs are not strictly comparable with those.
 
 ### Providers
 
@@ -630,6 +675,9 @@ fingerprints, `replay_log` reports mismatches, and the harness fingerprint moves
 * The system prompt with the full catalog is ~90 KB (~25k tokens; ~44 KB with `--agent-opt doc_chars=0`, names and
   parameters only). Local servers need a context window that large (e.g. `OLLAMA_CONTEXT_LENGTH=32768`), or they
   silently truncate the prompt.
+* A result message longer than `max_message_chars` (600) is shortened, and a text that only one command returns (a long
+  leaflet from `read`) cannot be asked for in parts: 1 of 77 `read` results in the recorded runs was longer. Raise the
+  option when an agent must read long texts.
 * Token counts for estimates use a conservative characters-per-token rule, not a tokenizer. The expected output is
   ~400 tokens per step; thinking is billed as output, and models whose thinking cannot be turned off (e.g. Claude
   Opus 5.5, adaptive thinking at default effort `medium`) may use several times that. Measure a small pilot run's
