@@ -607,6 +607,17 @@ class DerivationTests(unittest.TestCase):
         self.assertFalse(perceive.derive_support(idx, env, convert, 9.4, 5)[0])
         self.assertFalse(perceive.derive_support(idx, env, diff, 0.25, 2, tol=0.005)[0])    # tare read later
 
+    def test_an_input_may_drift_as_much_as_the_knowledge_of_it(self):
+        """A thermometer reading holds within half a degree, a fraction within 0.02 (realism.drift_slack)."""
+        for field, then, near, far in (("temperature_c", 4.0, 4.3, 5.0), ("level", 0.5, 0.51, 0.6)):
+            for now, founded in ((near, True), (far, False)):
+                env, idx = synthetic({"a": box(**{field: then}), "b": box(**{field: 0.0})},
+                                     [("a", field, 1, MEASURE, then, then), ("b", field, 1, MEASURE, 0.0, 0.0)],
+                                     acts=[{"step": 5, "t": 50.0, "action": "report", "ok": True, "args": {},
+                                            "ids": ["a"], "targets": {"a": {"values": {field: now}}}}])
+                spec = {"op": "diff", "of": ["a." + field, "b." + field]}
+                self.assertEqual(perceive.derive_support(idx, env, spec, then, 5)[0], founded, (field, now))
+
     def test_rate_and_duration_need_two_times(self):
         env, idx = synthetic({"tank": box(level=0.5)},
                              [("tank", "level", 1, GLANCE, 0.8, 0.8), ("tank", "level", 4, GLANCE, 0.5, 0.5)])

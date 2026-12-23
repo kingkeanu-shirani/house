@@ -29,7 +29,7 @@
     "default": 0.006
   },
   "drift": {
-    "about": "an observation founds a report while the true value has changed by at most the predicate's tolerance since; evidence gating of acts uses the rule of realism's knowledge instead (house_sim/kernel/realism.py drift_slack: 0.5 degrees for a temperature, 0.02 for anything else, or 2 % of what was learned)"
+    "about": "an observation founds a report while the true value has changed by at most the predicate's tolerance since; evidence gating of acts and the inputs of a derived answer use the rule of realism's knowledge instead (house_sim/kernel/realism.py drift_slack: 0.5 degrees for a temperature, 0.02 for anything else, or 2 % of what was learned)"
   },
   "quantity_fields": {
     "about": "the entity fields a measurement or a quantity claim of each quantity reads, with the factor from the field's unit to the quantity's canonical unit (reports' vocabulary)",

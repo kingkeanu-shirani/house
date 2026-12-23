@@ -718,7 +718,7 @@ def _observed_value(idx, env, eid, field, before_step, as_of=None, numeric=False
         return None, 0.0, None
     now = _truth_at(idx, env, eid, field, before_step)
     for o in reversed(idx.entries(eid, field, before_step, need)):
-        if as_of != "observed" and not _drift_ok(o.truth, now):
+        if as_of != "observed" and not _drift_ok(o.truth, now, field=field):
             continue
         value = _seen_value(o)
         if numeric and _num(value) is None:
