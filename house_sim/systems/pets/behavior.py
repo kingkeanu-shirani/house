@@ -1167,12 +1167,13 @@ def can_settle(state, pet):
 def settle_pets(w):
     """Awake pets do not start an episode sitting in a doorway's clearance, a one-cell passage, the only gap to a drawer
     or a pocket the robot cannot walk into: each steps to the nearest cell where it blocks nobody (C.settle_spot)."""
-    state = w.s
-    for pid in C.pet_ids(state):
-        pet = state["pets"][pid]
-        if not can_settle(state, pet):
-            continue
-        spot = C.settle_spot(state, pid)
+    for pid in C.pet_ids(w.s):
+        _step_aside(w, pid)
+
+
+def _step_aside(w, pid):
+    if can_settle(w.s, w.s["pets"][pid]):
+        spot = C.settle_spot(w.s, pid)
         if spot is not None:
             w.pet_m(pid)["pos"] = spot
 
@@ -1215,7 +1216,8 @@ def pets_tick(w, dt, tick):
         pet = state["pets"][pid]
         if pet.get("away") or pet.get("escaped") or pet.get("foreign"):
             continue
-        if pet.get("activity") in ("eating", "drinking"):
+        fed = pet.get("activity") in ("eating", "drinking")
+        if fed:
             w.pet_m(pid)["activity"] = "resting"        # over, unless it eats or drinks on this tick
         _needs(w, pid, dt)
         _health(w, pid, dt)
@@ -1225,6 +1227,8 @@ def pets_tick(w, dt, tick):
         if C.is_free(pet):
             _squabble(w, pid, _eat(w, pid, dt, idx, rooms))
             _drink(w, pid, dt, idx, rooms)
+            if fed and state["pets"][pid].get("activity") == "resting":
+                _step_aside(w, pid)         # a full cat does not sit for hours in the only way to the trash can
             if C.behavior(state["pets"][pid], "explores", 1.0) > 0.0:
                 _explore(w, pid, dt, idx, rooms)
             physical.knock_tick(w, pid, dt, rooms)
