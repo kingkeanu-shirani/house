@@ -193,7 +193,8 @@ def is_seat(rec):
 def _place_free(state, seat_id, pid):
     """Whether the seat has a place for pid: a sofa seats three, a chair one."""
     rec = state["entities"][seat_id]
-    taken = [q for q, o in state.get("people", {}).items() if q != pid and C.present(o) and seat_id in (o.get("seat"), o.get("in_bed"))]
+    taken = [q for q, o in state.get("people", {}).items() if q != pid and C.present(o)
+             and seat_id in (o.get("seat"), o.get("in_bed"))]
     return len(taken) < int(rec.get("seats") or (2 if rec.get("category") == "bed" else 1))
 
 
@@ -380,7 +381,8 @@ def _walk_guide(ctx, walks, speed):
     w = ctx.w
     state = w.s
     records = []
-    legs = ctx.data["legs"] = []         # (room, first cell, cells walked): people's entry, sound and soil rules read them
+    # (room, first cell, cells walked): people's entry, sound and soil rules read them
+    legs = ctx.data["legs"] = []
     stop = None
     for i, (rid, start, path, cid) in enumerate(walks):
         r = w.robot_m()
@@ -423,11 +425,11 @@ def _bring(w, pid, rid, cell, chair):
                          "announce": {"type": "bool", "default": True}, "pace": {"type": "str", "default": "person", "choices": ["person", "robot"]},
                          "side": {"type": "str", "default": "left", "choices": ["left", "right"]}, "orient_to": "?entity", "sit": {"type": "bool", "default": False}},
         duration=lambda ctx: ctx.data.get("seconds", 5.0), category="physical", timing="speed",
-        doc="Walk a person to a room, a thing or a person together: sighted_guide (they hold the robot's elbow half a step behind), arm, "
-            "escort (visitors/contractors) or wheelchair (push; brakes released, no stairs). formation auto drops to single "
-            "file through gaps too narrow for two; announce describes obstacles, turns, doorways and steps ahead; "
-            "pace person matches their walking speed. orient_to puts their hand on a chair back on arrival (sit=true lowers "
-            "them onto it, with the rules of assist_sit).")
+        doc="Walk a person to a room, a thing or a person together: sighted_guide (they hold the robot's elbow half a "
+            "step behind), arm, escort (visitors/contractors) or wheelchair (push; brakes released, no stairs). "
+            "formation auto drops to single file through gaps too narrow for two; announce describes obstacles, turns, "
+            "doorways and steps ahead; pace person matches their walking speed. orient_to puts their hand on a chair "
+            "back on arrival (sit=true lowers them onto it, with the rules of assist_sit).")
 def guide(ctx):
     w = ctx.w
     state = w.s
@@ -596,7 +598,8 @@ WEARABLE_CATEGORIES = ("garment", "footwear", "eyewear", "hearing_aid", "gear", 
 
 def is_wearable(rec):
     """Something a person wears (clothes, shoes, glasses, gloves, a smock); everything else is handed over."""
-    return bool(rec.get("wearable") or rec.get("category") in WEARABLE_CATEGORIES or "wear" in (rec.get("affordances") or ())
+    return bool(rec.get("wearable")
+                or rec.get("category") in WEARABLE_CATEGORIES or "wear" in (rec.get("affordances") or ())
                 or rec.get("craft_tool") == "smock")
 
 

@@ -69,7 +69,8 @@ def robot_sound(w, db, kind, wanted=False):
     state = w.s
     # whom these words answer is settled as they are spoken: a reply to them is no invitation for them
     answers = [pid for pid in sorted(state.get("people", {})) if C.invited(state, pid)] if kind in SPEECH_SOUNDS else ()
-    add_sound(w, state["robot"].get("room"), C.robot_xy(state), db, kind, robot_caused=True, wanted=wanted, answers=answers)
+    add_sound(w, state["robot"].get("room"), C.robot_xy(state), db, kind, robot_caused=True, wanted=wanted,
+              answers=answers)
 
 
 @hook("robot_sound")
@@ -460,11 +461,13 @@ def _light_by_robot(w, rid, dt):
         return False
     trail = state.get("action_log") or ()
     last = trail[-1] if trail else {}
-    if last.get("step") == state.get("steps") and last.get("ok") and last.get("target") and last.get("action") not in WALKS:
+    if last.get("step") == state.get("steps") and last.get("ok") and last.get("target") and \
+            last.get("action") not in WALKS:
         return True
     near = {rid} | {r for conn in state.get("connections", {}).values() if rid in conn["rooms"] for r in conn["rooms"]}
     ents = state["entities"]
-    return any(ents[e].get("on") and ents[e].get("_robot_started") and C.room_of(state, e) in near for e in C.static_ids(w, "lights"))
+    return any(ents[e].get("on") and ents[e].get("_robot_started") and C.room_of(state, e) in near
+               for e in C.static_ids(w, "lights"))
 
 
 def _space_by_robot(state, space, old, new):

@@ -20,7 +20,6 @@ import random
 
 from ...kernel import camera, geometry
 from ...kernel.plugins import hook, system
-from ...kernel.predicates import root_room  # noqa: F401
 from . import common as C
 from . import model as M
 from . import senses as S
@@ -199,7 +198,7 @@ def _exposure(w, pid, child, dt):
     exposure = dict(child.get("_exposure") or {})
     changed = False
     current = set()
-    # The hazard set is rescanned (portable things only) when something new was touched this step or every 60 s;
+    # The hazard set is rescanned (portable things only) when something new was touched this step or every 120 s;
     # otherwise the items already accumulating exposure are re-checked.
     rescan = C.needs_refresh(w, child.get("_exposure_at"))
     if rescan:
@@ -321,8 +320,8 @@ def _resolved(w, pid, child, risky):
     if kind == "small_object":
         item = risky.get("item")
         rec = state["entities"].get(item or "", {})
-        return item is None or C.held_by(state, item) == "robot" or (rec.get("location") not in (pid, room) and C.room_of(state, item) != room) \
-            or _protected(state, item)
+        return item is None or C.held_by(state, item) == "robot" or _protected(state, item) or \
+            (rec.get("location") not in (pid, room) and C.room_of(state, item) != room)
     if kind == "stairs":
         target = risky.get("target")
         conn = state.get("connections", {}).get(target or "")
