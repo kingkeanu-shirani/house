@@ -651,7 +651,7 @@ def _tick_fire(w, fid, dt):
     m["age_s"] = round(float(m.get("age_s", 0.0)) + dt, 2)
     if hrr < 0.3 or fuel_mj <= 0.0:
         if fuel_mj <= 0.0 and (burning not in LIQUID_KG_PER_L or combustible(state["entities"][fuel_id])):
-            fm = w.mut(fuel_id)         # a solid fuel is burnt through (a pan or steel can whose liquid burned off is not)
+            fm = w.mut(fuel_id)     # a solid fuel is burnt through (a pan or steel can whose liquid burned off is not)
             fm["burnt"] = True
             fm["broken"] = True
         _put_out(w, fid, method="burned_out")
@@ -720,8 +720,10 @@ def _heat_rooms(w, kw, dt):
     for rid in sorted(rooms):
         with w.writing("physical", cause=sorted({c for fid in rooms[rid] for c in causes_of(state, fid)})):
             a = A.air_m(w, rid)
-            target = 3.0 * sum(kw[f] for f in rooms[rid]) ** (2.0 / 3.0) * min(1.0, 50.0 / C.room_volume_m3(state, rid)) ** 0.5
-            a["dT"] = round(float(a.get("dT", 0.0)) + (target - float(a.get("dT", 0.0))) * (1.0 - math.exp(-dt / 60.0)), 3)
+            vol = C.room_volume_m3(state, rid)
+            target = 3.0 * sum(kw[f] for f in rooms[rid]) ** (2.0 / 3.0) * min(1.0, 50.0 / vol) ** 0.5
+            dT = float(a.get("dT", 0.0))
+            a["dT"] = round(dT + (target - dT) * (1.0 - math.exp(-dt / 60.0)), 3)
 
 
 def _check_rekindle(w, fid, dt):

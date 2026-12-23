@@ -282,14 +282,14 @@ class FireSpread(unittest.TestCase):
                 fid = ignite(lab, "can", 60.0)
                 lab.wait(600)
                 self.assertEqual((lab.ent(fid)["stage"], lab.ent("can")["liquid_l"]), ("out", 0.0))
-                self.assertEqual((bool(lab.ent("can").get("burnt")), bool(lab.ent("can").get("broken"))), (burnt, burnt))
+                self.assertEqual({bool(lab.ent("can").get(k)) for k in ("burnt", "broken")}, {burnt})
 
     def test_a_small_fire_beside_a_big_one_never_cools_the_room(self):
         def heat(*kw):
             """The hot layer (K) after two minutes of the fires a, b, ... of these steady sizes."""
             names = "ab"[:len(kw)]
-            lab = Lab(extra={n: thing((3 + 5 * i, 3 + 5 * i), peak_kw=kw[i], fuel_kg=80.0) for i, n in enumerate(names)},
-                      robot=dict(self.ROBOT))
+            fuels = {n: thing((3 + 5 * i, 3 + 5 * i), peak_kw=kw[i], fuel_kg=80.0) for i, n in enumerate(names)}
+            lab = Lab(extra=fuels, robot=dict(self.ROBOT))
             for i, name in enumerate(names):
                 ignite(lab, name, kw[i])
             lab.wait(120)
@@ -487,8 +487,10 @@ class HouseAlarms(unittest.TestCase):
                 env, rid = self.house(0, "smoke_alarm_hardwired_1",
                                       lambda ents, rec: rec.update(_sounder_ok=horn))
                 ents = env.world.s["entities"]
+                group = ents["smoke_alarm_hardwired_1"]["interconnect"]
+                self.assertTrue(group)
                 others = [e for e, r in sorted(ents.items()) if e != "smoke_alarm_hardwired_1" and
-                          r.get("interconnect") and r["interconnect"] == ents["smoke_alarm_hardwired_1"]["interconnect"]]
+                          r.get("interconnect") == group]
                 self.assertTrue(others)
                 self.fill(env, rid, smoke=0.3)
                 env.step("wait", seconds=10)
