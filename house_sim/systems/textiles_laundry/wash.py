@@ -851,6 +851,14 @@ def washer_door_lock(ctx):
         raise ActionError("The door is still locked; wait for the lock light to go out", "precondition")
 
 
+@before("start", order=80)
+def washer_restarted(ctx):
+    """A program named on a paused washer starts a new wash: the one it was in ends there, with what it did."""
+    target, rec = _washer_target(ctx)
+    if target and ctx.args.get("program") and rec.get("_cycle") and rec["appliance"].get("state") == "paused":
+        finish_wash(ctx.w, target, dict(rec["_cycle"]), completed=False)
+
+
 @after("open", order=80)
 def washer_opened_mid_cycle(ctx, result):
     """The door opens on a paused wash: what is in the drum has had its part of the cycle so far."""

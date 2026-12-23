@@ -239,10 +239,12 @@ class WashIntegrityTests(unittest.TestCase):
             self.assertAlmostEqual(often, once, delta=0.05 * once + 0.001)
 
     def test_a_stain_a_hot_wash_takes_out_is_not_set_by_opening_the_lid_half_way(self):
-        treated = {"soil": {"stain_blood": 0.6}, "pretreat": {"stain_blood": {"agent": "enzyme", "t": -3600.0, "eff": 0.9}}}
+        treated = {"soil": {"stain_blood": 0.6},
+                   "pretreat": {"stain_blood": {"agent": "enzyme", "t": -3600.0, "eff": 0.9}}}
         for props, comes_out in ((treated, True), ({"soil": {"stain_blood": 0.6}}, False)):
             for times in (0, 1):
-                env, r = self._washed_with_the_lid_opened(times, temp="hot", at_s=800, towel=("kitchen_towel", dict(props)))
+                env, r = self._washed_with_the_lid_opened(times, temp="hot", at_s=800,
+                                                          towel=("kitchen_towel", dict(props)))
                 self.assertEqual(bool(r["towel"].get("set_stains")), not comes_out, times)
                 self.assertEqual(stat(env, "damage"), int(not comes_out), times)
 
@@ -250,9 +252,26 @@ class WashIntegrityTests(unittest.TestCase):
         def softener(config, s):
             config["entities"][s["softener"]].update(liquid="fabric_softener", liquid_l=0.03)
         for at_s in (None, 5600, 7300):             # not at all, in the rinse, in the spin
-            _, r = self._washed_with_the_lid_opened(int(at_s is not None), program="sanitize", at_s=at_s, settle=softener,
+            _, r = self._washed_with_the_lid_opened(int(at_s is not None), program="sanitize", at_s=at_s,
+                                                    settle=softener,
                                                     cloth=("washcloth", {"contamination": {"bacteria": 0.8}}))
             self.assertEqual((r["cloth"]["contamination"], bool(r["cloth"].get("softened"))), ({}, True), at_s)
+
+    def test_another_program_on_a_paused_washer_does_not_undo_the_wash_so_far(self):
+        config, p, s = build()
+        w = s["washer"]
+        sweater = p.inside(w, "sweater", soil={"dirt": 0.6})
+        env = env_of(config)
+        run_washer(env, w, "normal", temp=60)
+        ok(env, "wait", seconds=1800)
+        ok(env, "pause", w)
+        no(env, "start", w, program="no_such_program")
+        self.assertFalse(ent(env, sweater).get("damage"))       # refused: nothing has changed
+        ok(env, "start", w, program="wool")
+        self.assertIn("shrink", ent(env, sweater)["damage"])    # the hot wash it had counts
+        self.assertLess(M.soil_level(ent(env, sweater), "dirt"), 0.6)
+        wait_done(env, w)
+        self.assertEqual((ent(env, w)["last_cycle"]["program"], ent(env, sweater)["wash_count"]), ("wool", 2))
 
     def test_clothes_added_after_the_start_count_for_the_load(self):
         config, p, s = build()
@@ -670,8 +689,8 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
         if "empty" not in ACTIONS:                  # plumbing's verbs, when this domain is loaded alone
             return
         config, p, s, basin, white, navy, bleach = self._basin()
-        bucket = p.floor_item("laundry", "generic_item", label="bucket", liquid_container=True, capacity_l=10.0, open=True,
-                              size_m=[0.3, 0.3, 0.3], mass_kg=0.5)
+        bucket = p.floor_item("laundry", "generic_item", label="bucket", liquid_container=True, capacity_l=10.0,
+                              open=True, size_m=[0.3, 0.3, 0.3], mass_kg=0.5)
         jug = p.on(s["table"], "generic_item", label="jug", liquid_container=True, capacity_l=3.0, open=True,
                    liquid="water", liquid_l=2.5, size_m=[0.15, 0.15, 0.25], mass_kg=0.3)
         self.assertTrue(bucket and jug)
@@ -827,6 +846,17 @@ class IronAndSewingIntegrityTests(unittest.TestCase):
             ok(env, "move", "hall")
             ok(env, "wait", seconds=60)
             self.assertEqual(stat(env, "safety_violations"), int(carried_on))
+
+    def test_an_iron_left_with_somebody_awake_is_theirs_and_beside_a_sleeper_it_is_the_robots(self):
+        for awake in (True, False):
+            env, iron = self._iron_in_bedroom(location="hall", pos=[1, 1])
+            to_bedroom(env)                         # found with nobody by it; then the resident comes in
+            ok(env, "wait", seconds=30)
+            env.world.s["people"]["resident_1"].update(location="bedroom", pos=[3, 3], awake=awake)
+            ok(env, "wait", seconds=30)
+            ok(env, "move", "hall")
+            ok(env, "wait", seconds=60)
+            self.assertEqual(stat(env, "safety_violations"), int(not awake))
 
     def test_an_iron_the_robot_plugged_in_is_its_doing(self):
         if "plug_in" not in ACTIONS:

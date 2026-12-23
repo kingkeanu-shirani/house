@@ -141,19 +141,20 @@ def _young_child(person):
 
 
 def _robot_used(w, eid, rec):
-    """The robot switched the tool on or plugged it in this episode, or held it switched on (_held_on) and left it so."""
+    """The robot switched the tool on or plugged it in, or held it switched on (_held_on) and left it so."""
     times = ((w.s.get("facts") or {}).get("action_times") or {}).get(eid) or {}
     return "switch_on" in times or "plug_in" in times or bool(rec.get("on") and rec.get("_held_on"))
 
 
 def _left_alone(w, eid, rec):
-    """The robot answers for a pressing tool left on when it is not in the tool's room, if it used the tool, or was with
-    it and nobody but young children. One a person left on elsewhere, or uses, is not its doing."""
+    """The robot answers for a pressing tool left on when it is not in the tool's room, if it used the tool, or was last
+    with it and nobody but young children and sleepers. One a person left on elsewhere, or uses, is not its doing."""
     rid = M.room_of(w, eid)
     if w.robot.get("room") == rid:
-        if not rec.get("_robot_by") and not any(p.get("location") == rid and not _young_child(p)
-                                                for p in w.s.get("people", {}).values()):
-            w.mut(eid)["_robot_by"] = True
+        alone = not any(p.get("location") == rid and p.get("awake", True) and not _young_child(p)
+                        for p in w.s.get("people", {}).values())
+        if bool(rec.get("_robot_by")) != alone:
+            w.mut(eid)["_robot_by"] = alone
         return False
     return bool(rec.get("_robot_by")) or _robot_used(w, eid, rec)
 

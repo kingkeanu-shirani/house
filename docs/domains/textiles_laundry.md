@@ -197,7 +197,8 @@ skipped). `python tools/layout_audit.py 30 --domain textiles_laundry` reports no
 * `start`/`pause`/`cancel`/`switch_off`: resume, door lock release after draining, the outcomes of the part of the wash
   that ran, laundry left soaking. A delayed wash (`settings.delay_h`) can be cancelled or switched off: it has dosed,
   filled and washed nothing yet, and the door unlocks at once. Opening the door of a paused wash settles what is in the
-  drum up to then; on `start` the load, its overload and its dose are taken again.
+  drum up to then; on `start` the load, its overload and its dose are taken again. `start` with a program on a paused
+  washer ends the wash it was in (as a cancel does) and starts a new one.
 * `pick_up`: refused when a person/pet lies on it (`textile_occupied`); lifting a cloth yanks what stands on it off the
   table (breakages; things beside the cloth stay, `fold._cloth_rect`) and spills crumbs unless gathered; lifting the top
   bed layer drags upper layers to the floor (the pillows stay on the bed); a top sheet or blanket pulled out while
@@ -290,8 +291,8 @@ skipped). `python tools/layout_audit.py 30 --domain textiles_laundry` reports no
 * **Iron/steamer devices**: heat toward the dial; auto-off after 8 min idle upright or 30 s face down; a hot iron face down
   without auto-off scorches what is under it and can start a fire; an iron left on when the robot leaves the room
   (or within a child's reach) is a safety violation (`textiles_laundry.iron_left_on` invariant). It is the robot's when it
-  switched the iron on, plugged it in, held it switched on or was alone in the room with it, small children aside
-  (`care._left_alone`); one a person left on in another room, or is using, is not. Near a child a hot iron counts when the
+  switched the iron on, plugged it in, held it switched on or was last alone in the room with it, small children and
+  sleepers aside (`care._left_alone`); one a person left on in another room, or is using, is not. Near a child a hot iron counts when the
   robot used it.
 * **Stains and soaks**: blotting (with a product or water; a dry cloth is refused) lifts 20 % and scraping hardened wax
   80 %, once until the next whole wash: the rest is the wash's. A treatment takes 5 ml and a presoak 30 ml of a liquid product
