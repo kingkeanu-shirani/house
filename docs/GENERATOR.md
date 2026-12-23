@@ -154,11 +154,10 @@ backpack) count instead of being duplicated; `has_phone` and `reachable_by_phone
   (or 0.6 for a toddler), and one material and colour per set of dining chairs.
 
 Everything is placed through `Placer` with access kept (strict for furniture, no plain-route fallback for floor items).
-A type the registry lacks (today: `sofa_cushion`, `coaster`, `candle`, `ottoman`, `indoor_mat`, `handbag`,
-`stroller`, `diaper_bag`) or a piece that fits nowhere is skipped and reported as a layout-audit note (`note gen2 ...`
-in the `report` list), never forced; the owner domain adds the type. Passports wait for a `document_box` type the same
-way: until it exists they go to the office filing cabinet, else the primary bedroom's top dresser drawer, else the
-kitchen junk drawer.
+A type the registry lacks (today only the indoor mat's, `indoor_mat` or `entry_mat`) or a piece that fits nowhere is
+skipped and reported as a layout-audit note (`note gen2 ...` in the `report` list), never forced; the owner domain adds
+the type. Passports go to the office's document box when there is one, else the office filing cabinet, else the primary
+bedroom's top dresser drawer, else the kitchen junk drawer.
 
 ### Exterior steps
 
