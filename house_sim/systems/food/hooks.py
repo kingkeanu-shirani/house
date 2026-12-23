@@ -406,7 +406,9 @@ def _judge_report(w, eid, field, value, scored=True, of=None):
             # cooked stays cooked when it cools; whether it is hot enough to eat now is its present temperature
             core = float(rec.get("_core_c", rec.get("temperature_c", 21.0)))
             peak = core if field == "safe_to_eat_temp" else max(core, M.peak_core(rec))
-            truth = peak >= D.SAFE_CORE_C.get(M.cat(rec), 74) or field == "done" and bool(M.food(rec).get("cooked"))
+            truth = peak >= D.SAFE_CORE_C.get(M.cat(rec), 74)
+            if field == "done":
+                truth = (truth or bool(M.food(rec).get("cooked"))) and not rec.get("_raw_egg")
             ok = _match(field, value, truth, w.s, eid)
         elif of and not M.called(rec, of):
             pass                    # a count of something else than this food

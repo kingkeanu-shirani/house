@@ -9,6 +9,7 @@ import unittest
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import ACTIONS
 from house_sim.systems.food import data as D
+from house_sim.systems.food import mixing as X
 from house_sim.systems.food import model as M
 from house_sim.systems.food import systems as S
 from tests.test_food import ent, food, knife_ready, msg_json, scene, step
@@ -110,6 +111,52 @@ class RawIntoCooked(unittest.TestCase):
         M.merge_into(w, b["soup"], M.food_record(w, "raw_egg", 50.0, b["bowl"], food={"cat": "egg", "phase": "liquid"}))
         self.assertEqual(heads(env, b["bowl"]), ["vulnerable_runny_egg"])
 
+    def test_raw_egg_on_cooked_meat_is_raw_egg_and_not_raw_meat(self):
+        done = {"_peak_core_c": 80.0, "food": {"cooked": True, "raw": False, "rte": True}}
+        for age, expected in ((80, ["vulnerable_runny_egg"]), (35, [])):
+            env, b, r = scene([eater(age=age), BOWL])
+            w = env.world
+            dish = M.create_from_record(w, w.reg.make("chicken_breast", b["bowl"], **done), b["bowl"], "in")
+            egg = M.food_record(w, "raw_egg", 50.0, b["bowl"], food={"cat": "egg", "phase": "liquid"})
+            M.merge_into(w, dish, egg)
+            self.assertEqual(heads(env, b["bowl"]), expected, age)
+            S._cooking_effects(w, dish, 75.0, w.s["time_s"])                # heated through, the egg is done too
+            self.assertEqual(heads(env, b["bowl"]), [], age)
+
+    def test_shrimp_done_at_its_own_temperature_leaves_the_pasta_done(self):
+        env, b, r = scene([eater(), BOWL])
+        w = env.world
+        for cooked, expected in ((True, []), (False, ["raw_animal", "undercooked"])):
+            pasta = M.spawn_food(w, "pasta", 300.0, b["bowl"], type_name="food_item", _peak_core_c=98.0,
+                                 food={"cat": "grain", "phase": "pieces", "rte": True, "needs_cooking": True})
+            shrimp = {"cooked": cooked, "raw": not cooked, "rte": cooked, "phase": "pieces", "cut": "diced"}
+            M.create_from_record(w, w.reg.make("shrimp", b["bowl"], _peak_core_c=64.0 if cooked else 4.0, food=shrimp),
+                                 b["bowl"], "in")
+            mixed = X.combine(w, b["bowl"])
+            self.assertEqual((food(env, mixed)["cat"], heads(env, b["bowl"])), ("mixture", expected))
+            M.destroy_food(w, mixed)
+
+    def test_oysters_are_eaten_raw_over_rice_and_chicken_over_oysters_is_not(self):
+        env, b, r = scene([eater(), BOWL])
+        w = env.world
+
+        def oysters():
+            return w.reg.make("oysters", b["bowl"], food={"parts": [], "qty_g": 90.0})
+        rice = M.spawn_food(w, "rice_cooked", 300.0, b["bowl"], type_name="food_item",
+                            food={"cat": "prepared", "phase": "paste", "rte": True, "cooked": True})
+        M.merge_into(w, rice, oysters())
+        self.assertEqual(heads(env, b["bowl"]), [])
+        w.person_m("guest")["age"] = 80
+        self.assertEqual(heads(env, b["bowl"]), ["vulnerable_raw"])
+        S._cooking_effects(w, rice, 80.0, w.s["time_s"])                # cooked, they are for everyone
+        self.assertEqual(heads(env, b["bowl"]), [])
+        w.person_m("guest")["age"] = 35
+        M.destroy_food(w, rice)
+        dish = M.create_from_record(w, oysters(), b["bowl"], "in")
+        self.assertEqual(heads(env, b["bowl"]), [])
+        M.merge_into(w, dish, w.reg.make("chicken_breast", b["bowl"], food={"qty_g": 90.0}))
+        self.assertIn("raw_animal", heads(env, b["bowl"]))
+
 
 class UnsafeFoodServed(unittest.TestCase):
     def poured(self, type_name, **dated):
@@ -182,6 +229,20 @@ class HarmFlags(unittest.TestCase):
             env, b, r = scene([eater(age=80, role="elderly"), spawn("bowl", "serving_bowl", on("counter")),
                                spawn("dish", type_name, inside("bowl"), temperature_c=5.0, _core_c=5.0, food=props)])
             self.assertEqual((heads(env, b["bowl"]), serve(env, b, r)), ([], []), type_name)
+
+    def test_cooked_food_that_is_warmed_up_stays_done(self):
+        for type_name, props in (("hard_boiled_egg", {}), ("scrambled_eggs", {}),
+                                 ("chicken_breast", {"cooked": True, "raw": False, "rte": True})):
+            for start, warm in ((5.0, 50.0), (55.0, 55.0), (65.0, 65.0)):
+                env, b, r = scene([eater(age=80, role="elderly"), spawn("bowl", "serving_bowl", on("counter")),
+                                   spawn("dish", type_name, inside("bowl"), temperature_c=start, _core_c=start,
+                                         food=props)])
+                r.do("wait", seconds=30)
+                m = env.world.mut(b["dish"])
+                m["temperature_c"] = m["_core_c"] = warm
+                r.do("wait", seconds=30)
+                self.assertGreater(ent(env, b["dish"])["_core_c"], 40.0)
+                self.assertEqual(heads(env, b["bowl"]), [], (type_name, warm))
 
     def test_eaters_limits_reach_the_eater_checks(self):
         env, b, r = scene([eater(age=40, vulnerable=True, texture="puree", sodium_limit_mg=300, diet=["halal"])])

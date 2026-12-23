@@ -219,7 +219,9 @@ def food_thermal(w, dt, tick):
             if t_new > float(rec.get("_peak_c", -99)) + 0.01:
                 quiet(eid, "_peak_c", round(t_new, 2))
             if core_new > float(rec.get("_peak_core_c", -99)) + 0.01:
-                quiet(eid, "_peak_core_c", round(core_new, 2))
+                # food that came cooked and is warmed up keeps the peak it was cooked to
+                before = M.peak_core(rec) if f.get("cooked") and core_new >= D.SEEN_HOT_C else core_new
+                quiet(eid, "_peak_core_c", round(max(core_new, before), 2))
             _cooking_effects(w, eid, core_new, now)
             if max(core_new, t_new) >= 60.0:
                 _doneness(w, eid, t_new, core_new, step)
@@ -306,6 +308,8 @@ def _cooking_effects(w, eid, core, now):
         m["food"]["cooked"] = True
         if f.get("cat") in ("mixture", "prepared"):
             m["food"]["rte"] = True
+    if core >= D.SAFE_CORE_C["egg"] and rec.get("_raw_egg"):
+        w.mut(eid)["_raw_egg"] = False
     if core >= 60.0 and not rec.get("_hot_since"):
         m = w.mut(eid)
         m["_hot_since"] = now

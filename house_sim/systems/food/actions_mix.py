@@ -960,6 +960,7 @@ def coat(ctx):
     portion, used = M.take(w, cid, grams)
     coverage *= min(1.0, used / (ENOUGH * min(needed, 0.1 * M.qty(trec))))
     m = w.mut(tid)
+    M.join_doneness(m, portion)
     mf = m["food"]
     layers = list(mf.get("layers", []))
     layers.append({"kind": ck, "_src": cid, "coverage": round(coverage, 3), "g": round(used, 2), "method": method,
@@ -979,8 +980,6 @@ def coat(ctx):
         mf["acid_treated"] = True
     if ck in ("dressing", "vinaigrette") and mf.get("cat") == "leafy_green":
         mf["dressed"] = True
-    if M.is_raw_animal(w.ent(cid)) or M.food(w.ent(cid)).get("has_raw_animal"):
-        mf["has_raw_animal"] = True
     M.contact(w, tid, cid, 0.6)
     out.update({"coverage": round(coverage, 3), "used_g": round(used, 2), "_subject": cid,
                 "layers": [P.layer_name(ctx.env, l) for l in layers] if ctx.realistic else [l["kind"] for l in layers]})

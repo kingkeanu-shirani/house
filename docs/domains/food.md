@@ -133,7 +133,8 @@ Hidden truth (underscore keys, never shown to the robot; use them in success pre
 (fridge free volume), `_salt_pct`, `_liquid_pct`, `_date_label_late`, `_info_lost`, `_packaging_ok`,
 `_protective_removed`, `_weak_yolk`, `_pin_bones`, `_bulging`, `_leaking`, `_defect`, `_fat_g` and `_solids_g` (what went
 down a sink's drain), `_smoking`, `_shaken_s` (when a carbonated drink was last shaken), `_frozen_s` (time a leftover has
-spent frozen solid), `_opened_on` / `_opened_life_days` (a portion's opened package), `_food_odor` (odor text). Thermal bookkeeping: `_tt` (time of the last temperature update), `_amb` (ambient then),
+spent frozen solid), `_opened_on` / `_opened_life_days` (a portion's opened package), `_raw_egg` (a mix holds egg that never reached
+71 C), `_food_odor` (odor text). Thermal bookkeeping: `_tt` (time of the last temperature update), `_amb` (ambient then),
 `_tfast` (updated every substep). Food-owned top-level section `_food_sys`: `thermal_full_t`, `air` (bowls turned into
 ice/cold-water baths at runtime), `labeled` (entities that received a handwritten label).
 `contamination` (a `secret_fields` dict) holds tags: `raw_meat`, `bacteria`, `allergen_<x>`, `chemical`, `kosher_meat`,

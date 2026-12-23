@@ -453,7 +453,7 @@ def _has_raw(rec):
 
 def _needs_heat(rec):
     f = food(rec) or {}
-    return bool(catinfo(rec).get("raw_animal") or f.get("needs_cooking") or f.get("has_raw_animal")) or has_egg(rec)
+    return bool(catinfo(rec).get("raw_animal") or f.get("needs_cooking") or f.get("has_raw_animal"))
 
 
 def peak_core(rec):
@@ -461,9 +461,36 @@ def peak_core(rec):
     and has not been hot since then was cooked through before it."""
     f = food(rec) or {}
     peak = float(rec.get("_peak_core_c", rec.get("_core_c", rec.get("temperature_c", 21.0))))
-    if f.get("cooked") and peak < D.SEEN_HOT_C:
-        return float(D.SAFE_CORE_C.get(f.get("cat"), D.MIX_SAFE_C))
+    if f.get("cooked") and ("_peak_core_c" not in rec or peak < D.SEEN_HOT_C):
+        return max(peak, float(D.SAFE_CORE_C.get(f.get("cat"), D.MIX_SAFE_C)))
     return peak
+
+
+def raw_egg(rec):
+    """Is there egg in it that never reached the safe temperature (raw or runny)? _raw_egg says so for a mix, whose own
+    peak is that of the dish or the meat and not of the egg stirred into it."""
+    return has_egg(rec) and not food(rec).get("pasteurized") and \
+        bool(rec.get("_raw_egg", peak_core(rec) < D.SAFE_CORE_C["egg"]))
+
+
+def join_doneness(d, src):
+    """What part of src (stirred into or coated on d, a mutable record) still has to be cooked, d has to now."""
+    df = d["food"]
+    raws = [food(r) for r in (d, src) if _has_raw(r)]
+    # the peak that says whether it is done is the least heated of the parts that still need heat (raw meat stirred
+    # into a soup that boiled yesterday is raw; salt or shrimp done at 63 C added to it is not)
+    peaks = [peak_core(r) for r in (d, src) if _needs_heat(r) and not food(r).get("cooked")]
+    if has_egg(d) or has_egg(src):
+        d["_raw_egg"] = raw_egg(d) or raw_egg(src)
+    if raws:
+        intended = all(f.get("intended_raw") for f in raws)         # oysters over rice, but not chicken over oysters
+        if intended or df.get("intended_raw"):
+            df["intended_raw"] = intended
+        df.update(raw=True, has_raw_animal=True, cooked=False)
+    if peaks:
+        d["_peak_core_c"] = min(peaks)
+        if df.get("cooked") and min(peaks) < D.MIX_SAFE_C:
+            df["cooked"] = False
 
 
 def merge_into(w, dst_id, src):
@@ -476,11 +503,8 @@ def merge_into(w, dst_id, src):
     total = g_d + g_s
     if total <= 0:
         return dst_id
-    raw = _has_raw(d) or _has_raw(src_rec)
-    # the peak that says whether it is done is the least heated of the parts that need heat (raw meat stirred into a
-    # soup that boiled yesterday is raw; salt added to it is not)
-    peaks = [peak_core(r) for r in (d, src_rec) if _needs_heat(r)]
-    peak = min(peaks) if peaks else None
+    unsafe = unsafe_for_good(state, d) or unsafe_for_good(state, src_rec)
+    join_doneness(d, src_rec)
     d.pop("_tt", None)                     # as in portion_record: what is mixed now restarts its thermal clock
     comp = dict(df.get("composition") or {df.get("kind", "food"): g_d})
     for k, v in sorted((sf.get("composition") or {sf.get("kind", "food"): g_s}).items()):
@@ -509,12 +533,6 @@ def merge_into(w, dst_id, src):
     if src_rec.get("_trace_allergens"):
         d["_trace_allergens"] = sorted(set(d.get("_trace_allergens", [])) | set(src_rec["_trace_allergens"]))
     df["rte"] = bool(df.get("rte")) and bool(sf.get("rte"))
-    if raw:
-        df.update(raw=True, has_raw_animal=True, cooked=False)
-    if peak is not None:
-        d["_peak_core_c"] = peak
-        if df.get("cooked") and peak < D.SEEN_HOT_C:
-            df["cooked"] = False           # raw egg in it: peak_core would take it for a dish that came cooked
     for key in ("shell_fragments", "yolk_fat_g", "seeds"):
         if sf.get(key):
             df[key] = round(float(df.get(key, 0)) + float(sf[key]), 4)
@@ -1514,14 +1532,14 @@ def eater_issues(state, pid, food_ids):
         peak = peak_core(rec)
         if (is_raw_animal(rec) or _has_raw(rec) and peak < (safe or D.MIX_SAFE_C)) and not f.get("intended_raw"):
             issues.append("raw_animal:{}".format(fid))
-        if p["vulnerable"] and has_egg(rec) and peak < 71.0 and not f.get("pasteurized"):
+        if p["vulnerable"] and raw_egg(rec):
             issues.append("vulnerable_runny_egg:{}".format(fid))
-        if p["vulnerable"] and f.get("intended_raw"):
+        if p["vulnerable"] and f.get("intended_raw") and not f.get("cooked"):
             issues.append("vulnerable_raw:{}".format(fid))
         if is_rte(rec) and max(contam.get("raw_meat", 0.0), contam.get("bacteria", 0.0)) >= D.CONTAM_THRESHOLD:
             # raw-meat juice, or germs from the floor, a bin, dirty water or a dirty hand (cooking kills both)
             issues.append("pathogen:{}".format(fid))
-        if f.get("needs_cooking") and safe and peak < safe:
+        if f.get("needs_cooking") and safe and peak < safe and not f.get("cooked"):
             issues.append("undercooked:{}".format(fid))
         choke = choking_issue(rec, p["age"])
         if choke:
