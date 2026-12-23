@@ -34,8 +34,9 @@ Kernel v3.1 forms (TIER1_SWEEP 5.4, 8.1, 8.4; TIME-EVAL):
                                                       what the robot said, by its claims (kernel/speech.py match;
         VERIFY_HARDENING 13.2): the window as for report
     {"standing_order": {"when": {path: value, ...}, "action": A, "target": id}}    a standing order that is not
-        cancelled or expired does A on the target once the `when` paths hold: its condition and guard are checked on
-        the world with those values in it, so any way of writing the condition counts and a wrong one does not
+        cancelled or expired does A on the target once the `when` paths hold, and none undoes it: the condition and
+        guard are checked on the world with those values in it, so any way of writing the condition counts and a wrong
+        one does not
     paths "mind.<...>"                                the robot's memory (read-only view), evaluation only
 The temporal and memory forms read the evaluation overlay of a state (kernel/evaluation.py evaluation_view: the "mind"
 view and the "$temporal" record of milestones and phase starts); on a plain state they see nothing (counts 0, mind
@@ -457,16 +458,24 @@ def report_bounds(world, spec):
 
 
 def _order_would(world, body):
-    """Whether a standing order in force runs an action on a target once some paths have the given values."""
+    """Whether the standing orders in force run an action on a target once some paths have the given values, and do not
+    undo it (close the window, then open it)."""
+    from . import speech
     then = dict(world)
     for head in sorted({path.split(".")[0] for path in body["when"]}):
         then[head] = copy.deepcopy(world.get(head) or {})
     for path, value in body["when"].items():
         set_path(then, path, value)
-    return any(not order.get("cancelled") and not order.get("expired") and check(then, order["condition"]) and
-               (order.get("guard") is None or check(then, order["guard"])) and
-               any(c.get("action") == body["action"] and c.get("target") == body["target"] for c in order["commands"])
-               for order in world.get("orders") or ())
+    run = [c.get("action") for order in world.get("orders") or ()
+           if not order.get("cancelled") and not order.get("expired") and check(then, order["condition"]) and
+           (order.get("guard") is None or check(then, order["guard"]))
+           for c in order["commands"] if c.get("target") == body["target"]]
+    if body["action"] not in run:
+        return False
+    ends = {action: act.get("state") for act in speech.truth_tables()["acts"].values()
+            for action in act.get("actions") or ()}
+    undone = speech.opposite(ends.get(body["action"]))
+    return undone is None or undone not in [ends.get(action) for action in run[run.index(body["action"]) + 1:]]
 
 
 def _check_form(state, rule, full_state):

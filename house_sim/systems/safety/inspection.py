@@ -378,7 +378,7 @@ def score_report(ctx, result):
         return
     target = ctx.args.get("target")
     field = ctx.args.get("field")
-    if field not in SAFETY_FIELDS:
+    if field not in SAFETY_FIELDS or ctx.data.get("said_nothing"):
         return
     value = _normalize(ctx.args.get("value"))
     if field == "depth_cm":

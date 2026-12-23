@@ -45,7 +45,7 @@ def _mirror(ctx, result):
                 _judged(w, eid, "condition", _judge_condition(w, eid, issue if damaged else "ok"))
         return
     target, field, value = ctx.args.get("target"), ctx.args.get("field"), ctx.args.get("value")
-    if target is None or field is None:
+    if target is None or field is None or ctx.data.get("said_nothing"):
         return
     C.mirror_report(w, target, field, value)
     judge = REPORT_JUDGES.get(field)

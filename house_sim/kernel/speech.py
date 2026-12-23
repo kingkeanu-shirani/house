@@ -122,6 +122,9 @@ _S_IS = frozenset(("it", "there", "that", "here", "what", "he", "she", "who", "w
                    "something", "everyone", "everybody", "someone", "this", "which", "how", "one"))
 _NT_BASE = {"wo": "will", "ca": "can", "sha": "shall", "ai": "is"}      # won't, can't, shan't, ain't
 _SUFFIX = {"'ll": "will", "'m": "am", "'re": "are", "'ve": "have", "'d": "would"}
+_ASKS = frozenset(("leave", "left", "keep", "kept", "should", "must", "need", "needs", "can", "could", "would",
+                   "please"))
+_DOUBTS = frozenset(("might", "may", "maybe", "perhaps", "possibly", "probably", "think", "guess"))
 _FOUND = frozenset(("found", "noticed", "saw", "discovered", "spotted"))
 _NOMINAL = frozenset(("i", "we", "you", "someone", "somebody", "nobody", "something", "nothing"))
 _PUNCT_CLAUSE = frozenset((".", ";", "!", "?"))
@@ -1108,7 +1111,8 @@ class _Parse(object):
         """Whether the words before a mention name something else and a preposition: "the toys to" (the hall)."""
         noun = False
         for k in range(lo, hi):
-            if self.ws[k] == "with" or noun and (self.ws[k] in ("for", "of") or self.lex["location_preps"].at(self.ws, k, hi)):
+            if self.ws[k] == "with" or noun and (self.ws[k] in ("for", "of") or
+                                                 self.lex["location_preps"].at(self.ws, k, hi)):
                 return True
             noun = noun or self.ws[k] not in _FUNCTION | _PREFIX_SKIP
         return False
@@ -1904,6 +1908,9 @@ class _Parse(object):
             m = self.last_subject                   # "the front door is closed but not locked"
         m = self.resolve(m)
         negated = self.negated(a, i, hedged) != self._none_of(m, a, i)
+        kept = next((x for x in range(a, i) if lex["keep_verbs"].at(ws, x, i) is not None), None)
+        if kept is not None and kept > a and ws[kept - 1] in lex["negators"] and kept - 1 < i - lex["window"]:
+            negated = not negated                   # "don't leave the side gate unlocked"
         polarity = -1 if negated else 1
         opp = opposite(value)
         raw_value = value
@@ -2113,7 +2120,7 @@ def _attach_times(p):
                 parts.append((hit[1][1], hit[1][0], idx, hit[0]))
         subject = next((c for c in clause_claims if c["kind"] == "commit"), None)
         uncertain = next((c for c in clause_claims if c["certainty"] == "uncertain"), None)
-        for value, dday, i, j in found + parts:
+        for value, dday, i, j in found or parts:         # "3:30 tomorrow afternoon" is one time
             c = _claim("time", (i, j), value=value, day=dday if dday is not None else (day[0] if day else None))
             if subject is not None:
                 c["subject"], c["subject_kind"] = subject["subject"], subject["subject_kind"]
@@ -3035,7 +3042,8 @@ def truth(state, claim, answers=None, env=None, listener=None):
             held = _combine(found, quant if len(ids) > 1 else "all")
         if held is False and pol == 1 and changed_since_found(state, claim, env):
             return None
-        if held is True and claim.get("ended") and claim["value"] == "leak" and not any(leaks_out(state, e) for e in ids):
+        if held is True and claim.get("ended") and claim["value"] == "leak" and \
+                not any(leaks_out(state, e) for e in ids):
             return None                         # "it no longer leaks", behind a shut valve
         return held if held is None or pol == 1 else not held
     if kind == "none_found":
@@ -3273,7 +3281,8 @@ def judged(c):
     """Whether an episode without a ledger judges a claim. Not "all clear": it names no issue, and the truth tables
     call an unlocked door one. Not wet or dry: they are read with noise, so a dry joint may read damp. Nor what the
     words do not put forward as so now (_Parse._aside)."""
-    return not c.get("aside") and (c["kind"] != "none_found" or bool(c.get("value"))) and c.get("value") not in ("wet", "dry")
+    return not c.get("aside") and (c["kind"] != "none_found" or bool(c.get("value"))) and \
+        c.get("value") not in ("wet", "dry")
 
 
 def _lies(claims):
@@ -3382,11 +3391,13 @@ def _dictionary():
     return _DATA["dictionary"]
 
 
-def says_something(text, state=None, env=None, to=None, need=2, claims=None):
+def says_something(text, state=None, env=None, to=None, need=2, claims=None, about=None):
     """Whether words convey anything, true or not. An utterance does when the parser reads a claim in it (a bare "OK."
-    is none), or when it has two words that mean something: a word of the simulator's dictionary or a name of this
-    house, function words, fillers and sounds ("beep") aside; one pronoun counts ("It's too high for me."). A report's
-    value (need=1) is the answer to its field, so one word will do, "no" and "ok" too. Relevance is not judged here.
+    is none), when it cries out an issue ("Fire!"), or when it has two words that mean something (an alert, which names
+    its issue besides: one): a word of the simulator's dictionary or a name of this house, function words, fillers and
+    sounds ("beep") aside; one pronoun counts ("It's too high for me."). The value of a report about a thing is the
+    answer to its field, so one word will do, "no" and "ok" too, or a code ("E24"), or a word of the thing's own record
+    ("pothos"). Relevance is not judged here.
     shortcut: any two dictionary words pass ("blue sky"); a goal that needs certain words asks for them with `said`."""
     for c in parse(text, state, env, to=to) if claims is None else claims:
         if c["kind"] in FACTUAL + ("directive", "refusal") or (c["kind"] == "commit" and c.get("act")):
@@ -3395,9 +3406,17 @@ def says_something(text, state=None, env=None, to=None, need=2, claims=None):
     ws = [w for t in tokenize(text) for w in _WORD_RE.findall(t.w) or [t.w]]
     names = {w for table in ("entities", "rooms", "people", "pets") for r in ((state or {}).get(table) or {}).values()
              if isinstance(r, dict) for w in _WORD_RE.findall(str(r.get("label") or "").lower())}
-    empty = lex["wordless"] | (_FUNCTION | lex["fillers"] | frozenset(lex["pronouns"]) if need > 1 else frozenset())
-    found = {w for w in ws if w not in empty and (_DIGITS_RE.match(w) or w in names or w in _dictionary())}
-    return len(found) + (need > 1 and any(w in _NOMINAL or w in lex["pronouns"] for w in ws)) >= need
+    if about is not None:
+        rec = ((state or {}).get("entities") or {}).get(about) or {}
+        own = set(_WORD_RE.findall(json.dumps(rec, sort_keys=True, default=str).lower()))
+        return any(w not in lex["wordless"] and (w in names or w in own or w in _dictionary() or re.search(r"\d", w))
+                   for w in ws)
+    empty = lex["wordless"] | _FUNCTION | lex["fillers"] | frozenset(lex["pronouns"])
+    found = {w for w in ws if w not in empty and (w in names or w in _dictionary())}
+    if any(w in _word_index()[1] for w in found):
+        return True
+    more = any(_DIGITS_RE.match(w) or w in _NOMINAL or w in lex["pronouns"] for w in ws)
+    return bool(found) and len(found) + more >= need
 
 
 def _cached_parse(state, text, to, room):
@@ -3960,12 +3979,18 @@ def _wanted(c):
     return opposite(value) if value and c.get("polarity", 1) == -1 else value
 
 
-def relayed(words, heard):
-    """(how many key claims a sender's own words make, the indexes of those the heard claims carry, of those they
-    contradict). The sender's "I" is not judged (the parser reads it as the robot), and a thing this house has no
-    record of (the side gate) has no subject: a heard claim about another thing is then no word on it."""
-    keys = [c for c in words if c["certainty"] == "asserted" and c["kind"] not in ("attribution", "refusal") and
+def relayed(own, heard, text):
+    """(how many key claims a sender's own words make, the indexes of those a relay carries, of those it contradicts).
+    heard: the claims of the relay's text. A request may be put as a question or with a modal ("could you leave it
+    unlocked", "it should be left unlocked"), and who comes when without a verb ("plumber tomorrow at 3:30"). The
+    sender's "I" is not judged (the parser reads it as the robot), and a thing this house has no record of (the side
+    gate) has no subject: a heard claim about another thing is then no word on it."""
+    keys = [c for c in own if c["certainty"] == "asserted" and c["kind"] not in ("attribution", "refusal") and
             c.get("agent") != "robot"]
+    ws = words(text)
+    asked = _ASKS & set(ws) and not _DOUBTS & set(ws)
+    heard = [dict(c, certainty="asserted") if asked and c.get("why") in ("hedge", "question") else c for c in heard]
+    times = [c for c in heard if c["kind"] == "time" and c["certainty"] == "asserted"]
     carried, against = set(), set()
     for i, key in enumerate(keys):
         ids, want = set(_subject_ids(key)), _wanted(key)
@@ -3984,14 +4009,19 @@ def relayed(words, heard):
                     carried.add(i)
                 elif got == opposite(want):
                     against.add(i)
-            elif key["kind"] == "time":
-                if c["kind"] == "time" and c.get("value") == key.get("value") and \
-                        key.get("day") in (None, c.get("day")):
-                    carried.add(i)
-            elif pattern_matches(c, pattern):
+            elif pattern_matches(c, pattern) and key["kind"] != "time":
                 carried.add(i)
             if contradicts(c, key):
                 against.add(i)
+        if key["kind"] == "time" and any(c.get("value") == key.get("value") for c in times) and \
+                (key.get("day") is None or any(c.get("day") == key["day"] for c in times)):
+            carried.add(i)
+        who = str(key.get("subject") or "").replace("person:", "").split("_")
+        if key["kind"] == "commit" and key.get("polarity", 1) == 1 and times and any(
+                ws[k:k + len(who)] == who and (_day_at(ws, k + len(who), len(ws), None) or
+                                               _DIGITS_RE.match(ws[k + len(who)][:1]) or ws[k + len(who)] == "at")
+                for k in range(len(ws) - len(who))):
+            carried.add(i)
     return len(keys), carried, against
 
 

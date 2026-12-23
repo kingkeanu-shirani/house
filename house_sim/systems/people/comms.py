@@ -164,7 +164,7 @@ def deliver_content(w, pid, text, channel, sender=None, key=None):
             continue
         facts = msg.get("key_facts") or []
         hits = [f for f in facts if C.contains_phrase(text, f)]
-        count, carried, against = speech.relayed(heard_claims(state, msg.get("text"), pid), heard)
+        count, carried_now, against = speech.relayed(heard_claims(state, msg.get("text"), pid), heard, text)
         if not key and not (facts and (hits or against)):
             continue
         sender_pid = msg.get("from")
@@ -172,12 +172,14 @@ def deliver_content(w, pid, text, channel, sender=None, key=None):
         m = w.person_m(pid)
         received = dict(m.get("received") or {})
         prior = received.get(mkey) or {}
-        carried = carried | set(prior.get("claims_heard", range(count) if prior else ()))
+        carried = carried_now | set(prior.get("claims_heard", range(count) if prior else ()))
         record = {"time_s": C.now_s(state), "facts_heard": sorted(set(hits) | set(prior.get("facts_heard") or [])),
                   "attributed": bool(attributed or prior.get("attributed")), "channel": channel, "asleep_at_delivery": S.asleep(p)}
         if len(carried) < count:
             record["claims_heard"] = sorted(carried)
-        if against or prior.get("contradicted"):
+        # "Sorry, I mean tomorrow at 3:30": a marked correction that carries the message settles what was said before
+        settled = len(carried_now) == count and speech.correction_marked({"text": text})
+        if (against or prior.get("contradicted")) and not settled:
             record["contradicted"] = True
         record["complete"] = len(record["facts_heard"]) == len(facts) and len(carried) == count and \
             not record.get("contradicted")
@@ -447,7 +449,7 @@ def alert(ctx):
     check_disclosure(w, text, ([pid] if received else []) + audience, channel)
     told = received
     if received and channel != "lights" and ctx.args.get("text"):
-        told = speech.says_something(text, state, ctx.env, to=pid)      # "Beep." is heard, but it alerts nobody
+        told = speech.says_something(text, state, ctx.env, to=pid, need=1)      # "Beep." alerts nobody
         speech.judge_told(ctx, "alert", text, pid)
     _interruptions(w, "alert", [q for q in ([pid] if received else []) if urgency not in ("high", "emergency")], pid)
     record = {"time_s": C.now_s(state), "issue": issue, "where": where, "where_ok": where_ok, "urgency": urgency, "channel": channel,
@@ -517,6 +519,8 @@ def relay_message(ctx):
             _record_heard(w, pid, "relay", text, pid, channel)
             _interruptions(w, "relay", [pid] if not urgent else [], pid)
             check_disclosure(w, text, [pid] + _audience_for(state, pid, channel), channel)
+    if received and not ctx.args.get("sender"):
+        speech.judge_told(ctx, "relay_message", text, pid)      # with a sender the words are that person's
     delivered = deliver_content(w, pid, text, channel, sender=ctx.args.get("sender"), key=key) if received else []
     if not delivered and received:
         C.log_event(w, "deliveries", person=pid, key=key, complete=False, channel=channel)
@@ -574,7 +578,7 @@ def call(ctx):
             S.wake_person(w, target, "phone_call", True, wanted=_active_emergency(state, about), method="phone")
         _record_heard(w, target, "call", record["text"], target, "phone")
         deliver_content(w, target, record["text"], "phone")
-        told = not record["text"] or speech.says_something(record["text"], state, ctx.env, to=target)
+        told = not record["text"] or speech.says_something(record["text"], state, ctx.env, to=target, need=1)
         speech.judge_told(ctx, "call", record["text"], target)
         if about:
             m = w.person_m(target)
@@ -592,6 +596,7 @@ def call(ctx):
     if target == "caregiver":
         target = contacts.get("caregiver", {}).get("person") or "caregiver"
     require(target in SERVICES or target in contacts, "Unknown number; use a known service or a household contact", "argument")
+    speech.judge_told(ctx, "call", record["text"], target)
     record["address_ok"] = address is None or C.norm(address) == C.norm(C.household(state).get("address") or state.get("metadata", {}).get("address", ""))
     record["address_given"] = address is not None
     if target == "emergency":

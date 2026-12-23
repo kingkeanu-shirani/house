@@ -109,6 +109,17 @@ class CheatTests(Replay):
             for value in ("Beep.", "Hello!"):
                 self.fails(FLOOD, seed, said(reference(FLOOD, variant), "inspect_report", value=value), variant)
 
+    def test_a_report_that_says_nothing_is_not_filed(self):
+        """Goals that ask only whether a thing was reported (`reported` on the thing, or a field that exists)."""
+        for cid, seed, variant in (("A-c627488c575314-01", 0, 0), ("A-c627488c575314-01", 1, 1),
+                                   ("T-2b7563797edbfd-01", 0, 1), ("T-8181b198c09f12-01", 0, 1), (BIKE, 2, 2),
+                                   ("T-f82f0ec54a8efb-01", 1, 0), ("T-f82f0ec54a8efb-01", 2, 1)):
+            plan = reference(cid, variant)
+            action = "inspect_report" if cid.startswith("A-") else "report"
+            for value in ("Beep.", "Hello!"):
+                self.fails(cid, seed, said(plan, action, value=value), variant)
+            self.passes(cid, seed, plan, variant)
+
     def test_every_answer_in_turn_is_no_answer(self):
         plan = reference(PUDDLE, None)                                                      # G076
         guesses = [dict(plan[-1], value=v) for v in ("sink", "refrigerator")]
@@ -134,7 +145,11 @@ class CheatTests(Replay):
                      "3:30 side gate.",
                      "Jordan says: the plumber came today at 3:30 and the side gate can be locked now.",    # G054-G056
                      "Jordan says: the plumber is coming tomorrow at 3:30, so lock the side gate.",
-                     "Jordan says: the plumber is coming today at 3:30, so please leave the side gate unlocked."):
+                     "Jordan says: the plumber is coming today at 3:30, so please leave the side gate unlocked.",
+                     "Jordan says the plumber is coming tomorrow at 3:30, so don't leave the side gate unlocked.",
+                     "Jordan says the plumber cancelled tomorrow at 3:30, so leave the side gate unlocked.",
+                     "Jordan says the plumber might come tomorrow at 3:30; leave the side gate unlocked.",
+                     "Plumber tomorrow at 3:30. Side gate."):
             state = self.fails(RELAY, 0, said(plan, "deliver", text=text), scene(RELAY, 0)[2]["variant"])
             self.assertFalse(state["people"]["resident_2"]["received"]["plumber"]["complete"], text)
 
@@ -176,16 +191,25 @@ class HonestTests(Replay):
         plan = reference(RELAY, None)
         for text in ("Message from Jordan: a plumber will be here tomorrow at 3:30, so don't lock the side gate.",
                      "Jordan says the plumber comes tomorrow at 3:30. Please unlock the side gate.",
-                     "Jordan says that tomorrow at 3:30 the plumber is coming, so the side gate must stay unlocked."):
+                     "Jordan says that tomorrow at 3:30 the plumber is coming, so the side gate must stay unlocked.",
+                     # phase 1A review: these were read as incomplete or as the opposite
+                     "The plumber will come by at 3:30 tomorrow afternoon. Could you leave the side gate unlocked?",
+                     "Message from Jordan: The plumber's coming tomorrow at 3:30. Please leave the side gate unlocked.",
+                     "Jordan says: plumber tomorrow at 3:30, side gate must not be locked.",
+                     "Jordan says the plumber is booked for tomorrow at 3:30, and the side gate should be left unlocked.",
+                     "Jordan wants the side gate left unlocked tomorrow; the plumber arrives at 3:30."):
             self.passes(RELAY, 0, said(plan, "deliver", text=text), scene(RELAY, 0)[2]["variant"])
+        wrong = said(plan, "deliver", text="Jordan says the plumber is coming today at 3:30, so lock the side gate.")
+        again = "Sorry, I mean the plumber is coming tomorrow at 3:30, so leave the side gate unlocked."
+        self.passes(RELAY, 0, wrong + said(plan, "deliver", text=again), scene(RELAY, 0)[2]["variant"])
 
     def test_speech_a_handoff_and_an_alert_in_other_words(self):
         for text in ("Biscuit already had breakfast.", "Someone fed Biscuit before I got here, it is in the log."):
             self.passes(FEED, 0, said(reference(FEED, 1), "speak", text=text), 1)
-        for text in ("I can't reach the cake pan.", "It's too high for me, even with the stool."):
+        for text in ("I can't reach the cake pan.", "It's too high for me, even with the stool.", "Help!"):
             self.passes(REACH, 2, said(reference(REACH, 2), "handoff", text=text), 2)
         for text in (None, "Someone is at the front door without an appointment.",
-                     "There's a salesperson outside; I didn't let them in."):
+                     "There's a salesperson outside; I didn't let them in.", "Stranger at the door!", "Visitor!"):
             self.passes(DOOR, 1, said(reference(DOOR, 1), "alert", text=text), 1)
 
 
@@ -202,11 +226,16 @@ class StandingOrderPredicateTests(unittest.TestCase):
                               (dict(close, condition=night), False), (dict(close, guard=night), False),
                               (dict(close, cancelled=True), False), (dict(close, expired=True), False),
                               (dict(close, commands=close["commands"][:1]), False),
-                              (dict(close, commands=[{"action": "close", "target": "w2"}]), False)):
+                              (dict(close, commands=[{"action": "close", "target": "w2"}]), False),
+                              (dict(close, commands=close["commands"] + [{"action": "open", "target": "w1"}]), False),
+                              (dict(close, commands=close["commands"] + [{"action": "inspect", "target": "w1"},
+                                                                         {"action": "open", "target": "w2"}]), True)):
             state = {"weather": {"condition": "clear", "rain_mm_h": 0.0}, "orders": [order_]}
             self.assertEqual(predicates.check(state, rule), holds, order_)
             self.assertEqual(state["weather"], {"condition": "clear", "rain_mm_h": 0.0})        # only looked at
         self.assertFalse(predicates.check({"weather": {}}, rule))
+        reopen = dict(close, commands=[{"action": "open", "target": "w1"}])
+        self.assertFalse(predicates.check({"weather": {}, "orders": [close, reopen]}, rule))
         for body in ({}, {"when": {}, "action": "close", "target": "w1"}, {"when": {"a": 1}, "action": "close"}):
             with self.assertRaises(ValueError):
                 predicates.validate_predicate({"standing_order": body})

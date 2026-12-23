@@ -887,9 +887,15 @@ def report(ctx):
     if to:
         require(ctx.person_here(to) or (w.robot.get("network", True) and w.s["people"].get(to, {}).get("has_phone")), "That person cannot hear you", "precondition")
     store = w.sec("reports")
-    told = reports.judge_field(ctx, store.setdefault(target, {}), target, field, ctx.args["value"], to)
-    store[target][field] = copy.deepcopy(ctx.args["value"])
-    if to and told:
+    record = store.get(target) or {}
+    held = reports.judge_field(ctx, record, target, field, ctx.args["value"], to)
+    if held == "nothing":
+        ctx.data["said_nothing"] = True         # "Beep." is heard, but it reports nothing (the domains' hooks read this)
+        w.emit("report", target=target, field=field, to=to)
+        return "Reported {}.{}".format(target, field)
+    store[target] = record
+    record[field] = copy.deepcopy(ctx.args["value"])
+    if to and held is not False:
         store[target].setdefault("_to", {})[field] = to
     if reports.uses_as_of(ctx.env):
         # an episode scored on the truth at report time (as_of): an issue field keeps its last value's truth
