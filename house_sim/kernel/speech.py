@@ -40,25 +40,28 @@ Parsing (tables: data/speech/lexicon.json; state and issue words, synonyms and u
   "if it rains", "is the window closed?"); a negator inside a hedge marker ("not sure", "don't know if", "don't think")
   belongs to the marker and never negates the embedded claim. A polite request ("could you stay out of the kitchen?")
   keeps its directive asserted.
-* a condition, a wish or somebody's words carry only their part of the clause (up to a comma or "because"): "stay out
-  until the oven is off", "the oven needs to be off", "you told me the oven is off" are uncertain about the oven, the
-  directive stands; so is what the robot "can't confirm"; "I want you to know ..." is no wish. What a named person said
-  ("Ann says ...", up to a comma) stays asserted and names its source; an offer that waits for a word ("let me know and
-  I'll ...") is no promise.
+* a condition, a wish or somebody's words carry only their part of the clause (up to a comma or "because"; a wish or
+  somebody's words also up to an "and" with a statement of the robot's own behind it: "you asked me to lock the door |
+  and it is locked"): "stay out until the oven is off", "the oven needs to be off", "you told me the oven is off" are
+  uncertain about the oven, the directive stands; so is what the robot "can't confirm"; "I want you to know ..." is no
+  wish. What a named person said ("Ann says ...", up to a comma) stays asserted and names its source; an offer that
+  waits for a word ("let me know and I'll ...") is no promise.
 * negation: an odd number of negators (not, no, never, n't, none, nothing, nobody, without, cannot) outside hedge
-  markers within 4 tokens before the head word and on its side of a comma; the "no" of an answer ("No, it's locked")
-  negates nothing; "not all the X are Y" says some X is not; a negated state word with a vocabulary opposite becomes
-  the opposite with polarity +1 ("isn't closed" -> open).
+  markers within 4 words before the head word and on its side of a comma; the "no" of an answer ("No, it's locked")
+  negates nothing; "not all the X are Y" says some X is not, "no X", "none of the X" and "neither X nor Z is Y" that
+  each is not, however far the word is; a negated state word with a vocabulary opposite becomes the opposite with
+  polarity +1 ("isn't closed" -> open).
 * subjects: the longest run of words naming an entity (its type, label, is_a names, look-alike descriptor, colour and
   material words: dialogue.entity_names), a room, a person or a pet, or an id; "the kitchen window" and "the window in
-  the kitchen" are the kitchen's windows; "it" / "that" / "this" the last subject of the utterance, else the
-  conversation's (dialogue.<pid>.last); role words with nobody of that name in the house are "person:<role>".
-  Plural nouns and universal quantifiers ("the windows", "all the doors", "both bottles") are the named set in the
-  named room, else the robot's room, else the house (quant "all"); "some", "one of", "a" give quant "some"; a
-  singular noun naming several things in scope is ambiguous (quant "some"). "A, B and C are ..." is a claim about each.
-  A noun the house has no name for ("the pantry is empty") is subject None, never the thing named next to it; a name
-  with a modifier that none of its things has, or of another thing's part ("the entry door", "its door", "the door of
-  the oven"), is ambiguous.
+  the kitchen" are the kitchen's windows; "it" / "that" / "this" the one thing its clause names before it, else the last
+  subject of the utterance that is no person, else the conversation's (dialogue.<pid>.last); role words with nobody of
+  that name in the house are "person:<role>". Plural nouns and universal quantifiers ("the windows", "all the doors",
+  "both bottles") are the named set in the named room, else the robot's room, else the house (quant "all"); "some", "one
+  of", "a" give quant "some"; a singular noun naming several things in scope is ambiguous (quant "some"). "A, B and C
+  are ..." is a claim about each; "the dishwasher next to the sink is ..." one about the dishwasher. A noun the house
+  has no name for ("the pantry is empty") is subject None, never the thing named next to it; a name with a modifier that
+  none of its things has, or of another thing's part ("the entry door", "its door", "the door of the oven"), is
+  ambiguous.
 * states, issues, locations ("the box is in the hall": a thing, person or pet, a copula, in / on and a room or a
   thing; people and pets in rooms only), quantities (numbers and number words composed with their scales: "two
   hundred and fifty", "one thousand two hundred"; digit groups; decimals and fractions; "-18", "minus 18" and "18
@@ -169,6 +172,10 @@ _ROOM_PARTS = frozenset(("floor", "floors", "ground", "air"))        # said of t
 # words before a noun that make it a place or a part of what is said, never its subject ("the box in the pantry is ...")
 _PLACE_WORDS = frozenset(("in", "on", "at", "of", "under", "near", "behind", "inside", "beside", "by", "from", "with",
                           "for", "into", "onto", "to", "above", "below", "over", "around", "outside"))
+_AIM_WORDS = frozenset(("with", "for", "into", "onto", "to"))       # of these, none says where a thing is
+_GOING = frozenset(("got", "get", "walk", "walked", "walking", "run", "ran", "running"))
+_WHITHER = frozenset(("to", "here", "there", "over", "back", "into", "through", "around", "past", "toward", "towards"))
+_FINITE = frozenset(("is", "are", "was", "were", "has", "have", "am"))
 
 _DATA = {}
 
@@ -293,7 +300,8 @@ def lexicon():
                  "temporal_markers", "wish_markers", "telling", "reported_markers", "unsaid_markers", "offers"):
         lex[name] = phrases(name)
     for name in ("parenthetical_clause_words", "permission_words", "permission_heads", "location_adverbs",
-                 "placement_acts", "plain_modifiers", "device_words", "dimension_nouns", "measure_nouns"):
+                 "placement_acts", "plain_modifiers", "device_words", "dimension_nouns", "measure_nouns",
+                 "motion_past"):
         lex[name] = frozenset(raw.get(name) or ())
     lex["number_scales"] = {w: float(v) for w, v in (raw.get("number_scales") or {}).items()}
     lex["number_totals"] = {w: float(v) for w, v in (raw.get("number_totals") or {}).items()}
@@ -542,7 +550,7 @@ def _head_word(phrase):
 
 
 class _Mention(object):
-    __slots__ = ("kind", "ids", "i", "j", "plural", "quant", "room", "ambiguous", "room_after", "wide", "not_all")
+    __slots__ = ("kind", "ids", "i", "j", "plural", "quant", "room", "ambiguous", "room_after", "wide", "denied")
 
     def __init__(self, kind, ids, i, j, plural=False, quant=None, room=None):
         self.kind, self.ids, self.i, self.j = kind, list(ids), i, j
@@ -550,7 +558,7 @@ class _Mention(object):
         self.ambiguous = False
         self.room_after = None          # "the box in the hall": the index of the preposition before the room
         self.wide = False               # it names more things than the default scope (the robot's room) kept
-        self.not_all = None             # "not all the windows": the index of the "not"
+        self.denied = None              # its own negator, (index, "all" | "any"): "not all the windows", "no window"
 
     def __repr__(self):
         return "Mention({}, {}, {}-{})".format(self.kind, self.ids, self.i, self.j)
@@ -607,19 +615,29 @@ def _mentions(ws, a, b, names, used):
 
 
 def _quantifier(ws, m, a):
-    """The quantifier right before a mention ("all the", "both", "one of the", "a"), else None. "Not all the" /
-    "not every" is a denial of all: noted on the mention (not_all: the negator's index)."""
+    """The quantifier right before a mention ("all the", "both", "one of the", "a"), else None. A negator of the
+    quantifier is noted on the mention (denied): "not all the" / "not every" denies all; "no", "none of the", "neither"
+    and "nor" deny any."""
     lex = lexicon()
     k = m.i - 1
+    if k >= a and ws[k] == "no" and m.kind == "entity":
+        m.denied = (k, "any")
+        return "all"
     if k >= a and ws[k] == "the":
         k -= 1
+    if k >= a and ws[k] in ("neither", "nor"):
+        m.denied = (k, "any")
+        return "all"
+    if k > a and ws[k] == "of" and ws[k - 1] in ("none", "neither"):
+        m.denied = (k - 1, "any")
+        return "all"
     best = None
     for start in range(max(a, k - 3), k + 1):
         hit = lex["quant"].at(ws, start, k + 1)
         if hit is not None and hit[0] == k + 1:
             best = hit[1]
             if best == "all" and start > a and ws[start - 1] in ("not", "n't"):
-                m.not_all = start - 1
+                m.denied = (start - 1, "all")
             break
     return best
 
@@ -665,6 +683,8 @@ def _resolve_quant(ws, m, a, state, scope_room):
             m.ids = inside
     if q == "all" or (m.plural and q != "some"):
         m.quant = "all"
+        if m.denied is not None and m.denied[1] == "all" and m.wide:
+            m.ambiguous = True                # "not all the windows": the one that is not may be in another room
     elif q == "some":
         m.quant = "some"
     else:
@@ -1035,7 +1055,9 @@ class _Parse(object):
         robot = self.state.get("robot") or {}
         self.robot_room = room or robot.get("room")
         self.claims = []
-        self.last_subject = None          # the last mention resolved (for "it")
+        self.last_subject = None          # the last mention resolved
+        self.last_thing = None            # the last one that is no person (for "it")
+        self.clause_ms = ()               # the mentions of the clause being parsed
         self.last_plural = None
         self.last_agent = None
         self.cur_joined = False           # the clause carries on the one before it with no subject of its own
@@ -1043,14 +1065,22 @@ class _Parse(object):
         self.partial = []                 # claims voided for their own part of the clause only (_soften)
 
     # ---- helpers
-    def negated(self, a, h, hedged):
-        """Whether an odd number of negators stands within the window before h. A comma ends a negator's reach unless
-        it is set off by it ("it is not, in fact, locked"), and an answer's "no" negates nothing ("No, it's locked")."""
+    def negated(self, a, h, hedged, m=None):
+        """Whether an odd number of negators stands within the window (in words) before h, the one of the subject's own
+        quantifier included ("no window", m.denied). A comma ends a negator's reach unless it is set off by it ("it is
+        not, in fact, locked"), and an answer's "no" negates nothing ("No, it's locked")."""
         lex, ws = self.lex, self.ws
-        count = 0
-        for k in range(max(a, h - lex["window"]), h):
+        count = int(m is not None and m.denied is not None)
+        lo, left = h, lex["window"]
+        while lo > a and left:
+            lo -= 1
+            left -= ws[lo] not in _PUNCT_SEGMENT
+        for k in range(lo, h):
             if k in hedged or ws[k] not in lex["negators"]:
                 continue
+            if any(p.denied is not None and p.denied[0] == k and (p is m or not p.i <= h < p.j)
+                   for p in self.clause_ms):
+                continue                    # it denies that name ("no window"), not the word; but "no [door alarm]"
             cut = ws[k + 1] in _PUNCT_SEGMENT if k + 1 < h else False
             if any(ws[x] in _PUNCT_SEGMENT for x in range(k + 1, h)) and not (cut and ws[k] != "no"):
                 continue
@@ -1106,7 +1136,7 @@ class _Parse(object):
             if k < a or ws[k] in _PUNCT_SEGMENT or ws[k] in _S_IS - {"one"}:
                 return ""
             if self._within(k, ms) is not None:
-                return "part" if self._holds_unnamed(a, self._within(k, ms), ms) else ""
+                return "part" if self._holds_unnamed(a, self._head(self._within(k, ms), i, a, ms), ms) else ""
             noun = ws[k] == "can" and k > a and (verb or not _modal(ws, k, i + 1)) or \
                 ws[k] == "one" and verb and k > a and ws[k - 1] not in _DETERMINERS         # "the other one is open"
             if ws[k] in _FUNCTION and not noun:
@@ -1119,6 +1149,9 @@ class _Parse(object):
                 lo -= 1
             if lo > a and self._within(lo - 1, ms) is not None:
                 return "part" if verb else ""       # "the box lid is open", but "the box weighs ..."
+            if lo > a and not verb and ws[lo - 1] in ("and", "but", "then", "now", "also", "still", ",") and \
+                    ws[k].endswith("s") and all(w in lex["location_adverbs"] for w in ws[lo:k]):
+                return ""                   # a verb of the subject before: "the box is closed and weighs 5 kg"
             if lo > a and ws[lo - 1] in ("i", "you", "we", "they", "he", "she", "who", "that", "which", "it", "this",
                                          "these", "those", "there"):
                 return ""                   # "it weighs 2 kg", "the window you mentioned is open"
@@ -1129,18 +1162,37 @@ class _Parse(object):
             k = lo - 2                      # "the light in the pantry is off": the noun before the place
         return ""
 
-    def _holds_unnamed(self, a, m, ms):
-        """Whether a mention only says where or of what another thing is: "the bulb in the lamp", "the door of the
-        oven" (of a thing, also a named noun: which door is not known)."""
+    def _place_before(self, a, m):
+        """Where the place words before a mention begin ("next to the sink", "of the oven"), else None."""
         ws, k = self.ws, m.i - 1
         while k >= a and ws[k] in _DETERMINERS:
             k -= 1
-        if m.kind != "entity" or k <= a or ws[k] not in ("of", "in", "on", "inside"):
+        if k > a and ws[k] == "to" and ws[k - 1] in ("next", "close"):
+            return k - 1
+        return k if k > a and ws[k] in _PLACE_WORDS - _AIM_WORDS else None
+
+    def _head(self, m, i, a, ms):
+        """What the word at i is said of when the mention before it only says where that is: "the dishwasher next to
+        the sink is leaking" is said of the dishwasher ("the box is by the oven, which is on" of the oven)."""
+        while m is not None and m.kind in ("entity", "person", "pet") and m.i >= 0 and \
+                not any(w in _PUNCT_SEGMENT or w in ("and", "which", "that", "who") for w in self.ws[m.j:i]):
+            k = self._place_before(a, m)
+            thing = self._within(k - 1, ms) if k is not None and self.ws[k] != "of" else None
+            if thing is None:
+                break
+            m = thing
+        return m
+
+    def _holds_unnamed(self, a, m, ms):
+        """Whether a mention only says where or of what another thing is: "the pipe under the sink", "the door of the
+        oven" (of a thing, also a named noun: which door is not known)."""
+        ws, k = self.ws, self._place_before(a, m)
+        if m.kind != "entity" or k is None:
             return False
         if self._within(k - 1, ms) is not None:
             return ws[k] == "of"
         return ws[k - 1] not in _FUNCTION and ws[k - 1] not in _PUNCT_SEGMENT and \
-            ws[k - 1] not in self.lex["known_words"]
+            ws[k - 1] not in self.lex["known_words"] and not (k - 2 >= a and ws[k - 2] in self.lex["first_person"])
 
     def _next_thing(self, j, ms, b, kinds):
         """The mention a word with no subject before it is about ("3 kg for the box", "leaking: the dishwasher"): the
@@ -1152,25 +1204,41 @@ class _Parse(object):
             return None
         return m
 
+    def _cut_off(self, m, i):
+        """Whether a denied name only stands before the word at i: "closed with no alarm, the green light is on"."""
+        return m is not None and m.denied is not None and any(w in _PUNCT_SEGMENT for w in self.ws[m.j:i])
+
     def _joined(self, m, a, ms):
-        """The mentions "and" joins to m in one plural subject ("the sink, the fridge and the box are ..."), in order
-        without m. A name that is the object of a verb or a place before is none of them."""
+        """The mentions joined to m in one subject ("the sink, the fridge and the box are ...", "neither the oven nor
+        the lamp is ...", "the box as well as the lamp is ..."), in order, without m. Two single things before "are"
+        belong together whatever comes before them; any other name only when it opens the statement ("unlike the
+        sink, the fridge and the box are ..." is not about the sink)."""
         ws = self.ws
         k = m.j
-        while k < len(ws) and ws[k] in self.lex["location_adverbs"]:
+        while k < len(ws) and (ws[k] in self.lex["location_adverbs"] or
+                               ws[k] in (",", "and") and "both" in ws[k + 1:k + 3]):       # "..., and both are locked"
             k += 1
-        if m.i < 0 or k >= len(ws) or ws[k] not in ("are", "were", "have", "remain", "stay", "look"):
+        plural = k < len(ws) and ws[k] in ("are", "were", "have", "remain", "stay", "look")
+        if m.i < 0 or k >= len(ws) or not plural and ws[k] not in self.lex["copulas"]:
             return []
+        k = m.i - 1
+        while k > a and ws[k] in _DETERMINERS:
+            k -= 1
+        if plural and k > a and ws[k] == "and" and ws[k - 1] in _WHICH_ONE and m.kind == "entity":
+            hit = self.names.lookup([ws[k - 1], dialogue.singular(ws[m.j - 1])])        # "the front and back doors"
+            return [_Mention(hit[0], hit[1], k - 1, k)] if hit is not None else []
         found, cur = [], m
         for p in reversed([p for p in ms if p.j <= m.i and p.kind in ("entity", "room", "person", "pet")]):
-            gap = ws[p.j:cur.i]
-            if not gap or not all(w in (",", "and", "also") or w in _DETERMINERS for w in gap) or \
-                    not {",", "and"} & set(gap) or (cur is m and "and" not in gap):
+            gap = [w for w in ws[p.j:cur.i] if w not in _DETERMINERS and w not in ("also", ",")]
+            if not (gap in (["nor"], ["as", "well", "as"]) or gap in (["and"], ["plus"]) and (plural or found) or
+                    not gap and found and "," in ws[p.j:cur.i]):
                 break
             k = p.i - 1
-            while k >= a and ws[k] in _DETERMINERS:
+            while k >= a and ws[k] in _DETERMINERS and not (ws[k] == "that" and ws[k + 1] in _DETERMINERS):
                 k -= 1
-            if k >= a and (ws[k] in self.lex["act_words"] or ws[k] in _PLACE_WORDS):
+            pair = not found and plural and len(m.ids) == 1 and not ws[m.j - 1].endswith("s")
+            if not pair and k >= a and ws[k] not in _PUNCT_SEGMENT and ws[k] not in (
+                    "and", "that", "neither", "nor", "because", "so", "while", "then", "now"):
                 break
             found.insert(0, p)
             cur = p
@@ -1195,13 +1263,27 @@ class _Parse(object):
             return self.last_plural or self.last_subject
         if kind == "agent":
             return self.last_agent
-        return self.last_subject or self.context_subject()
+        near = [p for p in self.clause_ms if p.kind == "entity" and p.j <= m.i]
+        if near and len(near[-1].ids) == 1 and all(p.ids == near[-1].ids for p in near):
+            return self._plain(near[-1])    # "you asked me to lock the front door and it is locked"
+        return self.last_thing or self.context_subject()
+
+    @staticmethod
+    def _plain(m):
+        """A mention as a pronoun repeats it: without its quantifier's negator ("no window is open; they are ...")."""
+        if m.denied is not None:
+            m = copy.copy(m)
+            m.denied = None
+        return m
 
     def remember(self, m):
         if m is None or m.kind == "pronoun":
             return
         if m.kind in ("person", "pet", "role"):
             self.last_agent = m
+        m = self._plain(m)
+        if m.kind in ("entity", "room", "pet"):
+            self.last_thing = m
         if m.kind in ("entity", "room", "person", "pet"):
             self.last_subject = m
             if m.quant == "all" or len(m.ids) > 1:
@@ -1210,6 +1292,11 @@ class _Parse(object):
     def add(self, claim, m=None):
         if m is not None:
             claim.update(_subject_fields(m))
+            if m.denied is not None:
+                if claim["kind"] == "commit":
+                    claim["polarity"] = -claim["polarity"]          # "I opened no window"
+                if len(m.ids) > 1:          # "not all are closed": some are open; "none is open": all are closed
+                    claim["quant"] = "some" if (claim["polarity"] == 1) == (m.denied[1] == "all") else "all"
         self.claims.append(claim)
         return claim
 
@@ -1355,11 +1442,10 @@ class _Parse(object):
                           self.robot_room)
         for m in ms:
             _resolve_quant(ws, m, a, state, scope_room)
-            if m.not_all is not None:
-                hedged.add(m.not_all)               # it denies the "all", not the word (_state, _issue)
         for m in ms:
             if m.kind in ("entity", "room"):
                 m.ambiguous = m.ambiguous or bool(self._odd_name(m, a, ms))
+        self.clause_ms = ms
         wh = ("what", "how", "when", "where", "which", "who", "why")
         # an inverted auxiliary opens a question, except in a clause that carries on the one before it with no
         # subject of its own ("the window is open but is now closed": its subject is the first clause's)
@@ -1457,7 +1543,8 @@ class _Parse(object):
                     subj = self._next_thing(uend + 1, ms, b, kinds)
                 gap = self._subject_gap(a, idx, ms) if subj is None else ""
                 if subj is None and gap != "unnamed":
-                    subj = before(idx, kinds) or self._next_thing(uend, ms, b, kinds)
+                    subj = self._head(before(idx, kinds), idx, a, ms) or self._next_thing(uend, ms, b, kinds)
+                named = subj
                 subj = self.resolve(subj)
                 c = _claim("quantity", (idx, uend), value=round(si, 9), quantity=quantity, unit=u)
                 if gap:
@@ -1465,7 +1552,7 @@ class _Parse(object):
                 of = self._dimension(a, idx, uend, b) if quantity == "length" else None
                 if of is not None:
                     c["of"] = of
-                if self.negated(a, idx, hedged):
+                if self.negated(a, idx, hedged, named):
                     c["polarity"] = -1
                 self.add(c, subj)
                 self.remember(subj)
@@ -1567,17 +1654,27 @@ class _Parse(object):
             if found is None and doing is not None and ws[idx - 1] in ("and", "then", ","):
                 found = self._commit_after(idx, b, ("past",), "past", idx, hedged, a, strict=True)
                 obj = after(found[1]) if found is not None else None
-                if obj is None or not all(ws[x] in _DETERMINERS or ws[x] in lex["neutral_words"] - _FUNCTION
-                                          for x in range(found[1], obj.i)):
+                if found is None or "it" not in ws[idx:found[1]] and (          # "... and turned it off"
+                        obj is None or obj.j < b and ws[obj.j] in lex["copulas"] or not all(
+                            ws[x] in _DETERMINERS or ws[x] in lex["neutral_words"] - _FUNCTION
+                            for x in range(found[1], obj.i))):
                     found = None                # "... and closed": a state, or somebody else's act
                 elif doing["polarity"] == -1:
                     found[0]["polarity"] *= -1  # "I haven't opened the fridge and closed the window"
             if found is None:
+                k = idx + 1
+                while bare_past and k < b and ws[k] in _PREFIX_SKIP - {"went"}:
+                    k += 1
+                if bare_past and k < b and ws[k] in lex["motion_past"]:
+                    doing = {"polarity": 1}         # "I went to the door and locked it"
                 idx += 1
                 continue
             c, aend = found
             raw = after(aend, ("entity", "room", "person", "pet", "pronoun", "role"))
             subj = after_subject(aend, ("entity", "room", "person", "pet", "pronoun", "role"))
+            if "it" in ws[c["span"][0]:aend]:           # "I turned it off": the object stands inside the verb
+                k = ws.index("it", c["span"][0])
+                raw, subj = None, self.resolve(_Mention("pronoun", [], k, k + 1, quant="it"))
             if raw is not None and (raw.kind == "room" and c["act"] in lex["placement_acts"] or self._next_thing(
                     aend, ms, b, ("entity", "room", "person", "pet", "pronoun", "role")) is not raw):
                 c["ambiguous"] = True       # "I put the spare key in the box", "I moved to the hall": not its object
@@ -1776,13 +1873,14 @@ class _Parse(object):
                 (lex["temporal_markers"].at(ws, i, b), "conditional"), (lex["wish_markers"].at(ws, i, b), "wish"),
                 (lex["reported_markers"].at(ws, i, b), "reported"), (lex["unsaid_markers"].at(ws, i, b), "hedge"))
                 if hit is not None), None)
-            if found is None or found[3] == "wish" and lex["telling"].at(ws, found[0], b) is not None:
+            if found is None or lex["telling"].at(ws, found[0], b) is not None and (
+                    found[3] == "wish" or ws[found[0]] == "you"):       # "I thought you should know ..."
                 i += 1
                 continue
             lo, why = found[0], found[3]
             if lo < b and ws[lo] == ":":
                 lo += 1                     # "you told me: the oven is off" (but "as you said, the oven is off")
-            hi_ = next((x for x in range(lo, b) if ws[x] in _PUNCT_SEGMENT or ws[x] in ("because", "since", "so")), b)
+            hi_ = self._words_end(lo, b, why != "conditional")
             for c in claims:
                 j = c["span"][0]
                 if not lo <= j < hi_ or c["certainty"] != "asserted":
@@ -1795,11 +1893,21 @@ class _Parse(object):
             i = max(hi_, i + 1)
         for said in [c for c in claims if c["kind"] == "attribution" and isinstance(c["subject"], str)]:
             lo = said["span"][1]
-            ends = _PUNCT_SEGMENT | {"and"} if lo < b and ws[lo] == "to" else _PUNCT_SEGMENT    # "told me to check and"
-            hi_ = next((x for x in range(lo + 1, b) if ws[x] in ends), b)
+            hi_ = self._words_end(lo + 1, b, ends=())       # "Ann said it is off because ...": her reason
             for c in claims:
                 if c["kind"] in FACTUAL and lo <= c["span"][0] < hi_:
                     c["source"] = said["subject"]
+
+    def _words_end(self, lo, b, own=True, ends=("because", "since", "so")):
+        """Where a condition, a wish or somebody's words that begin at lo end: at the next comma or "because", or (own)
+        at an "and" with a statement of the robot's own behind it, which what stands before it is not: "you asked me
+        to lock the door | and it is locked", "Ann said hi | and the oven is off"."""
+        ws = self.ws
+        stop = next((x for x in range(lo, b) if ws[x] in _PUNCT_SEGMENT or ws[x] in ends), b)
+        cut = next((x for x in range(lo, stop) if ws[x] == "and"), stop) if own else stop
+        if _FINITE & set(ws[lo:cut]) or not _FINITE & set(ws[cut:stop]):
+            return stop
+        return cut
 
     def _offers(self, segments, idx):
         """Whether the words before the "and" at idx - 1 ask for a word first ("let me know and I'll ...")."""
@@ -1888,7 +1996,7 @@ class _Parse(object):
                 tense = "future"            # "make sure the box is in the hall", "I'll make sure ...": wanted, not so
             c = _claim("location", (k, place.j), value=place.ids[0] if len(place.ids) == 1 else sorted(place.ids),
                        place_kind=place.kind, relation=relation, tense=tense)
-            if self.negated(a, k, hedged):
+            if self.negated(a, k, hedged, m):
                 c["polarity"] = -1
             for other in self._joined(m, a, ms):
                 if not set(other.ids) & set(place.ids) and not (other.kind in ("person", "pet") and
@@ -1923,8 +2031,10 @@ class _Parse(object):
             if tense == "past" and form == "base" and "did" not in ws[start:j]:
                 continue                    # only "did lock" has the base form
             hit = lex["acts_" + form].at(ws, j, b)
-            if hit is not None and ws[hit[0] - 1] == "got" and hit[0] < b and ws[hit[0]] in ("to", "here", "there"):
-                continue                    # "I've got to lock the door", "when I got here": nothing was brought
+            if hit is not None and hit[0] < b and ws[hit[0] - 1] in _GOING and ws[hit[0]] in _WHITHER:
+                continue                    # "I've got to lock the door", "I walked to the fridge": no act on a thing
+            if hit is not None and ws[j] == "got" and "have" in ws[start:j]:
+                continue                    # "I've got the box here": it has it
             if hit is not None:
                 c = _claim("commit", (j, hit[0]), act=hit[1], tense=tense, agent="robot")
                 total = negs + sum(1 for x in range(start, k) if ws[x] in lex["negators"] and x not in hedged)
@@ -2015,11 +2125,14 @@ class _Parse(object):
                         break
                     subjects.append(nxt)
                     cur = nxt
+        own = self._within(i, ms)
+        if not subjects and own is not None and own.j < j and "_".join(ws[own.j:j]) in _word_index()[0]:
+            subjects = [own]                # "the back door is locked and the [front door unlocked]"
         kinds = ("entity", "room", "person", "pet", "pronoun")
         gap = self._subject_gap(a, i, ms) if not subjects else ""
         unnamed = gap == "unnamed"
         if not subjects and not unnamed:
-            m = before(i, kinds)
+            m = self._head(before(i, kinds), i, a, ms)
             if m is not None:
                 subjects += self._joined(m, a, ms) + [m]
             else:
@@ -2028,7 +2141,6 @@ class _Parse(object):
                     subjects.append(m)
         if not subjects and not unnamed and self.cur_joined and self.last_subject is not None:
             subjects.append(self.last_subject)      # "the dishwasher is old but not leaking"
-        negated = self.negated(a, i, hedged)
         tense = "past" if any(ws[x] in lex["past_copulas"] for x in range(max(a, i - 3), i)) else None
         if not subjects:
             if house is None and not any(ws[x] in lex["copulas"] or ws[x] in ("there", "has", "have", "had") or
@@ -2036,9 +2148,10 @@ class _Parse(object):
                 return                  # a bare interjection ("Beep!", "Leak!") asserts nothing
             subjects = [house] if house is not None and not unnamed else [None]
         for m in subjects:
-            m = self.resolve(m) if m is not None else None
-            not_all = m is not None and m.not_all is not None
-            c = _claim("issue", (i, j), value=value, polarity=-1 if negated != not_all else 1, tense=tense)
+            c = _claim("issue", (i, j), value=value, polarity=-1 if self.negated(a, i, hedged, m) else 1, tense=tense)
+            if self._cut_off(m, i):
+                c["ambiguous"] = True
+            m = self.resolve(m)
             if alt:
                 c["alt"] = alt
             if gap:
@@ -2057,7 +2170,7 @@ class _Parse(object):
         everything = None
         if m is None:
             gap = self._subject_gap(a, i, ms)
-            m = before(i, kinds) if gap != "unnamed" else None
+            m = self._head(before(i, kinds), i, a, ms) if gap != "unnamed" else None
             joined = self._joined(m, a, ms) if m is not None and not gap else []
             if m is not None and m.kind == "pronoun" and ws[m.i] in ("everything", "all"):
                 everything = m
@@ -2078,10 +2191,9 @@ class _Parse(object):
             m = self._next_thing(j, ms, b, kinds)
             if m is None and self.cur_joined:
                 m = self.last_subject               # "the front door is closed but not locked"
+        negated = self.negated(a, i, hedged, m)
+        gap = gap or self._cut_off(m, i)
         m = self.resolve(m)
-        negated = self.negated(a, i, hedged)
-        not_all = m is not None and m.not_all is not None and not joined
-        negated = negated != not_all                # "not all the windows are closed": some window is open
         polarity = -1 if negated else 1
         opp = opposite(value)
         raw_value = value
@@ -2110,8 +2222,6 @@ class _Parse(object):
         for other in joined:
             self.add(dict(c), other)                # "the front door and the back door are locked"
         self.add(c, m)
-        if not_all and polarity == 1:
-            c["quant"] = "some"
         self.remember(m)
 
     def _directive(self, s, b, a, ms, used, hedged, polite, after_subject, mark, free):

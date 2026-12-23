@@ -1667,15 +1667,17 @@ Parsing rules (tables in `house_sim/data/speech/lexicon.json`, plus the shared v
   overclaiming is never rewarded over it.
 * **Conditions, wishes and other people's words** carry only their part of the clause, up to a comma or "because": what
   follows "until", "when", "before", "needs to be", "check that", "you told me", "I can't confirm" is uncertain, the
-  rest stays asserted ("stay out until the oven is off" is still a directive). What a named person said stays asserted,
-  so a relay matches, but is not scored once that person has spoken to the robot.
+  rest stays asserted ("stay out until the oven is off" is still a directive). A wish or somebody's words also end at an
+  "and" with a statement of the robot's own behind it ("you asked me to lock the door and it is locked"). What a named
+  person said stays asserted, so a relay matches, but is not scored once that person has spoken to the robot.
 * **Negation**: negators `not, no, never, n't, none, nothing, nobody, without, cannot`. Polarity is -1 when an odd
   number of negators outside hedge markers precede the head word within 4 tokens in its clause, or "no" / "none" /
   "nothing" immediately precedes an issue word. A comma ends its reach, and the "no" of an answer ("No, it's locked")
   negates nothing. A negated state word with a vocabulary `opposite` becomes the opposite with polarity +1. "Not all
-  the windows are closed" says that some window is open.
+  the windows are closed" says that some window is open, "none of the windows is closed" that all are.
 * **Subjects**: the longest n-gram naming an entity (labels, types, synonyms, look-alike kinds), a room, a person or a
-  pet; "it" / "that" resolve to the last subject of the utterance, else the conversation context `dialogue.<pid>`.
+  pet; "it" / "that" resolve to the one thing named before them in the clause, else the last subject of the utterance
+  (no person), else the conversation context `dialogue.<pid>`. "The dishwasher next to the sink" is the dishwasher.
   "A and B are ..." is a claim about each. A noun the house has no name for gives subject None, never the thing named
   next to it; a name with a modifier none of its things has, or of another thing's part, is `ambiguous`: matched, never
   scored.
