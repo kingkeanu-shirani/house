@@ -852,7 +852,9 @@ def _actively_heated(state, vessel):
     outer = state["entities"].get(rec.get("location"))
     if outer is None:
         return False
-    return outer.get("internal_temp_c") is not None or bool(outer.get("conducts_heat")) or bool(outer.get("heat_source"))
+    if outer.get("internal_temp_c") is not None and not rests_outside(rec, outer):
+        return True
+    return bool(outer.get("conducts_heat")) or bool(outer.get("heat_source"))
 
 
 def _cold_unit_part(state, rec):
