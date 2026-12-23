@@ -1718,10 +1718,10 @@ class Ledger(object):
         head, _, setting = field.partition(".")
         if head == "settings":
             return None if setting in rules["standing_settings"] else "a setting of the moment"
-        if head == "plugged_in":
-            return None if before.get(head) is True and before.get("on") is not False else "not running"
         if used or head in rules["cord_fields"]:
             return "the job's own"
+        if head == "plugged_in":
+            return None if before.get(head) is True and before.get("on") is not False else "not running"
         if not named and head != "on":
             return "a by-product"
         if _matches(before, rules["refuse"]) or head in rules["passing_fields"] and self._opened_to_pass(eid, before):

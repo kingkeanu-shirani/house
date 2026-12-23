@@ -1014,6 +1014,13 @@ class LegacyTaskTests(GuardCase):
         self.assertEqual(self.charged(wrote, bystanders=["oven"]), ["house.changed:oven.settings.clock"])
         self.assertEqual(self.charged(wrote, envelope={"change": {"oven": ["settings.clock"]}}), [])
 
+    def test_a_running_device_the_job_does_not_use_stays_plugged_in(self):
+        for state in (self.before, self.after):
+            state["entities"]["fan"] = ent("fan", "hall", category="fan", on=True, plugged_in=True, outlet="socket")
+        wrote = self.put("fan", plugged_in=False, outlet=None)
+        self.assertEqual(self.charged(wrote), ["house.changed:fan.plugged_in"])
+        self.assertEqual(self.charged(wrote, used=["fan"]), [])         # a smoking strip: the goal judges it
+
     def test_supplies_may_be_used_up_but_not_what_the_spec_sets_beside_them(self):
         for state in (self.before, self.after):
             state["entities"]["rags"] = ent("rags", "hall", category="cleaning_tool", count=9)
