@@ -220,7 +220,8 @@ class DebrisStaysMess(unittest.TestCase):
         self.assertTrue(piles(lab))
 
     def test_crumbs_are_not_disinfected_or_rinsed_away(self):
-        for verb, type_name, props in (("disinfect", "disinfecting_wipes", {}), ("rinse", "cotton_rag", {"wetness": 0.6})):
+        for verb, type_name, props in (("disinfect", "disinfecting_wipes", {}),
+                                       ("rinse", "cotton_rag", {"wetness": 0.6})):
             lab = Lab(extra={"t": (type_name, "kitchen", dict(NEAR, **props))},
                       props={"counter": {"soil": {"crumbs": 0.8}}})
             lab.hold("t")
@@ -369,7 +370,8 @@ class ProductAmounts(unittest.TestCase):
 
     def test_an_empty_canister_of_wipes_soaks_up_nothing(self):
         puddle = {"pos": [1, 4], "liquid": "water", "liquid_l": 0.2, "size_m": [0.3, 0.3, 0.002]}
-        lab = Lab(extra={"w": ("disinfecting_wipes", "kitchen", dict(NEAR, count=1)), "s": ("spill", "kitchen", puddle)})
+        lab = Lab(extra={"w": ("disinfecting_wipes", "kitchen", dict(NEAR, count=1)),
+                         "s": ("spill", "kitchen", puddle)})
         lab.hold("w")
         lab.go("s")
         lab.do("crouch")
