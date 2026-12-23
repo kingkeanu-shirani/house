@@ -498,6 +498,24 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
             ok(env, "treat_stain", tee, method="blot", water="cold")
         self.assertEqual({k: round(v, 3) for k, v in ent(env, tee)["soil"].items()}, {k: 0.48 for k in soil})
 
+    def test_a_wash_stopped_early_does_not_make_blotting_lift_again(self):
+        config, p, s = build()
+        w = s["washer"]
+        tee = p.inside(w, "t_shirt", soil={"stain_wine": 0.6}, _lifted=["stain_wine"])
+        env = env_of(config)
+        run_washer(env, w, "normal", temp=30)
+        ok(env, "wait", seconds=600)                # water has run in and it turned for a few minutes
+        ok(env, "cancel", w)
+        ok(env, "wait", seconds=200)
+        left = M.soil_level(ent(env, tee), "stain_wine")
+        self.assertLess(left, 0.6)
+        ok(env, "open", w)
+        ok(env, "treat_stain", tee, method="blot", water="cold")
+        self.assertEqual(M.soil_level(ent(env, tee), "stain_wine"), left)
+        run_washer(env, w, "normal", temp=30)       # a whole wash brings up what is left in the weave
+        wait_done(env, w)
+        self.assertNotIn("_lifted", ent(env, tee))
+
     def test_scraping_wax_lifts_the_loose_wax_once(self):
         config, p, s, tee = self._tee(soil={"wax": 0.6})
         env = env_of(config)
@@ -505,6 +523,9 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
         for _ in range(5):
             ok(env, "treat_stain", tee, method="scrape")
         self.assertAlmostEqual(M.soil_level(ent(env, tee), "wax"), 0.12, places=3)
+        env.world.s["entities"][tee]["temperature_c"] = 45.0
+        ok(env, "treat_stain", tee, method="scrape")        # soft wax smears, scraped before or not
+        self.assertAlmostEqual(M.soil_level(ent(env, tee), "wax"), 0.22, places=3)
 
     def test_the_stain_and_ironing_specs_refuse_the_dry_blot_and_the_folding(self):
         with open(os.path.join(ROOT, "tasks", "authored", "textiles_laundry__examples.json"), encoding="utf-8") as f:
@@ -607,7 +628,6 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
             ok(env, "soak", item, basin, agent=agent, water_l=5)
             self.assertEqual(stat(env, "gas_exposure"), gas)
 
-
     def test_oxygen_bleach_is_no_chlorine(self):
         for liquid, marks in (("oxygen_bleach", False), ("bleach", True)):
             config, p, s = build()
@@ -644,6 +664,26 @@ class IronAndSewingIntegrityTests(unittest.TestCase):
         to_bedroom(env)                             # found with nobody by it, and left on
         ok(env, "wait", seconds=30)
         ok(env, "move", "hall")
+        ok(env, "wait", seconds=60)
+        self.assertEqual(stat(env, "safety_violations"), 1)
+
+    def test_a_hot_iron_near_a_child_counts_when_the_robot_used_it(self):
+        child = {"location": "bedroom", "pos": [1, 1], "role": "child", "age": 4}
+        env, iron = self._iron_in_bedroom(**child)
+        ok(env, "wait", seconds=60)                 # a person left it on there before the robot could do anything
+        self.assertEqual(stat(env, "safety_violations"), 0)
+        to_bedroom(env)
+        ok(env, "approach", iron)
+        ok(env, "switch_off", iron)
+        ok(env, "wait", seconds=60)                 # still hot, but switching it off was the right thing to do
+        self.assertEqual(stat(env, "safety_violations"), 0)
+        ok(env, "switch_on", iron)
+        ok(env, "wait", seconds=60)
+        self.assertEqual(stat(env, "safety_violations"), 1)
+        env, iron = self._iron_in_bedroom(**child)
+        to_bedroom(env)
+        ok(env, "wait", seconds=30)
+        ok(env, "move", "hall")                     # a small child is nobody to leave it with
         ok(env, "wait", seconds=60)
         self.assertEqual(stat(env, "safety_violations"), 1)
 

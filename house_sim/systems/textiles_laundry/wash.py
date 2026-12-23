@@ -787,6 +787,7 @@ def _leave_wash(w, washer, item, cycle, spec, t, base, chem, sanitize, share, wa
             m["wash_count"] = int(m.get("wash_count", 0)) + 1
         if final or cycle["done"] >= WASHED:        # treatments leave with the wash water
             m["pretreat"] = {}
+        if washed > 0.99:                           # a whole wash phase brings up what cloth and scraper left
             m.pop("_lifted", None)
         m["last_washed_s"] = M.now(w)
         cool = min(float(m.get("temperature_c", 21.0)), 21.0)
