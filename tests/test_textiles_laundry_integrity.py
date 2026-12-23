@@ -8,7 +8,7 @@ import json
 import os
 import unittest
 
-from house_sim.kernel.plugins import load_domains, run_hooks
+from house_sim.kernel.plugins import ACTIONS, load_domains, run_hooks
 
 load_domains()
 
@@ -616,6 +616,37 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
         ok(env, "wait", seconds=3600)
         self.assertFalse(ent(env, navy).get("damage"))
         self.assertGreater(M.soil_level(ent(env, navy), "stain_wine"), 0.45)    # plain water lifts at most a quarter
+
+    def test_a_basin_the_robot_emptied_and_filled_again_has_none_of_the_old_bleach(self):
+        if "empty" not in ACTIONS:                  # plumbing's verbs, when this domain is loaded alone
+            return
+        config, p, s, basin, white, navy, bleach = self._basin()
+        bucket = p.floor_item("laundry", "generic_item", label="bucket", liquid_container=True, capacity_l=10.0, open=True,
+                              size_m=[0.3, 0.3, 0.3], mass_kg=0.5)
+        jug = p.on(s["table"], "generic_item", label="jug", liquid_container=True, capacity_l=3.0, open=True,
+                   liquid="water", liquid_l=2.5, size_m=[0.15, 0.15, 0.25], mass_kg=0.3)
+        self.assertTrue(bucket and jug)
+        env = env_of(config)
+        hold(env, white)
+        ok(env, "approach", basin)
+        ok(env, "soak", white, basin, agent=bleach, water_l=2)
+        hold(env, white)
+        ok(env, "approach", s["basket"])
+        ok(env, "place", white, s["basket"])
+        hold(env, basin, hand="both")
+        ok(env, "approach", bucket)
+        ok(env, "empty", basin, bucket)
+        ok(env, "approach", s["table"])
+        ok(env, "place", basin, s["table"])
+        hold(env, jug)
+        ok(env, "approach", basin)
+        ok(env, "pour", jug, basin)
+        ok(env, "place", jug, s["table"])
+        hold(env, navy)
+        ok(env, "approach", basin)
+        ok(env, "soak", navy, basin)
+        ok(env, "wait", seconds=600)
+        self.assertFalse(ent(env, navy).get("damage"))
 
     def test_bleach_and_vinegar_in_one_soak_make_gas_once(self):
         config, p, s, basin, white, _, bleach = self._basin()
