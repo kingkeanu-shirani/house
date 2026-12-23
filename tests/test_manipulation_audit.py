@@ -666,8 +666,10 @@ class TurningTests(unittest.TestCase):
         e = self.piece(**fallen).env(room="garage", pos=(3, 4))
         ok(self, e.step("set_orientation", "it", orientation="upright"))
         self.assertNotIn("tipped_over", ent(e, "it"))
-        e = self.piece().env(room="garage", pos=(3, 4), hold=full)              # a light one is nudged up by one edge
-        ok(self, e.step("tilt", "it", angle_deg=10))
+        # tipped back to reach its feet: one free hand (the other may hold the pads), none for a light piece
+        for mass, hold, done in ((30.0, full, False), (30.0, {"right": "a"}, True), (10.0, full, True)):
+            e = self.piece(mass_kg=mass).env(room="garage", pos=(3, 4), hold=hold)
+            self.assertEqual(e.step("tilt", "it", angle_deg=10)["ok"], done, (mass, hold))
 
     def test_nothing_stays_on_a_thing_turned_over(self):
         for verb, args in (("flip", {}), ("set_orientation", {"orientation": "upside_down"}),

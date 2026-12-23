@@ -421,14 +421,15 @@ def require_movable(ctx, eid):
         C.note_event(w, "moved_occupied", eid, person=who)
 
 
-def require_edge_lift(ctx, eid):
-    """Tilting, righting or laying down a thing that stands on the floor lifts one edge of it: half its weight, with
-    both hands when one is not enough."""
+def require_edge_lift(ctx, eid, hands):
+    """Tilting, righting or laying down a thing that stands on the floor lifts one edge of it: half its weight, within
+    what both hands lift. A piece whose edge is more than one hand can lift takes `hands` free hands (1: tipped back
+    against the arm; 2: carried over), a lighter one is nudged with what the robot holds."""
     w = ctx.w
     half = C.subtree_mass(w, eid) / 2.0
     require(half <= kbody.capacity_kg(w.s, "both", eid) + 1e-9, "Too heavy to tilt safely; get help", "capability")
-    require(half <= kbody.capacity_kg(w.s, None, eid) + 1e-9 or len(C.free_hands(w)) == 2,
-            "Both hands must be free to tilt it", "capability")
+    require(half <= kbody.capacity_kg(w.s, None, eid) + 1e-9 or len(C.free_hands(w)) >= hands,
+            "{} must be free to turn it".format("Both hands" if hands == 2 else "A hand"), "capability")
 
 
 def _shaken(ctx, eid, method, motion, height_key="low"):
@@ -1532,7 +1533,7 @@ def set_orientation(ctx):
     rid = C.room_of(w, eid)
     if rec.get("location") in w.s["rooms"] and orientation != current:
         require_movable(ctx, eid)
-        require_edge_lift(ctx, eid)
+        require_edge_lift(ctx, eid, 2)
     m = w.mut(eid)
     if orientation != current and not (orientation in LEVEL and current in LEVEL):
         # the liquid an open container cannot hold that way (phys.liquids.tip_spill_l: a wide mouth loses all of it on
@@ -1600,7 +1601,7 @@ def tilt(ctx):
         m["tilt_deg"] = 0.0
         m["legs_accessible"] = False
         return "Set {} back down on all feet".format(eid)
-    require_edge_lift(ctx, eid)
+    require_edge_lift(ctx, eid, 1)
     w_, d_, h_ = C.dims(rec)
     tip_angle = math.degrees(math.atan2(min(w_, d_), max(0.1, h_)))
     if angle > 15.0:
