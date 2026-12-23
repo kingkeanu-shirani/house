@@ -76,7 +76,7 @@
      "source": "sweep 14.4 (rain umbrella 1-2, in an umbrella stand when furnished, else the coat closet)"},
     {"kind": "passports", "types": ["passport"], "chance": 0.6, "per_resident": true,
      "home": ["office.document_box", "office.filing_cabinet", "master.top_drawer", "kitchen.junk_drawer"], "name_label": true,
-     "source": "sweep 14.4 (passports for each traveller in a document box, 0.6 of households; the document_box type is requested from admin_inventory)"},
+     "source": "sweep 14.4 (passports for each traveller in a document box, 0.6 of households)"},
     {"kind": "scissors", "types": ["scissors", "tool_scissors"], "home": ["kitchen.junk_drawer", "office.desk"],
      "source": "sweep 14.4 (scissors in the junk drawer; general scissors are requested, tool_scissors is the general-purpose type that exists)"},
     {"kind": "stroller", "types": ["stroller"], "for_roles": ["infant", "toddler"], "home": ["entry.floor", "garage.floor"],

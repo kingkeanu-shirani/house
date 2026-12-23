@@ -206,6 +206,8 @@ class AddonWithoutEngineTests(unittest.TestCase):
                          "tilted_on_destination")
         self.assertEqual(trial.classify(log(place={"status": "success"}), upright, None), "placed")
         self.assertEqual(trial.classify(log(place={"status": "success"}), upright, "HOUSE has ..."), "disagree")
+        rolled_back = [dict(e, undone=True) for e in log(place={"status": "success"})]
+        self.assertEqual(trial.classify(rolled_back, upright, None), "not_placed")
         self.assertEqual(trial.classify([{"verb": "place", "label": PHYSICAL, "unmapped": "x"}], upright, None),
                          "unmapped")
 
@@ -357,6 +359,10 @@ class AddonWithoutEngineTests(unittest.TestCase):
         self.assertEqual(scored["D1_fail_pct.of_which_table"], (20.0, False))
         self.assertEqual(scored["unique_removals_pct.S4"], (20.0, False))
         self.assertEqual(scored["squirts_over_5cm_after_a_slipped_first_grasp_pct"], (50.0, False))
+        none = trial.summarize_round3([rec("f", False, s3=None)])[trial.PLANS[1]]
+        scored = {k: (v, trial.word(ok)) for plan, k, v, rng, ok in trial.score3({trial.PLANS[1]: none})}
+        self.assertEqual(scored.pop("house_pass_pct_of_720"), (0.0, "MISSED"))
+        self.assertEqual(set(scored.values()), {(None, "NOT TESTED")})      # no HOUSE pass to take a share of
         text = trial.render_round3(trial.summarize_round3(records))
         self.assertLess(text.index("HOUSE check passed 5/6"), text.index("strict3 (HOUSE and D1 and S3 and S4) 2/6"))
 
