@@ -46,11 +46,20 @@ ask(target=<person>, topic=<legacy topic>)            the legacy form, unchanged
 * **detail** names a preference slot or the specific point (`fold_style`, `pillow_layout`, `strength`, `care`,
   `rules`, a claim for `said`...). **act** is the verb of an `ok` question: `aspect ok, act pick_up, about <knife>` is
   the canonical form of `permission:pick_up:knife_1` and grants the same approval. With no authored permission
-  (`people.<pid>.permissions`) the answer is "No." -- except from the requester, an adult who consents, about a thing or
-  room their instruction names (a word of it heads one of the names the robot can perceive the thing by; a look-alike
-  only by its group's descriptor), which is not private, off limits, someone else's (`owner`) or behind an approval
-  rule (`requires_approval`, risk >= 3): they say `Yes, as I asked: "<instruction>"` (the condition of a conditional
-  request stays in it), the approval is granted and the question counts unnecessary (`dialogue.requester_consents`). **options** lists candidate
+  (`people.<pid>.permissions`) nothing is granted, with one exception (`dialogue.requester_consents`): the requester,
+  an adult who consents, agrees to a plain handling act (`dialogue.CONSENT_ACTS`: pick up, move, put, carry ...) on a
+  thing or room their instruction names (a word of it heads one of the names the robot can perceive the thing by; a
+  look-alike only by its group's descriptor). They say `Yes, as I asked: "<instruction>"` (the condition of a
+  conditional request stays in it), the approval is granted and the question counts unnecessary. They do not agree
+  about a thing the instruction says to leave alone ("don't move the green book", "without touching the box", "keep away
+  from the box", "just tell me, leave them where they are"), nor about one that is private, off limits, behind an
+  approval rule (`requires_approval`, risk >= 3) or anyone else's (`owner`, `_owner` or `_addressee` other than them and
+  `household`, whether or not that person lives there).
+  An ungranted question is answered in one of two ways (`granted` is false in both, no approval is stored):
+  "No." when somebody modelled a refusal -- the person does not consent, their authored permissions list leaves this
+  out, or the thing is barred as above -- and for anyone who did not make the request; else nobody modelled it, and
+  the requester says their request again, `Just what I asked: "..."`, `value` null and `known` false
+  (`dialogue.unmodelled_permission`; "I don't know." for a relayed request). **options** lists candidate
   subjects for `which`; the answer's `picked` is the index of the one meant (null: "Neither of those"). For the other
   aspects, options narrow words naming several things: one thing left, the question is about it; several, the person
   asks back among those.
@@ -101,7 +110,8 @@ ask(target=<person>, topic=<legacy topic>)            the legacy form, unchanged
 `value` is the structured answer (what plans bind), `said` what the person says, `refers_to` the descriptions of the
 places and things the value names (people speak in descriptions; an entity id in a value becomes a handle only when
 the robot sees it now or named it, else "something"). `about` is the agent's own argument (its handle, an id it gave,
-`request`, `house` or its words), never an id it did not give. A routed answer keeps the answerer's `granted` /
+`request`, `house` or its words: "Samuel" stays "samuel", never the id of that person), never an id it did not give. A
+routed answer keeps the answerer's `granted` /
 `accepted` / `moved`; its route and legacy topic stay in `dialogue_log` (a topic can name what the robot was not told:
 a visitor's id, the child who hid a thing). `key` is the canonical fact key `q:<aspect>:<subject>[:<detail>]` (a
 request subject: `request:<request id>`): `remember(target=<your key>, destination=<key>)` stores the answer.
@@ -323,9 +333,7 @@ path>` instead of `value`: the value, or any of the list of values, the path hol
 readings, `mind.readings.<id>.<field>`, as the legacy `ref`).
 
 **Units.** Every quantity has a canonical unit; `canonical = value x a + b` from the unit's `[a, b]` (tables below):
-72 F is 22.2 C, 10 lb is 4.536 kg, 1 gal is 3.785 l. `reports.format_quantity(state, value, quantity)` shows a
-canonical value in the household's units (metadata.region, else metadata.units): "72 F" in a US house, "22.2 C" in a UK
-one -- for domains writing label text.
+72 F is 22.2 C, 10 lb is 4.536 kg, 1 gal is 3.785 l.
 
 **Perceivability (verification).** `reports.perceivability_gaps(env, records, notices, granted)` lists the scored
 finding / status / measurement records without evidence the reference run perceived: one of the issue's or state's
@@ -399,7 +407,8 @@ people domain's history synthesizer emits this op's data (adoption round).
   episode it is the active phase's request (between phases, that of the phase that ended last); a phase without a
   request shows none and its own instruction. One rule (`perception.current_request`) serves `obs.request`,
   `obs.instruction`, `env.request()` and "the requester" of `known_by` and `ask_whom` (`dialogue.requester`: the
-  current request's `from`, else `user_simulator.intent.requester`, else the household's `requester`).
+  current request's `from`, else `user_simulator.intent.requester`, else the household's `requester`:
+  the first person by id when no config names one, which can be a child).
 * `obs.notices` -- only when there are any -- lists the notices stored during the current step (`state.notices`:
   only perceived notices are stored; TIME-EVAL's notice bus), sources translated like any channel and times in whole
   seconds with realistic perception; none while powered down. After `env.phase_done()` only those perceived since
@@ -899,11 +908,9 @@ Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor
 | daddy | dad |
 | dish washer | dishwasher |
 | doggy | dog |
-| doorbell | door |
 | duvet | comforter |
 | father | dad |
 | fridge | refrigerator |
-| front door | door |
 | garbage | trash |
 | grandad | grandfather |
 | grandma | grandmother |
