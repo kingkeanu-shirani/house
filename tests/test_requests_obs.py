@@ -338,7 +338,7 @@ class RunnerTests(unittest.TestCase):
     def test_a_schema_3_request_reaches_the_observation(self):
         from house_sim.tasks import runner
         spec = {"catalog_id": "T-test-requests", "title": "t", "schema": 3, "instruction": "Water the fern",
-                "house": {"seed_offset": 0, "residents": "minimal", "pets": "none"},
+                "house": {"residents": "minimal", "pets": "none"},
                 "setup": [], "success": [{"path": "time_s", "op": "gte", "value": 0}],
                 "reference": [{"do": "wait", "seconds": 1}]}
         config_, task, _ = runner.build(spec, seed=0)

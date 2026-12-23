@@ -52,5 +52,76 @@ class PetNames(unittest.TestCase):
             self.assertEqual(record["label"], expected)
 
 
+class AskedForIsBuilt(unittest.TestCase):
+    """A room or count a house block names is in the house on every seed, or generation says it cannot be."""
+
+    def test_every_required_room_is_built_on_every_seed(self):
+        for name in sorted(layout.FEATURES | set(layout.SIZES)):
+            for seed in SEEDS:
+                types, plan = structure(seed, require=[name])
+                if name == "stairs":
+                    self.assertGreater(plan["floors"], 1, seed)
+                elif name == "outdoor":
+                    self.assertTrue(layout.OUTDOOR & set(types), seed)
+                else:
+                    self.assertIn("poolside" if name == "pool" else name, types, (name, seed))
+
+    def test_a_setup_finds_the_patio_the_authoring_guide_tells_it_to_require(self):
+        from house_sim.tasks.runner import build
+        spec = {"catalog_id": "custom", "title": "t", "schema": 3, "instruction": "x", "phrasings": ["x"],
+                "success": [], "reference": [], "setup": [{"op": "room", "var": "p", "type": "patio"}],
+                "house": {"require": ["patio"], "residents": "minimal", "pets": "none"}}
+        _, _, oracle = build(spec, seed=0)
+        self.assertTrue(oracle["bindings"]["p"].startswith("patio"))
+
+    def test_explicit_counts_are_kept(self):
+        for seed in range(30):
+            types, plan = structure(seed, bedrooms=1)
+            self.assertEqual(types.count("bedroom") + types.count("master_bedroom"), 1, (seed, plan["features"]))
+            self.assertEqual(structure(seed, floors=2)[1]["floors"], 2)
+            self.assertEqual(structure(seed, bathrooms=3)[0].count("bathroom"), 3)
+
+    def test_what_cannot_be_built_is_refused(self):
+        for opts in ({"dwelling": "apartment", "require": ["patio"]},
+                     {"dwelling": "apartment", "require": ["half_bath"]},
+                     {"dwelling": "apartment", "floors": 2}, {"dwelling": "house", "require": ["balcony"]},
+                     {"dwelling": "house", "require": ["elevator"]}, {"floors": 1, "require": ["stairs"]},
+                     {"bedrooms": 1, "require": ["bedroom"]}):
+            for seed in SEEDS:
+                with self.assertRaises(ValueError, msg=opts):
+                    structure(seed, **opts)
+
+    def test_a_house_that_already_had_the_room_is_the_same_house(self):
+        """Only the draws that could not hold a patio change: the others keep their dwelling, floors and bedrooms."""
+        kept = 0
+        for seed in range(30):
+            _, free = structure(seed)
+            _, asked = structure(seed, require=["patio"])
+            if free["dwelling"] != "apartment":
+                kept += 1
+                self.assertEqual([free[k] for k in ("dwelling", "floors", "bedrooms")],
+                                 [asked[k] for k in ("dwelling", "floors", "bedrooms")], seed)
+        self.assertGreater(kept, 10)
+
+
+class OptionsAreChecked(unittest.TestCase):
+    """A typo in a house block is an error, not another household."""
+
+    def test_unknown_names_and_values_are_refused(self):
+        for opts in ({"bedroom": 1}, {"residents": "minmal"}, {"residents": {"composition": "couple_with_infant"}},
+                     {"pets": "cat"}, {"dwelling": "flat"}, {"region": "fr"}, {"gen": 2, "residents": "minmal"},
+                     {"gen": 2, "pets": "cat"}, {"gen": 2, "region": "fr"}, {"gen": 2, "bedroom": 1}):
+            with self.assertRaises(ValueError, msg=opts):
+                generate_house(3, **dict({"furnish": False}, **opts))
+
+    def test_every_documented_value_is_accepted(self):
+        listed = [{"id": "resident_1", "role": "adult", "age": 40}]
+        for gen in (1, 2):
+            for opts in ({}, {"residents": "random", "pets": "random"}, {"residents": "minimal"}, {"residents": listed},
+                         {"pets": [{"id": "cat_1", "species": "cat", "label": "Tom"}]}, {"region": "jp"},
+                         {"dwelling": "townhouse", "floors": 2, "bedrooms": 2, "bathrooms": 1, "features": ["office"]}):
+                self.assertTrue(generate_house(3, gen=gen, furnish=False, **opts)["rooms"], opts)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -33,6 +33,10 @@ CLOSED_DOOR = {"coat_closet", "linen_closet", "utility_closet", "pantry", "bathr
 FEATURES = {"garage", "shed", "pool", "basement", "attic", "patio", "deck", "porch", "garden", "driveway",
             "mudroom", "office", "playroom", "gym", "craft_room", "pantry", "laundry_room", "guest_room", "nursery",
             "dining_room", "elevator", "shared_laundry", "balcony", "stairs", "outdoor", "half_bath", "lobby", "mail_room"}
+DWELLINGS = ("house", "apartment", "townhouse")
+# what an apartment cannot hold (its half bath would need a second floor)
+HOUSE_ONLY = {"garage", "shed", "pool", "basement", "attic", "patio", "deck", "porch", "garden", "driveway", "mudroom",
+              "sidewalk", "front_yard", "backyard", "half_bath", "stairs"}
 
 
 class Builder:
@@ -129,38 +133,48 @@ def exterior_steps(seed, porch, room):
 
 
 def plan_house(rng, opts):
+    """What to build. Whatever the options ask for is built or refused with a ValueError (check_asked): a random draw
+    that cannot hold it gives way."""
     dwelling = opts.get("dwelling")
+    if dwelling not in (None,) + DWELLINGS:
+        raise ValueError("Unknown dwelling {!r} (known: {})".format(dwelling, ", ".join(DWELLINGS)))
     features = set(opts.get("features", ())) | set(opts.get("require", ()))
     unknown = features - FEATURES - set(SIZES)
     if unknown:
         raise ValueError("Unknown house features: " + ", ".join(sorted(unknown)))
+    if "poolside" in features:                              # the pool's room
+        features = (features - {"poolside"}) | {"pool"}
     if dwelling is None:
         if features & {"elevator", "shared_laundry", "lobby", "mail_room"}:
             dwelling = "apartment"
-        elif features & {"garage", "shed", "pool", "basement", "attic", "driveway", "garden", "deck", "front_yard", "backyard", "porch", "poolside", "stairs"}:
+        elif features & {"garage", "shed", "pool", "basement", "attic", "driveway", "garden", "deck", "front_yard",
+                         "backyard", "porch", "stairs"}:
             dwelling = rng.choice(["house", "house", "townhouse"]) if not features & {"pool", "shed", "basement", "attic"} else "house"
         elif (opts.get("min_bedrooms") or 0) > 3:
             # generation 2: a household that needs four or more bedrooms lives in a house or a townhouse
             dwelling = rng.choices(["house", "townhouse"], [0.6, 0.15])[0]
         else:
             dwelling = rng.choices(["house", "apartment", "townhouse"], [0.6, 0.25, 0.15])[0]
-    if dwelling == "apartment" and features & {"garage", "shed", "pool", "basement", "attic", "driveway", "garden", "front_yard", "backyard", "porch", "poolside", "deck"}:
-        raise ValueError("Apartment cannot have " + ", ".join(sorted(features & {"garage", "shed", "pool", "basement", "attic", "driveway", "garden", "front_yard", "backyard", "porch", "poolside", "deck"})))
+        if features & {"balcony", "building_corridor"}:
+            dwelling = "apartment"
+        elif dwelling == "apartment" and (features & HOUSE_ONLY or (opts.get("floors") or 1) > 1):
+            dwelling = "house"
+    if dwelling == "apartment" and features & HOUSE_ONLY:
+        raise ValueError("Apartment cannot have " + ", ".join(sorted(features & HOUSE_ONLY)))
     if dwelling == "house":
         floors = opts.get("floors") or rng.choices([1, 2, 3], [0.35, 0.5, 0.15])[0]
     elif dwelling == "townhouse":
         floors = opts.get("floors") or rng.choice([2, 3])
     else:
         floors = 1
-    if "stairs" in features and floors < 2:
-        if dwelling == "apartment":
-            raise ValueError("Generated apartments have no internal stairs; use dwelling house or townhouse")
-        floors = 2
+    if features & {"stairs", "half_bath"}:                  # a half bath is only built below the bedroom floor
+        floors = max(floors, 2)
     bedrooms = opts.get("bedrooms") or (rng.randint(1, 3) if dwelling == "apartment" else rng.randint(2, 4))
     if not opts.get("bedrooms") and opts.get("min_bedrooms"):
         bedrooms = max(bedrooms, int(opts["min_bedrooms"]))     # generation 2: the household's bedrooms (profile.compose)
     bathrooms = opts.get("bathrooms") or (1 if bedrooms <= 2 else 2)
-    plan = {"dwelling": dwelling, "floors": floors, "bedrooms": bedrooms, "bathrooms": bathrooms, "features": set()}
+    plan = {"dwelling": dwelling, "floors": floors, "bedrooms": bedrooms, "bathrooms": bathrooms, "features": set(),
+            "asked": features}
     defaults = {"house": {"garage": 0.7, "porch": 0.8, "patio": 0.55, "deck": 0.3, "shed": 0.4, "pool": 0.15, "garden": 0.5,
                           "basement": 0.3, "attic": 0.25, "mudroom": 0.4, "office": 0.5, "pantry": 0.5, "laundry_room": 0.75,
                           "dining_room": 0.7, "playroom": 0.25, "gym": 0.15, "craft_room": 0.15, "guest_room": 0.3,
@@ -174,15 +188,31 @@ def plan_house(rng, opts):
     plan["features"] |= features
     if dwelling == "apartment":
         plan["features"] |= {"elevator", "lobby", "mail_room"}
+        if "outdoor" in features:
+            plan["features"].add("balcony")
         if "laundry_room" not in plan["features"]:
             plan["features"].add("shared_laundry")
     else:
         plan["features"] |= {"driveway", "outdoor"}
         if "pool" in plan["features"]:
             plan["features"].add("patio")
-    if "nursery" in plan["features"]:
+    if not opts.get("bedrooms") and ("nursery" in plan["features"] or "bedroom" in features):
         plan["bedrooms"] = max(plan["bedrooms"], 2)
     return plan
+
+
+def check_asked(b, plan, opts):
+    """ValueError when the structure lacks something the options asked for: never a silent substitute."""
+    types = [room["type"] for room in b.rooms.values()]
+    has = {"pool": "poolside" in types, "stairs": plan["floors"] > 1, "outdoor": bool(OUTDOOR & set(types))}
+    built = {"floors": plan["floors"], "bathrooms": types.count("bathroom"),
+             "bedrooms": types.count("master_bedroom") + types.count("bedroom")}
+    missing = [f for f in sorted(plan["asked"]) if not has.get(f, f in types)]
+    missing += ["{}={} (built {})".format(k, opts[k], n) for k, n in sorted(built.items())
+                if opts.get(k) not in (None, n)]
+    if missing:
+        raise ValueError("A generated {} with all that was asked for cannot have {}".format(
+            plan["dwelling"], ", ".join(missing)))
 
 
 def build_structure(seed, opts, registry):
@@ -243,7 +273,7 @@ def build_structure(seed, opts, registry):
         b.connect(bath_hub, rid, door_type="door", door_props=door_for("bathroom"))
     if "half_bath" in f and bedroom_floor != ground:
         b.connect(hub_by_floor[ground], b.add_room("half_bath", ground, label="Powder room"), door_type="door", door_props=door_for("half_bath"))
-    if bedroom_floor != ground or plan["bedrooms"] > 1:
+    if bedroom_floor != ground or plan["bedrooms"] > 1 or "linen_closet" in f:
         b.connect(bath_hub, b.add_room("linen_closet", bedroom_floor), door_type="door", door_props={"open": False})
     extra_hub = hub_by_floor[top] if top > (1 if plan["floors"] >= 2 else 0) else bath_hub
     for feature, hub in (("office", hub_by_floor[ground] if rng.random() < 0.5 else bath_hub), ("guest_room", extra_hub),
@@ -303,12 +333,8 @@ def build_structure(seed, opts, registry):
         back_exit = living if rng.random() < 0.5 else kitchen
         if "patio" in f or "deck" in f:
             coin = rng.random() if "deck" in f and "patio" in f else 0.0
-            explicit = set(opts.get("features", ())) | set(opts.get("require", ()))
-            if {"patio", "deck"} <= explicit:
-                kinds = ["patio", "deck"]
-            elif "patio" in explicit or "deck" in explicit:
-                kinds = ["patio" if "patio" in explicit else "deck"]
-            else:
+            kinds = [kind for kind in ("patio", "deck") if kind in plan["asked"]]
+            if not kinds:
                 kinds = ["deck" if "deck" in f and ("patio" not in f or coin < 0.5) else "patio"]
             for n, kind in enumerate(kinds):
                 terrace = b.add_room(kind, 0)
@@ -330,6 +356,7 @@ def build_structure(seed, opts, registry):
         if "pool" in f:
             pool = b.add_room("poolside", 0, label="Pool area")
             b.connect(back, pool, kind="gate", door_type="gate", door_props={"label": "pool gate", "self_closing": True, "self_latching": True, "latched": True, "child_safety": True})
+    check_asked(b, plan, opts)
     return b, plan, entry, living, hub_by_floor
 
 
@@ -415,6 +442,8 @@ def default_residents(rng, opts, rooms, start_room):
             people[pid].pop("id")
             people[pid].setdefault("location", place(("living_room", "kitchen")))
         return people
+    if spec not in ("minimal", "random"):
+        raise ValueError("generation 1 residents must be random, minimal, none or a list, not {!r}".format(spec))
     adults = 1 if spec == "minimal" else rng.choice([1, 2, 2, 2])
     names = ["Alex", "Sam", "Jordan", "Taylor", "Morgan", "Casey", "Riley", "Jamie"]
     rng.shuffle(names)
@@ -451,6 +480,8 @@ def default_pets(rng, opts, rooms):
             pets[pid] = dict(item)
             pets[pid].pop("id")
         return pets
+    if spec != "random":
+        raise ValueError("pets must be random, none or a list, not {!r}".format(spec))
     pets = {}
     indoor = sorted(r for r, v in rooms.items() if not v["outdoor"] and not v.get("shared") and v["type"] in ("living_room", "kitchen", "bedroom", "master_bedroom"))
     if rng.random() < 0.35:

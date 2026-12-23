@@ -29,6 +29,8 @@ from .place import Placer
 
 _CACHE = {}
 GENERATIONS = (1, 2)
+# what a house block may say besides _generate's own arguments
+OPTIONS = ("dwelling", "floors", "bedrooms", "bathrooms", "features", "require", "residents", "pets")
 REGIONS = {
     "us": {"units": "imperial", "voltage": 120, "washer": "top_load", "stove": "electric", "shoes_off": False},
     "uk": {"units": "metric", "voltage": 230, "washer": "front_load", "stove": "induction", "shoes_off": False},
@@ -66,6 +68,11 @@ def _generate(seed, registry=None, furnish=True, start="2026-10-09T10:00:00", re
     entities each furnisher created (tools/layout_audit.py)."""
     if gen not in GENERATIONS:
         raise ValueError("gen must be 1 or 2, not {!r}".format(gen))
+    unknown = sorted(set(opts) - set(OPTIONS))
+    if unknown:
+        raise ValueError("Unknown house options: " + ", ".join(unknown))
+    if region not in (None,) + tuple(REGIONS):
+        raise ValueError("Unknown region {!r} (known: {})".format(region, ", ".join(sorted(REGIONS))))
     load_domains()
     registry = registry or default_registry()
     rng = random.Random("house:{}".format(seed))

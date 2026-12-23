@@ -2848,7 +2848,7 @@ class CrossDomainRoundTests(unittest.TestCase):
         mine = {"toy_block", "toy_car", "doll", "stuffed_animal", "ball", "basketball", "soccer_ball", "frisbee", "beach_ball",
                 "yoga_mat", "hand_truck", "moving_box_small", "toy_bin"}
         for seed, dwelling in ((0, "house"), (2, "apartment"), (8, "townhouse"), (1, "townhouse")):
-            cfg = generate_house(seed, dwelling=dwelling, residents="family")
+            cfg = generate_house(seed, dwelling=dwelling, residents="random")
             for eid, rec in sorted(cfg["entities"].items()):
                 rid = rec.get("location")
                 if rec.get("type") not in mine or rid not in cfg["rooms"]:
