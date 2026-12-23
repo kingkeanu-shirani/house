@@ -45,14 +45,16 @@ def secure_now(rec):
         return True
     locked = bool(rec.get("locked"))
     if locked and C.mget(rec, "bolt_throw", 1.0) is not None and C.num(C.mget(rec, "bolt_throw", 1.0), 1.0) < 0.9:
-        locked = False
+        points = C.mget(rec, "lock_points")
+        # the bolt is not home; a locked knob still holds the latch
+        locked = isinstance(points, dict) and any(on for point, on in points.items() if point != "deadbolt")
     hasp = C.mget(rec, "hasp") or {}
     if hasp.get("padlock") and hasp.get("closed") and hasp.get("through_staple", True):
         locked = True
     if kind in C.WINDOW_KINDS:
         return locked
     if kind in C.LID_KINDS:
-        return bool(rec.get("sealed") or rec.get("latched") or C.num(C.mget(rec, "clasps_closed")) > 0)
+        return bool(locked or rec.get("sealed") or rec.get("latched") or C.num(C.mget(rec, "clasps_closed")) > 0)
     if rec.get("lockable") or hasp:
         return locked
     return is_latched(rec)
@@ -1093,7 +1095,9 @@ def apply_close(ctx, eid, force="normal", via="close", lifted=False, obstacles=(
         if C.leaf_state(rec):
             _double_leaf_close(w, eid)
         if C.mget(rec, "auto_lock") and w.ent(eid).get("latched") and rec.get("lockable"):
+            from . import locks
             w.mut(eid)["locked"] = True
+            locks.note_bolt(w, eid, True)
     elif kind in C.WINDOW_KINDS:
         if C.mget(rec, "forced_entry") and not C.mget(rec, "evidence_disturbed"):
             rm0, mech0 = C.mut_mech(w, eid)

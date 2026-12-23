@@ -187,6 +187,39 @@ class OtherLockTests(unittest.TestCase):
         h.mech("front_door", {"kind": "hinged_door"}, {"fault": "smart_jam"})
         no(self, h.env(room="entry", pos=(1, 2)).step("turn", "front_door", part="deadbolt", value="unlocked"), "whirs")
 
+    def test_a_push_test_does_not_open_a_door_a_lock_holds(self):
+        """The knob's lock, or the one that locked by itself on closing, holds although no deadbolt was thrown."""
+        knob = {"kind": "hinged_door", "lock_points": {"knob": True, "deadbolt": False}, "bolt_throw": 0.0}
+        h = House()
+        h.mech("front_door", dict(knob, swing_into="entry"))
+        e = h.env(room="front", pos=(14, 3))
+        self.assertIn("holds", ok(self, e.step("push_handle", "front_door", test=True))["message"])
+        self.assertFalse(ent(e, "front_door")["open"])
+        h = House()
+        h.mech("front_door", {"kind": "hinged_door", "auto_lock": True, "swing_into": "front"})
+        e = h.env(room="entry", pos=(1, 2))
+        for verb in ("unlock", "open", "close"):
+            ok(self, e.step(verb, "front_door"))
+        self.assertEqual(1.0, mech(e, "front_door")["bolt_throw"])
+        self.assertIn("holds", ok(self, e.step("push_handle", "front_door", test=True))["message"])
+        ok(self, e.step("unlock", "front_door"))                  # unlocked again: the test moves it
+        self.assertIn("not locked", ok(self, e.step("push_handle", "front_door", test=True))["message"])
+        h = House()
+        h.add("chest", "storage_chest", "living", pos=[4, 4], open=False, locked=True, lockable=True, key="house_key")
+        e = h.env(room="living", pos=(4, 3))
+        self.assertIn("holds", ok(self, e.step("pull_handle", "chest", test=True))["message"])
+
+    def test_turning_a_lock_takes_a_free_hand_or_its_key(self):
+        h = House()
+        h.add("tray", "generic_item", "table")
+        h.add("jug", "generic_item", "table")
+        turn = {"part": "deadbolt", "value": "unlocked"}
+        for verb, args in (("unlock", {}), ("turn", turn)):
+            e = h.env(room="entry", pos=(1, 2), hold={"left": "tray", "right": "jug"})
+            no(self, e.step(verb, "front_door", **args), "free hand")
+            e = h.env(room="front", pos=(14, 3), hold={"left": "tray", "right": "house_key"})
+            ok(self, e.step(verb, "front_door", **args))
+
     def relock_house(self, **extra):
         h = House()
         smart = {"auto_relock_s": 30, "display": "Locked", "reported": "locked", "battery": 0.9}
