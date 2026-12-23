@@ -46,7 +46,8 @@ Dev loop: `python -m unittest tests/test_electrical.py` (all domains; add `HOUSE
   fixtures, lights and appliances without an outlet use their room's circuit (`rooms.<rid>.circuit`). The kernel's
   `physics.is_powered` consults this chain through the `powered` hook, so every domain's appliances stop when a
   breaker trips or a plug is pulled. A rechargeable device without a plug of its own (a laptop, a phone) runs on its
-  battery, grid or no grid.
+  battery, grid or no grid. Known limit: on battery a laptop's own 0.5-15 W still counts in `house_load_w` (in no
+  breaker's load).
 * **Loads.** Every 30 s the draw of metered consumers (`power_w` when active, `standby_w`/`rest_w` otherwise, plus
   charger `_load_w`) is summed per circuit, per strip/cord and per main (a plugged device with no receptacle counts in the
   house load only). What charges from a battery (an earbud case, a laptop's port, a bus-powered hub on that laptop) drains
