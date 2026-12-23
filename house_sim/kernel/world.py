@@ -1107,6 +1107,7 @@ class World:
         self._journal = {}
         self._quiet = {}
         self._layers = []
+        self._order = None
         self._writer, self._wcause = EXTERNAL_WRITER, None
         return changed
 

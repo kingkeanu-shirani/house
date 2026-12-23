@@ -111,6 +111,13 @@ class SavepointTests(unittest.TestCase):
         self.assertEqual(list(w.s["entities"]), order)
         self.assertIs(w.s["entities"], entities)
         w.begin()
+        w.destroy("cup")
+        w.create("late", object_record("late", "room_1"))
+        w.commit()
+        w.mut("box")["note"] = 1                # outside a step
+        w.rollback()                            # undoes that write only: what the step created stays
+        self.assertEqual(list(w.s["entities"]), [e for e in order if e != "cup"] + ["late"])
+        w.begin()
 
     def test_quiet_fields_written_before_and_after_a_savepoint(self):
         w = self.w
