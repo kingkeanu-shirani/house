@@ -141,7 +141,7 @@ Approximations to know about:
 * A tipped piece of furniture keeps its upright footprint; a roll ends at the room's downhill edge without checking
   furniture in the way; sliding on a sloped floor is not modeled.
 * One settle pass handles at most 64 consequences before it stops (a law call that crosses the budget finishes; a long
-  shelf cascade is one call).
+  shelf cascade is one call); things whose support is gone still fall.
 * Harm attribution: a consequence counts against the robot when its action or motion caused it directly, when it
   arranged the thing that failed (or a support in its location chain), or when a support failed under load it added.
   Exogenous consequences (scripted events, pets, people) are recorded in the `phys_*` statistics and never fail a task

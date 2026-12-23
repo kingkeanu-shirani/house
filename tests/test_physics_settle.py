@@ -396,6 +396,80 @@ class SettleEngineTests(unittest.TestCase):
         self.assertEqual(out[0]["by"], "robot")                  # in the action phase
         w.rollback()
 
+    def test_every_orphan_comes_down_although_the_budget_stops_the_pass(self):
+        things = {"p{:02d}".format(i): item("table", relation="on", label="pen", material="plastic", mass_kg=0.01,
+                                            size_m=[0.01, 0.01, 0.01], spos=[0.1, 0.1]) for i in range(90)}
+        env = env_of(table_scene(**things))
+        w = env.world
+        w.begin()
+        w.destroy("table")
+        settle.settle(env, "substep")
+        w.commit()
+        self.assertEqual(w.s["stats"]["phys_budget_hits"], 1)
+        self.assertEqual({w.s["entities"][p]["location"] for p in things}, {"kitchen"})
+        self.assertEqual(sorted(e["target"] for e in phys_events(env, "phys.fall")), sorted(things))   # each fell once
+
+    def test_an_orphan_of_two_destroyed_supports_falls_where_they_stood(self):
+        for gone in (["tray"], ["tray", "side"], ["side", "tray"]):
+            env = env_of({"side": make("table", "hall", pos=[3, 1]),
+                          "tray": item("side", relation="on", label="tray", size_m=[0.4, 0.3, 0.02], spos=[0.1, 0.1],
+                                       accepts_items=True),
+                          "pen": item("tray", relation="on", label="pen", mass_kg=0.01, size_m=[0.1, 0.01, 0.01])})
+            w = env.world
+            self.assertEqual(w.s["robot"]["room"], "kitchen")
+            w.begin()
+            for eid in gone:
+                w.destroy(eid)
+            settle.settle(env, "substep")
+            w.commit()
+            fall = [e for e in phys_events(env, "phys.fall") if e["target"] == "pen"][0]
+            self.assertEqual((w.s["entities"]["pen"]["location"], fall["room"]), ("hall", "hall"), gone)
+            self.assertAlmostEqual(fall["height_m"], 0.77, places=2, msg=str(gone))      # the table top and the tray
+
+    def test_contents_of_a_torn_bag_fall_from_the_robots_own_hand(self):
+        for body, height in (("humanoid_v1", 1.0), ("humanoid_compact", 0.8)):
+            bag = item("robot", label="bag", material="paper", mass_kg=0.05, size_m=[0.3, 0.2, 0.4], container=True,
+                       accepts_items=True, held_hand="right")
+            env = env_of({"bag": bag, "jar": item("bag", relation="in", label="jar", mass_kg=0.4, size_m=[0.08, 0.08, 0.1])},
+                         robot={"room": "kitchen", "pos": [1, 1], "body_profile": body, "hands": {"left": None, "right": "bag"}})
+            env.world.begin()
+            impact.tear(env.world, "bag", by="robot")
+            env.world.commit()
+            self.assertEqual([(e["target"], e["height_m"]) for e in phys_events(env, "phys.fall")], [("jar", height)])
+
+    def test_staged_shelves_collapse_the_same_whichever_is_checked_first(self):
+        for order in ((0, 1), (1, 0)):
+            box = dict(relation="in", label="box", material="cardboard", size_m=[0.2, 0.2, 0.2])
+            env = env_of({"shelf": item("kitchen", label="shelving", material="wood", portable=False, mass_kg=20.0, pos=[4, 4],
+                                        size_m=[1.0, 0.4, 1.0], container=True, accepts_items=True, shelf_heights=[0.1, 0.5],
+                                        shelf_load_kg=10.0, _phys_staged=True, phys_creep_s=60.0),
+                          "low": item("shelf", shelf=0, mass_kg=8.0, **box),       # within the rating until the upper
+                          "high": item("shelf", shelf=1, mass_kg=15.0, **box)})    # shelf's 15 kg lands on it
+            w = env.world
+            w.begin()
+            for k in order:
+                impact.schedule_creep(w, "shelf", ("shelf", k), 60.0)
+            w.commit()
+            ok(self, env, "wait", seconds=120)
+            self.assertEqual(w.s["entities"]["shelf"]["collapsed_shelves"], [0, 1], order)
+            self.assertEqual({w.s["entities"][k]["location"] for k in ("low", "high")}, {"kitchen"}, order)
+
+    def test_a_push_on_several_things_pushes_each_its_own_way(self):
+        from house_sim.kernel.phys import events
+        ends = {}
+        for targets in (["a"], ["b"], ["a", "b"], ["b", "a"]):
+            cup = dict(relation="on", label="cup", material="plastic", mass_kg=0.2, size_m=[0.1, 0.1, 0.05])
+            env = env_of(table_scene(a=item("table", spos=[0.0, 0.35], **cup), b=item("table", spos=[1.1, 0.35], **cup)))
+            w = env.world
+            w.begin()
+            events.nudge(w, {"target": targets, "newtons": 1.2, "by": "exogenous"}, env)
+            w.commit()
+            ends[tuple(targets)] = {k: w.s["entities"][k].get("spos") for k in targets}
+        self.assertLess(ends[("a",)]["a"][0], 0.0)              # each slides off its own edge
+        self.assertGreater(ends[("b",)]["b"][0], 1.1)
+        for both in (("a", "b"), ("b", "a")):
+            self.assertEqual(ends[both], dict(ends[("a",)], **ends[("b",)]), both)
+
     def test_realistic_notes_name_handles_and_no_numbers(self):
         counter = make("counter", "kitchen", pos=[2, 1])
         env = env_of({"counter": counter, "e": egg("kitchen", pos=[1, 2])}, perception="realistic")

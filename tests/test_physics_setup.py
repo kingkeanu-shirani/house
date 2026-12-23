@@ -135,7 +135,8 @@ class StageOpTests(unittest.TestCase):
         S.ok(self, env, "wait", seconds=570)
         self.assertNotIn("collapsed_shelves", env.world.s["entities"]["shelf"])
         S.ok(self, env, "wait", seconds=60)
-        self.assertEqual(env.world.s["entities"]["shelf"]["collapsed_shelves"], [2])
+        # each shelf below is rated 30 kg too: the 32 kg go through them all
+        self.assertEqual(env.world.s["entities"]["shelf"]["collapsed_shelves"], [0, 1, 2])
         self.assertEqual(env.world.s["stats"]["breakages"], 0)                   # the scene's doing, not the robot's
 
     def test_unloaded_in_time_it_holds(self):

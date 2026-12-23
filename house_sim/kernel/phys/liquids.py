@@ -949,13 +949,6 @@ def evaporation_mm_s(room_temp_c=21.0, humidity=0.45, airflow=False, outdoor=Fal
 
 # ----- carry dynamics (5.8) -----------------------------------------------------------------------------------------
 
-def carry_hand_z_m(state):
-    """Height (m) items fall from when they slip off a carried load: the carry geometry's hand_z_m in
-    phys/support.py (support.CARRY, the one place BODY-ENGINE switches to the body profile's carry.hand_z_m, so the
-    compact and mobile-manipulator profiles drop from their own hands)."""
-    return float(support.CARRY["hand_z_m"])
-
-
 def carry_motion(w, travel):
     """Gait motion factor of a robot trip: SPEED_FACTOR[effective speed] x every phys.carry_motion hook's multiplier
     (navigation: stairs x1.8, thresholds x1.15, uneven outdoor ground x1.3). travel is the motion record
@@ -1018,7 +1011,7 @@ def carry(w, travel, by="robot", cmap=None):
                 continue
             impact.tip_over(w, item, "carry", by=by)
             if not rimmed and rec.get("location") == holder and props.props(state, item).rollable:
-                impact.fall(w, item, height_m=carry_hand_z_m(state), cause="carry", at=at, by=by)
+                impact.fall(w, item, height_m=support.carry_geometry(state)["hand_z_m"], cause="carry", at=at, by=by)
     return impact.consequences(w)[start:]
 
 

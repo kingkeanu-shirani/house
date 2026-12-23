@@ -120,6 +120,9 @@ class FakeSupport(object):
     not humanoid_v1's 1.0 m, so the tests see that liquids reads it from support)."""
     CARRY = {"hand_z_m": 0.8, "hip_z_m": 0.7, "front_m": 0.3}
 
+    def carry_geometry(self, state):
+        return self.CARRY
+
     def support_of(self, state, eid):
         entities = state["entities"]
         rec = entities.get(eid)

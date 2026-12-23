@@ -67,7 +67,8 @@ actions (undo, scheduled commands, domain chains) are covered by the enclosing s
   destroyed supports. What a consequence moves joins the queue. Kernel thermal writes are not touches.
 * **Never a refusal.** Settle never raises; a refused action rolls back with its touches, so nothing settles from it.
 * **Budget.** 64 consequences per settle call: the pass stops after the call that crosses it, emits `phys.budget` and
-  counts `stats.phys_budget_hits`. The same input stops at the same place every time.
+  counts `stats.phys_budget_hits`. The same input stops at the same place every time. Everything whose support is gone
+  still falls, past the budget.
 * **Notes.** In the action phase every consequence adds an id-only note to the step's message ("cup_1 fell and
   broke", "a shelf of bookcase_1 gave way"); realistic perception turns the ids into handles or "something". Notes
   never carry numbers.
@@ -216,7 +217,7 @@ overrides that.
 | `phys` | `{"op": "phys", "target": "{x}", "props": {...}}` | validated physical overrides (`tasks.setup.PHYS_FIELDS`; ranges checked) |
 | `load` | `{"op": "load", "target": "{shelf}", "shelf": 2, "kg": 18 \| "fraction": 0.8, "items": "books\|cans\|boxes\|towels\|auto", "var": "v"}` | fills one slot with filler items to exactly that mass (fraction: of its nominal rating), placed like `spawn` |
 | `edge` | `{"op": "edge", "target": "{glass}", "on": "{table}", "margin_m": 0.02, "side": "front\|back\|left\|right"}` | puts an item that far from an edge; negative margins overhang, down to 30 % of its footprint (still stable) |
-| `stage` | `{"op": "stage", "target": "{shelf}", "state": "overloaded", "creep_s": 600}` | no scene allowance for the support (its true rating applies); with `creep_s` a slot still over its rating then collapses |
+| `stage` | `{"op": "stage", "target": "{shelf}", "state": "overloaded", "creep_s": 600}` | no scene allowance for the support (its true rating applies); with `creep_s` a slot still over its rating then collapses, and so does a shelf below that cannot hold what lands on it |
 | `check_physics` | `{"op": "check_physics", "strict": true}` | refuses a physically impossible staged scene |
 
 **The physics lint.** After the setup ops the verifier's build checks what the setup created or changed (and the

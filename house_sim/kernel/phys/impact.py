@@ -953,7 +953,8 @@ def tear(w, eid, by=None, cmap=None):
     who = _by(w, eid, by, cmap, load=_children(state, eid, cmap))
     holder = rec.get("location")
     if holder == "robot":
-        rid, cell, height = state["robot"].get("room"), state["robot"].get("pos"), support.CARRY["hand_z_m"]
+        rid, cell, height = state["robot"].get("room"), state["robot"].get("pos"), \
+            support.carry_geometry(state)["hand_z_m"]
     elif holder in state.get("people", {}) or holder in state.get("pets", {}):
         agent = state.get("people", {}).get(holder) or state["pets"][holder]
         rid, cell, height = agent.get("location"), agent.get("pos"), geometry.height_m(state, eid)
@@ -1262,12 +1263,12 @@ def orphan_law(w, eid, env=None, cmap=None):
             loc in state.get("pets", {}):
         return []
     start = len(consequences(w))
-    gone = getattr(w, "_journal", {}).get(("entities", loc))
-    view = state
-    if isinstance(gone, dict):
-        view = dict(state)
-        view["entities"] = dict(entities)
-        view["entities"][loc] = gone
+    journal, gone, view = getattr(w, "_journal", {}), {}, state
+    while loc not in entities and loc not in gone and isinstance(journal.get(("entities", loc)), dict):
+        gone[loc] = journal[("entities", loc)]          # what it stood on may have vanished with it
+        loc = gone[loc].get("location")
+    if gone:
+        view = dict(state, entities=dict(entities, **gone))
     rid = root_room(view, eid)
     if rid not in state["rooms"]:
         rid = state["robot"].get("room")
@@ -1473,16 +1474,22 @@ def schedule_creep(w, sid, slot, due_s):
 
 def creep_fire(w, eid, args):
     """creep: at its time a staged slot still loaded above its true rating (no scene allowance) collapses; one that
-    was unloaded in time holds. args: {"slot": ["shelf", k] | ["surface"] | ...}."""
+    was unloaded in time holds. The shelf that catches a collapsed one's load is checked at once, as overload_law does,
+    so the order of the checks does not matter. args: {"slot": ["shelf", k] | ["surface"] | ...}."""
     state = w.s
     if eid not in state["entities"]:
         return []
     raw = list((args or {}).get("slot") or ["surface"])
     slot = ("shelf", int(raw[1])) if raw[0] == "shelf" and len(raw) > 1 else (raw[0],)
-    rated = support.rating(state, eid, slot)
     start = len(consequences(w))
-    if rated is not None and support.load_on(state, eid, slot) > rated + 1e-9:
+    while slot is not None and eid in state["entities"]:
+        rated = support.rating(state, eid, slot)
+        if rated is None or support.load_on(state, eid, slot) <= rated + 1e-9:
+            break
         collapse(w, eid, slot)
+        done = state["entities"].get(eid, {}).get("collapsed_shelves") or []
+        lower = [k for k in range(slot[1]) if k not in done] if slot[0] == "shelf" else []
+        slot = ("shelf", lower[-1]) if lower else None
     if eid in state["entities"] and state["entities"][eid].get("_phys_staged"):
         sag_cue(w, eid)                    # what is left on it (or what the robot unloaded in time) decides the cue
     return _since(w, start)

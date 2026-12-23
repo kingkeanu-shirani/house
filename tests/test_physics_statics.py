@@ -1099,8 +1099,15 @@ class CrushCollapseTearTests(PhysCase):
         w.set_scalar("time_s", 700.0)
         fired = impact.PROCESS_HANDLERS["creep"](w, "shelf", {"slot": ["shelf", 2]})
         self.assertEqual([r["kind"] for r in fired][-1], "phys.collapse")
-        self.assertEqual(s["entities"]["shelf"]["collapsed_shelves"], [2])
-        self.assertEqual((s["entities"]["books"]["location"], s["entities"]["books"]["shelf"]), ("shelf", 1))
+        self.assertEqual(s["entities"]["shelf"]["collapsed_shelves"], [0, 1, 2])       # each is as weak as the first
+        self.assertEqual(s["entities"]["books"]["location"], "room")
+        strong = house()
+        put(strong, "shelf", "bookshelf", "room", pos=[2, 0], _phys_staged=True, phys_creep_s=700.0)
+        put(strong, "books", "book", "shelf", relation="in", shelf=2, mass_kg=27.0)
+        with mock.patch.object(support, "rating", lambda state, sid, slot: 25.0 if slot == ("shelf", 2) else 30.0):
+            impact.creep_fire(self.world(strong), "shelf", {"slot": ["shelf", 2]})
+        self.assertEqual(strong["entities"]["shelf"]["collapsed_shelves"], [2])          # a stronger one holds the load
+        self.assertEqual((strong["entities"]["books"]["location"], strong["entities"]["books"]["shelf"]), ("shelf", 1))
         unloaded = house()
         put(unloaded, "shelf", "bookshelf", "room", pos=[2, 0], _phys_staged=True, phys_creep_s=700.0)
         put(unloaded, "books", "book", "shelf", relation="in", shelf=2, mass_kg=20.0)    # unloaded in time
