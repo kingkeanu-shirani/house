@@ -222,6 +222,9 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   other floor-standing mounts, is outside doorway clearance (low mounts), and is reachable (one extra cell for mounts
   >= 0.85 m). Floor-standing mounts (mount height < 0.5 m, e.g. closet shelving) count as occupied for later furniture.
 * `approach` targets cells within reach radius (radius 2 for overhead-mounted targets, matching reach_problem).
+* The overhead reach (`geometry.robot_reach_m`) drops as far as the head does when the robot lowers itself: 1.85 m
+  standing, 1.30 m crouching, 0.95 m kneeling for `humanoid_v1`. The refusal then says "Too high from down here; stand
+  up first".
 * `hazard_cells` includes ground-layer entities that declare `floor_hazard` (puddles) and skips entities hidden by a
   `visible_veto` hook (no privileged steering around unseen hazards).
 * Core `_switch` no longer syncs switches with `three_way_with` (mechanisms owns real 3-way handle pairs).

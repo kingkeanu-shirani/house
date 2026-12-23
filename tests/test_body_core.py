@@ -228,6 +228,28 @@ class LiftTests(CoreTestCase):
 
 
 # ----------------------------------------------------------------------
+# overhead reach by posture
+
+class ReachTests(CoreTestCase):
+    def test_a_lowered_robot_reaches_as_much_less_high_as_its_eyes_drop(self):
+        for posture, limit in (("standing", 1.85), ("crouch", 1.30), ("kneel", 0.95)):
+            for height in (limit - 0.05, limit + 0.05):
+                env = make(entities={"jar": thing("jar", 0.4, [0.09, 0.09, 0.1], z=height)})
+                if posture != "standing":
+                    self.ok(env, posture)
+                if height < limit:
+                    self.ok(env, "pick_up", "jar")
+                else:
+                    self.check(env, {"action": "pick_up", "target": "jar"},
+                               "Too high to reach safely; use a step stool, ladder or reacher"
+                               if posture == "standing" else "Too high from down here; stand up first",
+                               "capability" if posture == "standing" else "precondition")
+                    if posture != "standing":
+                        self.ok(env, "stand")
+                        self.ok(env, "pick_up", "jar")
+
+
+# ----------------------------------------------------------------------
 # grasp size classes (TIER1_EMBODIMENT 4.8)
 
 class GraspTests(CoreTestCase):

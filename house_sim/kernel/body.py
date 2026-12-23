@@ -820,9 +820,8 @@ def hand_drop_m(state):
     """Height (m) a held item falls from when the hands let go: the profile's carry hand height scaled with the
     posture's eye height (crouching, kneeling and sitting hold things lower; lying, after a fall, lowest), plus the
     standing height of the climbing aid the robot stands on."""
-    table = profile(state)["eye_height_m"]
-    key = "lying" if get(state, "fallen") else (get(state, "posture") if get(state, "posture") in table else "standing")
-    hand = float(profile(state)["carry"]["hand_z_m"]) * float(table[key]) / float(table["standing"])
+    standing = float(profile(state)["eye_height_m"]["standing"])
+    hand = float(profile(state)["carry"]["hand_z_m"]) * _posture_eye_m(state) / standing
     if get(state, "standing_on"):
         hand += aid_height_m(state)
     return round(hand, 3)
@@ -1063,12 +1062,22 @@ def aid_height_m(state):
     return float((record or {}).get("standing_height_m", AID_HEIGHT_M))
 
 
+def _posture_eye_m(state):
+    """The profile's eye height above the feet for the posture (lying when fallen)."""
+    table = profile(state)["eye_height_m"]
+    key = "lying" if get(state, "fallen") else (get(state, "posture") if get(state, "posture") in table else "standing")
+    return float(table[key])
+
+
+def posture_drop_m(state):
+    """How much lower than standing the posture holds the robot's head and shoulders (m)."""
+    return float(profile(state)["eye_height_m"]["standing"]) - _posture_eye_m(state)
+
+
 def eye_height_m(state):
     """Head-camera height (m): the profile's eye height for the posture (lying when fallen) plus the standing height
     of the climbing aid the robot stands on."""
-    table = profile(state)["eye_height_m"]
-    key = "lying" if get(state, "fallen") else (get(state, "posture") if get(state, "posture") in table else "standing")
-    height = float(table[key])
+    height = _posture_eye_m(state)
     if get(state, "standing_on"):
         height += aid_height_m(state)
     return height

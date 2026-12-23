@@ -392,7 +392,9 @@ def mounted_overhead(state, eid):
     return False
 
 
-def robot_reach_m(state):
+def robot_reach_m(state, standing=False):
+    """How high (m) the robot reaches now: standing it is its reach_m; crouching or kneeling lowers it as much as the
+    posture lowers its head (standing=True: as if it stood); a held tool and a climbing aid add theirs."""
     robot = state["robot"]
     reach = float(robot.get("reach_m", DEFAULT_REACH_M))
     extension = 0.0
@@ -403,6 +405,9 @@ def robot_reach_m(state):
     standing_on = robot.get("standing_on")
     if standing_on and standing_on in state["entities"]:
         reach += float(state["entities"][standing_on].get("standing_height_m", 0.0))
+    if not standing:
+        from . import body              # body imports this module
+        reach -= body.posture_drop_m(state)
     return reach
 
 
@@ -433,8 +438,10 @@ def reach_problem(state, eid, grasp=False):
             return "Approach it first; it is out of arm's reach"
     if eid in state["entities"]:
         h = height_m(state, eid)
-        if h > robot_reach_m(state) + 1e-9:
+        if h > robot_reach_m(state, standing=True) + 1e-9:
             return "Too high to reach safely; use a step stool, ladder or reacher"
+        if h > robot_reach_m(state) + 1e-9:
+            return "Too high from down here; stand up first"
         if grasp and h < LOW_REACH_M and robot.get("posture", "standing") == "standing":
             return "Crouch or kneel to grasp something this low"
     return None
