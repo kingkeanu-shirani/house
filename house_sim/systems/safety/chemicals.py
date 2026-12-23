@@ -229,7 +229,7 @@ def child_can_reach(state, eid, profile, climb_cache=None):
         if rid not in climb_cache:
             climb_cache[rid] = has_climbable(state, rid)
         climb = climb_cache[rid]
-    limit = profile["climb_m"] if (climb and C.climbs(profile["age"])) else profile["reach_m"]
+    limit = profile["climb_m"] if climb else profile["reach_m"]
     return h <= limit + 1e-9
 
 

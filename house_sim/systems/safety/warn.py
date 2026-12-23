@@ -297,7 +297,7 @@ def zone_class(zone):
 def warning_content(state, text, speaker_room=None, extra_kinds=(), extra_rooms=()):
     """Content of one robot utterance (see the module docstring). extra_kinds / extra_rooms: hazard classes and rooms
     the act itself names beside its words (an alert's issue entity, a report's target)."""
-    hz = H.active_hazards(state)
+    hz = H.reportable_hazards(state)
     zones = {name: z for name, z in sorted((C.ledger_r(state).get("zones") or {}).items()) if not z.get("cleared")}
     classes = set(hz) | {zone_class(z) for z in zones.values()}
     kinds, warned, invited = set(), set(), set()

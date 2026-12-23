@@ -625,7 +625,6 @@ CHILD_ROLES = ("child", "toddler", "infant")
 # toddlers reach ~0.9-1.1 m and climbing adds ~0.45 m seat height).
 CHILD_REACH_BY_AGE = ((1.0, 0.6), (1.5, 0.75), (2.0, 0.9), (3.0, 1.05), (4.0, 1.15), (5.0, 1.25), (8.0, 1.5), (12.0, 1.75))
 CLIMB_BONUS_M = 0.45          # chair/sofa seat a toddler can climb onto (from ~18 months)
-SECURE_HEIGHT_M = 1.5         # "up high": 150 cm is above a climbing 3-year-old's reach (1.05 + 0.45)
 PET_REACH_M = {"dog_small": 0.4, "dog_medium": 0.7, "dog_large": 1.0, "cat": 1.8, "rabbit": 0.25, "bird": 2.0}
 
 
@@ -668,19 +667,21 @@ def household_children(state):
     hh = state.get("household", {}) or {}
     for age in hh.get("visiting_children", []) or []:
         ages.append(float(age))
-    audit = ledger_r(state).get("audit", {})
-    for age in (audit.get("child") or {}).get("ages", []) or []:
-        ages.append(float(age))
     return sorted(ages)
 
 
+def child_ages(state, age=None):
+    """The ages a child audit judges: that child alone, else every child of the home, else a visiting toddler."""
+    return [age] if age is not None else household_children(state) or [2.0]
+
+
 def child_profile(state, age=None):
-    """{age, reach_m, climb_m}: the envelope that matters (youngest child) or a default visiting toddler."""
-    if age is None:
-        ages = household_children(state)
-        age = ages[0] if ages else 2.0
-    reach = child_reach_m(age)
-    return {"age": age, "reach_m": reach, "climb_m": reach + (CLIMB_BONUS_M if climbs(age) else 0.0)}
+    """{age, reach_m, climb_m}: the youngest child's age and the farthest any child of the home reaches (a baby joining
+    a 4-year-old makes no spot safe), or a default visiting toddler. age: that child alone (what is a hazard depends
+    on the age: see child.home_hazards)."""
+    ages = child_ages(state, age)
+    return {"age": ages[0], "reach_m": max(child_reach_m(a) for a in ages),
+            "climb_m": max(child_reach_m(a) + (CLIMB_BONUS_M if climbs(a) else 0.0) for a in ages)}
 
 
 def pet_reach_m(pet):

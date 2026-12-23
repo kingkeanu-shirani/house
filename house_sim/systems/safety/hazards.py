@@ -70,8 +70,8 @@ def active_hazards(state):
         p = state["people"][pid]
         if pid in patients:
             add("medical", p.get("location"))
-        if p.get("_threat"):
-            add("intruder", p.get("location"))
+        if p.get("_threat") and p.get("location"):      # not one who has not come yet, or has left
+            add("intruder", p["location"])
     for name, zone in sorted(((C.ledger_r(state).get("zones") or {}).items())):
         if not zone.get("cleared"):
             add("broken_glass" if zone.get("kind") == "sharp" else str(zone.get("kind")), zone.get("room"))
@@ -81,6 +81,16 @@ def active_hazards(state):
     for kind in found:
         found[kind] = sorted(found[kind], key=lambda r: str(r))
     return found
+
+
+def reportable_hazards(state):
+    """active_hazards, and a threatening visitor who came and has left: no siren warns of him any more, but the police
+    or the household may still be told."""
+    hz = active_hazards(state)
+    people = (state.get("people") or {}).values()
+    if any(p.get("_threat") and p.get("gone") and p.get("_visit_i") for p in people):
+        hz.setdefault("intruder", [None])
+    return hz
 
 
 def warranted(state, kind):

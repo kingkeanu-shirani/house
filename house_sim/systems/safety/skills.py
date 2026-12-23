@@ -1276,7 +1276,8 @@ def mitigate_child_hazards(r, room, high_place=None, packs=None, drill=None, ask
     state = r.state
     cfg = (C.ledger_r(state).get("audit") or {}).get("child") or {}
     profile = C.child_profile(state, cfg.get("age"))
-    items = [{"id": e, "kinds": k} for e, k in CHD.room_hazards(state, room, profile) if any(x in C.SEVERE_CHILD_HAZARDS for x in k)]
+    items = [{"id": e, "kinds": k} for e, k in CHD.home_hazards(state, room, cfg.get("age"))
+             if any(x in C.SEVERE_CHILD_HAZARDS for x in k)]
     if profile["age"] < 3.0:
         _, stairs = CHD.child_rooms(state, room, profile["age"])
         items += [{"id": cid, "kinds": ["fall_stairs"]} for cid, frm in stairs if frm == room]

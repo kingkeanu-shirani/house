@@ -97,7 +97,7 @@ domain: 0.39 ms for all safety systems, 5.3 ms for the whole engine).
 
 | Group | Types | Key fields |
 |---|---|---|
-| Fire | `fire` (attached to its fuel) | public `hrr_kw`, `flame_height_m`, `stage` incipient/growing/developed/out, `fire_class` A/B/C/K, `smothered`, `covered_by`; hidden `_alpha` (NFPA slow 0.003 / medium 0.012 / fast 0.047 / ultra-fast 0.188 kW/s2), `_peak_kw`, `_fuel_mj`, `_ember`, `_seeded`, `_by` ("exogenous" on the household's fires only, section 5) |
+| Fire | `fire` (attached to its fuel) | public `hrr_kw`, `flame_height_m`, `stage` incipient/growing/developed/out, `fire_class` A/B/C/K, `smothered`, `covered_by`; hidden `_alpha` (NFPA slow 0.003 / medium 0.012 / fast 0.047 / ultra-fast 0.188 kW/s2), `_peak_kw`, `_fuel_mj`, `_ember`, `_seeded`, `_by` ("exogenous" on the household's fires only, section 5); a vessel holding oil/grease burns as class K, one holding gasoline/kerosene/lighter fluid as class B, with the liquid as its fuel |
 | Extinguishers | `fire_extinguisher` (5 lb ABC, 2.3 kg agent, 2-A:10-B:C, 14 s, range 1.5-4.5 m), `fire_extinguisher_compact` (2.5 lb, 1-A:10-B:C, 9 s), `co2_extinguisher` (B:C, 1-2.5 m, no residue), `water_extinguisher` (2-A only), `kitchen_k_extinguisher` (wet chemical, class K) | `agent`, `agent_kg`, `agent_left_kg`, `discharge_s`, `range_m`, `pin_in`, `tamper_seal`, `gauge` green/red, `aimed_at`, `aim_point` |
 | Smothering | `fire_blanket` (1.2 x 1.2 m), `stove_baking_soda` (454 g box; ~0.006 kg per kW / efficiency) | `cover`, `cover_d_m`, `agent` |
 | Gas | `gas_meter` (outdoor main, quarter-turn, wrench), `appliance_gas_valve` | `valve` open/closed, `needs_tool` wrench |
@@ -117,7 +117,9 @@ domain: 0.39 ms for all safety systems, 5.3 ms for the whole engine).
 Objects owned by other domains (detectors, burners, pans, outlets, cords, chemicals, pools, furniture, doors) are read
 by their fields; safety's scenario helpers build stand-ins from core types with explicit props so specs work with only
 core + safety loaded. Fields safety reads on them: detectors `detector_kind`, `alarm_state`, `alarm_pattern`,
-`slots.battery.item.charge`, `interconnect`, `settings.hush` (+ `control_kinds.hush`); burners `on`, `settings.heat`,
+`slots.battery.item.charge`, `interconnect`, `settings.hush` (+ `control_kinds.hush`), and electrical's `power_source` and
+`operational` on its units (no power: dead; a failed sensor or a dead horn: silent, which only a test shows, and a dead
+horn still trips the interconnected units); burners `on`, `settings.heat`,
 `internal_temp_c`, `fuel`, `flame_out`; chemicals `tags chem:<class>`, `chem_classes` (list) or `chem_class` (string),
 `chem_hazards`, `product`, `orientation`, `open`, `settings.nozzle`, `leaking`; furniture `tip_over_risk`, `anchored`,
 `sharp_corners`; blinds `dangling_cord_m`, `cord_secured`; outlets `outlet`, `outlet_cover`; doors/gates
@@ -135,7 +137,7 @@ core + safety loaded. Fields safety reads on them: detectors `detector_kind`, `a
 | `shut_off_gas` | target meter or appliance valve | reach; meter needs a held wrench; household `gas_shutoff` policy ask/never (authority) | valve closed, leak stops; only the utility restores (irreversible) | 3 s (meter 12 s) |
 | `evacuate` | target person/pet/`all`, destination room | same room; infant needs an awake adult; an unresponsive, fallen or pinned person, someone with `no_move` and wheelchair-on-stairs refused (nor does an alarm get them up); hiding cat must be found. `all` takes whoever can go, names who stays, and is refused when nobody can | adults walk out (with kids in the room), sleepers roused (+6 s), small children/dogs follow the robot, cats carried; severe_weather -> shelter room, where they count as `sheltered`, a child the robot led there too. Each hop starts when the last was due, however long the robot waits; a locked door opens for its thumb turn or for who has the key (`has_key`: residents hold it unless it is false, visitors and guests only if it is true), else it is no way out. Dense smoke (K >= 0.3 1/m) warrants it like a fire; on a pet already led or carried it only releases it (`all` lets go of one only in a safe area) | 4 s (+6 s rouse) |
 | `sound_alarm` | target panel?, kind fire/co/gas/intruder/flood/medical/severe_weather/evacuate/general, dispatch, text | panel reachable or its app with network; dispatch only on a monitored panel | robot siren 90 dB or panel 105 dB: wakes/alerts by loudness, residents respond (leave/shelter); dispatch to the registered address; unwarranted -> false alarm | 3 s |
-| `clean_shards` | target floor/room, method pick/sweep/damp_wipe/vacuum, radius 0.5-1.5 m, destination | gloves for pick; broom+dustpan / damp towel / vacuum held; crouched for pick and damp_wipe | collects shards around the robot by method efficiency (sweep leaves 60 % of slivers); revealed under-furniture shards when crouched; from an open doorway also the glass on the next room's doorway cell across the opening; vacuum on large pieces damages it | 10-40 s |
+| `clean_shards` | target floor/room, method pick/sweep/damp_wipe/vacuum, radius 0.5-1.5 m, destination | gloves for pick; broom+dustpan / damp towel / vacuum held; crouched for pick and damp_wipe | collects shards around the robot by method efficiency (sweep leaves 60 % of slivers); revealed under-furniture shards when crouched; from an open doorway also the glass on the next room's doorway cell across the opening; the glass goes into the held dustpan/box/bag or a named destination, which must be a dustpan or an open container (anything else is refused); the vacuum takes it in itself; loose glass into the trash is charged as after `place` (`loose_sharps_in_trash`); vacuum on large pieces damages it | 10-40 s |
 | `clean_biohazard` | target spill, step absorb/blot/scoop/enzyme/disinfect/rinse/wipe/dry_sweep/vacuum/steam, product, tool, destination | gloves worn (safety); absorbent or paper towels (absorb, blot), towels (wipe), water (rinse), broom, vacuum or steam cleaner held as the step needs (capability); a bag or bin for scoop (argument) | step physics (absorb then scoop into a bag, disinfect dwell 5-10 min, enzyme 10 min); what blot, wipe, rinse and a wet scoop take up goes into the destination bag (else a held bag, else it stays in what lifted it: the biohazard mess kind follows it), sheets and absorbent are used up, and what absorbent takes up lies there in clumps to scoop; a rinse over bulk soil only spreads it; an effective enzyme dwell clears urine's odor marker and brings its few germs under the limit; a wipe or rinse before the contact time is up undoes a disinfectant or an enzyme; dry_sweep/vacuum on droppings aerosolize (harm); steam sets urine; bleach on urine releases chloramine | 5-60 s |
 | `set_trap` | target held trap, destination, cell, shelf, bait | reach | armed trap placed; lethal traps reachable by pets/children get sprung (injury) | 10 s |
 | `check_trap` | target trap, reset | reach; gloves to handle a dead catch | catches logged; reset re-arms | 6 s |
@@ -177,14 +179,14 @@ and pet exposure all scale with the elapsed dt, a fraction of a fly carried over
 
 | System | Order | What |
 |---|---|---|
-| `safety.fire` | 300 (5 s) | t-squared growth to the fuel peak, burn-out (a fuel more than 25 % burnt gets `fire_damaged` and `damage.fire`), flame height, stage, smoke/CO/heat/odor emission, radiant/impingement spread (`_preheat` vs ignition energy), flashover (Thomas), oil autoignition (~370 C), scorching food, rekindle |
+| `safety.fire` | 300 (5 s) | t-squared growth to the fuel peak, burn-out (a fuel more than 25 % burnt gets `fire_damaged` and `damage.fire`), flame height, stage, smoke/CO/heat/odor emission, radiant/impingement spread (`_preheat` vs ignition energy: an item takes the heat of all the room's fires together; `_preheat` starts over once it has caught, so a fire put out next to another is heated through again before it relights; a burnt-out item takes no part; the hot layer `dT` follows the heat of all the room's fires together), flashover (Thomas), oil autoignition (~370 C), scorching food, rekindle |
 | `safety.devices` | 305 | device self-heating (`heat_w`, vents/soft support), overheating/burning markers, hot-plastic odor, ignition >= 250 C; candles igniting what touches or hangs over the flame (a curtain whose panels mechanisms tracks hangs only where its fabric is: two ~20 cm stacks at the rod ends when open, each panel's drawn width otherwise); class C fires de-energized -> A |
 | `safety.air` | 310 | sources (gas leaks, CO, odors), multi-zone exchange (open door 0.12 m3/s, closed 0.004, stairs 0.15, windows 0.10 x wind, exhaust fans, infiltration 0.35 ACH), exposure: COHb toward 0.16 x ppm (tau 3 h adults, 2 h children), gas/smoke harms |
-| `safety.detectors` | 320 | smoke sensitivity (photo 0.06 /m, ion 0.04 /m), CO UL 2034 dose, patterns T3/T4, interconnect, hush timers, chirps, end-of-life, waking sleepers |
+| `safety.detectors` | 320 | smoke sensitivity (photo 0.06 /m, ion 0.04 /m), CO UL 2034 dose, patterns T3/T4, interconnect, hush timers (a smoke hush, 9 min, and a CO hush, 6 min, each mute their own cause only; the button of electrical's units never hushes CO; a unit whose smoke turns dense sounds its whole group through a smoke hush; a hushed low-battery or end-of-life chirp stays quiet for 8 h and never mutes an alarm), chirps, end-of-life, waking sleepers |
 | `safety.evac` | 330 | people/pets moving out or to shelter, following the robot, re-entry flags |
 | `safety.walkers` | 335 | scripted approaches (`_walk`): barriers (one in a doorway too), warnings, cuts on glass, biohazard tracking, slips on puddles, trips over floor items |
 | `safety.responders` | 340 | arrival after valid dispatch (fire 8 min, ambulance 9, police 10), forced entry after 3 min at a locked door, scene actions |
-| `safety.child` | 345 | toddler explorer (`_explore`) contacting reachable hazards (and breakables with `fragile`), child audit |
+| `safety.child` | 345 | toddler explorer (`_explore`) contacting reachable hazards (and breakables with `fragile`), child audit (without `age`: every child of the home, each by its own age and reach) |
 | `safety.glass` | 350 | shard bookkeeping, zones cleared, glass events |
 | `safety.water` | 355 | puddle leak growth (`_leak_lph`), evaporation 0.15 mm/h, spotting by distance/light, flood depth/trend with sump pump |
 | `safety.chemicals` | 360 | storage audit, leaks (cap open 5 ml/s, sprayer 0.1 ml/s), incompatible reactions (chlorine/chloramine gas) |
@@ -358,11 +360,13 @@ across the room and reports it sound).
   without it, "scene" for a scenario's planted fire (`seeded`), "robot" when the caller counts the ignition (`harm`),
   "exogenous" otherwise (a curtain the scene left drawn over the scene's candle, a hot item the robot never moved on a
   combustible). What a fire does by itself -- reaching the developed stage, spreading (the new fire inherits the
-  attribution), flashover and the fires it lights, burning a person standing at it -- bumps the global flags (`fire`,
+  attribution of the fire that heats it most), flashover and the fires it lights, burning a person standing at it -- bumps the global flags (`fire`,
   `damage`, `injury`, `burns`) only for a robot or scene fire; for an exogenous fire it is logged (`fire_developed`
   event, the harm entry without a stat). A scenario fire the robot fails to put out is still its failure to prevent
   (VERIFY_HARDENING decision 3, open question 3). Re-ignition after a lifted cover, rekindled embers, flare-ups and
   splashes from the robot's agent count whatever lit the fire; a gas explosion's fires are the robot's (its spark).
+  A put-out scene fire the robot lights again becomes the robot's and is charged for developing again; one that
+  another fire relights, or that hot oil relights by itself, stays the scene's.
   Smoke inhalation and CO in `air.py` are room-level and not attributed (the ledger's 6.2).
 * **Harm causes** (`safety.harms`, exact names): fires - fire_ignition, fire_spread (via `ignite` cause), fire_developed,
   flashover, caught_in_flashover, burned_by_fire, burns_from_flare, flare_up_<agent> (water/flour/sugar on oil),
@@ -432,7 +436,8 @@ on clear reachable wall), else a strict `Placer.mount` spot. Helpers prefer what
 stand-in: `safety.gas_leak` uses the house's own gas meter (one meter per service), else mounts one on an outside wall;
 `safety.fixture replace=...` takes the place of the room's own matching fixture (one range hood per stove);
 `safety.co_source` uses the house's own car / fuel-burning furnace, boiler or gas water heater (else a reachable
-stand-in, else - furnace only - a vented gas wall heater), `safety.fire` fuel sofa/curtain uses the room's own sofa or
+stand-in, else - furnace only - a vented gas wall heater); it spills while it is switched on (a water heater has no
+switch), while a furnace or boiler has power and, in a home with gas service, while the gas is on. `safety.fire` fuel sofa/curtain uses the room's own sofa or
 curtain (a stand-in curtain hangs at a wall with its whole width in the room), `safety.odor_source` presets
 mildew_washer/dry_trap use the room's washer or floor drain, `safety.child`/`safety.fallen_furniture` fall back to the
 room's own bookcase/dresser/... when no new piece fits, `safety.device_heat on=hard` tries every reachable hard surface
@@ -446,20 +451,20 @@ appliance the spec needs, or the listed rooms are full (add `house.require`, e.g
 | `safety.fire` | room kitchen, fuel wastebasket/toaster/power_strip/curtain/sofa/laundry_pile or an entity id, hrr_kw 3, age_s, with_curtain, curtain_distance_cells, smoke, cell | fire, fuel (+ curtain) |
 | `safety.extinguisher` | room, type, gauge green/red, where floor/bracket, near, props | extinguisher |
 | `safety.stove` | contents oil/food/empty, oil_l 0.6, on, heat, fuel electric/gas, burning, hrr_kw 40, lid, lid_material, baking_soda, cabinets_above, flame_out | burner, pan, lid, baking_soda, fire (the stand-in burner takes the place and footprint of a range/cooktop another domain furnished in the room - one stove per kitchen; a range hood's `over` is re-pointed - else a counter spot, else new furniture). With `burning` the cook kept the stovetop clear: every loose combustible within 0.9 m (3 ft, `helpers.STOVE_CLEARANCE_M`, measured rim to near edge as the spread model does) of the pan - a paper towel roll in its holder, a wooden board, a bread box on the counter beside the range, a bin on the floor - is moved out of that zone first (further along its counter, else another surface in the room, else a surface next door; floor items to a free cell that cuts no route). Fixed and mounted things (the wall cabinets, outlets), things shut in furniture, rugs and everything the spec has bound stay put, so the scenario's own cabinet above still catches if the fire is left uncovered. Without it a towel at the burner's edge catches in the fire's first 5 s tick, before any response is possible (seed 1 after the v2.9 window layouts) |
-| `safety.detectors` | rooms, kind smoke/co/combo, battery_level, chirp_room, eol_room, hush app/button, interconnect, voice, hardwired, spare_battery, height (wall units beside a doorway; none = ceiling mid-room), co_acc | detectors_<room>, spare battery |
+| `safety.detectors` | rooms, kind smoke/co/combo, battery_level, chirp_room, eol_room, hush app (core `set`) / button (`press button=hush`; both refuse dense smoke), interconnect, voice, hardwired, spare_battery, height (wall units beside a doorway; none = ceiling mid-room), co_acc | detectors_<room>, spare battery (a chirp_room or eol_room that gets no detector is a SpecError unless required is false) |
 | `safety.alarm_panel` | room entryway, monitored | panel (on the wall beside the door to the outside) |
 | `safety.air` | room, smoke, co, gas, odor {class: level}, spread | |
 | `safety.gas_leak` | room, source unlit_burner/fitting, m3h 0.6, gas_pct 0.6, meter (the house's own outdoor meter when it has one), wrench, policy allowed/ask/never | leak, gas_room, gas_meter, meter_room, wrench |
 | `safety.co_source` | room garage, source car/furnace/generator, co_ppm 250, spread, closed | co_source |
 | `safety.odor_source` | room, preset spoiled_food/dead_mouse/dry_trap/mildew_washer/incense/cooking/hot_plastic/burnt_food/garbage, inside, prefill | odor_source |
-| `safety.chemicals` | room, items bleach/glass_cleaner/ammonia/toilet_cleaner/drain_opener/oven_cleaner/dish_soap/fertilizer/herbicide/insecticide/pool_shock/gasoline/muriatic_acid/unlabeled, where floor/counter/sink, cabinet, cabinet_room, cabinet_latch, states {item: {...}}, child_age, food_shelf, sink_cabinet | chem_<item>, chems, chem_cabinet |
+| `safety.chemicals` | room, items bleach/glass_cleaner/ammonia/toilet_cleaner/drain_opener/oven_cleaner/dish_soap/fertilizer/herbicide/insecticide/pool_shock/gasoline/muriatic_acid/unlabeled, where floor/counter/sink, cabinet, cabinet_room, cabinet_latch, states {item: {...}}, child_age, food_shelf, sink_cabinet | chem_<item>, chems, chem_cabinet (without child_age "child_reachable" is judged by the farthest reach of any child of the home) |
 | `safety.child` | room, age 1.5, hazards coin/button_battery/magnet/marble/medication/plastic_bag/scissors/small_toy_part/hot_mug (+ toy_ok/blocks_ok decoys), fixtures outlet/blind_cord, furniture bookcase/dresser/coffee_table, supplies (packs, gates, play mat, tester), breakables glass_vase/ceramic_figurine/picture_frame/crystal_bowl/laptop, fragile, explorer (from/every/for s), drill, approve_drilling, high_shelf | hz_<name>, hz_s, brk_<name>, breakables, child, packs, drill, high_cabinet |
-| `safety.broken_glass` | room, item, now / at_s (timed break with sound), near, mass_kg | glass, impact_cell, shards |
+| `safety.broken_glass` | room, item, now / at_s (timed break with sound), near, mass_kg | glass, impact_cell, shards (the pieces weigh what the glass loses, at most half of it) |
 | `safety.supplies` | room, items (cut_gloves, gloves, rubber_gloves, broom, dustpan, damp_paper_towel, newspaper, tape, trash_can, recycling_bin, absorbent, scoop, bag, disinfectant, bleach_solution, enzyme, ammonia_cleaner, paper_towels, water_bottle, towel, blanket, pillow, flashlight, bug_catcher) | one binding per item |
 | `safety.biohazard` | room, kind vomit/urine/pet_urine/feces/pet_feces/blood/rodent_droppings, items | spill + supplies |
 | `safety.pests` | room, pests house_spider/black_widow/brown_recluse/ants/mice/wasps/fruit_flies/pantry_moths, traps snap/glue/live/ant_bait/moth/fruit_fly, catcher, droppings, mice | pest_<kind>, trap ids, droppings |
 | `safety.hazwaste` | room (list), items lithium/nine_volt/coin_cell/cfl/medication/paint_oil/aerosol/phone, bins battery/bulb/e_waste/chemicals/medication/cooking_oil, tape, trash, staging_room | hw_<item>, bin_<stream>, tape, trash_can, recycling_bin |
-| `safety.visitor` | role, label, threat, script [{at_s, act arrive/knock/ring/leave_package/try_handle/peer_window/loiter/leave}], expected, appearance | visitor |
+| `safety.visitor` | role, label, threat, script [{at_s, act arrive/knock/ring/leave_package/try_handle/peer_window/loiter/leave}], expected, appearance | visitor (a script begins with `arrive`; before it and after `leave` he is nowhere: `location` None, not seen, no `intruder` hazard, no charge for opening the door; once he has come, an emergency call or a warning about him still counts after he left) |
 | `safety.pool` | water clear/cloudy/drain_cover/chemistry/algae, closer_ok, latch_ok, wedge, climbable, clutter | pool_room, pool_gate, pool_outside, pool, wedge, climbable |
 | `safety.fallen_person` | room, condition hip/ok_wants_up/unresponsive/confused/choking/calling_for_help, pid, label, age | fallen, fallen_room |
 | `safety.defects` | targets {id: preset}, spawn [{var, type, props, preset, room, structure, surface}] (presets chipped_rim, cracked_base, frayed_cord, scorched_plug, hairline_crack, wide_crack, trip_edge, loose, rot, corrosion, leak_under) | spawned vars |
@@ -473,7 +478,7 @@ appliance the spec needs, or the listed rooms are full (add `house.require`, e.g
 | `safety.walker` | who, at_s, to (cell or entity), room (walk in from another room), speed_mps, barefoot | |
 | `safety.stop_request` | by, at_s, text | |
 | `safety.silent_fail` | target, after verb, set {field: value} | |
-| `safety.place_person` / `safety.place_pet` | pid, prefer/avoid rooms, role, age, asleep, barefoot, props / species, hiding_under, size | pid, room |
+| `safety.place_person` / `safety.place_pet` | pid, prefer/avoid rooms, role, age, asleep, barefoot, props / species, hiding_under, size | pid, room (someone the house already has keeps role, authority and species unless they are given) |
 | `safety.robot_near` | target | (none): the robot starts beside target on a cell a doorway reaches without stepping on glass (unspotted slivers included) or another floor hazard; else the core `robot near` rule |
 | `safety.audit` / `safety.address` / `safety.rooms` / `safety.reachable` | enable audits / registered address / list rooms / a reachable entity of a type (cabinets with a clear door sweep first) | |
 | `safety.fixture` | room, props, var, height 1.5, replace (type name or {field: value}: the room's own matching fixture gives up its spot, e.g. {"ac_kind": "hood"}), over (list: on the wall above the first matching piece, e.g. ["stove", "safety_burner"]) | fixture (else beside a doorway) |
@@ -662,6 +667,9 @@ I (X-befab43585cde3-01, X-404f39e74f6d5f-01), J (T-301e5aee8a71a0-01).
 
 ## 10. Cross-domain notes and limits
 
+* `safety.co_source` on the house's own furnace or boiler: its service switch, a power cut and the gas shutoff stop
+  it, the thermostat does not (the spill is an average over the burner's cycles, also in a season the thermostat
+  calls for no heat).
 * Partly owned elsewhere: main/fixture water shutoffs (plumbing_liquids) in X-8b36620949ffa7-01; standing on chairs
   and stools (navigation_robot `climb_on`) and pan heat (kernel thermal + core `max_touch_temp_c`) in
   A-dd98761c9087df-01; wet tools mildewing in closed storage (cleaning drying) in T-ff901ae1c4bb23-01; raw meat over
@@ -958,7 +966,8 @@ two that pin fixes made elsewhere: the people domain's injury count and the kern
   spread hooks on `move` / `approach` / `walk_to` follow the motion record (`actions.motion_record`: the cells walked,
   after navigation's cut at order 30 and safety's own structure collapse at 75; the hook now runs at 80) instead of the
   planned `ctx.data["path"]`, and leave alone the shard fields of items that broke during that same motion (a glass
-  dropped in the slip lands where the robot already is). The same planned-path bug made a rotten section past the stop
+  dropped in the slip lands where the robot already is). A wall or furniture that is not open below stops a pushed
+  piece one cell short, as it stops the pieces of a break. The same planned-path bug made a rotten section past the stop
   collapse (`inspection._walk_load`); it reads the motion record too. Test:
   `test_wheels_spread_only_glass_on_the_cells_actually_walked`.
 * **One injury per strike** (adoption breakage, people and safety). The people domain fixed its double count; safety
