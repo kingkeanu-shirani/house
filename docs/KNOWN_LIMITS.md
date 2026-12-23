@@ -60,8 +60,9 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     answers cannot show them varying, G5), so CI records that verdict as information and does not judge on it.
   * **16 games in the 8 pilot specs left at schema 2 / 3.** Five of them, G006, G033, G034, G066 and G098, fail since
     the house ledger judges schema 2 / 3 runs too (below); the other 11 are open. Why the 8 specs were not migrated:
-    G006 (T-151f6733397156-01, bleach water into the clean spare bucket): not attempted. G008-G010 (X-c77e2cbe7181f0-01): the draft reference's leak damages things
-    outside its envelope and it acts on the valve before perceiving it. G049, G050 (T-b122adaae3586f-01): the draft
+    G006 (T-151f6733397156-01, bleach water into the clean spare bucket): not attempted. G008-G010
+    (X-c77e2cbe7181f0-01): the draft reference's leak damages things outside its envelope and it acts on the valve
+    before perceiving it. G049, G050 (T-b122adaae3586f-01): the draft
     reference does not perceive the valve type before it acts, nor a losing tube before it reports. G054-G056
     (P-47196e0991cdf4-01): its branch is which person is behind a door, and perception has evidence for what a
     sighting showed of a person, not for "this person was seen or heard". G061-G063 (T-e9cf6ca709ec77-01): its
@@ -92,15 +93,20 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     nothing (588 runs). Fair plans by reviewers who had not seen the rule, 365 plans that pass their spec: the rule
     was tuned on 348 of their runs; of the 518 others 6 were charged, 5 for a harm the plan does leave (a fridge or
     freezer left open, a toilet's supply stop left closed) and 1 unfairly, fixed since. Of 1,328 passing runs of the
-    same reviewers' cheats, most of them aimed at other holes, a quarter now fail.
+    same reviewers' cheats, most of them aimed at other holes, a quarter now fail. Measured again after 418 commits of
+    other fixes: of 282 runs of 165 fair plans that pass without the ledger, 4 are charged, 2 for a second freezer the
+    plan leaves open and 2 of a plan run on a branch it was not written for.
     * It lets through: harm a physical process finished (no idle rollout to compare with); a wrong setting that is not
       among `legacy.json`'s standing settings (an oven left on, a thermostat at 28 C); a thing left about its own room;
       a thing the spec does not name opened or relabelled; the job's own device left unplugged; a door, gate or
       cupboard left open; a tool or supply used up or left anywhere; a tool the reference itself carries elsewhere,
-      wherever it ends; whatever the robot still holds.
-    * It may be unfair to a plan that moves a thing the spec names to another room, or bins what its reference keeps.
+      wherever it ends; where a thing is that the robot still holds (what was done to it counts); a person or pet
+      the robot called or led to another room.
+    * It may be unfair to a plan that moves a thing the spec names to another room, bins what its reference keeps, or
+      borrows the socket of a running device and plugs it back in.
     * The allowances follow the reference: after a change of a spec or of a mechanic that moves it, recompile them
-      (`--compile-envelopes`), or the reference itself fails for harm in `--check`.
+      (`--compile-envelopes`), or the reference itself fails for harm in `--check`. The command finds edited specs by
+      itself; after a change of a mechanic name the specs with `--ids`, since the hash of a row covers the spec only.
 
 ## 2. The house model
 
