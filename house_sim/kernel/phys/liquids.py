@@ -301,12 +301,17 @@ def liquid_tight(rec):
     return opening_of(rec) not in SIDE_OPENINGS
 
 
+def mouth_up(rec):
+    """Whether what arrives from above can go in and stay in: a whole vessel, neither upside down nor on its side."""
+    return not rec.get("broken") and rec.get("orientation") not in SIDE_ORIENTATIONS + INVERTED_ORIENTATIONS
+
+
 def holds_liquid(state, eid, phys=None):
     """Whether liquid arriving at eid pools in it: an open, waterproof (or explicitly watertight), liquid-tight
-    holder (liquid_tight)."""
+    holder (liquid_tight), whole and right way up (mouth_up)."""
     rec = state["entities"][eid]
     p = phys if phys is not None else props.props(state, eid)
-    return ((bool(p.waterproof) or rec.get("watertight") is True) and liquid_tight(rec)
+    return ((bool(p.waterproof) or rec.get("watertight") is True) and liquid_tight(rec) and mouth_up(rec)
             and not container_closed(rec) and hold_capacity_l(state, eid, p) is not None)
 
 

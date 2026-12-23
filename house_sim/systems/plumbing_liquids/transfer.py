@@ -69,7 +69,7 @@ def dest_kind(w, dest):
         return "basin"
     if is_bin(rec):
         return "bin"
-    if L.holds_liquid(rec):
+    if L.catches(rec):
         return "vessel"
     if rec.get("drain"):
         return "floor_drain"
@@ -246,7 +246,7 @@ def support_of(w, eid):
         parent = w.ent(loc)
         if parent.get("surface") or parent.get("accepts_items") and not parent.get("container"):
             return loc, rid, C.cell_of(w, loc)
-        if L.holds_liquid(parent):
+        if L.catches(parent):
             return loc, rid, C.cell_of(w, loc)
         return support_of(w, loc)
     return None, rid, C.cell_of(w, eid)
@@ -260,7 +260,7 @@ def spill_near(w, eid, parcel, why):
     name = L.parcel_name(parcel)
     unknown = unidentified(parcel)
     C.plog(w, "spilled", near=eid, liters=C.rnd(parcel["liters"], 4), why=why, liquid=name)
-    if surface and w.ent(surface).get("container") and L.holds_liquid(w.ent(surface)):
+    if surface and w.ent(surface).get("container") and L.catches(w.ent(surface)):
         over = L.add(w, surface, parcel)
         return spill_near(w, surface, over, why) if over else surface
     if surface and not w.ent(surface).get("container"):
@@ -667,7 +667,7 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
         if holder and C.num(srec.get("temperature_c"), 21.0) >= 60.0:
             C.harm(w, "burns", src)
     over = deliver(ctx, dest, parcel, source=src, how=verb)
-    if foam_l > 0 and dest in w.s["entities"] and over is None and L.holds_liquid(w.ent(dest)):
+    if foam_l > 0 and dest in w.s["entities"] and over is None and L.catches(w.ent(dest)):
         rec = w.ent(dest)
         room_left = L.cap_l(rec) - L.liters(rec) - L.displacement_l(w, dest)
         if foam_l > room_left:
@@ -996,7 +996,7 @@ def fill_from_fixture(ctx, target, fixture):
     elif reservoir:
         from . import ice
         over = ice.pitcher_receive(ctx, target, parcel)
-    elif shock_cracked(w, target, temp_c):
+    elif w.ent(target).get("broken") or shock_cracked(w, target, temp_c):
         over = dict(parcel, cracked=True)        # the kernel broke it; the water runs out where it is held
     else:
         over = L.add(w, target, parcel)
@@ -1125,6 +1125,8 @@ def fill(ctx):
         return ice.add_ice(ctx, target, source)
     if trec.get("openable") and not trec.get("open"):
         raise ActionError("Open the {} first".format(trec.get("label", "container")), "precondition")
+    require(trec.get("orientation") not in PL.SIDE_ORIENTATIONS + PL.INVERTED_ORIENTATIONS, "Turn it upright first",
+            "precondition")
     if faucet_source(w, source):
         require(L.holds_liquid(trec) or trec.get("ice_tray") or trec.get("reservoir_l") is not None, "That cannot hold water", "argument")
         return fill_from_fixture(ctx, target, source)
@@ -1211,7 +1213,7 @@ def open_drain_spigot(ctx, eid):
     below = None
     for child in w.children(C.room_of(w, eid)) if C.room_of(w, eid) else []:
         crec = w.ent(child)
-        if L.holds_liquid(crec) and crec.get("pos") and crec.get("pos") == rec.get("pos"):
+        if L.catches(crec) and crec.get("pos") and crec.get("pos") == rec.get("pos"):
             below = child
     parcel = L.take(w, eid, have)
     if below:

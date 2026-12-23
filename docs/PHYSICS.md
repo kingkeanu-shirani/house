@@ -166,7 +166,8 @@ bowl on the scale among them).
   racks, mesh, wicker: `OPEN_WEAVE_MATERIALS`) let poured liquid run through to what is below (`drains_through`);
   porous or soft-sided ones, open shelving (`open_shelving`: a shelving unit's capacity is storage) and those opening
   at the front, side, back or bottom (the type's view `opening`) are not holders (poured liquid is spilled onto
-  them). Types that are open frames or vented (a pet crate, a firewood rack, a toaster) need their own flags in the
+  them). A vessel that is upside down, on its side or broken (`mouth_up` false) holds nothing that arrives either.
+  Types that are open frames or vented (a pet crate, a firewood rack, a toaster) need their own flags in the
   type data. A holder pools up to `liquids.hold_capacity_l`: its `pool_l` when it has one (a cavity whose
   `capacity_l` is storage, not a vessel's: an opened oven holds about a litre on its floor; `pool_l: 0` holds
   nothing; phase-1 finish, appliances_cooking's request), else `capacity_l`, else top area x `rim_m`. A domain that

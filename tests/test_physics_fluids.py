@@ -442,6 +442,17 @@ class QuantityTests(PhysTest):
         w.s["entities"]["jug"]["perforated"] = True
         self.assertFalse(liquids.holds_liquid(w.s, "jug"))
 
+    def test_a_tipped_inverted_or_broken_vessel_catches_nothing(self):
+        for fields, holds in (({}, True), ({"orientation": "upright"}, True), ({"orientation": "upside_down"}, False),
+                              ({"orientation": "on_side"}, False), ({"broken": True}, False)):
+            w = world({"table": table(), "cup": mug("table", liters=0.0, liquid=None, **fields)})
+            self.assertEqual(liquids.holds_liquid(w.s, "cup"), holds, fields)
+            sid = liquids.spill(w, 1.9, "water", onto="cup", by="robot")
+            cup, top = w.s["entities"]["cup"], w.s["entities"]["table"]
+            self.assertEqual(cup["liquid_l"], 0.35 if holds else 0.0, fields)
+            film = cup["wetness"] * 0.09 * 0.09 * 1.5 + top["wetness"] * 1.2 * 0.8 * 1.5
+            self.assertAlmostEqual(cup["liquid_l"] + film + w.s["entities"][sid]["liquid_l"], 1.9, places=3)  # conserved
+
     def test_evaporation_is_cleanings_formula(self):
         self.assertAlmostEqual(liquids.evaporation_mm_s(), 0.2 / 3600 * (1.6 - 1.4 * 0.45))
         self.assertAlmostEqual(liquids.evaporation_mm_s(31.0, 0.45) / liquids.evaporation_mm_s(), 1.4)

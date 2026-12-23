@@ -25,6 +25,7 @@ a liquid (ice_frac, the kernel's phase law) pours, and taking liquid out of a pa
 """
 import copy
 
+from ...kernel.phys import liquids as PL
 from ...kernel.phys import thermal as PT
 from . import common as C
 
@@ -88,6 +89,11 @@ def holds_liquid(rec):
         if (rec.get("category") in LIQUID_CATEGORIES or liquid_dispenser) and liquid_tight(rec):
             return True
     return False
+
+
+def catches(rec):
+    """holds_liquid, and as it is now (whole, neither upside down nor on its side) what is poured goes in."""
+    return holds_liquid(rec) and PL.mouth_up(rec)
 
 
 def is_basin(rec):

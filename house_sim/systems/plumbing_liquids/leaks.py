@@ -95,7 +95,7 @@ def _catcher_at(w, rid, cell, inside=None):
     if inside is not None:
         for child in w.children(inside):
             rec = w.ent(child)
-            if rec.get("relation") == "in" and L.holds_liquid(rec) and (rec.get("open", True) or not rec.get("openable")):
+            if rec.get("relation") == "in" and L.catches(rec) and (rec.get("open", True) or not rec.get("openable")):
                 if L.liters(rec) < L.cap_l(rec) - 1e-4:
                     return child
         return None
@@ -105,7 +105,7 @@ def _catcher_at(w, rid, cell, inside=None):
         # toilet bowl above a leaking stop does not catch what sprays out below it
         if not rec.get("portable") or L.is_basin(rec) or rec.get("toilet") or rec.get("mounted"):
             continue
-        if rec.get("pos") and list(rec.get("pos")) == list(cell) and L.holds_liquid(rec) and not rec.get("category") == "spill":
+        if rec.get("pos") and list(rec.get("pos")) == list(cell) and L.catches(rec) and not rec.get("category") == "spill":
             if (rec.get("open", True) or not rec.get("openable")) and L.liters(rec) < L.cap_l(rec) - 1e-4:
                 return child
     return None
@@ -414,7 +414,7 @@ def drip_onto(w, eid, liters_, liquid, depth=0, cause=None):
         elif srec.get("food_safe") and rec.get("category") in ("plant", "pot", "planter", "houseplant") or srec.get("food_safe") and rec.get("medium"):
             C.contaminate(w, support, "soil", 0.3)
             sec["food_contact_contaminated"] = True
-        if L.holds_liquid(srec):
+        if L.catches(srec):
             over = L.add(w, support, L.make_parcel(liquid, kept, source=eid))
             if over:
                 drip_onto(w, support, over["liters"], liquid, depth + 1, cause)

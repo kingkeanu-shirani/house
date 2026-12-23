@@ -4013,6 +4013,38 @@ class Phase1Finish(unittest.TestCase):
         self.assertTrue([s for s in seen if s[0] == "tv"])
         self.assertTrue(ent(e, "tv").get("water_damaged"))     # 20 ml gathered on it within the minute
 
+    # --- audit 56 physics-2: a jug turned over, on its side or broken held what was poured over it ---------------------
+
+    def test_a_tipped_inverted_or_broken_glass_catches_no_pour(self):
+        for props, caught in (({}, True), ({"orientation": "upside_down"}, False), ({"orientation": "on_side"}, False),
+                              ({"broken": True}, False)):
+            m = self.kitchen()
+            glass(m, "g", "counter", spos=[-0.6, 0.0], liquid="water", liquid_l=0.2, _mix={"water": 0.2})
+            glass(m, "g2", "counter", spos=[0.0, 0.0], **props)
+            e = m.env(room="kitchen", pos=[5, 1])
+            ok(self, e.step("pick_up", "g"))
+            ok(self, e.step("pour", "g", "g2"))
+            self.assertAlmostEqual(ent(e, "g2").get("liquid_l") or 0.0, 0.2 if caught else 0.0, places=3, msg=str(props))
+            self.assertEqual(stat(e, "spills"), 0 if caught else 1, props)
+            self.assertEqual(ent(e, "g")["liquid_l"], 0.0)
+
+    def test_a_glass_is_filled_upright(self):
+        for orientation in ("upside_down", "on_side"):
+            m = self.kitchen()
+            glass(m, "g2", "counter", spos=[0.0, 0.0], orientation=orientation)
+            glass(m, "cracked", "counter", spos=[0.4, 0.0], broken=True)
+            e = m.env(room="kitchen", pos=[5, 1])
+            ok(self, e.step("pick_up", "g2"))
+            r = refused(self, e.step("fill", "g2", source="ksink", to_frac=0.5), "precondition")
+            self.assertIn("upright", r["message"])
+            ok(self, e.step("set_orientation", "g2", orientation="upright"))
+            ok(self, e.step("fill", "g2", source="ksink", to_frac=0.5))
+            self.assertGreater(ent(e, "g2")["liquid_l"], 0.1)
+            ok(self, e.step("place", "g2", "counter"))
+            ok(self, e.step("pick_up", "cracked"))
+            ok(self, e.step("fill", "cracked", source="ksink", to_frac=0.5))
+            self.assertFalse(ent(e, "cracked").get("liquid_l"))        # the water ran out into the sink
+
     # --- food's request: food carries waste_stream (where it goes when discarded) and was taken for a bin --------------
 
     def test_a_bucket_dumped_over_food_wets_it_and_runs_off_and_a_trash_can_still_takes_it(self):

@@ -436,7 +436,8 @@ bottle); a loose teapot lid falls into the cup unless `hold_lid` (needs a free h
 poured through a strainer; hot liquid into a vessel a person holds = `safety_violations` (and `burns` if it
 spills); pouring into a glass someone covers or for a diner who declined = `plumbing_liquids.unwanted_pour`.
 
-Destination rules (`transfer.deliver`): a vessel is a liquid-tight container (`liquids.holds_liquid`, section 0c); a
+Destination rules (`transfer.deliver`): a vessel is a liquid-tight container (`liquids.holds_liquid`, section 0c), whole
+and neither upside down nor on its side (`liquids.catches`; `fill` refuses a turned one: "Turn it upright first"); a
 container that is not (a roll-top bread box, a colander) or a surface lets it run over it and its contents onto what it
 stands on; liquid that reaches food or food-contact things contaminates them by what it carries
 (`transfer.reached_contents`); grease/oil into any drain grows a `_clog`; anything but plain water into a
