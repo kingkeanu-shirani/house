@@ -457,6 +457,12 @@ def cmd_run(args):
     if missing:
         print("run: no such file: " + ", ".join(missing), file=sys.stderr)
         return 2
+    known = {spec.get("catalog_id") for _, items in load_files(paths) for spec, _ in items}
+    unknown = sorted(set(args.ids or ()) - known)
+    if unknown or not known:           # a check of nothing is no pass (an empty --shard of real specs is legal)
+        print("run: " + ("no spec with the id " + ", ".join(unknown) if unknown else "no spec") + " in the files",
+              file=sys.stderr)
+        return 2
     claimed = None
     if args.claimed_file:
         with open(args.claimed_file, encoding="utf-8") as stream:
