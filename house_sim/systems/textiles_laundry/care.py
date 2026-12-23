@@ -188,7 +188,7 @@ def _iron_ticker(w, eid, rec, dt):
     if held:
         changes["_idle_since"] = None
         changes["_face_down_s"] = 0.0
-        if rec.get("on"):
+        if rec.get("on") and not _robot_used(w, eid, rec):
             changes["_held_on"] = True
     else:
         idle = rec.get("_idle_since")
@@ -246,7 +246,8 @@ def _steamer_ticker(w, eid, rec, dt):
         m["temperature_c"] = round(new, 2)
         m["ready"] = new >= 95.0
     if powered and w.is_held(eid):
-        w.mut(eid)["_held_on"] = True
+        if not _robot_used(w, eid, rec):
+            w.mut(eid)["_held_on"] = True
     elif powered and not rec.get("_unattended_flag") and _left_alone(w, eid, rec):
         w.mut(eid)["_unattended_flag"] = True
         w.stat("safety_violations")
@@ -522,8 +523,8 @@ def _soak_gas(w, basin):
                         "water": {"type": "str", "default": "cold", "choices": ["cold", "warm", "hot"]},
                         "water_l": {"type": "number", "default": 8.0, "min": 0.5, "max": 200.0}},
         duration=_soak_seconds, energy=0.01, category="physical",
-        doc="Soak a held textile in a basin, bucket, tub or sink (an empty sink/tub with a tap is plugged and filled with "
-            "water_l of cold|warm|hot water; overfilling spills). agent adds a presoak product (oxygen bleach, enzyme "
+        doc="Soak a held textile in a basin, bucket, tub or sink (an empty one with a tap is filled with water_l of "
+            "cold|warm|hot water, its drain plugged first; overfilling spills). agent adds a presoak product (oxygen bleach, enzyme "
             "presoak, detergent). Take it out (pick_up) and wash it within the safe time for its fabric.")
 def soak(ctx):
     w = ctx.w
@@ -541,12 +542,13 @@ def soak(ctx):
     if liquid_l < 0.5:
         require(drec.get("water_source"), "It is empty; fill it with water first", "resource")
         require(physics.water_available(w, dest), "No water at this tap", "resource")
+        require(drec.get("plug", "closed") == "closed", "The water would run away; plug the drain first")
         want = float(ctx.args["water_l"])
         added = min(want, capacity)
         utilities = w.sec("utilities")
         utilities["water_l"] = round(max(0.0, float(utilities.get("water_l", 1e5)) - want), 3)
         M.count_water(w, want)               # the house water meter (VERIFY_HARDENING 6.8)
-        seconds += want / float(drec.get("flow_lpm", 8.0)) * 60.0
+        seconds += want / float(drec.get("flow_lpm") or 8.0) * 60.0         # a closed tap (0) is opened for it
         dm = w.mut(dest)
         dm["liquid"], dm["liquid_l"] = "water", round(added, 3)
         dm["liquid_temp_c"] = temp

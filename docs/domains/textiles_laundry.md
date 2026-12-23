@@ -298,7 +298,8 @@ skipped). `python tools/layout_audit.py 30 --domain textiles_laundry` reports no
   80 %, once until the next whole wash: the rest is the wash's. A treatment takes 5 ml and a presoak 30 ml of a liquid product
   (an empty one is refused). A basin's chemistry is what soaks added to it and what was poured into it (from 2 ml a litre),
   until it is emptied: chlorine marks every coloured or bleach-sensitive textile in it, and chlorine with vinegar or
-  ammonia gives off gas. Soaking again lifts no more than one long soak would, until the next whole wash.
+  ammonia gives off gas. Soaking again lifts no more than one long soak would, until the next whole wash. A plumbed sink
+  or tub is filled for a soak once its drain is plugged (`plug_drain`).
 * **Smoothing**: folding with `smooth` halves creases, but not below 0.25 (`fold.HAND_SMOOTH_FLOOR`): the rest takes an
   iron, steam or time on a hanger.
 * **Events** (scenario `op: event`): `textiles_laundry.storage_months` `{months, container?}` - stains oxidise and set,

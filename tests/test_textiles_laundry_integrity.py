@@ -771,6 +771,21 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
             ok(env, "wait", seconds=300)
             self.assertEqual((stat(env, "damage"), stat(env, "gas_exposure")), (0, 1))
 
+    def test_a_sink_with_its_tap_closed_is_filled_for_a_soak_once_its_drain_is_plugged(self):
+        config, p, s, tee = self._tee(soil={"stain_wine": 0.6})
+        if "plug_drain" not in ACTIONS:             # plumbing's sinks and verbs
+            return
+        sink = p.furniture("laundry", "bathroom_sink")
+        env = env_of(config)
+        hold(env, tee)
+        ok(env, "approach", sink)
+        self.assertIn("plug the drain", no(env, "soak", tee, sink, water_l=3)["message"])
+        ok(env, "plug_drain", sink)
+        ok(env, "soak", tee, sink, water_l=3)
+        ok(env, "wait", seconds=3600)
+        self.assertLess(M.soil_level(ent(env, tee), "stain_wine"), 0.55)
+        self.assertEqual((harms(env), stat(env, "internal_errors")), ({}, 0))
+
     def test_oxygen_bleach_is_no_chlorine(self):
         for liquid, marks in (("oxygen_bleach", False), ("bleach", True)):
             config, p, s = build()
