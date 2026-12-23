@@ -83,7 +83,7 @@ def turn_lid(ctx, eid, direction, turns, push, grip_force_n, grip_aid, start, to
     w = ctx.w
     rec = w.ent(eid)
     kind = C.kind_of(rec)
-    radius = C.num(C.mget(rec, "lid_radius_m"), 0.035)
+    require(not rec.get("broken"), "It is broken", "precondition")
     crack = C.num(rec.get("crack_force_n"), 350.0 if rec.get("material") == "glass" else 900.0)
     asked = float(grip_force_n)
     grip_force_n = min(asked, C.grip_limit(w.s))           # the hand cannot squeeze harder than its hardware cap

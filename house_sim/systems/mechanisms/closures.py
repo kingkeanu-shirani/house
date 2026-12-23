@@ -807,9 +807,11 @@ def _drawer_off_slides(ctx, eid):
     mech["open_frac"] = 1.0
     rr["open"] = True
     rr["off_slides"] = True
-    for child in contents(w, eid, "in"):
+    inside = contents(w, eid, "in")
+    for child in inside:
         C.fall_item(w, child, room, cell, max(0.4, h), "drawer_pulled_out")
-    C.harm(w, "spills", drawer=eid)
+    if inside:
+        C.harm(w, "spills", drawer=eid)
     C.tell(ctx, "The drawer came off its slides and dumped its contents")
 
 
@@ -973,9 +975,11 @@ def _tumbler_dump(ctx, eid):
         rr, mech = C.mut_mech(w, eid)
         mech["dumped"] = True
         room, cells = geometry.anchor(w.s, eid)
-        for child in contents(w, eid, "in"):
+        inside = contents(w, eid, "in")
+        for child in inside:
             C.fall_item(w, child, room or w.robot["room"], (cells or [w.robot.get("pos") or [0, 0]])[0], 0.5, "tumbler_hatch_opened_face_down")
-        C.harm(w, "spills", target=eid, cause="hatch opened facing down")
+        if inside:
+            C.harm(w, "spills", target=eid, cause="hatch opened facing down")
         C.tell(ctx, "The hatch faced down: the contents dumped out")
 
 

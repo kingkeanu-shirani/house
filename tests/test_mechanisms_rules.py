@@ -301,6 +301,32 @@ class LidRuleTests(unittest.TestCase):
         ok(self, e.step("turn", "jar", direction="cw", start="aligned"))
         self.assertTrue(ent(e, "jar")["sealed"])
 
+    def test_a_crushed_jar_spills_once_and_for_real(self):
+        e = self.jar(material="glass", crack_force_n=100.0)
+        ok(self, e.step("turn", "jar", direction="ccw", grip_force_n=150))
+        self.assertEqual(0.0, ent(e, "jar")["liquid_l"])
+        self.assertEqual(1, stat(e, "spills"))
+        self.assertGreater(ent(e, "table")["wetness"], 0.0)
+        no(self, e.step("turn", "jar", direction="ccw", grip_force_n=150), "broken")
+        self.assertEqual(1, stat(e, "spills"))
+
+    def test_only_what_falls_out_is_a_spill(self):
+        for cup in (False, True):
+            h = House()
+            h.add("dw", "stopless_drawer", "kitchen", pos=[3, 0], mount_height_m=0.75, mounted=True)
+            h.add("tumbler", "storage_chest", "back", pos=[5, 5])
+            h.mech("tumbler", {"kind": "tumbler_hatch", "rotation_deg": 180.0, "hatch_locked": False}, openable=True)
+            if cup:
+                h.add("cup", "generic_item", "dw", material="plastic")
+                h.add("scraps", "generic_item", "tumbler", label="compost")
+            e = h.env(room="kitchen", pos=(3, 1))
+            ok(self, e.step("pull_handle", "dw", force="yank"))
+            self.assertEqual("derailed", mech(e, "dw")["track"])
+            self.assertEqual(int(cup), stat(e, "spills"), "drawer")
+            e = h.env(room="back", pos=(4, 5))
+            ok(self, e.step("open", "tumbler"))
+            self.assertEqual(int(cup), stat(e, "spills"), "tumbler")
+
     def test_a_pull_test_does_not_find_the_hidden_button(self):
         h = House()
         h.add("case", "hidden_button_case", "table")
