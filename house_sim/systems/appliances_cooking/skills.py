@@ -515,11 +515,13 @@ def toast(r, toaster, slices, shade=4, dest=None):
 
 @skill("appliances_cooking.watch_pot")
 def watch_pot(r, pot, burner, done_c, low="low", poll_s=15, max_s=2400, tell=None, off_when_done=True):
-    """Stay with the pot: turn the heat down when foam rises, turn it off at done_c, tell the person."""
+    """Stay with the pot and look at it every poll_s: turn the heat down when foam rises, turn it off at done_c, tell the
+    person. (done_c is the author's threshold on the true temperature; the look shows an agent the milk steaming.)"""
     S.approach(r, pot)
     waited = 0
     lowered = False
     while waited < max_s:
+        r.do("inspect", target=pot)
         rec = _ent(r, pot)
         if C.num(rec.get("temperature_c"), 21.0) >= done_c:
             break

@@ -2819,6 +2819,10 @@
        "target": "{washer}"
       },
       {
+       "do": "read",
+       "target": "{garment}"
+      },
+      {
        "skill": "fetch",
        "obj": "{garment}"
       },
@@ -2876,6 +2880,10 @@
        "target": "{washer}"
       },
       {
+       "do": "read",
+       "target": "{garment}"
+      },
+      {
        "skill": "put",
        "obj": "{garment}",
        "dest": "{dryer}",
@@ -2912,6 +2920,10 @@
       {
        "do": "open",
        "target": "{washer}"
+      },
+      {
+       "do": "read",
+       "target": "{garment}"
       },
       {
        "skill": "fetch",

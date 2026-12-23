@@ -2897,7 +2897,7 @@
       },
       {
        "op": "robot",
-       "room": "{bathroom}"
+       "room": "{kitchen}"
       }
      ],
      "+wrong": [

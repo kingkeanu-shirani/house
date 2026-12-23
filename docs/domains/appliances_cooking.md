@@ -436,7 +436,7 @@ unload_clean_to)` (rack rules; hand-wash items stay put or go `aside`; a clean l
 `pan_on_burner(pan, burner, handle)`, `stove_off(range_id, keep)`, `shut_fridge(fridge, freezer, shelf)` (re-seats
 protruding items, gaskets, freezer drawer), `defrost_freezer(freezer, cooler, tray, towels, restock, max_wait_s)`,
 `reheat_in_microwave(item, microwave, seconds, power, dest, mitts, stand_s)`, `toast(toaster, slices, shade, dest)`,
-`watch_pot(pot, burner, done_c, low, poll_s, max_s, tell, off_when_done)`.
+`watch_pot(pot, burner, done_c, low, poll_s, max_s, tell, off_when_done)` (inspects the pot at every poll).
 
 Scenario helpers (`{"op": "helper", "name": "appliances_cooking.<name>", "args": {...}}`):
 

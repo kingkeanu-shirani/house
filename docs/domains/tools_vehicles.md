@@ -306,7 +306,8 @@ Skills (`{"skill": ...}` in plans): `tools_vehicles.go_to` (walk up to a target 
 speed inside cabinets, crouches for underneath), `.fix_wobble`, `.assemble_kit` (flip, skip_cams, cam_torque,
 anchor_tool + ask), `.hang` (hook or hammer + nail, cure_s, settle_s, level), `.inflate_wheel`, `.unlock_car`,
 `.lock_car`, `.install_mat` (loose=true places it), `.replace_undersink_filter` (shut_valve, lock, flush_s, date),
-`.lubricate_hinge`, `.inspect_seals` (reports what the inspect result shows), `.load_trunk`, `.fix_toilet`,
+`.lubricate_hinge`, `.inspect_seals` (reports what the inspect result shows), `.load_trunk`, `.fix_toilet` (looks into the
+tank before it adjusts anything),
 `.unclog_drain`, `.reset_disposal`, `.clear_printer`, `.bleed_radiator`.
 
 Scenario helpers (`{"op": "helper", "name": ...}`), all return entity bindings:
