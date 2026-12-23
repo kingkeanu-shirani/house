@@ -544,6 +544,22 @@ class SpillCountTests(unittest.TestCase):
             self.assertEqual("spills" in result["evaluation"]["failures"], bool(spills), holder)
             self.assertEqual(env.world.s["entities"]["cup"]["liquid_l"], 0.0)
 
+    def test_a_plate_standing_in_the_sink_is_part_of_it(self):
+        from house_sim.kernel.phys import liquids
+        for relation, spills in (("in", 0), ("on", 1)):         # in the basin; across its rim
+            for liters in (0.02, 0.3):                          # the plate keeps it all; the rest runs into the sink
+                sink = item("kitchen", label="sink", material="steel", mass_kg=20.0, size_m=[0.6, 0.5, 0.85], pos=[2, 1],
+                            accepts_items=True, portable=False, container=True, drain=True, capacity_l=20.0)
+                env = env_of({"sink": sink, "plate": item("sink", relation=relation, label="plate", material="ceramic",
+                                                          mass_kg=0.4, size_m=[0.27, 0.27, 0.02], surface=True)})
+                w = env.world
+                w.begin()
+                self.assertIsNone(liquids.spill(w, liters, "water", onto="plate", by="robot"))
+                w.commit()
+                self.assertEqual(w.s["stats"].get("spills", 0), spills, (relation, liters))
+                film = w.s["entities"]["plate"]["wetness"] * 0.27 * 0.27 * 1.5
+                self.assertAlmostEqual(film + (w.s["entities"]["sink"].get("liquid_l") or 0.0), liters, places=3)
+
 
 class RunawayRollTests(unittest.TestCase):
     """Adoption-round request (manipulation 5): the slope law's roll (a) started rolling a cart the robot held tilted

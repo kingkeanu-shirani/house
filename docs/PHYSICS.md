@@ -103,8 +103,9 @@ in `phys_*` statistics and events only. Kernel calls take `by="robot"` or `by="e
 | cues | `sagging` (a rated slot above 90 % of its rating), `wobbly` (a slender stack) | - |
 
 A spill counts once in `phys_spills`, and in the robot's `spills` when it is the robot's. Liquid a sink, tub or toilet
-takes is no spill. An action of the robot that spills onto a puddle already there counts in `spills` too, whoever made
-the puddle; a drip, a leak or an overflow that goes on growing its puddle does not count again.
+takes is no spill, nor is what wets a plate standing in it. An action of the robot that spills onto a puddle already
+there counts in `spills` too, whoever made the puddle; a drip, a leak or an overflow that goes on growing its puddle does
+not count again.
 
 Statistics: `phys_falls`, `phys_breaks`, `phys_spills`, `phys_tips`, `phys_collapses`, `phys_blown`, `phys_rolls`,
 `phys_budget_hits`. Hooks a domain may register: `phys.props`, `phys.spill_sink`, `phys.wetted`, `phys.broke`,

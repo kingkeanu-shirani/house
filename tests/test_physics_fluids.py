@@ -671,6 +671,16 @@ class PourTests(PhysTest):
         liquids.transfer(w, "pitcher", "jar", 0.2)
         self.assertEqual(w.s["entities"]["jar"]["liquid"], "water")
         self.assertAlmostEqual(mass(), before, places=4)                                   # 0.142 + 0.2 kg
+        w = self.kitchen(liquid="honey", liquid_l=0.1)                                     # both by their name's density
+        w.s["entities"]["pitcher"]["liquid_l"] = 0.2
+        before = mass()
+        liquids.transfer(w, "pitcher", "jar", 0.2)
+        self.assertEqual(w.s["entities"]["jar"]["liquid"], "water")
+        self.assertAlmostEqual(mass(), before, places=4)
+        w = self.kitchen(liquid="water", liquid_l=0.1)                                     # the same liquid: no new field
+        w.s["entities"]["pitcher"]["liquid_l"] = 0.2
+        liquids.transfer(w, "pitcher", "jar", 0.2)
+        self.assertNotIn("liquid_density", w.s["entities"]["jar"])
 
     def test_mouth_fraction_from_a_declared_opening(self):
         bottle = item("kitchen", size_m=[0.08, 0.08, 0.3], capacity_l=1.0, liquid_l=0.9, opening_m=0.02)

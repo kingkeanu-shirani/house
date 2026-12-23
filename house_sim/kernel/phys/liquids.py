@@ -341,16 +341,16 @@ def tilt_of(state, eid):
 # ----- holders: adding and removing liquid --------------------------------------------------------------------------
 
 def _mix_into(w, eid, liters, liquid, density=None):
-    """Add liters of liquid to a holder: the larger volume names the mixture; an explicit density on either side is
-    volume-averaged into liquid_density."""
+    """Add liters of liquid to a holder: the larger volume names the mixture. Its liquid_density is the volume average
+    when either side has an explicit one or the two liquids differ in density, so it weighs what went into it."""
     rec = w.ent(eid)
     have = num(rec.get("liquid_l"))
     mine = liquid_density_kg_l(rec) if have > 0 else 0.0        # before the mixture takes another name
+    incoming = density if density is not None else num(props.liquid_props(liquid).get("rho"), 1000.0) / 1000.0
     m = w.mut(eid)
     if have <= 1e-9 or not rec.get("liquid") or (rec.get("liquid") != liquid and liters > have):
         m["liquid"] = liquid
-    if density is not None or "liquid_density" in rec:
-        incoming = density if density is not None else num(props.liquid_props(liquid).get("rho"), 1000.0) / 1000.0
+    if density is not None or "liquid_density" in rec or (have > 1e-9 and abs(mine - incoming) > 1e-9):
         m["liquid_density"] = round((have * mine + liters * incoming) / max(1e-9, have + liters), 4)
     m["liquid_l"] = round(have + liters, 4)
 
@@ -696,11 +696,28 @@ def _floor_puddle(w, rid, cell, liquid, liters, source, onto):
     return sid, True
 
 
+def _drains(rec):
+    return bool(rec.get("drain") or rec.get("toilet"))
+
+
+def _stands_in_drain(entities, eid):
+    """Whether eid stands in a sink, tub or toilet, itself or on something that does (a cup on a plate in the sink)."""
+    for _ in range(MAX_CHAIN):
+        rec = entities[eid]
+        eid = rec.get("location")
+        holder = entities.get(eid)
+        if holder is None or rec.get("relation", "on") == "on" and holder.get("container"):
+            return False                # on top of a box, not in it
+        if _drains(holder):
+            return True
+    return False
+
+
 def _run_down(w, onto, liters, liquid, source, by, above=None):
     """Liquid lands on onto and runs down its support chain (each level catches what it can; a film under an item
     resting wet on a water-sensitive finish starts the wet-contact timer); the rest lands on the floor under the
     last level. Returns (floor spill id or None, new puddle?, something other than a drain caught some?): what a sink,
-    tub or toilet takes is where liquid belongs."""
+    tub or toilet and the things standing in it take is where liquid belongs."""
     state = w.s
     entities = state["entities"]
     node, left, caught = onto, liters, False
@@ -708,7 +725,7 @@ def _run_down(w, onto, liters, liquid, source, by, above=None):
         if node not in entities or left <= 1e-9:
             break
         taken, mode = _catch(w, node, left, liquid, source, by)
-        if taken > 0 and not (mode == "held" and (entities[node].get("drain") or entities[node].get("toilet"))):
+        if taken > 0 and not (mode == "held" and _drains(entities[node]) or _stands_in_drain(entities, node)):
             caught = True
         if mode == "film" and above in entities:
             thermal.wet_contact_check(w, above, node, by=by)
@@ -735,7 +752,7 @@ def spill(w, liters, liquid="water", at=None, onto=None, source=None, by=None, c
     phys.spill); for "drip" and "leak", which arrive in 5 ml portions, only a portion that starts a new puddle
     counts. A counted spill adds phys_spills, and spills when robot-attributable; one that only grows a puddle is no new
     spill (no phys_spills), but it is the robot's when its action made it, whoever made the puddle. What lands in a
-    drain (a sink, a toilet) is no spill."""
+    drain (a sink, a toilet) or on what stands in one is no spill."""
     liters = num(liters)
     if liters < droplet_l():
         return None
