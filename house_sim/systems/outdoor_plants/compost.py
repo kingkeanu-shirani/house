@@ -22,8 +22,7 @@ from . import common as C
 
 # whole words of an item's label, type, food kind and category (singular or plural): "toilet" is not "oil"
 GREEN_WORDS = {"vegetable", "fruit", "peel", "coffee", "tea", "teabag", "eggshell", "grass", "scrap", "lettuce",
-               "apple", "banana", "carrot", "potato", "tomato",
-               "bread", "rice", "pasta"}
+               "apple", "banana", "carrot", "potato", "tomato", "bread", "rice", "pasta"}
 MEAT_WORDS = {"meat", "meatball", "chicken", "beef", "pork", "ham", "turkey", "sausage", "fish", "tuna", "salmon",
               "shrimp", "bone", "bacon"}
 DAIRY_WORDS = {"cheese", "cheddar", "mozzarella", "parmesan", "milk", "buttermilk", "yogurt", "butter", "buttercream",
@@ -36,8 +35,7 @@ HARD_MATERIALS = (("metal", {"metal", "steel", "stainless", "aluminum", "tin", "
                                "polypropylene", "polystyrene", "polycarbonate", "polyester",
                                "nylon", "vinyl", "foam", "silicone", "rubber"}))
 CONTAM_ALWAYS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "diseased", "weed_seeds",
-                 "invasive_roots", "treated_wood", "coal_ash", "metal", "glass",
-                 "ceramic"}
+                 "invasive_roots", "treated_wood", "coal_ash", "metal", "glass", "ceramic"}
 
 
 def is_bin(record):

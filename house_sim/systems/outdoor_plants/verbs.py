@@ -1674,7 +1674,8 @@ def weed(ctx):
                         "level": {"type": "bool", "default": False}, "collect": "?entity",
                         "method": "?str:rake|hand", "grade": "?str:away|toward|flat"},
         duration=20.0, energy=0.03, category="physical", noise_db=tool_noise, noise=0.05,
-        doc="Rake or blow: leaves/clippings on a lawn area into a pile (destination = tarp, existing pile or 'street'; cell = lawn patch [c,r]), granules/sod off hardscape back onto the lawn, "
+        doc="Rake or blow: leaves/clippings on a lawn area into a pile (destination = tarp, existing pile or 'street'; "
+            "cell = lawn patch [c,r]), granules/sod off hardscape back onto the lawn, "
             "leaves off a walkway/deck/patio surface (toward=pile|lawn|street|pool, collect=bag/pile), soil level on a bed or lawn (level=true, grade=away|toward|flat relative to the house wall), method=hand to pick leaves out of a bed or clippings off a hedge top, or stir a fire pit's ash.")
 def rake(ctx):
     w = ctx.w

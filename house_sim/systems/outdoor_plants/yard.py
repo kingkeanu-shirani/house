@@ -397,7 +397,8 @@ def slow_surfaces(w, periods):
             C.note(w, "concrete_spalled", surface=eid)
             changed = True
         st = rec.get("_op_status") or {}
-        if changed or "ice" in st and (float(rec.get("snow_cm", 0.0)) > st["snow_cm"] + 0.01 or ice > st["ice"] + 0.001):
+        snow = float(rec.get("snow_cm", 0.0))
+        if changed or "ice" in st and (snow > st["snow_cm"] + 0.01 or ice > st["ice"] + 0.001):
             surface_status(w, eid)              # more snow or ice came since it was judged
 
 

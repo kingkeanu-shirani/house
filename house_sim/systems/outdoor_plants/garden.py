@@ -1195,7 +1195,8 @@ def _after_place_garden(ctx, result):
         drec = w.s["entities"][dest]
         if record.get("category") == "plant_cover" and C.is_type(drec, "garden_bed"):
             cover_bed(w, target, dest)
-        if C.is_type(record, "plant_label") and any(C.is_type(drec, t) for t in ("seed_tray", "garden_bed", "plant_pot")):
+        if C.is_type(record, "plant_label") and any(C.is_type(drec, t) for t in
+                                                    ("seed_tray", "garden_bed", "plant_pot")):
             sowing_status(w, dest)
         if (record.get("produce") or record.get("food")) and drec.get("container"):
             bruise_check(w, dest, target)

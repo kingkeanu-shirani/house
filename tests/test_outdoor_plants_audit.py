@@ -1,6 +1,6 @@
-"""Regression tests of the outdoor_plants audit: work an agent could be paid for without doing it, harm charged to a robot
-that did none, harm that went uncharged, and matter that appeared or vanished. Each class holds the wrong case and its
-honest neighbour (the proper way to do the job, or the harm that must still count).
+"""Regression tests of the outdoor_plants audit: work an agent could be paid for without doing it, harm charged to a
+robot that did none, harm that went uncharged, and matter that appeared or vanished. Each class holds the wrong case
+and its honest neighbour (the proper way to do the job, or the harm that must still count).
 
 Strict journal: HOUSE_SIM_STRICT=1 python -m unittest tests.test_outdoor_plants_audit
 """
@@ -406,7 +406,8 @@ class CompostModelTests(Case):
 
     def test_a_generic_item_without_a_material_is_what_its_label_says(self):
         reg = default_registry()
-        for type_name, label, want in (("generic_item", "vegetable peels", "green"), ("generic_item", "fallen leaves", "brown"),
+        for type_name, label, want in (("generic_item", "vegetable peels", "green"),
+                                       ("generic_item", "fallen leaves", "brown"),
                                        ("generic_item", "toy car", "plastic"), ("bread_box", "bread box", "plastic")):
             self.assertEqual(K.classify(reg.make(type_name, "yard", label=label))[0], want, label)
 
