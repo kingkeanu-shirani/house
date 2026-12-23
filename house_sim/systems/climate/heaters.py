@@ -117,8 +117,8 @@ def heater_tick(w, eid, dt, room_temp):
     target_t = surface if running else room_temp
     cur = C.num(rec.get("temperature_c"), room_temp)
     new_t = target_t + (cur - target_t) * math.exp(-dt / 240.0)
-    if abs(new_t - cur) > 0.05:
-        changes["temperature_c"] = round(new_t, 2)
+    if round(new_t, 5) != cur:
+        changes["temperature_c"] = round(new_t, 5)
     if changes:
         w.mut(eid).update(changes)
     if not running or rid is None:

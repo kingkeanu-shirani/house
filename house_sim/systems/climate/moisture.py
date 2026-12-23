@@ -128,9 +128,9 @@ def humidifier_tick(w, eid, dt, room_rh, room_t):
     if tank is not None and base < base_cap - 1e-4 and feed_l > 0:
         # the tank's spring valve keeps the base tray topped up
         refill = min(feed_l, base_cap - base)
-        w.mut(tank, cause=eid)["liquid_l"] = C.rnd(max(0.0, feed_l - refill), 4)
+        w.mut(tank, cause=eid)["liquid_l"] = C.rnd(max(0.0, feed_l - refill), 6)
         base += refill
-    changes["base_water_l"] = C.rnd(max(0.0, base), 4)
+    changes["base_water_l"] = C.rnd(max(0.0, base), 6)
     empty = on and avail <= 0.02
     changes["empty_light"] = bool(empty)
     changes["running"] = bool(running)
@@ -188,14 +188,14 @@ def _water_quality_effects(w, eid, tank, liters, dt, robot=False):
         if ppm > 60.0:
             dust = liters * ppm / 1000.0
             m = w.mut(eid)
-            m["mineral_out_g"] = C.rnd(C.num(rec.get("mineral_out_g")) + dust, 4)
+            m["mineral_out_g"] = C.rnd(C.num(rec.get("mineral_out_g")) + dust, 7)
             if m["mineral_out_g"] >= 0.05:
                 _settle_minerals(w, eid, m["mineral_out_g"], tank)
                 m["mineral_out_g"] = 0.0
     elif rec.get("humidifier_type") == "evaporative":
         ppm = liquid_minerals(state, trec)
         m = w.mut(eid, cause=(eid, tank))
-        m["wick_scale"] = C.rnd(min(1.0, C.num(rec.get("wick_scale")) + liters * ppm / 200000.0), 4)
+        m["wick_scale"] = C.rnd(min(1.0, C.num(rec.get("wick_scale")) + liters * ppm / 200000.0), 9)
 
 
 @C.index_reads("surface", "category", "blocks_path")
@@ -322,7 +322,7 @@ def dehumidifier_tick(w, eid, dt, room_rh, room_t):
     if removed_l > 0:
         if drain == "bucket" and bucket:
             bm = w.mut(bucket, cause=eid)
-            bm["liquid_l"] = C.rnd(min(C.num(bm.get("capacity_l"), 6.5), C.num(bm.get("liquid_l")) + removed_l), 4)
+            bm["liquid_l"] = C.rnd(min(C.num(bm.get("capacity_l"), 6.5), C.num(bm.get("liquid_l")) + removed_l), 6)
             bm["liquid"] = "condensate"
         elif hose:
             _hose_discharge(w, eid, hose, removed_l, device_robot(w, eid, hose))

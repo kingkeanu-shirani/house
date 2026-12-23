@@ -11,7 +11,9 @@ facades of a connected zone q = 0.61 A_eff v 0.6, A_eff = (A1^-2 + A2^-2)^-0.5),
 (0.03 m3/s; 0.002 closed; stairs 0.05), exterior doors open (0.1 m3/s), HVAC supply air (mixing through
 the return plus delivered heat/cooling), radiators, mini-splits, space heaters, people (75 W), pets, lights
 and appliances, solar gain through windows (SHGC 0.6 after coverings), roof gain in attics.
-Capacitance 55 kJ/K per m2 floor. Each balance is integrated exactly per substep (x -> a/b + (x - a/b)e^-bdt).
+Capacitance 55 kJ/K per m2 floor. Each balance is integrated exactly per substep (x -> a/b + (x - a/b)e^-bdt), on the
+unrounded values a room keeps in ``_climate_air`` (hidden): the published fields are rounded, and the change of a step of a
+second or two is smaller than that.
 
 Moisture: water vapour density with 3x hygric buffering; sources people 55 g/h, showers, humidifiers;
 sinks dehumidifiers, the AC coil (removes vapour above its 9.4 g/m3 saturation at 10 C), condensation on
@@ -483,10 +485,10 @@ def _ducted(w, dt, sc, sid, info, out, tcalls):
     if info["blower"]:
         if missing:
             C.hazard(w, "hvac_no_filter_s", dt, robot=A.robot_hvac(w, sid))
-            changes["duct_dust"] = round(min(1.0, C.num(rec.get("duct_dust")) + dt / 36000.0), 4)
+            changes["duct_dust"] = round(min(1.0, C.num(rec.get("duct_dust")) + dt / 36000.0), 7)
         elif bypass:
             C.hazard(w, "hvac_filter_bypass_s", dt)
-            changes["duct_dust"] = round(min(1.0, C.num(rec.get("duct_dust")) + dt / 180000.0), 4)
+            changes["duct_dust"] = round(min(1.0, C.num(rec.get("duct_dust")) + dt / 180000.0), 7)
         elif wrapped:
             C.hazard(w, "hvac_filter_wrapped_s", dt, robot=A.robot_hvac(w, sid))
     if any(rec.get(k) != v for k, v in changes.items()):
@@ -531,7 +533,7 @@ def _ducted(w, dt, sc, sid, info, out, tcalls):
             pm = sum(C.num((state["rooms"].get(rid) or {}).get("pm25"), 8.0) for rid in out["room_flow"]) / max(1, len(out["room_flow"]))
             rate = dt / (90 * 86400.0) * (pm + 10.0) / 25.0 * ratio
             fm = w.mut(fid, cause=sid)
-            fm["dirtiness"] = round(min(1.0, C.num(fm.get("dirtiness")) + rate), 6)
+            fm["dirtiness"] = round(min(1.0, C.num(fm.get("dirtiness")) + rate), 9)
     else:
         for r in regs:
             rr = state["entities"][r]
@@ -636,8 +638,8 @@ def _radiators(w, dt, sc, sid, info, out):
         cur = C.num(rr.get("temperature_c"), t)
         new = surf_target + (cur - surf_target) * math.exp(-dt / (600.0 if firing else 1800.0))
         changes = {"heating_on": firing, "heat_output_frac": round(1.0 - air, 3), "output_w": round(q, 1)}
-        if abs(new - cur) > 0.05:
-            changes["temperature_c"] = round(new, 2)
+        if round(new, 5) != cur:
+            changes["temperature_c"] = round(new, 5)
         if any(rr.get(k) != v for k, v in changes.items()):
             w.mut(r).update(changes)
     if firing and info["heat_w"] > 0:
@@ -793,6 +795,21 @@ def _zones_open(state, indoor, flows):
     return zones
 
 
+# the air fields a room publishes and their decimals, in the order of the finer values it keeps in _climate_air
+AIR_FIELDS = (("temperature_c", 3), ("humidity", 4), ("co2_ppm", 1), ("pm25", 2), ("pollen", 3), ("odor", 4),
+              ("stratification_c", 2), ("fresh_air_changes", 3))
+AIR_EXTRA = 6            # decimals _climate_air keeps beyond the published ones (a 1 s step moves a room by 1e-5 C)
+
+
+def _fine_air(room, published):
+    """The unrounded values behind a room's published ones (AIR_FIELDS order); a field somebody else has written since
+    counts as written."""
+    kept = room.get("_climate_air")
+    if not kept:
+        return published
+    return [fine if round(fine, field[1]) == value else value for fine, value, field in zip(kept, published, AIR_FIELDS)]
+
+
 _ROOM_PARAMS = {}
 
 
@@ -903,13 +920,14 @@ def _air_step(w, dt, sc, hv, dv, az, alt, beam):
                 forced[other] = forced.get(other, 0.0) + 0.5 * abs(flow)
     # pass 1: old values (new values are computed from old neighbour values)
     # tuple slots: 0 t, 1 vapour g/m3, 2 co2, 3 pm2.5, 4 odour, 5 pollen, 6 stratification
-    old = {}
+    old, old_fresh = {}, {}
     for rid in indoor:
         room = rooms[rid]
-        t = temps[rid]
-        rh = C.clamp(_f(room.get("humidity"), 0.45), 0.01, 1.0)
-        old[rid] = (t, C.abs_humidity(t, rh), _f(room.get("co2_ppm"), CORE_ROOMS_DEFAULT), _f(room.get("pm25"), 0.5 * pm_out),
-                    _f(room.get("odor"), 0.0), _f(room.get("pollen"), 0.0), _f(room.get("stratification_c"), 0.0))
+        t, rh, co2, pm, pollen, odor, strat, old_fresh[rid] = _fine_air(room, (
+            temps[rid], _f(room.get("humidity"), 0.45), _f(room.get("co2_ppm"), CORE_ROOMS_DEFAULT),
+            _f(room.get("pm25"), 0.5 * pm_out), _f(room.get("pollen"), 0.0), _f(room.get("odor"), 0.0),
+            _f(room.get("stratification_c"), 0.0), _f(room.get("fresh_air_changes"), 0.0)))
+        old[rid] = (t, C.abs_humidity(t, C.clamp(rh, 0.01, 1.0)), co2, pm, odor, pollen, strat)
     neigh = {r: [] for r in indoor}
     for (a, b), q in sorted(flows.items()):
         if a in neigh and b in neigh:
@@ -1043,12 +1061,13 @@ def _air_step(w, dt, sc, hv, dv, az, alt, beam):
                 break
         strat_new = strat_target + (o_strat - strat_target) * exp(-dt / 1800.0)
         ach = q_out * 3600.0 / vol
-        fresh = _f(room.get("fresh_air_changes"), 0.0) + q_out * dt / vol
-        new[rid] = (("temperature_c", round(t_new, 3)), ("humidity", round(rh_new, 4)), ("co2_ppm", round(co2_new, 1)),
-                    ("pm25", round(pm_new, 2)), ("pollen", round(pollen_new, 3)), ("odor", round(odor_new, 4)),
-                    ("stratification_c", round(strat_new, 2)), ("air_change_rate_ach", round(ach, 2)),
-                    ("fresh_air_changes", round(fresh, 3)), ("dew_point_c", round(C.dew_point_c(t_new, rh_new), 2)),
-                    ("ventilating", bool(win_q.get(rid, 0.0) + cross.get(rid, 0.0) + forced.get(rid, 0.0) > 0.01)))
+        fresh = old_fresh[rid] + q_out * dt / vol
+        fine = [round(x, decimals + AIR_EXTRA) for x, (_, decimals) in zip(
+            (t_new, rh_new, co2_new, pm_new, pollen_new, odor_new, strat_new, fresh), AIR_FIELDS)]
+        new[rid] = [(name, round(x, decimals)) for x, (name, decimals) in zip(fine, AIR_FIELDS)]
+        new[rid] += (("air_change_rate_ach", round(ach, 2)), ("dew_point_c", round(C.dew_point_c(t_new, rh_new), 2)),
+                     ("ventilating", bool(win_q.get(rid, 0.0) + cross.get(rid, 0.0) + forced.get(rid, 0.0) > 0.01)),
+                     ("_climate_air", fine))
     for rid in indoor:
         room = rooms[rid]
         vals = new[rid]
@@ -1097,8 +1116,8 @@ def _effects_step(w, dt, sc, az, alt):
             else:
                 cond_new = max(0.0, cond - dt / 1800.0)
             changes = {}
-            if abs(cond_new - cond) > 1e-4:
-                changes["condensation"] = round(cond_new, 4)
+            if round(cond_new, 6) != cond:
+                changes["condensation"] = round(cond_new, 6)
             if cond_new >= 0.6:
                 C.hazard(w, "condensation_s:" + wid, dt)
             area = sc.get("win_area", {}).get(wid)
@@ -1114,11 +1133,11 @@ def _effects_step(w, dt, sc, az, alt):
                     windward = 0.0 if facing is None else max(0.0, math.cos(math.radians(wind_from - facing)))
                     factor = 0.03 + 0.5 * windward * min(1.0, wind / 5.0)
                     liters = rain / 3600.0 * dt * area * factor
-                    total = changes["rain_in_l"] = round(C.num(wrec.get("rain_in_l")) + liters, 4)
+                    total = changes["rain_in_l"] = round(C.num(wrec.get("rain_in_l")) + liters, 6)
                     # the robot's own share: what came in while the open window was its doing (attribution)
                     own = own0 = C.num(wrec.get("_rain_robot_l"))
                     if C.robot_enabled(w, wid):
-                        own = changes["_rain_robot_l"] = round(own0 + liters, 4)
+                        own = changes["_rain_robot_l"] = round(own0 + liters, 6)
                     C.tracker(w, "open_in_rain_s:" + wid, dt)
                     C.tracker(w, "open_in_rain_s", dt)
                     robot = own >= RAIN_PUDDLE_L > own0

@@ -587,6 +587,81 @@ class EquipmentAndWeatherTests(unittest.TestCase):
             self.assertEqual(run(key), (0, 1), key)
 
 
+class ShortStepTests(unittest.TestCase):
+    """The air moves the same whether the robot waits an hour or acts every second or two."""
+
+    AIR = (("temperature_c", 0.01), ("humidity", 0.001), ("co2_ppm", 1.0), ("fresh_air_changes", 0.005), ("stratification_c", 0.02))
+
+    def house(self, **kw):
+        h = House(outdoor_c=12.0, system=None, **kw)
+        h.c["entities"]["door_bed"]["open"] = False
+        h.c["rooms"]["bedroom"]["stratification_c"] = 1.5
+        return h
+
+    def test_an_hour_in_short_steps_is_an_hour(self):
+        long, short = self.house().env(), self.house().env()
+        long.step("wait", seconds=1200)
+        for _ in range(600):
+            short.step("wait", seconds=2)
+        for rid in ("bedroom", "living", "basement", "bathroom"):
+            for field, tolerance in self.AIR:
+                self.assertAlmostEqual(room(short, rid)[field], room(long, rid)[field], delta=tolerance, msg=(rid, field))
+        self.assertGreater(abs(room(long, "basement")["temperature_c"] - 21.0), 0.2)         # and it did move
+
+    def test_a_value_somebody_else_wrote_is_taken_as_it_is(self):
+        env = self.house().env()
+        env.step("wait", seconds=60)
+        w = env.world
+        w.begin()
+        w.room_m("bedroom")["temperature_c"] = 35.0
+        w.commit()
+        env.step("wait", seconds=30)
+        self.assertAlmostEqual(room(env, "bedroom")["temperature_c"], 35.0, delta=0.2)
+
+    def test_a_running_ceiling_fan_mixes_the_warm_layer_away(self):
+        def layer(speed):
+            h = self.house(people=False)
+            h.c["rooms"]["bedroom"]["stratification_c"] = 0.4
+            h.add("cf", "ceiling_fan", "bedroom", pos=[2, 2], mount_height_m=2.3, mounted=True)
+            h.c["entities"]["cf"]["settings"]["speed"] = speed
+            env = h.env()
+            wait(env, 3 * 3600)
+            return room(env, "bedroom")["stratification_c"]
+        self.assertAlmostEqual(layer("high"), 0.2, delta=0.011)
+        self.assertAlmostEqual(layer("off"), 0.4, delta=0.011)
+
+    def test_rain_and_a_heater_do_not_wait_for_long_steps(self):
+        def run(seconds):
+            h = House(system=None, weather={"condition": "rain", "temperature_c": 15.0, "humidity": 0.9, "wind_mps": 4.0,
+                                            "wind_from_deg": 0.0, "rain_mm_h": 4.0})
+            h.c["entities"]["win_bed"].update(open=True, locked=False)              # on the lee side
+            h.add("heater", "oil_filled_heater", "bathroom", pos=[2, 2], temperature_c=60.0)
+            env = h.env()
+            for _ in range(600 // seconds):
+                env.step("wait", seconds=seconds)
+            return ent(env, "win_bed")["rain_in_l"], ent(env, "heater")["temperature_c"]
+        (rain, heat), (rain1, heat1) = run(600), run(2)
+        self.assertGreater(rain, 0.001)
+        self.assertAlmostEqual(rain1, rain, delta=0.0005)
+        self.assertAlmostEqual(heat1, heat, delta=0.2)
+
+    def test_a_purifier_loads_its_filter_in_any_step(self):
+        def run(seconds):
+            h = House(system=None)
+            h.add("purifier", "air_purifier", "bedroom", pos=[6, 6], on=True, settings={"mode": "high", "filter_indicator": "ok"})
+            h.add("cartridge", "purifier_filter", "purifier", relation="part", slot="cartridge", shrink_wrapped=False, openable=False)
+            h.c["entities"]["purifier"]["slots"]["cartridge"]["item"] = "cartridge"
+            env = h.env()
+            for _ in range(600 // seconds):
+                env.step("wait", seconds=seconds)
+            return ent(env, "cartridge")["dirtiness"], ent(env, "purifier")["filter_hours"]
+        (dirt, hours), (dirt1, hours1) = run(600), run(1)
+        self.assertGreater(dirt, 0.0)                               # clean air loads a filter too, if slowly
+        self.assertAlmostEqual(dirt1 / dirt, 1.0, delta=0.1)        # (the air it cleans falls during a long substep)
+        self.assertAlmostEqual(hours, 600 / 3600.0, places=4)
+        self.assertAlmostEqual(hours1, hours, places=4)
+
+
 class SceneTests(unittest.TestCase):
     """What the scenario helpers leave in the house."""
 

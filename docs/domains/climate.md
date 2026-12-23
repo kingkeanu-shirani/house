@@ -8,7 +8,7 @@ through windows and doors, weather exposure (rain driven through open windows, c
 (position, solar gain, direct-beam glare, outdoor shade), occupant thermal comfort and the household energy ledger.
 
 Code: `house_sim/systems/climate/` (package). Types: `house_sim/data/types/climate.json` (40 types).
-Tests: `tests/test_climate_hardening.py` (phase 2, section 19) and `tests/test_climate.py` (118 tests: 14 realistic-perception tests, 16 for the tier-1 adoption in `Tier1PhysicsAdoptionTests`,
+Tests: `tests/test_climate_audit.py` (the 2026-12 audit's bugs, each with the honest case beside it), `tests/test_climate_hardening.py` (phase 2, section 19) and `tests/test_climate.py` (118 tests: 14 realistic-perception tests, 16 for the tier-1 adoption in `Tier1PhysicsAdoptionTests`,
 `Tier1CameraAdoptionTests`, `Tier1BodyAndSweepAdoptionTests`, `Tier1ResidualTests`, 10 for phase 1 in `Phase1StabiliseTests`
 and 4 for its finish in `Phase1FinishTests` (section 18); green isolated
 (`HOUSE_SIM_DOMAINS=core,climate`), with `HOUSE_SIM_STRICT=1`, with all 16 domains loaded, and with the `furniture_tip` and
@@ -76,7 +76,9 @@ Every indoor room is one well-mixed node. Each substep the system integrates, ex
 Room fields written each substep (observable on the room): `temperature_c`, `humidity` (RH 0..1), `co2_ppm`, `pm25`,
 `pollen`, `odor`, `stratification_c`, `air_change_rate_ach` (outdoor air now), `fresh_air_changes` (cumulative outdoor air
 volumes since the episode began), `dew_point_c`, `ventilating`, and `light_level` for rooms with glare targets or listed
-in `climate.watch_rooms`. Outdoor rooms use `weather.temperature_c` (kernel). Optional diurnal outdoor cycle:
+in `climate.watch_rooms`. They are rounded; the next substep integrates from the finer values in the hidden room field `_climate_air`
+(six more decimals), so a room moves the same under one-second steps as under an hour's wait, and a field another domain
+writes counts as written. Outdoor rooms use `weather.temperature_c` (kernel). Optional diurnal outdoor cycle:
 `climate.outdoor.diurnal = {min_c, max_c}` (min ~06:00, max ~15:00).
 
 House-level bookkeeping lives in the hidden top-level section `climate`: `energy` {kwh, gas_kwh, cost_usd, hvac_kwh,
