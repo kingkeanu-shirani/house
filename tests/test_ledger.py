@@ -1400,6 +1400,20 @@ class OpenAttributionTests(GuardCase):
         resident = ("volition", "people", 150.0)                            # a resident opened it: never the robot's
         self.assertEqual(labels(self.env_task, self.before, self.after, self.world(resident, intervals=interval)), [])
 
+    def test_somebody_who_touches_another_part_did_not_open_it(self):
+        interval = [{"start": 160.0, "end": None, "by": "other"}]
+        for opener, other, expected in (("robot", "volition", ["house.held_open:gate"]), ("volition", "robot", [])):
+            hist = FakeHistoryWrites({("gate", "open"): [(opener, "open", 150.0, 150.0)],
+                                      ("gate", "mech.open_frac"): [(opener, "open", 150.0, 150.0)],
+                                      ("gate", "mech.oiled"): [(other, "oil", 155.0, 155.0)],
+                                      ("gate", "mech"): [(opener, "open", 150.0, 150.0), (other, "oil", 155.0, 155.0)]})
+            hist.subkeys = True
+            env = FakeEnv(hist, attributable={"gate"})
+            env._monitor = FakeMonitor({"gate": interval})
+            found = labels(task({"change": {"gate": ["open", "latched", "mech"]}}), self.before, self.after,
+                           FakeWorld(env))
+            self.assertEqual([l for l in found if "held_open" in l], expected, opener)
+
     def test_the_opener_of_a_long_frame_is_its_writer(self):
         # a long wait is one frame: the wind's write is stamped at its last touch (282.7), after the substep sample
         # that saw the gate open (162.7); a robot write long before that sample did not open it

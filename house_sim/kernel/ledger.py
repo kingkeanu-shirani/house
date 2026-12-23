@@ -1450,7 +1450,7 @@ class Ledger(object):
             return False
         start = float(interval.get("start", self.t) or 0.0)
         restore = data("restore")
-        fields = list(restore["open_fields"]) + [restore["open_frac_field"], "mech"]
+        fields = sorted({self.log._logged(path) for path in restore["open_paths"]})
         opener = self.log.writer_at(eid, fields, start)
         if opener is not None and opener[0] in ("volition", "setup"):
             return False
