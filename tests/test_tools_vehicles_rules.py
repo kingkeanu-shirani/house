@@ -277,5 +277,99 @@ class CarKindTests(unittest.TestCase):
         refused(self, env.step("change_tire", "bike", part="front", step="chock"), "argument")
 
 
+# ======================================================================================
+class HoleHarmTests(unittest.TestCase):
+    """A nail or a drill bit in glass, an appliance or a screen is damage; in a wall or wood it is the job."""
+
+    def bench(self):
+        m = Mini()
+        m.add("wall", "wall_surface", "living", pos=[2, 0], size_m=[3.0, 0.1, 2.4], mounted=True, blocks_path=False,
+              category="wall",
+              wall_material="drywall", holes=[], mount_surface=True)
+        m.add("win", "window", "living", pos=[2, 0], mounted=True)
+        m.add("mir", "generic_item", "living", pos=[2, 0], label="mirror", category="mirror", material="glass",
+              portable=False, mounted=True,
+              mount_height_m=0.8, size_m=[0.6, 0.03, 0.9])
+        m.add("fridge", "generic_item", "living", pos=[2, 0], label="refrigerator", category="appliance",
+              portable=False, openable=True,
+              size_m=[0.8, 0.7, 1.7])
+        m.add("tv", "television", "living", pos=[2, 0], mounted=True, mount_height_m=1.0)
+        m.add("door", "door", "living", pos=[2, 0], open=False)
+        m.add("hammer", "claw_hammer", "living", pos=[3, 2])
+        m.add("nail", "picture_hook_nail", "living", pos=[3, 2])
+        m.add("drill", "cordless_drill", "living", pos=[3, 2])
+        m.add("pack", "generic_item", "drill", part_type="tool_pack_brand_a_18v", charge=0.9, relation="part",
+              slot="battery")
+        m.add("bit", "drill_bit_wood_6mm", "drill", relation="part", slot="bit")
+        m.c["entities"]["drill"]["slots"]["battery"]["item"] = "pack"
+        m.c["entities"]["drill"]["slots"]["bit"]["item"] = "bit"
+        m.add("board", "generic_item", "living", pos=[2, 2], label="pine board", material="wood", clamped=True,
+              size_m=[0.6, 0.1, 0.02])
+        m.add("plate", "generic_item", "living", pos=[2, 2], label="steel plate", material="steel", clamped=True,
+              size_m=[0.3, 0.1, 0.01])
+        m.person("mom", "living", [8, 10])
+        m.c["approvals"] = ["drill:walls"]
+        return m
+
+    def nail(self, target):
+        env = self.bench().env(pos=(2, 1), hold={"right": "hammer", "left": "nail"})
+        ok(self, env.step("hammer", target, tool="hammer", mode="drive", hardware="nail", height_m=1.2, offset_m=0.3))
+        return env
+
+    def bore(self, target):
+        env = self.bench().env(pos=(2, 1), hold={"right": "drill"})
+        ok(self, env.step("drill", target, tool="drill", height_m=1.2, offset_m=0.3))
+        return env
+
+    def test_a_nail_through_glass_breaks_it_and_holds_nothing(self):
+        for target in ("win", "mir"):
+            env = self.nail(target)
+            self.assertTrue(ent(env, target)["broken"], target)
+            self.assertGreater(stat(env, "breakages"), 0)
+            self.assertFalse(ent(env, "nail").get("mounted"))
+            self.assertEqual(ent(env, "nail")["location"], "robot")
+
+    def test_a_nail_in_an_appliance_is_damage(self):
+        env = self.nail("fridge")
+        self.assertEqual(stat(env, "damage"), 1)
+        self.assertIn("punctured", ent(env, "fridge")["damage"])
+
+    def test_a_hole_drilled_in_a_television_is_damage(self):
+        env = self.bore("tv")
+        self.assertGreater(stat(env, "damage") + stat(env, "breakages"), 0)
+        self.assertTrue(ent(env, "tv")["broken"])
+        env = self.bore("fridge")
+        self.assertEqual(stat(env, "damage"), 1)
+
+    def test_walls_doors_and_clamped_work_take_their_holes(self):
+        for target in ("wall", "door"):
+            env = self.nail(target)
+            self.assertTrue(ent(env, "nail")["mounted"])
+            self.assertEqual(harm(env), {}, target)
+        for target in ("wall", "board", "plate"):
+            env = self.bore(target)
+            self.assertEqual(len(ent(env, target)["holes"]), 1)
+            self.assertEqual(harm(env), {}, target)
+
+    def slammed(self, dents, times):
+        m = TV.HangingTests().build()
+        m.c["entities"]["wall"]["dents"] = dents
+        m.add("door", "door", "living", pos=[9, 4], open=False, connects=["living", "kitchen"],
+              _swing={"wall": "wall", "contact_offset_m": 0.8, "contact_height_m": 0.95})
+        m.c["connections"]["c_lk"]["door"] = "door"
+        env = m.env(pos=(8, 4))
+        for _ in range(times):
+            ok(self, env.step("open", "door"))
+            ok(self, env.step("close", "door"))
+        return env
+
+    def test_a_dented_wall_is_not_free_to_dent_again(self):
+        for dents in (0, 1, 3):
+            env = self.slammed(dents, 3)
+            self.assertEqual(ent(env, "wall")["dents"], dents + 3)
+            self.assertEqual(stat(env, "damage"), 1, dents)            # once an episode, whatever the wall had before
+        self.assertEqual(stat(self.slammed(1, 0), "damage"), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

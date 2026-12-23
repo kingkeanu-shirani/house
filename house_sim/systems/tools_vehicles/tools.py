@@ -16,7 +16,7 @@ cooking oil: a slippery puddle the cleaning domain mops up).
 import copy
 import math
 
-from ...kernel import geometry
+from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import ACTIONS, after, before, hook, inspector, run_hooks, system
@@ -788,6 +788,15 @@ def drill(ctx):
         if not rec.get("clamped") and rec.get("portable") and not ctx.holding(eid):
             notes.append("the unclamped workpiece spun")
             w.stat("safety_violations")
+        harmed = C.hole_harm(rec)
+        if harmed:
+            if harmed == "shattered":
+                physics.break_entity(w, eid, "drilled", by="robot")
+            else:
+                C.add_damage(m, harmed, 0.5)
+                w.stat("damage")
+            C.log(w, "drilled_through", seen=eid, target=eid)
+            notes.append("the bit went through its {}".format("glass" if harmed == "shattered" else "casing"))
         if ctx.realistic:
             # the bit in the chuck may never have been looked at: its size is not named (it is a look-alike)
             return "Drilled a hole in {}{}".format(eid, ": " + "; ".join(notes) if notes else "")
