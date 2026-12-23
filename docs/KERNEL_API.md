@@ -803,7 +803,8 @@ raises), `ctx.settle_physics()` (early settle; the action phase continues). Modu
 `actions.motion_record(ctx)` / `motion_records(ctx)` / `synth_motion(...)`: the motion record of TIER1_INTEGRATION 1.4
 (`ctx.data["motion"]` when a verb wrote one, else synthesized from `ctx.data` path / from_room / connection / seconds
 and the robot's position at the action's start). Reserved `ctx.data` keys: `motion`, `motions`, `path`, `from_room`,
-`connection`, `seconds`.
+`connection`, `seconds`, and `reached_unseen` (the thing the action works on without seeing it: over the network, or
+where the robot knows it to be; a realistic refusal about it keeps its reason, docs/PERCEPTION.md).
 
 **Core** (systems/core.py): `pick_up` plans through `ctx.lift_plan` (same thresholds and refusal texts; the mass now
 counts liquids at their `liquids.json` density); `place` uses `physics.fits` (diagonal fits, openings, nesting,
