@@ -145,7 +145,8 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
 
 ### What the agent is shown when it does not fit (compact.py)
 
-No text is cut in the middle of a word, number or id, and every shortened JSON text is still valid JSON. A count
+No text is cut in the middle of a word, number or id (it ends at a space, quote or bracket, at a comma outside a number
+or at Chinese or Japanese punctuation), and every shortened JSON text is still valid JSON. A count
 stands where something is missing: `"...(+3 more)"` at the end of a list, `"...": "+3 more"` in an object,
 `...(+40 chars)` at the end of a text. The choice uses only what the agent was shown or wrote itself (the
 observation, its instruction, its note, the commands listed under RECENT STEPS), and the same input always gives the
@@ -155,18 +156,22 @@ same text.
 * **Too many or too large entities**: fewer are listed (80, 56, 39 ... 5) until the text fits, and
   `visible_entities_omitted` says how many are not ("farther" ones, or "other" ones when a nearer thing had to make
   room). Kept first, nearest first in each group: what the robot holds and dangers (a fire, a thing burning, leaking,
-  beeping ..., the source of a sound, smell, notice or floor hazard); what was just used or is in the note, and the
-  four things the instruction names best (its words are the whole label or kind); what is within about an arm's reach;
-  what shares a word with the instruction; the rest. A thing inside something that is itself inside something counts as
+  beeping ..., the source of a sound, smell, notice or floor hazard); the eight things mentioned last in the note and
+  the commands (the commands count as later), and the four things the instruction names best (its words are the whole
+  label or kind); what is within about an arm's reach; what else the note mentions or shares a word with the
+  instruction; the rest. A thing inside something that is itself inside something counts as
   far. People, pets, sounds, notices and messages are channels of their own and are not touched here.
 * **Still too large** (a small `max_obs_chars`): every channel is shortened by structure (`_fit_dict`). Small values
   stay whole, large ones share the space by weight (`WEIGHTS`: people, entities, what is held, alerts and the room
-  weigh most), keys without room for even a count are counted, and `shortened` tells the agent how to see more.
+  weigh most), keys without room for even a count are counted, and `shortened` tells the agent how to see more. At
+  most `max_entities` entities are listed here too.
 * **Minimum**: below `MIN_OBS_CHARS` (200) the text is `{"...":"+<n> more"}`, the number of channels, whatever the
   limit.
-* **Result messages** over `max_message_chars` (600): a JSON answer (`inspect`, `recall`, `count`) is shortened by
-  structure in the same way, so its small fields all stay, and a remark on the counts follows it; other text ends
-  between words, as do the memory note and a quoted unusable reply.
+* **Result messages** over `max_message_chars` (600): a JSON answer (`inspect`, `recall`, `count`) loses the spaces
+  between its fields; if that is not enough it is shortened by structure in the same way, small fields before large
+  ones, and a remark on the counts follows it. Its numbers keep their digits (an observation's are rounded to three
+  decimals, as before). Other text ends between words, as do the memory note and a quoted unusable reply; a single
+  word longer than the limit becomes its count.
 * NaN and infinity become the words `"nan"`, `"inf"`, `"-inf"`; nesting deeper than 32 levels is counted, not shown.
 
 Up to 2026-12-22 the last resort was a raw cut of the JSON text, and entities were kept by distance alone. Measured on
@@ -181,8 +186,10 @@ the recorded Claude runs of December 2026 (13,363 prompts):
   just used; now none of the latter, and 89 of 718 of the former (labels such as `book`, which many things share).
 * The fire itself was missing from all 29 prompts in which one was in view (the burning frying pan task, both models);
   the pan was listed. Now it is always there.
-* The price: other things make room. In the 1,646 observations that changed, 11,876 of 37,221 things within reach
-  (counted through every container they are in) are left out, where it was 11,223.
+* The price: other things make room. In the 1,646 observations that changed, 11,827 of 37,221 things within reach
+  (counted through every container they are in) are left out, where it was 11,223. The bound of eight leaves out 61
+  things that a longer note mentions; without it a note of 60 handles hid everything within reach (a constructed
+  case; no recorded note names more than 13 things in view).
 * Every observation and message that fits is unchanged, byte for byte, and so is an observation whose nearest things
   were also the ones that matter: 2,551 of the 4,197 observations and 2,290 whole prompts, whose cached answers stay
   valid. The others differ from what the recorded agents saw, so new runs are not strictly comparable with those.
