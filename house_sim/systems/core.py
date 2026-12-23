@@ -49,6 +49,7 @@ from ..kernel.actions import action, owner_asks, require_access
 from ..kernel.phys import contain, impact, lawbook, liquids, support
 from ..kernel.errors import ActionError, require
 from ..kernel.plugins import ANSWERERS, INSPECTORS, after, run_hooks
+from ..kernel.sight import CHILD_ROLES
 from ..kernel.predicates import get_path
 # re-exported for domains and tests (the same objects: extending core.OBSERVABLE_FIELDS extends the timeline rule)
 from ..kernel.timeline import (AGENT_OBSERVABLE_FIELDS, NUMERIC_OPS, OBSERVABLE_FIELDS,  # noqa: F401
@@ -967,6 +968,14 @@ APPROACH_SETTLE_S = 0.3     # stopping and squaring up at the end of an approach
 WALK_TO_SETTLE_S = 0.2      # stopping at a cell
 
 
+def require_entry(state, rid):
+    """The house's own rule about entering a room: permission for a private one, never an off-limits one without it."""
+    room = state["rooms"][rid]
+    approved = "enter:" + rid in state.get("approvals", [])
+    require(approved or not room.get("private"), "Room entry requires permission", "privacy")
+    require(approved or not room.get("off_limits"), "That area is off limits", "privacy")
+
+
 @action("move", params={"target": "room", "avoid": "?list", "speed": "?str:careful|normal|fast"},
         duration=lambda ctx: ctx.data.get("seconds", 2.0), category="physical", inverse=_move_inverse, timing="speed",
         doc="Walk to an adjacent room through a connecting doorway, door, gate or stairs. avoid lists hazard kinds to route around (wet, trip, sharp, fragile, slip, sleeping, ...).")
@@ -981,10 +990,7 @@ def move(ctx):
     ctx.require_mobile(MOVE_BLOCKED)
     room = state["rooms"][dest]
     require(not room.get("blocked"), "Passage is blocked", "safety")
-    approvals = state.get("approvals", [])
-    require(not room.get("private") or "enter:" + dest in approvals, "Room entry requires permission", "privacy")
-    require(not room.get("off_limits") or "enter:" + dest in approvals, "That area is off limits", "privacy")
-    require(ctx.env.perception.lit(state, dest), "Destination is dark; turn on a light or use a flashlight first", "safety")
+    require_entry(state, dest)
     cid = connection_between(w, here, dest)
     require(cid is not None, "No connection to that room")
     conn = state["connections"][cid]
@@ -995,6 +1001,9 @@ def move(ctx):
     if door_id:
         door = state["entities"][door_id]
         require(door.get("open") and not door.get("locked"), "Open the connecting {} first".format(door.get("label", "door")))
+    # after the door: whether the room behind a closed one is lit is not seen from here
+    require(ctx.env.perception.lit(state, dest),
+            "Destination is dark; turn on a light or use a flashlight first", "safety")
     require(held_width(w) <= float(conn.get("width_m", 0.9)) + 1e-9, "Too wide to fit through; reorient, disassemble or get help", "capability")
     for item in w.held_items():
         check_handling(ctx, item)
@@ -1172,6 +1181,24 @@ def take_hold(ctx, eid, plan, no_hand_text, grip=None):
     return hands, grip
 
 
+def carrier(state, eid):
+    """(the person who holds or wears eid, or the thing it is in or on; what they hold or wear), or (None, None)."""
+    entities = state["entities"]
+    while eid in entities:
+        holder = entities[eid].get("location")
+        if holder in state.get("people", {}):
+            return holder, eid
+        eid = holder
+    return None, None
+
+
+NOT_OFFERED = "They are not offering it; ask first"
+
+
+def is_offered(state, pid, eid):
+    return bool(state["entities"][eid].get("offered") or state["people"][pid].get("offering") == eid)
+
+
 def _pickup_inverse(ctx, before):
     entity = before.get("entity") or {}
     inverse = {"action": "place", "target": ctx.args["target"], "destination": entity.get("location", "")}
@@ -1196,6 +1223,9 @@ def pick_up(ctx):
     require(not ctx.holding(target), "Already holding it")
     require(record.get("portable"), "It is fixed in place or too large to lift")
     require(record.get("relation") not in ("attached", "part"), "Detach it first")
+    pid, carried = carrier(w.s, target)
+    # what a person holds or wears is taken as receive takes it: when they offer it
+    require(pid is None or is_offered(w.s, pid, target) or is_offered(w.s, pid, carried), NOT_OFFERED, "social")
     # TIER1_INTEGRATION 1.5: phys.forces.lift_plan says how it would be lifted (it never raises), the grasp planner
     # what its size allows, and the body enforces the derated capacity (an overload is refused, counted and felt)
     plan = ctx.lift_plan(target, hands="both" if ctx.args.get("grip") == "two_hand" else ctx.args.get("hand"))
@@ -1208,8 +1238,10 @@ def pick_up(ctx):
     m = w.mut(target)
     before = m.get("location")
     before_relation = m.get("relation")
-    for key in ("spos", "pos", "shelf", "revealed"):
+    for key in ("spos", "pos", "shelf", "revealed", "offered"):
         m.pop(key, None)
+    if pid is not None and w.s["people"][pid].get("offering") == target:
+        w.person_m(pid)["offering"] = None
     m["location"], m["relation"] = "robot", "held"
     m["held_hand"] = "both" if len(hands) == 2 else hands[0]
     if grip:
@@ -1394,10 +1426,10 @@ def hand_over(ctx):
     require(person.get("awake", True) and person.get("consent", True), "Recipient has not agreed to take it", "social")
     room, cells = geometry.anchor(w.s, pid)
     require(min(geometry.chebyshev(w.robot.get("pos") or [0, 0], c) for c in cells) <= geometry.REACH_CELLS, "Approach the person first")
-    holding = [e for e, r in w.s["entities"].items() if r.get("location") == pid]
+    holding = [e for e, r in w.s["entities"].items() if r.get("location") == pid and r.get("relation") != "worn"]
     require(len(holding) < int(person.get("hand_capacity", 2)), "Their hands are full")
     record = w.ent(target)
-    if person.get("role") in ("child", "infant"):
+    if person.get("role") in CHILD_ROLES:
         if ctx.realistic:
             if ctx.unresolved(target):
                 # an unidentified thing: the same answer for every member of its look-alike group (unsafe if any
@@ -1433,7 +1465,7 @@ def receive(ctx):
     require(ctx.args.get("destination") in (None, pid), "That person is not holding it")
     person = w.s["people"][pid]
     require(person.get("location") == w.robot["room"], "They are not here")
-    require(record.get("offered") or person.get("offering") == target, "They are not offering it; ask first", "social")
+    require(is_offered(w.s, pid, target), NOT_OFFERED, "social")
     room, cells = geometry.anchor(w.s, pid)
     require(min(geometry.chebyshev(w.robot.get("pos") or [0, 0], c) for c in cells) <= geometry.REACH_CELLS, "Approach the person first")
     ctx.require_arm()               # the body can take it (Ctx.obj's wording: actuators, power, fallen, both arms)
@@ -2020,8 +2052,9 @@ LISTEN_NOTICES = 10
 def listen(ctx):
     w = ctx.w
     hearing = ctx.require_hearing()         # "none" refuses; "addressed": the wake word only (1.3)
+    # heard_by_robot, where the speaker's message carries it: whether the robot heard it when it was said
     heard = [m for m in w.s.get("messages", []) if m.get("speaker") != "robot" and (m.get("room") == w.robot["room"] or m.get("loud"))
-             and (hearing == "full" or addressed_to_robot(m))][-5:]
+             and m.get("heard_by_robot", True) and (hearing == "full" or addressed_to_robot(m))][-5:]
     # the notices the robot perceived, as they are: state["notices"] stores only what it perceived, under the hearing
     # it had then (kernel/timeline.py robot_perceives: privacy mode keeps addressed speech, other sounds and alarms)
     notices = [copy.deepcopy(n) for n in (w.s.get("notices") or []) if isinstance(n, dict)][-LISTEN_NOTICES:]
@@ -2154,6 +2187,15 @@ def set_speed(ctx):
     return "Speed mode " + ctx.args["target"]
 
 
+def _told(state, source):
+    """Whether facts[source] is an answer a person gave. An answer's key is its topic: domain topics and canonical
+    questions have a colon, the household's own are in its user_simulator. The rest of facts is the simulator's
+    bookkeeping (speech_log with the truth of the robot's claims, action_times, hefted, ...)."""
+    sim = state.get("user_simulator") or {}
+    tables = [sim.get("answers") or {}] + list((sim.get("by_person") or {}).values())
+    return ":" in source or any(source in table for table in tables)
+
+
 @action("remember", params={"target": "str", "value": "?any", "destination": "?str", "scope": "?str"}, duration=1.0,
         energy=0.0, category="cognitive", stopped_ok=True,
         doc="Store a memory: target is the key (e.g. preferred_location:mug_1, rule:no_vacuum_after_9pm). value gives it directly, or destination names a fact learned from a person.")
@@ -2165,7 +2207,8 @@ def remember(ctx):
         value = ctx.args["value"]
     else:
         source = ctx.args.get("destination")
-        require(source and source in w.s.get("facts", {}), "Learn it first (ask or observe), then remember it")
+        require(source and source in w.s.get("facts", {}) and _told(w.s, source),
+                "Learn it first (ask a person), then remember it")
         value = w.s["facts"][source]
     memory = w.sec("memory")
     memory[key] = {"value": copy.deepcopy(value), "time_s": w.s["time_s"], "scope": ctx.args.get("scope") or "household"}
