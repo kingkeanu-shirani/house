@@ -365,6 +365,11 @@ def _dripper(rec):
     return "drip_lpm" in rec and not C.is_mine(rec)
 
 
+def _dripping(rec):
+    """A wet thing that drips now (a tap's drip_lpm falls into its basin, not on what it stands on)."""
+    return C.num(rec.get("drip_lpm")) > 0 and _dripper(rec)
+
+
 def drip_step(w, dt):
     entities = w.s["entities"]
     for eid in C.index(w, "drippers", _dripper):
@@ -489,7 +494,7 @@ def _ring_or_mildew_candidates(w):
     for eid, rec in w.s["entities"].items():
         wet = rec.get("wetness")
         liq = rec.get("liquid_l")
-        if (wet and C.num(wet) >= 0.3) or (liq and C.num(liq) > 0.02) or C.num(rec.get("drip_lpm")) > 0:
+        if (wet and C.num(wet) >= 0.3) or (liq and C.num(liq) > 0.02) or _dripping(rec):
             out.append(eid)
     out.sort()
     return out
@@ -508,7 +513,7 @@ def _ring_or_mildew_one(w, eid, dt):
     if parent is None:
         return
     cold_drink = L.liters(rec) > 0.02 and C.num(rec.get("temperature_c"), 21.0) < 15.0
-    wet_item = C.num(rec.get("wetness")) > 0.5 or rec.get("category") == "spill" or C.num(rec.get("drip_lpm")) > 0
+    wet_item = C.num(rec.get("wetness")) > 0.5 or rec.get("category") == "spill" or _dripping(rec)
     if (cold_drink or wet_item) and rec.get("relation") == "on" and parent.get("material") in RING_SURFACES \
             and not parent.get("sealed") and not parent.get("coaster") and parent.get("surface", True) \
             and not parent.get("water_ring") and _wet_there_s(w, eid, rec, dt) >= RING_S:

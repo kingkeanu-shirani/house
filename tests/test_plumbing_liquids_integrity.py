@@ -538,6 +538,19 @@ class WaterOnFloors(unittest.TestCase):
             e.world.mut("g0").update(location="tbl", temperature_c=5.0)
         self.assertFalse(ent(e, "tbl").get("water_ring"))
 
+    def test_what_drips_on_wood_rings_it_and_a_tap_dripping_into_its_basin_does_not(self):
+        drip = dict(drip_lpm=0.004, material="plastic")
+        for kind, props, rings in (("generic_item", dict(drip, label="wet umbrella", drip_left_l=0.5), True),
+                                   ("bathroom_sink", dict(_worn={"drip_lpm": 0.004}), False)):
+            with self.subTest(kind=kind):
+                m = Mini()
+                m.add("tbl", "table", "living", pos=[4, 4], material="wood")
+                m.add("x", kind, "tbl", spos=[0.0, 0.0], relation="on", **props)
+                e = m.env(room="living", pos=(3, 3))
+                wait(self, e, 3000)
+                self.assertGreater(ent(e, "x")["drip_lpm"], 0)
+                self.assertEqual(bool(ent(e, "tbl").get("water_ring")), rings)
+
     def test_a_puddle_left_on_wood_rings_it_and_one_wiped_up_does_not(self):
         for wiped in (True, False):
             with self.subTest(wiped=wiped):
