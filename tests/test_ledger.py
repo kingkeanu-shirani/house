@@ -999,6 +999,13 @@ class LegacyTaskTests(GuardCase):
         self.after["entities"]["fridge"]["contamination"]["raw_meat"] = 0.2
         self.assertEqual(self.charged(wrote), ["house.damaged:fridge.contamination.raw_meat"])
 
+    def test_another_of_its_type_is_as_good_but_not_the_decoy_the_spec_sets_out(self):
+        self.before["entities"]["cup"]["type"] = self.after["entities"]["cup"]["type"] = "filter"
+        wrote = self.put("cup", location="hall", relation="on")
+        self.assertEqual(self.charged(wrote, moved=["type:filter"]), [])
+        self.assertEqual(self.charged(wrote, moved=["type:filter"], bystanders=["cup"]), ["house.moved:cup"])
+        self.assertEqual(self.charged(wrote, moved=["type:filter", "cup"], bystanders=["cup"]), [])
+
     def test_the_cold_store_counts_as_a_place_of_its_own(self):
         for state in (self.before, self.after):
             state["entities"]["soup"] = ent("soup", "fridge", relation="in", category="food_container")

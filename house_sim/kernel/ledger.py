@@ -884,7 +884,8 @@ class Ledger(object):
         return self._sel[key]
 
     def _entry_for(self, table, eid):
-        """The (selector, value) entries of an envelope table whose selector names eid at B."""
+        """The (selector, value) entries of an envelope table whose selector names eid at B. On a legacy task a type
+        does not stand for a decoy: a thing of that type which the spec names and its reference leaves alone."""
         found = []
         if isinstance(table, dict):
             for selector, value in table.items():
@@ -894,6 +895,8 @@ class Ledger(object):
             for selector in table:
                 if eid in self.selected(selector):
                     found.append((selector, True))
+        if self.legacy and eid in (self.block.get("bystanders") or ()):
+            found = [entry for entry in found if not str(entry[0]).startswith("type:")]
         return found
 
     def work_rooms(self):
