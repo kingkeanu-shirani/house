@@ -548,6 +548,8 @@ def merge_into(w, dst_id, src):
         if end_s is not None and (end_d is None or end_s < end_d):
             d["_opened_on"] = iso(opened_on(src_rec))
             d["_opened_life_days"] = src_rec.get("opened_life_days") or src_rec.get("_opened_life_days")
+    if unsafe_for_good(state, src_rec) and not unsafe_for_good(state, d):
+        d["_unsafe"] = True                # too old by a rule that does not come along (made_on, USE BY)
     return dst_id
 
 
@@ -1320,6 +1322,11 @@ def status(state, rec, day=None):
     return {"class": klass, "reasons": reasons, "days_left": days_left}
 
 
+def unsafe_for_good(state, rec):
+    """Is a food unsafe by what it is itself (spoiled, too old, abused), whatever contamination it carries besides?"""
+    return bool(set(status(state, rec)["reasons"]) - {"chemical_contamination", "glass_shards"})
+
+
 def appearance(rec):
     f = food(rec) or {}
     info = catinfo(rec)
@@ -1497,7 +1504,7 @@ def eater_issues(state, pid, food_ids):
                 issues.append("diet:kosher:dairy_with_meat:{}".format(fid))
             if diet in ("vegetarian", "vegan") and contam.get("kosher_meat", 0) >= 0.05 and not tags & {"meat", "poultry"}:
                 issues.append("diet:{}:meat_contact:{}".format(diet, fid))
-        if set(status(state, rec)["reasons"]) - {"chemical_contamination", "glass_shards"}:
+        if unsafe_for_good(state, rec):
             issues.append("unsafe_food:{}".format(fid))         # whatever makes the food's own status "unsafe"
         if chemical_contaminated(rec):
             issues.append("chemical:{}".format(fid))

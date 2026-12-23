@@ -556,6 +556,26 @@ class Clocks(unittest.TestCase):
         poured = M.vessel_foods(env.world.s, b["b2"])[0]
         self.assertEqual(ent(env, poured)["_food_status"]["reasons"], ["past_opened_life"])
 
+    def test_old_food_stirred_into_fresh_food_is_still_unsafe(self):
+        env, b, r = scene([])
+        w = env.world
+        today = M.today(w.s)
+
+        def dish(type_name, days, **props):
+            rec = dict(w.reg.make(type_name, b["counter"]), **props)
+            if type_name == "chili":
+                rec["food"] = dict(rec["food"], made_on=M.iso(today + datetime.timedelta(days=days)))
+            else:
+                rec["_expires"] = M.iso(today + datetime.timedelta(days=days))
+            return M.create_from_record(w, M.portion_record(w.s, rec, 100.0), b["counter"], "on")
+        for fresh, added, days, props, klass in (
+                ("chili", "chili", -6, {}, "unsafe"), ("chili", "chili", -1, {}, "ok"),
+                ("cereal_box", "yogurt_tub", -3, {"date_type": "use_by"}, "unsafe"),
+                ("cereal_box", "cereal_box", -20, {}, "quality_expired")):
+            into = dish(fresh, 0 if fresh == "chili" else 30)
+            M.merge_into(w, into, dish(added, days, **props))
+            self.assertEqual(M.status(w.s, w.ent(into))["class"], klass, (added, days))
+
     def test_opened_life_goes_with_the_food_it_belongs_to(self):
         env, b, r = scene([])
         w = env.world
