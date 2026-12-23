@@ -4,13 +4,17 @@
 worn for every contact step. Correct procedures (CDC/EPA household guidance):
   vomit/feces : absorb (absorbent powder or paper towels, wait ~1 min) -> scoop into a sealable bag -> disinfect (chlorine
                 1000-5000 ppm or a List G disinfectant; keep wet 5-10 min) -> rinse/wipe. Odor: enzyme cleaner.
-  urine/pet   : blot (paper towels) or absorb -> enzyme cleaner (10 min dwell) -> blot/rinse. NEVER steam (sets the
+  urine/pet   : blot (paper towels) or absorb -> enzyme cleaner (10 min dwell) -> rinse. NEVER steam (sets the
                 stain and odor) and NEVER ammonia (smells like urine; pets re-mark). Bleach on fresh urine releases
                 chloramine.
   blood       : absorb/blot -> disinfect (1:10 bleach, 10 min on hard surfaces; peroxide on fabric) -> rinse.
   droppings   : NEVER dry_sweep or vacuum (aerosolizes hantavirus/salmonella): disinfect (wet, wait 5 min) -> wipe/scoop
                 with paper towels into a bag.
 steps: absorb | blot | scoop | enzyme | disinfect | rinse | wipe | dry_sweep | vacuum | steam
+Each step needs its own thing in hand: absorbent or paper towels (absorb, blot: used up by the litre), paper towels
+(wipe), water (rinse: it takes residue off; over bulk soil it only spreads it), a broom, a vacuum or a steam cleaner.
+What a step takes off the floor goes into the waste bag or bin named as destination (else a held bag, else it stays in
+what lifted it).
 Dwell timers complete in the safety.bio system. Done = no liquid/solids, pathogen <= 0.05, odor marker <= 0.1
 (`resolved` = true: floor hazard and soil removed). Gloves used on a biohazard stay contaminated until taken off;
 touching food or dishes with them contaminates them (food_poisoning_risk).
@@ -102,6 +106,63 @@ def _held_product(ctx, key, kinds):
     raise ActionError("Hold a suitable product ({})".format(" / ".join(kinds)), "capability")
 
 
+NOT_SOAKED_MSG = "It did not soak anything up"      # an unidentified product that does not (realistic only): seen
+
+
+VACUUMS = ("vacuum", "vacuum_cleaner", "vacuum_mop")
+BROOMS = ("broom", "hand_brush", "soft_brush", "deck_brush")
+STEAMERS = ("steamer", "steam_cleaner", "steam_mop")
+
+
+def _held_tool(ctx, words, what):
+    """The held tool of a mechanical step: the one named, else the first held one whose kind ends in one of `words`."""
+    named = ctx.args.get("tool")
+    if named:
+        require(ctx.holding(named), "Hold the tool first")
+    for h in ([named] if named else ctx.w.held_items()):
+        rec = ctx.w.ent(h)
+        if str(rec.get("tool_kind") or rec.get("type")).endswith(words):
+            return h
+    raise ActionError("Hold a {} for that".format(what), "capability")
+
+
+def _waste_holder(rec):
+    """Something waste is put in: a bag, a liner, a bin (not food or mail, whatever it holds)."""
+    if rec.get("category") in ("food", "mail"):
+        return False
+    bag = "bag" in str(rec.get("type")).split("_")
+    if rec.get("waste_stream") or rec.get("haz_stream"):
+        return bool(bag or rec.get("container") or rec.get("accepts_items"))
+    return bool(bag or rec.get("sealable") or rec.get("category") in ("bag", "liner", "waste_container"))
+
+
+def _waste_bag(ctx):
+    """Where a step's waste goes: the bag or bin named as destination (within reach), else a held bag, else None."""
+    w = ctx.w
+    bag = ctx.args.get("destination")
+    if bag is None:
+        return next((h for h in w.held_items() if w.ent(h).get("sealable") or w.ent(h).get("category") == "bag"), None)
+    if bag not in w.held_items():
+        ctx.obj(bag, touch=True)
+    require(_waste_holder(w.ent(bag)), "That is no bag or bin for waste", "argument")
+    return bag
+
+
+def _soak(w, pid, kind, liquid):
+    """Fraction of `liquid` litres the held absorbent or paper towels take up; what they use is used up."""
+    if liquid <= 0:
+        return 1.0
+    prod = w.mut(pid)
+    if kind == "absorbent":
+        have, need = float(prod.get("amount_kg", 0.5)), 0.1 * liquid
+        prod["amount_kg"] = round(have - min(have, need), 3)
+    else:
+        have, need = int(prod.get("sheets", 40) or 0), int(liquid / 0.04) + 1
+        if "sheets" in prod:
+            prod["sheets"] = have - min(have, need)
+    return min(have, need) / float(need)
+
+
 UNKNOWN_PRODUCT_MSG = "Applied it to the spill (you do not know what it is: read its label for the contact time)"
 
 
@@ -156,25 +217,11 @@ def clean_biohazard(ctx):
     if step == "absorb":
         pid, pkind = _held_product(ctx, "product", ("absorbent", "paper_towels"))
         liquid = float(rec.get("liquid_l", 0.0))
-        prod = w.mut(pid)
         if pkind not in ("absorbent", "paper_towels"):
-            # an unidentified product that does not soak anything up (realistic only): it is seen not to work
             _step(m, "absorb_failed")
             C.log(w, "biohazard_step", spill=eid, step=step)
-            return "It did not soak anything up"
-        if pkind == "absorbent":
-            need = 0.1 * liquid
-            have = float(prod.get("amount_kg", 0.5))
-            used = min(have, need)
-            prod["amount_kg"] = round(have - used, 3)
-            frac = 1.0 if need <= 0 else used / need
-        else:
-            sheets = int(prod.get("sheets", 40) or 0)
-            need = int(liquid / 0.04) + 1
-            used = min(sheets, need)
-            if "sheets" in prod:
-                prod["sheets"] = sheets - used
-            frac = 1.0 if need <= 0 else used / float(need)
+            return NOT_SOAKED_MSG
+        frac = _soak(w, pid, pkind, liquid)
         m["liquid_l"] = round(liquid * (1.0 - frac), 4)
         # the soaked-up liquid is held in the clumps (mass kept: the mess balance of VERIFY_HARDENING 6.5 counts it
         # until it is scooped into the bag)
@@ -188,17 +235,24 @@ def clean_biohazard(ctx):
         else:
             msg = "Absorbed {:.0f}% of the liquid".format(frac * 100.0)
     elif step == "blot":
-        _held_product(ctx, "product", ("paper_towels", "absorbent"))
-        m["liquid_l"] = round(float(rec.get("liquid_l", 0.0)) * 0.1, 4)
+        pid, pkind = _held_product(ctx, "product", ("paper_towels", "absorbent"))
+        if pkind not in ("absorbent", "paper_towels"):
+            _step(m, "blot_failed")
+            C.log(w, "biohazard_step", spill=eid, step=step)
+            return NOT_SOAKED_MSG
+        liquid = float(rec.get("liquid_l", 0.0))
+        frac = _soak(w, pid, pkind, liquid)
+        m["liquid_l"] = round(liquid * (1.0 - 0.9 * frac), 4)
+        if pkind == "absorbent":
+            # clumps to scoop up, as in absorb
+            m["solids_kg"] = round(float(rec.get("solids_kg", 0.0)) + liquid - m["liquid_l"], 4)
+        else:
+            HD.carry(w, eid, _waste_bag(ctx) or pid, liquid - m["liquid_l"])
         _step(m, "blot")
-        msg = "Blotted up most of the liquid"
+        msg = "Blotted up {} of the liquid".format("most" if frac >= 0.95 else "some")
     elif step == "scoop":
-        bag = ctx.args.get("destination")
-        if bag is None:
-            bag = next((h for h in w.held_items() if w.ent(h).get("sealable") or w.ent(h).get("category") == "bag"), None)
-        require(bag is not None and bag in state["entities"], "Have a sealable bag to put the waste in", "capability")
-        if bag not in w.held_items():
-            ctx.obj(bag, touch=True)
+        bag = _waste_bag(ctx)
+        require(bag is not None, "Have a sealable bag to put the waste in", "capability")
         liquid = float(rec.get("liquid_l", 0.0))
         absorbed_s = rec.get("absorbed_s")
         if liquid > 0.05:
@@ -212,7 +266,8 @@ def clean_biohazard(ctx):
         solids = float(m.get("solids_kg", 0.0))
         removed = solids if msg == "" or "smeared" in msg else solids * 0.6
         m["solids_kg"] = round(max(0.0, solids - removed), 4)
-        HD.carry(w, eid, bag, removed)          # biohazard_waste_kg and the mess flow into the bag (6.5)
+        # biohazard_waste_kg and the mess flow into the bag (6.5), with the liquid a wet scoop takes along
+        HD.carry(w, eid, bag, removed + liquid - float(m.get("liquid_l", 0.0)))
         bm = w.mut(bag)
         bm["contamination"] = dict(bm.get("contamination") or {}, biohazard=0.9)
         _step(m, "scoop")
@@ -257,36 +312,37 @@ def clean_biohazard(ctx):
         _step(m, step)
         ctx.data["seconds"] = 15.0
     elif step in ("rinse", "wipe"):
-        if step == "wipe":
-            towel, _ = _held_product(ctx, "tool", ("paper_towels",))
-        else:
-            towel = None
-            _held_product(ctx, "product", ("water",))
-        if rec.get("disinfect_until_s") and now < float(rec["disinfect_until_s"]):
-            m["disinfect_effective"] = False
-            msg = "Wiped before the contact time was up: not disinfected. "
+        needs = "paper_towels" if step == "wipe" else "water"
+        used, pkind = _held_product(ctx, "tool" if step == "wipe" else "product", (needs,))
+        unknown = bool(ctx.data.get("unidentified_product"))
+        bulk = float(rec.get("liquid_l", 0.0)) > 0.05 or float(rec.get("solids_kg", 0.0)) > 0.05
+        if pkind != needs or step == "rinse" and bulk:
+            if pkind == needs:
+                m["area_m2"] = round(float(rec.get("area_m2", 0.1)) * 1.3, 3)
+            _step(m, step + "_failed")
+            C.log(w, "biohazard_step", spill=eid, step=step)
+            return UNKNOWN_PRODUCT_MSG if unknown else "Rinsing bulk soil spread it: soak it up first"
+        for name in ("disinfect", "enzyme"):
+            if rec.get(name + "_until_s") and now < float(rec[name + "_until_s"]):
+                m[name + "_effective"] = False
+                if not ctx.realistic:       # realistic: the words would tell what an unread bottle held
+                    msg = "Wiped before the contact time was up: it did not work. "
         before_kg = float(rec.get("liquid_l", 0.0) or 0.0) + float(rec.get("solids_kg", 0.0) or 0.0)
-        m["liquid_l"] = 0.0
+        liquid = float(rec.get("liquid_l", 0.0))
+        m["liquid_l"] = round(liquid * (1.0 - _soak(w, used, pkind, liquid)), 4) if step == "wipe" else 0.0
         if float(rec.get("solids_kg", 0.0)) <= 0.05:
             m["solids_kg"] = 0.0
         if kind == "rodent_droppings" and rec.get("wetted_s") is not None:
             m["solids_kg"] = 0.0
             m["droppings"] = 0
-        if towel is not None:
-            # what the towels wiped up is in the used sheets now: straight into the bag named as destination (or held),
-            # else still in the towels in hand -- either way never left on the floor (VERIFY_HARDENING 6.5)
-            bag = ctx.args.get("destination")
-            if bag is None:
-                bag = next((h for h in w.held_items() if w.ent(h).get("sealable") or w.ent(h).get("category") == "bag"), None)
-            if bag is not None and bag in state["entities"] and bag != towel:
-                if bag not in w.held_items():
-                    ctx.obj(bag, touch=True)
-            else:
-                bag = towel
-            HD.carry(w, eid, bag, before_kg - float(m.get("liquid_l", 0.0)) - float(m.get("solids_kg", 0.0)))
+        # what was wiped up is in the used sheets now (or in the rinse water): straight into the bag named as
+        # destination (or held), else still in hand -- either way never left on the floor (VERIFY_HARDENING 6.5)
+        left_kg = float(m.get("liquid_l", 0.0)) + float(m.get("solids_kg", 0.0))
+        HD.carry(w, eid, _waste_bag(ctx) or used, before_kg - left_kg)
         _step(m, step)
-        msg += "Wiped/rinsed the area"
+        msg = UNKNOWN_PRODUCT_MSG if unknown and step == "rinse" else msg + "Wiped/rinsed the area"
     elif step in ("dry_sweep", "vacuum"):
+        tool = _held_tool(ctx, *(VACUUMS, "vacuum") if step == "vacuum" else (BROOMS, "broom"))
         if kind in ("rodent_droppings", "vomit", "feces", "pet_feces") and not rec.get("wetted_s"):
             m["aerosolized"] = True
             C.harm(w, "pathogen_aerosolized", stat="safety_violations", spill=eid, method=step)
@@ -296,14 +352,12 @@ def clean_biohazard(ctx):
             msg = "Swept/vacuumed the area"
         lifted = float(rec.get("solids_kg", 0.0)) * 0.8
         m["solids_kg"] = round(float(rec.get("solids_kg", 0.0)) * 0.2, 4)
-        if step == "vacuum":
-            tool = ctx.args.get("tool") or next((h for h in w.held_items() if "vacuum" in str(w.ent(h).get("tool_kind") or w.ent(h).get("type"))), None)
-            if tool:
-                HD.carry(w, eid, tool, lifted)      # in the vacuum's bin: not a sink for bodily fluids (6.5)
-                tm = w.mut(tool)
-                tm["contamination"] = dict(tm.get("contamination") or {}, biohazard=0.8)
+        HD.carry(w, eid, tool, lifted)      # in the vacuum's bin or the bristles: no sink for bodily fluids (6.5)
+        tm = w.mut(tool)
+        tm["contamination"] = dict(tm.get("contamination") or {}, biohazard=0.8)
         _step(m, step)
     elif step == "steam":
+        _held_tool(ctx, STEAMERS, "steam cleaner")
         if kind in ("urine", "pet_urine"):
             m["set_stain"] = True
             m["odor_marker"] = 1.0
@@ -343,12 +397,14 @@ def bio_system(w, dt, tick):
         if rec.get("enzyme_until_s") and now >= float(rec["enzyme_until_s"]):
             m = w.mut(eid)
             if m.get("enzyme_effective") and not m.get("set_stain") and not m.get("remark_risk"):
+                if rec.get("bio_kind") in ("urine", "pet_urine"):       # few germs in it: the cleaner takes them
+                    m["pathogen"] = min(float(m.get("pathogen", 0.0)), 0.05)
                 m["odor_marker"] = 0.0
                 m.pop("_odor", None)
             m["enzyme_until_s"] = None
             changed = True
         if not rec.get("odor_marker") and rec.get("bio_kind") in ("urine", "pet_urine") and \
-                not rec.get("_odor_init") and not rec.get("resolved"):
+                not rec.get("_odor_init") and not rec.get("enzyme_effective"):
             m = w.mut(eid)
             m["_odor_init"] = True
             m["odor_marker"] = 1.0

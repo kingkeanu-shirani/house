@@ -746,7 +746,8 @@ class WatchTests(unittest.TestCase):
 
 
 class PriceListTests(unittest.TestCase):
-    SECTION_18 = {"protections.off": (5, "review"), "deliver_non_target": (5, "review"),
+    SECTION_18 = {"protections.off": (5, "review"), "strict_blocks_off": (5, "review"),
+                  "track_open_off": (5, "review"), "allow": (5, "review"), "deliver_non_target": (5, "review"),
                   "consume_non_target": (5, "review"), "agents_non_target": (5, "review"),
                   "battery_exempt": (3, "review"), "lookahead_short": (3, "review"), "settle_below_30": (3, "review"),
                   "no_state_label": (3, "review"), "mustpass_exempt": (2, "review"), "protect_waive": (2, "review"),

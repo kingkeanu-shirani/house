@@ -142,7 +142,7 @@ def office(ctx, room=None, desk=None, kind="multifunction_printer", sheets=None,
     tray = entities[ids["tray"]]
     tray["settings"] = {"paper_size": tray_size, "guides": guides}
     if tape_on:
-        for key in ("ink_black", "ink_color"):
+        for key in ("ink_black", "ink_color", "toner"):
             if key in ids:
                 entities[ids[key]]["tape_on"] = True
     ids["desk"] = desk

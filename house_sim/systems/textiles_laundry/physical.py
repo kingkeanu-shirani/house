@@ -168,6 +168,27 @@ def water_held_l(state, eid):
     return round(min(1.0, max(0.0, float(state["entities"][eid].get("wetness", 0.0) or 0.0))) * cap, 6)
 
 
+def even_out(w, eids, share, below=1.0):
+    """Damp moves between textiles lying together: each one drier than `below` x their common saturation takes up
+    `share` of the gap, out of the wetter ones in proportion to what they hold above it. No water is made or lost."""
+    caps = {e: liquids.absorb_capacity_l(phys_props.props(w.s, e)) for e in eids}
+    caps = {e: cap for e, cap in caps.items() if cap > 0}
+    wets = {e: min(1.0, max(0.0, float(w.ent(e).get("wetness", 0.0) or 0.0))) for e in caps}
+    if not caps:
+        return
+    common = sum(wets[e] * caps[e] for e in caps) / sum(caps.values())
+    gains = {e: (common - wets[e]) * min(1.0, share) for e in caps if wets[e] < common * below}
+    moved = sum(gain * caps[e] for e, gain in gains.items())
+    spare = sum((wets[e] - common) * caps[e] for e in caps if wets[e] > common)
+    if moved <= 0 or spare <= 0:
+        return
+    for e in sorted(caps):
+        if e in gains or wets[e] > common:
+            change = gains[e] if e in gains else -(wets[e] - common) * moved / spare
+            w.mut(e)["wetness"] = round(wets[e] + change, 8)
+            M.note_wetness(w, e)
+
+
 def soak_into(w, eid, litres, liquid="water", source=None):
     """A textile takes up liquid that reaches it, through the kernel (liquids.wet: up to saturation, wetness and the
     phys.wetted hooks). Returns the litres it kept; this domain then owns the new wetness (model.note_wetness)."""

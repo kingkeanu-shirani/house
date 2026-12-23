@@ -3,8 +3,8 @@ press / hold_press (data-defined button panels, garage buttons, flip-top caps, h
 press-fit lids), touch_select (touchscreen UI state machines) and move_lever (mixer faucets,
 latching toaster levers, spring flush levers, recliners, louvers and generic levers).
 
-Settings change only through core apply_setting, so the owning domain's
-@hook("setting_changed") reacts (washer program, thermostat setpoint, oven temperature...).
+Settings change through core apply_setting, so the owning domain's @hook("setting_changed") reacts
+(washer program, thermostat setpoint, oven temperature...); only a factory reset writes them directly.
 
 Data contracts on a device record (all optional; see docs/domains/mechanisms.md):
 
@@ -97,10 +97,10 @@ def _gas_after_turn(ctx, eid, setting, value, hold_s):
     gas = dict(C.mget(rec, "gas") or {})
     rm, mech = C.mut_mech(w, eid)
     off = gas.get("off", "off")
-    utilities = w.s.get("utilities", {})
-    supply = utilities.get("gas", True) and utilities.get("main_gas_open", True) and not gas.get("valve_closed")
+    supply = C.gas_supply(w.s, gas)
     if value == off:
         gas.update(flow=False, lit=False, unlit_s=0.0)
+        gas.pop("exposure_flagged", None)       # that leak is over: the next one counts anew, by whoever makes it
         mech["gas"] = gas
         C.drop_robot(w, eid, "gas")
         return " (gas off)"
@@ -158,7 +158,8 @@ def rotary_turn(ctx, eid, turns, direction, force):
                         "turns": "?number", "degrees": "?number", "push": {"type": "bool", "default": False},
                         "squeeze": {"type": "bool", "default": False}, "hold_s": {"type": "number", "default": 0.0, "min": 0.0, "max": 60.0},
                         "code": "?str", "part": "?str", "force": {"type": "str", "default": "normal", "choices": list(C.FORCES)},
-                        "grip_force_n": {"type": "number", "default": 120.0, "min": 5.0, "max": 600.0}, "grip_aid": "?entity",
+                        "grip_force_n": {"type": "number", "default": L.GRIP_N, "min": 5.0, "max": 600.0},
+                        "grip_aid": "?entity",
                         "start": {"type": "str", "default": "aligned", "choices": ["aligned", "tilted"]}, "torque_nm": "?number",
                         "pages": "?int"},
         duration=lambda ctx: 2.0 + ctx.data.get("extra_s", 0.0), energy=0.004, category="physical", operates=True,
@@ -167,9 +168,10 @@ def rotary_turn(ctx, eid, turns, direction, force):
             "push-to-turn gas knobs; hold_s holds it at the ignition position; direction cw|ccw; one-way timers turn cw only). "
             "turns+direction work valves, faucet handles and casement cranks (cw closes a valve). part=deadbolt|knob_lock|"
             "thumb_turn|sash_lock value=locked|unlocked operates one lock; part=knob squeeze=true works a childproof knob cover; "
-            "part=pump_head|nozzle|valve|aim|dial adjust those parts. code=<combination> opens a combination lock. On a jar or "
-            "integral cap: direction ccw loosens (grip_force_n, grip_aid=<held grip pad>, push/squeeze for child-resistant caps), "
-            "cw tightens (start=tilted cross-threads, torque_nm limits tightening). pages=n turns book pages.")
+            "part=pump_head|nozzle|valve|aim|dial adjust those parts. code=<combination> opens a combination lock or "
+            "disarms an alarm keypad. On a jar or integral cap: direction ccw loosens (grip_force_n, "
+            "grip_aid=<held grip pad>, push/squeeze for child-resistant caps), cw tightens "
+            "(start=tilted cross-threads, torque_nm limits tightening). pages=n turns book pages.")
 def turn(ctx):
     w = ctx.w
     eid = ctx.args["target"]
@@ -282,8 +284,14 @@ def _combination(ctx, eid, rec, code):
     from . import latches
     if latches.norm_code(code) != latches.norm_code(rec.get("_code")):
         return latches.wrong_code(ctx, eid)
-    rm = ctx.w.mut(eid)
-    rm["locked"] = False
+    if rec.get("category") == "alarm_panel":
+        apply_setting(ctx, eid, "mode", "disarmed")
+        return "Code accepted: disarmed"
+    from . import locks
+    locks.unlock_check(ctx, eid, rec)
+    ctx.w.mut(eid)["locked"] = False
+    if C.kind_of(rec) in C.DOOR_KINDS:
+        locks.note_bolt(ctx.w, eid, False)
     return "The combination dials line up: unlocked"
 
 
@@ -484,14 +492,15 @@ def press(ctx):
             return L.break_vacuum(ctx, eid, ctx.args.get("tool"))
         return L.tap_lid(ctx, eid)
     if kind == "flip_top":
-        rm, mech = C.mut_mech(w, eid)
+        from . import closures as K
         opening = not rec.get("open")
-        rm["open"] = opening
-        mech["open_frac"] = 1.0 if opening else 0.0
-        rm["sealed"] = not opening
+        if opening:
+            K.open_shut(ctx, eid, 1.0, ctx.args["force"], "press")
+        else:
+            K.shut(ctx, eid, ctx.args["force"], "press")
         return "Flipped the cap {}".format("open" if opening else "shut with a click")
     if kind == "hidden_button":
-        found = C.mget(rec, "button_found") or (ctx.w.s.get("facts", {}).get("inspected", {}).get(eid) is not None)
+        found = C.mget(rec, "button_found")         # a close, lit look finds it (world._inspect); a pull test does not
         if ctx.realistic and not found:
             # before a close look it is a plain closed case: the same answer as any case without a button
             raise ActionError("There is no button to press there", "precondition")
@@ -706,33 +715,46 @@ def mixer_temp(rec, temp):
     return round(cold + (hot - cold) * (C.clamp(float(temp), -1.0, 1.0) + 1.0) / 2.0, 1)
 
 
+def _plumbed_tap(ctx, eid, flow, temp, taps):
+    """The lever of a tap the plumbing domain runs: the water, how warm it comes out and whom it scalds are its own."""
+    rec = ctx.w.ent(eid)
+    if "mix" in rec["settings"]:
+        apply_setting(ctx, eid, "mix", round(C.clamp(temp, -1.0, 1.0), 3))
+    apply_setting(ctx, eid, "flow", round(flow, 3))
+    return "Moved the lever: {}".format(taps.describe_flow(ctx.w.ent(eid), ctx))
+
+
 @action("move_lever", params={"target": "entity", "position": "?any", "setting": "?str", "flow": "?number", "temp": "?number",
                               "hold_s": {"type": "number", "default": 0.0, "min": 0.0, "max": 30.0}},
         duration=lambda ctx: 1.5 + ctx.data.get("extra_s", 0.0), energy=0.003, category="physical", operates=True,
         timing="commanded",
         doc="Move a lever: a single-lever faucet or mixer tap of a sink or tub (flow 0..1 = lift, temp -1 cold..1 hot; read "
-            "mech.outlet_temp_c), toaster carriage (position=down latches only when powered), a toilet's flush lever (hold_s "
-            "for a full flush), recliner lever (position=recline|upright; check nobody's feet are in the mechanism), vent "
-            "louvers or any lever-controlled setting (setting+position).")
+            "outlet_temp_c), toaster carriage (position=down latches only when powered), a toilet's flush lever "
+            "(hold_s for a full flush), recliner lever (position=recline|upright; check nobody's feet are in the "
+            "mechanism), vent louvers or any lever-controlled setting (setting+position).")
 def move_lever(ctx):
     w = ctx.w
     eid = ctx.args["target"]
     rec = ctx.obj(eid, touch=True)
     lever = dict(C.mget(rec, "lever") or {})
     kind = lever.get("kind")
+    position = ctx.args.get("position")
+    require(position is None or isinstance(position, (str, int, float)), "position is a word or a number", "argument")
     if kind is None and rec.get("flush_handle"):
         return flush(ctx, eid, max(ctx.args["hold_s"], 0.3))
     if kind == "mixer":
-        flow = C.clamp(C.num(ctx.args.get("flow"), 0.7 if ctx.args.get("position") != "off" else 0.0), 0.0, 1.0)
+        flow = C.clamp(C.num(ctx.args.get("flow"), 0.7 if position != "off" else 0.0), 0.0, 1.0)
         temp = ctx.args.get("temp")
-        position = ctx.args.get("position")
         if temp is None:
             temp = {"cold": -1.0, "hot": 1.0, "warm": 0.0, "off": 0.0, "center": 0.0}.get(position, 0.0)
         if position == "off":
             flow = 0.0
-        outlet = mixer_temp(rec, temp)
         rm, mech = C.mut_mech(w, eid)
         mech["lever_pos"] = {"flow": round(flow, 3), "temp": round(float(temp), 3)}
+        taps = C.domain_module("plumbing_liquids", "fixtures")
+        if taps is not None and rec.get("faucet"):
+            return _plumbed_tap(ctx, eid, flow, float(temp), taps)
+        outlet = mixer_temp(rec, temp)
         mech["outlet_temp_c"] = outlet if flow > 0 else None
         rm["water_running"] = flow > 0
         rm["flow_lpm"] = round(flow * C.num(lever.get("max_lpm"), 7.5), 2)
@@ -751,7 +773,7 @@ def move_lever(ctx):
             return "Water running, {}, {}".format(stream, C.temp_word(outlet))
         return "Water {}".format("off" if flow <= 0 else "running at {:.1f} L/min, {:.0f} C".format(rm["flow_lpm"], outlet))
     if kind == "latching":
-        position = ctx.args.get("position") or "down"
+        position = position or "down"
         if position != "down":
             rm, mech = C.mut_mech(w, eid)
             mech["latched_down"] = False
@@ -770,7 +792,7 @@ def move_lever(ctx):
     if kind == "spring" or rec.get("flush_handle"):
         return flush(ctx, eid, max(ctx.args["hold_s"], 0.3))
     if kind == "recliner":
-        position = ctx.args.get("position") or "recline"
+        position = position or "recline"
         for pid in sorted(w.s.get("people", {})):
             p = w.s["people"][pid]
             if p.get("feet_in") == eid or p.get("in_mechanism") == eid:
@@ -790,10 +812,10 @@ def move_lever(ctx):
         require(len(levers) == 1, "Name the lever setting", "argument")
         setting = levers[0]
     require((rec.get("control_kinds") or {}).get(setting) in ("lever", "slider", None), "That setting is not on a lever", "capability")
-    require(ctx.args.get("position") is not None, "Give the lever position", "argument")
-    previous = apply_setting(ctx, eid, setting, ctx.args["position"])
+    require(position is not None, "Give the lever position", "argument")
+    previous = apply_setting(ctx, eid, setting, position)
     _refresh_display(w, eid)
-    return "Moved the {} lever from {} to {}".format(setting, previous, ctx.args["position"])
+    return "Moved the {} lever from {} to {}".format(setting, previous, position)
 
 
 def flush(ctx, eid, hold_s):
@@ -804,7 +826,9 @@ def flush(ctx, eid, hold_s):
     rm, mech = C.mut_mech(w, eid)
     mech["last_flush"] = {"time_s": w.s["time_s"], "complete": bool(complete), "hold_s": round(float(hold_s), 2)}
     mech["flushes"] = int(C.num(mech.get("flushes"))) + 1
-    C.count_water(w, C.num(rec.get("flush_l"), 6.0) * (1.0 if complete else round(hold_s / need, 2)))     # the tank refills
+    toilets = C.domain_module("plumbing_liquids", "toilets")
+    if toilets is None or not toilets.is_toilet(rec):           # plumbing meters its own toilet's refill
+        C.count_water(w, C.num(rec.get("flush_l"), 6.0) * (1.0 if complete else round(hold_s / need, 2)))
     ctx.spend(hold_s)
     run_hooks("mechanisms.flushed", ctx, eid, 1.0 if complete else round(hold_s / need, 2))
     return "Full flush; the handle returns" if complete else "A weak partial flush (released too soon)"

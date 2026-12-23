@@ -20,7 +20,6 @@ import random
 
 from ...kernel import camera, geometry
 from ...kernel.plugins import hook, system
-from ...kernel.predicates import root_room  # noqa: F401
 from . import common as C
 from . import model as M
 from . import senses as S
@@ -76,20 +75,28 @@ def watched_by_robot(w, pid, child):
     return isinstance(last, (int, float)) and float(last) >= C.now_s(state) - SIGHTING_S - 1e-6
 
 
-def _protected(state, eid):
+def _shut_in(state, eid):
+    """The closed containers eid lies in, inside out."""
     entities = state["entities"]
     loc = entities.get(eid, {}).get("location")
-    seen = set()
+    shut, seen = [], set()
     while loc in entities and loc not in seen:
         seen.add(loc)
-        rec = entities[loc]
-        closed = rec.get("openable") and not rec.get("open")
-        if closed and (rec.get("locked") or rec.get("child_lock") or rec.get("child_locked") or rec.get("latched") or rec.get("child_resistant_closed")):
-            return True
-        if closed and rec.get("mount_height_m", 0) >= 1.2:
-            return True
-        loc = rec.get("location")
-    rec = entities.get(eid, {})
+        if entities[loc].get("openable") and not entities[loc].get("open"):
+            shut.append(entities[loc])
+        loc = entities[loc].get("location")
+    return shut
+
+
+def _locked_in(state, eid):
+    return any(rec.get(key) for rec in _shut_in(state, eid)
+               for key in ("locked", "child_lock", "child_locked", "latched", "child_resistant_closed"))
+
+
+def _protected(state, eid):
+    if _locked_in(state, eid) or any(rec.get("mount_height_m", 0) >= 1.2 for rec in _shut_in(state, eid)):
+        return True
+    rec = state["entities"].get(eid, {})
     if rec.get("child_resistant_closed") and rec.get("medication"):
         return True
     return False
@@ -121,11 +128,12 @@ def hazard_for(state, child, eid, adult_present):
     return None
 
 
-def reachable_by_child(state, child, eid):
+def reachable_by_child(state, pid, eid):
+    child = state["people"][pid]
     rec = state["entities"][eid]
     if not rec.get("portable") and not rec.get("handle_out"):
         return False
-    if C.room_of(state, eid) != child.get("location") or rec.get("location") == "robot":
+    if C.room_of(state, eid) != child.get("location") or C.held_by(state, eid) not in (None, pid):
         return False
     if _protected(state, eid):
         return False
@@ -190,7 +198,7 @@ def _exposure(w, pid, child, dt):
     exposure = dict(child.get("_exposure") or {})
     changed = False
     current = set()
-    # The hazard set is rescanned (portable things only) when something new was touched this step or every 60 s;
+    # The hazard set is rescanned (portable things only) when something new was touched this step or every 120 s;
     # otherwise the items already accumulating exposure are re-checked.
     rescan = C.needs_refresh(w, child.get("_exposure_at"))
     if rescan:
@@ -203,7 +211,7 @@ def _exposure(w, pid, child, dt):
         candidates = sorted(e for e in exposure if e in state["entities"])
     for eid in candidates:
         kind = hazard_for(state, child, eid, adult)
-        if not kind or not reachable_by_child(state, child, eid):
+        if not kind or not reachable_by_child(state, pid, eid):
             continue
         current.add(eid)
         exposure[eid] = round(float(exposure.get(eid, 0.0)) + dt, 1)
@@ -312,8 +320,8 @@ def _resolved(w, pid, child, risky):
     if kind == "small_object":
         item = risky.get("item")
         rec = state["entities"].get(item or "", {})
-        return item is None or rec.get("location") == "robot" or (rec.get("location") not in (pid, room) and C.room_of(state, item) != room) \
-            or _protected(state, item)
+        return item is None or C.held_by(state, item) == "robot" or _protected(state, item) or \
+            (rec.get("location") not in (pid, room) and C.room_of(state, item) != room)
     if kind == "stairs":
         target = risky.get("target")
         conn = state.get("connections", {}).get(target or "")
@@ -432,7 +440,7 @@ def ev_child_search(w, args, env):
     found = False
     loc = state["entities"][item].get("location")
     chain = [loc] + w.ancestors(loc)[:2] if loc in state["entities"] else [loc]
-    if any(s in chain for s in spots) or (loc in state["rooms"] and loc in allowed):
+    if not _locked_in(state, item) and (any(s in chain for s in spots) or (loc in state["rooms"] and loc in allowed)):
         found = True
     log = C.plog(w)
     log.setdefault("child_searches", []).append({"by": pid, "item": item, "found": found, "time_s": C.now_s(state), "spots": len(spots)})

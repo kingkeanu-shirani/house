@@ -306,6 +306,9 @@ def h_media(ctx, room="living_room", sources=("streaming_box", "game_console"), 
     rid = _room(ctx, room)
     if sources == "random":
         sources = ctx.sample_roles(sources, MEDIA_SOURCES, name="electrical.media sources")
+    if len(sources) > 2:
+        raise SpecError("electrical.media: the TV has two free HDMI inputs (the third is the soundbar's ARC port); "
+                        "give at most two sources")
     for eid in sorted(ctx.config["entities"]):
         rec = ctx.config["entities"].get(eid)
         if rec and C.room_of(_state(ctx), eid) == rid and rec.get("type") in ("television", "streaming_box", "game_console", "soundbar", "remote_control", "hdmi_cable", "power_strip", "cable_box"):

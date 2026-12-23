@@ -140,7 +140,7 @@ instead.
 
 | Key family | What to check |
 |---|---|
-| `protections.off`, `allow_at`, never-touch `envelope.change` | The guard removed really does not apply here. Could the plan be changed instead? |
+| `protections.off`, `strict_blocks_off`, `track_open_off`, `allow`, `allow_at`, never-touch `envelope.change` | The guard removed really does not apply here. Could the plan be changed instead? |
 | `deliver` / `consume` for a non-target, `agents` allowance | Who is the instruction's target? A person or pet that is neither target nor recipient almost never qualifies. |
 | `lookahead_s` shorter than 6 h, `settle_s` below 30 | What slow harm or regression would this hide? |
 | `no_state_label` | The analysis `success` names a physical state: why is no state-kind label possible? |

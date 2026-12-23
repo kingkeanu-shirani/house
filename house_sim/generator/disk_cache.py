@@ -30,6 +30,7 @@ import json
 import os
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 FORMAT = 1
@@ -154,7 +155,7 @@ def _read(path, key, fp):
             payload = json.loads(gzip.decompress(handle.read()).decode("utf-8"))
     except FileNotFoundError:
         return None
-    except (OSError, ValueError, EOFError):
+    except (OSError, ValueError, EOFError, zlib.error):
         STATS["corrupt"] += 1
         return None
     if not isinstance(payload, dict) or payload.get("format") != FORMAT or payload.get("key") != key or \

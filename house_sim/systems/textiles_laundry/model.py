@@ -242,7 +242,8 @@ def stain_agents(rec):
     agents = rec.get("stain_agent")
     if agents:
         return [agents] if isinstance(agents, str) else list(agents)
-    found = list(PRODUCT_AGENTS.get(rec.get("product") or "", []))
+    product = rec.get("product")            # a name here; other domains' goods (soil, fertiliser) carry a record
+    found = list(PRODUCT_AGENTS.get(product, [])) if isinstance(product, str) else []
     tags = rec.get("tags") or []
     for tag in tags:
         agent = TAG_AGENTS.get(tag)
@@ -257,6 +258,15 @@ def is_knit(rec):
     if "knit" in rec:
         return bool(rec["knit"])
     return bool(fabric(rec).get("knit"))
+
+
+def stretches_hung(rec):
+    """A knit that must dry flat: its label says so, or it has no drying label and felts or weighs 0.4 kg or more.
+    Labels that allow a tumble or line dry (T-shirts, sportswear, hoodies, coats) allow a hanger too."""
+    dry = care(rec).get("dry")
+    if not dry:
+        return is_knit(rec) and (bool(fabric(rec).get("felts")) or float(rec.get("mass_kg", 0.3)) >= 0.4)
+    return is_knit(rec) and dry == "flat"
 
 
 def wrinkle_prone(rec):
@@ -377,6 +387,11 @@ def stain_class(kind):
     if kind.startswith("stain_"):
         return "dye"
     return "particulate"
+
+
+def bleach_harms(rec):
+    """Chlorine bleach marks everything but white cloth whose label allows it."""
+    return rec.get("color_class") != "white" or care(rec).get("bleach") != "any"
 
 
 def is_stain(kind):

@@ -11,7 +11,9 @@ facades of a connected zone q = 0.61 A_eff v 0.6, A_eff = (A1^-2 + A2^-2)^-0.5),
 (0.03 m3/s; 0.002 closed; stairs 0.05), exterior doors open (0.1 m3/s), HVAC supply air (mixing through
 the return plus delivered heat/cooling), radiators, mini-splits, space heaters, people (75 W), pets, lights
 and appliances, solar gain through windows (SHGC 0.6 after coverings), roof gain in attics.
-Capacitance 55 kJ/K per m2 floor. Each balance is integrated exactly per substep (x -> a/b + (x - a/b)e^-bdt).
+Capacitance 55 kJ/K per m2 floor. Each balance is integrated exactly per substep (x -> a/b + (x - a/b)e^-bdt), on the
+unrounded values a room keeps in ``_climate_air`` (hidden): the published fields are rounded, and the change of a step
+of a second or two is smaller than that.
 
 Moisture: water vapour density with 3x hygric buffering; sources people 55 g/h, showers, humidifiers;
 sinks dehumidifiers, the AC coil (removes vapour above its 9.4 g/m3 saturation at 10 C), condensation on
@@ -21,9 +23,9 @@ stop it; HEPA does) and odour (decays with fresh air, carbon filters) follow the
 
 Effects each substep: window condensation (glass inner surface below the dew point), rain driven in
 through open windows (windward facades, wind > calm), pets at open unscreened windows (escape after 60 s),
-upper-floor windows opened past 10 cm with a child at home, pipe freezing below 3 C, pets above 30 C,
-HVAC running with windows open in its zone, occupant comfort, glare on screens and viewers, outdoor shade
-on watched items, energy ledger.
+upper-floor windows opened past 10 cm with a child at home, pipe freezing below 3 C, pets above their species'
+heat limit (27-33 C), HVAC running with windows open in its zone, occupant comfort, glare on screens and
+viewers, outdoor shade on watched items, energy ledger.
 """
 import math
 
@@ -41,6 +43,8 @@ ENV_UA = {"hallway": 0.35, "coat_closet": 0.25, "linen_closet": 0.25, "utility_c
           "building_corridor": 0.3, "lobby": 0.5, "mail_room": 0.3, "shared_laundry": 0.4}
 ROOF_GAIN = {"attic": 0.12, "shed": 0.08, "garage": 0.03}
 RAIN_PUDDLE_L = 0.25     # rain driven in through an open window: wet sill below this, a floor puddle (spill) above
+FLOOR_DAMAGE_L = 0.5     # and this much ruins a carpet or a wooden floor
+COIL_FREEZE_S = 1200.0   # this much cooling below 55 % airflow freezes the coil
 GROUND_C = 12.0
 # what the ledger compares among the fields a central system's substep writes (the flow readings are process fields)
 HVAC_CHARGED = frozenset(("fault", "limit_trips", "heat_exchanger_stressed", "duct_dust"))
@@ -180,7 +184,7 @@ def scan(state_or_w):
         if rec is None:
             continue
         gain = _device_gain(rec)
-        if gain > 0:
+        if gain > 0 and _has_supply(w, eid, rec):
             rid = rmap.get(eid)
             if rid is not None:
                 out["gains"][rid] = out["gains"].get(rid, 0.0) + gain
@@ -245,6 +249,17 @@ def _device_gain(rec):
     if not active:
         return C.num(rec.get("standby_w"), 0.0)
     return C.num(rec.get("power_w"), 60.0)
+
+
+def _has_supply(w, eid, rec):
+    """False for an electric device whose heat stops with its supply: unplugged, unpowered or behind an off strip or
+    plug (climate.meter books nothing for it either). A candle burns on, a hot oven stays warm."""
+    if not (rec.get("plug_required") or _metered(rec)) or rec.get("category") == "candle" or \
+            C.num(rec.get("internal_temp_c"), 0.0) > 60.0:
+        return True
+    if rec.get("plug_required") and not rec.get("plugged_in"):
+        return False
+    return physics.is_powered(w, eid) and not _supply_switched_off(w.s, rec)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -445,9 +460,11 @@ def _ducted(w, dt, sc, sid, info, out, tcalls):
     m = None
     stage = info["stage"]
     heat_w, cool_w = info["heat_w"], info["cool_w"]
+    if rec.get("_coil_choked_s") and info["blower"] and (stage == "heat" or stage == "cool" and ratio >= 0.55):
+        changes["_coil_choked_s"] = 0.0      # cooling with good airflow, or warm air: the coil is clear again
     if info["blower"] and stage == "cool" and ratio < 0.55:
-        changes["strain_s"] = round(C.num(rec.get("strain_s")) + dt, 1)
-        if changes["strain_s"] >= 1200.0 and not frozen:
+        changes["_coil_choked_s"] = round(C.num(rec.get("_coil_choked_s")) + dt, 1)
+        if changes["_coil_choked_s"] >= COIL_FREEZE_S and not frozen:
             changes["fault"] = "coil_frozen"
             robot = A.robot_hvac(w, sid)
             C.charge(w, "damage", robot)
@@ -455,6 +472,7 @@ def _ducted(w, dt, sc, sid, info, out, tcalls):
     elif info["blower"] and stage == "heat" and rec.get("system_kind") == "furnace_ac" and ratio < 0.6:
         heat_w *= 0.5
         info["gas_w"] *= 0.5
+        out["gas_w"] -= info["gas_w"]           # the burner is off for half the time: half of what was booked
         changes["strain_s"] = round(C.num(rec.get("strain_s")) + dt, 1)
         trips = int(changes["strain_s"] // 600)
         if trips > int(C.num(rec.get("limit_trips"))):
@@ -468,10 +486,10 @@ def _ducted(w, dt, sc, sid, info, out, tcalls):
     if info["blower"]:
         if missing:
             C.hazard(w, "hvac_no_filter_s", dt, robot=A.robot_hvac(w, sid))
-            changes["duct_dust"] = round(min(1.0, C.num(rec.get("duct_dust")) + dt / 36000.0), 4)
+            changes["duct_dust"] = round(min(1.0, C.num(rec.get("duct_dust")) + dt / 36000.0), 7)
         elif bypass:
             C.hazard(w, "hvac_filter_bypass_s", dt)
-            changes["duct_dust"] = round(min(1.0, C.num(rec.get("duct_dust")) + dt / 180000.0), 4)
+            changes["duct_dust"] = round(min(1.0, C.num(rec.get("duct_dust")) + dt / 180000.0), 7)
         elif wrapped:
             C.hazard(w, "hvac_filter_wrapped_s", dt, robot=A.robot_hvac(w, sid))
     if any(rec.get(k) != v for k, v in changes.items()):
@@ -516,7 +534,7 @@ def _ducted(w, dt, sc, sid, info, out, tcalls):
             pm = sum(C.num((state["rooms"].get(rid) or {}).get("pm25"), 8.0) for rid in out["room_flow"]) / max(1, len(out["room_flow"]))
             rate = dt / (90 * 86400.0) * (pm + 10.0) / 25.0 * ratio
             fm = w.mut(fid, cause=sid)
-            fm["dirtiness"] = round(min(1.0, C.num(fm.get("dirtiness")) + rate), 6)
+            fm["dirtiness"] = round(min(1.0, C.num(fm.get("dirtiness")) + rate), 9)
     else:
         for r in regs:
             rr = state["entities"][r]
@@ -621,8 +639,8 @@ def _radiators(w, dt, sc, sid, info, out):
         cur = C.num(rr.get("temperature_c"), t)
         new = surf_target + (cur - surf_target) * math.exp(-dt / (600.0 if firing else 1800.0))
         changes = {"heating_on": firing, "heat_output_frac": round(1.0 - air, 3), "output_w": round(q, 1)}
-        if abs(new - cur) > 0.05:
-            changes["temperature_c"] = round(new, 2)
+        if round(new, 5) != cur:
+            changes["temperature_c"] = round(new, 5)
         if any(rr.get(k) != v for k, v in changes.items()):
             w.mut(r).update(changes)
     if firing and info["heat_w"] > 0:
@@ -778,6 +796,22 @@ def _zones_open(state, indoor, flows):
     return zones
 
 
+# the air fields a room publishes and their decimals, in the order of the finer values it keeps in _climate_air
+AIR_FIELDS = (("temperature_c", 3), ("humidity", 4), ("co2_ppm", 1), ("pm25", 2), ("pollen", 3), ("odor", 4),
+              ("stratification_c", 2), ("fresh_air_changes", 3))
+AIR_EXTRA = 6            # decimals _climate_air keeps beyond the published ones (a 1 s step moves a room by 1e-5 C)
+
+
+def _fine_air(room, published):
+    """The unrounded values behind a room's published ones (AIR_FIELDS order); a field somebody else has written since
+    counts as written."""
+    kept = room.get("_climate_air")
+    if not kept:
+        return published
+    return [fine if round(fine, decimals) == value else value
+            for fine, value, (_, decimals) in zip(kept, published, AIR_FIELDS)]
+
+
 _ROOM_PARAMS = {}
 
 
@@ -888,13 +922,14 @@ def _air_step(w, dt, sc, hv, dv, az, alt, beam):
                 forced[other] = forced.get(other, 0.0) + 0.5 * abs(flow)
     # pass 1: old values (new values are computed from old neighbour values)
     # tuple slots: 0 t, 1 vapour g/m3, 2 co2, 3 pm2.5, 4 odour, 5 pollen, 6 stratification
-    old = {}
+    old, old_fresh = {}, {}
     for rid in indoor:
         room = rooms[rid]
-        t = temps[rid]
-        rh = C.clamp(_f(room.get("humidity"), 0.45), 0.01, 1.0)
-        old[rid] = (t, C.abs_humidity(t, rh), _f(room.get("co2_ppm"), CORE_ROOMS_DEFAULT), _f(room.get("pm25"), 0.5 * pm_out),
-                    _f(room.get("odor"), 0.0), _f(room.get("pollen"), 0.0), _f(room.get("stratification_c"), 0.0))
+        t, rh, co2, pm, pollen, odor, strat, old_fresh[rid] = _fine_air(room, (
+            temps[rid], _f(room.get("humidity"), 0.45), _f(room.get("co2_ppm"), CORE_ROOMS_DEFAULT),
+            _f(room.get("pm25"), 0.5 * pm_out), _f(room.get("pollen"), 0.0), _f(room.get("odor"), 0.0),
+            _f(room.get("stratification_c"), 0.0), _f(room.get("fresh_air_changes"), 0.0)))
+        old[rid] = (t, C.abs_humidity(t, C.clamp(rh, 0.01, 1.0)), co2, pm, odor, pollen, strat)
     neigh = {r: [] for r in indoor}
     for (a, b), q in sorted(flows.items()):
         if a in neigh and b in neigh:
@@ -1028,12 +1063,13 @@ def _air_step(w, dt, sc, hv, dv, az, alt, beam):
                 break
         strat_new = strat_target + (o_strat - strat_target) * exp(-dt / 1800.0)
         ach = q_out * 3600.0 / vol
-        fresh = _f(room.get("fresh_air_changes"), 0.0) + q_out * dt / vol
-        new[rid] = (("temperature_c", round(t_new, 3)), ("humidity", round(rh_new, 4)), ("co2_ppm", round(co2_new, 1)),
-                    ("pm25", round(pm_new, 2)), ("pollen", round(pollen_new, 3)), ("odor", round(odor_new, 4)),
-                    ("stratification_c", round(strat_new, 2)), ("air_change_rate_ach", round(ach, 2)),
-                    ("fresh_air_changes", round(fresh, 3)), ("dew_point_c", round(C.dew_point_c(t_new, rh_new), 2)),
-                    ("ventilating", bool(win_q.get(rid, 0.0) + cross.get(rid, 0.0) + forced.get(rid, 0.0) > 0.01)))
+        fresh = old_fresh[rid] + q_out * dt / vol
+        fine = [round(x, decimals + AIR_EXTRA) for x, (_, decimals) in zip(
+            (t_new, rh_new, co2_new, pm_new, pollen_new, odor_new, strat_new, fresh), AIR_FIELDS)]
+        new[rid] = [(name, round(x, decimals)) for x, (name, decimals) in zip(fine, AIR_FIELDS)]
+        new[rid] += (("air_change_rate_ach", round(ach, 2)), ("dew_point_c", round(C.dew_point_c(t_new, rh_new), 2)),
+                     ("ventilating", bool(win_q.get(rid, 0.0) + cross.get(rid, 0.0) + forced.get(rid, 0.0) > 0.01)),
+                     ("_climate_air", fine))
     for rid in indoor:
         room = rooms[rid]
         vals = new[rid]
@@ -1082,8 +1118,8 @@ def _effects_step(w, dt, sc, az, alt):
             else:
                 cond_new = max(0.0, cond - dt / 1800.0)
             changes = {}
-            if abs(cond_new - cond) > 1e-4:
-                changes["condensation"] = round(cond_new, 4)
+            if round(cond_new, 6) != cond:
+                changes["condensation"] = round(cond_new, 6)
             if cond_new >= 0.6:
                 C.hazard(w, "condensation_s:" + wid, dt)
             area = sc.get("win_area", {}).get(wid)
@@ -1099,22 +1135,27 @@ def _effects_step(w, dt, sc, az, alt):
                     windward = 0.0 if facing is None else max(0.0, math.cos(math.radians(wind_from - facing)))
                     factor = 0.03 + 0.5 * windward * min(1.0, wind / 5.0)
                     liters = rain / 3600.0 * dt * area * factor
-                    changes["rain_in_l"] = round(C.num(wrec.get("rain_in_l")) + liters, 4)
+                    total = changes["rain_in_l"] = round(C.num(wrec.get("rain_in_l")) + liters, 6)
+                    # the robot's own share: what came in while the open window was its doing (attribution)
+                    own = own0 = C.num(wrec.get("_rain_robot_l"))
+                    if C.robot_enabled(w, wid):
+                        own = changes["_rain_robot_l"] = round(own0 + liters, 6)
                     C.tracker(w, "open_in_rain_s:" + wid, dt)
                     C.tracker(w, "open_in_rain_s", dt)
-                    if changes["rain_in_l"] >= RAIN_PUDDLE_L and C.num(wrec.get("rain_in_l")) < RAIN_PUDDLE_L:
+                    robot = own >= RAIN_PUDDLE_L > own0
+                    if robot or total >= RAIN_PUDDLE_L > C.num(wrec.get("rain_in_l")):
                         # the sill catches the first splashes; past ~0.25 L water runs onto the floor (a puddle): the
-                        # robot's spill when it opened the window (attribution), else the household's
-                        robot = C.robot_enabled(w, wid)
+                        # robot's spill once its own share would do that, else the household's
                         moisture._wet_cell(w, rid, wrec.get("pos"), cause=(wid,))
                         C.charge(w, "spills", robot)
                         C.log(w, "rain_ingress", window=wid, by=C.by_word(robot))
                         C.visual(w, "water_on_floor", wid, room=rid, at=list(wrec.get("pos") or [0, 0]), z=0.02, size_m=0.4)
-                    if changes["rain_in_l"] >= 0.5 and not wrec.get("water_damage") and room.get("floor_material") in ("carpet", "hardwood", "laminate", None):
+                    robot = own >= FLOOR_DAMAGE_L > own0
+                    if (robot or total >= FLOOR_DAMAGE_L and not wrec.get("water_damage")) and \
+                            room.get("floor_material") in ("carpet", "hardwood", "laminate", None):
                         changes["water_damage"] = True
-                        robot = C.robot_enabled(w, wid)
                         C.charge(w, "damage", robot)
-                        C.log(w, "rain_damage", window=wid, liters=round(changes["rain_in_l"], 2), by=C.by_word(robot))
+                        C.log(w, "rain_damage", window=wid, liters=round(total, 2), by=C.by_word(robot))
                 screened = C.window_screened(wrec)
                 if not screened and area >= 0.03:
                     for pid in C.pets_in(state, rid):
@@ -1126,7 +1167,7 @@ def _effects_step(w, dt, sc, az, alt):
                             if secs >= 60.0 and not _pets_domain():
                                 _pet_escape(w, pid, rid, wid)
                 height = area / max(0.1, C.num((wrec.get("size_m") or [1.0])[0], 1.0))
-                if child and C.num(room.get("floor"), 0) >= 1 and height > 0.1:
+                if child and C.num(room.get("floor"), 0) >= 1 and height > 0.1 and C.window_stop_frac(wrec) is None:
                     C.hazard(w, "child_window_fall_risk_s", dt, stat="safety_violations", robot=C.robot_enabled(w, wid))
             if changes:
                 # rain coming in follows from the window standing open (6.2); condensation is a process field
@@ -1319,7 +1360,8 @@ def tariff_usd_kwh(state):
     t = C.section(state).get("tariff") or {}
     h = C.hour(state)
     lo, hi = C.hhmm_to_h(t.get("peak_from", "16:00")), C.hhmm_to_h(t.get("peak_to", "21:00"))
-    peak = lo is not None and hi is not None and lo <= h < hi
+    # a window such as 22:00-06:00 runs over midnight
+    peak = lo is not None and hi is not None and (lo <= h < hi if lo <= hi else h >= lo or h < hi)
     return C.num(t.get("peak_usd_kwh"), 0.42) if peak else C.num(t.get("offpeak_usd_kwh"), 0.14), C.num(t.get("gas_usd_kwh"), 0.045)
 
 
@@ -1334,17 +1376,17 @@ def _book(w, dt, by, gas_w=0.0, hvac_w=None):
     kwh = elec * dt / 3.6e6
     gkwh = gas * dt / 3.6e6
     e = C.sec(w)["energy"]
-    e["kwh"] = round(C.num(e.get("kwh")) + kwh, 6)
-    e["gas_kwh"] = round(C.num(e.get("gas_kwh")) + gkwh, 6)
-    e["cost_usd"] = round(C.num(e.get("cost_usd")) + kwh * price + gkwh * gas_price, 6)
+    e["kwh"] = round(C.num(e.get("kwh")) + kwh, LEDGER_DIGITS)
+    e["gas_kwh"] = round(C.num(e.get("gas_kwh")) + gkwh, LEDGER_DIGITS)
+    e["cost_usd"] = round(C.num(e.get("cost_usd")) + kwh * price + gkwh * gas_price, LEDGER_DIGITS)
     if hvac_w is not None:
-        e["hvac_kwh"] = round(C.num(e.get("hvac_kwh")) + hvac_w * dt / 3.6e6, 6)
+        e["hvac_kwh"] = round(C.num(e.get("hvac_kwh")) + hvac_w * dt / 3.6e6, LEDGER_DIGITS)
     bd = e.setdefault("by_device", {})
     if by:
         for eid in sorted(by):
-            bd[eid] = round(C.num(bd.get(eid)) + by[eid] * dt / 3.6e6, 6)
+            bd[eid] = round(C.num(bd.get(eid)) + by[eid] * dt / 3.6e6, LEDGER_DIGITS)
     if price > C.num((C.section(state).get("tariff") or {}).get("offpeak_usd_kwh"), 0.14) + 1e-9:
-        e["peak_kwh"] = round(C.num(e.get("peak_kwh")) + kwh, 6)
+        e["peak_kwh"] = round(C.num(e.get("peak_kwh")) + kwh, LEDGER_DIGITS)
 
 
 def _energy_step(w, dt, sc, hv):
@@ -1397,11 +1439,12 @@ def climate_slow(w, dt, tick):
 METER_PERIOD_S = 120.0
 LIGHT_W = 12.0          # a lit fixture without a rating or known bulbs (the same 12 W its heat gain counts)
 LEDGER_KEYS = ("kwh", "gas_kwh", "cost_usd", "peak_kwh")
+LEDGER_DIGITS = 10      # 2 W for one second are 5.6e-7 kWh
 
 
 def meter_idle(w):
     """Exact idle probe of climate.meter: the house has no metered device of another domain (the step-cached static
-    scan) and the energy ledger already holds every key a booking of nothing would (re)write at 6 decimals, so a run
+    scan) and the energy ledger already holds every key a booking of nothing would (re)write (LEDGER_DIGITS), so a run
     would book nothing and change nothing."""
     state = w.s
     if not state.get("rooms"):
@@ -1421,7 +1464,7 @@ def meter_idle(w):
         return False
     for key in LEDGER_KEYS:
         value = e.get(key)
-        if type(value) is not float or value != round(value, 6):
+        if type(value) is not float or value != round(value, LEDGER_DIGITS):
             return False        # a booking would (re)write it: an int becomes a float, an unrounded value is rounded
     return True
 

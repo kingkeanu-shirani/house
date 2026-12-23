@@ -188,7 +188,7 @@ def reach_idle(w):
 @system("people.reach", order=115, max_dt=30.0, idle=reach_idle, writer="physical")
 def reach_system(w, dt, tick):
     """Derived reach/comfort fields for tracked people, recomputed only when something new was touched this step (or
-    every 60 s of a long wait): see common.needs_refresh."""
+    every 120 s of a long wait): see common.needs_refresh."""
     state = w.s
     for pid in sorted(state.get("people", {})):
         p = state["people"][pid]

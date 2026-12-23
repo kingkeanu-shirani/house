@@ -22,7 +22,6 @@ from . import state as S
 
 KILL_LOG = {"bleach": 3.0, "disinfectant": 3.0, "disinfecting_wipes": 3.0, "isopropyl_alcohol": 3.0,
             "hydrogen_peroxide": 2.5, "mildew_remover": 3.0}
-ORGANIC = ("food", "protein", "biohazard", "grease", "garbage_juice", "urine", "mud", "vomit", "bird_droppings")
 
 
 def _face_soil_for(w, eid, face):
@@ -69,6 +68,8 @@ def seed_watch_lists(w, env):
         S.set_watched(w, "chem", chem)
     for eid in sorted(e for e, rec in ents.items() if rec.get("product") and "fill_level" in rec):
         S.sync_product_fill(w, eid)
+    for eid in [e for e in sorted(ents) if S.contamination_of(ents[e]) and S.is_floor(ents[e])]:
+        S.locate_contamination(w, eid)          # while the soil that marks the place is still there
     judged = [e for e in sorted(ents) if ents[e].get("in_stream") is not None]
     if judged:
         S.set_watched(w, "stream", S.watched(w, "stream") + judged)
@@ -120,9 +121,9 @@ def chemistry(w, dt, tick):
                 changed = True
                 if wet_until >= start + float(kill_s) and strength >= 0.5:
                     soil = _face_soil_for(w, eid, face)
-                    organic = sum(float(v) for k, v in soil.items() if k in ORGANIC)
+                    organic = sum(float(v) for k, v in soil.items() if k in S.ORGANIC)
                     log = KILL_LOG.get(product, 2.0) if organic < 0.15 else 0.5
-                    S.scale_contamination(w, eid, math.pow(10.0, -log))
+                    S.scale_contamination(w, eid, math.pow(10.0, -log), face=face)
                     S.glog(w, "disinfected", target=eid, face=face, log=log)
                 else:
                     S.glog(w, "disinfectant_dried_early", target=eid, face=face)
@@ -158,7 +159,7 @@ def chemistry(w, dt, tick):
                         S.add_cell_soil(w, eid, face[5:], "streaks", 0.3)
                     elif face != "all":
                         S.add_face_soil(w, eid, face, "streaks", 0.3)
-                S.add_residue(w, eid, classes, 0.2 * strength)
+                S.add_residue(w, eid, classes, 0.2 * strength, cells=[face[5:]] if face.startswith("cell:") else ())
         if changed or len(keep) != len(applied):
             w.mut(eid)["cl_applied"] = keep
     S.set_watched(w, "chem", [e for e in ids if _chem_active(ents.get(e))] + [e for e in S.watched(w, "chem") if e not in ids])
@@ -444,11 +445,11 @@ def _dries_elsewhere(rec):
 
 
 def _wet_scan(w):
-    """One pass over the entities (once per drying period, not per tick): damp things to dry, plus
+    """One pass over the entities (once per drying period, not per tick): damp things to dry (or just dried), plus
     entities whose dwelling products escaped the chemistry watch list (a safety net) and wet stair treads."""
     wet, chem, treads = [], [], []
     for eid, rec in w.s["entities"].items():
-        if rec.get("wetness") or rec.get("moisture_inner"):
+        if rec.get("wetness") or rec.get("moisture_inner") or rec.get("_wet_since") is not None:
             wet.append(eid)
         if rec.get("cl_applied") or rec.get("cl_film"):
             chem.append(eid)
@@ -466,7 +467,7 @@ def drying_idle(w):
             return False
     for rec in w.s["entities"].values():
         if rec.get("wetness") or rec.get("moisture_inner") or rec.get("cl_applied") or rec.get("cl_film") or \
-                rec.get("cl_wet_treads"):
+                rec.get("cl_wet_treads") or rec.get("_wet_since") is not None:
             return False
     return True
 
@@ -485,6 +486,8 @@ def drying(w, dt, tick):
             continue
         wet = float(rec.get("wetness", 0.0) or 0.0)
         inner = float(rec.get("moisture_inner", 0.0) or 0.0)
+        if wet <= 0.0005 and rec.get("_wet_since") is not None:
+            w.mut(eid).pop("_wet_since")        # towelled dry: the next wetting starts its own damp clock
         if wet <= 0.0005 and inner <= 0.0005:
             continue
         if rec.get("category") in ("spill", "floor"):
@@ -558,34 +561,43 @@ BULB_HOT_C = {"halogen": 250.0, "incandescent": 150.0, "cfl": 70.0, "led_a19": 5
 
 
 def bulb_temp(w, eid):
-    """Bulb surface temperature from its switch history (no per-tick state): ~150 s time constant."""
+    """Bulb surface temperature from its last switch (no per-tick state): from what it was then (`_bulb_c`), ~150 s
+    time constant."""
     rec = w.ent(eid)
     if rec.get("category") != "light" and not rec.get("bulb_type"):
         return None
     hot = BULB_HOT_C.get(rec.get("bulb_type", "led"), 55.0)
-    t = S.now(w)
-    if rec.get("on") and not rec.get("burnt_out"):
-        since = rec.get("_on_since")
-        return hot if since is None else hot - (hot - 21.0) * math.exp(-(t - float(since)) / 150.0)
-    since = rec.get("_off_since")
-    return 21.0 if since is None else 21.0 + (hot - 21.0) * math.exp(-(t - float(since)) / 150.0)
+    lit = rec.get("on") and not rec.get("burnt_out")
+    end, start, since = (hot, 21.0, rec.get("_on_since")) if lit else (21.0, hot, rec.get("_off_since"))
+    if since is None:
+        return end
+    start = float(rec.get("_bulb_c", start))
+    return end + (start - end) * math.exp(-(S.now(w) - float(since)) / 150.0)
+
+
+def _switched_lights(w, target):
+    controls = w.ent(target).get("controls") if target in w.s["entities"] else None
+    for eid in [target] + list(controls or []):
+        rec = w.s["entities"].get(eid)
+        if rec and (rec.get("category") == "light" or rec.get("bulb_type")):
+            yield eid
+
+
+@before("switch_on", order=121)
+@before("switch_off", order=121)
+def bulb_heat_at_switch(ctx):
+    ctx.data["cl_bulb_c"] = {eid: bulb_temp(ctx.w, eid) for eid in _switched_lights(ctx.w, ctx.args.get("target"))}
 
 
 @after("switch_on", order=121)
 @after("switch_off", order=121)
 def bulb_switch_times(ctx, result):
     w = ctx.w
-    target = ctx.args.get("target")
-    for eid in [target] + list(w.ent(target).get("controls") or []):
-        rec = w.s["entities"].get(eid)
-        if rec and (rec.get("category") == "light" or rec.get("bulb_type")):
-            m = w.mut(eid)
-            if rec.get("on"):
-                m["_on_since"] = S.now(w)
-                m.pop("_off_since", None)
-            else:
-                m["_off_since"] = S.now(w)
-                m.pop("_on_since", None)
+    for eid in _switched_lights(w, ctx.args.get("target")):
+        m = w.mut(eid)
+        m["_bulb_c"] = S.rnd((ctx.data.get("cl_bulb_c") or {}).get(eid, 21.0), 1)
+        m.pop("_off_since" if m.get("on") else "_on_since", None)
+        m["_on_since" if m.get("on") else "_off_since"] = S.now(w)
 
 
 def _dry_room(w, rid, dt):
@@ -1188,10 +1200,16 @@ def superheated_eruption(ctx, result):
 
 @after("flush", order=120)
 def after_flush(ctx, result):
-    from .surfaces import toilet_flushed
-    target = ctx.args.get("target")
-    if target in ctx.w.s["entities"]:
-        toilet_flushed(ctx.w, target)
+    from .surfaces import FLUSH_L, toilet_flushed, water_use
+    w, target = ctx.w, ctx.args.get("target")
+    if target not in w.s["entities"] or not w.ent(target).get("toilet"):       # flush also clears a garden hose
+        return
+    rec = w.ent(target)
+    if not isinstance(rec.get("plumb"), dict):      # no tank plumbing refills and meters
+        water_use(w, FLUSH_L)
+    elif (rec.get("last_flush") or {}).get("t") != S.now(w):
+        return                                      # the tank was still empty: nothing ran through the bowl
+    toilet_flushed(w, target)
 
 
 @before("pour", order=120)

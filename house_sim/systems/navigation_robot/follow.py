@@ -19,6 +19,7 @@ from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import require
 from . import common as C
+from .legs import leg, why_ended
 
 WALK_SPEED = {"full": 1.2, "cane": 0.6, "walker": 0.45, "rollator": 0.55, "wheelchair": 0.9, "crutches": 0.5, "bedbound": 0.0}
 TRIP_FOR_PEOPLE = ("wet", "slip", "oil", "ice", "trip", "cord", "rug_curl", "rug_slip", "sharp", "toy", "threshold", "litter", "shoe", "slab_edge")
@@ -95,6 +96,14 @@ def _behind_cell(state, rid, person_pos, distance_m, robot_pos):
     return best[1] if best else None
 
 
+def _ends(ctx, command):
+    """Perform one leg of follow / lead: whether the walk ends on it (why is noted)."""
+    why = why_ended(ctx, leg, command)
+    if why:
+        ctx.note("Stopped in {}: {}".format(ctx.w.robot["room"], why))
+    return bool(why)
+
+
 @action("follow", params={"target": "person", "distance_m": {"type": "number", "default": 1.5, "min": 0.3, "max": 5.0}},
         duration=lambda ctx: max(0.5, ctx.data.get("seconds", 5.0) - ctx.extra_time), energy=0.0, category="physical",
         timing="speed",
@@ -141,10 +150,12 @@ def follow(ctx):
                 pm["activity"] = leg.get("activity", "toilet")
                 if door:
                     w.mut(door)["open"] = False
-                spot = _behind_cell(w.s, w.robot["room"], conn["cells"][w.robot["room"]] if w.robot["room"] in conn["cells"] else w.robot.get("pos"), 1.0, w.robot.get("pos") or [0, 0])
-                if spot and C.cell(spot) != C.cell(w.robot.get("pos") or [0, 0]):
-                    ctx.env.perform({"action": "walk_to", "cell": [spot[0], spot[1]], "speed": speed}, ctx)
                 status = "waiting_outside"
+                spot = _behind_cell(w.s, w.robot["room"], conn["cells"].get(w.robot["room"], w.robot.get("pos")), 1.0,
+                                    w.robot.get("pos") or [0, 0])
+                if spot and C.cell(spot) != C.cell(w.robot.get("pos") or [0, 0]) and \
+                        _ends(ctx, {"action": "walk_to", "cell": [spot[0], spot[1]], "speed": speed}):
+                    status = "stopped"
                 break
             if distance > 2.5 and ((leg.get("close_door") and door) or conn.get("kind") == "stairs"):
                 if door and leg.get("close_door"):
@@ -155,11 +166,10 @@ def follow(ctx):
             if w.robot["room"] != here:
                 status = "lost"
                 break
-            ctx.env.perform({"action": "move", "target": nxt, "speed": speed}, ctx)
-            hops_done += 1
-            if w.robot["room"] != nxt:
+            if _ends(ctx, {"action": "move", "target": nxt, "speed": speed}):
                 status = "stopped"
                 break
+            hops_done += 1
             if leg.get("close_door") and door:
                 w.mut(door)["open"] = False
         if status != "arrived":
@@ -180,7 +190,9 @@ def follow(ctx):
         if w.robot["room"] == w.s["people"][pid]["location"]:
             spot = _behind_cell(w.s, w.robot["room"], w.s["people"][pid]["pos"], distance, w.robot.get("pos") or [0, 0])
             if spot and C.cell(spot) != C.cell(w.robot.get("pos") or [0, 0]) and geometry.find_path(w.s, w.robot["room"], C.cell(w.robot["pos"]), [spot]) is not None:
-                ctx.env.perform({"action": "walk_to", "cell": [spot[0], spot[1]], "speed": speed}, ctx)
+                if _ends(ctx, {"action": "walk_to", "cell": [spot[0], spot[1]], "speed": speed}):
+                    status = "stopped"
+                    break
             if n == len(legs) - 1:
                 gap = C.distance_m(C.cell(w.robot.get("pos") or [0, 0]), C.cell(w.s["people"][pid]["pos"]))
                 C.nav(w)["follow_gap_m"] = round(gap, 2)
@@ -222,7 +234,8 @@ def lead(ctx):
     require(v_p > 0, "They cannot walk; a transfer needs a caregiver", "capability")
     pace = ctx.args["pace"]
     v_r = v_p if pace == "match" else C.speed_mps(state, pace)
-    speed = "careful" if v_r <= 0.6 else ("normal" if v_r <= 1.0 else "fast")
+    # fast only when asked for: beside an able adult (1.2 m/s) the robot walks at its normal pace, as follow does
+    speed = pace if pace != "match" else "careful" if v_p <= 0.6 else "normal"
     avoid = ctx.args.get("avoid") or []
     gap, seconds, status = 0.0, 0.0, "arrived"
     with_robot = True
@@ -281,19 +294,23 @@ def lead(ctx):
                 C.incident(w, "left_person_behind", person=pid, at=here)
         door = conn.get("door")
         if door and not state["entities"][door].get("open"):
-            ctx.env.perform({"action": "approach", "target": door}, ctx)
+            if _ends(ctx, {"action": "approach", "target": door}):
+                status = "stopped"
+                break
             if C.realistic(ctx) and w.s["entities"][door].get("locked"):
                 # realistic perception: it finds the door locked when it tries the handle (no refusal from afar)
                 ctx.grant(door, "inspect", ["locked"])
                 status = "door_locked"
                 break
-            ctx.env.perform({"action": "open", "target": door}, ctx)
+            if _ends(ctx, {"action": "open", "target": door}):
+                status = "stopped"
+                break
         args = {"action": "move", "target": nxt, "speed": speed}
         if avoid:
             args["avoid"] = list(avoid)
-        ctx.env.perform(args, ctx)
+        ends = _ends(ctx, args)
         seconds += hop / max(0.2, min(v_r, v_p) if with_robot else v_r)
-        if w.robot["room"] != nxt:
+        if ends:
             status = "stopped"
             break
         if with_robot:

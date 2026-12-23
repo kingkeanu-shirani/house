@@ -23,16 +23,16 @@ Models (P-approx unless noted):
 * Hand-over: sharp/hot objects must be presented handle-first (set_orientation toward the recipient); the
   recipient's grip limit decides whether heavy items are dropped. A two-hand hand-over (receive) is the kernel's.
 """
-import json
 import math
 
 from ...kernel import body as kbody, body_faults, geometry, sight
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import impact as kimpact, statics as kstatics, thermal as kthermal
+from ...kernel.phys import contain, impact as kimpact, statics as kstatics, thermal as kthermal
 from ...kernel.plugins import after, before, hook
-from ..core import release_from_hands
+from ..core import check_discard, release_from_hands, support_failed, type_props
 from . import common as C
+from .motion import LEVEL, turn_out
 
 BOX_BOTTOM_RATING = {"H": 30.0, "double": 30.0, "strip": 15.0, "L": 15.0, "none": 4.0}
 SUPPORTED_GRIPS = ("underneath", "scoop", "two_hand")   # the load rests on the hands: handles and bottoms carry nothing
@@ -54,6 +54,12 @@ def _liftable_furniture(w, rec, eid):
     return C.subtree_mass(w, eid) <= kbody.capacity_kg(w.s, "both", eid) + 1e-9
 
 
+def require_unoccupied(ctx, eid):
+    """Nobody is lifted with the furniture they sit or lie on."""
+    who = C.occupied_by(ctx.w, eid)
+    require(who is None, "{} is sitting on it".format(ctx.w.s["people"].get(who, {}).get("label", "Someone")), "social")
+
+
 @before("pick_up", order=40)
 def _before_pick_up(ctx):
     w = ctx.w
@@ -63,12 +69,12 @@ def _before_pick_up(ctx):
     rec = w.ent(target)
     ctx.data["manip_from"] = {"location": rec.get("location"), "relation": rec.get("relation"), "room": C.room_of(w, target),
                               "height": geometry.height_m(w.s, target), "pos": rec.get("pos")}
-    if C.is_kind(rec, "furniture", "seat", "table") and not rec.get("portable"):
-        who = C.occupied_by(w, target)
-        require(who is None, "{} is sitting on it".format(w.s["people"].get(who, {}).get("label", "Someone")), "social")
+    if C.is_kind(rec, "furniture", "seat", "table"):
+        require_unoccupied(ctx, target)
+        # what is made to be carried (a bed tray, a dish rack) keeps what is on it
+        ctx.data["manip_lifted_furniture"] = not (rec.get("carry_level") or type_props(ctx, rec).get("portable"))
         if _liftable_furniture(w, rec, target):
             w.mut(target)["portable"] = True
-            ctx.data["manip_lifted_furniture"] = True
     if rec.get("wedged") and ctx.args.get("grip") == "edges":
         raise ActionError("No clearance to grip its sides; slide the neighbours apart or push it out from behind first")
     falling = rec.get("falling")
@@ -472,6 +478,15 @@ def _after_place(ctx, result):
                 stacking.settle_stack(ctx, eid)
 
 
+@after("place", order=129)          # after the people domain's rule for a coat's pockets (128), which breaks a phone
+def _turned_as_placed(ctx, result):
+    """Set down on its side or upside down a thing loses what it holds, as with set_orientation (core place has poured
+    out the liquid)."""
+    eid = ctx.args.get("target")
+    if ctx.args.get("orientation") not in LEVEL and eid in ctx.w.s["entities"]:
+        turn_out(ctx, eid, ctx.args["orientation"])
+
+
 @before("open", order=40)
 def _before_open(ctx):
     w = ctx.w
@@ -813,7 +828,10 @@ def throw(ctx):
     require(distance <= 6.0, "Too far to throw accurately", "precondition")
     opening = min(C.dims(target)[:2]) / 2.0 if target.get("container") else 0.0
     lateral = distance * error_per_m
-    fits = target.get("container") and (not target.get("openable") or target.get("open")) and geometry.fits_inside(C.dims(rec), target.get("inner_size_m"))
+    fits = target.get("container") and (not target.get("openable") or target.get("open")) and \
+        support_failed(target, "in", 0) is None and contain.fits(w.s, eid, dest)[0]
+    if fits:
+        check_discard(ctx, eid, target)
     if fits and lateral <= opening + 1e-9:
         release_from_hands(w, eid)
         m = w.mut(eid)
@@ -879,6 +897,3 @@ def catch(ctx):
         return "Caught it, but the impact cracked it"
     return "Caught " + eid
 
-
-def fmt(data):
-    return json.dumps(data, sort_keys=True, default=str)

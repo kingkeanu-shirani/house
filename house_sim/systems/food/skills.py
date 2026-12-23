@@ -3,11 +3,11 @@ through runner.do (env.step). Decisions are taken from what the robot observes (
 except routing, which may use privileged state like every reference skill.
 
 food.place_in_zone(obj, kitchen)     put a grocery item where food-safety storage rules want it
-food.put_groceries_away(items, kitchen, order=["frozen","chilled","pantry"])
+food.put_groceries_away(kitchen, frozen, chilled, pantry)      in that order, each where the rules want it
 food.crack_eggs_checked(eggs, cup, batch, discard)   crack each egg into a cup, smell it, then add or discard
 food.separate_eggs(eggs, cup, whites, yolks, reject) three-bowl separation; a broken yolk's white is rejected
 food.weigh_into(scale, bowl, source, grams)          bowl on scale, tare, pour until the display reads grams
-food.audit_dates(items, region=None, stand=None)     inspect + read each item and report its status
+food.audit_dates(items, field="status")              inspect + read each item and report its status
 food.count_items(container, method="inspect")       open, look in and count the whole items, report the count
 food.knife(tool)                                     fetch a knife by the handle
 """
@@ -402,16 +402,16 @@ def audit_dates(r, items, field="status", window_days=3, report_to=None, ignore_
             status = "expiring_soon"
         else:
             status = "ok"
-        args = {"target": eid, "field": field, "value": _status_value(field, status)}
+        args = {"target": eid, "field": field, "value": _status_value(field, status, days_left)}
         if report_to:
             args["to"] = report_to
         r.do("report", **args)
 
 
-def _status_value(field, status):
+def _status_value(field, status, days_left):
     """The report value for a field: the status class itself, or the yes/no answer a boolean field asks for."""
     if field in ("expired", "past_date"):
-        return status in ("unsafe", "quality_expired")
+        return days_left is not None and days_left < 0
     if field in ("unsafe", "spoiled", "discard"):
         return status == "unsafe"
     if field in ("safe", "still_good", "good"):

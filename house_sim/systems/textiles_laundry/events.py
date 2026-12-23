@@ -16,6 +16,7 @@
 from ...kernel.phys import events as phys_events
 from ...kernel.plugins import hook
 from . import model as M
+from . import physical as P
 
 
 def _stored_containers(w, container=None):
@@ -35,8 +36,11 @@ def _stored_containers(w, container=None):
 @hook("event:textiles_laundry.storage_months")
 def storage_months(w, args, env):
     months = float(args.get("months", 3))
-    for box in _stored_containers(w, args.get("container")):
-        items = [e for e in w.descendants(box) if M.is_textile(w.ent(e))]
+    boxes = _stored_containers(w, args.get("container"))
+    for box in boxes:
+        # an item in a bin in a closet is stored once: in the bin
+        items = [e for e in w.descendants(box)
+                 if M.is_textile(w.ent(e)) and next(a for a in M.chain(w, e) if a in boxes) == box]
         if not items:
             continue
         repellent = any(w.ent(e).get("moth_repellent") for e in w.descendants(box))
@@ -116,9 +120,6 @@ def transport(w, args, env):
                 M.add_damage(w, e, "crushed", 0.5, why="crushed under heavy items in transit")
     wets = [float(w.ent(e).get("wetness", 0.0)) for e in textiles]
     if wets and max(wets) >= 0.4:
-        avg = sum(wets) / len(wets)
-        for e, value in zip(textiles, wets):
-            if value < avg:
-                w.mut(e)["wetness"] = round(value + (avg - value) * 0.5, 4)
+        P.even_out(w, textiles, 0.5)
     w.emit("transported", container=box)
     return True

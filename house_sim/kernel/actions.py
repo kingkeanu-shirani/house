@@ -28,7 +28,6 @@ command states: hold_s, seconds, minutes of a hold, a game, a blend; careful spe
 time); the careful-speed rule of BODY-CORE skips "speed" and "commanded". None of these is part of the action
 fingerprint.
 """
-import math
 import os
 import random
 
@@ -38,6 +37,7 @@ from .plugins import ACTIONS, OWNERS, _owner
 
 TYPES = {"str", "int", "float", "number", "bool", "entity", "room", "person", "pet", "agent",
          "target", "list", "dict", "any", "cell", "text"}
+ENTITY_PARAMS = ("entity", "target", "agent", "person", "pet")      # the types that name one thing, person or pet
 
 # ActionError.kernel_access (kernel v2.9): True on refusals raised by the kernel's own access checks -- Ctx.obj
 # visibility, robot state and reach (geometry.reach_problem), Ctx.check_permission / Ctx.forbid -- so a domain
@@ -160,6 +160,31 @@ def _parse_param(name, spec):
 TIMINGS = ("fixed", "speed", "commanded")
 
 
+LARGEST_NUMBER = 1e100      # far beyond any quantity in a house, and its square is still a float
+
+
+def _storable(value):
+    """True for a command value the world, the history and a replay file can hold: every number finite and at most
+    LARGEST_NUMBER, and every text valid Unicode (a model can cut a surrogate pair in half)."""
+    pending = [value]
+    try:
+        while pending:
+            item = pending.pop()
+            if isinstance(item, str):
+                item.encode("utf-8")
+            elif isinstance(item, (int, float)):
+                if not -LARGEST_NUMBER <= item <= LARGEST_NUMBER:      # NaN too
+                    return False
+            elif isinstance(item, dict):
+                pending.extend(item)
+                pending.extend(item.values())
+            elif isinstance(item, (list, tuple)):
+                pending.extend(item)
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 class ActionSpec:
     def __init__(self, name, fn, params, duration, energy, noise, category, reversible, inverse, stopped_ok, doc, irreversible,
                  arms=None, idle=False, power_off_ok=False, noise_db=None, timing="fixed", operates=False):
@@ -211,13 +236,16 @@ class ActionSpec:
 
     def _coerce(self, key, spec, value):
         kind = spec["type"]
+        require(kind in ("float", "number") or _storable(value),
+                "{} must hold valid text and finite numbers only".format(key), "argument")
         if kind in ("str", "entity", "room", "person", "pet", "agent", "target", "text"):
             require(isinstance(value, str), "{} must be text".format(key), "argument")
             value = value.strip()
             if kind != "text":
                 value = value.lower()
         elif kind in ("float", "number"):
-            require(type(value) in (int, float) and math.isfinite(value), "{} must be a finite number".format(key), "argument")
+            require(type(value) in (int, float) and _storable(value), "{} must be a finite number".format(key),
+                    "argument")
             value = float(value)
         elif kind == "int":
             require(type(value) is int, "{} must be an integer".format(key), "argument")
@@ -225,6 +253,8 @@ class ActionSpec:
             require(type(value) is bool, "{} must be true or false".format(key), "argument")
         elif kind == "list":
             require(isinstance(value, list), "{} must be a list".format(key), "argument")
+            require(key != "avoid" or all(isinstance(v, str) for v in value), "avoid must be a list of words",
+                    "argument")
         elif kind == "dict":
             require(isinstance(value, dict), "{} must be an object".format(key), "argument")
         elif kind == "cell":
@@ -494,6 +524,22 @@ class Ctx:
         "room")."""
         from . import camera
         return camera.inspect_check(self.w.s, eid, self.w)
+
+    def require_agent(self, aid, message="They are not here"):
+        """The person or pet aid, whom the robot can make out from where it stands (Ctx.visible's rule for agents): in
+        its room, not hiding and, with the geometric camera, in line of sight, lit and near enough (the head turns to
+        them) -- with realistic perception near enough to tell who it is, unless the command addressed a shape
+        (Realism.makes_out). Refused as perception otherwise."""
+        from . import camera
+        state = self.w.s
+        agent = (state.get("people") or {}).get(aid) or state["pets"][aid]
+        require(agent.get("location") == self.robot["room"] and
+                not (agent.get("concealed") and not agent.get("revealed")), message, "perception")
+        if self.camera_mode == "geometric":
+            seen = self.env.realism.makes_out(aid) if self.realistic else \
+                camera.agent_visible(state, aid, self.w, as_shape=True)
+            require_access(seen, camera.NOT_SEEN_TEXT, "perception")
+        return agent
 
     def person_here(self, pid):
         people = self.w.s.get("people", {})

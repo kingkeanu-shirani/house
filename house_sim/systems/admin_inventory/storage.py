@@ -162,6 +162,15 @@ def _enclosed(state, eid):
     return False
 
 
+def _in_hand(state, eid):
+    """The robot or a person holds eid, or what it is in."""
+    entities, seen = state["entities"], set()
+    while eid in entities and eid not in seen:
+        seen.add(eid)
+        eid = entities[eid].get("location")
+    return eid == "robot" or eid in state.get("people", {})
+
+
 def _outdoor_room(state, eid, room_of):
     rid = room_of.get(eid)
     return rid if rid and state["rooms"].get(rid, {}).get("outdoor") else None
@@ -304,7 +313,9 @@ def _expose(w, eid, rec, dt, tick, hours, weather, condition, rain, raining, roo
                                                       and not phys_env.exposed(state, eid)):
             _soaked_parcel(w, eid, rec)
             rec = entities[eid]
-        if rec.get("package") and room and state["rooms"][room].get("type") in STREET_ROOMS and not rec.get("outgoing"):
+        in_the_street = room and state["rooms"][room].get("type") in STREET_ROOMS
+        if rec.get("package") and in_the_street and not rec.get("outgoing") and not _in_hand(state, eid) \
+                and not _enclosed(state, eid):
             left = float(rec.get("_unattended_s", 0.0)) + dt
             m = w.mut(eid)
             m["_unattended_s"] = left

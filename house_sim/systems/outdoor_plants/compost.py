@@ -13,20 +13,40 @@ pet waste, glossy/plastic, diseased plants, seeding weeds, invasive roots, treat
 coal ash, and citrus/onion for worm bins). Fresh greens stay exposed (flies, rats) until
 covered with browns or buried by turning.
 """
+import itertools
 import math
+import re
 
 from ...kernel.errors import require
 from ...kernel.plugins import after, inspector, observer, system
 from . import common as C
 
-GREEN_WORDS = ("vegetable", "fruit", "peel", "coffee", "tea", "eggshell", "grass", "scrap", "lettuce", "apple", "banana", "carrot", "potato", "tomato", "bread", "rice", "pasta")
-MEAT_WORDS = ("meat", "chicken", "beef", "pork", "fish", "bone", "bacon")
-DAIRY_WORDS = ("cheese", "milk", "yogurt", "butter", "cream", "dairy")
-CONTAM_ALWAYS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "diseased", "weed_seeds", "invasive_roots", "treated_wood", "coal_ash", "metal", "glass"}
+# whole words of an item's label, type, food kind and category (singular or plural): "toilet" is not "oil"
+GREEN_WORDS = {"vegetable", "fruit", "peel", "coffee", "tea", "teabag", "eggshell", "grass", "scrap", "lettuce",
+               "apple", "banana", "carrot", "potato", "tomato", "bread", "rice", "pasta"}
+MEAT_WORDS = {"meat", "meatball", "chicken", "beef", "pork", "ham", "turkey", "sausage", "fish", "tuna", "salmon",
+              "shrimp", "bone", "bacon"}
+DAIRY_WORDS = {"cheese", "cheddar", "mozzarella", "parmesan", "milk", "buttermilk", "yogurt", "butter", "buttercream",
+               "cream", "dairy"}
+# words of a material name that no pile rots, by the contaminant they make
+HARD_MATERIALS = (("metal", {"metal", "steel", "stainless", "aluminum", "tin", "iron", "brass", "copper", "foil",
+                             "wire"}), ("glass", {"glass"}),
+                  ("ceramic", {"ceramic", "porcelain", "stoneware"}),
+                  ("plastic", {"plastic", "polyethylene", "hdpe", "ldpe", "pvc", "pp", "ps", "eps", "pet",
+                               "polypropylene", "polystyrene", "polycarbonate", "polyester",
+                               "nylon", "vinyl", "foam", "silicone", "rubber"}))
+CONTAM_ALWAYS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "diseased", "weed_seeds",
+                 "invasive_roots", "treated_wood", "coal_ash", "metal", "glass", "ceramic"}
 
 
 def is_bin(record):
     return C.is_type(record, "compost_bin")
+
+
+def _words(*names):
+    """The words in names, each with its singular ("eggshells": eggshell; "potatoes": potato)."""
+    words = set(re.findall("[a-z]+", " ".join(str(n) for n in names).lower()))
+    return words | {w[:-1] for w in words if w.endswith("s")} | {w[:-2] for w in words if w.endswith("es")}
 
 
 def classify(record):
@@ -59,36 +79,45 @@ def classify(record):
     if record.get("category") in ("pet_waste", "biohazard") or "pet_waste" in record.get("tags", []):
         return "pet_waste", kg
     food = record.get("food") or {}
-    text = " ".join(str(v) for v in (record.get("label", ""), record.get("type", ""), food.get("kind", ""), record.get("category", ""))).lower()
-    if any(word in text for word in MEAT_WORDS):
-        return "meat", kg
-    if any(word in text for word in DAIRY_WORDS):
-        return "dairy", kg
-    if "oil" in text or food.get("oily"):
+    words = _words(record.get("label", ""), record.get("type", ""), food.get("kind", ""), record.get("category", ""))
+    material = str(record.get("material", ""))
+    if "compostable" in words:
+        return "brown", kg
+    hard = next((cls for cls, names in HARD_MATERIALS if names & _words(material)), None)
+    if "oil" in words or food.get("oily"):
         return "oil", kg
-    if "citrus" in text or "orange" in text or "lemon" in text or "lime" in text and food:
+    # plastic is what a generic item is made of when nobody said: its label decides first
+    by_label = hard == "plastic" and record.get("type") == "generic_item"
+    if hard and not food and not by_label:
+        return hard, kg                         # a butter knife is steel, not dairy
+    if words & MEAT_WORDS:
+        return "meat", kg
+    if words & DAIRY_WORDS:
+        return "dairy", kg
+    if hard and not by_label:
+        return hard, kg
+    if words & {"citrus", "orange", "lemon"} or "lime" in words and food:
         return "citrus", kg
-    if "onion" in text or "garlic" in text:
+    if words & {"onion", "garlic"}:
         return "onion", kg
     if record.get("produce"):
         return ("diseased" if record.get("diseased") or record.get("moldy") else "green"), kg
     if C.is_type(record, "pumpkin"):
         return ("diseased" if record.get("painted") else "green"), kg
-    if food or any(word in text for word in GREEN_WORDS):
+    if food:
         return "green", kg
-    material = str(record.get("material", ""))
-    if material == "paper" and (record.get("glossy") or "magazine" in text or "glossy" in text):
+    if material == "paper" and (record.get("glossy") or words & {"magazine", "glossy"}):
         return "glossy_paper", kg
-    if material in ("paper", "cardboard") or "leaves" in text or "straw" in text or ("sawdust" in text and not record.get("treated")):
+    if material in ("paper", "cardboard"):
+        return "brown", kg
+    if words & GREEN_WORDS:
+        return "green", kg
+    if words & {"leaves", "straw"} or ("sawdust" in words and not record.get("treated")):
         return "brown", kg
     if record.get("treated"):
         return "treated_wood", kg
-    if material in ("plastic", "polyethylene", "pvc"):
-        return "plastic", kg
-    if material in ("glass",):
-        return "glass", kg
-    if material in ("steel", "aluminum", "metal", "tin"):
-        return "metal", kg
+    if hard:
+        return hard, kg
     if material in ("produce", "plant", "wood"):
         return "green" if material != "wood" else "brown", kg
     return "unknown", kg
@@ -160,6 +189,54 @@ def add_contaminant(w, bid, cls, kg):
     compost_status(w, bid)
 
 
+PILE_FIELDS = ("greens_kg", "browns_kg", "exposed_greens_kg", "moisture")
+
+
+def _pile_amounts(comp):
+    amounts = {(key,): float(comp[key]) for key in PILE_FIELDS if key in comp}
+    amounts.update({("contaminants", cls): float(kg) for cls, kg in (comp.get("contaminants") or {}).items()})
+    return amounts
+
+
+def _mark_composted(w, eid, bid, before):
+    """eid went into bin bid, whose pile held `before`: keep what it added, for the day someone takes it out again."""
+    after = _pile_amounts(w.s["entities"][bid].get("compost") or {})
+    added = [list(key) + [after[key] - before.get(key, 0.0)] for key in sorted(after)
+             if after[key] != before.get(key, 0.0)]
+    w.mut(eid)["_composted"] = {"bin": bid, "t_s": w.s.get("time_s", 0.0), "added": added}
+
+
+def _take_back(w, eid):
+    """eid left the bin: its own share leaves the pile's accounts, as far as the pile still has it."""
+    mark = w.mut(eid).pop("_composted")
+    if mark["bin"] not in w.s["entities"]:
+        return
+    comp = w.mut(mark["bin"])["compost"]
+    turned = float(comp.get("last_turned_s", -1e9)) >= float(mark["t_s"])
+    for entry in mark["added"]:
+        key, amount = entry[-2], entry[-1]
+        if key == "exposed_greens_kg" and turned:
+            continue                            # the scraps it lay on, or added, were buried since
+        holder = comp if len(entry) == 2 else comp.setdefault("contaminants", {})
+        left = float(holder.get(key, 0.0)) - amount
+        if key == "exposed_greens_kg" and left < 0.0:
+            _bare_less(w, mark["bin"], -left)
+        holder[key] = round(max(0.0, left), 4)
+        if holder is not comp and holder[key] <= 0.0:
+            holder.pop(key)
+    compost_status(w, mark["bin"])
+
+
+def _bare_less(w, bid, kg):
+    """kg of scraps were taken out from under the browns laid on them: lifting those browns bares that much less."""
+    for item in sorted(w.descendants(bid)):
+        for n, entry in enumerate((w.s["entities"][item].get("_composted") or {}).get("added", ())):
+            if entry[0] == "exposed_greens_kg" and entry[-1] < 0.0 < kg:
+                less = min(kg, -entry[-1])
+                w.mut(item)["_composted"]["added"][n][-1] += less
+                kg -= less
+
+
 def maybe_absorb(w, eid):
     rec = w.s["entities"].get(eid)
     if rec is None or rec.get("_composted"):
@@ -173,6 +250,7 @@ def maybe_absorb(w, eid):
         if irec.get("_composted"):
             continue
         cls, kg = classify(irec)
+        before = _pile_amounts(parent.get("compost") or {})
         if C.is_type(irec, "leaf_bag"):
             fill = irec.get("fill") or {}
             add_to_pile(w, loc, "brown", float(fill.get("leaves_kg", 0.0)))
@@ -180,7 +258,7 @@ def maybe_absorb(w, eid):
             C.flow(w, float(fill.get("leaves_kg", 0.0)) + float(fill.get("clippings_kg", 0.0)) + float(fill.get("branches_kg", 0.0)), ("entity", item), ("entity", loc))
             if irec.get("material") in ("plastic",):
                 add_contaminant(w, loc, "plastic", float(irec.get("mass_kg", 0.2)))
-            w.mut(item)["_composted"] = True
+            _mark_composted(w, item, loc, before)
             continue
         add_to_pile(w, loc, cls, kg)
         large = float((irec.get("debris") or {}).get("max_piece_cm", 5.0))
@@ -188,38 +266,27 @@ def maybe_absorb(w, eid):
             comp = w.mut(loc)["compost"]
             comp["particle_cm"] = round(max(float(comp.get("particle_cm", 5.0)), min(60.0, large)), 2)
             C.set_status(w, loc, large_pieces=True)
-        w.mut(item)["_composted"] = True
-        w.mut(item)["_compost_class"] = cls
+        _mark_composted(w, item, loc, before)
     compost_status(w, loc)
 
 
-@after("place", order=154)
-def _after_place_compost(ctx, result):
-    target = ctx.args.get("target")
-    if target and target in ctx.w.s["entities"]:
-        maybe_absorb(ctx.w, target)
-
-
-@after("pick_up", order=154)
-def _after_pick_up_compost(ctx, result):
+def _after_move_compost(ctx, result):
+    """Whatever the action moved out of a pile takes its share along, whatever it moved into one is added."""
     w = ctx.w
-    target = ctx.args.get("target")
-    rec = w.s["entities"].get(target or "", {})
-    if not rec.get("_composted"):
-        return
-    # pulling something back out of the bin removes it from the pile accounting
-    cls = rec.get("_compost_class", "green")
-    for bid in C.find_types(w, ["compost_bin"]):
-        comp = w.s["entities"][bid].get("compost") or {}
-        cont = comp.get("contaminants") or {}
-        if cls in cont and float(cont[cls]) > 0:
-            m = w.mut(bid)
-            m["compost"]["contaminants"][cls] = round(max(0.0, float(cont[cls]) - float(rec.get("mass_kg", 0.1))), 3)
-            compost_status(w, bid)
-            break
-    m = w.mut(target)
-    m.pop("_composted", None)
-    m.pop("_compost_class", None)
+    now, moves = w.s.get("time_s", 0), (w.s.get("logs") or {}).get("moves") or ()
+    recent = itertools.takewhile(lambda move: move["time_s"] == now, reversed(moves))
+    for eid in sorted({move["entity"] for move in recent} | {ctx.args.get("target") or ""}):
+        if eid not in w.s["entities"]:
+            continue
+        for item in [eid] + w.descendants(eid):
+            mark = w.s["entities"][item].get("_composted")
+            if mark and mark["bin"] not in w.ancestors(item):
+                _take_back(w, item)
+        maybe_absorb(w, eid)
+
+
+for _verb in ("pick_up", "place", "arrange", "empty_into", "extract", "insert", "pack", "stack", "throw", "unpack"):
+    after(_verb, order=154)(_after_move_compost)
 
 
 def lid_opened(ctx, bid):
@@ -299,8 +366,9 @@ def harvest_compost(ctx, bid, dest_id, liters, sift, return_to):
     w = ctx.w
     rec = w.ent(bid)
     comp = rec.get("compost") or {}
-    dest = w.ent(dest_id)
-    require(dest.get("container") and dest.get("accepts_items"), "Shovel compost into a bucket, wheelbarrow or bin", "argument")
+    from . import garden
+    require(garden.require_collector(ctx, dest_id) == "in", "Shovel compost into a bucket, wheelbarrow or bin",
+            "argument")
     maturity = float(comp.get("maturity", 0.0))
     finished = float(comp.get("finished_kg", 0.0)) if comp.get("bay") != "finished" else float(comp.get("greens_kg", 0.0)) + float(comp.get("browns_kg", 0.0))
     kg = min(finished if finished > 0 else (float(comp.get("greens_kg", 0.0)) + float(comp.get("browns_kg", 0.0))), liters * 0.55)
@@ -323,6 +391,7 @@ def harvest_compost(ctx, bid, dest_id, liters, sift, return_to):
     if sift:
         require(C.nearby_entity(ctx, lambda r: r.get("tool_kind") == "compost_sieve", 2), "Set a compost sieve over the container first", "precondition")
         if return_to and return_to in w.s["entities"] and is_bin(w.ent(return_to)):
+            garden.require_collector(ctx, return_to)
             add_to_pile(w, return_to, "brown", chunks)
             add_to_pile(w, return_to, "green", 0.0)
         else:
@@ -370,7 +439,7 @@ def slow_compost(w, periods):
         c["o2"] = round(o2, 4)
         c["maturity"] = round(min(1.0, float(comp.get("maturity", 0.0)) + rate * days), 4)
         c["moisture"] = round(max(0.15, moist - 0.01 * days * (1.0 if temp < 40 else 2.0)), 4)
-        if C.raining(w) and not rec.get("openable") or rec.get("open"):
+        if C.raining(w) and (not rec.get("openable") or rec.get("open")):
             c["moisture"] = round(min(0.9, c["moisture"] + 0.02 * days * 24), 4)
         compost_status(w, bid)
 
@@ -412,7 +481,8 @@ def smells(env, w, obs):
 # ---------------------------------------------------------------------------
 # realistic perception: looking into (and feeling) a pile instead of reading the hidden compost dict
 
-VISIBLE_CONTAMINANTS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "treated_wood", "coal_ash", "metal", "glass",
+VISIBLE_CONTAMINANTS = {"meat", "dairy", "oil", "pet_waste", "glossy_paper", "plastic", "treated_wood", "coal_ash",
+                        "metal", "glass", "ceramic",
                         "citrus", "onion"}
 
 

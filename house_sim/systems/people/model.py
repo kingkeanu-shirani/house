@@ -232,6 +232,13 @@ def relocate(w, pid, rid, cell=None):
     before = state["people"].get(pid) or {}
     near = before.get("pos") if before.get("location") == rid else None
     m = w.person_m(pid)
+    if m.get("in_bath") and before.get("location") != rid:
+        m["in_bath"] = False
+    if m.get("in_bed") and C.room_of(state, m["in_bed"]) != rid:
+        # up and out of bed, unless they were carried asleep or cannot stand
+        m["in_bed"] = None
+        if m.get("posture") == "lying" and not S.asleep(m) and can_walk(m):
+            m["posture"] = "standing"
     m["location"] = rid
     m["away"] = False
     m["pos"] = list(cell) if cell else fallback_cell(state, rid, pid=pid, near=near)
@@ -253,6 +260,25 @@ def release_in_use(w, eid):
     log = C.plog_read(w.s)
     if eid in (log.get("in_use") or {}):
         C.plog(w)["in_use"].pop(eid, None)
+
+
+def can_walk(p):
+    """Someone who could get up and walk: neither down on the floor nor unresponsive nor confined to bed."""
+    return p.get("posture") not in ("fallen", "pinned") and p.get("condition") not in C.NOT_RESPONDING and \
+        C.abilities(p)["mobility"] != "bedbound"
+
+
+def go_out(w, pid):
+    """pid leaves the house: they are nowhere in it, and nothing they were using is in use any more."""
+    m = w.person_m(pid)
+    if m.get("using"):
+        for eid in m["using"]:
+            release_in_use(w, eid)
+        m["using"] = []
+    m["away"] = True
+    m["location"] = None
+    m["pos"] = None
+    return m
 
 
 def robot_witnesses(w, pid, env=None):
@@ -434,7 +460,7 @@ def fall_notices(w, pid):
 
 def can_call_out(p):
     """Someone on the floor who is awake, responsive and old enough to call for help (an infant cries instead)."""
-    if not p or S.asleep(p) or p.get("condition") in ("unresponsive", "unconscious"):
+    if not p or S.asleep(p) or p.get("condition") in C.NOT_RESPONDING:
         return False
     return C.age_of(p) >= 2.0
 
@@ -478,17 +504,19 @@ def behavior_system(w, dt, tick):
                 m["_pending_acks"] = [a for a in pend if a["at_s"] > now]
                 alerts = dict(m.get("alerts") or {})
                 for ack in due:
-                    if not C.present(p) or S.asleep(p):
-                        continue
                     rec = dict(alerts.get(ack["issue"]) or {})
+                    if S.asleep(p) or not (C.present(p) or rec.get("channel") == "phone"):
+                        continue
                     rec["acknowledged"] = True
                     rec["ack_s"] = now
                     alerts[ack["issue"]] = rec
                     channel = rec.get("channel", "voice")
-                    C.person_says(w, pid, "Got it, thanks." if not ack.get("come") else "On my way.", channel="phone" if channel == "phone" else "voice",
+                    comes = bool(ack.get("come")) and C.present(p) and can_walk(p)
+                    C.person_says(w, pid, "On my way." if comes else "Got it, thanks.",
+                                  channel="phone" if channel == "phone" else "voice",
                                   loud=channel == "intercom")
                     C.log_event(w, "acks", person=pid, issue=ack["issue"])
-                    if ack.get("come") and ack.get("room") in state["rooms"] and ack["room"] != p.get("location"):
+                    if comes and ack.get("room") in state["rooms"] and ack["room"] != p.get("location"):
                         travel = 20.0 + 30.0 * len(room_route(state, p.get("location"), ack["room"]) or [])
                         m["_arrive"] = {"room": ack["room"], "at_s": now + travel, "purpose": "respond:" + ack["issue"]}
                 m["alerts"] = alerts
@@ -497,7 +525,7 @@ def behavior_system(w, dt, tick):
         if arrive and arrive["at_s"] <= now:
             m = w.person_m(pid)
             m.pop("_arrive", None)
-            if C.present(p) and p.get("posture") != "fallen":
+            if C.present(p) and can_walk(p):
                 relocate(w, pid, arrive["room"])
                 C.log_event(w, "arrivals", person=pid, room=arrive["room"], purpose=arrive.get("purpose"))
         # activities ending
@@ -521,14 +549,12 @@ def behavior_system(w, dt, tick):
             C.log_event(w, "affect_end", person=pid)
         # crying infants calm down
         if p.get("crying_until") and now >= float(p["crying_until"]):
-            w.person_m(pid)["crying_until"] = None
+            m = w.person_m(pid)
+            m["crying_until"] = None
+            m.pop("_crying_by_robot", None)
         # visitors leave when nobody answers
         if p.get("at_door") and p.get("patience_until") is not None and now >= float(p["patience_until"]) and not p.get("admitted"):
-            m = w.person_m(pid)
-            m["away"] = True
-            m["location"] = None
-            m["pos"] = None
-            m["at_door"] = None
+            go_out(w, pid)["at_door"] = None
             C.log_event(w, "visitor_left", person=pid, answered=bool(p.get("answered")))
 
 
@@ -544,15 +570,13 @@ def ev_say(w, args, env):
     pid = _pid(args)
     if pid not in w.s.get("people", {}):
         return False
-    entry = C.person_says(w, pid, args.get("text", ""), to=args.get("to", "robot"), loud=bool(args.get("loud")),
-                          channel=args.get("channel", "voice"))
+    C.person_says(w, pid, args.get("text", ""), to=args.get("to", "robot"), loud=bool(args.get("loud")),
+                  channel=args.get("channel", "voice"))
     if args.get("instruction"):
         inst = copy.deepcopy(args["instruction"])
         inst.update(by=pid, time_s=C.now_s(w.s), relayed_from=args.get("relayed_from"))
         log = C.plog(w)
         log.setdefault("instructions", []).append(inst)
-    if args.get("affect_invite"):
-        w.person_m(pid)["_invited_s"] = C.now_s(w.s)
     return True
 
 
@@ -566,7 +590,7 @@ def ev_use(w, args, env):
     origin = state["entities"][eid].get("location")
     dest = args.get("to") or origin
     m = w.mut(eid)
-    for key in ("pos", "spos", "shelf"):
+    for key in ("pos", "spos", "shelf", "_robot_moved"):        # where it is now is this person's doing
         m.pop(key, None)
     if dest in state["rooms"]:
         m["location"], m["relation"] = dest, "on"
@@ -586,6 +610,8 @@ def ev_use(w, args, env):
     m["last_used_s"] = C.now_s(state)
     observe_human_move(w, pid, eid, origin, dest, env)
     log = C.plog(w)
+    if eid in (log.get("in_use") or {}):
+        log["in_use"][eid]["location"] = dest
     log.setdefault("human_uses", []).append({"person": pid, "item": eid, "to": dest, "time_s": C.now_s(state), "activity": args.get("activity")})
     return True
 
@@ -672,11 +698,7 @@ def ev_depart(w, args, env):
     for pid in ids:
         if pid not in state.get("people", {}):
             continue
-        m = w.person_m(pid)
-        m["away"] = True
-        m["departed_s"] = C.now_s(state)
-        m["location"] = None
-        m["pos"] = None
+        go_out(w, pid)["departed_s"] = C.now_s(state)
         C.log_event(w, "departures", person=pid)
     door = args.get("door")
     if door in state["entities"] and args.get("close_door", True):

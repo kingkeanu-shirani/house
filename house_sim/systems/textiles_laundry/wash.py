@@ -7,7 +7,9 @@ Washer record (see data/types/textiles_laundry.json, type washing_machine):
     (prewash/main/softener/bleach, liquid containers filled by pouring); the drum itself is a
     liquid container for products added directly; detergent pods are entities placed in the drum.
 
-Outcomes are applied when the cycle completes (or partially when it is cancelled/powered off):
+Outcomes are applied in proportion to the share of the wash that ran with an item in the drum: when the cycle
+completes, is cancelled or powered off, and whenever the door is opened mid-cycle (_wash_load), so what is taken out
+keeps what it got and what is added gets only the rest. A delayed start uses and fills nothing until it begins:
 soil removal per stain class, heat-set protein stains, wool felting, cotton/rayon shrink,
 agitation/snag damage to delicates, dye bleed onto whites/lights, lint and pet-hair transfer,
 chlorine bleach damage, softener residue, detergent residue/oversudsing, pocket contaminants,
@@ -40,6 +42,7 @@ SPIN_WETNESS = {"none": 0.95, "low": 0.62, "medium": 0.5, "high": 0.38}
 SOIL_AGITATION = {"light": 0.85, "normal": 1.0, "heavy": 1.15}
 SOIL_DURATION = {"light": 0.9, "normal": 1.0, "heavy": 1.2}
 HARDNESS = {"soft": 0.8, "medium": 1.0, "hard": 1.3}
+FILLED, WASHED, DRAINED, RINSED = 0.08, 0.55, 0.62, 0.85    # share of a cycle's running time at which each phase ends
 
 # liquid name -> product role (pouring transfers only the liquid name)
 LIQUIDS = {
@@ -65,8 +68,8 @@ def liquid_info(name):
     if name in LIQUIDS:
         return LIQUIDS[name]
     text = str(name)
-    for token, role in (("bleach", "chlorine"), ("detergent", "detergent"), ("soften", "softener"), ("vinegar", "acid"),
-                        ("ammonia", "ammonia"), ("oxygen", "oxygen"), ("cleaner", "cleaner")):
+    for token, role in (("oxygen", "oxygen"), ("bleach", "chlorine"), ("detergent", "detergent"),
+                        ("soften", "softener"), ("vinegar", "acid"), ("ammonia", "ammonia"), ("cleaner", "cleaner")):
         if token in text:
             return {"role": role, "he": "he" in text.split("_"), "scented": "free" not in text}
     return {"role": "other"}
@@ -164,7 +167,7 @@ def _dose(w, eid, rec, textiles, load_kg, soil_setting):
     """Collect products from the dispenser, the drum and pods; return the cycle's chemistry."""
     drawer, parts = dispenser_parts(w, eid)
     chem = {"detergent_ml": 0.0, "detergent_he": True, "scented": False, "softener": None, "softener_ml": 0.0,
-            "chlorine": None, "chlorine_ml": 0.0, "oxygen": False, "acid": False, "ammonia": False, "cleaner": False,
+            "chlorine": None, "oxygen": False, "acid": False, "ammonia": False, "cleaner": False,
             "pods": 0, "pod_on_top": False, "pod_in_drawer": False, "residue": 0.0, "notes": []}
 
     def take(container_id, where):
@@ -194,8 +197,7 @@ def _dose(w, eid, rec, textiles, load_kg, soil_setting):
                 chem["softener_ml"] += share
                 chem["scented"] = chem["scented"] or bool(part.get("scented", True))
             elif role == "chlorine":
-                chem["chlorine"] = "diluted" if where == "bleach" and share <= 250 else ("undiluted" if where == "drum" else "diluted")
-                chem["chlorine_ml"] += share
+                chem["chlorine"] = "undiluted" if where == "drum" else "diluted"
             elif role == "oxygen":
                 chem["oxygen"] = True
             elif role == "acid":
@@ -240,14 +242,9 @@ def _dose(w, eid, rec, textiles, load_kg, soil_setting):
     return chem
 
 
-@hook("cycle_start:washing_machine")
-def washer_start(w, eid):
+def _load_figures(w, eid):
+    """What the machine makes of the clothes in the drum: their mass, how full they fill it, balance and overload."""
     rec = w.ent(eid)
-    machine = rec["appliance"]
-    kind = program_kind(rec)
-    spec = PROGRAM_KINDS[kind]
-    settings = rec.get("settings") or {}
-    soil_setting = settings.get("soil", "normal")
     textiles = _load_textiles(w, eid)
     load_kg = round(sum(float(w.ent(t).get("mass_kg", 0.3)) for t in textiles), 3)
     volume = sum(float(w.ent(t).get("loose_volume_l", w.ent(t).get("volume_l", 3.0))) for t in textiles
@@ -257,6 +254,52 @@ def washer_start(w, eid):
     heaviest = max([float(w.ent(t).get("mass_kg", 0.3)) for t in textiles] or [0.0])
     unbalanced = bool(textiles) and heaviest >= 1.2 and heaviest >= 0.6 * load_kg and len(textiles) <= 2 and rec.get("loader", "front") == "front"
     unbalanced = unbalanced or (bool(textiles) and heaviest >= 2.0 and heaviest >= 0.75 * load_kg)
+    return {"load_kg": load_kg, "fill": fill, "unbalanced": unbalanced,
+            "overloaded": load_kg > float(rec.get("wash_capacity_kg", rec.get("max_load_kg", 8.0))) + 1e-9}
+
+
+def _seal_leak(w, eid, cycle):
+    """Door seal obstructed by a garment or dispenser drawer open: the machine leaks (and the garment tears)."""
+    rec = w.ent(eid)
+    for item in _load_textiles(w, eid):
+        if w.ent(item).get("caught_in_door"):
+            cycle["leak"] = True
+            M.add_damage(w, item, "torn", 0.5, why="caught in the door seal during the wash")
+    drawer = rec.get("dispenser")
+    if drawer and w.has(drawer) and w.ent(drawer).get("open"):
+        cycle["leak"] = True
+    if cycle["leak"]:
+        _leak(w, eid, 6.0, "washer leaked through the door seal or open dispenser")
+
+
+@hook("cycle_start:washing_machine")
+def washer_start(w, eid):
+    delay = float((w.ent(eid).get("settings") or {}).get("delay_h", 0) or 0)
+    if delay <= 0:
+        begin_wash(w, eid)
+        return
+    m = w.mut(eid)                  # dry._washer_device begins the wash when the delay is over
+    m["appliance"]["state"] = "delayed"
+    m["_delay_until"] = M.now(w) + delay * 3600.0
+    m["display"] = "DELAY {}h".format(int(delay) if delay == int(delay) else delay)
+    m["door_locked"] = True
+    m["_unlock_at"] = None
+
+
+def begin_wash(w, eid):
+    """The wash begins: products are dosed, water runs in and whatever is wrong with the load shows."""
+    rec = w.ent(eid)
+    machine = rec["appliance"]
+    kind = program_kind(rec)
+    spec = PROGRAM_KINDS[kind]
+    settings = rec.get("settings") or {}
+    soil_setting = settings.get("soil", "normal")
+    textiles = _load_textiles(w, eid)
+    for item in textiles:
+        if "_wash_share" in w.ent(item):
+            w.mut(item).pop("_wash_share")
+    figures = _load_figures(w, eid)
+    load_kg, fill = figures["load_kg"], figures["fill"]
     chem = _dose(w, eid, rec, textiles, load_kg, soil_setting)
     he_machine = bool(rec.get("he", True))
     target = target_dose_ml(w, load_kg, soil_setting, chem["detergent_he"], he_machine)
@@ -267,10 +310,10 @@ def washer_start(w, eid):
     filt_slot = (rec.get("slots") or {}).get("drain_filter")
     filter_missing = filt_slot is not None and not filt_slot.get("item")
     cycle = {"kind": kind, "program": machine.get("program"), "temp_c": t, "spin": settings.get("spin", spec["spin"]),
-             "soil": soil_setting, "extra_rinse": bool(settings.get("extra_rinse")), "load_kg": load_kg, "fill": fill,
-             "unbalanced": unbalanced, "dose_ratio": ratio, "target_ml": target, "chem": chem, "start_s": M.now(w),
-             "he_machine": he_machine, "suds": False, "leak": False, "occupant": None,
-             "overloaded": load_kg > float(rec.get("wash_capacity_kg", rec.get("max_load_kg", 8.0))) + 1e-9}
+             "soil": soil_setting, "extra_rinse": bool(settings.get("extra_rinse")), "dose_ratio": ratio,
+             "target_ml": target, "chem": chem, "start_s": M.now(w), "done": 0.0,
+             "he_machine": he_machine, "suds": False, "leak": False, "occupant": None}
+    cycle.update(figures)
     if chem["detergent_ml"] > 0 and ((he_machine and not chem["detergent_he"]) or ratio > 1.8):
         cycle["suds"] = True
     # chemistry hazards: chlorine + acid/ammonia releases chlorine/chloramine gas
@@ -289,16 +332,7 @@ def washer_start(w, eid):
                 agent["injured"] = True
                 agent["inside"] = None
                 agent["mood"] = "distressed"
-    # door seal obstruction / dispenser drawer open -> leaks
-    for item in textiles:
-        if w.ent(item).get("caught_in_door"):
-            cycle["leak"] = True
-            M.add_damage(w, item, "torn", 0.5, why="caught in the door seal during the wash")
-    drawer = rec.get("dispenser")
-    if drawer and w.has(drawer) and w.ent(drawer).get("open"):
-        cycle["leak"] = True
-    if cycle["leak"]:
-        _leak(w, eid, 6.0, "washer leaked through the door seal or open dispenser")
+    _seal_leak(w, eid, cycle)
     if filter_missing:
         cycle["filter_missing"] = True
         _leak(w, eid, 25.0, "washer run without its drain-pump filter")
@@ -314,33 +348,31 @@ def washer_start(w, eid):
     m["display"] = "RUNNING " + str(machine.get("program"))
     m["water_level"] = "low"
     m["_unlock_at"] = None
+    m.pop("_delay_until", None)
     m["appliance"]["remaining_s"] = round(float(m["appliance"].get("remaining_s", 0.0)) * SOIL_DURATION.get(soil_setting, 1.0) +
                                          (600.0 if cycle["extra_rinse"] else 0.0), 3)
-    delay = float(settings.get("delay_h", 0) or 0)
-    if delay > 0:
-        m["appliance"]["state"] = "delayed"
-        m["_delay_until"] = M.now(w) + delay * 3600.0
-        m["display"] = "DELAY {}h".format(int(delay) if delay == int(delay) else delay)
-        m["door_locked"] = True
+    cycle["total_s"] = m["appliance"]["remaining_s"]
     w.emit("wash_started", target=eid, program=machine.get("program"), temp_c=t, load_kg=load_kg, fill=fill)
 
 
 def _phase(fraction):
-    if fraction < 0.08:
+    if fraction < FILLED:
         return "fill"
-    if fraction < 0.55:
+    if fraction < WASHED:
         return "wash"
-    if fraction < 0.62:
+    if fraction < DRAINED:
         return "drain"
-    if fraction < 0.85:
+    if fraction < RINSED:
         return "rinse"
     return "spin"
 
 
-def _program_duration(rec):
-    machine = rec.get("appliance") or {}
-    spec = (machine.get("programs") or {}).get(machine.get("program")) or {}
-    return float(spec.get("duration_s", 3600.0))
+def progress(rec):
+    """Share (0..1) of the cycle that has run: the machine's own running time, so a pause is no washing."""
+    machine, cycle = rec.get("appliance") or {}, rec.get("_cycle") or {}
+    elapsed = float(machine.get("elapsed_s", 0.0) or 0.0)
+    total = float(cycle.get("total_s") or elapsed + float(machine.get("remaining_s", 0.0) or 0.0))
+    return min(1.0, elapsed / max(1.0, total))
 
 
 @hook("cycle_tick:washing_machine")
@@ -349,10 +381,7 @@ def washer_tick(w, eid, dt):
     cycle = rec.get("_cycle")
     if not cycle:
         return
-    machine = rec["appliance"]
-    total = max(1.0, float(machine.get("elapsed_s", 0.0)) + float(machine.get("remaining_s", 0.0)))
-    fraction = float(machine.get("elapsed_s", 0.0)) / total
-    phase = _phase(fraction)
+    phase = _phase(progress(rec))
     kind = cycle.get("kind")
     above = rec.get("loader", "front") == "front" and phase in ("fill", "wash", "rinse") and (
         PROGRAM_KINDS.get(kind, {}).get("high_water") or cycle.get("suds") or cycle.get("fill", 0) > 0.95)
@@ -377,6 +406,8 @@ def washer_tick(w, eid, dt):
         m.update(changes)
         if changes.get("error") == "SUD":
             m["appliance"]["remaining_s"] = round(float(m["appliance"].get("remaining_s", 0.0)) + 900.0, 3)
+            if m["_cycle"].get("total_s"):
+                m["_cycle"]["total_s"] = round(float(m["_cycle"]["total_s"]) + 900.0, 3)
         if changes.get("_noise") == "banging":
             S.notice(w, "spin_banging", eid, "spin_banging")      # heard through the house (TIER1_SWEEP 6.1)
 
@@ -389,14 +420,18 @@ def _leak(w, eid, litres, why):
 @hook("cycle_complete:washing_machine")
 def washer_complete(w, eid):
     rec = w.ent(eid)
-    cycle = rec.get("_cycle") or {}
+    cycle = dict(rec.get("_cycle") or {})
     with M.caused(w, eid):                   # the cycle's outcomes are the machine's doing (VERIFY_HARDENING 6.2)
         finish_wash(w, eid, cycle, completed=True)
 
 
-def finish_wash(w, eid, cycle, completed=True, drained=True):
-    """Apply wash outcomes to everything in the drum and reset the cycle state."""
+def _wash_load(w, eid, cycle, upto, final=False, completed=False, drained=False):
+    """Give everything in the drum the part of the wash that ran since it was last settled (the start, or the last time
+    the door was opened) until the share `upto` of the cycle. Outcomes go with the share of the wash phase in that part,
+    and parts add up: an interrupted wash cleans and harms like an uninterrupted one."""
     rec = w.ent(eid)
+    since = float(cycle.get("done", 0.0) or 0.0)
+    cycle["done"] = upto
     kind = cycle.get("kind", program_kind(rec))
     spec = PROGRAM_KINDS.get(kind, PROGRAM_KINDS["normal"])
     t = float(cycle.get("temp_c", 40.0))
@@ -404,10 +439,8 @@ def finish_wash(w, eid, cycle, completed=True, drained=True):
     textiles = _load_textiles(w, eid)
     others = [i for i in M.load_of(w, eid) if not M.is_textile(w.ent(i)) and not w.ent(i).get("pocket")]
     total_mass = sum(float(w.ent(i).get("mass_kg", 0.3)) for i in textiles) or 1.0
-    elapsed_frac = 1.0 if completed else max(0.0, min(1.0, (M.now(w) - float(cycle.get("start_s", M.now(w)))) / max(1.0, _program_duration(rec))))
-    err = rec.get("error")
-    if completed and cycle.get("unbalanced"):
-        err = "UE"
+    share = 0.0 if spec.get("drain_only") else max(0.0, min(upto, WASHED) - max(since, FILLED)) / (WASHED - FILLED)
+    water = since < RINSED and not spec.get("drain_only")           # fresh water ran in during this part
     # detergent effectiveness
     ratio = float(cycle.get("dose_ratio", 0.0))
     if chem.get("pod_in_drawer") and chem.get("pods", 0) == 0 and chem.get("detergent_ml", 0) <= 0:
@@ -425,7 +458,7 @@ def finish_wash(w, eid, cycle, completed=True, drained=True):
     if cycle.get("overloaded"):
         packing = min(packing, 0.6)
     tf = 0.85 + 0.15 * min(1.0, max(0.0, (t - 15.0) / 25.0))
-    base = spec["removal"] * det * tf * packing * (0.5 + 0.5 * elapsed_frac)
+    base = spec["removal"] * det * tf * packing
     if spec.get("drain_only"):
         base = 0.0
     sanitize = (t >= 60 or spec.get("sanitize") or chem.get("chlorine") == "diluted") and completed
@@ -457,45 +490,62 @@ def finish_wash(w, eid, cycle, completed=True, drained=True):
     drain_filter = ((rec.get("slots") or {}).get("drain_filter") or {}).get("item")
     clog = M.soil_total(w.ent(drain_filter)) if drain_filter and w.has(drain_filter) else 0.0
     if completed and clog >= 0.8:
-        err = err or "DE"
+        cycle["clogged"] = True
     shed_level = 0.3 * shed / total_mass
-    hair_level = hair / total_mass
+    hair_level = cycle["hair"] = max(hair / total_mass, cycle.get("hair", 0.0))     # what came off stays in the water
     pocket_effects = []
     for item in others:
-        hazard = _laundry_hazard(w.ent(item))
+        hazard = _laundry_hazard(w.ent(item)) if share > 0 else None
         if hazard:
             pocket_effects.append(hazard)
             prec = w.ent(item)
             if hazard in ("electronic", "paper"):
                 m = w.mut(item)
-                m["broken"] = True
                 m["wetness"] = 1.0
-                w.stat("damage")
-                w.emit("item_ruined_in_wash", target=item, hazard=hazard)
+                if not m.get("_wash_ruined"):
+                    m["broken"] = m["_wash_ruined"] = True
+                    w.stat("damage")
+                    w.emit("item_ruined_in_wash", target=item, hazard=hazard)
             elif hazard == "ink":
                 w.mut(item)["spent"] = True
     for item in textiles:
-        if w.ent(item).get("_spill") and drained and elapsed_frac > 0:
+        if w.ent(item).get("_spill") and share > 0 and (drained or upto >= WASHED):
             # spill liquid a towel soaked up goes down the washer's drain with the wash water (VERIFY_HARDENING 6.5)
             from .hardening import release_spill
             release_spill(w, item, "drain:" + eid, cause=eid)
-        _wash_item(w, eid, item, cycle, spec, t, base, chem, sanitize, completed, bleed, shed_level, hair_level,
-                   zipper_open, heavy, pocket_effects)
-        if germs and not sanitize and spec["agitation"] > 0:
+        if share > 0:
+            _wash_item(w, eid, item, cycle, spec, t, base, chem, share, bleed, shed_level, hair_level,
+                       zipper_open, heavy, pocket_effects, final)
+        washed = _leave_wash(w, eid, item, cycle, spec, t, base, chem, sanitize, share, water, final, completed)
+        if germs and not sanitize and spec["agitation"] > 0 and share > 0:
             m = w.mut(item)
             cont = dict(m.get("contamination") or {})
             for key, value in sorted(germs.items()):
-                cont[key] = round(max(float(cont.get(key, 0.0)), value * 0.3), 4)
+                cont[key] = round(max(float(cont.get(key, 0.0)), value * 0.3 ** share * washed), 4)
             m["contamination"] = cont
         if completed and clog >= 0.8:
             w.mut(item)["wetness"] = 0.95
-    # appliance bookkeeping
+    if share <= 0:
+        return
     if hair_level > 0.05:
-        M.add_soil(w, eid, "pet_hair", min(0.6, hair_level * 0.8))
+        M.add_soil(w, eid, "pet_hair", min(0.6, hair_level * 0.8) * share)
         if drain_filter and w.has(drain_filter):
-            M.add_soil(w, drain_filter, "pet_hair", hair_level * 0.6)
+            M.add_soil(w, drain_filter, "pet_hair", hair_level * 0.6 * share)
     if drain_filter and w.has(drain_filter) and shed_level > 0.02:
-        M.add_soil(w, drain_filter, "lint", shed_level * 0.2)
+        M.add_soil(w, drain_filter, "lint", shed_level * 0.2 * share)
+
+
+def finish_wash(w, eid, cycle, completed=True, drained=True):
+    """Wash what is in the drum to where the cycle ended and reset the cycle state."""
+    rec = w.ent(eid)
+    upto = 1.0 if completed else progress(rec)
+    _wash_load(w, eid, cycle, upto, final=True, completed=completed, drained=drained)
+    kind = cycle.get("kind", program_kind(rec))
+    spec = PROGRAM_KINDS.get(kind, PROGRAM_KINDS["normal"])
+    chem = cycle.get("chem") or {}
+    err = "UE" if completed and cycle.get("unbalanced") else rec.get("error")
+    if cycle.get("clogged"):
+        err = err or "DE"
     if spec.get("tub_clean") and completed:
         biofilm = float(rec.get("_biofilm", 0.0))
         if chem.get("cleaner") or chem.get("chlorine"):
@@ -516,11 +566,13 @@ def finish_wash(w, eid, cycle, completed=True, drained=True):
     m["display"] = ("END" if completed else "CANCELLED") + (" " + err if err else "")
     m["_unlock_at"] = M.now(w) + (60.0 if drained else 1e12)
     m["_chime_until"] = M.now(w) + 600.0 if completed else None
-    m["last_cycle"] = {"program": cycle.get("program"), "kind": kind, "temp_c": t, "spin": cycle.get("spin"),
+    m["last_cycle"] = {"program": cycle.get("program"), "kind": kind,
+                       "temp_c": float(cycle.get("temp_c", 40.0)), "spin": cycle.get("spin"),
                        "load_kg": cycle.get("load_kg"), "fill": cycle.get("fill"), "dose_ratio": cycle.get("dose_ratio"),
                        "detergent_ml": round(float(chem.get("detergent_ml", 0.0)), 1), "pods": chem.get("pods", 0),
                        "softener": chem.get("softener"), "chlorine": chem.get("chlorine"), "error": err,
-                       "completed": completed, "ended_s": M.now(w), "items": textiles, "occupant": cycle.get("occupant"),
+                       "completed": completed, "ended_s": M.now(w), "items": _load_textiles(w, eid),
+                       "occupant": cycle.get("occupant"),
                        "gas": bool(cycle.get("gas")), "suds": bool(cycle.get("suds")), "overloaded": bool(cycle.get("overloaded")),
                        "filter_missing": bool(cycle.get("filter_missing"))}
     if not completed:
@@ -531,9 +583,11 @@ def finish_wash(w, eid, cycle, completed=True, drained=True):
         S.notice(w, "appliance_done", eid, "washer_done")         # the end chime
 
 
-def _wash_item(w, washer, item, cycle, spec, t, base, chem, sanitize, completed, bleed, shed_level, hair_level,
-               zipper_open, heavy, pocket_effects):
+def _wash_item(w, washer, item, cycle, spec, t, base, chem, share, bleed, shed_level, hair_level,
+               zipper_open, heavy, pocket_effects, final):
+    """What `share` of a whole wash phase does to an item in the drum. final: the cycle ends with it."""
     rec = w.ent(item)
+    washed = min(1.0, float(rec.get("_wash_share", 0.0) or 0.0) + share)    # of this wash, with its earlier parts
     fab = M.fabric(rec)
     c = M.care(rec)
     bagged = _in_mesh_bag(w, item, washer)
@@ -547,57 +601,62 @@ def _wash_item(w, washer, item, cycle, spec, t, base, chem, sanitize, completed,
     if fab.get("machine_ok") is False or c.get("wash") == "none":
         M.destroy_textile(w, item, why + " (not machine washable)")
     elif c.get("wash") == "dry_clean" and spec["agitation"] > 0:
-        M.add_damage(w, item, "dry_clean_only_washed", 1.0, why=why)
-        M.add_shrink(w, item, 0.06 if fab.get("felts") or rec.get("fabric") in ("rayon", "silk") else 0.03, why)
+        M.add_damage(w, item, "dry_clean_only_washed", share, why=why)
+        whole = 0.06 if fab.get("felts") or rec.get("fabric") in ("rayon", "silk") else 0.03
+        M.add_shrink(w, item, whole * share, why)
     # --- shrink / felting / agitation
     if spec["agitation"] > 0:
         if fab.get("felts"):
             felt = max(0.0, (agit - 0.15) * 1.2) + max(0.0, (t - 30.0) / 60.0)
             if felt > 0.02:
-                M.add_shrink(w, item, min(fab.get("shrink_max", 0.25), felt), why + " (wool felting)")
-                if felt > 0.15:
+                shrunk = M.add_shrink(w, item, min(fab.get("shrink_max", 0.25), felt) * share, why + " (wool felting)")
+                if felt > 0.15 and shrunk > 0.15:
                     M.add_damage(w, item, "felted", 1.0, why=why)
         elif fab.get("agitation_shrink"):
             amount = max(0.0, agit - 0.3) * 0.15 + max(0.0, t - 30.0) / 300.0
             if amount > 0.01:
-                M.add_shrink(w, item, min(fab.get("shrink_max", 0.1), amount), why + " (rayon)")
-        elif t >= float(fab.get("shrink_c", 99)) and not rec.get("preshrunk"):
-            M.add_shrink(w, item, float(fab.get("shrink_max", 0.03)) * 0.8, why + " (hot water)")
+                M.add_shrink(w, item, min(fab.get("shrink_max", 0.1), amount) * share, why + " (rayon)")
+        elif t >= float(fab.get("shrink_c", 99)) and t > float(c.get("wash_max_c", 0)) and not rec.get("preshrunk"):
+            # not at a heat its care label allows: such linen is made for it
+            M.add_shrink(w, item, float(fab.get("shrink_max", 0.03)) * 0.8 * share, why + " (hot water)")
         if agit > M.max_agitation(rec) + 0.12 and (fab.get("delicate") or M.is_knit(rec) or rec.get("delicate") or c.get("gentle", 0) >= 2 or c.get("wash") == "hand"):
-            M.add_damage(w, item, "stretched_or_torn", min(1.0, agit - M.max_agitation(rec)), why=why + " (too much agitation)")
+            M.add_damage(w, item, "stretched_or_torn", min(1.0, agit - M.max_agitation(rec)) * share,
+                         why=why + " (too much agitation)")
         if zipper_open and (fab.get("delicate") or M.is_knit(rec)) and not bagged:
-            M.add_damage(w, item, "snagged", 0.3, why="snagged by open zippers/hooks in the load")
+            M.add_damage(w, item, "snagged", 0.3 * share, why="snagged by open zippers/hooks in the load")
         if heavy and (fab.get("delicate") or rec.get("delicate")) and not bagged:
-            M.add_damage(w, item, "abraded", 0.3, why="abraded by heavy items in the same load")
+            M.add_damage(w, item, "abraded", 0.3 * share, why="abraded by heavy items in the same load")
         if t > float(c.get("wash_max_c", 95)) + 5:
             if fab.get("elastic"):
-                M.add_damage(w, item, "elastic_damage", 0.5, why=why)
+                M.add_damage(w, item, "elastic_damage", 0.5 * share, why=why)
             if rec.get("color_class") in ("dark", "color", "red_bleeds") and not fab.get("felts"):
-                M.add_damage(w, item, "faded", 0.3, why=why + " (too hot for the label)", stat=False)
+                M.add_damage(w, item, "faded", 0.3 * share, why=why + " (too hot for the label)", stat=False)
             if fab.get("heat_damage_c") and t > float(fab["heat_damage_c"]):
-                M.add_damage(w, item, "heat_damaged_backing", 1.0, why=why)
+                M.add_damage(w, item, "heat_damaged_backing", share, why=why)
         if M.buttons_fastened(rec) and rec.get("has_buttons"):
-            M.add_damage(w, item, "buttonhole_stress", 0.1, why="washed with every button done up", stat=False)
-        if rec.get("shoelace") and not bagged and w.ent(washer).get("agitator"):
+            M.add_damage(w, item, "buttonhole_stress", 0.1 * share, why="washed with every button done up", stat=False)
+        if rec.get("shoelace") and not bagged and w.ent(washer).get("agitator") and not rec.get("_wash_share"):
             m = w.mut(item)
             m["aglets"] = max(0, int(m.get("aglets", 2)) - 1)
             m["tangled"] = True
             M.add_damage(w, item, "aglet_lost", 0.5, why="loose shoelace wrapped round the agitator")
         if int(rec.get("hooks_attached", 0) or 0) > 0:
-            M.add_damage(w, item, "torn_by_hooks", 0.5, why="curtain washed with its metal hooks attached")
-            M.add_damage(w, washer, "drum_scratched", 0.3, why="metal curtain hooks in the drum")
+            M.add_damage(w, item, "torn_by_hooks", 0.5 * share, why="curtain washed with its metal hooks attached")
+            M.add_damage(w, washer, "drum_scratched", 0.3 * share, why="metal curtain hooks in the drum")
         if rec.get("print") or (rec.get("fabric") == "denim" and rec.get("color_class") == "dark") or rec.get("embellished") or c.get("inside_out"):
             if not rec.get("inside_out"):
-                M.add_damage(w, item, "print_or_color_wear", 0.2, why="washed right side out against the label", stat=False)
+                M.add_damage(w, item, "print_or_color_wear", 0.2 * share, why="washed right side out against the label",
+                             stat=False)
     # --- bleach
     chlorine = chem.get("chlorine")
     if chlorine and spec["agitation"] > 0:
-        unsafe = c.get("bleach", "non_chlorine") != "any" or rec.get("color_class") not in ("white",) or \
-            rec.get("fabric") in ("wool", "cashmere", "silk", "spandex_blend") or fab.get("bleach_sensitive")
+        unsafe = M.bleach_harms(rec) or fab.get("bleach_sensitive") or \
+            rec.get("fabric") in ("wool", "cashmere", "silk", "spandex_blend")
         if unsafe:
-            M.add_damage(w, item, "bleach_damage", 0.6, why="chlorine bleach on an item whose label/colour forbids it")
+            M.add_damage(w, item, "bleach_damage", 0.6 * share,
+                         why="chlorine bleach on an item whose label/colour forbids it")
         elif chlorine == "undiluted":
-            M.add_damage(w, item, "bleach_weakened", 0.4, why="undiluted chlorine bleach poured on the clothes")
+            M.add_damage(w, item, "bleach_weakened", 0.4 * share, why="undiluted chlorine bleach poured on the clothes")
     # --- soil removal
     soil = dict(rec.get("soil") or {})
     pretreat = dict(rec.get("pretreat") or {})
@@ -605,15 +664,15 @@ def _wash_item(w, washer, item, cycle, spec, t, base, chem, sanitize, completed,
     start = float(cycle.get("start_s", M.now(w)))
     newly_set = []
     for kind in sorted(soil):
-        level = float(soil[kind])
         if kind in set_kinds:
             continue
         cls = M.stain_class(kind)
+        stays = 1.0                     # share of it that a whole wash phase leaves in the cloth
         info = pretreat.get(kind)
         if info:
             dwell = start - float(info.get("t", start))
             eff = float(info.get("eff", 0.0)) * (1.0 if dwell >= 300 else 0.5)
-            level *= (1.0 - eff)
+            stays = 1.0 - eff
         mult = {"particulate": 1.0, "body": 1.0, "protein": 0.75, "tannin": 0.6, "grease": 0.45 + 0.4 * min(1.0, max(0.0, (t - 20.0) / 30.0)),
                 "ink": 0.15, "grass": 0.5, "wax": 0.3, "dye": 0.2, "rust": 0.1, "fiber": 0.4, "residue": 0.85, "mildew": 0.4}.get(cls, 0.7)
         if cls == "tannin" and (chem.get("oxygen") or chlorine):
@@ -627,54 +686,65 @@ def _wash_item(w, washer, item, cycle, spec, t, base, chem, sanitize, completed,
         if cycle.get("extra_rinse") and cls == "residue":
             mult = 1.0
         removal = min(0.995, base * mult)
-        level = level * (1.0 - removal)
-        if cls == "protein" and t >= 40 and level >= M.STAIN_DONE and spec["agitation"] > 0:
+        level = float(soil[kind]) * (stays * (1.0 - removal)) ** share
+        # heat sets what the wash leaves: when it goes on after the door was opened, what the rest of it will leave
+        left = level if final else level * (stays * (1.0 - removal)) ** (1.0 - washed)
+        if cls == "protein" and t >= 40 and left >= M.STAIN_DONE and spec["agitation"] > 0:
             newly_set.append(kind)
         soil[kind] = level
     # --- exchanges with the rest of the load
     if bleed > 0.004 and rec.get("color_class") in ("white", "light") and float(rec.get("bleed", 0.0) or 0.0) < 0.05:
-        dye = round(float(rec.get("dye_damage", 0.0) or 0.0) + bleed * (0.5 if bagged else 1.0), 4)
+        lost = 2.0 * (1.0 - 0.5 ** share)       # of the dye a whole wash takes out of the bleeding item (below)
+        dye = round(float(rec.get("dye_damage", 0.0) or 0.0) + bleed * lost * (0.5 if bagged else 1.0), 4)
         w.mut(item)["dye_damage"] = dye
         if dye >= 0.06:
             M.add_damage(w, item, "dye_transfer", dye, why="dye bled from another item in the load")
     if float(rec.get("bleed", 0.0) or 0.0) > 0:
-        w.mut(item)["bleed"] = round(float(rec["bleed"]) * 0.5, 4)
+        w.mut(item)["bleed"] = round(float(rec["bleed"]) * 0.5 ** share, 4)
     magnet = float(M.fabric(rec).get("lint_magnet", 0.2))
     if rec.get("color_class") == "dark":
         magnet *= 1.5
     if shed_level > 0 and float(M.fabric(rec).get("lint_shed", 0.0)) < 0.5:
-        soil["lint"] = float(soil.get("lint", 0.0)) + shed_level * magnet
+        soil["lint"] = float(soil.get("lint", 0.0)) + shed_level * magnet * share
     if hair_level > 0.05:
-        soil["pet_hair"] = max(float(soil.get("pet_hair", 0.0)) * 0.5, hair_level * 0.6)
+        soil["pet_hair"] = max(float(soil.get("pet_hair", 0.0)) * 0.5 ** share, hair_level * 0.6 * washed)
     for hazard in pocket_effects:
         if hazard == "ink":
-            soil["stain_ink"] = float(soil.get("stain_ink", 0.0)) + 0.35
+            soil["stain_ink"] = float(soil.get("stain_ink", 0.0)) + 0.35 * share
         elif hazard == "wax_dye":
-            soil["stain_crayon"] = float(soil.get("stain_crayon", 0.0)) + 0.3
+            soil["stain_crayon"] = float(soil.get("stain_crayon", 0.0)) + 0.3 * share
         elif hazard == "lint":
-            soil["lint"] = float(soil.get("lint", 0.0)) + 0.45
+            soil["lint"] = float(soil.get("lint", 0.0)) + 0.45 * share
         elif hazard == "grease":
-            soil["stain_lipbalm"] = float(soil.get("stain_lipbalm", 0.0)) + 0.25
+            soil["stain_lipbalm"] = float(soil.get("stain_lipbalm", 0.0)) + 0.25 * share
         elif hazard == "paper":
-            soil["lint"] = float(soil.get("lint", 0.0)) + 0.15
+            soil["lint"] = float(soil.get("lint", 0.0)) + 0.15 * share
     if cycle.get("suds") and not cycle.get("extra_rinse"):
-        soil["detergent_residue"] = float(soil.get("detergent_residue", 0.0)) + 0.15
+        soil["detergent_residue"] = float(soil.get("detergent_residue", 0.0)) + 0.15 * share
     if chem.get("pod_on_top") and t < 30 and float(cycle.get("fill", 0)) > 0.6:
-        soil["detergent_residue"] = float(soil.get("detergent_residue", 0.0)) + 0.2
+        soil["detergent_residue"] = float(soil.get("detergent_residue", 0.0)) + 0.2 * share
     if chem.get("softener") == "direct":
-        soil["stain_softener"] = float(soil.get("stain_softener", 0.0)) + 0.3
+        soil["stain_softener"] = float(soil.get("stain_softener", 0.0)) + 0.3 * share
     m = w.mut(item)
     m["soil"] = {k: round(min(1.0, v), 4) for k, v in sorted(soil.items()) if v >= 0.0005 or k in set_kinds}
     if newly_set:
         M.set_stain(w, item, newly_set, why + " (protein stain set by hot water)")
+
+
+def _leave_wash(w, washer, item, cycle, spec, t, base, chem, sanitize, share, water, final, completed):
+    """How an item comes out of this part of the cycle: contamination, softener, odour, wrinkles, water. final: the
+    cycle ended (completed: it ran to its end); water: fresh water ran in during this part. Returns the share of a
+    whole wash phase the item has had in this wash."""
+    rec = w.ent(item)
     m = w.mut(item)
-    # --- contamination, softener, odour, wrinkles, water
+    washed = min(1.0, float(m.get("_wash_share", 0.0) or 0.0) + share)      # of this wash, also before the door opened
     contamination = dict(m.get("contamination") or {})
     if contamination:
         for key in sorted(contamination):
-            contamination[key] = 0.0 if sanitize else round(float(contamination[key]) * 0.3, 4)
+            left = 0.0 if sanitize and washed > 0.99 else float(contamination[key]) * 0.3 ** share
+            contamination[key] = round(left, 4)
         m["contamination"] = {k: v for k, v in contamination.items() if v > 0.001}
-    if chem.get("softener") == "ok" and completed:
+    if chem.get("softener") == "ok" and water and cycle["done"] >= RINSED:      # it was there for the last rinse
         m["softened"] = True
         if chem.get("scented"):
             m["scented"] = True
@@ -683,17 +753,17 @@ def _wash_item(w, washer, item, cycle, spec, t, base, chem, sanitize, completed,
             if M.fabric(rec).get("no_softener") or rec.get("flame_resistant") or rec.get("athletic"):
                 M.add_damage(w, item, "softener_residue", 0.3, why="fabric softener clogs microfiber/wicking/flame-resistant fabric")
                 m = w.mut(item)
-    elif chem.get("scented") and chem.get("detergent_ml", 0) > 0 and completed:
+    elif chem.get("scented") and chem.get("detergent_ml", 0) > 0 and completed and washed > 0:
         m["scented"] = True
-    if completed and base > 0.3:
-        body_left = float(m["soil"].get("body", 0.0))
+    if completed and base * washed > 0.3:
+        body_left = float((m.get("soil") or {}).get("body", 0.0))
         if body_left < 0.1:
             m["worn"] = False
-        if m.get("musty") and base > 0.5:
+        if m.get("musty") and base * washed > 0.5:
             m["musty"] = False
             m["_damp_s"] = 0.0
             M.clear_odor(w, item)
-        m["used"] = False if base > 0.5 else m.get("used", False)
+        m["used"] = False if base * washed > 0.5 else m.get("used", False)
     spin = cycle.get("spin", spec["spin"])
     wet = SPIN_WETNESS.get(spin, 0.5)
     if w.ent(washer).get("loader") == "top" and spin == "high":
@@ -702,24 +772,43 @@ def _wash_item(w, washer, item, cycle, spec, t, base, chem, sanitize, completed,
         wet = 0.95
     if M.fabric(rec).get("water_ok") is False:
         wet = max(wet, 0.9)
+    was = float(m.get("wetness", 0.0) or 0.0)
+    if not water:
+        wet = min(wet, was)                         # only spun
+    elif cycle["done"] < FILLED:
+        wet = max(was, wet * cycle["done"] / FILLED)    # stopped while the drum was filling
     m["wetness"] = round(wet, 3)
     if rec.get("thick"):
-        m["_core_wetness"] = round(min(1.0, wet + 0.12), 3)
+        m["_core_wetness"] = round(min(1.0, wet + 0.12), 3) if wet > M.DRY else round(wet, 3)
     else:
         m.pop("_core_wetness", None)
-    m["wrinkled"] = round(max(float(m.get("wrinkled", 0.0)), min(0.9, M.wrinkle_prone(rec) * (0.9 if spin == "high" else 0.6))), 3)
-    if m.get("folded"):
-        _unfold_state(m)
-    m["pretreat"] = {}
-    m["wash_count"] = int(m.get("wash_count", 0)) + 1
-    m["last_washed_s"] = M.now(w)
-    m["temperature_c"] = round(min(float(m.get("temperature_c", 21.0)), 21.0) if t < 30 else 21.0 + (t - 21.0) * 0.2, 2)
+    if share > 0 or completed:
+        creased = min(0.9, M.wrinkle_prone(rec) * (0.9 if spin == "high" else 0.6))
+        m["wrinkled"] = round(max(float(m.get("wrinkled", 0.0)), creased), 3)
+        if m.get("folded"):
+            _unfold_state(m)
+    if share > 0:
+        if washed == share:                         # the first of its parts of this wash
+            m["wash_count"] = int(m.get("wash_count", 0)) + 1
+        if final or cycle["done"] >= WASHED:        # treatments leave with the wash water
+            m["pretreat"] = {}
+        if washed > 0.99:                           # a whole wash phase brings up what cloth and scraper left
+            m.pop("_lifted", None)
+            m.pop("_soaked_soil", None)
+        m["last_washed_s"] = M.now(w)
+        cool = min(float(m.get("temperature_c", 21.0)), 21.0)
+        m["temperature_c"] = round(cool if t < 30 else 21.0 + (t - 21.0) * 0.2, 2)
+    if final:
+        m.pop("_wash_share", None)
+    elif washed > 0:
+        m["_wash_share"] = round(washed, 6)
     m["caught_in_door"] = False
     M.note_wetness(w, item)
     if rec.get("_cling") and completed:
         m["relation"] = "behind"
         m["revealed"] = False
         m.pop("_cling", None)
+    return washed
 
 
 def _unfold_state(m):
@@ -762,6 +851,24 @@ def washer_door_lock(ctx):
         raise ActionError("The door is still locked; wait for the lock light to go out", "precondition")
 
 
+@before("start", order=80)
+def washer_restarted(ctx):
+    """A program named on a paused washer starts a new wash: the one it was in ends there, with what it did."""
+    target, rec = _washer_target(ctx)
+    if target and ctx.args.get("program") and rec.get("_cycle") and rec["appliance"].get("state") == "paused":
+        finish_wash(ctx.w, target, dict(rec["_cycle"]), completed=False)
+
+
+@after("open", order=80)
+def washer_opened_mid_cycle(ctx, result):
+    """The door opens on a paused wash: what is in the drum has had its part of the cycle so far."""
+    target, rec = _washer_target(ctx)
+    if target and rec.get("_cycle"):
+        cycle = ctx.w.mut(target)["_cycle"]
+        _wash_load(ctx.w, target, cycle, progress(rec))
+        cycle["opened"] = True
+
+
 @after("pause", order=80)
 def washer_pause(ctx, result):
     target, rec = _washer_target(ctx)
@@ -790,10 +897,26 @@ def washer_resume(ctx, result):
         m["_unlock_at"] = None
         if state == "running":
             m["display"] = "RUNNING " + str(m["appliance"].get("program"))
+            cycle = m.get("_cycle") or {}
+            if cycle.pop("opened", None):           # the load may have changed: what is in the drum now is washed on
+                cycle.update(_load_figures(ctx.w, target))
+                chem = cycle["chem"]
+                cycle["target_ml"] = target_dose_ml(ctx.w, cycle["load_kg"], cycle["soil"], chem["detergent_he"],
+                                                    cycle["he_machine"])
+                cycle["dose_ratio"] = round(chem["detergent_ml"] / cycle["target_ml"], 3) if cycle["target_ml"] else 0.0
+                if not cycle["leak"]:
+                    _seal_leak(ctx.w, target, cycle)
 
 
 def _stop_cycle(ctx, how):
     target, rec = _washer_target(ctx)
+    if target and rec.get("_delay_until") is not None:      # it had not begun: no water, nothing washed or used up
+        m = ctx.w.mut(target)
+        m.pop("_delay_until")
+        m["door_locked"] = False
+        m["display"] = "OFF" if how == "power_off" else "CANCELLED"
+        m["appliance"].update(state="idle", remaining_s=0.0)
+        return
     if not target or not rec.get("_cycle"):
         return
     cycle = dict(rec["_cycle"])
@@ -938,6 +1061,9 @@ def washer_door_seal(ctx, result):
     if not target or rec.get("loader", "front") != "front":
         return
     textiles = _load_textiles(w, target)
+    for item in textiles:                           # with the door open, whatever was caught hung free again
+        if w.ent(item).get("caught_in_door"):
+            w.mut(item)["caught_in_door"] = False
     volume = sum(float(w.ent(t).get("loose_volume_l", w.ent(t).get("volume_l", 3.0))) for t in textiles if w.ent(t).get("location") == target)
     drum = float(rec.get("drum_volume_l", 60.0) or 60.0)
     if textiles and volume / drum > 0.92:

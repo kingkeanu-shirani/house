@@ -726,17 +726,6 @@ def is_open(record, rules=None):
     return _seconds(frac) and frac > 0.0
 
 
-def restore_ids(state, rules=None):
-    """{eid: class name} of the restore-class items of a state."""
-    rules = rules or restore_rules()
-    out = {}
-    for eid in sorted(state.get("entities") or {}):
-        cls = restore_class(state["entities"][eid], rules)
-        if cls is not None:
-            out[eid] = cls.get("name")
-    return out
-
-
 def protected_agent(kind, record, rules=None):
     """Whether a person (kind "people") or a pet ("pets") is a protected agent of the zero-hold gates (6.9): a child
     under child_age or a person carrying a person flag; a pet with an escape-risk flag (a field or a behaviour) above

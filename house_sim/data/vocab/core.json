@@ -87,9 +87,7 @@
   "grandad": "grandfather",
   "visitors": "guest",
   "visitor": "guest",
-  "company": "guest",
-  "doorbell": "door",
-  "front_door": "door"
+  "company": "guest"
  },
  "stopwords": ["the", "a", "an", "my", "your", "his", "her", "their", "our", "its", "this", "these", "those", "of", "for", "to", "in", "on", "at", "with", "please", "one", "ones", "some", "any", "thing", "things", "stuff", "about"],
  "not_understood": {
