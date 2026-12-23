@@ -1737,8 +1737,8 @@ version: part of every key, so a run made with other domains is never reused); a
 held-out seed are never stored. CLI (21.1): `python -m house_sim --check FILE [--ids ID ...] [--level quick|standard|full]
 [--battery all|none|B2,B3,...] [--mustpass all|none] [--modes own,eval] [--seeds S ...] [--heldout N] [--explain DIR]
 [--json OUT] [--workers N] [--no-cache]` (the schema-4 block of 21.2; exit status by the level's gates; `--seeds`,
-`--battery`, `--mustpass` other than `all`, `--modes own`, `--heldout` other than 10 and a `--gen` other than the
-spec's own are debugging runs that can never be HARDENED),
+`--battery`, `--mustpass` other than `all`, `--modes own`, `--heldout` other than 10, a `--gen` other than the
+spec's own and any check under `HOUSE_SIM_DOMAINS` are debugging runs that can never be HARDENED),
 `--draft-hardening FILE --ids ID [--out DRAFT.json]` (nothing written into the spec), `--verify [--level]` (schema 4
 defaults to `full`; `HOUSE_SIM_VERIFY_LEVEL`).
 

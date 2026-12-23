@@ -2333,8 +2333,8 @@ python tools/field_census.py [--domains D ...] [--unclassified] [--out FILE]
 
 * `--check` defaults to `--level standard`; its exit status is 0 only when every selected spec passes the level's gates
   (PENDING_GATE at most on a machine without the split key). `--seeds`, `--battery` or `--mustpass` other than `all`,
-  `--modes own`, `--heldout` other than 10 and a `--gen` other than the spec's own are for debugging: the record says so
-  and can never be HARDENED.
+  `--modes own`, `--heldout` other than 10, a `--gen` other than the spec's own and any check under `HOUSE_SIM_DOMAINS`
+  are for debugging: the record says so and can never be HARDENED.
 * `--draft-hardening` writes nothing into the spec; with `--out` it writes the suggestions to a separate JSON file.
 * `--verify` writes evidence v2 to `reports/verification.jsonl` (one record per spec, keyed to the code fingerprint);
   forced-mode checks keep going to `reports/verification_forced.jsonl`. Both `--check` and `--verify` append to the

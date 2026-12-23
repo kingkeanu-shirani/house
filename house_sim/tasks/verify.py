@@ -105,7 +105,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 from ..kernel import camera as camera_mod
 from ..kernel.errors import SpecError
-from ..kernel.plugins import load_domains
+from ..kernel.plugins import enabled_domains, load_domains
 from ..kernel.predicates import digest
 from ..kernel.predicates import check
 from .runner import PlanError, Runner, build, make_env, run_plan, runner_made
@@ -2674,8 +2674,8 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
                     explain=None):
     """Verify a schema-4 spec at a level (5.1, 5.3): quick S0-S4, standard S0-S6, full S0-S8. Returns the evidence
     record v2 (21.3) with "passed" = the level's gates (strength.level_passes). seeds, modes, battery, mustpass or
-    heldout other than the defaults, and a gen other than the spec's own, are for debugging: the record lists them under
-    "debug" and is never HARDENED."""
+    heldout other than the defaults, a gen other than the spec's own and HOUSE_SIM_DOMAINS are for debugging: the record
+    lists them under "debug" and is never HARDENED."""
     from . import checklog, escapes as escapes_mod, private as private_mod, seeds as seeds_mod, strength
     if level not in LEVELS:
         raise ValueError("level is one of {}".format(", ".join(LEVELS)))
@@ -2703,6 +2703,8 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     if gen is not None and any(escapes_mod._obj(scope.get("house")).get("gen", 2) != gen
                                for scope in escapes_mod.variant_views(full)):
         debug.append("--gen")
+    if enabled_domains() is not None:       # the other domains' systems and invariants never ran
+        debug.append("HOUSE_SIM_DOMAINS")
     if debug:
         record["debug"] = debug
     # S0

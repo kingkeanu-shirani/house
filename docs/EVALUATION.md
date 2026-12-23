@@ -170,8 +170,8 @@ house_sim/data/verify/escapes.json) cost strength points; review escapes need an
 
 **Running it** (WP5; docs/KERNEL_API.md "Verification core"): `python -m house_sim --check FILE` verifies a schema-4
 spec at level `standard` (`--level quick|full`; `--battery`, `--mustpass`, `--modes own`, `--seeds`, `--heldout N`
-(the held-out seeds of `full`) and a `--gen` other than the spec's own are debugging
-runs that can never be HARDENED; `--json OUT` the records; `--no-cache`
+(the held-out seeds of `full`), a `--gen` other than the spec's own and any check under `HOUSE_SIM_DOMAINS` are
+debugging runs that can never be HARDENED; `--json OUT` the records; `--no-cache`
 skips the run cache) and prints the block of 21.2; `--draft-hardening FILE --ids ID` prints the drafts of the schema-4
 keys; `verify.verify_hardened(spec, level)` returns the evidence record v2 (`verdict`, `gates`, `score`). The held-out
 seeds are `seeds.heldout_public` locally and `private.heldout` at the gate (with the split key; elsewhere the private

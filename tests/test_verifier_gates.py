@@ -520,6 +520,8 @@ class HeldoutStageTests(unittest.TestCase):
                 return verify.verify_hardened(book_spec(), "full", check_log=False, **options).get("debug")
             self.assertEqual(debug(heldout=1, gen=1), ["--heldout", "--gen"])
             self.assertIsNone(debug(heldout=seeds.HELDOUT_N, gen=2))        # what a schema-4 spec runs with anyway
+            with mock.patch.dict(os.environ, {"HOUSE_SIM_DOMAINS": "cleaning"}):    # as --verify, which refuses
+                self.assertEqual(debug(), ["HOUSE_SIM_DOMAINS"])
 
 
 class CacheTests(unittest.TestCase):
