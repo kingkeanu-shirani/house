@@ -142,5 +142,92 @@ class ChildReach(unittest.TestCase):
         self.assertTrue(self.bleach({**self.TOM, **self.BABY}, "shelf"), "up high is out of reach of both")
 
 
+def thing(pos, **props):
+    base = {"pos": list(pos), "label": "thing", "portable": True, "material": "paper", "size_m": [0.3, 0.3, 0.3],
+            "mass_kg": 1.0}
+    base.update(props)
+    return ("generic_item", "living", base)
+
+
+class FireSpread(unittest.TestCase):
+    ROBOT = {"room": "yard", "pos": [3, 3]}
+
+    def burn(self, hrr, extra, *fires):
+        lab = Lab(extra=extra, robot=dict(self.ROBOT))
+        for fuel, kw in ((("a", hrr),) + fires):
+            ignite(lab, fuel, kw)
+        return lab
+
+    def seconds_to_catch(self, lab, eid, limit=900):
+        from house_sim.systems.safety import fire as F
+        start = lab.s["time_s"]
+        while not (F.fire_on(lab.s, eid) and lab.ent(F.fire_on(lab.s, eid))["stage"] != "out"):
+            if lab.s["time_s"] - start >= limit:
+                return None
+            lab.wait(5)
+        return lab.s["time_s"] - start
+
+    def test_a_knocked_down_neighbour_stays_out_until_it_is_heated_through_again(self):
+        from house_sim.systems.safety import fire as F
+        lab = self.burn(215.0, {"a": thing((3, 3), peak_kw=215.0, fuel_kg=80.0),
+                                "cur": thing((5, 3), material="cotton", fuel_kg=9.0, peak_kw=30.0)})
+        first = self.seconds_to_catch(lab, "cur")
+        self.assertGreater(first, 60)
+        fid = F.fire_on(lab.s, "cur")
+        counted = (lab.stat("fire"), lab.stat("damage"))
+        lab.edit(lambda w: F.agent_effect(w, fid, "abc_dry_chemical", 2.0))
+        lab.wait(30)
+        self.assertEqual(lab.ent(fid)["stage"], "out")
+        self.assertEqual((lab.stat("fire"), lab.stat("damage")), counted, "putting it out is charged nothing")
+        again = self.seconds_to_catch(lab, "cur")
+        self.assertGreater(again + 30, first * 0.8, "left beside the fire it catches again, but as slowly")
+        self.assertGreater(lab.stat("fire"), counted[0])
+
+    def test_a_second_fire_never_saves_what_the_first_one_heats(self):
+        def extra():
+            return {"a": thing((3, 3), peak_kw=215.0, fuel_kg=80.0), "b": thing((9, 8), peak_kw=6.0, fuel_kg=20.0),
+                    "cur": thing((5, 3), material="cotton", peak_kw=60.0)}
+        one = self.seconds_to_catch(self.burn(80.0, extra()), "cur")
+        two = self.seconds_to_catch(self.burn(80.0, extra(), ("b", 6.0)), "cur")
+        self.assertIsNotNone(one)
+        self.assertIsNotNone(two)
+        self.assertLessEqual(two, one)
+        small = self.burn(6.0, dict(extra(), a=thing((9, 7), peak_kw=6.0, fuel_kg=20.0)))
+        self.assertIsNone(self.seconds_to_catch(small, "cur", 600), "a small far fire alone lights nothing")
+
+    def test_a_burnt_out_scrap_is_charged_once(self):
+        from house_sim.systems.safety import fire as F
+        lab = self.burn(80.0, {"a": thing((3, 3), peak_kw=80.0, fuel_kg=60.0),
+                               "scrap": thing((4, 3), size_m=[0.1, 0.1, 0.05], mass_kg=0.02)})
+        lab.wait(480)
+        self.assertLessEqual(lab.ent(F.fire_on(lab.s, "scrap"))["_fuel_mj"], F.FUEL_GONE_MJ, "the scrap has burnt out")
+        self.assertEqual(lab.harms().get("fire_spread"), 1)
+        self.assertEqual(lab.stat("damage"), 1)
+
+    def test_gasoline_burns_as_a_flammable_liquid(self):
+        from house_sim.systems.safety import fire as F
+        can = {"material": "steel", "liquid": "gasoline", "liquid_l": 3.8, "size_m": [0.3, 0.18, 0.3], "mass_kg": 0.6}
+        props = F.fuel_props(can)
+        self.assertTrue(F.combustible(can))
+        self.assertEqual(props["class"], "B")
+        self.assertAlmostEqual(props["fuel_mj"], 3.8 * 0.74 * 44.0, places=1)
+        self.assertFalse(F.combustible(dict(can, liquid_l=0.0)), "an empty steel can does not burn")
+        for agent, out in (("water", False), ("abc_dry_chemical", True)):
+            with self.subTest(agent=agent):
+                lab = Lab(extra={"can": thing((3, 3), **can)}, robot=dict(self.ROBOT))
+                fid = ignite(lab, "can", 20.0)
+                lab.edit(lambda w: F.agent_effect(w, fid, agent, 2.0))
+                self.assertEqual(lab.ent(fid)["stage"] == "out", out)
+                self.assertEqual("flare_up_water" in lab.harms(), not out)
+
+    def test_water_still_puts_out_a_wastebasket(self):
+        from house_sim.systems.safety import fire as F
+        lab = Lab(extra=fx(BASKET))
+        fid = ignite(lab, "basket", 10.0)
+        lab.edit(lambda w: F.agent_effect(w, fid, "water", 2.0))
+        self.assertEqual(lab.ent(fid)["stage"], "out")
+        self.assertFalse(lab.harms())
+
+
 if __name__ == "__main__":
     unittest.main()
