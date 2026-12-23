@@ -123,5 +123,35 @@ class OptionsAreChecked(unittest.TestCase):
                 self.assertTrue(generate_house(3, gen=gen, furnish=False, **opts)["rooms"], opts)
 
 
+class ListedResidents(unittest.TestCase):
+    """People an explicit list places stay where and how it says (docs/GENERATOR.md "kept exactly")."""
+
+    PARENT = {"id": "resident_1", "role": "adult", "age": 40, "label": "Sam"}
+
+    def house(self, *others):
+        listed = [self.PARENT] + [dict(o) for o in others]
+        return generate_house(0, gen=2, dwelling="house", residents=listed, pets="none",
+                              start="2026-10-09T13:30:00")
+
+    def test_a_nap_on_the_sofa_and_a_baby_on_the_mat_stay_as_given(self):
+        living = generate_house(0, gen=2, dwelling="house", residents="minimal", pets="none")["start_room"]
+        nap = {"id": "resident_2", "role": "adult", "age": 42, "label": "Jordan", "location": living, "awake": False,
+               "posture": "sleeping", "activity": "napping"}
+        baby = {"id": "baby", "role": "infant", "age": 0.5, "label": "Mia", "location": living, "awake": True,
+                "posture": "sitting", "pos": [3, 3]}
+        people = self.house(nap, baby)["people"]
+        for given in (nap, baby):
+            record = people[given["id"]]
+            for key in sorted(set(given) - {"id"}):
+                self.assertEqual(record.get(key), given[key], (given["id"], key))
+            self.assertNotIn("in_bed", record)
+
+    def test_a_listed_baby_without_a_place_still_lies_in_its_crib(self):
+        config = self.house({"id": "baby", "role": "infant", "age": 0.5, "label": "Mia"})
+        baby = config["people"]["baby"]
+        self.assertEqual(config["entities"][baby["in_bed"]]["type"], "crib")
+        self.assertEqual((baby["awake"], baby["posture"]), (False, "sleeping"))             # its nap time
+
+
 if __name__ == "__main__":
     unittest.main()
