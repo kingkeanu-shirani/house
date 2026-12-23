@@ -10,7 +10,7 @@ import re
 import sys
 
 from ...kernel import body as kbody
-from ...kernel import camera, geometry
+from ...kernel import camera, geometry, physics
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import lawbook
 from ...kernel.plugins import hook
@@ -775,6 +775,13 @@ def drain_battery(w, tool_id, fraction):
         m["battery_level"] = rnd(max(0.0, float(m.get("battery_level", 1.0)) - fraction))
 
 
+def require_plugged(w, tool_id):
+    """A corded tool runs only plugged into a live outlet."""
+    rec = w.ent(tool_id)
+    if rec.get("plug_required"):
+        require(rec.get("plugged_in") and physics.is_powered(w, tool_id), "Plug the tool in first", "resource")
+
+
 def power_tool_gate(ctx, tool_id, work_cell=None):
     """Rules every powered tool use passes (T-134f308427df77):
 
@@ -791,9 +798,7 @@ def power_tool_gate(ctx, tool_id, work_cell=None):
     require(approved or adults_present(w), "Power tools need an adult present or explicit approval (ask for permission:use:{})".format(tool_id), "safety")
     if (rec.get("slots") or {}).get("battery") is not None or rec.get("battery_powered"):
         require(battery_charge(w, tool_id) > 0.03, "The tool's battery is missing or flat; install a charged pack", "resource")
-    if rec.get("plug_required"):
-        from ...kernel import physics
-        require(rec.get("plugged_in") and physics.is_powered(w, tool_id), "Plug the tool in first", "resource")
+    require_plugged(w, tool_id)
     if float(rec.get("wetness", 0.0)) > 0.2:
         w.stat("electrical_hazard")
         log(w, "wet_power_tool", tool=tool_id)

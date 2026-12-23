@@ -131,6 +131,7 @@ def inflate(ctx):
     keys, infl = inflation_ref(rec, part)
     tool = C.resolve_tool(ctx, ctx.args.get("tool"), lambda r: "inflate" in C.tool_caps(r), "Hold a pump")
     trec = w.ent(tool)
+    C.require_plugged(w, tool)
     require(not infl.get("burst"), "It has burst; it needs a new tube/ball", "precondition")
     valve = infl.get("valve", "schrader")
     head = (trec.get("settings") or {}).get("head", "schrader")
@@ -1253,6 +1254,9 @@ def connect_charger(ctx):
     charger = ctx.args.get("destination") or next((h for h in C.known_held(w, ctx) if "charger" in (w.ent(h).get("tags") or [])), None)
     require(charger and charger in w.s["entities"], "Name the charger (destination)", "argument")
     chg = w.ent(charger)
+    require("charger" in (chg.get("tags") or []), "That is not an e-bike charger", "argument")
+    if not ctx.holding(charger):
+        ctx.obj(charger, touch=True)
     require(chg.get("plugged_in"), "Plug the charger into an outlet first", "precondition")
     notes = []
     brec = w.ent(battery)
@@ -1272,6 +1276,7 @@ def connect_charger(ctx):
         for c in w.s.get("connections", {}).values() if room in c.get("cells", {}))
     vm = w.mut(eid)
     vm["charging"] = True
+    vm["charger"] = charger
     vm["charge_site"] = {"soft_surface": bool(soft), "blocks_exit": bool(egress), "room": room}
     w.mut(charger)["connected_to"] = battery
     if soft:
@@ -1343,10 +1348,10 @@ def charging_system(w, dt, tick):
         rec = ents.get(eid)
         if rec is None or not rec.get("charging"):
             continue
+        charger = rec.get("charger")
+        if not charger or charger not in w.s["entities"] or not physics.is_powered(w, charger):
+            continue
         if rec.get("ev"):
-            charger = rec.get("charger")
-            if not charger or charger not in w.s["entities"] or not physics.is_powered(w, charger):
-                continue
             soc = float(rec.get("soc", 0.0))
             target = float(rec.get("soc_target", 0.8))
             if soc >= target - 1e-6:

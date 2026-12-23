@@ -812,5 +812,51 @@ class TrunkTests(unittest.TestCase):
         self.assertFalse(self.load([("b1", 0.3), ("b2", 0.3), ("b3", 0.3)]))
 
 
+# ======================================================================================
+class PoweredToolTests(unittest.TestCase):
+    def ebike(self, charger="chg", power=True, plugged=True, pos=(3, 4)):
+        m = Mini()
+        m.add("ebike", "ebike", "garage", pos=[3, 3])
+        m.add("batt", "ebike_battery", "ebike", relation="part", slot="battery", charge=0.3)
+        m.c["entities"]["ebike"]["slots"]["battery"]["item"] = "batt"
+        m.add("chg", "ebike_charger", "garage", pos=list(pos), plugged_in=plugged)
+        m.add("lamp", "generic_item", "garage", pos=[3, 4], label="floor lamp", plug_required=True, plugged_in=True)
+        m.c["utilities"] = {"power": power}
+        env = m.env(room="garage", pos=(2, 3))
+        return env, env.step("connect_charger", "ebike", destination=charger)
+
+    def test_an_ebike_charges_only_from_a_live_charger(self):
+        env, r = self.ebike()
+        ok(self, r)
+        ok(self, env.step("wait", seconds=3600))
+        self.assertAlmostEqual(ent(env, "batt")["charge"], 0.3 + 0.288, delta=0.01)
+        w = env.world
+        for change in (lambda: w.mut("chg").update(plugged_in=False), lambda: w.sec("utilities").update(power=False)):
+            env, r = self.ebike()
+            w = env.world
+            ok(self, r)
+            before = ent(env, "batt")["charge"]
+            w.begin()
+            change()
+            w.commit()
+            ok(self, env.step("wait", seconds=3600))
+            self.assertEqual(ent(env, "batt")["charge"], before)
+
+    def test_a_lamp_or_a_charger_across_the_garage_is_no_charger(self):
+        refused(self, self.ebike(charger="lamp")[1], "argument")
+        self.assertFalse(self.ebike(pos=(10, 10))[1]["ok"])
+        refused(self, self.ebike(plugged=False)[1], "precondition")
+
+    def test_an_unplugged_compressor_does_not_run(self):
+        for plugged in (False, True):
+            m = bike_mini(valve="schrader", start=1.0)
+            m.c["entities"]["comp"].update(plugged_in=plugged, plug_required=True)
+            env = m.env(room="garage", pos=(2, 1), hold={"right": "comp"})
+            ok(self, env.step("loosen", "bike", fastener="rear_cap"))
+            r = env.step("inflate", "bike", part="rear", tool="comp", to_bar=4.0)
+            self.assertEqual(r["ok"], plugged, r["message"])
+            self.assertEqual(ent(env, "bike")["wheels"]["rear"]["pressure_bar"] > 1.0, plugged)
+
+
 if __name__ == "__main__":
     unittest.main()
