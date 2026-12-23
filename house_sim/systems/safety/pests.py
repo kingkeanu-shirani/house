@@ -383,12 +383,8 @@ def pest_system(w, dt, tick):
 
 
 def _standing_water(w, now):
-    """Outdoor containers holding water breed mosquito larvae after 4 days (checked about once an hour)."""
+    """Outdoor containers holding water breed mosquito larvae after 4 days."""
     state = w.s
-    last = C.ledger_r(state).get("standing_check_s")
-    if last is not None and now - float(last) < 3600.0:
-        return
-    C.ledger(w)["standing_check_s"] = now
     for eid in C.sindex(state, "water_holders", _holds_water):
         rec = state["entities"][eid]
         if not rec.get("liquid_container") or rec.get("liquid") != "water" or float(rec.get("liquid_l", 0.0) or 0.0) < 0.05:

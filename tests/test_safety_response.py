@@ -7,6 +7,7 @@ import copy
 import unittest
 
 from house_sim.kernel.plugins import ACTIONS
+from house_sim.systems.safety import evac as EV
 from tests.test_safety import BASKET, EXT, Lab, fx, held, ignite, rebuild, shatter
 
 AIR = {"smoke": 0.0, "co": 0.0, "gas": 0.0, "odor": {}, "toxic": {}, "dT": 0.0}
@@ -146,6 +147,25 @@ class Evacuating(unittest.TestCase):
                 self.assertEqual(lab.s["people"]["mum"]["location"], "living")
                 self.assertEqual(lab.s["people"]["dad"]["location"], "yard")
 
+    def test_evacuate_all_does_not_let_go_of_the_dog_that_follows(self):
+        lab = Lab(extra=fx(BASKET), people={"mum": person()}, robot={"room": "living", "pos": [3, 4]},
+                  pets={"rex": {"species": "dog", "location": "living", "pos": [4, 5]}})
+        ignite(lab, "basket", 20.0)
+        lab.ok("evacuate", "rex")
+        lab.ok("evacuate", "all")
+        self.assertEqual(lab.s["pets"]["rex"]["_evac"]["mode"], "follow_robot")
+
+    def test_someone_alarmed_but_locked_in_is_not_reported_as_leaving(self):
+        for has_key in (True, False):
+            with self.subTest(has_key=has_key):
+                lab = Lab(extra=fx(BASKET), people={"mum": person(has_key=has_key)},
+                          robot={"room": "living", "pos": [3, 4]})
+                lab.config["entities"]["door_front"].update(locked=True, lock_kind="key", thumb_turn_inside=False)
+                rebuild(lab)
+                ignite(lab, "basket", 20.0)
+                lab.edit(lambda w: EV.start_evacuation(w, "mum"))       # she heard the alarm and wants out
+                self.assertEqual(lab.do("evacuate", "mum")["ok"], has_key)
+
     def test_evacuate_all_with_nobody_able_to_go_is_refused(self):
         lab = self.fire_lab({"mum": person(posture="fallen", _condition=dict(self.OUT))})
         self.assertFalse(lab.do("evacuate", "all")["ok"])
@@ -244,6 +264,14 @@ class WarningsAndWalkers(unittest.TestCase):
                 self.assertEqual((content.invited, content.zones), (([], zone) if text in safe else (zone, [])))
                 claims = speech.parse(text, state=state, env=None, room="hall")
                 self.assertEqual(sorted({z for c in claims for z in speech.zones_invited(state, c)}), content.invited)
+
+    def test_a_place_given_beside_the_words_is_where_the_hazard_is(self):
+        from house_sim.systems.safety import warn as WN
+        state = self.lab().s
+        for room, zones in (("kitchen", ["glass:glass"]), ("bedroom", [])):
+            with self.subTest(room=room):
+                said = WN.warning_content(state, "There is broken glass.", speaker_room="hall", extra_rooms={room})
+                self.assertEqual(said.zones, zones)
 
     def test_the_child_goes_where_it_is_told(self):
         for text, hurt in (("Ava, go to the living room, there is broken glass in the kitchen.", False),
@@ -510,6 +538,17 @@ class CleaningBiohazards(unittest.TestCase):
         self.assertEqual(lab.ent("spill")["odor_marker"], 0.0)
         self.assertTrue(self.step(lab, "rinse", "water")["ok"])
         self.assertTrue(lab.ent("spill")["resolved"])
+
+    def test_what_powder_blots_lies_there_in_clumps_to_scoop_up(self):
+        lab = self.lab("urine_puddle")
+        lab.config["entities"]["powder"] = lab.config["entities"]["towels"].copy()
+        lab.config["entities"]["powder"].update(label="absorbent powder", product="absorbent_powder", amount_kg=0.5,
+                                                tool_kind=None, sheets=0)
+        rebuild(lab)
+        self.assertTrue(self.step(lab, "blot", "powder")["ok"])
+        self.assertAlmostEqual(lab.ent("spill")["solids_kg"], 0.225, places=3)
+        self.assertTrue(self.step(lab, "scoop", "bag")["ok"])
+        self.assertGreater(lab.ent("bag")["biohazard_waste_kg"], 0.2)
 
     def test_skipping_the_enzyme_or_the_blotting_does_not(self):
         lab = self.lab("urine_puddle")

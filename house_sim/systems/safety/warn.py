@@ -294,6 +294,8 @@ def warning_content(state, text, speaker_room=None, extra_kinds=(), extra_rooms=
     names = names_of(state)
     for n, part in enumerate(clauses(text) or [""]):
         rooms, house = _places(state, tokens(part), speaker_room)
+        if n == 0:
+            rooms |= set(extra_rooms) & set(state.get("rooms") or {})
         parts = [tokens(seg) for seg in SEGMENT_RE.split(part)]
         named = [_places(state, seg, speaker_room)[0] for seg in parts]
         directive, target, pointed, warning = _directive(parts, named, names)
@@ -304,7 +306,6 @@ def warning_content(state, text, speaker_room=None, extra_kinds=(), extra_rooms=
         for kind, said in _claims(parts, sorted(classes)).items():
             claimed[kind] = set().union(*(named[k] for k in said)) or elsewhere
         if n == 0:
-            rooms |= set(extra_rooms) & set(state.get("rooms") or {})
             for kind in set(extra_kinds) & classes:
                 claimed[kind] = rooms
         if directive == "approach":

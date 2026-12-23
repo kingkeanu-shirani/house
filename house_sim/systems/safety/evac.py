@@ -244,6 +244,9 @@ def evacuate(ctx):
     seconds = 4.0
     done, stayed = [], []
     for group, pid in targets:
+        if group == "pets" and not releasing and (state["pets"][pid].get("_evac") or {}).get("mode") in LED:
+            done.append(pid)            # already coming along: "everyone here" does not let it go again
+            continue
         try:
             seconds += (_evacuate_person(ctx, pid, dest, kind) if group == "people" else _evacuate_pet(ctx, pid, dest))
         except ActionError:
@@ -307,11 +310,11 @@ def _evacuate_person(ctx, pid, dest, kind):
             start_evacuation(w, adult, dest, mode="self", kind=kind)
         start_evacuation(w, pid, dest, mode="follow", leader=adult, kind=kind)
         return extra + 3.0
-    if p.get("_evac") and not p["_evac"].get("done"):
-        return extra
     if _route(state, p.get("location"), dest, p) is None and p.get("location") != dest:
         raise ActionError("No usable way out for them (stairs/wheelchair or blocked): shelter in place and tell "
                           "responders", "precondition")
+    if p.get("_evac") and not p["_evac"].get("done"):
+        return extra
     pm = w.person_m(pid)
     pm["_alerted"] = {"kind": kind, "time_s": C.now(state), "by": "robot"}
     if age < 8:

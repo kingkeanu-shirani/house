@@ -237,7 +237,11 @@ def clean_biohazard(ctx):
         liquid = float(rec.get("liquid_l", 0.0))
         frac = _soak(w, pid, pkind, liquid)
         m["liquid_l"] = round(liquid * (1.0 - 0.9 * frac), 4)
-        HD.carry(w, eid, _waste_bag(ctx) or pid, liquid - m["liquid_l"])
+        if pkind == "absorbent":
+            # clumps to scoop up, as in absorb
+            m["solids_kg"] = round(float(rec.get("solids_kg", 0.0)) + liquid - m["liquid_l"], 4)
+        else:
+            HD.carry(w, eid, _waste_bag(ctx) or pid, liquid - m["liquid_l"])
         _step(m, "blot")
         msg = "Blotted up {} of the liquid".format("most" if frac >= 0.95 else "some")
     elif step == "scoop":
