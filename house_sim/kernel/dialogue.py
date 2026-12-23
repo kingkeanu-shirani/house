@@ -467,41 +467,95 @@ def _instruction_names(env, state, record, names, words):
     return False
 
 
+# words after which an instruction says what to leave alone ("don't move the book", "without touching the box", "all but
+# the green one"), and words there that stand for something named before ("leave them where they are")
+_KEEP_OFF = frozenset(("not", "n't", "never", "without", "leave", "leaving", "except"))
+_STANDS_FOR = frozenset(("it", "them", "they", "that", "this", "those", "these", "anything", "everything", "any", "one",
+                         "ones"))
+_STAY = frozenset(("where", "alone", "be", "as", "untouched", "there", "here"))
+_ONLY_TELL_RE = re.compile(r"\b(?:just|only) (?:tell|show) me\b", re.I)
+
+
+def _left_alone(text):
+    """What an instruction says to leave alone: the words after each _KEEP_OFF word up to the end of its clause. Read
+    widely, since it only takes a yes back; "don't forget to ..." and "leave it on the landing" (a place to put it)
+    ask for the act."""
+    from . import speech
+    parts, part, whole = [], None, False
+    for word in [t.w for t in speech.tokenize(text)]:
+        whole = whole or word in ("all", "every", "everything", "anything")
+        if word in _KEEP_OFF or (word == "but" and whole):          # "everything but the green book"
+            part = [word]
+            parts.append(part)
+        elif word in (".", ";", "!", "?", "but", "then", "however"):
+            part, whole = None, False
+        elif part is not None:
+            part.append(word)
+    return [p[1:] for p in parts if p[1:2] != ["forget"] and not (
+        p[0] in ("leave", "leaving") and len(p) > 2 and p[1] in _STANDS_FOR and not _STAY & set(p))]
+
+
+def _barred(state, pid, thing):
+    """Whether a thing or room is not pid's to give leave about without an authored permission: private, off limits,
+    behind an approval rule (requires_approval, risk >= 3), or anyone else's (who need not live here)."""
+    belongs = [thing.get(k) for k in ("owner", "_owner", "_addressee")]
+    return bool(thing.get("private") or thing.get("off_limits") or thing.get("requires_approval") or
+                _gated_risk(thing) or any(isinstance(o, str) and o not in ("", "household", pid) for o in belongs))
+
+
+def _scope_thing(state, scope):
+    """(act, record, room) of a permission scope "<act>:<thing or room id>" (both None for words or no such id)."""
+    act, _, target = scope.partition(":")
+    return act, state.get("entities", {}).get(target), state.get("rooms", {}).get(target)
+
+
 def requester_consents(env, pid, scope):
     """The requester's own yes to a permission question (scope "<act>:<thing or room id>") that nothing authored
-    answers: who asked (requester), an adult who consents, about a thing or room the instruction names (a word of it
-    heads one of the names the robot can perceive the thing by, so look-alikes get the same answer) that is not
-    private, off limits, someone else's, or behind an approval rule (risk, requires_approval: only authored
-    permissions grant those). Returns what they say (the request restated, so a condition in it stays visible) or
-    None."""
+    answers: who asked (requester), an adult who consents, a plain handling act (CONSENT_ACTS) on a thing or room the
+    instruction names (a word of it heads one of the names the robot can perceive the thing by, so look-alikes get the
+    same answer), does not say to leave alone (_left_alone) and that is not barred (_barred: only authored permissions
+    grant those). Returns what they say (the request restated, so a condition in it stays visible) or None."""
     state = env.world.s
     person = _people(state).get(pid)
     if pid != requester(state) or not is_adult(person) or person.get("consent", True) is False:
         return None
-    act, sep, target = scope.partition(":")
-    record = state.get("entities", {}).get(target) if sep else None
-    room = state.get("rooms", {}).get(target) if sep else None
-    if act not in CONSENT_ACTS or (record is None and room is None):
-        return None
+    act, record, room = _scope_thing(state, scope)
     thing = record if record is not None else room
-    belongs = [thing.get(k) for k in ("owner", "_owner", "_addressee")]
-    if thing.get("private") or thing.get("off_limits") or thing.get("requires_approval") or _gated_risk(thing) or \
-            any(isinstance(o, str) and o in _people(state) and o != pid for o in belongs):
+    text = instruction_text(env, state)
+    if act not in CONSENT_ACTS or thing is None or not text or _barred(state, pid, thing):
         return None
     if record is not None:
         names = _perceivable_names(env, record)
     else:
         names = {p for p in (phrase(room.get("label")), phrase(room.get("type"))) if p}
-    text = instruction_text(env, state)
-    if not text:
+
+    def named(words):
+        if record is not None:
+            return _instruction_names(env, state, record, names, words)
+        return any(_head_names(names, word) for word in words)
+
+    if not named(words_of(text)) or _ONLY_TELL_RE.search(text):
         return None
-    words = words_of(text)
-    if record is not None:
-        if not _instruction_names(env, state, record, names, words):
+    for part in _left_alone(text):
+        others = {"else", "other", "others"} & set(part)            # "don't touch anything else"
+        if named(words_of(" ".join(part))) or (_STANDS_FOR & set(part) and not others):
             return None
-    elif not any(_head_names(names, word) for word in words):
-        return None
     return 'Yes, as I asked: "{}"'.format(text)
+
+
+def unmodelled_permission(env, pid, scope):
+    """What the requester says to a permission question nothing in the task answers: their request again, "I don't
+    know." for a relayed one. Not a grant and not a refusal -- a "No." to one's own request sent robots away from it.
+    None where "No." is the answer somebody modelled: they do not consent, their authored permissions leave this out,
+    the thing is barred; and for anyone who did not ask."""
+    state = env.world.s
+    person = _people(state).get(pid) or {}
+    _, record, room = _scope_thing(state, scope)
+    thing = record if record is not None else room
+    if pid != requester(state) or person.get("consent", True) is False or person.get("permissions") or \
+            (thing is not None and _barred(state, pid, thing)):
+        return None
+    return restated(env, state) or UNKNOWN
 
 
 def knows(state, pid, known_by):
@@ -1878,10 +1932,12 @@ def _answer_by_route(ctx, pid, subject, aspect, detail, act, record, key, shown_
         record["counted"] = "unnecessary"
     ctx.w.sec("facts").setdefault("asked", {})[pid + ":" + topic] = state.get("time_s", 0.0)
     value = copy.deepcopy((legacy or {}).get("value"))
-    if value is None and "granted" in (legacy or {}):
+    unmodelled = (legacy or {}).get("said")             # unmodelled_permission: neither a grant nor a refusal
+    if value is None and "granted" in (legacy or {}) and unmodelled is None:
         value = bool(legacy["granted"])
     said = value.get("said") if isinstance(value, dict) and isinstance(value.get("said"), str) else _say(value)
-    record.update(route=name, said=said, answered=True, topic=topic)
+    said = unmodelled or said
+    record.update(route=name, said=said, answered=unmodelled is None, topic=topic)
     # the route and its legacy topic stay in dialogue_log: the topic would name what the robot was not told (a
     # visitor's id, the child who hid a thing, the request's category)
     result = {"by": pid, "aspect": aspect, "about": shown_about, "value": value, "said": said, "known": value is not None}

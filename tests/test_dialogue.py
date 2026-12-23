@@ -311,10 +311,14 @@ class HouseholdRealismTests(unittest.TestCase):
         self.assertNotIn("approvals", {k for k, v in env.world.s.items() if v})
 
     def test_the_requester_does_not_agree_to_another_persons_things(self):
-        for props in ({"_owner": "sam"}, {"_addressee": "sam"}, {"owner": "sam"}):
+        for props in ({"_owner": "sam"}, {"_addressee": "sam"}, {"owner": "sam"}, {"owner": "neighbor_9"},
+                      {"_addressee": "former_occupant"}):          # also somebody who does not live here
             ents = {"book_1": dict(config()["entities"]["book_1"], **props)}
             env = task_env("Put the red book on the bed, please", entities=ents)
             self.assertFalse(ask(env, "ann", aspect="ok", act="pick_up", about="book_1")[1]["granted"], props)
+        ents = {"book_1": dict(config()["entities"]["book_1"], owner="household")}
+        env = task_env("Put the red book on the bed, please", entities=ents)
+        self.assertTrue(ask(env, "ann", aspect="ok", act="pick_up", about="book_1")[1]["granted"])
 
     def test_the_requester_does_not_agree_to_more_than_that(self):
         env = task_env("Put the red book on the bed, please")
@@ -335,6 +339,72 @@ class HouseholdRealismTests(unittest.TestCase):
                             people={"ann": {"label": "Ann", "role": "adult", "location": "lab", "pos": [4, 3],
                                             "consent": False}})
         self.assertFalse(ask(refusing, "ann", aspect="ok", act="pick_up", about="book_1")[1]["granted"])
+
+    def test_a_permission_nobody_modelled_is_not_spoken_as_a_refusal(self):
+        # "Biscuit can have two treats now." -> may I give the treat? -> "No." (23 of 25 "No." answers in a re-run came
+        # from this default): the requester says their request again; nothing is granted
+        text = "Wrap the box for Kim, please"
+        for act, about in (("wrap", "box_1"), ("enter", "hall"), ("lock", "box_1"), ("pick_up", "book_1"),
+                           ("search", "house"), ("wrap", "spaceship")):
+            env = task_env(text)
+            result, data = ask(env, "ann", aspect="ok", act=act, about=about)
+            self.assertEqual(data["said"], 'Just what I asked: "{}"'.format(text), (act, about))
+            self.assertEqual((data["granted"], data["known"], data["value"]), (False, False, None), (act, about))
+            self.assertFalse(env.world.s.get("approvals"), (act, about))
+            self.assertEqual(stats(env), (0, 0, 0))
+            legacy = json.loads(env.step("ask", "ann", topic="permission:{}:{}".format(act, about))["message"])
+            self.assertEqual((legacy["granted"], legacy["said"]), (False, data["said"]))
+        relayed = task_env("x", extra={"requests": [{"id": "r1", "from": "ann", "relayed_by": "kim", "t": 0.0,
+                                                     "channel": "in_person", "room": "lab",
+                                                     "text": "Mum says put the red book on the bed"}]})
+        data = ask(relayed, "ann", aspect="ok", act="wrap", about="book_1")[1]
+        self.assertEqual((data["said"], data["granted"]), (dialogue.UNKNOWN, False))        # did she ask at all?
+
+    def test_a_refusal_somebody_modelled_stays_no(self):
+        text = "Put the red book on the bed, please"
+        book = config()["entities"]["book_1"]
+        ann = {"label": "Ann", "role": "adult", "location": "lab", "pos": [4, 3]}
+        cases = [({}, dict(ann, consent=False), "wrap", "book_1"),                # she does not agree
+                 ({}, dict(ann, permissions=["wrap:book_2"]), "wrap", "book_1")]  # the author listed what she allows
+        cases += [(props, ann, act, "book_1") for act in ("pick_up", "discard") for props in (
+            {"private": True}, {"off_limits": True}, {"requires_approval": True}, {"risk": 3}, {"owner": "sam"},
+            {"_addressee": "neighbor_9"})]
+        for props, person, act, about in cases:
+            env = task_env(text, entities={"book_1": dict(book, **props)},
+                           people={"ann": person, "sam": config()["people"]["sam"]})
+            data = ask(env, "ann", aspect="ok", act=act, about=about)[1]
+            self.assertEqual((data["said"], data["granted"], data["value"]), ("No.", False, False), (props, act))
+            self.assertFalse(env.world.s.get("approvals"))
+        # somebody who did not ask speaks for nobody's request
+        data = ask(task_env(text), "kim", aspect="ok", act="wrap", about="book_1")[1]
+        self.assertEqual((data["said"], data["granted"]), ("No.", False))
+
+    def test_the_requester_does_not_agree_to_move_what_they_said_to_leave(self):
+        # "Which of the tubs has expired? Just tell me, leave them where they are." -> may I move it? -> "Yes, as I
+        # asked" (T-ae4fd543d7c772-01), and the approval was stored
+        refused = (("Which of the boxes is empty? Just tell me, leave them where they are.", "box_1"),
+                   ("Which box is empty? Just tell me.", "box_1"),
+                   ("Tidy the table but don't move the green book", "book_3"),
+                   ("Dust the room without touching the box", "box_1"),
+                   ("Leave the box where it is and sweep the floor", "box_1"),
+                   ("Put the green book on the bed. Actually, never mind, don't touch it.", "book_3"),
+                   ("Put all the books on the bed except the green one", "book_3"),
+                   ("Put everything on the bed but the green book", "book_3"))
+        agreed = (("Tidy the table but don't move the green book", "table_1"),
+                  ("Carry the box to the hall and leave it on the floor", "box_1"),
+                  ("Put the green book on the bed and don't touch anything else", "book_3"),
+                  ("Don't forget to put the green book on the bed", "book_3"))
+        for perception in ("oracle", "realistic"):
+            for want, cases in ((False, refused), (True, agreed)):
+                for text, about in cases:
+                    env = task_env(text, perception=perception)
+                    env.observe()
+                    handle = about if perception == "oracle" else env.realism.handles.handle(about)
+                    data = ask(env, "ann", aspect="ok", act="move", about=handle)[1]
+                    self.assertIs(data["granted"], want, (text, perception))
+                    self.assertEqual(data["said"], ('Yes, as I asked: "{}"' if want else
+                                                    'Just what I asked: "{}"').format(text))
+                    self.assertEqual(bool(env.world.s.get("approvals")), want, (text, perception))
 
     def test_a_requester_who_is_nobody_by_id_is_an_adult(self):
         # the first id was the default requester: "child_1" for a request her mother made

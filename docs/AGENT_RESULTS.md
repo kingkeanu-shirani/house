@@ -153,7 +153,11 @@ turn into more passes. How the failures ended after the fixes:
 Two counts rose and are not explained yet: refused commands that name "requester", "resident" or "user" (Sonnet 22 to
 56, Haiku 7 to 77; Sonnet's are mostly "That person cannot hear you here" and "That person is not here", with the
 requester in another room), and "No." answers from the requester (Sonnet 2 to 10, Haiku 11 to 15). These counts are
-pattern matches over every step, so treat them as close, not exact.
+pattern matches over every step, so treat them as close, not exact. The "No." answers are explained since: replayed,
+none was authored by a task. 23 of the 25 were the default for a permission nobody modelled ("Biscuit can have two
+treats now." -> may I give the treat? -> "No."), 2 the default for a thing's status; more of them because more
+questions now reach the requester. The requester now says the request again, or that they don't know, and still
+grants nothing (docs/DIALOGUE.md). The table above was measured before that change.
 
 ## Scope check against another benchmark
 

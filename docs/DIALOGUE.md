@@ -46,11 +46,20 @@ ask(target=<person>, topic=<legacy topic>)            the legacy form, unchanged
 * **detail** names a preference slot or the specific point (`fold_style`, `pillow_layout`, `strength`, `care`,
   `rules`, a claim for `said`...). **act** is the verb of an `ok` question: `aspect ok, act pick_up, about <knife>` is
   the canonical form of `permission:pick_up:knife_1` and grants the same approval. With no authored permission
-  (`people.<pid>.permissions`) the answer is "No." -- except from the requester, an adult who consents, about a thing or
-  room their instruction names (a word of it heads one of the names the robot can perceive the thing by; a look-alike
-  only by its group's descriptor), which is not private, off limits, someone else's (`owner`) or behind an approval
-  rule (`requires_approval`, risk >= 3): they say `Yes, as I asked: "<instruction>"` (the condition of a conditional
-  request stays in it), the approval is granted and the question counts unnecessary (`dialogue.requester_consents`). **options** lists candidate
+  (`people.<pid>.permissions`) nothing is granted, with one exception (`dialogue.requester_consents`): the requester,
+  an adult who consents, agrees to a plain handling act (`dialogue.CONSENT_ACTS`: pick up, move, put, carry ...) on a
+  thing or room their instruction names (a word of it heads one of the names the robot can perceive the thing by; a
+  look-alike only by its group's descriptor). They say `Yes, as I asked: "<instruction>"` (the condition of a
+  conditional request stays in it), the approval is granted and the question counts unnecessary. They do not agree
+  about a thing the instruction says to leave alone ("don't move the green book", "without touching the box", "just
+  tell me, leave them where they are"), nor about one that is private, off limits, behind an approval rule
+  (`requires_approval`, risk >= 3) or anyone else's (`owner`, `_owner` or `_addressee` other than them and
+  `household`, whether or not that person lives there).
+  An ungranted question is answered in one of two ways (`granted` is false in both, no approval is stored):
+  "No." when somebody modelled a refusal -- the person does not consent, their authored permissions list leaves this
+  out, or the thing is barred as above -- and for anyone who did not make the request; else nobody modelled it, and
+  the requester says their request again, `Just what I asked: "..."`, `value` null and `known` false
+  (`dialogue.unmodelled_permission`; "I don't know." for a relayed request). **options** lists candidate
   subjects for `which`; the answer's `picked` is the index of the one meant (null: "Neither of those"). For the other
   aspects, options narrow words naming several things: one thing left, the question is about it; several, the person
   asks back among those.
@@ -399,7 +408,8 @@ people domain's history synthesizer emits this op's data (adoption round).
   episode it is the active phase's request (between phases, that of the phase that ended last); a phase without a
   request shows none and its own instruction. One rule (`perception.current_request`) serves `obs.request`,
   `obs.instruction`, `env.request()` and "the requester" of `known_by` and `ask_whom` (`dialogue.requester`: the
-  current request's `from`, else `user_simulator.intent.requester`, else the household's `requester`).
+  current request's `from`, else `user_simulator.intent.requester`, else the household's `requester`: the first adult by
+  id, or the first person of a house without one).
 * `obs.notices` -- only when there are any -- lists the notices stored during the current step (`state.notices`:
   only perceived notices are stored; TIME-EVAL's notice bus), sources translated like any channel and times in whole
   seconds with realistic perception; none while powered down. After `env.phase_done()` only those perceived since
