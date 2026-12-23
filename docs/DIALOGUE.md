@@ -908,11 +908,9 @@ Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor
 | daddy | dad |
 | dish washer | dishwasher |
 | doggy | dog |
-| doorbell | door |
 | duvet | comforter |
 | father | dad |
 | fridge | refrigerator |
-| front door | door |
 | garbage | trash |
 | grandad | grandfather |
 | grandma | grandmother |

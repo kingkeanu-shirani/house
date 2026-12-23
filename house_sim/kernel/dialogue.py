@@ -1301,7 +1301,8 @@ def _route_visitor(state, pid, subject, aspect, detail, act):
     if subject is not None and subject.kind == "person" and subject.id in people and subject.id != pid:
         if people[subject.id].get("at_door") or people[subject.id].get("role") in VISITOR_ROLES:
             return "visitor:" + subject.id
-    if subject is not None and subject.kind == "word" and set(subject.words) & {"door", "guest", "visitor", "caller"}:
+    if subject is not None and subject.kind == "word" and set(subject.words) & {"door", "doorbell", "guest", "visitor",
+                                                                                        "caller"}:
         at_door = sorted(p for p, rec in people.items() if rec.get("at_door"))
         if len(at_door) == 1:
             return "visitor:" + at_door[0]
