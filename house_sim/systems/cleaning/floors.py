@@ -684,14 +684,16 @@ def disinfect_cells(ctx, target):
     w = ctx.w
     rec = w.ent(target)
     floor_target(ctx, target)
-    if ctx.args.get("cells") or ctx.args.get("zone"):
-        chosen, _ = select_cells(ctx, target, {"head_m": 0.02, "reach_m": 1.0}, zone=ctx.args.get("zone"),
-                                 cells=ctx.args.get("cells") or None)
-    else:
-        chosen = sorted(S.floor_soil_cells(rec, threshold=0.0) or [])
+    zone, cells = ctx.args.get("zone"), ctx.args.get("cells")
+    if not cells and not zone:
+        soiled = sorted(S.floor_soil_cells(rec, threshold=0.0) or [])
         if S.realistic(ctx):
             vis = S.floor_visibility(w, target)
-            chosen = [k for k in chosen if vis.get(k) == "visible"]
+            soiled = [k for k in soiled if vis.get(k) == "visible"]
+        cells = [list(S.pk(k)) for k in soiled]
+    chosen = []
+    if cells or zone:
+        chosen, _ = select_cells(ctx, target, {"head_m": 0.02, "reach_m": 1.0}, zone=zone, cells=cells)
     require(chosen, "Name the floor cells to disinfect (cells=[[c,r],...])", "argument")
     return chosen
 
@@ -712,7 +714,7 @@ def disinfect_floor(ctx, target, product, strength, tool, bottle=None):
         return spill_disinfect_text(ctx, product, bottle)
     chosen = disinfect_cells(ctx, target)
     ctx.data["cl_cells"] = len(chosen)
-    classes = {c: p * strength for c, p in M.product_classes(product).items()}
+    classes = E.dispensed_classes(w.ent(tool), product, strength)
     E.react(w, target, classes, cell_faces(chosen))
     pinfo = M.PRODUCTS[product]
     t = S.now(w)
@@ -732,6 +734,7 @@ def treat_carpet_cells(ctx, floor_id, tool):
     rec = floor_target(ctx, floor_id)
     require(w.robot.get("posture") in ("crouching", "kneeling"), "Crouch or kneel to blot the carpet", "precondition")
     chosen, _ = floor_cells_param(ctx, floor_id)
+    S.use_sheets(w, tool, len(chosen))
     method = ctx.args.get("method") or "blot"
     classes = {}
     for product, ml in sorted((w.ent(tool).get("cl_chem") or {}).items()):
@@ -774,14 +777,18 @@ def drop_to_floor(w, rid, composition):
     if not floor:
         return
     key = S.ck(w.robot.get("pos") or (0, 0)) if w.robot["room"] == rid else "0,0"
+    heap = {}           # what a cell covered with it cannot show lies on it as a pile
     for kind, grams in sorted(composition.items()):
         if grams > 0:
-            S.add_cell_soil(w, floor, key, kind, M.level_from_grams(kind, grams, CELL_AREA))
+            room_g = M.grams(kind, 1.0 - float(S.cell_soil(w.ent(floor), key).get(kind, 0.0)), CELL_AREA)
+            S.add_cell_soil(w, floor, key, kind, M.level_from_grams(kind, min(grams, room_g), CELL_AREA))
+            heap[kind] = grams - room_g
+    add_pile(w, rid, S.pk(key), heap)
 
 
 def wet_cells_near(w, floor_id, source, mm):
     rid = w.ent(floor_id)["location"]
-    _, cells = geometry.anchor(w.s, source)
+    cells = geometry.anchor(w.s, source)[1] if w.root_room(source) == rid else ()     # a door is worked from this side
     room = w.s["rooms"][rid]
     for cell in sorted(geometry.near_cells(cells or [tuple(w.robot.get("pos") or (0, 0))], room)):
         S.set_film(w, rid, S.ck(cell), max(S.film_of(w, rid, S.ck(cell)), mm))
@@ -1508,11 +1515,11 @@ def vacuum(ctx):
     require(rec is not None, "That is not visible here", "perception")
     passes = ctx.args["passes"]
     rid = w.root_room(target) or w.robot["room"]
-    cells = ctx.args.get("cells")
+    cells, pile = ctx.args.get("cells"), None
     if rec.get("category") == "debris":         # a swept pile: vacuum the floor it lies on
         ctx.obj(target, reach=False)
         require(rec.get("pos") and S.floor_of(w, rid), "Sweep the pile out into the open first", "precondition")
-        target, cells = S.floor_of(w, rid), [list(rec["pos"])]
+        pile, target, cells = target, S.floor_of(w, rid), [list(rec["pos"])]
         rec = w.ent(target)
     db = vacuum_db(w, vac)
     consequences = []
@@ -1532,7 +1539,12 @@ def vacuum(ctx):
             noise_event(ctx, rid, db)
             return result
         chosen, skipped = select_cells(ctx, target, hspec, zone=ctx.args.get("zone"), cells=cells)
-        require(chosen, "Nothing reachable to vacuum ({})".format(", ".join(sorted(set(skipped.values()))) or "empty zone"), "precondition")
+        piles = piles_on_cells(w, rid, set(chosen))
+        if pile and not chosen and S.floor_layout(w, rid).get(S.ck(cells[0]), ("open",))[0] == "rug":
+            ctx.obj(pile, touch=True)
+            piles, skipped = [pile], {}         # it lies on the rug, not on the floor under it
+        require(chosen or piles, "Nothing reachable to vacuum ({})".format(
+            ", ".join(sorted(set(skipped.values()))) or "empty zone"), "precondition")
         carpet = is_carpet(rec)
         edges, corners = S.perimeter_cells(w, rid), S.corner_cells(w, rid)
         S.sync_wet(w, rid)
@@ -1566,16 +1578,17 @@ def vacuum(ctx):
                 part[kind] = S.rnd(left)
                 took = level - left
                 if not carpet and mode == "carpet" and kind in ("crumbs", "sand", "litter", "cat_litter"):
-                    scatter = took * 0.15
                     neighbours = sorted(geometry.near_cells([S.pk(key)], room) - {S.pk(key)})
                     if neighbours:
+                        there = float(S.cell_soil(w.ent(target), S.ck(neighbours[0])).get(kind, 0.0))
+                        scatter = min(took * 0.15, 1.0 - there)
                         took -= scatter
-                        S.mut_cell(w, target, S.ck(neighbours[0]))[kind] = S.rnd(M.clamp(S.cell_soil(w.ent(target), S.ck(neighbours[0])).get(kind, 0.0) + scatter))
+                        S.mut_cell(w, target, S.ck(neighbours[0]))[kind] = S.rnd(there + scatter)
                 collected[kind] = collected.get(kind, 0.0) + M.grams(kind, took, CELL_AREA)
             if not carpet and mode == "carpet" and float(soil.get("sand", 0.0)) > 0.15 and M.material(rec).get("abrasion", 1.0) < 0.3:
                 S.damage(w, target, "scratched", 0.2, "beater bar dragged grit over the finish")
             S.sync(w, target)
-        for pile in piles_on_cells(w, rid, set(chosen)):
+        for pile in piles:
             comp = dict(w.ent(pile).get("composition") or {})
             for kind, grams in sorted(comp.items()):
                 comp[kind] = grams * (1.0 - min(1.0, base * suction)) ** passes
@@ -1615,7 +1628,7 @@ def vacuum(ctx):
         elif exhaust:
             settle_room_dust(w, rid, "dust", sum(collected.values()) * 0.3)
             consequences.append("fine dust blew out of the exhaust")
-        summary = "Vacuumed {} cells x{} ({} {})".format(len(chosen), passes, head, mode)
+        summary = "Vacuumed {} cells x{} ({} {})".format(len(chosen) or 1, passes, head, mode)
         if skipped:
             summary += "; skipped {} ({})".format(len(skipped), ", ".join(sorted(set(skipped.values()))))
     else:
@@ -1961,8 +1974,8 @@ def _pour_unread_over(ctx, target, bottle):
             amount = min(amount, float(brec.get("amount_ml", 500.0) or 0.0))
         else:
             amount = min(amount, float(brec.get("liquid_l", 0.0) or 0.0) * 1000.0)
+        classes = E.dispensed_classes(brec, product, strength)
         take_from_bottle(w, bottle, amount)
-        classes = {c: p * min(1.5, strength) for c, p in M.product_classes(product).items()}
         hazard = M.incompatibility(classes, rec.get("chem_classes") or {})
         if hazard:
             S.gas_event(w, w.root_room(target), hazard, target)

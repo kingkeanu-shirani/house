@@ -1200,10 +1200,16 @@ def superheated_eruption(ctx, result):
 
 @after("flush", order=120)
 def after_flush(ctx, result):
-    from .surfaces import toilet_flushed
-    target = ctx.args.get("target")
-    if target in ctx.w.s["entities"] and ctx.w.ent(target).get("toilet"):       # flush also clears a garden hose
-        toilet_flushed(ctx.w, target)
+    from .surfaces import FLUSH_L, toilet_flushed, water_use
+    w, target = ctx.w, ctx.args.get("target")
+    if target not in w.s["entities"] or not w.ent(target).get("toilet"):       # flush also clears a garden hose
+        return
+    rec = w.ent(target)
+    if not isinstance(rec.get("plumb"), dict):      # no tank plumbing refills and meters
+        water_use(w, FLUSH_L)
+    elif (rec.get("last_flush") or {}).get("t") != S.now(w):
+        return                                      # the tank was still empty: nothing ran through the bowl
+    toilet_flushed(w, target)
 
 
 @before("pour", order=120)

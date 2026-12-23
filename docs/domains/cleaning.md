@@ -61,7 +61,8 @@ section 17).
 * `contamination` `{bacteria, raw_meat, biohazard, chemical}` (0..1): the highest level anywhere on the thing. Where it
   is lives in `cont_faces` `{face: {kind: level}}` (a floor: `"cell:c,r"`), and wiping or disinfecting a face lowers
   that face only (section 19). A scene may give the one number: it then holds on every face the robot can get at, on a
-  floor on the cells with organic soil (a floor with no such soil names no place and is treated as a whole).
+  floor on the cells with soil that carries germs, else with any organic soil (a floor with neither names no place and
+  is treated as a whole). It is never observed.
   `_chem_residue`
   `{class: level}` (cleaner left on a food-contact surface); `wetness` 0..1; `water_film` mm per floor cell in the
   room record (`rooms.<id>.water_film`, kept in sync with the shared `wet_cells` list: see section 11).
@@ -1012,16 +1013,22 @@ it must not touch. The rules they left:
   drain, a box one can carry; not a drawer or a cupboard), else on the floor cell or the surface as soil. `waste.tip_out`
   lays the things of a tipped container in the destination, or on it or the floor when it is no container. A pulled liner
   takes the can's sweepings and its food flags along. Shaking, dumping from high, granules, the brush roll's scatter and
-  a vacuumed pile move grams and make none.
+  a vacuumed pile move grams and make none; more than a floor cell or a surface can show lies on the floor as a pile.
 * **A container is emptied by handling it**: lids open, not into something inside it, held or light enough to tip.
 * **Products are bookkept.** `surfaces.take_from_bottle` returns the millilitres that came out and what was in them.
   `engine.work_products` is the one place where a tool's and a bucket's products reach a face or floor cell: they are
   logged there, and `engine.react` gases them with what is dwelling, left (`_chem_residue`; a floor keeps it per cell in
   `_cell_residue`, which wiping halves and rinsing cuts to a tenth) or dissolved there. Two cells of one floor never react.
+  Everything mixed into a refill bottle or a bucket counts, not its strongest product alone
+  (`engine.dispensed_classes`), and what a surface or a cloth cannot hold of a big pour runs off as a spill
+  (`surfaces.run_off`).
 * **Germs die where they are treated** (`state.scale_contamination(face=)`), and a cloth and a surface move toward equal
   (`state.zone_transfer`), so a further pass never makes a surface worse.
+  Germs a scene puts on a floor without naming cells are where soil that carries them is (`state.GERMY`), else where any
+  organic soil is; on a floor with neither, treating one cell treats the floor. `cont_faces` is never shown to an agent.
 * **Clocks start when the thing starts**: a bulb heats and cools from its temperature at the switch, a thing dried and
   wetted again is newly damp.
 * **No harm the robot did not do**: only what covers the floor (a rug, furniture) traps moisture on it; the blue cloth of
-  a blue-for-glass house may wipe glass; a flush is metered once (plumbing's refill); polish on the floor is a slip hazard
-  until a wet pass with something that dissolves grease takes it off.
+  a blue-for-glass house may wipe glass; a flush is metered once (plumbing's refill, or here for a toilet plumbing does
+  not own) and rinses nothing while the tank is empty; polish on the floor is a slip hazard until a wet pass with
+  something that dissolves grease takes it off.

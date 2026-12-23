@@ -171,6 +171,16 @@ def tool_classes(w, tool):
     return classes
 
 
+def dispensed_classes(rec, product, strength):
+    """{chemistry class: strength} of what comes out of a dispenser: its product and, from a refill bottle or a bucket,
+    everything else mixed into the water."""
+    classes = {c: p * min(1.5, strength) for c, p in M.product_classes(product).items()}
+    if not rec.get("product"):
+        for cls, power in S.solution_classes(rec).items():
+            classes[cls] = max(classes.get(cls, 0.0), power)
+    return classes
+
+
 def react(w, eid, classes, faces):
     """`classes` reach these faces of eid (a floor: "cell:c,r"): toxic gas when they are incompatible with a product
     still on one of them, with what one left there or with the water in it."""

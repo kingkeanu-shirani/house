@@ -862,15 +862,20 @@ def add_contamination(w, eid, kind, amount, faces=None):
     return cont[kind]
 
 
-# soil that carries germs: it marks where a floor is contaminated, and shields germs from a disinfectant
+# soil that shields germs from a disinfectant, and the part of it that carries germs: it marks where a floor is
+# contaminated (only a floor without any of it has its germs in whatever organic soil it has)
 ORGANIC = ("food", "protein", "biohazard", "grease", "garbage_juice", "urine", "mud", "vomit", "bird_droppings")
+GERMY = ("protein", "biohazard", "garbage_juice", "urine", "vomit", "bird_droppings")
+CONT_STEP = 1e-4            # other domains round `contamination` to 4 places: a smaller difference is no change
 
 
 def _contaminated_places(rec):
-    """Where contamination nobody located is: a floor's cells with organic soil, else every face of the thing the robot
-    can get at ([] when that names no place apart: a floor without such soil, a thing with one face)."""
+    """Where contamination nobody located is: a floor's cells with soil that carries germs (else with organic soil),
+    or every face of the thing the robot can get at ([] when that names no place apart: a floor without such soil, a
+    thing with one face)."""
     if is_floor(rec):
-        return ["cell:" + key for key in floor_soil_cells(rec, kinds=ORGANIC)]
+        cells = floor_soil_cells(rec, kinds=GERMY) or floor_soil_cells(rec, kinds=ORGANIC)
+        return ["cell:" + key for key in cells]
     rules = rec.get("faces_access") or {}
     faces = faces_of(rec) + ["side:" + rid for rid in rec.get("connects") or [] if not rec.get("faces")]
     faces = [f for f in dict.fromkeys(faces) if not (rules.get(f) or {}).get("hidden")]
@@ -888,7 +893,7 @@ def locate_contamination(w, eid):
     for part in parts.values():
         for kind, level in part.items():
             top[kind] = max(top.get(kind, 0.0), float(level))
-    if all(abs(cont.get(k, 0.0) - top.get(k, 0.0)) < 1e-9 for k in set(cont) | set(top)):
+    if all(abs(cont.get(k, 0.0) - top.get(k, 0.0)) <= CONT_STEP for k in set(cont) | set(top)):
         return parts
     places = _contaminated_places(rec) or sorted(parts)
     if not places:
@@ -896,7 +901,7 @@ def locate_contamination(w, eid):
     parts = w.mut(eid).setdefault("cont_faces", {})
     for kind in sorted(set(cont) | set(top)):
         level = cont.get(kind, 0.0)
-        if level > top.get(kind, 0.0):
+        if level > top.get(kind, 0.0) + CONT_STEP:
             for face in places:
                 parts.setdefault(face, {})[kind] = level
         else:
