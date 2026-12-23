@@ -965,7 +965,8 @@ def report_gaps(env, task, answers=None, index=None, bindings=None):
             gap = _legacy_gap(idx, env, state, rule, path, answers, get_path, MISSING, judged)
             if gap:
                 gaps.append(gap)
-    for rec in _scored_records(env, rules):
+    # (a typed report of a legacy spec rests on what its reference looked at: tasks/evidence.py)
+    for rec in () if judged else _scored_records(env, rules):
         gap = _typed_gap(idx, env, rec, answers)
         if gap:
             gaps.append(gap)

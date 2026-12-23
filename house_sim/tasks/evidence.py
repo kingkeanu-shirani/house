@@ -42,7 +42,7 @@ from . import perceive
 # answer {field: (level, value)}; before {field: the value it had until it changed by itself}; rule: a wait's until
 Look = namedtuple("Look", "step verb subject answer before rule")
 Commit = namedtuple("Commit", "step action target dest args ids")
-Run = namedtuple("Run", "idx looks commits things roles")       # things {id: {"type", "label", "location", "names"}}
+Run = namedtuple("Run", "idx looks commits things roles")       # things {id: {"type", "label", "on", "names"}}
 Fact = namedtuple("Fact", "subject verb answer before rule others own commit")
 
 ACCESS = ("open", "unlock", "open_cover", "uncover")            # what gives access decides nothing by itself
@@ -51,8 +51,8 @@ CLOSE_LOOKS = ("inspect", "peek", "read")
 NO_LOOK = ("look", "face", "listen", "recall", "remember", "forget", "snapshot", "diff")
 NUMBERED = re.compile(r"_\d+$")
 # what an instruction and a question share without being about the same thing
-COMMON = frozenset("and any are can could for from get give has have her his into its let make not our out please put see "
-                   "that the them there this was what with would you your".split())
+COMMON = frozenset("and any are can could for from get give has have her his into its let make not our out please put "
+                   "see that the them there this was what with would you your".split())
 
 
 # ----- one run ----------------------------------------------------------------------------------------------------
@@ -71,7 +71,8 @@ def run_of(env, bindings=None, trace=None):
 def read_run(idx, start, end, bindings=None, made=()):
     """The Run of an evidence index, from the states the episode began and ended with."""
     entities = dict(end["entities"], **start["entities"])
-    things = {eid: {k: r.get(k) for k in ("type", "label", "location")} for group in (
+    things = {eid: {"type": r.get("type"), "label": r.get("label"),
+                    "on": r.get("location") if r.get("relation") == "on" else None} for group in (
         entities, start.get("people") or {}, start.get("pets") or {}) for eid, r in group.items()}
     for eid, r in entities.items():     # the things its record names: the window a shade covers, a lamp's outlet
         things[eid]["names"] = {v for k, v in r.items() if isinstance(v, str) and v in entities and k != "location" and
@@ -210,11 +211,11 @@ def _form(run, commit, about=None, houses=False):
 
 
 def _concerns(run, subject, commit):
-    """The commit is on the subject, sets what the subject rests on or in (the burner under the pot), or is on what is
-    there for the subject (the shade of the window)."""
+    """The commit is on the subject, sets what the subject rests on (the burner under the pot), or is on what is there
+    for the subject (the shade of the window)."""
     return subject is not None and (subject in commit.ids or subject in (commit.target, commit.dest) or
                                     commit.target is not None and
-                                    (run.things.get(subject) or {}).get("location") == commit.target or
+                                    (run.things.get(subject) or {}).get("on") == commit.target or
                                     any(subject in (run.things.get(i) or {}).get("names", ()) for i in commit.ids))
 
 
@@ -372,7 +373,7 @@ def perceived(run, fact, step, instruction="", eliminate=True):
         return True
     looks = [look for look in run.looks if look.step < step]
     if fact.verb == "ask":
-        on = {fact.subject} | {e for e, r in run.things.items() if r.get("location") == fact.subject}
+        on = {fact.subject} | {e for e, r in run.things.items() if r["on"] == fact.subject}
         if any(look.subject in on for look in looks):
             return True
     elif fact.verb not in CLOSE_LOOKS and any(

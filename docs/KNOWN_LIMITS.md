@@ -98,10 +98,11 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
   * **What the evidence rule for schema 2 and 3 does not see.** It knows only what the reference looked at (a
     reference that acts on what its author knew shows nothing: six were corrected for this) and only acts the
     reference has a counterpart for: the goal reached by another verb on another thing is not judged, nor are reports
-    about people and rooms, what a robot says, or a fact perceived and then ignored. Of several facts about things the
-    acts do not touch, one before the first act and all before the last are enough. A person's answer counts when the
-    question names the thing, or anything of the task, whatever it says. `--check` does not apply the rule (a legacy
-    spec's own mode is mostly oracle perception).
+    about people and rooms, what a robot says, or a fact perceived and then ignored. Of several looks at one thing any
+    one is enough (inspecting the carton, without reading its date). Of several facts about things the acts do not
+    touch, one before the first act and all before the last are enough. A person's answer counts when the question
+    names the thing, or anything of the task, whatever it says. `--check` does not apply the rule (a legacy spec's own
+    mode is mostly oracle perception).
 
 ## 2. The house model
 

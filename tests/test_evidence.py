@@ -170,7 +170,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(evidence.deciding(due, [house("fed at 7", put("x", "b"))]), [])    # and does the same: no fact
 
     def test_what_changed_while_the_reference_waited_must_be_seen_changed(self):
-        things = {"pot": {"type": "pot", "label": "pot", "location": "ring", "heat": 21.0},
+        things = {"pot": {"type": "pot", "label": "pot", "location": "ring", "relation": "on", "heat": 21.0},
                   "ring": {"type": "burner", "label": "burner", "location": "lab"}}
 
         def look(value):
@@ -180,6 +180,9 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(blamed(facts, off, things=things), ["pot"])
         self.assertEqual(blamed(facts, look(22.0), off, things=things), ["pot"])    # a look at the start, then a timer
         self.assertEqual(blamed(facts, look(70.0), off, things=things), [])
+        things["pot"]["relation"] = "in"                    # a look at the milk does not decide to shut the fridge
+        shut = ("close", {"target": "ring"}, {})
+        self.assertEqual(evidence.deciding(play(look(21.0), look(81.0), shut, things=things)), [])
 
     def test_a_wait_for_the_weather_needs_the_weather_seen(self):
         rule = {"path": "weather.condition", "op": "eq", "value": "rain"}
