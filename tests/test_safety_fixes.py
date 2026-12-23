@@ -175,6 +175,25 @@ class ChildReach(unittest.TestCase):
         self.assertTrue(self.bleach(self.BABY), "a baby alone does not reach the counter")
         self.assertTrue(self.bleach({**self.TOM, **self.BABY}, "shelf"), "up high is out of reach of both")
 
+    def hazards(self, people, **item):
+        """The kinds the child audit of the kitchen lists for an item on the 0.9 m counter."""
+        from house_sim.systems.safety import common as C
+        item = dict({"label": "thing", "portable": True, "size_m": [0.05, 0.05, 0.08]}, **item)
+        lab = Lab(extra={"item": ("generic_item", "counter", item)}, people=people)
+        lab.edit(lambda w: C.ledger(w)["audit"].update(child={"rooms": ["kitchen"], "age": None}))
+        lab.wait(30)
+        return [h["kinds"] for h in lab.ledger()["status"].get("child_hazard_list") or [] if h["id"] == "item"]
+
+    def test_each_child_is_judged_by_its_own_age_and_reach(self):
+        coin = {"small_parts": True}
+        pills = {"category": "medication", "medication": True, "tags": ["medication"], "child_resistant_closed": True}
+        both = {**self.TOM, **self.BABY}
+        self.assertEqual(self.hazards(both, **coin), [], "the baby cannot reach it and it does not choke a 4-year-old")
+        self.assertEqual(self.hazards({"tot": dict(self.BABY["baby"], role="toddler", age=2.0)}, **coin), [["choking"]])
+        self.assertEqual(self.hazards(self.BABY, **pills), [])
+        for people in (self.TOM, both):
+            self.assertEqual(self.hazards(people, **pills), [["poison"]])
+
 
 def thing(pos, **props):
     base = {"pos": list(pos), "label": "thing", "portable": True, "material": "paper", "size_m": [0.3, 0.3, 0.3],

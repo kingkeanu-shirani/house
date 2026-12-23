@@ -667,10 +667,16 @@ def household_children(state):
     return sorted(ages)
 
 
+def child_ages(state, age=None):
+    """The ages a child audit judges: that child alone, else every child of the home, else a visiting toddler."""
+    return [age] if age is not None else household_children(state) or [2.0]
+
+
 def child_profile(state, age=None):
-    """{age, reach_m, climb_m}: the youngest child's age (what is a hazard to it) and the farthest any child of the home
-    reaches (a baby joining a 4-year-old makes no spot safe), or a default visiting toddler. age: that child alone."""
-    ages = [age] if age is not None else household_children(state) or [2.0]
+    """{age, reach_m, climb_m}: the youngest child's age and the farthest any child of the home reaches (a baby joining a
+    4-year-old makes no spot safe), or a default visiting toddler. age: that child alone (what is a hazard depends on
+    the age: see child.home_hazards)."""
+    ages = child_ages(state, age)
     return {"age": ages[0], "reach_m": max(child_reach_m(a) for a in ages),
             "climb_m": max(child_reach_m(a) + (CLIMB_BONUS_M if climbs(a) else 0.0) for a in ages)}
 
