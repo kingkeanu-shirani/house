@@ -14,11 +14,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from house_sim.kernel import evaluation, ledger, plugins
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import MISSING
+from house_sim.kernel.world import WriterLog
 from house_sim.world import make_house, object_record
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -174,6 +176,21 @@ class LintWatchTests(unittest.TestCase):
         finally:
             sys.path.pop(0)
         self.assertEqual(field_census.check(path), [])
+
+    def test_the_census_reads_the_causes_from_the_writer_log(self):
+        """It read env.write_causes, which nothing defines: every physical write was counted as uncaused."""
+        from tools import field_census
+        env = SimpleNamespace(writes=WriterLog(), _baseline={"entities": {}},
+                              world=SimpleNamespace(s={"entities": {"cup_1": {"type": "cup"}}}))
+        env.writes.add("cup_1", "broken", "physical", "physics.settle", 5.0, causes={"robot"})
+        env.writes.add("cup_1", "temperature_c", "physical", "thermal", 5.0)
+        env.writes.add("cup_1", "location", "robot", "place", 4.0)
+        table = {}
+        field_census._harvest(SimpleNamespace(env=env, run="wrong", rows=[
+            ("place", [{"path": "entities.cup_1." + f} for f in ("broken", "temperature_c", "location")])]), table)
+        self.assertEqual({f: (sorted(r["writers"]), r["caused"], r["uncaused"]) for f, r in table.items()},
+                         {"broken": (["physical"], 1, 0), "temperature_c": (["physical"], 0, 1),
+                          "location": (["robot"], 0, 0)})
 
     def test_unclassified_type_properties_are_listed(self):
         sys.path.insert(0, str(ROOT / "tools"))
