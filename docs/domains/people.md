@@ -14,9 +14,10 @@ access rules, medication errors, child safety, household rules).
 
 Code: `house_sim/systems/people/` (package, 22 modules). Types: `house_sim/data/types/people.json` (71 types, 5
 look-alike groups, per-type perception tiers, `view` blocks, file-level field tiers).
-Tests: `tests/test_people.py` (190 tests), `tests/test_people_hardening.py` (section 14) and
-`tests/test_people_integrity.py` (no profit without the work, no charge for harm the robot did not do); pass with
-all domains loaded, with `HOUSE_SIM_STRICT=1` and in isolation with `HOUSE_SIM_DOMAINS=core,people`; also with every deferred physics law forced on).
+Tests: `tests/test_people.py` and `tests/test_people_hardening.py` (section 14) pass with all domains loaded, with
+`HOUSE_SIM_STRICT=1` and in isolation with `HOUSE_SIM_DOMAINS=core,people`; also with every deferred physics law forced
+on. `tests/test_people_integrity.py` (no profit without the work, no charge for harm the robot did not do) needs all
+domains: its scenes have a fire, a dog, a table that tips.
 Examples: `tasks/authored/people__examples.json` (11 specs, all pass `--check` on seeds 0, 1, 2, 41, 97, also with
 forced realistic perception in room and geometric camera mode; 10 build a generation-2 house);
 `tasks/authored/people__perception.json` (4 realistic-perception specs, all pass `--check`, perceivability included,

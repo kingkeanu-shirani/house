@@ -2,7 +2,7 @@
 for harm it did not do. Every case has its honest neighbour: the legitimate way still works and the harm the rule is
 there for is still charged.
 
-Run in isolation:   python -m unittest tests.test_people_integrity
+Run (all domains):  python -m unittest tests.test_people_integrity
 Strict journaling:  HOUSE_SIM_STRICT=1 python -m unittest tests.test_people_integrity
 """
 import unittest
