@@ -2,7 +2,7 @@
 22.6, 22.7, 22.9, 22.10; WP10).
 
 tools/battery_review.py: mechanical checks, who may sign, blind review, the default-fix rule, the review budget, spot-checks.
-tools/evidence_replay.py: change classes, the run fingerprint, carried / stale / overdue, the rolling run and its audit.
+tools/evidence_replay.py: change classes, the run fingerprint, carried / stale / overdue.
 tools/harden_audit.py: the as-if spec and the cost calibration. house_sim/eval: verified_specs takes HARDENED, the manifest in
 the evaluation mode with its drop rate, the episode's finish and idle counterfactual, the chance-corrected column.
 
@@ -765,58 +765,9 @@ class ReplayStatusTests(unittest.TestCase):
         self.assertEqual(out["status"], "overdue")
         self.assertIn("15 days", out["why"])
 
-    def test_counts_as_current_reads_the_carried_block(self):
-        block = {"carried_from": "x", "status": "carried", "last_full": "2026-11-01"}
-        self.assertTrue(replay.counts_as_current({"evidence": block}, "2026-11-10"))
-        self.assertFalse(replay.counts_as_current({"evidence": block}, "2026-11-20"))
-        self.assertFalse(replay.counts_as_current({"evidence": {}}, "2026-11-10"))
-
-    def test_release_gating_and_the_rolling_run(self):
+    def test_release_gating(self):
         self.assertFalse(replay.release_needed(["a"] * 10, 100))
         self.assertTrue(replay.release_needed(["a"] * 11, 100))
-        records = [{"catalog_id": "new", "evidence": {"last_full": "2026-11-02"}},
-                   {"catalog_id": "old", "evidence": {"last_full": "2026-10-01"}},
-                   {"catalog_id": "older", "evidence": {"last_full": "2026-09-01"}}]
-        self.assertEqual(replay.rolling_due(records, "2026-11-03"), ["older", "old"])
-        self.assertEqual(replay.rolling_due(records, "2026-11-03", limit=3), ["older", "old", "new"])
-
-    def test_the_replay_miss_audit(self):
-        old = {"verdict": "HARDENED", "gates": {"G3": True}, "battery": {"runs": [{"family": "B3", "outcome": "fails"}]}}
-        same = copy.deepcopy(old)
-        flipped = dict(copy.deepcopy(old), verdict="FAIL", gates={"G3": False})
-        family = copy.deepcopy(old)
-        family["battery"]["runs"][0]["outcome"] = "passes"
-        out = replay.replay_misses({"a": old, "b": old, "c": old}, {"a": same, "b": flipped, "c": family})
-        self.assertEqual(sorted(out["misses"]), ["b", "c"])
-        self.assertIn("verdict HARDENED -> FAIL", out["misses"]["b"])
-        self.assertIn("gate G3 True -> False", out["misses"]["b"])
-        self.assertTrue(out["carry_suspended"])
-        self.assertFalse(replay.replay_misses({"a": old}, {"a": same})["carry_suspended"])
-
-    def test_the_miss_rate_is_over_fourteen_days_and_suspends_carrying(self):
-        """22.7: above 1 % replay misses over 14 days a replay is not trusted; until the rate is back under it, a simulation
-        change that meets a spec's footprint makes it stale (a full run) instead of carried."""
-        lines = [{"date": "2026-10-01", "ran": ["a", "b"], "carried": ["a", "b"], "misses": {"a": ["x"], "b": ["x"]}},
-                 {"date": "2026-11-01", "ran": ["c", "d"], "carried": ["c", "d", "e"], "misses": {"c": ["verdict"]}},
-                 {"date": "2026-11-02", "ran": ["f"], "carried": [], "misses": {}}]
-        out = replay.miss_rate(lines, "2026-11-03")
-        self.assertEqual((out["misses"], out["audited"]), (1, 2))       # the October line is outside the window
-        self.assertTrue(out["suspended"])
-        self.assertFalse(replay.miss_rate(lines, "2026-11-20")["suspended"])
-        self.assertFalse(replay.miss_rate([], "2026-11-03")["suspended"])
-        from house_sim import audit
-        from house_sim.tasks.verify import spec_hash
-        spec = {"catalog_id": "T-a-01", "schema": 4, "title": "x"}
-        record = {"spec_hash": spec_hash(spec), "fingerprint": "older", "date": "2026-11-01",
-                  "evidence": bound(spec, footprint=["house_sim/kernel/world.py"], run_fingerprint="d", components=[])}
-        classes = replay.split_classes(["house_sim/kernel/world.py"])
-        same = {"digest": "d"}
-        self.assertEqual(replay.replay_status(record, spec, audit.fingerprint(), "2026-11-03", same,
-                                              ["house_sim/kernel/world.py"], classes)["status"], "carried")
-        out = replay.replay_status(record, spec, audit.fingerprint(), "2026-11-03", same, ["house_sim/kernel/world.py"],
-                                   classes, suspended=True)
-        self.assertEqual(out["status"], "stale")
-        self.assertIn("replay-miss rate", out["why"])
 
 
 class ReplayToolTests(unittest.TestCase):
@@ -839,7 +790,6 @@ class ReplayToolTests(unittest.TestCase):
         self.assertEqual(rows[0]["evidence"]["carried_from"], "code")
         self.assertEqual(rows[0]["evidence"]["carried_to"], "new")
         self.assertEqual(rows[1], legacy)                 # a legacy record is not this tool's
-        self.assertTrue(replay.counts_as_current(rows[0], "2026-11-03"))
         self.assertIsNone(splits.hardened_problem(rows[0], verify.spec_hash(spec), "new", today="2026-11-03"))
         out = replay.run(path, ["house_sim/kernel/ledger.py"], today="2026-11-03", specs={cid: spec}, current="newer")
         self.assertEqual(out["stale"], [cid])

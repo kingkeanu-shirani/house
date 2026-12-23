@@ -2643,6 +2643,8 @@ reused while the behaviour it was measured on is unchanged.
 * **Replay-miss audit**: the rolling run compares each carried spec's new full result with the carried one; a changed
   verdict, gate or family outcome is a replay miss. Above 1 % of carried specs over 14 days, the replay adds one run per
   applicable family on the first seed (about 15 CPU-s per spec) until the miss rate is back under 1 %.
+* **Not built** (2026-12-23): the rolling full run and the replay-miss audit. The local release gate that was to run
+  them has left the repository (docs/KNOWN_LIMITS.md).
 * **Exemptions** are keyed on (catalog id, policy, spec hash) and their outcome (10.7): code changes never void them or
   trigger re-review; only an outcome flip to `passes` of a non-exempted policy of the same family does.
 

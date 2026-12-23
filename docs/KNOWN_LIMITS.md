@@ -592,8 +592,10 @@ What the hardened verification does not solve, and what is still open while phas
   6,355 analysis items get one) are drafts, not checked mappings.
 * **Cost**: about 17x today's verification per short spec at the full level, 21x on the catalog mix (22.4);
   reviewer bandwidth for 2,477 new specs is the other bottleneck. Long-horizon specs are checked on fewer seeds.
-* **Evidence reuse is a bet** (22.7): a change that leaves every digest unchanged keeps old evidence for up to 14 days;
-  the rolling full run bounds that.
+* **Evidence reuse is a bet** (22.7): a change that leaves every digest unchanged keeps old evidence for up to 14 days,
+  and nothing measures how often that is wrong: the design's rolling full run and its replay-miss audit are not built.
+  No command stamps a schema-4 record with its evidence block either (`evidence_replay.stamp_evidence` lost its caller
+  with the local release gate), so today no record can be carried or count as HARDENED.
 * **Secrecy rests on one key.** The private stages report "not run (no split key)" until the owner creates the split
   key on the gate machine (decision 10).
 * **Evidence gating depends on realism's model** being right; a realism leak would let a guess through.
