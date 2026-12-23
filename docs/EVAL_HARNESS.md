@@ -70,7 +70,7 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
 | `token_cap` / `cost_cap` / `run_cost_cap` | per-episode tokens, per-episode estimated USD, per-run estimated USD |
 | `invalid_limit` | `--max-consecutive-invalid` refused steps in a row (off by default) |
 | `agent_error` | the agent raised (for LLM agents: provider errors after retries, network disabled, missing key) |
-| `sim_error` | `env.step` raised (simulator defect; the CLI sets `HOUSE_SIM_SAFE=1`, so a defect in an action or its hooks becomes a refused step instead; one in a system or an event still ends the episode here) |
+| `sim_error` | `env.step` raised (simulator defect; the CLI sets `HOUSE_SIM_SAFE=1` so such defects become refused steps) |
 | `harness_error` | the episode could not be built |
 
 **Success** is the environment's evaluation at the end of the episode **and** a declared done
@@ -82,6 +82,10 @@ command (unparseable LLM text, a non-dict, no `action`, a reserved key) is sent 
 `__unparseable__`, so it is refused, counted in `stats.invalid` and replays identically. `invalid_steps` in the record
 is the environment's `stats.invalid` (every refused step). Non-string `target`/`destination` values are JSON-encoded
 like the task runner does; keys starting with `_` are agent annotations and never sent.
+
+`HOUSE_SIM_SAFE=1` covers an action and its hooks: a defect there is a refused step (category `internal`). A defect in
+a system or an event still raises out of `env.step` (it runs while time passes, after the action) and ends the episode
+as `sim_error`.
 
 **Power-down steps** (kernel v3.0 robot body; docs/KERNEL_API.md "v3.0 robot body", docs/PERCEPTION.md
 "Proprioception and the robot's sensors"). Running the pack flat is a consequence, not a refusal: the step that powers

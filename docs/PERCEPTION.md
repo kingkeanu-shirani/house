@@ -303,7 +303,8 @@ observation channels are re-ordered by handle the same way.
   (`Ctx.require_agent`, `Realism.makes_out`; the head turns to them). By name that takes recognising them (the identify
   level); someone who would only be a figure from there is refused like someone who is not there. The approach skill
   walks to a viewpoint first, as for a thing. In a lit room a call (`ask`, `lead`, `evacuate`...) still reaches whoever
-  is in the room by name, seen or not.
+  is in the room by name, seen or not, and the verbs that touch a person (`offer_arm`, `guide`, `dress_assist`...) say
+  "Approach them first" of someone there and "They are not here" of someone who is not.
 * A thing is turned toward, aligned with or placed relative to a person, pet or thing only when the robot perceives it
   (`rotate` face_toward, `align` reference, `arrange` facing and frame): the resulting pose would tell where it is.
 * People and pets in an unlit room (or any room while the cameras are off: privacy mode, a camera switched off or
