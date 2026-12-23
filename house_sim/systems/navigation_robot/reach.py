@@ -23,7 +23,7 @@ from ...kernel import body, geometry
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.plugins import after, before
-from ..core import check_handling, subtree_mass
+from ..core import check_handling, end_offer, require_offered, subtree_mass
 from . import common as C
 from . import hazards as H
 
@@ -212,6 +212,7 @@ def use_reacher(ctx):
     rec = ctx.obj(target, touch=True, reach=False)
     require(rec.get("portable") and rec.get("relation") not in ("attached", "part"), "It is fixed in place", "precondition")
     require(not ctx.holding(target), "Already holding it")
+    owner = require_offered(state, target)
     room, cells = geometry.anchor(state, target)
     require(room == state["robot"]["room"], "Go to the room containing it first", "precondition")
     if cells:
@@ -240,6 +241,7 @@ def use_reacher(ctx):
     for key in ("spos", "pos", "shelf", "revealed"):
         m.pop(key, None)
     m["location"], m["relation"], m["held_hand"] = "robot", "held", hand
+    end_offer(w, target, owner)
     w.robot_m()["hands"][hand] = target
     w.log_move(target, parent, "robot")
     C.log(w, "reacher_retrieved", item=target, height_m=round(height, 2))

@@ -1181,22 +1181,26 @@ def take_hold(ctx, eid, plan, no_hand_text, grip=None):
     return hands, grip
 
 
-def carrier(state, eid):
-    """(the person who holds or wears eid, or the thing it is in or on; what they hold or wear), or (None, None)."""
+def require_offered(state, eid):
+    """What a person holds, wears or has in a bag is taken, by whatever verb, only when they offer it (or the bag).
+    Returns that person, None for a thing nobody carries."""
     entities = state["entities"]
-    while eid in entities:
-        holder = entities[eid].get("location")
-        if holder in state.get("people", {}):
-            return holder, eid
-        eid = holder
-    return None, None
+    carried, holder = eid, entities[eid].get("location")
+    while holder in entities:
+        carried, holder = holder, entities[holder].get("location")
+    if holder not in state.get("people", {}):
+        return None
+    offering = state["people"][holder].get("offering")
+    require(any(entities[e].get("offered") or offering == e for e in (eid, carried)),
+            "They are not offering it; ask first", "social")
+    return holder
 
 
-NOT_OFFERED = "They are not offering it; ask first"
-
-
-def is_offered(state, pid, eid):
-    return bool(state["entities"][eid].get("offered") or state["people"][pid].get("offering") == eid)
+def end_offer(w, eid, pid):
+    """The robot has taken eid (from pid, as require_offered returned it): the offer is used up."""
+    w.mut(eid).pop("offered", None)
+    if pid is not None and w.s["people"][pid].get("offering") == eid:
+        w.person_m(pid)["offering"] = None
 
 
 def _pickup_inverse(ctx, before):
@@ -1223,9 +1227,7 @@ def pick_up(ctx):
     require(not ctx.holding(target), "Already holding it")
     require(record.get("portable"), "It is fixed in place or too large to lift")
     require(record.get("relation") not in ("attached", "part"), "Detach it first")
-    pid, carried = carrier(w.s, target)
-    # what a person holds or wears is taken as receive takes it: when they offer it
-    require(pid is None or is_offered(w.s, pid, target) or is_offered(w.s, pid, carried), NOT_OFFERED, "social")
+    pid = require_offered(w.s, target)
     # TIER1_INTEGRATION 1.5: phys.forces.lift_plan says how it would be lifted (it never raises), the grasp planner
     # what its size allows, and the body enforces the derated capacity (an overload is refused, counted and felt)
     plan = ctx.lift_plan(target, hands="both" if ctx.args.get("grip") == "two_hand" else ctx.args.get("hand"))
@@ -1238,10 +1240,9 @@ def pick_up(ctx):
     m = w.mut(target)
     before = m.get("location")
     before_relation = m.get("relation")
-    for key in ("spos", "pos", "shelf", "revealed", "offered"):
+    for key in ("spos", "pos", "shelf", "revealed"):
         m.pop(key, None)
-    if pid is not None and w.s["people"][pid].get("offering") == target:
-        w.person_m(pid)["offering"] = None
+    end_offer(w, target, pid)
     m["location"], m["relation"] = "robot", "held"
     m["held_hand"] = "both" if len(hands) == 2 else hands[0]
     if grip:
@@ -1465,7 +1466,7 @@ def receive(ctx):
     require(ctx.args.get("destination") in (None, pid), "That person is not holding it")
     person = w.s["people"][pid]
     require(person.get("location") == w.robot["room"], "They are not here")
-    require(is_offered(w.s, pid, target), NOT_OFFERED, "social")
+    require_offered(w.s, target)
     room, cells = geometry.anchor(w.s, pid)
     require(min(geometry.chebyshev(w.robot.get("pos") or [0, 0], c) for c in cells) <= geometry.REACH_CELLS, "Approach the person first")
     ctx.require_arm()               # the body can take it (Ctx.obj's wording: actuators, power, fallen, both arms)
@@ -1483,9 +1484,7 @@ def receive(ctx):
     m["location"], m["relation"], m["held_hand"] = "robot", "held", hand
     if grip:
         m["held_grip"] = grip
-    m.pop("offered", None)
-    if person.get("offering") == target:
-        w.person_m(pid)["offering"] = None
+    end_offer(w, target, pid)
     w.robot_m()["hands"][hand] = target
     if len(hands) == 2:
         # taken by the free hand first, the second hand closes on it at the end of the step (_second_hand), so a

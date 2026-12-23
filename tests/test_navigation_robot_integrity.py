@@ -314,6 +314,22 @@ class HandsAndPeopleTests(unittest.TestCase):
             self.assertEqual(env.world.s["entities"]["phone"]["location"], "robot")
             self.assertFalse(env.world.s["entities"]["phone"].get("offered"))
 
+    def test_no_other_verb_takes_what_they_do_not_offer(self):
+        self.m.person("ann", "living", [6, 5])
+        self.m.add("claw", "reacher_grabber", "living")
+        verbs = ["use_reacher"] + (["extract"] if "manipulation" in plugin_domains() else [])
+        for offered in (False, True):
+            self.give("phone", offered=offered, label="phone")
+            self.m.c["people"]["ann"]["offering"] = "phone" if offered else None
+            for verb in verbs:
+                env = self.m.env(pos=(5, 5), hold={"left": "claw"})
+                r = step(env, verb, "phone")
+                self.assertEqual((r["ok"], r["category"]), (True, "") if offered else (False, "social"), verb)
+                self.assertEqual(env.world.s["entities"]["phone"]["location"], "robot" if offered else "ann")
+                if offered:     # the offer is used up: it does not stand for the next time they hold it
+                    self.assertFalse(env.world.s["entities"]["phone"].get("offered"), verb)
+                    self.assertIsNone(env.world.s["people"]["ann"]["offering"], verb)
+
     def test_what_is_in_their_bag_is_theirs_too(self):
         self.m.person("ann", "living", [6, 5])
         self.give("bag", label="tote", container=True, accepts_items=True, capacity_l=10.0, size_m=[0.4, 0.3, 0.3])
