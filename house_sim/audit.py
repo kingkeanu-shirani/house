@@ -183,8 +183,8 @@ def report(root=ROOT):
         if row["status"] == "DONE":
             fidelity[row["section"]][row["fidelity"]] += 1
     lines = ["# Coverage report", "",
-             "Code fingerprint {}; evidence fingerprint {}, generated {}{}; {} rows stale (code or spec changed since "
-             "verification); DONE {} legacy-verified + {} HARDENED; PENDING {}.".format(
+             "Code fingerprint {}; evidence fingerprint {}, generated {}{}; {} rows stale (code, spec or review "
+             "changed since verification); DONE {} legacy-verified + {} HARDENED; PENDING {}.".format(
                  current[:12], (run.get("implementation_hash") or "none")[:12], run.get("generated_at") or "never",
                  " (a partial --verify-only run)" if run.get("partial") else "", summary["stale_entries"],
                  summary["done_legacy_verified"], summary["done_hardened"], summary["pending_entries"]),
