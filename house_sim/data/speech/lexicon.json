@@ -131,6 +131,7 @@
     "mop": {"base": ["mop"], "past": ["mopped"], "ing": ["mopping"]},
     "vacuum": {"base": ["vacuum", "hoover"], "past": ["vacuumed", "hoovered"], "ing": ["vacuuming"]},
     "fix": {"base": ["fix", "repair"], "past": ["fixed", "repaired"], "ing": ["fixing", "repairing"]},
+    "test": {"base": ["test"], "past": ["tested"], "ing": ["testing"]},
     "check": {"base": ["check", "check on", "inspect", "look at"], "past": ["checked", "checked on", "inspected"],
               "ing": ["checking", "inspecting"]},
     "call": {"base": ["call", "phone", "ring"], "past": ["called", "phoned", "rang"], "ing": ["calling", "phoning"]},

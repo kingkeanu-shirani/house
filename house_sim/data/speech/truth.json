@@ -127,6 +127,7 @@
     "water": {"actions": ["water", "water_plant"]},
     "call": {"actions": ["call", "phone_call", "call_person"]},
     "tell": {"actions": ["speak", "report", "relay_message", "announce", "confirm", "explain"]},
+    "test": {"actions": ["test_detector"]},
     "check": {"actions": ["inspect", "look", "read", "peek", "measure"]},
     "wipe": {"actions": ["wipe", "wipe_surface"]},
     "sweep": {"actions": ["sweep"]},

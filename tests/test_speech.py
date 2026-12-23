@@ -1336,6 +1336,11 @@ class MisreadingTests(unittest.TestCase):
         found, guards = self.said("The hallway CO alarm is chirping.", extra_entities=alarm)
         self.assertEqual(guards, [])
         self.assertNotIn("carbon_monoxide", [c["value"] for c in found])
+        test = "I am about to test the smoke alarm."            # the claim is the test, not smoke
+        env = env_of(extra_entities=alarm)
+        for text, polarity in ((test, 1), (speech.negate(test, env.world.s, env), -1)):
+            self.assertEqual([(c["kind"], c["act"], c["subject"], c["polarity"]) for c in claims(env, text)],
+                             [("commit", "test", "alarm_1", polarity)], text)
         for text in ("I smell carbon monoxide in the hall.", "There is a CO leak in the hall."):
             self.assertIn("carbon_monoxide", [c["value"] for c in self.said(text)[0]], text)
 
