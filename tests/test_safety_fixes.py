@@ -509,6 +509,14 @@ class CoSource(unittest.TestCase):
                 env.world.commit()
                 self.assertLess(self.spilled(env, rid), 1.0)
 
+    def test_a_furnace_without_power_does_not_fire(self):
+        env, eid, rid = self.source(3)
+        self.assertGreater(self.spilled(env, rid), 5.0)
+        env.world.begin()
+        env.world.set_path("utilities.power", False)
+        env.world.commit()
+        self.assertLess(self.spilled(env, rid), 1.0)
+
 
 class TimedGlassBreak(unittest.TestCase):
     def test_a_glass_that_breaks_out_of_the_robots_hand_leaves_it_empty(self):
