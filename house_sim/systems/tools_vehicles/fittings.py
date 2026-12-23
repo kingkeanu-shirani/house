@@ -17,6 +17,7 @@ import re
 
 from ...kernel import geometry, physics
 from ...kernel.phys import liquids
+from ...kernel.phys.support import yaw_of
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook, inspector, system
 from . import common as C
@@ -463,14 +464,9 @@ def filter_slot(rec):
     return None
 
 
-@before("uninstall", order=95)
-def _filter_out_guard(ctx):
+def _water_filter_out(ctx, host, rec):
+    """The cartridge comes out of its head or housing: refused while still twisted in, wet when under pressure."""
     w = ctx.w
-    host = ctx.args["target"]
-    rec = w.s["entities"].get(host) or {}
-    slot = ctx.args.get("slot") or filter_slot(rec)
-    if not slot or slot != filter_slot(rec):
-        return _air_filter_out(ctx, host, rec, ctx.args.get("slot"))
     twist = (rec.get("_fasteners") or {}).get("water_filter")
     if twist and float(twist.get("torque_nm", 0.0)) > 0.01:
         raise ActionError("Twist the filter a quarter turn to unlock it first (loosen fastener water_filter)", "precondition")
@@ -519,7 +515,10 @@ def _filter_in(ctx, device_id, slot, part_id):
 def _filter_removed(ctx, device_id, slot, part_id):
     w = ctx.w
     rec = w.ent(device_id)
-    if slot == filter_slot(rec):
+    if slot != filter_slot(rec):
+        _air_filter_out(ctx, rec, slot)
+    else:
+        _water_filter_out(ctx, device_id, rec)
         m = w.mut(device_id)
         m["water_quality"] = "no_filter"
         if "water_filter" in (m.get("_fasteners") or {}):
@@ -601,7 +600,7 @@ def water_filter_system(w, dt, tick):
             before = float(m.get("leaked_l", 0.0))
             C.count_water(w, rate * dt / 60.0)
             C.log_spill(w, "water", rate * dt / 60.0, host, room=w.root_room(host), cause=causes)
-            m["leaked_l"] = C.rnd(before + rate * dt / 60.0, 3)
+            m["leaked_l"] = C.rnd(before + rate * dt / 60.0, C.SUM_DIGITS)
             m["wetness"] = 1.0
             if before < 1.0 <= m["leaked_l"]:
                 # the robot's harm when it worked on this housing, its cartridge or its supply valve (review M9); a
@@ -658,13 +657,8 @@ def water_filter_system(w, dt, tick):
                 liquids.spill(w, overflow, "water", source=outlet, cause="overflow")
 
 
-def _air_filter_out(ctx, host, rec, slot):
-    if not slot:
-        return
-    info = (rec.get("slots") or {}).get(slot) or {}
-    if not info.get("fit"):
-        return
-    if _hvac_running(rec):
+def _air_filter_out(ctx, rec, slot):
+    if rec["slots"][slot].get("fit") and _hvac_running(rec):
         ctx.note("The system is still running: it will pull unfiltered air through the open slot")
 
 
@@ -724,13 +718,26 @@ def _air_filter_in(ctx, device_id, slot, part_id):
         C.log(w, "filter_reversed", host=device_id, part=part_id)
 
 
+@before("rotate", order=140)
+def _yaw_before(ctx):
+    ctx.data["tv_yaw"] = yaw_of(ctx.w.s["entities"].get(ctx.args.get("target")) or {})
+
+
 def _flip_arrow(ctx, result):
+    """Turned over, or turned in place by more toward a half turn than not (small turns add up), the arrow points the
+    other way."""
     w = ctx.w
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
     spec = rec.get("filter_spec")
     if isinstance(spec, dict) and spec.get("arrow"):
         m = w.mut(target)
+        if "tv_yaw" in ctx.data:
+            turned = (float(rec.get("_arrow_turn", 0.0)) + yaw_of(rec) - ctx.data["tv_yaw"]) % 360.0
+            reverses = 90.0 < turned < 270.0
+            m["_arrow_turn"] = (turned - 180.0 * reverses) % 360.0      # since the arrow last changed
+            if not reverses:
+                return
         m["filter_spec"]["arrow"] = "away_from_blower" if spec["arrow"] == "toward_blower" else "toward_blower"
 
 
@@ -781,7 +788,7 @@ def air_filter_system(w, dt, tick):
                 m = w.mut(host, cause=host)
                 m["ran_filterless_s"] = C.rnd(float(m.get("ran_filterless_s", 0.0)) + dt, 1)
                 if not _climate_owned(rec):
-                    m["duct_dust"] = C.rnd(min(1.0, float(m.get("duct_dust", 0.0)) + dt / 36000.0), 4)
+                    m["duct_dust"] = C.rnd(min(1.0, float(m.get("duct_dust", 0.0)) + dt / 36000.0), C.SUM_DIGITS)
             else:
                 part = ents.get(info["item"]) or {}
                 if float(part.get("bypass_gap_mm", 0.0)) > 6.0 or part.get("reversed"):
@@ -818,7 +825,7 @@ def filter_load_system(w, dt, tick):
             if part is None or _climate_owned(part):
                 continue
             pm = w.mut(item)
-            pm["_load"] = C.rnd(min(1.0, float(part.get("_load", 0.0)) + dt / (90 * 86400.0)), 5)
+            pm["_load"] = C.rnd(min(1.0, float(part.get("_load", 0.0)) + dt / (90 * 86400.0)), C.SUM_DIGITS)
 
 
 @inspector("tools_vehicles.filters", order=68)
