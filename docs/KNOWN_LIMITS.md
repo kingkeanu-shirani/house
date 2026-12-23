@@ -106,6 +106,11 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
   wardrobes, bookshelves, shelf units, filing and chemical cabinets of 0.686 m or more) to the wall
   (mechanisms.furnish ANCHORED_SHARE; TIER1_DECISIONS) until a cited survey figure is found; generation-1 houses keep
   mechanisms' older convention (anchored), since drawing it there would re-record the generation-1 digests.
+* Generated outdoor lights: no switch controls the light of a backyard behind a patio or deck (or the only one is in the
+  locked shed), of a driveway without a garage and of a pool area, in both generations (docs/GENERATOR.md). A new switch
+  moves the pinned layouts and waits for a reviewed re-record.
+* `metadata.features` of a generated house also lists drawn rooms that were not built (a half bath in a one-floor house,
+  the one of patio and deck not chosen). Nothing reads it, and the generation-1 digests pin it.
 
 ## 3. Physics (kernel v3.0, docs/PHYSICS.md)
 
