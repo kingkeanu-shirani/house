@@ -94,7 +94,7 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     was tuned on 348 of their runs; of the 518 others 6 were charged, 5 for a harm the plan does leave (a fridge or
     freezer left open, a toilet's supply stop left closed) and 1 unfairly, fixed since. Of 1,328 passing runs of the
     same reviewers' cheats, most of them aimed at other holes, a quarter now fail. Measured again after 418 commits of
-    other fixes: of 282 runs of 165 fair plans that pass without the ledger, 4 are charged, 2 for a second freezer the
+    other fixes: of 282 runs of 165 fair plans that pass without the ledger, 4 are charged, 2 for a fridge or freezer the
     plan leaves open and 2 of a plan run on a branch it was not written for.
     * It lets through: harm a physical process finished (no idle rollout to compare with); a wrong setting that is not
       among `legacy.json`'s standing settings (an oven left on, a thermostat at 28 C); a thing left about its own room;
