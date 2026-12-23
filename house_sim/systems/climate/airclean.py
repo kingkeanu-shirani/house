@@ -302,7 +302,7 @@ def purifier_tick(w, pid, dt, pm25):
     carbon = bool(layers.get("carbon") or layers.get("combo")) and on and not wrapped
     changes = {"running": on, "power_w": PURIFIER_W.get(mode, 25.0) if on else (0.5 if rec.get("on") else 0.0), "cadr_m3h": C.rnd(cadr, 1)}
     if on:
-        changes["filter_hours"] = C.rnd(C.num(rec.get("filter_hours")) + dt / 3600.0, 4)
+        changes["filter_hours"] = C.rnd(C.num(rec.get("filter_hours")) + dt / 3600.0, 7)
         life = C.num(rec.get("filter_life_h"), 4380.0)
         if changes["filter_hours"] >= life and s.get("filter_indicator") != "replace":
             w.mut(pid, cause=pid)["settings"]["filter_indicator"] = "replace"
@@ -316,7 +316,7 @@ def purifier_tick(w, pid, dt, pm25):
             if layer == "hepa" and not layers.get("prefilter") and len(filters) > 1:
                 k = 3.0
             if not prec.get("shrink_wrapped"):
-                w.mut(f, cause=pid)["dirtiness"] = C.rnd(min(1.0, C.num(prec.get("dirtiness")) + load * k), 5)
+                w.mut(f, cause=pid)["dirtiness"] = C.rnd(min(1.0, C.num(prec.get("dirtiness")) + load * k), 9)
     if any(rec.get(k) != v for k, v in changes.items()):
         w.mut(pid).update(changes)
     if on and not filters:

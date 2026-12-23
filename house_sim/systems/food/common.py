@@ -37,8 +37,12 @@ def name(ctx, eid, default="it"):
     return eid if getattr(ctx.env, "realism", None) is not None else rec.get("label", default)
 
 
+def shut_package(rec):
+    return bool(rec.get("package") and rec.get("openable") and not rec.get("open"))
+
+
 def require_open(rec, what="package", ctx=None, eid=None):
-    if rec.get("package") and rec.get("openable") and not rec.get("open"):
+    if shut_package(rec):
         raise ActionError("Open the {} first".format(name(ctx, eid, what) if ctx is not None and eid else rec.get("label", what)), "precondition")
 
 
@@ -329,6 +333,45 @@ def vessel_reach(ctx, vessel):
     return rec
 
 
+def overflow(w, vessel, fid):
+    """What was just put in a vessel (fid) and does not fit runs over its rim; returns the grams spilled."""
+    if fid == vessel or w.ent(fid).get("relation") != "in":     # (ice in a bowl's water bath is no food of its own)
+        return 0.0
+    rec, cap = w.ent(fid), M.capacity_ml(w.ent(vessel))
+    over, loss = M.vessel_food_ml(w.s, vessel) - cap, 0.0
+    if cap > 0 and over > 1e-6:
+        loss = min(M.qty(rec), over * M.density(rec))
+        kind, phase = M.kind(rec), M.food(rec).get("phase", "solid")
+        M.set_qty(w, fid, M.qty(rec) - loss)
+        M.spill(w, vessel, kind, loss, phase)
+    M.update_fill(w, vessel)
+    return loss
+
+
+def solids_to_drain(w, drain, rec, grams):
+    """Food washed or poured down a drain: anything but a liquid clogs it (food.solids_down_drain), unless the sink has
+    a disposal. Food that merely lies in the sink has gone nowhere."""
+    if (M.food(rec) or {}).get("phase") != "liquid" and not w.ent(drain).get("disposal"):
+        m = w.mut(drain)
+        m["_solids_g"] = round(float(m.get("_solids_g", 0.0)) + float(grams), 1)
+
+
+def scraps(ctx, dest, label, grams, stream, fid):
+    """Trimmings go on or in dest; without one (food worked in the hand, no scraps_to) the free hand keeps them, and
+    with no hand free they fall at the robot's feet."""
+    w = ctx.w
+    if dest in w.s["entities"]:
+        return M.add_scraps(w, dest, label, grams, stream, fid)
+    hand = ctx.free_hand()
+    held = [w.ent(h) for h in w.held_items()]
+    if hand or any(p.get("type") == "prep_scraps" and p.get("waste_stream") == stream and p.get("waste") is True
+                   for p in held):          # (add_scraps joins these)
+        ctx.note("the scraps are in your other hand")
+        return M.add_scraps(w, "robot", label, grams, stream, fid, hand=hand)
+    ctx.note("the scraps fell on the floor")
+    return M.add_scraps(w, w.robot["room"], label, grams, stream, fid)
+
+
 def dims_mm(rec):
     f = M.food(rec) or {}
     if f.get("piece_mm") and int(f.get("pieces", 1) or 1) > 1:
@@ -338,13 +381,20 @@ def dims_mm(rec):
     return [round(float(v) * 1000.0, 1) for v in size[:3]]
 
 
-def set_pieces(w, fid, piece_mm, cut, cv, round_pieces=False, axis=None, extra=None):
+def set_pieces(w, fid, piece_mm, cut, cv, round_pieces=False, axis=None, extra=None, per_unit=None):
+    """Record a cut: pieces of piece_mm, never larger or fewer than what was there before (a coarse cut does not put
+    minced food together again). per_unit: how many pieces each item gives when the cut itself says so (halves,
+    wedges); else the number follows from the volume."""
     rec = w.ent(fid)
     f = rec["food"]
     units = max(1, int(f.get("count", 1) or 1))
     vol_ml = M.volume_ml(rec)
+    present = sorted(dims_mm(rec), reverse=True)
+    piece_mm = list(piece_mm)
+    for rank, i in enumerate(sorted(range(3), key=lambda j: -piece_mm[j])):
+        piece_mm[i] = min(piece_mm[i], present[rank])
     piece_ml = max(0.001, piece_mm[0] * piece_mm[1] * piece_mm[2] / 1000.0)
-    pieces = max(units, int(round(vol_ml / piece_ml)))
+    pieces = max(units, int(f.get("pieces", 1) or 1), units * per_unit if per_unit else int(round(vol_ml / piece_ml)))
     m = w.mut(fid)
     mf = m["food"]
     mf["cut"] = cut

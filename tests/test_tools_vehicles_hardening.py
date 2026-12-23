@@ -669,6 +669,7 @@ class ReadingTests(unittest.TestCase):
         perceive.enable(env)
         handle = env.realism.handles.handle
         ok(self, env.step("loosen", handle("bike"), fastener="front_cap"))
+        ok(self, env.step("loosen", handle("bike"), fastener="front_valve_nut"))      # shut, no air reaches the gauge
         r = ok(self, env.step("check_tire", handle("bike"), part="front", tool=handle("gauge")))
         data = json.loads(r["message"])
         self.assertIn(" bar", data["result"])
@@ -682,6 +683,7 @@ class ReadingTests(unittest.TestCase):
         m = bike_mini()
         env = m.env(room="garage", pos=(2, 1), hold={"right": "gauge"})
         ok(self, env.step("loosen", "bike", fastener="front_cap"))
+        ok(self, env.step("loosen", "bike", fastener="front_valve_nut"))
         self.assertIn(" bar (", ok(self, env.step("check_tire", "bike", part="front", tool="gauge"))["message"])
 
     def test_a_level_on_a_table_gives_angle_readings(self):

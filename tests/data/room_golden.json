@@ -319,6 +319,16 @@
     "the seed-0 reference pin of T-35efe739c7c779-01 after its pilot fix (patio house and adult phone pinned and the yard checked from the patio before locking or reporting) and no other path (golden.py diff of dump --all before and after: 1 of 275 files changed)"
    ],
    "date": "2026-12-14"
+  },
+  {
+   "by": "p1a/textiles",
+   "classes": [
+    "textiles-10 (a hand smooths creases down to 0.25 only): the seed-0 final state of A-8220afe27c03e7-01 has fitted_sheet_2.wrinkled 0.15 -> 0.25 and no other changed leaf; steps and time unchanged",
+    "textiles-12 (a liquid product is used up by the ml): the seed-0 final state of T-cc81e71dc2182e-01 has oxygen_laundry_booster_1.liquid_l 2.5 -> 2.495 and remaining 0.99 -> 1.0; steps and time unchanged",
+    "textiles-20 (a small dryer load leaves its lint on the screen): T-af96a334296669-01 ends with lint_screen_1.soil.lint absent -> 0.0789 and its last wait one 30 s step later (5489.218 -> 5519.218 s); the other changed leaves are what 30 s more does",
+    "the 8 runs (layouts and fixed scripts) and every other spec entry are unchanged"
+   ],
+   "date": "2026-12-23"
   }
  ],
  "modes": [
@@ -1392,7 +1402,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "ba241148437f08401c2fe5eb969c3578fb9ffe4962783dcdd0394f8434be7071",
+   "state": "53cb0155dad7bfd314f8437ef3064830384099fe43f1c5ee1337386f246cdf39",
    "steps": 12,
    "time_s": 213.779
   },
@@ -2918,9 +2928,9 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "efcd2647041394309fa034aa7408f943d947ffb815010ac3e603bc179f0a81b3",
+   "state": "18ab8a06bb9b0ae41d886125fd2c40a3f3bb4eaa633502ddb93c16669729ced9",
    "steps": 19,
-   "time_s": 5489.218
+   "time_s": 5519.218
   },
   "T-b0ab19967436e0-01": {
    "passes": true,
@@ -3060,7 +3070,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "ae0bead0a0f0770040ffbc50a8f91b2545a8b0d4ba53aaad75302e1564a9aba4",
+   "state": "10515b0b5142aca58e252694c2df1898be1e52345c2a303f08dddd7637fae197",
    "steps": 25,
    "time_s": 4763.193
   },

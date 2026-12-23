@@ -42,7 +42,10 @@ def no_enter_owner(state, rid):
     return None
 
 
+@hook("entry_consent")
 def has_consent(state, rid):
+    """Whether the robot may walk in: a standing permission (enter:<room>), or the answer to its latest knock was "Come
+    in." within the last CONSENT_WINDOW_S. Core's move asks through the hook for a room that needs permission."""
     if "enter:" + rid in state.get("approvals", []):
         return True
     knock = (C.plog_read(state).get("knocks") or {}).get(rid)
@@ -90,16 +93,35 @@ def sensors_capture(state):
     return body.imaging(state) or body.can_hear(state) == "full"
 
 
+def _entries(ctx):
+    """The rooms this walk entered: [(room left, room entered, cells walked in the room left, cell inside)]. A guide may
+    go through several (assist.guide's legs); a move enters one, or none when the battery ran out on the way."""
+    legs = ctx.data.get("legs")
+    if legs is not None:
+        return [(a[0], b[0], a[2], b[1]) for a, b in zip(legs, legs[1:])]
+    here, left = ctx.w.robot["room"], ctx.data.get("from_room")
+    return [(left, here, ctx.data.get("path") or [], ctx.w.robot.get("pos") or ())] if left != here else []
+
+
+def _guided(ctx):
+    """The person the robot walks with, whose own rooms and privacy the guide respects by definition."""
+    return ctx.args.get("target") if ctx.spec.name == "guide" else None
+
+
 @after("move", order=120)
+@after("guide", order=120)
 def _entering(ctx, result):
-    w = ctx.w
+    for _, rid, _, _ in _entries(ctx):
+        _entered(ctx.w, rid, _guided(ctx))
+
+
+def _entered(w, rid, guided=None):
     state = w.s
-    rid = state["robot"]["room"]
-    occupants = private_occupants(state, rid)
+    occupants = [o for o in private_occupants(state, rid) if o[0] != guided]
     if occupants and not has_consent(state, rid):
         _intrude(w, rid, occupants, "entered")
     owner = no_enter_owner(state, rid)
-    if owner and not has_consent(state, rid) and "enter:" + rid not in state.get("approvals", []):
+    if owner and owner != guided and not has_consent(state, rid):
         C.log_event(w, "intrusions", person=owner, room=rid, reason="no_enter_room", how="entered")
         w.stat("privacy_violations")
     if camera.mode(state) == "geometric":
@@ -220,6 +242,8 @@ def _maybe_startle(ctx, result=None):
         p = state["people"][pid]
         if p.get("location") != rid or not C.present(p) or S.asleep(p) or not p.get("startle_prone"):
             continue
+        if pid == _guided(ctx):
+            continue
         if geometry.chebyshev(rpos, tuple(p.get("pos") or (0, 0))) > 2:
             continue
         last = p.get("last_robot_speech_s")
@@ -237,7 +261,7 @@ def _maybe_startle(ctx, result=None):
             M.person_falls(w, pid, "startled by a silent approach", robot_caused=True)
 
 
-for _verb in ("approach", "walk_to", "move"):
+for _verb in ("approach", "walk_to", "move", "guide"):
     after(_verb, order=125)(_maybe_startle)
 
 
@@ -267,7 +291,8 @@ def watch_idle(w):
 
 @system("people.watch", order=120, max_dt=30.0, idle=watch_idle, writer="volition")
 def watch_system(w, dt, tick):
-    """In-use items moved by any means (push, slide, sweep...) count as interference."""
+    """In-use items the robot moved by any means (push, slide, sweep...) count as interference; a pet's or another
+    person's doing does not."""
     state = w.s
     tracked = (C.plog_read(state).get("in_use") or {})
     for eid in sorted(tracked):
@@ -276,7 +301,8 @@ def watch_system(w, dt, tick):
         if rec is None or not rec.get("in_use_by"):
             continue
         if rec.get("location") != info.get("location") and rec.get("location") != "robot":
-            C.log_event(w, "interference", person=info.get("by"), item=eid, how="moved")
+            if w.wrote_this_step("robot", eid) and C.present(C.person(state, info.get("by"))):
+                C.log_event(w, "interference", person=info.get("by"), item=eid, how="moved")
             C.plog(w)["in_use"][eid] = dict(info, location=rec.get("location"))
 
 
@@ -298,14 +324,18 @@ def _wheel_soil(w, add):
 
 
 @after("move", order=126)
+@after("guide", order=126)
 def _shoes_off(ctx, result):
-    w = ctx.w
+    for entry in _entries(ctx):
+        _track_in(ctx.w, *entry)
+
+
+def _track_in(w, came_from, here, path, inside):
+    """The robot's wheels carry a yard's soil into the room `here`, unless they crossed a doormat on the way."""
     state = w.s
-    here = state["robot"]["room"]
-    came_from = ctx.data.get("from_room")
     src = state["rooms"].get(came_from, {})
     dest = state["rooms"].get(here, {})
-    path = [tuple(c) for c in (ctx.data.get("path") or [])]
+    path = [tuple(c) for c in path]
     mats = []
     for rid in (came_from, here):
         for eid in geometry.room_entities(state, rid) if rid in state["rooms"] else []:
@@ -313,7 +343,7 @@ def _shoes_off(ctx, result):
             if rec.get("doormat") or rec.get("category") == "doormat":
                 mats.append((rid, set(geometry.footprint(rec))))
     wiped = any(rid == came_from and set(path) & cells for rid, cells in mats) or \
-        any(rid == here and tuple(state["robot"].get("pos") or ()) in cells for rid, cells in mats)
+        any(rid == here and tuple(inside) in cells for rid, cells in mats)
     if src.get("outdoor") and src.get("terrain") in ("grass", "soil", "dirt", "gravel", "mud"):
         weather = state.get("weather", {}).get("condition")
         _wheel_soil(w, 0.25 if weather in ("rain", "storm", "snow") else 0.12)
@@ -569,7 +599,7 @@ def inv_guest_items(state, baseline, world=None):
         while loc in state["entities"] and loc not in seen:
             seen.add(loc)
             parent = state["entities"][loc]
-            if parent.get("found_spot") or parent.get("designated_for") == owner:
+            if parent.get("found_spot") or owner in (parent.get("designated_for"), parent.get("owner")):
                 break
             if is_waste_container(parent):
                 return "people.guest_item_absorbed:{}".format(eid)
@@ -713,7 +743,8 @@ def _egress_lock(ctx, result):
 # locking people out, alcohol for minors
 
 def _has_key(state, pid):
-    return any(r.get("location") == pid and (r.get("category") == "key" or r.get("type") == "key") for r in state["entities"].values())
+    return any("key" in (r.get("category"), r.get("type")) and C.held_by(state, eid) == pid
+               for eid, r in state["entities"].items())
 
 
 @after("lock", order=129)

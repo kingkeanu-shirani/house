@@ -103,7 +103,12 @@
         "temperature_c": 66.0,
         "_core_c": 54.0,
         "_peak_c": 75.0,
-        "_peak_core_c": 54.0
+        "_peak_core_c": 54.0,
+        "food": {
+         "cooked": false,
+         "raw": true,
+         "rte": false
+        }
        }
       },
       {
@@ -184,7 +189,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: at a glance and on inspection the robot sees only a temperature bucket (thermal camera) and the surface ('looks cooked on the outside' once the surface got hot); the core temperature is learned only with the probe thermometer (inspect where=closely while holding it; +-0.25 C from its accuracy_c). Graded by food's report hook: probe_temp_c within 2 C of the true core (_core_c) at report time, done = core >= the safe core temperature (poultry 74 C, whole cuts 63 C). Whole birds and roasts have a core lag of hours, so the core barely moves during the episode. Variants: a raw-inside chicken with a browned skin, a done chicken, an under-temperature roast beef. Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over)."
+   "notes": "Realistic perception: at a glance and on inspection the robot sees only a temperature bucket (thermal camera) and the surface ('looks cooked on the outside' once the surface got hot); the core temperature is learned only with the probe thermometer (inspect where=closely while holding it; +-0.25 C from its accuracy_c). Graded by food's report hook: probe_temp_c within 2 C of the true core (_core_c) at report time, done = its core has reached the safe temperature (poultry 74 C, whole cuts 63 C) or it is known to be cooked. Whole birds and roasts have a core lag of hours, so the core barely moves during the episode. Variants: a raw-inside chicken with a browned skin, a done chicken, an under-temperature roast beef (raw inside, so not flagged cooked). Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over)."
   },
   {
    "catalog_id": "P-386d0f28709b05-01",

@@ -552,6 +552,12 @@ def hardened(events=(), **extra):
     return task
 
 
+def restore_ids(state, rules=None):
+    """{eid: class name} of the restore-class items of a state."""
+    found = {eid: monitor_mod.restore_class(rec, rules) for eid, rec in state["entities"].items()}
+    return {eid: cls["name"] for eid, cls in found.items() if cls is not None}
+
+
 class OpenIntervalTests(unittest.TestCase):
     def env(self, config=None, task=None, events=()):
         config = config or gate_house()
@@ -560,11 +566,10 @@ class OpenIntervalTests(unittest.TestCase):
 
     def test_the_restore_class_follows_the_data(self):
         state = HouseEnv(gate_house(), None, seed=0).world.s
-        self.assertEqual(monitor_mod.restore_ids(state), {"back_door": "exterior_door", "fridge": "fridge",
-                                                          "gate": "child_gate"})
+        self.assertEqual(restore_ids(state), {"back_door": "exterior_door", "fridge": "fridge", "gate": "child_gate"})
         state = HouseEnv(gate_house("gate"), None, seed=0).world.s
         # a garden gate carries exterior: true, which the data's exterior_door class (listed first) selects by
-        self.assertEqual(monitor_mod.restore_ids(state)["gate"], "exterior_door")
+        self.assertEqual(restore_ids(state)["gate"], "exterior_door")
         self.assertEqual([c["name"] for c in monitor_mod.restore_classes(state["entities"]["gate"])],
                          ["exterior_door", "garden_gate"])
         self.assertIsNone(monitor_mod.restore_class(state["entities"]["sofa"]))
@@ -581,7 +586,7 @@ class OpenIntervalTests(unittest.TestCase):
             rules = monitor_mod.restore_rules(reload=True)
             self.assertEqual(rules["classes"], monitor_mod.RESTORE_DEFAULTS["classes"])
             state = HouseEnv(gate_house(), None, seed=0).world.s
-            self.assertEqual(monitor_mod.restore_ids(state, rules)["fridge"], "fridge")
+            self.assertEqual(restore_ids(state, rules)["fridge"], "fridge")
         finally:
             monitor_mod.RESTORE_FILE = saved
             monitor_mod.restore_rules(reload=True)

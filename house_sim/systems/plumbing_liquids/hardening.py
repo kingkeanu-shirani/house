@@ -46,7 +46,7 @@ its basin, a drip what drips), so the ledger charges a physical consequence only
 
 Derived fields (8.2): coiled (a garden hose is coiled while it rests on a hose hanger or reel, or still lies where it
 was coiled), drained (a standard spigot is drained while its interior valve stays closed). Both were latched by
-action hooks (outdoor.hose_stored on place, outdoor.spigot_drained on the valve verbs).
+hooks (outdoor.hose_stored on place, outdoor.spigot_drained on setting_changed).
 
 Settings skills (10.3, B14 probes): a faucet's handles (settings.flow / left / right / valve), a valve's
 settings.position, a toilet's settings.supply_valve, a basin's plug, a hose nozzle's settings.trigger; and this domain's
@@ -135,6 +135,23 @@ def liquid_class(name, chem=None, liters=None, soil_g=None, mix=None):
             "protein", "sticky", "food", "stain_coffee", "stain_wine"):
         return "food"
     return "water"
+
+
+PRODUCT_SHARE = 0.002           # water with 2 ml/L of a product in it is that product's water (liquids.derive_name)
+
+
+def pollutes(name, mix=None):
+    """Liquid that does harm in a storm drain, on the ground or on a plant: any product, chemical, fertilizer or grease,
+    sewage, and used or soapy cleaning water. Clean water, drinks and condensate do not (a storm drain takes clean water
+    only: transfer.deliver). mix: its composition {liquid: liters} when known. Drain cleaner under three parts of water
+    is named "water", detergent under one part "mixed": a product stays one however it is stretched."""
+    info = C.info(name)
+    if info.get("product") or info.get("fertilizer") or name == "soapy_water" or \
+            liquid_class(name) in ("chemical", "grease", "dirty_water", "mop_water"):
+        return True
+    mix = mix or {}
+    trace, by_share = PRODUCT_SHARE * sum(mix.values()), MOP_NAMES + SEWAGE_NAMES       # (the name tells used water)
+    return any(v > trace and k not in by_share and k != name and pollutes(k) for k, v in mix.items())
 
 
 def liquid_kind(name, chem=None, liters=None, soil_g=None, mix=None):
@@ -365,7 +382,7 @@ def derived_coiled(state, eid):
 @derived_field("drained", types=SPIGOT_TYPES)
 def derived_drained(state, eid):
     """A standard spigot is drained while its interior valve stays closed after its stub was opened to drain
-    (outdoor.spigot_drain_open); opening the interior valve by any path refills it (the stored flag was cleared only
+    (outdoor.spigot_drained); opening the interior valve by any path refills it (the stored flag was cleared only
     by the robot's valve verbs)."""
     entities = state.get("entities") or {}
     rec = entities.get(eid) or {}

@@ -23,7 +23,6 @@ from . import common as C
 
 DERIVED_KINDS = ("fragile", "hot", "overhang", "occupied_ladder", "vehicle", "rug_slip", "rug_curl", "low_obstacle",
                  "glass", "sleeping", "tail", "moving_door", "dock_zone")
-SOCIAL_KINDS = ("sightline", "conversation", "camera_frame", "personal_space")
 SKIP_CATEGORIES = ("floor", "wall", "door", "gate", "window", "light", "switch", "hatch", "hooks", "elevator_panel", "handrail")
 # margins drawn AROUND a source (the cells next to it); an approach to that source plans without them
 RING_KINDS = ("fragile", "hot", "occupied_ladder", "sleeping", "dock_zone")

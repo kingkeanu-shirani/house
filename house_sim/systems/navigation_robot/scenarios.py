@@ -32,6 +32,7 @@ from ...kernel.plugins import scenario_helper
 from ...kernel.util import setup_state as _state
 from . import common as C
 from . import measure as M
+from .robots import run_seconds
 
 
 # rooms that serve the same purpose when a layout lacks the named type (apartments often have only a master bedroom,
@@ -245,7 +246,8 @@ def hazard_band(ctx, room=None, room_type=None, kind="wet", exit_to=None, width=
             made.append(_spawn_at(ctx, rid, c, "generic_item", label="broken glass shards", category="shards", floor_hazard="sharp",
                                   hazards=["sharp"], portable=False, ground_layer=False, size_m=[0.5, 0.5, 0.01], mass_kg=0.2, transparent=True))
     elif kind == "rug":
-        made.append(_spawn_at(ctx, rid, chosen[0], "rug", label="unpadded runner", non_slip_pad=False, size_m=[0.5, 0.5, 0.01], **props))
+        rug = dict({"label": "unpadded runner", "non_slip_pad": False, "size_m": [0.5, 0.5, 0.01]}, **props)
+        made.append(_spawn_at(ctx, rid, chosen[0], "rug", **rug))
     elif kind == "fragile":
         made.append(_spawn_at(ctx, rid, chosen[0], "generic_item", label=props.get("label", "tall floor vase"), category="decor", fragile=True,
                               topple_prone=True, blocks_path=True, portable=True, material="ceramic", size_m=[0.3, 0.3, 0.9], mass_kg=6.0, value=300.0))
@@ -1342,6 +1344,10 @@ def robot_vacuum(ctx, room=None, room_type=None, prefer=("living_room",), model=
         rec["docked"] = False
         rec["rv"].update(state=state, docked=False, charging=False, stuck_reason=stuck_reason, error="stuck" if state == "stuck" else None,
                          run_room=rid)
+        if state == "cleaning":
+            rec["rv"]["run_remaining_s"] = run_seconds(ctx.config, rid, rec["rv"])
+            rec["appliance"].update(state="running",
+                                    remaining_s=C.num(rec["appliance"]["programs"]["clean"]["duration_s"]))
     ctx.config["entities"][rv_id] = rec
     out = {"rv": rv_id, "dock": dock, "room": rid}
     made = []

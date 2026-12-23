@@ -497,6 +497,20 @@ class ReportSupportTests(unittest.TestCase):
             labels = perceive.agent_labels(env, task, {})
             self.assertEqual(labels, [] if read else ["perceive:report_unperceived:b_1.label_text"])
 
+    def test_a_boolean_report_needs_its_evidence_too(self):
+        """A yes or no is one coin flip: a guessed True or False was never reported as unperceived, while the same
+        guess as a word or a number was."""
+        for value in (True, False):
+            task = {"success": [{"path": "reports.b_1." + field, "op": "eq", "value": value}
+                                for field in ("plugged_in", "warning")]}
+            env = env_of({"b_1": bottle(None, looks_like=None, label="lamp", plugged_in=value, warning=value)})
+            hb = h(env, "b_1")
+            env.step("approach", hb)
+            env.step("inspect", hb)             # shows that it is plugged in, not the print (a read field)
+            for field in ("plugged_in", "warning"):
+                self.assertTrue(env.step("report", hb, field=field, value=value)["ok"])
+            self.assertEqual(perceive.agent_labels(env, task, {}), ["perceive:report_unperceived:b_1.warning"], value)
+
     def test_typed_measurements_need_the_measurement_first(self):
         task = {"success": [{"report": {"kind": "measurement", "subject": "b_1", "value": 500, "unit": "g",
                                         "tol": 10}}]}
@@ -592,6 +606,17 @@ class DerivationTests(unittest.TestCase):
         self.assertEqual(perceive.derive_support(idx, env, convert, 8.8, 5), (True, ""))
         self.assertFalse(perceive.derive_support(idx, env, convert, 9.4, 5)[0])
         self.assertFalse(perceive.derive_support(idx, env, diff, 0.25, 2, tol=0.005)[0])    # tare read later
+
+    def test_an_input_may_drift_as_much_as_the_knowledge_of_it(self):
+        """A thermometer reading holds within half a degree, a fraction within 0.02 (realism.drift_slack)."""
+        for field, then, near, far in (("temperature_c", 4.0, 4.3, 5.0), ("level", 0.5, 0.51, 0.6)):
+            for now, founded in ((near, True), (far, False)):
+                env, idx = synthetic({"a": box(**{field: then}), "b": box(**{field: 0.0})},
+                                     [("a", field, 1, MEASURE, then, then), ("b", field, 1, MEASURE, 0.0, 0.0)],
+                                     acts=[{"step": 5, "t": 50.0, "action": "report", "ok": True, "args": {},
+                                            "ids": ["a"], "targets": {"a": {"values": {field: now}}}}])
+                spec = {"op": "diff", "of": ["a." + field, "b." + field]}
+                self.assertEqual(perceive.derive_support(idx, env, spec, then, 5)[0], founded, (field, now))
 
     def test_rate_and_duration_need_two_times(self):
         env, idx = synthetic({"tank": box(level=0.5)},

@@ -988,6 +988,7 @@ def left_on(ctx, room=None, forgotten=("toaster_oven", "kettle_warm", "curling_i
         if k:
             ents[k].update(on=True, liquid_l=0.8, temperature_c=70.0, liquid_temp_c=70.0, _intended=False, _intent_obvious=True)
             ents[k]["settings"] = dict(ents[k]["settings"], target="95")
+            ents[k]["kettle"] = dict(ents[k].get("kettle") or {}, keep_warm=True)       # it never clicks off by itself
             out["kettle"] = k
             out["forgotten"].append(k)
     bath = (p.rooms("bathroom") or p.rooms("half_bath") or [None])[0]
@@ -1085,6 +1086,11 @@ def fault(ctx, appliance, kind=None, smoke=False, running=True):
         if akind == "dishwasher":
             rec["_dw"] = dict(rec.get("_dw") or {}, phase="main_wash", released=True, detergent_factor=1.0, start_t=-600.0, canonical="normal")
             rec["open"] = False
+        elif akind == "microwave":
+            # something to heat for the hour it runs: an empty microwave damages itself
+            ctx.placer.inside(appliance, "generic_item", label="measuring jug", material="polypropylene",
+                              category="dish", size_m=[0.15, 0.13, 0.16], mass_kg=0.2, accepts_items=True,
+                              container=True, capacity_l=1.2, liquid_container=True, liquid="water", liquid_l=1.0)
     return {"faulty": appliance, "fault_kind": kind or fk, "noise": noise}
 
 

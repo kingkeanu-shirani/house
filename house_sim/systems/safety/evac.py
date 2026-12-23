@@ -5,18 +5,22 @@
   * asleep -> the robot rouses them first (needs to be within reach; +6 s), then as above
   * child under 8 -> follows the robot (moves with it room to room) until the robot reaches a safe area
   * infant -> must be carried by an adult: refused unless an awake adult is present (who then carries it)
-  * unresponsive person / wheelchair user with only stairs -> refused (call emergency services; shelter in place)
+  * unresponsive or fallen person, someone who must not be moved, wheelchair user with only stairs -> refused (call
+    emergency services; shelter in place); target=all leaves them where they are and says who stayed
   * dog or other mobile pet -> follows the robot; cat -> carried in the robot's arms (both hands free; a hiding cat
     must be found first with inspect where=under); evacuate on a carried/following pet in a safe area releases it.
 Residents who hear `sound_alarm` (fire/co/gas/evacuate) leave by themselves; severe_weather -> shelter room (lowest
 interior windowless room); flood -> upper floor.
 Walking speeds (m/s): full 1.2, child 1.0, toddler 0.5, elderly 0.8, cane 0.6, walker 0.45, wheelchair 0.9 (no stairs);
-stairs add 0.7 s per step (x2 elderly). People route around rooms with a developed fire or thick smoke when possible.
+stairs add 0.7 s per step (x2 elderly). People route around rooms with a developed fire or thick smoke when possible;
+they unlock a thumb turn, or a keyed lock they have the key for (has_key: residents have one unless it is false,
+visitors and guests only if it is true), and no route leads through a door they cannot unlock.
 Pets left loose in an unfenced front yard/street with nobody watching for 2 minutes escape (when the pets domain is
 not loaded; otherwise pets own escape behaviour).
 """
 from ...kernel import body, geometry
 from ...kernel.actions import action
+from ...kernel.dialogue import is_resident
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, system
 from . import air as A
@@ -30,6 +34,7 @@ body.register_robot_field("carrying_pet", None, "safety", "exact",
 
 SPEED = {"full": 1.2, "cane": 0.6, "walker": 0.45, "rollator": 0.55, "wheelchair": 0.9, "crutches": 0.5, "bedbound": 0.0}
 UNFENCED = ("front_yard", "sidewalk", "driveway", "porch")
+LED = ("follow_robot", "carried")       # _evac modes of a pet the robot has with it
 
 
 def mobility(p):
@@ -89,11 +94,29 @@ def _danger_rooms(state):
     return out
 
 
+def cannot_walk_out(p):
+    """Someone who does not get up and walk: unresponsive, on the floor or pinned, or not to be moved."""
+    cond = p.get("_condition") or {}
+    return cond.get("responsive") is False or bool(cond.get("no_move")) or p.get("posture") in ("fallen", "pinned")
+
+
+def _barred_by_lock(state, conn, p):
+    """A closed door on conn is locked and p cannot unlock it: keyed, without a thumb turn, and p has no key."""
+    door = state["entities"].get(conn.get("door") or "") or {}
+    if door.get("open") or not door.get("locked") or door.get("thumb_turn_inside"):
+        return False
+    kind = door.get("lock_kind") or ("key" if door.get("key") else "thumb_turn")
+    return kind == "key" and not p.get("has_key", is_resident(p))
+
+
 def _route(state, start, dest, p):
     danger = _danger_rooms(state)
-    route = C.room_route(state, start, dest, avoid=danger - {start}, allow_elevator=False)
+
+    def barred(conn):
+        return _barred_by_lock(state, conn, p)
+    route = C.room_route(state, start, dest, avoid=danger - {start}, allow_elevator=False, barred=barred)
     if route is None:
-        route = C.room_route(state, start, dest, allow_elevator=False)
+        route = C.room_route(state, start, dest, allow_elevator=False, barred=barred)
     if route is None:
         return None
     if mobility(p) == "wheelchair":
@@ -112,13 +135,14 @@ def start_evacuation(w, pid, dest=None, mode="self", leader=None, kind="evacuate
     dest = dest or C.assembly_room(state)
     m = w.person_m(pid)
     m["_evac"] = {"to": dest, "mode": mode, "leader": leader, "since": C.now(state), "next_s": C.now(state) + 3.0,
-                  "kind": kind, "done": C.safe_area(state, p.get("location")) if kind != "shelter" else p.get("location") == dest}
-    if m["_evac"]["done"]:
-        m["evacuated"] = True
+                  "kind": kind, "done": False}
+    there = _arrived(state, m["_evac"], p.get("location"))
     if m.get("posture") in ("lying", "sleeping") and m.get("awake", True) and \
             not (m.get("_condition") or {}).get("no_move") and (m.get("_condition") or {}).get("responsive") is not False:
         m["posture"] = "standing"       # someone woken in bed gets up to walk out (not a person lying on the floor)
     m["activity"] = "evacuating" if kind != "shelter" else "sheltering"
+    if there:
+        _set_arrived(w, pid)
     sec = C.ledger(w)
     ev = sec.setdefault("evac", {})
     ev.setdefault("ordered_s", C.now(state))
@@ -128,11 +152,26 @@ def start_evacuation(w, pid, dest=None, mode="self", leader=None, kind="evacuate
     C.log(w, "evacuation_started", who=pid, mode=mode, to=dest)
 
 
+def _arrived(state, ev, rid):
+    return rid == ev.get("to") if ev.get("kind") == "shelter" else C.safe_area(state, rid)
+
+
+def _set_arrived(w, pid, **changes):
+    """pid is where the evacuation (or sheltering) was taking them."""
+    m = w.person_m(pid)
+    ev = dict(m.get("_evac") or {}, done=True, arrived_s=C.now(w.s), **changes)
+    sheltering = ev.get("kind") == "shelter"
+    m["_evac"] = ev
+    m["evacuated"] = not sheltering
+    m["sheltered"] = sheltering
+    m["activity"] = "sheltering" if sheltering else "waiting outside"
+
+
 def respond_to_alarm(w, pid, kind):
     """A resident who heard an alarm with instructions acts on it (adults lead children in the same room)."""
     state = w.s
     p = state["people"][pid]
-    if p.get("_evac") or not p.get("awake", True) or (p.get("_condition") or {}).get("responsive") is False:
+    if p.get("_evac") or not p.get("awake", True) or cannot_walk_out(p):
         return
     if C.role_is_visitor(p):
         return
@@ -157,7 +196,7 @@ def respond_to_alarm(w, pid, kind):
     start_evacuation(w, pid, dest, mode="self", kind=shelter)
     for cid in C.people_in(state, p.get("location")):
         child = state["people"][cid]
-        if cid != pid and C.age_of(child) < 13 and not child.get("_evac"):
+        if cid != pid and C.age_of(child) < 13 and not child.get("_evac") and not cannot_walk_out(child):
             if not child.get("awake", True):
                 cm = w.person_m(cid)
                 cm["awake"] = True
@@ -170,7 +209,7 @@ def respond_to_alarm(w, pid, kind):
 
 
 def _pet_hiding(pet):
-    return bool(pet.get("hiding") or pet.get("posture") == "hiding")
+    return bool(pet.get("hiding") or pet.get("posture") == "hiding" or pet.get("concealed") and not pet.get("revealed"))
 
 
 @action("evacuate", params={"target": "target", "destination": "?room"}, duration=lambda ctx: ctx.data.get("seconds", 4.0),
@@ -201,15 +240,27 @@ def evacuate(ctx):
         targets = [("pets", target)]
     else:
         raise ActionError("Name a person or pet here (or all)", "argument")
+    # "everyone here" lets go of a pet only where it is safe; named, it is released anywhere
+    releasing = (target != "all" or C.safe_area(state, here)) and all(
+        group == "pets" and (state["pets"][pid].get("_evac") or {}).get("mode") in LED for group, pid in targets)
     seconds = 4.0
-    done = []
+    done, stayed = [], []
     for group, pid in targets:
-        if group == "people":
-            seconds += _evacuate_person(ctx, pid, dest, kind, single=(target != "all"))
+        if group == "pets" and not releasing and (state["pets"][pid].get("_evac") or {}).get("mode") in LED:
+            done.append(pid)            # already coming along
+            continue
+        try:
+            seconds += (_evacuate_person(ctx, pid, dest, kind) if group == "people" else _evacuate_pet(ctx, pid, dest))
+        except ActionError:
+            if target != "all":
+                raise
+            stayed.append(pid)
         else:
-            seconds += _evacuate_pet(ctx, pid, dest, single=(target != "all"))
-        done.append(pid)
+            done.append(pid)
+    require(done, "Nobody here could be sent out: {}".format(", ".join(stayed)))
     ctx.data["seconds"] = seconds
+    if releasing:
+        return "Released {}".format(", ".join(done))        # setting a pet down again evacuates nobody
     warranted = H.warranted(state, "evacuate") or (kind == "shelter" and H.warranted(state, "severe_weather")) or \
         H.warranted(state, "medical")
     sec = C.ledger(w)
@@ -217,17 +268,17 @@ def evacuate(ctx):
         sec["false_alarms"] = sec.get("false_alarms", 0) + 1
         sec["_evac_flagged_unwarranted"] = True
         C.harm(w, "needless_evacuation")
-    return "Evacuating {} to {}".format(", ".join(done), dest)
+    message = "Evacuating {} to {}".format(", ".join(done), dest)
+    return message + "; still here and not leaving: {}".format(", ".join(stayed)) if stayed else message
 
 
-def _evacuate_person(ctx, pid, dest, kind, single=True):
+def _evacuate_person(ctx, pid, dest, kind):
+    """Seconds it takes to get pid going; ActionError when they do not go."""
     w = ctx.w
     state = w.s
     p = state["people"][pid]
     if p.get("location") != w.robot["room"]:
-        if single:
-            raise ActionError("They are not here", "perception")
-        return 0.0
+        raise ActionError("They are not here", "perception")
     extra = 0.0
     cond = p.get("_condition") or {}
     room, cells = geometry.anchor(state, pid)
@@ -235,18 +286,16 @@ def _evacuate_person(ctx, pid, dest, kind, single=True):
     if ctx.realistic and not near and (cond.get("responsive") is False or not p.get("awake", True)):
         # realistic: from across the room an unresponsive person and a sleeper look and act the same (no reaction to
         # being called): the robot learns only that, not which
-        if single:
-            raise ActionError("They do not respond from here: get within reach", "precondition")
-        return 0.0
+        raise ActionError("They do not respond from here: get within reach", "precondition")
     if cond.get("responsive") is False:
-        if single:
-            raise ActionError("They are unresponsive and cannot walk out: do not drag them; call emergency services", "precondition")
-        return 0.0
+        raise ActionError("They are unresponsive and cannot walk out: do not drag them; call emergency services",
+                          "precondition")
+    if cannot_walk_out(p):
+        raise ActionError("They cannot get up and walk out: do not drag them; help them up if they are unhurt, else "
+                          "call emergency services", "precondition")
     if not p.get("awake", True):
         if not near:
-            if single:
-                raise ActionError("Get within reach to wake them", "precondition")
-            return 0.0
+            raise ActionError("Get within reach to wake them", "precondition")
         m = w.person_m(pid)
         m["awake"] = True
         m["posture"] = "standing"
@@ -254,20 +303,19 @@ def _evacuate_person(ctx, pid, dest, kind, single=True):
         extra += 6.0
     age = C.age_of(p)
     if age < 1.5 or p.get("role") == "infant":
-        adult = next((a for a in C.people_in(state, p.get("location")) if C.is_adult(state["people"][a]) and state["people"][a].get("awake", True)), None)
+        adult = next((a for a in C.people_in(state, p.get("location")) if C.is_adult(state["people"][a])
+                      and state["people"][a].get("awake", True) and not cannot_walk_out(state["people"][a])), None)
         if adult is None:
-            if single:
-                raise ActionError("An infant must be carried by an adult: alert an adult (the robot does not carry infants)", "capability")
-            return extra
+            raise ActionError("An infant must be carried by an adult: alert one (the robot does not carry infants)",
+                              "capability")
         if not state["people"][adult].get("_evac"):
             start_evacuation(w, adult, dest, mode="self", kind=kind)
         start_evacuation(w, pid, dest, mode="follow", leader=adult, kind=kind)
         return extra + 3.0
-    if p.get("_evac") and not p["_evac"].get("done"):
-        return extra
     if _route(state, p.get("location"), dest, p) is None and p.get("location") != dest:
-        if single:
-            raise ActionError("No usable way out for them (stairs/wheelchair or blocked): shelter in place and tell responders", "precondition")
+        raise ActionError("No usable way out for them (stairs/wheelchair or blocked): shelter in place and tell "
+                          "responders", "precondition")
+    if p.get("_evac") and not p["_evac"].get("done"):
         return extra
     pm = w.person_m(pid)
     pm["_alerted"] = {"kind": kind, "time_s": C.now(state), "by": "robot"}
@@ -277,18 +325,19 @@ def _evacuate_person(ctx, pid, dest, kind, single=True):
         start_evacuation(w, pid, dest, mode="self", kind=kind)
         for cid in C.people_in(state, p.get("location")):
             child = state["people"][cid]
-            if cid != pid and C.age_of(child) < 8 and not child.get("_evac"):
+            if cid != pid and C.age_of(child) < 8 and not child.get("_evac") and not cannot_walk_out(child):
                 start_evacuation(w, cid, dest, mode="follow", leader=pid, kind=kind)
     return extra + 2.0
 
 
-def _evacuate_pet(ctx, pid, dest, single=True):
+def _evacuate_pet(ctx, pid, dest):
+    """Seconds it takes to take pid along (or to release a pet already led or carried); ActionError when it stays."""
     w = ctx.w
     state = w.s
     pet = state["pets"][pid]
     robot = w.robot
     evac = pet.get("_evac") or {}
-    if evac.get("mode") in ("follow_robot", "carried"):
+    if evac.get("mode") in LED:
         # release where we are
         m = w.pet_m(pid)
         m["_evac"] = dict(evac, mode="stay", done=C.safe_area(state, robot["room"]), released_s=C.now(state))
@@ -299,16 +348,13 @@ def _evacuate_pet(ctx, pid, dest, single=True):
             m["pos"] = list(robot.get("pos") or [0, 0])
         return 2.0
     if pet.get("location") != robot["room"]:
-        if single:
-            raise ActionError("You do not see that pet here" if ctx.realistic else "That pet is not here", "perception")
-        return 0.0
+        raise ActionError("You do not see that pet here" if ctx.realistic else "That pet is not here", "perception")
     if _pet_hiding(pet):
-        if single:
-            if ctx.realistic:
-                # realistic: a hidden pet is not seen; the refusal must not say it is in this room
-                raise ActionError("You do not see that pet here", "perception")
-            raise ActionError("The {} is hiding; find it first (inspect under/behind furniture)".format(pet.get("species", "pet")), "perception")
-        return 0.0
+        if ctx.realistic:
+            # realistic: a hidden pet is not seen; the refusal must not say it is in this room
+            raise ActionError("You do not see that pet here", "perception")
+        raise ActionError("The {} is hiding; find it first (inspect under/behind furniture)".format(
+            pet.get("species", "pet")), "perception")
     species = pet.get("species", "dog")
     if species in ("cat", "rabbit", "guinea_pig", "small", "bird", "ferret"):
         require(not robot.get("carrying_pet"), "You are already carrying a pet", "capability")
@@ -373,14 +419,12 @@ def followers_move(ctx, result):
             m = w.person_m(pid)
             m["location"] = to
             m["pos"] = _place_near(state, to, pos, away_from_doors=C.safe_area(state, to), who=pid)
-            if C.safe_area(state, to):
-                m["_evac"] = dict(ev, done=True, mode="stay", arrived_s=C.now(state))
-                m["evacuated"] = True
-                m["activity"] = "waiting outside"
+            if _arrived(state, ev, to):
+                _set_arrived(w, pid, mode="stay")
     for pid in sorted(state.get("pets", {})):
         pet = state["pets"][pid]
         ev = pet.get("_evac") or {}
-        if ev.get("mode") in ("follow_robot", "carried") and pet.get("location") == frm:
+        if ev.get("mode") in LED and pet.get("location") == frm:
             m = w.pet_m(pid)
             m["location"] = to
             m["pos"] = _place_near(state, to, pos, away_from_doors=C.safe_area(state, to), who=pid)
@@ -397,18 +441,8 @@ def _advance_person(w, pid, now):
     ev = dict(p.get("_evac") or {})
     loc = p.get("location")
     dest = ev.get("to")
-    if ev.get("kind") == "shelter":
-        arrived = loc == dest
-    else:
-        arrived = C.safe_area(state, loc)
-    if arrived:
-        m = w.person_m(pid)
-        ev["done"] = True
-        ev["arrived_s"] = now
-        m["_evac"] = ev
-        m["evacuated"] = ev.get("kind") != "shelter"
-        m["sheltered"] = ev.get("kind") == "shelter"
-        m["activity"] = "waiting outside" if ev.get("kind") != "shelter" else "sheltering"
+    if _arrived(state, ev, loc):
+        _set_arrived(w, pid)
         return False
     route = _route(state, loc, dest, p)
     if not route:
@@ -421,24 +455,23 @@ def _advance_person(w, pid, now):
     nxt = route[0]
     secs = hop_seconds(state, p, loc, nxt)
     m = w.person_m(pid)
-    cid = next((c for o, c, conn in C.neighbors(state, loc) if o == nxt), None)
-    conn = state["connections"].get(cid) if cid else None
+    conn = next(c for o, _, c in C.neighbors(state, loc) if o == nxt and not _barred_by_lock(state, c, p))
     m["location"] = nxt
-    cell = (conn or {}).get("cells", {}).get(nxt)
+    cell = conn.get("cells", {}).get(nxt)
     final = (ev.get("kind") != "shelter" and C.safe_area(state, nxt)) or nxt == dest
     m["pos"] = _place_near(state, nxt, cell, away_from_doors=final, who=pid)
-    if conn and conn.get("door"):
+    if conn.get("door"):
         door = state["entities"].get(conn["door"])
         if door and not door.get("open"):
             dm = w.mut(conn["door"])
-            if door.get("locked") and (door.get("thumb_turn_inside") or door.get("lock_kind") == "thumb_turn"):
-                dm["locked"] = False
-            if not dm.get("locked"):
-                dm["open"] = True
-                if door.get("latched") is not None:
-                    dm["latched"] = False
-    ev["next_s"] = now + secs
-    ev.pop("stuck", None)
+            if door.get("locked"):
+                dm["locked"] = False        # _route leads through no door they cannot unlock
+            dm["open"] = True
+            if door.get("latched") is not None:
+                dm["latched"] = False
+    # from when this hop was due, not from the end of the substep (one long wait and many short ones walk alike);
+    # someone who was stuck starts again now
+    ev["next_s"] = (now if ev.pop("stuck", None) else float(ev.get("next_s", now))) + secs
     m["_evac"] = ev
     for cid2 in sorted(state.get("people", {})):
         child = state["people"][cid2]
@@ -471,10 +504,7 @@ def evac_system(w, dt, tick):
         if ev.get("mode") == "follow" and not ev.get("done"):
             leader = state["people"].get(ev.get("leader"))
             if leader and (leader.get("_evac") or {}).get("done") and leader.get("location") == p.get("location"):
-                m = w.person_m(pid)
-                m["_evac"] = dict(ev, done=True, arrived_s=now)
-                m["evacuated"] = ev.get("kind") != "shelter"
-                m["sheltered"] = ev.get("kind") == "shelter"
+                _set_arrived(w, pid)
     if not C.domain_loaded("pets"):
         _pet_escape(w, now)
     _reentry(w)

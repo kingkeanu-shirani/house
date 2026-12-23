@@ -178,6 +178,16 @@ def slot_count(state, pet, key):
     return 1 if when < clock.start_of(state) else 0
 
 
+def new_day(state, m, stamp, *counters):
+    """Start a pet's daily counters from 0 when the date changed since they were last written (stamp: the field that
+    keeps the date; before the first write they are the start date's)."""
+    today = C.date_key(state)
+    if m.get(stamp, clock.start_of(state).date().isoformat()) != today:
+        for name in counters:
+            m[name] = 0
+    m[stamp] = today
+
+
 def meal_due(state, pet):
     key, name, _start = current_slot(state, pet)
     if key is None:

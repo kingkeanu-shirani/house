@@ -587,6 +587,9 @@ def sock_pile(ctx, container, pairs=4, orphans=1, owners=None, scramble=True):
         # whose socks these are drawn per seed (WP9's ctx.sample_roles; a sample binding arrives as a list)
         owners = ctx.sample_roles(owners, sorted(config.get("people", {})), name="sock_pile owners")
     owners = owners or sorted(config.get("people", {}))[:2] or [None]
+    if pairs + orphans > len(LOOKALIKES):
+        raise SpecError("sock_pile: {} pairs and {} orphans asked for, only {} different socks exist".format(
+            pairs, orphans, len(LOOKALIKES)))
     socks, pair_list, orphan_list = [], [], []
     designs = list(LOOKALIKES)
     rng.shuffle(designs)
@@ -656,7 +659,8 @@ def pockets(ctx, garment, contents=None, empty=None):
         var = spec.pop("var", None)
         eid = p.make(type_name, pocket, **spec)
         config["entities"][eid]["relation"] = "in"
-        config["entities"][pocket]["looks_empty"] = bool(item.get("flat"))
+        if not item.get("flat"):
+            config["entities"][pocket]["looks_empty"] = False
         out["pocket_items"].append(eid)
         out[var or "pocket_item_{}".format(i)] = eid
     return out

@@ -64,6 +64,7 @@ import sys
 from pathlib import Path
 
 from .cli import hide_arguments
+from .compact import cut_text
 
 FORMAT = "house-viewer-v1"
 REPLAY_FORMATS = ("house-replay-v2", "house-replay-v3")      # kernel/replays.py FORMATS (v3: the compact default)
@@ -241,7 +242,7 @@ def _short(value, limit=VALUE_CHARS):
             text = json.dumps(_round_any(value), sort_keys=True, ensure_ascii=False, default=str)
         except (TypeError, ValueError):
             text = repr(value)
-    return text if len(text) <= limit else text[:limit - 1] + "\u2026"
+    return cut_text(text, limit, mark="\u2026")
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -600,7 +601,8 @@ def _from_log(data, items, name, path, record, private=None):
     if replay is not None:
         # the harness saved the env replay next to the log: re-run from its exact start state and task
         rich = _from_replay(replay, name, path)
-        if len(rich["records"]) == len(records):
+        # the declared end (finish) is a record of the replay, not a command of the log
+        if len([r for r in rich["records"] if not r.get("finish")]) == len(records):
             for mine, logged in zip(rich["records"], records):
                 mine["agent_message"] = logged["agent_message"]
                 mine["wall_s"] = logged["wall_s"]
@@ -645,12 +647,15 @@ def _from_replay(data, name, path):
         if item.get("phase_done"):
             # a multi-phase episode's phase end (HouseEnv.phase_done; not an action): re-run with env.phase_done()
             record.update(phase_done=True, phase=item.get("phase"), next_phase=item.get("next_phase"))
+        # the declared end and a fast-forwarded wait re-run as such too (HouseEnv.replay_step)
+        record.update({key: item[key] for key in ("finish", "fast_forward") if item.get(key)})
         records.append(record)
     perception = data.get("perception") or task.get("perception") or "oracle"
     return {"kind": "replay", "name": name, "path": str(path) if path else None, "meta": meta, "records": records,
             "initial": data.get("initial"), "start_state": data.get("start_state"), "baseline": data.get("baseline"),
             "task": data.get("task"), "seed": normalize_seed(data.get("seed")), "perception": perception,
-            "camera": data.get("camera"),
+            "camera": data.get("camera"), "sensors": data.get("sensors"),
+            "record_observations": data.get("record_observations"),
             "final_evaluation": data.get("evaluation"), "final_hash": data.get("final_hash"),
             "actions_hash": data.get("actions_hash"),
             # kernel v3.0 replays record the physics data version (None: recorded before v3.0)
@@ -1584,24 +1589,12 @@ def _spec_status(spec, verify_spec):
 
 def _live_env(episode, warnings, trace=True):
     from ..kernel.engine import HouseEnv, actions_fingerprint
-    from ..kernel.world import World, clone
     # observe_on_step=True like the harness and HouseEnv.replay: some actions read the known map that observing builds
-    env = HouseEnv(episode["initial"], episode["task"], episode["seed"], trace=trace, observe_on_step=True,
-                   perception=episode["perception"], camera=episode.get("camera"))
+    env = HouseEnv(episode["initial"], episode["task"], episode["seed"], episode.get("sensors"), trace=trace,
+                   observe_on_step=True, perception=episode["perception"], camera=episode.get("camera"))
     env.raw_results = True     # like the task runner: step results keep the raw message and the evaluation
     if episode.get("start_state") is not None:
-        env.world = World(clone(episode["start_state"]), env.registry)
-        env._camera_view = None
-        if env.realism is not None:
-            from ..kernel.realism import Realism
-            env.realism = Realism(env)
-            if hasattr(env, "_note_view"):
-                env._note_view()       # what the cameras saw at the start, as HouseEnv.replay does ...
-            env.observe()              # ... and the observation reset() returned (the handles it issued)
-        if episode.get("baseline") is not None:
-            env._baseline = episode["baseline"]
-        env._replay_start = clone(env.world.s)
-        env._last_score = env.evaluate()["score"]
+        env.begin_replay(episode)
     if episode.get("actions_hash") and episode["actions_hash"] != actions_fingerprint():
         warnings.append("Action definitions changed since this episode was recorded; the re-run may diverge.")
     current = _physics_version()
@@ -1776,10 +1769,8 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
         changes = record.get("changes") if isinstance(record.get("changes"), list) else None
         evaluation, obs = None, None
         if live:
-            command = dict(record.get("command") or {})
             try:
-                # a phase end of a multi-phase episode is HouseEnv.phase_done(), not an action
-                result = env.phase_done() if record.get("phase_done") else env.step(**command)
+                result = env.replay_step(record)
             except Exception as exc:  # noqa: BLE001
                 result = None
                 diverged = "the re-run raised {}".format(type(exc).__name__)
@@ -1931,6 +1922,7 @@ def embed_json(data):
     """JSON text safe inside <script type="application/json"> (no '<', '>' or '&' and no literal URL schemes);
     JSON.parse restores every character exactly."""
     text = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    text = text.encode("utf-8", "backslashreplace").decode("utf-8")     # half a surrogate pair in a refused command
     return (text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
             .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029").replace("://", ":\\/\\/"))
 

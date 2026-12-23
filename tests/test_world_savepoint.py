@@ -98,6 +98,32 @@ class SavepointTests(unittest.TestCase):
         w.rollback()
         self.assertNotEqual(w.s["entities"]["table_1"].get("temperature_c"), 30.0)
 
+    def test_a_released_quiet_write_does_not_override_the_outer_record(self):
+        """The outer layer already holds the whole record: the inner layer's first quiet value (80, itself written
+        after the outer savepoint) was merged on top of it, and rollback_to(outer) gave 80."""
+        w = self.w
+        before = clone(w.s)
+        outer = w.savepoint()
+        w.mut("table_1")["temperature_c"] = 80.0
+        inner = w.savepoint()
+        w.set_quiet("table_1", "temperature_c", 90.0)
+        w.release(inner)
+        w.rollback_to(outer)
+        self.assertEqual(digest(w.s), digest(before))
+
+    def test_a_rolled_back_quiet_write_does_not_hide_a_later_write_from_the_writer_log(self):
+        w = self.w
+        w.rollback()
+        w.begin()
+        w._writer = ("robot", "heat")
+        sp = w.savepoint()
+        w.set_quiet("table_1", "temperature_c", 70.0)
+        w.rollback_to(sp)
+        w.mut("table_1")["temperature_c"] = 90.0
+        w.commit()
+        self.assertTrue(self.env.writes.robot_wrote("table_1", fields=["temperature_c"]))
+        w.begin()
+
     def test_touch_log_cursors_scratch_and_heard_buffer_follow_the_rollback(self):
         w = self.w
         w.mut("box")

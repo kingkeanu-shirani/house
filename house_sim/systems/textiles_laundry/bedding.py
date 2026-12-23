@@ -14,6 +14,7 @@ bed_state (visible on the bed) summarises the layers for authors and agents.
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
+from ...kernel.phys import contain
 from ..core import release_from_hands
 from . import model as M
 from . import signals as S
@@ -114,6 +115,7 @@ def refresh_bed(w, bed):
 
 def lifted_from_bed(w, item, bed):
     rec = w.ent(item)
+    tucked = rec.get("tucked")
     m = w.mut(item)
     removed_pos = rec.get("stack_pos")
     m["stack_pos"] = None
@@ -122,7 +124,7 @@ def lifted_from_bed(w, item, bed):
     m["_pop_at"] = None
     m["tucked"] = []
     m["hospital_corners"] = 0
-    if rec.get("tucked") and rec.get("bed_role") in ("flat", "blanket"):
+    if tucked and rec.get("bed_role") in ("flat", "blanket"):
         M.add_damage(w, item, "corner_torn", 0.2, why="tucked sheet pulled out without untucking")
     if removed_pos is not None:
         rid = M.room_of(w, bed)
@@ -340,14 +342,12 @@ def _dress_duvet(ctx, cover, crec, insert, irec):
     method = ctx.args.get("method")
     require(method in ("inside_out", "stuff"), "Choose method inside_out or stuff", "argument")
     require(ctx.args.get("orientation"), "Say how the duvet is oriented in the cover (orientation lengthwise|crosswise)", "argument")
-    support = irec.get("location")
-    require(support not in w.s["rooms"], "Lay the duvet on a bed or table, not the floor")
+    require(irec.get("location") in w.s["entities"],
+            "Lay the duvet on a bed or table first, not on the floor or in a hand")
     sizes_ok = SIZE_RANK.get(crec.get("bed_size", "queen"), 3) - SIZE_RANK.get(irec.get("bed_size", "queen"), 3)
     require(sizes_ok >= 0, "That insert is bigger than the cover")
     if ctx.holding(cover):
         release_from_hands(w, cover)
-    if ctx.holding(insert):
-        release_from_hands(w, insert)
     corners = 4 if method == "inside_out" else 2
     evenness = 0.95 if method == "inside_out" else 0.6
     if ctx.args.get("orientation") == "crosswise" and abs(M.flat_size(irec)[0] - M.flat_size(irec)[1]) > 0.05:
@@ -424,14 +424,20 @@ def strip_bed(ctx):
 
 def _to_basket(ctx, item, into, why):
     w = ctx.w
+    from .wash import unfold_record
     m = w.mut(item)
     before = m.get("location")
+    unfold_record(m)                # bundled up
     for key in ("spread_on", "stack_pos", "covers", "on_bed", "_pop_at"):
         m.pop(key, None)
     m["corners_seated"] = 0 if m.get("bed_role") in ("fitted", "protector") else m.get("corners_seated")
     m["tucked"] = []
     m["hospital_corners"] = 0
     if into:
+        if w.ent(into).get("container"):
+            fits, reason = contain.fits(w.s, item, into)
+            require(fits, "The bedding does not all go in there ({}); strip into something bigger, or without "
+                          "into".format(reason))
         m["location"], m["relation"] = into, "in" if w.ent(into).get("container") else "on"
         for key in ("pos", "spos", "shelf", "held_hand"):
             m.pop(key, None)
@@ -443,7 +449,6 @@ def _to_basket(ctx, item, into, why):
             m.pop(key, None)
         M.add_soil(w, item, "dust", 0.05)
         w.mut(item)["floor_contact"] = M.now(w)
-    w.mut(item)["folded"] = False
     w.log_move(item, before, into or w.robot["room"])
     # anything hidden inside travels with it
     for child in w.children(item):
