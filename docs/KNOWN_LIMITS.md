@@ -587,6 +587,9 @@ What the hardened verification does not solve, and what is still open while phas
   in the audit's feature list could beat chance; the 200-build balance and tree audits bound the known biases.
 * **The battery shows that the evaluator rejects its policies, not that no policy can win**; it is privileged and per
   seed.
+* **The held-out stage runs the core trial only.** The rate families that VERIFY_HARDENING 16.2 also asks for on
+  held-out seeds (B4 `blind`, B5, B7, B8 `cross`, B11) are not run there; the `heldout_rate_*` values of
+  `data/verify/budget.json` are unused.
 * **Weights, thresholds and the escape prices are judgment** (house_sim/data/verify/escapes.json), to be calibrated
   on the migrated specs; the protect classifier's candidates (house_sim/data/verify/protect_rules.json, 90 % of the
   6,355 analysis items get one) are drafts, not checked mappings.
