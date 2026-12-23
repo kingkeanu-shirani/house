@@ -329,7 +329,9 @@ across the room and reports it sound).
   `_defect`, `_cord_damage`, `_fence_defects`, `_leak`, `_food_odor`); descriptive fields (event, cause, substance,
   product) are scored only against safety truth (`_hazard`, `_defects`, `_odor`, `_true_kind`). `_defects` / `_odor` /
   `_gas_leak` / `_co_source` stored by another domain in another shape are ignored (`common.defect_list`, `odor_of`),
-  never a crash. A typed report (`report kind=...`) is judged as the legacy claim each record makes, in safety's own
+  never a crash. Before a legacy report is called wrong, `@hook("report_confirmed")` `fn(state, target, field, value) ->
+  bool` asks the other domains: a claim one of them knows to be true (a patrol's `anomaly=window_open`) gets no verdict
+  (`correct` null), so it is no false report. A typed report (`report kind=...`) is judged as the legacy claim each record makes, in safety's own
   words on things whose truth it keeps (`inspection._typed_claim`: unlabeled on a chemical, a detector's alarm words, a
   defect word on a thing safety keeps defects for, a safety-class issue as `hazard` on a thing with `_hazard`,
   `_defects`, `_odor` or `_true_kind`; no denials): `findings` only for a record whose thing was inspected or showed
