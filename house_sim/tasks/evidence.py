@@ -24,8 +24,9 @@ its answer could have been another one and the commit would then not have been m
 
 What a look taught that did not differ decides nothing, so a routine inspection of the reference is asked of nobody.
 The robot has perceived a fact by any channel: the same field by whatever command, at a touch or closer for what the
-reference felt, read or measured; another check of the same thing; a person's words about it; the thing asked about
-seen close up; or by elimination, where the things compared were all answered and treated differently.
+reference felt, read or measured; another check of the same thing; the inside of a thing it opened, for what an
+inspect of it showed; a person's words about it; the thing asked about seen close up; or by elimination, where the
+things compared were all answered and treated differently.
 
 shortcut: an act the reference has no counterpart for, or a fact the reference never looked at, is not judged; declare
 answers (schema 4) where that matters.
@@ -77,10 +78,10 @@ def read_run(idx, start, end, bindings=None, made=()):
     for eid, r in entities.items():     # the things its record names: the window a shade covers, a lamp's outlet
         things[eid]["names"] = {v for k, v in r.items() if isinstance(v, str) and v in entities and k != "location" and
                                 not k.startswith("_")}
-    roles = {}
+    roles, places = {}, end.get("rooms") or {}
     for name, value in sorted((bindings or {}).items()):
         for v in value if isinstance(value, list) else [value]:
-            if isinstance(v, str):
+            if isinstance(v, str) and (v in things or v in places):     # (a drawn word is what a commit says)
                 roles.setdefault(v, "{" + name + "}")
     taught = {}
     for (eid, field), found in sorted(idx.fields.items()):
@@ -195,9 +196,9 @@ def _differ(a, run_a, b, run_b):
         json.dumps(_plain(b, run_b.things), sort_keys=True, default=str).lower()
 
 
-def _form(run, commit, about=None, houses=False):
+def _form(run, commit, about=None, houses=False, amounts=True):
     """What a commit does, without its geometry, the thing `about` as "it". houses: comparable between houses, ids as
-    the roles the spec gives them, else as their kind."""
+    the roles the spec gives them, else as their kind. amounts: with its numbers."""
     def name(value):
         if about is not None and value == about:
             return "it"
@@ -207,7 +208,8 @@ def _form(run, commit, about=None, houses=False):
             return run.roles.get(value) or NUMBERED.sub("", value)
         return value
     return json.dumps([commit.action, name(commit.target), name(commit.dest),
-                       {k: name(v) for k, v in commit.args.items()}], sort_keys=True, default=str)
+                       {k: name(v) for k, v in commit.args.items() if amounts or perceive._num(v) is None}],
+                      sort_keys=True, default=str)
 
 
 def _concerns(run, subject, commit):
@@ -219,15 +221,15 @@ def _concerns(run, subject, commit):
                                     any(subject in (run.things.get(i) or {}).get("names", ()) for i in commit.ids))
 
 
-def _treatment(run, subject, houses=False):
+def _treatment(run, subject, houses=False, amounts=True):
     """What was done to the subject."""
-    return {_form(run, c, subject, houses) for c in run.commits if _concerns(run, subject, c)}
+    return {_form(run, c, subject, houses, amounts) for c in run.commits if _concerns(run, subject, c)}
 
 
-def _chosen(run):
+def _chosen(run, amounts=True):
     """What was done to the things the spec names (a house's own doors and lamps are the way there)."""
-    return {_form(run, c, houses=True) for c in run.commits if c.target not in run.things or c.target in run.roles or
-            c.dest in run.roles}
+    return {_form(run, c, houses=True, amounts=amounts) for c in run.commits
+            if c.target not in run.things or c.target in run.roles or c.dest in run.roles}
 
 
 def _kin(run, a, b):
@@ -269,15 +271,16 @@ def _between_houses(run, others, look, commit, own):
     if look.subject is None:
         return set()
     out, kind = set(), (run.things.get(look.subject) or {}).get("type")
-    form = _form(run, commit, look.subject if own else None, houses=True)
+    glancing = look.verb in ("inspect", "peek")     # a tap turned by what the stream looks like is tuned, not decided
+    form = _form(run, commit, look.subject if own else None, True, not glancing)
     for other in others:
         for m in other.looks:
             if m.verb != look.verb or m.subject is None or \
                     other.roles.get(m.subject, m.subject) != run.roles.get(look.subject, look.subject):
                 continue
-            if look.verb in ("inspect", "peek") and (other.things.get(m.subject) or {}).get("type") != kind:
+            if glancing and (other.things.get(m.subject) or {}).get("type") != kind:
                 continue                # another kind of thing looks different, and a glance tells which it is
-            if form not in (_treatment(other, m.subject, houses=True) if own else _chosen(other)):
+            if form not in (_treatment(other, m.subject, True, not glancing) if own else _chosen(other, not glancing)):
                 out |= _unlike(run, look, other, m)
     return out
 
@@ -376,9 +379,12 @@ def perceived(run, fact, step, instruction="", eliminate=True):
         on = {fact.subject} | {e for e, r in run.things.items() if r["on"] == fact.subject}
         if any(look.subject in on for look in looks):
             return True
-    elif fact.verb not in CLOSE_LOOKS and any(
-            look.subject == fact.subject and look.verb not in CLOSE_LOOKS for look in looks):
-        return True
+    elif fact.verb not in CLOSE_LOOKS:
+        if any(look.subject == fact.subject and look.verb not in CLOSE_LOOKS for look in looks):
+            return True
+    elif fact.verb != "read" and any(a.get("ok") and a.get("action") == "open" and a["step"] < step and
+                                     fact.subject in (a.get("ids") or ()) for a in run.idx.acts):
+        return True                     # it opened the thing: what is inside, and how it stands, is in view
     if not eliminate or not fact.others:
         return False
     answers = [fact.answer] + [m.answer for m in fact.others]

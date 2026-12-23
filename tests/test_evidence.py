@@ -169,6 +169,31 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(evidence.deciding(due, [house("no entry", put("x", "b"))]), [])
         self.assertEqual(evidence.deciding(due, [house("fed at 7", put("x", "b"))]), [])    # and does the same: no fact
 
+    def test_opening_a_thing_shows_what_an_inspect_of_it_would(self):
+        def fridge(state, *acts):
+            return play(("inspect", {"target": "a"}, {"a": {"seal": state}}), *acts,
+                        bindings={"fridge": "a", "jar": "x"})
+        in_the_way = fridge("a jar in the way", put("x", "a"), ("close", {"target": "a"}, {}))
+        facts = evidence.deciding(in_the_way, [fridge("fine", ("close", {"target": "a"}, {}))])
+        self.assertEqual(blamed(facts, put("x", "a")), ["a"])
+        self.assertEqual(blamed(facts, ("open", {"target": "a"}, {}), put("x", "a")), [])
+
+    def test_an_amount_tuned_by_looking_is_no_decision_and_a_written_one_is(self):
+        def house(verb, field, value):
+            level = READ if verb == "read" else INSPECT
+            return play((verb, {"target": "x"}, {"x": {field: (level, str(value))}}),
+                        ("set", {"target": "x", "setting": "flow", "value": value}, {}), bindings={"tap": "x"})
+        self.assertEqual(evidence.deciding(house("inspect", "stream", 0.4), [house("inspect", "stream", 0.6)]), [])
+        self.assertTrue(evidence.deciding(house("read", "note", 0.4), [house("read", "note", 0.6)]))
+
+    def test_a_word_the_spec_draws_is_what_was_done_not_who_it_was_done_to(self):
+        def house(slack, fault):
+            return play(("inspect", {"target": "x"}, {"x": {"tank": slack}}),
+                        ("adjust_flapper", {"target": "x", "part": fault}, {}),
+                        bindings={"toilet": "x", "fault": fault})
+        facts = evidence.deciding(house("chain tight", "chain"), [house("water high", "float")])
+        self.assertEqual(blamed(facts, ("adjust_flapper", {"target": "x", "part": "chain"}, {})), ["x"])
+
     def test_what_changed_while_the_reference_waited_must_be_seen_changed(self):
         things = {"pot": {"type": "pot", "label": "pot", "location": "ring", "relation": "on", "heat": 21.0},
                   "ring": {"type": "burner", "label": "burner", "location": "lab"}}

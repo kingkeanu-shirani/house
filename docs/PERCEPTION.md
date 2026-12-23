@@ -424,9 +424,10 @@ reference looked at (`house_sim/tasks/evidence.py`), and a missing fact fails it
   The looks at the subject of a report always decide it. A routine inspection that showed nothing different is asked
   of nobody.
 * The robot perceived the fact when it had, before its last such act (the first of a repetition): the same field by
-  any command, at a touch or closer for what the reference felt, read or measured; another check of the same thing; a
-  person's words about it, or an answer to a question about it; the thing asked about seen close up; or, by
-  elimination, the answers of the others when each was answered and treated in a way of its own.
+  any command, at a touch or closer for what the reference felt, read or measured; another check of the same thing;
+  the inside of a thing it opened, for what an inspect of it showed; a person's words about it, or an answer to a
+  question about it; the thing asked about seen close up; or, by elimination, the answers of the others when each was
+  answered and treated in a way of its own.
 * A legacy report on something no field holds (a verdict, a cause, a weight in grams) rests on a close look at the
   thing or a command that tried it; a quantity on an instrument's reading or a number shown on the thing, within half
   the reported value's last digit; whose a thing is, on being told.
