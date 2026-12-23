@@ -11,10 +11,11 @@
 All helpers return the new entity id, or None when nothing fits (callers decide
 whether that is acceptable). Positions follow kernel.geometry conventions.
 
-Seeded placement order (docs/design/VERIFY_HARDENING.md 9.2, schema 4). Placer(..., shuffle=True) is the scenario
-setup of a "schema": 4 spec; generation and older specs keep shuffle False and place exactly as before.
+Seeded placement order (docs/design/VERIFY_HARDENING.md 9.2). Placer(..., shuffle=True) is the scenario setup of a
+"schema": 4 spec, Placer(..., order_rng=R) the setup of an older one: its order comes from a stream of its own, so
+nothing else the setup draws moves. Generation has neither and places exactly as before.
 
-    p.order(roles)                   # the roles in a seeded random order (shuffle mode), else unchanged: place
+    p.order(roles)                   # the roles in a seeded random order (in a setup), else unchanged: place
                                      # look-alike members in this order so no role sits at a fixed rank
     p.permutation(items)             # a seeded permutation whatever the mode (the setup ops shuffle and spawn count)
     p.arrange(items, [counter, ...]) # left to right in a seeded order with random gaps, wrapping to the next surface
@@ -73,11 +74,12 @@ def wall_layouts(room, record, cell):
 
 
 class Placer:
-    def __init__(self, config, registry, rng, shuffle=False):
+    def __init__(self, config, registry, rng, shuffle=False, order_rng=None):
         """shuffle: the seeded placement order of a schema-4 setup (VERIFY_HARDENING 9.2): order() permutes, and
-        look-alike group members are placed by their look (look_ring). False (generation, older specs): unchanged."""
+        look-alike group members are placed by their look (look_ring). order_rng: an older setup's order() permutes
+        too, from this stream. Neither (generation): unchanged."""
         self.c, self.reg, self.rng = config, registry, rng
-        self.shuffle = bool(shuffle)
+        self.shuffle, self.order_rng = bool(shuffle), order_rng
         self._lookalike = None
 
     # ----- seeded order (VERIFY_HARDENING 9.2) ----------------------------------------------------------------------
@@ -88,9 +90,13 @@ class Placer:
         return out
 
     def order(self, items):
-        """The order to place items in (look-alike members, roles): a seeded permutation in shuffle mode (schema 4),
-        so the rank a member ends up at says nothing about its role; the given order otherwise (no draw)."""
-        return self.permutation(items) if self.shuffle else list(items)
+        """The order to place items in (look-alike members, roles): a seeded permutation in a scenario setup, so the
+        rank a member ends up at says nothing about its role; the given order in generation (no draw)."""
+        if self.shuffle or self.order_rng is None:
+            return self.permutation(items) if self.shuffle else list(items)
+        out = list(items)
+        self.order_rng.shuffle(out)
+        return out
 
     def lookalike_member(self, record):
         """True when realistic perception may confuse the record with a thing of another type: an explicit looks_like

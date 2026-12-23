@@ -55,10 +55,12 @@ Randomisation (docs/design/VERIFY_HARDENING.md 9.2; every draw from the setup RN
                                                                     a whole-second time (a multiple of step_s above min),
                                                                     or null with probability never_p; an event op whose
                                                                     at_s is null is not scheduled
-  "schema": 4 specs (Placer shuffle mode): spawn with count binds var_1 .. var_n to the members in a seeded random
-  order (members are alike, so the rank a role lands at is random); scenario helpers place look-alike members in
-  ctx.placer.order(...) and take role lists through ctx.sample_roles(value, pool) ("random" or a sample binding); a
-  look-alike member, like an unfamiliar thing in every schema, is placed on the floor by its look (Placer.look_ring).
+  In every schema spawn with count binds var_1 .. var_n to the members in a seeded random order (members are alike, so
+  the rank a role lands at is random) and scenario helpers place look-alike members in ctx.placer.order(...); specs
+  below schema 4 draw both from a stream of their own ("order:<catalog_id>:<seed>"), so their other draws stay put.
+  "schema": 4 specs (Placer shuffle mode) also take role lists through ctx.sample_roles(value, pool) ("random" or a
+  sample binding), and a look-alike member, like an unfamiliar thing in every schema, is placed on the floor by its
+  look (Placer.look_ring).
 
 Audit fast path (VERIFY_HARDENING 9.2, 9.7): apply_setup(..., audit=True) builds a house for the 200-build audits.
 Every op that can draw from the setup RNG, bind a name or place a thing runs as in a full build, so the bindings and
@@ -164,7 +166,7 @@ def _phys_sig(record):
     return tuple(record.get(key) for key in _PHYS_SIG)
 
 
-SCHEMA_RANDOM = 4           # specs from this schema on place look-alike members in a seeded order (9.2)
+SCHEMA_RANDOM = 4           # specs from this schema on draw the order of look-alikes from the setup RNG itself (9.2)
 
 
 def spec_schema(spec):
@@ -178,7 +180,9 @@ class SetupCtx:
         self.config, self.reg, self.rng, self.seed, self.spec = config, registry, rng, seed, spec
         self.schema = spec_schema(spec)
         self.audit = bool(audit)          # the audit fast path (apply_setup(..., audit=True))
-        self.placer = Placer(config, registry, rng, shuffle=self.schema >= SCHEMA_RANDOM)
+        cid = spec.get("catalog_id", "custom") if isinstance(spec, dict) else "custom"
+        self.placer = Placer(config, registry, rng, shuffle=self.schema >= SCHEMA_RANDOM,
+                             order_rng=random.Random("order:{}:{}".format(cid, seed)))
         self.bindings = {"seed": seed}
         self.phys_base = {eid: _phys_sig(rec) for eid, rec in config.get("entities", {}).items()}
         self.physics_warnings = []
@@ -351,10 +355,10 @@ def op_spawn(ctx, op):
         created.append(new)
     if "row" in op:
         _place_in_row(ctx, op, created)
-    if count > 1 and ctx.placer.shuffle:
-        # schema 4 (VERIFY_HARDENING 9.2): the members are alike, so binding var_1 .. var_n in a seeded order is placing
-        # them in a seeded order -- the role an author gives var_k lands at a random rank on every ordering
-        created = ctx.placer.permutation(created)
+    if count > 1:
+        # the members are alike (VERIFY_HARDENING 9.2), so binding var_1 .. var_n in a seeded order is placing them in a
+        # seeded order -- the role an author gives var_k lands at a random rank on every ordering
+        created = ctx.placer.order(created)
     if "var" in op:
         if count == 1:
             ctx.bind(op["var"], created[0] if created else None)

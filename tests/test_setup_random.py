@@ -267,8 +267,8 @@ class SampleRolesTests(unittest.TestCase):
 
 
 class PlacerOrderTests(unittest.TestCase):
-    def test_order_permutes_only_in_shuffle_mode(self):
-        for shuffle in (False, True):
+    def test_order_permutes_in_every_setup_and_never_in_generation(self):
+        for shuffle in (False, True):       # False with no stream of its own: the generator's Placer
             rng = random.Random(3)
             placer = Placer(copy.deepcopy(EMPTY), default_registry(), rng, shuffle=shuffle)
             state = rng.getstate()
@@ -277,8 +277,15 @@ class PlacerOrderTests(unittest.TestCase):
                 self.assertNotEqual(rng.getstate(), state)
                 self.assertEqual(sorted(out), list(range(8)))
             else:
-                self.assertEqual(rng.getstate(), state)      # legacy setups draw nothing more
+                self.assertEqual(rng.getstate(), state)      # generated houses draw nothing more
                 self.assertEqual(out, list(range(8)))
+        rng = random.Random(3)
+        state = rng.getstate()
+        placer = Placer(copy.deepcopy(EMPTY), default_registry(), rng, order_rng=random.Random(1))
+        out = placer.order(range(8))
+        self.assertEqual(rng.getstate(), state)              # nor does an older setup, from the stream it shares
+        self.assertEqual(sorted(out), list(range(8)))
+        self.assertNotEqual(out, list(range(8)))
         rng = random.Random(3)
         placer = Placer(copy.deepcopy(EMPTY), default_registry(), rng)
         self.assertEqual(sorted(placer.permutation("abcd")), list("abcd"))
@@ -289,6 +296,17 @@ class PlacerOrderTests(unittest.TestCase):
             spec = {"catalog_id": CID} if schema is None else {"catalog_id": CID, "schema": schema}
             ctx = setup_mod.SetupCtx(copy.deepcopy(EMPTY), default_registry(), random.Random(0), 0, spec)
             self.assertEqual(ctx.placer.shuffle, expected, schema)
+
+    def test_look_alikes_change_places_in_every_schema(self):
+        """A socket number, a tray's place in the row and the sock next to a sock gave the answer away on every seed of
+        a legacy spec (wave 2: H109, H353, H464, D174, D228)."""
+        for schema in (2, 3, 4):
+            seen = set()
+            for seed in range(24):
+                ctx = setup_mod.SetupCtx(copy.deepcopy(EMPTY), default_registry(), random.Random(seed), seed,
+                                         {"catalog_id": CID, "schema": schema})
+                seen.add(tuple(ctx.placer.order(["lamp", "fridge", "heater"])))
+            self.assertEqual(len(seen), 6, schema)
 
 
 class ArrangeTests(_House):
@@ -413,34 +431,31 @@ class SpawnOrderTests(_House):
             ids[b["b_1"]] = ids.get(b["b_1"], 0) + 1
         return counts, ids
 
-    def test_schema_4_roles_land_at_random_ranks_on_a_surface(self):
+    def test_roles_land_at_random_ranks_on_a_surface(self):
         def by_x(config, members, role):
             return sorted(members, key=lambda e: config["entities"][e]["spos"]).index(role)
-        counts, ids = self.ranks(4, {"on": "{counter}"}, by_x)
-        for rank in range(3):
-            self.assertTrue(share_ok(counts.get(rank, 0), len(SEEDS), 3), counts)
-        self.assertEqual(len(ids), 3)
-        counts, ids = self.ranks(3, {"on": "{counter}"}, by_x)
-        self.assertEqual(len(counts), 1)                            # schema 3: the first member at one fixed rank
-        self.assertEqual(list(ids), [BOTTLE + "_1"])
+        for schema in (3, 4):
+            counts, ids = self.ranks(schema, {"on": "{counter}"}, by_x)
+            for rank in range(3):
+                self.assertTrue(share_ok(counts.get(rank, 0), len(SEEDS), 3), (schema, counts))
+            self.assertEqual(len(ids), 3)
 
-    def test_schema_4_roles_in_a_container_and_on_the_floor(self):
+    def test_roles_in_a_container_and_on_the_floor(self):
         def packing(config, members, role):        # sight's in-container packing order (blake2b of the id)
             return sorted(members, key=lambda e: hashlib.blake2b(e.encode("utf-8"), digest_size=8).hexdigest()).index(role)
 
         def scan(config, members, role):           # free_floor_cell's scan order
             return sorted(members, key=lambda e: (config["entities"][e]["pos"][1], config["entities"][e]["pos"][0])).index(role)
         cabinet = [{"op": "find", "var": "cab", "type": "cabinet", "room": "{k}", "pick": "first"}]
-        counts, _ = self.ranks(4, {"in": "{cab}", "shelf": 0}, packing, before=cabinet)
-        for rank in range(3):
-            self.assertTrue(share_ok(counts.get(rank, 0), len(SEEDS), 3), counts)
-        counts, _ = self.ranks(3, {"in": "{cab}", "shelf": 0}, packing, before=cabinet)
-        self.assertEqual(len(counts), 1)                            # schema 3: the same member first every time
+        for schema in (3, 4):
+            counts, _ = self.ranks(schema, {"in": "{cab}", "shelf": 0}, packing, before=cabinet)
+            for rank in range(3):
+                self.assertTrue(share_ok(counts.get(rank, 0), len(SEEDS), 3), (schema, counts))
         counts, _ = self.ranks(4, {"floor": "{k}"}, scan, seeds=range(120))      # floor placement is slower
         for rank in range(3):
             self.assertTrue(share_ok(counts.get(rank, 0), 120, 3), counts)
         counts, _ = self.ranks(3, {"floor": "{k}"}, scan, seeds=range(20))
-        self.assertEqual(counts, {0: 20})                           # schema 3: the first member first in scan order
+        self.assertEqual(set(counts), {0, 1, 2})
 
     def test_a_single_spawn_draws_nothing_more(self):
         ops = KITCHEN + [{"op": "spawn", "var": "b", "type": BOTTLE, "on": "{counter}"},
