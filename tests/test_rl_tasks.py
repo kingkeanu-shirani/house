@@ -18,7 +18,7 @@ from house_sim import audit
 from house_sim.eval import dataset, run, splits
 from house_sim.eval.gym_env import HouseTaskEnv
 from house_sim.generator import disk_cache
-from house_sim.rl import tasks
+from house_sim.rl import gate, tasks
 from house_sim.tasks.verify import spec_hash
 from tools import evidence_replay
 
@@ -122,7 +122,7 @@ class EligibilityTests(unittest.TestCase):
         cls.records = _SAVED["records"]
         cls.ids = [r["catalog_id"] for r in cls.records]
         cls.evidence = {c: {"verified": True, "detail": "current passing evidence"} for c in cls.ids}
-        cls.references = {c: {"passes": True, "steps": 7, "step_budget": 60, "why": ""} for c in cls.ids}
+        cls.references = {c: {"passes": True, "steps": 7, "acts": True, "step_budget": 60, "why": ""} for c in cls.ids}
 
     def rows(self, records=None, evidence=None, references=None, cheats=None, gate=None):
         rows = tasks.eligibility(self.records if records is None else records, evidence or self.evidence,
@@ -133,7 +133,7 @@ class EligibilityTests(unittest.TestCase):
         rows = self.rows()
         self.assertEqual(sorted(rows), sorted(self.ids))
         self.assertEqual(rows[QUICK], {"catalog_id": QUICK, "domain": "manipulation", "risk": 1, "step_budget": 60,
-                                       "reference_steps": 7, "eligible": True, "why": []})
+                                       "reference_steps": 7, "reference_acts": True, "eligible": True, "why": []})
         for cid in tasks.load_splits()["heldout"]:
             self.assertEqual((rows[cid]["eligible"], rows[cid]["why"]), (False, [tasks.HELD_OUT]), cid)
 
@@ -185,13 +185,13 @@ class EligibilityTests(unittest.TestCase):
 
     def test_the_gate_counts_only_when_every_current_row_passes(self):
         record = next(r for r in self.records if r["catalog_id"] == QUICK)
-        good = {"catalog_id": QUICK, "pass": True, "code_fingerprint": audit.fingerprint(),
-                "harness_fingerprint": audit.harness_fingerprint(), "spec_hash": spec_hash(record["spec"])}
+        good = dict(gate.versions(), catalog_id=QUICK, spec_hash=spec_hash(record["spec"]), **{"pass": True})
         for rows, why in (([good, good], []), ([], ["gate: not in the report"]),
                           ([good, dict(good, **{"pass": False})], ["gate: failed"]),
                           ([good, dict(good, **{"pass": "yes"})], ["gate: failed"]),
                           ([dict(good, code_fingerprint="0")], ["gate: stale report"]),
                           ([dict(good, harness_fingerprint="0")], ["gate: stale report"]),
+                          ([dict(good, gate_fingerprint="0")], ["gate: stale report"]),
                           ([dict(good, spec_hash="0"), dict(good, catalog_id="T-x")], ["gate: stale report"]),
                           ([dict(good, code_fingerprint="0", **{"pass": False}), good], []),        # run again since
                           ([dict(good, code_fingerprint="0"), dict(good, **{"pass": False})], ["gate: failed"])):
@@ -202,7 +202,9 @@ class ReferenceRunTests(unittest.TestCase):
     def test_a_reference_is_judged_in_the_episode_the_policy_plays(self):
         spec = next(r["spec"] for r in _SAVED["records"] if r["catalog_id"] == QUICK)
         good = tasks.reference_run(spec, seeds=1)
-        self.assertEqual((good["passes"], good["why"]), (True, ""))
+        self.assertEqual((good["passes"], good["acts"], good["why"]), (True, True, ""))
+        walk = next(r["spec"] for r in _SAVED["records"] if r["catalog_id"] == "T-089c40fb507289-01")
+        self.assertEqual([tasks.reference_run(walk, seeds=1)[key] for key in ("passes", "acts")], [True, False])
         self.assertTrue(0 < good["steps"] <= good["step_budget"], good)
         bad = copy.deepcopy(spec)
         for part in [bad] + list((bad.get("variants") or {}).values() if isinstance(bad.get("variants"), dict)
@@ -388,7 +390,7 @@ class TrainingDataGuardTests(unittest.TestCase):
 
 
 class FingerprintTests(unittest.TestCase):
-    """house_sim/rl trains on the simulator and does not change it: like in house_sim/eval, an edit makes nothing stale."""
+    """house_sim/rl trains on the simulator and does not change it: as in house_sim/eval, an edit makes none stale."""
 
     def test_training_code_does_not_make_the_verification_evidence_stale(self):
         real, read = Path.read_text, []

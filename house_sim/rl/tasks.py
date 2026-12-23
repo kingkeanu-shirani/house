@@ -17,6 +17,7 @@ from pathlib import Path
 
 from ..catalog import ROOT, read_jsonl
 from ..eval import dataset, run, splits
+from .monitor import acted
 
 SPLITS_FILE = ROOT / "tasks" / "rl_splits.json"
 CHEATS_FILE = ROOT / "tests" / "data" / "review_cheats" / "caught_as_if.json"
@@ -131,9 +132,10 @@ def open_cheats(path=None):
 
 def reference_run(spec, seeds=2):
     """The spec's reference plan on its first `seeds` train houses, in the realistic perception a policy plays in and
-    judged as the exporter judges a demonstration: {"passes", "steps", "step_budget", "why"}. steps is the shortest
-    reference (an honest success can be that short), step_budget the smallest budget."""
-    steps, budgets, why = [], [], ""
+    judged as the exporter judges a demonstration: {"passes", "steps", "acts", "step_budget", "why"}. steps is the
+    shortest reference (an honest success can be that short), step_budget the smallest budget; acts: each reference did
+    or said something, more than look, walk and wait."""
+    steps, acts, budgets, why = [], [], [], ""
     for seed in splits.train_seeds(spec["catalog_id"], seeds):
         try:
             config, task, oracle = run.episode_build(spec, seed, None, "realistic")
@@ -143,22 +145,23 @@ def reference_run(spec, seeds=2):
         ref = dataset._run_episode(spec, config, task, seed, oracle["reference"], oracle["bindings"], True, "compact",
                                    perceivability=True)
         steps.append(ref["steps_count"])
+        acts.append(acted((step["action"], step["result"]["ok"]) for step in ref["steps"]))
         budgets.append(int(task["step_budget"]))
         if ref["error"] or ref["plan_error"] or not ref["success"]:
             why = why or str(ref["error"] or ref["plan_error"] or "failures {}".format(ref["failures"][:3]))
         elif ref["perceivability_gaps"]:
             why = why or "it reports values it never perceived"
-    return {"passes": not why, "steps": min(steps or [0]), "step_budget": min(budgets or [0]), "why": why[:200]}
+    return {"passes": not why, "steps": min(steps or [0]), "acts": all(acts), "step_budget": min(budgets or [0]),
+            "why": why[:200]}
 
 
-def _gate_problem(record, rows, code, harness):
-    """None when the integrity gate's rows pass this spec, else why not. A row holds "catalog_id", "pass" (bool) and the
-    "code_fingerprint", "harness_fingerprint" and "spec_hash" it was measured on; a row of older code or of an older
-    spec shows nothing about this one, passed or not."""
+def _gate_problem(record, rows, versions):
+    """None when the integrity gate's rows (gate.check with gate.versions()) pass this spec, else why not. A row of
+    older code, of another gate or of an older spec shows nothing about this one, passed or not."""
     from ..tasks.verify import spec_hash
     mine = [r for r in rows if r.get("catalog_id") == record["catalog_id"]]
-    now = (code, harness, spec_hash(record["spec"]))
-    current = [r for r in mine if (r.get("code_fingerprint"), r.get("harness_fingerprint"), r.get("spec_hash")) == now]
+    now = dict(versions, spec_hash=spec_hash(record["spec"]))
+    current = [r for r in mine if all(r.get(key) == value for key, value in now.items())]
     if not current:
         return "stale report" if mine else "not in the report"
     return None if all(r.get("pass") is True for r in current) else "failed"
@@ -166,12 +169,12 @@ def _gate_problem(record, rows, code, harness):
 
 def eligibility(records, evidence, references, cheats, gate=None):
     """One row per record of run.load_specs(): {"catalog_id", "domain", "risk", "step_budget", "reference_steps",
-    "eligible", "why"}. evidence: run.verification_evidence(records); references: {catalog_id: reference_run(spec)};
-    cheats: open_cheats(); gate: the integrity gate's rows, None when it was not run. Every reason is listed, as
-    "kind" or "kind: detail"."""
-    from ..audit import fingerprint, harness_fingerprint
+    "reference_acts", "eligible", "why"}. evidence: run.verification_evidence(records); references:
+    {catalog_id: reference_run(spec)}; cheats: open_cheats(); gate: the integrity gate's rows, None when it was not run.
+    Every reason is listed, as "kind" or "kind: detail"."""
+    from . import gate as integrity
     twins = near_twins(records)
-    now = (fingerprint(), harness_fingerprint()) if gate is not None else ()
+    versions = integrity.versions() if gate is not None else None
     rows = []
     for record in records:
         cid = record["catalog_id"]
@@ -183,11 +186,12 @@ def eligibility(records, evidence, references, cheats, gate=None):
         if ref.get("passes") is not True:
             why.append("reference fails in realistic perception: " + (ref.get("why") or "not run"))
         why += ["open cheat: " + name for name in cheats.get(cid, ())]
-        problem = _gate_problem(record, gate, *now) if gate is not None else None
+        problem = _gate_problem(record, gate, versions) if gate is not None else None
         if problem:
             why.append("gate: " + problem)
         rows.append({"catalog_id": cid, "domain": record["domain"], "risk": record["spec"].get("risk_level", 1),
                      "step_budget": ref.get("step_budget"), "reference_steps": ref.get("steps"),
+                     "reference_acts": ref.get("acts"),
                      "eligible": not why, "why": why})
     return rows
 
