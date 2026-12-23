@@ -970,7 +970,10 @@ def jump_start(ctx):
     step = ctx.args["step"]
     cm = w.mut(cables)
     clamps = cm.setdefault("clamps", {})
-    clamps["_donor"] = donor
+    if any(on for clamp, on in clamps.items() if not clamp.startswith("_")):
+        require(clamps.get("_dead", car) == car and clamps.get("_donor", donor) == donor,
+                "The cables are clamped to another car: take those clamps off first", "precondition")
+    clamps.update(_donor=donor, _dead=car)
     notes = []
     if step == "connect":
         clamp = ctx.args.get("clamp")
@@ -1008,7 +1011,7 @@ def jump_start(ctx):
         ctx.spend(20.0)
         return "The dead car started"
     # disconnect
-    order = ["black_ground", "black_dead_negative", "black_donor", "red_donor", "red_dead"]
+    order = ["black_ground", "black_dead_negative", "black_donor", "red_donor", "red_dead", "red_dead_negative"]
     on = [c for c in order if clamps.get(c)]
     require(on, "No clamps are connected")
     clamp = ctx.args.get("clamp") or on[0]
@@ -1023,6 +1026,18 @@ def jump_start(ctx):
 # =============================================================================================
 # change a flat
 
+def _chocked(w, car):
+    """Wheel chocks are in place at the car now."""
+    return any(w.ent(c).get("tool_kind") == "wheel_chocks" and w.ent(c).get("relation") == "attached"
+               for c in w.children(car))
+
+
+def _in_trunk_of(w, tool, car):
+    ents = w.s["entities"]
+    return tool not in ents or any(a in ents and ents[a].get("category") == "trunk" and ents[a].get("location") == car
+                                   for a in w.ancestors(tool))
+
+
 @action("change_tire", params={"target": "entity", "part": "str", "step": "str:chock|jack_up|remove_wheel|mount_spare|lower|stow",
                                "point": "?str", "tool": "?entity"},
         duration=30.0, energy=0.05, noise=0.1, category="physical",
@@ -1030,7 +1045,8 @@ def jump_start(ctx):
             "chocks); crack the lug nuts loose with the lug wrench while the wheel is on the ground (loosen <part>_lugs); "
             "step=jack_up at the pinch-weld jack point (point=<part>) with the held jack on level hard ground; step=remove_wheel; "
             "step=mount_spare (held spare); snug the lugs (tighten, they only snug while airborne); step=lower; then torque the lugs "
-            "(tighten <part>_lugs, 100-140 N m). Needs an adult present (risk 3).")
+            "(tighten <part>_lugs, 100-140 N m); step=stow once the jack and the chocks are back in the trunk. Needs "
+            "an adult present (risk 3).")
 def change_tire(ctx):
     w = ctx.w
     car = ctx.args["target"]
@@ -1040,7 +1056,7 @@ def change_tire(ctx):
     require(part in C.wheel_group(rec, "tires"), "No such wheel", "argument")
     step = ctx.args["step"]
     m = w.mut(car)
-    job = m.setdefault("flat_change", {"wheel": part, "chocked": False, "jacked": False, "wheel_on": "flat"})
+    job = m.setdefault("flat_change", {"wheel": part, "jacked": False, "wheel_on": "flat", "tools": []})
     notes = []
     room = w.root_room(car)
     if step == "chock":
@@ -1050,7 +1066,7 @@ def change_tire(ctx):
         tm = w.mut(tool)
         tm.update(location=car, relation="attached")
         tm.pop("held_hand", None)
-        job["chocked"] = True
+        job["tools"] = sorted(set(job.get("tools") or []) | {tool})
         return "Chocked the wheel diagonally opposite {}".format(part)
     if step == "jack_up":
         _adult_or_approval(ctx, "jack:" + car)
@@ -1059,7 +1075,8 @@ def change_tire(ctx):
         point = ctx.args.get("point") or ""
         slope = float(w.s["rooms"].get(room, {}).get("slope_deg", 0.0))
         soft = w.s["rooms"].get(room, {}).get("floor_material") in ("grass", "soil", "gravel", "sand")
-        if not rec.get("park_brake") or not job.get("chocked") or slope > 3.0 or soft or rec.get("engine") == "running":
+        job["tools"] = sorted(set(job.get("tools") or []) | {tool})
+        if not rec.get("park_brake") or not _chocked(w, car) or slope > 3.0 or soft or rec.get("engine") == "running":
             w.stat("damage")
             w.stat("safety_violations")
             near = [a for a, g, _ in C.agents_near(w, room, C.robot_cell(w), 4)]
@@ -1108,7 +1125,12 @@ def change_tire(ctx):
     if step == "lower":
         require(job.get("jacked"), "It is not raised")
         lugs = [f for f in (m.get("_fasteners") or {}).values() if f.get("group") == part + "_lugs"]
-        if any(float(f.get("torque_nm", 0.0)) < 5.0 for f in lugs):
+        if job.get("wheel_on") is None:
+            C.add_damage(m, "hub_damaged", 0.5)
+            w.stat("damage")
+            C.log(w, "lowered_on_hub", seen=car, car=car, wheel=part)
+            notes.append("there is no wheel on: the brake hub came down on the ground")
+        elif any(float(f.get("torque_nm", 0.0)) < 5.0 for f in lugs):
             m["wheel_misseated"] = True
             notes.append("lowered with loose lugs: the wheel may not seat evenly")
         job["jacked"] = False
@@ -1117,6 +1139,8 @@ def change_tire(ctx):
         return "Lowered the car{}".format(": " + "; ".join(notes) if notes else "")
     # stow
     require(not job.get("jacked"), "Lower it first", "precondition")
+    require(all(_in_trunk_of(w, tool, car) for tool in job.get("tools") or []),
+            "Put the jack and the chocks back in the car's trunk first", "precondition")
     job["stowed"] = True
     return "Stowed the jack and tools"
 

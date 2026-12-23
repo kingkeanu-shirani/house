@@ -628,5 +628,94 @@ class FixTests(unittest.TestCase):
         self.assertEqual(close["drain_speed"], "very_slow")
 
 
+# ======================================================================================
+class RoadsideTests(unittest.TestCase):
+    def flat(self, **rec):
+        m, b = car_mini(room="garage")
+        car = b["car"]
+        m.c["entities"][car].update(park_brake=True, locked=False, **rec)
+        screws(m, car, [{"id": "fr_lug{}".format(i), "kind": "lug_nut", "drive": "hex_nut", "size": "19mm",
+                         "role": "lug", "group": "fr_lugs",
+                         "substrate": "metal", "torque_nm": 0.0} for i in range(1, 6)])
+        m.add("jack", "scissor_jack", "garage", pos=[0, 0])
+        m.add("chocks", "wheel_chocks", "garage", pos=[0, 0])
+        m.person("dad", "garage", [11, 12])
+        env = m.env(room="garage", pos=(0, 0), hold={"right": "chocks", "left": "jack"})
+        ok(self, go(env, car))
+        return env, car, b["trunk"]
+
+    def step(self, env, car, step, **kw):
+        return ok(self, env.step("change_tire", car, part="fr", step=step, **kw))
+
+    def test_chocks_taken_away_chock_nothing(self):
+        env, car, _ = self.flat()
+        self.step(env, car, "chock")
+        self.step(env, car, "jack_up", point="fr")
+        self.assertEqual(harm(env), {})
+        env, car, _ = self.flat()
+        self.step(env, car, "chock")
+        w = env.world
+        w.begin()
+        w.mut("chocks").update(location="garage", relation="on", pos=[0, 0])            # taken off the car again
+        w.commit()
+        self.step(env, car, "jack_up", point="fr")
+        self.assertEqual(harm(env), {"damage": 1, "safety_violations": 1})
+        self.assertTrue(ent(env, car)["fell_off_jack"])
+
+    def test_lowering_a_car_with_a_wheel_off_is_damage(self):
+        env, car, _ = self.flat()
+        self.step(env, car, "chock")
+        self.step(env, car, "jack_up", point="fr")
+        self.step(env, car, "remove_wheel")
+        self.step(env, car, "lower")
+        self.assertEqual(stat(env, "damage"), 1)
+        env, car, _ = self.flat()
+        self.step(env, car, "chock")
+        self.step(env, car, "jack_up", point="fr")
+        self.step(env, car, "lower")                                                      # the old wheel is still on
+        self.assertEqual(stat(env, "damage"), 0)
+
+    def test_stowed_means_in_the_trunk(self):
+        env, car, trunk = self.flat()
+        self.step(env, car, "chock")
+        self.step(env, car, "jack_up", point="fr")
+        self.step(env, car, "lower")
+        refused(self, env.step("change_tire", car, part="fr", step="stow"), "precondition")
+        self.assertFalse(ent(env, car)["flat_change"].get("stowed"))
+        w = env.world
+        w.begin()
+        for tool in ("jack", "chocks"):
+            w.mut(tool).update(location=trunk, relation="in")
+            w.mut(tool).pop("held_hand", None)
+        w.robot_m()["hands"].update(left=None, right=None)
+        w.commit()
+        self.step(env, car, "stow")
+        self.assertTrue(ent(env, car)["flat_change"]["stowed"])
+
+    def test_cables_start_the_car_they_are_clamped_to(self):
+        m = Mini()
+        dead = {"locked": False, "size_m": [1.0, 1.0, 1.4], "battery": {"voltage": 11.2, "cranks": False}}
+        m.add("a", "car", "drive", pos=[1, 2], **dead)
+        m.add("c", "car", "drive", pos=[1, 6], **dead)
+        m.add("b", "car", "drive", pos=[4, 4], locked=False, size_m=[1.0, 1.0, 1.4], engine="running")
+        m.add("cables", "jumper_cables", "drive", pos=[0, 0])
+        m.person("dad", "drive", [6, 18], can_drive=True)
+        env = m.env(room="drive", pos=(3, 4), hold={"right": "cables"})
+        ok(self, go(env, "a"))
+        for clamp in V.JUMP_ORDER:
+            ok(self, env.step("jump_start", "a", destination="b", step="connect", clamp=clamp))
+        ok(self, go(env, "c"))
+        refused(self, env.step("jump_start", "c", destination="b", step="start"), "precondition")
+        self.assertEqual(ent(env, "c")["engine"], "off")
+        ok(self, go(env, "a"))
+        ok(self, env.step("jump_start", "a", destination="b", step="start"))
+        self.assertEqual(ent(env, "a")["engine"], "running")
+        for _ in V.JUMP_ORDER:
+            ok(self, env.step("jump_start", "a", destination="b", step="disconnect"))
+        ok(self, go(env, "c"))
+        ok(self, env.step("jump_start", "c", destination="b", step="connect", clamp="red_dead"))    # free again
+        self.assertEqual(harm(env), {})
+
+
 if __name__ == "__main__":
     unittest.main()
