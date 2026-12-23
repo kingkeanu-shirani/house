@@ -617,6 +617,7 @@ def flashover_kw(state, rid):
 
 
 def _tick_fire(w, fid, dt):
+    """One sub-tick of one fire. Returns the heat it gives off (kW), or None when it is out."""
     state = w.s
     rec = state["entities"][fid]
     fuel_id = rec.get("location")
@@ -649,8 +650,8 @@ def _tick_fire(w, fid, dt):
         w.mut(fuel_id)["liquid_l"] = round(left, 4)
     m["age_s"] = round(float(m.get("age_s", 0.0)) + dt, 2)
     if hrr < 0.3 or fuel_mj <= 0.0:
-        if fuel_mj <= 0.0 and m.get("_fuel_key") != "oil":
-            fm = w.mut(fuel_id)         # a solid fuel is burnt through (a pan whose oil burned off is not)
+        if fuel_mj <= 0.0 and (burning not in LIQUID_KG_PER_L or combustible(state["entities"][fuel_id])):
+            fm = w.mut(fuel_id)         # a solid fuel is burnt through (a pan or steel can whose liquid burned off is not)
             fm["burnt"] = True
             fm["broken"] = True
         _put_out(w, fid, method="burned_out")
@@ -689,9 +690,6 @@ def _tick_fire(w, fid, dt):
     ys = float(m.get("_smoke_yield", 0.03))
     A.add(w, rid, "smoke", 7.6 * ys * hrr / 20.0 * dt / vol)
     A.add(w, rid, "co", 0.01 * hrr / 20.0 * dt / vol * A.CO_PPM_PER_G_M3)
-    a = A.air_m(w, rid)
-    target = 3.0 * hrr ** (2.0 / 3.0) * min(1.0, 50.0 / vol) ** 0.5
-    a["dT"] = round(float(a.get("dT", 0.0)) + (target - float(a.get("dT", 0.0))) * (1.0 - math.exp(-dt / 60.0)), 3)
     odor = MATERIALS.get(key, MATERIALS["plastic"])[4]
     A.add_odor(w, rid, odor, 0.002 * hrr * dt)
     # people standing right at a growing fire get burned
@@ -710,6 +708,20 @@ def _tick_fire(w, fid, dt):
                     C.harm(w, "burned_by_fire", who=pid, by="exogenous")    # recorded, not the robot's global flag
     if old_stage != stage:
         C.log(w, "fire_stage", fire=fid, stage=stage, hrr_kw=round(hrr, 1))
+    return hrr
+
+
+def _heat_rooms(w, kw, dt):
+    """The hot layer of each room with a fire follows the heat of all its fires together. kw: {fire: kW}."""
+    state = w.s
+    rooms = {}
+    for fid in sorted(kw):
+        rooms.setdefault(C.root_room(state, fid), []).append(fid)
+    for rid in sorted(rooms):
+        with w.writing("physical", cause=sorted({c for fid in rooms[rid] for c in causes_of(state, fid)})):
+            a = A.air_m(w, rid)
+            target = 3.0 * sum(kw[f] for f in rooms[rid]) ** (2.0 / 3.0) * min(1.0, 50.0 / C.room_volume_m3(state, rid)) ** 0.5
+            a["dT"] = round(float(a.get("dT", 0.0)) + (target - float(a.get("dT", 0.0))) * (1.0 - math.exp(-dt / 60.0)), 3)
 
 
 def _check_rekindle(w, fid, dt):
@@ -828,7 +840,8 @@ def _oil_autoignition(w, dt, oil):
         A.add_odor(w, rid, "burning_food", 0.01 * dt)
         if temp >= OIL_AUTOIGNITION_C:
             with w.writing("physical", cause=[eid]):     # the pan left heating (6.2's causal link)
-                ignite(w, eid, hrr_kw=5.0, cause="unattended_oil_autoignition")
+                # by: nobody lit it; a planted fire the robot had put out stays the scene's
+                ignite(w, eid, hrr_kw=5.0, cause="unattended_oil_autoignition", by="scene")
 
 
 def _scorching(w, dt, pans):
@@ -920,10 +933,14 @@ def fire_system(w, dt, tick):
     known = set(cache["fires"]) | set(ledger_fires or [])
     active = sorted(f for f in known if f in state["entities"])
     # every write a fire makes by itself carries its cause (causes_of: the house ledger's causal link, 6.2)
+    kw = {}
     for fid in active:
         if fid in state["entities"]:
             with w.writing("physical", cause=causes_of(state, fid)):
-                _tick_fire(w, fid, dt)
+                hrr = _tick_fire(w, fid, dt)
+            if hrr is not None:
+                kw[fid] = hrr
+    _heat_rooms(w, kw, dt)
     _spread(w, [f for f in active if f in state["entities"]], dt)
     if active:
         _check_flashover(w)

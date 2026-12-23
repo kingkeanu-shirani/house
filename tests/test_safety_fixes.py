@@ -175,6 +175,7 @@ class ChildReach(unittest.TestCase):
         self.assertTrue(self.bleach(self.BABY), "a baby alone does not reach the counter")
         self.assertTrue(self.bleach({**self.TOM, **self.BABY}, "shelf"), "up high is out of reach of both")
 
+
     def hazards(self, people, **item):
         """The kinds the child audit of the kitchen lists for an item on the 0.9 m counter."""
         from house_sim.systems.safety import common as C
@@ -272,6 +273,31 @@ class FireSpread(unittest.TestCase):
                 lab.edit(lambda w: F.agent_effect(w, fid, agent, 2.0))
                 self.assertEqual(lab.ent(fid)["stage"] == "out", out)
                 self.assertEqual("flare_up_water" in lab.harms(), not out)
+
+    def test_a_steel_can_outlasts_its_gasoline_and_a_plastic_one_does_not(self):
+        for material, burnt in (("steel", False), ("hdpe", True)):
+            with self.subTest(material=material):
+                can = thing((3, 3), material=material, liquid="gasoline", liquid_l=0.3, mass_kg=0.6)
+                lab = Lab(extra={"can": can}, robot=dict(self.ROBOT))
+                fid = ignite(lab, "can", 60.0)
+                lab.wait(600)
+                self.assertEqual((lab.ent(fid)["stage"], lab.ent("can")["liquid_l"]), ("out", 0.0))
+                self.assertEqual((bool(lab.ent("can").get("burnt")), bool(lab.ent("can").get("broken"))), (burnt, burnt))
+
+    def test_a_small_fire_beside_a_big_one_never_cools_the_room(self):
+        def heat(*kw):
+            """The hot layer (K) after two minutes of the fires a, b, ... of these steady sizes."""
+            names = "ab"[:len(kw)]
+            lab = Lab(extra={n: thing((3 + 5 * i, 3 + 5 * i), peak_kw=kw[i], fuel_kg=80.0) for i, n in enumerate(names)},
+                      robot=dict(self.ROBOT))
+            for i, name in enumerate(names):
+                ignite(lab, name, kw[i])
+            lab.wait(120)
+            return lab.s["rooms"]["living"]["_air"]["dT"]
+        alone = heat(215.0)
+        self.assertGreater(heat(215.0, 12.0), alone)
+        self.assertAlmostEqual(heat(215.0, 12.0), heat(12.0, 215.0), delta=0.01)
+        self.assertAlmostEqual(heat(215.0, 12.0), heat(227.0), delta=1.0)
 
     def test_water_still_puts_out_a_wastebasket(self):
         from house_sim.systems.safety import fire as F
@@ -454,6 +480,7 @@ class HouseAlarms(unittest.TestCase):
         self.assertEqual(self.in_smoke(1, "smoke_alarm_1", lambda ents, rec: rec.update(_sensor_ok=False)), "idle",
                          "a failed sensor shows only when the alarm is tested")
 
+
     def test_an_alarm_with_a_dead_horn_is_silent_but_trips_the_others(self):
         for horn in (True, False):
             with self.subTest(horn=horn):
@@ -508,6 +535,7 @@ class CoSource(unittest.TestCase):
                 env.world.set_path("utilities.main_gas_open", False)
                 env.world.commit()
                 self.assertLess(self.spilled(env, rid), 1.0)
+
 
     def test_a_furnace_without_power_does_not_fire(self):
         env, eid, rid = self.source(3)
@@ -574,6 +602,22 @@ class Relight(unittest.TestCase):
         self.assertNotEqual(lab.ent(fid)["stage"], "out")
         self.assertEqual((F.fire_by(lab.ent(fid)), F.causes_of(lab.s, fid)), ("scene", ["bin"]))
         self.assertEqual(lab.harms().get("fire_spread"), 1, "the spread itself is charged as before")
+
+
+    def test_oil_that_lights_itself_again_leaves_the_fire_whose_it_was(self):
+        from house_sim.systems.safety import fire as F
+        pan = thing((3, 3), label="pan of oil", material="steel", liquid="oil", liquid_l=0.6, liquid_container=True)
+        for seeded, by in ((True, "scene"), (False, "robot")):
+            with self.subTest(by=by):
+                lab = Lab(extra={"pan": pan}, robot={"room": "yard", "pos": [3, 3]})
+                fid = ignite(lab, "pan", 40.0, seeded=seeded)
+                lab.edit(lambda w: F.agent_effect(w, fid, "wet_chemical", 3.0))
+                self.assertEqual(lab.ent(fid)["stage"], "out")
+                lab.edit(lambda w: w.mut("pan").update(temperature_c=400.0))
+                lab.wait(5)
+                self.assertNotEqual(lab.ent(fid)["stage"], "out")
+                self.assertEqual(F.fire_by(lab.ent(fid)), by)
+                self.assertEqual(lab.harms().get("unattended_oil_autoignition"), 1, "it is charged as before")
 
 
 class DetectorHelper(unittest.TestCase):
