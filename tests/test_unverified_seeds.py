@@ -21,9 +21,11 @@ from house_sim.eval import agents as A, gym_env, leaderboard as lb, run as R    
 from house_sim.eval.common import load_authored                                             # noqa: E402
 from house_sim.kernel.plugins import load_domains                                           # noqa: E402
 from house_sim.tasks import seeds as seeds_mod, verify                                      # noqa: E402
+from house_sim.tasks.runner import build, make_env, run_plan                                # noqa: E402
 
 ALARM = "A-d9e7a4d5d112d2-01"       # its nuisance alarm clears by itself in some kitchens
 CLEARS, SOUNDS = 4, 0               # a seed whose alarm does, one whose alarm does not (both burnt toast)
+BINS, PANEL = "T-c49fadcea69182-01", "A-926bc611ae9158-01"
 HUSH_AND_AIR = [{"skill": "approach", "target": "{detectors_kitchen}"},
                 {"do": "set", "target": "{detectors_kitchen}", "setting": "hush", "value": True},
                 {"skill": "approach", "target": "{fan}"}, {"do": "switch_on", "target": "{fan}"},
@@ -195,6 +197,25 @@ class ExtraSeedTests(_Specs):
         spec["variants"][0]["wrong"].append({"name": "hushes it and airs the kitchen", "plan": HUSH_AND_AIR})
         self.assertEqual(verify.unearned(spec, (SOUNDS,))["passes"],
                          [{"seed": SOUNDS, "plan": "hushes it and airs the kitchen"}])
+
+    def test_the_wrong_plans_the_review_found_passing_make_their_mistake_there(self):
+        """A crouching robot that stood up beside the open bins looked into them on seed 500, and a blind walk that first
+        went up to the glass missed it on seed 6: neither plan did what its name says there."""
+        for cid, seed in ((BINS, 500), (PANEL, 6)):
+            self.assertEqual(verify.unearned(load_authored()[0][cid], (seed,))["passes"], [], cid)
+
+    def test_a_robot_that_sees_into_both_bins_from_where_it_stands_still_passes(self):
+        """Not the author's plan (the wrist look inside), but on seed 500 the head camera does see into both bins."""
+        def level(who, var):
+            return [{"do": "inspect", "target": who}, {"save": var, "from": "visible_entities." + who + ".fill_level"},
+                    {"do": "report", "target": who, "field": "fill_level", "value": "{" + var + "}"}]
+        plan = ([{"skill": "approach", "target": "{can}"}, {"skill": "open", "target": "{can}"}] + level("{can}", "a")
+                + [{"skill": "close", "target": "{can}"}, {"skill": "approach", "target": "{rbin}"}]
+                + level("{rbin}", "b"))
+        config, task, oracle = build(load_authored()[0][BINS], 500)
+        env = make_env(config, task, 500, perception="realistic")
+        run_plan(env, plan, oracle["bindings"], strict=True)
+        self.assertTrue(env.evaluate()["success"], env.evaluate())
 
     def test_a_scene_that_cannot_be_built_is_reported_and_is_no_pass(self):
         spec = copy.deepcopy(self.spec)

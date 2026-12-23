@@ -793,8 +793,9 @@ Sources: `docs/reviews/2026-10-22_independent_review/REVIEW_REPORT.md` (section 
   predicates read only their record, which the kernel's per-field invalidation now keeps exact from the next step on;
   the systems re-check the dynamic fields (`liquid_l`, `pos`) on the returned records.
 * **Spec** `T-c49fadcea69182-01`: its first wrong plan read a glance bucket the geometric camera never shows and raised
-  before its mistake (the hardened verifier no longer counts such a plan); it now inspects each bin from where it stands
-  and reports what shows (fails on the missing look into the recycling bin).
+  before its mistake (the hardened verifier no longer counts such a plan). Since 2026-12-23 it leaves the can shut and
+  gives the recycling bin's level for both: inspecting each bin from where it stands, its second version, is an honest
+  look in some houses.
 * **Docs**: section 15's "generation-1 houses are byte-identical" corrected.
 
 Left for the verifier redesign (spec weaknesses, docs/design/VERIFY_HARDENING.md): the sweep spec's pile moved to the
