@@ -1391,6 +1391,19 @@ class TestTestSplitPrivacy(Temp):
         with self.assertRaises(ValueError):
             R.make_episodes("test", [record(WET)], seeds=[5])
 
+    def test_a_test_run_publishes_the_branch_aggregate_only(self):
+        # which branch a hidden seed stages would tell the next agent the answer
+        cid = "T-35efe739c7c779-01"
+        episodes = [episode(cid, seed=s, split="test", tag="test:0123456789a{}".format(s)) for s in (0, 1)]
+        with mock.patch.object(R, "make_episodes", lambda *a, **k: ([dict(e) for e in episodes], "splits")):
+            R.run("mock", "test", [record(cid)], self.tmp / "res", verify="none", emit=None, run_id="t-branch",
+                  private_dir=self.tmp / "private", caps={"max_steps": 1}, save_replays=False)
+        info = json.loads((self.tmp / "res" / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual(info["totals"]["branch_success"], {
+            info["camera_modes"][0]: {"value": 0.0, "specs": 1, "partly_staged": 0, "one_branch": 0}})
+        for path in [self.tmp / "res" / "episodes.jsonl"] + sorted((self.tmp / "res" / "logs").glob("*.json")):
+            self.assertNotIn('"branch', path.read_text(encoding="utf-8"), path.name)
+
     def test_hidden_seeds_are_refused_for_public_splits(self):
         with self.assertRaises(ValueError):
             R.run_episode(record(WET), episode(WET, seed=900_000_123), A.make_agent("random"), out_dir=self.tmp / "res")
@@ -1562,7 +1575,7 @@ class TestEndToEnd(Temp):
             self.assertEqual(len(records), summary["episodes"])
             self.assertGreater(len(records), 0)
             for rec in records:
-                self.assertEqual(set(rec), set(R.RECORD_KEYS) | {"seed"}, spec_string)
+                self.assertEqual(set(rec), set(R.RECORD_KEYS) | {"seed", "branch"}, spec_string)
                 self.assertEqual(rec["split"], "dev")
                 self.assertEqual(rec["seed"], 0)
                 self.assertEqual(rec["privileged"], spec_string == "oracle")
