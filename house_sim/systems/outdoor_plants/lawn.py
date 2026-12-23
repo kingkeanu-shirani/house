@@ -127,10 +127,10 @@ def area_patches(grid, area, kinds=("L",)):
     if area in (None, "lawn", "all"):
         c0, r0, c1, r1 = 0, 0, cols - 1, rows - 1
     else:
-        require(isinstance(area, list) and len(area) == 4 and all(isinstance(v, (int, float)) for v in area), "area must be [c0, r0, c1, r1] patch coordinates", "argument")
-        c0, r0, c1, r1 = [int(v) for v in area]
-        c0, c1 = sorted((max(0, c0), min(cols - 1, c1)))
-        r0, r1 = sorted((max(0, r0), min(rows - 1, r1)))
+        c0, r0, c1, r1 = (int(v) for v in C.numbers(area, 4, "area (patches c0, r0, c1, r1)"))
+        (c0, c1), (r0, r1) = sorted((c0, c1)), sorted((r0, r1))
+        require(c1 >= 0 and r1 >= 0 and c0 < cols and r0 < rows, "That area is off the lawn", "argument")
+        c0, r0, c1, r1 = max(0, c0), max(0, r0), min(cols - 1, c1), min(rows - 1, r1)
     result = []
     for r in range(r0, r1 + 1):
         for c in range(c0, c1 + 1):

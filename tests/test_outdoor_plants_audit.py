@@ -5,6 +5,7 @@ and its honest neighbour (the proper way to do the job, or the harm that must st
 Strict journal: HOUSE_SIM_STRICT=1 python -m unittest tests.test_outdoor_plants_audit
 """
 import json
+import math
 import unittest
 
 from house_sim.kernel.engine import HouseEnv
@@ -602,6 +603,16 @@ class ArgumentTests(Case):
             self.refused(env, "dig", y.lawn, cell=cell, diameter_cm=20.0, depth_cm=20.0)
             self.refused(env, "weed", y.lawn, cell=cell, method="dig")
         do(self, env, "check_moisture", y.lawn, cell=[9, 7])
+
+    def test_an_area_off_the_lawn_is_no_other_patch(self):
+        y = Yard()
+        y.hold("leaf_rake", "leaf_rake")
+        env = y.env()
+        for area in ([20, 0, 30, 3], [0, 20, 3, 30], [-9, 0, -5, 3], [12, 0, 11, 3], [math.nan, 0, 1, 1], [0, 0]):
+            self.refused(env, "rake", y.lawn, area=area)
+        grid = ent(env, y.lawn)["grid"]                 # 10 x 8 patches
+        self.assertEqual(L.area_patches(grid, [12, 6, 8, 9], None)[1], (8, 6, 9, 7))
+        do(self, env, "rake", y.lawn, area=[8, 6, 12, 9])           # the part of it that is lawn
 
     def test_short_and_wordy_lists_are_refused(self):
         y = Yard()
