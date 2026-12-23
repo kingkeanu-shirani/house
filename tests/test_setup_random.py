@@ -26,7 +26,7 @@ from house_sim.generator.place import Placer
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import enabled_domains, load_domains
-from house_sim.kernel.predicates import digest
+from house_sim.kernel.predicates import digest, root_room
 from house_sim.kernel.registry import default_registry
 from house_sim.tasks import setup as setup_mod
 from house_sim.tasks.runner import build
@@ -307,6 +307,75 @@ class PlacerOrderTests(unittest.TestCase):
                                          {"catalog_id": CID, "schema": schema})
                 seen.add(tuple(ctx.placer.order(["lamp", "fridge", "heater"])))
             self.assertEqual(len(seen), 6, schema)
+
+
+class TwinTests(_House):
+    """One thing answers to the request: the house's own second one leaves (red team: two bicycles with soft tires,
+    two armchairs, two kitchen cans, and only the one the setup added was scored)."""
+
+    def scene(self, instruction, ops=(), **props):
+        config = copy.deepcopy(self.house)
+        spec = {"catalog_id": CID, "instruction": instruction,
+                "success": [{"path": "entities.{can}.fill_level", "op": "lte", "value": 0.0}]}
+        ops = KITCHEN + list(ops) + [{"op": "spawn", "var": "can", "type": "kitchen_trash_can", "floor": "{k}",
+                                      "props": props}]
+        bindings = apply_setup(config, ops, default_registry(), 0, spec)
+        own = [e for e in self.cans if e in config["entities"]]
+        self.assertIn(bindings["can"], config["entities"])
+        return own, bindings.get("_twins"), config
+
+    def setUp(self):
+        if enabled_domains() is not None:
+            self.skipTest("cans and alarms belong to domains (HOUSE_SIM_DOMAINS is set)")
+        self.cans = sorted(e for e, r in self.house["entities"].items() if r["type"] == "kitchen_trash_can")
+        self.assertEqual(len(self.cans), 1)
+
+    def test_the_second_one_leaves_with_what_is_in_it(self):
+        own, left, config = self.scene("Empty the trash can.")
+        self.assertEqual((own, left), ([], None))
+        self.assertFalse([e for e, r in config["entities"].items() if r.get("location") in self.cans])
+
+    def test_it_stays_when_the_words_tell_them_apart_or_mean_no_single_one(self):
+        for words, props in (("Empty the steel can.", {"label": "steel can"}), ("Empty the trash cans.", {}),
+                             ("Tidy up.", {})):
+            self.assertEqual(self.scene(words, **props)[:2], (self.cans, None), words)
+
+    def test_it_stays_when_the_setup_uses_it(self):
+        find = {"op": "find", "var": "other", "type": "kitchen_trash_can", "room": "{k}"}
+        self.assertEqual(self.scene("Empty the trash can.", [find])[:2], (self.cans, None))
+
+    def test_one_that_something_refers_to_stays_and_is_reported(self):
+        own, left, _ = self.scene("Empty the trash can.", [{"op": "metadata", "note": self.cans[0]}])
+        self.assertEqual(own, self.cans)
+        self.assertEqual(len(left), 1)
+        self.assertIn(self.cans[0], left[0])
+
+    def test_one_put_away_or_in_another_room_stays(self):
+        shut = {"op": "spawn", "var": "box", "type": "cabinet", "furniture": "{k}", "props": {"open": False}}
+        away = {"op": "move", "target": self.cans[0], "to": "{box}", "relation": "in"}
+        self.assertEqual(self.scene("Empty the trash can.", [shut, away])[:2], (self.cans, None))
+        out = [{"op": "room", "var": "b", "type": "living_room"}, {"op": "move", "target": self.cans[0], "to": "{b}"}]
+        self.assertEqual(self.scene("Empty the trash can.", out)[:2], (self.cans, None))
+        self.assertEqual(self.scene("Empty the trash can in the kitchen.", out)[:2], (self.cans, None))
+
+    def test_an_alarm_leaves_with_its_base_and_a_room_name_shared_by_two_rooms_tells_nothing(self):
+        config = generate_house(41)
+        halls = sorted(r for r, v in config["rooms"].items() if v["type"] == "hallway")
+        spec = {"catalog_id": CID, "instruction": "Test the smoke alarm in the hallway.",
+                "success": [{"path": "entities.{new}.tested", "op": "is_true", "value": True}]}
+
+        def alarms():
+            return {e: root_room(config, e) for e, r in config["entities"].items() if r["type"][:11] == "smoke_alarm"}
+        before = alarms()
+        self.assertTrue(set(before.values()) & set(halls))
+        bindings = apply_setup(config, [{"op": "bind", "var": "h", "value": halls[0]}, {
+            "op": "helper", "name": "electrical.detector", "args": {"room": "{h}", "var": "new"}}],
+            default_registry(), 0, spec)
+        after = alarms()
+        self.assertEqual([e for e, rid in after.items() if rid in halls], [bindings["new"]])
+        self.assertEqual({e for e, rid in before.items() if rid not in halls}, set(after) - {bindings["new"]})
+        held = {r.get("location") for r in config["entities"].values()}
+        self.assertEqual({e for e, r in config["entities"].items() if r.get("category") == "detector_base"} - held, set())
 
 
 class ArrangeTests(_House):

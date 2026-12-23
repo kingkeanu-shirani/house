@@ -120,6 +120,8 @@ Physics (kernel v3.0, docs/design/TIER1_PHYSICS.md 7.5; docs/PHYSICS.md):
 After the ops the same physics check runs as a lint over what the setup created or changed (and the supports under
 it): an error (SpecError) for a spec with "schema": 3 or more, otherwise warnings recorded in the bindings under
 "_physics_warnings" (the verifier copies them into its trial record). An entity carrying _phys_staged is exempt.
+Also after the ops, the house's own second thing that answers to the request leaves the scene (remove_twins); one that
+cannot leave is named in the bindings under "_twins".
 
 Geometric camera (kernel v3.0, docs/design/TIER1_CAMERA.md 10.5): only in specs that declare "camera": "geometric"
 (SpecError otherwise); validated always, applied only when the run's camera is geometric (a run forced to the room
@@ -145,8 +147,10 @@ camera skips them):
   item of a shelf whose arrangement matters a row.
 """
 import copy
+import json
 import math
 import random
+import re
 
 from ..generator.place import Placer
 from ..kernel import camera as camera_mod
@@ -155,7 +159,7 @@ from ..kernel.errors import SpecError
 from ..kernel.plugins import SCENARIO_HELPERS
 from ..kernel.predicates import check, root_room
 from ..kernel.schema import normalize
-from .spec import substitute
+from .spec import VAR, substitute
 
 # what the physics lint compares to tell the entities a setup created or changed from the generated house
 _PHYS_SIG = ("location", "relation", "spos", "pos", "shelf", "orientation", "liquid_l", "capacity_l", "mass_kg",
@@ -1831,6 +1835,114 @@ def op_view_watch(ctx, op):
     specs[name] = {"viewer": copy.deepcopy(op["viewer"]), "targets": list(targets), "every_s": float(every)}
 
 
+# ----- the second thing of a kind (docs/AUTHORING_GUIDE.md rule 4) ---------------------------------------
+
+SAME_WORD = {"bike": "bicycle", "detector": "alarm", "couch": "sofa", "fridge": "refrigerator", "hall": "hallway"}
+
+
+def _words(text):
+    """[(singular word, whether it stood in the plural)] of a text or a label, what stands in brackets left out."""
+    out = []
+    text = re.sub(r"\bco\b", "carbon monoxide", re.sub(r"\([^)]*\)|'s\b", " ", str(text or "").lower()))
+    for word in re.findall(r"[a-z0-9]+", text):
+        plural = len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us"))
+        out.append((SAME_WORD.get(word[:-1] if plural else word, word[:-1] if plural else word), plural))
+    return out
+
+
+def _name(label):
+    """The words of a label up to its first preposition ("drain trap under the sink" is a trap, not a sink)."""
+    return _words(re.split(r" (?:under|by|in|on) ", str(label or ""))[0])
+
+
+def _named_by(words, name):
+    """How many words of a name (_name) the text uses; 0 when it does not say the noun, or says it in the plural of a
+    thing that is one ("the bags" names no single bag; "the curtains" names the curtains)."""
+    if not name or not any(word == name[-1][0] and plural <= name[-1][1] for word, plural in words):
+        return 0
+    return len({word for word, _ in name} & {word for word, _ in words})
+
+
+def _in_the_open(entities, eid):
+    """Whether nothing shut holds eid."""
+    holder = entities.get(entities[eid].get("location"))
+    while holder is not None:
+        if holder.get("openable") and not holder.get("open"):
+            return False
+        holder = entities.get(holder.get("location"))
+    return True
+
+
+def twins(ctx, own):
+    """[(target, twin)]: a thing of the house (own: the ids before the setup) that no binding names and that a request
+    fits as well as a thing the setup added for the goal, there to be seen as well as it, in its room or in another that
+    the request names as well ("the bedroom"). A robot that does the job on the twin would fail although nothing told it
+    which one is meant."""
+    entities, state = ctx.config["entities"], ctx.state()
+    scopes = [ctx.spec] + list(ctx.spec.get("phases") or [])
+    texts = [_words(VAR.sub(lambda m: str(ctx.bindings.get(m.group(1), "")), text)) for scope in scopes
+             for text in [scope.get("instruction")] + list(scope.get("phrasings") or []) if isinstance(text, str)]
+    held = {name: {v for v in (value if isinstance(value, list) else [value]) if isinstance(v, str) and v in entities}
+            for name, value in ctx.bindings.items()}
+    bound = set().union(*held.values())
+    goal = {name for scope in scopes for name in VAR.findall(json.dumps([scope.get("success"), scope.get("failure")]))}
+    aimed = set().union(*(held[name] for name in goal if name in held)) - own or bound - own
+    def place(rid):
+        room = ctx.config["rooms"].get(rid) or {}
+        return _name(room.get("label") or room.get("type"))
+
+    out = []
+    for target in sorted(aimed):
+        record, name, room = entities[target], _name(entities[target].get("label")), root_room(state, target)
+        named = [(words, n) for words, n in ((words, _named_by(words, name)) for words in texts) if n]
+        for eid in sorted(own - bound) if named else ():
+            other = entities.get(eid) or {}
+            noun = _name(other.get("label"))
+            kin = other.get("type") == record.get("type") or noun[-1:] == name[-1:] and \
+                (set(noun) <= set(name) or set(name) <= set(noun))
+            fits = [words for words, n in named if kin and _named_by(words, noun) >= n]
+            if not fits or not (other.get("location") == record.get("location") or _in_the_open(entities, eid)):
+                continue
+            holder, rid = entities.get(other["location"]) or {}, root_room(state, eid)
+            if any(slot.get("item") == eid for slot in (holder.get("slots") or {}).values()) and \
+                    holder.get("category") != "detector_base":
+                continue                                   # a part at work in another thing: the bulb of the other lamp
+            if rid == room or other.get("portable") and any(
+                    _named_by(words, place(rid)) >= (_named_by(words, place(room)) or 99) for words in fits):
+                out.append((target, eid))
+    return out
+
+
+def remove_twins(ctx, own):
+    """Take the twins (twins) out of the scene with what is in and on them, a detector with its base. One of another
+    kind stays (the oven beside the "wall oven" panel), and so does one that something else refers to (a sink on its
+    valves, a table where a person keeps things) or that stores the household's things; returns those as texts for the
+    lint."""
+    problems, entities = [], ctx.config["entities"]
+    for target, eid in twins(ctx, own):
+        if eid not in entities:
+            continue
+        twin, record = entities[eid], entities[target]
+        base = entities.get(twin.get("location")) or {}
+        top = twin["location"] if base.get("category") == "detector_base" else eid
+        gone = {top}
+        while True:
+            more = {e for e, rec in entities.items() if rec.get("location") in gone} - gone
+            if not more:
+                break
+            gone |= more
+        rest = json.dumps([{e: rec for e, rec in entities.items() if e not in gone},
+                           {k: v for k, v in ctx.config.items() if k != "entities"}, ctx.bindings], default=str)
+        same = any(twin.get(key) == record.get(key) for key in ("type", "label", "category"))
+        if not same or not gone <= own or any('"{}"'.format(e) in rest for e in gone) or \
+                ("storage_furniture" in (twin.get("is_a") or ()) and len(gone) > 1):
+            problems.append("{} ({}) answers to the request as well as {} ({})".format(
+                eid, twin.get("label"), target, record.get("label")))
+        else:
+            op_remove(ctx, {"target": top})
+    return problems
+
+
 OPS = {"room": op_room, "find": op_find, "spawn": op_spawn, "set": op_set, "set_path": op_set_path, "move": op_move,
        "remove": op_remove, "person": op_person, "remove_people": op_remove_people, "pet": op_pet,
        "remove_pets": op_remove_pets, "robot": op_robot, "robot_fault": op_robot_fault, "event": op_event, "user_sim": op_user_sim,
@@ -1924,6 +2036,7 @@ def apply_setup(config, ops, registry, seed, spec, bindings=None, camera=None, p
     ctx = SetupCtx(config, registry, rng, seed, spec, camera, perception, audit=audit)
     if bindings:
         ctx.bindings.update(bindings)
+    own = set(config.get("entities", {}))
     for index, raw in enumerate(ops):
         op = substitute(raw, ctx.bindings)
         kind = op.get("op")
@@ -1937,6 +2050,9 @@ def apply_setup(config, ops, registry, seed, spec, bindings=None, camera=None, p
             raise
         except (KeyError, TypeError, ValueError) as exc:
             raise SpecError("setup op {} ({}) failed: {}: {}".format(index, kind, type(exc).__name__, exc))
+    left = remove_twins(ctx, own)
+    if left:
+        ctx.bindings["_twins"] = left
     if ctx.audit:
         ctx.bindings["_audit_build"] = True
         return ctx.bindings
