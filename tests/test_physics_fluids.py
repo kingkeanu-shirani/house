@@ -454,7 +454,8 @@ class QuantityTests(PhysTest):
             cup, top = w.s["entities"]["cup"], w.s["entities"]["table"]
             self.assertEqual(cup["liquid_l"], 0.35 if holds else 0.0, fields)
             film = cup["wetness"] * 0.09 * 0.09 * 1.5 + top["wetness"] * 1.2 * 0.8 * 1.5
-            self.assertAlmostEqual(cup["liquid_l"] + film + w.s["entities"][sid]["liquid_l"], 1.9, places=3)  # conserved
+            floor = w.s["entities"][sid]["liquid_l"]
+            self.assertAlmostEqual(cup["liquid_l"] + film + floor, 1.9, places=3)          # none is lost
 
     def test_evaporation_is_cleanings_formula(self):
         self.assertAlmostEqual(liquids.evaporation_mm_s(), 0.2 / 3600 * (1.6 - 1.4 * 0.45))
@@ -924,9 +925,9 @@ class OpenSpillTests(PhysTest):
         self.assertAlmostEqual(held() + dripped(), start + 0.4, delta=0.001)
         w = world({"towel": item("kitchen", pos=[1, 1], **towel)})
         liquids.drip_start(w, "towel", 0.6)
-        w.mut("towel")["wetness"] = 0.15                                                    # wrung out: little left to drip
+        w.mut("towel")["wetness"] = 0.15                                                   # wrung out: little is left
         advance(w, 3600 * 3)
-        self.assertAlmostEqual(dripped(), 0.05 * cap, delta=0.005)                          # a last droplet leaves no mark
+        self.assertAlmostEqual(dripped(), 0.05 * cap, delta=0.005)                         # the last droplet vanishes
 
     def test_a_drip_or_leak_started_by_the_robot_is_the_robots(self):
         """Adoption request outdoor_plants 2: a drip had no `by`, so a pot the robot over-watered drained as an

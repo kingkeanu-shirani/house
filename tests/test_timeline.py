@@ -872,10 +872,12 @@ class StageCFixTests(unittest.TestCase):
         """The order's own commands take time; an alarm that sounds meanwhile is heard like any other (audit 56,
         physics-5: at the tail of the wait it was lost, and the next listening wait slept through it)."""
         def run(seconds, kinds, gone_by=5):
-            env = env_of(events=[{"at_s": 31, "effect": "test_timeline.notice", "args": {"kind": "alarm", "room": "room_1"}}])
+            env = env_of(events=[{"at_s": 31, "effect": "test_timeline.notice",
+                                  "args": {"kind": "alarm", "room": "room_1"}}])
             env.step("wait", seconds=gone_by)
             env.step("watch", condition={"path": "time_s", "op": "gte", "value": 29},
-                     commands=[{"action": "approach", "target": "box"}, {"action": "inspect", "target": "box"}], mode="auto")
+                     commands=[{"action": "approach", "target": "box"}, {"action": "inspect", "target": "box"}],
+                     mode="auto")
             result = env.step("wait", seconds=seconds, interrupt_on=kinds)
             self.assertIn("standing orders ran: order 0: approach ok, inspect ok", result["message"])
             self.assertEqual(env.world._heard, [])

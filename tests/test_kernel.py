@@ -220,7 +220,8 @@ class KernelTests(unittest.TestCase):
             w.commit()
             e.step("wait", seconds=60)
             machine = w.s["entities"]["washer"]["appliance"]
-            self.assertEqual((machine["state"], machine["error"]), ("running", None) if power else ("paused", "power_loss"))
+            shows = ("running", None) if power else ("paused", "power_loss")
+            self.assertEqual((machine["state"], machine["error"]), shows)
         e.step("wait", seconds=300)
         machine = w.s["entities"]["washer"]["appliance"]
         self.assertEqual((machine["state"], machine["error"], machine["elapsed_s"]), ("done", None, 300.0))

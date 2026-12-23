@@ -2841,8 +2841,8 @@ class RealisticPerceptionTests(unittest.TestCase):
             kit = Kit("electric_coil")
             oven = kit.k["oven"]
             kit.c["entities"][oven]["internal_temp_c"] = 200.0
-            kit.item("chicken_1", oven, relation=relation, label="chicken breast", size_m=[0.18, 0.1, 0.03], mass_kg=0.25,
-                     food={"kind": "chicken", "cat": "poultry"})
+            kit.item("chicken_1", oven, relation=relation, label="chicken breast", size_m=[0.18, 0.1, 0.03],
+                     mass_kg=0.25, food={"kind": "chicken", "cat": "poultry"})
             self.assertEqual(cook.heat_context(kit.env().world.s, "chicken_1")["mode"], mode)
 
     def test_probe_thermometer_reads_the_core_to_its_accuracy(self):

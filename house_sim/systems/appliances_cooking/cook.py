@@ -152,8 +152,8 @@ def heat_context(state, eid):
         prec = ents.get(pid) or {}
         outside, child = physics.rests_outside(child, prec), prec
         if not outside and prec.get("ac_kind") in (
-                "oven", "toaster_oven", "air_fryer", "toaster", "microwave", "waffle_maker", "griddle", "grill", "burner",
-                "slow_cooker", "rice_cooker", "pressure_cooker"):
+                "oven", "toaster_oven", "air_fryer", "toaster", "microwave", "waffle_maker", "griddle", "grill",
+                "burner", "slow_cooker", "rice_cooker", "pressure_cooker"):
             appliance = pid
             break
     ctx["appliance"] = appliance

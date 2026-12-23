@@ -1314,8 +1314,8 @@ class WaitRun(object):
         return fresh
 
     def check(self):
-        """At a substep boundary, and after auto orders ran there: True when the wait ends here (until holds and is perceivable, or a notice it listens
-        for was perceived)."""
+        """At a substep boundary, and after auto orders ran there: True when the wait ends here (until holds and is
+        perceivable, or a notice it listens for was perceived)."""
         w = self.env.world
         fresh = self.drain()
         if self.kinds:

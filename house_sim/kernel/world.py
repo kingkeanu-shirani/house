@@ -585,7 +585,7 @@ class World:
         self.mutation_count = 0
         self._power_down_step = None
         self._layers = []               # savepoint layers: {"journal", "quiet", "touched", "scratch", "heard", "order"}
-        self._order = None              # the entities' key order before this step's first destroy (rollback restores it)
+        self._order = None              # the entities' key order before this step's first destroy (for rollback)
         self._touched_sections = set()  # sections / scalars / keyed kinds written since the monitor's last sample
         self._quiet_touched = set()     # entity ids written quietly since the monitor's last sample
         self._heard = []                # perceived notices a listening wait has not read yet

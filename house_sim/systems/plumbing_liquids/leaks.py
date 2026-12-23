@@ -105,7 +105,7 @@ def _catcher_at(w, rid, cell, inside=None):
         # toilet bowl above a leaking stop does not catch what sprays out below it
         if not rec.get("portable") or L.is_basin(rec) or rec.get("toilet") or rec.get("mounted"):
             continue
-        if rec.get("pos") and list(rec.get("pos")) == list(cell) and L.catches(rec) and not rec.get("category") == "spill":
+        if rec.get("pos") and list(rec.get("pos")) == list(cell) and L.catches(rec) and rec.get("category") != "spill":
             if (rec.get("open", True) or not rec.get("openable")) and L.liters(rec) < L.cap_l(rec) - 1e-4:
                 return child
     return None

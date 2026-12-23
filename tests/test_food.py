@@ -1159,11 +1159,14 @@ class StorageZones(unittest.TestCase):
 
     def test_leftovers_on_top_of_the_closed_fridge_are_not_refrigerated(self):
         from house_sim.systems.food.model import zone_of
-        setup = [{"op": "spawn", "var": "box", "type": "storage_container_medium", "on": "{counter}", "props": {"temperature_c": 38.0}},
-                 {"op": "spawn", "var": "soup", "type": "soup", "in": "{box}", "props": {"food": {"qty_g": 500.0}, "mass_kg": 0.5, "volume_l": 0.5, "temperature_c": 38.0}}]
+        soup = {"food": {"qty_g": 500.0}, "mass_kg": 0.5, "volume_l": 0.5, "temperature_c": 38.0}
+        setup = [{"op": "spawn", "var": "box", "type": "storage_container_medium", "on": "{counter}",
+                  "props": {"temperature_c": 38.0}},
+                 {"op": "spawn", "var": "soup", "type": "soup", "in": "{box}", "props": soup}]
         for relation, cold in (("on", False), ("in", True)):
             env, b, r = scene(setup, kitchen_args={"need": ["fridge"]})
-            r.skill("put", obj=b["box"], dest=b["fridge"], relation=relation, **({"shelf": b["fridge_mid"]} if cold else {}))
+            shelf = {"shelf": b["fridge_mid"]} if cold else {}
+            r.skill("put", obj=b["box"], dest=b["fridge"], relation=relation, **shelf)
             r.skill("close", target=b["fridge"])
             self.assertEqual((ent(env, b["box"])["location"], ent(env, b["box"])["relation"]), (b["fridge"], relation))
             r.do("wait", seconds=3 * 3600)

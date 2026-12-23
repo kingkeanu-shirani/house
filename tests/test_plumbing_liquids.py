@@ -4013,7 +4013,7 @@ class Phase1Finish(unittest.TestCase):
         self.assertTrue([s for s in seen if s[0] == "tv"])
         self.assertTrue(ent(e, "tv").get("water_damaged"))     # 20 ml gathered on it within the minute
 
-    # --- audit 56 physics-2: a jug turned over, on its side or broken held what was poured over it ---------------------
+    # --- audit 56 physics-2: a jug turned over, on its side or broken held what was poured over it --------------------
 
     def test_a_tipped_inverted_or_broken_glass_catches_no_pour(self):
         for props, caught in (({}, True), ({"orientation": "upside_down"}, False), ({"orientation": "on_side"}, False),
@@ -4024,7 +4024,8 @@ class Phase1Finish(unittest.TestCase):
             e = m.env(room="kitchen", pos=[5, 1])
             ok(self, e.step("pick_up", "g"))
             ok(self, e.step("pour", "g", "g2"))
-            self.assertAlmostEqual(ent(e, "g2").get("liquid_l") or 0.0, 0.2 if caught else 0.0, places=3, msg=str(props))
+            held = ent(e, "g2").get("liquid_l") or 0.0
+            self.assertAlmostEqual(held, 0.2 if caught else 0.0, places=3, msg=str(props))
             self.assertEqual(stat(e, "spills"), 0 if caught else 1, props)
             self.assertEqual(ent(e, "g")["liquid_l"], 0.0)
 

@@ -734,8 +734,8 @@ def spill(w, liters, liquid="water", at=None, onto=None, source=None, by=None, c
     entity or a kernel puddle. cause labels the consequence ("overflow" logs phys.overflow, every other cause
     phys.spill); for "drip" and "leak", which arrive in 5 ml portions, only a portion that starts a new puddle
     counts. A counted spill adds phys_spills, and spills when robot-attributable; one that only grows a puddle is no new
-    spill (no phys_spills), but it is the robot's when its action made it, whoever made the puddle. What lands in a drain
-    (a sink, a toilet) is no spill."""
+    spill (no phys_spills), but it is the robot's when its action made it, whoever made the puddle. What lands in a
+    drain (a sink, a toilet) is no spill."""
     liters = num(liters)
     if liters < droplet_l():
         return None
@@ -745,9 +745,10 @@ def spill(w, liters, liquid="water", at=None, onto=None, source=None, by=None, c
     else:
         rid, cell = _resolve_at(state, at, source)
         (sid, new), caught = _floor_puddle(w, rid, cell, liquid, liters, source, onto), False
-    fresh = new or (caught and cause not in TRICKLE_CAUSES)
+    trickle = cause in TRICKLE_CAUSES
+    fresh = new or (caught and not trickle)
     who = blame(w, source if source in state["entities"] else onto, by)
-    grown = sid is not None and who == "robot" and cause not in TRICKLE_CAUSES and w.phys_scratch.get("phase") == "action"
+    grown = sid is not None and who == "robot" and not trickle and w.phys_scratch.get("phase") == "action"
     if fresh or grown:
         if fresh:
             w.stat("phys_spills")

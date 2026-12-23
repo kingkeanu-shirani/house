@@ -106,8 +106,9 @@ def wring(ctx):
   `room_temperature(state, rid)`, `appliance_start(w, eid, program)`; appliance hooks
   `@hook("cycle_check:<type>")` (return an error string to refuse), `cycle_start:<type>`, `cycle_tick:<type>` (w, eid, dt),
   `cycle_complete:<type>`. Thermal: entities relax to their parent's `internal_temp_c` (ovens, fridges, burners),
-  a `conducts_heat` parent's temperature (pots), else room/outdoor temperature. What stands `on` a container is outside it
-  (`rests_outside(entity, holder)`): a dish on top of a closed fridge is in room air, one `on` a grill grate is in its heat.
+  a `conducts_heat` parent's temperature (pots), else room/outdoor temperature. What stands `on` a container is outside
+  it (`rests_outside(entity, holder)`): a dish on top of a closed fridge is in room air, one `on` a grill grate in its
+  heat.
 * Geometry in `house_sim.kernel.geometry`: `CELL`=0.5 m, `grid_size`, `footprint`, `blocked_cells`, `hazard_cells`,
   `find_path`, `anchor`, `height_m`, `reach_problem`, `surface_spot`, `fits_inside`, `free_floor_cell`.
   Floor hazards: an entity with `floor_hazard` ("wet", "trip", "sharp", "fragile", "slip", ...) or room `wet_cells` /
@@ -1105,7 +1106,8 @@ w.notice(kind, room=None, db=None, source=None, to_robot=False, remote=False, vi
                                       that section, and hands it to a listening wait
 sp = w.savepoint(); w.rollback_to(sp); w.release(sp)
                                       nested journal layers within a step: rollback_to restores exactly what changed
-                                      after sp (entities, sections, scalars, keyed records, quiet fields), truncates
+                                      after sp (entities in their old key order, sections, scalars, keyed records,
+                                      quiet fields), truncates
                                       the touch log to its length at sp (every consumer cursor clamped), restores the
                                       physics scratch and the heard-notice buffer, increments mutation_count and ends
                                       the savepoint; release keeps the changes (merged into the enclosing layer).
@@ -1204,7 +1206,7 @@ _advance, per substep: time -> systems (skipping those whose idle probe is true)
       fire_orders -> derive_notices -> monitor.sample("substep") -> phases.tick -> the wait's check (may end the
       advance) -> due auto orders (idle advances only; per command: savepoint, perform, settle("action"),
       release / rollback_to, monitor.sample("order"), then its seconds advanced as "covered" time counted against the
-      wait) -> trim_touched
+      wait; then the wait's check again: what sounded meanwhile was heard) -> trim_touched
 env.phase_done() -> {"ok", "message", "phase": {"ended", "active"}, "observation"}   (no step is counted; recorded in
       the history and replayed; its observation lists only the notices perceived since it was called: the mark
       state.phase.notice_mark)
