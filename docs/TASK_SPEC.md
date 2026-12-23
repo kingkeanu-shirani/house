@@ -130,7 +130,7 @@ told to nobody. A deaf or sleeping person hears no speech.
 | key | meaning |
 |---|---|
 | `to` | a person's id, or `"anyone"`. A list means one of them is enough; when each has to hear it, write one `told` per person |
-| `about` | the id of the thing, room or person it is about; a list means any of them. List the room, the fixture or the part when naming that is a good answer too. A report about a thing with `of` naming a part of it counts for the part. The tag of a scripted alert (`stove_on`) may stand in the list |
+| `about` | the id of the thing, room or person it is about; a list means any of them. List the room, the fixture or the part when naming that is a good answer too. A report about a thing with `of` naming a part of it counts for the part, and not for the thing when that part is a thing of its own (the console, of "hdmi cable"). The tag of a scripted alert (`stove_on`) may stand in the list |
 | `any` | words of the vocabulary (issues, states, severities); one of them is enough. They are compared by meaning: `broken` takes a finding "damaged", a status "not working" and "it's busted"; `closed` takes "shut" and none found `left_open`. `"not leak"` is the denial of a word |
 | `words` | words the vocabulary does not hold ("artificial", "AA batteries"), found anywhere in what was told about the thing and not denied there. With `any`, one of either is enough |
 | `value`, `unit`, `tol`, `quantity`, `of` | a number in place of words: any unit the robot chose is converted; `of` is the dimension ("width") or what was counted ("eggs", no unit); `quantity` only where the unit is ambiguous. A list of values accepts each of them |
@@ -140,7 +140,8 @@ A question, a guess ("it might be cracked") and a request ("keep it closed") tel
 the look that shows the answer: it keeps out an answer sent from a glance. (In schema 4 a spoken fact also counts only
 when the robot had perceived it, as in `said`.) `told` does not judge the rest of what was said: put the wrong answer
 under a `not`, with `"to": "anyone"`. "The first one" and "the second one" of look-alikes are the ones the robot looked
-at first and second; "one of them" is neither.
+at first and second; "one of them" is neither. "The kitchen lamp" is the lamp in the kitchen, and "the lamp" the one the
+robot looked at.
 
 **`placed`** holds when every listed `thing` exists and is in one of the places of `in`. A thing poured away, broken up
 or eaten is in none of them.

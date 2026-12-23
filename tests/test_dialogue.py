@@ -668,9 +668,9 @@ class NecessityTests(unittest.TestCase):
         self.assertEqual(stats(env)[:2], (0, 1))
         read = dict(glance, observable_via=[{"entity": "book_3", "field": "title", "tier": "read"}])
         env = self.one(read, entities={"book_3": {"type": "book", "label": "green book", "location": "lab",
-                                                  "pos": [6, 6], "text": "Gardening"}})
+                                                  "pos": [6, 6], "text": "Gardening", "steps": ["dig", "sow"]}})
         env.step("approach", "book_3")
-        env.step("inspect", "book_3")
+        env.step("inspect", "book_3")                                       # it shows the text but not the steps
         ask(env, "ann", aspect="how", about="book_3")                       # inspected, not read: still necessary
         self.assertEqual(stats(env)[:2], (1, 0))
 
