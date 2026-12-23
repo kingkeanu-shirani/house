@@ -665,6 +665,7 @@ def garnish(ctx):
         host = foods[0]
     amount = float(ctx.args["amount_g"])
     part, moved = M.take(w, gid, amount)
+    require(moved > 0, "There is none left", "precondition")
     part["food"]["garnish"] = True
     placement = ctx.args.get("placement") or "on_food"
     if placement == "on_food":

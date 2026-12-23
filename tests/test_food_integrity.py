@@ -684,6 +684,43 @@ class Mixing(unittest.TestCase):
         r.do("coat", target=b["apple"], coating=b["cup"], method="toss")
         self.assertTrue(food(env, b["apple"])["acid_treated"])
 
+    def test_nothing_is_used_from_a_shut_or_empty_container(self):
+        env, b, r = scene([BOWL, spawn("slice", "bread_slice", on("board")),
+                           spawn("chicken", "chicken_breast_pack", on("counter")),
+                           spawn("soy", "soy_sauce_bottle", on("counter")),
+                           spawn("mayo", "mayonnaise_jar", on("counter"), open=True, opened=True,
+                                                                                food={"qty_g": 0.0}),
+                           spawn("salt", "salt_canister", on("counter2")),
+                           spawn("knife", "butter_knife", on("counter2"))])
+        r.skill("approach", target=b["bowl"])
+        for props in ({}, {b["chicken"]: True}):
+            for eid in props:
+                r.do("open", target=eid)
+            self.assertFalse(step(env, "marinate", b["chicken"], b["bowl"], marinade=b["soy"], amount_ml=100)["ok"])
+        r.do("open", target=b["soy"])
+        r.do("marinate", target=b["chicken"], destination=b["bowl"], marinade=b["soy"], amount_ml=100)
+        self.assertFalse(step(env, "garnish", b["slice"], garnish=b["mayo"])["ok"])
+        r.skill("fetch", obj=b["knife"])
+        r.skill("approach", target=b["slice"])
+        self.assertFalse(step(env, "coat", b["slice"], coating=b["mayo"], method="spread")["ok"])
+        self.assertNotIn("egg", ent(env, b["slice"])["allergens"])
+        r.skill("put", obj=b["knife"], dest=b["counter2"])
+        r.skill("fetch", obj=b["salt"])
+        r.skill("approach", target=b["slice"])
+        self.assertFalse(step(env, "season", b["slice"], seasoning=b["salt"], pinches=2)["ok"])
+        r.do("open", target=b["salt"])
+        r.do("season", target=b["slice"], seasoning=b["salt"], pinches=2)
+        self.assertAlmostEqual(food(env, b["slice"])["composition"]["salt"], 0.72, delta=0.01)
+
+    def test_a_trace_of_a_spread_is_no_layer(self):
+        for method, grams, covers in (("rub", 0.01, False), ("spread", 0.5, False), ("spread", 10.0, True)):
+            env, b, r = scene([spawn("slice", "bread_slice", on("board")),
+                               spawn("mayo", "mayonnaise_jar", on("counter"), open=True, opened=True),
+                               spawn("knife", "butter_knife", on("counter2"))])
+            r.skill("fetch", obj=b["knife"])
+            r.skill("approach", target=b["slice"])
+            r.do("coat", target=b["slice"], coating=b["mayo"], method=method, amount_g=grams)
+            self.assertIs(S._barrier(ent(env, b["slice"])), covers, (method, grams))
 
 
 class MassBalance(unittest.TestCase):

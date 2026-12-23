@@ -37,8 +37,12 @@ def name(ctx, eid, default="it"):
     return eid if getattr(ctx.env, "realism", None) is not None else rec.get("label", default)
 
 
+def shut_package(rec):
+    return bool(rec.get("package") and rec.get("openable") and not rec.get("open"))
+
+
 def require_open(rec, what="package", ctx=None, eid=None):
-    if rec.get("package") and rec.get("openable") and not rec.get("open"):
+    if shut_package(rec):
         raise ActionError("Open the {} first".format(name(ctx, eid, what) if ctx is not None and eid else rec.get("label", what)), "precondition")
 
 
