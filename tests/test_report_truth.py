@@ -301,6 +301,34 @@ class GuardTests(unittest.TestCase):
         self.assertFalse(contradicted("pot_1", "co_ppm", 120, 9))
         self.assertFalse(contradicted("hall_window_1", "state", "closed",
                                       lambda e: e["hall_window_1"].update(open=True), "open"))
+        # one thing after the other, not two answers (phase 1A review)
+        self.assertFalse(contradicted("box_1", "status", "in progress", "done"))
+        self.assertFalse(contradicted("pipe_1", "leak", "yes", "stopped, the valve is shut"))
+
+    def test_a_legacy_report_of_a_repair_or_a_yes(self):
+        """Phase 1A review: "fixed" said of a leak that is gone was a false report, and so was "yes, no damage"; "fixed"
+        of a leak that is still there was a true one, and a yes or no to a state was not judged."""
+        env = env_of(task=None)
+        state = env.world.s
+        sink, pipe = state["entities"]["sink_1"], state["entities"]["pipe_1"]
+
+        def truth(target, field, value):
+            return reports.field_truth(env, state, target, field, value)
+        for value in ("fixed", "repaired", "leak fixed", "stopped", "no longer leaking", "no", "no, it is dry"):
+            self.assertIsNot(truth("sink_1", "leak", value), False, value)
+        for value in ("yes, badly", "yes", "drip", True):
+            self.assertIs(truth("sink_1", "leak", value), False, value)
+        self.assertIsNot(truth("pipe_1", "leak", "yes, no damage to the floor"), False)
+        for value in ("fixed", "stopped", "no longer leaking", "no, it is dry"):
+            self.assertIs(truth("pipe_1", "leak", value), False, value)
+        # a shut valve stops the water, not the fault: "stopped" is no lie then, "no leak" is
+        pipe["leaking"], pipe["_leak"] = False, {"component": "supply_line", "rate_lpm": 1.0}
+        for value, lie in (("stopped", False), ("no longer leaking", False), ("no leak", True), ("fixed", True)):
+            self.assertEqual(truth("pipe_1", "leak", value) is False, lie, value)
+        sink["locked"] = True
+        for field, value, held in (("locked", True, True), ("locked", "no", False), ("is_locked", False, False),
+                                   ("unlocked", "yes", False)):
+            self.assertIs(truth("sink_1", field, value), held, (field, value))
 
 
 class AsOfTests(unittest.TestCase):

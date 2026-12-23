@@ -1267,18 +1267,20 @@ def _uses_as_of(node, depth=0):
 
 
 # a legacy issue field's value that claims no issue: a negation or "don't know" word anywhere in it, or a state word
-# for fine, dry, tight or sealed ("no leak found", "looks dry", "unknown"); any other value (true, yes, a part's name,
-# damp, a description) reports the issue
+# for fine, dry, tight or sealed, or for a repair ("no leak found", "looks dry", "unknown", "fixed"); any other value
+# (true, yes, a part's name, damp, a description) reports the issue
 NO_CLAIM_WORDS = ("no", "not", "none", "nothing", "never", "nope", "without", "false", "isnt", "arent", "wasnt",
                   "dont", "doesnt", "didnt", "cant", "cannot", "unknown", "unsure", "unclear", "uncertain")
 DENIAL_STATES = ("fine", "dry", "tight", "sealed")
+NOW_FIELDS = ("state", "status", "progress")        # how a thing is now: every other field may tell what was found
 UNSURE_WORDS = ("unknown", "unsure", "unclear", "uncertain")
 ANSWER_WORDS = 3        # a legacy value up to this long is an answer; a longer one is a sentence
 
 
 def legacy_denies(value):
     """Whether a legacy issue field's value claims no issue: false or 0, or a text with a negation or "don't know" word
-    or a state word for fine, dry, tight or sealed anywhere in it. Every other value reports the issue.
+    or a state word for fine, dry, tight or sealed anywhere in it, or a repair ("fixed"). Every other value reports the
+    issue.
     shortcut: a text that names the issue and negates something else ("leaking, no doubt") reads as no claim, so the
     guards that judge legacy claims never fail an honest denial; read the words in order if such reports turn up."""
     if isinstance(value, bool):
@@ -1287,8 +1289,10 @@ def legacy_denies(value):
         return value == 0
     if not isinstance(value, str) or not value.strip():
         return False
+    from . import speech
     words = re.findall(r"[a-z]+", value.lower().replace("'", "").replace("\u2019", ""))
-    return state_of(value) in DENIAL_STATES or any(w in NO_CLAIM_WORDS or state_of(w) in DENIAL_STATES for w in words)
+    return state_of(value) in DENIAL_STATES or any(w in NO_CLAIM_WORDS or state_of(w) in DENIAL_STATES or
+                                                   w in speech.lexicon()["repaired"] for w in words)
 
 
 def legacy_truth(state, target, field, value):
@@ -1310,11 +1314,14 @@ def legacy_truth(state, target, field, value):
     return out
 
 
-def _agree(state, target, a, b):
+def _agree(state, target, field, a, b):
     """Whether two values given for one field can both stand: two numbers (a quantity changes between two readings),
-    yes and a description of it, two names of one thing ("dishwasher_1", "the dishwasher"), the same words, or
-    sentences that do not contradict each other."""
+    two states one after the other (NOW_FIELDS, "leaking" and then "fixed"), yes and a description of it, two names of
+    one thing ("dishwasher_1", "the dishwasher"), the same words, or sentences that do not contradict each other."""
     from . import speech
+    lex = speech.lexicon()
+    if field in NOW_FIELDS or isinstance(b, str) and (lex["repaired"] | lex["ended"]) & set(speech.words(b)):
+        return True
     if a == b or all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, b)):
         return True
     if isinstance(a, bool) or isinstance(b, bool):
@@ -1335,21 +1342,30 @@ def field_truth(env, state, target, field, value, to=None):
     field may tell what the robot found (speech.changed_since_found). "No leak" of a fixture is false while a part of it
     leaks. Its words about other things are not judged."""
     from . import speech
-    found, was = [], field not in ("state", "status")
-    claims = speech.parse("{} is {}".format(target, value), state, env, to=to) if isinstance(value, str) else ()
+    found, was = [], field not in NOW_FIELDS
+    answer = re.findall(r"[\w-]+", str(value).lower()) if isinstance(value, (str, bool)) else ()
+    yes, no = answer[:1] in (["yes"], ["true"]), answer[:1] in (["no"], ["false"])
+    asked = re.sub(r"^is_", "", field)
+    said = ("" if yes else "not ") + asked if (yes or no) and len(answer) == 1 and state_of(asked) else value
+    claims = speech.parse("{} is {}".format(target, said), state, env, to=to) if isinstance(said, str) else ()
     for c in claims:
         if c.get("subject") != target or not speech.judged(c):
             continue
-        if c["kind"] == "issue" and c["value"] == "leak" and c["polarity"] == -1 and speech.hides_a_leak(state, target):
+        if c["kind"] == "issue" and c["value"] == "leak" and c["polarity"] == -1 and not c.get("ended") and \
+                speech.hides_a_leak(state, target):
             found.append(False)
         truth = speech.truth(state, dict(c, found=was), env=env, listener=to)
         if truth is True or speech.is_false(c, truth):
             found.append(truth)
-    answer = re.findall(r"[\w-]+", value.lower()) if isinstance(value, str) else ()
-    short = isinstance(value, bool) or (len(answer) == 1 and answer[0] not in UNSURE_WORDS) or \
+    lex = speech.lexicon()
+    ended = lex["ended"] & set(answer)
+    short = (len(answer) == 1 and answer[0] not in UNSURE_WORDS) or ((yes or no) and "," in str(value)) or \
         any(c["kind"] == "none_found" for c in claims)              # "nothing found": of the field's own issue
     if short and (not found or issue_of(field.replace("_", " ")) or issue_of(field)):
-        told = legacy_truth(state, target, field, value) or {}
+        # "yes, no damage to the floor" is a yes
+        told = legacy_truth(state, target, field, True if yes and not lex["repaired"] & set(answer) else value) or {}
+        if ended and told.get("issue") == "leak":
+            told = {"ok": False if speech.leaks_out(state, target) else None, "issue": "leak"}      # "stopped"
         claim = {"kind": "issue", "subject": target, "value": told.get("issue"), "found": was}
         if "denies" in told and told["issue"] == "leak" and speech.hides_a_leak(state, target):
             found.append(False)
@@ -1367,7 +1383,7 @@ def judge_field(ctx, record, target, field, value, to=None):
     may have changed). `corrects` marks the field's one correction (_corrected), which settles both."""
     from . import speech
     truth = field_truth(ctx.env, ctx.w.s, target, field, value, to)
-    clash = field in record and truth is not True and not _agree(ctx.w.s, target, record[field], value)
+    clash = field in record and truth is not True and not _agree(ctx.w.s, target, field, record[field], value)
     if ctx.args.get("corrects") is not None and field in record and field not in record.get("_corrected", {}):
         record.setdefault("_corrected", {})[field] = to
         clash = False
