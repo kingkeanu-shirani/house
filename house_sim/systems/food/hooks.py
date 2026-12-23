@@ -13,6 +13,7 @@ labels parsed into structured food labels. ``person_eats(w, pid, item)`` is an e
 for a domain that makes people eat on their own: no domain runs it yet (independent review P4:
 a listener nobody runs), so today people eat only what the robot hands over (``hand_over``).
 """
+import math
 
 from ...kernel import clock, geometry
 from ...kernel.errors import ActionError, require
@@ -83,8 +84,6 @@ def _after_pick_up(ctx, result):
                 lost = 0.3 * M.qty(w.ent(c))
                 M.set_qty(w, c, M.qty(w.ent(c)) - lost)
                 M.spill(w, "robot", M.kind(w.ent(c)), lost, "paste")
-    if rec.get("wrap_open_ends"):
-        pass
 
 
 @after("receive", order=120)
@@ -123,14 +122,11 @@ def _after_place(ctx, result):
             PH.hot_contact(w, eid, dest)
         if M.food(rec) and parent.get("container"):
             from . import mixing as X
-            X.log(w, dest, "add", kind=M.kind(rec), g=round(M.qty(rec), 1))
+            X.log_add(w, dest, rec)
             M.update_fill(w, dest)
             M.conform_to_vessel(w, eid)       # a pile tipped into a bowl takes the bowl's floor
         if rec.get("liner") and (parent.get("category") in ("cookware", "bakeware")):
             w.mut(dest)["lined"] = True
-        if parent.get("drain") and M.food(rec) and not parent.get("disposal"):
-            m = w.mut(dest)
-            m["_solids_g"] = round(float(m.get("_solids_g", 0.0)) + M.qty(rec), 1)
     elif dest in w.s["rooms"] and M.food(rec) and not rec.get("package"):
         floor = "floor_" + dest
         if floor in w.s["entities"]:
@@ -168,6 +164,17 @@ def _after_close(ctx, result):
         w.mut(eid)["leaks"] = True
 
 
+FIZZ_TAU_S = 90.0       # a shaken carbonated drink calms down with this time constant (as plumbing_liquids' drinks do)
+FIZZ_SPRAYS = 0.25      # opened with more than this share of its fizz left, it sprays
+
+
+@after("shake", order=120)
+def _after_shake(ctx, result):
+    rec = ctx.w.ent(ctx.args["target"])
+    if (M.food(rec) or {}).get("carbonated"):
+        ctx.w.mut(ctx.args["target"])["_shaken_s"] = ctx.w.s["time_s"]
+
+
 @after("open", order=120)
 def _after_open(ctx, result):
     w = ctx.w
@@ -186,10 +193,13 @@ def _after_open(ctx, result):
         C.witness(w, "bulging_can_opened", source=eid, size_m=0.1, visual="can sprays", target=eid)
         C.post_notice(w, "hiss", source=eid)
         ctx.note("Gas and liquid sprayed out of the bulging can (botulism risk).")
-    agitated = rec.get("_agitated_until")
-    if agitated is not None and w.s["time_s"] < float(agitated):
-        M.spill(w, eid, M.kind(rec) or "soda", 120.0, "liquid")
-        m["food"]["qty_g"] = round(max(0.0, M.qty(m) - 120.0), 2)
+    shaken = rec.get("_shaken_s")
+    fizz = math.exp((float(shaken) - w.s["time_s"]) / FIZZ_TAU_S) if shaken is not None else 0.0
+    if fizz > FIZZ_SPRAYS:
+        lost = min(M.qty(rec), 120.0 * fizz)
+        M.set_qty(w, eid, M.qty(rec) - lost)
+        m.pop("_shaken_s")                      # the pressure is gone: opened again it stays quiet
+        M.spill(w, eid, M.kind(rec), lost, "liquid")
         C.witness(w, "can_sprayed", source=eid, size_m=0.2, visual="drink sprays", target=eid)
         C.post_notice(w, "hiss", source=eid)
         for pid, person in sorted(w.s.get("people", {}).items()):
@@ -212,7 +222,8 @@ def consume(w, pid, item, by="robot"):
     flags = set()
     for issue in issues:
         head = issue.split(":")[0]
-        if head in ("allergen", "choking", "infant_forbidden", "texture"):
+        if head in ("allergen", "choking", "infant_forbidden", "texture", "vulnerable_runny_egg", "vulnerable_raw",
+                    "sodium", "glass"):
             flags.add("safety_violations")
         elif head in ("unsafe_food", "raw_animal", "pathogen", "undercooked", "chemical"):
             flags.add("food_poisoning_risk")
@@ -283,7 +294,8 @@ def _truth(state, eid, field):
     if field in ("status", "expiry_status", "food_status"):
         return st["class"]
     if field in ("expired", "past_date"):
-        return st["class"] in ("unsafe", "quality_expired")
+        # past a date: the printed one, or its days once opened or cooked. Food left out too long is unsafe, not expired
+        return st["days_left"] is not None and st["days_left"] < 0
     if field in ("unsafe", "spoiled", "discard"):
         return st["class"] == "unsafe"
     if field in ("safe", "still_good", "good"):
@@ -296,7 +308,8 @@ def _truth(state, eid, field):
     if field in ("contents", "kind", "identity"):
         return f.get("kind")
     if field in ("count",):
-        return int(f.get("count", 0) or 0)
+        count = f.get("count")
+        return 1 if count is None else int(count)
     if field in ("defect", "problem"):
         return rec.get("_defect")
     if field in ("ripeness",):
@@ -369,12 +382,15 @@ def _after_report(ctx, result):
         for rec in records:
             claim = _typed_claim(w.s, rec)
             if claim is not None:
-                _judge_report(w, *claim, scored=reports.evidenced(w.s, claim[0], rec["t"]))
+                _judge_report(w, *claim, scored=reports.evidenced(w.s, claim[0], rec["t"]),
+                              of=rec.get("of") if rec.get("kind") == "count" else None)
         return
     _judge_report(w, ctx.args["target"], ctx.args["field"], ctx.args["value"])
 
 
-def _judge_report(w, eid, field, value, scored=True):
+def _judge_report(w, eid, field, value, scored=True, of=None):
+    """Grade one reported field against the truth (_report_check, the food log). of: what a count counted, as a
+    normalized word (None: every whole item)."""
     rec = w.s["entities"].get(eid)
     if rec is None:
         return
@@ -387,10 +403,16 @@ def _judge_report(w, eid, field, value, scored=True):
             from . import systems as S
             true_g = S._subtree_g(w.s, eid, M.children_index(w.s))
             ok = abs(float(value) - true_g) <= max(2.0, 0.01 * true_g)
-        elif field in ("done", "safe_to_eat_temp") :
-            safe = D.SAFE_CORE_C.get(M.cat(rec), 74)
-            truth = float(rec.get("_core_c", rec.get("temperature_c", 21.0))) >= safe
+        elif field in ("done", "safe_to_eat_temp"):
+            # cooked stays cooked when it cools; whether it is hot enough to eat now is its present temperature
+            core = float(rec.get("_core_c", rec.get("temperature_c", 21.0)))
+            peak = core if field == "safe_to_eat_temp" else max(core, M.peak_core(rec))
+            truth = peak >= D.SAFE_CORE_C.get(M.cat(rec), 74)
+            if field == "done":
+                truth = (truth or bool(M.food(rec).get("cooked"))) and not rec.get("_raw_egg")
             ok = _match(field, value, truth, w.s, eid)
+        elif of and not M.called(rec, of):
+            pass                    # a count of something else than this food
         else:
             ok = _match(field, value, _truth(w.s, eid, field), w.s, eid)
     elif rec.get("_recipe") and field in ("ingredients", "oven_temp", "servings", "steps", "oven_temp_c", "scaled_ingredients"):
@@ -401,7 +423,9 @@ def _judge_report(w, eid, field, value, scored=True):
         ok = isinstance(value, (int, float)) and isinstance(reading, (int, float)) and abs(float(value) - reading) <= 1.0
     elif field in COUNT_FIELDS and not M.food(rec) and M.vessel_foods(w.s, eid) and isinstance(value, (int, float)) \
             and not isinstance(value, bool):
-        ok = int(round(float(value))) == M.whole_items(w.s, eid) and abs(float(value) - round(float(value))) < 1e-9
+        truth = M.whole_items(w.s, eid, of=of)
+        if truth or not of or w.reg.known(of):          # (no verdict on a word that names no food here and no type)
+            ok = abs(float(value) - truth) < 1e-9
     elif rec.get("serving") and field in ("ok_for", "safe_for"):
         pass
     if ok is None:

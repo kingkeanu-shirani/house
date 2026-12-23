@@ -31,6 +31,8 @@ WATER_FRACTION = {"milk": 0.87, "water": 1.0, "buttermilk": 0.89, "heavy_cream":
                   "egg_yolk": 0.5, "raw_egg": 0.75, "beaten_egg": 0.75, "oat_milk": 0.9, "almond_milk": 0.95,
                   "stock": 0.95, "beer": 0.92, "yogurt": 0.85, "lemon_juice": 0.92, "orange_juice": 0.88}
 
+DOUGHY = 0.2            # share of flour above which a mix with a finished sauce or puree in it is a batter or dough
+
 
 def classify(comp):
     """(kind, phase, hydration) for a composition dict {kind: grams}."""
@@ -78,6 +80,16 @@ def log(w, vessel, op, **data):
     m["_mix_log"] = logs[-80:]
 
 
+def log_add(w, vessel, rec, **data):
+    """Something went into a vessel. An ingredient that is itself a mix (an egg, a vinaigrette) keeps the names of its
+    parts: once stirred in, only they are left to see (model.recipe_amounts)."""
+    f = M.food(rec)
+    comp = f.get("composition") or {}
+    if comp and f.get("kind") not in comp:
+        data["parts"] = sorted(comp)
+    log(w, vessel, "add", kind=f.get("kind"), g=round(float(f.get("qty_g", 0.0)), 1), **data)
+
+
 def absorb_vessel_water(w, vessel, into):
     """Plain water poured by plumbing into a vessel joins the liquid food in it."""
     rec = w.ent(vessel)
@@ -89,8 +101,6 @@ def absorb_vessel_water(w, vessel, into):
     f = m["food"]
     total = M.qty(m) + grams
     f.setdefault("composition", {})["water"] = round(f["composition"].get("water", 0.0) + grams, 2)
-    if f.get("salt_in_water_g"):
-        pass
     t_food = float(m.get("temperature_c", 21.0))
     t_water = float(rec.get("liquid_temp_c", rec.get("temperature_c", 21.0)))
     m["temperature_c"] = round((t_food * M.qty(m) + t_water * grams) / total, 3)
@@ -98,10 +108,6 @@ def absorb_vessel_water(w, vessel, into):
     m["mass_kg"] = round(total / 1000.0, 4)
     m["volume_l"] = round(total / M.density(m) / 1000.0, 4)
     v = w.mut(vessel)
-    salt = float(v.get("dissolved_salt_g", 0.0))
-    if salt:
-        f["composition"]["salt"] = round(f["composition"].get("salt", 0.0) + salt, 3)
-        v["dissolved_salt_g"] = 0.0
     v["liquid_l"] = 0.0
     v["liquid"] = None
     clear_contents_from(w, vessel)          # the vessel's own liquid is gone (it joined the food)
@@ -131,8 +137,18 @@ def combine(w, vessel):
         mix["h"] = round(before_h * g_main / max(1.0, g_main + g_other), 4)
         m["food"]["mix"] = mix
     absorb_vessel_water(w, vessel, main)
-    reclassify(w, main)
+    f = M.food(state["entities"][main])
+    if not (_finished(f) and (f.get("phase") in ("liquid", "paste") or f.get("cat") == "prepared")) or _doughy(f):
+        reclassify(w, main)                 # a dish, drink or sauce stays what it was (as in add)
     return main
+
+
+def _doughy(f):
+    """Enough flour went into a sauce, puree or drink that it is a batter or dough now (mashed banana for banana
+    bread), not a dish thickened with a spoonful."""
+    comp = f.get("composition") or {}
+    flour = sum(v for k, v in comp.items() if k in FLOURS)
+    return flour > DOUGHY * sum(comp.values()) and classify(comp)[0] in ("batter", "dough", "bread_dough")
 
 
 def reclassify(w, eid):
@@ -142,6 +158,8 @@ def reclassify(w, eid):
     if len([k for k, v in comp.items() if v > 0]) <= 1 and f.get("kind") in comp:
         return
     kind, phase, hydration = classify(comp)
+    if kind == "dry_mix" and f.get("phase") == "pieces":
+        kind, phase = "mixture", "pieces"       # chopped things tossed together do not turn into a powder
     if f.get("kind") in ("whipped_cream", "butter_and_buttermilk", "meringue") and kind == "cream":
         return
     f["kind"] = kind
@@ -333,11 +351,11 @@ def add(w, rec, vessel, relation=None):
                     mix["h"] = round(h * g_old / max(1.0, g_old + g_new), 4)
                     m["food"]["mix"] = mix
                     reclassify(w, other)
-                log(w, vessel, "add", kind=f.get("kind"), g=round(float(f.get("qty_g", 0.0)), 1))
+                log_add(w, vessel, rec, comp=M.mixture_of(state["entities"][other]))
                 M.update_fill(w, vessel)
                 return other
     eid = M.deposit(w, rec, vessel, relation)
-    log(w, vessel, "add", kind=f.get("kind"), g=round(float(f.get("qty_g", 0.0)), 1))
+    log_add(w, vessel, rec)
     if vessel in state["entities"]:
         M.update_fill(w, vessel)
     return eid
@@ -423,6 +441,6 @@ def blend(w, vessel, seconds, speed="high"):
         lost = 0.1 * total * min(1.0, float(seconds) / 10.0)
         M.set_qty(w, main, total - lost)
         M.spill(w, vessel, f.get("kind", "smoothie"), lost, "liquid")
-    log(w, vessel, "blend", seconds=round(float(seconds), 1), speed=speed)
+    log(w, vessel, "blend", seconds=round(float(seconds), 1), speed=speed, comp=M.mixture_of(w.ent(main)))
     M.update_fill(w, vessel)
     return main
