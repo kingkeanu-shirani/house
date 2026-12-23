@@ -415,8 +415,9 @@ class HeldoutStageTests(unittest.TestCase):
         self.assertEqual(second[:len(first)], first)                    # the replacement seeds join the first ones
         self.assertGreater(len(second), len(first))
         self.assertEqual(record["heldout"]["seeds"], len(second) - 1)
-        _, plain = self.run_full(book_spec())
+        record, plain = self.run_full(book_spec())
         self.assertEqual([len(jobs) for jobs in plain], [4])
+        self.assertEqual([t["seed"] for t in record["trials"] if t.get("heldout")], record["seeds"]["heldout_public"])
 
     def test_private_seeds_never_reach_the_run_cache(self):
         _, public = self.run_full(book_spec(), infeasible=1)

@@ -2877,7 +2877,9 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
                      cache if public else None) for chunk in _split(chosen_seeds, parts)]
             outs = _run_jobs(jobs, workers)
             houts.extend(outs)
-            return [trial for out in outs for trial in out["trials"]]
+            # in the seeds' order, whatever the split: the record does not depend on --workers
+            return sorted((trial for out in outs for trial in out["trials"]),
+                          key=lambda trial: chosen_seeds.index(trial["seed"]))
 
         def unbuilt(trials):
             return [t["seed"] for t in trials if t.get("infeasible")]
