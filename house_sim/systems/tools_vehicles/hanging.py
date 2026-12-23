@@ -661,7 +661,7 @@ def adhesive_system(w, dt, tick):
         new_decay = max(0.05, decay - dt * rate) if rate > 0 else decay
         changed = abs(new_decay - decay) > 1e-9
         if changed:
-            w.mut(hw, cause=[hw, mount.get("surface")])["mount"]["decay"] = C.rnd(new_decay, 4)
+            w.mut(hw, cause=[hw, mount.get("surface")])["mount"]["decay"] = C.rnd(new_decay, C.SUM_DIGITS)
         load = load_kg(w, hw)
         if kernel:
             if changed and load > 0:

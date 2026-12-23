@@ -822,7 +822,7 @@ def cure_system(w, dt, tick):
             if outdoor and float((w.s.get("weather") or {}).get("temperature_c", 18.0)) > 20:
                 rate *= 1.5
             m = m or w.mut(eid, cause=eid)
-            m["wetness"] = C.rnd(max(0.0, float(rec.get("wetness", 0.0)) - dt * rate), 4)
+            m["wetness"] = C.rnd(max(0.0, float(rec.get("wetness", 0.0)) - dt * rate), C.SUM_DIGITS)
 
 
 @inspector("tools_vehicles.surfaces", order=65)

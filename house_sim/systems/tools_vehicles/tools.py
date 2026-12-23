@@ -473,7 +473,7 @@ def tool_exposure(w, dt, tick):
             if rec.get("location") in w.s["entities"] and (w.ent(rec["location"]).get("openable") and not w.ent(rec["location"]).get("open")):
                 rate *= 0.1           # enclosed in a closed toolbox: barely dries
             m = w.mut(eid, cause=eid)
-            m["wetness"] = C.rnd(max(0.0, wet - dt * rate))
+            m["wetness"] = C.rnd(max(0.0, wet - dt * rate), C.SUM_DIGITS)
             if str(rec.get("material", "")) in RUSTING and not rec.get("stainless") and float(rec.get("oil_film", 0.0)) < 0.3 and wet > 0.2:
                 _add_rust(w, eid, dt)
         if rec.get("power_tool") and wet > 0.3 and C.battery_item(w, eid) and not rec.get("broken"):

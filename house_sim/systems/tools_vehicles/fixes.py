@@ -212,7 +212,7 @@ def drain_system(w, dt, tick):
         flow_in = float(rec.get("flow_lpm", 6.0)) * dt / 60.0
         m = w.mut(eid, cause=[eid] + _feeders(w, eid))
         if clog.get("chemical"):
-            m["_clog"]["flushed_l"] = C.rnd(float(clog.get("flushed_l", 0.0)) + flow_in, 2)
+            m["_clog"]["flushed_l"] = C.rnd(float(clog.get("flushed_l", 0.0)) + flow_in, C.SUM_DIGITS)
             if m["_clog"]["flushed_l"] >= 8.0:
                 m["_clog"]["chemical"] = False
                 C.log(w, "drain_cleaner_flushed", target=eid)
@@ -230,7 +230,7 @@ def drain_system(w, dt, tick):
             stats = ("spills", "flood") if standing - cap > 5.0 else ("spills",)
             C.consequence(w, "basin_overflow:" + eid, stats, ids=[eid] + _feeders(w, eid), target=eid)
             standing = cap
-        m["standing_l"] = C.rnd(standing, 3)
+        m["standing_l"] = C.rnd(standing, C.SUM_DIGITS)
 
 
 # =============================================================================================

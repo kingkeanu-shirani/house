@@ -599,7 +599,7 @@ def water_filter_system(w, dt, tick):
             before = float(m.get("leaked_l", 0.0))
             C.count_water(w, rate * dt / 60.0)
             C.log_spill(w, "water", rate * dt / 60.0, host, room=w.root_room(host), cause=causes)
-            m["leaked_l"] = C.rnd(before + rate * dt / 60.0, 3)
+            m["leaked_l"] = C.rnd(before + rate * dt / 60.0, C.SUM_DIGITS)
             m["wetness"] = 1.0
             if before < 1.0 <= m["leaked_l"]:
                 # the robot's harm when it worked on this housing, its cartridge or its supply valve (review M9); a
@@ -774,7 +774,7 @@ def air_filter_system(w, dt, tick):
                 m = w.mut(host, cause=host)
                 m["ran_filterless_s"] = C.rnd(float(m.get("ran_filterless_s", 0.0)) + dt, 1)
                 if not _climate_owned(rec):
-                    m["duct_dust"] = C.rnd(min(1.0, float(m.get("duct_dust", 0.0)) + dt / 36000.0), 4)
+                    m["duct_dust"] = C.rnd(min(1.0, float(m.get("duct_dust", 0.0)) + dt / 36000.0), C.SUM_DIGITS)
             else:
                 part = ents.get(info["item"]) or {}
                 if float(part.get("bypass_gap_mm", 0.0)) > 6.0 or part.get("reversed"):
@@ -811,7 +811,7 @@ def filter_load_system(w, dt, tick):
             if part is None or _climate_owned(part):
                 continue
             pm = w.mut(item)
-            pm["_load"] = C.rnd(min(1.0, float(part.get("_load", 0.0)) + dt / (90 * 86400.0)), 5)
+            pm["_load"] = C.rnd(min(1.0, float(part.get("_load", 0.0)) + dt / (90 * 86400.0)), C.SUM_DIGITS)
 
 
 @inspector("tools_vehicles.filters", order=68)

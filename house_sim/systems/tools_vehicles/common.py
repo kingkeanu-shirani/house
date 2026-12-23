@@ -21,6 +21,7 @@ CHILD_REACH_M = 1.4      # standing reach of a 4-6 year old incl. tiptoe/climbin
 ADULT_ROLES = ("adult", "elderly", "parent", "contractor", "worker")
 YOUNG_ROLES = ("child", "infant", "toddler")
 CELL = geometry.CELL
+SUM_DIGITS = 9           # a time system's running sum keeps what a one-second step adds (as kernel/body.py)
 
 
 # ---------------------------------------------------------------------------------------------

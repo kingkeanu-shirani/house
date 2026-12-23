@@ -34,6 +34,8 @@ COMPRESSOR_DB = 80.0     # a portable tire inflator / pancake compressor at 1 m 
 EBIKE_CHARGER_KW = 0.144 # 4 A at 36 V
 BRAKE_G = 0.4            # one firm stop per drive (TIER1_PHYSICS physics.brake default; normal stops are 0.2-0.3 g)
 CRYING_DB = 55.0         # a crying child (80 dB at 1 m) heard through a shut car body (about 25 dB of attenuation)
+CABIN_STEP_S = 30.0      # the cabin temperature moves on every half minute of the clock
+CRANK_MIN_V = 10.5       # a 12 V battery below this does not turn the starter
 
 
 def car_of(w, eid):
@@ -328,7 +330,7 @@ def leak_system(w, dt, tick):
             new = max(0.0, p - leak * dt / 3600.0 * max(0.2, p / max(0.3, float((node.get("range_bar") or [1, 1])[1]))))
             w.mut(eid, cause=eid)
             target = _mut_inflation(w, eid, keys)
-            target["pressure_bar"] = C.rnd(new, 4)
+            target["pressure_bar"] = C.rnd(new, C.SUM_DIGITS)
 
 
 @inspector("tools_vehicles.inflation", order=71)
@@ -730,16 +732,19 @@ def _settle_cabins(w, env):
 
 @system("tools_vehicles.cabin", order=147, max_dt=30.0)
 def cabin_system(w, dt, tick):
-    """Per substep over the static car index: exact exponential relaxation (15 min) of the cabin temperature, heat
-    stress of a locked-in child/pet, car-wash soap/water drying (minutes)."""
+    """Per substep over the static car index: exponential relaxation (15 min) of the cabin temperature, one step at each
+    CABIN_STEP_S of the clock, so it is the same however the time is cut into substeps; heat stress of a locked-in
+    child/pet; car-wash soap/water drying (minutes)."""
     ents = w.s["entities"]
+    now = float(w.s["time_s"])
+    steps = math.floor(now / CABIN_STEP_S) - math.floor(round(now - dt, 3) / CABIN_STEP_S)
     for car in C.index(w, "cars", _is_car):
         rec = ents.get(car)
         if rec is None:
             continue
         target, ambient, sun = _cabin_target(w, car, rec)
         cur = float(rec.get("cabin_temp_c", ambient))
-        k = 1.0 - math.exp(-dt / 900.0)
+        k = 1.0 - math.exp(-steps * CABIN_STEP_S / 900.0)
         new = C.rnd(cur + (target - cur) * k, 2)
         updates = {}
         if abs(new - cur) > 0.01:
@@ -1323,7 +1328,7 @@ def charging_system(w, dt, tick):
                 continue
             add = float(w.ent(charger).get("power_kw", 7.7)) * dt / 3600.0 / float(rec.get("battery_kwh", 60.0))
             m = w.mut(eid, cause=[eid, charger])
-            m["soc"] = C.rnd(min(target, soc + add), 4)
+            m["soc"] = C.rnd(min(target, soc + add), C.SUM_DIGITS)
             C.book_energy(w, charger, float(w.ent(charger).get("power_kw", 7.7)), dt)
             continue
         battery = eid if rec.get("part_type") == "ebike_battery_500wh" else ((rec.get("slots") or {}).get("battery") or {}).get("item")
@@ -1336,7 +1341,7 @@ def charging_system(w, dt, tick):
                 w.mut(eid, cause=eid)["charge_complete"] = True
             continue
         add = 4.0 * 36.0 * dt / 3600.0 / float(bm.get("capacity_wh", 500.0))
-        w.mut(battery, cause=[eid, battery])["charge"] = C.rnd(min(1.0, charge + add), 4)
+        w.mut(battery, cause=[eid, battery])["charge"] = C.rnd(min(1.0, charge + add), C.SUM_DIGITS)
         C.book_energy(w, eid, EBIKE_CHARGER_KW, dt)
 
 

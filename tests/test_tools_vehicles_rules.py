@@ -136,5 +136,108 @@ class ResolvedSlotTests(unittest.TestCase):
         self.assertGreater(ent(env, "fridge")["leaked_l"], 0.0)         # opened under pressure
 
 
+# ======================================================================================
+class StepLengthTests(unittest.TestCase):
+    """What a timed process adds up to does not depend on how the time was cut into steps."""
+
+    def assertSameAtAnyStep(self, make, system, read, seconds, expected=None, delta=1e-3):
+        got = []
+        for dt in (30.0, 1.0, 0.5):
+            env = make()
+            run_system(env, system, seconds, dt)
+            got.append(read(env))
+        for value in got[1:]:
+            self.assertAlmostEqual(value, got[0], delta=delta)
+        if expected is not None:
+            self.assertAlmostEqual(got[0], expected, delta=delta)
+
+    def test_ev_charge_matches_the_meter(self):
+        def make():
+            m = Mini()
+            m.add("ch", "ev_charger", "garage", pos=[0, 3], mounted=True)
+            m.add("ev", "electric_car", "garage", pos=[3, 3], size_m=[1.0, 1.0, 1.0], soc=0.35, charging=True,
+                  charger="ch", locked=False)
+            return m.env(room="garage", pos=(1, 1))
+        self.assertSameAtAnyStep(make, V.charging_system, lambda e: ent(e, "ev")["soc"], 1800, 0.35 + 7.7 * 0.5 / 60.0,
+                                 1e-4)
+
+    def test_ebike_charge(self):
+        def make():
+            m = Mini()
+            m.add("batt", "ebike_battery", "garage", pos=[3, 3], charge=0.3, charging=True, charger="chg")
+            m.add("chg", "ebike_charger", "garage", pos=[3, 4], plugged_in=True)
+            return m.env(room="garage", pos=(1, 1))
+        self.assertSameAtAnyStep(make, V.charging_system, lambda e: ent(e, "batt")["charge"], 1800, 0.3 + 72.0 / 500.0,
+                                 1e-4)
+
+    def test_cabin_heat(self):
+        def make():
+            m = Mini()
+            m.add("car", "car", "drive", pos=[1, 2], cabin_temp_c=18.0, cabin_temp_fixed=True, locked=False)
+            return m.env(room="drive", pos=(0, 0))
+        self.assertSameAtAnyStep(make, V.cabin_system, lambda e: ent(e, "car")["cabin_temp_c"], 1800,
+                                 40.0 - 22.0 * 2.718281828 ** -2.0, 0.05)
+        ends = set()
+        for seconds in (14, 30, 2100):                                     # and in real waits, whatever their phase
+            env = make()
+            for _ in range(2100 // seconds):
+                ok(self, env.step("wait", seconds=seconds))
+            ends.add(ent(env, "car")["cabin_temp_c"])
+        self.assertEqual(len(ends), 1, ends)
+
+    def test_a_parked_car_at_its_steady_temperature_is_not_rewritten(self):
+        m = Mini()
+        m.add("car", "car", "drive", pos=[1, 2], locked=False)
+        env = m.env(room="drive", pos=(0, 0))
+        w = env.world
+        settled = ent(env, "car")["cabin_temp_c"]
+        run_system(env, V.cabin_system, 3600, 30.0)
+        self.assertEqual(ent(env, "car")["cabin_temp_c"], settled)
+        w.begin()
+        w.sec("weather")["temperature_c"] = 25.0                          # a real change is followed
+        w.commit()
+        run_system(env, V.cabin_system, 7200, 30.0)
+        self.assertAlmostEqual(ent(env, "car")["cabin_temp_c"], 47.0, delta=0.5)
+
+    def test_slow_tire_leak(self):
+        def make():
+            m = bike_mini(valve="schrader", start=4.0)
+            m.c["entities"]["bike"]["wheels"]["front"]["_leak_bar_h"] = 0.05
+            return m.env(room="garage", pos=(2, 1))
+        self.assertSameAtAnyStep(make, V.leak_system, lambda e: ent(e, "bike")["wheels"]["front"]["pressure_bar"],
+                                 3600, delta=1e-3)
+        env = make()
+        run_system(env, V.leak_system, 3600, 1.0)
+        self.assertLess(ent(env, "bike")["wheels"]["front"]["pressure_bar"], 3.97)
+
+    def test_glue_in_a_damp_zone(self):
+        def make():
+            m = Mini()
+            m.c["rooms"]["bath"]["humidity"] = 0.9
+            m.add("hook", "adhesive_hook_small", "bath", pos=[1, 0], mounted=True,
+                  mount={"method": "adhesive", "hazards": ["wet"], "decay": 1.0, "bond": 1.0, "surface": "none",
+                         "point": [0.5, 0.2, 1.5]})
+            return m.env(room="bath", pos=(1, 2))
+        self.assertSameAtAnyStep(make, H.adhesive_system, lambda e: ent(e, "hook")["mount"]["decay"], 3600, 0.5, 1e-3)
+
+    def test_duct_dust_and_filter_housing_leak(self):
+        def furnace():
+            m = Mini()
+            m.add("furn", "generic_item", "garage", pos=[1, 1], label="furnace", hvac=True, on=True, portable=False,
+                  slots={"filter": {"accepts": ["hvac_filter"], "item": None, "access": "none",
+                                    "fit": {"nominal": "16x25x1"}}})
+            return m.env(pos=(1, 3))
+        self.assertSameAtAnyStep(furnace, FT.air_filter_system, lambda e: ent(e, "furn")["duct_dust"], 1800, 0.05, 1e-4)
+
+        def housing():
+            m = TV.FilterTests().build()
+            fastener_ = m.c["entities"]["housing"]["_fasteners"]["water_filter"]
+            fastener_["torque_nm"] = 0.0
+            m.c["entities"]["housing"]["housing"] = "head"
+            return m.env(room="kitchen", pos=(2, 1))
+        self.assertSameAtAnyStep(housing, FT.water_filter_system, lambda e: ent(e, "housing")["leaked_l"], 600, 5.0,
+                                 1e-3)
+
+
 if __name__ == "__main__":
     unittest.main()
