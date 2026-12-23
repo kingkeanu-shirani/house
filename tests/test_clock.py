@@ -191,7 +191,7 @@ class ParseWhenTests(unittest.TestCase):
         self.assertEqual([clock.wall(s).strftime("%H:%M") for s in (first, second)], ["01:15", "01:15"])
         self.assertEqual(clock.parse_when(first, "01:30"), 900.0)
         self.assertEqual(clock.parse_when(second, "01:30"), 900.0)
-        self.assertEqual(clock.parse_when(first, "01:10"), 3300.0)               # past in the first pass, not the second
+        self.assertEqual(clock.parse_when(first, "01:10"), 3300.0)               # past in the first pass only
         self.assertEqual(clock.parse_when(second, "01:10"), 86400.0 - 300)
         for text in ("00:30", "01:30", "02:30", "12:00", "23:45"):
             for start in ("2026-11-01T01:15:00", "2026-03-08T01:30:00", "2026-03-07T12:00:00", "2026-07-01T09:00:00"):
