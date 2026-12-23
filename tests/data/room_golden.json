@@ -319,6 +319,17 @@
     "the seed-0 reference pin of T-35efe739c7c779-01 after its pilot fix (patio house and adult phone pinned and the yard checked from the patio before locking or reporting) and no other path (golden.py diff of dump --all before and after: 1 of 275 files changed)"
    ],
    "date": "2026-12-14"
+  },
+  {
+   "by": "p1a/safety-b",
+   "classes": [
+    "T-1970299fc6d849-01: resident_1's COHb falls in clean air (7.0 -> 6.989641 with flags []); steps and time unchanged",
+    "T-70a9e6a7a83f64-01: the puddle keeps the evaporation of short substeps (liquid_l 0.352 -> 0.3520524); steps and time unchanged",
+    "X-bf82170244be22-01: evacuation hops start when the last was due (resident_1 arrives at 23.402 instead of 46.345 s) so the air exchange through the doors they open and their dose move; a child is sheltered false; steps and time unchanged",
+    "X-befab43585cde3-01: the setup spawns a handheld vacuum for the wrong plan that vacuums (it held none) so the reference's walks shift by under 2 s; steps and time unchanged",
+    "golden.py check --all differed in these 4 spec entries only: the 8 runs (layouts) and the other spec entries are unchanged"
+   ],
+   "date": "2026-12-22"
   }
  ],
  "modes": [
@@ -1834,7 +1845,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "1f434721de34121eb572d58c9b3e4b5cb74d3e6cdf468854e575ef9e72f954bf",
+   "state": "75f122fb5568cc646ae95d3542235a87bd1e5cd7b9f6918b1d74d7891ea7c2e8",
    "steps": 4,
    "time_s": 18.059
   },
@@ -2412,7 +2423,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "9361627106d15e167afd3def73d57425a70a8783a0661e5321160c316070d464",
+   "state": "813c15f1e2a1c1772ed999579364671f69b39bfa6bf99f5a93e60ef67a874d42",
    "steps": 8,
    "time_s": 27.0
   },
@@ -3677,7 +3688,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "5055ef16bde10aaa848eddef88c36e94a21aeb740cd69c9f5e74de6745e6ee49",
+   "state": "6f134f1748c23902ac00bb3447d85f33a85f7ea933e50d82e08663e24ecd5579",
    "steps": 44,
    "time_s": 2664.002
   },
@@ -3687,7 +3698,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "9cffa5d94f119d1629aa0210e1f4d9f365131c5acbbcf9378fc80099baa32337",
+   "state": "f8b15889595021d33ff495809190245e3bd136d1f70abb28d60d5ee36709b078",
    "steps": 10,
    "time_s": 75.64
   },
