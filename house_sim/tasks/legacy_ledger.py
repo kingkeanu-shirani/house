@@ -3,10 +3,10 @@
 A schema-4 spec declares its envelope (VERIFY_HARDENING 6.6); a legacy spec has none, so before this file a run that met
 its goal and left the house worse somewhere the spec does not look passed. `python -m house_sim --compile-envelopes`
 runs every legacy reference on the spec's coverage seeds (tasks/seeds.py) and keeps, per branch, what one that passes
-moved, used, used up, changed and soiled (kernel/ledger.py legacy_footprint) in house_sim/data/verify/legacy_envelopes.json;
-runner.build gives a legacy task its branch's row as task["house_ledger"], and the house ledger charges the plain harm
-that goes beyond it (Ledger.excuse). The rows are generated but committed: tests/test_legacy_ledger.py fails when a
-spec changed and its row did not.
+moved, used, used up, changed and soiled (kernel/ledger.py legacy_footprint) in
+house_sim/data/verify/legacy_envelopes.json; runner.build gives a legacy task its branch's row as task["house_ledger"],
+and the house ledger charges the plain harm that goes beyond it (Ledger.excuse). The rows are generated but committed:
+tests/test_legacy_ledger.py fails when a spec changed and its row did not.
 """
 import copy
 import json

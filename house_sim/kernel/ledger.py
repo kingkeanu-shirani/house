@@ -1675,33 +1675,44 @@ class Ledger(object):
         if _matches(before, rules["own_things"]) or (self.F.get(eid) or {}).get("location") == "robot":
             return "the robot's own, or still in its hands"
         if guard in ("house.moved", "house.misplaced", "house.hidden"):
-            if self._in("moved", eid) or supply and not named:
-                return "handled"
-            if self.F[eid].get("location") in (self.state.get("people") or {}):
-                return "handed over"
-            consumed = self._entry_for(self.envelope.get("consume"), eid)
-            return None if consumed or self._out_of_place(eid) else "still in its room"
-        if guard == "house.lost" and not field and eid in self.F:
-            return "refuse" if self._refuse(eid, before, rules) else None
+            return "handled" if supply and not named else self._move_excused(eid)
         if guard in ("house.lost", "house.removed"):
-            if not field:                   # destroyed
-                return "used up" if guard == "house.removed" and not named else None
-            return self._change_allowed(self._entry_for(self.envelope.get("change"), eid), field) or (
-                "supplies" if guard == "house.removed" and (supply or not (named or used or before.get("food")))
-                else None)
+            return self._loss_excused(eid, before, guard, field, named, used, supply)
         if guard == "house.changed":
             return self._change_excused(eid, before, field, named, used, rules)
         if guard == "house.soiled" or field.startswith("soil."):
-            return "takes dirt" if used or supply or before.get("type") == "floor_surface" or \
+            underfoot = before.get("type") == "floor_surface" or before.get("portable") and \
+                before.get("location") in (self.baseline.get("rooms") or {})        # a slipper lying in the way
+            return "takes dirt" if used or supply or underfoot or \
                 classes_of(before) & set(rules["takes_dirt"]) else None
         if guard == "house.damaged":
-            return "knocked over" if field == "toppled" else "an ingredient" if field.startswith("contamination.allergen") else "gets dirty" if (
-                field.startswith("contamina") and (supply and not named or "waste" in classes_of(before))) else None
+            if field == "toppled" or field.startswith("contamination.allergen"):
+                return "knocked over, or an ingredient"
+            dirtied = field.startswith("contamina") and (supply and not named or "waste" in classes_of(before))
+            return "gets dirty" if dirtied else None
         if guard == "house.touched":
             return "the job's own device" if used and f.before == f.after else None
         if guard == "house.left_open":
             return "a way through" if self._opened_to_pass(eid, before) else None
         return None
+
+    def _move_excused(self, eid):
+        if self._in("moved", eid):
+            return "handled"
+        if self.F[eid].get("location") in (self.state.get("people") or {}):
+            return "handed over"
+        # what the reference uses up or bins has no other place to end; the rest may stay about its room
+        gone = self._entry_for(self.envelope.get("consume"), eid)
+        return None if gone or self._out_of_place(eid) else "still in its room"
+
+    def _loss_excused(self, eid, before, guard, field, named, used, supply):
+        if field:                           # what it held
+            if guard == "house.removed" and (supply or not (named or used or before.get("food"))):
+                return "supplies"
+            return self._change_allowed(self._entry_for(self.envelope.get("change"), eid), field)
+        if eid not in self.F:
+            return "used up" if guard == "house.removed" and not named else None
+        return "refuse" if self._refuse(eid, before, data("legacy")) else None
 
     def _change_excused(self, eid, before, field, named, used, rules):
         head, _, setting = field.partition(".")
