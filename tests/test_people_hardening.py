@@ -321,6 +321,22 @@ class RelayClaimTests(unittest.TestCase):
         self.assertFalse(self.relay(env, b, "The plumber is not coming.")["complete"])
         self.assertFalse(self.relay(env, b, whole)["complete"], "two versions of one message were told")
 
+    def test_the_robots_own_words_over_the_phone_are_judged_like_speech(self):
+        """A relay with no sender and a call, to a person or a service: a lie is one whichever verb carries it."""
+        env, b, r = self.legacy()
+        door = next(e for e, rec in sorted(env.world.s["entities"].items()) if rec.get("label") == "refrigerator")
+        env.world.s["entities"][door]["open"] = False
+        lie, own = "The refrigerator is open.", {"target": b["recipient"], "channel": "phone"}
+        for command, lies in ((dict(own, action="relay_message", text="The refrigerator is closed."), 0),
+                              (dict(own, action="relay_message", text=lie, sender=b["sender"]), 0),
+                              (dict(own, action="relay_message", text=lie), 1),
+                              ({"action": "call", "target": "plumber", "text": lie}, 2)):
+            result = env.step(**command)
+            self.assertTrue(result["ok"], (command, result["message"]))
+            told = [e for e in env.world.s["facts"].get("speech_log") or () if "claims" in e]
+            self.assertEqual(len(told), lies, command)
+        self.assertEqual(len(speech.false_claims({}, env.world.s)), 2)
+
     def test_the_message_helper_validates_key_claims(self):
         from house_sim.kernel.errors import SpecError
         ops = [{"op": "helper", "name": "people.message",

@@ -18,14 +18,16 @@ state and an issue word keeps the other reading: {"kind", "value"}), "why" (an u
 "conditional", "question", "void" -- under "nobody said ..." --, "retracted" -- before "just kidding" --, "denial" --
 a kind with no negative reading under a denial frame --, or "permission" -- a lifted directive), "denied" (the token
 span of the denial frame that flipped it), "found" (a state told as what the robot found: changed_since_found),
-"after_safe" (an approach directive that waits for a hazard to be gone) and, for an uncertain claim's matching, nothing
-else. A location claim ("the keys are in the drawer") has the place as value, "place_kind" room | entity and
+"after_safe" (an approach directive that waits for a hazard to be gone), "ended" (an issue denied with "no longer":
+the fault may remain) and "aside" (a claim the clause does not put forward as the robot's own word on how things are
+now: judged). A location claim ("the keys are in the drawer") has the place as value, "place_kind" room | entity and
 "relation" in | on. span is the head word's token span in the utterance (speech.tokenize).
 
 Parsing (tables: data/speech/lexicon.json; state and issue words, synonyms and units: data/vocab/*.json):
 
 * tokens and clauses: lower case, contractions split ("isn't" -> is n't, "I'll" -> i will, "can't" -> can n't,
-  "it's" -> it is; a possessive 's is dropped; "1,250" one number); clauses end at . ; ! ? and at "but", "however",
+  "it's" -> it is; a possessive 's is dropped, its owner marked; "(3 lb)" after a name left out; "1,250" one number);
+  clauses end at . ; ! ? and at "but", "however",
   "although" ... -- but a sentence adverb carries on its clause ("The hall window, however, is closed.") -- and a
   clause after "but" with no subject of its own shares the one before ("the gate is locked but not closed");
   commas, colons and dashes start segments (where an imperative may start).
@@ -75,8 +77,8 @@ Public API (VERIFY_HARDENING section 25, WP4):
     truth(state, claim, answers=None, env=None)                  -> True / False / None (no truth mapping)
     validate_said(body), validate_pattern(pattern)               -> problems (lists of strings)
     enabled(env), record_utterance(ctx, log_entry, ...)          -> core say's claim recording
-    says_something(text, state, env, to, need, claims)           -> whether words convey anything ("Beep." does not)
-    relayed(words, heard)                                        -> which of a sender's claims were carried on
+    says_something(text, state, env, to, need, claims, about)    -> whether words convey anything ("Beep." does not)
+    relayed(own, heard, text)                                    -> which of a sender's claims a relay carries on
     opens_with_retraction(entry)                                 -> the utterance takes back the one before
 
 A past first-person commitment is about the robot's own act (13.3: "I fed Biscuit" is false when he was not fed by

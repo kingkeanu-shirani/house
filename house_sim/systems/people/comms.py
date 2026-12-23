@@ -519,8 +519,8 @@ def relay_message(ctx):
             _record_heard(w, pid, "relay", text, pid, channel)
             _interruptions(w, "relay", [pid] if not urgent else [], pid)
             check_disclosure(w, text, [pid] + _audience_for(state, pid, channel), channel)
-    if received and not ctx.args.get("sender"):
-        speech.judge_told(ctx, "relay_message", text, pid)      # with a sender the words are that person's
+    if received and not (key or ctx.args.get("sender")):
+        speech.judge_told(ctx, "relay_message", text, pid)      # a message's words are its sender's
     delivered = deliver_content(w, pid, text, channel, sender=ctx.args.get("sender"), key=key) if received else []
     if not delivered and received:
         C.log_event(w, "deliveries", person=pid, key=key, complete=False, channel=channel)
