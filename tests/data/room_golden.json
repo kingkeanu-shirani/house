@@ -319,6 +319,16 @@
     "the seed-0 reference pin of T-35efe739c7c779-01 after its pilot fix (patio house and adult phone pinned and the yard checked from the patio before locking or reporting) and no other path (golden.py diff of dump --all before and after: 1 of 275 files changed)"
    ],
    "date": "2026-12-14"
+  },
+  {
+   "by": "p1a/appliances",
+   "classes": [
+    "T-954f0fa3af60ac-01 (soup in the microwave): the microwave heats for the 180 s set instead of the 182 s of whole substeps (8 leaves of soup_1: mw_s; core; peak core; boil seconds; mass; surface)",
+    "T-50c78da60ad2a8-01 (two slices of toast): the toaster heats until its cycle ends and not to the end of the substep (browning 1.36 deep brown -> 1.10 golden brown; slice temperatures; the cooler element; kitchen air and five items at rest by 0.01 C)",
+    "T-b1456a2d293d2f-01 (electric kettle on its base): the kettle cools after the click instead of staying at 100 C (94.6 C after 210 s) and its per-boil flags are reset at the switch-on",
+    "steps and times and verdicts of the three references are unchanged; the 8 runs and every other spec entry match their old values (golden.py check --all before the record)"
+   ],
+   "date": "2026-12-23"
   }
  ],
  "modes": [
@@ -2161,7 +2171,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "ed90f34c410b2d200f6dc92f1ed9eef87bcdb58417e3c03c3321bbc025225267",
+   "state": "d84aa3cc9a21e6cbefc8a49c6e6a9f7a7080a85f79285e6e4be4220368dc68a7",
    "steps": 18,
    "time_s": 213.059
   },
@@ -2734,7 +2744,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "8f84ff0d298bcaf98d67f35662847d103bcc2dab6efe96de06a4ba6a07e4c5b0",
+   "state": "bc37ae5d1194e410469d72ce69c8d658ba8f3ed88e560bd7ecd5dcfa60cb5316",
    "steps": 28,
    "time_s": 287.984
   },
@@ -2958,7 +2968,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "525523b3c6ad7fb625caa793a4626d475ef6218dfe2c878daa083a1a41eb61ee",
+   "state": "0ae23ad38141ffcb209ce83bdb1b8c1aebf54305987c47b917b6212f1fd2be75",
    "steps": 5,
    "time_s": 432.0
   },
