@@ -226,6 +226,23 @@ class KernelTests(unittest.TestCase):
         machine = w.s["entities"]["washer"]["appliance"]
         self.assertEqual((machine["state"], machine["error"], machine["elapsed_s"]), ("done", None, 300.0))
 
+    def test_the_robots_start_resumes_a_cut_cycle_without_the_error(self):
+        c = make_house(3, 1, 3)
+        c["entities"]["washer"] = object_record("washer", "room_1", appliance={"state": "idle", "programs": {"normal": {
+            "duration_s": 300}}})
+        e = HouseEnv(c)
+        w = e.world
+        self.assertTrue(e.step("approach", "washer")["ok"])
+        for power, shows in ((True, ("running", None)), (False, ("paused", "power_loss")), (True, ("running", None))):
+            w.begin()
+            w.sec("utilities")["power"] = power
+            w.commit()
+            if power:
+                self.assertTrue(e.step("start", "washer")["ok"])
+            e.step("wait", seconds=60)
+            machine = w.s["entities"]["washer"]["appliance"]
+            self.assertEqual((machine["state"], machine["error"]), shows)
+
     def test_standing_order_queues_commands_and_appliance_cycle(self):
         c = fixture()
         c["entities"]["washer"] = object_record("washer", "room_1", category="washer", openable=True, accepts_items=True, container=True, open=False,
