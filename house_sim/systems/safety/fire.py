@@ -79,6 +79,7 @@ AGENTS = {
     "baking_soda": {"A": 0.2, "B": 0.8, "C": 0.8, "K": 0.9, "coating": 0.3},
     "flour": {"A": -0.5, "B": -1.0, "C": 0.0, "K": -1.0, "coating": 0.0},
     "sugar": {"A": -0.5, "B": -1.0, "C": 0.0, "K": -1.0, "coating": 0.0},
+    "fuel": {"A": -1.0, "B": -1.0, "C": -1.0, "K": -1.0, "coating": 0.0},       # a liquid that burns, thrown on a fire
 }
 KG_PER_KW = 0.022                # ~2.3 kg (5 lb) ABC knocks down ~100 kW at the base, swept
 AIM_EFFICIENCY = {"base": 1.0, "middle": 0.35, "top": 0.1}

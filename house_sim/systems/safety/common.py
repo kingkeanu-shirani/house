@@ -454,8 +454,9 @@ def neighbors(state, rid):
     return out
 
 
-def room_route(state, start, goal, avoid=(), allow_closed=True, allow_hatch=False, allow_elevator=True):
-    """Room-level BFS (list of room ids after start). Avoided rooms are skipped unless they are the goal."""
+def room_route(state, start, goal, avoid=(), allow_closed=True, allow_hatch=False, allow_elevator=True, barred=None):
+    """Room-level BFS (list of room ids after start). Avoided rooms are skipped unless they are the goal;
+    barred(conn): connections that cannot be passed."""
     if start == goal:
         return []
     from collections import deque
@@ -470,6 +471,8 @@ def room_route(state, start, goal, avoid=(), allow_closed=True, allow_hatch=Fals
             if conn.get("kind") == "elevator_door" and not allow_elevator:
                 continue
             if not allow_closed and connection_open(state, conn) < 0.5:
+                continue
+            if barred is not None and barred(conn):
                 continue
             if other in avoid and other != goal:
                 continue
@@ -685,6 +688,12 @@ def pet_reach_m(pet):
     if species == "dog":
         return PET_REACH_M.get("dog_" + str(pet.get("size", "medium")), 0.7)
     return PET_REACH_M.get(species, 0.5)
+
+
+def pet_loose(pet):
+    """A pet that walks about the house: not in a cage, crate, tank or carrier, nor gone (a fish never does)."""
+    return not (pet.get("enclosure") or pet.get("caged") or pet.get("crated") or pet.get("inside") or pet.get("escaped")
+                or pet.get("away") or pet.get("species") == "fish")
 
 
 def pets_in(state, rid):

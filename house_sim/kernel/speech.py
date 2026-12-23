@@ -137,6 +137,7 @@ _NT_BASE = {"wo": "will", "ca": "can", "sha": "shall", "ai": "is"}      # won't,
 _SUFFIX = {"'ll": "will", "'m": "am", "'re": "are", "'ve": "have", "'d": "would"}
 _PUNCT_CLAUSE = frozenset((".", ";", "!", "?"))
 _PUNCT_SEGMENT = frozenset((",", ":", "-", "\u2013", "\u2014"))
+_REASONS = _PUNCT_SEGMENT | frozenset(("because", "since", "as", "while"))     # what may end where a directive points
 _DETERMINERS = frozenset(("the", "a", "an", "my", "your", "his", "her", "their", "our", "its", "this", "that",
                           "these", "those", "some", "any", "every", "each", "all", "both", "no", "another"))
 _FUNCTION = frozenset(("the", "a", "an", "my", "your", "his", "her", "their", "our", "its", "this", "that", "these",
@@ -2275,14 +2276,22 @@ class _Parse(object):
             if neg:
                 # "don't come in" keeps people off; "don't stay away" invites them
                 act = "avoid" if act == "approach" else "approach"
-            if act == "approach" and end < b and ws[end:end + 2] == ["out", "of"]:
+            if act == "approach" and end < b and ws[end:end + 2] in (["out", "of"], ["away", "from"], ["back", "from"]):
                 act, end = "avoid", end + 2
             subj = None
-            places = [m for m in ms if m.i >= end and m.kind in ("room", "entity")]
-            if places:
+            if act == "approach":
+                # "come with me and stay out of the kitchen": the warning beside it names its own place
+                b = next((x for x in range(end, b) if (lex["directives"].at(ws, x, b) or (0, ""))[1] == "avoid"), b)
+            places = [m for m in ms if end <= m.i < b and m.kind in ("room", "entity")]
+            pause = next((x for x in range(end, b) if ws[x] in _REASONS), b)
+            if places and self.robot_room and act == "approach" and places[0].i > pause and \
+                    any(lex["here"].at(ws, x, pause) is not None for x in range(start, pause)):
+                # "come here, there is broken glass in the kitchen" points to the robot, not to the kitchen
+                subj = _Mention("room", [self.robot_room], start, end)
+            elif places:
                 subj = places[0]
             else:
-                m = after_subject(end, ("entity", "room", "pronoun", "pet"))
+                m = after_subject(end, ("entity", "room", "pronoun", "pet"), b)
                 if m is not None and m.kind != "pronoun":
                     subj = m
             if subj is None:
