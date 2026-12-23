@@ -56,7 +56,7 @@ from pathlib import Path
 
 from .agents import (DEFAULT_ANTHROPIC_MODEL, DONE, Agent, BudgetExceeded,  # noqa: F401  (BudgetExceeded re-exported)
                      check_base_url, check_fallbacks, check_model)
-from .compact import compact_message, compact_observation, cut_text
+from .compact import compact_message, compact_observation, cut_text, empty
 
 PRICES_PATH = Path(__file__).with_name("prices.json")
 ANTHROPIC_URL = "https://api.anthropic.com"
@@ -707,7 +707,7 @@ def to_command(data):
     if command["action"].lower() == DONE:
         return {"action": DONE}, note
     for key in ("target", "destination"):
-        if key in data and not _empty(data[key]):
+        if key in data and not empty(data[key]):
             command[key] = data[key]
     params = data.get("params")
     if isinstance(params, str):

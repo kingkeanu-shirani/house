@@ -61,7 +61,7 @@ def _dict(value):
     return value if isinstance(value, dict) else {}
 
 
-def _empty(v):
+def empty(v):
     return v is None or v == "" or v == [] or v == {}
 
 
@@ -74,7 +74,7 @@ def _prune(value, max_list=None, drop=True, depth=0):
         out = {}
         for k, v in value.items():
             pv = _prune(v, max_list, drop, depth + 1)
-            if not (drop and _empty(pv)):
+            if not (drop and empty(pv)):
                 out[k] = pv
         return out
     if isinstance(value, (list, tuple)):
