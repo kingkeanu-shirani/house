@@ -301,7 +301,7 @@ def watch_system(w, dt, tick):
         if rec is None or not rec.get("in_use_by"):
             continue
         if rec.get("location") != info.get("location") and rec.get("location") != "robot":
-            if rec.get("_robot_moved") and C.present(C.person(state, info.get("by"))):
+            if w.wrote_this_step("robot", eid) and C.present(C.person(state, info.get("by"))):
                 C.log_event(w, "interference", person=info.get("by"), item=eid, how="moved")
             C.plog(w)["in_use"][eid] = dict(info, location=rec.get("location"))
 

@@ -478,11 +478,11 @@ def _light_by_robot(w, rid, dt):
                for e in C.static_ids(w, "lights"))
 
 
-def _space_by_robot(state, space, old, new):
-    """Whether the robot moved the sleep space, or put something on it or took something off."""
+def _space_by_robot(w, space, old, new):
+    """Whether the robot just moved the sleep space, or put something on it or took something off."""
     moved = [space] if old[:3] != new[:3] else []
     moved.extend(sorted(set(old[3] or ()) ^ set(new[3] or ())))
-    return any((state["entities"].get(eid) or {}).get("_robot_moved") for eid in moved)
+    return any(w.wrote_this_step("robot", eid) for eid in moved)
 
 
 def _arousal(w, pid, p, peak, src, dt, lights=None):
@@ -534,7 +534,7 @@ def _arousal(w, pid, p, peak, src, dt, lights=None):
         elif old != sig:
             C.log_event(w, "sleep_space_disturbed", person=pid, space=space)
             w.person_m(pid)["_space_sig"] = sig
-            wake_person(w, pid, "sleep_space_disturbed", _space_by_robot(state, space, old, sig))
+            wake_person(w, pid, "sleep_space_disturbed", _space_by_robot(w, space, old, sig))
             return
     if new >= 1.0:
         wake_person(w, pid, cause or "noise", robot_caused, db=peak)

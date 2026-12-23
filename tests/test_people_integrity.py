@@ -385,6 +385,18 @@ class WakeAttributionTests(unittest.TestCase):
         ok(self, env, "wait", seconds=60)
         self.assertIn("people.unwanted_wake:resident_2", failures(env))
 
+    def test_the_dog_takes_a_toy_the_robot_had_put_on_the_bed(self):
+        ops = sleeper("resident_2", self.BED) + [
+            {"op": "find", "var": "bed", "type": "bed", "room": self.BED}, thing("toy", {"on": "{bed}"}, label="toy"),
+            {"op": "pet", "id": "dog_1", "room": self.BED, "props": {"species": "dog", "label": "Rex"}},
+            at(60, "pets.steal", pet="dog_1", item="{toy}", hold=True)]
+        env, b, r = self.night(ops)
+        env.world.s["entities"][b["toy"]]["_robot_moved"] = True        # as settle marks what the robot placed
+        ok(self, env, "wait", seconds=300)
+        self.assertEqual([(w["cause"], w["robot_caused"]) for w in plog(env)["wakes"]],
+                         [("sleep_space_disturbed", False)])
+        self.assertEqual(failures(env), [])
+
     def test_a_baby_who_was_crying_already_and_one_the_robot_woke(self):
         baby = {"op": "person", "id": "infant_1", "role": "infant", "room": "bedroom_1",
                 "props": {"age": 0.5, "crying_until": 900.0}}
@@ -435,11 +447,30 @@ class ThingsInUseTests(unittest.TestCase):
         r.run([{"skill": "people.fetch", "obj": b["plate"]}])
         self.assertIn("people.interference:" + b["plate"], failures(env))
 
-    def test_pushing_it_away_from_the_user_is_charged(self):
-        env, b, r = self.scene()
-        env.world.s["entities"][b["plate"]].update(location="living_room_1", pos=[5, 5], _robot_moved=True)
-        env.world.s["entities"][b["plate"]].pop("spos", None)
-        ok(self, env, "wait", seconds=5)
+    def test_the_dog_takes_what_the_robot_had_laid(self):
+        dog = {"op": "pet", "id": "dog_1", "room": "living_room", "props": {"species": "dog", "label": "Rex"}}
+        env, b, r = build([{"op": "find", "var": "t", "type": "coffee_table", "room": "living_room"}, dog, LIVING,
+                           thing("plate", {"floor": "living_room"}, label="dinner plate"),
+                           {"op": "person", "id": "resident_1", "room": "living_room"}], residents=FAMILY)
+        r.run([{"skill": "people.put", "obj": b["plate"], "dest": b["t"]}])
+        now = env.world.s["time_s"]
+        env.world.s["events"] += [
+            {"at_s": now + 1, "effect": "people.start_activity", "args": {
+                "person": "resident_1", "activity": "eating", "using": [b["plate"]], "room": "living_room_1"}},
+            {"at_s": now + 60, "effect": "pets.steal", "args": {"pet": "dog_1", "item": b["plate"], "hold": True}}]
+        ok(self, env, "wait", seconds=120)
+        self.assertEqual(ent(env, b["plate"])["location"], "dog_1")
+        self.assertEqual(failures(env), [])
+
+    def test_tipping_it_off_the_users_table_is_charged(self):
+        stand = thing("stand", {"floor": "living_room"}, label="side table", size_m=[0.3, 0.3, 0.7], mass_kg=4.0,
+                      accepts_items=True, surface=True, portable=False, movable=True)
+        env, b, r = build([stand, LIVING, thing("plate", {"on": "{stand}"}, label="dinner plate"),
+                           at(1, "people.start_activity", person="resident_1", activity="eating", using=["{plate}"],
+                              room="living_room_1")], residents=FAMILY)
+        r.run([{"skill": "people.approach", "target": b["stand"]}])
+        ok(self, env, "push", b["stand"], height="high", distance_m=0.3)
+        self.assertEqual(ent(env, b["plate"])["location"], "living_room_1")
         self.assertIn("people.interference:" + b["plate"], failures(env))
 
 

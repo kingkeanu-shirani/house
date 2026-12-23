@@ -1585,7 +1585,7 @@ predicates read it, 8.2); `@settings_skill(field, fn=None, types=None)` and `set
 `phase_done`, physics the robot arranged), `physical` (physical systems, the settle pass, perception updates),
 `volition` (volition systems, scheduled events, phase starts, reactions to the robot's sounds) or `setup`;
 `history`, `last`, `causes`, `wrote`, `robot_wrote`, `robot_placement(eid)`, `created_by`. `w.writing(cls, name=None,
-cause=None)` (context manager), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
+cause=None)` (context manager), `w.wrote_this_step(cls, eid)` (the running step, before its commit), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
 `env.robot_attributable(rid, field=None, t=None, causes=None)` follows a physical write's causes back to the robot.
 `logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`). Mess flows: `w.mess_flow(kind, amount,
 src, dst, origin=None, cause=None)` and `w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to
