@@ -490,6 +490,8 @@ def change_aquarium_water(ctx):
         bm = w.mut(bucket)
         bm["liquid_l"] = round(C.num(brec.get("liquid_l")) + out - spill, 3)
         bm["liquid"] = "tank_water"
+        if brec.get("_mix"):            # plumbing's record of what is in it: a later pour or top-up goes by that
+            bm["_mix"] = dict(brec["_mix"], tank_water=round(C.num(brec["_mix"].get("tank_water")) + out - spill, 3))
         bm["liquid_temp_c"] = water.get("temp_c")
         bm["liquid_container"] = True
         m = w.mut(tank)
@@ -557,6 +559,8 @@ def change_aquarium_water(ctx):
             bm = w.mut(bucket)
             bm["liquid_l"] = 0.0
             bm["conditioned_l"] = 0.0
+            if "_mix" in brec:
+                bm["_mix"] = {}
             if "_last_l" in brec:
                 bm["_last_l"] = 0.0
         else:

@@ -106,7 +106,8 @@ def _products_in_use(ctx, dispenses):
     soaked up (cleaning's cl_chem: a loaded cloth, or one that wiped a sprayed surface)."""
     w = ctx.w
     entities = w.s["entities"]
-    used = [ctx.args.get(k) for k in ("tool", "product", "cleaner", "chemical", "bucket")]
+    used = [ctx.args.get(k) for k in ("tool", "product", "cleaner", "chemical")]
+    used.append(ctx.args.get("bucket") or ctx.data.get("mop_bucket"))       # (the one mop dipped in when none is named)
     used = [entities[e] for e in used if isinstance(e, str) and e in entities]
     if not ctx.args.get("tool"):
         held = [entities[e] for e in w.held_items()]

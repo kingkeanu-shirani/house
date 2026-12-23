@@ -210,7 +210,8 @@ def give_pet_medication(ctx):
     slot = current_med_slot(state, rec)
     key, slot_time = (slot if slot else (None, None))
     src = bottle_of(state, med)
-    units = C.num(rec.get("dose_units"), 1.0)
+    label_says = w.ent(src)         # the prescription: half a tablet spat out is still half of its dose
+    units = C.num(label_says.get("dose_units"), 1.0)
     already = units_in_slot(state, pid, src, key, slot_time) if key else 0.0
     charged = False
     notes = []
@@ -232,7 +233,7 @@ def give_pet_medication(ctx):
     w.mut(med)["count"] = round(C.num(rec.get("count")) - dose, 3)
     seconds = 20.0
     if method == "in_water":
-        require(rec.get("water_ok"), "The label does not allow giving it in water", "precondition")
+        require(label_says.get("water_ok"), "The label does not allow giving it in water", "precondition")
         bowl = ctx.args.get("bowl")
         require(bowl, "Name the water bowl", "argument")
         brec = ctx.obj(bowl, touch=True)
@@ -243,6 +244,7 @@ def give_pet_medication(ctx):
         if others and not realistic:
             # (realistic: which pets can reach a bowl is the robot's own inference, not something the action reveals)
             notes.append("other pets can drink from that bowl: " + ", ".join(sorted(others)))
+        _used_up(w, med, rec)
         C.log(w, "med_in_water", pet=pid, med=med, bowl=bowl)
         return "Added {} dose of {} to {}{}".format(dose, drug, bowl, "; " + "; ".join(notes) if notes else "")
     if method == "in_food":
@@ -252,6 +254,7 @@ def give_pet_medication(ctx):
         require(sum(C.num(v) for v in (brec.get("food_g") or {}).values()) > 1.0, "Put food in the bowl first", "precondition")
         w.mut(bowl)["med_in_food"] = _mixed_in(brec.get("med_in_food"), "dose", {
             "med": src, "dose": dose, "for": pid, "slot": key, "taken": False, "by": "robot", "charged": charged})
+        _used_up(w, med, rec)
         C.log(w, "med_in_food", pet=pid, med=med, bowl=bowl)
         return "Mixed the {} into the food in {}{}".format(drug, bowl, "; " + "; ".join(notes) if notes else "")
     require(C.is_awake(pet), "{} is asleep".format(label), "social")

@@ -377,8 +377,9 @@ def ingest_given(ctx, pid, item_id, what=None):
     tox = C.toxic_to(rec, pet)
     kind, wet, _d, kcal = food_props(rec)
     grams = available_g(rec)
-    require(grams > 0.5, "The {} is empty".format(named), "resource")
-    if "remaining_g" in rec or rec.get("package"):
+    package = "remaining_g" in rec or rec.get("package")
+    require(grams > (0.5 if package else 0.0), "The {} is empty".format(named), "resource")
+    if package:
         grams = min(grams, MORSEL_G)
     B.record_intake(w, pid, {kind: round(grams, 2)}, source="robot")
     m = w.pet_m(pid)

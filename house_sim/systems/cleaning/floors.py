@@ -1739,6 +1739,7 @@ def mop(ctx):
             w.mut(pad)["temperature_c"] = 90.0
     else:
         bucket = find_bucket(ctx)
+        ctx.data["mop_bucket"] = bucket
         if bucket is None:
             pad_water = float(trec.get("wetness", 0.0) or 0.0)
             require(pad_water >= 0.15, "No bucket of water within reach and the mop is dry", "resource")

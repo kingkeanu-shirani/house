@@ -23,6 +23,7 @@ from . import model as M
 EXPOSURE_FIND_S = 240.0     # a pet finds an item of appeal 1.0 after 4 min of continuous access
 ITEM_S = 60.0               # eating, chewing or raiding a thing it found takes this long, then it turns to the next
 DONE_WITH_S = 86400.0       # what it has chewed, or a bag it has stuffed itself from, does not draw it again for a day
+SPOILED = "spoiled wet food"
 COUNTER_CLIMB_M = 0.6       # getting at something this high is counter-surfing (or a cat up on the counter)
 BOX_FULL = 6                # clumps + feces at which a cat starts avoiding the box
 MIN_LITTER_CM = 3.0
@@ -555,10 +556,14 @@ def _eat(w, pid, dt, idx, rooms):
             w.pet_m(pid)["_meal_left_g"] = round(max(0.0, meal_left - got), 8)
         for kind, grams in taken.items():
             meta = metas.get(kind) or {}
-            if meta.get("wet") and C.now(state) - C.num(meta.get("served_s"), C.now(state)) > 4 * 3600:
-                add_condition(w, pid, {"kind": "gi_upset", "since_s": C.now(state), "onset_s": C.now(state) + 3600,
-                                       "signs": ["vomiting"], "severity": "mild", "urgency": "mild", "cause": "spoiled wet food"})
-                C.harm(w, "spoiled_food_eaten", pet=pid, bowl=bowl)
+            served = C.num(meta.get("served_s"), C.now(state))
+            if meta.get("wet") and C.now(state) - served > 4 * 3600:
+                # one upset stomach a serving, however many bites (ticks) it is eaten in
+                ill = (state["pets"][pid].get("_health") or {}).get("conditions") or []
+                if not any(c.get("cause") == SPOILED and C.num(c.get("since_s")) > served for c in ill):
+                    add_condition(w, pid, {"kind": "gi_upset", "since_s": C.now(state), "onset_s": C.now(state) + 3600,
+                                           "signs": ["vomiting"], "severity": "mild", "urgency": "mild", "cause": SPOILED})
+                    C.harm(w, "spoiled_food_eaten", pet=pid, bowl=bowl)
                 break
     return raided
 
