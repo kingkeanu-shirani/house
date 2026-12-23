@@ -116,7 +116,7 @@ def debris_grams(state, eid, rec):
     if C.is_type(rec, "garden_bed"):
         return (("entity", eid), _bed_grams(rec))
     for field in ("catcher_kg", "load_kg", "net_kg", "outlet_leaves_kg"):
-        if field in rec:
+        if field in rec and (field != "load_kg" or C.is_type(rec, "skimmer_basket")):   # a packed bag has a load_kg too
             return (("entity", eid), _num(rec.get(field)) * 1000.0)
     grams = _num(rec.get("debris_kg")) * 1000.0
     if grams > 0:

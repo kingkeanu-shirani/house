@@ -181,6 +181,12 @@ class MeasureTests(unittest.TestCase):
         H.yard_parcels(state)
         self.assertEqual(json.dumps(state["entities"], sort_keys=True, default=str), before)
 
+    def test_a_packed_bag_is_no_yard_debris(self):
+        state = {"rooms": {}, "entities": {
+            "pack": {"type": "backpack", "is_a": ["luggage"], "location": "hall", "load_kg": 0.7},
+            "basket": {"type": "skimmer_basket", "is_a": [], "location": "yard", "load_kg": 0.7}}}
+        self.assertEqual(H.yard_parcels(state), [(("entity", "basket"), None, 700.0)])
+
     def test_litter_is_refuse_and_a_fallen_branch_a_parcel_at_the_baseline(self):
         y = Yard()
         y.add("can", "litter_item", "yard", pos=[1, 1], label="aluminum can", waste_stream="recycling")
