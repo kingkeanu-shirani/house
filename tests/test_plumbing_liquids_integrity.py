@@ -237,6 +237,24 @@ class Mixes(unittest.TestCase):
         ok(self, e.step("fill", "jug", source="ksink", amount_l=0.1))
         self.assertAlmostEqual(ent(e, "jug")["liquid_l"], 0.1, delta=0.01)
 
+    def test_what_was_dissolved_or_loose_in_flipped_out_water_is_gone_too(self):
+        m = standing()
+        m.add("jug", "water_pitcher", "kitchen", open=True, liquid="soapy_water", liquid_l=1.0, _mix={"water": 1.0},
+              cl_chem={"dish_soap": 40.0}, _cl_ref_l=1.0, cl_soil_g=5.0, solids={"grit": 4.0})
+        for flip in (True, False):
+            e = m.env(room="kitchen", pos=(3, 2), hold={"right": "jug"})
+            ok(self, e.step("approach", "ksink"))
+            if flip:
+                ok(self, e.step("flip", "jug"))
+                self.assertEqual(ent(e, "jug")["liquid_l"], 0.0)
+            ok(self, e.step("fill", "jug", source="ksink", amount_l=1.0 if flip else 0.2))
+            jug = ent(e, "jug")
+            held = jug["liquid"], jug["cl_chem"], jug["cl_soil_g"], jug["solids"]
+            self.assertEqual(held, ("water", {}, 0.0, {}) if flip else
+                             ("soapy_water", {"dish_soap": 40.0}, 5.0, {"grit": 4.0}))      # topped up, it stays
+        dry = {"liquid_l": 0.0, "solids": {"tea_leaves": 5.0}, "cl_chem": {"dish_soap": 3.0}}
+        self.assertEqual(L.dissolved(dry), ({"dish_soap": 3.0}, 0.0, {"tea_leaves": 5.0}))   # put in before the water
+
     def test_ice_and_dirt_split_with_the_liquid(self):
         parcel = dict(L.make_parcel("water", 1.0), ice_g=100.0, soil_g=10.0)
         part, rest = L.split_parcel(parcel, 0.25)
@@ -338,6 +356,20 @@ class DrinkingWater(unittest.TestCase):
                 ok(self, e.step("approach", "g"))
                 ok(self, e.step("pour", "old", destination="g", amount_l=0.25, rate="slow"))
                 self.assertFalse(L.is_drinking_water(ent(e, "g"), e.world.s["time_s"]))
+
+
+    def test_a_splash_of_milk_does_not_make_fresh_coffee_stale(self):
+        for old, fresh, stale in (("milk", "coffee", False), ("juice", "water", True), ("water", "filtered_water", True)):
+            with self.subTest(old=old, fresh=fresh):
+                m = standing()
+                vessel(m, "old", "kitchen", old, filled_s=-6 * 86400.0)
+                few = 0.2 if old == "milk" else 0.03
+                glass(m, "g", "counter", spos=[0.0, 0.0], liquid=fresh, liquid_l=few, _mix={fresh: few}, filled_s=0.0)
+                e = m.env(room="kitchen", pos=(5, 2), hold={"right": "old"})
+                ok(self, e.step("approach", "g"))
+                ok(self, e.step("pour", "old", destination="g", amount_l=0.03 if old == "milk" else 0.25))
+                wait(self, e, 600)
+                self.assertEqual(bool(ent(e, "g").get("stale")), stale)
 
 
 class FilterPitcher(unittest.TestCase):
