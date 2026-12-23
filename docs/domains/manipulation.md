@@ -792,8 +792,8 @@ thing has), `safe_handling(ctx, eid)` (check_handling with the grip the robot re
 * Durations: `wrap` and `cover` take a time computed from the exact surface area, rolling up a rug or mat one from
   its exact length; realistic mode rounds these up to 5 s, so the clock is not a tape measure. Other durations
   depend only on what the robot sees or itself does (distances it moved, turns, layers, a felt weight class).
-* Observer `manipulation.sounds`: sound kinds ("thud", "glass_breaking", "splash", "rolling_bin"...) with here /
-  elsewhere and loudness only; `falling` / `rolling` ids become handles (or "something" when not perceived), in
+* Observer `manipulation.sounds`: the kinds of sound made in the robot's room this step ("bang", "rolling_bin", "rip",
+  "clink") with "here" and a loudness only; `falling` / `rolling` ids become handles (or "something" when not perceived), in
   handle order; `shared_tasks` and `demonstration` carry what the person says and does (underscore keys stripped at
   every level). Nothing in it names a type or a hidden value.
 
