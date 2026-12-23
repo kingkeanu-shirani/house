@@ -1645,7 +1645,9 @@ log flows.
 `realism.INTRINSIC_FIELDS`; `perceive.enable(env)`, `perceive.index(env)`, `perceive.report_gaps(env, task,
 answers=None, index=None, bindings=None)`, `perceive.act_gaps(env, task, answers, index=None, branch_diff=None,
 bindings=None)`, `perceive.claim_founded(env, claim, index=None, step=None)`, `perceive.agent_labels(env, task,
-answers, ...)` (docs/PERCEPTION.md "Evidence for schema-4 verification").
+answers, ...)` (docs/PERCEPTION.md "Evidence for schema-4 verification"). For schema 2 and 3 (house_sim/tasks/evidence.py):
+`evidence.run_of(env, bindings=None, trace=None)`, `evidence.deciding(run, others=())`, `evidence.labels(run, facts,
+instruction="")`, `evidence.episode_labels(env, spec, task, seed)`.
 
 **Setup (house_sim/tasks/setup.py, generator/place.py, generator/disk_cache.py, WP9).** The ops `shuffle`, `sample`,
 `arrange`, `time` and a weighted `choose` (docs/AUTHORING_GUIDE.md "Randomising setup ops"); `apply_setup(config, ops,

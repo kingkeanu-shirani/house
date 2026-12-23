@@ -529,7 +529,7 @@ class ReportSupportTests(unittest.TestCase):
     def test_a_report_of_what_an_inspection_showed_is_founded(self):
         env, idx = synthetic({"fridge_1": box()})
         shown = json.dumps({"object": "fridge_1", "label": "box", "mass_kg": 1.0, "door": "left ajar, seal torn"})
-        perceive._index_message(idx, shown, 20.0, 2, env, "read")           # only an inspect's answer is a percept
+        perceive._index_message(idx, shown, 20.0, 2, env, "ask")            # a person's answer is told, not perceived
         self.assertEqual(idx.entries("fridge_1", "door"), [])
         perceive._index_message(idx, shown, 20.0, 2, env, "inspect")
         self.assertEqual([(o.level, o.shown) for o in idx.entries("fridge_1", "door")],
