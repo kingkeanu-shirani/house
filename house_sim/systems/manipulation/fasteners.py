@@ -1197,7 +1197,7 @@ def seal(ctx):
 
 
 @action("unseal", params={"target": "entity", "tool": "?entity"}, duration=4.0, energy=0.003, category="physical", operates=True,
-        doc="Open a sealed bag, envelope (with a letter opener tool to avoid tearing contents) or resealable package.")
+        doc="Open a sealed bag or resealable package. A sealed envelope is slit with open_mail.")
 def unseal(ctx):
     w = ctx.w
     eid = ctx.args["target"]
