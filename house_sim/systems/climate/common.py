@@ -548,8 +548,8 @@ def combustible_candidate(rec):
 
 
 def shut_in(state, eid):
-    """The closed container (a shut drawer, chest or box) a thing lies in, itself or with what holds it; None in the open.
-    Neither a fan's air, a heater's grille nor a blown flame reaches it there."""
+    """The closed container (a shut drawer, chest or box) a thing lies in, itself or with what holds it; None in the
+    open. Neither a fan's air, a heater's grille nor a blown flame reaches it there."""
     entities = state["entities"]
     rec, seen = entities.get(eid) or {}, set()
     while rec.get("location") in entities and rec["location"] not in seen:

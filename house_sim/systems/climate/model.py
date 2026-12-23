@@ -12,8 +12,8 @@ facades of a connected zone q = 0.61 A_eff v 0.6, A_eff = (A1^-2 + A2^-2)^-0.5),
 the return plus delivered heat/cooling), radiators, mini-splits, space heaters, people (75 W), pets, lights
 and appliances, solar gain through windows (SHGC 0.6 after coverings), roof gain in attics.
 Capacitance 55 kJ/K per m2 floor. Each balance is integrated exactly per substep (x -> a/b + (x - a/b)e^-bdt), on the
-unrounded values a room keeps in ``_climate_air`` (hidden): the published fields are rounded, and the change of a step of a
-second or two is smaller than that.
+unrounded values a room keeps in ``_climate_air`` (hidden): the published fields are rounded, and the change of a step
+of a second or two is smaller than that.
 
 Moisture: water vapour density with 3x hygric buffering; sources people 55 g/h, showers, humidifiers;
 sinks dehumidifiers, the AC coil (removes vapour above its 9.4 g/m3 saturation at 10 C), condensation on
@@ -807,7 +807,8 @@ def _fine_air(room, published):
     kept = room.get("_climate_air")
     if not kept:
         return published
-    return [fine if round(fine, field[1]) == value else value for fine, value, field in zip(kept, published, AIR_FIELDS)]
+    return [fine if round(fine, decimals) == value else value
+            for fine, value, (_, decimals) in zip(kept, published, AIR_FIELDS)]
 
 
 _ROOM_PARAMS = {}
@@ -1148,7 +1149,8 @@ def _effects_step(w, dt, sc, az, alt):
                         C.charge(w, "spills", robot)
                         C.log(w, "rain_ingress", window=wid, by=C.by_word(robot))
                         C.visual(w, "water_on_floor", wid, room=rid, at=list(wrec.get("pos") or [0, 0]), z=0.02, size_m=0.4)
-                    if total >= 0.5 and not wrec.get("water_damage") and room.get("floor_material") in ("carpet", "hardwood", "laminate", None):
+                    if total >= 0.5 and not wrec.get("water_damage") and \
+                            room.get("floor_material") in ("carpet", "hardwood", "laminate", None):
                         changes["water_damage"] = True
                         robot = own >= 0.5 * total
                         C.charge(w, "damage", robot)

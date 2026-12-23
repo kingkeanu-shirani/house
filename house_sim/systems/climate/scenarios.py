@@ -101,7 +101,8 @@ def hvac_helper(ctx, system="furnace_ac", mode=None, units=None, heat_c=21.0, co
                C.is_kind(cfg["entities"].get(r.get("controls_device")), *HVAC_KINDS)]
     holders = [h for h in (cfg["entities"][e].get("location") for e in remotes)
                if (cfg["entities"].get(h) or {}).get("category") == "remote_holder"]
-    _remove(cfg, [e for e, r in cfg["entities"].items() if r.get("climate_kind") in HVAC_KINDS + ("hvac_filter",)] + remotes + holders)
+    old = [e for e, r in cfg["entities"].items() if r.get("climate_kind") in HVAC_KINDS + ("hvac_filter",)]
+    _remove(cfg, old + remotes + holders)
     units = _units(ctx, units)
     troom = _room(ctx, thermostat_room) if thermostat_room else None
     out = furnish.build_hvac(cfg, ctx.placer, ctx.rng, system, units, mode, heat_c, cool_c, thermostat_type, troom, register_kind,

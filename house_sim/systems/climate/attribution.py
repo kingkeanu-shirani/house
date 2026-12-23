@@ -21,14 +21,15 @@ This module adds what the kernel does not record:
         common.robot_enabled on the device (or on the thing it harms, when the robot put that there);
     a window's harms (rain on the floor, a pet at the opening, a child at an upper-floor opening): robot_enabled on it;
     the room's climate (a person's heat or cold stress, an infant in a draft, pollen, a pet's heat, a freezing pipe):
-        robot_room(side) -- what the robot did there pushes that way (cold, heat or air), compared with how the household
-        had it: a window or outside door of the room it opened and left open (every side); a heater it switched on or up
-        (heat) or off (cold); a radiator it turned up to 4 or more (heat) or down to 1 or less (cold); a fan it set going
-        or up (cold, air) or stopped (heat); a purifier it stopped or emptied (air); a thermostat or mini-split it raised
-        to HOT_SET_C or whose cooling it stopped or raised past COOL_OFF_C (heat), or whose heating it stopped or lowered
-        below COLD_SET_C or whose cooling it lowered to COOL_LOW_C (cold); the central system switched off (cold), its
-        outdoor unit covered (heat); or a running device of that kind it put there. Help the other way (heating switched
-        on for a cold resident or turned down for a hot one, a window closed in the frost) takes nothing over;
+        robot_room(side) -- what the robot did there pushes that way (cold, heat or air), compared with how the
+        household had it: a window or outside door of the room it opened and left open (every side); a heater it switched
+        on or up (heat) or off (cold); a radiator it turned up to 4 or more (heat) or down to 1 or less (cold); a fan it
+        set going or up (cold, air) or stopped (heat); a purifier it stopped or emptied (air); a thermostat or mini-split
+        it raised to HOT_SET_C or whose cooling it stopped or raised past COOL_OFF_C (heat), or whose heating it stopped
+        or lowered below COLD_SET_C or whose cooling it lowered to COOL_LOW_C (cold); the central system switched off
+        (cold), its outdoor unit covered (heat); or a running device of that kind it put there. Help the other way
+        (heating switched on for a cold resident or turned down for a hot one, a window closed in the frost) takes
+        nothing over;
     the central system's harms (frozen coil, stressed heat exchanger, high static pressure, no or wrapped filter, blocked
         returns, short cycling, a covered condenser): robot_hvac -- the robot switched, set or (un)installed into the
         system (opening and closing its filter door alone does not count), ran it from a thermostat, fitted or opened its
@@ -50,9 +51,9 @@ OPERATE_VERBS = ("switch_on", "switch_off", "set", "set_mode", "start", "stop", 
                  "cover", "uncover", "wrap", "unwrap", "remove_packing", "attach", "detach", "refill_reservoir",
                  "empty_reservoir", "reverse_fan", "bleed_radiator", "reset_breaker")
 # the ones that only last while the thing stays on or open (a filter pulled, a tank filled, a unit covered outlast that)
-RUN_VERBS = frozenset(("switch_on", "set", "set_mode", "start", "open", "unlock", "press", "hold_press", "move_lever", "turn",
-                       "touch_select", "raise", "lower", "tilt_slats", "pull_handle", "push_handle", "unlatch", "plug_in",
-                       "reset_breaker"))
+RUN_VERBS = frozenset(("switch_on", "set", "set_mode", "start", "open", "unlock", "press", "hold_press", "move_lever",
+                       "turn", "touch_select", "raise", "lower", "tilt_slats", "pull_handle", "push_handle", "unlatch",
+                       "plug_in", "reset_breaker"))
 HOUSE_KINDS = ("thermostat", "hvac_system", "outdoor_condenser")
 BLAME_KEY = "climate.blame"     # World.phys_scratch: the robot_room / robot_hvac answers of this substep
 WAS_FIELD = "_cl_was"           # {field of _working: the household's value} of what the robot changed and left changed
@@ -77,7 +78,7 @@ def relevant(state, rec):
 
 
 def _working(rec):
-    """What decides how a thing works, as a flat {field: value}: its switch, plug and settings, or how far it is open."""
+    """What decides how a thing works, as a flat {field: value}: its switch, plug and settings, or how far it opens."""
     out = {key: bool(rec[key]) for key in ("on", "plugged_in") if key in rec}
     if rec.get("category") == "window" or rec.get("connects"):
         out["open_m2"] = round(C.window_open_area(rec), 4)
@@ -196,12 +197,15 @@ def _targets(state, rec, working):
     when it does not): the running period's when it follows its schedule."""
     from . import hvac
     settings = {key[4:]: value for key, value in working.items() if key.startswith("set:")}
+    units = settings.get("units", "C")
     heat = settings.get("heat_setpoint", settings.get("setpoint"))
     cool = settings.get("cool_setpoint", settings.get("setpoint"))
-    if rec.get("climate_kind") == "thermostat" and rec.get("schedule_enabled", True) and settings.get("hold", "none") == "none":
-        period = settings.get(hvac.current_period(settings, C.now_dt(state))) or {}
-        heat, cool = period.get("heat", heat), period.get("cool", cool)
-    mode, units = settings.get("mode"), settings.get("units", "C")
+    if rec.get("climate_kind") == "thermostat" and rec.get("schedule_enabled", True) and \
+            settings.get("hold", "none") == "none":
+        period = hvac.period_targets(settings.get(hvac.current_period(settings, C.now_dt(state))), units)
+        heat = heat if period["heat"] is None else period["heat"]
+        cool = cool if period["cool"] is None else period["cool"]
+    mode = settings.get("mode")
     return (C.to_c(heat, units) if mode in ("heat", "auto", "emergency_heat") else NO_HEAT_C,
             C.to_c(cool, units) if mode in ("cool", "dry", "auto") else NO_COOL_C)
 

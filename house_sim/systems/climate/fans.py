@@ -316,7 +316,8 @@ def _flame_disturbed(w, eid, rid, x, y, v, fans=()):
         w.cause(parent, eid, *fans)
     for other in C.combustible_ids(w):
         orec = state["entities"].get(other)
-        if orec is None or other == eid or orec.get("burnt") or C.room_of(state, other) != rid or C.shut_in(state, other):
+        if orec is None or other == eid or orec.get("burnt") or C.room_of(state, other) != rid or \
+                C.shut_in(state, other):
             continue
         if orec.get("category") in ("floor", "wall"):
             continue
@@ -700,8 +701,10 @@ def _hose_after_place(ctx, result):
     state = ctx.w.s
     eid = ctx.args.get("target")
     rec = state["entities"].get(eid) or {}
-    unit = next((d for d in C.static_ids(ctx.w, "climate.kinds", C.has_kind) if state["entities"][d].get("hose") == eid), None) \
-        if C.kind(rec) == "drain_hose" else None
+    if C.kind(rec) != "drain_hose":
+        return
+    unit = next((d for d in C.static_ids(ctx.w, "climate.kinds", C.has_kind)
+                 if state["entities"][d].get("hose") == eid), None)
     if unit is None:
         return
     (rid, x, y), (urid, ux, uy) = C.entity_xy(state, eid), C.entity_xy(state, unit)

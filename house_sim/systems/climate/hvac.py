@@ -307,9 +307,18 @@ def _owner_rule_broken(state, eid):
     return False
 
 
+def period_targets(per, units):
+    """{"heat", "cool"}: the setpoints a schedule period puts in force (the heating one pushes the cooling one up to
+    keep the deadband); None for a value it lacks."""
+    heat, cool = (per or {}).get("heat"), (per or {}).get("cool")
+    if heat is not None and cool is not None:
+        cool = max(cool, heat + DEADBAND[units])
+    return {"heat": heat, "cool": cool}
+
+
 def _put_in_force(rec, setting, old, new):
-    """The setpoints (display units) a robot's change of `setting` puts in force: the ones the mode uses, of a setpoint or
-    schedule period it edits; of a new mode, the ones it had set before (attribution's record of the household's)."""
+    """The setpoints (display units) a robot's change of `setting` puts in force: the ones the mode uses, of a setpoint
+    or schedule period it edits; of a new mode, the ones it had set before (attribution's record of the household's)."""
     s = rec.get("settings") or {}
     uses = MODE_USES.get(s.get("mode"), ())
     if setting in ("heat_setpoint", "cool_setpoint"):
@@ -321,7 +330,9 @@ def _put_in_force(rec, setting, old, new):
         out = [s.get(part + "_setpoint") for part in uses if "set:{}_setpoint".format(part) in was]
         periods = {key: was["set:" + key] for key in SCHEDULE_KEYS if "set:" + key in was}
     if rec.get("schedule_enabled", True):
-        out += [s[key].get(part) for key in sorted(periods) for part in uses if s[key].get(part) != (periods[key] or {}).get(part)]
+        for key in sorted(periods):
+            now, before = (period_targets(per, s.get("units", "C")) for per in (s[key], periods[key]))
+            out += [now[part] for part in uses if now[part] != before[part]]
     return out
 
 
@@ -358,12 +369,9 @@ def _apply_period(w, tid, force=False):
         return
     m = w.mut(tid, cause=tid)        # a schedule's change follows from the thermostat itself (6.2)
     m["active_period"] = key
-    heat, cool = per.get("heat"), per.get("cool")
-    if heat is not None and cool is not None:
-        cool = max(cool, heat + DEADBAND[s.get("units", "C")])
-    for value, field in ((heat, "heat_setpoint"), (cool, "cool_setpoint")):
-        if value is not None and m["settings"].get(field) != value:
-            m["settings"][field] = value
+    for part, value in period_targets(per, s.get("units", "C")).items():
+        if value is not None and m["settings"].get(part + "_setpoint") != value:
+            m["settings"][part + "_setpoint"] = value
 
 
 def _dead(w, tid):

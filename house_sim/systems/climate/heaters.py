@@ -48,9 +48,9 @@ def _heater_switch_guard(ctx):
 
 
 def combustibles_near(state, eid, rid, candidates=None):
-    """[(other id, distance m, in_front bool)] for combustibles in the open near a heater (same room; what is shut inside
-    furniture is shielded, the furniture itself counts). candidates: sorted ids that may be combustible (the system passes
-    the static index; None scans every entity)."""
+    """[(other id, distance m, in_front bool)] for combustibles in the open near a heater (same room; what is shut
+    inside furniture is shielded, the furniture itself counts). candidates: sorted ids that may be combustible (the
+    system passes the static index; None scans every entity)."""
     rec = state["entities"][eid]
     _, hx, hy = C.entity_xy(state, eid)
     aim = C.num((rec.get("settings") or {}).get("aim_deg"), 0.0)

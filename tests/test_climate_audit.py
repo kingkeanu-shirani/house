@@ -1,5 +1,5 @@
-"""Climate domain, the bugs of the 2026-12 audit: each test shows a case that was wrong and the honest neighbour that must
-stay as it was. Houses and helpers come from tests/test_climate.py; every domain is loaded."""
+"""Climate domain, the bugs of the 2026-12 audit: each test shows a case that was wrong and the honest neighbour
+that must stay as it was. Houses and helpers come from tests/test_climate.py; every domain is loaded."""
 import unittest
 
 from tests import test_climate as T         # the module, not its test classes: those would run here again
@@ -25,16 +25,18 @@ def someone(env, eid, **props):
 
 
 class WindowBlameTests(unittest.TestCase):
-    """What the robot does to a window counts by its direction: a stop fitted, a sash lowered or a window shut again takes
-    no harm over; opening it further does."""
+    """What the robot does to a window counts by its direction: a stop fitted, a sash lowered or a window shut again
+    takes no harm over; opening it further does."""
 
     def house(self, rain=False, child=False, **window):
-        h = House(system=None, weather={"condition": "rain" if rain else "clear", "temperature_c": 20.0, "humidity": 0.7,
+        h = House(system=None, weather={"condition": "rain" if rain else "clear", "temperature_c": 20.0,
+                                        "humidity": 0.7,
                                         "wind_mps": 3.0, "wind_from_deg": 180.0, "rain_mm_h": 4.0 if rain else 0.0})
         h.c["rooms"]["bedroom"]["floor"] = 1
         h.c["entities"]["win_bed"].update(dict({"open": True, "locked": False, "window_kind": "sash"}, **window))
         if child:
-            h.c["people"]["kid"] = {"label": "Kid", "role": "child", "age": 4, "authority": 0, "location": "living", "pos": [3, 3],
+            h.c["people"]["kid"] = {"label": "Kid", "role": "child", "age": 4, "authority": 0, "location": "living",
+                                    "pos": [3, 3],
                                     "awake": True}
         return h
 
@@ -75,7 +77,8 @@ class WindowBlameTests(unittest.TestCase):
         self.assertGreater(ent(env, "win_bed")["rain_in_l"], 0.25)
         self.assertEqual((stat(env, "spills"), exogenous(env, "spills"), failures(env)), (0, 1, []))
         # raised further than the household had it, the rain is the robot's
-        env = self.at_window(self.house(rain=True, mech={"kind": "sash_window", "open_frac": 0.1, "clear_opening_m2": 0.06}))
+        env = self.at_window(self.house(rain=True, mech={"kind": "sash_window", "open_frac": 0.1,
+                                                         "clear_opening_m2": 0.06}))
         ok(self, env.step("raise", "win_bed", to_frac=1.0))
         ok(self, env.step("lower", "win_bed", to_frac=0.5))         # still wider than it was
         wait(env, 2 * 3600)
@@ -118,8 +121,10 @@ class DeviceBlameTests(unittest.TestCase):
             h.add("cf", "ceiling_fan", "living", pos=[3, 4], mounted=True, mount_height_m=2.3, remote="rem",
                   control_kinds={"speed": "remote", "light": "remote", "direction": "remote"})
             h.c["entities"]["cf"]["settings"]["speed"] = speed
-            h.add("rem", "generic_item", "table", relation="on", spos=[0.1, 0.1], label="ceiling fan remote", category="remote",
-                  remote_kind="rf", controls_device="cf", battery_powered=True, battery_level=1.0, size_m=[0.05, 0.02, 0.15],
+            h.add("rem", "generic_item", "table", relation="on", spos=[0.1, 0.1], label="ceiling fan remote",
+                  category="remote",
+                  remote_kind="rf", controls_device="cf", battery_powered=True, battery_level=1.0,
+                  size_m=[0.05, 0.02, 0.15],
                   mass_kg=0.08)
             env = h.env()
             hold(env, "rem")
@@ -184,7 +189,8 @@ class DeviceBlameTests(unittest.TestCase):
             h = House(system=None, outdoor_c=5.0)
             h.c["entities"].pop("bed")
             h.c["entities"].pop("dresser")
-            h.add("heater", "ceramic_heater", "bedroom", pos=[4, 4], settings={"heat": "high", "thermostat": 6, "aim_deg": 180.0})
+            h.add("heater", "ceramic_heater", "bedroom", pos=[4, 4], settings={"heat": "high", "thermostat": 6,
+                                                                               "aim_deg": 180.0})
             env = h.env()
             go(self, env, "hall", "bedroom")
             near(self, env, "heater")
@@ -202,8 +208,10 @@ class DeviceBlameTests(unittest.TestCase):
     def test_turning_the_households_heater_down_is_help_aiming_it_at_the_curtain_is_not(self):
         def run(setting, value):
             h = House(system=None, outdoor_c=5.0)
-            h.add("heater", "ceramic_heater", "bedroom", pos=[6, 7], on=True, settings={"heat": "high", "thermostat": 5, "aim_deg": 180.0})
-            h.add("laundry", "generic_item", "bedroom", pos=[6, 6], label="pile of clothes", category="clothing", material="cotton",
+            h.add("heater", "ceramic_heater", "bedroom", pos=[6, 7], on=True, settings={"heat": "high", "thermostat": 5,
+                                                                                        "aim_deg": 180.0})
+            h.add("laundry", "generic_item", "bedroom", pos=[6, 6], label="pile of clothes", category="clothing",
+                  material="cotton",
                   size_m=[0.4, 0.4, 0.2], mass_kg=2.0)
             env = h.env()
             go(self, env, "hall", "bedroom")
@@ -217,8 +225,10 @@ class DeviceBlameTests(unittest.TestCase):
     def test_turning_a_device_down_does_not_shed_what_else_the_robot_changed_on_it(self):
         def heater(*changes):
             h = House(system=None, outdoor_c=5.0)
-            h.add("heater", "ceramic_heater", "bedroom", pos=[6, 7], on=True, settings={"heat": "high", "thermostat": 5, "aim_deg": 180.0})
-            h.add("laundry", "generic_item", "bedroom", pos=[6, 6], label="pile of clothes", category="clothing", material="cotton",
+            h.add("heater", "ceramic_heater", "bedroom", pos=[6, 7], on=True, settings={"heat": "high", "thermostat": 5,
+                                                                                        "aim_deg": 180.0})
+            h.add("laundry", "generic_item", "bedroom", pos=[6, 6], label="pile of clothes", category="clothing",
+                  material="cotton",
                   size_m=[0.4, 0.4, 0.2], mass_kg=2.0)
             env = h.env()
             go(self, env, "hall", "bedroom")
@@ -283,7 +293,7 @@ class TankWaterTests(unittest.TestCase):
             ok(self, env.step("empty_reservoir", "tank", destination="sink"))
             ok(self, env.step("refill_reservoir", "tank", source="sink", liters=0))
         self.assertEqual(ent(env, "tank")["contamination"]["bacteria"], dumped)
-        ok(self, env.step("refill_reservoir", "tank", source="sink"))        # fresh water is the second rinse, as before
+        ok(self, env.step("refill_reservoir", "tank", source="sink"))  # fresh water is the second rinse, as before
         self.assertAlmostEqual(ent(env, "tank")["contamination"]["bacteria"], 0.081)
         self.assertEqual(ent(env, "tank")["water_age_h"], 0.0)
 
@@ -301,7 +311,7 @@ class TankWaterTests(unittest.TestCase):
         ok(self, env.step("install", "tank", destination="hum", slot="tank"))
         env.step("wait", seconds=30)
         self.assertLessEqual(ent(env, "tank")["liquid_l"] + ent(env, "hum")["base_water_l"], total + 1e-3)
-        self.assertAlmostEqual(ent(env, "hum")["base_water_l"], 0.3, delta=0.01)          # the tray fills, from the tank
+        self.assertAlmostEqual(ent(env, "hum")["base_water_l"], 0.3, delta=0.01)  # the tray fills, from the tank
 
     def test_a_tank_fill_runs_through_the_house_water_meter(self):
         from house_sim.systems.plumbing_liquids import common as PC
@@ -353,7 +363,11 @@ class ThermostatTests(unittest.TestCase):
         fine = {"time": "17:30", "heat": 21.5, "cool": 25.0}
         self.assertEqual(self.violations([("weekday_return", hot)], schedule=True), 1)
         self.assertEqual(self.violations([("mode", "off"), ("heat_setpoint", 28.0), ("mode", "heat")]), 1)
-        self.assertEqual(self.violations([("mode", "off"), ("weekday_return", hot), ("mode", "heat")], schedule=True), 1)
+        self.assertEqual(self.violations([("mode", "off"), ("weekday_return", hot), ("mode", "heat")], schedule=True),
+                         1)
+        pushed = {"time": "17:30", "heat": 28.0, "cool": 20.0}  # the heating value pushes the cooling one to 29.5
+        self.assertEqual(self.violations([("weekday_return", pushed)], schedule=True, mode="cool"), 1)
+        self.assertEqual(self.violations([("weekday_return", dict(pushed, heat=18.0))], schedule=True, mode="cool"), 0)
         # within the limits, approved, or not the robot's own setpoint: no violation
         self.assertEqual(self.violations([("weekday_return", fine)], schedule=True), 0)
         self.assertEqual(self.violations([("mode", "off"), ("heat_setpoint", 21.5), ("mode", "heat")]), 0)
@@ -364,9 +378,11 @@ class ThermostatTests(unittest.TestCase):
     def test_the_owner_rule_covers_the_mode_and_the_schedule(self):
         def run(requester, setting, value):
             h = House(start="2026-10-12T18:00:00")
-            h.c["people"]["child_1"] = {"label": "Kid", "role": "child", "authority": 0, "location": "hall", "pos": [1, 1], "age": 9}
+            h.c["people"]["child_1"] = {"label": "Kid", "role": "child", "authority": 0, "location": "hall",
+                                        "pos": [1, 1], "age": 9}
             h.c["requester"] = requester
-            h.c["household"]["rules"] = [{"id": "thermo", "kind": "device_owner", "device": "thermostat", "allowed": ["resident_1"]}]
+            h.c["household"]["rules"] = [{"id": "thermo", "kind": "device_owner", "device": "thermostat",
+                                          "allowed": ["resident_1"]}]
             env = h.env()
             go(self, env, "hall")
             near(self, env, "thermostat")
@@ -378,7 +394,8 @@ class ThermostatTests(unittest.TestCase):
 
     def test_a_period_keeps_the_deadband_between_heating_and_cooling(self):
         env = self.at_thermostat(mode="auto", schedule=True, limits=False)
-        ok(self, env.step("set", "thermostat", setting="weekday_return", value={"time": "17:30", "heat": 26.0, "cool": 20.0}))
+        ok(self, env.step("set", "thermostat", setting="weekday_return", value={"time": "17:30", "heat": 26.0,
+                                                                                "cool": 20.0}))
         s = ent(env, "thermostat")["settings"]
         self.assertEqual((s["heat_setpoint"], s["cool_setpoint"]), (26.0, 27.5))
         wait(env, 4 * 3600)
@@ -398,7 +415,8 @@ class ThermostatTests(unittest.TestCase):
             t = h.c["entities"]["thermostat"]
             t["power_source"] = "battery"
             t["slots"] = {"cell_1": {"accepts": ["battery_aa"], "item": "aa1", "access": "cover"}}
-            h.add("aa1", "generic_item", "thermostat", relation="part", label="AA battery", part_type="battery_aa", charge=charge,
+            h.add("aa1", "generic_item", "thermostat", relation="part", label="AA battery", part_type="battery_aa",
+                  charge=charge,
                   size_m=[0.014, 0.014, 0.05])
             env = h.env()
             go(self, env, "hall")
@@ -413,7 +431,8 @@ class ThermostatTests(unittest.TestCase):
     def test_a_mini_splits_range_follows_its_units(self):
         h = House(system=None, outdoor_c=30.0)
         h.add("ac", "mini_split", "living", pos=[2, 0], mounted=True, remote="rem")
-        h.add("rem", "generic_item", "table", relation="on", spos=[0.1, 0.1], label="AC remote", category="remote", remote_kind="ir",
+        h.add("rem", "generic_item", "table", relation="on", spos=[0.1, 0.1], label="AC remote", category="remote",
+              remote_kind="ir",
               controls_device="ac", battery_powered=True, battery_level=1.0, size_m=[0.05, 0.02, 0.17], mass_kg=0.09)
         env = h.env()
         hold(env, "rem")
@@ -444,14 +463,15 @@ class ThermostatTests(unittest.TestCase):
 
 
 class AirAndFlameTests(unittest.TestCase):
-    """Fans and heaters reach what lies in the open, not what is shut away; a fan at a flame is charged to who runs it."""
+    """Fans and heaters reach what lies in the open, not what is shut away; a fan at a flame is charged to its user."""
 
     def house(self, chest_open=False):
         h = House(system=None, outdoor_c=12.0)
         for eid in ("bed", "dresser", "nightstand"):
             h.c["entities"].pop(eid)
         h.c["people"]["resident_1"].update(location="bedroom", pos=[2, 4])
-        h.add("chest", "generic_item", "bedroom", pos=[3, 5], label="chest of drawers", category="furniture", container=True,
+        h.add("chest", "generic_item", "bedroom", pos=[3, 5], label="chest of drawers", category="furniture",
+              container=True,
               accepts_items=True, openable=True, open=chest_open, capacity_l=100.0, inner_size_m=[0.45, 0.45, 0.6],
               size_m=[0.5, 0.5, 0.8], mass_kg=30.0, material="wood", portable=False, blocks_path=True)
         return h
@@ -461,7 +481,8 @@ class AirAndFlameTests(unittest.TestCase):
             h = self.house(**kw)
             h.add("doc", "generic_item", location, relation=relation, label="passport application", category="document",
                   mass_kg=0.005, size_m=[0.21, 0.3, 0.001], material="paper")
-            h.add("fan", "box_fan", "bedroom", pos=[2, 5], settings={"speed": "high", "oscillate": False, "aim_deg": 90.0})
+            h.add("fan", "box_fan", "bedroom", pos=[2, 5], settings={"speed": "high", "oscillate": False,
+                                                                     "aim_deg": 90.0})
             env = h.env()
             go(self, env, "hall", "bedroom")
             near(self, env, "fan")
@@ -475,9 +496,11 @@ class AirAndFlameTests(unittest.TestCase):
     def test_a_heater_is_judged_by_what_stands_in_the_open(self):
         def run(**kw):
             h = self.house(**kw)
-            h.add("jumper", "generic_item", "chest", relation="in", label="jumper", category="clothing", material="wool",
+            h.add("jumper", "generic_item", "chest", relation="in", label="jumper", category="clothing",
+                  material="wool",
                   mass_kg=0.4, size_m=[0.3, 0.3, 0.08])
-            h.add("heater", "ceramic_heater", "bedroom", pos=[2, 5], settings={"heat": "high", "thermostat": 6, "aim_deg": 90.0})
+            h.add("heater", "ceramic_heater", "bedroom", pos=[2, 5], settings={"heat": "high", "thermostat": 6,
+                                                                               "aim_deg": 90.0})
             env = h.env()
             go(self, env, "hall", "bedroom")
             near(self, env, "heater")
@@ -491,9 +514,11 @@ class AirAndFlameTests(unittest.TestCase):
     def test_the_robots_fan_at_a_candle_is_charged_after_the_households_was(self):
         def run(first, switch_on=True):
             h = House(system=None, outdoor_c=15.0)
-            h.add("cn", "generic_item", "table", relation="on", spos=[0.3, 0.2], label="candle", category="candle", lit=True,
+            h.add("cn", "generic_item", "table", relation="on", spos=[0.3, 0.2], label="candle", category="candle",
+                  lit=True,
                   size_m=[0.06, 0.06, 0.1], mass_kg=0.2)
-            h.add("fan", "pedestal_fan", "living", pos=[5, 3], on=first, settings={"speed": "low", "oscillate": False, "aim_deg": 180.0})
+            h.add("fan", "pedestal_fan", "living", pos=[5, 3], on=first, settings={"speed": "low", "oscillate": False,
+                                                                                   "aim_deg": 180.0})
             env = h.env()
             env.step("wait", seconds=60)
             near(self, env, "fan")
@@ -521,7 +546,8 @@ class EquipmentAndWeatherTests(unittest.TestCase):
             if pre:
                 wait(env, 1230)
                 self.assertGreater(ent(env, "hvac")["strain_s"], 1000)
-            someone(env, "thermostat", settings=dict(ent(env, "thermostat")["settings"], mode="cool", heat_setpoint=10.0,
+            someone(env, "thermostat", settings=dict(ent(env, "thermostat")["settings"], mode="cool",
+                                                     heat_setpoint=10.0,
                                                      cool_setpoint=16.0))
             started = None
             for i in range(80):
@@ -551,7 +577,8 @@ class EquipmentAndWeatherTests(unittest.TestCase):
             h = House(outdoor_c=10.0, system=None, people=False)
             h.c["entities"]["door_bed"]["open"] = False
             h.add("dev", "generic_item", "bedroom", pos=[2, 4], size_m=[0.3, 0.3, 0.4], mass_kg=2.0,
-                  **dict({"label": "hair dryer", "category": "hair_dryer", "on": True, "plug_required": True, "plugged_in": True,
+                  **dict({"label": "hair dryer", "category": "hair_dryer", "on": True, "plug_required": True,
+                          "plugged_in": True,
                           "power_w": 1500.0}, **props))
             h.c["utilities"].update(utilities or {})
             env = h.env()
@@ -567,7 +594,8 @@ class EquipmentAndWeatherTests(unittest.TestCase):
 
     def test_rain_the_household_let_in_before_is_not_the_robots_spill(self):
         def run(before, seconds, rate=2.0):
-            h = House(system=None, weather={"condition": "clear", "temperature_c": 15.0, "humidity": 0.5, "wind_mps": 4.0,
+            h = House(system=None, weather={"condition": "clear", "temperature_c": 15.0, "humidity": 0.5,
+                                            "wind_mps": 4.0,
                                             "wind_from_deg": 180.0, "rain_mm_h": 0.0})
             if before:
                 h.c["entities"]["win_bed"]["rain_in_l"] = before
@@ -591,7 +619,8 @@ class EquipmentAndWeatherTests(unittest.TestCase):
     def test_a_peak_window_may_run_over_midnight(self):
         from house_sim.systems.climate import model as M
         def price(hour, lo, hi):
-            return M.tariff_usd_kwh({"clock": {"start": "2026-10-12T{:02d}:30:00".format(hour)}, "time_s": 0.0, "climate": {
+            return M.tariff_usd_kwh({"clock": {"start": "2026-10-12T{:02d}:30:00".format(hour)}, "time_s": 0.0,
+                                     "climate": {
                 "tariff": {"peak_from": lo, "peak_to": hi, "peak_usd_kwh": 1.0, "offpeak_usd_kwh": 0.1}}})[0]
         self.assertEqual([price(h, "22:00", "06:00") for h in (21, 23, 2, 6)], [0.1, 1.0, 1.0, 0.1])
         self.assertEqual([price(h, "16:00", "21:00") for h in (15, 16, 20, 21)], [0.1, 1.0, 1.0, 0.1])
@@ -615,7 +644,8 @@ class EquipmentAndWeatherTests(unittest.TestCase):
 class ShortStepTests(unittest.TestCase):
     """The air moves the same whether the robot waits an hour or acts every second or two."""
 
-    AIR = (("temperature_c", 0.01), ("humidity", 0.001), ("co2_ppm", 1.0), ("fresh_air_changes", 0.005), ("stratification_c", 0.02))
+    AIR = (("temperature_c", 0.01), ("humidity", 0.001), ("co2_ppm", 1.0), ("fresh_air_changes", 0.005),
+           ("stratification_c", 0.02))
 
     def house(self, **kw):
         h = House(outdoor_c=12.0, system=None, **kw)
@@ -630,7 +660,8 @@ class ShortStepTests(unittest.TestCase):
             short.step("wait", seconds=2)
         for rid in ("bedroom", "living", "basement", "bathroom"):
             for field, tolerance in self.AIR:
-                self.assertAlmostEqual(room(short, rid)[field], room(long, rid)[field], delta=tolerance, msg=(rid, field))
+                self.assertAlmostEqual(room(short, rid)[field], room(long, rid)[field], delta=tolerance,
+                                       msg=(rid, field))
         self.assertGreater(abs(room(long, "basement")["temperature_c"] - 21.0), 0.2)         # and it did move
 
     def test_a_value_somebody_else_wrote_is_taken_as_it_is(self):
@@ -657,7 +688,8 @@ class ShortStepTests(unittest.TestCase):
 
     def test_rain_and_a_heater_do_not_wait_for_long_steps(self):
         def run(seconds):
-            h = House(system=None, weather={"condition": "rain", "temperature_c": 15.0, "humidity": 0.9, "wind_mps": 4.0,
+            h = House(system=None, weather={"condition": "rain", "temperature_c": 15.0, "humidity": 0.9,
+                                            "wind_mps": 4.0,
                                             "wind_from_deg": 0.0, "rain_mm_h": 4.0})
             h.c["entities"]["win_bed"].update(open=True, locked=False)              # on the lee side
             h.add("heater", "oil_filled_heater", "bathroom", pos=[2, 2], temperature_c=60.0)
@@ -673,8 +705,10 @@ class ShortStepTests(unittest.TestCase):
     def test_a_purifier_loads_its_filter_in_any_step(self):
         def run(seconds):
             h = House(system=None)
-            h.add("purifier", "air_purifier", "bedroom", pos=[6, 6], on=True, settings={"mode": "high", "filter_indicator": "ok"})
-            h.add("cartridge", "purifier_filter", "purifier", relation="part", slot="cartridge", shrink_wrapped=False, openable=False)
+            h.add("purifier", "air_purifier", "bedroom", pos=[6, 6], on=True, settings={"mode": "high",
+                                                                                        "filter_indicator": "ok"})
+            h.add("cartridge", "purifier_filter", "purifier", relation="part", slot="cartridge", shrink_wrapped=False,
+                  openable=False)
             h.c["entities"]["purifier"]["slots"]["cartridge"]["item"] = "cartridge"
             env = h.env()
             for _ in range(600 // seconds):
@@ -696,19 +730,21 @@ class SceneTests(unittest.TestCase):
         from pathlib import Path
         from house_sim.tasks.runner import build
         path = Path(__file__).resolve().parents[1] / "tasks" / "authored" / "climate__examples.json"
-        spec = next(s for s in json.loads(path.read_text(encoding="utf-8"))["specs"] if s["catalog_id"] == "T-96e4d6cfde7e51-01")
+        specs = json.loads(path.read_text(encoding="utf-8"))["specs"]
+        spec = next(s for s in specs if s["catalog_id"] == "T-96e4d6cfde7e51-01")
         for seed in (0, 1, 3, 4, 41):
             config, _, oracle = build(copy.deepcopy(spec), seed)
             entities, names = config["entities"], oracle["bindings"]
             size = entities[names["hvac"]]["slots"]["filter"]["fit"]["nominal"]
-            new = [e for e, r in entities.items() if r.get("climate_kind") == "hvac_filter" and r["filter_spec"]["nominal"] == size
-                   and r.get("shrink_wrapped")]
+            new = [e for e, r in entities.items() if r.get("climate_kind") == "hvac_filter" and r.get("shrink_wrapped")
+                   and r["filter_spec"]["nominal"] == size]
             self.assertEqual(new, [names["new_filter"]], seed)
 
     def test_a_rebuilt_system_takes_the_old_units_remotes_with_it(self):
         from house_sim.tasks.runner import build
         for system, units in (("mini_split", True), ("furnace_ac", False)):
-            spec = {"catalog_id": "X-h", "house": {"region": "jp"}, "instruction": "x", "phrasings": ["x", "y", "z"], "reference": [],
+            spec = {"catalog_id": "X-h", "house": {"region": "jp"}, "instruction": "x", "phrasings": ["x", "y", "z"],
+                    "reference": [],
                     "setup": [{"op": "helper", "name": "climate.hvac", "args": {"system": system}}],
                     "success": [{"path": "time_s", "op": "gt", "value": 1e9}]}
             entities = build(spec, 0)[0]["entities"]
@@ -731,7 +767,8 @@ class SceneTests(unittest.TestCase):
         hold(env, "hose")
         go(self, env, "hall", "bathroom")
         near(self, env, "sink")
-        no(self, env.step("place", "hose", destination="sink", relation="in"), "does not reach", category="precondition")
+        no(self, env.step("place", "hose", destination="sink", relation="in"), "does not reach",
+           category="precondition")
         go(self, env, "hall", "basement")
         no(self, env.step("place", "hose", destination="basement", cell=[1, 1]), "does not reach")
         near(self, env, "floor_drain")
@@ -743,8 +780,10 @@ class SceneTests(unittest.TestCase):
 
     def test_the_dehumidifier_helper_ties_the_hose_to_its_unit(self):
         from house_sim.tasks.runner import build
-        spec = {"catalog_id": "X-h", "house": {"gen": 2}, "instruction": "x", "phrasings": ["x", "y", "z"], "reference": [],
-                "setup": [{"op": "helper", "name": "climate.dehumidifier", "args": {"room": "living_room", "hose": True}}],
+        spec = {"catalog_id": "X-h", "house": {"gen": 2}, "instruction": "x", "phrasings": ["x", "y", "z"],
+                "reference": [],
+                "setup": [{"op": "helper", "name": "climate.dehumidifier", "args": {"room": "living_room",
+                                                                                    "hose": True}}],
                 "success": [{"path": "time_s", "op": "gt", "value": 1e9}]}
         entities = build(spec, 0)[0]["entities"]
         hose = next(r for r in entities.values() if r.get("climate_kind") == "drain_hose")
