@@ -288,7 +288,7 @@ def details(w, eid, rec, out, ctx):
         out["oven"] = {"display": rec.get("display"), "mode": (rec.get("settings") or {}).get("mode"), "set_temp": (rec.get("settings") or {}).get("temp"),
                        "unit": (rec.get("oven") or {}).get("unit"), "preheated": rec.get("preheated"), "door_locked": rec.get("locked"),
                        "hot_light": rec.get("hot_light"), "light": (rec.get("settings") or {}).get("light")}
-        therm = [c for c in C.descendants(state, eid) if state["entities"][c].get("tool_kind") == "oven_thermometer"]
+        therm = [c for c in C.contents(state, eid) if state["entities"][c].get("tool_kind") == "oven_thermometer"]
         if therm and (rec.get("open") or rec.get("transparent")):
             out["oven"]["oven_thermometer_c"] = round(C.num(rec.get("internal_temp_c")) / 5.0) * 5
         if rec.get("open") or rec.get("transparent"):
@@ -340,7 +340,7 @@ def details(w, eid, rec, out, ctx):
                                                                                      "frost_ridge": "has a frost ridge on the rim"}[k]))
             out["cold"]["seal_problems"] = causes
         from .cold import unit_contents
-        therm = [c for c in unit_contents(state, eid) if state["entities"][c].get("tool_kind") == "fridge_thermometer"]
+        therm = [c for c in C.inside(state, eid, unit_contents(state, eid)) if state["entities"][c].get("tool_kind") == "fridge_thermometer"]
         if therm and rec.get("open"):
             out["cold"]["thermometer_c"] = round(C.num(rec.get("internal_temp_c")))
     if kind == "microwave":
@@ -413,7 +413,7 @@ def _details_seen(w, eid, rec, out, ctx):
             view["display"] = rec.get("display")
             ctx.grant(eid, "read", ["display"])
         see_in = rec.get("open") or rec.get("transparent")
-        therm = _dial_inside(ctx, C.descendants(state, eid), see_in)
+        therm = _dial_inside(ctx, C.contents(state, eid), see_in)
         if therm:
             # a dial thermometer read through the door/window, at its own marks (5 C on an oven dial)
             view["oven_thermometer_c"] = P.dial_reading(ctx, eid, "internal_temp_c", C.num(rec.get("internal_temp_c")), therm[1])
@@ -483,7 +483,7 @@ def _details_seen(w, eid, rec, out, ctx):
                                                    "frost_ridge": "has a frost ridge on the rim"}[k]))
             view["seal_problems"] = causes
         from .cold import unit_contents
-        therm = _dial_inside(ctx, unit_contents(state, eid), rec.get("open"))
+        therm = _dial_inside(ctx, C.inside(state, eid, unit_contents(state, eid)), rec.get("open"))
         if therm:
             # the dial thermometer inside, read to its marks (a fridge dial's 1 C marks, instrument accuracy about +-1 C;
             # an oven dial's 5 C)

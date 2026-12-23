@@ -2845,6 +2845,55 @@ class RealisticPerceptionTests(unittest.TestCase):
                      mass_kg=0.25, food={"kind": "chicken", "cat": "poultry"})
             self.assertEqual(cook.heat_context(kit.env().world.s, "chicken_1")["mode"], mode)
 
+    def test_what_stands_on_top_of_a_unit_is_no_part_of_its_contents(self):
+        """A pot on top of the fridge warmed its inside, a dial there read the inside, food on top of the microwave
+        cooked, and a glass on top of the oven shattered under the broiler."""
+        inside_c = {}
+        for relation in (None, "on", "in"):
+            kit, f = self.fridge_kit(ajar=False)
+            if relation:
+                kit.item("pot_1", f["fridge"], relation=relation, material="cast_iron", size_m=[0.25, 0.25, 0.15],
+                         mass_kg=6.0, temperature_c=95.0)
+            env = kit.env()
+            wait(env, 900)
+            inside_c[relation] = ent(env, f["fridge"])["internal_temp_c"]
+        self.assertEqual(inside_c["on"], inside_c[None])
+        self.assertGreater(inside_c["in"], inside_c[None] + 2.0)
+        for relation in ("on", "in"):
+            kit = Kit("electric_coil")
+            oven = kit.k["oven"]
+            kit.c["entities"][oven].update(internal_temp_c=200.0, open=True)
+            kit.add("dial_1", "oven_thermometer", oven, relation=relation)
+            kit.item("bowl_1", oven, relation=relation, material="glass", size_m=[0.12, 0.12, 0.06], mass_kg=0.4)
+            kit.add("mw", "microwave", "counter_2")
+            kit.item("rice_1", "mw", relation=relation, size_m=[0.1, 0.1, 0.05], mass_kg=0.25,
+                     food={"kind": "rice", "cat": "grain", "qty_g": 250.0})
+            env = kit.env()
+            seen_oven = env.step("inspect", oven)
+            self.assertEqual("oven_thermometer_c" in seen_oven["message"], relation == "in", relation)
+            ok(env, "approach", "mw")
+            ok(env, "set", "mw", setting="time_s", value=120)
+            ok(env, "start", "mw")
+            ok(env, "approach", oven)
+            ok(env, "close", oven)
+            ok(env, "set", oven, setting="mode", value="broil")
+            ok(env, "start", oven)
+            wait(env, 300)
+            self.assertEqual(ent(env, "rice_1")["temperature_c"] > 40.0, relation == "in", relation)
+            self.assertEqual(bool(ent(env, "bowl_1").get("broken")), relation == "in", relation)
+
+    def test_setting_a_dish_on_top_of_a_hot_oven_is_no_reach_into_it(self):
+        for relation in ("on", "in"):
+            kit = Kit("electric_coil")
+            oven = kit.k["oven"]
+            kit.c["entities"][oven].update(internal_temp_c=200.0, open=True)
+            kit.item("bowl_1", "counter_1", material="ceramic", size_m=[0.12, 0.12, 0.06], mass_kg=0.4)
+            env = kit.env()
+            hold(env, "bowl_1")
+            ok(env, "approach", oven)
+            ok(env, "place", "bowl_1", oven, relation=relation)
+            self.assertEqual("reached_into_hot_oven_without_mitts" in harms(env), relation == "in", relation)
+
     def test_probe_thermometer_reads_the_core_to_its_accuracy(self):
         kit = Kit("electric_coil")
         kit.add("probe_1", "instant_read_thermometer", "counter_2")

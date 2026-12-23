@@ -607,9 +607,10 @@ def _held_tool(ctx, kinds):
 
 
 def _inside_closed(state, eid):
+    child = state["entities"][eid]
     for pid in C.parent_chain(state, eid):
-        prec = state["entities"][pid]
-        if prec.get("openable") and not prec.get("open") and prec.get("ac_kind"):
+        outside, child = physics.rests_outside(child, state["entities"][pid]), state["entities"][pid]
+        if child.get("openable") and not child.get("open") and child.get("ac_kind") and not outside:
             return pid
     return None
 

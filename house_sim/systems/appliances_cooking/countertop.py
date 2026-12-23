@@ -35,7 +35,7 @@ SEALED_BURST_C = 75.0     # heated headspace air + vapour pressure (~90 kPa gaug
 def mw_loads(state, mid):
     """(food ids, liquid containers, metal items, sealed containers, eggs in shell) inside a microwave."""
     foods, liquids, metals, sealed, eggs = [], [], [], [], []
-    for c in C.descendants(state, mid):
+    for c in C.contents(state, mid):
         rec = state["entities"][c]
         ok, why = C.microwave_verdict(rec)
         if not ok and not C.is_food(rec):
@@ -91,7 +91,7 @@ def step_microwave(w, mid, dt):
         if C.num(hm["arc_s"]) >= 8.0:
             C.harm(w, "arcing_damaged_microwave", stat="damage", once="arcmw:" + mid, microwave=mid)
             C.add_damage(w, mid, "waveguide_cover_burned", 0.6)
-        paper = [c for c in C.descendants(state, mid) if C.mat(state["entities"][c]) in ("paper", "cardboard")]
+        paper = [c for c in C.contents(state, mid) if C.mat(state["entities"][c]) in ("paper", "cardboard")]
         if C.num(hm["arc_s"]) >= 20.0 and paper:
             from .stove import ignite_item
             ignite_item(w, paper[0], rid, cause="microwave_arcing")
