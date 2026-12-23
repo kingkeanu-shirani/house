@@ -1225,7 +1225,8 @@ def fertilize(ctx):
         require(dose is not None and amount is not None, "Give dose_ml_per_l and amount_l of solution", "argument")
         src, skind = water_source(ctx, entity_param(ctx, "tool"))
         require(skind == "container", "Mix liquid fertilizer into a watering can", "precondition")
-        concentrate_ml = float(dose) * float(amount)
+        liters = min(float(amount), float(w.ent(src).get("liquid_l", 0.0)))       # mixed into what the can still holds
+        concentrate_ml = float(dose) * liters
         require(float(pinfo.get("qty", 0.0)) >= max(concentrate_ml, 0.01), "Not enough fertilizer left", "resource")
         pm = w.mut(product)
         pm["product"]["qty"] = round(float(pinfo.get("qty", 0.0)) - concentrate_ml, 2)
@@ -1233,7 +1234,7 @@ def fertilize(ctx):
         require(plant_id is not None, "Feed a potted plant", "argument")
         pot = P.container_of(w, plant_id)
         before = P.container_rwc(w.ent(pot))
-        used, liquid = draw_water(ctx, src, skind, float(amount))
+        used, liquid = draw_water(ctx, src, skind, liters)
         P.add_water_to_pot(w, pot, used)
         wrong_liquid(ctx, liquid, [plant_id], pot)
         prof_ = P.prof(w.ent(plant_id))
@@ -2334,7 +2335,8 @@ def lift_onto(ctx, thing, support):
     if ctx.holding(thing):
         release_from_hands(w, thing)
     else:
-        ctx.obj(thing, touch=True)
+        rec = ctx.obj(thing, touch=True)
+        require(rec.get("portable"), "It is fixed in place or too large to lift", "capability")
         take_hold(ctx, thing, ctx.lift_plan(thing), LIFT_NO_HAND)
 
 
@@ -2428,12 +2430,11 @@ def secure_outdoor(ctx):
         # realistic: lifting tells only light/medium/heavy, so only an obviously light thing is refused; a too-light
         # weight that feels "medium" is put on and simply holds less (secured rating, umbrella base mass)
         require(float(brec.get("mass_kg", 0.0)) >= (0.5 if C.realistic(ctx) else 2.0), "That is too light to be ballast", "precondition")
-        require(brec.get("portable") or ctx.holding(dest), "It is fixed in place or too large to lift", "capability")
         lift_onto(ctx, dest, target)
         bm = w.mut(dest)
         bm["location"], bm["relation"] = target, "on" if rec.get("surface") else "attached"
         bm["ballast"] = True
-        for key in ("pos", "spos", "held_hand"):
+        for key in ("pos", "spos", "held_hand", "held_grip"):
             bm.pop(key, None)
         if C.is_type(rec, "umbrella_base"):
             for uid in C.find_types(w, ["patio_umbrella"], room=C.room_of(w, target)):

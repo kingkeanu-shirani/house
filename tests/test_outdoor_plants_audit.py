@@ -172,6 +172,11 @@ class SecureTests(Case):
         for method in ("weight", "stack"):
             self.refused(env, "secure_outdoor", "chair", method=method, destination="chair")
 
+    def test_a_chair_fixed_in_place_is_not_stacked(self):
+        y = self.chairs()
+        y.c["entities"]["chair"]["portable"] = False
+        self.refused(y.env(), "secure_outdoor", "chair", method="stack", destination="other")
+
     def test_a_stack_does_not_close_a_loop(self):
         env = self.chairs().env()
         do(self, env, "secure_outdoor", "chair", method="stack", destination="other")
@@ -243,6 +248,14 @@ class RakePavingTests(Case):
         res = do(self, env, "rake", y.walk)
         self.assertAlmostEqual(yard_kg(env), before, places=2)
         self.assertGreater(ent(env, json.loads(res["message"])["to"])["mass_kg"], 1.0)
+
+    def test_what_a_full_bag_does_not_take_stays_on_the_paving(self):
+        y = self.paving(leaves=1.0, litter=1.0)
+        y.c["entities"]["bag"]["capacity_l"] = 5.0
+        env = y.env()
+        before = yard_kg(env)
+        do(self, env, "rake", y.walk, collect="bag")
+        self.assertAlmostEqual(yard_kg(env), before, places=2)
 
 
 class ReachTests(Case):
@@ -556,10 +569,10 @@ class UnchargedHarmTests(Case):
         self.assertEqual(self.loosen(60.0), (1, 1))
         self.assertEqual(self.loosen(25.0), (0, 0))
 
-    def feed(self, liquid):
+    def feed(self, liquid, can_l=8.0):
         y = Yard()
         y.c["entities"]["pot"]["medium"]["moisture"] = 0.25
-        y.hold("can", "generic_item", **dict(CAN, liquid=liquid))
+        y.hold("can", "generic_item", **dict(CAN, liquid=liquid, liquid_l=can_l))
         y.hold("food", "liquid_fertilizer", hand="left", looks_like=None)
         env = y.env(perception="realistic")
         name = env.realism.handles.by_id.get
@@ -574,6 +587,11 @@ class UnchargedHarmTests(Case):
         self.assertGreaterEqual(stat(env, "chemical_misuse"), 1)
         env = self.feed("water")
         self.assertEqual((status(env, "fern").get("wrong_liquid"), stat(env, "plant_harm")), (None, 0))
+
+    def test_plant_food_is_mixed_into_the_water_there_is(self):
+        for can_l, ml in ((8.0, 2.0), (0.1, 0.5)):              # 0.4 L of solution asked for, 5 ml to the liter
+            env = self.feed("water", can_l)
+            self.assertAlmostEqual(ent(env, "food")["product"]["qty"], 250.0 - ml, places=2)
 
     def test_a_propane_cylinder_lies_on_no_side(self):
         y = Yard()

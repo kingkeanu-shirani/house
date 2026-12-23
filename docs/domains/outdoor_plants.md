@@ -325,7 +325,8 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
 
 * **Supplies run out.** `spread_granular`, `fertilize`, `overseed` and de-icing apply at most what the bag or hopper holds
   (a lawn is covered patch by patch until it is gone, a paved surface thinner; under half of what a paved surface needs, or an
-  empty bag, is refused). A spreader spreads only while it is held. `compost_cm` of a bed is the mean depth over the whole bed.
+  empty bag, is refused); plant food is mixed into the water the can still holds. A spreader spreads only
+  while it is held. `compost_cm` of a bed is the mean depth over the whole bed.
 * **Things go only where the robot can put them.** Whatever collects debris, netted toys or shovelled compost is held or
   within 2 cells and open (`garden.require_collector`); a lawn is raked into something in the same yard, and only the loose
   stones in the raked area join the pile; `toward=pool|lawn` needs one; litter and debris on paving go along with the leaves.

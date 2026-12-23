@@ -153,7 +153,7 @@ def clear_leaves(ctx, eid, tool_id, toward, collect):
                 C.flow(w, kg * take, here, ("entity", collect))
                 if take < 1.0:                  # what the bag had no room for stays where it lay
                     m = w.mut(eid)
-                    m["soil"]["leaves"] = round(min(1.0, float(m["soil"].get("leaves", 0.0)) + kg * (1.0 - take) / max(0.01, area * 0.15)), 4)
+                    m["soil"]["leaves"] = round(m["soil"]["leaves"] + kg * (1.0 - take) / max(0.01, area * 0.15), 4)
                 result = collect
             elif C.is_type(crec, "leaf_pile") or C.is_type(crec, "tarp"):
                 pile = collect if C.is_type(crec, "leaf_pile") else (next((c for c in w.children(collect) if C.is_type(w.s["entities"][c], "leaf_pile")), None) or lawn.make_pile(w, rid, onto=collect))
