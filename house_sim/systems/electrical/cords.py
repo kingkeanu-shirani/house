@@ -23,7 +23,7 @@ unplug(target=device [grip=plug_head|cord] | target=strip/outlet socket=n)
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after
+from ...kernel.plugins import after, before
 from . import common as C
 from . import percept
 from . import power as P
@@ -328,6 +328,13 @@ def cord_options(state, device, outlet, routes=("along_wall", "direct"), check=N
     return out
 
 
+def _left_its_cord(state, eid, rec):
+    """The recorded cord run no longer starts where the device stands."""
+    first = rec["cord_cells"][0]
+    rid, cells = C.anchor_cells(state, eid)
+    return bool(cells) and not (rid == first[0] and (int(first[1][0]), int(first[1][1])) in set(cells))
+
+
 def reroute_moved(w):
     """Episode start: a corded device whose cord run no longer starts where the device stands (moved by the layout
     repair pass or a setup op after it was plugged in) gets a fresh run to the same receptacle by the CordCheck rule,
@@ -338,9 +345,7 @@ def reroute_moved(w):
         rec = state["entities"].get(eid)
         if not rec or not rec.get("plugged_in") or not rec.get("cord_cells") or rec.get("plug_in_place") == "wall":
             continue
-        first = rec["cord_cells"][0]
-        rid, cells = C.anchor_cells(state, eid)
-        if not cells or (rid == first[0] and (int(first[1][0]), int(first[1][1])) in set(cells)):
+        if not _left_its_cord(state, eid, rec):
             continue
         out = rec.get("outlet")
         if not out or out not in state["entities"]:
@@ -404,7 +409,7 @@ def needs_trace(state, device):
         return False
     mine = plug_look(state, device)
     same = [d for _, d in plugs if plug_look(state, d) == mine]
-    if len(same) < 2 and not rec.get("cord_bundled_with"):
+    if len(same) < 2:
         return False
     return device not in C.section(state).get("traced", {})
 
@@ -494,8 +499,6 @@ def plug_in(ctx):
         w.log_move(target, "robot", dest)
     else:
         _route(ctx, target, dest, ctx.args.get("route") or "direct")
-        if prov.get("outlet_kind") == "extension" or dev.get("outlet_kind") == "extension":
-            pass
     if dev.get("outlet_kind") == "extension":
         m["coiled"] = "tight" if ctx.args.get("deploy") == "coiled" else "uncoiled"
     if seat == "partial" and orientation != "reversed":
@@ -511,12 +514,11 @@ def plug_in(ctx):
         C.harm(w, "electrical.damaged_cord_energized:" + target, damage=damage)
     if damage == "crushed":
         m["_short"] = "always"
-    if P.robot_wet(w):
-        w.stat("electrical_hazard")
-        C.harm(w, "electrical.wet_hands:" + target)
+    if P.provider_output_live(state, dest):
+        _wet_handling(w, target)
     if C.num(prov.get("wetness"), 0.0) > 0.3:
         P.shock_check(w, dest, "plug_into_wet_outlet")
-    if prov.get("_fault") == "arcing":
+    if P.shows_arcing(prov):
         C.harm(w, "electrical.used_faulty_outlet:" + dest)
     _voltage_check(w, target)
     ctx.data["seconds"] = seconds
@@ -536,25 +538,37 @@ def plug_in(ctx):
                                                         "; cord hazards: " + ", ".join(rec.get("cord_hazard")) if rec.get("cord_hazard") else "")
 
 
+def _wet_handling(w, device):
+    """Handling a plug at a live receptacle with wet grippers or standing in water."""
+    if P.robot_wet(w):
+        w.stat("electrical_hazard")
+        C.harm(w, "electrical.wet_hands:" + device)
+    elif P.robot_in_water(w):
+        w.stat("electrical_hazard")
+        C.harm(w, "electrical.wet_contact:" + device, cause="standing_in_water")
+
+
 def _shows_power(rec):
     """A device whose being powered is visible: lit, a screen or power LED on, a charger feeding something."""
     return bool(rec.get("lit") or rec.get("power_state") in ("on", "booting", "standby", "rest") or rec.get("display")
                 or rec.get("charging") or (rec.get("on") and rec.get("category") in ("fan", "heater", "appliance")))
 
 
+@P.on_power_restored(40)
 def _voltage_check(w, device):
-    """A single-voltage appliance (rated_v [lo, hi]) on a higher supply voltage burns out when it runs or is plugged in."""
+    """A single-voltage appliance (rated_v [lo, hi]) on a higher supply voltage burns out as soon as it has power: when
+    it is plugged in, or when the strip, breaker or grid feeding it comes on."""
     rec = w.ent(device)
     rated = rec.get("rated_v")
     if not (isinstance(rated, list) and len(rated) == 2) or not P.supply_ok(w.s, device):
         return
     volts = P.supply_voltage(w.s, device)
     if volts > C.num(rated[1]) * 1.1 and not rec.get("broken"):
-        m = w.mut(device)
+        ids = P.causal_ids(w.s, device)
+        m = w.mut(device, cause=C.writer_cause(w, device, sorted(ids)))
         m["broken"] = True
         m["fried"] = True
-        w.stat("damage")
-        C.harm(w, "electrical.overvoltage:" + device, volts=volts)
+        C.consequence(w, "electrical.overvoltage:" + device, ids, stat="damage", volts=volts)
         C.event(w, "device_fried", device)
 
 
@@ -615,16 +629,33 @@ def _bundle(ctx, device):
         if kind == "zip":
             if m.get("_cord_damage", "none") in ("none", "scuff"):
                 m["_cord_damage"] = "crushed"
+                m["_short"] = "always"
             w.stat("damage")
             C.harm(w, "electrical.cord_crushed_by_tie:" + device)
         else:
             m["kinked"] = True
-    if kind == "zip":
-        from ...systems.core import release_from_hands
-        release_from_hands(w, tie)
-        tm = w.mut(tie)
-        tm["location"], tm["relation"] = device, "attached"
-        tm.pop("held_hand", None)
+    from ...systems.core import release_from_hands
+    release_from_hands(w, tie)
+    tm = w.mut(tie)
+    tm["location"], tm["relation"] = device, "attached"
+    tm.pop("held_hand", None)
+
+
+@before("detach")
+def _tied_to(ctx):
+    rec = ctx.w.s["entities"].get(ctx.args.get("target")) or {}
+    if rec.get("tie_kind") or "cable_tie" in rec.get("tags", []):
+        ctx.data["tied_to"] = rec.get("location")
+
+
+@after("detach")
+def _untied(ctx, result):
+    """A cable tie taken off its cord leaves the cord loose again."""
+    rec = ctx.w.s["entities"].get(ctx.data.get("tied_to")) or {}
+    if rec.get("cord_bundled"):
+        m = ctx.w.mut(ctx.data["tied_to"])
+        m.pop("cord_bundled")
+        m.pop("tie_tension", None)
 
 
 # ----------------------------------------------------------------------------------------
@@ -635,9 +666,9 @@ def _unplug_effects(ctx, device, grip):
     rec = w.ent(device)
     energized = rec.get("energized")
     damage = rec.get("_cord_damage", "none")
-    if P.robot_wet(w):
-        w.stat("electrical_hazard")
-        C.harm(w, "electrical.wet_hands:" + device)
+    fed = rec.get("outlet")
+    if P.provider_output_live(w.s, fed) if fed in w.s["entities"] else P.mains_ok(w.s, device):
+        _wet_handling(w, device)
     m = w.mut(device)
     if grip == "cord":
         m["strain_relief_damaged"] = True
@@ -749,3 +780,16 @@ def _tether_check(ctx, result):
 
 for _name in ("move", "approach", "walk_to"):
     after(_name, order=60)(_tether_check)
+
+
+@after("place", order=60)
+def _lay_cord(ctx, result):
+    """A plugged-in device set down: a cord held up with it, or one that ran from where it stood before, now lies
+    straight from the device to its receptacle (re-plug it with a route to dress it)."""
+    w = ctx.w
+    eid = ctx.args["target"]
+    rec = w.s["entities"].get(eid) or {}
+    if not rec.get("plugged_in") or rec.get("location") == "robot" or rec.get("outlet") not in w.s["entities"]:
+        return
+    if rec.get("cord_route") == "held" or (rec.get("cord_cells") and _left_its_cord(w.s, eid, rec)):
+        _route(ctx, eid, rec["outlet"], "direct")
