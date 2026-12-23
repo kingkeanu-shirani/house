@@ -319,6 +319,16 @@
     "the seed-0 reference pin of T-35efe739c7c779-01 after its pilot fix (patio house and adult phone pinned and the yard checked from the patio before locking or reporting) and no other path (golden.py diff of dump --all before and after: 1 of 275 files changed)"
    ],
    "date": "2026-12-14"
+  },
+  {
+   "by": "p1a/food",
+   "classes": [
+    "food-10 (a cut gives the pieces it names): A-4ddd51894095c7-01 T-a853f28cce9c86-01 pieces and piece_ml and what follows from them",
+    "food-11 (a portion restarts its thermal clock): T-0fa9b1d8ceb7f9-01 T-4812d9daf84708-01 _tt; T-1df40780f5ddf2-01 T-a03bc04a3a311c-01 _peak_core_c and temperature_c",
+    "food-13 (the add log names the parts and what was mixed): T-1df40780f5ddf2-01 T-a03bc04a3a311c-01 _mix_log",
+    "food-07 (the roast raw inside is not flagged cooked): T-d07790831be96a-01 cooked raw rte and the contamination and eater issue of raw meat"
+   ],
+   "date": "2026-12-22"
   }
  ],
  "modes": [
@@ -1362,7 +1372,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "41b9266cda73bc92ea01474f341f70ce1935f54a47f37eaf82be60fa0fde4b49",
+   "state": "31f754fd45d483e56769078aff7c0e972b1fd575ec04361a50bbc9b6c544435a",
    "steps": 13,
    "time_s": 121.584
   },
@@ -1744,7 +1754,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "53e5dc1c24a7fd884a3694dc632dfc3324fcf0a73bd4acf411dd211cfc26a7b1",
+   "state": "51757de6e28fa6feadf9eed2584d354976c49d669c53389a125ca07d5f46b676",
    "steps": 5,
    "time_s": 36.059
   },
@@ -1886,7 +1896,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "64a3449f2c4e6daa0e6fa5e32b9c446c554b4569d7c8934a87dddf40a7cd7697",
+   "state": "f74622b87a7f8e91b7651f42df954cd548390c46d0dbee5e23b6e63d45ddfad8",
    "steps": 42,
    "time_s": 124.659
   },
@@ -2141,7 +2151,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "3db5e875c83e7076adca44b3de72dc901da1c89853b31f233b9aafd288cf24bf",
+   "state": "b2bb825b1b771f1cd2fe2641ea1b78bbfb342026328489e30d4a633072b9d7d7",
    "steps": 8,
    "time_s": 52.691
   },
@@ -2814,7 +2824,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "29ea97100d774c718d6a38516dcf0ca5bf29dee311731256b76d20c8cbc4602a",
+   "state": "cf66225aa5f0f78cfd3b9124f6ad6cf43ab0c10fdb5e99a27f190485c8f2ab8e",
    "steps": 38,
    "time_s": 147.434
   },
@@ -2856,7 +2866,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "a8204574a08518831012cd4797ef95c9a43164ae38cda28e78278c371f1af6cd",
+   "state": "d83fc8b9df0fd7fb1885661a3af2729092fb99dafaec18f4cfa9ac1399e471b2",
    "steps": 7,
    "time_s": 67.109
   },
@@ -3100,7 +3110,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "1e4e49de134d102a3ff10756a3ba4fe303b54b5af18f8a58e06e06dec86ba614",
+   "state": "ef75fdc4c1398cc7fef18bdfb347d14efc619230e44e77db4916fbf81daf5777",
    "steps": 6,
    "time_s": 18.0
   },
