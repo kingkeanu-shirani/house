@@ -790,5 +790,22 @@ class MassBalance(unittest.TestCase):
             self.assertAlmostEqual(food(env, b["x"])["qty_g"] + juice, total, delta=0.1)
 
 
+class ShakenDrinks(unittest.TestCase):
+    def test_a_shaken_can_sprays_unless_it_was_left_to_settle(self):
+        for shake, wait, sprays in ((True, 0, True), (True, 600, False), (False, 0, False)):
+            env, b, r = scene([spawn("can", "canned_soda", on("counter"))])
+            r.skill("fetch", obj=b["can"])
+            before = food(env, b["can"])["qty_g"]
+            if shake and "shake" in ACTIONS:
+                r.do("shake", target=b["can"], seconds=10)
+            elif shake:                                 # only core and food loaded: what the hook on shake leaves
+                env.world.mut(b["can"])["_shaken_s"] = env.world.s["time_s"]
+            if wait:
+                r.do("wait", seconds=wait)
+            r.do("open", target=b["can"])
+            self.assertEqual((food(env, b["can"])["qty_g"] < before, stat(env, "spills") > 0), (sprays, sprays),
+                             (shake, wait))
+
+
 if __name__ == "__main__":
     unittest.main()

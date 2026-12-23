@@ -2622,9 +2622,9 @@ class TierOneSweep(unittest.TestCase):
     """Notices, dialogue routes, idle probes and generation-2 houses (kernel v3.1)."""
 
     def test_a_spraying_can_is_heard_as_a_hiss(self):
-        env, b, r = scene([{"op": "spawn", "var": "soda", "type": "canned_soda", "on": "{counter}",
-                            "props": {"_agitated_until": 600.0}}], notices=True)
+        env, b, r = scene([{"op": "spawn", "var": "soda", "type": "canned_soda", "on": "{counter}"}], notices=True)
         r.skill("fetch", obj=b["soda"])
+        env.world.mut(b["soda"])["_shaken_s"] = env.world.s["time_s"]
         r.do("open", target=b["soda"])
         kinds = [n["kind"] for n in env.world.s["notices"]]
         self.assertIn("hiss", kinds)

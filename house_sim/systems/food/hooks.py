@@ -13,6 +13,7 @@ labels parsed into structured food labels. ``person_eats(w, pid, item)`` is an e
 for a domain that makes people eat on their own: no domain runs it yet (independent review P4:
 a listener nobody runs), so today people eat only what the robot hands over (``hand_over``).
 """
+import math
 
 from ...kernel import clock, geometry
 from ...kernel.errors import ActionError, require
@@ -163,6 +164,17 @@ def _after_close(ctx, result):
         w.mut(eid)["leaks"] = True
 
 
+FIZZ_TAU_S = 90.0       # a shaken carbonated drink calms down with this time constant (as plumbing_liquids' drinks do)
+FIZZ_SPRAYS = 0.25      # opened with more than this share of its fizz left, it sprays
+
+
+@after("shake", order=120)
+def _after_shake(ctx, result):
+    rec = ctx.w.ent(ctx.args["target"])
+    if (M.food(rec) or {}).get("carbonated"):
+        ctx.w.mut(ctx.args["target"])["_shaken_s"] = ctx.w.s["time_s"]
+
+
 @after("open", order=120)
 def _after_open(ctx, result):
     w = ctx.w
@@ -181,10 +193,12 @@ def _after_open(ctx, result):
         C.witness(w, "bulging_can_opened", source=eid, size_m=0.1, visual="can sprays", target=eid)
         C.post_notice(w, "hiss", source=eid)
         ctx.note("Gas and liquid sprayed out of the bulging can (botulism risk).")
-    agitated = rec.get("_agitated_until")
-    if agitated is not None and w.s["time_s"] < float(agitated):
-        M.spill(w, eid, M.kind(rec) or "soda", 120.0, "liquid")
-        m["food"]["qty_g"] = round(max(0.0, M.qty(m) - 120.0), 2)
+    shaken = rec.get("_shaken_s")
+    fizz = math.exp((float(shaken) - w.s["time_s"]) / FIZZ_TAU_S) if shaken is not None else 0.0
+    if fizz > FIZZ_SPRAYS:
+        lost = min(M.qty(rec), 120.0 * fizz)
+        M.set_qty(w, eid, M.qty(rec) - lost)
+        M.spill(w, eid, M.kind(rec), lost, "liquid")
         C.witness(w, "can_sprayed", source=eid, size_m=0.2, visual="drink sprays", target=eid)
         C.post_notice(w, "hiss", source=eid)
         for pid, person in sorted(w.s.get("people", {}).items()):
