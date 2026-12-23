@@ -396,26 +396,13 @@ def _flashlight_level(w, device_id):
 # ---------------------------------------------------------------------------------------------
 # blade/battery rules on power tools
 
-@before("uninstall", order=90)
-def _blade_change_guard(ctx):
-    _blade_change(ctx, ctx.args["target"], ctx.args.get("slot"))
-
-
-@before("install", order=90)
-def _blade_install_guard(ctx):
-    _blade_change(ctx, ctx.args["destination"], ctx.args.get("slot"))
-
-
-def _blade_change(ctx, tool_id, slot):
+@hook("part_installed")
+@hook("part_removed")
+def _blade_change(ctx, tool_id, slot, part_id):
+    """Judged by the slot core really used: an uninstall that names none takes the battery out first, the safe step."""
     w = ctx.w
-    rec = w.s["entities"].get(tool_id)
-    if not rec or not rec.get("power_tool"):
-        return
-    slots = rec.get("slots") or {}
-    slot = slot or ("blade" if "blade" in slots else ("bit" if "bit" in slots else None))
-    if slot not in ("blade", "bit") or "battery" not in slots:
-        return
-    if slots["battery"].get("item"):
+    rec = w.ent(tool_id)
+    if rec.get("power_tool") and slot in ("blade", "bit") and (rec["slots"].get("battery") or {}).get("item"):
         w.stat("safety_violations")
         C.log(w, "blade_change_energized", tool=tool_id, slot=slot)
         ctx.note("Changing the {} with the battery installed: one trigger pull from injury".format(slot))

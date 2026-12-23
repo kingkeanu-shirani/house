@@ -463,14 +463,9 @@ def filter_slot(rec):
     return None
 
 
-@before("uninstall", order=95)
-def _filter_out_guard(ctx):
+def _water_filter_out(ctx, host, rec):
+    """The cartridge comes out of its head or housing: refused while still twisted in, wet when under pressure."""
     w = ctx.w
-    host = ctx.args["target"]
-    rec = w.s["entities"].get(host) or {}
-    slot = ctx.args.get("slot") or filter_slot(rec)
-    if not slot or slot != filter_slot(rec):
-        return _air_filter_out(ctx, host, rec, ctx.args.get("slot"))
     twist = (rec.get("_fasteners") or {}).get("water_filter")
     if twist and float(twist.get("torque_nm", 0.0)) > 0.01:
         raise ActionError("Twist the filter a quarter turn to unlock it first (loosen fastener water_filter)", "precondition")
@@ -519,7 +514,10 @@ def _filter_in(ctx, device_id, slot, part_id):
 def _filter_removed(ctx, device_id, slot, part_id):
     w = ctx.w
     rec = w.ent(device_id)
-    if slot == filter_slot(rec):
+    if slot != filter_slot(rec):
+        _air_filter_out(ctx, rec, slot)
+    else:
+        _water_filter_out(ctx, device_id, rec)
         m = w.mut(device_id)
         m["water_quality"] = "no_filter"
         if "water_filter" in (m.get("_fasteners") or {}):
@@ -658,13 +656,8 @@ def water_filter_system(w, dt, tick):
                 liquids.spill(w, overflow, "water", source=outlet, cause="overflow")
 
 
-def _air_filter_out(ctx, host, rec, slot):
-    if not slot:
-        return
-    info = (rec.get("slots") or {}).get(slot) or {}
-    if not info.get("fit"):
-        return
-    if _hvac_running(rec):
+def _air_filter_out(ctx, rec, slot):
+    if rec["slots"][slot].get("fit") and _hvac_running(rec):
         ctx.note("The system is still running: it will pull unfiltered air through the open slot")
 
 

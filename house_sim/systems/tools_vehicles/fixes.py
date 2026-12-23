@@ -308,14 +308,6 @@ def adjust_flapper(ctx):
     return msg + ("; tank still running" if w.ent(eid).get("running") else "; refills and stops")
 
 
-@before("uninstall", order=97)
-def _flapper_valve(ctx):
-    rec = ctx.w.s["entities"].get(ctx.args["target"]) or {}
-    if isinstance(rec.get("_tank"), dict) and (ctx.args.get("slot") in (None, "flapper")) and "flapper" in (rec.get("slots") or {}):
-        require((rec.get("settings") or {}).get("supply_valve", "open") == "closed",
-                "Close the toilet supply valve and let the tank drain first", "precondition")
-
-
 @hook("part_installed")
 def _flapper_in(ctx, device_id, slot, part_id):
     w = ctx.w
@@ -329,6 +321,8 @@ def _flapper_in(ctx, device_id, slot, part_id):
 def _flapper_out(ctx, device_id, slot, part_id):
     rec = ctx.w.ent(device_id)
     if isinstance(rec.get("_tank"), dict) and slot == "flapper":
+        require((rec.get("settings") or {}).get("supply_valve", "open") == "closed",
+                "Close the toilet supply valve and let the tank drain first", "precondition")
         refresh_toilet(ctx.w, device_id)
 
 
