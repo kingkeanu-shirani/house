@@ -36,6 +36,7 @@ LABEL_SUFFIX = {"infant": "baby", "toddler": "toddler", "child": "child", "teen"
 MAX_BEDROOMS = 5
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"]
 SHIFT_DAYS = ["Wed", "Thu", "Fri", "Sat", "Sun"]
+SHIFT = ("15:00", "23:00")
 # where awake residents are when the episode starts (the generation-1 rooms; teens and children in their rooms)
 AWAKE_ROOMS = {"adult": ("living_room", "kitchen", "office"), "elderly": ("living_room", "bedroom"),
                "teen": ("bedroom", "living_room"), "child": ("bedroom", "playroom", "living_room"),
@@ -484,10 +485,15 @@ def sleep_window(rng, person, profile):
 
 def schedule(rng, person, profile, home, work_room):
     """Time blocks in the people domain's schedule format (people/furnish._schedule): sleeping, away (work or
-    school), working (remote, at work_room), napping (under 4 and the elderly)."""
+    school), working (remote, at work_room), napping (under 4 and the elderly). Nobody sleeps through their
+    own work: a shift worker who would be in bed before the shift ends goes to bed at midnight, for as long, and an
+    elderly office or remote worker naps at the weekend."""
     bed, wake = sleep_window(rng, person, profile)
-    blocks = [{"from": bed, "to": wake, "activity": "sleeping", "room": home}]
     pattern = profile["weekly_pattern"]
+    if pattern == "shift" and 12 < _hm(bed) < _hm(SHIFT[1]):
+        minutes = int(round(60 * (_hm(wake) + 24 - _hm(bed))))
+        bed, wake = "00:00", "{:02d}:{:02d}".format(*divmod(minutes, 60))
+    blocks = [{"from": bed, "to": wake, "activity": "sleeping", "room": home}]
     if pattern == "school":
         blocks.append({"from": "08:00", "to": "15:00", "activity": "away", "days": list(WEEKDAYS), "what": "school"})
     elif pattern == "office" or (pattern == "remote" and not work_room):
@@ -495,12 +501,13 @@ def schedule(rng, person, profile, home, work_room):
     elif pattern == "remote":
         blocks.append({"from": "09:00", "to": "17:00", "activity": "working", "room": work_room, "days": list(WEEKDAYS)})
     elif pattern == "shift":
-        blocks.append({"from": "15:00", "to": "23:00", "activity": "away", "days": list(SHIFT_DAYS), "what": "work"})
+        blocks.append({"from": SHIFT[0], "to": SHIFT[1], "activity": "away", "days": list(SHIFT_DAYS), "what": "work"})
     role = person.get("role", "adult")
     if role in ("infant", "toddler"):
         blocks.append({"from": "13:00", "to": "15:00", "activity": "napping", "room": home})
     elif role == "elderly":
-        blocks.append({"from": "13:30", "to": "14:30", "activity": "napping", "room": home})
+        nap = {"from": "13:30", "to": "14:30", "activity": "napping", "room": home}
+        blocks.append(dict(nap, days=["Sat", "Sun"]) if pattern in ("office", "remote") else nap)
     return blocks
 
 

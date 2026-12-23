@@ -153,5 +153,47 @@ class ListedResidents(unittest.TestCase):
         self.assertEqual((baby["awake"], baby["posture"]), (False, "sleeping"))             # its nap time
 
 
+class NobodySleepsThroughWork(unittest.TestCase):
+    PEOPLE = (("adult", 40), ("elderly", 72), ("teen", 15), ("child", 8))
+
+    def test_no_schedule_has_its_owner_asleep_at_work(self):
+        """Every half hour of a week, for every role, sleep habit and weekly pattern."""
+        prof = profile.profile_person(random.Random("p"), {"role": "adult", "age": 40}, "us")
+        for role, age in self.PEOPLE:
+            patterns = ("school",) if role in ("teen", "child") else ("office", "remote", "shift", "home", "retired")
+            for pattern in patterns:
+                for chronotype in ("early", "intermediate", "late"):
+                    for draw in range(6):
+                        habits = dict(prof, weekly_pattern=pattern, chronotype=chronotype)
+                        blocks = profile.schedule(random.Random(draw), {"role": role, "age": age}, habits, "bedroom_1",
+                                                  "office_1")
+                        self.check(blocks, (role, pattern, chronotype, draw))
+
+    def check(self, blocks, who):
+        busy = [dict(b, activity="sleeping") for b in blocks if b["activity"] in ("away", "working")]
+        for half_hour in range(7 * 48):
+            when = datetime.datetime(2026, 10, 5) + datetime.timedelta(minutes=30 * half_hour)
+            self.assertFalse(profile.asleep_at(blocks, when) and profile.asleep_at(busy, when), (who, when, blocks))
+
+    def test_a_shift_worker_sleeps_as_long_as_drawn_and_a_night_owl_is_unchanged(self):
+        prof = profile.profile_person(random.Random("p"), {"role": "adult", "age": 40}, "us")
+
+        def night(role, age, chronotype, draw=0):
+            habits = dict(prof, weekly_pattern="shift", chronotype=chronotype)
+            blocks = profile.schedule(random.Random(draw), {"role": role, "age": age}, habits, "bedroom_1", None)
+            return blocks[0]["from"], blocks[0]["to"]
+        self.assertEqual(night("elderly", 72, "early"), ("00:00", "09:30"))          # 21:30-07:00 after the shift
+        self.assertEqual({night("adult", 40, "early", d) for d in range(30)}, {("00:00", "08:00"), ("00:00", "08:30")})
+        self.assertEqual({night("adult", 40, "late", d) for d in range(30)},
+                         {tuple(w) for w in profile.households()["profile"]["sleep"]["late"]})
+
+    def test_a_shift_worker_is_up_until_the_shift_ends_and_then_in_bed(self):
+        """Friday: the shift runs until 23:00 (house 1, resident_2)."""
+        for start, awake in (("2026-10-09T22:30:00", True), ("2026-10-10T03:00:00", False)):
+            person = generate_house(1, gen=2, pets="none", start=start)["people"]["resident_2"]
+            self.assertEqual(person["profile"]["weekly_pattern"], "shift")
+            self.assertEqual((person["awake"], "in_bed" in person), (awake, not awake), start)
+
+
 if __name__ == "__main__":
     unittest.main()
