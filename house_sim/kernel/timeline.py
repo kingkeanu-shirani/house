@@ -1123,6 +1123,7 @@ def cancel_watch(ctx):
     require(ctx.args["target"].isdigit() and int(ctx.args["target"]) < len(orders), "No such order", "argument")
     orders[int(ctx.args["target"])]["fired"] = True
     orders[int(ctx.args["target"])]["persistent"] = False
+    orders[int(ctx.args["target"])]["cancelled"] = True         # else it looks like a one-shot order that has fired
     if orders[int(ctx.args["target"])].get("due"):
         orders[int(ctx.args["target"])]["due"] = False
     return "Cancelled order " + ctx.args["target"]

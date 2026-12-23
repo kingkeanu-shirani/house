@@ -745,6 +745,9 @@ def evaluate(task, state, baseline, milestones, steps, world=None, temporal=None
     if hard:
         from . import ledger
         failures.extend(ledger.failures(task, state, baseline, world, _idle_of(world, idle)))
+    elif task:
+        from . import reports, speech
+        failures.extend(speech.false_claims(task, state) + reports.guards(task, state))
     success = bool(successes) and all(successes) and not failures
     fraction = sum(1 for s in successes if s) / len(successes) if successes else 0.0
     penalty = min(1.0, 0.05 * stats.get("invalid", 0) + 0.02 * stats.get("unnecessary_questions", 0))

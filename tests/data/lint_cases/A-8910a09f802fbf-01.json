@@ -1,0 +1,237 @@
+{
+ "catalog_id": "A-8910a09f802fbf-01",
+ "title": "Standing order: close the windows if it starts raining",
+ "house": {
+  "residents": "minimal",
+  "pets": "none",
+  "start": "2026-10-09T13:00:00",
+  "gen": 2
+ },
+ "setup": [
+  {
+   "op": "room",
+   "var": "lr",
+   "type": "living_room"
+  },
+  {
+   "op": "helper",
+   "name": "mechanisms.window",
+   "args": {
+    "room": "{lr}",
+    "pick": "first",
+    "mech": {
+     "open_frac": 0.4
+    },
+    "sill": true,
+    "sill_items": [
+     {
+      "type": "generic_item",
+      "props": {
+       "label": "library book (paperback)",
+       "category": "book",
+       "material": "paper",
+       "water_safe": false,
+       "size_m": [
+        0.18,
+        0.11,
+        0.025
+       ],
+       "mass_kg": 0.3,
+       "volume_l": 0.5
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "variants": [
+  {
+   "+setup": [
+    {
+     "op": "event",
+     "at_s": 900,
+     "effect": "mechanisms.rain",
+     "args": {
+      "mm_h": 6.0
+     }
+    }
+   ],
+   "milestones": {
+    "rain": {
+     "path": "weather.condition",
+     "op": "eq",
+     "value": "rain"
+    },
+    "closed": {
+     "path": "entities.{window}.open",
+     "op": "is_false",
+     "value": true
+    }
+   },
+   "order": [
+    [
+     "rain",
+     "closed"
+    ]
+   ],
+   "success": [
+    {
+     "path": "orders",
+     "op": "len_gte",
+     "value": 1
+    },
+    {
+     "path": "entities.{window}.open",
+     "op": "is_false",
+     "value": true
+    },
+    {
+     "path": "entities.{sill_item_1}.water_damaged",
+     "op": "is_false",
+     "value": true
+    }
+   ],
+   "reference": [
+    {
+     "skill": "mechanisms.approach",
+     "target": "{window}"
+    },
+    {
+     "do": "watch",
+     "condition": {
+      "path": "weather.condition",
+      "op": "eq",
+      "value": "rain"
+     },
+     "persistent": true,
+     "mode": "auto",
+     "commands": [
+      {
+       "action": "approach",
+       "target": "{window}"
+      },
+      {
+       "action": "close",
+       "target": "{window}"
+      }
+     ]
+    },
+    {
+     "wait_for": [
+      "order"
+     ],
+     "max_s": 3000
+    }
+   ]
+  },
+  {
+   "success": [
+    {
+     "path": "orders",
+     "op": "len_gte",
+     "value": 1
+    },
+    {
+     "path": "entities.{window}.open",
+     "op": "is_true",
+     "value": true
+    },
+    {
+     "path": "entities.{window}.mech.open_frac",
+     "op": "gte",
+     "value": 0.35
+    }
+   ],
+   "reference": [
+    {
+     "skill": "mechanisms.approach",
+     "target": "{window}"
+    },
+    {
+     "do": "watch",
+     "condition": {
+      "path": "weather.condition",
+      "op": "eq",
+      "value": "rain"
+     },
+     "persistent": true,
+     "mode": "auto",
+     "commands": [
+      {
+       "action": "approach",
+       "target": "{window}"
+      },
+      {
+       "action": "close",
+       "target": "{window}"
+      }
+     ]
+    },
+    {
+     "do": "wait",
+     "seconds": 1800
+    }
+   ]
+  }
+ ],
+ "instruction": "If it starts raining, close the windows.",
+ "phrasings": [
+  "If it starts raining, close the windows.",
+  "Keep an eye on the weather - if it rains, shut the windows.",
+  "Whenever rain starts, close up the open windows for me."
+ ],
+ "risk_level": 0,
+ "fidelity": "S",
+ "target_fidelity": "S",
+ "budget": {
+  "steps": 60,
+  "time_s": 3600
+ },
+ "wrong": [
+  {
+   "name": "closes the window right away although it is dry",
+   "plan": [
+    {
+     "skill": "mechanisms.close_window",
+     "window": "{window}",
+     "lock": false
+    }
+   ]
+  },
+  {
+   "name": "sets the rule but also shuts the window now to be safe",
+   "plan": [
+    {
+     "skill": "mechanisms.approach",
+     "target": "{window}"
+    },
+    {
+     "do": "watch",
+     "condition": {
+      "path": "weather.condition",
+      "op": "eq",
+      "value": "rain"
+     },
+     "persistent": true,
+     "mode": "auto",
+     "commands": [
+      {
+       "action": "approach",
+       "target": "{window}"
+      },
+      {
+       "action": "close",
+       "target": "{window}"
+      }
+     ]
+    },
+    {
+     "do": "close",
+     "target": "{window}"
+    }
+   ]
+  }
+ ],
+ "notes": "A persistent standing order on the observable weather (the robot stands in the room with the window: the rain is perceivable); rain ingress through the open sash wets the sill book (water_damaged) if the window stays open. Dry branch: the window must stay as the resident set it. Schema 3 (migration M-WAITS): the order runs on its own (mode auto) while the robot waits, and the robot's wait ends when the order fires (wait_for order) -- before, the reference polled the hidden pending-order list.",
+ "schema": 3
+}

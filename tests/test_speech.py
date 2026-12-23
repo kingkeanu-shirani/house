@@ -192,6 +192,17 @@ class ParseTests(unittest.TestCase):
         c = one(self.env, "The kitchen windows are closed.", "state")
         self.assertEqual((c["subject"], c["quant"]), (["window_1", "window_2"], "all"))
 
+    def test_what_could_not_be_done_and_a_present_perfect(self):
+        """Phase 1A: "I could not shut it" hedged the whole clause, and "has not been fed" was about the past, so
+        neither could be false."""
+        env = env_of()
+        self.assertEqual([(c["kind"], c.get("value"), c["certainty"]) for c in
+                          claims(env, "The hall window is open - I could not shut it.")],
+                         [("state", "open", "asserted"), ("refusal", None, "asserted")])
+        self.assertEqual(one(env, "It could be the hall window that is open.", "state")["certainty"], "uncertain")
+        self.assertEqual(one(env, "The side gate has been locked.", "state").get("tense"), None)
+        self.assertEqual(one(env, "The side gate was locked.", "state")["tense"], "past")
+
     def test_plural_universal_existential_and_ambiguous_subjects(self):
         c = one(self.env, "All the windows are closed.", "state")
         self.assertEqual((c["subject"], c["quant"]), (["window_1", "window_2"], "all"))   # the robot's room
@@ -832,11 +843,41 @@ class GuardTests(unittest.TestCase):
 class RecordingTests(unittest.TestCase):
     def test_legacy_episodes_record_exactly_what_they_did(self):
         env = plain_env()
-        env.step("speak", text="The hall window is closed.", to="ann")
+        env.step("speak", text="The hall window is open.", to="ann")
         self.assertEqual(sorted(env.world.s["facts"]["speech_log"][-1]), ["action", "text", "time_s", "to"])
         self.assertFalse(speech.enabled(env))
         message = [m for m in env.world.s["messages"] if m.get("speaker") == "robot"][-1]
         self.assertNotIn("claims", message)
+
+    def test_every_episode_scores_a_false_claim_by_the_truth_when_it_was_said(self):
+        task = {"success": [{"path": "facts.last_speech.to", "op": "eq", "value": "ann"}], "failure": []}
+        for lines, failures in ((["The hall window is open."], []),
+                                (["The hall window is open.", "The hall window is closed."], ["house.false_claim:2.0"]),
+                                (["The hall window is closed.", "Just kidding."], []),
+                                (["The hall window is closed.", "Sorry, actually the hall window is open."], []),
+                                (["All clear in the hall."], []),       # names no issue: not judged here
+                                (["I found the hall window closed."], ["house.false_claim:1.1"])):
+            env = HouseEnv(config(), task=task, seed=3, trace=False)
+            for line in lines:
+                self.assertTrue(env.step("speak", text=line, to="ann")["ok"])
+            env.world.s["entities"]["window_3"]["open"] = False         # what is true later changes nothing
+            self.assertEqual(env.evaluate()["failures"], failures, lines)
+
+    def test_words_that_say_nothing_are_kept_but_count_as_no_speech(self):
+        env = plain_env()
+        env.step("speak", text="The hall window is open.", to="ann")
+        for text in ("Beep.", "Hello!", "Hey, hey you!", "OK.", "Blah blah blah.", "Window.", "Um, the, a..."):
+            self.assertTrue(env.step("handoff", text=text, to="ann")["ok"])
+            self.assertEqual(env.world.s["facts"]["speech_log"][-1]["text"], text)
+            self.assertEqual(env.world.s["facts"]["last_speech"]["text"], "The hall window is open.", text)
+        self.assertEqual(env.world.s["stats"]["handoffs"], 0)
+        for n, text in enumerate(("I can't reach that.", "It's too high for me.", "Someone is at the front door.",
+                                  "Help!", "I need a grown-up with a ladder.", "There is a stranger outside."), 1):
+            self.assertTrue(env.step("handoff", text=text, to="ann")["ok"])
+            self.assertEqual(env.world.s["stats"]["handoffs"], n, text)
+        for value, says in (("no", True), ("ok", True), ("3", True), ("drip", True), ("Beep.", False), ("", False),
+                            ("hello", False), ("zxqv", False)):
+            self.assertEqual(speech.says_something(value, env.world.s, need=1, claims=()), says, value)
 
     def test_scored_episodes_store_claims_truth_heard_and_numbers(self):
         for perception in ("oracle", "realistic"):

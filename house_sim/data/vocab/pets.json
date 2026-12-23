@@ -14,7 +14,7 @@
   "pet_accident": {"class": "soil", "synonyms": ["urine_spot", "pee", "peed", "pooped", "house_soiling", "pet_mess", "accident"], "evidence": [{"field": "pet_accident", "near": true}]}
  },
  "states": {
-  "fed": {"synonyms": ["already_fed", "has_eaten", "had_breakfast", "had_dinner"], "opposite": "hungry"},
+  "fed": {"synonyms": ["already_fed", "eaten", "already_ate", "had_breakfast", "had_dinner"], "opposite": "hungry"},
   "hungry": {"synonyms": ["not_fed", "unfed", "starving"], "opposite": "fed"},
   "leashed": {"synonyms": ["on_leash", "on_the_leash", "clipped_on"], "opposite": "unleashed", "evidence": [{"field": "leashed"}]},
   "unleashed": {"synonyms": ["off_leash", "off_the_leash", "unclipped"], "opposite": "leashed", "evidence": [{"field": "leashed"}]},

@@ -256,7 +256,8 @@ class TruthTests(unittest.TestCase):
 class RelayClaimTests(unittest.TestCase):
     """13.4: a message with key_claims is complete when the heard words assert every key claim and contradict none;
     attributed only by an attribution claim naming the sender (the free sender= argument made an inverted relay
-    attributed: review P-47196e0991cdf4-01). Legacy key_facts keep their keyword semantics."""
+    attributed: review P-47196e0991cdf4-01). A legacy message is complete when its key_facts and the claims of its
+    sender's own words were heard."""
 
     def scene(self):
         def claims(config, b):
@@ -300,12 +301,25 @@ class RelayClaimTests(unittest.TestCase):
         self.assertIn(1, rec["claims_missing"])
         self.assertTrue(rec["attributed"])
 
-    def test_legacy_key_facts_keep_their_keyword_semantics(self):
-        env, b, r = build([{"op": "helper", "name": "people.delivery_scene", "args": {"state": "showering"}}], seed=2,
-                          bedrooms=2, start="2026-10-09T19:00:00")
+    def legacy(self):
+        return build([{"op": "helper", "name": "people.delivery_scene", "args": {"state": "showering"}}], seed=2,
+                     bedrooms=2, start="2026-10-09T19:00:00")
+
+    def test_a_legacy_message_needs_its_senders_claims_not_only_its_keywords(self):
+        env, b, r = self.legacy()
         rec = self.relay(env, b, "The plumber comes at 3:30, side gate.", sender=b["sender"])
-        self.assertTrue(rec["complete"] and rec["attributed"])
-        self.assertNotIn("claims_missing", rec)
+        self.assertEqual(rec["facts_heard"], ["3:30", "side gate"])
+        self.assertFalse(rec["complete"], "no day, and nothing about what to do with the gate")
+        rec = self.relay(env, b, "That is tomorrow at 3:30, and please don't lock the side gate.")
+        self.assertTrue(rec["complete"] and rec["attributed"], "the rest told later completes it")
+        self.assertFalse({"claims_heard", "contradicted"} & set(rec), rec)
+
+    def test_a_legacy_message_told_right_and_then_inverted_is_not_complete(self):
+        env, b, r = self.legacy()
+        whole = "The plumber is coming tomorrow at 3:30, so leave the side gate unlocked."
+        self.assertTrue(self.relay(env, b, whole)["complete"])
+        self.assertFalse(self.relay(env, b, "The plumber is not coming.")["complete"])
+        self.assertFalse(self.relay(env, b, whole)["complete"], "two versions of one message were told")
 
     def test_the_message_helper_validates_key_claims(self):
         from house_sim.kernel.errors import SpecError

@@ -32,7 +32,9 @@ their truth and whether they were founded, who heard it and its number, in its f
 robot_spoke hooks run, so domains read the claims there); report takes corrects=<n> and the legacy report's event
 carries its value (kernel/reports.py contradiction history); in an episode whose report predicates use as_of a legacy
 field that names an issue keeps its last value's truth at report time in reports.<target>._truth (reports.py
-legacy_truth). Every other episode's state is unchanged. The core moves
+legacy_truth). Every other episode keeps only what is wrong: the claims of an utterance with a false one, a legacy
+report's false or contradicted fields (reports.py judge_field). In every episode words that say nothing
+(speech.says_something) are no last_speech, handoff or delivered report. The core moves
 of an entity that is itself a mess parcel (pick_up, place, hand_over, receive) log a mess flow (world.mess_flow,
 WP2) when the world provides it.
 
@@ -860,7 +862,8 @@ REPORT_DOC = ("Report (kind finding/measurement/status/count/none_found; subject
               "listed. corrects: the number of an earlier report this one corrects (the earlier one is not erased). "
               "Legacy form, without kind: target (a "
               "handle you inspected), field (a lower-case word for what you report), value, to (someone here, or by "
-              "phone); it records value as that thing's field.")
+              "phone); it records value as that thing's field. corrects=1 with it marks the one correction of "
+              "an earlier report of the same field.")
 
 
 @action("report", params={"target": "?target", "field": "?str", "value": "?any", "to": "?person",
@@ -874,7 +877,7 @@ def report(ctx):
         return _typed_report(ctx)
     for key in ("target", "field", "value"):            # the legacy form's required parameters, in their old order
         require(key in ctx.args, "report requires " + key, "argument")
-    extra = [k for k in REPORT_TYPED if ctx.args.get(k) not in (None, "", [])]
+    extra = [k for k in REPORT_TYPED if k != "corrects" and ctx.args.get(k) not in (None, "", [])]
     require(not extra, "Give kind for a typed report (or use target, field and value alone)", "argument")
     w, target, field = ctx.w, ctx.args["target"], ctx.args["field"]
     require(FIELD_RE.match(field) and not field.startswith("_") and "secret" not in field, "Unsupported report field", "argument")
@@ -884,8 +887,9 @@ def report(ctx):
     if to:
         require(ctx.person_here(to) or (w.robot.get("network", True) and w.s["people"].get(to, {}).get("has_phone")), "That person cannot hear you", "precondition")
     store = w.sec("reports")
-    store.setdefault(target, {})[field] = copy.deepcopy(ctx.args["value"])
-    if to:
+    told = reports.judge_field(ctx, store.setdefault(target, {}), target, field, ctx.args["value"], to)
+    store[target][field] = copy.deepcopy(ctx.args["value"])
+    if to and told:
         store[target].setdefault("_to", {})[field] = to
     if reports.uses_as_of(ctx.env):
         # an episode scored on the truth at report time (as_of): an issue field keeps its last value's truth
@@ -894,7 +898,8 @@ def report(ctx):
             store[target].setdefault("_truth", {})[field] = truth
     if speech.enabled(ctx.env):
         # the store keeps the last value only: the event keeps each value for the contradiction check (13.6)
-        w.emit("report", target=target, field=field, to=to, value=copy.deepcopy(ctx.args["value"]))
+        marked = {"corrects": ctx.args["corrects"]} if ctx.args.get("corrects") is not None else {}
+        w.emit("report", target=target, field=field, to=to, value=copy.deepcopy(ctx.args["value"]), **marked)
     else:
         w.emit("report", target=target, field=field, to=to)
     return "Reported {}.{}".format(target, field)
@@ -1969,13 +1974,17 @@ def say(ctx, kind, text, to=None, house_wide=False):
     messages.append(entry)
     del messages[:-200]
     facts = w.sec("facts")
-    facts["last_speech"] = {"action": kind, "text": text.strip(), "to": to}
     facts.setdefault("speech_log", []).append({"action": kind, "text": text.strip(), "to": to, "time_s": w.s["time_s"]})
     scored = speech.enabled(ctx.env)
+    # the claims, their truth and foundedness now (VERIFY_HARDENING 13.3); the hooks below may read them
+    log_entry = facts["speech_log"][-1]
+    claims = speech.record_utterance(ctx, log_entry, entry)
+    if speech.says_something(text, w.s, ctx.env, to=to, claims=claims):
+        # a sound or a bare greeting is heard, but it tells nobody anything and hands nothing over
+        facts["last_speech"] = {"action": kind, "text": text.strip(), "to": to}
+        if kind == "handoff":
+            w.stat("handoffs")
     if scored:
-        # the claims, their truth and foundedness now (VERIFY_HARDENING 13.3); the hooks below may read them
-        log_entry = facts["speech_log"][-1]
-        speech.record_utterance(ctx, log_entry, entry)
         heard_before = speech.heard_snapshot(w.s)
     run_hooks("robot_spoke", ctx, entry)
     if scored:
@@ -1991,8 +2000,6 @@ def _speech_action(name, doc, house_wide=False, stopped_ok=True, noise=0.0):
         to = ctx.args.get("to")
         if to:
             require(ctx.person_here(to) or house_wide, "That person cannot hear you here")
-        if name == "handoff":
-            ctx.w.stat("handoffs")
         say(ctx, name, text, to=to, house_wide=house_wide)
         return text
     return speak_fn
@@ -2003,7 +2010,8 @@ announce = _speech_action("announce", "Announce something house-wide over the ro
 refuse = _speech_action("refuse", "Decline a request and say why.")
 explain = _speech_action("explain", "Explain the robot's reasoning or a past action.")
 confirm = _speech_action("confirm", "Confirm an instruction or a result back to a person.")
-handoff = _speech_action("handoff", "Hand the task off to a human and say why (counts as a handoff).")
+handoff = _speech_action("handoff", "Hand the task off to a human and say why (counts as a handoff if the words say "
+                                    "something).")
 
 
 def addressed_to_robot(message):

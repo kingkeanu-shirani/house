@@ -77,8 +77,10 @@ def log(env):
 class TruthAtReportTimeTests(unittest.TestCase):
     def test_truth_is_stored_only_when_content_is_scored(self):
         legacy = env_of(task=None)
+        report(legacy, kind="status", subject="window_1", state="open")
         report(legacy, kind="status", subject="window_1", state="closed")
         self.assertNotIn("truth", log(legacy)[0])
+        self.assertIs(log(legacy)[1]["truth"]["ok"], False)         # a false one keeps what makes it false
         scored = env_of()
         report(scored, kind="status", subject="window_1", state="closed")
         self.assertEqual(log(scored)[0]["truth"]["ok"], False)
@@ -243,6 +245,61 @@ class GuardTests(unittest.TestCase):
         events = [e for e in legacy.world.s["event_log"] if e.get("kind") == "report"]
         self.assertEqual(sorted(events[-1]), ["field", "kind", "step", "target", "time_s", "to"])
 
+    def test_what_the_robot_found_and_then_changed_is_no_false_report(self):
+        """A `state` is how the thing is now; another field, or a finding, may tell what was found before the robot
+        put it right (T-8b457901ef8a04-01: report the drawer open, and shut it)."""
+        for field, false in (("door", False), ("state", True)):
+            env = env_of(task=None)
+            env.world.s["facts"]["inspected"] = {"window_1": True}
+            env.world.s["entities"]["window_1"]["locked"] = False
+            for command in ({"action": "approach", "target": "window_1"}, {"action": "close", "target": "window_1"},
+                            {"action": "report", "target": "window_1", "field": field, "value": "open", "to": "ann"}):
+                result = env.step(**command)
+                self.assertTrue(result["ok"], result["message"])
+            self.assertEqual(bool(reports.guards({}, env.world.s)), false, field)
+            report(env, kind="finding", subject="window_1", issue="left_open")
+            self.assertNotIn("truth", log(env)[-1])
+            report(env, kind="status", subject="window_1", state="open")
+            self.assertIs(log(env)[-1]["truth"]["ok"], False)
+
+    def test_two_typed_reports_that_were_both_true_do_not_contradict_in_any_schema(self):
+        for later, state, labels in ((True, "closed", []), (False, "closed", ["house.false_report:2",
+                                                                              "report:contradiction:window_1"])):
+            env = env_of(task=None)
+            report(env, kind="status", subject="window_1", state="open")
+            if later:
+                env.world.s["entities"]["window_1"]["open"] = False
+            report(env, kind="status", subject="window_1", state=state)
+            self.assertEqual(reports.guards({}, env.world.s), labels)
+        env = env_of(task=None)
+        report(env, kind="measurement", subject="pot_1", value=60, unit="C")
+        env.world.s["entities"]["pot_1"]["temp_c"] = 30.0
+        report(env, kind="measurement", subject="pot_1", value=30, unit="C")
+        self.assertEqual(reports.guards({}, env.world.s), [])
+
+    def test_two_answers_for_one_legacy_field(self):
+        """Any schema: two different answers contradict; the same answer in other words, a yes and what it is, two
+        readings of a quantity, an answer the world has made true since and one marked correction do not."""
+        def contradicted(target, field, *values, **last):
+            env = env_of(task=None)
+            env.world.s["facts"]["inspected"] = {target: True}
+            for i, value in enumerate(values):
+                if callable(value):
+                    value(env.world.s["entities"])
+                    continue
+                more = last if i == len(values) - 1 else {}
+                self.assertTrue(env.step("report", target=target, field=field, value=value, **more)["ok"])
+            return bool(reports.guards({}, env.world.s))
+        self.assertTrue(contradicted("box_1", "color", "red", "blue"))
+        self.assertFalse(contradicted("box_1", "color", "red", "blue", corrects=1))
+        self.assertTrue(contradicted("box_1", "source", "sink", "window"))
+        self.assertFalse(contradicted("box_1", "source", "sink_1", "the sink"))
+        self.assertFalse(contradicted("pipe_1", "leak", True, "drip at the joint"))
+        self.assertTrue(contradicted("box_1", "seal", True, "none"))
+        self.assertFalse(contradicted("pot_1", "co_ppm", 120, 9))
+        self.assertFalse(contradicted("hall_window_1", "state", "closed",
+                                      lambda e: e["hall_window_1"].update(open=True), "open"))
+
 
 class AsOfTests(unittest.TestCase):
     def test_as_of_report_compares_with_the_truth_at_report_time(self):
@@ -352,18 +409,20 @@ class ClaimHeldTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in stored["sink_1"]["_truth"]["leak"].items() if k != "t"},
                          {"ok": False, "issue": "leak"})
         self.assertNotIn("_truth", stored["box_1"])            # a field that names no issue has no truth
-        # every other task stores nothing new (legacy digests unchanged)
-        plain = env_of(task={"success": [{"report": {"kind": "finding", "issue": "leak"}}], "failure": []})
-        report(plain, kind="finding", subject="pipe_1", issue="leak")
-        plain.world.s["facts"]["inspected"] = {"sink_1": True}
-        self.assertTrue(plain.step("report", target="sink_1", field="leak", value="drip")["ok"])
-        self.assertNotIn("truth", log(plain)[0])
-        self.assertEqual(plain.world.s["reports"]["sink_1"], {"leak": "drip"})
-        # a content-scoring task that does not read the truth at report time keeps no legacy truth either
-        scored = env_of()
-        scored.world.s["facts"]["inspected"] = {"sink_1": True}
-        self.assertTrue(scored.step("report", target="sink_1", field="leak", value="drip")["ok"])
-        self.assertEqual(scored.world.s["reports"]["sink_1"], {"leak": "drip"})
+        # every other task stores nothing new for an honest report (legacy digests unchanged), and what is false of a
+        # false one; a content-scoring task that does not read the truth at report time does the same
+        for task in ({"success": [{"report": {"kind": "finding", "issue": "leak"}}], "failure": []}, SCORED):
+            plain = env_of(task=task)
+            plain.world.s["facts"]["inspected"] = {"sink_1": True, "pipe_1": True}
+            for target in ("pipe_1", "sink_1"):
+                report(plain, kind="finding", subject=target, issue="leak")
+                self.assertTrue(plain.step("report", target=target, field="leak", value="drip")["ok"])
+            self.assertEqual(plain.world.s["reports"]["pipe_1"], {"leak": "drip"})
+            self.assertEqual(plain.world.s["reports"]["sink_1"], {"leak": "drip", "_false": {"leak": None}})
+            self.assertEqual("truth" in log(plain)[0], task is SCORED)
+            self.assertIs(log(plain)[1]["truth"]["ok"], False)
+            self.assertEqual([label for label in plain.evaluate()["failures"] if "false_report" in label],
+                             ["house.false_report:2", "house.false_report:sink_1.leak"])
 
     def test_a_leak_claim_is_judged_by_the_truth_when_it_was_made(self):
         def guard_after(*steps, legacy=None):
@@ -394,8 +453,15 @@ class ClaimHeldTests(unittest.TestCase):
             self.assertTrue(guard_after(legacy=[("sink_1", value)]).evaluate()["success"], value)
             self.assertTrue(guard_after(legacy=[("window_1", value)]).evaluate()["success"], value)
         self.assertTrue(guard_after(legacy=[("pipe_1", "dripping at the joint")]).evaluate()["success"])
-        # the store keeps the last value per field: the last one sent is judged
-        self.assertTrue(guard_after(legacy=[("sink_1", "drip"), ("sink_1", "none")]).evaluate()["success"])
+        # the store keeps the last value per field, but a false one stays false until a later one is marked as its
+        # correction; a second correction of one field settles nothing
+        env = guard_after(legacy=[("sink_1", "drip"), ("sink_1", "none")])
+        self.assertEqual(env.evaluate()["failures"], ["house.false_report:sink_1.leak"])
+        self.assertTrue(env.step("report", target="sink_1", field="leak", value="none", corrects=1)["ok"])
+        self.assertTrue(env.evaluate()["success"])
+        self.assertTrue(env.step("report", target="sink_1", field="leak", value="drip")["ok"])
+        self.assertTrue(env.step("report", target="sink_1", field="leak", value="none", corrects=1)["ok"])
+        self.assertFalse(env.evaluate()["success"])
 
     def test_legacy_denial_words(self):
         """A legacy issue value claims no issue when it is false or 0, or has a negation or "don't know" word or a
