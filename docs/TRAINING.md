@@ -129,6 +129,88 @@ on every platform) and returns lists in the order given; `reset(seed=s)` gives e
 action leaves that env alone. When an env raises, `reset`/`step` raise after every env has answered, so a later call
 starts in step. Create it under `if __name__ == "__main__":` (Windows spawns processes).
 
+## Prompt profiles and the action schema: `house_sim/rl/profile.py`
+
+The prompt an agent is evaluated with is long, about 31k tokens a step: every action with its parameters in the system
+prompt, and the whole observation as JSON. The compact profile is for models with a small context:
+
+```console
+py -m house_sim --run-agent "llm:openai-compatible:MODEL@http://127.0.0.1:8000/v1" --agent-opt profile=compact ...
+```
+
+`LLMAgent(profile="compact")` does the same in Python, and so does any tool that takes `--agent-opt`. `PROFILES` holds
+the options of each profile; an option given beside `profile` wins (add `--agent-opt history=3`). `full` is the default
+and is byte for byte the prompt from before profiles existed (`tests/test_rl_profile.py` pins it). Train and evaluate
+with the same profile: they are different prompts.
+
+**What compact shows.** The rules in short; the parameters of 27 generic verbs (`CORE`) and the names of all other
+actions; per turn, the parameters of the actions whose words match the instruction, the last results and what the robot
+holds; the newest result (up to 2,000 characters) and the five before it in short; every perceived thing by handle and
+name (the nearest first, when there are very many), as many as fit with their details; the exits, people, request and
+other sections that matter or are short. Unremarkable values are left out, and whatever else is left out is named under
+`MORE`. All of it is chosen from what the agent is given (instruction, observation, results, catalog), never from the
+spec. System prompt and turn together stay within `max_prompt_tokens` (8,000 by `llm.estimate_tokens`, 3 characters a
+token).
+
+**The show request.** `{"action": "show", "target": "fold_paper, forecast, obj_1a2b3c4d, mug"}` asks for any of it in
+full: an action, a section, a handle, or every thing with a word in its name or place. `LLMAgent` answers it itself: no
+command is sent, no step or simulated time passes, and the model gets the same turn again with what it asked for. At
+most 3 requests a turn are answered; a further one goes to the house as an unknown action and is refused. So one step
+can be several prompts and replies, and a trainer that talks to `HouseTaskEnv` without `LLMAgent` has no show request.
+An action stays listed in later turns once shown, a thing or section does not. A demonstration should ask before it uses
+an action its prompt does not list: `unlisted(messages, command)` names that action, or gives None.
+
+**Constrained decoding.** `action_schema(info["action_catalog"])` is a JSON schema (draft 2020-12, about 160 KB for the
+425 actions) of one valid reply: an action of the catalog with parameters of the kinds, choices and bounds the kernel
+accepts, `done`, or `show` (`show=False` leaves it out, for the full profile). It rules out unknown actions and
+malformed parameters, not commands the house refuses (a wrong handle, a thing out of reach). It was checked with the
+small validator in `tools/rl_prompt_check.py`; no decoding library has been tried with it.
+
+**The proof.** `tools/rl_prompt_check.py` plays each authored spec's reference plan with a scripted model that may use
+only what its compact prompts showed it. When a value of the rest of the plan is in what the agent was given (the full
+prompt's turn, the last result, the observation, the action's description) and not in the compact prompt, it must get it
+with a show request, and it may only ask for what the prompt names.
+
+```console
+py tools\rl_prompt_check.py --out reports\prompt_check.jsonl      # every authored spec, about 30 minutes; resumes
+```
+
+On 2026-12-23 all 243 authored specs passed on their first train house, 217 with the room camera and 26 with the
+geometric one: no value out of reach, every command valid under the schema, no prompt over 8,000. Prompt tokens by
+`estimate_tokens`, over 5,049 turns:
+
+| prompt | mean | median | p95 | max |
+|---|---|---|---|---|
+| full, at reset | 35,912 | 35,893 | 36,516 | 36,875 |
+| full, every turn | 36,147 | 36,171 | 36,778 | 37,639 |
+| compact, at reset | 6,251 | 6,286 | 6,634 | 6,952 |
+| compact, every turn | 6,448 | 6,481 | 6,819 | 7,632 |
+| compact, after a show request | 6,524 | 6,526 | 6,869 | 7,224 |
+
+The estimate is on the safe side. Llama 3.1's own tokenizer counts a median of 30,676 for the full prompt and 5,441 for
+the compact one (p95 5,881, max 6,444; 1,859 of the turns), and 5,678 (max 6,651) when every digit is a token of its
+own, as in some other tokenizers.
+
+Of the 4,806 commands, 4,291 use a generic verb, 358 an action the turn listed and 157 one that had to be asked for. The
+scripted model made 362 show requests, at most 7 in an episode. Two references are not a clean success on that house:
+X-bf82170244be22-01's fails with and without the compact prompt, and T-e262f715d0bd60-01's succeeds here but not in the
+reference's own run, which is judged without schema 4's settle window.
+
+What this does not show:
+
+* that a model asks for the right thing. The scripted one knows the plan; a real one has to learn to ask, and each
+  request costs a generation.
+* that a model remembers. A value counts as known once a prompt showed it. Prompts keep only the last steps, so what is
+  needed later must go in the memory note (600 characters; 1,500 in the full profile).
+* anything about values the agent is never given (1,708 uses, 1,348 of them hazard kinds such as `person_down` and
+  `dock_zone` in `avoid`, else amounts and spots the plan's author chose). A model has to do without them.
+* other houses: it is one train house per spec (`--index N` plays another). The token limit holds on every house, as the
+  renderer cuts to it and says so where it cut.
+
+The full profile hides two things that compact does not. It cuts every result at 600 characters: a long `inspect` can
+lose the handles at its end (in T-ae4fd543d7c772-01 the reference uses one that no full prompt has shown). And it drops
+empty entries with their names, such as a shopping list with nothing on it.
+
 ## (a) Supervised fine-tuning and DPO on exported data
 
 ```console
@@ -145,14 +227,15 @@ py training\train_sft_dpo.py datasets\train --stage dpo --model runs\sft --out r
 | `pairs_trajectory.jsonl` | trajectory-level preferences (whole command lists from the initial observation): reward models or ranking, not step prompts |
 | `critique.jsonl` | judgement: failing trajectories with the evaluator's reasons, for training a critic |
 
-`training/house_training.py` (standard library) renders records into the prompt the harness's `LLMAgent` sends when
-the model is evaluated (`house_sim/eval/llm.py`: system prompt with the action catalog, `INSTRUCTION`, `STEP`,
-`MEMORY NOTE`, `RECENT STEPS`, compacted observation), and the completion is the command as JSON, which the agent
-parses back unchanged (a parameter named like one of the reply's own keys, such as `add_to_list`'s `note`, goes under
-`params`). Train and evaluate with the same `--agent-opt` values. The system prompt is the whole action
-catalog: about 95 KB with the default `doc_chars=120`, about 47 KB with `doc_chars=0`, so the model needs a long
-context (32k tokens) and `--max-length` must cover it. Export with `--obs full`: the default compact observation drops
-top-level keys the evaluated agent does see.
+`training/house_training.py` (standard library) renders records into the prompt the harness's `LLMAgent` sends when the
+model is evaluated (`house_sim/eval/llm.py`: system prompt with the action catalog, `INSTRUCTION`, `STEP`,
+`MEMORY NOTE`, `RECENT STEPS`, compacted observation), and the completion is the command as JSON, which the agent parses
+back unchanged (a parameter named like one of the reply's own keys, such as `add_to_list`'s `note`, goes under
+`params`). Train and evaluate with the same `--agent-opt` values. The system prompt is the whole action catalog: about
+95 KB with the default `doc_chars=120`, about 47 KB with `doc_chars=0`, so the model needs a long context (32k tokens)
+and `--max-length` must cover it; `--agent-opt profile=compact` needs 8k ("Prompt profiles"), but these scripts do not
+yet put a show request before an action the compact prompt does not list. Export with `--obs full`: the default compact
+observation drops top-level keys the evaluated agent does see.
 
 ## (b) Reinforcement learning with verifiable rewards against the environment
 
@@ -186,7 +269,7 @@ offline); only the test split is, once, at the end.
 ## What the GPU step needs next
 
 1. A CUDA machine and a separate virtual environment: `pip install -r training/requirements.txt`.
-2. A chat model with at least a 32k-token context and a chat template (the prompt is 12-25k tokens).
+2. A chat model with a chat template and a context of at least 40k tokens, or 10k with `--agent-opt profile=compact`.
 3. An export from verified specs (above), then SFT, then evaluation (c) against the `random` and `oracle` baselines.
 4. Check the example scripts against the installed TRL / transformers versions (they were written, not run), then
    GRPO from the SFT model on verified specs, evaluating each checkpoint on dev.
@@ -200,3 +283,7 @@ reward the verifier's verdict says; observations and info pass the perception au
 `agents.scan_keys`); the same seed and actions give identical observations and rewards in separate processes; the test
 split, private-range seeds and manifest-listed seeds are refused; and `training/house_training.py` renders the evaluated
 agent's prompts and turns the sample export into SFT and DPO examples.
+
+`py -m unittest tests.test_rl_profile`: the full prompt is unchanged; the compact one stays within its limit, names what
+it leaves out, does not depend on the hash seed and answers show requests without a step; the reference check on four
+specs, and that it notices a hidden value; what the schema accepts the kernel takes.

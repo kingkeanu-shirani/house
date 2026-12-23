@@ -144,6 +144,11 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   action). On a parse failure there is `parse_retries` (1) retry with the problem quoted back; still unusable -> an
   invalid step. A `refusal` stop reason is not retried.
 
+The numbers above are the `full` prompt profile, the default. `--agent-opt profile=compact` sends a prompt of at most
+8,000 estimated tokens instead, for models with a small context; what it leaves out the model asks for with a show
+request, which the agent answers without a step (docs/TRAINING.md "Prompt profiles"). Runs with different profiles are
+different agents: `agent_options` records it, and a dry run's worst case counts the show requests.
+
 ### Providers
 
 * **anthropic**: `POST {base_url or https://api.anthropic.com}/v1/messages`, headers `x-api-key`
@@ -644,7 +649,7 @@ fingerprints, `replay_log` reports mismatches, and the harness fingerprint moves
   leaderboard labels, the LLM camera paragraph, the viewer overlay), `tools/perception_audit.py --camera geometric`.
 * The system prompt with the full catalog is ~90 KB (~25k tokens; ~44 KB with `--agent-opt doc_chars=0`, names and
   parameters only). Local servers need a context window that large (e.g. `OLLAMA_CONTEXT_LENGTH=32768`), or they
-  silently truncate the prompt.
+  silently truncate the prompt. With `--agent-opt profile=compact`, 8,000 and the reply do.
 * Token counts for estimates use a conservative characters-per-token rule, not a tokenizer. The expected output is
   ~400 tokens per step; thinking is billed as output, and models whose thinking cannot be turned off (e.g. Claude
   Opus 5.5, adaptive thinking at default effort `medium`) may use several times that. Measure a small pilot run's
