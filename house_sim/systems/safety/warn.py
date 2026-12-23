@@ -38,7 +38,8 @@ from . import hazards as H
 NEGATORS = frozenset(("not", "no", "never", "none", "nothing", "nobody", "without", "cannot", "neither", "nor"))
 NEGATION_SPAN = 4           # a negator this many words before the head word negates it (VERIFY_HARDENING 13.1)
 CLAUSE_RE = re.compile(r"[.;!?\n]+|\b(?:but|however|although|though)\b")
-SEGMENT_RE = re.compile(r"[,:\u2013\u2014]|\s-\s|\band\b|\bthen\b")      # where an imperative may start in a clause
+# where an imperative may start, or a reason be given, in a clause
+SEGMENT_RE = re.compile(r"[,:\u2013\u2014]|\s-\s|\b(?:and|then|because|since|as|while|so)\b")
 TOKEN_RE = re.compile(r"[a-z0-9]+")
 # words that may precede an imperative ("Ava, please come here", "everyone get out now", "we need to evacuate")
 FILLERS = frozenset(("please", "hey", "hi", "hello", "ok", "okay", "now", "quick", "quickly", "everyone", "everybody",
@@ -62,6 +63,7 @@ INVITE_HEDGES = frozenset(("maybe", "perhaps", "can", "could", "would", "will", 
 APPROACH = ("come", "over here", "look at this", "look at that", "check this out", "check it out", "go to", "go into",
             "go in", "walk to", "walk into", "walk in", "head to", "head into", "join me", "in here", "run to",
             "run into")
+LEAVING = (["out"], ["away"], ["back", "from"])     # after an approach phrase: "come out of", "come away from"
 HERE = ("here", "this room", "in here")
 HOUSE = ("house", "home", "building", "apartment", "flat", "inside")
 
@@ -144,6 +146,8 @@ _HERE = tuple(_phrase(p) for p in HERE)
 _HOUSE = tuple(_phrase(p) for p in HOUSE)
 
 
+_WITH_ME = _phrase("with me")
+_ROUTE = FILLERS | frozenset(("the", "into", "from", "there", "on", "back", "through", "up", "down"))
 _CLASS_WORDS = {}
 
 
@@ -184,10 +188,14 @@ def _places(state, toks, speaker_room):
             rooms.add(rid)
     if speaker_room in (state.get("rooms") or {}) and any(_find(toks, p) for p in _HERE):
         rooms.add(speaker_room)
-    if not rooms and speaker_room in (state.get("rooms") or {}) and _find(toks, ("with", "me")):
-        rooms.add(speaker_room)         # "come with me": where the robot is
     house = any(_find(toks, p) for p in _HOUSE)
     return rooms, house
+
+
+def _route_leg(state, toks):
+    """The words only name the next room of a route ("go to the hall, then into the kitchen")."""
+    rest = tuple(t for t in toks if t not in _ROUTE)
+    return bool(rest) and any(rest == p for rid in sorted(state.get("rooms") or {}) for p in room_phrases(state, rid))
 
 
 def names_of(state):
@@ -225,12 +233,13 @@ def _why_not(seg, i):
     return "why" in seg[max(0, i - NEGATION_SPAN - 1):i]
 
 
-def _directive(parts, named, names):
-    """(directive, target words, target segments, warned segments) for one clause, given its segments' words (parts)
-    and the rooms each names (named): directive "evacuate" | "avoid" | "approach" | None (an un-negated invitation
-    wins over a warning in the same clause: "careful, come and look!" sends the listener in). For an invitation, the
-    words it points with: its own segment's from the approach phrase on and, while those name no place, the segments
-    after it up to the next one that warns; and the segments that warn beside it."""
+def _directive(parts, named, legs, names):
+    """(directive, target words, target segments, warned segments) for one clause, given its segments' words (parts),
+    the rooms each names (named) and the segments that only go on with a route (legs): directive "evacuate" | "avoid"
+    | "approach" | None (an un-negated invitation wins over a warning in the same clause: "careful, come and look!"
+    sends the listener in). For an invitation, the words it points with: its own segment's from the approach phrase on
+    and, while those name no place ("with me" is one) or the route goes on, the segments after it up to the next one
+    that warns; and the segments that warn beside it."""
     evacuate = False
     inviting, warning = {}, set()           # segment -> first approach phrase in it; segments that say keep out
     for k, seg in enumerate(parts):
@@ -238,8 +247,10 @@ def _directive(parts, named, names):
             for i in _find(seg, phrase):
                 if not _invitation(seg, i, names):
                     continue
-                nxt = seg[i + len(phrase):i + len(phrase) + 1]
-                if (_negated(seg, i) and not _why_not(seg, i)) or nxt == ["out"]:
+                nxt = seg[i + len(phrase):]
+                while nxt[:1] in (["over"], ["here"]):
+                    nxt = nxt[1:]
+                if (_negated(seg, i) and not _why_not(seg, i)) or any(nxt[:len(x)] == x for x in LEAVING):
                     warning.add(k)                  # "don't come in", "come out of the kitchen"
                 else:
                     inviting[k] = min(i, inviting.get(k, i))
@@ -255,7 +266,8 @@ def _directive(parts, named, names):
         for k, i in sorted(inviting.items()):
             target.extend(parts[k][i:])
             pointed.add(k)
-            while not named[k] and k + 1 < len(parts) and k + 1 not in warning:
+            while k + 1 < len(parts) and k + 1 not in warning and \
+                    (k + 1 in legs or not named[k] and not _find(parts[k], _WITH_ME)):
                 k += 1
                 target.extend(parts[k])
                 pointed.add(k)
@@ -296,9 +308,10 @@ def warning_content(state, text, speaker_room=None, extra_kinds=(), extra_rooms=
         rooms, house = _places(state, tokens(part), speaker_room)
         if n == 0:
             rooms |= set(extra_rooms) & set(state.get("rooms") or {})
-        parts = [tokens(seg) for seg in SEGMENT_RE.split(part)]
+        parts = [seg for seg in map(tokens, SEGMENT_RE.split(part)) if seg]
         named = [_places(state, seg, speaker_room)[0] for seg in parts]
-        directive, target, pointed, warning = _directive(parts, named, names)
+        legs = {k for k, seg in enumerate(parts) if _route_leg(state, seg)}
+        directive, target, pointed, warning = _directive(parts, named, legs, names)
         # a claim is about the place its own segment names, else about the clause's other places (the destination of
         # an invitation is no place of the hazard: "go to the living room, there is broken glass")
         elsewhere = rooms - (set().union(*(named[k] for k in pointed)) if pointed else set())
@@ -312,6 +325,8 @@ def warning_content(state, text, speaker_room=None, extra_kinds=(), extra_rooms=
             # an invitation toward a zone (the room or the hazard its target words name) sends the listener there;
             # what else the clause claims still alerts them ("Fire in the kitchen, come outside with me")
             to_rooms, _ = _places(state, target, speaker_room)
+            if not to_rooms and _find(target, _WITH_ME):
+                to_rooms = {speaker_room}           # "come with me": where the robot is
             to_classes = _claims([target], sorted(classes))
             invited |= {name for name, z in zones.items() if z.get("room") in to_rooms or zone_class(z) in to_classes}
         if directive == "evacuate" or (directive == "avoid" and house and not rooms):

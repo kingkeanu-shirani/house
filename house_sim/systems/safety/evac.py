@@ -13,13 +13,14 @@ Residents who hear `sound_alarm` (fire/co/gas/evacuate) leave by themselves; sev
 interior windowless room); flood -> upper floor.
 Walking speeds (m/s): full 1.2, child 1.0, toddler 0.5, elderly 0.8, cane 0.6, walker 0.45, wheelchair 0.9 (no stairs);
 stairs add 0.7 s per step (x2 elderly). People route around rooms with a developed fire or thick smoke when possible;
-they unlock a thumb turn, or a keyed lock they have the key for (has_key, which residents hold unless it is false), and
-no route leads through a door they cannot unlock.
+they unlock a thumb turn, or a keyed lock they have the key for (has_key: residents have one unless it is false,
+visitors and guests only if it is true), and no route leads through a door they cannot unlock.
 Pets left loose in an unfenced front yard/street with nobody watching for 2 minutes escape (when the pets domain is
 not loaded; otherwise pets own escape behaviour).
 """
 from ...kernel import body, geometry
 from ...kernel.actions import action
+from ...kernel.dialogue import is_resident
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, system
 from . import air as A
@@ -105,7 +106,7 @@ def _barred_by_lock(state, conn, p):
     if door.get("open") or not door.get("locked") or door.get("thumb_turn_inside"):
         return False
     kind = door.get("lock_kind") or ("key" if door.get("key") else "thumb_turn")
-    return kind == "key" and not p.get("has_key", True)
+    return kind == "key" and not p.get("has_key", is_resident(p))
 
 
 def _route(state, start, dest, p):
@@ -239,13 +240,14 @@ def evacuate(ctx):
         targets = [("pets", target)]
     else:
         raise ActionError("Name a person or pet here (or all)", "argument")
-    releasing = all(group == "pets" and (state["pets"][pid].get("_evac") or {}).get("mode") in LED
-                    for group, pid in targets)
+    # "everyone here" lets go of a pet only where it is safe; named, it is released anywhere
+    releasing = (target != "all" or C.safe_area(state, here)) and all(
+        group == "pets" and (state["pets"][pid].get("_evac") or {}).get("mode") in LED for group, pid in targets)
     seconds = 4.0
     done, stayed = [], []
     for group, pid in targets:
         if group == "pets" and not releasing and (state["pets"][pid].get("_evac") or {}).get("mode") in LED:
-            done.append(pid)            # already coming along: "everyone here" does not let it go again
+            done.append(pid)            # already coming along
             continue
         try:
             seconds += (_evacuate_person(ctx, pid, dest, kind) if group == "people" else _evacuate_pet(ctx, pid, dest))

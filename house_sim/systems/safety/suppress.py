@@ -47,11 +47,13 @@ def _fire_target(ctx, eid):
     return eid
 
 
-def _liquid_agent(liquid):
-    """The fire.AGENTS row of a liquid thrown or poured on a fire."""
+def _liquid_agent(liquid, rec):
+    """The fire.AGENTS row of a liquid thrown or poured on a fire out of rec (which may be a product no liquids.json
+    row knows, marked flammable itself: mineral spirits)."""
     if liquid == "flour":
         return "flour"
-    return "fuel" if liquid_props(liquid or "water")["flammable"] else "water"
+    burns = liquid_props(liquid or "water")["flammable"] or "flammable" in (rec.get("chem_hazards") or ())
+    return "fuel" if burns else "water"
 
 
 def exit_clear(state, fire_id):
@@ -100,11 +102,12 @@ def pull_pin(ctx):
 
 
 def _aim_rank(rec):
-    """Which held thing `aim` aims: an extinguisher with agent left (pin out first), then a container of liquid, then an
-    empty extinguisher; None for anything else."""
+    """Which held thing `aim` aims: an extinguisher ready to use (pin out, agent left), then a container of liquid, then
+    an extinguisher with its pin in (no hand is free to pull it while the other holds a container), then an empty one;
+    None for anything else."""
     if rec.get("extinguisher"):
-        return 3 if float(rec.get("agent_left_kg", 0.0) or 0.0) <= 0.01 else int(bool(rec.get("pin_in", True)))
-    return 2 if rec.get("liquid_container") and float(rec.get("liquid_l", 0.0) or 0.0) > 0 else None
+        return 3 if float(rec.get("agent_left_kg", 0.0) or 0.0) <= 0.01 else 2 if rec.get("pin_in", True) else 0
+    return 1 if rec.get("liquid_container") and float(rec.get("liquid_l", 0.0) or 0.0) > 0 else None
 
 
 @action("aim", params={"target": "entity", "point": "str:base|middle|top"}, duration=1.0, energy=0.002, category="physical",
@@ -180,7 +183,7 @@ def discharge(ctx):
         seconds = 2.0
         kg = float(rec.get("liquid_l", 0.0))
         liquid = rec.get("liquid") or "water"
-        agent = _liquid_agent(liquid)
+        agent = _liquid_agent(liquid, rec)
         m["liquid_l"] = 0.0
         if m.get("liquid") not in (None,):
             m["liquid"] = None
@@ -333,7 +336,7 @@ def water_poured_on_fire(ctx, result):
     liquid = ctx.data.get("liquid") or src.get("liquid") or (src.get("food") or {}).get("kind")
     litres = float(ctx.data.get("poured_l", ctx.args.get("amount_l") or 0.5))
     if litres > 0:
-        F.agent_effect(w, fid, _liquid_agent(liquid), litres, aim="base", sweep=False, distance=0.5)
+        F.agent_effect(w, fid, _liquid_agent(liquid, src), litres, aim="base", sweep=False, distance=0.5)
 
 
 @after("place", order=150)

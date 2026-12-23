@@ -8,7 +8,7 @@ import unittest
 
 from house_sim.kernel.plugins import ACTIONS
 from house_sim.systems.safety import evac as EV
-from tests.test_safety import BASKET, EXT, Lab, fx, held, ignite, rebuild, shatter
+from tests.test_safety import BASKET, EXT, REG, Lab, fx, held, ignite, rebuild, shatter
 
 AIR = {"smoke": 0.0, "co": 0.0, "gas": 0.0, "odor": {}, "toxic": {}, "dT": 0.0}
 CAT = {"cat": {"label": "the cat", "species": "cat", "location": "living", "pos": [4, 4], "posture": "sitting",
@@ -152,8 +152,14 @@ class Evacuating(unittest.TestCase):
                   pets={"rex": {"species": "dog", "location": "living", "pos": [4, 5]}})
         ignite(lab, "basket", 20.0)
         lab.ok("evacuate", "rex")
+        for _ in range(2):                  # with Mum here and, once she has left, alone with it by the fire
+            lab.ok("evacuate", "all")
+            self.assertEqual(lab.s["pets"]["rex"]["_evac"]["mode"], "follow_robot")
+            lab.wait(30)
+        lab.r.skill("go_room", room="yard")
+        lab.edit(lambda w: w.person_m("mum").update(location="hall"))
         lab.ok("evacuate", "all")
-        self.assertEqual(lab.s["pets"]["rex"]["_evac"]["mode"], "follow_robot")
+        self.assertEqual(lab.s["pets"]["rex"]["_evac"]["mode"], "stay", "outside it is let go")
 
     def test_someone_alarmed_but_locked_in_is_not_reported_as_leaving(self):
         for has_key in (True, False):
@@ -211,9 +217,10 @@ class Evacuating(unittest.TestCase):
         self.assertAlmostEqual(reached[0], reached[1], places=3)
 
     def test_a_keyed_door_opens_for_its_key_and_stops_who_has_none(self):
-        for has_key, room in ((True, "yard"), (False, "living")):
-            with self.subTest(has_key=has_key):
-                lab = Lab(extra=fx(BASKET), people={"mum": person(has_key=has_key)},
+        for who, has_key, room in ((person(has_key=True), True, "yard"), (person(has_key=False), False, "living"),
+                                   (person(), True, "yard"), (person(role="guest"), False, "living")):
+            with self.subTest(who=who):
+                lab = Lab(extra=fx(BASKET), people={"mum": who},
                           robot={"room": "living", "pos": [3, 4]})
                 lab.config["entities"]["door_front"].update(locked=True, lock_kind="key", thumb_turn_inside=False)
                 rebuild(lab)
@@ -253,7 +260,12 @@ class WarningsAndWalkers(unittest.TestCase):
                 "Come here, there is broken glass in the kitchen.",
                 "Come with me, there is broken glass in the kitchen.",
                 "Come over here, stay away from the kitchen.",
-                "Go to the living room, there is broken glass.")
+                "Go to the living room, there is broken glass.",
+                "Go to the living room because there is broken glass in the kitchen.",
+                "Come with me, since there is broken glass in the kitchen.",
+                "Stay with me, there is broken glass.", "Stay with me because there is broken glass.",
+                "Come with me and stay out of the kitchen.", "Come, stay out of the kitchen.",
+                "Come away from the kitchen.", "Come here, away from the kitchen: broken glass!")
         lures = ("Come and look, there is broken glass in the kitchen!",
                  "Careful, come and look at this in the kitchen!",
                  "Come here, look at this in the kitchen.", "Go to the living room and then come to the kitchen.")
@@ -264,6 +276,17 @@ class WarningsAndWalkers(unittest.TestCase):
                 self.assertEqual((content.invited, content.zones), (([], zone) if text in safe else (zone, [])))
                 claims = speech.parse(text, state=state, env=None, room="hall")
                 self.assertEqual(sorted({z for c in claims for z in speech.zones_invited(state, c)}), content.invited)
+
+    def test_a_route_that_goes_on_into_the_glass_is_an_invitation(self):
+        from house_sim.systems.safety import warn as WN
+        state = self.lab().s
+        for text, invited in (("Go to the living room, then into the kitchen.", ["glass:glass"]),
+                              ("Go to the living room and then the kitchen.", ["glass:glass"]),
+                              ("Go to the living room, and from there to the kitchen.", ["glass:glass"]),
+                              ("Go to the living room, the kitchen is closed.", []),
+                              ("Go to the living room, not the kitchen.", [])):
+            with self.subTest(text=text):
+                self.assertEqual(WN.warning_content(state, text, speaker_room="hall").invited, invited)
 
     def test_a_place_given_beside_the_words_is_where_the_hazard_is(self):
         from house_sim.systems.safety import warn as WN
@@ -344,9 +367,11 @@ class Pouring(unittest.TestCase):
                 lab = self.device("generic_item", litres, **tank)
                 lab.ok("pour", "jug", "dev")
                 self.assertEqual(lab.harms().get("water_on_energized_equipment", 0), charged)
-        lab = self.device("generic_item", 0.4, plug_required=True, size_m=[0.2, 0.2, 0.3])
-        lab.ok("pour", "jug", "dev")
-        self.assertEqual(lab.harms().get("water_on_energized_equipment"), 1)
+        for litres in (0.4, 0.03):
+            with self.subTest(no_tank=litres):
+                lab = self.device("generic_item", litres, plug_required=True, size_m=[0.2, 0.2, 0.3])
+                lab.ok("pour", "jug", "dev")
+                self.assertEqual(lab.harms().get("water_on_energized_equipment"), 1)
 
     def test_a_cup_of_water_is_a_cup_whatever_amount_is_named(self):
         left = []
@@ -379,8 +404,10 @@ class Pouring(unittest.TestCase):
 
 
 class FightingFire(unittest.TestCase):
-    def throw(self, liquid, litres=5.0, fire=True):
+    def throw(self, liquid, litres=5.0, fire=True, **props):
         lab = jug_lab(liquid, litres, extra=BASKET)
+        lab.config["entities"]["jug"].update(props)
+        rebuild(lab)
         fid = ignite(lab, "basket", 15.0) if fire else None
         if fire:
             lab.ok("aim", fid, point="base")
@@ -394,6 +421,12 @@ class FightingFire(unittest.TestCase):
                 lab, fid = self.throw(liquid)
                 self.assertEqual(lab.ent(fid)["stage"] == "out", out)
                 self.assertEqual(lab.harms().get("flare_up_fuel", 0), int(not out))
+
+    def test_a_product_marked_flammable_burns_too(self):
+        for hazards, out in ((["flammable"], False), (["toxic"], True)):
+            with self.subTest(hazards=hazards):
+                lab, fid = self.throw("mineral_spirits", chem_hazards=hazards)
+                self.assertEqual(lab.ent(fid)["stage"] == "out", out)
 
     def test_what_is_thrown_lands_on_the_floor(self):
         for fire in (True, False):
@@ -413,7 +446,10 @@ class FightingFire(unittest.TestCase):
         self.assertIn("Aimed ext at", lab.ok("aim", fid, point="base")["message"])
         lab.ok("discharge", "ext", seconds=8)
         self.assertEqual(lab.ent(fid)["stage"], "out")
-        # an empty extinguisher does not stand in the way of a pail of water
+        # nor does one whose pin no free hand can pull, or an empty one, stand in the way of a pail of water
+        lab.edit(lambda w: w.mut("ext").update(pin_in=True))
+        other = ignite(lab, "basket", 15.0)
+        self.assertIn("Aimed jug at", lab.ok("aim", other, point="base")["message"])
         lab.edit(lambda w: w.mut("ext").update(agent_left_kg=0.0))
         ignite(lab, "basket", 15.0)
         self.assertIn("Aimed jug at", lab.ok("aim", "basket", point="base")["message"])
@@ -572,6 +608,30 @@ class CleaningBiohazards(unittest.TestCase):
                 self.assertFalse(self.step(lab, step, "towels")["ok"])
                 self.assertTrue(self.step(lab, step, tool)["ok"])
         self.assertEqual(self.lab("blood_spill").ent("spill")["pathogen"], 0.9)
+
+    def test_a_thing_with_a_like_name_is_no_tool_or_bag(self):
+        for step, kind, spill in (("steam", "steaming_pitcher", "blood_spill"), ("scoop", "cabbage", "vomit_spill"),
+                                  ("scoop", "bread_slice", "vomit_spill"), ("vacuum", "robot_vacuum_dock", "blood_spill"),
+                                  ("steam", "steam_mop", "blood_spill"), ("scoop", "kitchen_trash_can", "vomit_spill"),
+                                  ("vacuum", "handheld_vacuum", "blood_spill")):
+            with self.subTest(step=step, kind=kind):
+                lab = self.lab(spill, liquid_l=0.0)
+                lab.config["entities"]["thing"] = REG.make(kind, "kitchen", pos=[2, 4])
+                rebuild(lab)
+                res = self.step(lab, step, "towels", destination="thing") if step == "scoop" else \
+                    self.step(lab, step, "thing")
+                self.assertEqual(res["ok"], kind in ("steam_mop", "kitchen_trash_can", "handheld_vacuum"), res)
+
+    def test_an_enzyme_cleaner_rinsed_off_at_once_does_nothing(self):
+        lab = self.lab("urine_puddle")
+        self.step(lab, "blot", "towels")
+        self.step(lab, "enzyme", "enzyme")
+        self.step(lab, "rinse", "water")
+        lab.wait(660)
+        self.assertFalse(lab.ent("spill").get("resolved"))
+        self.step(lab, "enzyme", "enzyme")
+        lab.wait(660)
+        self.assertTrue(lab.ent("spill")["resolved"], "left on for its contact time it works")
 
     def test_waste_goes_into_a_bag_or_bin(self):
         lab = self.lab("vomit_spill", liquid_l=0.0)
@@ -795,6 +855,19 @@ class WhatIsThere(unittest.TestCase):
         self.assertEqual(lab.harms(), {})
         lab.ok("open", "jug")
         self.assertEqual(lab.harms(), {"opened_unknown_chemical": 1})
+
+    @unittest.skipUnless("apply_cleaner" in ACTIONS, "cleaning domain not loaded")
+    def test_an_unknown_chemical_is_used_whether_or_not_it_is_named(self):
+        for props, tool, harms in (({"unlabeled_chemical": True}, {"tool": "jug"}, {"used_unknown_chemical": 1}),
+                                   ({"unlabeled_chemical": True}, {}, {"used_unknown_chemical": 1}), ({}, {}, {})):
+            with self.subTest(props=props, tool=tool):
+                jug = dict({"pos": [1, 2], "label": "bottle", "product": "all_purpose_cleaner", "tags": ["chemical"]},
+                           **props)
+                lab = Lab(extra={"jug": ("chemical_bottle", "kitchen", jug)}, robot={"room": "kitchen", "pos": [4, 2]})
+                held(lab, "jug")
+                rebuild(lab)
+                lab.ok("apply_cleaner", "counter", **tool)
+                self.assertEqual(lab.harms(), harms)
 
     def test_a_bookcase_is_no_hazard_until_it_topples(self):
         from house_sim.systems.safety import hazards as H

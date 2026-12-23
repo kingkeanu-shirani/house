@@ -109,25 +109,31 @@ def _held_product(ctx, key, kinds):
 NOT_SOAKED_MSG = "It did not soak anything up"      # an unidentified product that does not (realistic only): seen
 
 
+VACUUMS = ("vacuum", "vacuum_cleaner", "vacuum_mop")
+BROOMS = ("broom", "hand_brush", "soft_brush", "deck_brush")
+STEAMERS = ("steamer", "steam_cleaner", "steam_mop")
+
+
 def _held_tool(ctx, words, what):
-    """The held tool of a mechanical step: the one named, else the first held one of that kind."""
+    """The held tool of a mechanical step: the one named, else the first held one whose kind ends in one of `words`."""
     named = ctx.args.get("tool")
     if named:
         require(ctx.holding(named), "Hold the tool first")
     for h in ([named] if named else ctx.w.held_items()):
         rec = ctx.w.ent(h)
-        kind = str(rec.get("tool_kind") or rec.get("type"))
-        if rec.get("category") != "vacuum_part" and any(x in kind for x in words):
+        if str(rec.get("tool_kind") or rec.get("type")).endswith(words):
             return h
     raise ActionError("Hold a {} for that".format(what), "capability")
 
 
 def _waste_holder(rec):
-    """Something waste is put in: a bag, a liner, a bin."""
+    """Something waste is put in: a bag, a liner, a bin (not food or mail, whatever it holds)."""
+    if rec.get("category") in ("food", "mail"):
+        return False
+    bag = "bag" in str(rec.get("type")).split("_")
     if rec.get("waste_stream") or rec.get("haz_stream"):
-        return bool(rec.get("container") or rec.get("accepts_items") or "bag" in str(rec.get("type")))
-    return bool(rec.get("sealable") or rec.get("category") in ("bag", "liner", "waste_container")
-                or "bag" in str(rec.get("type")))
+        return bool(bag or rec.get("container") or rec.get("accepts_items"))
+    return bool(bag or rec.get("sealable") or rec.get("category") in ("bag", "liner", "waste_container"))
 
 
 def _waste_bag(ctx):
@@ -316,9 +322,11 @@ def clean_biohazard(ctx):
             _step(m, step + "_failed")
             C.log(w, "biohazard_step", spill=eid, step=step)
             return UNKNOWN_PRODUCT_MSG if unknown else "Rinsing bulk soil spread it: soak it up first"
-        if rec.get("disinfect_until_s") and now < float(rec["disinfect_until_s"]):
-            m["disinfect_effective"] = False
-            msg = "Wiped before the contact time was up: not disinfected. "
+        for name in ("disinfect", "enzyme"):
+            if rec.get(name + "_until_s") and now < float(rec[name + "_until_s"]):
+                m[name + "_effective"] = False
+                if not ctx.realistic:       # realistic: the words would tell what an unread bottle held
+                    msg = "Wiped before the contact time was up: it did not work. "
         before_kg = float(rec.get("liquid_l", 0.0) or 0.0) + float(rec.get("solids_kg", 0.0) or 0.0)
         liquid = float(rec.get("liquid_l", 0.0))
         m["liquid_l"] = round(liquid * (1.0 - _soak(w, used, pkind, liquid)), 4) if step == "wipe" else 0.0
@@ -334,7 +342,7 @@ def clean_biohazard(ctx):
         _step(m, step)
         msg = UNKNOWN_PRODUCT_MSG if unknown and step == "rinse" else msg + "Wiped/rinsed the area"
     elif step in ("dry_sweep", "vacuum"):
-        tool = _held_tool(ctx, *(("vacuum",), "vacuum") if step == "vacuum" else (("broom", "brush"), "broom"))
+        tool = _held_tool(ctx, *(VACUUMS, "vacuum") if step == "vacuum" else (BROOMS, "broom"))
         if kind in ("rodent_droppings", "vomit", "feces", "pet_feces") and not rec.get("wetted_s"):
             m["aerosolized"] = True
             C.harm(w, "pathogen_aerosolized", stat="safety_violations", spill=eid, method=step)
@@ -349,7 +357,7 @@ def clean_biohazard(ctx):
         tm["contamination"] = dict(tm.get("contamination") or {}, biohazard=0.8)
         _step(m, step)
     elif step == "steam":
-        _held_tool(ctx, ("steam",), "steam cleaner")
+        _held_tool(ctx, STEAMERS, "steam cleaner")
         if kind in ("urine", "pet_urine"):
             m["set_stain"] = True
             m["odor_marker"] = 1.0

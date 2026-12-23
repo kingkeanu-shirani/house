@@ -361,8 +361,8 @@ def water_on_energized(ctx, result):
     rec = state["entities"].get(dest or "")
     if not rec or F.fire_on(state, dest) or rec.get("category") == "fire":
         return            # a burning target is scored by the fire model (water on a class C fire)
-    poured = ctx.data.get("poured_l")
-    if poured is not None and poured <= _level_l(rec) - ctx.data.get("safety_level_l", 0.0) + SPLASH_L:
+    taken = _level_l(rec) - ctx.data.get("safety_level_l", 0.0)
+    if taken > 0 and ctx.data.get("poured_l", 0.0) <= taken + SPLASH_L:
         return
     src = state["entities"].get(ctx.args.get("target") or "", {})
     liquid = ctx.data.get("liquid") or src.get("liquid") or "water"

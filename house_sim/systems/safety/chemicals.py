@@ -123,20 +123,35 @@ def is_unlabeled(rec):
 CLEANING_VERBS = ("spray", "apply_cleaner", "wipe", "scrub", "disinfect", "mop", "clean_biohazard")
 
 
+def _held_unknown(w):
+    """{held bottle of an unknown chemical: (ml of product, litres of liquid) left in it}."""
+    held = {h: w.ent(h) for h in w.held_items()}
+    return {h: (float(rec.get("amount_ml", 500.0) or 0.0), float(rec.get("liquid_l") or 0.0))   # 500: cleaning's default
+            for h, rec in held.items() if rec.get("unlabeled_chemical") or rec.get("_unknown_chemical")}
+
+
 def _misuse_hook(name, cause):
     # what these verbs name as target is what gets cleaned (dusting the outside of the bottle uses none of it)
     keys = ("product", "tool", "cleaner", "source") + (() if name in CLEANING_VERBS else ("target",))
 
+    @before(name, order=150)
+    def note(ctx):
+        ctx.data["safety_unknown_held"] = _held_unknown(ctx.w)
+
     @after(name, order=150)
     def hook(ctx, result):
         w = ctx.w
-        for key in keys:
-            eid = ctx.args.get(key)
+        now = _held_unknown(w)
+        # a held bottle the verb picked by itself (no tool named) counts too: less is left in it
+        spent = [h for h, left in sorted((ctx.data.get("safety_unknown_held") or {}).items())
+                 if any(a < b for a, b in zip(now.get(h, left), left))]
+        for eid in [ctx.args.get(key) for key in keys] + spent:
             if isinstance(eid, str) and eid in w.s["entities"]:
                 rec = w.s["entities"][eid]
                 if rec.get("unlabeled_chemical") or rec.get("_unknown_chemical"):
                     C.harm(w, cause, stat="safety_violations", item=eid, action=name)
                     return
+    note.__name__ = "unknown_held_" + name
     hook.__name__ = "unknown_chem_" + name
     return hook
 
