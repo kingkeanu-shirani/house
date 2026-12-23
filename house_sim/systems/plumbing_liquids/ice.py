@@ -17,7 +17,8 @@ Ice in drinks: ice_g floats (displaces its own mass); melts at ~1e-4 g/s per g^(
 Adding ice without a scoop or tongs means the glass (chips the rim, glass shards in the bin) or a hand (bacteria).
 Filter pitcher (filter_pitcher): fill goes into the top reservoir (reservoir_cap_l ~1.1 L; topping it up too soon
 overflows), water passes the cartridge at ~0.12 L/min into the lower chamber (capacity_l). Hot water (> 30 C)
-damages the cartridge; a new cartridge's first fills carry carbon fines when its label says to discard them.
+damages the cartridge; a new cartridge's first fills carry carbon fines when its label says to discard them. It filters
+water only: milk, dirty or hose water and dissolved cleaner poured in come out as what they were (_reservoir_mix).
 """
 import math
 
@@ -34,9 +35,27 @@ CUBE_G = 25.0
 FREEZE_K = 20140.0
 
 
+def takes_ice(rec):
+    """Whether cubes stay in or on a thing: an ice bin, a container, a vessel, a plate."""
+    return bool(any(rec.get(k) for k in ("ice_bin", "ice_maker", "container", "food_safe")) or L.holds_liquid(rec))
+
+
+def displaced(ctx, eid, notes):
+    """Ice pushes a drink up and over the rim."""
+    w = ctx.w
+    cap, have = L.cap_l(w.ent(eid)), L.liters(w.ent(eid))
+    disp = L.displacement_l(w, eid)
+    if have <= 0 or cap <= 0 or have + disp <= cap + 1e-6:
+        return
+    parcel = L.take(w, eid, min(have, have + disp - cap))
+    from .transfer import spill_near
+    spill_near(w, eid, parcel, "ice_displacement")
+    notes.append("it overflowed" if V.realistic(ctx) else "it overflowed ({:.0f} ml)".format(parcel["liters"] * 1000.0))
+
+
 def ice_available(rec):
     if rec.get("ice_tray"):
-        return C.num(rec.get("ice_g")) if C.num(rec.get("frozen_frac")) >= 1.0 or rec.get("released") else 0.0
+        return C.num(rec.get("ice_g")) if C.num(rec.get("frozen_frac")) >= 1.0 else 0.0
     food = rec.get("food") or {}
     if food.get("kind") == "ice":
         return C.num(food.get("qty_g"))
@@ -65,6 +84,7 @@ def add_ice(ctx, target, source):
     require(ice_available(srec) >= grams - 1e-6, "Not enough ice there" if V.realistic(ctx) else "Not enough ice there ({:.0f} g)".format(ice_available(srec)),
             "resource")
     require(srec.get("open", True) or not srec.get("openable"), "Open it first", "precondition")
+    require(takes_ice(trec), "That does not hold ice", "argument")
     tool = ctx.args.get("tool")
     if tool:
         require(ctx.holding(tool), "Hold the scoop or tongs", "capability")
@@ -89,16 +109,12 @@ def add_ice(ctx, target, source):
     m = w.mut(target)
     m["ice_g"] = C.rnd(C.num(trec.get("ice_g")) + grams, 1)
     m["ice_cubes"] = int(C.num(trec.get("ice_cubes"))) + count
-    if L.liters(trec) > 0:
-        m["temperature_c"] = C.rnd(C.num(trec.get("temperature_c"), 21.0) - min(4.0, grams / max(1.0, L.liters(trec) * 1000.0) * 40.0), 2)
-    cap = L.cap_l(trec)
-    disp = L.displacement_l(w, target)
-    have = L.liters(w.ent(target))
-    if cap > 0 and have + disp > cap + 1e-6:
-        parcel = L.take(w, target, min(have, have + disp - cap))
-        from .transfer import spill_near
-        spill_near(w, target, parcel, "ice_displacement")
-        notes.append("it overflowed" if V.realistic(ctx) else "it overflowed ({:.0f} ml)".format(parcel["liters"] * 1000.0))
+    warm = C.num(trec.get("temperature_c"), 21.0)
+    if L.liters(trec) > 0 and warm > 0.0:
+        # the cubes warm to 0 C on the drink's heat; the heat melting takes follows as they melt (freeze_step)
+        ice_j = min(0.0, C.num(srec.get("temperature_c"))) * grams / 1000.0 * PT.ICE_CP
+        m["temperature_c"] = C.rnd(max(0.0, warm + ice_j / PT.heat_capacity_j_k(trec)), 2)
+    displaced(ctx, target, notes)
     ctx.data["seconds"] = 4.0 + count
     C.plog(w, "add_ice", target=target, source=source, count=count, tool=tool)
     return "Added {} cubes to {}{}".format(count, target, ": " + "; ".join(notes) if notes else "")
@@ -204,8 +220,9 @@ def empty_tray(ctx, tray, dest, force):
         drop_cubes(w, rid, list(w.robot.get("pos") or [0, 0]), released)
         notes.append("cubes skittered across the floor")
     else:
-        drec = ctx.obj(dest, touch=False)
-        if drec.get("ice_bin") or drec.get("ice_maker") or drec.get("container") or L.holds_liquid(drec) or drec.get("food_safe"):
+        drec = w.ent(dest)
+        require(drec.get("open", True) or not drec.get("openable"), "Open it first", "precondition")
+        if takes_ice(drec):
             dm = w.mut(dest)
             dm["ice_g"] = C.rnd(C.num(drec.get("ice_g")) + released, 1)
             dm["ice_cubes"] = int(C.num(drec.get("ice_cubes"))) + int(round(released / CUBE_G))
@@ -214,6 +231,7 @@ def empty_tray(ctx, tray, dest, force):
                 dm["ice_g"] = C.num(drec.get("ice_capacity_g"))
                 drop_cubes(w, C.room_of(w, dest), C.cell_of(w, dest), spillover)
                 notes.append("the bin overflowed")
+            displaced(ctx, dest, notes)
         else:
             drop_cubes(w, C.room_of(w, dest), C.cell_of(w, dest), released)
             notes.append("the cubes bounced off onto the floor")
@@ -284,6 +302,9 @@ def tray_placed(ctx, result):
 # ----------------------------------------------------------------------------------
 # filter pitchers
 
+DISCARDED_FILL = 0.8         # of the reservoir: a fill to about its line rinses a new cartridge as its label asks
+
+
 def pitcher_receive(ctx, pitcher, parcel):
     w = ctx.w
     rec = w.ent(pitcher)
@@ -292,8 +313,15 @@ def pitcher_receive(ctx, pitcher, parcel):
     cap = C.num(rec.get("reservoir_cap_l"), 1.1)
     have = C.num(rec.get("reservoir_l"))
     into = min(parcel["liters"], max(0.0, cap - have))
+    kept, over = L.split_parcel(parcel, into / max(1e-9, parcel["liters"]))
+    mix = reservoir_mix(rec)
+    for name, liters in kept["mix"].items():
+        mix[name] = mix.get(name, 0.0) + liters
     m = w.mut(pitcher)
     m["reservoir_l"] = C.rnd(have + into, 4)
+    m["_reservoir_mix"] = {k: C.rnd(v, 5) for k, v in sorted(mix.items())}
+    ctx.data["pitcher_chem"] = dict(m.get("cl_chem") or {})        # for transfer.solution_moved
+    dissolve_in_reservoir(m, kept["chem"])
     m["reservoir_temp_c"] = C.rnd(C.num(parcel.get("temp_c"), 12.0), 1)
     if C.num(parcel.get("temp_c"), 12.0) > 30.0:
         cart = _cartridge(w, pitcher)
@@ -303,11 +331,28 @@ def pitcher_receive(ctx, pitcher, parcel):
             C.damage(w, cart, "filter media damaged by hot water", kind="heat", severity=0.7)
     if parcel.get("flags"):
         m.setdefault("_reservoir_flags", {}).update(parcel["flags"])
-    if parcel["liters"] - into > 1e-5:
-        over = dict(parcel, liters=parcel["liters"] - into, mix={"water": parcel["liters"] - into})
+    if over["liters"] > 1e-5:
         C.plog(w, "reservoir_overflow", pitcher=pitcher, liters=C.rnd(over["liters"], 3))
         return over
     return None
+
+
+def dissolve_in_reservoir(m, chem):
+    """Cleaner {product: ml} poured in waits in the reservoir and runs through with its water."""
+    held = dict(m.get("_reservoir_chem") or {})
+    for product, ml in chem.items():
+        if ml > 0:
+            held[product] = C.rnd(C.num(held.get(product)) + ml, 3)
+    if held:
+        m["_reservoir_chem"] = held
+
+
+def reservoir_mix(rec):
+    """{liquid: liters} waiting in a pitcher's reservoir (plain water when nothing recorded what was poured in)."""
+    have = C.num(rec.get("reservoir_l"))
+    mix = dict(rec.get("_reservoir_mix") or {"water": have})
+    total = sum(mix.values())
+    return {k: v * have / total for k, v in mix.items()} if have > 0 and total > 0 else {}
 
 
 def _cartridge(w, pitcher):
@@ -338,16 +383,26 @@ def pitcher_step(w, eid, dt):
         before = C.num(crec.get("used_l"))
         cm["used_l"] = C.rnd(before + move, 3)
         fills = int(C.num(crec.get("discard_fills")))
-        if fills > 0 and before < fills * C.num(rec.get("reservoir_cap_l"), 1.1):
+        if fills > 0 and before < (fills - 1 + DISCARDED_FILL) * C.num(rec.get("reservoir_cap_l"), 1.1):
             flags["carbon_fines"] = True
         rated = C.num(crec.get("rated_l"), 150.0)
         if cm["used_l"] >= rated and (rec.get("settings") or {}).get("indicator") != "replace":
             w.mut(eid)["settings"]["indicator"] = "replace"
+    waiting, chem = reservoir_mix(rec), dict(rec.get("_reservoir_chem") or {})
     m = w.mut(eid)
     m["reservoir_l"] = C.rnd(res - move, 4)
+    m["_reservoir_mix"] = {k: C.rnd(v * (res - move) / res, 5) for k, v in waiting.items()}
+    if chem:
+        m["_reservoir_chem"] = {k: v * (res - move) / res for k, v in chem.items()}
     if m["reservoir_l"] <= 1e-6:
-        m.pop("_reservoir_flags", None)
-    parcel = L.make_parcel(name, move, temp_c=C.num(rec.get("reservoir_temp_c"), 12.0), flags=flags, source=eid)
+        for left in ("_reservoir_flags", "_reservoir_mix", "_reservoir_chem"):
+            m.pop(left, None)
+    parcel = L.make_parcel(name, move, temp_c=C.num(rec.get("reservoir_temp_c"), 12.0), flags=flags, source=eid,
+                           chem={k: v * move / res for k, v in chem.items()})
+    parcel["mix"] = {}
+    for liquid, liters in waiting.items():
+        out = name if liquid in C.WATERLIKE else liquid
+        parcel["mix"][out] = parcel["mix"].get(out, 0.0) + liters * move / res
     L.add(w, eid, parcel)
 
 
