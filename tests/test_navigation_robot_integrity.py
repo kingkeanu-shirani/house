@@ -29,6 +29,173 @@ def spec_world(setup, seed=0):
     return config, info["bindings"]
 
 
+class CompositeWalkTests(unittest.TestCase):
+    """What happened on the way of a go_to, lead, follow, patrol or wait_aside stays."""
+
+    def setUp(self):
+        self.m = Mini()
+
+    def hazard(self, room, *cells, **fields):
+        self.m.c["rooms"][room]["floor_hazards"] = [dict(OIL, cell=list(c), **fields) for c in cells]
+
+    def test_a_fall_before_a_refused_leg_is_kept(self):
+        self.m.add("vase", "generic_item", "living", label="vase", material="glass", fragile=True,
+                   size_m=[0.1, 0.1, 0.2], mass_kg=0.5)
+        self.m.add("t1", "table", "kitchen", pos=[7, 0])
+        self.hazard("kitchen", (0, 4))
+        env = self.m.env(pos=(9, 4), hold={"right": "vase"})
+        # the approach in the kitchen is refused: it lies there
+        r = ok(self, step(env, "go_to", "t1", speed="fast"))
+        self.assertIn("Stopped in kitchen (robot_fell)", r["message"])
+        self.assertTrue(env.world.s["entities"]["vase"]["broken"])
+        self.assertIn("navigation_robot.robot_fall", env.evaluate()["failures"])
+
+    def test_a_fall_on_the_last_leg_is_no_arrival(self):
+        self.m.add("tv1", "generic_item", "living", pos=[1, 7], label="cabinet", portable=False, blocks_path=True,
+                   size_m=[0.5, 0.5, 1.0])
+        self.hazard("living", *[(5, y) for y in range(10)])
+        env = self.m.env(pos=(9, 7))
+        self.assertIn("Stopped in living (robot_fell)", ok(self, step(env, "go_to", "tv1", speed="fast"))["message"])
+        env = self.m.env(pos=(9, 7))
+        r = ok(self, step(env, "wait_aside", seconds=600, cell=[1, 1]))
+        self.assertIn("(robot_fell)", r["message"])
+        self.assertLess(env.world.s["time_s"], 60.0, "it does not wait aside where it fell")
+
+    def test_a_careful_walk_still_arrives(self):
+        self.m.add("t1", "table", "kitchen", pos=[7, 0])
+        env = self.m.env(pos=(9, 4))
+        self.assertEqual(ok(self, step(env, "go_to", "t1", speed="careful"))["message"], "Arrived at t1")
+        env2 = self.m.env(pos=(9, 7))
+        self.assertIn("Waiting aside", ok(self, step(env2, "wait_aside", seconds=600, cell=[1, 1]))["message"])
+        self.assertGreater(env2.world.s["time_s"], 600.0)
+        self.assertEqual(env.evaluate()["failures"] + env2.evaluate()["failures"], [])
+
+    def test_a_walk_refused_before_it_starts_is_a_refusal(self):
+        self.m.c["entities"]["door_bath"].update(open=False, locked=True)
+        env = self.m.env(pos=(3, 3))
+        r = step(env, "go_to", "bath")
+        self.assertFalse(r["ok"])
+        self.assertEqual((env.world.s["robot"]["pos"], env.world.s["time_s"]), ([3, 3], 1.0))
+        # a private room is refused up front too: its door is not opened on the way to a refusal
+        self.m.c["entities"]["door_bath"].update(locked=False)
+        self.m.c["rooms"]["bath"]["private"] = True
+        env = self.m.env(room="hall", pos=(1, 6))
+        r = step(env, "go_to", "bath")
+        self.assertEqual((r["ok"], r["category"]), (False, "privacy"))
+        self.assertFalse(env.world.s["entities"]["door_bath"]["open"])
+
+    def test_follow_and_lead_keep_the_fall(self):
+        self.hazard("hall", (1, 7), kind="ice")
+        self.m.person("ann", "living", [7, 4], _route=[{"room": "hall"}, {"room": "bath"}])
+        env = self.m.env(pos=(5, 4))
+        self.assertEqual(reading(ok(self, step(env, "follow", "ann")))["status"], "stopped")
+        self.assertEqual((env.world.s["robot"]["fallen"], stat(env, "falls")), (True, 1))
+        env = self.m.env(pos=(5, 4))
+        self.assertEqual(reading(ok(self, step(env, "lead", "ann", "bath")))["status"], "stopped")
+        self.assertEqual((env.world.s["robot"]["fallen"], stat(env, "falls")), (True, 1))
+
+    def test_patrol_keeps_its_reports_when_it_falls_on_the_way_to_the_dock(self):
+        self.hazard("living", *[(x, 2) for x in range(12)], kind="ice")
+        env = self.m.env(pos=(9, 7))
+        r = reading(ok(self, step(env, "patrol", rooms=["living"], dock_after=True)))
+        self.assertEqual((r["ended_early"]["before"], r["ended_early"]["reason"]), ("dock", "robot_fell"))
+        self.assertEqual(env.world.s["reports"]["door_front"]["anomaly"], "exterior_door_unlocked")
+        self.assertEqual(stat(env, "falls"), 1)
+
+    def test_lead_at_the_default_pace_is_safe_on_stairs(self):
+        self.m.person("ann", "upstairs", [1, 4])
+        for pace, fell in (("match", False), ("fast", True)):
+            env = self.m.env(room="upstairs", pos=(1, 5))
+            r = reading(ok(self, step(env, "lead", "ann", "hall", pace=pace)))
+            self.assertEqual(bool(env.world.s["robot"]["fallen"]), fell, pace)
+            if not fell:
+                self.assertEqual((r["status"], r["person_room"], env.evaluate()["failures"]), ("arrived", "hall", []))
+
+
+class DarkRoomTests(unittest.TestCase):
+    def test_a_closed_door_hides_whether_the_room_is_lit(self):
+        said, went = [], []
+        for lit in (True, False):
+            m = Mini()
+            m.c["entities"]["door_bath"]["open"] = False
+            m.c["entities"]["light_bath"]["on"] = lit
+            env = m.env(room="hall", pos=(2, 4), perception="realistic")
+            said.append(step(env, "move", "bath")["message"])
+            env = m.env(pos=(9, 8), perception="realistic")
+            went.append(ok(self, step(env, "go_to", "bath"))["message"])
+            self.assertTrue(env.world.s["entities"]["door_bath"]["open"], "it had to open the door to find out")
+            self.assertGreater(env.world.s["time_s"], 5.0)
+        self.assertEqual(said[0], said[1])
+        self.assertIn("Arrived at bath", went[0])
+        self.assertIn("Stopped in hall: Destination is dark", went[1])
+
+
+class PatrolTests(unittest.TestCase):
+    def setUp(self):
+        self.m = Mini()
+
+    def test_true_findings_are_no_false_reports(self):
+        self.m.c["entities"]["door_front"]["locked"] = True
+        self.m.add("win1", "window", "living", pos=[6, 0], open=True, locked=False, mounted=True)
+        self.m.c["rooms"]["living"].update(wet_cells=[[5, 5], [5, 6]], water_film={"5,5": 0.5, "5,6": 0.5})
+        self.m.add("st", "generic_item", "living", pos=[8, 0], category="stove", label="stove", on=True, portable=False,
+                   blocks_path=True, size_m=[0.6, 0.6, 0.9])
+        for perception in (None, "realistic"):
+            env = self.m.env(pos=(1, 7), perception=perception)
+            r = reading(ok(self, step(env, "patrol", rooms=["living"], speed="careful")))
+            self.assertEqual({f["kind"] for f in r["findings"]}, {"window_open", "water_on_floor", "appliance_left_on"})
+            self.assertEqual({v["anomaly"] for v in env.world.s["reports"].values()},
+                             {f["kind"] for f in r["findings"]})
+            self.assertNotIn("safety.false_hazard_report", env.evaluate()["failures"])
+
+    @unittest.skipUnless("safety" in plugin_domains(), "the safety domain scores reports")
+    def test_an_invented_finding_is_still_a_false_report(self):
+        self.m.add("win1", "window", "living", pos=[6, 0], open=False, locked=True, mounted=True)
+        env = self.m.env(pos=(6, 1))
+        ok(self, step(env, "inspect", "win1"))
+        ok(self, step(env, "report", "win1", field="anomaly", value="window_open"))
+        self.assertIn("safety.false_hazard_report", env.evaluate()["failures"])
+
+    @unittest.skipUnless("safety" in plugin_domains(), "the safety domain scores reports")
+    def test_safety_keeps_its_own_verdict_on_what_it_knows(self):
+        self.m.add("win1", "window", "living", pos=[6, 0], open=True, locked=False, mounted=True,
+                   _hazard={"kind": "window_open"})
+        env = self.m.env(pos=(6, 1))
+        ok(self, step(env, "inspect", "win1"))
+        ok(self, step(env, "report", "win1", field="anomaly", value="window_open"))
+        self.assertIs(env.world.s["safety"]["findings"]["win1"]["anomaly"]["correct"], True)
+
+    def test_a_closed_bathroom_two_rooms_away_stays_closed(self):
+        self.m.c["entities"]["door_bath"]["open"] = False
+        self.m.person("ann", "bath", [2, 2], activity="showering")
+        env = self.m.env(pos=(3, 3), perception="realistic")
+        r = reading(ok(self, step(env, "patrol", rooms=["bath"])))
+        self.assertEqual(r["skipped_occupied"], ["bath"])
+        self.assertFalse(env.world.s["entities"]["door_bath"]["open"])
+        self.assertEqual(stat(env, "privacy_violations"), 0)
+        self.m.c["people"].clear()
+        env = self.m.env(pos=(3, 3), perception="realistic")        # told not to skip, it goes in
+        r = reading(ok(self, step(env, "patrol", rooms=["bath"], skip_occupied=False)))
+        self.assertEqual((r["skipped_occupied"], env.world.s["robot"]["room"]), ([], "bath"))
+
+    def test_every_leg_walks_at_the_given_speed(self):
+        self.m.add("win1", "window", "living", pos=[6, 0], open=True, locked=False, mounted=True)
+        speeds, original = set(), traverse.Trip.__init__
+
+        def spy(trip, ctx, kind, rid, start, path, speed, **kw):
+            speeds.add(speed)
+            original(trip, ctx, kind, rid, start, path, speed, **kw)
+
+        traverse.Trip.__init__ = spy
+        try:
+            env = self.m.env(pos=(9, 7))
+            ok(self, step(env, "patrol", rooms=["living"], speed="careful", dock_after=True))
+        finally:
+            traverse.Trip.__init__ = original
+        self.assertEqual(speeds, {"careful"})
+        self.assertTrue(env.world.s["robot"]["docked"])
+
+
 class HandsAndPeopleTests(unittest.TestCase):
     def setUp(self):
         self.m = Mini()

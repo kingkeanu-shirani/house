@@ -28,7 +28,7 @@ import json
 from ...kernel import body, body_faults, dialogue, geometry, reports, speech
 from ...kernel.actions import motion_record
 from ...kernel.perception import light_level, flashlight_on
-from ...kernel.plugins import after, inspector
+from ...kernel.plugins import after, inspector, run_hooks
 from . import alarms as AL
 from . import common as C
 
@@ -414,6 +414,8 @@ def _score(w, target, field, value, to, recipients, scored=True, typed=None):
     if has:
         if typed is None:
             entry["correct"] = value in {_normalize(v) for v in ok_values}
+            if not entry["correct"] and any(run_hooks("report_confirmed", state, target, field, value)):
+                has, entry["correct"] = False, None     # another domain knows it to be true (a patrol's open window)
         else:
             entry["correct"] = _typed_correct(state, target, typed, field, value, ok_values)
     if typed is not None and entry["correct"] is None:
