@@ -45,9 +45,12 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     runs on. Six of them are a constant guess (G019, G020: always the same garment hung; G027: never look outside;
     G029: always refuse; G037, G038: always blame the same cord) and still succeed on the one branch where the guess
     happens to be right (G019 and G020 only with the spec's own perception); they fail on every other branch. None of
-    the 12 specs is HARDENED. At the standard level 10 are PROVISIONAL, mostly on battery (G3) and must-pass (G8)
-    debt, T-35efe739c7c779-01 is PENDING_REVIEW (an escape waits for review) and T-e262f715d0bd60-01 is FAIL (score
-    44). CI's `run_check.py run --all --seeds 41` passes all 12 on G1 and G2 there, at the quick level it uses on a
+    the 12 specs is HARDENED. At the standard level (measured 2026-12-22) 7 are PROVISIONAL, mostly on battery (G3)
+    and must-pass (G8) debt, T-35efe739c7c779-01 is PENDING_REVIEW (an escape waits for review) and 4 are FAIL:
+    T-e262f715d0bd60-01 (score 39), and T-123d987460eb2a-01, T-ba18cc4b56e89d-01 and T-dde0975c7a26b8-01 (59, 55, 52),
+    whose core trials alone use up the 600 s CPU cap of their tier, so no battery run is made (VERIFY_HARDENING 22.6).
+    The cap counts CPU time: on a faster machine T-dde0975c7a26b8-01 (635 s) may stay under it.
+    CI's `run_check.py run --all --seeds 41` passes all 12 on G1 and G2 there, at the quick level it uses on a
     forced seed (the same G1 and G2 as at standard for all 12, measured 2026-12-14). So CI's spec sample no longer
     runs the batteries and must-pass checks (S5) of any spec on any OS or Python; only the slow set's
     `tests/slow_spec_sample.py` does, in the slow job's 4 configurations, for an evenly spaced 6 schema-4 specs (6 of

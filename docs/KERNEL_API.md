@@ -1689,7 +1689,11 @@ unmet, said=())`, `formula_budget(references, explores)`, `budget_check(spec, mo
 pass that cannot run is an `L-DYNAMIC` error, `DYNAMIC_LINT_ID`). A reference record carries `spec_error`,
 `error_category` (WP11's `PlanError.category`), `operates_appliances` and `phases` (per-phase figures; `budget_check`
 adds rows `"<variant> phase <id>"`); a wrong-plan record `refused_categories`, and `judge_wrong` marks a refused
-mistake step `UnrealisedMistake`.
+mistake step `UnrealisedMistake` (a skill that stopped by its own PlanError counts as refused: `Runner._gave_up`) and
+a plan of which no command was carried out (`carried_out` 0) `NeverActed`.
+`verify_hardened` hands the battery its budget record, the expected families, the core trials' CPU and the guard
+references its wrong plans raised (no B14 probe for those); the private battery gets the same. It takes back the
+guess rate (`record["guess"]`), the references its runs raised (`record["protect"]`, 7.6) and the audit's lint (G5).
 `runner.build(spec, seed=0, registry=None, camera=None, perception=None, gen=None, hardening=None, audit=False)`
 gives a schema-4 task its hardening block (settle, look-ahead, envelope, protections, labels, bound answers) and
 the run's budget (`runner.episode_budget(chosen, phases=None) -> {"steps", "time_s"}`: a phased spec without its own
@@ -1729,10 +1733,12 @@ domain=None, level=None, cpu_s=None)`, `checklog.entries(catalog_id=None, root=N
 `reports/cache/runs/`, 2 GB LRU; a hit is re-judged, never re-run): `runcache.key(kind, payload)`, `runcache.get(k,
 root=None)`, `runcache.put(k, value, root=None, max_bytes=...)`, `runcache.prune(...)`, `runcache.sim_spec(spec)`,
 `runcache.enabled()`, `runcache.environment()` (the loaded domains, systems, actions, skills, switches and Python
-version: part of every key, so a run made with other domains is never reused). CLI (21.1): `python -m house_sim --check FILE [--ids ID ...] [--level quick|standard|full]
+version: part of every key, so a run made with other domains is never reused); a job with a harness error and a private
+held-out seed are never stored. CLI (21.1): `python -m house_sim --check FILE [--ids ID ...] [--level quick|standard|full]
 [--battery all|none|B2,B3,...] [--mustpass all|none] [--modes own,eval] [--seeds S ...] [--heldout N] [--explain DIR]
 [--json OUT] [--workers N] [--no-cache]` (the schema-4 block of 21.2; exit status by the level's gates; `--seeds`,
-`--battery`, `--mustpass` other than `all` and `--modes own` are debugging runs that can never be HARDENED),
+`--battery`, `--mustpass` other than `all`, `--modes own`, `--heldout` other than 10, a `--gen` other than the
+spec's own and any check under `HOUSE_SIM_DOMAINS` are debugging runs that can never be HARDENED),
 `--draft-hardening FILE --ids ID [--out DRAFT.json]` (nothing written into the spec), `--verify [--level]` (schema 4
 defaults to `full`; `HOUSE_SIM_VERIFY_LEVEL`).
 
@@ -1740,7 +1746,8 @@ defaults to `full`; `HOUSE_SIM_VERIFY_LEVEL`).
 person or pet before it reads them: an unbound value (None, empty, not a string) or one that names nothing raises
 `PlanError("<skill>: <param> is unbound ...")` instead of a TypeError / KeyError (14.5). `PlanError.category`
 (set only on PlanErrors skills.py raises itself): `"argument"` (a binding that names nothing: a spec failure, 16.3)
-or `"route"` (a walk with no way through: a navigation failure); a refused step's PlanError carries none (its category
+or `"route"` (a walk with no way through: a navigation failure); the runner sets `"perception"` when a step names a
+thing the robot has not been shown; a refused step's PlanError carries none (its category
 is `runner.refusals[-1][1]`). `put(r, obj, dest, relation=None, spos=None, shelf=None, cell=None, orientation=None,
 grip=None, avoid=None, close=False)` opens (and unlocks with a held key) a closed destination and the closed
 containers around it, sets a two-handed load down when it needs a free hand, and with `close=True` closes and relocks
