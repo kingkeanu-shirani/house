@@ -344,6 +344,21 @@ class ExtentTests(unittest.TestCase):
             ok(self, e.step("open", eid))
             self.assertTrue(ent(e, eid)["open"])
 
+    def test_wind_does_not_slam_a_door_that_is_wedged_open(self):
+        def run(wedged):
+            h = House()
+            h.c["weather"]["wind_mps"] = 12.0
+            h.mech("back_door", None, None, open=True, locked=False, latched=False)
+            h.add("wedge", "door_wedge", "table")
+            e = h.env(room="kitchen", pos=(6, 5), hold={"left": "wedge"})
+            if wedged:
+                ok(self, e.step("place", "wedge", cell=[6, 5]))
+                self.assertEqual("wedge", mech(e, "back_door").get("propped_by"))
+            ok(self, e.step("wait", seconds=1800))
+            return mech(e, "back_door").get("slams", 0)
+        self.assertEqual(0, run(True))
+        self.assertGreater(run(False), 0)
+
     def test_a_repaired_drawer_opens_by_its_handle(self):
         def house(**hidden):
             h = House()
