@@ -142,7 +142,6 @@
   "designated_for": "identity",
   "dishwasher_safe": "identity",
   "display": "process",
-  "dissolved_salt_g": "process",
   "divided": "identity",
   "drip_catch": "identity",
   "edge": {
@@ -578,7 +577,6 @@
   "contents_from",
   "damage",
   "damage.*",
-  "dissolved_salt_g",
   "fill_level",
   "food_air_model",
   "grease_g",

@@ -780,9 +780,6 @@ def dated(ctx, type, days, var="item", into=None, on=None, shelf=None, date_type
     return {var: eid}
 
 
-GROCERY_TEMPS = {"freezer": -12.0, "fridge": 7.0}
-
-
 @scenario_helper("food.groceries")
 def groceries(ctx, on, items, bags=2, frozen_temp_c=-12.0, chilled_temp_c=7.0):
     """Grocery bags on a counter; items is a list of type names. Returns bags, frozen, chilled, pantry lists and

@@ -841,10 +841,6 @@ def season(ctx):
         m["food"]["seasoned"] = seasoned
         for key, val in sorted((srec.get("contamination") or {}).items()):
             M.add_contam(w, t, key, val * 0.3)
-    if not M.food(trec) and trec.get("container") and float(trec.get("liquid_l", 0.0) or 0.0) > 0 and len(targets) == 0:
-        pass
-    if not targets and trec.get("container"):
-        w.mut(tid)["dissolved_salt_g"] = round(float(trec.get("dissolved_salt_g", 0.0)) + grams, 3)
     if spoon:
         for t in targets:
             M.contact(w, spoon, t, 0.3)

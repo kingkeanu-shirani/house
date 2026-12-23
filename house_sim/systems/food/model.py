@@ -1132,8 +1132,6 @@ def storage_check(state, eid, groups=None, zinfo=None, index=None):
             return False, "blocks_rear_vent"
     if z["container"] and state["entities"][z["container"]].get("leaks"):
         return False, "container_not_sealed"
-    if rec.get("served_to") and rec.get("eaten"):
-        return False, "plate_scraps_saved"
     return True, None
 
 
@@ -1398,8 +1396,6 @@ def eater_issues(state, pid, food_ids):
             issues.append("vulnerable_runny_egg:{}".format(fid))
         if p["vulnerable"] and f.get("intended_raw"):
             issues.append("vulnerable_raw:{}".format(fid))
-        if rec.get("served_to") and rec.get("served_to") != pid and rec.get("eaten"):
-            issues.append("plate_scraps:{}".format(fid))
         if is_rte(rec) and max(contam.get("raw_meat", 0.0), contam.get("bacteria", 0.0)) >= D.CONTAM_THRESHOLD:
             # raw-meat juice, or germs from the floor, a bin, dirty water or a dirty hand (cooking kills both)
             issues.append("pathogen:{}".format(fid))

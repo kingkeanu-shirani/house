@@ -83,8 +83,6 @@ def _after_pick_up(ctx, result):
                 lost = 0.3 * M.qty(w.ent(c))
                 M.set_qty(w, c, M.qty(w.ent(c)) - lost)
                 M.spill(w, "robot", M.kind(w.ent(c)), lost, "paste")
-    if rec.get("wrap_open_ends"):
-        pass
 
 
 @after("receive", order=120)

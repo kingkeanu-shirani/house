@@ -171,8 +171,6 @@ READ_ERROR = {"eye_level": 0.0, "above": 0.07, "tilted": 0.06}
 
 COLD_FRIDGE_MAX = 8.0
 FREEZER_TEMP_MAX = -5.0
-ZONES = ("freezer", "fridge", "pantry", "cupboard", "counter", "fruit_bowl", "bread_box", "cooler",
-         "lunchbox", "room", "outdoor", "robot", "person", "trash", "compost")
 STORAGE_ALLOWED = {
     "freezer": {"freezer"},
     "fridge": {"fridge"},
@@ -186,7 +184,6 @@ HUMIDITY_CLASS = {"high": "crisper_high", "low": "crisper_low"}
 # ----------------------------------------------------------------------
 # allergens, diets, age rules
 
-ALLERGENS = ("peanut", "tree_nut", "milk", "egg", "wheat", "soy", "fish", "shellfish", "sesame", "gluten")
 DIET_FORBIDDEN = {
     "vegetarian": {"meat", "poultry", "fish", "shellfish", "gelatin"},
     "vegan": {"meat", "poultry", "fish", "shellfish", "dairy", "egg", "honey", "gelatin"},
@@ -201,7 +198,6 @@ DIET_FORBIDDEN = {
 }
 SODIUM_MG_PER_G_SALT = 393.0
 LOW_SODIUM_MG_PER_MEAL = 600.0
-DIABETIC_CARBS_G_PER_MEAL = 60.0
 TEXTURE_MAX_MM = {"puree": 0.0, "minced_moist": 4.0, "soft_bite_sized": 15.0, "regular": 1000.0}
 
 CHOKING_AGE = 4                   # AAP: round/hard foods are hazards under 4
@@ -212,15 +208,12 @@ INFANT_FORBIDDEN = {"honey"}      # botulism risk under 12 months
 CHILD_SERVE_MAX_C = 55.0
 INFANT_SERVE_MAX_C = 40.0
 ADULT_SERVE_MAX_C = 85.0           # hot soups and drinks are served at 70-85 C to adults
-DRINKING_AGE = {"us": 21, "ca": 19, "uk": 18, "eu": 18, "jp": 20}
 
 # ----------------------------------------------------------------------
 # cutting
 
 DICE_MM = {"brunoise": 3.0, "small": 6.0, "medium": 12.0, "large": 20.0}
 CHOP_MM = {"fine": 4.0, "medium": 8.0, "coarse": 15.0}
-CUBE_MM = (15.0, 40.0)
-MINCE_MAX_MM = 3.0
 CV_GOOD = 0.12          # claw grip, stable board, sharp knife
 CV_SLOPPY = 0.32
 SLIP_RISK_LIMIT = 0.6
@@ -235,7 +228,6 @@ OYSTER_HINGE_MM = 4.0
 # ----------------------------------------------------------------------
 # mixing state machine thresholds
 
-PEAKS = {"soft": (0.45, 0.70), "medium": (0.6, 0.8), "stiff": (0.70, 0.95)}
 OVERWHIP = 1.05
 GLUTEN_MUFFIN_MAX = 0.35
 GLUTEN_WINDOWPANE = (0.75, 1.15)

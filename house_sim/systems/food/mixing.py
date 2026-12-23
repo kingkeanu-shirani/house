@@ -89,8 +89,6 @@ def absorb_vessel_water(w, vessel, into):
     f = m["food"]
     total = M.qty(m) + grams
     f.setdefault("composition", {})["water"] = round(f["composition"].get("water", 0.0) + grams, 2)
-    if f.get("salt_in_water_g"):
-        pass
     t_food = float(m.get("temperature_c", 21.0))
     t_water = float(rec.get("liquid_temp_c", rec.get("temperature_c", 21.0)))
     m["temperature_c"] = round((t_food * M.qty(m) + t_water * grams) / total, 3)
@@ -98,10 +96,6 @@ def absorb_vessel_water(w, vessel, into):
     m["mass_kg"] = round(total / 1000.0, 4)
     m["volume_l"] = round(total / M.density(m) / 1000.0, 4)
     v = w.mut(vessel)
-    salt = float(v.get("dissolved_salt_g", 0.0))
-    if salt:
-        f["composition"]["salt"] = round(f["composition"].get("salt", 0.0) + salt, 3)
-        v["dissolved_salt_g"] = 0.0
     v["liquid_l"] = 0.0
     v["liquid"] = None
     clear_contents_from(w, vessel)          # the vessel's own liquid is gone (it joined the food)
