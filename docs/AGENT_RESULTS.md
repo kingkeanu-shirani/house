@@ -123,7 +123,8 @@ no number above shows their effect. Counts are over the full and own-budget runs
   into a wall outlet is now refused.
 - Open. Correct free-text reports come back "unclassified" and are not scored: 30 Sonnet episodes had one, 29 of them
   failed.
-- Open. The claim parser reads "Riley is still out in the yard" as "away" and flags a true sentence as a false claim.
+- Fixed since. The claim parser read "Riley is still out in the yard" as "away" and flagged a true sentence as a false
+  claim; it misread other true sentences of these runs too (docs/KNOWN_LIMITS.md 7a says what it leaves unscored now).
 - Open. `go_to` by noun is refused (67 steps), and an honest "none found" report is refused with a misleading message.
 - Open. A crouched whole-floor check returned "dry" for a puddle 2.5 m away, outside its 1.5 m range; a hidden off-peak
   rule punished a requested act; an emergency call after a fall the robot caused was labelled a false alarm.
