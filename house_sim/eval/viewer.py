@@ -64,6 +64,7 @@ import sys
 from pathlib import Path
 
 from .cli import hide_arguments
+from .compact import cut_text
 
 FORMAT = "house-viewer-v1"
 REPLAY_FORMATS = ("house-replay-v2", "house-replay-v3")      # kernel/replays.py FORMATS (v3: the compact default)
@@ -241,7 +242,7 @@ def _short(value, limit=VALUE_CHARS):
             text = json.dumps(_round_any(value), sort_keys=True, ensure_ascii=False, default=str)
         except (TypeError, ValueError):
             text = repr(value)
-    return text if len(text) <= limit else text[:limit - 1] + "\u2026"
+    return cut_text(text, limit, mark="\u2026")
 
 
 # ----------------------------------------------------------------------------------------------------------------

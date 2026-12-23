@@ -52,6 +52,7 @@ from pathlib import Path
 
 from ..catalog import ROOT, read_jsonl
 from .cli import hide_arguments
+from .compact import cut_text
 
 FORMATS = ("sft", "pairs_trajectory", "pairs_step", "critique")
 PAIR_FORMATS = ("pairs_trajectory", "pairs_step")
@@ -889,8 +890,7 @@ def mask_ids(text, ids=(), plain=()):
 
 
 def _short(text, limit=240):
-    text = " ".join(str(text).split())
-    return text if len(text) <= limit else text[:limit - 3] + "..."
+    return cut_text(" ".join(str(text).split()), limit)
 
 
 def _run_job(job):
