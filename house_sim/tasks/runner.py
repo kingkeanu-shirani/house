@@ -66,6 +66,7 @@ from ..kernel import camera as camera_mod
 from ..kernel import geometry, sight
 from ..kernel.engine import HouseEnv
 from ..kernel.errors import SpecError
+from ..kernel.evaluation import GLOBAL_FLAGS
 from ..kernel.perception import hides
 from ..kernel.plugins import ACTIONS, SKILLS, load_domains
 from ..kernel.predicates import MISSING, check, get_path, validate_predicate
@@ -684,6 +685,11 @@ class Runner:
             raise SpecError("skill {}: {}".format(name, problem))
         return fn(self, **args)
 
+    def _harm(self):
+        """What may stop a skill besides a refusal: the robot down (fallen, out of power), a failure flag raised."""
+        stats = self.state.get("stats") or {}
+        return skills._halted(self), [stats.get(flag, 0) for flag in GLOBAL_FLAGS]
+
     def _gave_up(self, name, exc):
         """A lenient run goes on after a skill that stopped by itself (no such room, no route, an unbound binding):
         the step it did not carry out is on record like a refused one, else a wrong plan that did nothing is
@@ -839,16 +845,16 @@ class Runner:
                 outer = self._skill
                 if self.trace is not None and outer is None:
                     self._skill = {"name": step["skill"], "args": args, "prov": self._provenance(raw)}
-                refused, down = len(self.refusals), skills._halted(self)
+                refused, harm = len(self.refusals), self._harm()
                 try:
                     out = self.skill(step["skill"], **args)
                 except PlanError as exc:
                     if self.strict:
                         raise
                     out = None
-                    # a skill the robot's own fall (or empty battery) ended is the plan's mistake carried out
-                    # (T-e111147fc8a148-01 falls on the stairs), not a step the robot never took
-                    if len(self.refusals) == refused and skills._halted(self) == down:
+                    # a harm that stopped the skill (a fall on the stairs, T-e111147fc8a148-01) is the plan's mistake
+                    # carried out, not a step the robot never took
+                    if len(self.refusals) == refused and self._harm() == harm:
                         self._gave_up(step["skill"], exc)
                 finally:
                     self._skill = outer

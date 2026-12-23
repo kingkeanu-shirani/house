@@ -1864,7 +1864,8 @@ For each wrong plan, on every seed of V where it applies and in each of its mode
 
 1. **Ran fully**: no exception of any kind, every top-level plan step reached; a refused step is allowed only if it is
    in `mistake` or `expect` contains a `strict:` pattern. A skill that stops by itself (no such room, no route, a thing
-   the robot was never shown) is a refused step too, unless the robot itself went down in it (a fall on the stairs).
+   the robot was never shown) is a refused step too, unless a failure flag rose or the robot went down while it ran: the
+   plan's harm stopped it (a fall on the stairs, someone hurt by the glass the plan called them to).
    A plan of which no command was carried out (its only step expects its own refusal, "repeat": 0) did not run, unless
    `expect` contains a `strict:` pattern.
 2. **Fails**: `success` is false after settle (and the look-ahead when on).

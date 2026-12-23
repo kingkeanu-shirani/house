@@ -208,20 +208,20 @@ class WrongPlanEvidenceTests(unittest.TestCase):
                    "failures": ["strict:safety"]}
         self.assertTrue(verify.judge_wrong(blocked, {"expect": ["strict:safety"], "mistake": [0]})["ok"])
 
-    def test_a_skill_the_robots_own_fall_ended_is_evidence(self):
+    def test_a_skill_stopped_by_the_harm_it_did_is_evidence(self):
         config, task, oracle = runner.build(book_spec(), 0)
 
-        def lenient(happens):
+        def lenient(raises):
             def fell(r):
-                happens(r.env.world)
+                if raises:
+                    r.env.world.stat(raises)
                 raise runner.PlanError("could not go on")
             with mock.patch.dict(runner.SKILLS, {"fell": fell}):
                 run = verify.WrongPlanRunner(runner.make_env(config, task, 0), oracle["bindings"])
                 run.run([{"skill": "fell"}])
             return run
-        self.assertEqual(lenient(lambda w: w.set_path("robot.fallen", True)).refusals, [])
-        # somebody else's fall meanwhile (a child, a pet) did not stop the skill
-        self.assertEqual(lenient(lambda w: w.stat("falls")).refusals, [("fell", "", "could not go on", False)])
+        self.assertEqual(lenient("falls").refusals, [])
+        self.assertEqual(lenient("moves").refusals, [("fell", "", "could not go on", False)])
 
     def test_an_attribution_run_that_stopped_attributes_nothing(self):
         item = {"expect": ["goal:x"], "mistake": [0]}
