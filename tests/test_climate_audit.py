@@ -24,10 +24,6 @@ def someone(env, eid, **props):
     w.commit()
 
 
-def robot_share(env):
-    return (env.world.s.get("climate") or {}).get("robot_hazards") or {}
-
-
 class WindowBlameTests(unittest.TestCase):
     """What the robot does to a window counts by its direction: a stop fitted, a sash lowered or a window shut again takes
     no harm over; opening it further does."""
