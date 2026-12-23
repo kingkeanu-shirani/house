@@ -145,7 +145,7 @@ soap left on produce, a non-food-safe container, a melted utensil) makes the foo
 off a firm skin, never out of bread or a mushroom. `bacteria` on ready-to-eat food (the floor, a bin, dirty water)
 is an eater issue `pathogen:<id>` like raw-meat juice, not a status (germs wash off produce; cooking kills them).
 `glass_shards` (a glass used as a pounder, a dish that burst around the food) makes food `unsafe` for good (eater issue
-`glass:<id>`).
+`glass:<id>`); it goes along with that food, not to hands, tools or other food that touch it.
 
 `_food_status` is `unsafe` for food that is spoiled, time-abused, contaminated as above, from a bulging or leaking can (the
 drip of a thawing raw-meat pack is no damage), past its USE BY, past its days once opened, or a leftover older than
@@ -289,7 +289,7 @@ needed, `opened_on`, bulging cans spray, and so does a carbonated drink shaken l
 (stats below, charged to the robot), household rules (e.g. no sweets between meals); `person_eats` (extension point)
 -> the same checks and logs, no harm flag; `report` grading against truth (`_report_check`: `cooked` / `raw` and `done` by
 whether it was cooked through, `safe_to_eat_temp` by its temperature now, `expired` by its dates only, a typed count by
-the items its `of` names, no verdict when that word names no food); spoken suggestions logged; `wash`/`rinse`/`scrub` (produce cleaned, robot hands cleaned only with soap
+the items its `of` names (an apple pie is no apple), no verdict when that word names no food); spoken suggestions logged; `wash`/`rinse`/`scrub` (produce cleaned, robot hands cleaned only with soap
 and >= 20 s; rinsing raw poultry splashes contamination around the sink; washing produce with soap leaves a `chemical`
 mark that a plain rinse takes off a firm skin); `dry`; `pour`/`empty` fat to a drain;
 `label`/`apply_label` parse the label text (`food_label`, fixes `_date_label_late` / `_info_lost`); `wear`/`take_off`

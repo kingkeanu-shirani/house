@@ -198,6 +198,7 @@ def _after_open(ctx, result):
     if fizz > FIZZ_SPRAYS:
         lost = min(M.qty(rec), 120.0 * fizz)
         M.set_qty(w, eid, M.qty(rec) - lost)
+        m.pop("_shaken_s")                      # the pressure is gone: opened again it stays quiet
         M.spill(w, eid, M.kind(rec), lost, "liquid")
         C.witness(w, "can_sprayed", source=eid, size_m=0.2, visual="drink sprays", target=eid)
         C.post_notice(w, "hiss", source=eid)

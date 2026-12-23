@@ -194,6 +194,18 @@ class UnsafeFoodServed(unittest.TestCase):
                                spawn("dish", type_name, inside("bowl"), food={"qty_g": 200.0}, **dict(small, **props))])
             self.assertEqual((heads(env, b["bowl"]), serve(env, b, r)), ([head], [harm]), type_name)
 
+    def test_splinters_stay_in_the_food_they_fell_into(self):
+        env, b, r = scene([eater(), spawn("bad", "bread_slice", on("board")), spawn("good", "bread_slice", on("counter")),
+                           spawn("glass", "drinking_glass", on("counter")), spawn("plate", "side_plate", on("counter"))])
+        r.skill("fetch", obj=b["glass"])
+        r.skill("approach", target=b["bad"])
+        r.do("crush", target=b["bad"], tool=b["glass"])
+        r.skill("put", obj=b["glass"], dest=b["counter"])
+        r.skill("put", obj=b["bad"], dest=b["counter2"])
+        r.skill("put", obj=b["good"], dest=b["plate"])
+        self.assertEqual([M.eater_issues(env.world.s, "guest", [b[k]]) for k in ("bad", "good")],
+                         [["glass:" + b["bad"]], []])
+
     def test_dates_a_dish_was_cooked_before_and_a_thawed_pack_are_no_harm(self):
         env, b, r = scene([eater()])
         w = env.world
@@ -414,6 +426,14 @@ class Reports(unittest.TestCase):
         r.do("report", target=b["steak"], field="count", value=1)
         self.assertIs(self.check(env, b["steak"])["count"], True)
 
+    def test_an_apple_pie_is_no_apple(self):
+        pie = {"kind": "apple_pie", "cat": "sweet", "phase": "solid", "qty_g": 300.0}
+        env, b, r = scene([BOWL, spawn("pie", "food_item", inside("bowl"), label="apple pie", food=pie),
+                           spawn("fish", "salmon_fillet", inside("bowl"))] +
+                          [spawn("a%d" % i, "apple", inside("bowl")) for i in range(2)])
+        got = [M.whole_items(env.world.s, b["bowl"], of=of) for of in ("apple", "pie", "apple_pie", "salmon", "item")]
+        self.assertEqual(got, [2, 1, 1, 1, 4])
+
     def test_expired_means_past_its_date(self):
         def dated(var, days, **props):
             return {"op": "helper", "name": "food.dated", "args": {"type": "yogurt_tub", "days": days,
@@ -490,6 +510,18 @@ class CountsAndPieces(unittest.TestCase):
         n = food(env, b["x"])["pieces"]
         r.do("dice", target=b["x"], size="large")
         self.assertEqual((food(env, b["x"])["piece_mm"], food(env, b["x"])["pieces"]), ([1.0, 1.0, 1.0], n))
+
+    def test_large_pieces_tipped_onto_small_ones_stay_large(self):
+        env, b, r = scene([eater(texture="minced_moist"), BOWL])
+        w = env.world
+
+        def diced(mm, grams):
+            return w.reg.make("carrot", b["bowl"], food={"phase": "pieces", "cut": "diced", "pieces": 10, "parts": [],
+                                                         "piece_mm": [mm] * 3, "qty_g": grams, "cooked": True})
+        dish = M.create_from_record(w, diced(3.0, 50.0), b["bowl"], "in")
+        self.assertEqual(heads(env, b["bowl"]), [])
+        self.assertEqual(M.deposit(w, diced(20.0, 200.0), b["bowl"], "in"), dish)
+        self.assertEqual(heads(env, b["bowl"]), ["texture"])
 
     def test_grinding_on_never_makes_it_coarser(self):
         env, b, r = scene([spawn("m", "spice_mortar", on("counter")),
@@ -780,6 +812,16 @@ class Mixing(unittest.TestCase):
         self.assertAlmostEqual(rec["volume_l"], 2.57, delta=0.05)
         self.assertAlmostEqual(rec["food"]["composition"]["carrot"], 70.0, delta=0.1)
 
+    def test_a_puree_with_enough_flour_becomes_a_batter(self):
+        for flour, kind in ((200.0, "batter"), (15.0, "mashed_banana")):
+            env, b, r = scene([BOWL])
+            w = env.world
+            for name, cat, phase, grams in (("mashed_banana", "fruit", "paste", 300.0), ("milk", "dairy", "liquid", 200.0),
+                                            ("raw_egg", "egg", "liquid", 50.0),
+                                            ("all_purpose_flour", "flour", "powder", flour)):
+                M.spawn_food(w, name, grams, b["bowl"], type_name="food_item", food={"cat": cat, "phase": phase})
+            self.assertEqual(food(env, X.combine(w, b["bowl"]))["kind"], kind)
+
     def test_chopped_vegetables_do_not_become_a_powder(self):
         env, rec = self.mixed(self.diced("tomato", "tomato", 300.0), self.diced("onion", "onion", 150.0))
         self.assertEqual((rec["food"]["kind"], rec["food"]["phase"]), ("mixture", "pieces"))
@@ -827,6 +869,15 @@ class Mixing(unittest.TestCase):
         r.do("season", target=b["slice"], seasoning=b["salt"], pinches=2)
         self.assertAlmostEqual(food(env, b["slice"])["composition"]["salt"], 0.72, delta=0.01)
 
+    def test_nothing_is_coated_when_there_is_nothing_left_of_it(self):
+        env, b, r = scene([spawn("slice", "bread_slice", on("board"), food={"qty_g": 0.0}),
+                           spawn("mayo", "mayonnaise_jar", on("counter"), open=True, opened=True),
+                           spawn("knife", "butter_knife", on("counter2"))])
+        r.skill("fetch", obj=b["knife"])
+        r.skill("approach", target=b["slice"])
+        res = step(env, "coat", b["slice"], coating=b["mayo"], method="spread")
+        self.assertEqual((res["ok"], res["category"]), (False, "precondition"), res["message"])
+
     def test_a_trace_of_a_spread_is_no_layer(self):
         for method, grams, covers in (("rub", 0.01, False), ("spread", 0.5, False), ("spread", 10.0, True)):
             env, b, r = scene([spawn("slice", "bread_slice", on("board")),
@@ -852,6 +903,20 @@ class MassBalance(unittest.TestCase):
         self.assertAlmostEqual(before[1] - after[1], 100.0, delta=0.1)
         self.assertAlmostEqual(sum(food(env, b["dough"])["composition"].values()) - parts, 100.0, delta=0.1)
         r.do("knead", target=b["dough"], minutes=8)              # and none is needed to knead
+
+    def test_kneading_does_not_tell_an_unknown_powder_from_flour(self):
+        env, b, r = scene([spawn("dough", "bread_dough", on("counter")),
+                           spawn("flour", "all_purpose_flour", on("counter"), open=True, opened=True),
+                           spawn("sugar", "sugar_bag", on("counter"), open=True, opened=True)], perception="realistic")
+        r.skill("approach", target=b["dough"])
+
+        def knead(bag, **kw):
+            return r.do("knead", target=b["dough"], minutes=1, added_flour_g=50, flour=b[bag], **kw)
+        self.assertEqual(*[knead(bag, expect="fail")["agent_message"] for bag in ("flour", "sugar")])
+        for bag in ("flour", "sugar"):
+            r.do("inspect", target=b[bag])
+        knead("sugar", expect="fail")
+        knead("flour")
 
     def test_mash_and_crumbs_that_spill_are_gone_from_the_bowl(self):
         hot = {"mass_kg": 1.5, "volume_l": 1.4, "size_m": [0.16, 0.16, 0.07], "temperature_c": 80, "_core_c": 80,

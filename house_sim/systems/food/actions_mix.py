@@ -361,6 +361,7 @@ def knead(ctx):
     if added > 0:
         require(ctx.args.get("flour"), "Name the flour to work in (flour: an open bag or a bowl of it)", "argument")
         source, srec, _ = _source_food(ctx, ctx.args["flour"])
+        ctx.refuse_unidentified(source)         # the same refusal for sugar and flour nobody has told apart yet
         require(M.kind(srec) in X.FLOURS, "That is not flour", "argument")
         portion, added = M.take(w, source, added)
         require(added > 0, "There is no flour left in it", "precondition")
@@ -903,6 +904,7 @@ def coat(ctx):
         C.seconds(ctx, 15.0)
         return out
     tf = trec["food"]
+    require(M.qty(trec) > 0.01, "There is none left to coat", "precondition")
     units = max(1, int(tf.get("count", 1) or 1))
     pieces = max(units, int(tf.get("pieces", 1) or 1))
     if method == "spread":

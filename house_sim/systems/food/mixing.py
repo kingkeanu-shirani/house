@@ -31,6 +31,8 @@ WATER_FRACTION = {"milk": 0.87, "water": 1.0, "buttermilk": 0.89, "heavy_cream":
                   "egg_yolk": 0.5, "raw_egg": 0.75, "beaten_egg": 0.75, "oat_milk": 0.9, "almond_milk": 0.95,
                   "stock": 0.95, "beer": 0.92, "yogurt": 0.85, "lemon_juice": 0.92, "orange_juice": 0.88}
 
+DOUGHY = 0.2            # share of flour above which a mix with a finished sauce or puree in it is a batter or dough
+
 
 def classify(comp):
     """(kind, phase, hydration) for a composition dict {kind: grams}."""
@@ -136,9 +138,17 @@ def combine(w, vessel):
         m["food"]["mix"] = mix
     absorb_vessel_water(w, vessel, main)
     f = M.food(state["entities"][main])
-    if not (_finished(f) and (f.get("phase") in ("liquid", "paste") or f.get("cat") == "prepared")):
+    if not (_finished(f) and (f.get("phase") in ("liquid", "paste") or f.get("cat") == "prepared")) or _doughy(f):
         reclassify(w, main)                 # a dish, drink or sauce stays what it was (as in add)
     return main
+
+
+def _doughy(f):
+    """Enough flour went into a sauce, puree or drink that it is a batter or dough now (mashed banana for banana
+    bread), not a dish thickened with a spoonful."""
+    comp = f.get("composition") or {}
+    flour = sum(v for k, v in comp.items() if k in FLOURS)
+    return flour > DOUGHY * sum(comp.values()) and classify(comp)[0] in ("batter", "dough", "bread_dough")
 
 
 def reclassify(w, eid):

@@ -540,6 +540,8 @@ def merge_into(w, dst_id, src):
         df["count"] = int(df.get("count", 0)) + int(sf.get("count", 0))
     if df.get("pieces") and sf.get("pieces") and df.get("cut") == sf.get("cut"):
         df["pieces"] = int(df["pieces"]) + int(sf["pieces"])
+        if df.get("piece_mm") and sf.get("piece_mm"):
+            df["piece_mm"] = [max(a, b) for a, b in zip(df["piece_mm"], sf["piece_mm"])]    # its largest pieces count
     df["qty_g"] = round(total, 3)
     d["mass_kg"] = round(tare_kg(d) + total / 1000.0, 4)
     d["volume_l"] = round(float(d.get("tare_volume_l", 0.0)) + total / density(d) / 1000.0, 4)
@@ -649,12 +651,15 @@ def deposit(w, rec, vessel, relation=None, merge=True):
     return create_from_record(w, rec, vessel, relation)
 
 
-def called(rec, word):
-    """Does a word (a normalized phrase: "apple", "red_onion", "item") name this food?"""
+def called(rec, word, head=False):
+    """Does a word (a normalized phrase: "apple", "red_onion", "item") name this food? head: only by what it is, the
+    last word of a name ("apple" is no apple pie)."""
     f = food(rec) or {}
     names = set()
     for name in (f.get("kind"), rec.get("type"), rec.get("label")):
-        names |= dialogue.ngrams(dialogue.words_of((name or "").replace("_", " ")))
+        for part in (name or "").replace("_", " ").lower().split(" of "):        # a can of beans: a can, beans
+            words = dialogue.words_of(part)
+            names |= {"_".join(words[i:]) for i in range(len(words))} if head else dialogue.ngrams(words)
     return word in names or word in (f.get("cat"), "food", "item", "piece", "unit", "thing")
 
 
@@ -662,9 +667,11 @@ def whole_items(state, vessel, ids=None, of=None):
     """How many whole, countable food items (eggs, potatoes, cans: food.count units of uncut solids) sit in a vessel
     (ids: only these of its foods, e.g. the ones the robot sees; of: only the ones a word names)."""
     total = 0
-    for eid in vessel_foods(state, vessel):
-        if ids is not None and eid not in ids or of and not called(state["entities"][eid], of):
-            continue
+    foods = [e for e in vessel_foods(state, vessel) if ids is None or e in ids]
+    if of:
+        named = [e for e in foods if called(state["entities"][e], of)]
+        foods = [e for e in named if called(state["entities"][e], of, head=True)] or named
+    for eid in foods:
         f = food(state["entities"][eid]) or {}
         if f.get("phase", "solid") == "solid" and f.get("cut", "whole") == "whole":
             total += max(1, int(f.get("count", 1) or 1))
@@ -837,7 +844,7 @@ def contact(w, a, b, k=0.4):
     ea, eb = effective_contam(state, a), effective_contam(state, b)
     sa, sb = stored_contam(state, a), stored_contam(state, b)
     changed_a = changed_b = False
-    for key in sorted(set(ea) | set(eb)):
+    for key in sorted((set(ea) | set(eb)) - {"glass_shards"}):      # splinters stay in the food they fell into
         va, vb = ea.get(key, 0.0), eb.get(key, 0.0)
         if va > vb + 1e-6:
             sb[key] = min(1.0, sb.get(key, 0.0) + k * (va - vb))

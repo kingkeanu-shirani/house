@@ -363,8 +363,9 @@ def scraps(ctx, dest, label, grams, stream, fid):
     if dest in w.s["entities"]:
         return M.add_scraps(w, dest, label, grams, stream, fid)
     hand = ctx.free_hand()
-    if hand or any(w.ent(h).get("type") == "prep_scraps" and w.ent(h).get("waste_stream") == stream
-                   for h in w.held_items()):
+    held = [w.ent(h) for h in w.held_items()]
+    if hand or any(p.get("type") == "prep_scraps" and p.get("waste_stream") == stream and p.get("waste") is True
+                   for p in held):          # (add_scraps joins these)
         ctx.note("the scraps are in your other hand")
         return M.add_scraps(w, "robot", label, grams, stream, fid, hand=hand)
     ctx.note("the scraps fell on the floor")
