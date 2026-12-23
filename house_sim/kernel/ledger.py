@@ -862,25 +862,25 @@ class Ledger(object):
         return self.diverges(key, after, tol)            # unknown writer (the stub): charged when it diverges
 
     def charged_soil(self, eid, before, after):
-        """The part of e's soil rise that counts against the robot (6.2): of each kind that rose, what the robot's own
-        writes added on balance, plus what a physical system added when the kind diverges from idle and one of that
-        system's writes is linked to the robot. What a person or pet tracked in is never the robot's, whoever wrote
-        last, and dirt the robot left stays its own when somebody adds to it."""
+        """The part of e's soil rise that counts against the robot (6.2): what its own writes added and nobody removed,
+        less what they cleaned off (a wipe that leaves streaks), plus what a physical system added of a kind that
+        diverges from idle when one of that system's writes is linked to the robot. What a person or pet tracked in is
+        never the robot's, whoever wrote last, and dirt the robot left stays its own when somebody adds to it."""
         total = soil_total(after)
         rise = total - soil_total(before)
         if rise <= SOIL_EPS:
             return 0.0
         if not getattr(self.log.writes, "subkeys", False):
             return rise if self.charged_field(eid, "soil", round(total, 6), key=("soil", eid), tol=SOIL_EPS) else 0.0
-        old, own = soil_kinds(before), 0.0
-        for kind, amount in sorted(soil_kinds(after).items()):
-            by = self.log.writes.soil_by(eid, kind)
-            added = max(0.0, by.get("robot", 0.0))
-            if by.get("physical", 0.0) > 0.0 and self.diverges(("soil", eid, kind), amount, SOIL_EPS) and \
+        old, new = soil_kinds(before), soil_kinds(after)
+        own = physical = 0.0
+        for kind, by in sorted(self.log.writes.soil_by(eid).items()):
+            rose = max(0.0, new.get(kind, 0.0) - old.get(kind, 0.0))
+            own += min(by.get("robot", 0.0), rose)
+            if by.get("physical", 0.0) > 0.0 and self.diverges(("soil", eid, kind), new.get(kind, 0.0), SOIL_EPS) and \
                     self.log.physically_linked(eid, "soil." + kind):
-                added += by["physical"]
-            own += min(added, max(0.0, amount - old.get(kind, 0.0)))
-        return min(rise, own)
+                physical += min(by["physical"], rose)
+        return min(rise, max(0.0, own) + physical)
 
     def charged_placement(self, eid, final):
         cls = self.log.placement_writer(eid)

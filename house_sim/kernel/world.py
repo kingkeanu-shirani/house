@@ -212,11 +212,11 @@ class WriterLog(Mapping):
     Each key keeps a short history (HISTORY_CAP entries): runs of one writer merge into one entry [class, name, t0, t,
     causes, seq], seq being the log's write order (ties in simulated time: several frames at one moment).
 
-    soil_by(rid, kind) -> {class: amount}: what the writers of each class added to one kind of soil, on balance."""
+    soil_by(rid) -> {kind: {class: amount}}: what the writers of each class added to each kind of soil, on balance."""
 
     def __init__(self):
         self.subkeys = True     # False for a log saved before sub-keys had entries (readers use the field's then)
-        self._soil = {}         # (eid, soil kind) -> {writer class: amount added on balance}
+        self._soil = {}         # eid -> {soil kind: {writer class: amount added on balance}}
         self._hist = {}         # (rid, field) -> [[cls, name, t0, t, causes or None], ...], oldest first
         self._fields = {}       # rid -> {field: None} (an insertion-ordered set)
         self._tail = {}         # (eid, field) -> [writer, t0, t, causes]: quiet writes not merged into _hist yet
@@ -307,7 +307,7 @@ class WriterLog(Mapping):
             elif tag == "c":
                 self._created[rec[1]] = (rec[2], rec[3], rec[4])
             elif tag == "s":
-                by = self._soil.setdefault((rec[1], rec[2]), {})
+                by = self._soil.setdefault(rec[1], {}).setdefault(rec[2], {})
                 by[rec[3]] = round(by.get(rec[3], 0.0) + rec[4], 9)
 
     def absorb_quiet(self, quiet):
@@ -411,9 +411,9 @@ class WriterLog(Mapping):
         entry = self._placement.get(eid)
         return clone(entry[1]) if entry is not None else None
 
-    def soil_by(self, rid, kind):
-        """{writer class: amount of this kind of soil its writes added to rid on balance (negative: cleaned off)}."""
-        return dict(self._soil.get((rid, kind), ()))
+    def soil_by(self, rid):
+        """{soil kind: {writer class: amount its writes added to rid on balance (negative: cleaned off)}}."""
+        return clone(self._soil.get(rid) or {})
 
     def created_by(self, rid):
         """(class, name, t) of rid's creation during the episode, or None (it existed at the baseline)."""
@@ -428,7 +428,7 @@ class WriterLog(Mapping):
                          for (rid, field), entries in self._hist.items()],
                 "placement": [[eid, entry[0], entry[1]] for eid, entry in self._placement.items()],
                 "created": [[rid] + list(value) for rid, value in self._created.items()],
-                "soil": [[rid, kind, by] for (rid, kind), by in self._soil.items()]}
+                "soil": clone(self._soil)}
 
     @classmethod
     def load(cls, data):
@@ -447,8 +447,7 @@ class WriterLog(Mapping):
         log._seq = int(data.get("seq", 0) or 0)
         for row in data.get("created") or ():
             log._created[row[0]] = (row[1], row[2], row[3])
-        for rid, kind, by in data.get("soil") or ():
-            log._soil[(rid, kind)] = by
+        log._soil = clone(data.get("soil") or {})
         return log
 
 

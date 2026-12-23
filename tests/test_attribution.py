@@ -497,8 +497,17 @@ class SubKeyWriterTests(unittest.TestCase):
         self.soil(env, "volition", "mud", 0.5)
         self.soil(env, "robot", "mud", -0.3)
         self.assertEqual(self.charged(env), [])
+        self.soil(env, "robot", "streaks", 0.1)                         # the wipe leaves streaks: still cleaner
+        self.assertEqual(self.charged(env), [])
         self.soil(env, "robot", "mud", 0.4)                             # now it brought more than it took away
         self.assertEqual(self.charged(env), ["house.soiled:rug_1"])
+
+    def test_the_robots_dirt_that_somebody_removed_does_not_count_for_somebody_elses(self):
+        env = self.house()
+        self.soil(env, "robot", "grease", 0.3)
+        self.soil(env, "volition", "grease", -0.3)
+        self.soil(env, "volition", "mud", 0.3)
+        self.assertEqual(self.charged(env), [])
 
     def test_dirt_a_physical_system_brought_counts_only_when_linked_to_the_robot(self):
         for cause, expected in (("lamp_1", ["house.soiled:rug_1"]), ("light_hall", [])):
@@ -520,7 +529,7 @@ class SubKeyWriterTests(unittest.TestCase):
         self.soil(env, "volition", "grease", 0.1)
         again = WriterLog.load(json.loads(json.dumps(env.writes.dump())))
         self.assertEqual(again.dump(), env.writes.dump())
-        self.assertEqual(again.soil_by("rug_1", "grease"), {"robot": 0.6, "volition": 0.1})
+        self.assertEqual(again.soil_by("rug_1"), {"grease": {"robot": 0.6, "volition": 0.1}})
         old = dict(env.writes.dump(), format="house-writes-v1")         # a save from before the sub-keys
         old["hist"] = [row for row in old["hist"] if "." not in str(row[1])]
         old.pop("soil")

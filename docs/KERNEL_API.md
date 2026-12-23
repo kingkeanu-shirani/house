@@ -1588,7 +1588,7 @@ predicates read it, 8.2); `@settings_skill(field, fn=None, types=None)` and `set
 `phase_done`, physics the robot arranged), `physical` (physical systems, the settle pass, perception updates),
 `volition` (volition systems, scheduled events, phase starts, reactions to the robot's sounds) or `setup`;
 `history`, `last`, `causes`, `wrote`, `robot_wrote`, `robot_placement(eid)`, `created_by`. Each changed key of an
-entity's dict field has an entry of its own (`"settings.temp_c"`), and `soil_by(eid, kind) -> {class: amount}` says
+entity's dict field has an entry of its own (`"settings.temp_c"`), and `soil_by(eid) -> {kind: {class: amount}}` says
 what each writer class added to a kind of soil on balance. `w.writing(cls, name=None,
 cause=None)` (context manager), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
 `env.robot_attributable(rid, field=None, t=None, causes=None)` follows a physical write's causes back to the robot.
