@@ -45,7 +45,8 @@ def room_bounds(w, rid):
 OFFERED_PARTS = ("handle", "grip", "base")       # what keeps a hot or sharp thing away from the hand that takes it
 # type families that have a handle although their records do not say so, and what in them has none
 HANDLED_FAMILIES = frozenset(("hand_tool", "garden_tool", "cleaning_tool", "kitchen_tool", "vacuum_cleaner",
-                              "clothes_iron", "french_press", "mug", "liquid_measuring_cup"))
+                              "clothes_iron", "hair_dryer", "french_press", "water_carafe", "mug", "sippy_cup",
+                              "liquid_measuring_cup", "car_wash_bucket", "mop_bucket", "laundry_basket"))
 NO_HANDLE = frozenset(("chamois", "cheesecloth", "compressed_air_can", "cotton_rag", "disinfecting_wipes",
                        "drying_towel", "jigger", "melamine_sponge", "microfiber_cloth", "non_scratch_sponge",
                        "paper_towel_roll", "pumice_stone", "sanding_block", "scouring_pad", "spike_aerator_shoes",
@@ -433,9 +434,9 @@ def require_movable(ctx, eid):
 
 
 def require_edge_lift(ctx, eid, hands):
-    """Tilting, righting or laying down a thing that stands on the floor lifts one edge of it: half its weight, within
-    what both hands lift. A piece whose edge is more than one hand can lift takes `hands` free hands (1: tipped back
-    against the arm; 2: carried over), a lighter one is nudged with what the robot holds."""
+    """Tilting, righting, laying down or turning over a thing that is not held lifts one edge of it: half its
+    weight, within what both hands lift. A piece whose edge is more than one hand can lift takes `hands` free hands
+    (1: tipped back against the arm; 2: carried over), a lighter one is nudged with what the robot holds."""
     w = ctx.w
     half = C.subtree_mass(w, eid) / 2.0
     require(half <= kbody.capacity_kg(w.s, "both", eid) + 1e-9, "Too heavy to tilt safely; get help", "capability")
@@ -1454,10 +1455,23 @@ def _default_feature(rec):
     return "front"
 
 
-LEVEL = (None, "upright", "flat")       # orientations a thing can carry something on top in
+LEVEL = (None, "upright", "flat", "rotated")     # orientations a thing can carry something on top in
 
 
-def _turn_out(ctx, eid, orientation):
+def turned(ctx, eid, orientation):
+    """What turning eid to `orientation` costs, whichever verb turns it (set_orientation, arrange, core place): the
+    liquid an open container cannot hold that way (common.tip_spill_l; the open_spill law spills it at settle once it
+    is active, but it does not know every orientation), then what it holds (turn_out)."""
+    w = ctx.w
+    rec = w.ent(eid)
+    under = rec.get("location")
+    if orientation in C.LIES_AS or not C.kernel_owns("open_spill"):
+        C.spill_liquid(w, eid, C.tip_spill_l(rec, orientation), C.room_of(w, eid),
+                       onto_surface=under if under in w.s["entities"] else None)
+    turn_out(ctx, eid, orientation)
+
+
+def turn_out(ctx, eid, orientation):
     """What eid holds as it is turned to `orientation`: what stands on it comes off, an open container laid over drops
     its contents, and unpadded glass breaks in a this-side-up box turned upside down."""
     w = ctx.w
@@ -1486,8 +1500,11 @@ def flip(ctx):
     eid = ctx.args["target"]
     rec = ctx.obj(eid, touch=True)
     require(rec.get("portable") or rec.get("flippable") or C.is_kind(rec, "mattress", "cushion"), "It cannot be turned over")
-    require(not rec.get("location") in w.s["rooms"] or C.subtree_mass(w, eid) <= kbody.capacity_kg(w.s, "both", eid) * 1.5,
-            "Too heavy to turn over alone; get help", "capability")
+    if rec.get("location") in w.s["rooms"]:
+        require(C.subtree_mass(w, eid) <= kbody.capacity_kg(w.s, "both", eid) * 1.5,
+                "Too heavy to turn over alone; get help", "capability")
+        require_movable(ctx, eid)
+        require_edge_lift(ctx, eid, 2)
     if rec.get("food") or C.is_kind(rec, "food"):
         hot = C.num(rec.get("temperature_c"), 21.0) > 50.0 or C.num(w.ent(rec["location"]).get("temperature_c"), 21.0) > 50.0 if rec.get("location") in w.s["entities"] else False
         if hot:
@@ -1499,7 +1516,7 @@ def flip(ctx):
     knocked = _sweep_knock(ctx, eid, max(w_, d_) / 2.0, careful=w.robot.get("speed_mode") == "careful")
     if not C.container_closed(rec) and C.num(rec.get("liquid_l")) > 0:
         C.spill_liquid(w, eid, C.num(rec["liquid_l"]), rid)
-    _turn_out(ctx, eid, "upside_down")
+    turn_out(ctx, eid, "upside_down")
     m = w.mut(eid)
     m["face_up"] = "B" if rec.get("face_up", "A") == "A" else "A"
     m["flipped_at_s"] = w.s["time_s"]
@@ -1542,20 +1559,13 @@ def set_orientation(ctx):
     require(orientation, "Name an orientation", "argument")
     current = rec.get("orientation") or "upright"
     rid = C.room_of(w, eid)
-    if rec.get("location") in w.s["rooms"] and orientation != current:
-        require_movable(ctx, eid)
+    if orientation != current and not ctx.holding(eid):
+        if rec.get("location") in w.s["rooms"]:
+            require_movable(ctx, eid)
         require_edge_lift(ctx, eid, 2)
     m = w.mut(eid)
     if orientation != current and not (orientation in LEVEL and current in LEVEL):
-        # the liquid an open container cannot hold that way (phys.liquids.tip_spill_l: a wide mouth loses all of it on
-        # its side, a narrow neck keeps what lies below it), standing on its edge as on its side: this domain's copy of
-        # the open_spill law, which spills it at settle once it is active (it does not know on_edge)
-        lying = "on_side" if orientation == "on_edge" else orientation
-        spill = C.tip_spill_l(rec, lying) if lying != orientation or not C.kernel_owns("open_spill") else 0.0
-        under = rec.get("location")
-        if spill > 0:
-            C.spill_liquid(w, eid, spill, rid, onto_surface=under if under in w.s["entities"] else None)
-        _turn_out(ctx, eid, orientation)
+        turned(ctx, eid, orientation)
     if orientation == "upright" and current in ("on_side", "upside_down") and C.num(rec.get("liquid_l")) > 0 and not C.container_closed(rec):
         if ctx.args.get("method") == "lift_top":
             C.spill_liquid(w, eid, C.num(rec["liquid_l"]) * 0.3, rid, onto_surface=rec.get("location") if rec.get("location") in w.s["entities"] else None)

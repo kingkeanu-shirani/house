@@ -32,6 +32,7 @@ from ...kernel.phys import contain, impact as kimpact, statics as kstatics, ther
 from ...kernel.plugins import after, before, hook
 from ..core import check_discard, release_from_hands, support_failed, type_props
 from . import common as C
+from .motion import LEVEL, turn_out
 
 BOX_BOTTOM_RATING = {"H": 30.0, "double": 30.0, "strip": 15.0, "L": 15.0, "none": 4.0}
 SUPPORTED_GRIPS = ("underneath", "scoop", "two_hand")   # the load rests on the hands: handles and bottoms carry nothing
@@ -469,6 +470,8 @@ def _after_place(ctx, result):
     if eid in ctx.w.s["entities"] and ctx.w.ent(eid).get("relation") == "hung":
         _check_hook_load(ctx, eid)
     if eid in ctx.w.s["entities"]:
+        if ctx.args.get("orientation") not in LEVEL:
+            turn_out(ctx, eid, ctx.args["orientation"])      # (core place has poured out the liquid)
         after_placement(ctx, eid, kernel_setdown=True)
         if ctx.args.get("relation") in (None, "on") and ctx.w.ent(eid).get("relation") == "on":
             parent = ctx.w.s["entities"].get(ctx.w.ent(eid).get("location"))

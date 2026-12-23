@@ -21,12 +21,14 @@ Models (P-approx):
   flat after its seams are open, pressing air out; crushing full packages or pressurised cans
   is a hazard.
 """
+import math
 
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
+from ...kernel.phys import liquids as kliquids
 from ...kernel.plugins import hook
-from ..core import add_soil, release_from_hands
+from ..core import add_soil, is_waste_container, release_from_hands
 from . import common as C
 from .records import uncovered, unwrapped
 
@@ -708,6 +710,19 @@ def remove_label(ctx):
 # ----------------------------------------------------------------------------------
 # squeeze / tear
 
+DAB_L = 0.05        # what stays on a thing that is no vessel (a bun, a sponge, a table) of what is squeezed onto it
+
+
+def _stays_on_l(w, dest):
+    """Litres of something squeezed onto dest that stay there, the rest runs off it: a drain or a waste bin takes
+    all, an open vessel what it has room for, anything else a dab (counting what was squeezed onto it before)."""
+    rec = w.ent(dest)
+    if rec.get("drain") or rec.get("toilet") or is_waste_container(rec) and not C.container_closed(rec):
+        return math.inf
+    room = C.num(rec.get("capacity_l")) - C.num(rec.get("liquid_l")) if kliquids.holds_liquid(w.s, dest) else DAB_L
+    return max(0.0, room - sum(C.num(ml) for _, ml in sorted((rec.get("dispensed") or {}).items())) / 1000.0)
+
+
 @action("squeeze", params={"target": "entity", "amount_ml": {"type": "number", "optional": True, "min": 0.0},
                            "force_n": {"type": "number", "default": 30.0, "min": 0.0, "max": 400.0},
                            "destination": "?entity"},
@@ -748,12 +763,15 @@ def squeeze(ctx):
             under = rec.get("location")
             C.spill_liquid(w, eid, got, C.room_of(w, eid), onto_surface=under if under in w.s["entities"] else None)
         else:
+            require(dest != eid, "Squeeze it onto something else", "argument")
             ctx.obj(dest, touch=True)
-            w.mut(eid)["liquid_l"] = round(C.num(rec.get("liquid_l")) - got, 4)
+            stays = min(got, _stays_on_l(w, dest))
+            C.spill_liquid(w, eid, got - stays, onto_surface=dest)
+            w.mut(eid)["liquid_l"] = round(C.num(w.ent(eid).get("liquid_l")) - stays, 4)
             dm = w.mut(dest)
             dm["dispensed"] = dict(dm.get("dispensed") or {})
             name = rec.get("liquid", "product")
-            dm["dispensed"][name] = round(C.num(dm["dispensed"].get(name)) + got * 1000.0, 1)
+            dm["dispensed"][name] = round(C.num(dm["dispensed"].get(name)) + stays * 1000.0, 1)
         return "Dispensed {:.0f} ml".format(got * 1000.0)
     if rec.get("flattenable") or rec.get("collapsible") or C.is_kind(rec, "box", "carton", "paper_bag", "envelope", "packaging"):
         from .stacking import contents

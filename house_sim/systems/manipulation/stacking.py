@@ -41,6 +41,7 @@ from ...kernel.plugins import hook
 from ..core import check_discard, place_item, release_from_hands, shelf_index, support_failed, take_hold
 from . import common as C
 from .handling import after_placement, edge_margin, require_unoccupied
+from .motion import LEVEL, turned
 from .records import INSERT_FIELDS, STACK_FIELDS
 
 
@@ -1078,8 +1079,8 @@ def register_packed(ctx, eid, container, orientation=None):
     # unsealed liquids leak onto the contents when packed on their side or upside down (the kernel's tip rule while the
     # open_spill law is deferred; it spills them at settle once active) or squeezed into a soft-sided bag
     if C.num(rec.get("liquid_l")) > 0 and not C.container_closed(rec):
-        if orientation in ("on_side", "upside_down") and not C.kernel_owns("open_spill"):
-            C.spill_liquid(w, eid, C.tip_spill_l(dict(rec, orientation=orientation), orientation), onto_surface=container)
+        if orientation == "on_edge" or orientation in ("on_side", "upside_down") and not C.kernel_owns("open_spill"):
+            C.spill_liquid(w, eid, C.tip_spill_l(rec, orientation), onto_surface=container)
         elif orientation == "flat" or crec.get("soft_sided"):
             C.spill_liquid(w, eid, C.num(rec["liquid_l"]) * 0.5, onto_surface=container)
 
@@ -1319,7 +1320,7 @@ def arrange(ctx):
         require(dest == w.robot["room"], "You can only arrange things in the current room")
         _release_if_held(ctx, eid)
         place_item(ctx, eid, None, None, None, ctx.args.get("cell"), None, ctx.args.get("orientation"))
-        after_placement(ctx, eid)
+        _set_down(ctx, eid)
         if yaw is not None:
             w.mut(eid)["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
             w.mut(eid)["rot"] = C.rot_for_yaw(yaw)
@@ -1386,9 +1387,18 @@ def arrange(ctx):
     place_item(ctx, eid, dest, None, spos, None, None, ctx.args.get("orientation"))
     if yaw is not None:
         w.mut(eid)["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
-    after_placement(ctx, eid)
+    _set_down(ctx, eid)
     w.log_move(eid, "robot", dest)
     return "Arranged {} on {} at {}".format(eid, dest, w.ent(eid).get("spos"))
+
+
+def _set_down(ctx, eid):
+    """after_placement of a thing arranged in an `orientation`: on its side, its edge or upside down it first loses what
+    it cannot hold that way, as set_orientation has it."""
+    orientation = ctx.args.get("orientation")
+    if orientation not in LEVEL:
+        turned(ctx, eid, orientation)
+    after_placement(ctx, eid)
 
 
 def _release_if_held(ctx, eid):

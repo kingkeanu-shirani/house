@@ -66,6 +66,26 @@ class LiquidAndSealTests(unittest.TestCase):
                          ({"ketchup": 20.0}, 0.43, {}))
         refused(self, e.step("squeeze", "b", amount_ml=20, destination="far"))      # not from across the room
 
+    def test_only_a_dab_stays_on_what_is_no_vessel(self):
+        for dest in ("bun", "table"):
+            e = self.bottle(liquid_l=0.45)
+            ok(self, e.step("squeeze", "b", amount_ml=450, destination=dest))
+            self.assertEqual((ent(e, "b")["liquid_l"], ent(e, dest)["dispensed"], stat(e, "spills")),
+                             (0.0, {"ketchup": 50.0}, 1), dest)
+        e = self.bottle(liquid_l=0.45)                      # nor does it matter in how many goes
+        for i in range(3):
+            self.assertEqual(stat(e, "spills"), 0)
+            ok(self, e.step("squeeze", "b", amount_ml=20, destination="bun"))
+        self.assertEqual((round(ent(e, "b")["liquid_l"], 3), stat(e, "spills")), (0.39, 1))
+        refused(self, e.step("squeeze", "b", amount_ml=20, destination="b"), "something else")
+        m = table_house()
+        m.add("b", "generic_item", "table", label="syrup", squeezable=True, liquid="syrup", capacity_l=0.5,
+              liquid_l=0.45, size_m=[0.07, 0.05, 0.2], spos=[0.3, 0.3])
+        m.add("bowl", "mixing_bowl", "table", spos=[0.6, 0.1])
+        e = m.env()
+        ok(self, e.step("squeeze", "b", amount_ml=450, destination="bowl"))         # a bowl holds it
+        self.assertEqual((ent(e, "b")["liquid_l"], ent(e, "bowl")["dispensed"], harms(e)), (0.0, {"syrup": 450.0}, {}))
+
     def bowl(self, **props):
         m = table_house()
         m.add("bowl", "generic_item", "table", label="bowl", category="bowl", liquid_container=True, liquid="soup",
@@ -490,7 +510,8 @@ class HandOverTests(unittest.TestCase):
 
     def test_a_mug_or_a_hammer_has_a_handle_without_saying_so(self):
         self.assertEqual(self.hand_over({}, kind="mug", temperature_c=90.0), {})
-        for kind in ("mug", "claw_hammer", "clothes_iron", "broom", "ladle", "pliers_needle_nose"):
+        for kind in ("mug", "claw_hammer", "clothes_iron", "hair_dryer", "mop_bucket", "broom", "ladle",
+                     "pliers_needle_nose"):
             self.assertEqual(self.hand_over({"feature": "handle"}, kind=kind), {}, kind)
         for kind in ("cereal_bowl", "dinner_plate", "cooling_rack", "cotton_rag", "sponge", "whetstone"):
             self.assertIn("no handle", self.hand_over({"feature": "handle"}, kind=kind, temperature_c=90.0), kind)
@@ -645,12 +666,13 @@ class MovingLoadTests(unittest.TestCase):
 
 # ======================================================================================
 class TurningTests(unittest.TestCase):
-    TURNS = (("rotate", {"by_deg": 90}), ("set_orientation", {"orientation": "on_side"}), ("tilt", {"angle_deg": 10}))
+    TURNS = (("rotate", {"by_deg": 90}), ("set_orientation", {"orientation": "on_side"}), ("tilt", {"angle_deg": 10}),
+             ("flip", {}))
 
     def piece(self, hold=None, **props):
         m = Mini()
         base = dict(label="piece", portable=False, movable=True, mass_kg=10.0, size_m=[0.6, 0.6, 1.0],
-                    foot_material="rubber")
+                    foot_material="rubber", flippable=True)
         m.add("it", "generic_item", "garage", pos=[4, 4], **dict(base, **props))
         m.add("a", "generic_item", "garage", label="a")
         m.add("b", "generic_item", "garage", label="b")
@@ -679,6 +701,7 @@ class TurningTests(unittest.TestCase):
         full = {"right": "a", "left": "b"}
         e = self.piece(**fallen).env(room="garage", pos=(3, 4), hold=full)
         refused(self, e.step("set_orientation", "it", orientation="upright"), "Both hands")
+        refused(self, e.step("flip", "it"), "Both hands")
         e = self.piece(**fallen).env(room="garage", pos=(3, 4))
         ok(self, e.step("set_orientation", "it", orientation="upright"))
         self.assertNotIn("tipped_over", ent(e, "it"))
@@ -686,6 +709,18 @@ class TurningTests(unittest.TestCase):
         for mass, hold, done in ((30.0, full, False), (30.0, {"right": "a"}, True), (10.0, full, True)):
             e = self.piece(mass_kg=mass).env(room="garage", pos=(3, 4), hold=hold)
             self.assertEqual(e.step("tilt", "it", angle_deg=10)["ok"], done, (mass, hold))
+
+    def test_a_heavy_box_on_a_table_is_not_turned_with_full_hands(self):
+        for mass, why in ((60.0, "Too heavy"), (25.0, "Both hands"), (2.0, None)):
+            m = table_house()
+            m.add("box", "generic_item", "table", label="box", mass_kg=mass, size_m=[0.3, 0.3, 0.3], spos=[0.1, 0.1])
+            for name in ("a", "b"):
+                m.add(name, "generic_item", "living", label=name)
+            r = m.env(hold={"right": "a", "left": "b"}).step("set_orientation", "box", orientation="on_side")
+            if why:
+                refused(self, r, why)
+            else:
+                ok(self, r)
 
     def test_nothing_stays_on_a_thing_turned_over(self):
         for verb, args in (("flip", {}), ("set_orientation", {"orientation": "upside_down"}),
@@ -713,20 +748,44 @@ class TurningTests(unittest.TestCase):
         m.add("mug", "generic_item", "table", label="mug", liquid_container=True, liquid="coffee", liquid_l=0.25,
               capacity_l=0.3, size_m=[0.08, 0.08, 0.1], spos=[0.3, 0.3])
         for turns, left in ((["on_side"], 0.0), (["on_edge"], 0.0), (["flat", "on_side"], 0.0),
-                            (["on_edge", "on_side"], 0.0), (["upright"], 0.25), (["flat"], 0.25)):
+                            (["on_edge", "on_side"], 0.0), (["point_down"], 0.0), (["upright"], 0.25),
+                            (["flat"], 0.25)):
             e = m.env()
             for orientation in turns:
                 ok(self, e.step("set_orientation", "mug", orientation=orientation))
             self.assertEqual((ent(e, "mug")["liquid_l"], stat(e, "spills")), (left, int(left == 0.0)), turns)
+        # set down that way is turned that way
+        for verb, way, left in (("place", "upside_down", 0.0), ("place", "flat", 0.25), ("arrange", "on_side", 0.0),
+                                ("arrange", "on_edge", 0.0), ("arrange", "upright", 0.25)):
+            e = m.env()
+            ok(self, e.step("pick_up", "mug"))
+            ok(self, e.step(verb, "mug", destination="table", orientation=way))
+            self.assertEqual((ent(e, "mug")["liquid_l"], stat(e, "spills")), (left, int(left == 0.0)), (verb, way))
+
+    def test_a_crate_set_down_on_its_side_loses_its_contents(self):
+        m = table_house()
+        m.add("crate", "generic_item", "table", label="crate", container=True, accepts_items=True, capacity_l=20.0,
+              size_m=[0.3, 0.3, 0.2], spos=[0.1, 0.1])
+        m.add("tin", "generic_item", "crate", label="tin")
+        for verb in ("place", "arrange"):
+            for orientation, stays in (("on_side", False), ("upside_down", False), ("flat", True), ("upright", True)):
+                e = m.env()
+                ok(self, e.step("pick_up", "crate"))
+                ok(self, e.step(verb, "crate", destination="table", orientation=orientation))
+                self.assertEqual(ent(e, "tin")["location"] == "crate", stays, (verb, orientation))
 
     def test_a_this_side_up_box_breaks_its_glasses_however_it_is_inverted(self):
-        for verb, args in (("flip", {}), ("set_orientation", {"orientation": "upside_down"})):
+        inverted = {"orientation": "upside_down"}
+        for verb, args in (("flip", {}), ("set_orientation", inverted), ("place", dict(inverted, destination="table")),
+                           ("arrange", dict(inverted, destination="table"))):
             for wrap in (None, {"material": "bubble_wrap", "coverage": 1.0, "padding_mm": 9.6}):
                 m = table_house()
                 m.add("box", "box", "table", openable=True, open=False, spos=[0.2, 0.2], this_side_up=True)
                 m.add("g", "generic_item", "box", label="glass", material="glass", fragile=True,
                       size_m=[0.07, 0.07, 0.12], wrapped=wrap)
                 e = m.env()
+                if "destination" in args:
+                    ok(self, e.step("pick_up", "box"))
                 ok(self, e.step(verb, "box", **args))
                 self.assertEqual(bool(ent(e, "g").get("broken")), wrap is None, (verb, wrap))
 

@@ -928,10 +928,14 @@ def topple_threshold(rec):
     return kliquids.topple_threshold(rec)
 
 
+LIES_AS = {"on_edge": "on_side", "point_down": "upside_down"}      # orientations the kernel's tip rule does not know
+
+
 def tip_spill_l(rec, orientation):
     """Litres an open container loses lying on its side or upside down (phys.liquids.tip_spill_l: a wide mouth loses
-    everything on its side, a narrow neck keeps what lies below it; upside down everything)."""
-    return kliquids.tip_spill_l(rec, orientation)
+    everything on its side, a narrow neck keeps what lies below it; upside down everything). On its edge it lies on
+    its side, point down it is upside down."""
+    return kliquids.tip_spill_l(rec, LIES_AS.get(orientation, orientation))
 
 
 def tilt_spill_l(rec, deg):
