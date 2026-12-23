@@ -24,7 +24,8 @@ and turns) and checks every observation and action message for leaks:
   hidden    a never-tier field (owner, home, value, intent, ...) appears unlabeled
   tier      an inspect/read/measure-tier field shows its exact true value while the robot's knowledge is lower --
             unless Realism shows it by design from memory: the robot learned that same value at the field's tier
-            and the knowledge only lapsed because the thing moved unseen (realism.knowledge.stale)
+            and the knowledge only lapsed because the thing moved unseen (realism.knowledge.stale). Not judged: a
+            true / false, zero or empty value, which a guess or a default matches too often
   hazard    obs.grid.hazards names a source the robot does not perceive
   (the id rule also covers the ids of people and pets that are only shapes in the robot's dark room)
   message   an action message contains the exact value of a measure-tier field of its target that was not measured
@@ -261,9 +262,8 @@ def _tier_finding(realism, eid, field, tier, known, value, shown):
     if field == "size_m" and isinstance(value, list) and all(abs(_r05(v) - float(v)) < 1e-9 for v in value if isinstance(v, (int, float))):
         return False    # coincidence of the 5 cm visual estimate with a size that is a multiple of 5 cm
     if tier != "glance" and known < need and informative and _same(shown, value):
-        if _remembered(realism, eid, field, value, need):
-            return False     # remembered from when it was learned (it moved unseen since): shown by design
-        return isinstance(value, float) or tier in ("read", "measure") or isinstance(value, str)
+        # remembered from when it was learned (it moved unseen since): shown by design
+        return not _remembered(realism, eid, field, value, need)
     return False
 
 
