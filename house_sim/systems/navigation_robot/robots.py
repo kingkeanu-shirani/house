@@ -1,18 +1,21 @@
 """Other household robots: robot vacuums, vacuum-mops and mowers (fidelity S state machine with
 G floor encounters).
 
-rv = {state: docked|cleaning|returning|stuck|error|idle, battery in battery_level (0..1),
+rv = {state: docked|cleaning|paused|returning|stuck|error|dead|idle, battery in battery_level (0..1),
       bin_fill 0..1 (0.45 L bin), brush_hair / side_brush_hair 0..1, mop, mop_tank_l,
       tank_liquid, mop_pad_wet, allowed_solutions, bumper_ok, error, stuck_reason, schedule
       [{at: "HH:MM", room}], run_room, dock, ingested [ids], aborted_runs, dock_zone_clear}
-Runs: started by core `start` (program clean/spot) or by its schedule. While cleaning it picks up
-floor dust/crumbs/hair (1.6 m2/min, 0.9 %/min battery), filling the bin (full bin -> error) and
+Runs: started by core `start` (program clean/spot) or by its schedule, held by `pause` (`start` goes on with it) and
+ended by `cancel`; the record's appliance runs along (set_running). A stuck robot starts nothing until it is freed
+(free_stuck_robot; clean_robot_brushes for a jammed brush): seating it on its dock does not untangle it. While cleaning it
+picks up floor dust/crumbs/hair (1.6 m2/min, 0.9 %/min battery), filling the bin (full bin -> error) and
 wrapping hair on the brushes. Encounters on its floor: cords tangle it and get chewed (the device
 is unplugged), socks jam the brush roll, small hard items are swallowed into the bin, fringed rugs
 stop it, and a wet mop drags water over rugs. It returns to its dock when done or below 15 % and
 can only dock when the dock's clearance zone (1.5 m in front, 0.5 m sides) is clear. A wet mop pad
 left on the dock over hardwood for 8 h damages the floor. Lifting it out of a normal run cancels
 the job.
+Levels are kept to LEVEL_DIGITS, so many short steps add up to what one long step does.
 A household robot announces itself (a `household_robot` notice from where it is, TIER1_SWEEP 6.1):
 "Error: ..." when it gets stuck, its bin is full, it cannot find its dock or its battery dies, and
 "Cleaning complete" when it docks after a run; one with an app (remote_status) also notifies the
@@ -25,11 +28,15 @@ import copy
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
+from ...kernel.phys import liquids
 from ...kernel.plugins import after, hook, system
 from . import common as C
 from . import hazards as H
 
 FORBIDDEN_TANK = ("bleach", "vinegar", "ammonia", "disinfectant", "soapy_water", "detergent", "oil", "alcohol", "chlorine")
+PLAIN_WATER = ("water", "tap_water", "filtered_water", "distilled_water", "ice_water")
+ENDED = ("idle", "docked", "stuck", "error", "dead")        # rv states with no run to pause or cancel
+LEVEL_DIGITS = 8        # rounding of the levels a run changes a little every substep (4 lost whole 1 s steps)
 
 
 def rv(rec):
@@ -44,6 +51,8 @@ def _set(w, eid, **fields):
     if "docked" in fields:
         # mirrored on the record: a robot seated on its dock is part of the dock, not a loose thing on the floor
         m["docked"] = bool(fields["docked"])
+    if fields.get("state") in ENDED:
+        set_running(w, eid, False)
     return data
 
 
@@ -114,18 +123,41 @@ def _room_area(state, rid):
     return max(1.0, float(size[0]) * float(size[1]))
 
 
+def set_running(w, eid, running):
+    """Keep the record's appliance (what core pause and cancel work) in step with the run: running, or idle."""
+    machine = w.s["entities"][eid].get("appliance") or {}
+    if not machine or (machine.get("state") in ("running", "paused")) == running:
+        return
+    seconds = C.num(((machine.get("programs") or {}).get(machine.get("program")) or {}).get("duration_s"), 3600.0)
+    w.mut(eid)["appliance"].update(state="running" if running else "idle", remaining_s=seconds if running else 0.0)
+
+
+def run_seconds(state, rid, data):
+    """How long a run of room rid takes the robot with rv record data (m2 per minute)."""
+    return round(_room_area(state, rid) / max(0.1, C.num(data.get("speed_m2_per_min"), 1.6)) * 60.0, 1)
+
+
 def start_run(w, eid, room=None, reason="start"):
     state = w.s
     rec = state["entities"][eid]
     rid = room or C.room_of(state, eid)
+    if rv(rec).get("stuck_reason"):
+        return                              # seated on its dock with a jammed brush: its schedule cannot start it
     if rec.get("location") not in state["rooms"]:
         _set(w, eid, state="error", error="not_on_floor")
         return
-    area = _room_area(state, rid)
-    data = rv(rec)
     _set(w, eid, state="cleaning", run_room=rid, docked=False, charging=False, error=None,
-         run_remaining_s=round(area / max(0.1, C.num(data.get("speed_m2_per_min"), 1.6)) * 60.0, 1), encounters_done=False)
+         run_remaining_s=run_seconds(state, rid, rv(rec)), encounters_done=False)
+    set_running(w, eid, True)
     C.log(w, "rv_started", robot=eid, room=rid, reason=reason)
+
+
+@hook("cycle_check:robot_vacuum")
+def _cycle_check(w, eid):
+    reason = rv(w.s["entities"][eid]).get("stuck_reason")
+    if reason == "brush_jammed":
+        return "Its brush is jammed; clean its brushes first"
+    return "It is stuck; free it first" if reason else None
 
 
 @hook("cycle_start:robot_vacuum")
@@ -145,6 +177,29 @@ def _cycle_complete(w, eid):
         _set(w, eid, state="returning")
 
 
+@after("pause", order=66)
+def _paused(ctx, result):
+    eid = ctx.args["target"]
+    if rv(ctx.w.ent(eid)).get("state") in ("cleaning", "returning"):
+        _set(ctx.w, eid, state="paused")
+
+
+@after("start", order=66)
+def _resumed(ctx, result):
+    """core start on a paused appliance goes on with its cycle (no cycle_start): so does the robot."""
+    eid = ctx.args["target"]
+    data = rv(ctx.w.ent(eid))
+    if data.get("state") == "paused":
+        _set(ctx.w, eid, state="cleaning" if C.num(data.get("run_remaining_s")) > 0 else "returning")
+
+
+@after("cancel", order=66)
+def _cancelled(ctx, result):
+    eid = ctx.args["target"]
+    if rv(ctx.w.ent(eid)).get("state") in ("cleaning", "paused", "returning"):
+        _set(ctx.w, eid, state="idle", run_remaining_s=0.0)
+
+
 @after("pick_up", order=66)
 def _picked(ctx, result):
     w = ctx.w
@@ -153,13 +208,10 @@ def _picked(ctx, result):
     data = rv(rec)
     if not data:
         return
-    if data.get("state") == "cleaning":
+    if data.get("state") in ("cleaning", "paused"):
         _set(w, eid, state="idle", aborted_runs=int(data.get("aborted_runs", 0)) + 1, docked=False, charging=False)
-        if (rec.get("appliance") or {}).get("state") in ("running", "paused"):
-            m = w.mut(eid)["appliance"]
-            m["state"], m["remaining_s"] = "idle", 0.0
         C.incident(w, "rv_job_cancelled", robot=eid)
-    elif data.get("docked"):
+    elif data.get("docked") or data.get("state") == "returning":
         _set(w, eid, docked=False, charging=False, state="idle")
 
 
@@ -248,8 +300,8 @@ def _clean_floor(w, eid, dt):
         v = C.num(soil.get(kind))
         if v <= 0:
             continue
-        take = round(v * eff * frac * 3.0, 4)
-        left = round(max(0.0, v - take), 4)
+        take = round(v * eff * frac * 3.0, LEVEL_DIGITS)
+        left = round(max(0.0, v - take), LEVEL_DIGITS)
         soil[kind] = left
         collected += take
         grams += C.soil_grams(kind, v - left, area)
@@ -259,13 +311,16 @@ def _clean_floor(w, eid, dt):
         w.mut(fid)["soil"] = soil
         # 6.5: what it lifts off the floor goes into its bin (an accepting sink for debris: the vacuum class)
         C.mess_flow(w, "debris", grams, C.floor_key(state, rid), ["entity", eid])
-        _set(w, eid, _bin_g=round(bin_grams(state["entities"][eid]) + grams, 3))
-    bin_fill = round(min(1.0, C.num(data.get("bin_fill")) + collected * 0.6 + 0.002 * dt / 30.0), 4)
-    brush = round(min(1.0, C.num(data.get("brush_hair")) + hair * 0.5 + 0.0005 * dt / 30.0), 4)
-    _set(w, eid, bin_fill=bin_fill, brush_hair=brush, side_brush_hair=round(min(1.0, C.num(data.get("side_brush_hair")) + hair * 0.3), 4),
-         cleaned_m2=round(C.num(data.get("cleaned_m2")) + C.num(data.get("speed_m2_per_min"), 1.6) * dt / 60.0, 2))
+        _set(w, eid, _bin_g=round(bin_grams(state["entities"][eid]) + grams, LEVEL_DIGITS))
+    bin_fill = round(min(1.0, C.num(data.get("bin_fill")) + collected * 0.6 + 0.002 * dt / 30.0), LEVEL_DIGITS)
+    brush = round(min(1.0, C.num(data.get("brush_hair")) + hair * 0.5 + 0.0005 * dt / 30.0), LEVEL_DIGITS)
+    _set(w, eid, bin_fill=bin_fill, brush_hair=brush,
+         side_brush_hair=round(min(1.0, C.num(data.get("side_brush_hair")) + hair * 0.3), LEVEL_DIGITS),
+         cleaned_m2=round(C.num(data.get("cleaned_m2")) + C.num(data.get("speed_m2_per_min"), 1.6) * dt / 60.0,
+                          LEVEL_DIGITS))
     if data.get("mop") and C.num(data.get("mop_tank_l")) > 0:
-        _set(w, eid, mop_tank_l=round(max(0.0, C.num(data.get("mop_tank_l")) - 0.004 * dt / 30.0), 4), mop_pad_wet=1.0)
+        left = max(0.0, C.num(data.get("mop_tank_l")) - 0.004 * dt / 30.0)
+        _set(w, eid, mop_tank_l=round(left, LEVEL_DIGITS), mop_pad_wet=1.0)
     if bin_fill >= 0.95:
         _set(w, eid, state="error", error="bin_full")
         C.incident(w, "rv_bin_full", robot=eid)
@@ -289,7 +344,7 @@ def try_dock(w, eid):
     m["location"], m["relation"], m["pos"] = drec["location"], "on", list(drec.get("pos") or [0, 0])
     powered = drec.get("plugged_in", True) is not False and (state.get("utilities") or {}).get("power", True)
     data = rv(state["entities"][eid])
-    _set(w, eid, state="docked", docked=True, charging=bool(powered), error=None, stuck_reason=None)
+    _set(w, eid, state="docked", docked=True, charging=bool(powered), error=None)
     announce(w, eid, "done")
     if C.is_type(drec, "auto_empty_dock") and C.num(data.get("bin_fill")) > 0:
         added = C.num(data.get("bin_fill")) * C.num(data.get("bin_capacity_l"), 0.45) / max(0.1, C.num(drec.get("bag_capacity_l"), 2.5))
@@ -361,7 +416,7 @@ def _tick_robot(w, eid, dt, tick, hour, prev_hour):
         drec = state["entities"].get(dock or "", {})
         powered = drec.get("plugged_in", True) is not False and (state.get("utilities") or {}).get("power", True)
         if powered and battery < 1.0:
-            w.mut(eid)["battery_level"] = round(min(1.0, battery + 0.015 * dt / 60.0), 4)
+            w.mut(eid)["battery_level"] = round(min(1.0, battery + 0.015 * dt / 60.0), LEVEL_DIGITS)
         if bool(data.get("charging")) != bool(powered):
             _set(w, eid, charging=bool(powered))
         if C.num(data.get("mop_pad_wet")) > 0.3 and data.get("mop"):
@@ -384,32 +439,31 @@ def _tick_robot(w, eid, dt, tick, hour, prev_hour):
                 start_run(w, eid, entry.get("room") if entry.get("room") in state["rooms"] else None, reason="schedule")
                 break
         return
+    if st in ("cleaning", "returning") and rec.get("location") not in state["rooms"]:
+        _set(w, eid, state="idle")          # taken off the floor: in the robot's hand, on a table
+        return
     if st == "cleaning":
-        if rec.get("location") not in state["rooms"]:
-            _set(w, eid, state="idle")
-            return
         if not data.get("encounters_done"):
             _set(w, eid, encounters_done=True)
             _encounters(w, eid)
             if rv(w.ent(eid)).get("state") != "cleaning":
                 return
         _clean_floor(w, eid, dt)
-        battery = round(max(0.0, battery - C.num(data.get("drain_pct_per_min"), 0.9) / 100.0 * dt / 60.0), 4)
+        battery = round(max(0.0, battery - C.num(data.get("drain_pct_per_min"), 0.9) / 100.0 * dt / 60.0), LEVEL_DIGITS)
         w.mut(eid)["battery_level"] = battery
         data = rv(w.ent(eid))
         if data.get("state") != "cleaning":
             return
         remaining = C.num(data.get("run_remaining_s")) - dt
-        _set(w, eid, run_remaining_s=round(max(0.0, remaining), 1))
+        _set(w, eid, run_remaining_s=round(max(0.0, remaining), LEVEL_DIGITS))
         if remaining <= 0 or battery <= 0.15:
             _set(w, eid, state="returning")
         return
     if st == "returning":
-        if not try_dock(w, eid):
-            return
+        try_dock(w, eid)
         return
     if st in ("stuck", "error") and battery > 0:
-        battery = round(max(0.0, battery - 0.2 / 100.0 * dt / 60.0), 4)
+        battery = round(max(0.0, battery - 0.2 / 100.0 * dt / 60.0), LEVEL_DIGITS)
         w.mut(eid)["battery_level"] = battery
         if battery <= 0:
             _set(w, eid, state="dead", error="battery_empty")
@@ -504,7 +558,8 @@ def clean_robot_brushes(ctx):
         upd = {"brush_hair": round(C.num(data.get("brush_hair")) * 0.5, 3), "side_brush_hair": round(C.num(data.get("side_brush_hair")) * 0.5, 3)}
         note = "pulled off loose hair by hand; tightly wrapped hair needs a cutting tool"
     if data.get("stuck_reason") == "brush_jammed":
-        upd.update(state="idle", stuck_reason=None, ingested=[i for i in data.get("ingested", []) if i not in jam])
+        upd.update(state="docked" if data.get("docked") else "idle", stuck_reason=None,
+                   ingested=[i for i in data.get("ingested", []) if i not in jam])
     _set(w, target, **upd)
     C.log(w, "rv_brushes_cleaned", robot=target, tool=tool)
     return "Brushes cleaned: " + note
@@ -526,6 +581,7 @@ def refill_robot_tank(ctx):
     srec = w.ent(src)
     liters = C.num(srec.get("liquid_l"))
     require(liters > 0, "The container is empty", "resource")
+    require(srec.get("pour_spout_open") or not liquids.container_closed(srec), "Open it first", "precondition")
     require(data.get("mop"), "That robot has no mop tank", "argument")
     liquid = str(srec.get("liquid", "water"))
     space = max(0.0, C.num(data.get("mop_tank_capacity_l"), 0.3) - C.num(data.get("mop_tank_l")))
@@ -533,9 +589,15 @@ def refill_robot_tank(ctx):
     require(amount > 0, "The tank is already full")
     w.mut(src)["liquid_l"] = round(liters - amount, 4)
     over = max(0.0, amount - space)
-    upd = {"mop_tank_l": round(min(C.num(data.get("mop_tank_capacity_l"), 0.3), C.num(data.get("mop_tank_l")) + amount), 4), "tank_liquid": liquid}
-    allowed = liquid in (data.get("allowed_solutions") or ["water"])
-    if not allowed or any(bad in liquid for bad in FORBIDDEN_TANK):
+    filled = "water" if liquid in PLAIN_WATER else liquid
+    harmful = not {liquid, filled} & set(data.get("allowed_solutions") or ["water"]) or \
+        any(bad in liquid for bad in FORBIDDEN_TANK)
+    left = data.get("tank_liquid") if C.num(data.get("mop_tank_l")) > 0 else None
+    # topped up, what was in the tank keeps its name: vinegar with a little water added is no water
+    named_tank = filled if harmful or left in (None,) + PLAIN_WATER else left
+    level = min(C.num(data.get("mop_tank_capacity_l"), 0.3), C.num(data.get("mop_tank_l")) + amount)
+    upd = {"mop_tank_l": round(level, 4), "tank_liquid": named_tank}
+    if harmful:
         upd.update(damaged=True, error="tank_damaged")
         w.stat("damage")
         C.incident(w, "rv_tank_wrong_liquid", robot=target, liquid=liquid)
@@ -565,6 +627,8 @@ def free_stuck_robot(ctx):
     trec = _rv_target(ctx, target)
     data = rv(trec)
     require(trec.get("location") in state["rooms"], "Set it on the floor first", "precondition")
+    require(data.get("stuck_reason") or data.get("state") in ("stuck", "error", "dead"),
+            "It is not stuck", "precondition")
     upd = {"stuck_reason": None, "error": None if data.get("error") not in ("tank_damaged", "tank_warped") else data.get("error")}
     if ctx.args["method"] == "drag":
         upd["bumper_ok"] = False
@@ -578,13 +642,17 @@ def free_stuck_robot(ctx):
         c = C.cell(ctx.args["cell"])
         require(geometry.in_grid(state["rooms"][rid], c) and c not in geometry.blocked_cells(state, rid), "Choose open floor", "argument")
         w.mut(target)["pos"] = [c[0], c[1]]
-    if data.get("stuck_reason") == "brush_jammed":
+    jammed = data.get("stuck_reason") == "brush_jammed"
+    if jammed:
         upd["stuck_reason"] = "brush_jammed"
     else:
-        upd["state"] = "cleaning" if ctx.args["resume"] and C.num(trec.get("battery_level"), 1.0) > 0.15 else "idle"
-        if upd["state"] == "cleaning":
-            upd["encounters_done"] = True
+        upd["state"] = "docked" if data.get("docked") and ctx.args.get("cell") is None else "idle"
     _set(w, target, **upd)
+    if ctx.args["resume"] and not jammed and C.num(trec.get("battery_level"), 1.0) > 0.15:
+        rest = C.num(data.get("run_remaining_s")) if data.get("run_room") in state["rooms"] else 0.0
+        start_run(w, target, data.get("run_room") if rest > 0 else None, reason="resumed")
+        # it goes on where it was, past what had caught it
+        _set(w, target, encounters_done=True, **({"run_remaining_s": rest} if rest > 0 else {}))
     C.log(w, "rv_freed", robot=target, method=ctx.args["method"])
     return "Freed {}{}".format(target, "; still jammed: clean its brushes" if upd.get("stuck_reason") else "")
 
@@ -613,15 +681,15 @@ def dock_other(ctx, eid):
     else:
         ctx.obj(eid, touch=True)
         require(rec.get("location") == drec.get("location"), "Bring it to its dock's room first", "precondition")
-    if data.get("state") == "cleaning":
+    if data.get("state") in ("cleaning", "paused"):
         _set(w, eid, aborted_runs=int(data.get("aborted_runs", 0)) + 1)
         C.incident(w, "rv_job_cancelled", robot=eid)
     m = w.mut(eid)
     m["location"], m["relation"], m["pos"] = drec["location"], "on", list(drec["pos"])
-    if (m.get("appliance") or {}).get("state") in ("running", "paused"):
-        m["appliance"]["state"], m["appliance"]["remaining_s"] = "idle", 0.0
     powered = drec.get("plugged_in", True) is not False and (state.get("utilities") or {}).get("power", True)
-    _set(w, eid, state="docked", docked=True, charging=bool(powered), error=None, stuck_reason=None)
+    # carried off a rug's fringe it is free; a cord or a sock in its brush comes along
+    stuck = data.get("stuck_reason") if data.get("stuck_reason") != "rug_fringe" else None
+    _set(w, eid, state="docked", docked=True, charging=bool(powered), error=None, stuck_reason=stuck)
     C.log(w, "rv_docked", robot=eid, dock=dock, powered=bool(powered))
     return "Seated {} on {}{}".format(eid, dock, "" if powered else " (dock unpowered: not charging)")
 

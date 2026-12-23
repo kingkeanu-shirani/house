@@ -208,6 +208,19 @@ def _valid(rec, setting, value):
     return True
 
 
+def device_actions(state, actions, depth=0):
+    """The device settings a list of actions makes, its scenes expanded."""
+    out = []
+    for act in actions or ():
+        if not isinstance(act, dict):
+            continue
+        if "scene" in act and depth < 3:
+            out += device_actions(state, ((section(state) or {}).get("scenes") or {}).get(act["scene"]), depth + 1)
+        elif act.get("device"):
+            out.append(act)
+    return out
+
+
 def apply_actions(w, actions, depth=0):
     """Run a list of actions through the hub / app; returns (done, failed) device ids (sorted, unique)."""
     state = w.s

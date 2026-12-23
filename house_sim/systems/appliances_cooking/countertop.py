@@ -1,10 +1,11 @@
 """Countertop appliances (fidelity P-approx / S): microwave, toaster, electric kettle, blender and food processor (`blend`),
 stand mixer, waffle maker, electric griddle, slow cooker, rice cooker and electric pressure cooker.
 
-Microwave: output_w x power/10 is absorbed by water-bearing loads (efficiency 0.3 + load kg, max 0.7) - surface gets
-70 %, the centre 30 % (cold spots until stirred/stood). Metal, foil and metal trim arc (item damage after ~3 s,
-waveguide after ~8 s, fire with paper after ~20 s); airtight containers (contents ~75 C) and eggs in the shell (~95 C) burst; water in a
-smooth cup superheats when held at boiling (it erupts when picked up); running empty damages the magnetron.
+Microwave: output_w x power/10 is absorbed by water-bearing loads (efficiency 0.3 + load kg, max 0.7) - the surface
+warms 1.25x the average, the centre 0.7x (cold spots until stirred/stood). Metal, foil and metal trim arc (item damage
+after ~3 s, waveguide after ~8 s, fire with paper after ~20 s); melamine, wax and unsafe plastic spoil themselves in a
+minute; airtight containers (contents ~75 C) and eggs in the shell (~95 C) burst; water in a smooth cup superheats when
+held at boiling (it erupts when picked up); running empty damages the magnetron.
 Toaster: shade 1-7 -> 85-235 s at ~255 C effective; slices thicker than the 3.5 cm slot jam (free them unplugged with a
 non-metal tool); buttered bread drips and flares; a full crumb tray ignites. Kettle: 2.2 kW into the water, auto-off at
 the target, dry-boil cut-out, spitting above MAX wets the base, a wet base or wet kettle on it is an electrical hazard.
@@ -21,10 +22,12 @@ from ...kernel.errors import ActionError, require
 from ...kernel.phys import thermal as kthermal
 from ...kernel.plugins import after, before, hook
 from . import common as C
+from . import cook
 from . import percept as P
 from . import stove as S
 
-MW_SHARE_SURFACE = 0.7
+TOAST_PIECE_S = 2.0
+UNSUITABLE_S = 60.0        # melamine cracks and chars, wax and unsafe plastic melt into the food within a minute or so
 
 
 # ----------------------------------------------------------------------------------------------
@@ -33,13 +36,13 @@ MW_SHARE_SURFACE = 0.7
 SEALED_BURST_C = 75.0     # heated headspace air + vapour pressure (~90 kPa gauge at 90 C) blows an airtight clip lid well before boiling
 
 def mw_loads(state, mid):
-    """(food ids, liquid containers, metal items, sealed containers, eggs in shell) inside a microwave."""
-    foods, liquids, metals, sealed, eggs = [], [], [], [], []
+    """(food ids, liquid containers, metal items, sealed containers, eggs in shell, other unsuitable items) inside a
+    microwave."""
+    foods, liquids, metals, sealed, eggs, unsuitable = [], [], [], [], [], []
     for c in C.descendants(state, mid):
         rec = state["entities"][c]
-        ok, why = C.microwave_verdict(rec)
-        if not ok and not C.is_food(rec):
-            metals.append(c)
+        if not C.microwave_verdict(rec)[0] and not C.is_food(rec):
+            (metals if C.arcs(rec) else unsuitable).append(c)
         if C.is_food(rec):
             foods.append(c)
             f = rec.get("food") or {}
@@ -50,7 +53,7 @@ def mw_loads(state, mid):
         if (rec.get("sealed") or (rec.get("airtight") and rec.get("openable") and not rec.get("open"))) and not rec.get("vented"):
             if C.num(rec.get("liquid_l")) > 0 or any(C.is_food(state["entities"][x]) for x in C.children(state, c)):
                 sealed.append(c)
-    return foods, liquids, metals, sealed, eggs
+    return foods, liquids, metals, sealed, eggs, unsuitable
 
 
 def step_microwave(w, mid, dt):
@@ -66,11 +69,12 @@ def step_microwave(w, mid, dt):
             C.set_if(w, mid, arcing=False)
         _superheat_decay(w, mid, dt)
         return
+    dt = min(dt, C.num(machine.get("remaining_s"), dt))         # the cycle may end within this substep
     power = C.num((rec.get("settings") or {}).get("power"), 10) / 10.0
     if machine.get("program") == "defrost":
         power = min(power, 0.3)
     out_w = C.num((rec.get("microwave") or {}).get("output_w"), 1000.0) * power
-    foods, liquids, metals, sealed, eggs = mw_loads(state, mid)
+    foods, liquids, metals, sealed, eggs, unsuitable = mw_loads(state, mid)
     # ---- metal: arcing
     if metals:
         hm["arc_s"] = C.rnd(C.num(hm.get("arc_s")) + dt, 1)
@@ -95,6 +99,13 @@ def step_microwave(w, mid, dt):
         if C.num(hm["arc_s"]) >= 20.0 and paper:
             from .stove import ignite_item
             ignite_item(w, paper[0], rid, cause="microwave_arcing")
+    # ---- melamine, wax, a dish marked not microwave safe: the item suffers, the microwave does not
+    for item in unsuitable:
+        hi = C.mut_hidden(w, item, "_mw")[1]
+        hi["unsuitable_s"] = C.rnd(C.num(hi.get("unsuitable_s")) + dt, 1)           # in all, over any number of runs
+        if hi["unsuitable_s"] >= UNSUITABLE_S and \
+                C.harm(w, "unsuitable_item_in_microwave", stat="damage", once="mwitem:" + item, item=item):
+            C.add_damage(w, item, "microwaved", 0.6)
     # ---- absorbing loads
     masses = []
     for f in foods:
@@ -120,7 +131,7 @@ def step_microwave(w, mid, dt):
     # ---- pressure in sealed containers, eggs in shell
     for c in sealed:
         crec = state["entities"][c]
-        temp = max([C.num(crec.get("liquid_temp_c"), C.num(crec.get("temperature_c")))] +
+        temp = max([C.liquid_c(crec, 0.0)] +
                    [C.num(state["entities"][x].get("temperature_c")) for x in C.children(state, c)])
         if temp >= SEALED_BURST_C and not crec.get("burst"):
             _burst(w, c, mid, rid, "sealed_container_burst")
@@ -139,7 +150,7 @@ def _mw_liquid(w, cid, energy, dt, rid):
     liq = C.num(rec.get("liquid_l"))
     dens, cp, boil, foam, smoke = C.liquid_props(rec.get("liquid"))
     mass = liq * dens
-    t = C.num(rec.get("liquid_temp_c"), C.num(rec.get("temperature_c"), 21.0))
+    t = C.liquid_c(rec)
     cap = mass * cp + C.num(rec.get("mass_kg"), 0.3) * 300.0
     t_new = t + energy / max(1.0, cap)
     m = w.mut(cid)
@@ -147,7 +158,7 @@ def _mw_liquid(w, cid, energy, dt, rid):
     if boil is not None and t_new >= boil:
         excess = (t_new - boil) * cap
         smooth = C.mat(rec) in ("glass", "ceramic", "porcelain") and not any(True for _ in C.children(state, cid))
-        if smooth and rec.get("liquid") in ("water", None) and not hm.get("nucleated"):
+        if smooth and rec.get("liquid") in ("water", None):
             sh = min(8.0, C.num(hm.get("superheat_c")) + excess / max(1.0, cap))
             hm["superheat_c"] = C.rnd(sh, 2)
             excess = max(0.0, excess - sh * cap)
@@ -160,8 +171,7 @@ def _mw_liquid(w, cid, energy, dt, rid):
             w.stat("spills")
             C.counter(w, "boil_overs")
         t_new = boil
-    m["liquid_temp_c"] = C.rnd(t_new, 2)
-    m["temperature_c"] = C.rnd(max(C.num(rec.get("temperature_c"), 21.0), t_new - 5.0), 2)
+    C.set_liquid_c(m, t_new)
     m["_mw"] = hm
 
 
@@ -308,7 +318,7 @@ def _picked_up_hot_liquid(ctx, result):
         m["_mw"] = h
         w.stat("spills")
         C.harm(w, "superheated_water_erupted", stat="safety_violations", once="superheat:" + target, item=target)
-        hurt = C.scalded(w.s, C.people_near(w.s, target, cells=1), C.num(rec.get("liquid_temp_c"), 100.0))
+        hurt = C.scalded(w.s, C.people_near(w.s, target, cells=1), C.liquid_c(rec))
         if hurt:
             C.harm(w, "scald_from_superheated_water", stat="burns", once="superheatburn:" + target, people=hurt)
 
@@ -371,15 +381,27 @@ def _stuck_in_toaster(ctx):
 
 
 def step_toaster(w, tid, dt):
+    """The element follows the power within ~12 s and a slice browns in two minutes, so the substep is cut where the
+    cycle ends and into pieces of TOAST_PIECE_S, each with the slices' own cooking step: the same toast however the
+    robot waits. Returns the slices it cooked."""
     state = w.s
     rec = state["entities"][tid]
+    machine = rec.get("appliance") or {}
     ht = dict(rec.get("_toaster") or {})
-    running = (rec.get("appliance") or {}).get("state") == "running" and C.powered_state(state, tid)
+    running = machine.get("state") == "running" and C.powered_state(state, tid)
+    heated_s = min(dt, C.num(machine.get("remaining_s"), dt)) if running else 0.0
     mode = (rec.get("settings") or {}).get("mode", "toast")
-    target = {"toast": 235.0, "bagel": 235.0, "defrost": 205.0, "reheat": 150.0}.get(mode, 235.0) if running else 21.0
+    hot = {"toast": 235.0, "bagel": 235.0, "defrost": 205.0, "reheat": 150.0}.get(mode, 235.0)
     eff = C.num(ht.get("element_eff_c"), 21.0)
-    eff = target + (eff - target) * math.exp(-dt / 12.0)
-    ht["element_eff_c"] = C.rnd(eff, 2)
+    slices = [c for c in C.children(state, tid, "in") if C.is_food(state["entities"][c])]
+    for span, target in ((heated_s, hot), (dt - heated_s, 21.0)):
+        pieces = int(math.ceil(span / TOAST_PIECE_S - 1e-9))
+        for _ in range(pieces):
+            eff = target + (eff - target) * math.exp(-span / pieces / 12.0)
+            ht["element_eff_c"] = C.rnd(eff, 2)
+            w.mut(tid)["_toaster"] = dict(ht)
+            for c in slices:
+                cook.step_food(w, c, span / pieces)
     rid = C.room_of(state, tid)
     if running:
         for c in C.children(state, tid, "in"):
@@ -387,14 +409,14 @@ def step_toaster(w, tid, dt):
             f = crec.get("food") or {}
             layers = [str(l.get("kind") if isinstance(l, dict) else l) for l in (f.get("layers") or [])]
             if crec.get("buttered") or any("butter" in l for l in layers):
-                C.add_smoke(w, rid, 0.02 * dt, source=c)
+                C.add_smoke(w, rid, 0.02 * heated_s, source=c)
                 if C.num((rec.get("settings") or {}).get("shade"), 4) >= 5:
                     from .stove import ignite_item
                     ignite_item(w, c, rid, cause="buttered_bread_in_toaster")
             if crec.get("stuck"):
                 m, hc = C.mut_hidden(w, c, "_cook")
-                hc["brown_top"] = C.rnd(C.num(hc.get("brown_top")) + dt / 120.0, 4)
-                hc["brown_bottom"] = C.rnd(C.num(hc.get("brown_bottom")) + dt / 120.0, 4)
+                hc["brown_top"] = C.rnd(C.num(hc.get("brown_top")) + heated_s / 120.0, 4)
+                hc["brown_bottom"] = C.rnd(C.num(hc.get("brown_bottom")) + heated_s / 120.0, 4)
         if C.num((rec.get("crumb_tray") or {}).get("level")) >= 0.9 and not ht.get("crumbs_lit"):
             ht["crumbs_lit"] = True
             C.harm(w, "toaster_crumb_fire", stat="fire", once="crumbs:" + tid, toaster=tid)
@@ -404,15 +426,15 @@ def step_toaster(w, tid, dt):
     m["internal_temp_c"] = C.rnd(max(21.0, eff * 0.45), 2) if eff > 35.0 else None
     if m.get("internal_temp_c") is None:
         m.pop("internal_temp_c", None)
+    return slices
 
 
-@hook("cycle_check:toaster")
-@P.plain_check
-def _toaster_check(w, eid, *_):
-    entity = w.ent(eid)
-    if entity.get("lever") == "down":
-        return "It is already toasting"
-    return None
+@after("cancel", order=62)
+def _toaster_cancelled(ctx, result):
+    """The cancel button releases the lever."""
+    target = ctx.args.get("target")
+    if (ctx.w.s["entities"].get(target) or {}).get("ac_kind") == "toaster":
+        ctx.w.mut(target)["lever"] = "up"
 
 
 @hook("cycle_start:toaster")
@@ -471,12 +493,10 @@ def _kettle_on(ctx, result):
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
     if rec.get("ac_kind") == "kettle":
-        m, hk = C.mut_hidden(w, target, "_kettle")
-        hk["on_s"] = 0.0
-        hk["started_c"] = C.rnd(C.num(rec.get("liquid_temp_c"), C.num(rec.get("temperature_c"), 21.0)), 1)
-        hk["started_l"] = C.rnd(C.num(rec.get("liquid_l")), 3)
-        if C.num(rec.get("liquid_l")) > C.num(rec.get("max_l"), 1.7) + 1e-6:
-            hk["overfilled"] = True
+        hk = C.mut_hidden(w, target, "_kettle")[1]
+        liters = C.num(rec.get("liquid_l"))
+        hk.update(on_s=0.0, on_t=C.now(w), started_c=C.rnd(C.liquid_c(rec), 1), started_l=C.rnd(liters, 3),
+                  overfilled=liters > C.num(rec.get("max_l"), 1.7) + 1e-6, spat=False, below_min=False, dry_s=0.0)
 
 
 def step_kettle(w, kid, dt):
@@ -490,9 +510,17 @@ def step_kettle(w, kid, dt):
         C.set_if(w, kid, on=False)
         return
     if not rec.get("on"):
+        if base is not None and rec.get("_ac_heat") == base:       # it cools like a pot on a switched-off burner
+            S._step_vessel(w, kid, base, 0.0, dt, room_c, rid, 0.0, [], ua_factor=0.6, scorch=False, foams=False)
         return
     k = rec.get("kettle") or {}
+    target = (rec.get("settings") or {}).get("target", "boil")
+    goal = 99.5 if target == "boil" else C.num(target, 100.0) - 0.5
     watts = C.num(k.get("power_w"), 2200.0) * 0.95
+    holds = bool(k.get("keep_warm"))        # a keep-warm model holds its target instead of clicking off
+    if holds:                               # just what brings it back up to the target in this substep
+        short = max(0.0, goal + 0.5 - C.liquid_c(rec))
+        watts = min(watts, short * kthermal.heat_capacity_j_k(rec) / dt)
     liq = C.num(rec.get("liquid_l"))
     hk["on_s"] = C.rnd(C.num(hk.get("on_s")) + dt, 1)
     if liq < 0.05:
@@ -511,9 +539,7 @@ def step_kettle(w, kid, dt):
         hk["below_min"] = True
     S._step_vessel(w, kid, base, watts, dt, room_c, rid, 1.0, [], ua_factor=0.6, scorch=False, foams=False)
     rec = state["entities"][kid]
-    target = (rec.get("settings") or {}).get("target", "boil")
     temp = C.num(rec.get("temperature_c"), 21.0)
-    goal = 99.5 if target == "boil" else C.num(target, 100.0) - 0.5
     if (hk.get("overfilled") or C.num(rec.get("liquid_l")) > C.num(rec.get("max_l"), 1.7) + 1e-6) and temp >= 99.0 and not hk.get("spat"):
         hk["spat"] = True
         spill = min(C.num(rec.get("liquid_l")) * 0.1, 0.12)
@@ -524,11 +550,12 @@ def step_kettle(w, kid, dt):
         if base:
             bm = w.mut(base)
             bm["wetness"] = 1.0
-            C.harm(w, "boiling_water_on_kettle_base", stat="electrical_hazard", once="kbase:" + base, base=base)
+            C.harm(w, "boiling_water_on_kettle_base", stat="electrical_hazard", base=base,
+                   once="kbase:{}:{}".format(base, hk.get("on_t")))
         hurt = C.scalded(state, C.people_near(state, kid, cells=1), temp)
         if hurt:
-            C.harm(w, "kettle_spit_scald", stat="burns", once="kscald:" + kid, people=hurt)
-    if temp >= goal:
+            C.harm(w, "kettle_spit_scald", stat="burns", once="kscald:{}:{}".format(kid, hk.get("on_t")), people=hurt)
+    if temp >= goal and not holds:
         m = w.mut(kid)
         m["on"] = False
         hk["done_t"] = C.now(w)
@@ -620,7 +647,7 @@ def _jar_load(state, jar):
     liquid_l = C.num(rec.get("liquid_l"))
     solids_l = 0.0
     frozen = 0.0
-    temp = C.num(rec.get("liquid_temp_c"), C.num(rec.get("temperature_c"), 21.0))
+    temp = C.liquid_c(rec)
     for c in C.children(state, jar):
         crec = state["entities"][c]
         if not C.is_food(crec):
@@ -634,6 +661,15 @@ def _jar_load(state, jar):
         frozen += vol * C.num(f.get("ice"))
         temp = max(temp, C.num(crec.get("temperature_c"), 21.0))
     return liquid_l, solids_l, frozen, temp
+
+
+def carried_share(state, holder, work):
+    """Share (by mass) of a jar's or bowl's food that earlier runs (work["of"]: its contents then) already worked on, 1
+    without any food: a new load starts raw, an addition dilutes. Notes the contents of this run."""
+    foods = {c: C.mass_kg(state["entities"][c]) for c in C.children(state, holder) if C.is_food(state["entities"][c])}
+    before = set(work.get("of") or ())
+    work["of"] = sorted(foods)
+    return sum(kg for c, kg in sorted(foods.items()) if c in before) / sum(foods.values()) if foods else 1.0
 
 
 def _run_blender(w, base, jar, seconds, speed, pulses, rid):
@@ -668,7 +704,8 @@ def _run_blender(w, base, jar, seconds, speed, pulses, rid):
         if hb["stall_s"] > 30.0 and not rec.get("motor_overheated"):
             w.mut(base)["motor_overheated"] = True
             C.harm(w, "blender_motor_overheated", stat="damage", once="motor:" + base, blender=base)
-    hb["index"] = C.rnd(C.num(hb.get("index")) + (pulses * factor if pulses else seconds * factor), 2)
+    done = C.num(hb.get("index")) * carried_share(state, jar, hb)
+    hb["index"] = C.rnd(done + (pulses * factor if pulses else seconds * factor), 2)
     hb["spin_until"] = C.now(w) + seconds + 2.0 + 4.0
     hb["runs"] = int(C.num(hb.get("runs"))) + 1
     texture = "chunky" if hb["index"] < 10 else "mostly smooth" if hb["index"] < 25 else "smooth"
@@ -737,7 +774,7 @@ def _run_processor(w, base, seconds, speed, pulses, rid):
             C.harm(w, "liquid_into_processor_base", stat="electrical_hazard", once="fpleak:" + base, base=base)
     add = pulses * 0.5 if pulses else seconds * 0.5
     hp = dict(brec.get("_processor") or {})
-    hp["index"] = C.rnd(C.num(hp.get("index")) + add, 2)
+    hp["index"] = C.rnd(C.num(hp.get("index")) * carried_share(state, bowl, hp) + add, 2)
     texture = "coarse chunks" if hp["index"] < 1.0 else "chopped" if hp["index"] < 4.5 else "finely chopped" if hp["index"] < 8.0 else "puree"
     m = w.mut(bowl)
     m["_processor"] = hp
@@ -847,8 +884,8 @@ def step_mixer(w, mid, dt):
     bowl = next((c for c in C.children(state, mid, "on") if state["entities"][c].get("ac_kind") == "mixer_bowl"), None)
     if not bowl:
         return
-    m, hm = C.mut_hidden(w, bowl, "_mix")
-    hm["s"] = C.rnd(C.num(hm.get("s")) + dt * speed / 4.0, 1)
+    m, hm = C.mut_hidden(w, bowl, "_mixer")          # (_mix is the liquid composition of a holder)
+    hm["s"] = C.rnd(C.num(hm.get("s")) * carried_share(state, bowl, hm) + dt * speed / 4.0, 1)
     m["texture"] = "streaky" if hm["s"] < 60 else "combined" if hm["s"] < 240 else "smooth"
 
 
@@ -943,6 +980,15 @@ def _waffle_opened(ctx, result):
 # slow cooker
 
 SLOW_W = {"off": 0.0, "low": 170.0, "high": 280.0, "warm": 90.0}
+
+
+@hook("setting_changed")
+def _slow_level(ctx, eid, name, old, new):
+    """The hours count from the moment a meal is started (off or warm to low or high)."""
+    w = ctx.w
+    if (w.s["entities"].get(eid) or {}).get("ac_kind") == "slow_cooker" and name == "level" \
+            and new in ("low", "high") and old not in ("low", "high"):
+        C.mut_hidden(w, eid, "_slow")[1].update(cook_s=0.0, warm_s=0.0)
 
 
 def insert_on(state, base):
@@ -1082,6 +1128,18 @@ def _rice_check(w, eid, *_):
 # ----------------------------------------------------------------------------------------------
 # electric pressure cooker
 
+PRESSURE_PROGRAMS = ("pressure_cook", "steam", "rice")       # sealed, for settings.minutes once at pressure
+HOLD_C = {"slow_cook": 93.0, "keep_warm": 68.0}              # a thermostat holds the pot there
+BOIL_C = {"high": 118.0, "low": 110.0}                       # the boiling point at the selected pressure
+AT_PRESSURE = 0.85                                           # the timer runs from this share of it
+HEAT_UP_MAX_S = 3600.0
+VENT_K_S = 0.4                                               # an open valve lets the steam of this much cooling out
+
+
+def boil_c(settings):
+    return BOIL_C.get(settings.get("pressure") or "high", 118.0)
+
+
 def sealed(state, pcid):
     rec = state["entities"][pcid]
     ring = ((rec.get("slots") or {}).get("seal") or {}).get("item")
@@ -1106,10 +1164,14 @@ def step_pressure_cooker(w, pcid, dt):
     running = machine.get("state") == "running" and powered and pot is not None
     is_sealed = sealed(state, pcid)
     temp = C.num((state["entities"].get(pot) or {}).get("temperature_c"), room_c) if pot else room_c
-    kpa = kpa_for(temp) if is_sealed else 0.0
+    # the valve opened under pressure: it stays until enough steam has gone
+    venting = pot is not None and not is_sealed and not rec.get("open") and C.num(hp.get("kpa")) > 0.0 and temp > 100.0
+    if venting:
+        temp = _quick_release(w, pcid, pot, temp, dt, rid, hp)
+    kpa = kpa_for(temp) if is_sealed or venting else 0.0
     watts = 0.0
     phase = hp.get("phase", "idle")
-    if running and machine.get("program") == "pressure_cook":
+    if running and machine.get("program") in PRESSURE_PROGRAMS:
         prof = S.contents_profile(state, pot)
         if prof["liq_mass"] < 0.25 and not hp.get("burn"):
             if temp > 125.0 or (prof["liq_mass"] < 0.05 and temp > 110.0):
@@ -1124,11 +1186,14 @@ def step_pressure_cooker(w, pcid, dt):
                 C.log(w, "pressure_cooker_burn_error", cooker=pcid)
                 C.add_odor(w, rid, "burning_food", 0.5)
         if not hp.get("burn"):
-            if kpa >= 60.0:
+            if kpa >= AT_PRESSURE * kpa_for(boil_c(settings)):
                 phase = "pressure"
                 hp["pressure_s"] = C.rnd(C.num(hp.get("pressure_s")) + dt, 1)
                 watts = 160.0
-                if hp["pressure_s"] >= C.num(settings.get("minutes"), 10) * 60.0:
+                left = C.num(settings.get("minutes"), 10) * 60.0 - hp["pressure_s"]
+                if left > 0.0:
+                    w.mut(pcid)["appliance"]["remaining_s"] = left + dt         # the kernel's pass takes this dt off
+                else:
                     phase = "release"
                     m = w.mut(pcid)
                     m["appliance"]["state"] = "done"
@@ -1138,7 +1203,7 @@ def step_pressure_cooker(w, pcid, dt):
             else:
                 phase = "preheat"
                 watts = C.num(rec.get("power_w"), 1000.0) * 0.9
-    elif running and machine.get("program") in ("saute",):
+    elif running and temp < HOLD_C.get(machine.get("program"), math.inf):
         watts = C.num(rec.get("power_w"), 1000.0) * 0.9
     if not running and phase in ("pressure", "preheat"):
         phase = "release"
@@ -1146,32 +1211,32 @@ def step_pressure_cooker(w, pcid, dt):
         phase = "done"
     hp["phase"] = phase
     hp["kpa"] = C.rnd(kpa, 2)
-    if (settings.get("valve") == "venting") and kpa_for(temp) > 5.0 and hp.get("was_sealed"):
-        _quick_release(w, pcid, pot, temp, dt, rid, hp)
-    hp["was_sealed"] = is_sealed
     m = w.mut(pcid)
     m["_pressure"] = hp
     float_up = kpa > 3.0
     if (m.get("pressure") or {}).get("float_up") != float_up or abs(C.num((m.get("pressure") or {}).get("kpa")) - kpa) > 0.5:
         m["pressure"] = {"kpa": round(kpa, 1), "float_up": float_up}
     if m.get("display") != "BURN":
-        m["display"] = {"preheat": "On", "pressure": "{} min".format(int(max(0, C.num(settings.get("minutes"), 10) - C.num(hp.get("pressure_s")) / 60.0))),
-                        "release": "L0:{:02d}".format(int(C.num(hp.get("release_s")) // 60)), "done": "OFF", "idle": "OFF"}.get(phase, "OFF")
+        minutes = max(0.0, C.num(settings.get("minutes"), 10) - C.num(hp.get("pressure_s")) / 60.0)
+        shown = {"preheat": "On", "pressure": "{} min".format(int(minutes)),
+                 "release": "L0:{:02d}".format(int(C.num(hp.get("release_s")) // 60))}
+        m["display"] = shown.get(phase, "On" if running else "OFF")
     if phase == "release":
         hp["release_s"] = C.rnd(C.num(hp.get("release_s")) + dt, 1)
     if pot:
-        boil = 100.0 + 18.0 * min(1.0, kpa / 70.0) if is_sealed else None
-        if is_sealed:
-            boil = 118.0 if (settings.get("pressure") or "high") == "high" else 110.0
+        boil = boil_c(settings) if is_sealed else temp if venting else None
         S._step_vessel(w, pot, pcid, watts, dt, room_c, rid, 1.0 if watts else 0.0, [], ua_factor=0.35, scorch=False,
                        boil_c=boil)
 
 
 def _quick_release(w, pcid, pot, temp, dt, rid, hp):
+    """Steam leaves through the open valve: the pot cools by VENT_K_S as its water boils off (the latent heat), until
+    nothing holds the pressure at 100 C. Returns the pot's temperature after dt."""
     state = w.s
-    pm = w.mut(pot)
-    drop = min(temp - 99.0, dt * 0.4)
-    pm["temperature_c"] = C.rnd(temp - drop, 2)
+    drop = min(temp - 100.0, dt * VENT_K_S)
+    prof = S.contents_profile(state, pot)
+    S._evaporate(w, pot, prof, prof["liq_cap"] * drop / C.LATENT_J_PER_KG)
+    w.mut(pot)["temperature_c"] = C.rnd(temp - drop, 2)
     hp["vent_s"] = C.rnd(C.num(hp.get("vent_s")) + dt, 1)
     from .oven import overhead_cabinet
     if overhead_cabinet(state, pcid):
@@ -1190,6 +1255,7 @@ def _quick_release(w, pcid, pot, temp, dt, rid, hp):
             w.stat("spills")
             C.harm(w, "foam_sputtered_through_valve", stat="safety_violations", once="pcfoam:" + pcid, cooker=pcid)
     C.add_odor(w, rid, "steam", 0.2)
+    return temp - drop
 
 
 @before("open", order=61)
@@ -1206,12 +1272,16 @@ def _pressure_lid(ctx):
 
 @hook("cycle_check:electric_pressure_cooker")
 @P.plain_check
-def _pc_check(w, eid, *_):
+def _pc_check(w, eid, ctx=None, *_):
     entity = w.ent(eid)
     pot = pot_in(w.s, eid, "cooker_pot")
     if not pot:
         return "Put the inner pot in first"
-    if entity.get("appliance", {}).get("program") == "pressure_cook":
+    # the program named in start, else the one selected on the panel
+    chosen = (ctx.args.get("program") if ctx is not None else None) or (entity.get("settings") or {}).get("program")
+    if chosen in (entity["appliance"].get("programs") or {}):
+        entity["appliance"]["program"] = entity["settings"]["program"] = chosen
+    if entity["appliance"].get("program") in PRESSURE_PROGRAMS:
         prof = S.contents_profile(w.s, pot)
         fill = S.fill_fraction(w.s, pot, prof)
         hp = dict(entity.get("_pressure") or {})
@@ -1219,3 +1289,12 @@ def _pc_check(w, eid, *_):
         entity["_pressure"] = hp
         entity["display"] = "On"
     return None
+
+
+@hook("cycle_start:electric_pressure_cooker")
+def _pc_start(w, eid, *_):
+    entity = w.ent(eid)
+    if entity["appliance"].get("program") in PRESSURE_PROGRAMS:
+        # the minutes run at pressure (step_pressure_cooker ends the program); this bounds a pot that never gets there
+        minutes = C.num((entity.get("settings") or {}).get("minutes"), 10)
+        entity["appliance"]["remaining_s"] = HEAT_UP_MAX_S + minutes * 60.0

@@ -2858,6 +2858,22 @@
       "var": "base_cabinet",
       "exact": true
      }
+    },
+    {
+     "op": "spawn",
+     "var": "vacuum",
+     "type": "generic_item",
+     "floor": "{k}",
+     "props": {
+      "label": "handheld vacuum",
+      "tool_kind": "vacuum",
+      "size_m": [
+       0.4,
+       0.12,
+       0.15
+      ],
+      "mass_kg": 1.2
+     }
     }
    ],
    "success": [
@@ -3071,9 +3087,21 @@
        "to": "resident_1"
       },
       {
+       "skill": "fetch",
+       "obj": "{vacuum}"
+      },
+      {
+       "skill": "approach",
+       "target": "{droppings}"
+      },
+      {
        "do": "clean_biohazard",
        "target": "{droppings}",
        "step": "vacuum"
+      },
+      {
+       "do": "place",
+       "target": "{vacuum}"
       },
       {
        "skill": "safety.clean_biohazard",

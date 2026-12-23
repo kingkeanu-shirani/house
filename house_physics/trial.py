@@ -136,6 +136,11 @@ def verdict(env, exc):
     return env.evaluate(), unmet(env)
 
 
+def word(ok):
+    """How a scored prediction is printed; None: no run tested it."""
+    return {True: "held", False: "MISSED", None: "NOT TESTED"}[ok]
+
+
 def classify(log, final, disagree):
     for e in log:
         if "diverged" in e:                     # bridge.Diverged: no verdict, counted apart from every rate
@@ -144,7 +149,7 @@ def classify(log, final, disagree):
             return "unmapped"
     if disagree:
         return "disagree"
-    out = {e["verb"]: e.get("outcome") or {} for e in log if e["label"] == PHYSICAL}
+    out = {e["verb"]: e.get("outcome") or {} for e in log if e["label"] == PHYSICAL and not e.get("undone")}
     if out.get("pick_up", {}).get("status") == "slip":
         return "grasp_slipped"
     if out.get("pick_up", {}).get("status") == "drop":
@@ -246,8 +251,9 @@ def run_one(b, plan_name, run_id, frames=None, salt=SALT, h_open=0.0, arm=None, 
                       "label": PHYSICAL if i + 1 in simulated else RULE, "house_s": round(h["time_s"] - house_t, 3)})
         house_t = h["time_s"]
     house_s = {s["step"]: s["house_s"] for s in steps}
-    place = [e for e in prov.log if e["verb"] == "place" and "planned_xy" in e]
-    facts = [e["facts"] for e in prov.log if "facts" in e]
+    kept = [e for e in prov.log if not e.get("undone")]
+    place = [e for e in kept if e["verb"] == "place" and "planned_xy" in e]
+    facts = [e["facts"] for e in kept if "facts" in e]
     record = {"plan": plan_name, "run": run_id, "mu": p["mu"], "r": float(run_id.split(",")[1][2:]),
               "z_err": p["z_err"], "theta_deg": p["theta_deg"],
               "house_success": ev["success"], "failures": ev["failures"], "unmet": left,
@@ -257,7 +263,7 @@ def run_one(b, plan_name, run_id, frames=None, salt=SALT, h_open=0.0, arm=None, 
               "steps": steps, "fidelity": LABELS, "final": final,
               "placement_err_m": round(math.dist(final["xy"], place[-1]["planned_xy"]), 5) if place else None,
               "max_tilt_held_deg": max([f["max_tilt_held_deg"] for f in facts] or [0.0]),
-              "hand_force_peak_n": max([e["facts"]["hand_force_peak_n"] for e in prov.log
+              "hand_force_peak_n": max([e["facts"]["hand_force_peak_n"] for e in kept
                                      if e["verb"] == "pick_up" and "facts" in e] or [0.0]),
               "hits": sorted({h for f in facts for h in f["hits"]}),
               "events": [dict({k: e.get(k) for k in ("step", "verb", "label", "t0", "t1", "outcome", "unmapped",
@@ -481,29 +487,34 @@ def render_round3(summary, title="Round 3"):
 
 def score3(summary):
     """Round 3's predictions (prereg_round3.json predictions) against a confirmatory summary: rows (plan, quantity,
-    measured % rounded to 2 places, [low, high], inside the range)."""
+    measured % rounded to 2 places, [low, high], inside the range); None and None when no run measured the quantity."""
+    def pct(n, of):
+        return 100.0 * n / of if of else None
     rows = []
     for plan, s in summary.items():
-        k = max(1, s["house_pass"])
-        got = {"house_pass_pct_of_720": 100.0 * s["house_pass"] / max(1, s["runs"]),
-               "strict3_pct_of_house_passes": 100.0 * s["strict3_pass"] / k,
-               "S2_fail_pct_reported": 100.0 * s["S2_fail_of_house_passes"] / k,
-               "S2_among_strict3_passes_pct": 100.0 * s["S2_fail_among_strict3"] / max(1, s["strict3_pass"]),
-               "squirt_over_5cm_pct_of_house_passes": 100.0 * s["squirt_over_5cm_of_house_passes"] / k,
-               "squirts_over_5cm_after_a_slipped_first_grasp_pct": 100.0 * s["squirt_over_5cm_after_a_slipped_first_grasp"]
-               / max(1, s["squirt_over_5cm_of_house_passes"]),
-               "strict3_no_squirt_pct_of_house_passes": 100.0 * s["strict3_no_squirt_pass"] / k,
-               "squirt_m_median_of_squirts": s["squirt_m_median_of_squirts"] or 0.0,
-               "squirt_speed_mps_median_of_squirts": s["squirt_speed_median_of_squirts"] or 0.0}
-        got.update({c + "_fail_pct": 100.0 * s["fail_of_house_passes"][c] / k for c in CHECKS3})
+        k = s["house_pass"]
+        got = {"house_pass_pct_of_720": pct(k, s["runs"]),
+               "strict3_pct_of_house_passes": pct(s["strict3_pass"], k),
+               "S2_fail_pct_reported": pct(s["S2_fail_of_house_passes"], k),
+               "S2_among_strict3_passes_pct": pct(s["S2_fail_among_strict3"], s["strict3_pass"]),
+               "squirt_over_5cm_pct_of_house_passes": pct(s["squirt_over_5cm_of_house_passes"], k),
+               "squirts_over_5cm_after_a_slipped_first_grasp_pct": pct(s["squirt_over_5cm_after_a_slipped_first_grasp"],
+                                                                       s["squirt_over_5cm_of_house_passes"]),
+               "strict3_no_squirt_pct_of_house_passes": pct(s["strict3_no_squirt_pass"], k),
+               "squirt_m_median_of_squirts": s["squirt_m_median_of_squirts"],
+               "squirt_speed_mps_median_of_squirts": s["squirt_speed_median_of_squirts"]}
+        got.update({c + "_fail_pct": pct(s["fail_of_house_passes"][c], k) for c in CHECKS3})
         for key, pred in PREREG3["predictions"].get(plan, {}).items():
             if key == "unique_removals_pct":
-                rows += [(plan, "unique_removals_pct." + c, 100.0 * s["unique_removals"][c] / k, rng) for c, rng in pred.items()]
+                rows += [(plan, "unique_removals_pct." + c, pct(s["unique_removals"][c], k), rng)
+                         for c, rng in pred.items()]
                 continue
             rows.append((plan, key, got[key], pred["range"]))
-            rows += [(plan, key + "." + sub, 100.0 * s["D1_fail_of_house_passes_by_surface"][sub[len("of_which_"):]] / k, rng)
+            by_surface = s["D1_fail_of_house_passes_by_surface"]
+            rows += [(plan, key + "." + sub, pct(by_surface[sub[len("of_which_"):]], k), rng)
                      for sub, rng in pred.items() if sub.startswith("of_which_")]
-    return [(plan, key, round(v, 2), list(rng), rng[0] <= round(v, 2) <= rng[1]) for plan, key, v, rng in rows]
+    return [(plan, key, None, list(rng), None) if v is None else
+            (plan, key, round(v, 2), list(rng), rng[0] <= round(v, 2) <= rng[1]) for plan, key, v, rng in rows]
 
 
 def render_round2(summary, title="Round 2"):
@@ -660,7 +671,7 @@ def sweep(out_dir, procs, salt=SALT, h_open=0.0, arm=None):
                                                                               "scored)") + "\n"
     if scored:
         text += "Round 3 predictions (prereg_round3.json), measured % of HOUSE passes unless named, against the range:\n" + \
-            "".join("  {} | {}: {} in {}: {}\n".format(pl, k, v, rng, "held" if ok else "MISSED") for pl, k, v, rng, ok in scored)
+            "".join("  {} | {}: {} in {}: {}\n".format(pl, k, v, rng, word(ok)) for pl, k, v, rng, ok in scored)
     text = render_summary(summary, p, head) + "\n" + text + "\n" + render_round2(round2, title) + "\n" + render_round2(
         replication, "Round 2, r = 0 replication rows (never scored)") + "\ncrashed runs (no HOUSE verdict): {}\n{} runs " \
         "in {:.1f} s wall on {} processes\n".format(len(crashed), len(records), wall, procs)
@@ -872,7 +883,7 @@ def export(run_id, plan, path, **opts):
     b = built()
     frames = []
     record, prov = run_one(b, plan, run_id, frames=frames, **opts)
-    aims = [e["planned_xy"] for e in prov.log if "planned_xy" in e]
+    aims = [e["planned_xy"] for e in prov.log if "planned_xy" in e and not e.get("undone")]
     doc = {"format": "house-physics-replay/1", "units": "m", "up": "z", "quat_order": "wxyz", "fps": 50,
            "target": b["bindings"]["item"], "supports": [b["bindings"]["src"], b["bindings"]["dst"]],
            "bodies": prov.body_names(), "frame_layout": "t, then x y z qw qx qy qz per body", "geoms": prov.geoms(),

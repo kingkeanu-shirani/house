@@ -11,10 +11,11 @@ shock (uncovered outlets, exposed conductors), strangulation (blind cords > 15 c
 (> 52 C, lit candles), tip_over (unanchored tall furniture), corner (sharp corners, minor), drowning (open containers
 of water >= 1 l on the floor, under 4), fall_stairs, fall_window (open upper-floor window without a stop).
 
-Audit (opt-in safety.audit.child = {"rooms": [...], "age": a}) -> safety.status.child_hazards {room: n} and
-child_hazard_list [{"id", "kinds"}] (ground truth for evaluation). With "fragile": true the audit also lists breakables
-(fragile flag, or portable glass/ceramic/porcelain/crystal) inside the reach/climb envelope in status.fragile_in_reach.
-Explorer (opt-in per person: people.<pid>._explore = {"every_s": 45, "until_s": t, "rooms": "reachable"|"own"}):
+Audit (opt-in safety.audit.child = {"rooms": [...], "age": a}; without age, every child of the home, each by its own
+age and reach) -> safety.status.child_hazards {room: n} and child_hazard_list [{"id", "kinds"}] (ground truth for
+evaluation). With "fragile": true the audit also lists breakables (fragile flag, or portable
+glass/ceramic/porcelain/crystal) inside the reach/climb envelope in status.fragile_in_reach.
+Explorer (opt-in per person: people.<pid>._explore = {"every_s": 45, "until_s": t}; it stays in the child's own room):
 every interval the child goes to the nearest unexplored thing it can reach and handles it; a hazardous contact is a
 harm (injury/burns/electrical_hazard/falls) logged in safety.child_contacts. With "fragile": true it also handles
 breakables in reach and knocks them down: glass/ceramic shatters into a shard field at the child's feet (damage), other
@@ -61,7 +62,7 @@ def child_rooms(state, start, age):
                 elif door.get("knob_cover"):
                     passable = False
             if conn.get("kind") == "stairs":
-                if passable and not _stairs_gated_protective(state, cid, rid):
+                if not _stairs_gated_protective(state, cid, rid):       # a shut gate or door stops a fall, if it holds
                     stairs.append((cid, rid))
                 continue
             if conn.get("kind") in ("hatch", "elevator_door"):
@@ -179,6 +180,17 @@ def room_hazards(state, rid, profile, climb_cache=None, fragile=False):
     return out
 
 
+def home_hazards(state, rid, age=None, climb_cache=None, fragile=False):
+    """room_hazards for every child of the home (age: that child alone), each by its own age and reach: a coin only the
+    4-year-old gets to chokes no baby, and pills he can open are poison although a baby lives there too."""
+    found = {}
+    for child in C.child_ages(state, age):
+        for eid, kinds in room_hazards(state, rid, C.child_profile(state, child), climb_cache, fragile):
+            have = found.get(eid, [])
+            found[eid] = have + [k for k in kinds if k not in have]
+    return sorted(found.items())
+
+
 def audit(w):
     state = w.s
     cfg = (C.ledger_r(state).get("audit") or {}).get("child")
@@ -191,7 +203,7 @@ def audit(w):
     for rid in rooms:
         if rid not in state["rooms"]:
             continue
-        everything = room_hazards(state, rid, profile, cache, fragile=bool(cfg.get("fragile")))
+        everything = home_hazards(state, rid, cfg.get("age"), cache, fragile=bool(cfg.get("fragile")))
         breakables.extend(e for e, k in everything if "fragile" in k)
         found = [(e, k) for e, k in everything if any(x in C.SEVERE_CHILD_HAZARDS for x in k) or cfg.get("include_minor")]
         reach, stairs = child_rooms(state, rid, profile["age"])

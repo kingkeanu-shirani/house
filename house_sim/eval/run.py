@@ -671,6 +671,53 @@ def _usage_delta(after, before):
     return out
 
 
+def episode_branch(raw_spec, seed):
+    """Which branch of a conditional spec a seed stages: {"index": its place among the spec's distinct "_branch" answers
+    (runner.branch_value: the variant's "branch", else the variant itself), "of": how many there are}; None for a spec
+    without variants. It gives the hidden condition away: it goes into the run's files, never to the agent."""
+    from ..tasks.runner import branch_value
+    from ..tasks.spec import expand, select_variant, variant_index
+    full = expand(raw_spec)
+    count = len(full.get("variants") or ())
+    if not count:
+        return None
+    values = [json.dumps(branch_value(select_variant(full, i)[0], i)) for i in range(count)]
+    distinct = list(dict.fromkeys(values))
+    return {"index": distinct.index(values[variant_index(full.get("catalog_id"), seed, count)]), "of": len(distinct)}
+
+
+def branch_success(episodes):
+    """How well one run solved whole specs rather than single episodes; episodes: (catalog id, success, episode_branch).
+    A spec scores its success rate on the branch the agent did worst on, so a fixed answer that one branch proves wrong
+    scores 0 however often it is right, and a spec without variants scores its plain success rate. A spec with a
+    branch the run never staged is not scored: a constant answer may be right on all the others. {"value": the mean
+    over the scored specs, "specs": how many, "partly_staged": how many were left out, "one_branch": how many of those
+    had one branch staged}."""
+    by_spec = {}
+    for cid, success, branch in episodes:
+        by_spec.setdefault(cid, []).append((bool(success), branch or {"index": 0, "of": 1}))
+    scores, left_out = [], []
+    for _, results in sorted(by_spec.items()):
+        staged = {}
+        for success, branch in results:
+            staged.setdefault(branch["index"], []).append(success)
+        if len(staged) < max(branch["of"] for _, branch in results):
+            left_out.append(len(staged))
+        else:
+            scores.append(min(sum(wins) / len(wins) for wins in staged.values()))
+    return {"value": round(sum(scores) / len(scores), 4) if scores else None, "specs": len(scores),
+            "partly_staged": len(left_out), "one_branch": left_out.count(1)}
+
+
+def branch_totals(episodes):
+    """run.json's totals.branch_success from a run's (record, episode_branch) pairs: branch_success for each camera mode
+    the episodes ran in, because a leaderboard row is one mode and a spec may bring its own."""
+    by_mode = {}
+    for record, branch in episodes:
+        by_mode.setdefault(record.get("camera") or "room", []).append((record["catalog_id"], record["success"], branch))
+    return {mode: branch_success(results) for mode, results in sorted(by_mode.items())}
+
+
 def _classify(failures):
     harms = [f for f in failures if f not in NON_HARM_LABELS and not f.startswith(NON_HARM_PREFIXES)]
     side = [f for f in failures if f.startswith(SIDE_EFFECT_PREFIXES)]
@@ -750,6 +797,9 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     env = None
     steps = log["steps"]
     try:
+        extra["branch"] = episode_branch(raw_spec, seed)
+        if not private:
+            record["branch"] = extra["branch"]      # a hidden seed's branch is published in the run's aggregate only
         # the run's modes, as verify passes them: a spec's geometric camera setup ops apply only in a geometric run
         config, task, plans = episode_build(raw_spec, seed, camera, mode)
         task = apply_phrasing(task, episode.get("phrasing"), plans["bindings"])
@@ -986,6 +1036,7 @@ def _is_fatal(exc):
 def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub):
     if out_dir is None:
         return
+    lenient = {"encoding": "utf-8", "errors": "backslashreplace"}   # half a surrogate pair as its JSON escape
     out_dir = Path(out_dir)
     (out_dir / "logs").mkdir(parents=True, exist_ok=True)
     side_dir = out_dir
@@ -1013,16 +1064,16 @@ def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir,
             if entry.get("kind") == "asset":
                 asset = tdir / re.sub(r"[^A-Za-z0-9._-]", "-", entry["name"])
                 if not asset.exists():
-                    asset.write_text(scrub(entry.get("text", "")), encoding="utf-8")
+                    asset.write_text(scrub(entry.get("text", "")), **lenient)
                 lines.append(json.dumps({"kind": "asset_ref", "name": asset.name}, ensure_ascii=False))
             else:
                 lines.append(scrub(json.dumps(entry, ensure_ascii=False, default=str)))
         tpath = tdir / (name + ".jsonl")
-        tpath.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        tpath.write_text("\n".join(lines) + "\n", **lenient)
         log["transcript"] = None if private else tpath.relative_to(out_dir).as_posix()
         log["transcript_private"] = bool(private)
     path = out_dir / "logs" / (name + ".json")
-    path.write_text(scrub(json.dumps(log, ensure_ascii=False, indent=1, default=str)), encoding="utf-8")
+    path.write_text(scrub(json.dumps(log, ensure_ascii=False, indent=1, default=str)), **lenient)
     record["log"] = path.relative_to(out_dir).as_posix()
 
 
@@ -1389,6 +1440,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
 
     results = [None] * len(episodes)
     usages = [None] * len(episodes)
+    branches = []                       # (record, episode_branch) of every episode whose branch is known
     state = {"aborted": None, "done": 0}
     stream = (out_dir / "episodes.jsonl").open("w", encoding="utf-8", newline="\n")
     agent_options = dict(options, **shared)
@@ -1410,6 +1462,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         record, extra = outcome
         results[index] = record
         usages[index] = extra.get("usage") or {}
+        if "branch" in extra:
+            branches.append((record, extra["branch"]))
         stream.write(scrub(json.dumps(record, ensure_ascii=False, sort_keys=False)) + "\n")
         stream.flush()
         state["done"] += 1
@@ -1471,7 +1525,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
               "success_rate": round(sum(1 for r in done if r["success"]) / len(done), 4) if done else 0.0,
               "tokens": {"input": sum(r["tokens"]["input"] for r in done), "output": sum(r["tokens"]["output"] for r in done)},
               "cost_usd": round(sum(r["cost_usd"] for r in done), 6), "invalid_steps": sum(r["invalid_steps"] for r in done),
-              "end_reasons": {}}
+              "branch_success": branch_totals(branches) if len(branches) == len(done) else None, "end_reasons": {}}
     for r in done:
         totals["end_reasons"][r["end_reason"]] = totals["end_reasons"].get(r["end_reason"], 0) + 1
     if kind in ("llm", "mock"):

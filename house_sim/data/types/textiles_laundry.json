@@ -3663,7 +3663,7 @@
      }
     }
    },
-   "doc": "Traditional top-loading washer with agitator (9 kg, 110 L tub, lid lock only during spin)."
+   "doc": "Traditional top-loading washer with agitator (9 kg, 110 L tub; the lid stays locked while the cycle runs, 30 s after a pause it opens)."
   },
   "clothes_dryer": {
    "is_a": "fixture",

@@ -57,6 +57,7 @@ from pathlib import Path
 
 from .agents import (DEFAULT_ANTHROPIC_MODEL, DONE, Agent, BudgetExceeded,  # noqa: F401  (BudgetExceeded re-exported)
                      check_base_url, check_fallbacks, check_model)
+from .compact import compact_message, compact_observation, cut_text, empty
 
 PRICES_PATH = Path(__file__).with_name("prices.json")
 ANTHROPIC_URL = "https://api.anthropic.com"
@@ -486,6 +487,12 @@ class RateLimiter:
         return delay
 
 
+def _valid_text(value):
+    """JSON data with half a surrogate pair in a text as "?": a model can cut an emoji in two, and such a text can be
+    neither cached nor sent with the next request."""
+    return json.loads(json.dumps(value, ensure_ascii=False).encode("utf-8", "replace"))
+
+
 class ResponseCache:
     """On-disk response cache: <dir>/<key[:2]>/<key>.json, key = sha256 of (cache namespace, transport source, URL,
     request body). The namespace is the provider name for LLMAgent and "mock" for MockLLMAgent;
@@ -670,82 +677,8 @@ def system_prompt(catalog, tool_mode=True, doc_chars=120):
     return text
 
 
-BORING = {"soil": {"overall": "clean"}, "wetness": "looks dry", "temperature_c": "room temperature"}
-OBS_DROP = ("instruction", "perception")
-
-
-def _empty(v):
-    return v is None or v == "" or v == [] or v == {}
-
-
-def _prune(value, max_list):
-    if isinstance(value, dict):
-        out = {}
-        for k, v in value.items():
-            pv = _prune(v, max_list)
-            if not _empty(pv):
-                out[k] = pv
-        return out
-    if isinstance(value, list):
-        items = [_prune(v, max_list) for v in value]
-        if len(items) > max_list:
-            items = items[:max_list] + ["...(+{} more)".format(len(items) - max_list)]
-        return items
-    if isinstance(value, float):
-        return round(value, 3)
-    return value
-
-
-def compact_observation(obs, max_list=25, max_entities=80, max_chars=12000):
-    """Drop empty fields and unremarkable defaults, cap list sizes and the entity count (nearest first), keep every
-    handle verbatim. Returns compact JSON text."""
-    obs = {k: v for k, v in (obs or {}).items() if k not in OBS_DROP}
-    if obs.get("weather_now") == obs.get("weather"):
-        obs.pop("weather_now", None)
-    entities = obs.get("visible_entities") or {}
-    cleaned = {}
-    for handle, record in entities.items():
-        if isinstance(record, dict):
-            record = {k: v for k, v in record.items() if BORING.get(k, object()) != v}
-        cleaned[handle] = record
-    robot_pos = (obs.get("robot") or {}).get("pos") or [0, 0]
-
-    def distance(item):
-        handle, record = item
-        pos = record.get("pos") if isinstance(record, dict) else None
-        parent = record.get("location") if isinstance(record, dict) else None
-        if not pos and parent in cleaned and isinstance(cleaned[parent], dict):
-            pos = cleaned[parent].get("pos")
-        if parent == "robot":
-            return (-1, handle)
-        if not pos or len(pos) < 2:
-            return (10 ** 6, handle)
-        try:
-            return (abs(float(pos[0]) - float(robot_pos[0])) + abs(float(pos[1]) - float(robot_pos[1])), handle)
-        except (TypeError, ValueError):
-            return (10 ** 6, handle)
-
-    ranked = sorted(cleaned.items(), key=distance)
-    limit = max(1, int(max_entities))
-    while True:
-        keep = dict(ranked[:limit])
-        trimmed = dict(obs)
-        trimmed["visible_entities"] = {h: keep[h] for h in cleaned if h in keep}
-        omitted = len(cleaned) - len(keep)
-        if omitted > 0:
-            trimmed["visible_entities_omitted"] = "{} farther entities not listed; move closer or look to see them".format(omitted)
-        text = json.dumps(_prune(trimmed, max_list), ensure_ascii=False, separators=(",", ":"))
-        if len(text) <= max_chars or limit <= 5:
-            break
-        limit = max(5, int(limit * 0.7))
-    if len(text) > max_chars:
-        text = text[:max_chars] + "...(observation truncated)"
-    return text
-
-
 def _short(text, limit):
-    text = re.sub(r"\s+", " ", str(text if text is not None else "")).strip()
-    return text if len(text) <= limit else text[:max(0, limit - 3)] + "..."
+    return cut_text(re.sub(r"\s+", " ", str(text if text is not None else "")).strip(), limit)
 
 
 def extract_json(text):
@@ -781,7 +714,7 @@ def to_command(data):
     if command["action"].lower() == DONE:
         return {"action": DONE}, note
     for key in ("target", "destination"):
-        if key in data and not _empty(data[key]):
+        if key in data and not empty(data[key]):
             command[key] = data[key]
     params = data.get("params")
     if isinstance(params, str):
@@ -1108,11 +1041,14 @@ class LLMAgent(Agent):
                 status = "ok" if result.get("ok") else "refused[{}]".format(result.get("category") or "?")
                 what = json.dumps(item["command"], ensure_ascii=False, sort_keys=True) if item.get("command") is not None \
                     else "(unusable reply: {})".format(item.get("problem"))
-                lines.append("{}. {} -> {}: {}".format(item["step"], what, status, _short(result.get("message"), self.max_message_chars)))
+                lines.append("{}. {} -> {}: {}".format(item["step"], what, status,
+                                                     compact_message(result.get("message"), self.max_message_chars)))
         else:
             lines.append("RECENT STEPS: (none yet)")
         lines.append("OBSERVATION (JSON):")
-        lines.append(compact_observation(observation, self.max_list, self.max_entities, self.max_obs_chars))
+        used = "\n".join([self.memory] + [json.dumps(item.get("command")) for item in recent])
+        lines.append(compact_observation(observation, self.max_list, self.max_entities, self.max_obs_chars,
+                                         instruction=self.instruction, recent=used))
         lines.append("Reply with your next single command" + (" by calling the act tool." if self.provider.tool_mode else " as one JSON object."))
         return "\n".join(lines)
 
@@ -1137,7 +1073,7 @@ class LLMAgent(Agent):
             response = self._request(self.provider.retry_body(body, nudge))
             command, note, raw, problem = self.provider.parse(response)
         if note is not None:
-            self.memory = note[:self.max_note_chars]
+            self.memory = cut_text(note, self.max_note_chars)
         if command is None:
             self._usage["invalid"] += 1
             self._pending = {"step": self.step, "command": None, "problem": problem}
@@ -1147,6 +1083,7 @@ class LLMAgent(Agent):
         return command
 
     def _request(self, body):
+        body = _valid_text(body)        # it quotes the agent's earlier commands
         url = self.provider.url()
         self._price_guard()
         prompt_est = estimate_tokens(body)
@@ -1166,6 +1103,7 @@ class LLMAgent(Agent):
                 hit = response is not None
             if response is None:
                 response, retries = self._send(url, body, scrub_error)
+                response = _valid_text(response)
                 text = json.dumps(response, ensure_ascii=False)
                 clean = scrub(text) == text
                 if not clean:                   # an answer echoing a key: never cached, nor parsed, kept or sent again

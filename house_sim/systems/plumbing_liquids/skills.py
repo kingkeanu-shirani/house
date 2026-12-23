@@ -206,13 +206,6 @@ def _fetch(r, obj, **kw):
     return obj
 
 
-def _free_hands(r, keep=()):
-    for eid in _held(r):
-        if eid in keep:
-            continue
-        r.do("place", target=eid)
-
-
 def _outlet_temp(r, fixture):
     result = r.do("inspect", target=fixture)
     try:

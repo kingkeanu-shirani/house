@@ -1368,7 +1368,7 @@
      }
     }
    },
-   "doc": "Corded upright vacuum (13 cm floor head: does not fit under most furniture)."
+   "doc": "Corded upright vacuum (12 cm floor head: does not fit under most furniture)."
   },
   "stick_vacuum": {
    "is_a": "vacuum_cleaner",
@@ -1395,7 +1395,7 @@
      }
     }
    },
-   "doc": "Cordless stick vacuum (9 cm head, 40 min battery)."
+   "doc": "Cordless stick vacuum (12 cm floor head, 40 min battery)."
   },
   "canister_vacuum": {
    "is_a": "vacuum_cleaner",

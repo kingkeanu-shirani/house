@@ -573,17 +573,26 @@ def score_phase(phase, view, state, baseline, monitor=None, start=None, end=None
     window (stats since its start) and its temporal labels (monitor entries of the phase). start: the history record
     of its start ({"t", "stats"}); end: its end time (None while it runs). The phase's predicates see its own
     milestones under their plain names (milestone counts, report windows: monitor.overlay(phase)); task: the episode's
-    task, whose hardening makes a phase's state-backed labels hold only while their state does (state_backed)."""
+    task, whose hardening makes a phase's state-backed labels hold only while their state does (state_backed) and
+    judges things gone since the baseline as a plain task does (8.6: absent_subjects, gone_view)."""
     if monitor is not None and phase.get("id") and hasattr(monitor, "overlay") and TEMPORAL_KEY in view:
         view = dict(view)
         view[TEMPORAL_KEY] = monitor.overlay(phase=phase["id"])
-    successes = [check(view, state_backed(task, unwrap(rule)[1], phase)) for rule in phase.get("success") or []]
+    hard = hardened(task)
+    allowed = _absent_ok(task) if hard else ()
+    successes = []
+    for label, rule in labelled(phase.get("success"), recorded_labels(phase, "success")):
+        rule = state_backed(task, rule, phase)
+        gone = hard and label not in allowed and absent_subjects(rule, state, baseline)
+        successes.append(not gone and check(view, rule))
     failures = []
+    items = phase.get("failure") or []
     names = (phase.get("labels") or {}).get("failure") or ()
-    for i, item in enumerate(phase.get("failure") or []):
+    last = gone_view(view, [unwrap(item)[1] for item in items], state) if hard else view
+    for i, item in enumerate(items):
         label, rule = unwrap(item)
         label = label if label is not None else _label_at(names, i)
-        if check(view, rule):
+        if check(last, rule):
             failures.append("fail:" + label if label is not None else "failure_predicate_" + str(i))
     questions = phase.get("questions")
     if questions:

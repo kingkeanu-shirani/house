@@ -13,7 +13,8 @@ Plan steps:
                                                       pred is not perceivable ("privileged wait")
   {"wait_for": ["doorbell", ...], "max_s": 3600}      wait(seconds=max_s, interrupt_on=kinds)
   {"phase_done": true}                                env.phase_done() (multi-phase tasks)
-Reference plans run strictly (any refusal raises PlanError). Wrong plans run leniently.
+Reference plans run strictly (any refusal raises PlanError). Wrong plans run leniently; a skill that stops by itself
+is on record like a refused step (Runner._gave_up).
 Skills may read privileged state to route; they never change state except through env.step.
 
 Kernel v3.1 (TIME-EVAL; TIER1_SWEEP 9, 10.1, 14.1, 16.5): build() resolves requests (who asked, through which
@@ -65,6 +66,7 @@ from ..kernel import camera as camera_mod
 from ..kernel import geometry, sight
 from ..kernel.engine import HouseEnv
 from ..kernel.errors import SpecError
+from ..kernel.evaluation import GLOBAL_FLAGS
 from ..kernel.perception import hides
 from ..kernel.plugins import ACTIONS, SKILLS, load_domains
 from ..kernel.predicates import MISSING, check, get_path, validate_predicate
@@ -481,8 +483,8 @@ class Runner:
         handles only for what was perceived, refused them: T-442191e0145b6b-01's oracle diverged from step 3.)"""
         why = self._show(eid, stay=stay)
         if why is not None:
-            raise PlanError("{} names {} before the robot has perceived it ({}): an agent cannot name what it has not "
-                            "been shown".format(action, eid, why))
+            raise skills._plan_error("{} names {} before the robot has perceived it ({}): an agent cannot name what it "
+                                     "has not been shown".format(action, eid, why), "perception")
 
     def nameable(self, eid):
         """Whether a step may name eid now (for skills that have another way when it may not: go_room's own light for
@@ -688,6 +690,19 @@ class Runner:
             raise SpecError("skill {}: {}".format(name, problem))
         return fn(self, **args)
 
+    def _harm(self):
+        """What may stop a skill besides a refusal: the robot down (fallen, out of power), a failure flag raised."""
+        stats = self.state.get("stats") or {}
+        return skills._halted(self), [stats.get(flag, 0) for flag in GLOBAL_FLAGS]
+
+    def _gave_up(self, name, exc):
+        """A lenient run goes on after a skill that stopped by itself (no such room, no route, an unbound binding):
+        the step it did not carry out is on record like a refused one, else a wrong plan that did nothing is
+        evidence (VERIFY_HARDENING 14.3 rule 1)."""
+        self.failures.append("{}: {}".format(name, exc))
+        self.refusals.append((name, getattr(exc, "category", None) or "", str(exc), False))
+        self.refusal_tops.append(self._top)
+
     # ----- the trace (module docstring; VERIFY_HARDENING 9.5) --------
     def _trace_entry(self, action, target, destination, args):
         state = self.state
@@ -835,12 +850,17 @@ class Runner:
                 outer = self._skill
                 if self.trace is not None and outer is None:
                     self._skill = {"name": step["skill"], "args": args, "prov": self._provenance(raw)}
+                refused, harm = len(self.refusals), self._harm()
                 try:
                     out = self.skill(step["skill"], **args)
-                except PlanError:
+                except PlanError as exc:
                     if self.strict:
                         raise
                     out = None
+                    # a harm that stopped the skill (a fall on the stairs, T-e111147fc8a148-01) is the plan's mistake
+                    # carried out, not a step the robot never took
+                    if len(self.refusals) == refused and self._harm() == harm:
+                        self._gave_up(step["skill"], exc)
                 finally:
                     self._skill = outer
                 if "save" in step:

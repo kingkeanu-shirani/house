@@ -1517,7 +1517,7 @@ class GeneratedHouses(unittest.TestCase):
         self.assertEqual(len(b["cells"]), 3)
         self.assertGreaterEqual(ents[b["floor"]]["soil"]["crumbs"], 0.4)
         self.assertEqual(len(b["waste_items"]), 5)
-        streams = sum(len(b[k]) for k in ("trash", "recycling", "compost", "keep", "hazardous", "dropoff", "yard_waste", "shred", "special"))
+        streams = sum(len(b[k]) for k in ("trash", "recycling", "compost", "keep", "hazardous", "yard_waste", "shred", "special"))
         self.assertEqual(streams, 5)
         r.skill("cleaning.hold", items=[b["cloth"]])
         r.skill("approach", target=b["counter"])

@@ -17,7 +17,7 @@ class WrongPlansToolTests(unittest.TestCase):
         text = "\n".join(lines)
         self.assertIn("reference plan:           goal met = True", text)
         self.assertIn("wrong plan 'dumps it from height over the open can (dust cloud)':", text)
-        self.assertIn("goal_fraction=1.0  failure reasons=['soiled']", text)
+        self.assertIn("goal_fraction=1.0  failure reasons=['new_mess', 'soiled']", text)
         self.assertTrue(lines[-1].endswith(": True"), lines[-1])
 
     def test_file_option_and_unknown_id(self):

@@ -84,12 +84,12 @@ def disagreement(w, target, facts):
 
 class StepSync:
     """HOUSE steps are transactions: a refusal after the provider ran (an after-hook, the energy check) rolls the whole
-    step back, and an affordance probe runs a handler only to roll it back. The engine state a step produced is kept
-    once HOUSE committed the step and undone otherwise. snapshot() -> state; restore(state)."""
+    step back, and an affordance probe runs a handler only to roll it back. The state a step starts from is taken
+    before it is simulated and put back if HOUSE did not keep the step. snapshot() -> state; restore(state)."""
 
     def __init__(self, snapshot, restore):
         self.snapshot, self.restore = snapshot, restore
-        self.saved, self.open = snapshot(), None
+        self.saved, self.open = None, None
 
     def begin(self, env):
         """Settle the last simulated step; True while a HOUSE step runs (simulate), False for an affordance probe."""
@@ -99,18 +99,16 @@ class StepSync:
             return False
         if done != steps - 1:
             raise RuntimeError("house_physics: HOUSE step bookkeeping changed (steps {}, history {})".format(steps, done))
-        self.open = steps
+        self.saved, self.open = self.snapshot(), steps
         return True
 
     def end(self, env):
         """Commit (HOUSE kept the step) or undo (HOUSE rolled it back) the physics of a step that has ended."""
         if self.open is None or len(env._history) < self.open:
             return
-        if env._history[self.open - 1]["ok"]:
-            self.saved = self.snapshot()
-        else:
+        if not env._history[self.open - 1]["ok"]:
             self.restore(self.saved)
-        self.open = None
+        self.saved, self.open = None, None
 
 
 def fridge_rest(name, fridge, bins, shelf):

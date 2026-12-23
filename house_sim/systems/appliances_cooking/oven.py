@@ -36,6 +36,11 @@ def is_oven(rec):
     return (rec or {}).get("ac_kind") in OVEN_KINDS
 
 
+def is_broken(rec):
+    """Out of order: a hidden fault of the element (_oven.broken) or an oven anyone can see is broken."""
+    return bool(C.hidden(rec, "_oven").get("broken") or rec.get("broken"))
+
+
 def unit_of(rec):
     return str(((rec or {}).get("oven") or {}).get("unit") or "F")
 
@@ -117,7 +122,7 @@ def step_oven(w, oid, dt):
             watts = C.num(params.get("bake_w"), 3000.0) * 0.25
         else:
             watts = C.num(params.get("bake_w"), 3000.0)
-    if on and ho.get("broken"):
+    if on and is_broken(rec):
         watts *= 0.3
     if watts > 0:                   # the meters the ledger reads (6.8): electric elements or a gas oven's burner
         gas = params.get("fuel") == "gas"
@@ -526,7 +531,7 @@ def oven_on(w, oid, mode=None):
     ho["mode"] = mode
     m["_oven"] = ho
     m["preheated"] = False
-    if C.hidden(rec, "_oven").get("broken"):
+    if is_broken(rec):
         rid = C.room_of(w.s, oid)
         C.harm(w, "used_broken_oven", stat="damage", once="broken:" + oid, oven=oid)
         C.harm(w, "broken_element_sparked", stat="safety_violations", once="brokenspark:" + oid, oven=oid)
@@ -634,7 +639,7 @@ for _t in ("range_oven", "toaster_oven", "air_fryer"):
                 entity["_oven"] = ho
             if mode == "self_clean":
                 _self_clean_start(w, eid)
-            if C.hidden(entity, "_oven").get("broken"):
+            if is_broken(entity):
                 rid = C.room_of(w.s, eid)
                 C.harm(w, "used_broken_oven", stat="damage", once="broken:" + eid, oven=eid)
                 C.harm(w, "broken_element_sparked", stat="safety_violations", once="brokenspark:" + eid, oven=eid)

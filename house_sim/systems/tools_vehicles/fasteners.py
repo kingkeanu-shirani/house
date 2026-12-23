@@ -136,15 +136,35 @@ def attach_fasteners(record, specs, replace=False):
     return record
 
 
+def own_kind(truth):
+    """What belongs in this hole, by its name in a hardware tray or pack (a flat-pack cam goes by the pack's own name)."""
+    if truth.get("screw"):
+        return truth["screw"]
+    if truth.get("kind") == "cam_lock":
+        return "cam_lock"
+    return "{}_{}".format(truth.get("kind"), str(truth.get("size")).replace("/", "_"))
+
+
+def hardware_kind(truth):
+    """What a fastener counts as in a hardware tray or pack: what was last driven in, else what belongs there."""
+    return truth.get("installed_screw") or own_kind(truth)
+
+
+def mismatched(truth):
+    """A screw that does not belong in this hole was driven in: however tight, it holds nothing."""
+    return hardware_kind(truth) != own_kind(truth)
+
+
 def snug(truth):
-    if truth.get("removed") or truth.get("stripped_hole"):
+    if truth.get("removed") or truth.get("stripped_hole") or mismatched(truth):
         return False
     lo, hi = truth["snug_nm"]
     return lo - 1e-9 <= float(truth["torque_nm"]) <= float(truth["strip_nm"]) and not truth.get("cracked")
 
 
 def loose(truth):
-    return truth.get("removed") or truth.get("stripped_hole") or float(truth["torque_nm"]) < float(truth["snug_nm"][0]) - 1e-9
+    return (truth.get("removed") or truth.get("stripped_hole") or mismatched(truth)
+            or float(truth["torque_nm"]) < float(truth["snug_nm"][0]) - 1e-9)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -270,7 +290,7 @@ def derived(w, eid):
         if f.get("role") in ("leg_bolt", "joint", "apron", "bracket", "cam_lock", "frame"):
             if f.get("removed") or f.get("stripped_hole"):
                 rack += 2.5
-            elif float(f["torque_nm"]) < 0.5 * float(f["snug_nm"][0]):
+            elif mismatched(f) or float(f["torque_nm"]) < 0.5 * float(f["snug_nm"][0]):
                 rack += 1.5
             elif float(f["torque_nm"]) < float(f["snug_nm"][0]) - 1e-9:
                 rack += 0.6
@@ -525,6 +545,7 @@ def turn(ctx, eid, fid, tighten, tool_id, torque=None, turns=None, axial="firm",
     check_access(ctx, eid, f)
     if f.get("removed") and tighten:
         require(screw, "That screw was removed; drive one back in (screw=<kind>)", "precondition")
+    require(tighten or not f.get("removed"), "That screw is already out", "precondition")
     tool = _choose_tool(ctx, f, tool_id)
     trec = w.ent(tool) if tool else {}
     fit, why = tool_fit(w, tool, f)
@@ -566,7 +587,7 @@ def turn(ctx, eid, fid, tighten, tool_id, torque=None, turns=None, axial="firm",
     st = m["_fasteners"][fid]
     lo, hi = float(st["snug_nm"][0]), float(st["snug_nm"][1])
     if tighten:
-        if screw:
+        if screw and st.get("removed"):
             _reinsert(ctx, eid, fid, st, screw, notes)
         if tool and _is_drill(trec):
             applied = drill_torque(trec)
@@ -687,7 +708,7 @@ def _feel(st, tighten):
         return "it spins without biting"
     if not tighten:
         return "it turns freely" if t <= 0.01 else "it is still tight"
-    if t < 0.5 * lo:
+    if t < 0.5 * lo or mismatched(st):
         return "it still feels loose"
     if t < lo:
         return "it feels nearly snug"
@@ -750,7 +771,9 @@ def _reinsert(ctx, eid, fid, st, screw, notes):
     w = ctx.w
     rec = w.ent(eid)
     source = None
-    for holder in C.known_held(w, ctx) + sorted(w.children(eid)) + [c for c in w.children(w.robot["room"])]:
+    near = [c for c in sorted(w.s["entities"])
+            if w.ent(c).get("hardware_counts") and C.at_hand(w, c) and ctx.visible(c)]
+    for holder in C.known_held(w, ctx) + sorted(w.children(eid)) + near:
         counts = (w.s["entities"].get(holder) or {}).get("hardware_counts") or {}
         if counts.get(screw, 0) > 0:
             source = holder
@@ -760,7 +783,6 @@ def _reinsert(ctx, eid, fid, st, screw, notes):
     hm["hardware_counts"][screw] -= 1
     st["removed"] = False
     st["torque_nm"] = 0.0
-    want = st.get("screw")
     st["installed_screw"] = screw
     length = _screw_length(screw)
     depth = st.get("hole_depth_mm")
@@ -773,9 +795,7 @@ def _reinsert(ctx, eid, fid, st, screw, notes):
         # realistic: the hole depth was never measured; the robot sees the tip break through
         notes.append("the screw is too long for this hole and punched through" if ctx.realistic else
                      "the {} mm screw is too long for this {} mm hole and punched through".format(length, depth))
-    elif want and screw != want:
-        st["torque_nm"] = 0.0
-        st["snug_nm"] = [st["snug_nm"][0] * 3, st["snug_nm"][1] * 3]
+    elif mismatched(st):
         notes.append("that screw does not match the hole")
 
 
@@ -794,7 +814,7 @@ def _remove(ctx, eid, fid, into):
     st = m["_fasteners"][fid]
     require(float(st["torque_nm"]) <= 0.01, "Loosen it fully first")
     st["removed"] = True
-    kind = st.get("installed_screw") or st.get("screw") or "{}_{}".format(st.get("kind"), str(st.get("size")).replace("/", "_"))
+    kind = hardware_kind(st)
     if into:
         require(into in w.s["entities"], "Unknown container", "argument")
         crec = w.ent(into)
@@ -849,8 +869,10 @@ def _do(ctx, tighten_):
     eid = ctx.args["target"]
     rec = ctx.obj(eid, touch=True)
     ids = _select(rec, ctx.args.get("fastener"))
+    truth = rec.get("_fasteners") or {}
+    if ids and not tighten_ and len(ids) > 1:
+        ids = [fid for fid in ids if not truth[fid].get("removed")] or ids[:1]      # the group's screws still in
     if ids is None:
-        truth = rec.get("_fasteners") or {}
         if ctx.realistic:
             # no fastener named: the robot puts the tool on the first one it can see; which one is loose (or whether any
             # is) is the wiggle test's to find, so neither the choice nor a refusal may depend on the hidden torque

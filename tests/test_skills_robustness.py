@@ -20,6 +20,7 @@ import json
 import sys
 import unittest
 
+from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import SKILLS, load_domains
 from house_sim.kernel.predicates import digest
@@ -399,6 +400,21 @@ class WinderTests(unittest.TestCase):
         env = home.env(room="landing", pos=(1, 4), hold={"both": "tray"})
         runner(env, strict=False).skill("go_room", room="hall", speed="normal")
         self.assertTrue(env.world.s["robot"].get("fallen"), "a wrong plan that walks down keeps its mistake")
+
+
+class ApproachTests(unittest.TestCase):
+    def test_someone_out_of_the_cameras_sight_is_walked_into_view_first(self):
+        """Core approach refuses a person or pet the geometric camera cannot make out, as it does a thing."""
+        for group, record in (("people", {"label": "Ann", "role": "adult", "posture": "standing"}),
+                              ("pets", {"label": "Rex", "species": "dog", "posture": "standing"})):
+            home = Home()
+            home.c["rooms"]["living"]["size_m"] = [20.0, 4.0]
+            home.c[group]["far_one"] = dict(record, location="living", pos=[38, 5])
+            env = home.env(room="living", pos=(1, 5), camera="geometric")
+            self.assertFalse(env.step("approach", "far_one")["ok"])
+            runner(env).skill("approach", target="far_one")
+            self.assertLessEqual(geometry.chebyshev(tuple(env.world.s["robot"]["pos"]),
+                                                    tuple(env.world.s[group]["far_one"]["pos"])), geometry.REACH_CELLS)
 
 
 class SurveyTests(unittest.TestCase):
