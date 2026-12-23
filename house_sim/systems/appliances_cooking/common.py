@@ -96,7 +96,7 @@ LIQUIDS = {
 }
 OIL_KINDS = {k for k, v in LIQUIDS.items() if v[2] is None and v[4] is not None}
 OIL_AUTOIGNITION_C = 370.0       # cooking oils self-ignite ~370-435 C
-OIL_FLASH_C = 315.0
+
 LATENT_J_PER_KG = 2.26e6
 
 
@@ -230,10 +230,30 @@ def own_temperature(m):
 
 def release_temperature(m):
     """Give a temperature this domain drove back to the kernel / food thermal models (another domain's thermal_owner
-    is left alone; the older fixed_temperature alias goes)."""
+    is left alone; the older fixed_temperature alias goes). liquid_temp_c goes too: they relax temperature_c alone."""
     if m.get("thermal_owner") == OWNER:
         m.pop("thermal_owner", None)
     m.pop("fixed_temperature", None)
+    m.pop("liquid_temp_c", None)
+
+
+def liquid_c(rec, default=AMBIENT_C):
+    """Temperature of a vessel's liquid: liquid_temp_c while a heater drives it, else temperature_c (CONVENTIONS 2)."""
+    return num(rec.get("liquid_temp_c"), num(rec.get("temperature_c"), default))
+
+
+def set_liquid_c(m, temp_c):
+    """The liquid of a vessel no heater drives is at temp_c (temperature_c, which the kernel relaxes)."""
+    m["temperature_c"] = rnd(temp_c, 2)
+    m.pop("liquid_temp_c", None)
+
+
+def pour_in(m, liters, temp_c):
+    """liters of a watery liquid at temp_c run into a vessel and mix with what it holds; the vessel itself takes up its
+    share of the heat (the kernel's rule, phys.thermal.mix_in)."""
+    mine, incoming = kthermal.heat_capacity_j_k(m), kthermal.heat_capacity_j_k({"liquid_l": liters})
+    set_liquid_c(m, (mine * liquid_c(m) + incoming * temp_c) / max(1e-9, mine + incoming))
+    m["liquid_l"] = rnd(num(m.get("liquid_l")) + liters, 4)
 
 
 def owns_temperature(rec):
@@ -509,6 +529,10 @@ def food_kind(rec):
     return str(f.get("kind") or (rec or {}).get("type") or "").lower()
 
 
+def is_batter(rec):
+    return food_kind(rec).endswith("batter")
+
+
 def food_cat(rec):
     return str(((rec or {}).get("food") or {}).get("cat") or "").lower()
 
@@ -632,6 +656,11 @@ def broiler_safe(rec):
     if str(rec.get("coating") or "") == "nonstick":
         return False
     return is_metal(rec) and oven_safe_c(rec) >= 250
+
+
+def arcs(rec):
+    """Metal in a microwave: the material, a trim, a handle or parts."""
+    return bool(is_metal(rec) or rec.get("metal_trim") or rec.get("metal_handle") or rec.get("metal_parts"))
 
 
 def microwave_verdict(rec):
@@ -935,20 +964,32 @@ def surface_dims(rec):
 
 
 def front_edge_distance(state, eid):
-    """Meters from an item on a surface to the surface's front edge. Convention (documented): on counters and other
-    wall-placed surfaces spos y = 0 is the back (wall) edge and y = depth the front (room) edge; on tables, islands and
-    carts every edge is a front edge."""
-    rec = state["entities"].get(eid) or {}
-    parent = state["entities"].get(rec.get("location")) or {}
-    spos = rec.get("spos")
-    if not spos or rec.get("relation") != "on":
+    """Meters from an item to the front edge of the work surface it stands on, through whatever is under it (a trivet,
+    a board, a burner of the cooktop). None inside something (an oven rack, a shelf). Convention (documented): on
+    counters, ranges and other wall-placed surfaces spos y = 0 is the back (wall) edge and y = depth the front (room)
+    edge; on tables, islands and carts every edge is a front edge."""
+    ents = state["entities"]
+    rec = ents.get(eid) or {}
+    if not rec.get("spos") or rec.get("relation") != "on":
+        return None
+    iw, idp = geometry.footprint_m(rec)
+    x, y = num(rec["spos"][0]), num(rec["spos"][1])
+    parent = ents.get(rec.get("location")) or {}
+    for _ in range(8):
+        if parent.get("center_m"):                              # a burner: the pan is centred on it
+            x, y = num(parent["center_m"][0]) - iw / 2.0, num(parent["center_m"][1]) - idp / 2.0
+        elif parent.get("spos") and parent.get("relation") == "on":
+            x, y = x + num(parent["spos"][0]), y + num(parent["spos"][1])
+        else:
+            break
+        parent = ents.get(parent.get("location")) or {}
+    if parent.get("relation") == "in" and parent.get("location") in ents:
         return None
     sw, sd = surface_dims(parent)
-    iw, idp = geometry.footprint_m(rec)
-    front = sd - (num(spos[1]) + idp)
-    if parent.get("category") == "counter" and not parent.get("island"):
+    front = sd - (y + idp)
+    if (parent.get("category") == "counter" and not parent.get("island")) or parent.get("ac_kind") == "range":
         return max(0.0, front)
-    return max(0.0, min(front, num(spos[1]), num(spos[0]), sw - (num(spos[0]) + iw)))
+    return max(0.0, min(front, y, x, sw - (x + iw)))
 
 
 def surface_height(state, eid):

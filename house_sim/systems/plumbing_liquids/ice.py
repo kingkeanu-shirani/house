@@ -369,6 +369,7 @@ def ambient_c(w, eid):
     return temp
 
 
+TAP_WARM_C = 30.0            # no colder than this, water put in a freezer has to cool before it can start to freeze
 WATERS = ("water", "filtered_water", "ice_water", "distilled_water", "tap_water")
 OWNER = "plumbing_liquids"
 
@@ -481,7 +482,8 @@ def freeze_step(w, eid, dt):
     needs_ambient = water or ice > 0 or (have > 0 and 0.0 < C.num(rec.get("frozen_frac")) < 1.0) or \
         (rec.get("ice_tray") and rec.get("_warm_s") is not None)
     amb = ambient_c(w, eid) if needs_ambient else None
-    freezing = water and amb <= -1.0
+    # freeze_time_s counts from tap-cold water: hotter water cools first (the kernel's thermal model)
+    freezing = water and amb <= -1.0 and C.num(rec.get("temperature_c"), 0.0) <= TAP_WARM_C
     if not freezing and rec.get("thermal_owner") == OWNER:
         _own_plateau(w, eid, False)
     if freezing:
