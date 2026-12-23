@@ -115,7 +115,7 @@ class PerceptionLabelTests(ScoringCase):
         self.env = HouseTaskEnv(book_spec())
         self.commands = plan_commands(self.env)     # (runs the verifier's own references before any rule is patched)
 
-    def test_the_process_penalty_survives_a_failed_perception_rule(self):
+    def test_a_failed_perception_rule_pays_as_doing_nothing(self):
         out_of_steps = HouseTaskEnv(book_spec(), max_steps=6 + len(self.commands))
         with mock.patch.object(perceive, "agent_labels", lambda *a, **k: ["perceive:acted_unperceived"]):
             _, reward, _, _, info = play(out_of_steps, self.commands, refused=6, last="look")
@@ -123,8 +123,7 @@ class PerceptionLabelTests(ScoringCase):
         self.assertEqual(info["end_reason"], "step_budget")
         self.assertEqual(info["goal_fraction"], 1.0)
         self.assertFalse(info["success"])
-        self.assertAlmostEqual(info["reward_terms"]["process"], -0.3)
-        self.assertAlmostEqual(reward, -0.3)
+        self.assertEqual((reward, info["reward_terms"]["process"]), (0.0, 0.0))     # refused steps cost only a success
         # declared done, it is a false claim: as doing nothing with the same refusals and claiming it, never better
         self.assertAlmostEqual(claimed[1], -0.5)
         self.assertAlmostEqual(play(self.env, [], refused=6)[1], -0.5)
@@ -155,7 +154,7 @@ class EndRuleErrorTests(ScoringCase):
             _, reward, terminated, truncated, info = play(env, commands, refused=1)
         self.assertEqual((terminated, truncated, info["end_reason"]), (False, True, "sim_error"))
         self.assertFalse(info["success"])
-        self.assertAlmostEqual(reward, -0.05)
+        self.assertEqual(reward, 0.0)
 
     def test_the_harness_records_a_failure_that_replays(self):
         spec = book_spec()
