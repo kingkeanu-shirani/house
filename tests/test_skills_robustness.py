@@ -6,6 +6,8 @@
             KeyError); a lenient (wrong) plan goes on with its next step
   PUT       put opens a closed destination: unlocks it with the held key, frees a hand when opening needs one (a
             two-handed load), opens the closed containers around it; close=True leaves them as found
+  OUTSIDE   go_room shuts the outside doors and gates it opened, and locks again what it unlocked; a door the plan's own
+            step opened, an inside door and a door somebody else opened stay as they are
   WINDERS   go_room descends winder stairs carefully unless a hand on a usable rail and lit treads guide it; a rail the
             robot knows to be loose guides nothing (stairs.plan's light touch)
   SURVEY    the canonical survey of the budget's explore allowance (VERIFY_HARDENING 17): every room nearest first,
@@ -334,6 +336,88 @@ class PutTests(unittest.TestCase):
                 runs.append(digest(env.world.s))
             self.assertEqual(runs[0], runs[1])
         self.each(check)
+
+
+class OutsideDoorTests(unittest.TestCase):
+    """OUTSIDE: references used to end with the front door unlocked and wide open (wave 2: H100, D55, D80, D84, D206)."""
+
+    def home(self, **door):
+        """The Home with a yard behind a locked outside door of the kitchen (thumb turn inside) and a lane behind the
+        yard's gate."""
+        home = Home()
+        c = home.c
+        for rid in ("yard", "lane"):
+            c["rooms"][rid] = {"type": "backyard", "size_m": [5.0, 4.0], "floor_material": "grass", "floor": 0,
+                               "outdoor": True, "exits": []}
+        c["connections"]["c_ky"] = {"rooms": ["kitchen", "yard"], "cells": {"kitchen": [0, 6], "yard": [9, 6]},
+                                    "width_m": 0.9, "door": "door_yard"}
+        c["connections"]["c_yl"] = {"rooms": ["yard", "lane"], "cells": {"yard": [0, 4], "lane": [9, 4]},
+                                    "width_m": 1.0, "kind": "gate", "door": "gate_yard"}
+        props = dict(dict(open=False, locked=True, key="key_house"), **door)
+        for eid, kind, room, other, pos, extra in (("door_yard", "exterior_door", "kitchen", "yard", [0, 6], props),
+                                                   ("gate_yard", "gate", "yard", "lane", [0, 4], {"open": False})):
+            rec = home.reg.make(kind, room, **extra)
+            rec.update(connects=[room, other], pos=pos)
+            c["entities"][eid] = rec
+        home.add("key_house", "key", "kitchen", pos=[3, 6])
+        return home
+
+    def walk(self, env, *steps, **kwargs):
+        run = runner(env, **kwargs)
+        run.run([step if isinstance(step, dict) else {"skill": "go_room", "room": step} for step in steps])
+        return run
+
+    def door(self, env, eid="door_yard"):
+        return bool(ents(env)[eid].get("open")), bool(ents(env)[eid].get("locked"))
+
+    def test_going_out_shuts_the_door_and_the_gate(self):
+        for perception, camera in MODES:
+            with self.subTest(perception=perception, camera=camera):
+                env = self.home().env(perception=perception, camera=camera)
+                self.walk(env, "lane")
+                self.assertEqual(self.door(env), (False, False))      # nothing locks it from outside without the key
+                self.assertEqual(self.door(env, "gate_yard"), (False, False))
+
+    def test_one_plan_out_and_back_locks_the_door_again(self):
+        env = self.home().env()
+        self.walk(env, "lane", "kitchen")
+        self.assertEqual(self.door(env), (False, True))
+
+    def test_the_key_in_hand_locks_it_from_outside(self):
+        env = self.home().env(hold={"left": "key_house"})
+        self.walk(env, "yard")
+        self.assertEqual(self.door(env), (False, True))
+        self.walk(env, "kitchen")
+        self.assertEqual(self.door(env), (False, True))
+
+    def test_a_two_handed_load_is_set_down_to_open_and_to_shut(self):
+        env = self.home().env(hold={"both": "basket"})
+        self.walk(env, "yard")
+        self.assertEqual(self.door(env), (False, False))
+        self.assertEqual(env.world.s["robot"]["hands"], {"left": "basket", "right": "basket"})
+        self.assertEqual(env.world.s["robot"]["room"], "yard")
+
+    def test_a_door_the_plan_opened_itself_stays_the_plans(self):
+        for step in ({"do": "open", "target": "door_yard"}, {"skill": "open", "target": "door_yard"}):
+            with self.subTest(step=step):
+                env = self.home(locked=False).env(pos=(1, 6))
+                self.walk(env, step, "yard")
+                self.assertEqual(self.door(env), (True, False))
+
+    def test_a_door_found_open_or_unlocked_stays_so(self):
+        env = self.home(locked=False, open=True).env()
+        self.walk(env, "yard", "kitchen")
+        self.assertEqual(self.door(env), (True, False))
+        env = self.home(locked=False).env()
+        self.walk(env, "yard", "kitchen")
+        self.assertEqual(self.door(env), (False, False))
+
+    def test_inside_doors_stay_open(self):
+        home = self.home()
+        home.c["entities"]["door_study"].update(locked=False)
+        env = home.env(room="living", pos=(5, 5))
+        self.walk(env, "study")
+        self.assertEqual(self.door(env, "door_study"), (True, False))
 
 
 @unittest.skipUnless(loaded("navigation_robot") and known("handrail"), "the stairs model is navigation_robot's")
