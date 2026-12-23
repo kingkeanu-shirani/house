@@ -54,6 +54,11 @@ class CompiledTests(unittest.TestCase):
         for cid, row in ledger.data(legacy_ledger.NAME)["specs"].items():
             self.assertEqual(len(row["branches"]), len(expand(specs[cid]).get("variants") or (None,)), cid)
 
+    def test_a_spec_that_gained_a_branch_still_builds_so_that_it_can_be_recompiled(self):
+        cid, row = sorted(ledger.data(legacy_ledger.NAME)["specs"].items())[0]
+        self.assertIsNotNone(legacy_ledger.block(cid, 0, {}))
+        self.assertIsNone(legacy_ledger.block(cid, len(row["branches"]), {}))
+
     def test_what_only_judges_a_run_does_not_outdate_its_row(self):
         spec = {"catalog_id": "x", "setup": [], "reference": [{"do": "wait", "seconds": 1}], "success": []}
         same = dict(spec, notes="reworded", success=[{"path": "time_s", "op": "gt", "value": 0}])

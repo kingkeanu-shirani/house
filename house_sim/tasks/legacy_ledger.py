@@ -38,9 +38,9 @@ def reference_hash(spec):
 
 
 def block(catalog_id, variant, bindings):
-    """task["house_ledger"] of one built legacy task, or None for a spec without a compiled row."""
+    """task["house_ledger"] of one built legacy task, or None for a spec or a branch that is not compiled yet."""
     row = ledger.data(NAME)["specs"].get(catalog_id)
-    if row is None:
+    if row is None or (variant or 0) >= len(row["branches"]):
         return None
     allowed = row["branches"][variant or 0]
 
