@@ -1174,6 +1174,22 @@ class CharcoalTests(unittest.TestCase):
         self.assertEqual(harms(env), [])
 
 
+    def test_a_bag_tipped_onto_the_grate_weighs_what_is_left_in_it(self):
+        kit = Kit("electric_coil")
+        g = B.build_grill(kit.p, "patio", kind="charcoal", near=[4, 2])["grill"]
+        kit.add("bag", "charcoal_bag", "patio", pos=[7, 6])
+        kit.c.update(robot={"room": "patio", "pos": [6, 6]})
+        env = kit.env()
+        before = ent(env, "bag")["mass_kg"]
+        ok(env, "approach", g)
+        ok(env, "open", g)
+        hold(env, "bag")
+        ok(env, "approach", g)
+        ok(env, "place", "bag", g)
+        self.assertEqual((ent(env, g)["grill"]["coals_kg"], ent(env, "bag")["charcoal_kg"]), (2.5, 4.5))
+        self.assertAlmostEqual(before - ent(env, "bag")["mass_kg"], 2.5, places=3)
+
+
 class BrokenOvenTests(unittest.TestCase):
     def test_a_visibly_broken_oven_sparks_like_one_with_a_hidden_fault(self):
         for fields, charged in (({"broken": True}, True), ({"_oven": {"broken": True}}, True), ({}, False)):

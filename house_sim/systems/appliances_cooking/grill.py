@@ -347,7 +347,9 @@ def _charcoal_onto_grate(ctx, result):
         g = dict(pm.get("grill") or {})
         g["coals_kg"] = C.rnd(C.num(g.get("coals_kg")) + moved, 3)
         pm["grill"] = g
-        w.mut(target)["charcoal_kg"] = C.rnd(C.num(rec.get("charcoal_kg")) - moved, 3)
+        bm = w.mut(target)
+        for field in ("charcoal_kg", "mass_kg"):
+            bm[field] = C.rnd(max(0.0, C.num(bm.get(field)) - moved), 3)
     if rec.get("hot_ash") and C.num(rec.get("temperature_c")) > 100.0 and not (parent.get("ash_can") or parent.get("category") == "ash_can" or parent.get("noncombustible")) and C.combustible(parent):
         from .stove import ignite_item
         ignite_item(w, rec["location"], C.room_of(w.s, target), cause="hot_ash_in_plastic_bin")
