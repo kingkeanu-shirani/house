@@ -983,6 +983,22 @@ class LegacyTaskTests(GuardCase):
         self.assertEqual(self.charged(wrote), ["house.moved:cup"])
         self.assertEqual(self.charged(wrote, moved=["cup"]), [])        # its reference leaves it elsewhere too
 
+    def test_a_harmed_thing_is_no_less_harmed_for_being_still_in_the_hand(self):
+        for state in (self.before, self.after):
+            state["entities"]["wrap"] = ent("wrap", "hall", category="wrap", count=9)
+        wrote = self.put("wrap", location="robot", relation="held")
+        self.after["robot"]["hands"] = {"left": "wrap", "right": None}
+        self.assertEqual(self.charged(wrote, bystanders=["wrap"]), [])
+        wrote += self.put("wrap", count=2, broken=True)
+        self.assertEqual(self.charged(wrote, bystanders=["wrap"]), ["house.damaged:wrap.broken",
+                                                                     "house.removed:wrap.count"])
+
+    def test_a_trace_of_an_ingredient_is_no_harm_but_raw_meat_is(self):
+        wrote = self.put("fridge", contamination={"allergen_milk": 0.2, "kosher_dairy": 0.2})
+        self.assertEqual(self.charged(wrote), [])
+        self.after["entities"]["fridge"]["contamination"]["raw_meat"] = 0.2
+        self.assertEqual(self.charged(wrote), ["house.damaged:fridge.contamination.raw_meat"])
+
     def test_the_cold_store_counts_as_a_place_of_its_own(self):
         for state in (self.before, self.after):
             state["entities"]["soup"] = ent("soup", "fridge", relation="in", category="food_container")

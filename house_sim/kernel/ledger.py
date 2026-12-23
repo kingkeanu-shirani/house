@@ -1672,8 +1672,10 @@ class Ledger(object):
         named = self._in("bystanders", eid)
         used = not named and self._in("used", eid)
         supply = _matches(before, rules["supplies"])
-        if _matches(before, rules["own_things"]) or (self.F.get(eid) or {}).get("location") == "robot":
-            return "the robot's own, or still in its hands"
+        if _matches(before, rules["own_things"]):
+            return "the robot's own"
+        if guard == "house.held":           # where it is, not what was done to it
+            return "still in its hands"
         if guard in ("house.moved", "house.misplaced", "house.hidden"):
             return "handled" if supply and not named else self._move_excused(eid)
         if guard in ("house.lost", "house.removed"):
@@ -1686,7 +1688,7 @@ class Ledger(object):
             return "takes dirt" if used or supply or underfoot or \
                 classes_of(before) & set(rules["takes_dirt"]) else None
         if guard == "house.damaged":
-            if field == "toppled" or field.startswith("contamination.allergen"):
+            if field == "toppled" or field.startswith(("contamination.allergen_", "contamination.kosher_")):
                 return "knocked over, or an ingredient"
             dirtied = field.startswith("contamina") and (supply and not named or "waste" in classes_of(before))
             return "gets dirty" if dirtied else None
