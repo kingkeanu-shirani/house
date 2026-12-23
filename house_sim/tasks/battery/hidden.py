@@ -21,6 +21,7 @@ outcome class and the label class only (12.3); the instance details (seeds, dest
 """
 import hashlib
 import hmac
+import math
 import time
 
 from .. import private as private_mod
@@ -254,8 +255,9 @@ def P7(c, spec, key=None, pool=None):
     taus = []
     for _share, tau in sorted((st for b in (rec.get("exposure") or {}).values() for st in b.get("top") or ()),
                               key=lambda st: (-st[0], st[1])):
-        if float(tau) not in taus:
-            taus.append(float(tau))
+        tau = float(math.ceil(tau))         # a wait takes whole seconds (gen._taus)
+        if tau not in taus:
+            taus.append(tau)
     for ctx in c.seeds_for(2):
         timing_items = gen._timing_items(ctx)
         for n, tau in enumerate(taus[:4]):

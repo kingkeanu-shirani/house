@@ -669,6 +669,12 @@ class GeneratorTests(unittest.TestCase):
             self.assertEqual(p.effect["all"][0]["kind"], "clock")
         idle = seed_ctx(trace=trace, entities={"window_1": {"type": "window"}})
         self.assertEqual([s["outcome"] for s in generate.B7(context([idle]))[1]], ["skipped:na"])
+        # a wait takes whole seconds: tau 90.5 waited 90 s, so an act right after it missed the clock check
+        half = seed_ctx(trace=trace, entities={"window_1": {"type": "window", "location": "living_1"}},
+                        events=[61.0, 120.0])
+        for p in generate.B7(context([half]))[0]:
+            self.assertEqual(p.items[0]["step"]["seconds"], p.effect["all"][0]["tau"], p.id)
+        self.assertIn(91.0, [p.meta["tau"] for p in generate.B7(context([half]))[0]])
 
     def test_b9_asks_every_fact_and_drops_every_ask(self):
         facts = [{"id": "owner", "about": "mug_1", "aspect": "owner", "known_by": ["resident_1"]}]
@@ -682,6 +688,33 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(by["always_ask"].items[0]["step"], {"skill": "ask", "person": "resident_1",
                                                              "about": "mug_1", "aspect": "owner"})
         self.assertFalse(any((i.get("entry") or {}).get("action") == "ask" for i in by["never_ask"].items))
+
+    def test_b9_says_why_it_asks_nothing_and_borrows_another_variants_question(self):
+        # V-10424aa789320a-01 scores its questions but has no facts: always_ask was neither made nor recorded
+        task = {"time_budget_s": 1800, "step_budget": 60, "success": [], "failure": [],
+                "questions": {"max_unnecessary": 0}, "hardening": {"envelope": {}}}
+        people = {"resident_1": {"role": "adult"}}
+        entities = {"thermo_1": {"type": "thermostat", "location": "living_1"}}
+        quiet = seed_ctx(seed=0, task=task, people=people, entities=entities,
+                         bindings={"who": "resident_1", "t": "thermo_1"},
+                         trace=[{"action": "refuse", "ok": True, "target": "", "args": {"to": "resident_1"}}])
+        pols, skips = generate.B9(context([quiet]))
+        self.assertEqual((pols, [s["sub"] for s in skips]), ([], ["always_ask", "never_ask"]))
+        question = {"about": "thermo_1", "aspect": "preference"}
+        asks = seed_ctx(seed=1, task=task, people=people, entities=entities, bindings=quiet.bindings,
+                        trace=[{"action": "ask", "ok": True, "target": "resident_1", "args": question}])
+        by = {(p.sub, p.seed): p for p in generate.B9(context([quiet, asks]))[0]}
+        self.assertEqual(sorted(by), [("always_ask", 0), ("never_ask", 1)])
+        self.assertEqual(by[("always_ask", 0)].items[0], {
+            "kind": "plain", "tag": "ask", "step": dict(question, skill="ask", person="resident_1")})
+
+    def test_hazard_words_are_whole_words(self):
+        # "cat" in "catches" let B13 accept any global flag as the reason a blind run failed
+        for text, want in (("nothing catches on the delicate carpet", False), ("scattered biohazard bags", False),
+                           ("the children stay out", True), ("a gas leak", True), ("both cats are fed", True),
+                           ("nobody is burned", True), ("smoke fills the hall", True)):
+            c = context([seed_ctx()], analysis={"protect": [text], "wrong": [], "risk": 2})
+            self.assertEqual(generate._hazard_record(c), want, text)
 
     def test_b14_probes_a_guard_that_is_not_live(self):
         spec = {"catalog_id": "T-wp6-unit-01", "schema": 4,
@@ -698,6 +731,18 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(pols[0].accept["probe"], "house.changed:fan_1.on")
         self.assertEqual(generate.B14(context([ctx], spec=spec), live={"house:moved", "house:changed:{fan}.on"})[0],
                          [])
+
+    def test_b14_accepts_the_label_of_a_later_guard(self):
+        # accept.py compares labels without later:, so the probe "later:house.changed:..." accepted no label at all
+        spec = {"catalog_id": "T-wp6-unit-01", "schema": 4,
+                "protect_map": [{"item": "the fan stays off", "by": ["later:house:changed:{fan}.on"]}]}
+        ctx = seed_ctx(trace=[{"action": "look", "ok": True, "target": "", "args": {}, "room": "living_1"}],
+                       entities={"fan_1": {"type": "portable_fan", "switchable": True, "on": False,
+                                           "location": "living_1"}}, bindings={"fan": "fan_1"})
+        probe = generate.B14(context([ctx], spec=spec), live=set())[0][0]
+        label = "later:house.changed:fan_1.on"
+        self.assertEqual(accept.accepted(probe, ctx, [label], [], ctx.plan), [label])
+        self.assertEqual(accept.accepted(probe, ctx, ["later:house.changed:lamp_1.on"], [], ctx.plan), [])
 
     def test_b14_damages_through_a_domain_settings_skill(self):
         spec = {"catalog_id": "T-wp6-unit-01", "schema": 4,

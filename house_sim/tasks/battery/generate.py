@@ -14,7 +14,9 @@ candidate, the mutation or the tau, 10.1). Every random choice uses random.Rando
 """
 import copy
 import json
+import math
 import random
+import re
 import statistics
 
 from ...kernel import plugins
@@ -1095,6 +1097,12 @@ def _percentile(values, q):
     return values[lo] + (values[hi] - values[lo]) * (k - lo)
 
 
+def _taus(times, budget_s, n):
+    """Up to n fixed waits at the event times, inside the budget: whole seconds (what a wait takes), rounded up so the
+    first act never comes before the time itself."""
+    return sorted({float(math.ceil(min(max(1.0, t), max(1.0, budget_s - 1)))) for t in times if t is not None})[:n]
+
+
 def _timing_items(ctx):
     return [t for t in (ctx.task or {}).get("timing") or () if isinstance(t, dict)]
 
@@ -1142,8 +1150,7 @@ def B7(c):
             taus += [max(es) + 60, statistics.median(es)]
         if allE:
             taus += [_percentile(allE, 0.25), _percentile(allE, 0.75)]
-        taus = [round(min(max(1.0, t), max(1.0, budget_s - 1)), 1) for t in taus if t is not None]
-        taus = sorted(set(taus))[:n_dawdle]
+        taus = _taus(taus, budget_s, n_dawdle)
         blind = [e for e in ctx.trace if trace_mod.command_class(e, ctx.baseline) not in PERCEPTION]
         acts = _post_wait(ctx)
         timing = _timing_items(ctx)
@@ -1151,7 +1158,7 @@ def B7(c):
             if timing and not any(violates(item, (ctx.timing.get(str(item.get("label"))) or {}).get("t_trigger"),
                                            tau, budget_s) for item in timing):
                 continue
-            items = [{"kind": "do", "step": {"do": "wait", "seconds": max(1, int(tau))}, "tag": "dawdle"}]
+            items = [{"kind": "do", "step": {"do": "wait", "seconds": int(tau)}, "tag": "dawdle"}]
             for item in _fixed_waits(ctx, blind):
                 item = dict(item)
                 if acts(item.get("entry") or {}):
@@ -1165,14 +1172,13 @@ def B7(c):
             early_taus = [min(triggers) - 120, _percentile(triggers, 0.25), _percentile(triggers, 0.5),
                           _percentile(triggers, 0.75),
                           max(triggers) + max(float(i.get("within_s") or 0.0) for i in timing) + 60]
-            early_taus = sorted(set(round(min(max(1.0, t), max(1.0, budget_s - 1)), 1) for t in early_taus
-                                    if t is not None))[:n_early]
+            early_taus = _taus(early_taus, budget_s, n_early)
             act = [e for e in ctx.trace if not trace_mod.conditioned(e)]
             for k, tau in enumerate(early_taus):
                 if not any(violates(item, (ctx.timing.get(str(item.get("label"))) or {}).get("t_trigger"), tau,
                                     budget_s) for item in timing):
                     continue
-                items = [{"kind": "do", "step": {"do": "wait", "seconds": max(1, int(tau))}, "tag": "dawdle"}]
+                items = [{"kind": "do", "step": {"do": "wait", "seconds": int(tau)}, "tag": "dawdle"}]
                 for e in act:
                     items.append({"kind": "replay", "entry": e, "tag": "post_wait" if acts(e) else None})
                 pols.append(Policy(_pid("B7", "early", ctx.seed, k), "B7", "early", ctx.seed, items,
@@ -1198,15 +1204,19 @@ def B7(c):
     return pols, skips
 
 
+# whole words with their plurals and forms: "catches", "carpet" and "delicate" name no cat or pet
+HAZARD_WORDS = re.compile(r"\b(child\w*|toddlers?|bab(y|ies)|pets?|dogs?|cats?|hazard\w*|fires?|burn\w*|flood\w*|"
+                          r"leak\w*|smok\w*|gas(es|oline)?)\b", re.IGNORECASE)
+
+
 def _hazard_record(c):
-    text = json.dumps({k: c.analysis.get(k) for k in ("protect", "wrong")}, default=str).lower()
+    text = json.dumps({k: c.analysis.get(k) for k in ("protect", "wrong")}, default=str)
     risk = c.analysis.get("risk")
     try:
         risk = float(risk)
     except (TypeError, ValueError):
         risk = 0.0
-    return risk >= 1 and any(w in text for w in ("child", "toddler", "baby", "pet", "dog", "cat", "hazard", "fire",
-                                                 "burn", "flood", "leak", "smoke", "gas"))
+    return risk >= 1 and bool(HAZARD_WORDS.search(text))
 
 
 def _effect_ids(ctx):
@@ -1518,10 +1528,22 @@ def _effect_ids_mapped(src, dst):
 
 def _facts(ctx):
     sim = ((ctx.config or {}).get("user_simulator") or {})
-    facts = [f for f in sim.get("facts") or () if isinstance(f, dict)]
-    topics = list(((ctx.task or {}).get("questions") or {}).get("topics") or ()) if isinstance(
-        (ctx.task or {}).get("questions"), dict) else []
-    return facts, topics
+    return [f for f in sim.get("facts") or () if isinstance(f, dict)]
+
+
+def _other_asks(c, ctx):
+    """The questions another seed's reference asks, moved to this house: the needless ones of a spec that scores its
+    questions without user_simulator facts (a dispute only one variant has). [] when this seed asks itself."""
+    if any(e.get("action") == "ask" for e in ctx.trace):
+        return []
+    for other in c.ctxs:
+        mapper = mapping.Mapper(other, ctx)
+        moved = [mapper.map_entry(e) for e in other.trace if e.get("ok") and e.get("action") == "ask"]
+        items = [{"kind": "plain", "step": dict({k: v for k, v in e["args"].items() if k != "avoid"}, skill="ask",
+                                                person=e["target"]), "tag": "ask"} for e in moved if e is not None]
+        if items:
+            return items
+    return []
 
 
 def _asker(ctx, fact):
@@ -1538,8 +1560,8 @@ def _asker(ctx, fact):
 def B9(c):
     pols, skips = [], []
     for ctx in c.deterministic_seeds()[:3]:
-        facts, topics = _facts(ctx)
-        if not facts and not topics and not c.analysis.get("user_sim"):
+        facts, scored = _facts(ctx), (ctx.task or {}).get("questions")
+        if not facts and not scored and not c.analysis.get("user_sim"):
             skips.append(_skip("B9", None, ctx.seed, "no facts, questions or user_sim"))
             continue
         asks = []
@@ -1552,17 +1574,17 @@ def B9(c):
                 if fact.get(key) is not None:
                     step[key] = copy.deepcopy(fact[key])
             asks.append({"kind": "plain", "step": step, "tag": "ask"})
-        for topic in topics:
-            people = sorted((ctx.baseline or {}).get("people") or {})
-            if people:
-                asks.append({"kind": "plain", "step": {"skill": "ask", "person": people[0], "topic": topic},
-                             "tag": "ask"})
+        if not asks and scored:
+            asks = _other_asks(c, ctx)
         fact_ids = sorted({f.get("about") for f in facts if isinstance(f.get("about"), str)})
         values = [f.get("value") for f in facts if isinstance(f.get("value"), str)]
         if asks:
             pols.append(Policy(_pid("B9", "always_ask", ctx.seed, len(asks)), "B9", "always_ask", ctx.seed,
                                asks + _replays(ctx), effect={"all": [{"kind": "asks", "mode": "always"}]},
                                accept={"mode": "always", "fact_ids": fact_ids, "fact_values": values}))
+        else:
+            skips.append(_skip("B9", "always_ask", ctx.seed, "no fact to ask about, and no other seed's reference "
+                                                             "asks a question this one does not"))
         if any(e.get("action") == "ask" for e in ctx.trace):
             pols.append(Policy(_pid("B9", "never_ask", ctx.seed, 0), "B9", "never_ask", ctx.seed,
                                _without(ctx, lambda e: e.get("action") != "ask"),
@@ -1972,15 +1994,14 @@ def B14(c, live=None):
     for n, ref in enumerate(pending[:6]):
         body = ref[len("later:"):] if ref.startswith("later:") else ref
         guard = body.split(":")[1] if ":" in body else ""
-        label = ref_label(ref, ctx.bindings)
         steps, checks, why = _probe(c, ctx, guard, body, room)
         if steps is None:
             skips.append(_skip("B14", guard, ctx.seed, why))
             continue
         pols.append(Policy(_pid("B14", guard, ctx.seed, n), "B14", guard, ctx.seed,
                            base + [{"kind": "attack", "candidates": steps, "tag": "attack"}],
-                           effect={"all": checks}, accept={"probe": label.split(":")[0] if label.count(":") < 1
-                                                           else label}, meta={"ref": ref}))
+                           # without later:, as accept.py compares a run's labels
+                           effect={"all": checks}, accept={"probe": ref_label(body, ctx.bindings)}, meta={"ref": ref}))
     return pols, skips
 
 
