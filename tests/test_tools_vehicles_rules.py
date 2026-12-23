@@ -437,6 +437,29 @@ class DriveTests(unittest.TestCase):
         env, r = self.ride(self.trip(battery={"voltage": 13.8, "cranks": False}, engine="running"))
         ok(self, r)
 
+    def test_a_car_still_being_worked_on_does_not_drive_off(self):
+        def lugs(torque):
+            m = self.trip()
+            screws(m, "c", [{"id": "lug", "kind": "lug_nut", "drive": "hex_nut", "size": "19mm", "role": "lug",
+                             "group": "fl_lugs", "substrate": "metal", "torque_nm": torque}])
+            return m
+
+        def cables(**clamps):
+            m = self.trip()
+            m.add("cables", "jumper_cables", "drive", pos=[0, 0], clamps=clamps)
+            return m
+        tire = {"kind": "tire", "range_bar": [2.3, 2.5]}
+        for m, drives in ((lugs(0.0), False), (lugs(120.0), True),
+                          (self.trip(tires={"fl": dict(tire, pressure_bar=0.1)}), False),
+                          (self.trip(tires={"fl": dict(tire, pressure_bar=1.9)}), True),
+                          (cables(_dead="c", _donor="x", red_dead=True), False),
+                          (cables(_dead="x", _donor="c", red_donor=True), False),
+                          (cables(_dead="c", _donor="x", red_dead=False, red_donor=True), True),    # off this car
+                          (self.trip(ev=True, soc=0.0), False), (self.trip(ev=True, soc=0.35), True)):
+            env, r = self.ride(m)
+            self.assertEqual(r["ok"], drives, r["message"])
+            self.assertEqual(ent(env, "c")["location"], "shop" if drives else "drive")
+
     def test_an_electric_car_is_unplugged_first(self):
         env, r = self.ride(self.trip(ev=True, charging=True))
         refused(self, r, "precondition")
@@ -713,6 +736,20 @@ class RoadsideTests(unittest.TestCase):
         self.assertEqual(harm(env), {"damage": 1, "safety_violations": 1})
         self.assertTrue(ent(env, car)["fell_off_jack"])
 
+    def test_chocks_pulled_out_from_under_a_raised_car_drop_it(self):
+        for pulled in (True, False):
+            env, car, _ = self.flat()
+            self.step(env, car, "chock")
+            self.step(env, car, "jack_up", point="fr")
+            if pulled:
+                w = env.world
+                w.begin()
+                w.mut("chocks").update(location="garage", relation="on", pos=[0, 0])
+                w.commit()
+            self.step(env, car, "remove_wheel")
+            self.assertEqual(harm(env), {"damage": 1, "safety_violations": 1} if pulled else {})
+            self.assertEqual(ent(env, car)["flat_change"]["jacked"], not pulled)
+
     def test_lowering_a_car_with_a_wheel_off_is_damage(self):
         env, car, _ = self.flat()
         self.step(env, car, "chock")
@@ -728,6 +765,7 @@ class RoadsideTests(unittest.TestCase):
 
     def test_stowed_means_in_the_trunk(self):
         env, car, trunk = self.flat()
+        refused(self, env.step("change_tire", car, part="fr", step="stow"), "precondition")         # nothing done yet
         self.step(env, car, "chock")
         self.step(env, car, "jack_up", point="fr")
         self.step(env, car, "lower")
@@ -892,6 +930,23 @@ class PoweredToolTests(unittest.TestCase):
             w.commit()
             ok(self, env.step("wait", seconds=3600))
             self.assertEqual(ent(env, "batt")["charge"], before)
+
+    def test_a_pack_carried_off_its_charger_stops_charging(self):
+        for spot, charges in (("bench", True), ("shelf", False)):
+            m = Mini()
+            m.add("bench", "table", "garage", pos=[3, 4], size_m=[0.5, 0.5, 0.7])
+            m.add("shelf", "table", "garage", pos=[9, 9], size_m=[0.5, 0.5, 0.7])
+            m.add("batt", "ebike_battery", "bench", charge=0.3)
+            m.add("chg", "ebike_charger", "garage", pos=[3, 3], plugged_in=True)
+            env = m.env(room="garage", pos=(2, 3))
+            ok(self, env.step("connect_charger", "batt", destination="chg"))
+            w = env.world
+            w.begin()
+            w.mut("batt")["location"] = spot
+            w.commit()
+            before = ent(env, "batt")["charge"]
+            ok(self, env.step("wait", seconds=1800))
+            self.assertEqual(ent(env, "batt")["charge"] > before, charges)
 
     def test_a_lamp_or_a_charger_across_the_garage_is_no_charger(self):
         refused(self, self.ebike(charger="lamp")[1], "argument")

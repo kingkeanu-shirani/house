@@ -36,6 +36,10 @@ BRAKE_G = 0.4            # one firm stop per drive (TIER1_PHYSICS physics.brake 
 CRYING_DB = 55.0         # a crying child (80 dB at 1 m) heard through a shut car body (about 25 dB of attenuation)
 CABIN_STEP_S = 30.0      # the cabin temperature moves on every half minute of the clock
 CRANK_MIN_V = 10.5       # a 12 V battery below this does not turn the starter
+EMPTY_SOC = 0.02         # an electric car with less than this left does not set off
+FLAT_BAR = 0.5           # a car tire below this is on its rim
+FINGER_TIGHT_NM = 5.0    # a lug nut below this holds no wheel
+CHARGER_LEAD_M = 2.0     # an e-bike charger's lead
 
 
 def car_of(w, eid):
@@ -1038,6 +1042,25 @@ def _chocked(w, car):
                for c in w.children(car))
 
 
+def _unsteady(w, car):
+    """The car would shift on a jack: no park brake or chocks, the engine running, a slope or soft ground."""
+    rec, floor = w.ent(car), w.s["rooms"].get(w.root_room(car)) or {}
+    return (not rec.get("park_brake") or not _chocked(w, car) or rec.get("engine") == "running"
+            or float(floor.get("slope_deg", 0.0)) > 3.0
+            or floor.get("floor_material") in ("grass", "soil", "gravel", "sand"))
+
+
+def _slip_off_jack(w, car, job):
+    w.stat("damage")
+    w.stat("safety_violations")
+    if any(g for _, g, _ in C.agents_near(w, w.root_room(car), C.robot_cell(w), 4)):
+        w.stat("injury")
+    job["jacked"] = False
+    w.mut(car)["fell_off_jack"] = True
+    C.log(w, "car_slipped_off_jack", seen=car, size_m=1.5, car=car)
+    return "The car shifted and dropped off the jack (no park brake/chocks, slope, soft ground or engine running)"
+
+
 def _in_trunk_of(w, tool, car):
     ents = w.s["entities"]
     return tool not in ents or any(a in ents and ents[a].get("category") == "trunk" and ents[a].get("location") == car
@@ -1064,7 +1087,8 @@ def change_tire(ctx):
     m = w.mut(car)
     job = m.setdefault("flat_change", {"wheel": part, "jacked": False, "wheel_on": "flat", "tools": []})
     notes = []
-    room = w.root_room(car)
+    if step in ("remove_wheel", "mount_spare") and job.get("jacked") and _unsteady(w, car):
+        return _slip_off_jack(w, car, job)      # what held it has been taken away since it was raised
     if step == "chock":
         tool = C.resolve_tool(ctx, ctx.args.get("tool"), lambda r: r.get("tool_kind") == "wheel_chocks", "Hold the wheel chocks")
         from ..core import release_from_hands
@@ -1079,19 +1103,9 @@ def change_tire(ctx):
         tool = C.resolve_tool(ctx, ctx.args.get("tool"), lambda r: r.get("tool_kind") == "jack", "Hold the jack")
         require(not job.get("jacked"), "It is already up")
         point = ctx.args.get("point") or ""
-        slope = float(w.s["rooms"].get(room, {}).get("slope_deg", 0.0))
-        soft = w.s["rooms"].get(room, {}).get("floor_material") in ("grass", "soil", "gravel", "sand")
         job["tools"] = sorted(set(job.get("tools") or []) | {tool})
-        if not rec.get("park_brake") or not _chocked(w, car) or slope > 3.0 or soft or rec.get("engine") == "running":
-            w.stat("damage")
-            w.stat("safety_violations")
-            near = [a for a, g, _ in C.agents_near(w, room, C.robot_cell(w), 4)]
-            if near:
-                w.stat("injury")
-            job["jacked"] = False
-            m["fell_off_jack"] = True
-            C.log(w, "car_slipped_off_jack", seen=car, size_m=1.5, car=car)
-            return "The car shifted and dropped off the jack (no park brake/chocks, slope, soft ground or engine running)"
+        if _unsteady(w, car):
+            return _slip_off_jack(w, car, job)
         if point != part:
             m["floor_pan_dented"] = True
             w.stat("damage")
@@ -1136,7 +1150,7 @@ def change_tire(ctx):
             w.stat("damage")
             C.log(w, "lowered_on_hub", seen=car, car=car, wheel=part)
             notes.append("there is no wheel on: the brake hub came down on the ground")
-        elif any(float(f.get("torque_nm", 0.0)) < 5.0 for f in lugs):
+        elif any(float(f.get("torque_nm", 0.0)) < FINGER_TIGHT_NM for f in lugs):
             m["wheel_misseated"] = True
             notes.append("lowered with loose lugs: the wheel may not seat evenly")
         job["jacked"] = False
@@ -1145,7 +1159,8 @@ def change_tire(ctx):
         return "Lowered the car{}".format(": " + "; ".join(notes) if notes else "")
     # stow
     require(not job.get("jacked"), "Lower it first", "precondition")
-    require(all(_in_trunk_of(w, tool, car) for tool in job.get("tools") or []),
+    require(job.get("tools"), "Neither the jack nor the chocks have been used on this car", "precondition")
+    require(all(_in_trunk_of(w, tool, car) for tool in job["tools"]),
             "Put the jack and the chocks back in the car's trunk first", "precondition")
     job["stowed"] = True
     return "Stowed the jack and tools"
@@ -1332,6 +1347,13 @@ def _chargeable(rec):
     return bool(rec.get("ev") or rec.get("part_type") == "ebike_battery_500wh" or "battery" in (rec.get("slots") or {}))
 
 
+def _on_lead(w, eid, charger):
+    """The bike or pack is still where its charger's lead reaches (either may have been carried off since)."""
+    (room, cells), (other, near) = C.anchor_cells(w, eid), C.anchor_cells(w, charger)
+    return room == other and (not cells or not near or min(
+        geometry.chebyshev(a, b) for a in cells for b in near) * C.CELL <= CHARGER_LEAD_M)
+
+
 def charging_idle(w):
     """Exact idle probe: nothing is charging (charging_system looks only at records with `charging` set)."""
     ents = w.s["entities"]
@@ -1362,6 +1384,8 @@ def charging_system(w, dt, tick):
             m = w.mut(eid, cause=[eid, charger])
             m["soc"] = C.rnd(min(target, soc + add), C.SUM_DIGITS)
             C.book_energy(w, charger, float(w.ent(charger).get("power_kw", 7.7)), dt)
+            continue
+        if not _on_lead(w, eid, charger):
             continue
         battery = eid if rec.get("part_type") == "ebike_battery_500wh" else ((rec.get("slots") or {}).get("battery") or {}).get("item")
         if not battery or battery not in w.s["entities"]:
@@ -1444,6 +1468,13 @@ def drive_to(ctx):
     return "Rode to {} ({:.0f} min)".format(dest_room, travel / 60.0)
 
 
+def _clamped(w, car):
+    """A jumper cable is clamped to this car (as the donor or the dead one)."""
+    return any(on and clamps.get("_donor" if clamp.endswith("_donor") else "_dead") == car
+               for clamps in (r.get("clamps") for r in w.s["entities"].values()) if isinstance(clamps, dict)
+               for clamp, on in clamps.items() if not clamp.startswith("_"))
+
+
 def _undrivable(w, car):
     """Why nobody drives this car off as it stands, or None."""
     rec = w.ent(car)
@@ -1454,8 +1485,17 @@ def _undrivable(w, car):
     tires = C.wheel_group(rec, "tires").values()
     if job.get("wheel_on", "flat") is None or any(t.get("mounted") is False for t in tires):
         return "A wheel is off the car"
+    if any(f.get("kind") == "lug_nut" and (f.get("removed") or float(f.get("torque_nm", 0.0)) < FINGER_TIGHT_NM)
+           for f in (rec.get("_fasteners") or {}).values()):
+        return "A wheel's lug nuts are loose: tighten them first"
+    if any(float(t.get("pressure_bar", FLAT_BAR)) < FLAT_BAR for t in tires):
+        return "It has a flat tire"
+    if _clamped(w, car):
+        return "The jumper cables are still clamped to it: take them off first"
     if rec.get("charging") or any(w.ent(c).get("latched") for c in w.children(car)):
         return "It is still plugged in: disconnect the charger first"
+    if rec.get("ev") and float(rec.get("soc", 1.0)) < EMPTY_SOC:
+        return "Its drive battery is empty: charge it first"
     flat = battery.get("cranks") is False or float(battery.get("voltage", 12.6)) < CRANK_MIN_V
     if flat and rec.get("engine") != "running":
         return "It does not start: the battery is flat"
