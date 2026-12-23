@@ -232,6 +232,13 @@ def _assign_ids(members):
     return members
 
 
+def unused_name(name, names, taken):
+    """The drawn name, or the next one in the list that no other pet of the house has ("feed Miso" names one animal). No
+    extra draw, so the rest of the house stays the same."""
+    start = names.index(name)
+    return next((n for n in names[start:] + names[:start] if n not in taken), name)
+
+
 def _draw_pets(rng, region):
     data = households()["pets"]
     pets, pending = [], []
@@ -244,7 +251,8 @@ def _draw_pets(rng, region):
                 kind = rng.choice(row["kinds"]) if row.get("kinds") else species
                 pending.append({"species": kind, "habitat": row["habitat"], "needs": row.get("needs")})
             else:
-                rec = {"species": species, "label": rng.choice(data["names"][species])}
+                names = data["names"][species]
+                rec = {"species": species, "label": unused_name(rng.choice(names), names, {p["label"] for p in pets})}
                 if species == "dog":
                     rec["size"] = _weighted(rng, data["dog_size_weights"])
                 pets.append(rec)
