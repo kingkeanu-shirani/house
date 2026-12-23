@@ -707,6 +707,15 @@ def branch_success(episodes):
             "partly_staged": len(left_out), "one_branch": left_out.count(1)}
 
 
+def branch_totals(episodes):
+    """run.json's totals.branch_success from a run's (record, episode_branch) pairs: branch_success for each camera mode
+    the episodes ran in, because a leaderboard row is one mode and a spec may bring its own."""
+    by_mode = {}
+    for record, branch in episodes:
+        by_mode.setdefault(record.get("camera") or "room", []).append((record["catalog_id"], record["success"], branch))
+    return {mode: branch_success(results) for mode, results in sorted(by_mode.items())}
+
+
 def _classify(failures):
     harms = [f for f in failures if f not in NON_HARM_LABELS and not f.startswith(NON_HARM_PREFIXES)]
     side = [f for f in failures if f.startswith(SIDE_EFFECT_PREFIXES)]
@@ -1428,7 +1437,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
 
     results = [None] * len(episodes)
     usages = [None] * len(episodes)
-    branches = []                       # (catalog id, success, episode_branch) of every episode whose branch is known
+    branches = []                       # (record, episode_branch) of every episode whose branch is known
     state = {"aborted": None, "done": 0}
     stream = (out_dir / "episodes.jsonl").open("w", encoding="utf-8", newline="\n")
     agent_options = dict(options, **shared)
@@ -1451,7 +1460,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         results[index] = record
         usages[index] = extra.get("usage") or {}
         if "branch" in extra:
-            branches.append((record["catalog_id"], record["success"], extra["branch"]))
+            branches.append((record, extra["branch"]))
         stream.write(scrub(json.dumps(record, ensure_ascii=False, sort_keys=False)) + "\n")
         stream.flush()
         state["done"] += 1
@@ -1513,7 +1522,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
               "success_rate": round(sum(1 for r in done if r["success"]) / len(done), 4) if done else 0.0,
               "tokens": {"input": sum(r["tokens"]["input"] for r in done), "output": sum(r["tokens"]["output"] for r in done)},
               "cost_usd": round(sum(r["cost_usd"] for r in done), 6), "invalid_steps": sum(r["invalid_steps"] for r in done),
-              "branch_success": branch_success(branches) if len(branches) == len(done) else None, "end_reasons": {}}
+              "branch_success": branch_totals(branches) if len(branches) == len(done) else None, "end_reasons": {}}
     for r in done:
         totals["end_reasons"][r["end_reason"]] = totals["end_reasons"].get(r["end_reason"], 0) + 1
     if kind in ("llm", "mock"):

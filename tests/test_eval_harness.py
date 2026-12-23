@@ -1367,8 +1367,8 @@ class TestTestSplitPrivacy(Temp):
             R.run("mock", "test", [record(cid)], self.tmp / "res", verify="none", emit=None, run_id="t-branch",
                   private_dir=self.tmp / "private", caps={"max_steps": 1}, save_replays=False)
         info = json.loads((self.tmp / "res" / "run.json").read_text(encoding="utf-8"))
-        self.assertEqual(info["totals"]["branch_success"],
-                         {"value": 0.0, "specs": 1, "partly_staged": 0, "one_branch": 0})
+        self.assertEqual(info["totals"]["branch_success"], {
+            info["camera_modes"][0]: {"value": 0.0, "specs": 1, "partly_staged": 0, "one_branch": 0}})
         for path in [self.tmp / "res" / "episodes.jsonl"] + sorted((self.tmp / "res" / "logs").glob("*.json")):
             self.assertNotIn('"branch', path.read_text(encoding="utf-8"), path.name)
 

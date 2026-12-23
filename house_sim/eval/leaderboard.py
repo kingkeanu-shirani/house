@@ -72,7 +72,7 @@ from ..catalog import ROOT, read_jsonl
 from ..kernel.evaluation import GLOBAL_FLAGS
 from .cli import hide_arguments
 from .run import (NON_HARM_LABELS, NON_HARM_PREFIXES, SIDE_EFFECT_PREFIXES,     # one classification of failure labels
-                  branch_success, episode_branch)
+                  branch_success, branch_totals, episode_branch)
 
 FORMAT = "house-leaderboard-v2"
 VERIFICATION_FORMAT = "house-submission-verification-v2"
@@ -583,6 +583,7 @@ _RECORD_TYPES = (
     ("perception", lambda v: v in ("realistic", "oracle")),
     ("branch", lambda v: v is None or (isinstance(v, dict) and _is_count(v.get("index")) and _is_count(v.get("of"))
                                        and v["index"] < v["of"])),        # optional: absent from older runs
+    ("camera", lambda v: v in (None, "room", "geometric")),               # optional, too
 )
 
 
@@ -1456,10 +1457,12 @@ def _verified_label(runs):
     return "not verified"
 
 
-def _claimed_branch_success(meta):
-    """The branch_success a run.json claims, or None when it has none or a malformed one (untrusted input)."""
+def _claimed_branch_success(meta, camera):
+    """The branch_success a run.json claims for a camera mode, or None when it has none or a malformed one (untrusted
+    input)."""
     totals = meta.get("totals") if isinstance(meta.get("totals"), dict) else {}
     claim = totals.get("branch_success")
+    claim = claim.get(camera) if isinstance(claim, dict) else None
     if not isinstance(claim, dict) or not all(_is_count(claim.get(k)) for k in BRANCH_COUNTS):
         return None
     if claim["specs"] and not (_is_number(claim.get("value")) and 0 <= claim["value"] <= 1):
@@ -1467,14 +1470,14 @@ def _claimed_branch_success(meta):
     return claim
 
 
-def _row_branches(trials, runs, test, excluded):
+def _row_branches(trials, runs, test, excluded, camera):
     """The row's run.branch_success. Each run is judged on its own, so two runs with opposite constant answers do not
     add up to one that looked; the runs are averaged by the specs they scored. A run with a record that names no branch
-    adds nothing. A test run gives only the aggregate in its run.json, which cannot follow --verified-only."""
+    adds nothing. A test run gives only the aggregates in its run.json, which cannot follow --verified-only."""
     parts = []
     for run in runs:
         if test:
-            claim = None if excluded else _claimed_branch_success(run["meta"])
+            claim = None if excluded else _claimed_branch_success(run["meta"], camera)
             parts += [claim] if claim else []
             continue
         mine = [r for r in trials if r["run_id"] == run["run_id"]]
@@ -1486,36 +1489,46 @@ def _row_branches(trials, runs, test, excluded):
 
 
 def _staged_share(members):
-    """The most a constant answer can pass of a conditional spec's staged episodes when some staged branch proves it
-    wrong: all but those of the rarest branch (two branches may well share an answer, so the commonest branch's share
-    would be too low). None unless the spec has two branches or more and every one was staged."""
-    branches = [unit[0].get("branch") for unit in members]
-    if not all(branches):
+    """The most that constant answers, one per run, can pass of a conditional spec's episodes when a branch proves each
+    wrong: all but those of every run's rarest branch (two branches may well share an answer, so the commonest branch's
+    share would be too low; a pooled one too, as each run chooses its seeds). 1.0 when a run left a branch unstaged:
+    its answer may be right on all it staged. None when an episode names no branch or the spec has fewer than two."""
+    runs, of = {}, 0
+    for unit in members:
+        for rec in unit:
+            branch = rec.get("branch")
+            if not branch:
+                return None
+            runs.setdefault(rec["run_id"], Counter())[branch["index"]] += 1.0 / len(unit)      # as the rate weighs it
+            of = max(of, branch["of"])
+    if of < 2:
         return None
-    staged = Counter(b["index"] for b in branches)
-    if len(staged) < max(2, max(b["of"] for b in branches)):
-        return None
-    return 1.0 - min(staged.values()) / len(members)
+    if any(len(staged) < of for staged in runs.values()):
+        return 1.0
+    return 1.0 - sum(min(staged.values()) for staged in runs.values()) / len(members)
 
 
 def chance_corrected(units, statuses):
     """The chance-corrected score (19.4): the mean over specs of (the agent's success rate on the spec minus the best
-    constant policy's pass share, B5c, B8, P7). The share is the HARDENED record's, else _staged_share's bound from the
-    branches the episodes staged. {"value", "specs", "staged_specs" (those corrected by the bound), "uncorrected_specs",
-    "by_kind": {kind class: {"value", "specs"}}}. A spec with neither is not corrected, and is counted as such: its
-    score is left out rather than treated as if chance gave nothing."""
+    constant policy's pass share, B5c, B8, P7). The share is the higher of the HARDENED record's, measured on seeds of
+    its own, and _staged_share's bound for the episodes the runs staged. {"value", "specs", "staged_specs" (those
+    corrected by the bound), "uncorrected_specs", "by_kind": {kind class: {"value", "specs"}}}. A spec with neither, or
+    with a branch left unstaged, is not corrected, and is counted as such: its score is left out rather than treated as
+    if chance gave nothing."""
     per_spec = OrderedDict()
     for unit in units:
         per_spec.setdefault(unit[0]["catalog_id"], []).append(unit)
     values, by_kind, missing, from_branches = [], OrderedDict(), 0, 0
     for cid, members in per_spec.items():
         status = statuses.get(cid) or {}
-        share = status.get("best_constant_share")
+        share, bound = status.get("best_constant_share"), _staged_share(members)
         if status.get("status") != "verified" or not _is_number(share):     # spec_status: verified = HARDENED now
-            share = _staged_share(members)
-            if share is None:
-                missing += 1
-                continue
+            share = None
+        if bound == 1.0 or (share is None and bound is None):
+            missing += 1
+            continue
+        if share is None or (bound is not None and bound > share):
+            share = bound
             from_branches += 1
         rate = sum(sum(1.0 for r in u if r["success"]) / len(u) for u in members) / len(members)
         values.append(rate - float(share))
@@ -1573,7 +1586,7 @@ def _row(key, trials, runs, resamples, seed, statuses, verified_only):
     planned = [s.get("episodes_planned") for s in states]
     row["episodes_planned"] = sum(planned) if planned and all(isinstance(p, int) for p in planned) else None
     row["metrics"] = bootstrap_units(units, list(METRICS), resamples, _rng(seed, label, split, "overall"))
-    row["branch_success"] = _row_branches(trials, runs, test, excluded)
+    row["branch_success"] = _row_branches(trials, runs, test, excluded, config["camera"])
     row["chance_corrected"] = chance_corrected(units, statuses)
     row["tokens"] = {"input": sum(r["tokens"]["input"] for r in trials),
                      "output": sum(r["tokens"]["output"] for r in trials)}
@@ -2338,6 +2351,8 @@ def _verify_one(job):
         want = (job.get("catalog") or {}).get(key)
         if want is not None and rec.get(key) != want:
             wrong.append({"field": key, "claimed": rec.get(key), "recomputed": want})
+    if rec.get("camera") not in (None, log.get("camera")):      # it picks the row and the figure of the episode
+        wrong.append({"field": "camera", "claimed": rec["camera"], "recomputed": log.get("camera")})
     if ctx.get("branches"):
         want = episode_branch(spec, seed)
         if rec.get("branch", "missing") != want:
@@ -2479,8 +2494,9 @@ def verify_submission(run_dir, allow_mixed=False, write=True, workers=1, progres
            "require_done": run["require_done"],
            "caps": dict({k: _cap_value(caps, k) for k in PROTOCOL_CAPS}, require_done=run["require_done"]),
            "code_fingerprint": run["fingerprint"], "harness_fingerprint": run["harness_fingerprint"],
-           # older runs name no branch at all; a run that names some must name them all
-           "branches": any(isinstance(r, dict) and "branch" in r for r in raw_records)}
+           # test records name no branch, nor do an older harness's; any other run names them all
+           "branches": split != "test" and (result["harness_fingerprint_match"] or any(
+               isinstance(r, dict) and "branch" in r for r in raw_records))}
     declared_hashes = meta.get("spec_hashes") if isinstance(meta.get("spec_hashes"), dict) else {}
     jobs, rejected = [], []
     for raw in raw_records:
@@ -2574,9 +2590,9 @@ def verify_submission(run_dir, allow_mixed=False, write=True, workers=1, progres
         rejected.append(item)
     result["rejected"] = sorted(rejected, key=lambda r: (r["catalog_id"], r["seed_tag"]))
     totals = meta.get("totals") if isinstance(meta.get("totals"), dict) else {}
-    if totals.get("branch_success") is not None and not rejected and totals["branch_success"] != branch_success(
-            [(job["record"]["catalog_id"], job["record"]["success"], episode_branch(job["spec"], job["seed"]))
-             for _, job in jobs]):
+    claim = totals.get("branch_success")
+    if (claim is not None or result["harness_fingerprint_match"]) and not rejected and claim != branch_totals(
+            [(job["record"], episode_branch(job["spec"], job["seed"])) for _, job in jobs]):
         run_errors.append("run.json totals.branch_success differs from what the episodes give")
     passed = not rejected and not run_errors and result["verified"] == len(raw_records) and len(raw_records) > 0
     if not (result["fingerprint_match"] and result["harness_fingerprint_match"]):

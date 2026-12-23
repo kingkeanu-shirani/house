@@ -464,6 +464,21 @@ class BranchSuccessTests(_TempDirCase):
         both = self.spec_records("T-cond", 2, (0, 1), {0, 1})
         self.assertEqual(self.row(both, yes)["branch_success"]["value"], 0.5)
 
+    def test_opposite_constant_runs_are_not_corrected_into_skill(self):
+        # each run picks the seeds its answer is right on; no single run looked
+        yes = self.spec_records("T-cond", 2, (0,), {0}, seeds=(0,))
+        no = self.spec_records("T-cond", 2, (1,), {1}, seeds=(1,))
+        row = self.row(yes, no)
+        self.assertEqual(row["metrics"]["success_rate"]["value"], 1.0)
+        self.assertEqual((row["chance_corrected"]["value"], row["chance_corrected"]["uncorrected_specs"]), (None, 1))
+        # with every branch staged in both runs the bound is each run's own, not the pooled half
+        yes = self.spec_records("T-cond", 2, (0, 1, 1, 1, 1), {1})
+        no = self.spec_records("T-cond", 2, (1, 0, 0, 0, 0), {0}, seeds=(3, 8, 13, 24, 55))
+        self.assertEqual(self.row(yes, no)["chance_corrected"]["value"], 0.0)
+        # the same seeds in both runs: one unit per seed, and two honest runs keep the honest score
+        both = self.spec_records("T-cond", 2, (0, 1), {0, 1})
+        self.assertEqual(self.row(both, both)["chance_corrected"]["value"], 0.5)
+
     def test_repeated_trials_are_averaged_inside_their_branch(self):
         records = self.spec_records("T-cond", 2, (0, 0, 1), {0, 1}, seeds=(0, 0, 1))
         records[1]["success"] = False
@@ -481,18 +496,31 @@ class BranchSuccessTests(_TempDirCase):
         del half[1]["branch"]
         self.assertIsNone(self.row(half)["branch_success"]["value"])
 
-    def test_a_hardened_record_gives_the_constant_share_when_there_is_one(self):
-        records = self.spec_records("T-cond", 2, (0, 1, 0, 1), {0, 1}, seeds=(0, 1, 2, 41))
-        hardened = {"T-cond": {"status": "verified", "best_constant_share": 0.2, "kind_class": "conditional"}}
-        self.assertEqual(self.row(records, statuses=hardened)["chance_corrected"]["value"], 0.8)
-        self.assertEqual(self.row(records)["chance_corrected"]["value"], 0.5)
+    def test_a_hardened_share_never_credits_a_constant_answer(self):
+        def hardened(share):
+            return {"T-cond": {"status": "verified", "best_constant_share": share, "kind_class": "conditional"}}
+
+        def score(records, share):
+            return self.row(records, statuses=hardened(share))["chance_corrected"]
+        honest = self.spec_records("T-cond", 2, (0, 1, 0, 1), {0, 1}, seeds=(0, 1, 2, 41))
+        self.assertEqual(self.row(honest)["chance_corrected"]["value"], 0.5)
+        self.assertEqual(score(honest, 0.7)["value"], 0.3)      # the measured share, when it is the higher one
+        self.assertEqual(score(honest, 0.2)["value"], 0.5)      # else what these episodes let a constant answer pass
+        # the share was measured on other seeds: seeds the answer is right on more often must not pay it
+        skewed = self.spec_records("T-cond", 2, (1, 0, 1, 1, 1), {1})
+        self.assertEqual(score(skewed, 0.5)["value"], 0.0)
+        lucky = score(self.spec_records("T-cond", 2, (0,), {0}, seeds=(0,)), 0.5)
+        self.assertEqual((lucky["value"], lucky["uncorrected_specs"]), (None, 1))
+        # without a branch to go by (a spec without variants, a test row, an older run) the recorded share stands
+        for records in (self.spec_records("T-cond", None, (0, 1), {0, 1}), [fake_record("T-cond", 0)]):
+            self.assertEqual(score(records, 0.2)["value"], 0.8)
 
     def test_a_test_row_reads_the_runs_aggregate_and_no_episode_names_its_branch(self):
         records = [fake_record("T-secret", None, split="test", tag="test:{:012x}".format(i), success=i == 0,
                                branch={"index": i, "of": 2}) for i in range(2)]
         claimed = {"value": 0.0, "specs": 1, "partly_staged": 0, "one_branch": 0}
         path = write_run(self.tmp, "run_test", records, split="test",
-                         extra_meta={"totals": {"branch_success": claimed}})
+                         extra_meta={"totals": {"branch_success": {"room": claimed}}})
         runs = lb.load_runs([path])
         self.assertTrue(all("branch" not in rec for rec in runs[0]["episodes"]))
         self.assertIn("branch", " ".join(runs[0]["warnings"]))
@@ -502,13 +530,26 @@ class BranchSuccessTests(_TempDirCase):
         excluded = lb.aggregate(runs, resamples=0, spec_statuses={}, verified_only=True)["rows"][0]
         self.assertIsNone(excluded["branch_success"]["value"])
         for bad in (None, 3, {"value": 7, "specs": 1}, {"value": 0.5}, {"value": 0.5, "specs": -1}):
-            edit_json(path / "run.json", lambda meta: meta.update(totals={"branch_success": bad}))
-            row = lb.aggregate(lb.load_runs([path]), resamples=0, spec_statuses={})["rows"][0]
-            self.assertIsNone(row["branch_success"]["value"], bad)
+            for claim in (bad, {"room": bad}):
+                edit_json(path / "run.json", lambda meta: meta.update(totals={"branch_success": claim}))
+                row = lb.aggregate(lb.load_runs([path]), resamples=0, spec_statuses={})["rows"][0]
+                self.assertIsNone(row["branch_success"]["value"], claim)
+
+    def test_a_test_run_in_two_camera_modes_gives_each_row_its_own_figure(self):
+        # a row is one camera mode, and a spec may bring its own: the run's figure must not cover the other row's specs
+        records = [fake_record("T-" + mode, None, split="test", tag="test:{:012x}".format(i), success=i == 0,
+                               camera=mode) for i, mode in enumerate(("room", "geometric"))]
+        claimed = {mode: {"value": value, "specs": 1, "partly_staged": 0, "one_branch": 0}
+                   for mode, value in (("room", 1.0), ("geometric", 0.0))}
+        path = write_run(self.tmp, "run_modes", records, split="test",
+                         extra_meta={"totals": {"branch_success": claimed}})
+        rows = lb.aggregate(lb.load_runs([path]), resamples=0, spec_statuses={})["rows"]
+        self.assertEqual({row["config"]["camera"]: row["branch_success"] for row in rows}, claimed)
 
     def test_a_malformed_branch_is_refused(self):
         for bad in (1, "a", {}, {"index": 2, "of": 2}, {"index": -1, "of": 2}, {"index": True, "of": 2}):
             self.assertTrue(lb.record_problems(fake_record("T-cond", 0, branch=bad)), bad)
+        self.assertTrue(lb.record_problems(fake_record("T-cond", 0, camera=["room"])))
         for good in (None, {"index": 1, "of": 2}):
             self.assertEqual(lb.record_problems(fake_record("T-cond", 0, branch=good)), [])
 
@@ -903,8 +944,8 @@ class HarnessVerificationTests(_HarnessCase):
         # the complete run's branch figure no longer fits: the episode that ran staged one of the spec's two branches
         result = self.verify(out, allow_incomplete=True)
         self.assertEqual(result["run_errors"], ["run.json totals.branch_success differs from what the episodes give"])
-        edit_json(out / "run.json", lambda m: m["totals"].update(
-            branch_success={"value": None, "specs": 0, "partly_staged": 1, "one_branch": 1}))
+        edit_json(out / "run.json", lambda m: m["totals"].update(branch_success={
+            records[0]["camera"]: {"value": None, "specs": 0, "partly_staged": 1, "one_branch": 1}}))
         result = self.verify(out, allow_incomplete=True)
         self.assertTrue(result["passed"], result)
         self.assertFalse(result["complete"])
@@ -1113,7 +1154,7 @@ class LuckyBranchHarnessTests(_HarnessCase):
         self.assertEqual((row["branch_success"]["value"], row["branch_success"]["specs"]), (0.0, 1))
         self.assertLessEqual(row["chance_corrected"]["value"], 0.0)
         self.assertEqual(json.loads((out / "run.json").read_text(encoding="utf-8"))["totals"]["branch_success"],
-                         row["branch_success"])
+                         {row["config"]["camera"]: row["branch_success"]})
         self.assertEqual([r["branch"] for r in read_records(out)], [{"index": 1, "of": 2}, {"index": 0, "of": 2}])
         # the run's files know the branch; the agent never saw it (a pruning verb has an argument of that name)
         self.assertGreater(len(self.seen), 2)
@@ -1132,17 +1173,38 @@ class LuckyBranchHarnessTests(_HarnessCase):
         out = self.play("forged", [self.NEVER_LOOKS_OUTSIDE] * 2)
         self.assertTrue(self.verify(out)["passed"], json.dumps(self.verify(out), default=str)[:2000])
         honest = read_records(out)
-        for forge in (lambda rec: rec.update(branch={"index": 1, "of": 2}), lambda rec: rec.update(branch=None),
-                      lambda rec: rec.pop("branch")):
+        other = {"room": "geometric", "geometric": "room"}[honest[1]["camera"]]      # another row, another figure
+        for field, forge in (("branch", lambda rec: rec.update(branch={"index": 1, "of": 2})),
+                             ("branch", lambda rec: rec.update(branch=None)), ("branch", lambda rec: rec.pop("branch")),
+                             ("camera", lambda rec: rec.update(camera=other))):
             records = copy.deepcopy(honest)
             forge(records[1])
             write_records(out, records)
             result = self.verify(out)
             self.assertFalse(result["passed"])
-            self.assertEqual([m["field"] for m in result["rejected"][0]["mismatches"]], ["branch"])
+            self.assertEqual([m["field"] for m in result["rejected"][0]["mismatches"]], [field])
         write_records(out, honest)
-        edit_json(out / "run.json", lambda meta: meta["totals"]["branch_success"].update(value=1.0))
+        edit_json(out / "run.json", lambda meta: meta["totals"]["branch_success"].popitem()[1].update(value=1.0))
         self.assertIn("branch_success", " ".join(self.reasons(self.verify(out))))
+
+    def test_a_run_of_this_harness_cannot_leave_its_branches_out(self):
+        # a stripped run would show an empty column under a "passed" verdict, next to its lucky success rate
+        out = self.play("stripped", [self.NEVER_LOOKS_OUTSIDE] * 2)
+        edit_json(out / "run.json", lambda meta: meta["totals"].pop("branch_success"))
+        self.assertIn("branch_success", " ".join(self.reasons(self.verify(out))))
+        records = read_records(out)
+        for rec in records:
+            del rec["branch"]
+        write_records(out, records)
+        result = self.verify(out)
+        self.assertFalse(result["passed"])
+        self.assertEqual([[m["field"] for m in item["mismatches"]] for item in result["rejected"]], [["branch"]] * 2)
+        # a run from before the field existed names another harness: still replayable, under its label
+        edit_json(out / "run.json", lambda meta: meta.update(harness_fingerprint="older"))
+        for path in sorted((out / "logs").glob("*.json")):
+            edit_json(path, lambda log: log.update(harness_fingerprint="older"))
+        result = self.verify(out, allow_mixed=True)
+        self.assertTrue(result["passed"], self.reasons(result))
 
 
 class VerdictTrustTests(_HarnessCase):
@@ -1287,7 +1349,7 @@ class RealRunTests(unittest.TestCase):
                   "done_declared": True, "end_reason": "done", "log": "logs/" + lb.log_filename(spec["catalog_id"], tag),
                   "spec_hash": spec_hash(spec), "perception": "realistic", "kind": info["kind"],
                   "section": info["section"], "domain": info["domain"], "risk_level": task.get("risk_level"),
-                  "fidelity": task.get("fidelity")}
+                  "fidelity": task.get("fidelity"), "branch": lb.episode_branch(spec, seed)}
         record.update(scores)
         log = {"format": "house-harness-log-v1", "run_id": cls.RUN_ID, "catalog_id": spec["catalog_id"], "split": "dev",
                "seed_tag": tag, "seed": seed, "spec_hash": record["spec_hash"], "perception": "realistic",
@@ -1310,7 +1372,8 @@ class RealRunTests(unittest.TestCase):
                 "spec_hashes": {r["catalog_id"]: r["spec_hash"] for r, _ in episodes},
                 "verification": {"mode": "unverified", "per_spec": {}, "excluded": []}, "agent_options": {},
                 "sim_safe_mode": False, "episodes_planned": len(episodes), "episodes_run": len(episodes),
-                "episodes_skipped": 0}
+                "episodes_skipped": 0, "totals": {"branch_success": lb.branch_totals(       # seeds 0 and 1, in order
+                    [(record, lb.episode_branch(cls.spec, seed)) for seed, (record, _) in enumerate(episodes)])}}
         (path / "run.json").write_text(json.dumps(meta), encoding="utf-8")
         with (path / "episodes.jsonl").open("w", encoding="utf-8", newline="\n") as stream:
             for record, log in episodes:
@@ -1428,6 +1491,7 @@ class RealRunTests(unittest.TestCase):
 
     def _as_test_split(self, episodes):
         for i, (record, log) in enumerate(episodes):
+            record.pop("branch", None)
             record.pop("seed", None)
             record["split"] = log["split"] = "test"
             log.pop("seed", None)
@@ -1466,6 +1530,13 @@ class RealRunTests(unittest.TestCase):
             result = self._verify(self._copy("test_split_leak", leak, split="test"))
             self.assertFalse(result["passed"])
             self.assertIn("raw seed", " ".join(r["reason"] for r in result["rejected"]))
+
+            def leak_branch(episodes):
+                self._as_test_split(episodes)
+                episodes[0][0]["branch"] = lb.episode_branch(self.spec, 0)
+            result = self._verify(self._copy("test_branch_leak", leak_branch, split="test"))
+            self.assertFalse(result["passed"])
+            self.assertIn("raw branch", " ".join(r["reason"] for r in result["rejected"]))
             # a test episode the manifest does not list (or a deleted one) is caught by the declared set
             with mock.patch.object(lb, "_declared_episodes", side_effect=self._declared_test({"test:5ec000000000": 0})):
                 result = self._verify(path)
