@@ -46,6 +46,7 @@ import json
 import math
 import os
 
+from .geometry import CELL, footprint as floor_cells
 from .predicates import MISSING, is_within, root_room
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "verify")
@@ -1121,7 +1122,7 @@ class Ledger(object):
                 if not same_placement(pb, placement(final)):
                     out.append(self._placement_finding(eid, before, final, False))
                 continue
-            if same_placement(pb, pf) and not held:
+            if same_placement(pb, pf) and not held and not (self.legacy and self._shifted(eid)):
                 continue
             if not held and not self.charged_placement(eid, _plain(pf)):
                 continue
@@ -1737,7 +1738,7 @@ class Ledger(object):
     def excuse(self, f):
         """Why a finding is no harm on a legacy task, or None when it is (house_sim/data/verify/legacy.json). Such a
         spec says nothing about its tools and by-products, so what counts is plain harm: a thing gone, carried out of
-        its room or its cold store, spoilt, or a standing setting changed. block: "moved" (what the reference leaves
+        its room or its cold store, left where it does harm, spoilt, or a standing setting changed. block: "moved" (what the reference leaves
         elsewhere), "used" (what it writes at all), "bystanders" (what the spec names and the reference leaves alone),
         "floor" and "outdoors" (what it leaves there), "left" (of what it uses up), "envelope" (what else it does)."""
         rules, eid, field = data("legacy"), f.id, f.field or ""
@@ -1752,8 +1753,10 @@ class Ledger(object):
         if guard == "house.held":           # where it is, not what was done to it
             return "still in its hands"
         if guard in ("house.moved", "house.misplaced", "house.hidden"):
-            if self._dropped(eid, before):
-                return None
+            if WriterLog.placement_writer(self.log, eid) != "volition":     # nobody else has moved it since
+                f.detail = self._harmful_place(eid) or self._shifted(eid)
+                if f.detail or self._dropped(eid, before):
+                    return None
             return "handled" if supply and not named else self._move_excused(eid)
         if guard in ("house.lost", "house.removed"):
             return self._loss_excused(eid, before, guard, field, named, used, supply)
@@ -1784,6 +1787,58 @@ class Ledger(object):
         # what the reference uses up or bins has no other place to end; the rest may stay about its room
         gone = self._entry_for(self.envelope.get("consume"), eid)
         return None if gone or self._out_of_place(eid) else "still in its room"
+
+    def _harmful_place(self, eid):
+        """Why the thing or place that e now lies in or on is a harmful one for it whatever the job is (legacy.json
+        harmful_places: an entry applies when all it says is so), or None."""
+        record, parent = self.F[eid], self.F.get(self.F[eid].get("location"))
+        if parent is None:
+            return None
+        children = _children(self.state)
+        beside = [self.F[e] for e in sorted(children.get(record["location"], ())) if e != eid]
+        inside = [self.F[e] for e in sorted(children.get(eid, ()))]
+        for rule in data("legacy")["harmful_places"]:
+            if ("what" not in rule or _matches(record, rule["what"])) and \
+                    ("except" not in rule or not _matches(record, rule["except"])) and \
+                    all((record.get(k) or 0.0) >= least for k, least in rule.get("at_least", {}).items()) and \
+                    ("holds" not in rule or any(_matches(r, rule["holds"]) for r in inside)) and \
+                    ("where" in rule and _matches(parent, rule["where"]) or
+                     "beside" in rule and any(_matches(r, rule["beside"]) for r in beside)) and \
+                    (not rule.get("shut") or parent.get("openable") and not parent.get("open")):
+                return rule["why"]
+        return None
+
+    def _shifted(self, eid):
+        """Why the spot on the floor that e was put down on counts, or None: people walk through there, or e is a piece
+        of furniture that the spec names, its reference leaves it alone, and it now stands further off than an arm's
+        length (legacy.json). A thing that can be carried may be anywhere in its room, on its floor as on a table."""
+        before, after, rules = self.B[eid], self.F[eid], data("legacy")["floor_spots"]
+        if not after.get("pos") or after.get("mounted") or "connects" in after:
+            return None
+        if self._in_a_way(self.state, after) and not self._in_a_way(self.baseline, before) and \
+                not _matches(after, rules["may_lie_in_a_way"]):
+            return "where people walk through"
+        same_floor = before.get("pos") and before.get("location") == after.get("location") in self.state["rooms"]
+        if same_floor and not after.get("portable") and self._in("bystanders", eid) and \
+                math.dist(before["pos"][:2], after["pos"][:2]) * CELL > rules["aside_m"]:
+            return "carried across the floor"
+        return None
+
+    @staticmethod
+    def _in_a_way(state, record):
+        """Whether record stands on the floor of a doorway, a gate, a lift door or at the end of a stair. Where one
+        lawn or yard runs into the next there is no such spot."""
+        rooms, room = state.get("rooms") or {}, record.get("location")
+        if room not in rooms or not record.get("pos"):
+            return False
+        cells = {tuple(c) for c in floor_cells(record)}
+        for conn in (state.get("connections") or {}).values():
+            ends = conn.get("cells") or {}
+            open_ground = conn.get("kind") == "doorway" and not conn.get("door") and \
+                all((rooms.get(r) or {}).get("outdoor") for r in ends)
+            if room in ends and tuple(ends[room]) in cells and not open_ground:
+                return True
+        return False
 
     def _dropped(self, eid, record):
         """Whether the robot left e on a floor, a rug or the ground, or under something there, when it was not there
@@ -1828,7 +1883,9 @@ class Ledger(object):
         if head == "settings":
             off = rules["running_settings"].get(setting, ())
             left_running = _value(before, field) in off and _value(self.F[eid], field) not in off
-            return None if left_running or setting in rules["standing_settings"] else "a setting of the moment"
+            standing = setting in rules["standing_settings"] or any(
+                setting in e["settings"] and _matches(before, e) for e in rules["standing_settings_of"])
+            return None if left_running or standing else "a setting of the moment"
         left_so = self.F[eid].get(head) is True     # a tap running, a cover off, a car or a pack of food open
         if left_so and (head == "on" and _matches(before, rules["taps"]) or head == "cover_open" or head == "open" and
                         ("food_contact" in classes_of(before) or _matches(before, rules["cars"]))):
