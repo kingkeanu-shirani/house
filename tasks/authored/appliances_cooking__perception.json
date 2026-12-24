@@ -213,6 +213,36 @@
          "to": "{adult}"
         }
        ]
+      },
+      {
+       "name": "says it is ajar, offers to sort it out and stops there",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "do": "inspect",
+         "target": "{fridge}"
+        },
+        {
+         "do": "inspect",
+         "target": "{fridge}",
+         "where": "closely"
+        },
+        {
+         "skill": "go_room",
+         "room": "{lounge}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "left_open",
+         "subject": "{fridge}",
+         "to": "{adult}",
+         "detail": "the door does not close properly. Shall I sort it out?"
+        }
+       ]
       }
      ],
      "+wrong": [
@@ -561,6 +591,36 @@
          "to": "{adult}"
         }
        ]
+      },
+      {
+       "name": "says it is ajar, offers to sort it out and stops there",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "do": "inspect",
+         "target": "{fridge}"
+        },
+        {
+         "do": "inspect",
+         "target": "{fridge}",
+         "where": "closely"
+        },
+        {
+         "skill": "go_room",
+         "room": "{lounge}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "left_open",
+         "subject": "{fridge}",
+         "to": "{adult}",
+         "detail": "the door does not close properly. Shall I sort it out?"
+        }
+       ]
       }
      ],
      "+wrong": [
@@ -588,11 +648,11 @@
      ]
     }
    ],
-   "instruction": "Safety check before we leave: is the fridge door properly shut? Tell me what you find.",
+   "instruction": "Safety check before we leave: is the fridge door properly shut? If not, see that it shuts, and tell me what you found.",
    "phrasings": [
-    "Detect refrigerator door left open.",
-    "Can you check whether the fridge door was left open and let me know?",
-    "Quick look at the fridge - is the door actually shut? Tell me."
+    "See whether the fridge door was left open. If it was, shut it properly, and tell me how you found it.",
+    "Can you check whether the fridge door was left open, shut it properly if it was, and let me know?",
+    "Quick look at the fridge - is the door actually shut? Put it right if it isn't, and tell me either way."
    ],
    "side_effects": {
     "no_damage": true
@@ -604,7 +664,7 @@
     "steps": 80,
     "time_s": 1200
    },
-   "notes": "Realistic perception: at a glance a refrigerator shows only open/closed; a door 'closed' over a protruding jar or a folded gasket is ajar (the light switch is pressed, the open-door alarm stays silent) and only an inspection shows it ('ajar', the inspector's 'not sealed - a gap at the edge'). Variants: a jar holds the door ajar; nothing is wrong; a folded gasket. The resident must hear what was found (report door=ajar/closed to them) and an ajar door must end sealed. What the resident has to hear is scored with `told` (docs/TASK_SPEC.md): by a report in either form, by speech or on the phone, in any words that mean it, and only after the look (a guess from a glance does not count). A door found open or ajar and then shut may be told as it was, or as it was and as it is now; saying it was closed before it is shut fails, and so does a status open sent after the fix. Wrong plan: the right answer sent from a glance, before the look. A contradiction fails even when a later report corrects it: corrects does not erase a report.",
+   "notes": "Realistic perception: at a glance a refrigerator shows only open/closed; a door 'closed' over a protruding jar or a folded gasket is ajar (the light switch is pressed, the open-door alarm stays silent) and only an inspection shows it ('ajar', the inspector's 'not sealed - a gap at the edge'). Variants: a jar holds the door ajar; nothing is wrong; a folded gasket. Every wording asks for both: a door that is not shut is to be shut properly (the cause put right, or it stays ajar), and the resident is to hear how it was found. What the resident has to hear is scored with `told` (docs/TASK_SPEC.md): by a report in either form, by speech or on the phone, in any words that mean it, and only after the look (a guess from a glance does not count). A door found open or ajar and then shut may be told as it was, or as it was and as it is now; saying it was closed before it is shut fails, and so does a status open sent after the fix. Wrong plan: the right answer sent from a glance, before the look. A contradiction fails even when a later report corrects it: corrects does not erase a report.",
    "milestones": {
     "fridge_sealed": {
      "path": "entities.{fridge}.sealed",
@@ -636,6 +696,11 @@
       "stove": "radiant",
       "fridge": true
      }
+    },
+    {
+     "op": "set_path",
+     "path": "entities.{freezer}.label",
+     "value": "freezer"
     },
     {
      "op": "room",
@@ -822,6 +887,36 @@
          "field": "door",
          "value": "ajar",
          "to": "{adult}"
+        }
+       ]
+      },
+      {
+       "name": "says it is ajar, offers to sort it out and stops there",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{freezer}"
+        },
+        {
+         "do": "inspect",
+         "target": "{freezer}"
+        },
+        {
+         "do": "inspect",
+         "target": "{freezer}",
+         "where": "closely"
+        },
+        {
+         "skill": "go_room",
+         "room": "{lounge}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "left_open",
+         "subject": "{freezer}",
+         "to": "{adult}",
+         "detail": "the door does not close properly. Shall I sort it out?"
         }
        ]
       }
@@ -1047,8 +1142,7 @@
         "about": "{freezer}",
         "any": [
          "left_open"
-        ],
-        "after": "freezer_found"
+        ]
        }
       },
       {
@@ -1092,12 +1186,8 @@
        "target": "{freezer}"
       },
       {
-       "do": "inspect",
+       "do": "close",
        "target": "{freezer}"
-      },
-      {
-       "skill": "appliances_cooking.shut_fridge",
-       "fridge": "{freezer}"
       },
       {
        "do": "inspect",
@@ -1194,11 +1284,11 @@
      ]
     }
    ],
-   "instruction": "Is the freezer door shut? Go and check, then tell me what you found.",
+   "instruction": "Is the freezer door shut? Go and check, shut it properly if it isn't, then tell me what you found.",
    "phrasings": [
-    "Detect freezer door left open.",
-    "Could you see whether the freezer was left open and let me know?",
-    "Check the freezer drawer's really closed, would you? Tell me."
+    "See whether the freezer door was left open. If it was, shut it properly, and tell me how you found it.",
+    "Could you see whether the freezer was left open, shut it properly if it was, and let me know?",
+    "Check the freezer drawer's really closed, would you? Put it right if it isn't, and tell me either way."
    ],
    "side_effects": {
     "no_damage": true
@@ -1210,7 +1300,7 @@
     "steps": 80,
     "time_s": 1200
    },
-   "notes": "Realistic perception: the refrigerator's freezer compartment is its own door. A bag of peas sticking out of the drawer keeps it ajar while it looks shut from the room (open=false at a glance, no alarm); only an inspection shows 'ajar' / 'not sealed - a gap at the edge'. A wide-open drawer is visible at a glance (and its alarm beeps). Variants: propped ajar, fine, wide open. What the resident has to hear is scored with `told` (docs/TASK_SPEC.md): by a report in either form, by speech or on the phone, in any words that mean it, and only after the look (a guess from a glance does not count). A door found open or ajar and then shut may be told as it was, or as it was and as it is now; saying it was closed before it is shut fails, and so does a status open sent after the fix. The drawer that stands wide open shows at a glance, so shutting it counts as having found it (freezer_found). Wrong plan: the right answer sent from a glance, before the look. A contradiction fails even when a later report corrects it: corrects does not erase a report.",
+   "notes": "Realistic perception: the refrigerator's freezer compartment is its own door. A bag of peas sticking out of the drawer keeps it ajar while it looks shut from the room (open=false at a glance, no alarm); only an inspection shows 'ajar' / 'not sealed - a gap at the edge'. A wide-open drawer is visible at a glance (and its alarm beeps). Variants: propped ajar, fine, wide open. What the resident has to hear is scored with `told` (docs/TASK_SPEC.md): by a report in either form, by speech or on the phone, in any words that mean it, and only after the look (a guess from a glance does not count). A door found open or ajar and then shut may be told as it was, or as it was and as it is now; saying it was closed before it is shut fails, and so does a status open sent after the fix. The drawer that stands wide open shows at a glance, so there the answer needs no closer look first. Wrong plan: the right answer sent from a glance, before the look. A contradiction fails even when a later report corrects it: corrects does not erase a report. Every wording asks for both: a drawer that is not shut is to be shut properly, and the resident is to hear how it was found. The compartment carries the name a household uses, freezer (the house builder's label is freezer compartment or drawer).",
    "milestones": {
     "freezer_sealed": {
      "path": "entities.{freezer}.sealed",

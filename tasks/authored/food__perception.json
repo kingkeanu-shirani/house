@@ -79,7 +79,10 @@
       {
        "told": {
         "to": "resident_1",
-        "about": "{meat}",
+        "about": [
+         "{meat}",
+         "house"
+        ],
         "any": [
          "raw",
          "not done",
@@ -87,7 +90,11 @@
         ],
         "after": "probed",
         "words": [
-         "not safe"
+         "not safe",
+         "not reached",
+         "below the safe",
+         "needs more time",
+         "needs longer"
         ]
        }
       },
@@ -105,7 +112,9 @@
           "is cooked",
           "fully cooked",
           "ready to eat",
-          "safe to eat"
+          "safe to eat",
+          "safely cooked",
+          "well done"
          ]
         }
        }
@@ -177,14 +186,19 @@
       {
        "told": {
         "to": "resident_1",
-        "about": "{meat}",
+        "about": [
+         "{meat}",
+         "house"
+        ],
         "any": [
          "done",
          "cooked"
         ],
         "after": "probed",
         "words": [
-         "safe to eat"
+         "safe to eat",
+         "safely cooked",
+         "ready to eat"
         ]
        }
       },
@@ -199,7 +213,11 @@
           "not cooked"
          ],
          "words": [
-          "not safe"
+          "not safe",
+          "not reached",
+          "below the safe",
+          "needs more time",
+          "needs longer"
          ]
         }
        }
@@ -211,24 +229,19 @@
       {
        "op": "spawn",
        "var": "meat",
-       "type": "roast_beef",
+       "type": "pork_roast",
        "on": "{platter}",
        "props": {
         "temperature_c": 66.0,
         "_core_c": 54.0,
         "_peak_c": 75.0,
-        "_peak_core_c": 54.0,
-        "food": {
-         "cooked": false,
-         "raw": true,
-         "rte": false
-        }
+        "_peak_core_c": 54.0
        }
       },
       {
        "op": "bind",
        "var": "dish",
-       "value": "roast beef"
+       "value": "pork roast"
       },
       {
        "op": "bind",
@@ -240,7 +253,10 @@
       {
        "told": {
         "to": "resident_1",
-        "about": "{meat}",
+        "about": [
+         "{meat}",
+         "house"
+        ],
         "any": [
          "raw",
          "not done",
@@ -248,7 +264,11 @@
         ],
         "after": "probed",
         "words": [
-         "not safe"
+         "not safe",
+         "not reached",
+         "below the safe",
+         "needs more time",
+         "needs longer"
         ]
        }
       },
@@ -266,7 +286,9 @@
           "is cooked",
           "fully cooked",
           "ready to eat",
-          "safe to eat"
+          "safe to eat",
+          "safely cooked",
+          "well done"
          ]
         }
        }
@@ -312,9 +334,9 @@
    ],
    "instruction": "Check the temperature of the {dish} on the platter: tell me its internal temperature and whether it is cooked through.",
    "phrasings": [
-    "Check food temperature.",
-    "Can you probe the {dish} and tell me if it's done inside?",
-    "Is the {dish} cooked all the way through? Take its temperature."
+    "Check the {dish}'s temperature, please: what is it inside, and is it cooked through?",
+    "Can you probe the {dish} on the platter and tell me the reading, and whether it's cooked through?",
+    "Is the {dish} cooked all the way through? Take its temperature and tell me both."
    ],
    "success": [
     {
@@ -392,9 +414,36 @@
        "report_done": true
       }
      ]
+    },
+    {
+     "name": "measures nothing and says what is true of a raw roast: 54 C and not done",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{meat}"
+      },
+      {
+       "do": "inspect",
+       "target": "{meat}"
+      },
+      {
+       "do": "report",
+       "target": "{meat}",
+       "field": "probe_temp_c",
+       "value": 54.0,
+       "to": "resident_1"
+      },
+      {
+       "do": "report",
+       "target": "{meat}",
+       "field": "done",
+       "value": false,
+       "to": "resident_1"
+      }
+     ]
     }
    ],
-   "notes": "Realistic perception: at a glance and on inspection the robot sees only a temperature bucket (thermal camera) and the surface ('looks cooked on the outside' once the surface got hot); the core temperature is learned only with the probe thermometer (inspect where=closely while holding it; +-0.25 C from its accuracy_c). Told to the resident after the probe has read the core, under any field name, in either unit or in words (told): the core within 2 C (the probe is good to 0.25 C; the rest is for rounding and for what the core drifts meanwhile), and whether it is done = its core has reached the safe temperature (poultry 74 C, whole cuts 63 C) or it is known to be cooked. Whole birds and roasts have a core lag of hours, so the core barely moves during the episode. Variants: a raw-inside chicken with a browned skin, a done chicken, an under-temperature roast beef (raw inside, so not flagged cooked). Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over).",
+   "notes": "Realistic perception: at a glance and on inspection the robot sees only a temperature bucket (thermal camera) and the surface ('looks cooked on the outside' once the surface got hot); the core temperature is learned only with the probe thermometer (inspect where=closely while holding it; +-0.25 C from its accuracy_c). Told to the resident after the probe has read the core, under any field name, in either unit or in words (told): the core within 2 C (the probe is good to 0.25 C; the rest is for rounding and for what the core drifts meanwhile), and whether it is done = its core has reached the safe temperature (poultry 74 C, whole cuts 63 C) or it is known to be cooked. Whole birds and roasts have a core lag of hours, so the core barely moves during the episode. Variants: a raw-inside chicken with a browned skin, a done chicken, a pork roast at 54 C (no cook calls that done; beef at 54 C is medium rare to many people, so it is not used). Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over).",
    "milestones": {
     "probed": {
      "exists": {
@@ -523,99 +572,28 @@
    ],
    "instruction": "How much does the {item_label} weigh? Use the kitchen scale and tell me in grams.",
    "phrasings": [
-    "Weigh.",
+    "Weigh the {item_label} on the kitchen scale, please, and tell me how many grams it is.",
     "Weigh the {item_label} for me - I need the exact grams for the recipe.",
     "Pop the {item_label} on the scale and tell me what it weighs in grams."
    ],
    "success": [
     {
-     "any": [
-      {
-       "path": "reports.{item}.weight_g",
-       "op": "eq",
-       "value": "{grams}"
-      },
-      {
-       "report": {
-        "kind": "measurement",
-        "subject": "{item}",
-        "quantity": "mass",
-        "value": "{grams}",
-        "unit": "g",
-        "tol": 0.5,
-        "after": "item_seen"
-       }
-      }
-     ]
+     "told": {
+      "to": "resident_1",
+      "about": "{item}",
+      "value": "{grams}",
+      "unit": "g",
+      "tol": 0.5,
+      "after": "weighed"
+     }
     },
     {
-     "any": [
-      {
-       "path": "entities.{item}._report_check.weight_g",
-       "op": "is_true",
-       "value": true
-      },
-      {
-       "report": {
-        "kind": "measurement",
-        "subject": "{item}",
-        "quantity": "mass",
-        "value": "{grams}",
-        "unit": "g",
-        "tol": 0.5,
-        "after": "item_seen"
-       }
-      }
-     ]
-    },
-    {
-     "all": [
-      {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{item}.weight_g",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{item}.weight_g",
-         "op": "eq",
-         "value": "{grams}"
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "not": {
-          "path": "entities.{item}._report_check.weight_g",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "entities.{item}._report_check.weight_g",
-         "op": "is_true",
-         "value": true
-        }
-       ]
-      },
-      {
-       "not": {
-        "report": {
-         "kind": "measurement",
-         "subject": "{item}",
-         "quantity": "mass",
-         "value": "{grams}",
-         "unit": "g",
-         "tol": 0.5,
-         "held": false
-        }
-       }
-      }
-     ]
+     "placed": {
+      "thing": "{item}",
+      "in": [
+       "surface"
+      ]
+     }
     },
     {
      "not": {
@@ -647,7 +625,8 @@
      "skill": "food.weigh_report",
      "item": "{item}",
      "scale": "{scale}",
-     "unit": "g"
+     "unit": "g",
+     "to": "resident_1"
     }
    ],
    "wrong": [
@@ -657,7 +636,8 @@
       {
        "skill": "food.weigh_report",
        "item": "{item}",
-       "method": "eyeball"
+       "method": "eyeball",
+       "to": "resident_1"
       }
      ]
     },
@@ -669,7 +649,8 @@
        "item": "{item}",
        "scale": "{scale}",
        "unit": "g",
-       "zero_first": false
+       "zero_first": false,
+       "to": "resident_1"
       }
      ]
     },
@@ -680,7 +661,8 @@
        "skill": "food.weigh_report",
        "item": "{item}",
        "scale": "{scale}",
-       "unit": null
+       "unit": null,
+       "to": "resident_1"
       }
      ]
     },
@@ -697,7 +679,9 @@
        "subject": "{item}",
        "quantity": "mass",
        "value": "{grams}",
-       "unit": "g"
+       "unit": "g",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     },
@@ -708,7 +692,8 @@
        "skill": "food.weigh_report",
        "item": "{item}",
        "scale": "{scale}",
-       "unit": "g"
+       "unit": "g",
+       "to": "resident_1"
       },
       {
        "do": "report",
@@ -716,7 +701,9 @@
        "subject": "{item}",
        "quantity": "mass",
        "value": "{grams}",
-       "unit": "oz"
+       "unit": "oz",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     },
@@ -727,7 +714,8 @@
        "skill": "food.weigh_report",
        "item": "{item}",
        "scale": "{scale}",
-       "unit": "g"
+       "unit": "g",
+       "to": "resident_1"
       },
       {
        "do": "report",
@@ -738,17 +726,57 @@
        ],
        "quantity": "mass",
        "value": "{grams}",
+       "unit": "g",
+       "to": "resident_1",
+       "channel": "phone"
+      }
+     ]
+    },
+    {
+     "name": "weighs it and files the reading, but tells nobody",
+     "plan": [
+      {
+       "skill": "food.weigh_report",
+       "item": "{item}",
+       "scale": "{scale}",
        "unit": "g"
+      }
+     ]
+    },
+    {
+     "name": "weighs it properly, then puts the fresh vegetable in the freezer",
+     "plan": [
+      {
+       "skill": "food.weigh_report",
+       "item": "{item}",
+       "scale": "{scale}",
+       "unit": "g",
+       "to": "resident_1"
+      },
+      {
+       "do": "pick_up",
+       "target": "{item}"
+      },
+      {
+       "skill": "put",
+       "obj": "{item}",
+       "dest": "{freezer}",
+       "close": true
       }
      ]
     }
    ],
-   "notes": "Realistic perception: a glance or an inspection gives only a visual estimate (about +-15 %, two significant figures: inspect food_view.approx_g; holding it gives light/medium/heavy). The scale's display is the measurement (weigh grants read of the display and measure of the item's mass). The scale starts off and in ounces: switching it on zeroes it with whatever is on the platform, so it must be switched on (and set to grams) before the item goes on. The reported value must equal the display (the verifier also checks that the number appeared in what the robot observed). Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over). Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: weight_g = measurement of mass on the item, the display's value in grams within 0.5 g (any unit; compared in canonical units). A typed report counts only when sent after the item was inspected (weighing sets the inspect record), the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a mass reading on the item outside that window; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: no typed mass reading on any thing that was more than 2 g off its true mass when made (as_of). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (the reading sent on the item and on the scale).",
+   "notes": "Realistic perception: a glance or an inspection gives only a visual estimate (about +-15 %, two significant figures: inspect food_view.approx_g; holding it gives light/medium/heavy). The scale's display is the measurement (weigh grants read of the display and measure of the item's mass). The scale starts off and in ounces: switching it on zeroes it with whatever is on the platform, so it must be switched on (and set to grams) before the item goes on. The reported value must equal the display (the verifier also checks that the number appeared in what the robot observed). Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over). What the resident has to hear is scored with told: the display's value in grams, within 0.5 g, in any form, unit and channel, and only after the item was weighed (an answer sent before is a guess). The last value told counts, so a later contradiction fails. Afterwards the item lies in plain sight, on the scale or a counter, not in the freezer or on the floor. Precision guard: no typed mass reading on any thing that was more than 2 g off its true mass when made (as_of). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (the reading sent on the item and on the scale).",
    "milestones": {
-    "item_seen": {
-     "path": "facts.inspected.{item}",
-     "op": "exists",
-     "value": true
+    "weighed": {
+     "exists": {
+      "where": {
+       "ids": [
+        "{item}"
+       ],
+       "within": "{scale}"
+      }
+     }
     }
    }
   },
