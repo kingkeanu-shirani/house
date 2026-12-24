@@ -215,6 +215,7 @@ def _check_layers(w, pid):
         w.mut(pid)["layer_order_ok"] = ok
 
 
+REPORT_TEXT = ("field", "value", "issue", "state", "of", "detail")
 FILTER_JOB = re.compile(r"filter|hvac|furnace|heating|air.?handler|heat.?pump")
 
 
@@ -238,7 +239,7 @@ def _filter_log(ctx, result):
     """climate.filter_logged: a memory or a report ("to": "household" logs it) about the filter gives today's date."""
     w = ctx.w
     notes = [[key, entry.get("value")] for key, entry in sorted((w.s.get("memory") or {}).items())]
-    notes += [[(rec.get("subject") or {}).get("id")] + [rec.get(k) for k in ("field", "value", "issue", "state", "of", "detail")]
+    notes += [[(rec.get("subject") or {}).get("id")] + [rec.get(k) for k in REPORT_TEXT]
               for rec in reports.records_of(w.s)]
     today = clock.now(w.s).date()
     logged = any(FILTER_JOB.search(text) and names_day(text, today) for text in (json.dumps(n).lower() for n in notes))

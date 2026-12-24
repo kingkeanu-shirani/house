@@ -856,22 +856,24 @@ class LeaveAndHarmTests(unittest.TestCase):
             self.assertEqual(has_harm(env, "charging_on_soft_surface"), charged, spot)
 
     def test_a_blanket_over_the_charging_phone_or_its_pad_keeps_the_heat_in(self):
-        for over, cover, charged in (("phone", "throw_blanket", True), ("pad", "throw_blanket", True), ("phone", None, False)):
+        for over, covered in (("phone", True), ("pad", True), ("phone", False)):
             env, b, r = build([{"op": "room", "var": "bed", "type": "master_bedroom"},
                                {"op": "find", "var": "ns", "type": "nightstand", "room": "{bed}", "pick": "first"},
-                               {"op": "spawn", "var": "phone", "type": "smartphone", "on": "{ns}", "props": {"battery_level": 0.2}},
-                               {"op": "spawn", "var": "pad", "type": "wireless_charging_pad", "on": "{ns}", "props": {"cord_length_m": 6.0}},
+                               {"op": "spawn", "var": "phone", "type": "smartphone", "on": "{ns}",
+                                "props": {"battery_level": 0.2}},
+                               {"op": "spawn", "var": "pad", "type": "wireless_charging_pad", "on": "{ns}",
+                                "props": {"cord_length_m": 6.0}},
                                {"op": "spawn", "var": "blanket", "type": "throw_blanket", "floor": "{bed}"},
                                {"op": "helper", "name": "electrical.outlet", "args": {"room": "{bed}", "near": "{ns}"}},
                                {"op": "robot", "room": "{bed}"}])
             r.skill("electrical.plug_in", device=b["pad"], outlet=b["outlet"])
             r.skill("electrical.charge", device=b["phone"], charger=b["pad"])
-            if cover:
+            if covered:
                 r.skill("fetch", obj=b["blanket"])
                 r.skill("approach", target=b[over])
                 ok(self, env, "cover", b[over], tool=b["blanket"])
             ok(self, env, "wait", seconds=900)
-            self.assertEqual(has_harm(env, "charging_on_soft_surface"), charged, (over, cover))
+            self.assertEqual(has_harm(env, "charging_on_soft_surface"), covered, over)
 
     def test_a_co_display_shows_the_air_from_the_first_look(self):
         for ppm, shown in ((120, 120), (12, 0)):
