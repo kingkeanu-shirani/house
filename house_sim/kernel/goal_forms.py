@@ -30,21 +30,31 @@ STREAMS = ("trash", "recycling", "compost", "yard_waste", "film", "hazardous", "
 # a legacy issue field answered with one of these denies the issue ("pests": "clean", "leak": "dry")
 HEALTHY = reports.DENIAL_STATES + ("clean", "working")
 HEDGES = frozenset(("maybe", "might", "may", "perhaps", "possibly", "probably", "could", "if", "unless", "will",
-                    "would", "whether", "know", "sure", "unknown", "unsure", "unclear", "uncertain"))
+                    "would", "whether", "know", "sure", "unknown", "unsure", "unclear", "uncertain", "should", "until",
+                    "till", "once"))
 # a clause that opens with one of these asks for something, it does not say how the thing is ("keep it closed")
 REQUESTS = frozenset(("keep", "leave", "please", "make", "get", "let", "do", "stay", "check", "can", "could"))
 # vocabulary words that are also small words of a sentence ("the lamp on the table"): a state only at a clause's end or
 # after one of BEFORE_STATE ("it is off now")
 SMALL = frozenset(("in", "on", "off", "up", "out", "back", "there", "set", "found", "going"))
+AFTER_STATE = frozenset(("its", "test", "fine", "well", "properly", "normally", "again", "now"))
 BEFORE_STATE = frozenset(("is", "are", "was", "were", "be", "been", "still", "left", "turned", "switched"))
 # severity aliases that say nothing of the kind in a sentence ("some 5 mm wide", "the hall light")
 NO_SEVERITY = frozenset(("some", "light", "no", "nothing"))
 # verbs of a trial, read as SMALL is (the speech parser would take "I passed the stove" for a claim about the stove)
 TRIAL = {"work": "working", "pass": "working", "passed": "working", "fail": "not_working", "failed": "not_working"}
+# "a or b" is no answer (_firm); these end the part of a clause that an "or" chooses between, and these after an "or"
+# offer no other answer ("an inch or two", "keep off or you may slip")
+JOINTS = frozenset((".", ",", ";", ":", "!", "?", "so", "because", "since", "as", "when", "that", "which", "after",
+                    "before"))
+NO_CHOICE = frozenset(("so", "more", "less", "you", "two", "three", "four"))
+NEEDED = frozenset(("need", "needs", "want", "wants", "takes", "recipe", "normal", "usual"))
 ALL_OF = frozenset(("all", "both", "every", "each", "none", "neither"))
 ORDINALS = {"first": 0, "second": 1, "third": 2, "fourth": 3, "last": -1}
-_CLAUSE = re.compile(r"[.,;:!?()\n]+|\bbut\b|\band\b|\bthough\b|\balthough\b|\bwhile\b|\bwhereas\b")
+_CLAUSE = re.compile(r"[.,;:!?()\n]+|\bbut\b|\band\b|\bthough\b|\balthough\b|\bwhile\b|\bwhereas\b|"
+                     r"(?=\b(?:until|till|once|when|after)\b)")
 _QUESTION = re.compile(r"[^.!?\n]*\?")
+_CHOICE = re.compile(r"\d[^,.;]{0,12}\bor\b\s*\d")         # "37 or 38", "37 C or 38 C"
 _NUMBER = re.compile(r"(-?\d+(?:\.\d+)?)\s*(%|[a-z\u00b0]+)?", re.I)
 # an adult's arm (0.72 m, people/common.py ARM_REACH_M) plus a seated or standing lean (0.3 to 0.4 m past the arm,
 # Duncan 1990's functional reach), from the middle of the person's 0.5 m cell to the nearest edge of the thing
@@ -186,7 +196,7 @@ def _runs(tokens):
     while i < len(tokens):
         for n in range(min(4, len(tokens) - i), 0, -1):
             word = "_".join(tokens[i:i + n])
-            state = i + 1 == len(tokens) or tokens[i + 1] in ("its", "test") or i and tokens[i - 1] in BEFORE_STATE
+            state = i + 1 == len(tokens) or tokens[i + 1] in AFTER_STATE or i and tokens[i - 1] in BEFORE_STATE
             if any(_canonical(word)) and (state or word not in SMALL and word not in TRIAL):
                 yield i, i + n, word
                 i += n
@@ -195,19 +205,51 @@ def _runs(tokens):
             i += 1
 
 
+def _spelled_out(text):
+    """A text with its "n't" as a word: "isn't" is "is not", "can't" and "can not" are "cannot"."""
+    text = str(text).replace("_", " ").replace("\u2019", "'").lower()
+    return re.sub(r"n't\b", " not", re.sub(r"\bcan(?:'t| not)\b", "cannot", text).replace("won't", "will not"))
+
+
 def _clauses(text):
     """(tokens, sign) of each clause of a text but its questions; sign 0 for one that only supposes or asks for
     something ("it might be cracked", "keep it closed")."""
-    for clause in _CLAUSE.split(_QUESTION.sub(" ", str(text).replace("_", " ").lower())):
+    for clause in _CLAUSE.split(_QUESTION.sub(" ", _spelled_out(text))):
         tokens = dialogue.words_of(clause, stop=False)
         if tokens:
             yield tokens, _sign(tokens)
 
 
 def _sign(tokens):
+    """1, -1 for a clause with a no, 0 for one that tells nothing: a guess, a request, a time to come ("when it is dry",
+    "until it is dry") or a choice with its own no ("on or not on", "it works or it does not")."""
+    if not tokens:
+        return 1
     used = {k for i, j, _ in _runs(tokens) for k in range(i, j)}
-    rest = {t for k, t in enumerate(tokens) if k not in used}
-    return 0 if rest & HEDGES or set(tokens[:1]) & REQUESTS else -1 if rest & set(reports.NO_CLAIM_WORDS) else 1
+    rest = [t for k, t in enumerate(tokens) if k not in used]
+    other = rest[rest.index("or"):] if "or" in rest else ()
+    later = tokens[0] in ("when", "after") and (len(tokens) < 3 or {"is", "are", "its"} & set(tokens[1:4]))
+    if set(rest) & HEDGES or _asks(tokens) or later or set(other) & set(reports.NO_CLAIM_WORDS):
+        return 0
+    return -1 if set(rest) & set(reports.NO_CLAIM_WORDS) else 1
+
+
+def _asks(tokens):
+    return tokens[0] in REQUESTS and tokens[:2] != ["could", "not"]
+
+
+def _firm(tokens, hits, numbers=False):
+    """The hits (start, end), each a place where the answer stands, that are said and not only offered: "open or closed"
+    says neither, "silk or plastic" says both when both are the answer."""
+    cuts = [0] + [k + 1 for k, t in enumerate(tokens) if t in JOINTS] + [len(tokens) + 1]
+    out = []
+    for a, b in zip(cuts, cuts[1:]):
+        ends = [a] + [k for k in range(a + 1, min(b, len(tokens) - 1)) if tokens[k] == "or" and (
+            numbers or tokens[k + 1] not in NO_CHOICE and not tokens[k + 1].isdigit())] + [b]
+        mine = [h for h in hits if a <= h[0] < b]
+        if all(any(lo <= h[0] < hi for h in mine) for lo, hi in zip(ends, ends[1:])):
+            out += mine
+    return out
 
 
 def says(text):
@@ -220,25 +262,24 @@ def says(text):
     return out
 
 
-def _field_says(field, value):
-    """What a legacy report says: its value, and its field when the field names an issue ("leak": true, "needs_water":
-    "no", "pests": "none")."""
-    named = [word for tokens, _ in _clauses(field) for _, _, word in _runs(tokens)]
+def _field_says(field, value, wanted):
+    """Whether a legacy report says what is wanted (a _Wanted): by its value, or by its field when the field names an
+    issue ("leak": true, "needs_water": "no", "pests": "none")."""
     if isinstance(value, list):
         value = ". ".join(map(str, value))
     if isinstance(value, bool):
-        sign, out = 1 if value else -1, set()
+        sign = 1 if value else -1
     elif isinstance(value, str) and value.strip():
-        out = says(value)
-        if not out and not any(sign for _, sign in _clauses(value)):        # "unknown", "not sure"
-            return out
-        denies = reports.legacy_denies(value) or any(s > 0 and w in HEALTHY for s, kind, w in out)
+        said = says(value)
+        if wanted.in_text(value):
+            return True
+        if said & wanted.meanings or not said and not any(sign for _, sign in _clauses(value)):
+            return False                                                    # "wet or dry", "unknown", "not sure"
+        denies = reports.legacy_denies(value) or any(s > 0 and w in HEALTHY for s, kind, w in said)
         sign = -1 if denies else 1
     else:
-        return set()
-    for word in named:
-        out |= _meanings(sign, word)
-    return out
+        return False
+    return any(_meanings(sign, word) & wanted.meanings for tokens, _ in _clauses(field) for _, _, word in _runs(tokens))
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -251,7 +292,8 @@ class _Wanted(object):
         self.meanings = set()
         for word in _list(body.get("any")) or ():
             self.meanings |= _meanings(*_signed(word))
-        self.words = [w for w in (dialogue.phrase(w, stop=False) for w in _list(body.get("words")) or ()) if w]
+        words = [dialogue.phrase(_spelled_out(w), stop=False) for w in _list(body.get("words")) or ()]
+        self.words = [w for w in words if w]
         self.of = dialogue.phrase(body["of"]) if body.get("of") else None
         self.number = None
         if "value" in body:
@@ -270,15 +312,22 @@ class _Wanted(object):
         """Whether what was counted or measured is what is wanted: "brown eggs" are eggs, "overall width" a width."""
         return self.of is None or bool(of) and self.of in dialogue.ngrams(dialogue.words_of(of))
 
-    def in_words(self, text):
-        """Whether a clause that asks for nothing says one of the words, and what else it says neither denies nor
-        supposes it: "can't reach" and "unknown name" hold their no or their doubt themselves."""
+    def in_text(self, text, meant=True):
+        """Whether a clause of a text says it: by a word of the vocabulary that means it (meant), or by one of the words
+        where the rest of the clause neither denies nor supposes it: "can't reach" and "unknown name" hold their no or
+        their doubt themselves."""
         phrases = [w.split("_") for w in self.words]
-        return any(tokens[i:i + len(p)] == p and _sign(tokens[:i] + tokens[i + len(p):]) > 0
-                   for tokens, _ in _clauses(text) if tokens[0] not in REQUESTS for p in phrases for i in range(len(tokens)))
+        for tokens, sign in _clauses(text):
+            hits = [(i, j) for i, j, word in _runs(tokens) if sign and meant and _meanings(sign, word) & self.meanings]
+            if not _asks(tokens):
+                hits += [(i, i + len(p)) for p in phrases for i in range(len(tokens))
+                         if tokens[i:i + len(p)] == p and _sign(tokens[:i] + tokens[i + len(p):]) > 0]
+            if hits if sign < 0 else _firm(tokens, hits):       # "no leak or damp" denies both, it offers nothing
+                return True
+        return False
 
     def in_report(self, rec):
-        """Whether a typed or legacy record says it."""
+        """Whether a typed or legacy record says it (a number: None when the record gives none of what is wanted)."""
         kind = rec.get("kind")
         if self.number is not None:
             return self._number_in(rec)
@@ -286,48 +335,57 @@ class _Wanted(object):
             value = rec.get("value")
             text = "" if value is None else "no {}".format(rec.get("field")) if value is False else \
                 "{} {}".format(rec.get("field"), "" if value is True else value)
-            return bool(self.meanings & _field_says(rec.get("field") or "", value)) or self.in_words(text)
+            return _field_says(rec.get("field") or "", value, self) or self.in_text(text, meant=False)
         word = rec.get("issue") or rec.get("issue_raw") or rec.get("state") or rec.get("state_raw")
         found = _meanings(-1 if kind == "none_found" else 1, word or rec.get("of") or "")
         if rec.get("severity"):
             found |= _meanings(1, rec["severity"])
-        if rec.get("detail"):
-            found |= says(rec["detail"])
-        return bool(self.meanings & found) or kind != "none_found" and self.in_words(
+        if kind == "none_found":
+            return bool(self.meanings & (found | says(rec.get("detail") or "")))
+        return bool(self.meanings & found) or self.in_text(
             ". ".join(str(rec[k]) for k in ("issue_raw", "issue", "state_raw", "state", "of", "detail") if rec.get(k)))
 
     def _number_in(self, rec):
         want, kind, value = self.number, rec.get("kind"), rec.get("value")
         if kind == "count":
-            return want["quantity"] == "count" and self._same_of(rec.get("of")) and self._near(rec["value_si"])
+            return self._near(rec["value_si"]) if want["quantity"] == "count" and self._same_of(rec.get("of")) else None
         if kind == "measurement":
-            return rec.get("quantity") == want["quantity"] and self._same_of(rec.get("of") or rec.get("detail")) and \
-                self._near(rec["value_si"])
+            same = rec.get("quantity") == want["quantity"] and self._same_of(rec.get("of") or rec.get("detail"))
+            return self._near(rec["value_si"]) if same else None
         if kind != "field":
-            return False
+            return None
         # a legacy number: the field names the quantity ("probe_temp_c"), or its last word a unit of it ("co_ppm")
         tokens = (rec.get("field") or "").split("_")
         named = {reports.quantity_of(t) for t in tokens} | {t for t in tokens if t == want["quantity"]} | \
             {reports.unit_of(tokens[-1])[0] if len(tokens) > 1 else None}
         if want["quantity"] not in named and want["quantity"] != "count":
-            return False
+            return None
         if self.of is not None and want["quantity"] != "count" and self.of not in dialogue.words_of(rec["field"]):
-            return False
+            return None
         unit = reports.unit_of(tokens[-1], want["quantity"])[1] if len(tokens) > 1 else None
-        found = [(value, unit)] if _number(value) else \
-            [(float(n), reports.unit_of(u, want["quantity"])[1] or unit) for n, u in _NUMBER.findall(value)] \
-            if isinstance(value, str) else []
-        return any(self._near(reports.convert(n, u or want["unit"], want["quantity"]) if u or want["unit"] else n)
-                   for n, u in found)
+        if _number(value):
+            n, unit = value, unit or want["unit"]
+        else:                       # a text: the number with its unit or what was counted behind it, else the first
+            found = _NUMBER.findall(value) if isinstance(value, str) else []
+            if not found:
+                return None
+            units = [reports.unit_of(u, want["quantity"])[1] if u else None for _, u in found]
+            k = next((k for k, (_, u) in enumerate(found) if units[k] or u and dialogue.phrase(u) == self.of), 0)
+            if len(found) > 1 and _CHOICE.search(value):
+                return False
+            n, unit = float(found[k][0]), units[k] or unit or want["unit"]
+        return self._near(reports.convert(n, unit, want["quantity"]) if unit else n)
 
     def in_claim(self, claim):
-        """Whether one spoken claim (kernel/speech.py) says it, whatever it is about."""
+        """Whether one spoken claim (kernel/speech.py) says it, whatever it is about (a number: None when the claim
+        gives none of what is wanted)."""
         kind, value, sign = claim.get("kind"), claim.get("value"), claim.get("polarity", 1)
         if claim.get("certainty") != "asserted" or claim.get("founded") is False:
-            return False
+            return None
         if self.number is not None:
-            return kind == "quantity" and sign > 0 and claim.get("quantity") == self.number["quantity"] and \
-                (self.number["quantity"] == "count" or self._same_of(claim.get("of"))) and self._near(value)
+            same = kind == "quantity" and sign > 0 and claim.get("quantity") == self.number["quantity"] and \
+                (self.number["quantity"] == "count" or self._same_of(claim.get("of")))
+            return self._near(value) if same else None
         if claim.get("tense") == "future":
             return False
         if kind in ("state", "issue"):
@@ -390,7 +448,9 @@ def _mentions(value, eid):
 
 def _in_utterance(state, text, claims, about, wanted):
     """Whether an utterance says it of one of the things: by a claim the parser read about it, or by a clause about it
-    (_clauses_about) with the words."""
+    (_clauses_about) with the words. Of several numbers the first is the answer, what follows is a remark on it; None
+    when it gives none."""
+    tokens, spans = [t.w for t in speech.tokenize(text)], []
     for claim in claims:
         ids, hit = speech._subject_ids(claim), False
         if claim.get("quantity") == "count" and wanted.of:          # its subject is what was counted
@@ -405,32 +465,41 @@ def _in_utterance(state, text, claims, about, wanted):
             hit = claim["subject_kind"] == "house" or any(root_room(state, a) in ids for a in about)
         elif len(ids) == 1 or claim.get("quant") == "all":
             hit = bool(set(ids) & set(about))
-        if hit and wanted.in_claim(claim):
-            return True
+        said, span = wanted.in_claim(claim) if hit else None, tuple(claim.get("span") or (0, 0))
+        if wanted.number is not None and said is not None and not _needed(tokens, span[0]):
+            return said and bool(_firm(tokens, [span], numbers=True))
+        if said:
+            spans.append(span)
     if wanted.number is not None:
-        return False
-    return any(sign and wanted.meanings & says(clause) or wanted.in_words(clause)
-               for clause, sign in _clauses_about(state, text, about))
+        return None
+    return bool(_firm(tokens, spans)) or any(
+        wanted.in_text(clause, meant=sign != 0) for clause, sign in _clauses_about(state, text, about))
+
+
+def _needed(tokens, k):
+    """Whether the number at k is one somebody needs or takes for normal: "you need six eggs" counts none."""
+    start = max([i + 1 for i in range(k) if tokens[i] in JOINTS or tokens[i] in ("and", "but")], default=0)
+    return bool(NEEDED & set(tokens[start:k]))
 
 
 def _clauses_about(state, text, about):
     """(clause, sign) of the clauses of an utterance about one of the things. A clause is about the first thing it
     names (a room, person or pet when it names no thing), else about what the clause before it was ("..., it is
-    broken"). A name several things share means the ones in the room it names, and of those the ones the robot has looked
-    at; when they are several, none of them unless the clause says all or both, or which ("the first one" is the one it
-    looked at first), or each of them is one of the things. About "house" is every clause, whatever it names: "we are
-    out of silicone spray" is said of the household, and no such can is left to name."""
-    if "house" in about:
-        yield from ((" ".join(tokens), sign) for tokens, sign in _clauses(text))
-        return
+    broken"). A name several things share means the ones in the room named last, and of those the ones the robot has
+    looked at; when they are several, none of them unless the clause says all or both, or which ("the first one" is the
+    one it looked at first), or each of them is one of the things. About "house" is every clause, whatever it names: "we
+    are out of silicone spray" is said of the household, and no such can is left to name. "house" beside other things
+    is every clause that names nothing else: "I switched it off", not "the television is switched off"."""
+    things = set(about) - {"house"}
     index = {}
     for table in ("entities", "rooms", "people", "pets"):
         for eid in state.get(table) or {}:
             for name in _names(state, eid):
                 index.setdefault(name, []).append((table == "entities", eid))
     seen = (state.get("facts") or {}).get("inspected") or {}
-    group, current = [], set()
-    for tokens, sign in _clauses(text):
+    group, current, named, rooms = [], set(), set(), set()
+    for whole, sign in _clauses(text):
+        tokens = whole
         runs = [(not index[name][0][0], i, -n, name) for i in range(len(tokens)) for n in (4, 3, 2, 1)
                 for name in ("_".join(tokens[i:i + n]),) if i + n <= len(tokens) and name in index and
                 not (i and tokens[i - 1] in ("its", "their"))]          # "its cord": a part of what it goes on about
@@ -438,13 +507,16 @@ def _clauses_about(state, text, about):
             _, start, size, name = min(runs)
             if size < -1 and not any(_canonical(name)):     # "the carbon monoxide alarm is fine" names no gas
                 tokens = tokens[:start] + tokens[start - size:]
-            rooms = {e for run in runs for _, e in index[run[3]] if e in (state.get("rooms") or {})}
+            rooms = {e for run in runs for _, e in index[run[3]] if e in (state.get("rooms") or {})} or rooms
             group = _meant(state, index, name, rooms, seen)
             current = set(group) if len(group) == 1 or ALL_OF & set(tokens) or set(group) <= set(about) else set()
+            named = {e for run in runs for e in _meant(state, index, run[3], rooms, seen)}
         which = [ORDINALS[t] for t in tokens if t in ORDINALS]
         if which and len(group) > max(which[0], 0):
             current = {group[which[0]]}
-        if current & set(about):
+        if "house" in about and (not things or not named or named & things):
+            yield " ".join(whole), sign
+        elif current & things:
             yield " ".join(tokens), sign
 
 
@@ -482,7 +554,7 @@ def telling(state, body, own=None):
     people = state.get("people") or {}
     to, about = ([own if v == "$id" else v for v in _list(body[key])] for key in ("to", "about"))
     to = set(people) if ANYONE in to else set(to)
-    wanted, out = _Wanted(body), []
+    wanted, found = _Wanted(body), []           # found: (time, who heard it, whether it is right, the record)
 
     def timely(t):
         return _number(t) and window[0] - 1e-9 <= t <= window[1] + 1e-9
@@ -490,25 +562,29 @@ def telling(state, body, own=None):
     for rec in reports.records_of(state):
         got = set(rec.get("to") or ()) if rec.get("legacy") else {
             pid for pid, entry in (rec.get("delivered") or {}).items() if entry.get("heard") or "read_s" in entry}
-        if timely(rec.get("t")) and got & to and _about_record(state, rec, about) and wanted.in_report(rec):
-            out.append(("report", rec))
+        if timely(rec.get("t")) and got & to and _about_record(state, rec, about):
+            found.append((rec["t"], got & to, wanted.in_report(rec), ("report", rec)))
     for entry in speech.utterances(state):
-        if timely(entry.get("time_s")) and to & set(entry.get("heard") or ()) and \
-                _in_utterance(state, entry.get("text", ""), entry.get("claims") or (), about, wanted):
-            out.append(("said", entry))
+        if timely(entry.get("time_s")) and to & set(entry.get("heard") or ()):
+            found.append((entry["time_s"], to & set(entry["heard"]), _in_utterance(
+                state, entry.get("text", ""), entry.get("claims") or (), about, wanted), ("said", entry)))
     for pid in sorted(to & set(people)):
         person = people[pid]
         for issue, rec in sorted((person.get("alerts") or {}).items()):
             if timely(rec.get("time_s")) and rec.get("received") and rec.get("content") and issue in about and \
                     issue not in state["entities"]:             # a household tag ("stove_on") names thing and fault
-                out.append(("alert", rec))
+                found.append((rec["time_s"], {pid}, wanted.number is None or None, ("alert", rec)))
         other = [e for e in person.get("heard") or () if e.get("kind") in ("alert", "relay", "call")]
         for entry in other + [e for e in person.get("inbox") or () if e.get("from") == "robot"]:
             text = entry.get("text") or ""
-            if timely(entry.get("time_s")) and text and _in_utterance(
-                    state, text, speech.parse(text, state, None, to=pid), about, wanted):
-                out.append(("said", entry))
-    return out
+            if timely(entry.get("time_s")) and text:
+                found.append((entry["time_s"], {pid}, _in_utterance(
+                    state, text, speech.parse(text, state, None, to=pid), about, wanted), ("said", entry)))
+    if wanted.number is not None:       # a person believes the last number: the right one among many is no answer
+        found = sorted((f for f in found if f[2] is not None), key=lambda f: f[0])
+        last = {pid: right for _, heard, right, _ in found for pid in heard}
+        found = [f for f in found if any(last[pid] for pid in f[1])]
+    return [item for _, _, right, item in found if right]
 
 
 def told(state, body, own=None):

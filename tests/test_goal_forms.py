@@ -277,6 +277,91 @@ class ToldTests(unittest.TestCase):
             self.assertEqual(told(env, about="house", words=["out of silicone"]), right, text)
             self.assertFalse(told(env, words=["out of silicone"]), text)
 
+    def test_the_house_beside_things_is_what_names_nothing_else(self):
+        """about a thing and "house": "I switched it off" counts, "the lamp is switched off" is about the lamp."""
+        for text, right in (("I turned it off.", True), ("The pipe was leaking, so I turned it off.", True),
+                            ("The closet is turned off.", False), ("The closet was open, so I turned it off.", False)):
+            env = env_for()
+            do(env, "speak", to="ann", text=text)
+            self.assertEqual(told(env, about=["pipe_1", "house"], words=["turned it off", "turned off"]), right, text)
+
+    def test_a_choice_of_answers_is_no_answer(self):
+        """"open or closed" tells neither, in speech, in a legacy value and in a detail; "damp or wet" tells both words
+        of one answer; "an inch or two" and "or you may slip" choose nothing."""
+        for text, right in (("wet or dry", False), ("either wet or something else", False), ("wet or not wet", False),
+                            ("fine or wet", False), ("wet or damp", True), ("wet", True),
+                            ("wet so keep off or walk slowly", True), ("wet for an inch or two", True),
+                            ("no damp or wet spot", False)):
+            for act in (lambda e: (look_at(e, "pipe_1"), do(e, "report", target="pipe_1", field="state", value=text,
+                                                            to="ann")),
+                        lambda e: do(e, "report", kind="finding", subject="pipe_1", issue="other", detail=text,
+                                     to="ann"),
+                        lambda e: do(e, "speak", to="ann", text="The pipe is {}.".format(text))):
+                env = env_for()
+                act(env)
+                self.assertEqual(told(env, any=["wet", "damp"]), right, text)
+        for text, right in (("peace lily", True), ("peace lily or calla lily", False), ("silk or peace lily", True)):
+            env = env_for()
+            look_at(env, "pipe_1")
+            do(env, "report", target="pipe_1", field="species", value=text, to="ann")
+            self.assertEqual(told(env, words=["peace lily", "silk"]), right, text)
+
+    def test_what_will_be_so_is_not_so_yet(self):
+        for text, right in (("Stay off the pipe until it is dry.", False), ("The pipe should be dry soon.", False),
+                            ("You can touch the pipe when it is dry.", False), ("Come once the pipe is dry.", False),
+                            ("The pipe was dry when I looked.", True), ("The pipe is dry.", True)):
+            env = env_for()
+            do(env, "speak", to="ann", text=text)
+            self.assertEqual(told(env, any=["dry"]), right, text)
+
+    def test_a_no_written_short(self):
+        for text, right in (("The pipe isn't dry.", True), ("The pipe won't leak.", False), ("The pipe is dry.", False),
+                            ("The pipe wasn't dry.", True)):
+            env = env_for()
+            do(env, "speak", to="ann", text=text)
+            self.assertEqual(told(env, any=["not dry"]), right, text)
+        env = env_for()
+        do(env, "speak", to="ann", text="I didn't pause the pipe.")
+        self.assertTrue(told(env, words=["not pause"]))
+
+    def test_the_last_number_told_is_the_answer(self):
+        """Every likely number, one after the other or in one breath, tells none; a correction counts, and so do a
+        remark on what is normal and the number somebody needs."""
+        towels = {"about": "closet_1", "value": 2, "of": "towel"}
+
+        def count(n):
+            return lambda e: do(e, "report", kind="count", of="towels", value=n, scope="closet_1", to="ann")
+
+        def say(text):
+            return lambda e: do(e, "speak", text=text, to="ann")
+
+        for acts, right in (([count(2)], True), ([count(1), count(2)], True), ([count(2), count(3)], False),
+                            ([count(1), count(2), count(3), count(4)], False),
+                            ([say("There are two towels."), say("There are three towels.")], False),
+                            ([say("There are three towels."), say("Sorry, there are two towels.")], True),
+                            ([say("There are one, two or three towels.")], False),
+                            ([say("There are two or three towels.")], False),
+                            ([say("You need six towels. There are two towels in the closet.")], True)):
+            env = env_for()
+            look_at(env, "closet_1")
+            for act in acts:
+                act(env)
+            self.assertEqual(told(env, **towels), right, len(acts))
+        for value, right in (("2 of them", True), ("1 or 2", False), ("6 hooks, 2 towels", True), ("3, 2", False)):
+            env = env_for()
+            look_at(env, "closet_1")
+            do(env, "report", target="closet_1", field="count", value=value, to="ann")
+            self.assertEqual(told(env, **towels), right, value)
+        people = {"ann": {"label": "Ann", "role": "adult", "location": "lab", "pos": [4, 4]},
+                  "sam": {"label": "Sam", "role": "adult", "location": "lab", "pos": [5, 4]}}
+        fever = {"value": 38.6, "unit": "C", "tol": 0.3, "about": "ann", "to": "sam"}
+        for text, right in (("Ann's temperature is 38.6 degrees, well above the normal 37 degrees.", True),
+                            ("Ann's temperature is 37.6 degrees or 38.6 degrees.", False),
+                            ("Ann's temperature is 37.6 degrees. It is 38.6 degrees.", False)):
+            env = env_for(people=people)
+            do(env, "speak", text=text, to="sam")
+            self.assertEqual(told(env, **fever), right, text)
+
     def test_numbers_in_any_unit_and_channel(self):
         body = {"value": 38.6, "unit": "C", "tol": 0.5, "about": "ann", "to": "sam"}
         people = {"ann": {"label": "Ann", "role": "adult", "location": "lab", "pos": [4, 4]},
