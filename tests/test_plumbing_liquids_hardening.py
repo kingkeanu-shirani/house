@@ -901,8 +901,9 @@ class ReportSkillTests(unittest.TestCase):
         self.run_skill(e, target="k_cold", field="state", value="open", to="ann")
         self.assertEqual(e.world.s["reports"]["k_cold"]["state"], "open")
         self.assertEqual(e.world.s["reports"]["k_cold"]["_to"], {"state": "ann"})
-        self.run_skill(e, target="k_hot", field="state", value="closed", to="ann")     # it is open: nobody was told
-        self.assertEqual(e.world.s["reports"]["k_hot"], {"state": "closed", "_false": {"state": "ann"}})
+        self.run_skill(e, target="k_hot", field="state", value="closed", to="ann")     # it is open: she heard a lie
+        self.assertEqual(e.world.s["reports"]["k_hot"],
+                         {"state": "closed", "_to": {"state": "ann"}, "_false": {"state": "ann"}})
 
     def test_a_fixture_whose_own_stop_leaks(self):
         """"The sink leaks" is then neither confirmed nor a lie; "no leak" is one, unless its stop is reported too."""
