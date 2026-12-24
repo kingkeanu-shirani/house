@@ -83,6 +83,10 @@ command (unparseable LLM text, a non-dict, no `action`, a reserved key) is sent 
 is the environment's `stats.invalid` (every refused step). Non-string `target`/`destination` values are JSON-encoded
 like the task runner does; keys starting with `_` are agent annotations and never sent.
 
+`HOUSE_SIM_SAFE=1` covers an action and its hooks: a defect there is a refused step (category `internal`). A defect in
+a system or an event still raises out of `env.step` (it runs while time passes, after the action) and ends the episode
+as `sim_error`.
+
 **Power-down steps** (kernel v3.0 robot body; docs/KERNEL_API.md "v3.0 robot body", docs/PERCEPTION.md
 "Proprioception and the robot's sensors"). Running the pack flat is a consequence, not a refusal: the step that powers
 the robot down returns `ok: true` with a message that says so ("Battery depleted after 8.0 m; the robot powered

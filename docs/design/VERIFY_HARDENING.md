@@ -1948,7 +1948,8 @@ Final rule (`tasks/perceive.py`, WP7):
   signature: fields of class `identity` and intrinsic physical fields (mass, size, material, contents type) keep their
   grant across a move while the entity's identity is tracked (the robot carried it, or its tracked identity level is
   `identify` after the move); placement-dependent and visible-state fields reset as today.
-* **Drift**: realism already keeps a continuous value's knowledge within max(0.5, 2 %) of what was learned [read]. For
+* **Drift**: realism already keeps a continuous value's knowledge within tool precision (`realism.drift_slack`) of what
+  was learned [read]. For
   scored reports, an observation `(e, f, t_o, v_o, tier)` supports a reported value `v_r` at `t_r` when the tier is
   sufficient, `t_o <= t_r`, `|v_r - v_o|` is within max(instrument precision, the predicate's tolerance), and either the
   true value changed by no more than the predicate's tolerance between `t_o` and `t_r`, or the predicate declares

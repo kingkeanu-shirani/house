@@ -176,6 +176,7 @@ def _printer_access(ctx, pid, remote_ok=True):
     rec = w.s["entities"].get(pid)
     require(rec is not None and is_printer(rec), "That is not a printer", "argument")
     if remote_ok and w.robot.get("network", True) and rec.get("networked", True):
+        ctx.data["reached_unseen"] = pid
         return rec
     rec = ctx.obj(pid, touch=True)
     if ctx.camera_mode == "geometric":

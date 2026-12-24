@@ -42,7 +42,7 @@ import os
 import re
 from collections import namedtuple
 
-from ..kernel.realism import GLANCE, INSPECT, MEASURE, READ, TOUCH, ObservationLog
+from ..kernel.realism import GLANCE, INSPECT, MEASURE, READ, TOUCH, ObservationLog, drift_slack
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "verify")
 DERIVATIONS = os.path.join(DATA, "derivations.json")
@@ -160,17 +160,16 @@ def _same(a, b, tol=0.0):
     return a == b
 
 
-def _drift_ok(then, now, tol=None):
-    """The true value is still what was perceived. tol None: the knowledge rule (a number within max(0.5, 2 %) of
-    what was perceived, derivations.json "drift"; evidence gating of acts); else the predicate's tolerance (reports:
+def _drift_ok(then, now, tol=None, field=""):
+    """The true value is still what was perceived. tol None: realism's knowledge rule for the field
+    (realism.drift_slack; evidence gating of acts); else the predicate's tolerance (reports:
     the truth changed by at most tol between the observation and the report). An unknown truth then is accepted."""
     if then is None:
         return True
     nt, nn = _num(then), _num(now)
     if nt is not None and nn is not None:
         if tol is None:
-            rule = tables()["drift"]
-            slack = max(float(rule["absolute"]), float(rule["relative"]) * abs(nt))
+            slack = drift_slack(field, nt)
         else:
             slack = float(tol)
         return abs(nn - nt) <= slack + 1e-9
@@ -652,7 +651,7 @@ def _perceived(idx, env, eid, field, need, before_step, act=None):
         return True
     now = _truth_at(idx, env, eid, field, before_step)
     for o in reversed(idx.entries(eid, field, before_step, need)):
-        if _drift_ok(o.truth, now):
+        if _drift_ok(o.truth, now, field=field):
             return True
     return False
 
@@ -719,7 +718,7 @@ def _observed_value(idx, env, eid, field, before_step, as_of=None, numeric=False
         return None, 0.0, None
     now = _truth_at(idx, env, eid, field, before_step)
     for o in reversed(idx.entries(eid, field, before_step, need)):
-        if as_of != "observed" and not _drift_ok(o.truth, now):
+        if as_of != "observed" and not _drift_ok(o.truth, now, field=field):
             continue
         value = _seen_value(o)
         if numeric and _num(value) is None:
@@ -965,7 +964,7 @@ def _legacy_gap(idx, env, state, rule, path, answers, get_path, missing):
         return None
     target, field = parts[1], ".".join(parts[2:])
     reported = get_path(state, path)
-    if reported is missing or reported is None or isinstance(reported, bool):
+    if reported is missing or reported is None:
         return None
     expected = get_path(state, rule["ref"]) if "ref" in rule else rule.get("value", missing)
     tol = float(rule.get("tolerance", rule.get("tol", 0.0)) or 0.0)

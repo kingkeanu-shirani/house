@@ -486,6 +486,12 @@ class RateLimiter:
         return delay
 
 
+def _valid_text(value):
+    """JSON data with half a surrogate pair in a text as "?": a model can cut an emoji in two, and such a text can be
+    neither cached nor sent with the next request."""
+    return json.loads(json.dumps(value, ensure_ascii=False).encode("utf-8", "replace"))
+
+
 class ResponseCache:
     """On-disk response cache: <dir>/<key[:2]>/<key>.json, key = sha256 of (cache namespace, transport source, URL,
     request body). The namespace is the provider name for LLMAgent and "mock" for MockLLMAgent;
@@ -1147,6 +1153,7 @@ class LLMAgent(Agent):
         return command
 
     def _request(self, body):
+        body = _valid_text(body)        # it quotes the agent's earlier commands
         url = self.provider.url()
         self._price_guard()
         prompt_est = estimate_tokens(body)
@@ -1166,6 +1173,7 @@ class LLMAgent(Agent):
                 hit = response is not None
             if response is None:
                 response, retries = self._send(url, body, scrub_error)
+                response = _valid_text(response)
                 text = json.dumps(response, ensure_ascii=False)
                 clean = scrub(text) == text
                 if not clean:                   # an answer echoing a key: never cached, nor parsed, kept or sent again

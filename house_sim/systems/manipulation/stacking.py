@@ -1312,7 +1312,7 @@ def arrange(ctx):
         return "Arranged {} on the floor".format(eid)
     drec = ctx.obj(dest, touch=True)
     # references are aimed at as the robot sees them (an unresolved look-alike: its group's size, not its own)
-    seen = C.perceived_view(ctx, ref, ctx.args.get("facing"))
+    seen = C.perceived_view(ctx, ref, ctx.args.get("facing"), ctx.args.get("frame"))
     if ref and side and side not in ("on",):
         parent_dims = C.surface_wd(drec)
         if side == "center":
@@ -1410,7 +1410,7 @@ def align(ctx):
     loc = rec.get("location")
     if mode in ("parallel", "perpendicular"):
         require(ref, "Give a reference to align with", "argument")
-        rpose = C.world_pose(w, ref)
+        rpose = C.world_pose(C.perceived_view(ctx, ref), ref)
         pose = C.world_pose(w, eid)
         require(rpose is not None and pose is not None and rpose[0] == pose[0], "The reference must be in the same room", "argument")
         target_world = rpose[3] + (90.0 if mode == "perpendicular" else 0.0)

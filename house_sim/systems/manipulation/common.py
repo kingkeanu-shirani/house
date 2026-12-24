@@ -433,8 +433,14 @@ def perceived_view(ctx, *eids):
     """A view of the world in which every listed unresolved look-alike has the size the robot sees (perceived_size):
     for aiming at a reference the robot only knows by eye (rotate face_toward, arrange relative_to / facing, align to a
     reference), so every member of a group gets the same answer. Contact physics (knocks, fits) keeps the true size.
-    Returns ctx.w itself when nothing is hidden."""
+    Returns ctx.w itself when nothing is hidden. Realistic perception: a reference the robot does not perceive is
+    refused (the pose of a thing turned toward the cat would tell where it hides)."""
     sizes = {}
+    for eid in eids if realistic(ctx) else ():
+        if eid in ctx.w.s["entities"]:
+            require(ctx.visible(eid), "That is not visible here", "perception")
+        elif eid in ctx.w.s.get("people", {}) or eid in ctx.w.s.get("pets", {}):
+            ctx.require_agent(eid)
     for eid in eids:
         size = perceived_size(ctx, eid)
         if size is not None:

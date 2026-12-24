@@ -340,7 +340,7 @@ An order-1 before hook on all 30 verbs (`hardening.unfamiliar_first`): an unfami
   Derived evaluation fields live in each entity's `_op_status` dict (lawns also keep `_eval`). They are
   refreshed by the domain's systems at slow ticks and by every domain action/hook that changes them;
   they are computed once at reset by the kernel `episode_start` hook (before the evaluation baseline), with
-  the `outdoor_plants.derive` system as an O(1) fallback for worlds reset with `preserve_world`.
+  the `outdoor_plants.derive` system as an O(1) fallback for a world where it did not run.
   `_op_status` is namespaced because the food domain owns `_status` on food records.
 * **Container water** (`medium`: kind, soil_l, moisture = volumetric water content theta, moisture_top,
   compaction, headspace_cm). RWC = (theta - wilt) / (fc - wilt). Pouring fills headspace, infiltrates,

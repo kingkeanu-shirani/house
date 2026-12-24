@@ -221,7 +221,7 @@ def reading(ctx, true_mm, inside, span_mm, method, trec, rng=None):
 def measure(ctx):
     w = ctx.w
     state = w.s
-    target = ctx.args["target"]
+    target, end = ctx.args["target"], ctx.args.get("destination")
     if target in state["entities"]:
         rec = ctx.obj(target)
         room, cells = geometry.anchor(state, target)
@@ -231,7 +231,9 @@ def measure(ctx):
     elif target in state.get("connections", {}):
         require(state["robot"]["room"] in state["connections"][target]["rooms"], "Go to that doorway first", "precondition")
     else:
-        raise ActionError("Unknown thing to measure", "argument")
+        raise ActionError("That is not visible here", "perception")     # as for a thing out of view
+    if end and end not in state["rooms"]:
+        require(end in state["entities"] and ctx.visible(end), "That is not visible here", "perception")
     # reading the tape needs the cameras (the body's imaging: switched on, no privacy mode, no room policy, working)
     ctx.require_imaging()
     require(C.light_level(state, state["robot"]["room"]) >= 0.2 or C.robot_has_light(state), "Too dark to read a measurement", "perception")
@@ -251,7 +253,7 @@ def measure(ctx):
         # apply a value the robot never learned (review P2-c 4.14). Asked whatever the reading, so it tells nothing.
         require(case_length_known(ctx, tool_id, trec), "Read the tape's case length first (it is printed on the case)",
                 "precondition")
-    true, inside, span, quantities = true_value(state, target, ctx.args.get("dimension"), ctx.args.get("destination"), ctx.args.get("at"))
+    true, inside, span, quantities = true_value(state, target, ctx.args.get("dimension"), end, ctx.args.get("at"))
     units = ctx.args.get("units") or "mm"
     values, notes = [], []
     for t, quantity in zip((true if isinstance(true, list) else [true]), quantities):
@@ -261,7 +263,8 @@ def measure(ctx):
         values.append(round(mm, 2))
         notes.extend(n)
     shown = [to_units(v, units) for v in values]
-    result = {"target": target, "destination": ctx.args.get("destination"), "dimension": ctx.args.get("dimension") or ("dims" if isinstance(true, list) else "distance"),
+    result = {"target": target, "destination": end,
+              "dimension": ctx.args.get("dimension") or ("dims" if isinstance(true, list) else "distance"),
               "value": shown if isinstance(true, list) else shown[0], "units": units, "method": method,
               "at": ctx.args.get("at") or "mid", "notes": sorted(set(notes))}
     seconds = {"estimate": 3.0, "laser": 8.0, "tape": 25.0}[method] * (len(values) if isinstance(true, list) else 1)
@@ -271,7 +274,7 @@ def measure(ctx):
     facts = w.sec("facts")
     facts["nav_last_measure"] = copy.deepcopy(result)
     facts.setdefault("inspected", {})[target] = C.now(state)
-    if method in ("tape", "laser") and target in state["entities"] and not ctx.args.get("destination"):
+    if method in ("tape", "laser") and target in state["entities"] and not end:
         # realistic perception: a tool reading of an object whose true size IS its size_m (no hidden extents or named
         # spans) is a tape/laser measurement of size_m; a taped length field (drape_cm, flat_size_m, cord_length_m...) is
         # a measurement of that field; readings of hidden extents/spans reveal only the reported value

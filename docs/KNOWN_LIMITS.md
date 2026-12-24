@@ -301,7 +301,15 @@ read only its own record.
   visible_floor_hazard hooks to follow); core place's "Protected or valuable item must not be discarded" refusal is
   decided by the never-tier `sentimental` / `value` flags, so trying to bin something tells whether it is protected
   (letting the discard happen needs the verifier ledger's lost-item rule); how an unidentified unfamiliar thing may be
-  operated is undecided (review I4).
+  operated is undecided (review I4). A surface's `surface_size_m` and a mounted thing's `mount_height_m` are exact at a
+  glance, not camera estimates, and so give a true footprint away; `go_to` a thing the robot saw earlier arrives while
+  it exists and is refused at once when it is gone, instead of finding its place empty; likewise a verb given a thing
+  it has no use for (`squeeze` or `roll` destination, `unload`, `shake_out`, `push_handle` or `remove_label` tool,
+  `point` to, `hold_steady` aim_at, what a held thing is turned toward) works while that thing exists somewhere.
+  `obs.time.daylight` is dimmed by clouds and rain also in a room without a window, where `obs.weather` is left out. An
+  authored id that is a plain word is neutralised like any other: T-89d7a649052266-01 names a thing `pack`, so in its
+  realistic episodes the robot's "a new pack" is stored as "a new something" (renaming it changes that spec's recorded
+  end state).
 
 ## 5. The robot body (kernel v3.0, docs/KERNEL_API.md "v3.0 robot body")
 
@@ -340,7 +348,7 @@ Approximations to know about:
   the factor until they declare `timing="commanded"`.
 * Hold power and the walking work's load term follow each hand's load word, not the exact mass (phase 1, review L3:
   `proprio.felt_load_kg`, the middle of the word's band of the hand's believed capacity), so the battery cannot weigh
-  what the robot holds; the energy is off by at most about an eighth of a hand's capacity times 3 W/kg of hold power
+  what the robot holds; the energy is off by at most 17.5 % of a hand's capacity times 3 W/kg of hold power
   (physics -- stairs, floors, the safety net -- keeps the exact mass).
 * Proprioception: the battery estimates use the nominal empty-handed powers (they never weigh what the robot holds);
   navigation's `obs.nav` still shows the exact battery and lens values until its adoption; hearing "none" also empties

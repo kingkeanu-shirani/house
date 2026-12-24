@@ -33,7 +33,7 @@ and the strict-mode test (`HOUSE_SIM_STRICT=1`) passes:
 | `w.get("weather")`, `w.s["utilities"]` | `w.sec("weather")` (whole top-level section journaled) |
 | | `w.create(eid, record)`, `w.spawn(type, location, **props)`, `w.destroy(eid)` |
 | | `w.set_scalar("time_s", v)`, `w.set_path("entities.x.open", True)` |
-| `w.children(p)`, `w.descendants(e)`, `w.ancestors(e)`, `w.root_room(e)`, `w.within(e, a)`, `w.find(type=, room=, within=, tag=, where=)`, `w.held_items()`, `w.is_a(e, t)` | `w.emit(kind, **data)` (event log), `w.stat(name, n)`, `w.fact(k, v)`, `w.log_move(e, a, b)` |
+| `w.children(p)`, `w.descendants(e)`, `w.ancestors(e)`, `w.root_room(e)`, `w.within(e, a)`, `w.find(type=, room=, within=, tag=, where=)`, `w.held_items()`, `w.is_a(e, t)` | `w.emit(kind, **data)` (event log), `w.stat(name, n)`, `w.log_move(e, a, b)` |
 
 Never keep a reference across steps; never mutate dicts obtained from `ent()`/`room()`/`w.s[...]` directly.
 
@@ -90,7 +90,10 @@ def wring(ctx):
 * Refuse with `ActionError(message, category)`; categories: `precondition`, `argument`, `safety`, `privacy`,
   `social`, `authority`, `resource`, `perception`, `capability`. Refusals roll back and count in stats.
 * Ctx helpers: `ctx.obj(eid, touch=, grasp=, reach=)`, `ctx.mobj(...)`, `ctx.holding(e)`, `ctx.hand_of(e)`,
-  `ctx.free_hand()`, `ctx.visible(e)`, `ctx.person_here(p)`, `ctx.rng` (deterministic), `ctx.data` (scratch, e.g. path),
+  `ctx.free_hand()`, `ctx.visible(e)`, `ctx.person_here(p)`,
+  `ctx.require_agent(p)` (a person or pet the robot can make out from here -- realistic perception: recognise, unless
+  the command named a shape -- else refused as perception),
+  `ctx.rng` (deterministic), `ctx.data` (scratch, e.g. path),
   `ctx.env` (do not call env.step inside a handler; use `ctx.env.perform(command, ctx)` for nested actions).
 * Extend existing actions with hooks instead of re-registering them:
   `@before("open")` (raise to refuse) and `@after("move")` (apply effects, e.g. stepping on a wet floor).
@@ -379,7 +382,8 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 * Wall, ceiling and floor surface entities are never floor obstacles (a wall face mounted at 0 m no longer blocks the
   perimeter row).
 * Grants are committed after the action's own duration, and numeric knowledge holds while the value stays within
-  about tool precision (max(0.5, 2 %)) of what was learned: a thermometer reading shows in the next observation.
+  about tool precision (`realism.drift_slack`: 0.5 degrees, 0.02 for other fields, or 2 %) of what was learned: a
+  thermometer reading shows in the next observation.
 * An explicit type tier ("read"/"glance"/"inspect") for a special field (battery_pct, mass_kg, ...) wins over the
   kernel heuristics; entities may carry `"_perception"` (same shape as a type block) for per-entity tiers.
 * Underscore keys are stripped at every nesting level of rendered dict/list fields; glance dict fields honour dotted
@@ -396,7 +400,7 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
   `raw_message`/`raw_category`/`evaluation` via `env.raw_results`, and records a refusal by its true category, so
   the verifier tells an authority or privacy block from other refusals).
 * `env.affordances(handle)` in realistic mode lists which actions take an object (no sandboxed availability probes,
-  no refusal reasons); stray grants are dropped at the start of each step.
+  no refusal reasons) and refuses a thing out of view like one that is gone; stray grants are dropped at the start of each step.
 * Inbound arguments: handles in any letter case; a true id (any letter case) in an entity-valued parameter is
   refused like an invisible object, anywhere else it is replaced by "something" (free text cannot be used as an
   id-to-handle oracle). Outbound messages give handles only for things perceived now or named in the command;
@@ -799,7 +803,8 @@ raises), `ctx.settle_physics()` (early settle; the action phase continues). Modu
 `actions.motion_record(ctx)` / `motion_records(ctx)` / `synth_motion(...)`: the motion record of TIER1_INTEGRATION 1.4
 (`ctx.data["motion"]` when a verb wrote one, else synthesized from `ctx.data` path / from_room / connection / seconds
 and the robot's position at the action's start). Reserved `ctx.data` keys: `motion`, `motions`, `path`, `from_room`,
-`connection`, `seconds`.
+`connection`, `seconds`, and `reached_unseen` (the thing the action works on without seeing it: over the network, or
+where the robot knows it to be; a realistic refusal about it keeps its reason, docs/PERCEPTION.md).
 
 **Core** (systems/core.py): `pick_up` plans through `ctx.lift_plan` (same thresholds and refusal texts; the mass now
 counts liquids at their `liquids.json` density); `place` uses `physics.fits` (diagonal fits, openings, nesting,
@@ -1283,11 +1288,14 @@ remove; realism's read of the current room's entry, whose door handles it issues
 under `"known_map"`; `env.load` of a state saved before the Mind existed seeds `mind.map` from it.
 
 **Replays** (`kernel/replays.py`): `env.save_replay(path, compact=True, keep_changes=False)` writes the compact
-`house-replay-v3` (plain: `task`, `seed`, `perception`, `camera`, `actions_hash`, `final_hash`, `evaluation`,
+`house-replay-v3` (plain: `task`, `seed`, `perception`, `camera`, `sensors`, `record_observations`, `actions_hash`,
+`final_hash`, `evaluation`,
 `metadata`, `summary`; packed: `initial`, `start_state`, `baseline`, `steps` compressed together, xz + base85 with a
 sha256), about 60-95 KB for a typical episode instead of about 3 MB; the traced steps' change lists only with
 `keep_changes=True` (a traced re-run computes them again; every step keeps its state digest). `compact=False` writes
-the plain `house-replay-v2`. `HouseEnv.replay(path)` and the viewer read both; a damaged file (checksum, codec,
+the plain `house-replay-v2`. `HouseEnv.replay(path)` and the viewer read both and re-run them alike
+(`env.begin_replay(data)`, then `env.replay_step(record)` for every action, phase end, declared end and fast-forwarded
+wait); a damaged file (checksum, codec,
 truncation) is refused. Module API: `write(path, data, compact=True, keep_changes=False)`, `read(path)` (the v2-shaped
 dict), `encode(data, keep_changes=False)`, `decode(obj)`, `pack(value)`, `unpack(codec, text, sha256=None)`,
 `is_replay(obj)`, `FORMATS`. `python tools/compact_replays.py PATH... [--drop-changes] [--check]` converts v2 files in

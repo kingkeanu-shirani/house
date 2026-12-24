@@ -620,11 +620,10 @@ def _resolve(ctx, target):
         known = ctx.visible(target) or target in (state.get("facts", {}).get("inspected") or {}) or state["robot"].get("map_known", True) and \
             state["entities"][target].get("location") in state["rooms"] and not state["entities"][target].get("portable")
         require(known, "The robot does not know where that is; search for it first", "perception")
+        ctx.data["reached_unseen"] = target     # what stops the walk there may be told (Realism.refused_unseen)
         return C.room_of(state, target), target, None
     if target in state.get("people", {}) or target in state.get("pets", {}):
-        group = "people" if target in state.get("people", {}) else "pets"
-        agent = state[group][target]
-        require(agent.get("location") == state["robot"]["room"], "They are not in sight; ask or search for them first", "perception")
+        agent = ctx.require_agent(target, "They are not in sight; ask or search for them first")
         return agent["location"], target, None
     raise ActionError("Unknown destination: " + target, "argument")
 
