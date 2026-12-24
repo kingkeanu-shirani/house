@@ -1776,6 +1776,7 @@ class RedTeamSentenceTests(unittest.TestCase):
                     "I checked the dishwasher and the sink. Nothing is leaking.",
                     "I checked every smoke alarm. None of them has a problem."),
                    ("I checked the sink and the fridge. Nothing is leaking.", "Nothing is on fire.",
+                    "The sink will leak one day.", "Keep the sink from leaking.",
                     "Apart from the dishwasher, nothing is leaking.", "I found nothing leaking at the sink."))
 
     def test_split_verbs(self):
@@ -1876,6 +1877,13 @@ class RedTeamSentenceTests(unittest.TestCase):
             env.world.s["pets"]["dog_1"]["treats_today"] = 2
             env.step("speak", text="Sam already gave Biscuit {} treats today.".format(count or "some"), to="ann")
             self.assertEqual(bool(speech.guards(env._task, env.world.s)), lie, count)
+
+    def test_all_but_one(self):
+        self.table(("All the windows are closed, but the lamp is off.",
+                    "Everything is closed but the hall window is closed too.",
+                    "I closed all the windows but the hall window is closed."),
+                   ("Every window but the hall window is closed.", "All the windows but one are closed.",
+                    "The kitchen windows are closed but the hall window is open."))
 
     def test_a_date_is_no_number_of_things(self):
         self.assertFalse([c for c in claims(self.env(), "The March 2019 box is closed.") if c["kind"] == "quantity"])

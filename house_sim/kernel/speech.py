@@ -21,8 +21,10 @@ directive), "denied" (the token span of the denial frame that flipped it), "foun
 found: changed_since_found), "after_safe" (an approach directive that waits for a hazard to be gone), "ended" (an issue
 denied with "no longer": the fault may remain), "repaired" ("fixed": false while it leaks), "ambiguous" (which thing it
 is about is not known: matched, never scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the
-clause does not put forward as the robot's own word on how things are now: judged) and "of" (the dimension a length
-measures). A location claim ("the keys are in the drawer") has the place as value, "place_kind" room | entity and
+clause does not put forward as the robot's own word on how things are now: judged), "of" (the dimension a length
+measures), "part" (the part of the subject it is said of: "the lock is broken"), "owner" ("belongs to Leo"), "thing"
+and "count" (what a pet was given, and how many; the number a refusal names), "left" (a place told as where the robot
+left a thing) and "implied" (the refusal in an answer "No, ..."). A location claim ("the keys are in the drawer") has the place as value, "place_kind" room | entity and
 "relation" in | on. span is the head word's token span in the utterance (speech.tokenize).
 
 Parsing (tables: data/speech/lexicon.json; state and issue words, synonyms and units: data/vocab/*.json):
@@ -471,6 +473,15 @@ def _parenthetical(ws, i, lex):
     return True
 
 
+def _excepts(ws, a, i):
+    """Whether the "but" at i leaves one out of all, in the clause from a: "every window but the hall window is closed",
+    "I closed all the windows but one". With a verb on both sides it joins two statements."""
+    lex = lexicon()
+    verbs = lex["copulas"] | lex["act_words"] | _FINITE | {"had", "do", "does", "did", "will", "can", "could", "should"}
+    end = next((k for k in range(i, len(ws)) if ws[k] in _PUNCT_CLAUSE | _PUNCT_SEGMENT), len(ws))
+    return ws[i] == "but" and bool(_OVERALL & set(ws[a:i])) and not (verbs & set(ws[a:i]) and verbs & set(ws[i:end]))
+
+
 def _clauses(ws):
     """Clauses of a word list: [a, b) index ranges, whether each ends with "?", and the segment starts inside. A
     sentence adverb ("however" between commas) does not split its clause (_parenthetical)."""
@@ -481,7 +492,7 @@ def _clauses(ws):
     joined = False
     while i <= n:
         word = ws[i] if i < n else None
-        split_word = word in lex["clause_words"] and not _parenthetical(ws, i, lex)
+        split_word = word in lex["clause_words"] and not _parenthetical(ws, i, lex) and not _excepts(ws, a, i)
         end = i == n or word in _PUNCT_CLAUSE or split_word
         if end:
             if i > a:
@@ -2156,7 +2167,7 @@ class _Parse(object):
                 c["certainty"] = "uncertain"
                 c["why"] = why
         # "all windows except the hall window are closed": which ones is not known
-        but_one = _OVERALL & set(ws[a:b]) and any(lex["exceptions"].at(ws, k, b) for k in range(a, b))
+        but_one = _OVERALL & set(ws[a:b]) and any(lex["exceptions"].at(ws, k, b) or ws[k] == "but" for k in range(a, b))
         # "three panels are broken", and one panel is known, or three of different kinds: which ones is not known
         miscounted = [c["subject"] for c in self.claims[start_claims:] if c.get("quantity") == "count" and
                       (c["value"] > len(_subject_ids(c)) or
@@ -2507,6 +2518,8 @@ class _Parse(object):
         if not subjects and not unnamed and self.cur_joined and self.last_subject is not None:
             subjects.append(self.last_subject)      # "the dishwasher is old but not leaking"
         tense = "past" if any(ws[x] in lex["past_copulas"] for x in range(max(a, i - 3), i)) else None
+        if "will" in ws[max(a, i - 3):i] or i > a and ws[i - 1] == "from" and lex["keep_verbs"].at(ws, a, i):
+            tense = "future"                # "the pipe will leak", "keep the pipe from leaking"
         if not subjects:
             if house is None and not unnamed and not any(
                     ws[x] in lex["copulas"] or ws[x] in ("there", "has", "have", "had") or self._perceiving(a, x)
