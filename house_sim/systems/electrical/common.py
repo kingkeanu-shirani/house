@@ -353,7 +353,8 @@ def on_soft_surface(state, eid, flammable=False):
     ents, above = state["entities"], chain(state, eid, 4)
     if (ents.get(eid) or {}).get("relation") == "under":
         return True
-    covers = [(ents.get(e) or {}).get("covered_by") for e in [eid] + [p for p in above if ents[p].get("category") == "charger"]]
+    warm = [eid] + [p for p in above if ents[p].get("category") == "charger"]
+    covers = [(ents.get(e) or {}).get("covered_by") for e in warm]
     if any(soft_material((ents.get(cover) or {}).get("material")) for cover in covers):
         return True
     for parent in above:
