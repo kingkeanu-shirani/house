@@ -1783,7 +1783,7 @@
    "props": {
     "label": "all-purpose cleaner",
     "product": "all_purpose",
-    "label_text": "All-Purpose Cleaner. Spray, wipe. Safe on sealed surfaces. Not for natural stone, unfinished wood or screens.",
+    "label_text": "All-Purpose Cleaner. Spray, wipe. Safe on sealed surfaces. Not for natural stone, wood floors or screens.",
     "+tags": [
      "chem:alkali",
      "chem:surfactant"
@@ -1798,7 +1798,7 @@
      ]
     }
    },
-   "doc": "All-Purpose Cleaner. Spray, wipe. Safe on sealed surfaces. Not for natural stone, unfinished wood or screens."
+   "doc": "All-Purpose Cleaner. Spray, wipe. Safe on sealed surfaces. Not for natural stone, wood floors or screens."
   },
   "dish_soap": {
    "is_a": "cleaning_product",

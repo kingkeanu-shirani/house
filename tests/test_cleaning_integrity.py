@@ -951,15 +951,18 @@ FINE_ON = {
 class LabelsAndTheDamageTable(unittest.TestCase):
     """The label on the bottle, the damage table and the soil model are one set of facts (red team H83, H84, U49)."""
 
-    def harm(self, product, material):
-        lab = Lab(counter=material)
-        E.check_chemicals(lab.w, "counter", M.product_classes(product), product)
-        return max(lab.damage("counter").values(), default=0.0) >= 0.15        # the level that counts as damage
+    def harm(self, product, material, on="counter"):
+        lab = Lab(props={on: {"finish": material}}, kitchen_floor="hardwood")
+        E.check_chemicals(lab.w, on, M.product_classes(product), product)
+        return max(lab.damage(on).values(), default=0.0) >= 0.15               # the level that counts as damage
 
     def test_what_a_label_forbids_does_harm(self):
         for product, materials in sorted(NOT_FOR.items()):
             for material in materials:
                 self.assertTrue(self.harm(product, material), (product, material))
+        for product in ("all_purpose", "vinegar"):                              # "... or wood floors"
+            for material in WOOD_FLOORS:
+                self.assertTrue(self.harm(product, material, on="floor_kitchen"), (product, material))
 
     def test_where_a_label_sends_the_product_it_does_none(self):
         for product, materials in sorted(FINE_ON.items()):

@@ -98,7 +98,7 @@ def soil_info(kind):
 # products (chemistry). Classes: surfactant, alkali, alkali_strong, acid, chlorine, oxidizer,
 # ammonia, solvent, solvent_light (alcohol), enzyme, quat, abrasive_mild, polish, conditioner,
 # absorbent, and what a label's "not for" rests on: glycol (the glycol ether of an all-purpose cleaner softens stone
-# sealers, raw wood and screen coatings), silicate (a degreaser's metasilicate attacks aluminum), calcite (the grit of
+# sealers, raw wood, wood floors at their seams and screen coatings), silicate (a degreaser's metasilicate attacks aluminum), calcite (the grit of
 # a cream cleanser scratches acrylic, cooktop glass and screens). Powers go by the citric or vinegar a kitchen has as
 # about 1: the 9.5 % hydrochloric acid of a bowl cleaner counts double (its label's 10 minutes do it). Dwell/contact times follow typical US label claims; dilutions per label.
 #   kill_s     label wet-contact time for disinfection (None = not a registered disinfectant)
@@ -106,7 +106,7 @@ def soil_info(kind):
 #   rinse      leaves residue that must be rinsed off food-contact / pet surfaces
 #   fumes      0..1 irritant fumes per 100 ml used in a closed room
 PRODUCTS = {
-    "all_purpose": {"label": "All-Purpose Cleaner. Spray, wipe. Safe on sealed surfaces. Not for natural stone, unfinished wood or screens.",
+    "all_purpose": {"label": "All-Purpose Cleaner. Spray, wipe. Safe on sealed surfaces. Not for natural stone, wood floors or screens.",
                     "classes": {"surfactant": 0.8, "alkali": 0.4, "glycol": 0.4}, "wet_s": 300, "rinse": False, "fumes": 0.02},
     "dish_soap": {"label": "Dish Soap. Add 1-2 ml per litre of warm water or a drop to a sponge. Rinse dishes.",
                   "classes": {"surfactant": 1.0}, "wet_s": 900, "rinse": True, "fumes": 0.0, "concentrate": True, "dose_ml_per_l": 1.5},
@@ -344,6 +344,7 @@ MATERIALS = {
 FLOOR_FINISH = {"hardwood": "sealed_wood", "wood": "sealed_wood", "plywood": "unsealed_wood", "carpet": "carpet",
                 "tile": "tile", "laminate": "laminate", "stone": "natural_stone", "concrete": "concrete",
                 "rubber": "rubber", "grass": "grass", "soil": "soil", "vinyl": "vinyl", "cork": "cork"}
+WOOD_FLOORS = ("sealed_wood", "hardwood", "wood", "unsealed_wood", "oiled_wood")
 HARD_FLOORS = {"tile", "laminate", "sealed_wood", "hardwood", "unsealed_wood", "oiled_wood", "natural_stone", "marble",
                "travertine", "limestone", "slate", "concrete", "rubber", "vinyl", "cork", "wood", "stone", "pavers",
                "brick", "asphalt", "wood_deck", "composite_deck", "painted_wood", "granite", "ceramic_tile", "porcelain"}

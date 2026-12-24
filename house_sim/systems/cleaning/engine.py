@@ -216,6 +216,8 @@ def check_chemicals(w, eid, classes, source, face=None):
     rec = w.ent(eid)
     info = M.material(rec)
     bad = info.get("bad", {})
+    if S.is_floor(rec) and M.material_key(rec) in M.WOOD_FLOORS:
+        bad = dict(bad, glycol=("finish_damage", 0.4))         # it stands in the seams; a sealed table top has none
     for cls in sorted(classes):
         strength = classes[cls]
         if cls in bad and strength >= 0.1:
