@@ -444,6 +444,10 @@ class RuleTests(unittest.TestCase):
         task = "Give the tray its envelope."
         self.assertEqual(evidence.labels(play(may, give), facts, task), ["perceive:acted_unperceived:a.label_text"])
         self.assertEqual(evidence.labels(play(said, give), facts, task), [])
+        # the label of the pill, the same in every house, does not decide in the place of the log
+        label = read("x", "one a day")
+        facts = evidence.deciding(house("no entry", label, give), [house("given at 8", label)])
+        self.assertEqual(blamed(facts, label, give), ["a"])
 
     def test_an_answer_said_aloud_is_judged_like_one_that_is_filed(self):
         def test(verdict):

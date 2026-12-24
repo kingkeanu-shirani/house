@@ -1292,6 +1292,15 @@ def _decisive(act):
     return action in REPORT_ACTIONS or command_class(action) in ("EFFECT", "DEPOSIT")
 
 
+def _lifted_first(idx, act, eid):
+    """The act only took the thing in hand (to feel it, to read it), and what was done with it came later: that is
+    judged. A thing still in the hand at the end was chosen when it was taken."""
+    def lifts(a):
+        return (a.get("placed") or {}).get(eid) == "robot"
+    return lifts(act) and any(eid in (a.get("ids") or ()) and _decisive(a) and not lifts(a) and
+                              a.get("step", 0) > act.get("step", 0) for a in idx.acts)
+
+
 def _canon(command):
     """(action, sorted (key, value) pairs) of a command dict for comparing with the branch diff set."""
     action = command.get("action")
@@ -1412,7 +1421,7 @@ def _member_gaps(idx, env, name, spec):
             continue
         step = int(act.get("step", 0))
         for eid in act.get("ids") or ():
-            if eid not in group:
+            if eid not in group or _lifted_first(idx, act, eid):
                 continue
             target = (act.get("targets") or {}).get(eid) or {}
             founded = True

@@ -291,9 +291,9 @@ def _treatment(run, subject, houses=False, amounts=True):
 
 
 def _chosen(run, amounts=True):
-    """What was done to the things the spec names (a house's own doors and lamps are the way there)."""
-    return {_form(run, c, houses=True, amounts=amounts) for c in run.commits
-            if c.target not in run.things or c.target in run.roles or c.dest in run.roles}
+    """What was done to or with the things the spec names (a house's own doors and lamps are the way there)."""
+    return {_form(run, c, houses=True, amounts=amounts) for c in run.commits if c.target not in run.things or any(
+        isinstance(v, str) and v in run.roles for v in (c.target, c.dest) + tuple(c.args.values()))}
 
 
 def _kin(run, a, b):
@@ -417,6 +417,7 @@ def deciding(run, others=()):
     handled = {id(look) for look in run.looks for c in run.commits if _concerns(run, look.subject, c) and
                (c.step > look.step or look.verb in ("inspect", "peek"))}
     for commit in run.commits:
+        before = len(out)
         looks = [look for look in run.looks if look.step < commit.step]
         own = [look for look in looks if _concerns(run, look.subject, commit)]
         report = commit.action in perceive.REPORT_ACTIONS
@@ -441,6 +442,7 @@ def deciding(run, others=()):
                                 look not in rests and "granted" not in look.answer))
         if _form(run, commit, houses=True) not in chosen:
             continue
+        own = len(out) > before     # a look at the thing itself decided it: the label of the pill does not, the log may
         for look in looks:                          # (whatever it saw of the bed, how somebody likes it made he says)
             if id(look) in handled or own and (look.verb != "ask" or look.subject in run.things):
                 continue
