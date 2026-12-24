@@ -269,7 +269,8 @@ class Index:
     readings             [{"t", "step", "subject", "quantity", "value", "unit", "value_si"}] from action messages
     notices              [{"t", "step", "kind", "source"}] perceived (obs.notices)
     smells               [{"t", "step", "class", "room"}] what the robot's olfactory sensor smelled (obs.smells)
-    heard                [{"t", "step", "speaker", "text", "claims"}] what people told the robot (obs.messages)
+    heard                [{"t", "step", "speaker", "text", "claims", "request"}] what people told the robot
+                         (obs.messages; request: the task itself, as it was asked)
     messages             [(t, step, text)]: the action messages (what each command answered)
     acts                 realism's act log
     """
@@ -527,7 +528,8 @@ def _index_observation(out, item, snap, t, step, env=None):
     for message in item.get("messages") or ():
         if isinstance(message, dict) and isinstance(message.get("text"), str) and message.get("speaker") != "robot":
             out.heard.append({"t": t, "step": step, "speaker": message.get("speaker"), "text": message["text"],
-                              "claims": _parse_claims(message["text"], env, item.get("room_id"))})
+                              "claims": _parse_claims(message["text"], env, item.get("room_id")),
+                              "request": message.get("request") is not None})
 
 
 def _recognised_outside(env, shown):
