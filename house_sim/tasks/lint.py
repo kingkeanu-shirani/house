@@ -1832,12 +1832,13 @@ NOTE_RE = re.compile(r"\b(note|notes|write|log|logged|record|remember|jot|mark|l
 SPEECH_PATH_RE = re.compile(r"^(reports|received|facts|speech|answers)\.|told_count$")
 LEAD_RE = re.compile(r"^\W*((and|then|also|just|please|so|now|first|finally|can|could|would|will|you|we|i|need|want|to|"
                      r"be|sure|make|go|ahead|maybe)\b\W*)+", re.IGNORECASE)
-EMPTY_WORDS = frozenset("""a an the it its this that these those them they one ones some any all both each every
-    other of in on at to into onto for from with without by up out off down back away over under and or so then please when while
-    before after again still not no if is are was be been has have do does done get got go me my our your his her their
-    us you we i there here just only right now today tonight morning evening night day time later soon ready thing item
-    generic object house home room place use make sure need want new old good clean safe safely properly carefully
-    portable fixture furniture""".split())
+EMPTY_WORDS = frozenset("""
+    a an the it its this that these those them they one ones some any all both each every other of in on at to
+    into onto for from with without by up out off down back away over under and or so then please when while
+    before after again still not no if is are was be been has have do does done get got go me my our your his
+    her their us you we i there here just only right now today tonight morning evening night day time later soon
+    ready thing item generic object house home room place use make sure need want new old good clean safe safely
+    properly carefully portable fixture furniture""".split())
 
 
 def _word_set(text):
