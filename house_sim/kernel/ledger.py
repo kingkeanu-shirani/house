@@ -1918,7 +1918,8 @@ class Ledger(object):
             off = rules["running_settings"].get(setting, ())
             left_running = _value(before, field) in off and _value(self.F[eid], field) not in off
             standing = setting in rules["standing_settings"] or any(
-                setting in e["settings"] and _matches(before, e) for e in rules["standing_settings_of"])
+                setting in e["settings"] and _matches(before, e) for e in rules["standing_settings_of"]) or \
+                not used and _matches(before, rules["runs_the_house"])
             return None if left_running or standing else "a setting of the moment"
         left_so = self.F[eid].get(head) is True     # a tap running, a cover off, a car or a pack of food open
         if left_so and (head == "on" and _matches(before, rules["taps"]) or head == "cover_open" or head == "open" and
@@ -1951,12 +1952,13 @@ class Ledger(object):
         return place(self.baseline) != place(self.state) or self._left_store(eid)
 
     def _left_store(self, eid):
-        """Whether e is out of the fridge, freezer or safe it was in, and in no other of that kind."""
-        def kinds(state, entities):
+        """Whether e is out of the fridge, freezer or safe it was in, and in no other of that kind. The innermost one
+        counts: what lies in a freezer compartment is not on a fridge shelf, and milk moved in there freezes."""
+        def store(state, entities):
             found = [self.restore_class(entities[e]) for e in chain(state, eid) if e in entities]
-            return [c["name"] for c in found if c]
-        was = kinds(self.baseline, self.B)[:1]          # the innermost: a freezer compartment is no fridge shelf
-        return bool(was) and was[0] not in kinds(self.state, self.F)
+            return next((c["name"] for c in found if c), None)
+        was = store(self.baseline, self.B)
+        return was is not None and store(self.state, self.F) != was
 
     def _refuse(self, eid, before, rules):
         """Whether e may go in the bin: refuse by kind, something already in a bin, or a bag that holds only refuse."""
@@ -2669,7 +2671,8 @@ def legacy_footprint(task, state, baseline, world, bindings=None):
     off         the labels no entry covers (a mess guard), as protections.off reads them
 
     A binding names its entity ("{name}"); a portable thing also stands for its type (another broom is as good), except
-    for being gone, and except a generic_item, whose type says nothing."""
+    for being gone or out of its fridge (no second pack thaws with the one the job is about), and except a generic_item,
+    whose type says nothing."""
     task = dict(task or {}, house_ledger={})
     task.pop("hardening", None)
     entities, now = baseline.get("entities") or {}, state.get("entities") or {}
@@ -2696,7 +2699,8 @@ def legacy_footprint(task, state, baseline, world, bindings=None):
                used={s for e in wrote if e in entities for s in selectors(e)},
                floor={s for e in portable if on_floor(state, e) and not on_floor(baseline, e) for s in selectors(e)},
                outdoors={s for e in portable if outdoors(state, e) and not outdoors(baseline, e) for s in selectors(e)},
-               unstored={s for e in portable if e in entities and judge._left_store(e) for s in selectors(e)})
+               unstored={s for e in portable if e in entities and judge._left_store(e)
+                         for s in selectors(e, narrow=True)})
     for f in findings(task, state, baseline, world, allow=False):
         guard = guard_key(f.guard)
         if guard in ("house.lost", "house.removed") and not f.field:
@@ -2714,8 +2718,9 @@ def legacy_footprint(task, state, baseline, world, bindings=None):
                 not record.get("portable") else []          # one cupboard gets the shopping's germs like the next
             if guard in ("house.lost", "house.removed") and _number(f.before) and f.before > 0:
                 share = round((f.after if _number(f.after) else 0.0) / f.before, 3)
-                for s in selectors(f.id):
-                    out["left"].setdefault(s, {})[f.field] = share
+                for s in selectors(f.id):       # of two packs of one type, the emptier one
+                    least = out["left"].setdefault(s, {})
+                    least[f.field] = min(share, least.get(f.field, share))
             for s in selectors(f.id) + fixture:
                 out["damage" if guard == "house.damaged" else "change"].setdefault(s, set()).add(field)
         else:
