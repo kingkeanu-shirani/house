@@ -1483,7 +1483,7 @@ def _claimed_branch_success(meta, camera):
 def _row_branches(trials, runs, test, excluded, camera):
     """The row's run.branch_success. Each run is judged on its own, so two runs with opposite constant answers do not
     add up to one that looked; the runs are averaged by the specs they scored. A run with a record that names no branch
-    adds nothing. A test run gives only the aggregates in its run.json, which cannot follow --verified-only."""
+    adds nothing, and a vacuous episode stages no branch. A test run gives only the aggregates in its run.json, which cannot follow --verified-only."""
     parts = []
     for run in runs:
         if test:
@@ -1492,7 +1492,7 @@ def _row_branches(trials, runs, test, excluded, camera):
             continue
         mine = [r for r in trials if r["run_id"] == run["run_id"]]
         if all("branch" in r for r in mine):
-            parts.append(branch_success([(r["catalog_id"], r["success"], r["branch"]) for r in mine]))
+            parts.append(branch_success([(r["catalog_id"], r["success"], r["branch"]) for r in mine if _counts(r)]))
     out = {k: sum(p[k] for p in parts) for k in BRANCH_COUNTS}
     value = _round(sum(p["value"] * p["specs"] for p in parts if p["specs"]) / out["specs"]) if out["specs"] else None
     return OrderedDict([("value", value)] + list(out.items()))
@@ -2352,6 +2352,8 @@ def _verify_one(job):
         protocol.append("end_reason invalid_limit without that many consecutive refused steps")
     if protocol:
         return {"reason": "protocol violation", "details": protocol}
+    if not ctx.get("vacuous"):
+        del scores["vacuous"]
     mismatches = compare_scores(rec, scores, info.get("unstepped", 0))
     if mismatches:
         return {"reason": "score mismatch", "mismatches": mismatches}
@@ -2511,7 +2513,10 @@ def verify_submission(run_dir, allow_mixed=False, write=True, workers=1, progres
            "code_fingerprint": run["fingerprint"], "harness_fingerprint": run["harness_fingerprint"],
            # test records name no branch, nor do an older harness's; any other run names them all
            "branches": split != "test" and (result["harness_fingerprint_match"] or any(
-               isinstance(r, dict) and "branch" in r for r in raw_records))}
+               isinstance(r, dict) and "branch" in r for r in raw_records)),
+           # a run of a harness from before the mark has none to check
+           "vacuous": result["harness_fingerprint_match"] or any(
+               isinstance(r, dict) and "vacuous" in r for r in raw_records)}
     declared_hashes = meta.get("spec_hashes") if isinstance(meta.get("spec_hashes"), dict) else {}
     jobs, rejected = [], []
     for raw in raw_records:

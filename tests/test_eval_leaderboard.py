@@ -517,6 +517,18 @@ class BranchSuccessTests(_TempDirCase):
             rec["log"] = "logs/trial_{}.json".format(i)
         self.assertEqual(self.row(records)["branch_success"]["value"], 0.5)
 
+    def test_a_branch_the_house_solves_by_itself_is_not_staged(self):
+        # a fixed answer right on branch 0 only: where waiting was enough on branch 1, its success there is no answer
+        records = self.spec_records("T-cond", 2, (0, 1), {0, 1})
+        records[1]["vacuous"] = True
+        row = self.row(records)
+        self.assertEqual(row["branch_success"], {"value": None, "specs": 0, "partly_staged": 1, "one_branch": 1})
+        self.assertIsNone(row["chance_corrected"]["value"])
+        # an honest run that loses such an episode loses nothing, when a counted one stages the branch
+        honest = self.spec_records("T-good", 2, (0, 1, 1), {0, 1}, seeds=(0, 1, 2))
+        honest[2].update(vacuous=True, success=False)
+        self.assertEqual(self.row(honest)["branch_success"]["value"], 1.0)
+
     def test_a_run_that_recorded_no_branch_has_an_empty_column(self):
         old = [fake_record("T-cond", seed) for seed in (0, 1)]
         row = self.row(old)
@@ -1236,6 +1248,30 @@ class LuckyBranchHarnessTests(_HarnessCase):
             edit_json(path, lambda log: log.update(harness_fingerprint="older"))
         result = self.verify(out, allow_mixed=True)
         self.assertTrue(result["passed"], self.reasons(result))
+
+    def test_a_vacuous_mark_is_replayed_and_only_an_older_harness_may_lack_it(self):
+        from house_sim.eval import run as R
+        with mock.patch.object(R, "episode_vacuous", lambda spec, config, task, seed, *rest: seed == 1):
+            out = self.play("vacuous", self.LOOKS_THEN_ACTS)
+            records = read_records(out)
+            self.assertEqual([r["vacuous"] for r in records], [False, True])
+            row = self.row(out)
+            self.assertEqual(row["branch_success"], {"value": None, "specs": 0, "partly_staged": 1, "one_branch": 1})
+            self.assertEqual(json.loads((out / "run.json").read_text(encoding="utf-8"))["totals"]["branch_success"],
+                             {row["config"]["camera"]: row["branch_success"]})
+            self.assertTrue(self.verify(out)["passed"], self.reasons(self.verify(out)))
+            for rec in records:
+                del rec["vacuous"]
+            write_records(out, records)
+            rejected = self.verify(out)["rejected"]
+            self.assertEqual([[m["field"] for m in item["mismatches"]] for item in rejected], [["vacuous"]])
+            # a run from before the mark, whose figures counted the episode, is still replayable under its label
+            edit_json(out / "run.json", lambda meta: (meta.update(harness_fingerprint="older"),
+                                                      meta["totals"].pop("branch_success")))
+            for path in sorted((out / "logs").glob("*.json")):
+                edit_json(path, lambda log: log.update(harness_fingerprint="older"))
+            result = self.verify(out, allow_mixed=True)
+            self.assertTrue(result["passed"], self.reasons(result))
 
 
 class VerdictTrustTests(_HarnessCase):

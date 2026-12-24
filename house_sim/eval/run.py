@@ -727,10 +727,13 @@ def branch_success(episodes):
 
 def branch_totals(episodes):
     """run.json's totals.branch_success from a run's (record, episode_branch) pairs: branch_success for each camera mode
-    the episodes ran in, because a leaderboard row is one mode and a spec may bring its own."""
+    the episodes ran in, because a leaderboard row is one mode and a spec may bring its own. A vacuous episode stages
+    nothing: what went right in it shows no more about its branch than about the agent."""
     by_mode = {}
     for record, branch in episodes:
-        by_mode.setdefault(record.get("camera") or "room", []).append((record["catalog_id"], record["success"], branch))
+        if not record.get("vacuous"):
+            by_mode.setdefault(record.get("camera") or "room", []).append(
+                (record["catalog_id"], record["success"], branch))
     return {mode: branch_success(results) for mode, results in sorted(by_mode.items())}
 
 
