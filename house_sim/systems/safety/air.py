@@ -13,7 +13,7 @@ Per room (hidden, never observed): rooms.<rid>._air = {
 Sources (entity fields, hidden):
   _gas_leak   {"m3h": 0.25, "valve": <shutoff id or null>}      natural gas escaping (stove burner left on unlit
                                                                 ~0.25 m3/h; loose connector 0.02-0.5 m3/h)
-  _co_source  {"g_min": 6.0, "needs": "running"|"on"|null}       CO emission (idling car in a closed garage
+  _co_source  {"g_min": 6.0, "needs": "running"|"on"|null, "gas": true}       CO emission (idling car in a closed garage
                                                                 3-10 g/min; cracked furnace 0.5-2; generator 25-60)
   _odor       {"class": "spoiled_food", "rate": 0.02}            odor units per second into the room
 Fires add smoke, CO, heat and a "smoke" odor (see fire.py).
@@ -24,7 +24,7 @@ infiltration 0.35 air changes per hour, running exhaust fans (`exhaust_m3s`). Ou
 """
 import math
 
-from ...kernel import body_faults, camera, geometry
+from ...kernel import body_faults, camera, geometry, physics
 from ...kernel.plugins import system
 from . import common as C
 
@@ -119,13 +119,16 @@ def _gas_open(state, rec):
     return True
 
 
-def _co_active(rec):
+def _co_active(w, eid, rec):
+    state = w.s
     src = rec.get("_co_source") if isinstance(rec.get("_co_source"), dict) else {}
+    if src.get("gas") and not _gas_open(state, rec):
+        return False
     need = src.get("needs")
     if need == "running":
         return bool(rec.get("running") or rec.get("engine_running"))
-    if need == "on":
-        return bool(rec.get("on"))
+    if need == "on":        # (climate's own furnace or boiler does not fire without power either)
+        return bool(rec.get("on")) and (rec.get("climate_kind") != "hvac_system" or physics.is_powered(w, eid))
     return True
 
 
@@ -157,7 +160,7 @@ def apply_sources(w, dt, sources):
             add(w, rid, "gas", float(leak["m3h"]) / 3600.0 * dt / vol * 100.0)
             meter_gas(w, float(leak["m3h"]) / 3600.0 * dt)
         src = rec.get("_co_source") if isinstance(rec.get("_co_source"), dict) else None
-        if src and float(src.get("g_min", 0.0)) > 0 and _co_active(rec):
+        if src and float(src.get("g_min", 0.0)) > 0 and _co_active(w, eid, rec):
             add(w, rid, "co", float(src["g_min"]) / 60.0 * dt / vol * CO_PPM_PER_G_M3)
         odor = rec.get("_odor")
         if isinstance(odor, dict) and float(odor.get("rate", 0.0)) > 0 and odor.get("class") and not odor.get("contained"):
@@ -353,6 +356,7 @@ def _has_any(a):
 COHB_BASE = 0.8
 COHB_SYMPTOMS = 10.0      # headache, nausea (CPSC); counts as gas exposure harm
 COHB_SERIOUS = 25.0       # confusion, collapse -> injury
+COHB_SETTLED = 0.005      # this close to equilibrium the uptake is over (the state is not written any more)
 
 
 def cohb_tau_s(agent, pet=False):
@@ -382,11 +386,11 @@ def expose(w, dt):
             smoke = float(a.get("smoke", 0.0))
             toxic = sum(float(v) for v in (a.get("toxic") or {}).values())
             dT = float(a.get("dT", 0.0))
-            if abs(new - cohb) < 0.005 and smoke < 0.3 and toxic < 1.0 and dT < 40:
+            if abs(eq - cohb) < COHB_SETTLED and smoke < 0.3 and toxic < 1.0 and dT < 40:
                 continue
             m = (w.person_m(pid) if group == "people" else w.pet_m(pid))
             exp = dict(m.get("_exposure") or {})
-            exp["cohb"] = round(new, 3)
+            exp["cohb"] = round(new, 6)         # fine enough that many short substeps add up to one long one
             flags = list(exp.get("flags", []))
             if new >= COHB_SYMPTOMS and "co_symptoms" not in flags:
                 flags.append("co_symptoms")
@@ -409,6 +413,12 @@ def expose(w, dt):
                 C.harm(w, "heat_exposure", stat="burns", who=pid)
             exp["flags"] = flags
             m["_exposure"] = exp
+
+
+def recovering(state):
+    """Someone's COHb is still above normal: it comes down in clean air too."""
+    return any(float((agent.get("_exposure") or {}).get("cohb", COHB_BASE)) - COHB_BASE >= COHB_SETTLED
+               for group in ("people", "pets") for agent in (state.get(group) or {}).values())
 
 
 SOOT_MIN_K = 0.2                 # smoke below this (visibility over ~15 m) leaves no noticeable film on a lens
@@ -495,10 +505,10 @@ def smoke_sightings(w, rooms):
 def air_idle(w):
     """Exact idle probe (kernel v3.1 @system idle): the air system would write nothing this substep -- no source
     entity (gas leak, CO source, odour), every room's air clean (no smoke, CO, gas, odour, vapour or hot layer to
-    exchange or decay), no smoky spell left to close and, with the geometric camera, no haze to update. Writes
-    nothing."""
+    exchange or decay), nobody getting over CO, no smoky spell left to close and, with the geometric camera, no haze to
+    update. Writes nothing."""
     state = C.bind_world(w).s
-    if source_ids(state) or _active_rooms(state):
+    if source_ids(state) or _active_rooms(state) or recovering(state):
         return False
     if any(air(state, rid).get("seen") for rid in state["rooms"]):
         return False
@@ -517,6 +527,8 @@ def air_system(w, dt, tick):
         exchange(w, dt, active)
         expose(w, dt)
         robot_exposure(w, dt)
+    elif recovering(state):
+        expose(w, dt)
     smoke_sightings(w, [rid for rid in state["rooms"] if rid in active or air(state, rid).get("seen")])
     if "view" in state["robot"]:
         feed_haze(w)

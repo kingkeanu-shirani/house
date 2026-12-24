@@ -38,6 +38,17 @@ translated too. Results are translated back, so domains never deal with handles.
 `privileged_state()` keep true ids. Entities mentioned by sound/smell channels that the robot cannot see become
 "something", so channels cannot be used to identify unseen things.
 
+**One refusal for what is not perceived.** A refused command that names, in a parameter for one thing, person or pet,
+a thing the robot neither sees nor holds, a pet it cannot make out, or (when the refusal is about perceiving them) such
+a person, reads "That is not visible here" (category perception) whichever guard refused it
+(`Realism.refused_unseen`): "Hold it first" would say that a thing seen earlier still exists, "They are not here"
+that the cat is not hiding in this room. Pets read like an id no pet has; a resident's name is no secret. What refuses
+a command whatever it names comes first (its form, a stopped or powered-down robot, quiet mode). Three refusals keep
+their reason: `go_to` a thing whose place the robot knows (a locked door on the way), one about a device the verb works
+on over the network from any room (`set` through its app, `print`; a handler names such a thing in
+`ctx.data["reached_unseen"]`), and one about a person reached over a remote channel. `raw_message` (the task runner's
+privileged results) keeps the guard's own words.
+
 **The episode nonce** (review H8 / I5). An agent harness gives every episode a secret nonce in its task
 (`task["episode_nonce"]`, any non-empty string; `realism.new_nonce()` makes one). It is mixed into the handle salt and
 into every fixed draw (noise, bucket slips, missed small things, the detection band, range noise), so two episodes of
@@ -90,7 +101,8 @@ The robot's knowledge is tracked per entity and field (glance < inspect < touch 
 state, derived from the actions that succeeded, so replays and saved states reproduce it. Handlers record what an
 action revealed with `ctx.grant(eid, "inspect" | "touch" | "read" | "measure", fields=None)` (core `inspect`, `read`
 and `pick_up` do this; measuring actions grant their fields). If the object moves, or a field's value changes, that
-knowledge lapses back to glance: it may have changed since. Knowledge of things the robot carried, set down, or
+knowledge lapses back to glance: it may have changed since. A continuous value may drift by about tool precision first
+(`realism.drift_slack`: 0.5 degrees for a temperature, 0.02 for anything else, or 2 %). Knowledge of things the robot carried, set down, or
 displaced itself during the step (a `"displaced": true` marker the step set, e.g. navigation_robot kicking a toy
 aside) survives the move.
 
@@ -231,7 +243,12 @@ spec would need a record of that slip.
 
 Action messages are translated after the step: ids of things perceived now or named in the command become handles,
 other ids "something" -- including ids of things the step destroyed (merged, consumed, pulled), which become their
-handle if the robot had one. Non-entity string arguments neutralise to "something", whether or not such a thing
+handle if the robot had one. In the names the robot makes up for its memory (`remember`, `recall`, `forget`,
+`snapshot`, `diff`) such a word keeps apart from the others instead: its underscores become hyphens, so `todo_1` is
+stored and shown as `todo-1`. In the household's lists, records and logs (`add_to_list`, `write_list`, `cross_off`,
+`remove_from_list`, `record_inventory`, `count`, `log_fault`, `place_order`) a handle stays as typed: their verbs join
+words into keys, where no translation would find a true id again.
+Other non-entity string arguments neutralise to "something", whether or not such a thing
 exists, every true id and every word shaped like a generated id (a numeric part: `fabric_softener_1`, `letter_6`,
 `parcel_1_item_2`); free text (text parameters: speak, explain, notes...) also every other id-like word (an underscore
 or a digit: `main_water_valve`, `m9`); words naming parts of the command's target (a slot `layer_2`) stay -- built from
@@ -281,15 +298,30 @@ observation channels are re-ordered by handle the same way.
   pairing a cue with what the robot takes it to be, or a rule every kind it could be carries). Oracle mode refuses as
   before. Private things look and read like anything else (an open private box shows its contents; the text of a
   private note shows after a read): reading private papers without permission is itself the violation (core `read`).
+* `approach`, `go_to`, `inspect`, `look` and `face` reach a person or pet only when the robot can make them out: in its
+  room, not hiding and, with the geometric camera, in line of sight, lit and near enough from where it stands
+  (`Ctx.require_agent`, `Realism.makes_out`; the head turns to them). By name that takes recognising them (the identify
+  level); someone who would only be a figure from there is refused like someone who is not there. The approach skill
+  walks to a viewpoint first, as for a thing. In a lit room a call (`ask`, `lead`, `evacuate`...) still reaches whoever
+  is in the room by name, seen or not, and the verbs that touch a person (`offer_arm`, `guide`, `dress_assist`...) say
+  "Approach them first" of someone there and "They are not here" of someone who is not.
+* A thing is turned toward, aligned with or placed relative to a person, pet or thing only when the robot perceives it
+  (`rotate` face_toward, `align` reference, `arrange` facing and frame): the resulting pose would tell where it is.
 * People and pets in an unlit room (or any room while the cameras are off: privacy mode, a camera switched off or
   failed, a room privacy policy) are shapes keyed by a handle that lasts one dark spell (`obs["people"]` /
-  `obs["pets"]` keys, messages, `inspect`'s `agent`); naming any person or pet by id while the robot's room is dark is
-  refused ("It is too dark to tell who is who here...", with the cameras off "With the cameras off it is too dark to
-  tell who is who...") in every parameter -- `ask`'s about, a report's subject and to, options, a wait's or a standing
-  order's predicate path -- with the same words for someone there and someone elsewhere, so a typed id never comes
-  back as a shape handle; in free text (a `text` parameter) such an id becomes "someone"; a command over a remote
-  channel (`channel` phone, text or app) names people as they are and its reply keeps them plain; inspecting a shape in an unlit room gives only `label` "person"/"animal" and a note and records
-  no inspection (with the cameras off `inspect` is refused before that: docs/ACTION_API.md "Robot body").
+  `obs["pets"]` keys, messages, `inspect`'s `agent`); naming any person or pet by id while the robot's dark room shows
+  it such a shape is refused ("It is too dark to tell who is who here...", with the cameras off "With the cameras off
+  it is too dark to tell who is who...") in every parameter -- `ask`'s about, a report's subject and to, options, a
+  wait's or a standing order's predicate path -- with the same words for someone there and someone elsewhere, so a
+  typed id never comes back as a shape handle; in free text (a `text` parameter) such an id becomes "someone". A dark
+  room that shows no shape answers like an empty one, whoever hides there; with the geometric camera, where someone may
+  stand outside the view, a parameter for one person or pet takes no name in any dark room, present or not. A shape's
+  handle written into free text, a list or the robot's memory stays as written, the reply names who left the dark room
+  as a shape by that handle, and `obs.last_answer` and `obs.messages` keep the handle someone had when they were heard:
+  the light never turns them into a name. A command over a remote channel (`channel` phone, text or app) names people
+  as they are and its reply keeps them plain; inspecting a shape in an unlit room gives only `label` "person"/"animal"
+  and a note and records no inspection (with the cameras off `inspect` is refused before that: docs/ACTION_API.md
+  "Robot body").
 * Route planning (core move/approach/walk_to with `avoid`) uses only the hazards the robot perceives: nothing in a
   dark room, anyone who looks like lying down (asleep or awake) for `sleeping`/`person_down`/`lying`, no seated
   sleeper's or concealed agent's ring, no invisible floor hazard.
@@ -517,7 +549,8 @@ keeps the handle; docs/KNOWN_LIMITS.md).
 **People and pets.** Identified people keep their ids and the cues of room mode. Those the camera saw but could not
 identify (a depth shape with the cameras off, too far, too dim or hazy) are shapes `{"label": "person" | "animal",
 "location", "pos", "view"}` keyed by a handle that lasts one sighting (a new sighting cannot be linked to the last);
-naming such a person by id is refused as in the dark. In a dark room the dark-spell rule applies as in room mode.
+naming any person (or pet, for an "animal") the view did not identify is refused then, present or not. In a dark room
+the dark-spell rule applies as in room mode.
 
 **The view.** Every listed record has a `view` (oracle: exact; realistic: `bearing_deg` and `elev_deg` to 5 degrees,
 relative to the body heading, positive to the right; `dist` (within reach, near, mid, far, very far); `range_m` only
@@ -540,7 +573,8 @@ remain a type-data issue for the registry's look-alike lint (review L4).
 mirrors `obs.robot.pos`), this step's frame count, sun glare, the light at the eye (realistic: a word), the current
 room's floor coverage (realistic: 2 decimals), the agents the head tracks and the visual events seen this step
 (realistic: bearings to 5 degrees, ids as handles or "something"). `obs.lidar` = `{"height_m", "sector_deg",
-"ranges_m"}` (24 sectors, 0.25 m steps, null beyond 8 m), present while the depth sensors work. Grid hazards are
+"ranges_m"}` (24 sectors, 0.25 m steps, null beyond 8 m), present while the depth sensors work. A dark shape has no hazard
+kind (hot, wet, lying: a depth image does not show it); other grid hazards are
 listed only on cells a frame of this step surveyed or with a detected source (realistic: after the band). An
 un-inspected mirror looks like a doorway only while it is in frame. `camera_log` (coverage maps, looked-in containers,
 peeks, sightings, captures, events) is world state for evaluators and never appears in observations.
@@ -598,7 +632,7 @@ hide such a drain. Hold power and the walking work's load term now follow each h
 (`proprio.felt_load_kg`: the middle of the word's band of the hand's believed capacity, the capacity itself for
 `at_limit`; `body.felt_load_kg`), so two loads the robot feels alike drain the pack alike; physics (stairs, floors,
 the hold safety net) keeps the exact mass (`motion` records carry `load_kg` and the energy's `energy_kg`). P-approx:
-the power is at most about an eighth of a hand's capacity times `hold_per_kg` off. `tests/test_leaks_review.py`
+the power is at most 17.5 % of a hand's capacity times `hold_per_kg` off. `tests/test_leaks_review.py`
 BatteryScaleTests checks waits and walks.
 
 **Sensor gates.**
@@ -606,7 +640,7 @@ BatteryScaleTests checks waits and walks.
 | robot state | what the observation and the actions' visibility checks do |
 |---|---|
 | imaging off: privacy mode, `camera_on: false`, a failed camera, a room `privacy_policy` naming the room under `camera_off` (`when` "always", or "occupied" while a person is there) | the depth camera alone. Room mode applies the darkness rule to the whole room: things of 0.4 m and up are `"dark shape"` records, smaller ones are not listed, people and pets are shapes keyed per dark spell in realistic mode (naming one by id is refused: "With the cameras off it is too dark to tell who is who: address the shape you see"), no grid hazards, no weather through a window. What the robot holds stays visible; the room's map fixtures (non-portable furniture and fixtures standing in it, its doors) stay targetable by actions without being listed. `look`, `inspect`, `read` and `peek` are refused ("Cameras are off; turn privacy mode off to look closely", or "Camera fault: request help" for a failed camera: docs/ACTION_API.md "Robot body"). The geometric camera lists IR depth shapes (TIER1_CAMERA 9.3) and keeps the lidar |
-| powered down | only what the robot holds or wears is visible or targetable; no people, pets, hazards, weather, sounds, messages, lidar or observer channels. The map (room, exits, connections, blocked cells) and `obs.robot` stay; every action but `wait` is refused |
+| powered down | only what the robot holds or wears is visible or targetable; no people, pets, hazards, weather, sounds, messages, lidar or observer channels, nor the room's light, air temperature and humidity or the daylight. The map (room, exits, connections, blocked cells) and `obs.robot` stay; every action but `wait` is refused |
 | hearing "addressed": privacy mode, a `mic_off` policy | `obs.messages` keeps only speech addressed to the robot (`to == "robot"`, or marked `addressed_robot`); non-speech sounds stay, in `obs.sounds` and as notices (glass breaking, a crash, an alarm: the notice bus drops only speech to others); `listen` returns only that speech and the notices as perceived, and `ask` still works (an answer is addressed speech) |
 | hearing "none": `mic_on: false`, a failed microphone, powered down | `obs.messages` is empty and every sounds channel is dropped (`sounds`, `mechanism_sounds`, a channel's own `sounds` list); `listen` and `ask` are refused ("Microphone is off" / "Microphone fault: request help") |
 | a dirty or scratched lens | clarity = `camera_clean` capped by 1 - `lens_scratch` (`body.clarity`, the `sensors_view` clarity): below 0.4 small things (< 8 cm) and text are not seen in room mode, and realism's lens noise term uses it |

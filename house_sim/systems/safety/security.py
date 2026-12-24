@@ -213,15 +213,13 @@ def _visitor_step(w, pid, act, now):
             d = state["entities"][door]
             if not d.get("locked") and p.get("_threat"):
                 _intrusion(w, pid, door)
-            elif not d.get("locked"):
-                pass
     elif kind == "peer_window":
         m["activity"] = "peering in a window"
     elif kind == "loiter":
         m["activity"] = act.get("activity", "loitering near the house")
     elif kind == "leave":
         m["activity"] = "left"
-        m["location"] = act.get("room") or p.get("location")
+        m["location"] = m["pos"] = None      # off the property: not seen, met or let in any more
         m["gone"] = True
     C.log(w, "visitor", who=pid, act=kind)
 
@@ -587,7 +585,10 @@ def doorbell_camera(w, eid, record, details, ctx):
     # geometric camera: in the device camera's own room, what it frames (camera.device_frame: line of sight, light or
     # IR); across a doorway the room rule stays until the camera's apertures exist (TIER1_CAMERA 5.8, phase 3)
     in_view = set(camera.device_frame(state, eid)) if viewer is not None else None
+    # a doorbell looks out of the door: of the people in the hall it hangs in, only a visitor stands before it
+    out_only = record.get("category") == "doorbell"
     view = [_visitor_view(state, pid, env) for r in sorted(rooms) for pid in C.people_in(state, r)
-            if C.role_is_visitor(state["people"][pid]) and not state["people"][pid].get("gone")
+            if not state["people"][pid].get("gone")
+            and (not out_only or C.safe_area(state, r) or C.role_is_visitor(state["people"][pid]))
             and (in_view is None or r != viewer.rid or pid in in_view)]
     details["camera_view"] = view or "nobody at the door"

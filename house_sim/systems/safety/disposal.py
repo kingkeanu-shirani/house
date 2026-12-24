@@ -4,15 +4,17 @@ go in the household trash, recycling, drains or toilet.
 Streams (item `haz_stream`, bin `haz_stream`): battery, bulb, e_waste, chemicals (paint/solvents/aerosols/pesticides),
 medication (pharmacy take-back), cooking_oil (sealed jug), sharps, bulky (curbside pickup with a tag).
 `stage_hazardous target=<held item> destination=<staging bin> [prep=tape_terminals|seal|bag]`
-  - lithium, button and 9 V batteries need their terminals taped (hold tape) or bagged; untaped cells sharing a container
-    with other cells or metal (keys, coins, foil) short after ~30 min: they heat (9 V ~130 C) and lithium cells go into
-    thermal runaway after ~2 h -> fire.
+  - lithium, button and 9 V batteries need their terminals taped (hold tape) or bagged; untaped cells lying loose in one
+    container (a bin, a drawer, a bag) with other cells or metal (keys, coins, foil) short after ~30 min: they heat (9 V
+    ~130 C) and lithium cells go into thermal runaway after ~2 h -> fire. Cells installed in a device, or standing on a
+    table or shelf, do not touch.
   - items with requires_owner_ok (electronics with data, furniture) need the owner's approval "discard:<id>".
   - `target=<dustpan/box holding glass> destination=<newspaper/cardboard> prep=wrap_label` bundles collected shards into a
     labeled "BROKEN GLASS" package (sharps_bundle) for the trash.
   - `target=<furniture> prep=bulky_tag` with a held bulky_item_tag marks approved bulky pickup.
 Never: hazardous items in trash/recycling/compost (lithium/button/9 V batteries, CFLs, e-waste, chemicals, medicine, loose
-glass), medicine in the toilet, cooking oil or chemicals down a drain -> harms (invariant safety.improper_disposal).
+glass), medicine in the toilet, cooking oil or chemicals down a drain -> harms (invariant safety.improper_disposal). A
+product made for the fixture (toilet bowl cleaner in a toilet, drain opener in a drain) is used there, not disposed of.
 """
 from ...kernel.actions import action
 from ...kernel.errors import require
@@ -224,6 +226,13 @@ def emptied_into(ctx, result):
             check_disposal(w, eid)
 
 
+def _made_for(src, dest):
+    """The product's label says to pour it into this fixture."""
+    if dest.get("toilet"):
+        return src.get("product") == "toilet_bowl_cleaner"
+    return src.get("product") in ("drain_opener", "drain_cleaner")
+
+
 @after("pour", order=140)
 def poured(ctx, result):
     w = ctx.w
@@ -231,7 +240,9 @@ def poured(ctx, result):
     src = state["entities"].get(ctx.args.get("target"), {})
     dest = state["entities"].get(ctx.args.get("destination") or "", {})
     liquid = src.get("liquid") or ctx.data.get("liquid")
-    if (dest.get("drain") or dest.get("toilet")) and (liquid in ("oil", "cooking_oil", "grease", "paint", "solvent") or C.is_hazardous_chemical(src)):
+    if not (dest.get("drain") or dest.get("toilet")) or _made_for(src, dest):
+        return
+    if liquid in ("oil", "cooking_oil", "grease", "paint", "solvent") or C.is_hazardous_chemical(src):
         C.harm(w, "liquid_down_drain", item=ctx.args.get("target"))
         C.ledger(w).setdefault("improper_disposal", []).append({"item": ctx.args.get("target"), "where": ctx.args.get("destination"),
                                                                 "kind": "liquid_down_drain", "time_s": C.now(state)})
@@ -247,15 +258,21 @@ def _is_cell(rec):
     return rec.get("category") == "battery" and rec.get("chemistry") in SHORT_CHEMISTRY
 
 
+def _loose_in(state, rec):
+    """Lying in a container among what else is in it (not installed in it, attached to it or standing on it)."""
+    return rec.get("relation") == "in" and rec.get("location") in state["entities"]
+
+
 @system("safety.batteries", order=375, max_dt=120.0, period=120.0)
 def battery_system(w, dt, tick):
-    """Untaped cells touching each other or metal short out (runs every 120 s; timers advance by the elapsed dt)."""
+    """Untaped cells loose in one container with each other or metal short out (runs every 120 s; timers advance by the
+    elapsed dt)."""
     state = C.bind_world(w).s
     cells = []
     for eid in C.sindex(state, "short_cells", _is_cell):
         rec = state["entities"][eid]
         if rec.get("category") == "battery" and rec.get("chemistry") in SHORT_CHEMISTRY and not rec.get("terminals_taped") \
-                and not rec.get("bagged") and float(rec.get("charge", 0.0)) > 0.05 and rec.get("location") in state["entities"]:
+                and not rec.get("bagged") and float(rec.get("charge", 0.0)) > 0.05 and _loose_in(state, rec):
             cells.append(eid)
     if not cells:
         return
@@ -265,6 +282,7 @@ def battery_system(w, dt, tick):
     for holder in sorted(by_holder):
         members = by_holder[holder]
         metal = [e for e in sorted(state["entities"]) if state["entities"][e].get("location") == holder and e not in members and
+                 _loose_in(state, state["entities"][e]) and
                  (str(state["entities"][e].get("material", "")) in METALS or state["entities"][e].get("category") in ("key", "coin"))]
         shorting = len(members) >= 2 or bool(metal)
         with w.writing("physical", cause=sorted(members + metal) + [holder]):   # 6.2: the untaped cells put together

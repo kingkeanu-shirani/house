@@ -74,6 +74,9 @@ World in a test) logs nothing and keeps every state exactly as before:
     w.cause(rid, *ids)      add cause ids to what the current writer wrote to rid in this frame (rid: an entity id, or
                             "connections:<id>", "rooms:<id>", "people:<id>", "pets:<id>")
     w.writer                the current (class, name)
+    w.wrote_this_step(cls, eid)
+                            whether a writer of class cls (None: any) wrote entity eid in the running step (env.writes
+                            has the steps before it)
     w.mess_flow(kind, amount, src, dst, origin=None, cause=None)
                             mess of a registered kind moved (6.5): appended to logs.mess_flows with the writer of the
                             current window; src / dst are location keys "class:id" (or (class, id) pairs) with class
@@ -638,6 +641,11 @@ class World:
     def tracking(self):
         return self._wtrack
 
+    def wrote_this_step(self, cls, eid):
+        """Whether a writer of class cls (None: any) wrote entity eid in the running frame: a system asks who just moved
+        a thing (the settle pass's _robot_moved marker says only that the robot arranged it at some time)."""
+        return any(cls in (None, seg[0][0]) for seg in self._wseg.get(("entities", eid)) or ())
+
     def writing(self, cls, name=None, cause=None):
         """Context manager: the writes inside it are of writer class `cls` (WRITER_CLASSES) under `name` (default:
         the current writer's name); cause: ids the writes are consequences of (6.2 causal links)."""
@@ -1009,7 +1017,8 @@ class World:
                  "scratch": scratch, "heard": len(self._heard)}
         if self._wtrack:
             layer["wlog"] = ({key: (len(segs), segs[-1][2], segs[-1][1]) for key, segs in self._wseg.items()},
-                             dict(self._wquiet), dict(self._wsec), len(self._wpend))
+                             dict(self._wquiet), dict(self._wsec), len(self._wpend),
+                            {eid: set(fields) for eid, fields in self._wqfields.items()})
         self._layers.append(layer)
         return len(self._layers)
 
@@ -1058,7 +1067,7 @@ class World:
         # the writer log: drop what was logged after sp (segments opened after it, the quiet and section writes)
         marks = first.get("wlog")
         if marks is not None and self._wtrack:
-            counts, quiet, sections, pending = marks
+            counts, quiet, sections, pending, self._wqfields = marks
             for key in list(self._wseg):
                 mark = counts.get(key)
                 if mark is None:
@@ -1080,9 +1089,12 @@ class World:
             return
         parent = self._layers[-1]
         for layer in merged:
+            held = {name for kind, name in parent["journal"] if kind == "entities"}
             for key, value in layer["journal"].items():
                 parent["journal"].setdefault(key, value)
             for eid, fields in layer["quiet"].items():
+                if eid in held:
+                    continue                    # the layer below holds the whole record from before this quiet write
                 target = parent["quiet"].setdefault(eid, {})
                 for field, value in fields.items():
                     target.setdefault(field, value)
@@ -1261,14 +1273,6 @@ class World:
     def add_person(self, pid, record):
         self._snap(("people", pid), self.s["people"].get(pid, MISSING))
         self.s["people"][pid] = record
-
-    def add_pet(self, pid, record):
-        self._snap(("pets", pid), self.s["pets"].get(pid, MISSING))
-        self.s["pets"][pid] = record
-
-    def remove_person(self, pid):
-        self._snap(("people", pid), self.s["people"][pid])
-        del self.s["people"][pid]
 
     def sec(self, name):
         value = self.s.get(name, MISSING)
@@ -1545,9 +1549,6 @@ class World:
     def stat(self, name, amount=1):
         stats = self.sec("stats")
         stats[name] = stats.get(name, 0) + amount
-
-    def fact(self, name, value):
-        self.sec("facts")[name] = value
 
     def log_move(self, eid, before, after, by="robot"):
         logs = self.sec("logs")

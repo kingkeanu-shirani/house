@@ -13,6 +13,7 @@ import math
 from ...kernel import geometry
 from ...kernel.plugins import after, answerer, hook, inspector, invariant
 from . import common as C
+from . import routes
 
 
 CONDITION_OK = ("fine", "working")
@@ -356,8 +357,7 @@ def chemical_within_reach(state, baseline, world):
 @answerer("tools_vehicles.")
 def domain_answers(env, w, person_id, topic, ctx):
     """Residents answer job questions from their hidden intent: topic tools_vehicles.job, tools_vehicles.spot, ..."""
-    sim = w.s.get("user_simulator", {}) or {}
-    intent = (sim.get("intent") or {}).get(person_id) or (sim.get("intent") or {})
+    intent = routes._intent(w.s, person_id)
     key = topic[len("tools_vehicles."):]
     if key in intent:
         facts = w.sec("facts")

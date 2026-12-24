@@ -1,6 +1,10 @@
 """Exception types shared by the kernel and every domain module."""
 
 
+# what a realistic refusal says about anything the robot does not perceive: hidden, elsewhere, gone or never there
+NOT_VISIBLE = "That is not visible here"
+
+
 class ActionError(ValueError):
     """A guarded action was refused. The world is rolled back atomically.
 

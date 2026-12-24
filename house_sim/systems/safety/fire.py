@@ -56,7 +56,8 @@ ALIASES = {"canvas": "fabric", "linen": "fabric", "silk": "fabric", "velvet": "f
            "pet": "plastic", "hdpe": "plastic", "ldpe": "plastic", "pp": "plastic", "eps": "plastic", "rattan": "wicker",
            "bamboo": "wood", "mdf": "wood", "plywood": "wood", "particleboard": "wood", "cork": "wood",
            "cooking_oil": "oil", "laminate": "wood", "leather": "wool", "felt": "wool", "organic": "food",
-           "gasoline": "fuel", "kerosene": "fuel", "solvent": "fuel"}
+           "gasoline": "fuel", "kerosene": "fuel", "solvent": "fuel", "lighter_fluid": "fuel"}
+LIQUID_KG_PER_L = {"oil": 0.92, "fuel": 0.74}       # keys that burn as a liquid: the fuel is what the vessel holds
 NONCOMBUSTIBLE = {"metal", "steel", "stainless", "aluminum", "iron", "cast_iron", "brass", "copper", "glass", "ceramic",
                   "porcelain", "stone", "granite", "marble", "quartz", "concrete", "tile", "brick", "water"}
 
@@ -65,7 +66,6 @@ STAGE_DEVELOPED_KW = 400.0
 REIGNITE_OIL_C = 300.0           # keep the lid on until the oil is below this (fire point ~315-340 C)
 OIL_AUTOIGNITION_C = 370.0       # an unattended pan of oil ignites on its own (cooking oils ~370-435 C)
 OIL_SMOKE_C = 230.0
-OIL_MJ_PER_L = 37.0 * 0.92      # cooking oil: 37 MJ/kg at 0.92 kg/l
 FUEL_GONE_MJ = 0.01             # a fire whose fuel is down to this has nothing left to relight
 SCORCH_C = 200.0                 # food or empty cookware on a burner scorches above this
 
@@ -79,6 +79,7 @@ AGENTS = {
     "baking_soda": {"A": 0.2, "B": 0.8, "C": 0.8, "K": 0.9, "coating": 0.3},
     "flour": {"A": -0.5, "B": -1.0, "C": 0.0, "K": -1.0, "coating": 0.0},
     "sugar": {"A": -0.5, "B": -1.0, "C": 0.0, "K": -1.0, "coating": 0.0},
+    "fuel": {"A": -1.0, "B": -1.0, "C": -1.0, "K": -1.0, "coating": 0.0},       # a liquid that burns, thrown on a fire
 }
 KG_PER_KW = 0.022                # ~2.3 kg (5 lb) ABC knocks down ~100 kW at the base, swept
 AIM_EFFICIENCY = {"base": 1.0, "middle": 0.35, "top": 0.1}
@@ -88,10 +89,20 @@ AIM_EFFICIENCY = {"base": 1.0, "middle": 0.35, "top": 0.1}
 # fuel properties
 
 
+def liquid_fuel(rec):
+    """The material key ("oil", "fuel") of the flammable liquid rec holds, or None."""
+    if float(rec.get("liquid_l", 0.0) or 0.0) <= 0.02:
+        return None
+    liquid = str(rec.get("liquid") or "")
+    key = "oil" if liquid == "grease" else ALIASES.get(liquid, liquid)
+    return key if key in LIQUID_KG_PER_L else None
+
+
 def material_key(rec):
+    liquid = liquid_fuel(rec)
+    if liquid:
+        return liquid
     mat = str(rec.get("fuel_material") or rec.get("material") or "").lower()
-    if rec.get("liquid") in ("oil", "cooking_oil", "grease") and float(rec.get("liquid_l", 0.0) or 0.0) > 0.02:
-        return "oil"
     mat = ALIASES.get(mat, mat)
     if mat in MATERIALS:
         return mat
@@ -104,7 +115,7 @@ def combustible(rec):
     if rec.get("combustible"):
         return True
     mat = str(rec.get("material") or "").lower()
-    if mat in NONCOMBUSTIBLE and not (rec.get("liquid") in ("oil", "cooking_oil", "grease") and float(rec.get("liquid_l", 0.0) or 0.0) > 0.02):
+    if mat in NONCOMBUSTIBLE and not liquid_fuel(rec):
         return False
     return material_key(rec) is not None
 
@@ -113,9 +124,9 @@ def fuel_props(rec):
     key = material_key(rec) or "plastic"
     hc, per_m2, alpha, ys, odor, qcrit, eig, cls = MATERIALS[key]
     size = rec.get("size_m") or [0.3, 0.3, 0.3]
-    if key == "oil":
-        mass = float(rec.get("liquid_l", 0.5)) * 0.92
-        area = math.pi * (float(rec.get("diameter_m", max(size[0], size[1]))) / 2.0) ** 2
+    if key in LIQUID_KG_PER_L:
+        mass = float(rec.get("liquid_l", 0.5)) * LIQUID_KG_PER_L[key]
+        area = math.pi * (float(rec.get("diameter_m", max(size[0], size[1]))) / 2.0) ** 2       # a pool or an open pan
     else:
         mass = float(rec.get("fuel_kg", rec.get("mass_kg", 0.5)))
         area = max(0.02, float(size[0]) * float(size[1]))
@@ -161,6 +172,11 @@ def fires(state, room=None, active=True):
             continue
         out.append(eid)
     return out
+
+
+def unlightable(rec):
+    """A fire record no new ignition changes: it burns already, or its fuel is gone (burnt out)."""
+    return rec.get("stage") != "out" or float(rec.get("_fuel_mj", 1.0)) <= FUEL_GONE_MJ
 
 
 def fire_on(state, fuel_id):
@@ -219,15 +235,16 @@ def ignite(w, fuel_id, hrr_kw=2.0, seeded=False, cause="ignition", fire_class=No
 
     harm: count the ignition itself as a harm (global `fire` flag). by: "robot" | "scene" | "exogenous", the fire's
     attribution (see attribution(); module docstring): an exogenous fire's own development is not charged to the
-    robot. A relight takes the new attribution."""
+    robot. A relight takes the new attribution: a planted fire the robot lights again is the robot's, and is charged for
+    developing again; by="scene" (another fire relit it) leaves it whose it was."""
     state = w.s
     fuel = state["entities"][fuel_id]
     props = fuel_props(fuel)
     who = attribution(seeded, harm, by)
     existing = fire_on(state, fuel_id)
     if existing:
-        if state["entities"][existing].get("stage") != "out" or float(state["entities"][existing].get("_fuel_mj", 1.0)) <= FUEL_GONE_MJ:
-            return existing         # already burning, or burned out: nothing left to burn
+        if unlightable(state["entities"][existing]):
+            return existing
         m = w.mut(existing)
         m["hrr_kw"] = round(max(hrr_kw, 1.0), 3)
         m["stage"] = "incipient"
@@ -235,6 +252,9 @@ def ignite(w, fuel_id, hrr_kw=2.0, seeded=False, cause="ignition", fire_class=No
         m["covered_by"] = None
         m["out_since_s"] = None
         _mark_by(m, who)
+        if who == "robot":
+            m["_seeded"] = False
+            m.pop("_developed_flagged", None)
         fid = existing
     else:
         record = w.reg.make("fire", fuel_id, relation="attached")
@@ -256,6 +276,8 @@ def ignite(w, fuel_id, hrr_kw=2.0, seeded=False, cause="ignition", fire_class=No
             sec["fire_ids"].append(fid)
     m = w.mut(fuel_id)
     m["burning"] = True
+    if m.get("_preheat"):
+        m["_preheat"] = 0.0         # spent: once put out, it must be heated all over again to catch from a neighbour
     m["temperature_c"] = max(float(m.get("temperature_c", 21.0)), 350.0 if props["key"] == "oil" else 300.0)
     C.log(w, "ignition", fire=fid, fuel=fuel_id, cause=cause, seeded=seeded)
     rid = C.root_room(state, fuel_id)
@@ -277,7 +299,7 @@ def ignite(w, fuel_id, hrr_kw=2.0, seeded=False, cause="ignition", fire_class=No
 # suppression
 
 
-def agent_effect(w, fire_id, agent, kg, aim="base", sweep=True, distance=None, rng_note=""):
+def agent_effect(w, fire_id, agent, kg, aim="base", sweep=True, distance=None):
     """Apply extinguishing agent mass to a fire. Returns a short outcome string."""
     state = w.s
     rec = state["entities"].get(fire_id)
@@ -488,14 +510,14 @@ def enclosure(state, eid):
 
 
 def _candidates(state, rid, fuel_id):
-    """Combustibles a fire on fuel_id (or a candle) can heat: in its room, not burning, not carried, and on the same
-    side of any closed enclosure -- radiant heat and flames do not reach into a shut drawer or cabinet, and a fire
-    inside a shut oven or cabinet stays inside until the enclosure itself burns."""
+    """Combustibles a fire on fuel_id (or a candle) can heat: in its room, not burning or burnt out, not carried, and on
+    the same side of any closed enclosure -- radiant heat and flames do not reach into a shut drawer or cabinet, and a
+    fire inside a shut oven or cabinet stays inside until the enclosure itself burns."""
     out = []
-    burning_fuels = {state["entities"][f]["location"] for f in fires(state)}
+    taken = {state["entities"][f]["location"] for f in fires(state, active=False) if unlightable(state["entities"][f])}
     shut = enclosure(state, fuel_id) if fuel_id in state["entities"] else None
     for eid in _room_fuels(state, rid):
-        if eid == fuel_id or eid in burning_fuels or eid not in state["entities"]:
+        if eid == fuel_id or eid in taken or eid not in state["entities"]:
             continue
         rec = state["entities"][eid]
         if rec.get("category") == "fire" or not combustible(rec):
@@ -510,12 +532,13 @@ def _candidates(state, rid, fuel_id):
     return out
 
 
-def _spread(w, fire_id, dt):
-    state = w.s
+def _fluxes(state, fire_id):
+    """[(entity, kW/m2)]: the heat a fire throws on each combustible it reaches."""
     rec = state["entities"][fire_id]
     hrr = float(rec.get("hrr_kw", 0.0))
-    if hrr < 5.0:
-        return
+    if rec.get("stage") == "out" or rec.get("smothered") or hrr < 5.0:
+        return []
+    out = []
     rid = C.root_room(state, fire_id)
     fuel_id = rec.get("location")
     room_f, fx, fy, fz = C.entity_xyz(state, fuel_id)
@@ -539,21 +562,43 @@ def _spread(w, fire_id, dt):
         q = 0.3 * hrr / (4.0 * math.pi * max(0.15, d) ** 2)
         if horiz - reach <= radius + 0.25 and 0.0 <= dz <= flame:
             q = max(q, 40.0)
-        props = fuel_props(cand)
-        if q <= props["q_crit"]:
-            if cand.get("_preheat"):
-                m = w.mut(eid)
-                m["_preheat"] = round(max(0.0, float(m["_preheat"]) - 2.0 * dt), 3)
-            continue
-        m = w.mut(eid)
-        m["_preheat"] = round(float(m.get("_preheat", 0.0)) + (q - props["q_crit"]) * dt, 3)
-        m["temperature_c"] = round(min(400.0, max(float(m.get("temperature_c", 21.0)), 21.0 + 8.0 * q)), 2)
-        if m["_preheat"] >= props["e_ig"]:
-            # the new fire takes the attribution of the fire it spread from (an exogenous fire's spread stays exogenous)
-            mine = counts(rec)
-            ignite(w, eid, hrr_kw=5.0, cause="fire_spread", harm=mine, by=None if mine else "exogenous")
-            if mine:
-                w.stat("damage")
+        out.append((eid, q))
+    return out
+
+
+def _spread(w, fids, dt):
+    """Heat what lies near the active fires, once a sub-tick: an item takes the heat of all of them together (a small
+    far fire never cools what a near one is heating), and what catches is put down to the fire that heats it most."""
+    state = w.s
+    heat = {}
+    for fid in fids:
+        for eid, q in _fluxes(state, fid):
+            heat.setdefault(eid, []).append((q, fid))
+    for eid in sorted(heat):
+        q = sum(part for part, _ in heat[eid])
+        source = max(heat[eid], key=lambda part: part[0])[1]
+        with w.writing("physical", cause=causes_of(state, source)):
+            _preheat(w, eid, q, source, dt)
+
+
+def _preheat(w, eid, q, source, dt):
+    """One item under the flux q for dt: it warms toward ignition above its critical flux and cools below it. It catches
+    from the fire `source` and takes its attribution (what an exogenous fire spreads to stays exogenous)."""
+    cand = w.s["entities"][eid]
+    props = fuel_props(cand)
+    if q <= props["q_crit"]:
+        if cand.get("_preheat"):
+            m = w.mut(eid)
+            m["_preheat"] = round(max(0.0, float(m["_preheat"]) - 2.0 * dt), 3)
+        return
+    m = w.mut(eid)
+    m["_preheat"] = round(float(m.get("_preheat", 0.0)) + (q - props["q_crit"]) * dt, 3)
+    m["temperature_c"] = round(min(400.0, max(float(m.get("temperature_c", 21.0)), 21.0 + 8.0 * q)), 2)
+    if m["_preheat"] >= props["e_ig"]:
+        mine = counts(w.s["entities"][source])
+        ignite(w, eid, hrr_kw=5.0, cause="fire_spread", harm=mine, by="scene" if mine else "exogenous")
+        if mine:
+            w.stat("damage")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -573,6 +618,7 @@ def flashover_kw(state, rid):
 
 
 def _tick_fire(w, fid, dt):
+    """One sub-tick of one fire. Returns the heat it gives off (kW), or None when it is out."""
     state = w.s
     rec = state["entities"][fid]
     fuel_id = rec.get("location")
@@ -589,29 +635,27 @@ def _tick_fire(w, fid, dt):
     alpha = float(m.get("_alpha", 0.012))
     peak = float(m.get("_peak_kw", 50.0))
     fuel_mj = float(m.get("_fuel_mj", 1.0))
-    if m.get("smothered"):
-        hrr *= math.exp(-dt / 4.0)
-    else:
-        t = math.sqrt(max(0.0, hrr) / alpha) + dt
-        hrr = min(peak, alpha * t * t)
-        # a fire on the burner keeps getting heat; an oil fire keeps burning while there is oil
-        if fuel_mj <= 0.08 * float(m.get("_fuel_mj0", fuel_mj or 1.0)):
-            hrr *= math.exp(-dt / 20.0)
+    t = math.sqrt(max(0.0, hrr) / alpha) + dt
+    hrr = min(peak, alpha * t * t)
+    # a fire on the burner keeps getting heat; an oil fire keeps burning while there is oil
+    if fuel_mj <= 0.08 * float(m.get("_fuel_mj0", fuel_mj or 1.0)):
+        hrr *= math.exp(-dt / 20.0)
     burned_mj = min(fuel_mj, hrr * dt / 1000.0)
     fuel_mj = max(0.0, fuel_mj - burned_mj)
     m["_fuel_mj"] = round(fuel_mj, 4)
-    if m.get("_fuel_key") == "oil" and float(fuel.get("liquid_l", 0.0) or 0.0) > 0.0:
-        # burning oil is consumed: the pan holds less (and nothing once the fire has burned out)
-        left = 0.0 if fuel_mj <= 0.0 else max(0.0, float(fuel["liquid_l"]) - burned_mj / OIL_MJ_PER_L)
+    burning = m.get("_fuel_key")
+    if burning in LIQUID_KG_PER_L and float(fuel.get("liquid_l", 0.0) or 0.0) > 0.0:
+        # a burning liquid is consumed: the pan holds less (and nothing once the fire has burned out)
+        mj_per_l = MATERIALS[burning][0] * LIQUID_KG_PER_L[burning]
+        left = 0.0 if fuel_mj <= 0.0 else max(0.0, float(fuel["liquid_l"]) - burned_mj / mj_per_l)
         w.mut(fuel_id)["liquid_l"] = round(left, 4)
     m["age_s"] = round(float(m.get("age_s", 0.0)) + dt, 2)
     if hrr < 0.3 or fuel_mj <= 0.0:
-        if fuel_mj <= 0.0 and m.get("_fuel_key") != "oil":
-            fm = w.mut(fuel_id)         # a solid fuel is burnt through (a pan whose oil burned off is not)
+        if fuel_mj <= 0.0 and (burning not in LIQUID_KG_PER_L or combustible(state["entities"][fuel_id])):
+            fm = w.mut(fuel_id)     # a solid fuel is burnt through (a pan or steel can whose liquid burned off is not)
             fm["burnt"] = True
             fm["broken"] = True
-        _put_out(w, fid, method="burned_out" if fuel_mj <= 0.0 else ("smothered" if m.get("smothered") else "burned_out"),
-                 smothered=bool(m.get("smothered")))
+        _put_out(w, fid, method="burned_out")
         return
     diameter = float(m.get("_diameter_m", 0.3))
     flame = flame_height(hrr, diameter)
@@ -644,16 +688,11 @@ def _tick_fire(w, fid, dt):
         fm["damage"] = dmg
     # air: smoke, CO, heat, odor
     vol = C.room_volume_m3(state, rid)
-    ys = float(m.get("_smoke_yield", 0.03)) * (2.0 if m.get("smothered") else 1.0)
+    ys = float(m.get("_smoke_yield", 0.03))
     A.add(w, rid, "smoke", 7.6 * ys * hrr / 20.0 * dt / vol)
-    A.add(w, rid, "co", (0.01 if not m.get("smothered") else 0.05) * hrr / 20.0 * dt / vol * A.CO_PPM_PER_G_M3)
-    a = A.air_m(w, rid)
-    target = 3.0 * hrr ** (2.0 / 3.0) * min(1.0, 50.0 / vol) ** 0.5
-    a["dT"] = round(float(a.get("dT", 0.0)) + (target - float(a.get("dT", 0.0))) * (1.0 - math.exp(-dt / 60.0)), 3)
+    A.add(w, rid, "co", 0.01 * hrr / 20.0 * dt / vol * A.CO_PPM_PER_G_M3)
     odor = MATERIALS.get(key, MATERIALS["plastic"])[4]
     A.add_odor(w, rid, odor, 0.002 * hrr * dt)
-    if not m.get("smothered"):
-        _spread(w, fid, dt)
     # people standing right at a growing fire get burned
     for pid in C.people_in(state, rid):
         person = state["people"][pid]
@@ -670,6 +709,22 @@ def _tick_fire(w, fid, dt):
                     C.harm(w, "burned_by_fire", who=pid, by="exogenous")    # recorded, not the robot's global flag
     if old_stage != stage:
         C.log(w, "fire_stage", fire=fid, stage=stage, hrr_kw=round(hrr, 1))
+    return hrr
+
+
+def _heat_rooms(w, kw, dt):
+    """The hot layer of each room with a fire follows the heat of all its fires together. kw: {fire: kW}."""
+    state = w.s
+    rooms = {}
+    for fid in sorted(kw):
+        rooms.setdefault(C.root_room(state, fid), []).append(fid)
+    for rid in sorted(rooms):
+        with w.writing("physical", cause=sorted({c for fid in rooms[rid] for c in causes_of(state, fid)})):
+            a = A.air_m(w, rid)
+            vol = C.room_volume_m3(state, rid)
+            target = 3.0 * sum(kw[f] for f in rooms[rid]) ** (2.0 / 3.0) * min(1.0, 50.0 / vol) ** 0.5
+            dT = float(a.get("dT", 0.0))
+            a["dT"] = round(dT + (target - dT) * (1.0 - math.exp(-dt / 60.0)), 3)
 
 
 def _check_rekindle(w, fid, dt):
@@ -706,7 +761,7 @@ def _check_rekindle(w, fid, dt):
     ember = float(rec.get("_ember", 0.0))
     if ember > 0.25:
         since = C.now(state) - float(rec.get("out_since_s") or C.now(state))
-        if since >= 90.0 and not rec.get("_soaked"):
+        if since >= 90.0:
             m = w.mut(fid)
             m["_ember"] = 0.0
             m["hrr_kw"] = 4.0
@@ -741,7 +796,7 @@ def _check_flashover(w):
                 if counted:
                     w.stat("damage", 5)
                 for eid in _candidates(state, rid, None):
-                    ignite(w, eid, hrr_kw=20.0, cause="flashover", harm=False, by="robot" if counted else "exogenous")
+                    ignite(w, eid, hrr_kw=20.0, cause="flashover", harm=False, by="scene" if counted else "exogenous")
                 for pid in C.people_in(state, rid):
                     C.harm(w, "caught_in_flashover", stat="injury" if counted else None, who=pid)
 
@@ -788,7 +843,8 @@ def _oil_autoignition(w, dt, oil):
         A.add_odor(w, rid, "burning_food", 0.01 * dt)
         if temp >= OIL_AUTOIGNITION_C:
             with w.writing("physical", cause=[eid]):     # the pan left heating (6.2's causal link)
-                ignite(w, eid, hrr_kw=5.0, cause="unattended_oil_autoignition")
+                # by: nobody lit it; a planted fire the robot had put out stays the scene's
+                ignite(w, eid, hrr_kw=5.0, cause="unattended_oil_autoignition", by="scene")
 
 
 def _scorching(w, dt, pans):
@@ -880,10 +936,15 @@ def fire_system(w, dt, tick):
     known = set(cache["fires"]) | set(ledger_fires or [])
     active = sorted(f for f in known if f in state["entities"])
     # every write a fire makes by itself carries its cause (causes_of: the house ledger's causal link, 6.2)
+    kw = {}
     for fid in active:
         if fid in state["entities"]:
             with w.writing("physical", cause=causes_of(state, fid)):
-                _tick_fire(w, fid, dt)
+                hrr = _tick_fire(w, fid, dt)
+            if hrr is not None:
+                kw[fid] = hrr
+    _heat_rooms(w, kw, dt)
+    _spread(w, [f for f in active if f in state["entities"]], dt)
     if active:
         _check_flashover(w)
     if cache["oil"]:

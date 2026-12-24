@@ -12,14 +12,15 @@ config = generate_house(seed, gen=1|2, dwelling=None, floors=None, bedrooms=None
                         start="2026-10-09T10:00:00", region=None, furnish=True)
 ```
 
-Results are cached per argument set and returned as deep copies. Options:
+Results are cached per argument set and returned as deep copies. An option or value not in this table is a `ValueError`,
+never another house. Options:
 
 | option | values |
 |---|---|
 | `gen` | `1` (default) or `2`, see below |
 | `dwelling` | `house`, `apartment`, `townhouse` (drawn when omitted) |
-| `floors`, `bedrooms`, `bathrooms` | counts (drawn when omitted) |
-| `features` / `require` | rooms and features the house must have (`garage`, `porch`, `nursery`, `basement`, ...) |
+| `floors`, `bedrooms`, `bathrooms` | whole numbers above 0 (drawn when omitted; a count given is the count built) |
+| `features` / `require` | rooms and features the house must have (`garage`, `porch`, `nursery`, `basement`, ...): a drawn dwelling that cannot hold one gives way (a patio needs a house or townhouse, a balcony an apartment, a half bath two floors); what cannot be built with the rest is a `ValueError` |
 | `residents` | `random`, `minimal` (one adult), `none`, a list of person records (`{"id", "role", "age", ...}`, kept as given), or in generation 2 `{"composition": preset}` |
 | `pets` | `random`, `none`, or a list of pet records |
 | `start` | local standard time the episode starts at (ISO) |
@@ -68,6 +69,11 @@ Every generation-2 path sits behind `gen >= 2`: the generation-2 furnishers are 
 return at once for generation 1, and the structure changes (bedrooms, exterior steps) only happen when the composition
 passes them.
 
+Known limit of both generations: an outdoor light gets its one switch in the first indoor room that opens onto its yard.
+A backyard behind a patio or deck, a driveway without a garage and a pool area have none (that backyard may have its
+only one in the locked shed), so nothing can switch the light on. A switch elsewhere takes wall cells and moves the
+pinned layouts, so it waits for a reviewed re-record.
+
 ### Household composition (`generator/profile.py`, `data/generator/households.json`)
 
 Presets with weights from the US Census CPS 2023 household tables (single adult, single senior, couple, couple with
@@ -79,7 +85,8 @@ with abilities drawn by age band (mobility devices from about 15 % at 70-74 to h
 low vision and reduced hearing rising with age; NHATS and NHANES shares in `households.json`). An elderly householder
 keeps authority 2 and shares the primary bedroom with a partner. Ids follow generation 1: `resident_N` householders
 (adults and elderly householders), `child_N` minors (oldest first), `elder_N` grandparents. `residents: "minimal"` stays one adult aged 28-60; an explicit
-list is kept exactly (only missing profile fields are filled, and listed people are never put to bed).
+list is kept exactly (only missing profile fields are filled, and listed people are never put to bed; only a listed
+infant whose record gives no location, pos, in_bed, awake or posture lies in its crib).
 
 Bedrooms: the structure gets at least the bedrooms the household needs by the people domain's rule (the first two
 adults, elderly householders included, share the primary bedroom, everybody else has one; roommates sleep apart), at
@@ -89,18 +96,19 @@ limited to households that fit when minors share two to a room and infants sleep
 
 Pets: per-region shares (dogs and cats; fish, birds, small mammals, reptiles and backyard chickens are rarer, sources
 in the data file). Dogs and cats become pet records; caged pets are listed in `household.profile.pets_pending` for the
-pets domain's generation-2 furnisher (habitats are its follow-up).
+pets domain's generation-2 furnisher (habitats are its follow-up). No two pets of a house share a name.
 
 ### Profiles, schedules and the household profile
 
 Each resident gets `profile` {tidiness 0..1, chronotype, diet, allergies, drinks {hot, cold}, fold_style, bed_style,
 pillow_layout, tech_level, weekly_pattern (office/remote/shift/home/retired/school), relation}, `home_room`,
 `privacy_zones`, a `schedule` in the people domain's format (sleeping by chronotype or age, away for work or school,
-working at home for remote workers, naps for the youngest and the elderly) and matching `preferences` (`diet`,
-`allergies`, `drink`, `cold_drink`, `fold_style`, `bed_style`, `pillow_layout`, `storage`). These are written before
-the furnishers run, so the people and textiles domains keep them (they only fill what is missing); every one of them
-is never perceived (people records are rendered from a fixed field list). The first adult's fold style becomes
-`household.fold_style`.
+working at home for remote workers, naps for the youngest and the elderly; nobody sleeps through their own work or
+school: a shift worker goes to bed when the shift is over, a student who would oversleep goes to bed earlier, an elderly
+office or remote worker naps at the weekend) and matching `preferences` (`diet`, `allergies`, `drink`, `cold_drink`,
+`fold_style`, `bed_style`, `pillow_layout`, `storage`). These are written before the furnishers run, so the people and
+textiles domains keep them (they only fill what is missing); every one of them is never perceived (people records are
+rendered from a fixed field list). The first adult's fold style becomes `household.fold_style`.
 
 `household.profile` = {gen, composition, relation, members {pid: role, age, relation, home_room}, sharing,
 overflow, season, hemisphere, region, smart_home (none/basic/connected, 55/30/15 %), pets_pending}. Domains furnish
@@ -146,11 +154,10 @@ backpack) count instead of being duplicated; `has_phone` and `reachable_by_phone
   (or 0.6 for a toddler), and one material and colour per set of dining chairs.
 
 Everything is placed through `Placer` with access kept (strict for furniture, no plain-route fallback for floor items).
-A type the registry lacks (today: `sofa_cushion`, `coaster`, `candle`, `ottoman`, `indoor_mat`, `handbag`,
-`stroller`, `diaper_bag`) or a piece that fits nowhere is skipped and reported as a layout-audit note (`note gen2 ...`
-in the `report` list), never forced; the owner domain adds the type. Passports wait for a `document_box` type the same
-way: until it exists they go to the office filing cabinet, else the primary bedroom's top dresser drawer, else the
-kitchen junk drawer.
+A type the registry lacks (today only the indoor mat's, `indoor_mat` or `entry_mat`) or a piece that fits nowhere is
+skipped and reported as a layout-audit note (`note gen2 ...` in the `report` list), never forced; the owner domain adds
+the type. Passports go to the office's document box when there is one, else the office filing cabinet, else the primary
+bedroom's top dresser drawer, else the kitchen junk drawer.
 
 ### Exterior steps
 

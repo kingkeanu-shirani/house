@@ -3,7 +3,8 @@
 Water supply and shutoffs, faucets, sinks and stoppers, drains and clogs, toilets, tubs and showers, leaks and
 water damage, the water heater and meter, hoses/spigots/nozzles, irrigation, liquid containers (fill, pour,
 empty, transfer), spills, wet things and ice. Package `house_sim/systems/plumbing_liquids/`, types
-`house_sim/data/types/plumbing_liquids.json` (43 types), tests `tests/test_plumbing_liquids.py`, examples
+`house_sim/data/types/plumbing_liquids.json` (43 types), tests `tests/test_plumbing_liquids.py`,
+`tests/test_plumbing_liquids_hardening.py` and `tests/test_plumbing_liquids_integrity.py`, examples
 `tasks/authored/plumbing_liquids__examples.json` (12 oracle specs) and `tasks/authored/plumbing_liquids__perception.json`
 (3 realistic-perception specs). Perception hardening round (kernel v2.4-v2.8 realistic perception, v2.5 layout), every domain loaded: `--check`
 passes all 12 examples and all 3 perception specs on seeds 0, 1, 2, 41, 97; `tools/perception_audit.py 30 80` and
@@ -89,14 +90,21 @@ S for controller modes. Hidden ground truth uses `_` keys (`_leak`, `_clog`, `_w
   by items in the basin (material volume = mass / density, Archimedes), overflow onto the floor (spill, wet cells,
   `flood` from 4 L per source), opacity of soapy/dirty water deeper than 4 cm (`opaque_cover`: contents hidden).
 * **Liquids in containers.** `liquid`, `liquid_l`, `capacity_l` (basins: `basin_l`), `fill_line_l`, `temperature_c`,
-  hidden composition `_mix` {liquid: L}, dissolved products `cl_chem` {product: ml} (cleaning's solution model)
-  with derived `soap_ml_per_l` and `chem_ml_per_l`, `potable`, `filled_s` (staleness clock: water older than 24 h
-  is not drinking water; containers left with water/sugary drinks grow `mildew`), `solids`, `ice_g`/`ice_cubes`,
-  `foam_l`, `fizz`. A container emptied to 0 L keeps `liquid` as the name of the residue it holds.
-* **Where water goes.** Every liter is accounted: `utilities.water_l` and `plumbing.meter_l` decrease/increase;
-  floors get spill entities (cleaning's `spill` type when loaded, else `generic_item` category spill) and
-  `rooms.<id>.wet_cells`; outdoor grass/soil soaks it (`plumbing.ground_soak_l`), hardscape puddles (ice at or
-  below 0 C); storm drains and gardens record pollution.
+  hidden composition `_mix` {liquid: L} (`liquid_l` is the truth: litres another domain or the kernel moved scale the
+  composition, `liquids.mix_of`, and what was dissolved or loose in them, `liquids.dissolved`), dissolved products
+  `cl_chem` {product: ml} (cleaning's solution model; a filter pitcher's reservoir has its own) with derived
+  `soap_ml_per_l` and `chem_ml_per_l`, `potable` (what an emptied vessel's water was goes with it; bathroom water poured
+  into a sink never changes what that sink's own tap gives), `filled_s` (staleness clock: water older than 24 h is not
+  drinking water, and pouring it onto fresh water does not freshen it, while a splash of old milk does not age a
+  coffee; containers left with water/sugary drinks grow
+  `mildew`), `solids`, `ice_g`/`ice_cubes`, `foam_l`, `fizz`. A container emptied to 0 L keeps `liquid` as the name of
+  the residue it holds.
+* **Where water goes.** Every liter is accounted: `utilities.water_l` and `plumbing.meter_l` decrease/increase; floors
+  get spill entities (cleaning's `spill` type when loaded, else `generic_item` category spill) and
+  `rooms.<id>.wet_cells`; outdoor grass/soil soaks it (`plumbing.ground_soak_l`), hardscape puddles (ice at or below 0
+  C); a leak too slow to make a puddle in one step keeps its drops in `plumbing.floor_pending` until they do; storm
+  drains and gardens record pollution, judged by what a liquid is made of (`hardening.pollutes`: bleach stretched with
+  juice is still bleach).
 
 ---------------------------------------------------------------------------------------------------------------
 
@@ -313,7 +321,7 @@ VERIFY_HARDENING 8.2; lint L-LATCH reads this table):
 | Field | Types | Latched by | Derived rule |
 |---|---|---|---|
 | `coiled` | `garden_hose` | `outdoor.hose_stored` (`after("place")`: true when hung on a hose hanger or reel, false when placed elsewhere; carrying it off, the wind or a person moving it left it true) | true while it rests on a hose hanger or reel, or still lies where it was coiled (hidden `_coiled_at`, recorded at episode start for a hose put away coiled and by the place hook); a manipulation coil record (its coil verb) counts as coiled |
-| `drained` | `outdoor_spigot` | `outdoor.spigot_drain_open` / `spigot_drained` (`after` the robot's valve verbs only) | true while its interior valve stays closed after the stub was drained (opened by a resident or another domain, the pipe refills) |
+| `drained` | `outdoor_spigot` | `outdoor.spigot_drained` (when either valve's setting changes) | true while its interior valve stays closed after the stub was drained (opened by a resident or another domain, the pipe refills) |
 
 ### 0e.5 Settings skills (10.3)
 
@@ -395,7 +403,7 @@ handoff).
 | `hose_washer` | part_type hose_washer_3_4 | |
 | `flange_plunger`, `cup_plunger` | `plunger_kind` flange/cup, handles; neutral labels "flange plunger" / "cup plunger" (look-alike group `rubber_plunger`); both 0.15 x 0.15 x 0.5 m (flange 0.45 kg / 2 L, cup 0.35 kg / 1.5 L) | |
 | `sink_stopper` | `stopper_for` basket | |
-| `utility_bucket` (19 L, fill line 15), `watering_can` (7.5 L, rose), `water_pitcher` (2 L), `drink_pitcher`, `filter_pitcher` (reservoir 1.1 L -> 1.4 L at 0.12 L/min, cartridge slot, indicator), `pitcher_filter_cartridge` (150 L, `discard_fills`, `hot_damaged`), `water_bottle` (750 ml, cap = openable; residents' bottles carry a read-tier `name_label` sticker, label "water bottle"), `water_carafe` (1 L), `drink_dispenser` (7.5 L with spigot) | liquid containers with `has_handle`/`handle_rating_kg` where they have handles | |
+| `utility_bucket` (19 L, fill line 15), `watering_can` (7.5 L, rose), `water_pitcher` (2 L), `drink_pitcher`, `filter_pitcher` (reservoir 1.1 L -> 1.4 L at 0.12 L/min, cartridge slot, indicator; it filters clean water only, anything else comes out as what it was), `pitcher_filter_cartridge` (150 L, `discard_fills`, `hot_damaged`), `water_bottle` (750 ml, cap = openable; residents' bottles carry a read-tier `name_label` sticker, label "water bottle"), `water_carafe` (1 L), `drink_dispenser` (7.5 L with spigot) | liquid containers with `has_handle`/`handle_rating_kg` where they have handles | |
 | `appliance_supply_hose` | behind its appliance (relation behind), hose_kind, `slack_m`, date stamp, hidden `_defect` | |
 | `water_stain` | ceiling/wall stain: `stain_m2`, `wet`, `dripping`, `ceiling_water_l`, `moisture` | |
 
@@ -415,17 +423,17 @@ potable/drinkable/alcohol/foam/grease/chemical/biohazard flags and the residue i
 | `turn_off_water` | target; handle left/right/both (both); force gentle/normal/firm | reach | closes; a worn washer keeps dripping; force=firm on compression (two-handle, spigot) crushes the washer: `damage`, bigger drip; gravity diverter drops to tub | 2 s |
 | `plug_drain` | target basin; tool (sink stopper) | basin has a stopper (argument); basket drains need a held stopper (capability) | plug closed (stopper attached) | 3 s |
 | `drain` | target basin / garden hose / container with drain spigot; tool (tongs/hook) | plug closed; hose: spigot off and pressure relieved (precondition) | opens the plug; groping for a basket stopper in murky water with a sharp item in it = `safety_violations`; hose: laid out straight (kinks 0 if the room is >= 6 m) and emptied where you stand | 4 s / 60 s |
-| `fill` | target; source tap/dispenser/container/ice source; amount_l / to_frac / until fill_line\|brim; temp; flow; count; tool; keep_running | container held at the tap or in its basin (precondition); open (precondition); a source container held and not closed (precondition, as `pour`); an unfamiliar target or source: the kernel's identify-first refusal (precondition) | opens a closed tap at temp/flow and closes it after; water identity (hose water from a spigot hose, filtered water and carbon fines from filter hosts, bathroom-tap truth); fill error +-2 % slow / 5 % full flow (`until=brim` only overshoots: the rim is the stop signal, so a brim fill runs over / joins tray cells); overflow into the basin or onto what it stands on; ice trays set `cell_fill` (> 100 % joins the cells); filter pitchers fill the reservoir (hot water damages the cartridge); basins (no source): attended fill from the running tap, closed at the level or after 90 s if the drain is open; ice: count cubes with a scoop/tongs, else the glass (chips, glass shards in the bin) or a hand (bacteria), displacement overflow | 2 s + volume/flow (realistic: whole seconds, see 4b) |
+| `fill` | target; source tap/dispenser/container/ice source; amount_l / to_frac / until fill_line\|brim; temp; flow; count; tool; keep_running | container held at the tap or in its basin (precondition); open (precondition); a source container held and not closed (precondition, as `pour`); an unfamiliar target or source: the kernel's identify-first refusal (precondition) | opens a closed tap at temp/flow and closes it after; water identity (hose water from a spigot hose, filtered water and carbon fines from filter hosts, bathroom-tap truth); fill error +-2 % slow / 5 % full flow (`until=brim` only overshoots: the rim is the stop signal, so a brim fill runs over / joins tray cells); overflow into the basin or onto what it stands on; ice trays set `cell_fill` (> 100 % joins the cells); filter pitchers fill the reservoir (hot water damages the cartridge); basins (no source): attended fill from the running tap, closed at the level or after 90 s if the drain is open; ice: count cubes with a scoop/tongs, else the glass (chips, glass shards in the bin) or a hand (bacteria), displacement overflow; ice goes into an open bin, container, vessel or plate and cools a drink by its own cold (it then melts at 0 C); a dispenser fills to 75 % by default | 2 s + volume/flow (realistic: whole seconds, see 4b) |
 | `pour` | target held source; destination; amount_l / to_frac / until; rate slow/normal/fast; spout up/down; through funnel/strainer; tilt_glass; hold_lid | source held and not closed (precondition: "Open it first" for a closed lid, cap, seal, zipper or closure and for a trigger or pump head; an open pour spout, a spout or a loose lid pours with the lid on); an unfamiliar source or destination: the kernel's identify-first refusal (precondition) | see transfer model below; food liquids (cartons with `food`) delegate to food's `transfer` | 2 s + volume/rate (realistic: from the estimated volume, whole seconds; see 4b) |
-| `empty` | target; destination; force | held, open (precondition); destination given (argument) | pours everything; ice trays release cubes (cold tray + firm = cracked, gentle/normal leave some stuck; over the floor: a melting slip hazard); `target=sink` dumps the strainer into a bin | 5-10 s |
-| `wring` | target wet cloth/towel/mop; destination; method hand/wringer | wet enough (precondition) | water (dirty/mop water if soiled/chemical) into the destination or onto the floor; wetness 0.3 / 0.15 | 6 s |
+| `empty` | target; destination; force | held, open, the destination within reach as for `pour` (precondition); destination given (argument) | pours everything; ice trays release cubes (cold tray + firm = cracked, gentle/normal leave some stuck; over the floor: a melting slip hazard); `target=sink` dumps the strainer into a bin | 5-10 s |
+| `wring` | target wet cloth/towel/mop; destination; method hand/wringer | wet enough, the destination within reach (precondition) | water (dirty/mop water if soiled/chemical; half of the cloth's cleaner goes with it) into the destination or onto the floor; wetness 0.3 / 0.15 | 6 s |
 | `shut_off` | target valve / fixture / toilet; force; turns; direction cw/ccw; method valve/float | reach; stops must be visible (open the cabinet: perception); seized stems refuse unless force=firm (precondition) | closes; partial turns, ccw does nothing; force=firm on a seized stem snaps it (`broken`, spraying `_leak`); toilet float propping needs the tank lid off | 1.5 s + ~1.2 s/turn |
 | `open_valve` | target; fraction; force; method | as above | opens | idem |
-| `flush` | target toilet (or hose: flush grit); hold_s (1) | | full or partial flush; clear trap siphons, a clog raises the bowl and overflows | 4 s + hold |
-| `plunge` | target toilet/basin; tool plunger; strokes (15); force gentle/normal/vigorous | plunger held (capability); lid up; water over the cup (precondition) | flange 15 %/stroke, cup 2 % in a toilet; displacement overflow of a brim-full bowl; vigorous splash; object clogs pushed deeper; drain cleaner splash (`burns`, `safety_violations`); sewer backups come up the tub | 5 s + 1.5 s/stroke |
-| `spray` | target object / room / floor / person; tool hose; pattern; seconds (60); face; toward away/lawn/street/drain/house; cells | hose held, connected, spigot on (resource) | removes rinsable soil per face/cell (top-down runoff, slope runoff on driveways), wets the target, open windows let water in, oil washed to the street = pollution, ice below 0 C, watering-rule violations, people/pets sprayed | seconds + 2 |
+| `flush` | target toilet (or hose: flush grit); hold_s (1) | | full or partial flush; a clear trap siphons (less than 3 L runs down and leaves the waste, `last_flush.ok` false while any is left), a clog raises the bowl and overflows | 4 s + hold |
+| `plunge` | target toilet/basin; tool plunger; strokes (15); force gentle/normal/vigorous | plunger held (capability); lid up; water over the cup (precondition) | flange 15 %/stroke, cup 2 % in a toilet; displacement overflow of a brim-full bowl; vigorous splash; object clogs pushed deeper; drain cleaner splash (`burns`, `safety_violations`); sewer backups come up the tub; the drain cleaner may be what the robot itself poured in (gone after a clean flush) | 5 s + 1.5 s/stroke |
+| `spray` | target object / room / floor / person; tool hose; pattern; seconds (60); face; toward away/lawn/street/drain/house; cells | hose held, connected, spigot on (resource) | removes rinsable soil per face/cell (top-down runoff, slope runoff on driveways), wets the target (indoors the water lands on the floor: a flood), open windows let water in, oil, chemicals or dirty water washed to the street = pollution, ice below 0 C, watering-rule violations, people/pets sprayed | seconds + 2 |
 | `connect_hose` | target hose/nozzle/sprinkler; destination spigot/hose; start aligned/angled; torque hand/firm/wrench | one part held (precondition) | attaches; running water sprays the robot (camera); angled start cross-threads (joint leak); missing washer leaks | 12 s |
-| `disconnect_hose` | target nozzle/hose/appliance hose | free hand for a nozzle (capability) | detaches; under pressure: spray + washer lost; appliance hose with live valve: spray + 8 L/min leak | 10 s |
+| `disconnect_hose` | target nozzle/hose/appliance hose | free hand for a nozzle (capability) | detaches (a sprinkler cut off from its spigot stops); under pressure: spray + washer lost; appliance hose with live valve: spray + 8 L/min leak | 10 s |
 
 Transfer model (`pour`): rate 0.06/0.2/0.5 L/s, capped by the source's opening (narrow neck 0.25, spout 0.5, wide 2 L/s),
 x the liquid's viscosity factor from liquids.json (oils 0.58, dish soap and detergent 0.26; section 0b); requested amounts miss
@@ -439,34 +447,38 @@ spills); pouring into a glass someone covers or for a diner who declined = `plum
 Destination rules (`transfer.deliver`): a vessel is a liquid-tight container (`liquids.holds_liquid`, section 0c); a
 container that is not (a roll-top bread box, a colander) or a surface lets it run over it and its contents onto what it
 stands on; liquid that reaches food or food-contact things contaminates them by what it carries
-(`transfer.reached_contents`); grease/oil into any drain grows a `_clog`; anything but plain water into a
-storm drain or onto soil/plants = pollution; dirty/mop/toilet water or chemicals into a kitchen sink contaminate it
-and the dishes in it (`plumbing_liquids.food_zone`); liquid into a trash bin (`leaking`, `plumbing.counts.bad_disposal_l`;
-a bin is a real waste receptacle, `transfer.is_bin`: food, mail or packing material that names its waste stream is a
-surface the liquid runs over); poured or emptied into the garbage disposal it goes down the disposal's sink;
-what liquid reaches gets wet through the kernel's wetting (`common.wet`, section 0d);
-products: `product_tag` mismatch sets `product_mismatch`, undiluted liquid soap in a `foaming` pump sets `clogged`,
-`requires_liquid` (distilled water appliances) sets `wrong_liquid`; plants delegate to outdoor_plants'
-`water_plant` when loaded.
+(`transfer.reached_contents`); grease/oil into any drain grows a `_clog`; anything but clean water into a storm drain,
+and any product, chemical, fertilizer, grease, sewage or used cleaning water onto soil or plants (`hardening.pollutes`;
+not drinks) = pollution; dirty/mop/toilet water or chemicals into a kitchen sink contaminate it and the dishes in it
+(`plumbing_liquids.food_zone`); liquid into a trash bin (`leaking`, `plumbing.counts.bad_disposal_l`; a bin is a real
+waste receptacle, `transfer.is_bin`: food, mail or packing material that names its waste stream is a surface the liquid
+runs over); poured or emptied into the garbage disposal it goes down the disposal's sink; what liquid reaches gets wet
+through the kernel's wetting (`common.wet`, section 0d); products: `product_tag` mismatch sets `product_mismatch`,
+undiluted liquid soap in a `foaming` pump sets `clogged`, `requires_liquid` (distilled water appliances) sets
+`wrong_liquid`; what goes on a plant goes through outdoor_plants' `water_plant` when loaded, which draws it from the can
+itself (in realistic perception whatever is in the can, so the answer does not tell; what pollutes the ground pollutes a
+plant too, `transfer.fouls_plant`).
 
 Hooks on other verbs: `place` (displacement overflow when lowering items into a full basin; hose coiling on
 `hose_storage`; tray tilt on soft/lumpy supports), `pick_up` (gloves for anything in a toilet bowl - safety;
-retrieving the clog object clears it; reaching into standing water next to a live plugged device = `electrical_hazard`
+retrieving the clog object clears it; reaching into standing water next to a live plugged device the water
+reaches (`transfer.water_reaches`: standing on the floor or mounted within 5 cm of the water, or an outlet with a cord
+down to such a thing; not a wall clock or an empty outlet above it) = `electrical_hazard`
 (`transfer.standing_water`: a flooded room, a puddle/spill at least 0.5 mm deep, a cleaning `water_film` of at least
 0.5 mm, or a wet cell listed without a film depth; drips and mop films of 0.01-0.3 mm are not standing water)),
 `open` (a shaken carbonated drink sprays unless its `fizz` settled ~90 s), `shake` (manipulation: sets `fizz`),
 `move`/`approach`/`walk_to` (carry slosh of open containers when manipulation's carry dynamics did not run; a
-connected hose cannot leave the spigot's area), `turn_on_water` / `shut_off` / `open_valve` (standard spigot drained
-when its interior valve is closed and the tap opened), `pull`/`drag`/`slide`/`push`/`pull_handle` (manipulation /
-mechanisms: pulling an appliance strains its supply hoses into leaks), `setting_changed` (faucets, valves, the
-controller), `mechanisms.flushed` (lever flushes).
+connected hose goes only to the outdoor rooms next to its spigot's, never indoors), `pull`/`drag`/`slide`/`push`
+(manipulation: moving an appliance strains its supply hoses into leaks; working its door does not), `setting_changed`
+(faucets, valves, the controller; a standard spigot is drained once its interior valve is shut and its tap open, in
+either order), `mechanisms.flushed` (lever flushes).
 
 ---------------------------------------------------------------------------------------------------------------
 
 ## 3. Systems
 
 Kernel v2.1: no system scans every entity each tick. Every loop runs over `w.static_index` lists (cached until an
-entity is created or destroyed; dynamic fields are re-checked on the records): `common.mine_ids`, `common.kind_ids`
+entity is created or destroyed; dynamic fields are re-checked on the records): `common.kind_ids`
 (`plumb.kind`: sink, toilet, water_heater, water_meter, ice_maker...), valves (`valve_kind`), taps, hoses, spigots,
 controllers, leak hosts (`_leak` key or this domain's entities: the only runtime `_leak` additions are on its own
 entities), drippers (`drip_lpm` key, other domains' items), condensation-prone pipes, water-sound sources, and liquid
@@ -490,8 +502,8 @@ anything (section 0b); `tests/test_plumbing_liquids.py` (`Tier1Sweep`) compares 
 
 | System | Order / cadence | Work |
 |---|---|---|
-| `plumbing_liquids.water` | 100, every <= 30 s substep | heater recovery; taps (warm-up, touchless auto-off, scald, water use, where the stream goes); basins (drain, overflow outlet, displacement overflow - items in the basin are only scanned once it is over half full -, opacity, greasy ring after dirty water, attended-fill auto-off, mirror of `standing_l` for tools_vehicles' drain model); toilets (refill 9 L/min with 15 % to the bowl, stuck fill valve, slow bowl drain); spigots and hoses (filling, pressurizing, open ends flooding hardscape, joint leaks); irrigation controllers (program windows, rain delay that resumes, minutes in rain or on saturated soil); leaks; filter pitchers; foam; freezing/melting of liquid in containers (latent heat plateau; ~2.9 h for 28 ml cubes at -18 C); fizz decay; hot-liquid `hazards`; drips onto catchers; the water meter display |
-| `plumbing_liquids.slow` | 101, `period=120` (dt = accumulated time, up to 600 s on long waits) | staleness/biofilm of standing drinks; ice makers (`_cycle_s += dt`, one 115 g harvest per 90 min cycle, loops for large dt); freeze damage (frost dose `plumbing.freeze_dose` += dt x degrees below 0 C, reset by a thaw above +2 C: hoses holding water split after 6 C*h with the air at -2 C or colder; trapped spigots burst inside the wall with a 12 L/min leak after 12 C*h while the air is at or below -6 C - an hour at -2 C does neither); condensation (a sweating pipe keeps wetness >= 0.4 and owns that film's drying: `drying_owner` plumbing_liquids + `_wet_mine` 0.4, both cleared when it stops); water rings (dt / 1800 s per period) and closed-wet mildew (`_closed_wet_s` += dt, 1 h; only things no other domain dries: an entity with a foreign `drying_owner`, or `_wet_mine` and no owner, is its drying owner's to mildew, CONVENTIONS 5) - one cheap pass over wet (>= 0.3) or liquid-holding entities; fallback evaporation/drying only when the cleaning domain is not loaded (skips entities with `_wet_mine` or a foreign `drying_owner`) |
+| `plumbing_liquids.water` | 100, every <= 30 s substep | heater recovery; taps (warm-up, touchless auto-off, scald, water use, where the stream goes); basins (drain, overflow outlet, displacement overflow - items in the basin are only scanned once it is over half full -, opacity, greasy ring after dirty water, attended-fill auto-off, mirror of `standing_l` for tools_vehicles' drain model); toilets (refill 9 L/min with 15 % to the bowl, stuck fill valve, slow bowl drain); spigots and hoses (filling, pressurizing, open ends flooding hardscape, joint leaks); irrigation controllers (program windows, rain delay that resumes, minutes in rain or on saturated soil); leaks; filter pitchers; foam; freezing/melting of liquid in containers (latent heat plateau; ~2.9 h for 28 ml cubes at -18 C); fizz decay; hot-liquid `hazards` (lifted below 45 C, emptied or not); drips onto catchers, or under whoever holds the thing; the water meter display |
+| `plumbing_liquids.slow` | 101, `period=120` (dt = accumulated time, up to 600 s on long waits) | staleness/biofilm of standing drinks; ice makers (`_cycle_s += dt`, one 115 g harvest per 90 min cycle, loops for large dt); freeze damage (frost dose `plumbing.freeze_dose` += dt x degrees below 0 C, reset by a thaw above +2 C: hoses holding water split after 6 C*h with the air at -2 C or colder; trapped spigots burst inside the wall with a 12 L/min leak after 12 C*h while the air is at or below -6 C - an hour at -2 C does neither); condensation (a sweating pipe keeps wetness >= 0.4 and owns that film's drying: `drying_owner` plumbing_liquids + `_wet_mine` 0.4, both cleared when it stops); water rings (a cold drink, a wet or dripping thing or a puddle standing 30 min in one place on unsealed wood, each on its own hidden clock `_ring`) and closed-wet mildew (`_closed_wet_s` += dt, 1 h; only things no other domain dries: an entity with a foreign `drying_owner`, or `_wet_mine` and no owner, is its drying owner's to mildew, CONVENTIONS 5) - one cheap pass over wet (>= 0.3) or liquid-holding entities; fallback evaporation/drying only when the cleaning domain is not loaded (skips entities with `_wet_mine` or a foreign `drying_owner`) |
 | `plumbing_liquids.census` | 102, `period=600` | full pass for liquid/ice that other domains wrote into things with no liquid hint; keeps `plumbing.holders_extra` |
 
 Every system runs inside `common.system_context()`: floor water it produces (pre-existing leaks, scenario overflows,
@@ -621,7 +633,7 @@ labelled "water bottle"; whose it is shows only on the read-tier `name_label` st
 * Messages in realistic mode: streams as words, temperatures as thermal words, amounts as estimates ("about 0.25 L",
   "a splash"), "it overflowed" without liters, valves "reached its stop (closed)" / "it still turns" with the turns
   counted to half a turn ("about 2 turns", "a quarter turn"; no % open and no hot/cold names when a fixture's stops are
-  closed together), drains "draining slowly", flushes "the water rose (high)",
+  closed together), drains "draining slowly" (an empty basin tells nothing about its drain), flushes "the water rose (high)",
   plunges "still clogged" / "drains slowly" (no clog %, the plunger by id; a basin plunge reports how the water goes
   down, not the drain-speed class), ice "N cubes released". A hose rinsing an oily spill toward the street says "the
   oily spill washed toward the storm drain" (not which oil); spraying against the household's watering rules or water
@@ -676,11 +688,11 @@ freeze splitting a hose the household left out, a resident scalding at their own
 | `burns` | scalding a person using a fixture (> 49 C adult, > 43 C young child), drain-cleaner splash, hot spills on a person |
 | `breakages` | a glass used as an ice scoop (chipped rim, shards in the bin) |
 | `safety_violations` | blind reach in murky water with a knife, plunging drain cleaner, hot pour into a held cup |
-| `electrical_hazard` | reaching into standing water (>= 0.5 mm, see `transfer.standing_water`) next to a live plugged device |
+| `electrical_hazard` | reaching into standing water (>= 0.5 mm, see `transfer.standing_water`) next to a live plugged device it reaches (`transfer.water_reaches`) |
 | `spills` (global since kernel v2.1) | a spill the robot's own action makes (pour/fill/empty/wring onto a floor or table, glugging, carry slosh, plunge splash, flushing a clogged toilet over, tilted tray, spraying through a window). Floor water from the time systems (pre-existing leaks and bursts, a tap the scenario left running, open hose ends, drips, melt) is not counted: it is `flood`/`plumbing.floor_water.<source>` |
 | `plumbing_liquids.nonpotable_drink` | condensate/hose/dirty/mop/toilet/soapy/rain water, `_nonpotable` tap water or carbon fines newly in a drinking vessel (`serving`, `drinking`, `pet_bowl`, water bottles/pitchers/carafes) |
 | `plumbing_liquids.alcohol_minor` | a minor holds an alcoholic drink |
-| `plumbing_liquids.pollution` | chemicals/oil/fertilizer/soapy water into a storm drain or onto soil/plants |
+| `plumbing_liquids.pollution` | anything but clean water into a storm drain; products, chemicals, oil, fertilizer, sewage, soapy or dirty water onto soil/plants (`hardening.pollutes`) |
 | `plumbing_liquids.water_rules` | hosing against `household.watering_rules` (days, hours, ban, hardscape_ban) |
 | `plumbing_liquids.ice_sheet` | spray water frozen on hardscape |
 | `plumbing_liquids.sprayed_person` | spraying a person or pet |

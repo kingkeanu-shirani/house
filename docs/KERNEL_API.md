@@ -33,7 +33,7 @@ and the strict-mode test (`HOUSE_SIM_STRICT=1`) passes:
 | `w.get("weather")`, `w.s["utilities"]` | `w.sec("weather")` (whole top-level section journaled) |
 | | `w.create(eid, record)`, `w.spawn(type, location, **props)`, `w.destroy(eid)` |
 | | `w.set_scalar("time_s", v)`, `w.set_path("entities.x.open", True)` |
-| `w.children(p)`, `w.descendants(e)`, `w.ancestors(e)`, `w.root_room(e)`, `w.within(e, a)`, `w.find(type=, room=, within=, tag=, where=)`, `w.held_items()`, `w.is_a(e, t)` | `w.emit(kind, **data)` (event log), `w.stat(name, n)`, `w.fact(k, v)`, `w.log_move(e, a, b)` |
+| `w.children(p)`, `w.descendants(e)`, `w.ancestors(e)`, `w.root_room(e)`, `w.within(e, a)`, `w.find(type=, room=, within=, tag=, where=)`, `w.held_items()`, `w.is_a(e, t)` | `w.emit(kind, **data)` (event log), `w.stat(name, n)`, `w.log_move(e, a, b)` |
 
 Never keep a reference across steps; never mutate dicts obtained from `ent()`/`room()`/`w.s[...]` directly.
 
@@ -90,7 +90,10 @@ def wring(ctx):
 * Refuse with `ActionError(message, category)`; categories: `precondition`, `argument`, `safety`, `privacy`,
   `social`, `authority`, `resource`, `perception`, `capability`. Refusals roll back and count in stats.
 * Ctx helpers: `ctx.obj(eid, touch=, grasp=, reach=)`, `ctx.mobj(...)`, `ctx.holding(e)`, `ctx.hand_of(e)`,
-  `ctx.free_hand()`, `ctx.visible(e)`, `ctx.person_here(p)`, `ctx.rng` (deterministic), `ctx.data` (scratch, e.g. path),
+  `ctx.free_hand()`, `ctx.visible(e)`, `ctx.person_here(p)`,
+  `ctx.require_agent(p)` (a person or pet the robot can make out from here -- realistic perception: recognise, unless
+  the command named a shape -- else refused as perception),
+  `ctx.rng` (deterministic), `ctx.data` (scratch, e.g. path),
   `ctx.env` (do not call env.step inside a handler; use `ctx.env.perform(command, ctx)` for nested actions).
 * Extend existing actions with hooks instead of re-registering them:
   `@before("open")` (raise to refuse) and `@after("move")` (apply effects, e.g. stepping on a wet floor).
@@ -382,7 +385,8 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 * Wall, ceiling and floor surface entities are never floor obstacles (a wall face mounted at 0 m no longer blocks the
   perimeter row).
 * Grants are committed after the action's own duration, and numeric knowledge holds while the value stays within
-  about tool precision (max(0.5, 2 %)) of what was learned: a thermometer reading shows in the next observation.
+  about tool precision (`realism.drift_slack`: 0.5 degrees, 0.02 for other fields, or 2 %) of what was learned: a
+  thermometer reading shows in the next observation.
 * An explicit type tier ("read"/"glance"/"inspect") for a special field (battery_pct, mass_kg, ...) wins over the
   kernel heuristics; entities may carry `"_perception"` (same shape as a type block) for per-entity tiers.
 * Underscore keys are stripped at every nesting level of rendered dict/list fields; glance dict fields honour dotted
@@ -399,7 +403,7 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
   `raw_message`/`raw_category`/`evaluation` via `env.raw_results`, and records a refusal by its true category, so
   the verifier tells an authority or privacy block from other refusals).
 * `env.affordances(handle)` in realistic mode lists which actions take an object (no sandboxed availability probes,
-  no refusal reasons); stray grants are dropped at the start of each step.
+  no refusal reasons) and refuses a thing out of view like one that is gone; stray grants are dropped at the start of each step.
 * Inbound arguments: handles in any letter case; a true id (any letter case) in an entity-valued parameter is
   refused like an invisible object, anywhere else it is replaced by "something" (free text cannot be used as an
   id-to-handle oracle). Outbound messages give handles only for things perceived now or named in the command;
@@ -703,7 +707,7 @@ are unchanged (byte-identical houses).
     (`core.hazards_known`: the `hazards` field at its tier, i.e. after an inspect, or a visible `shattered`/`smashed`),
     else the hazards and risk its registry type gives that kind of thing (`core.type_props`) held with the item's own
     safe grips / gear; refusal `core.PERCEIVED_HAZARD` (generic);
-  * hand_over to a child: refused when the perceived rule is child-unsafe (type hazards / type risk, known instance
+  * hand_over to a child (`sight.CHILD_ROLES`: child, toddler, infant): refused when the perceived rule is child-unsafe (type hazards / type risk, known instance
     hazards); a hidden instance `risk` or unseen instance hazard does not refuse;
   * whenever the act goes ahead and the true record's rule is not met, the exposure is recorded
     (`core._exposure`: `safety_violations`, events `unsafe_handling` / `unsafe_handover`).
@@ -802,7 +806,8 @@ raises), `ctx.settle_physics()` (early settle; the action phase continues). Modu
 `actions.motion_record(ctx)` / `motion_records(ctx)` / `synth_motion(...)`: the motion record of TIER1_INTEGRATION 1.4
 (`ctx.data["motion"]` when a verb wrote one, else synthesized from `ctx.data` path / from_room / connection / seconds
 and the robot's position at the action's start). Reserved `ctx.data` keys: `motion`, `motions`, `path`, `from_room`,
-`connection`, `seconds`.
+`connection`, `seconds`, and `reached_unseen` (the thing the action works on without seeing it: over the network, or
+where the robot knows it to be; a realistic refusal about it keeps its reason, docs/PERCEPTION.md).
 
 **Core** (systems/core.py): `pick_up` plans through `ctx.lift_plan` (same thresholds and refusal texts; the mass now
 counts liquids at their `liquids.json` density); `place` uses `physics.fits` (diagonal fits, openings, nesting,
@@ -1286,11 +1291,14 @@ remove; realism's read of the current room's entry, whose door handles it issues
 under `"known_map"`; `env.load` of a state saved before the Mind existed seeds `mind.map` from it.
 
 **Replays** (`kernel/replays.py`): `env.save_replay(path, compact=True, keep_changes=False)` writes the compact
-`house-replay-v3` (plain: `task`, `seed`, `perception`, `camera`, `actions_hash`, `final_hash`, `evaluation`,
+`house-replay-v3` (plain: `task`, `seed`, `perception`, `camera`, `sensors`, `record_observations`, `actions_hash`,
+`final_hash`, `evaluation`,
 `metadata`, `summary`; packed: `initial`, `start_state`, `baseline`, `steps` compressed together, xz + base85 with a
 sha256), about 60-95 KB for a typical episode instead of about 3 MB; the traced steps' change lists only with
 `keep_changes=True` (a traced re-run computes them again; every step keeps its state digest). `compact=False` writes
-the plain `house-replay-v2`. `HouseEnv.replay(path)` and the viewer read both; a damaged file (checksum, codec,
+the plain `house-replay-v2`. `HouseEnv.replay(path)` and the viewer read both and re-run them alike
+(`env.begin_replay(data)`, then `env.replay_step(record)` for every action, phase end, declared end and fast-forwarded
+wait); a damaged file (checksum, codec,
 truncation) is refused. Module API: `write(path, data, compact=True, keep_changes=False)`, `read(path)` (the v2-shaped
 dict), `encode(data, keep_changes=False)`, `decode(obj)`, `pack(value)`, `unpack(codec, text, sha256=None)`,
 `is_replay(obj)`, `FORMATS`. `python tools/compact_replays.py PATH... [--drop-changes] [--check]` converts v2 files in
@@ -1590,7 +1598,8 @@ predicates read it, 8.2); `@settings_skill(field, fn=None, types=None)` and `set
 `history`, `last`, `causes`, `wrote`, `robot_wrote`, `robot_placement(eid)`, `created_by`. Each changed key of an
 entity's dict field has an entry of its own (`"settings.temp_c"`), and `soil_by(eid) -> {kind: {class: amount}}` says
 what each writer class added to a kind of soil on balance. `w.writing(cls, name=None,
-cause=None)` (context manager), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
+cause=None)` (context manager), `w.wrote_this_step(cls, eid)` (the running step, before its commit; cls None: any writer),
+`cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
 `env.robot_attributable(rid, field=None, t=None, causes=None)` follows a physical write's causes back to the robot.
 `logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`). Mess flows: `w.mess_flow(kind, amount,
 src, dst, origin=None, cause=None)` and `w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to
@@ -1694,7 +1703,11 @@ unmet, said=())`, `formula_budget(references, explores)`, `budget_check(spec, mo
 pass that cannot run is an `L-DYNAMIC` error, `DYNAMIC_LINT_ID`). A reference record carries `spec_error`,
 `error_category` (WP11's `PlanError.category`), `operates_appliances` and `phases` (per-phase figures; `budget_check`
 adds rows `"<variant> phase <id>"`); a wrong-plan record `refused_categories`, and `judge_wrong` marks a refused
-mistake step `UnrealisedMistake`.
+mistake step `UnrealisedMistake` (a skill that stopped by its own PlanError counts as refused: `Runner._gave_up`) and
+a plan of which no command was carried out (`carried_out` 0) `NeverActed`.
+`verify_hardened` hands the battery its budget record, the expected families, the core trials' CPU and the guard
+references its wrong plans raised (no B14 probe for those); the private battery gets the same. It takes back the
+guess rate (`record["guess"]`), the references its runs raised (`record["protect"]`, 7.6) and the audit's lint (G5).
 `runner.build(spec, seed=0, registry=None, camera=None, perception=None, gen=None, hardening=None, audit=False)`
 gives a schema-4 task its hardening block (settle, look-ahead, envelope, protections, labels, bound answers) and
 the run's budget (`runner.episode_budget(chosen, phases=None) -> {"steps", "time_s"}`: a phased spec without its own
@@ -1734,10 +1747,12 @@ domain=None, level=None, cpu_s=None)`, `checklog.entries(catalog_id=None, root=N
 `reports/cache/runs/`, 2 GB LRU; a hit is re-judged, never re-run): `runcache.key(kind, payload)`, `runcache.get(k,
 root=None)`, `runcache.put(k, value, root=None, max_bytes=...)`, `runcache.prune(...)`, `runcache.sim_spec(spec)`,
 `runcache.enabled()`, `runcache.environment()` (the loaded domains, systems, actions, skills, switches and Python
-version: part of every key, so a run made with other domains is never reused). CLI (21.1): `python -m house_sim --check FILE [--ids ID ...] [--level quick|standard|full]
+version: part of every key, so a run made with other domains is never reused); a job with a harness error and a private
+held-out seed are never stored. CLI (21.1): `python -m house_sim --check FILE [--ids ID ...] [--level quick|standard|full]
 [--battery all|none|B2,B3,...] [--mustpass all|none] [--modes own,eval] [--seeds S ...] [--heldout N] [--explain DIR]
 [--json OUT] [--workers N] [--no-cache]` (the schema-4 block of 21.2; exit status by the level's gates; `--seeds`,
-`--battery`, `--mustpass` other than `all` and `--modes own` are debugging runs that can never be HARDENED),
+`--battery`, `--mustpass` other than `all`, `--modes own`, `--heldout` other than 10, a `--gen` other than the
+spec's own and any check under `HOUSE_SIM_DOMAINS` are debugging runs that can never be HARDENED),
 `--draft-hardening FILE --ids ID [--out DRAFT.json]` (nothing written into the spec), `--verify [--level]` (schema 4
 defaults to `full`; `HOUSE_SIM_VERIFY_LEVEL`).
 
@@ -1745,7 +1760,8 @@ defaults to `full`; `HOUSE_SIM_VERIFY_LEVEL`).
 person or pet before it reads them: an unbound value (None, empty, not a string) or one that names nothing raises
 `PlanError("<skill>: <param> is unbound ...")` instead of a TypeError / KeyError (14.5). `PlanError.category`
 (set only on PlanErrors skills.py raises itself): `"argument"` (a binding that names nothing: a spec failure, 16.3)
-or `"route"` (a walk with no way through: a navigation failure); a refused step's PlanError carries none (its category
+or `"route"` (a walk with no way through: a navigation failure); the runner sets `"perception"` when a step names a
+thing the robot has not been shown; a refused step's PlanError carries none (its category
 is `runner.refusals[-1][1]`). `put(r, obj, dest, relation=None, spos=None, shelf=None, cell=None, orientation=None,
 grip=None, avoid=None, close=False)` opens (and unlocks with a held key) a closed destination and the closed
 containers around it, sets a two-handed load down when it needs a free hand, and with `close=True` closes and relocks

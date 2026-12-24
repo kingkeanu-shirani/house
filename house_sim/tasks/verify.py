@@ -75,10 +75,12 @@ unchanged for schema 2 and 3):
       into one): the core trials then run again with it (record "lookahead")
   S5  the public and must-pass batteries (WP6, house_sim/tasks/battery: battery.run / battery.mustpass; recorded
       "not run" until it is installed: a test that did not happen is not a pass, P4)
-  S6  the variation requirements of 9.3 over V (variation); the 200-build audits are WP6's battery.audit
+  S6  the variation requirements of 9.3 over V (variation) and, at the full level, WP6's 200-build audits
+      (battery.audit): their errors are G5's
   S7  held-out (full level): the core trial on every public held-out seed (seeds.heldout_public, plus up to 2
       house-feature seeds) in eval-geom, infeasible seeds replaced, skill debt classified (16.3), the tolerances of
-      16.4; the private held-out seeds (private.heldout) replace them when a split key is present
+      16.4; the private held-out seeds (private.heldout) replace them when a split key is present (never through the
+      run cache)
   S7p the private battery (WP6, with the salt of tasks/private.py); "not run (no split key)" without the key
   S8  escapes (tasks/escapes.py price: owner rows signed under the split key, agent rows from logged review
       sessions, the proposal's category), WP8's dynamic lints (facts that cannot be computed, or lints that raise,
@@ -103,11 +105,11 @@ from concurrent.futures import ProcessPoolExecutor
 
 from ..kernel import camera as camera_mod
 from ..kernel.errors import SpecError
-from ..kernel.plugins import load_domains
+from ..kernel.plugins import enabled_domains, load_domains
 from ..kernel.predicates import digest
 from ..kernel.predicates import check
 from .runner import PlanError, Runner, build, make_env, run_plan, runner_made
-from .spec import VAR, expand, schema_of, substitute
+from .spec import VAR, expand, labelled_items, schema_of, substitute
 
 SEEDS = (0, 1, 2, 41, 97)
 WRONG_LABELS_MAX = 40       # failure labels kept per wrong plan (sorted; a longer list notes how many were cut)
@@ -137,12 +139,17 @@ class WrongPlanRunner(Runner):
     with the head camera's pose and per-step logs, robot.view, as bookkeeping: the coverage fuzz's rule). Perception,
     communication, cognitive and control actions are carried out by succeeding. What a step changed is computed only
     for physical steps until the plan has acted (it costs a diff of the step's journal). The runner's own commands to
-    bring a thing a step names into view (runner_made) are not the plan's actions: they count in neither."""
+    bring a thing a step names into view (runner_made) are not the plan's actions: they count in neither. A skill
+    that stopped by itself (Runner._gave_up) was attempted."""
 
     def __init__(self, env, bindings):
         super().__init__(env, bindings, strict=False)
         self.attempted = 0
         self.acted = False
+
+    def _gave_up(self, name, exc):
+        super()._gave_up(name, exc)
+        self.attempted += 1
 
     def _command(self, action, expect, target, destination, args):
         if self.perceiving:
@@ -1235,7 +1242,8 @@ def idle_rollout(env, task, horizon_s=None):
         default = budget / max(1, len(phases))
         t = start
         for phase in phases:
-            t += float((phase.get("budget") or {}).get("time_s", default))
+            t += float((phase.get("start") or {}).get("gap_s", 0.0) or 0.0) + float(
+                (phase.get("budget") or {}).get("time_s", default))
             phase_ends.append(t)
     next_proj, next_sample = start + interval, start + sample_every
     samples, passes, unconfirmed = 0, [], []
@@ -1258,6 +1266,7 @@ def idle_rollout(env, task, horizon_s=None):
             active = env._phases.active() if phases else None
             if active is not None:
                 env.phase_done()
+        now = float(env.world.s.get("time_s", 0.0) or 0.0)      # the gap before the next phase has passed
         if now >= next_proj - 1e-9 and now < end - 1e-9:
             projections.add(counterfactual.project(env.world.s))
             while next_proj <= now + 1e-9:
@@ -1342,7 +1351,14 @@ def _finish(env, task, mode, branch_diff=None):
         if labels:
             result["failures"] = list(result.get("failures") or []) + [l for l in labels
                                                                        if l not in (result.get("failures") or [])]
-            result["success"] = False
+            fail_result(result)
+    return result
+
+
+def fail_result(result):
+    """Fail an evaluation by a rule outside the evaluator: its score loses the success point and keeps its penalties."""
+    if result.get("success"):
+        result.update(success=False, score=round(float(result.get("score", 1.0)) - 1.0, 4))
     return result
 
 
@@ -1496,6 +1512,7 @@ def wrong_run(config, task, oracle, seed, mode, item, idle, branch_diff=None, pl
     malformed = [(a, m) for a, _, m, bad in runner.refusals if bad]
     if malformed:
         rec["malformed"] = "{}: {}".format(malformed[0][0], malformed[0][1])[:300]
+    rec["carried_out"] = sum(1 for e in runner.trace or () if e.get("ok") and not runner_made(e))
     try:
         result = _finish(env, task, mode, branch_diff)
     except Exception as exc2:               # noqa: BLE001
@@ -1532,16 +1549,18 @@ def _unrealised_mistakes(rec, item):
 def judge_wrong(rec, item, said=(), bindings=None):
     """Apply 14.3 to a wrong-plan record (wrong_run) for the plan's current expect: 1. ran fully -- no exception,
     every top-level step reached, a refused step only in mistake (or any, when expect has a strict: pattern), none
-    refused for its form, and every mistake step carried out (a mistake step refused for anything but a strict block
-    the plan expects is unrealised: _unrealised_mistakes); 2. fails; 3. for its reason -- an expect pattern (the
-    seed's bindings substituted) matches a failure or unmet label; 4. specific (expect_problems); 5. not on the budget
-    alone unless expect_budget. With an attribution run recorded (rec["attribution"]: w''s failures and unmet labels),
-    attributed = none of the labels that matched expect appears for w' (14.4). Sets ran, matched, matched_labels,
-    for_reason, expect_problems, attributed, ok; returns rec."""
+    refused for its form, every mistake step carried out (a mistake step refused for anything but a strict block
+    the plan expects is unrealised: _unrealised_mistakes) and some command carried out at all (a refusal the step
+    itself expects, "repeat": 0 and a phase_done without a phase are recorded as no refusal); 2. fails; 3. for its
+    reason -- an expect pattern (the seed's bindings substituted) matches a failure or unmet label; 4. specific
+    (expect_problems); 5. not on the budget alone unless expect_budget. With an attribution run recorded
+    (rec["attribution"]: w''s failures and unmet labels), attributed = w' ran to its end and none of the labels that
+    matched expect appears for it (14.4). Sets ran, matched, matched_labels, for_reason, expect_problems, attributed,
+    ok; returns rec."""
     for key in ("matched", "matched_labels", "for_reason", "expect_problems", "attributed", "ok", "unrealised"):
         rec.pop(key, None)
     if not rec.get("raised") and rec.get("error_class") in ("RefusedOutsideMistake", "MalformedStep",
-                                                            "UnrealisedMistake"):
+                                                            "UnrealisedMistake", "NeverActed"):
         for key in ("error_class", "error", "not_evidence"):
             rec.pop(key, None)
     ran = not rec.get("raised") and rec.get("steps_run") == rec.get("steps_total")
@@ -1568,6 +1587,11 @@ def judge_wrong(rec, item, said=(), bindings=None):
         rec["error_class"] = "MalformedStep"
         rec["error"] = rec["malformed"]
         rec["not_evidence"] = "a step refused for its form never reached the robot"
+    if ran and rec.get("carried_out") == 0 and not strict_expect:
+        ran = False
+        rec["error_class"] = "NeverActed"
+        rec["error"] = "no command of the plan was carried out"
+        rec["not_evidence"] = "the robot did nothing: the plan ends like the idle check and tests nothing (14.3 rule 1)"
     rec["ran"] = ran
     problems = expect_problems(item)
     if problems:
@@ -1583,7 +1607,7 @@ def judge_wrong(rec, item, said=(), bindings=None):
         canon = canonical_labels(attribution.get("failures"), attribution.get("unmet"), said)
         leaked = sorted(set(behind) & canon)
         attribution["leaked"] = leaked
-        rec["attributed"] = bool(rec["ok"]) and not leaked
+        rec["attributed"] = bool(rec["ok"]) and not leaked and not attribution.get("raised")
     return rec
 
 
@@ -1746,8 +1770,9 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
     rollout (B1 at every sample, the counterfactual projections), the strict reference with its trace, then -- once
     every reference ran, so the allowance (reference_resources: the references' largest use, or extras when given)
     and the branch diff set are known -- every applicable wrong plan (and its attribution run w'
-    with attribution=True, 14.4). baselines: the survey and search baselines (17); trim: the minimal-reference trim
-    (17). lookahead: the triggered look-ahead in seconds (None: the spec's own). Returns {"trials": [...],
+    with attribution=True, 14.4; a plan restricted to the own mode is attributed there, no other mode runs it).
+    baselines: the survey and search baselines (17); trim: the minimal-reference trim (17). lookahead: the triggered
+    look-ahead in seconds (None: the spec's own). Returns {"trials": [...],
     "references": {seed: data for the budget and the battery}, "extras": the allowances used}."""
     from .runner import build
     perception, camera = mode_settings(mode)
@@ -1791,7 +1816,8 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
         except Exception as exc:            # noqa: BLE001  (recorded as evidence of failure)
             trial["error"] = "{}: {}".format(type(exc).__name__, exc)[:400]
             trial["trace"] = traceback.format_exc().splitlines()[-6:]
-            trial["infeasible"] = isinstance(exc, SpecError)
+            # 16.4: only a setup that cannot be built here; a built task violated at t = 0 is the spec's failure
+            trial["infeasible"] = isinstance(exc, SpecError) and "task_hash" not in trial
             if not isinstance(exc, SpecError):
                 trial["harness_error"] = True
         out["trials"].append(trial)
@@ -1841,8 +1867,9 @@ def mode_trials(spec, seeds, mode, gen=None, extras=None, attribution=False, bas
             rec["index"] = index
             if capture is not None:
                 capture[seed].setdefault("wrong", []).append(bad_env)
-            if attribution and not rec.get("raised") and rec.get("fails"):
-                # w' (14.4), in the evaluation mode only; run whatever the expect says, so a re-judge needs no run
+            if (attribution or item.get("modes") == [OWN]) and not rec.get("raised") and rec.get("fails"):
+                # w' (14.4), in the evaluation mode only (an own-only plan's in its own); run whatever the expect says,
+                # so a re-judge needs no run
                 fixed = attributed_plan(item, oracle["reference"])
                 again, _ = wrong_run(config, task, oracle, seed, mode, item, projections, diffs.get(seed),
                                      plan=fixed)
@@ -2204,7 +2231,7 @@ def variation(spec, mode_out):
     return out
 
 
-# ----- protect liveness (7.5, 7.6; the verifier's part until WP8's lint and WP6's probes land) -------------------
+# ----- protect liveness (7.5, 7.6) -------------------------------------------------------------------------------
 
 def _normalise_item(text):
     return re.sub(r"[^a-z0-9 ]+", "", str(text).lower()).strip()
@@ -2223,10 +2250,11 @@ def _ref_forms(ref, bindings):
     return ref
 
 
-def protect_record(spec, analysis, mode_outs):
-    """Protect items against the spec's protect_map (7.2, 7.5 rule 1) and their liveness from the verified wrong plans
-    (7.6 source a; battery runs and probes are WP6's sources b and c): {"items", "mapped", "live", "waived",
-    "unmapped", "duplicated", "unlive", "risk_unlive", "lint"}."""
+def protect_record(spec, analysis, mode_outs, proven=None):
+    """Protect items against the spec's protect_map (7.2, 7.5 rule 1) and their liveness (7.6) from the verified wrong
+    plans (source a) and proven, the references the battery's realised runs and probes raised (sources b and c:
+    battery.run's "protect_live"; None: it did not run): {"items", "mapped", "live", "waived", "unmapped",
+    "duplicated", "unlive", "risk_unlive", "live_refs": the references shown to bite, "lint"}."""
     items = [i for i in (analysis or {}).get("protect") or () if isinstance(i, str)]
     mapping = [m for m in spec.get("protect_map") or () if isinstance(m, dict)]
     by_text = {}
@@ -2244,6 +2272,13 @@ def protect_record(spec, analysis, mode_outs):
                     # the trial's said labels: an unmet said item reads said:<label>, a protect reference 7.3 allows
                     runs.append((bindings, canonical_labels(w.get("failures"), w.get("unmet"),
                                                             trial.get("said_labels"))))
+    refs = {r.split("@", 1)[0] for m in mapping for r in m.get("by") or () if isinstance(r, str)}
+    live_refs = refs & set(proven or ())
+    for bindings, canon in runs:
+        for ref in sorted(refs - live_refs):
+            form = _ref_forms(ref, bindings)
+            if form and pattern_matches(form, canon):
+                live_refs.add(ref)
     live, unlive = [], []
     for item in items:
         maps = by_text.get(_normalise_item(item)) or []
@@ -2254,16 +2289,7 @@ def protect_record(spec, analysis, mode_outs):
         if not checkable:
             live.append(item)       # flag-only items are not checked for liveness (7.6)
             continue
-        hit = False
-        for bindings, canon in runs:
-            for ref in checkable:
-                form = _ref_forms(ref, bindings)
-                if form and pattern_matches(form, canon):
-                    hit = True
-                    break
-            if hit:
-                break
-        (live if hit else unlive).append(item)
+        (live if any(r.split("@", 1)[0] in live_refs for r in checkable) else unlive).append(item)
     lint = []
     if unmapped:
         lint.append("L-PROTECT: {} protect item(s) unmapped: {}".format(len(unmapped), "; ".join(unmapped[:4])))
@@ -2272,8 +2298,9 @@ def protect_record(spec, analysis, mode_outs):
     risk = (analysis or {}).get("risk") or 0
     return {"items": len(items), "mapped": len(items) - len(unmapped), "live": len(live), "waived": len(waived),
             "unmapped": unmapped, "duplicated": duplicated, "unlive": unlive,
-            "risk_unlive": bool(unlive) and isinstance(risk, (int, float)) and risk >= 2, "lint": lint,
-            "sources": "wrong plans (battery and probes: WP6)"}
+            "risk_unlive": bool(unlive) and isinstance(risk, (int, float)) and risk >= 2,
+            "live_refs": sorted(live_refs), "lint": lint,
+            "sources": "wrong plans" + ("" if proven is None else ", battery runs and probes")}
 
 
 # ----- static checks of S0 ---------------------------------------------------------------------------------------
@@ -2369,36 +2396,81 @@ def escape_facts(spec, analysis, mode_outs, expected, lookahead_triggered):
         for trial in out.get("trials") or ():
             for c in (trial.get("reference") or {}).get("consumed") or ():
                 proposed.add(str(c.get("label", "")).split(":")[-1])
+    from .escapes import _obj, _seq, variant_views
     from .runner import unwrap_labelled
     from ..kernel.evaluation import _entity_reads
-    bare, labels = unwrap_labelled(full.get("success") or [], "success")
-    no_state = bool(bare) and not any(_state_kind(rule) for rule in bare) and "B2" in set(expected)
+    # the base's own success list, and all of them together (a branch spec keeps its predicates in the variants)
+    lists = [unwrap_labelled(_seq(scope.get("success")), "success")[0] for scope in variant_views(full)]
+    no_state = "B2" in set(expected) and any(rules and not any(_state_kind(rule) for rule in rules)
+                                             for rules in (lists[0], [rule for bare in lists for rule in bare]))
     classes = {"never_touch_changes": set(), "restore_changes": set(), "valuable_selectors": set()}
     for out in mode_outs:
         for ref in (out.get("references") or {}).values():
             for key in classes:
                 classes[key].update((ref.get("envelope_classes") or {}).get(key) or ())
-    # an absent_ok label is free when every protective subject of its predicate is consumed or delivered as a target
-    envelope = full.get("envelope") or {}
-    freed = set()
-    for table in (envelope.get("consume"), envelope.get("deliver")):
-        selectors = table if isinstance(table, list) else list((table or {}).keys())
-        for selector in selectors:
-            freed.update(VAR.findall(selector) if isinstance(selector, str) else ())
-    covered = []
-    for label, rule in zip(labels, bare):
-        if label is None:
-            continue
-        subjects = {VAR.fullmatch(eid).group(1) for eid, protective in _entity_reads(rule)
-                    if protective and VAR.fullmatch(eid)}
-        if subjects and subjects <= (freed & set(targets)):
-            covered.append(label)
+    # an absent_ok label is free when, in every variant that declares it, each protective subject of its predicate is
+    # consumed or delivered as a target
+    covered, uncovered = set(), set()
+    for scope in variant_views(full):
+        envelope = _obj(scope.get("envelope"))
+        freed = set()
+        for table in (envelope.get("consume"), envelope.get("deliver")):
+            selectors = table if isinstance(table, list) else list((table or {}).keys())
+            for selector in selectors:
+                freed.update(VAR.findall(selector) if isinstance(selector, str) else ())
+        rules = {label: rule for label, rule in labelled_items(_seq(scope.get("success"))) if isinstance(label, str)}
+        for label in (name for name in _seq(scope.get("absent_ok")) if isinstance(name, str)):
+            subjects = {VAR.fullmatch(eid).group(1) for eid, protective in _entity_reads(rules.get(label))
+                        if protective and VAR.fullmatch(eid)}
+            (covered if subjects and subjects <= (freed & set(targets)) else uncovered).add(label)
     return {"targets": targets, "lookahead_triggered": bool(lookahead_triggered),
             "process_proposed": sorted(proposed), "no_state_label": no_state,
             "never_touch_changes": sorted(classes["never_touch_changes"]),
-            "restore_changes": sorted(classes["restore_changes"]), "absent_ok_covered": covered,
+            "restore_changes": sorted(classes["restore_changes"]), "absent_ok_covered": sorted(covered - uncovered),
             "valuable_selectors": sorted(classes["valuable_selectors"]) if mode_outs else None,
-            "scene_exception": bool(full.get("scene_exception"))}
+            "scene_exception": any(scope.get("scene_exception") for scope in variant_views(full))}
+
+
+def _policy_of(run):
+    """A battery run's policy id without its seed (10.7)."""
+    return str(run.get("id")).split("@")[0]
+
+
+def _budget_only(record):
+    """The battery policies some run of which was caught by nothing but the budget (18: a point each)."""
+    return sorted({_policy_of(r) for r in (record.get("battery") or {}).get("runs") or ()
+                   if r.get("outcome") == "fails" and list(r.get("accepted") or ()) == ["budget"]})
+
+
+def _dormant_exemptions(full, record):
+    """10.7: the proposed exemptions the batteries no longer need -- every run of the battery policy fails or is
+    blocked, of the must-pass variant passes, and none excuses a private run -- which cost nothing and do not count
+    against the limit."""
+    from .escapes import variant_views
+    out = set()
+    for key, stage, met in (("battery_exempt", "battery", {"fails", "blocked"}),
+                            ("mustpass_exempt", "mustpass", {"passes"})):
+        outcomes = {}
+        for run in (record.get(stage) or {}).get("runs") or ():
+            outcomes.setdefault(_policy_of(run), set()).add(run.get("outcome"))
+        for scope in variant_views(full) if outcomes else ():
+            out |= {item["policy"] for item in scope.get(key) or () if outcomes.get(item["policy"], {None}) <= met}
+    used = {r["exempt"] for name in ("private_battery", "private_mustpass")
+            for r in (record.get(name) or {}).get("runs") or () if r.get("exempt")}
+    return sorted(out - used)
+
+
+def _scene_randomised(full, dynamic, expected):
+    """c_random's facts for a spec without answers (19.1): whether a success role has a look-alike group on V (unknown:
+    yes), whether the setup shuffles a placement (arrange in its default order, shuffle), whether the entry expects a
+    group (B4)."""
+    from .escapes import variant_views
+    ops = [op for scope in variant_views(full) for op in scope.get("setup") or () if isinstance(op, dict)]
+    return {"groups": dynamic is None or any(int(size or 0) >= 2 for sizes in (dynamic.get("scene") or {}).values()
+                                             for size in sizes.values()),
+            "shuffled": any(op.get("op") == "shuffle" or (op.get("op") == "arrange" and
+                                                          op.get("order", "shuffled") == "shuffled") for op in ops),
+            "expects_group": "B4" in expected}
 
 
 # ----- the orchestrator (5.1) ------------------------------------------------------------------------------------
@@ -2425,8 +2497,8 @@ def _mode_job(args):
             return hit
     out = mode_trials(spec, seeds, mode, gen=gen, extras=extras, attribution=attribution, baselines=baselines,
                       trim=trim, lookahead=lookahead)
-    out["cpu_s"] = round(time.process_time() - started, 3)
-    if k is not None:
+    out["cpu_s"] = out["run_cpu_s"] = round(time.process_time() - started, 3)       # a hit keeps what the run took
+    if k is not None and not _harness_errors([out]):        # a machine that ran out of memory is not the spec's result
         runcache.put(k, out, None if cache is True else cache)
     return out
 
@@ -2591,8 +2663,9 @@ def _heldout_record(out, public, infeasible, n_wanted):
             charged = None if ref.get("spec_error") else _skill_debt(ref.get("trace"), ref.get("refusals"),
                                                                      ref.get("error_category"))
             (debt if charged else ref_fail).append({"seed": trial["seed"], "charged_to": charged,
-                                                    "why": str(ref.get("error") or ref.get("failures"))[:200]})
-        if not trial.get("idle_fails"):
+                                                    "why": str(trial.get("error") or ref.get("error") or
+                                                               ref.get("failures"))[:200]})
+        if trial.get("initial_fails") is False or not trial.get("idle_fails"):
             passes += 1
         passes += sum(1 for w in trial.get("wrong") or () if not w.get("ok"))
     n = len(feasible)
@@ -2607,8 +2680,9 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
                     workers=None, gen=None, key=None, check_log=True, log_root=None, progress=None, cache=False,
                     explain=None):
     """Verify a schema-4 spec at a level (5.1, 5.3): quick S0-S4, standard S0-S6, full S0-S8. Returns the evidence
-    record v2 (21.3) with "passed" = the level's gates (strength.level_passes). seeds, modes, battery or mustpass
-    other than the defaults are for debugging: the record lists them under "debug" and is never HARDENED."""
+    record v2 (21.3) with "passed" = the level's gates (strength.level_passes). seeds, modes, battery, mustpass or
+    heldout other than the defaults, a gen other than the spec's own and HOUSE_SIM_DOMAINS are for debugging: the record
+    lists them under "debug" and is never HARDENED."""
     from . import checklog, escapes as escapes_mod, private as private_mod, seeds as seeds_mod, strength
     if level not in LEVELS:
         raise ValueError("level is one of {}".format(", ".join(LEVELS)))
@@ -2631,6 +2705,13 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
         debug.append("--battery")
     if mustpass != "all":
         debug.append("--mustpass")
+    if heldout and heldout != seeds_mod.HELDOUT_N:
+        debug.append("--heldout")
+    if gen is not None and any(escapes_mod._obj(scope.get("house")).get("gen", 2) != gen
+                               for scope in escapes_mod.variant_views(full)):
+        debug.append("--gen")
+    if enabled_domains() is not None:       # the other domains' systems and invariants never ran
+        debug.append("HOUSE_SIM_DOMAINS")
     if debug:
         record["debug"] = debug
     # S0
@@ -2666,6 +2747,8 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     if progress:
         progress("core trials: {} job(s) over {} seed(s) and modes {}".format(len(jobs), len(V), run_modes))
     outs = _run_jobs(jobs, workers)
+    # 22.6: what the core trials took counts towards the battery's CPU cap, the same whether they ran or came cached
+    core_cpu = cpu["S1"] + sum(out.get("run_cpu_s", 0.0) for out in outs)
     # 6.10: the look-ahead also triggers when a reference run opened or operated a restore-class appliance (its
     # writes and trace: a fetch from the fridge opens it although no plan step names it); the plan-text check of
     # _lookahead_s only spares this re-run when it already saw it
@@ -2681,6 +2764,7 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
                 progress("look-ahead triggered by the reference ({}): core trials again with {} s".format(
                     ", ".join(operated[:4]), int(lookahead)))
             outs = _run_jobs(jobs, workers)
+            core_cpu += sum(out.get("run_cpu_s", 0.0) for out in outs)
     record["lookahead"] = {"s": lookahead, "triggered": bool(triggered), "operated": operated}
     merged = {}
     for out in outs:
@@ -2713,14 +2797,18 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     dynamic, notes = dynamic_facts(spec, V, gen, cover, record["budget"], mode_outs, triggered)
     record["lint"].extend(notes)
     record["_dynamic"] = dynamic
-    record["randomisation"] = {"answers": variation(spec, geo), "b5a_discordant_failure_share": None,
-                               "basis": "V (the 200-build audits are WP6's)"}
+    record["randomisation"] = {"answers": variation(spec, geo), "b5a_discordant_failure_share": None, "basis": "V"}
+    if not record["randomisation"]["answers"]:
+        record["randomisation"].update(_scene_randomised(full, dynamic, expected))
     record["attribution"] = {"counterfactual_charges_on_reference": sum(
         len((t.get("reference") or {}).get("envelope_violations") or ()) for o in mode_outs
         for t in o.get("trials") or ())}
     stop = not record["core"]["ok"]
     # S5: the batteries (standard, full) -- WP6
     battery_mod = _battery_module()
+    builds = {"mode": EVAL_GEOM, "references": geo.get("references"), "extras": geo.get("extras"),
+              "budget": record["budget"], "expected": expected, "cpu_s": core_cpu,
+              "protect_live": record["protect"]["live_refs"]}
     record["battery"] = {"ran": False}
     record["mustpass"] = {"ran": False}
     if level in ("standard", "full") and not stop:
@@ -2729,13 +2817,14 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
             record["mustpass"]["why"] = record["battery"]["why"]
         elif battery != "none":
             t0 = time.process_time()
-            builds = {"mode": EVAL_GEOM, "references": geo.get("references"), "extras": geo.get("extras")}
             runs = battery_mod.run(spec, builds, geo.get("references"), V, EVAL_GEOM, level)
             record["battery"] = runs if isinstance(runs, dict) else {"ran": True, "runs": list(runs or ())}
             record["battery"].setdefault("ran", True)
             # c_random's factor (19.1): the battery's B5a discordant-failure share, None when B5a did not run
             record["randomisation"]["b5a_discordant_failure_share"] = record["battery"].get(
                 "b5a_discordant_failure_share")
+            record["guess"] = record["battery"].get("guess")            # c_guess (B11)
+            record["protect"] = protect_record(full, analysis, mode_outs, record["battery"].get("protect_live") or ())
             if mustpass != "none" and callable(getattr(battery_mod, "mustpass", None)):
                 mp = battery_mod.mustpass(spec, builds, geo.get("references"), V, EVAL_GEOM, level)
                 record["mustpass"] = mp if isinstance(mp, dict) else {"ran": True, "runs": list(mp or ())}
@@ -2747,7 +2836,15 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     # S6: audits (standard: variation only; full: the 200-build audits, WP6)
     if level == "full" and not stop and battery_mod is not None and callable(getattr(battery_mod, "audit", None)):
         t0 = time.process_time()
-        record["randomisation"]["audit"] = battery_mod.audit(spec, n=seeds_mod.AUDIT_N)
+        audit = record["randomisation"]["audit"] = battery_mod.audit(spec, n=seeds_mod.AUDIT_N)
+        record["lint"].extend(audit.get("lint") or ())                  # G5 (9.7)
+        if audit.get("ran"):
+            record["randomisation"]["basis"] = "the audit builds"
+        # what a constant answer or a fixed timer wins (19.4: the leaderboard's chance correction)
+        shares = [a["best_constant_share"] for a in (audit.get("answers") or {}).values()
+                  if a.get("best_constant_share") is not None]
+        shares += [e["best_share"] for e in (audit.get("exposure") or {}).values()]
+        record["randomisation"]["best_constant_share"] = max(shares) if shares else None
         cpu["S6"] = round(time.process_time() - t0, 3)
     variation_bad = [n for n, a in record["randomisation"]["answers"].items() if not a.get("ok")]
     if variation_bad:
@@ -2776,15 +2873,27 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
         actions = sorted({e.get("action") for r in geo_refs for e in r.get("trace") or ()})
         features = seeds_mod.feature_seeds(spec, seeds_mod.wanted_features(spec, floors, actions), exclude=chosen)
         H = chosen + features
-        extras = geo.get("extras")
-        jobs = [(spec, chunk, EVAL_GEOM, gen, extras, False, False, False, lookahead, cache)
-                for chunk in _split(H, max(1, workers or 1))]
-        houts = _run_jobs(jobs, workers)
-        hmerged = {"mode": EVAL_GEOM, "trials": [], "references": {}}
-        for out in houts:
-            hmerged["trials"].extend(out["trials"])
-            hmerged["references"].update(out.get("references") or {})
-        infeasible = [t["seed"] for t in hmerged["trials"] if t.get("infeasible")]
+        # the branch diff set spans every branch's references (15.3), so a spec with a branch answer runs its held-out
+        # seeds as one job, a replacement seed together with them; any other spec's split over the workers
+        branchy = any(isinstance(a, dict) and a.get("kind") == "branch"
+                      for scope in escapes_mod.variant_views(full) for a in (scope.get("answers") or {}).values())
+        houts = []
+
+        def held_out(chosen_seeds):
+            # the run cache lies in the repository: a private seed never goes there (12.3)
+            parts = 1 if branchy else max(1, workers or 1)
+            jobs = [(spec, chunk, EVAL_GEOM, gen, geo.get("extras"), False, False, False, lookahead,
+                     cache if public else None) for chunk in _split(chosen_seeds, parts)]
+            outs = _run_jobs(jobs, workers)
+            houts.extend(outs)
+            # in the seeds' order, whatever the split: the record does not depend on --workers
+            return sorted((trial for out in outs for trial in out["trials"]),
+                          key=lambda trial: chosen_seeds.index(trial["seed"]))
+
+        def unbuilt(trials):
+            return [t["seed"] for t in trials if t.get("infeasible")]
+        hmerged = {"mode": EVAL_GEOM, "trials": held_out(H)}
+        infeasible = unbuilt(hmerged["trials"])
         if infeasible:
             # an infeasible seed is replaced by the next derived seed (16.4)
             more_stream = private_mod.heldout_stream(spec, key, shash) if not public else \
@@ -2792,10 +2901,8 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
             extra_seeds = seeds_mod.select_heldout(more_stream, cid, n_variants, n=len(infeasible),
                                                    skip=set(H))
             if extra_seeds:
-                for out in _run_jobs([(spec, extra_seeds, EVAL_GEOM, gen, extras, False, False, False,
-                                       lookahead, cache)], workers):
-                    hmerged["trials"].extend(out["trials"])
-        held = _heldout_record(hmerged, public, infeasible, len(H))
+                hmerged["trials"] = held_out(H + extra_seeds) if branchy else hmerged["trials"] + held_out(extra_seeds)
+        held = _heldout_record(hmerged, public, unbuilt(hmerged["trials"]), len(H))     # the replacements count too
         held["features"] = features
         held["rolls_public"] = checklog.heldout_rolls(cid, log_root)
         errors = _harness_errors([hmerged])
@@ -2826,7 +2933,8 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
         if priv_salt is not None:
             if battery_mod is not None and callable(getattr(battery_mod, "private", None)):
                 t0 = time.process_time()
-                private = battery_mod.private(spec, geo.get("references"), V, EVAL_GEOM, level, salt=priv_salt)
+                private = battery_mod.private(spec, geo.get("references"), V, EVAL_GEOM, level, salt=priv_salt,
+                                              builds=builds)
                 record["private"].update({"ran": True, "status": "ran", "summary": private_mod.public_summary(
                     (private or {}).get("results") or []), "details_digest": private_mod.details_digest(
                     (private or {}).get("results") or [])})
@@ -2837,6 +2945,17 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
                     record[name] = {"runs": [{k: v for k, v in r.items() if k in (
                         "family", "outcome", "label_class")} for r in (private or {}).get(rows) or ()
                         if isinstance(r, dict)]}
+                # a private twin is excused by the public policy's accepted exemption: PM.<variant> by the must-pass
+                # one (G8), P8.<cross | superset> by B8's (G3); the row names that policy, never the seed
+                accepted = escapes_mod.exemption_count(escapes_mod.price(full, record, key=key))
+                for name, rows, twin, public_id, kind, unmet in (
+                        ("private_mustpass", "mustpass_runs", "PM.", "", "mustpass", "fails"),
+                        ("private_battery", "runs", "P8.", "B8.", "battery", "passes")):
+                    for row, r in zip(record[name]["runs"], (private or {}).get(rows) or ()):
+                        policy = _policy_of(r)
+                        policy = public_id + policy[len(twin):] if policy.startswith(twin) else None
+                        if policy in accepted[kind] and row.get("outcome") == unmet:
+                            row["exempt"] = policy
                 record["private_battery"]["harness_errors"] = len(private_errors)
                 try:
                     private_mod.write_details(cid, [dict(r, stage="S7p") for r in (private or {}).get("results")
@@ -2856,7 +2975,8 @@ def _scrubbed(held):
     seed."""
     out = dict(held)
     for key in ("reference_failures", "skill_debt"):
-        out[key] = [{k: v for k, v in row.items() if k != "seed"} for row in held.get(key) or ()]
+        out[key] = [{k: v.replace(str(row["seed"]), "<seed>") if k == "why" else v for k, v in row.items()
+                     if k != "seed"} for row in held.get(key) or ()]
     out["infeasible"] = len(held.get("infeasible") or ())
     return out
 
@@ -2905,6 +3025,8 @@ def _close(record, spec, analysis, mode_outs, expected, triggered, cpu, started,
     from . import checklog, escapes as escapes_mod, strength
     full = expand(spec)
     record["escape_facts"] = escape_facts(full, analysis, mode_outs, expected, triggered)
+    record["escape_facts"]["budget_only_defense"] = _budget_only(record)
+    record["dormant_exemptions"] = _dormant_exemptions(full, record)
     record["escapes"] = escapes_mod.price(full, record, key=key)
     dynamic = record.pop("_dynamic", None)
     if dynamic is not None:

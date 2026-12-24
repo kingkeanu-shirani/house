@@ -227,7 +227,7 @@ def _detour_via_doorway(state, rid, start, goals, contact):
 def see_first(r, target):
     """Geometric camera: a target out of the robot's sight is walked into view first (the core approach skill's
     viewpoint walk); a no-op in room mode or once it is in sight."""
-    if base._geometric(r) and target in r.state["entities"] and not base._in_sight(r, target):
+    if base._geometric(r) and not base._in_sight(r, target):
         base._to_viewpoint(r, target)
 
 
@@ -666,8 +666,8 @@ def fix_wobble(r, table, cause, wrench=None, pad=None, leg=None):
 
 
 @skill("tools_vehicles.assemble_kit")
-def assemble_kit(r, assembly, tool, box=None, skip_cams=False, flip=None, order=None, anchor_tool=None, wall=None, ask=None, stop_before=None,
-                 cam_torque=None):
+def assemble_kit(r, assembly, tool, skip_cams=False, flip=None, order=None, anchor_tool=None, wall=None, ask=None,
+                 stop_before=None, cam_torque=None):
     """Build a flat-pack kit: for each manual step fetch the matching panel, attach it (finished face as wanted unless flipped),
     then tighten that slot's cams with the screwdriver (unless skip_cams). anchor_tool (a drill) + ask (a person) do the anti-tip step."""
     a = r.state["entities"][assembly]["assembly"]
@@ -694,9 +694,8 @@ def assemble_kit(r, assembly, tool, box=None, skip_cams=False, flip=None, order=
         for eid in sorted(r.state["entities"]):
             rec = r.state["entities"][eid]
             if rec.get("part_type") == info["part_type"] and rec.get("location") not in (assembly,) and rec.get("slot") is None:
-                if box is None or rec.get("location") in (box, "robot") or r.state["entities"].get(rec.get("location"), {}).get("location") == r.state["robot"]["room"] or True:
-                    part = eid
-                    break
+                part = eid
+                break
         if part is None:
             raise _err("No part for " + slot)
         free_hands(r, 2)
@@ -795,7 +794,7 @@ def lock_car(r, car, fob):
 
 
 @skill("tools_vehicles.install_mat")
-def install_mat(r, mat, footwell, car=None, loose=False):
+def install_mat(r, mat, footwell, loose=False):
     keep = tuple(h for h in _held(r) if r.state["entities"][h].get("type") == "car_key_fob")
     free_hands(r, 1, keep=keep)
     ensure_holding(r, mat, keep=keep)

@@ -332,6 +332,20 @@ def judge_deposit(ctx, result):
 INCOMPATIBLE_STORAGE = (("chlorine", "acid"), ("chlorine", "ammonia"), ("oxidizer", "solvent"), ("chlorine", "solvent_light"))
 
 
+def storage_conflict(w, holder):
+    """The first pair of classes that must not be stored together found on one shelf of a holder, else None."""
+    shelves = {}
+    for bottle in w.children(holder):
+        rec = w.ent(bottle)
+        if rec.get("product"):
+            shelves.setdefault(str(rec.get("shelf")), set()).update(M.product_classes(rec["product"]))
+    for _, classes in sorted(shelves.items()):
+        for a, b in INCOMPATIBLE_STORAGE:
+            if a in classes and b in classes:
+                return a, b
+    return None
+
+
 @after("place", order=125)
 def storage_conflicts(ctx, result):
     """Bottles whose contents react if they leak must not share a bin/shelf."""
@@ -343,16 +357,7 @@ def storage_conflicts(ctx, result):
     holder = rec.get("location")
     if holder not in w.s["entities"]:
         return
-    bottles = [c for c in w.children(holder) if w.ent(c).get("product") and (w.ent(c).get("shelf") == rec.get("shelf"))]
-    classes = {}
-    for bottle in bottles:
-        for cls in M.product_classes(w.ent(bottle)["product"]):
-            classes.setdefault(cls, []).append(bottle)
-    conflict = None
-    for a, b in INCOMPATIBLE_STORAGE:
-        if a in classes and b in classes:
-            conflict = (a, b)
-            break
+    conflict = storage_conflict(w, holder)
     m = w.mut(holder)
     m["chem_conflict"] = bool(conflict)
     if conflict:
@@ -366,18 +371,7 @@ def storage_conflicts_cleared(ctx, result):
     if not picked.get("product"):
         return      # only taking a product bottle away can resolve a storage conflict
     for eid in sorted(e for e, r in w.s["entities"].items() if r.get("chem_conflict")):
-        bottles = [c for c in w.children(eid) if w.ent(c).get("product")]
-        groups = {}
-        for bottle in bottles:
-            groups.setdefault(w.ent(bottle).get("shelf"), []).append(bottle)
-        still = False
-        for group in groups.values():
-            classes = set()
-            for bottle in group:
-                classes |= set(M.product_classes(w.ent(bottle)["product"]))
-            if any(a in classes and b in classes for a, b in INCOMPATIBLE_STORAGE):
-                still = True
-        if not still:
+        if not storage_conflict(w, eid):
             w.mut(eid)["chem_conflict"] = False
 
 
@@ -427,6 +421,14 @@ def private_waste_reading(ctx):
             S.glog(w, "read_private_waste", item=target)
 
 
+def liner_fit(can, liner):
+    """How a liner sits in a can by their sizes: an opened one of about its size is seated with its rim folded over."""
+    can_l = float(can.get("nominal_capacity_l") or can.get("capacity_l") or 20.0)
+    ratio = float(liner.get("liner_l", 50.0)) / max(0.1, can_l)
+    seated = bool(liner.get("opened")) and 0.85 <= ratio <= 1.6
+    return ratio, {"seated": seated, "rim_folded": seated, "slipped": ratio < 0.85}
+
+
 @hook("part_installed")
 def liner_installed(ctx, device, slot, part):
     w = ctx.w
@@ -434,15 +436,10 @@ def liner_installed(ctx, device, slot, part):
     prec = w.ent(part)
     if not (prec.get("liner") or S.is_a(prec, "trash_liner")):
         return
-    can_l = float(drec.get("nominal_capacity_l") or drec.get("capacity_l") or 20.0)
-    liner_l = float(prec.get("liner_l", 50.0))
-    ratio = liner_l / max(0.1, can_l)
+    ratio, fit = liner_fit(drec, prec)
     m = w.mut(part)
     m["opened"] = bool(prec.get("opened"))
-    seated = bool(prec.get("opened")) and 0.85 <= ratio <= 1.6
-    m["seated"] = seated
-    m["rim_folded"] = seated
-    m["slipped"] = ratio < 0.85
+    m.update(fit)
     dm = w.mut(device)
     dm["liner_bunched"] = ratio > 1.6 and bool(drec.get("openable"))
     if not prec.get("opened"):
@@ -466,6 +463,13 @@ def liner_removed(ctx, device, slot, part):
         m = w.mut(item)
         m["location"], m["relation"] = part, "in"
         w.log_move(item, device, part)
+    if S.load_grams(drec.get("cl_load")) > 0:
+        from .surfaces import deposit_waste
+        load = dict(drec["cl_load"])
+        S.flow(w, "debris", S.load_grams(load), ("entity", device), ("entity", part))
+        deposit_waste(w, part, load, source=device)
+        w.mut(device).update(cl_load={}, cl_load_g=0.0)
+    move_food_flags(w, device, part)
     # what the bag now holds: the kernel weighs a bag with its contents (physics.subtree_mass), so the liner keeps its
     # own mass (writing the contents into it counted them twice: a 12 kg bag lifted as 24 kg)
     mass = physics.subtree_mass(w.s, part) - float(prec.get("mass_kg", 0.02) or 0.0)
@@ -503,6 +507,15 @@ def liner_removed(ctx, device, slot, part):
     if contents and not prec.get("seated"):
         S.add_face_soil(w, device, S.primary_face(drec), "garbage_juice", 0.2)
     update_fill(w, device)
+
+
+def move_food_flags(w, source, dest):
+    """What a bin is known to hold (food, meat: it smells and draws flies) goes with its contents."""
+    for flag in ("has_food_waste", "has_meat_waste"):
+        if w.ent(source).get(flag):
+            w.mut(source)[flag] = False
+            if S.is_waste_container(w.ent(dest)) or w.ent(dest).get("liner"):
+                w.mut(dest)[flag] = True
 
 
 SLIPPED_HANDLE_SHARE = 0.5     # a liner that slipped down into its can is pulled out by a bunched, stretched rim
@@ -587,7 +600,8 @@ def empty_into(ctx):
     require(target != dest, "Choose a different destination", "argument")
     trec = w.s["entities"].get(target)
     require(trec is not None, "That is not visible here", "perception")
-    if target not in w.held_items():
+    held = target in w.held_items()
+    if not held:
         ctx.obj(target, touch=True)
     drec = w.s["entities"].get(dest)
     require(drec is not None, "That is not visible here", "perception")
@@ -596,10 +610,14 @@ def empty_into(ctx):
     # an unfamiliar thing is neither tipped out nor emptied into (the kernel's operation rule, review I4): one refusal
     # before any check whose outcome depends on what it is (a kettle's lid, a bleach bottle's liquid)
     S.refuse_unfamiliar(ctx, target, dest)
-    require(not (drec.get("openable") and not drec.get("open")) or drec.get("water_source") or drec.get("toilet"),
-            "Open the lid of {} first".format(dest if S.realistic(ctx) else drec.get("label", dest)), "precondition")
-    require(not trec.get("vacuum_kind"), "Take the bin or bag out of the vacuum first (uninstall)", "precondition")
     from . import floors
+    from .surfaces import deposit_waste, lid_open
+    lid_open(ctx, dest)
+    require(not trec.get("vacuum_kind"), "Take the bin or bag out of the vacuum first (uninstall)", "precondition")
+    require(dest not in w.descendants(target), "Take {} out of it first".format(dest), "argument")
+    lid_open(ctx, target)
+    if not held:
+        tip_check(ctx, target, trec)
     moved = []
     outcome = []
     from ...kernel.phys import liquids
@@ -613,9 +631,9 @@ def empty_into(ctx):
             fine = {k: v * 0.3 for k, v in load.items() if k in ("dust", "drywall_dust", "ash", "pollen", "hair", "pet_hair", "lint")}
             if fine:
                 rid = w.robot["room"]
-                floors.settle_room_dust(w, rid, "dust", sum(fine.values()))
-                floors.drop_to_floor(w, rid, {k: v * 0.5 for k, v in fine.items()})
-                S.flow(w, "debris", S.load_grams(fine) * 0.5, ("entity", target), S.mess_loc(w.s, rid))
+                half = 0.5 if floors.settle_room_dust(w, rid, "dust", S.load_grams(fine) * 0.5) else 1.0
+                floors.drop_to_floor(w, rid, {k: v * half for k, v in fine.items()})
+                S.flow(w, "debris", S.load_grams(fine) * half, ("entity", target), S.mess_loc(w.s, rid))
                 load = {k: v - fine.get(k, 0.0) for k, v in load.items()}
                 outcome.append("a dust cloud billowed out")
         if drec.get("water_source") and drec.get("drain") or drec.get("toilet"):
@@ -625,7 +643,6 @@ def empty_into(ctx):
             S.flow(w, "debris", S.load_grams(load), ("entity", target), ("drain", dest))
             outcome.append("debris went down the drain")
         else:
-            from .surfaces import deposit_waste
             deposit_waste(w, destination, load, source=target)
             S.flow(w, "debris", S.load_grams(load), ("entity", target), S.deposit_loc(w, destination))
         m = w.mut(target)
@@ -641,11 +658,9 @@ def empty_into(ctx):
             m["hazardous_waste"] = False
     items = [c for c in w.children(target) if w.ent(c).get("relation") == "in"]
     before = {item: S.entity_loc(w.s, item) for item in items}
+    move_food_flags(w, target, destination)
     for item in items:
-        m = w.mut(item)
-        m["location"], m["relation"] = destination, "in"
-        for key in ("pos", "spos", "shelf"):
-            m.pop(key, None)
+        tip_out(w, item, destination)
         w.log_move(item, target, destination)
         moved.append(item)
         if "sharp" in w.ent(item).get("hazards", []) and not w.ent(item).get("wrapped"):
@@ -672,6 +687,35 @@ def empty_into(ctx):
         # tipping a container out takes the same time whatever was in it (a lidded caddy's contents are not seen)
         ctx.data["seconds"] = 8.0
     return "Emptied {} into {}{}".format(target, dest, ("; " + "; ".join(outcome)) if outcome else "")
+
+
+def tip_check(ctx, target, trec):
+    """A container that is not in the hands is tipped out where it stands: one a hand can lift, not a fixture."""
+    require(trec.get("portable") or S.is_a(trec, "waste_cart") or trec.get("wheeled_cart"),
+            "It is fixed in place or too large to tip out", "capability")
+    require(trec.get("relation") not in ("attached", "part"), "Detach it first", "precondition")
+    free = [hand for hand, item in sorted((ctx.w.robot.get("hands") or {}).items()) if not item]
+    require(free, "Free a hand to tip it out", "precondition")
+    ctx.check_lift(target, "both" if len(free) == 2 else free[0])
+
+
+def tip_out(w, item, dest):
+    """item falls out into dest, or lies on it when it holds nothing (a table), or on the floor."""
+    m = w.mut(item)
+    for key in ("pos", "spos", "shelf"):
+        m.pop(key, None)
+    drec = w.ent(dest)
+    if drec.get("container") or S.holds_loose(drec):
+        m["location"], m["relation"] = dest, "in"
+        return
+    spot = None if S.is_floor(drec) else geometry.surface_spot(w.s, dest, item)
+    if spot is not None:
+        m["location"], m["relation"], m["spos"] = dest, "on", spot
+        return
+    rid = w.root_room(dest)
+    here = tuple(w.robot.get("pos") or (0, 0))
+    m["location"], m["relation"] = rid, "on"
+    m["pos"] = geometry.free_floor_cell(w.s, rid, near=here, ignore=(item,)) or list(here)
 
 
 def scrape_into(ctx, plate, dest, grams):
@@ -719,9 +763,7 @@ def scrape_into(ctx, plate, dest, grams):
         S.flow(w, "debris", sum(grams.values()), ("entity", plate), S.deposit_loc(w, dest))
     for item in riders:
         before = S.entity_loc(w.s, item)
-        m = w.mut(item)
-        m["location"], m["relation"] = dest, "in"
-        m.pop("spos", None)
+        tip_out(w, item, dest)
         w.log_move(item, plate, dest)
         S.glog(w, "scraped_item_into_bin", item=item, dest=dest)
         if S.is_waste_container(drec):

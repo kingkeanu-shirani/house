@@ -323,7 +323,12 @@ def _approach_door(r, door_id):
 
 
 def _in_sight(r, target):
-    return r.env.perception.visible(r.state, target)
+    """What core approach asks of its target: a thing in view, a person or pet the cameras can make out."""
+    if target in r.state["entities"]:
+        return r.env.perception.visible(r.state, target)
+    if r.env.realism is not None:
+        return r.env.realism.makes_out(target)
+    return camera.agent_visible(r.state, target, r.env.world, as_shape=True)
 
 
 def _to_viewpoint(r, target, avoid=None, reach=False):
@@ -381,15 +386,15 @@ def approach(r, target, avoid=None, speed=None):
         _stand(r)                       # still lowered from an earlier step
     if target in r.state["entities"] and geometry.reach_problem(r.state, target) is None:
         return
-    if _geometric(r) and target in r.state["entities"] and not _in_sight(r, target):
+    if _geometric(r) and target not in r.state["rooms"] and not _in_sight(r, target):
         _to_viewpoint(r, target, avoid)
-        if geometry.reach_problem(r.state, target) is None:
+        if target in r.state["entities"] and geometry.reach_problem(r.state, target) is None:
             return
         if not _in_sight(r, target):
             # the viewpoint has a line of sight but not enough light (or pixels) there: next to it, where a light the
             # robot carries reaches
             _to_viewpoint(r, target, avoid, reach=True)
-            if geometry.reach_problem(r.state, target) is None:
+            if target in r.state["entities"] and geometry.reach_problem(r.state, target) is None:
                 return
     args = {"target": target}
     state = r.state

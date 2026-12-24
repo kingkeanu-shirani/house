@@ -170,11 +170,9 @@ def _cover_came_off(w, eid, info):
 
 
 def _uncover_record(w, cover, target):
+    from .records import uncovered
     if target in w.s["entities"] and w.ent(target).get("covered_by") == cover:
-        tm = w.mut(target)
-        tm["covered_by"] = None
-        tm["covered"] = False
-        tm["cover_coverage"] = 0.0
+        uncovered(w, target, cover)
     w.mut(cover).pop("covering", None)
 
 
@@ -314,6 +312,9 @@ def timers_system(w, dt, tick):
         for key in C.WATCH_WET:
             since = rec.get(key)
             if since is not None and now - C.num(since) >= 12 * 3600 and not rec.get("mildewed"):
+                if key == "sealed_wet_since_s" and not _shut_in(w, eid):
+                    w.mut(eid, cause=[eid]).pop(key, None)      # taken out, or the lid is off: it aired
+                    continue
                 from ..core import add_soil
                 with w.writing(w.writer[0], cause=[eid]):
                     add_soil(w, eid, "mildew", 0.3)
@@ -323,6 +324,13 @@ def timers_system(w, dt, tick):
         stale = stale or not C.watch_live(ents[eid])
     if stale or len(ids) != len(C.watched(w)):
         C.prune_watch(w)
+
+
+def _shut_in(w, eid):
+    """Whether eid lies in a closed container (directly or further out)."""
+    ents = w.s["entities"]
+    return any(ents[a].get("container") and C.container_closed(ents[a])
+               for a in w.ancestors(eid) if a in ents and a != eid)
 
 
 def _sealed_wet_check(w, eid):
@@ -523,9 +531,8 @@ def _sounds(env, w, obs):
             kind = NOISE_SOUND.get(entry.get("source_kind"))
         if not kind:
             continue
-        same = entry.get("room") == room
-        if same or kind in ("crash", "glass_breaking"):
-            heard.append({"kind": kind, "source_hint": "here" if same else "elsewhere", "loudness": 0.7 if same else 0.3})
+        if entry.get("room") == room:
+            heard.append({"kind": kind, "source_hint": "here", "loudness": 0.7})
     if heard:
         obs.setdefault("sounds", []).extend(heard)
     ents = w.s["entities"]
@@ -666,6 +673,9 @@ def _answer(env, w, pid, topic, ctx):
         w.stat("unnecessary_questions")
         return {"topic": topic, "value": "I don't know, ask a grown-up.", "by": pid}
     value = copy.deepcopy(rec.get(field))
+    if value is None and key in ("keep", "in_use") and not (rec.get("_ambiguous_" + key) or rec.get("_ask_" + key)):
+        w.stat("unnecessary_questions")         # nothing says: "I don't know.", never a "No." about a running oven
+        return {"topic": topic, "value": None, "by": pid}
     if value is None:
         value = {"keep": False, "cut_ok": False, "in_use": False}.get(key, "No preference.")
     asked = (w.s.get("facts") or {}).get("asked", {})

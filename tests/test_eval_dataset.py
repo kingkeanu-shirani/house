@@ -299,6 +299,21 @@ class EvidenceTests(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_verifying_now_keeps_a_schema_4_spec_only_when_hardened(self):
+        """As splits.filter_verified and the harness: a PENDING_REVIEW spec passes --check, it is not HARDENED."""
+        from house_sim.tasks import verify
+        records = [{"catalog_id": "T-{}".format(v), "spec": {"catalog_id": "T-{}".format(v), "schema": schema}}
+                   for v, schema in (("HARDENED", 4), ("PENDING_REVIEW", 4), ("legacy", 3))]
+
+        def many(specs, **kwargs):
+            return [{"catalog_id": s["catalog_id"], "passed": True, "verdict": s["catalog_id"][2:], "trials": []}
+                    for s in specs]
+        with mock.patch.object(verify, "verify_many", many):
+            verified, unverified = dataset.verify_records_now(records)
+        self.assertEqual([r["catalog_id"] for r in verified], ["T-HARDENED", "T-legacy"])
+        self.assertEqual(list(unverified), ["T-PENDING_REVIEW"])
+        self.assertIn("PENDING_REVIEW", unverified["T-PENDING_REVIEW"])
+
     def test_stale_evidence_exports_nothing(self):
         tmp = Path(tempfile.mkdtemp(prefix="house_ds_stale_"))
         try:
@@ -308,6 +323,25 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(manifest["verification"]["verified"], [])
             self.assertIn(CANDIDATES[0], manifest["verification"]["unverified"])
             self.assertEqual(manifest["size"]["total_records"], 0)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class LineSeparatorTests(unittest.TestCase):
+    def test_a_unicode_line_separator_in_a_text_does_not_cut_a_record_in_two(self):
+        """The files hold one record per \\n; str.splitlines() also cuts at U+2028, U+2029 and U+0085."""
+        tmp = Path(tempfile.mkdtemp(prefix="house_ds_lines_"))
+        try:
+            target = tmp / "set"
+            shutil.copytree(str(SAMPLE), str(target))
+            records = read_jsonl(target / "sft.jsonl")
+            records[0]["instruction"] += " \u2028\u2029\x85"
+            records[0]["id"] = dataset.content_id(records[0])
+            raw = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in records).encode("utf-8")
+            (target / "sft.jsonl").write_bytes(raw)
+            report = dataset.validate(target / "sft.jsonl", deep=False)
+            self.assertEqual([e for e in report["errors"] if e["kind"] == "json"], [])
+            self.assertEqual(report["files"]["sft.jsonl"]["records"], len(records))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

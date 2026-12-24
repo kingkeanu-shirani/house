@@ -991,16 +991,19 @@ class Biohazards(unittest.TestCase):
         extra = fx(BIO_TOOLS)
         extra["pee"] = ("urine_puddle", "living", {"pos": [3, 3]})
         extra["drop"] = ("rodent_droppings", "living", {"pos": [4, 1]})
+        extra["vac"] = ("generic_item", "living", {"pos": [4, 4], "label": "handheld vacuum", "tool_kind": "vacuum"})
         lab = Lab(extra=extra, robot={"room": "living", "pos": [2, 4]})
         lab.ok("approach", "gloves")
         lab.ok("crouch")
         lab.ok("pick_up", "gloves")
         lab.ok("wear", "gloves")
         lab.ok("stand")
-        lab.ok("approach", "pee")
+        lab.r.skill("fetch", obj="steamer")
+        lab.r.skill("fetch", obj="vac")
+        lab.r.skill("approach", target="pee")
         lab.ok("clean_biohazard", "pee", step="steam")
         self.assertTrue(lab.ent("pee")["set_stain"])
-        lab.ok("approach", "drop")
+        lab.r.skill("approach", target="drop")
         lab.ok("clean_biohazard", "drop", step="vacuum")
         self.assertTrue(lab.ent("drop")["aerosolized"])
         self.assertGreater(lab.stat("safety_violations"), 0)
@@ -2595,12 +2598,14 @@ class PerceptionHardening(unittest.TestCase):
         self.assertEqual(set(view), {"unfamiliar person", "Ava"}, "a visitor's name and kind come from answers or recognition")
         self.assertEqual(view["unfamiliar person"]["appearance"]["uniform"], "Lee Plumbing", "what they wear is visible")
         cam = json.loads(lab.ok("inspect", "bell_1")["message"])["camera_view"]
-        self.assertEqual([v["who"] for v in cam], ["unfamiliar person"])
+        self.assertEqual([v["who"] for v in cam], ["Ava", "unfamiliar person"],
+                         "everyone at the door, by the same rule")
         night = RLab(extra=fx(self.PORCH), people=copy.deepcopy(self.VISITORS), robot={"room": "hall", "pos": [2, 9]},
                      clock="2026-10-09T23:30:00")
         self.assertEqual({v["who"] for v in night.look()["outside_view"]}, {"person"}, "in the dark only a figure shows")
         cam = json.loads(night.ok("inspect", "bell_1")["message"])["camera_view"]
-        self.assertEqual([v["who"] for v in cam], ["unfamiliar person"], "the camera sees in the dark (IR), still no name")
+        self.assertEqual([v["who"] for v in cam], ["Ava", "unfamiliar person"],
+                         "the camera sees in the dark (IR), still no name")
 
     def test_estimates_are_one_draw_wherever_the_robot_looks_from(self):
         extra = {"water_1": ("flood_water", "util", {"pos": [1, 1], "_hazard": {"kind": "flood", "urgency": "urgent", "aliases": ["flood"],

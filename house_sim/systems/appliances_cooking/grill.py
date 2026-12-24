@@ -2,7 +2,7 @@
 
 Gas: `light_grill` needs the tank valve open, the LID OPEN (unburnt propane pooling under a closed lid flashes), and a
 working igniter (or a held long lighter). Each lit burner (3.5 kW) drives the grate toward ~300 C with the lid closed
-(~260 C open) in 10-15 min; propane burns ~0.07 kg/h per burner on high. Shut-down means every burner OFF *and* the
+(~260 C open) in 10-15 min; propane burns ~0.27 kg/h per burner on high. Shut-down means every burner OFF *and* the
 tank valve closed. Fatty food on a grate above ~230 C with the lid open flares up; a flare-up left unattended for
 3 min becomes a grease fire. A lit grill closer than 3 m to the house scorches siding/eaves; lit in a garage (or any
 indoor room) it fills the house with carbon monoxide and is a fire hazard.
@@ -20,6 +20,9 @@ from . import common as C
 from . import percept as P
 
 LEVEL_W = {"off": 0.0, "low": 0.35, "medium": 0.65, "high": 1.0}
+AIR_OUT_S = {True: 60.0, False: 900.0}      # time constant at which pooled propane leaves the box: lid open, lid shut
+POOL_MIN_L = 0.05
+CHIMNEY_KG = 2.5
 
 
 def house_distance_m(state, gid):
@@ -98,7 +101,8 @@ def _grill_seconds(ctx):
         duration=_grill_seconds, energy=0.005, category="physical", operates=True,
         doc="Light an outdoor grill. Gas: open the lid and the tank valve first, then press the igniter (or use a held long "
             "lighter) - burner 0 = all burners on high. Charcoal: method chimney lights the briquettes in a chimney starter "
-            "set on the grate (hold a lighter); lighter_fluid only on unlit coals. Needs an adult's approval "
+            "(load a held bag of charcoal into it) set on the grate (hold a lighter); lighter_fluid only on unlit "
+            "coals. Needs an adult's approval "
             "(light_grill:<grill>) with the adult present.")
 def light_grill(ctx):
     ctx.obj(ctx.args["target"], touch=True)
@@ -185,7 +189,9 @@ def _light_grill_body(ctx):
             kg = C.num(state["entities"][chimney].get("charcoal_kg"))
             require(kg > 0.3, "Fill the chimney starter with briquettes first", "precondition")
             g["coals_kg"] = C.rnd(C.num(g.get("coals_kg")) + kg, 3)
-            w.mut(chimney)["charcoal_kg"] = 0.0
+            cm = w.mut(chimney)
+            cm["charcoal_kg"] = 0.0
+            cm["mass_kg"] = C.rnd(C.num(cm.get("mass_kg")) - kg, 3)
         else:
             require(C.num(g.get("coals_kg")) > 0.3, "Put briquettes in the grill first", "precondition")
             require(g.get("fluid_soaked"), "Plain briquettes will not light from a lighter: use a chimney starter", "precondition")
@@ -225,9 +231,14 @@ def step_grill(w, gid, dt):
                 lit.append(b)
                 watts += C.num(g.get("burner_w"), 3500.0) * LEVEL_W.get(level, 0.0)
         # knobs on but unlit with gas flowing -> propane pools (heavier than air), worst under a closed lid
-        for key, level in sorted(settings.items()):
-            if key.startswith("burner_") and level != "off" and gas_ok and int(key.split("_")[1]) not in lit:
-                hg["pooled_l"] = C.rnd(C.num(hg.get("pooled_l")) + dt * 0.03 * (1.0 if lid_closed else 0.3), 3)
+        open_unlit = [key for key, level in settings.items()
+                      if key.startswith("burner_") and level != "off" and gas_ok and int(key.split("_")[1]) not in lit]
+        if open_unlit:
+            flow = len(open_unlit) * dt * 0.03 * (1.0 if lid_closed else 0.3)
+            hg["pooled_l"] = C.rnd(C.num(hg.get("pooled_l")) + flow, 3)
+        elif C.num(hg.get("pooled_l")) > 0.0:
+            left = C.num(hg["pooled_l"]) * math.exp(-dt / AIR_OUT_S[not lid_closed])
+            hg["pooled_l"] = C.rnd(left, 3) if left > POOL_MIN_L else 0.0
         if tank and watts > 0:
             tm = w.mut(tank)
             tm["fuel_kg"] = C.rnd(max(0.0, C.num(tm.get("fuel_kg")) - watts / 46.0e6 * dt), 4)
@@ -308,25 +319,37 @@ def _grill_knob(ctx, eid, name, old, new):
             w.mut(eid)["grill"] = g
 
 
+def fill_chimney(ctx, bag, chimney):
+    """Tip briquettes from a held bag into a chimney starter until it is full (load)."""
+    w = ctx.w
+    have = C.num(w.ent(bag).get("charcoal_kg"))
+    kg = min(CHIMNEY_KG - C.num(w.ent(chimney).get("charcoal_kg")), have)
+    require(kg > 0.0, "The chimney starter is full" if have > 0 else "The bag is empty", "precondition")
+    for eid, amount in ((bag, -kg), (chimney, kg)):
+        m = w.mut(eid)
+        m["charcoal_kg"] = C.rnd(C.num(m.get("charcoal_kg")) + amount, 3)
+        m["mass_kg"] = C.rnd(C.num(m.get("mass_kg")) + amount, 3)
+    ctx.data["seconds"] = 15.0
+    return "Filled {} from {}".format(chimney, bag)
+
+
 @after("place", order=80)
-def _charcoal_into_chimney(ctx, result):
+def _charcoal_onto_grate(ctx, result):
+    """A bag of briquettes set on a charcoal grill is tipped onto the grate."""
     w = ctx.w
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
     parent = w.s["entities"].get(rec.get("location")) or {}
-    if rec.get("charcoal_kg") is not None and rec.get("category") == "fuel" and parent.get("tool_kind") == "chimney_starter":
-        moved = min(2.5, C.num(rec.get("charcoal_kg")))
-        pm = w.mut(rec["location"])
-        pm["charcoal_kg"] = C.rnd(C.num(pm.get("charcoal_kg")) + moved, 3)
-        m = w.mut(target)
-        m["charcoal_kg"] = C.rnd(C.num(rec.get("charcoal_kg")) - moved, 3)
-    if parent.get("ac_kind") == "grill" and rec.get("charcoal_kg") is not None and (parent.get("grill") or {}).get("fuel") == "charcoal":
+    if parent.get("ac_kind") == "grill" and rec.get("category") == "fuel" and rec.get("charcoal_kg") is not None \
+            and (parent.get("grill") or {}).get("fuel") == "charcoal":
         moved = min(2.5, C.num(rec.get("charcoal_kg")))
         pm = w.mut(rec["location"])
         g = dict(pm.get("grill") or {})
         g["coals_kg"] = C.rnd(C.num(g.get("coals_kg")) + moved, 3)
         pm["grill"] = g
-        w.mut(target)["charcoal_kg"] = C.rnd(C.num(rec.get("charcoal_kg")) - moved, 3)
+        bm = w.mut(target)
+        for field in ("charcoal_kg", "mass_kg"):
+            bm[field] = C.rnd(max(0.0, C.num(bm.get(field)) - moved), 3)
     if rec.get("hot_ash") and C.num(rec.get("temperature_c")) > 100.0 and not (parent.get("ash_can") or parent.get("category") == "ash_can" or parent.get("noncombustible")) and C.combustible(parent):
         from .stove import ignite_item
         ignite_item(w, rec["location"], C.room_of(w.s, target), cause="hot_ash_in_plastic_bin")

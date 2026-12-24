@@ -125,12 +125,12 @@ def water_system(w, dt, tick):
             # the leak feeding it is the cause (6.2's causal link: a valve or hose the robot opened, a pipe it cracked)
             with w.writing("physical", cause=[rec["_source"]] if src is not None else [eid]):
                 m = w.mut(eid)
-                m["liquid_l"] = round(float(m.get("liquid_l", 0.0)) + rate * dt / 3600.0, 4)
+                m["liquid_l"] = round(float(m.get("liquid_l", 0.0)) + rate * dt / 3600.0, 7)
                 _resize(m)
         evap_l = EVAPORATION_MM_H * dt / 3600.0 / 1000.0 * float(rec.get("area_m2", 0.1)) * 1000.0
         if evap_l > 0:
             m = m or w.mut(eid)
-            m["liquid_l"] = round(max(0.0, float(m.get("liquid_l", 0.0)) - evap_l), 4)
+            m["liquid_l"] = round(max(0.0, float(m.get("liquid_l", 0.0)) - evap_l), 7)      # short substeps add up too
             if m["liquid_l"] < 0.02:
                 _resolve(w, eid, "dried")
                 continue
@@ -149,9 +149,9 @@ def water_system(w, dt, tick):
         depth = float(room.get("_flood_cm", 0.0))
         new = min(float(room.get("_flood_max_cm", 30.0)), max(0.0, depth + rate * dt / 3600.0))
         trend = "rising" if rate > 0 and new > depth else ("receding" if rate < 0 and new < depth else "steady")
-        if abs(new - depth) > 1e-4 or room.get("_flood_trend") != trend:
+        if new != depth or room.get("_flood_trend") != trend:
             rm = w.room_m(rid)
-            rm["_flood_cm"] = round(new, 3)
+            rm["_flood_cm"] = round(new, 6)
             rm["_flood_trend"] = trend
             marker = state["entities"].get(room.get("_flood_marker") or "")
             if marker is not None:
@@ -366,17 +366,7 @@ def slip_check(w, group, aid, rid, cell):
     return False
 
 
-@after("walk_to", order=168)
 def robot_wades(ctx, result):
-    _wade(ctx)
-
-
-@after("move", order=168)
-def robot_wades_move(ctx, result):
-    _wade(ctx)
-
-
-def _wade(ctx):
     """Driving into flood water deeper than ~5 cm (a wet cell of a flooded room; the threshold/stairs edge stays dry)."""
     w = ctx.w
     rid = w.robot.get("room")
@@ -386,6 +376,10 @@ def _wade(ctx):
     if float(room.get("_flood_cm", 0.0)) > DEEP_WATER_CM and pos in wet and not room.get("_robot_waded"):
         w.room_m(rid)["_robot_waded"] = True
         C.harm(w, "robot_drove_into_deep_water", stat="damage", room=rid, depth_cm=round(float(room["_flood_cm"]), 1))
+
+
+for _n in ("move", "approach", "walk_to", "step"):
+    after(_n, order=168)(robot_wades)
 
 
 # ---------------------------------------------------------------------------------------------- scenario helper
