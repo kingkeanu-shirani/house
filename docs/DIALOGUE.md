@@ -199,6 +199,7 @@ household thing (several: a clarify-back). The kernel registers the people prefi
 | said, detail k (about the person allegedly quoted) | `confirm:<k>` |
 | status, about the asked person (or nothing) | `wellbeing` |
 | who, a visitor the robot has perceived (or "door", "visitor" while one such person is at the door) | `visitor:<pid>` |
+| any aspect but owner / where / who / said / status, whose subject, detail and act say every word of a topic of `user_simulator.answers` or of the asked person's `by_person` ("may I put postage on this letter?") | that topic |
 | which / ok / preference / when / amount, words or a thing naming a `user_simulator.conflicts` key | `conflict:<key>` |
 | where, a thing the asked child hid | `hint:<id>` |
 | where, a thing | `where:<id>` |
@@ -210,7 +211,9 @@ household thing (several: a clarify-back). The kernel registers the people prefi
 | keep / intended / amount / when / which / how / why / status / preference / where / ok, a `user_simulator.hidden` key named by the detail, the subject's id or all of its words | `intent:<key>` |
 | ok, act a, subject s (a thing, room, person, pet or the house; words: the thing they name, else the words) | `permission:<a>:<s>` |
 
-Details are matched to the legacy key by their normalized phrase ("cookies" finds the claim `cookies`). Domains
+Details are matched to the legacy key by their normalized phrase ("cookies" finds the claim `cookies`), with or without
+the unit of the key ("mow height" finds `mow_height_mm`). `before=<route>` puts a route in front of one that would claim
+its question with a general answer (climate's wish about a device, before the permission route). Domains
 register their own prefixes in the adoption round (for example textiles: preference, a bed, detail bed_style ->
 `laundry:bed_style`; pets: ok, act give_treat, a pet -> `pet:treats:<pet>`). A routed question's `ask` hooks see the
 legacy topic in `ctx.args["topic"]`, so domain rules keyed on topics (an approval policy) judge it the same way.

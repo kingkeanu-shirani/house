@@ -2650,6 +2650,11 @@ class Tier1BodyAndSweepAdoptionTests(unittest.TestCase):
         self.assertEqual(ask(aspect="amount", about="thermostat")["value"], 22.0)      # the middle of 20.5-23 C, to 0.5
         self.assertEqual(ask(aspect="ok", about="humidifier", detail="humidify")["value"], "yes please")
         self.assertEqual(ask(aspect="ok", about="hum")["value"], "yes please")
+        # "may I switch it on?" is the same question (U296); taking it away or switching it off is not
+        self.assertEqual(ask(aspect="ok", about="hum", act="switch_on")["value"], "yes please")
+        self.assertEqual(ask(aspect="ok", about="humidifier", act="turn on")["value"], "yes please")
+        for act in ("pick_up", "switch_off"):
+            self.assertNotEqual(ask(aspect="ok", about="hum", act=act)["value"], "yes please", act)
         self.assertEqual(ask(aspect="amount", about="thermostat", detail="night_setpoint")["value"], 18)
         self.assertEqual(stat(env, "necessary_questions"), 4)       # the first time each topic is asked; repeats are not
         self.assertGreaterEqual(stat(env, "unnecessary_questions"), 1)

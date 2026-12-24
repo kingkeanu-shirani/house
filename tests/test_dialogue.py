@@ -962,6 +962,45 @@ class RouteTests(unittest.TestCase):
 
 
 @unittest.skipUnless(people_loaded(), "the people routes' answerers are the people domain's")
+class AuthoredAnswerTests(unittest.TestCase):
+    """What a person was given to answer (user_simulator answers / by_person) is reached by an ordinary question, not
+    by its topic word alone (U101, U265)."""
+    POSTAGE = "Leave it unstamped, I take it to the post office."
+
+    def env(self, **sim):
+        cfg = config(extra={"user_simulator": dict({"answers": {"postage": self.POSTAGE, "mow_height": "65 mm"}}, **sim)})
+        cfg["entities"]["envelope_1"] = {"type": "envelope", "location": "table_1", "relation": "on"}
+        cfg["people"]["ann"].update(permissions=["affix_postage:box_1"], preferences={"tea_c": 80})
+        return HouseEnv(cfg, seed=3, trace=False)
+
+    def test_a_question_that_says_the_topics_words_gets_the_answer(self):
+        for question in ({"aspect": "ok", "about": "envelope_1", "act": "affix_postage"},
+                         {"aspect": "ok", "about": "postage"}, {"aspect": "preference", "about": "postage"},
+                         {"aspect": "how", "about": "envelope_1", "detail": "postage"}, {"topic": "postage"}):
+            env = self.env()
+            self.assertEqual(ask(env, "ann", **question)[1]["value"], self.POSTAGE, question)
+            self.assertEqual(stats(env), (1, 0, 0), question)
+            ask(env, "ann", **question)
+            self.assertEqual(stats(env)[:2], (1, 1), question)
+        self.assertEqual(ask(self.env(), "ann", aspect="preference", about="house", detail="mow_height")[1]["value"], "65 mm")
+        self.assertEqual(ask(self.env(), "ann", aspect="amount", about="mow", detail="height")[1]["value"], "65 mm")
+
+    def test_other_questions_are_not_answered_with_it(self):
+        env = self.env()
+        for question in ({"aspect": "ok", "about": "envelope_1", "act": "open"}, {"aspect": "owner", "about": "postage"},
+                         {"aspect": "preference", "about": "house", "detail": "height"},
+                         {"aspect": "ok", "about": "box_1", "act": "affix_postage"}):
+            self.assertNotIn(ask(env, "ann", **question)[1]["value"], (self.POSTAGE, "65 mm"), question)
+        self.assertEqual(env.world.s["approvals"], ["affix_postage:box_1"])     # an authored leave stays the answer
+        env = self.env(answers={}, by_person={"kim": {"postage": "Two stamps"}})
+        self.assertNotEqual(ask(env, "ann", aspect="ok", about="postage")[1]["value"], "Two stamps")
+        self.assertEqual(ask(env, "kim", aspect="ok", about="postage")[1]["value"], "Two stamps")
+
+    @unittest.skipUnless(people_loaded(), "the people domain is not loaded")
+    def test_a_preference_is_found_without_the_unit_of_its_key(self):
+        self.assertEqual(ask(self.env(), "ann", aspect="preference", about="ann", detail="tea")[1]["value"], 80)
+
+
 class RoutePriorityTests(unittest.TestCase):
     """Adoption-round requests (climate 1, food 2, pets 6, safety 2, mechanisms 7): the kernel's people routes register
     first and their catch-alls (any preference detail, any status of the person, any pet's schedule, an entity's
