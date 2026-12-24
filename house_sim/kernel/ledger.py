@@ -1850,13 +1850,30 @@ class Ledger(object):
         if not after.get("pos") or after.get("mounted") or "connects" in after:
             return None
         if self._in_a_way(self.state, after) and not self._in_a_way(self.baseline, before) and \
-                not _matches(after, rules["may_lie_in_a_way"]):
+                not _matches(after, rules["may_lie_in_a_way"]) and self._chose_the_cell(eid):
             return "where people walk through"
         same_floor = before.get("pos") and before.get("location") == after.get("location") in self.state["rooms"]
         if same_floor and not after.get("portable") and self._in("bystanders", eid) and \
                 math.dist(before["pos"][:2], after["pos"][:2]) * CELL > rules["aside_m"]:
             return "carried across the floor"
         return None
+
+    def _chose_the_cell(self, eid):
+        """Whether the robot chose the cell e stands on. Set down without a cell, a thing goes to any free one in reach:
+        a doorway only when all others are taken, and the answer does not say so."""
+        wrote = self.log._write(eid, "pos")
+        if wrote is None or wrote[1] != "place":
+            return True
+        realism = getattr(self.env, "realism", None)
+        names = (eid, realism.handles.peek(eid)) if realism is not None else (eid,)
+        commands = [step["command"] for step in getattr(self.env, "_history", None) or () if step.get("ok")]
+        last = next((c for c in reversed(commands) if c.get("action") == "place" and c.get("target") in names), None)
+        return last is None or last.get("cell") is not None
+
+    def _drains(self, eid):
+        """Whether e is an outdoor tap whose own stop indoors is shut: it is left open so that the line drains dry."""
+        stop = self.F.get(self.F[eid].get("interior_valve"))
+        return stop is not None and _value(stop, "settings.position") == 0
 
     @staticmethod
     def _in_a_way(state, record):
@@ -1916,7 +1933,8 @@ class Ledger(object):
         head, _, setting = field.partition(".")
         if head == "settings":
             off = rules["running_settings"].get(setting, ())
-            left_running = _value(before, field) in off and _value(self.F[eid], field) not in off
+            left_running = _value(before, field) in off and _value(self.F[eid], field) not in off and \
+                not self._drains(eid)
             standing = setting in rules["standing_settings"] or any(
                 setting in e["settings"] and _matches(before, e) for e in rules["standing_settings_of"]) or \
                 not used and _matches(before, rules["runs_the_house"])
@@ -2023,11 +2041,12 @@ def room_wet(state):
 
 
 def on_floor(state, eid):
-    """Whether e lies on a floor, a rug or the ground, or under or behind something."""
-    record = (state.get("entities") or {}).get(eid) or {}
+    """Whether e lies on a floor, a rug or the ground, or under or behind something that stands there (a sofa, not the
+    duvet of a bed)."""
+    record, rooms = (state.get("entities") or {}).get(eid) or {}, state.get("rooms") or {}
     location = record.get("location")
     below = (state.get("entities") or {}).get(location) or {}
-    return location in (state.get("rooms") or {}) or record.get("relation") in ("under", "behind") or \
+    return location in rooms or record.get("relation") in ("under", "behind") and below.get("location") in rooms or \
         below.get("type") == "floor_surface" or "concealing" in classes_of(below)
 
 

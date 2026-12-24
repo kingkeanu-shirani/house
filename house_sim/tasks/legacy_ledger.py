@@ -2,8 +2,8 @@
 
 A schema-4 spec declares its envelope (VERIFY_HARDENING 6.6); a legacy spec has none, so before this file a run that met
 its goal and left the house worse somewhere the spec does not look passed. `python -m house_sim --compile-envelopes`
-runs every legacy reference on the spec's coverage seeds (tasks/seeds.py) and keeps, per branch, what one that passes
-moved, used, used up, changed and soiled (kernel/ledger.py legacy_footprint) in
+runs every legacy reference on the spec's coverage seeds (tasks/seeds.py) and MORE_SEEDS and keeps, per branch, what one
+that passes moved, used, used up, changed and soiled (kernel/ledger.py legacy_footprint) in
 house_sim/data/verify/legacy_envelopes.json; runner.build gives a legacy task its branch's row as task["house_ledger"],
 and the house ledger charges the plain harm that goes beyond it (Ledger.excuse). The rows are generated but committed:
 tests/test_legacy_ledger.py fails when a spec changed and its row did not.
@@ -19,6 +19,8 @@ from .spec import expand
 
 NAME = "legacy_envelopes"
 TABLES = ("change", "damage")
+MORE_SEEDS = tuple(range(12))      # besides the coverage seeds: houses in which a worktop is full or a way is narrow;
+PLACES = ("moved", "floor", "outdoors", "unstored")        # they tell where things end up, and excuse nothing else
 LISTS = ("moved", "floor", "outdoors", "unstored", "used", "names", "consume", "soil", "wet", "off")
 # what a spec says about judging a run; everything else can change what its reference does
 JUDGE_KEYS = ("wrong", "success", "failure", "side_effects", "preserve", "milestones", "order", "deadlines", "rubric",
@@ -75,7 +77,8 @@ def compile_spec(spec):
     from .runner import PlanError, build, make_env, run_plan
     from .seeds import verification_seeds
     branches = [{} for _ in expand(spec).get("variants") or (None,)]
-    for seed in verification_seeds(spec):
+    coverage = verification_seeds(spec)
+    for seed in sorted(set(coverage) | set(MORE_SEEDS)):
         config, task, oracle = build(spec, seed)
         task.pop("house_ledger", None)          # the row being replaced judges nothing here
         env = make_env(config, task, seed)
@@ -85,6 +88,9 @@ def compile_spec(spec):
             continue
         # what it did by the time it says done: the house runs on while finish settles the verdict
         found = ledger.legacy_footprint(task, env.world.s, env._baseline, env.world, oracle["bindings"])
+        if seed not in coverage:
+            found = {key: {s for s in value if s.startswith(("{", "type:"))} if key in PLACES else type(value)()
+                     for key, value in found.items()}
         if env.finish()["success"]:
             merge(branches[oracle["variant"] or 0], found)
     if not all(branches):

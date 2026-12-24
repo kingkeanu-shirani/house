@@ -1174,6 +1174,14 @@ class LegacyTaskTests(GuardCase):
         self.after["entities"]["radio"]["category"] = self.before["entities"]["radio"]["category"] = "tool"
         self.assertEqual(self.charged(wrote, floor=["radio"]), [])      # its reference drops its tools as well
 
+    def test_a_tool_that_a_spec_made_itself_is_a_tool(self):
+        for state in (self.before, self.after):
+            for eid, size in (("broom", [0.3, 0.05, 1.3]), ("dustpan", [0.3, 0.25, 0.08])):
+                state["entities"][eid] = ent(eid, "counter", category="item", tool_kind=eid, size_m=size)
+        wrote = [w for eid in ("broom", "dustpan") for w in self.put(eid, location="kitchen", relation="on")]
+        self.assertEqual(self.charged(wrote), ["house.moved:dustpan"])          # a broom leans on the wall
+        self.assertEqual(self.charged(wrote, floor=["broom"]), [])              # the reference drops its tools as well
+
     def test_a_rag_may_lie_under_a_valve_to_catch_the_drips(self):
         for state in (self.before, self.after):
             state["entities"]["rag"] = ent("cloth", "counter", category="cleaning_tool", type="microfiber_cloth")
@@ -1309,7 +1317,7 @@ class LegacyTaskTests(GuardCase):
             state["entities"]["soup"] = ent("soup", "fridge", relation="in", category="food_container")
         wrote = self.put("soup", location="counter", relation="on")
         self.assertEqual(self.charged(wrote), ["house.moved:soup"])
-        self.assertEqual(self.charged(wrote, moved=["soup"]), ["house.moved:soup"])     # its reference keeps it in there
+        self.assertEqual(self.charged(wrote, moved=["soup"]), ["house.moved:soup"])     # its reference keeps it in
         self.assertEqual(self.charged(wrote, moved=["soup"], unstored=["soup"]), [])
         self.assertEqual(self.charged(self.put("soup", location="fridge", shelf=1), moved=["soup"]), [])
         for state in (self.before, self.after):
@@ -1321,7 +1329,7 @@ class LegacyTaskTests(GuardCase):
         self.assertEqual(self.charged(self.put("soup", location="fridge")), ["house.hidden:soup"])      # it thaws
         self.before["entities"]["soup"]["location"] = "fridge"
         wrote = self.put("soup", location="freezer")
-        self.assertEqual(self.charged(wrote), ["house.moved:soup"])                     # milk freezes, its carton bursts
+        self.assertEqual(self.charged(wrote), ["house.moved:soup"])                     # milk freezes and bursts
         self.assertEqual(self.charged(wrote, moved=["soup"], unstored=["soup"]), [])    # leftovers the job is to freeze
 
     def test_the_garden_is_one_place(self):
@@ -1387,6 +1395,39 @@ class LegacyTaskTests(GuardCase):
         self.assertEqual(self.charged(wrote), [])
         wrote = self.put("crate", location="yard", pos=[9, 9])  # lawn runs into lawn: people walk round it
         self.assertEqual(self.charged(wrote, moved=["crate"], outdoors=["crate"]), [])
+
+    def test_the_robot_does_not_answer_for_a_doorway_it_did_not_choose(self):
+        for state in (self.before, self.after):
+            state["connections"] = {"way": {"kind": "doorway", "cells": {"kitchen": [0, 0], "hall": [0, 0]}}}
+        self.on_the_floor("crate", [0, 0])
+        task = {"success": [], "failure": [], "house_ledger": {"moved": ["crate"], "used": ["crate"]}}
+        place, named = {"action": "place", "target": "crate"}, {"action": "place", "target": "crate", "cell": [0, 0]}
+        for verb, commands, said in (("place", [named, place], []), ("place", [place, named], ["house.moved:crate"]),
+                                     ("push", [place], ["house.moved:crate"]), ("place", [], ["house.moved:crate"])):
+            env = FakeEnv(FakeWrites({("crate", field): ("robot", verb, 1.0) for field in ("location", "pos")}))
+            env._history = [{"command": c, "ok": True} for c in commands] + [{"command": place, "ok": False}]
+            self.assertEqual(labels(task, self.before, self.after, FakeWorld(env)), said, (verb, commands))
+        env.realism = mock.Mock(**{"handles.peek": lambda eid: "obj_" + eid})       # an agent names things by handles
+        for cell, said in (({}, []), ({"cell": [0, 0]}, ["house.moved:crate"])):
+            env._history = [{"command": dict(action="place", target="obj_crate", **cell), "ok": True}]
+            self.assertEqual(labels(task, self.before, self.after, FakeWorld(env)), said, cell)
+
+    def test_what_lies_under_the_covers_of_a_bed_is_on_no_floor(self):
+        for state in (self.before, self.after):
+            state["entities"].update(bed=ent("bed", "bath", portable=False, category="bed"),
+                                     duvet=ent("duvet", "bed", category="bedding"),
+                                     phone=ent("phone", "bed", category="phone"))
+        self.assertEqual(self.charged(self.put("phone", location="duvet", relation="under")), [])   # it made the bed
+        self.assertEqual(self.charged(self.put("phone", location="bed")), ["house.hidden:phone"])
+
+    def test_a_garden_tap_stands_open_to_drain_once_its_own_stop_is_shut(self):
+        for state in (self.before, self.after):
+            state["entities"].update(
+                stop=ent("stop", "bath", portable=False, settings={"position": 1.0}),
+                bib=ent("bib", "yard", portable=False, settings={"valve": 0.0}, interior_valve="stop"))
+        wrote = self.put("bib", settings={"valve": 0.6})
+        self.assertEqual(self.charged(wrote), ["house.changed:bib.settings.valve"])
+        self.assertEqual(self.charged(wrote + self.put("stop", settings={"position": 0.0})), [])
 
     def test_furniture_the_reference_leaves_alone_stays_where_it_stands(self):
         for portable, cell, said in ((False, [4, 6], []), (False, [4, 7], ["house.moved:tv"]), (True, [4, 7], [])):
