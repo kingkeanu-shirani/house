@@ -1101,7 +1101,10 @@ class ExecutionTests(unittest.TestCase):
         ctx = battery.prepare(book_spec(), builds, out["references"], [0], GEO, snapshots=False)[0][0]
         never = {"path": "time_s", "op": "gte", "value": 99999}
         for step in ({"do": "wait", "seconds": 5000}, {"skill": "wait", "seconds": 5000}, {"wait_until": never},
-                     {"wait_for": ["doorbell"], "max_s": 5000}):
+                     {"wait_for": ["doorbell"], "max_s": 5000},
+                     {"repeat": 1, "steps": [{"do": "wait", "seconds": 5000}]},
+                     {"repeat": 100, "steps": [{"do": "wait", "seconds": 60}]},
+                     {"foreach": ["a"], "as": "x", "steps": [{"wait_until": never}]}):
             pol = policies.Policy("T.wait@0#0", "T", "wait", 0, [{"kind": "plain", "step": step}], effect={"all": []},
                                   mustpass=True)
             rec, _ = policies.execute(pol, ctx, GEO, ctx.plan, fork=False)

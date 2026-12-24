@@ -90,17 +90,25 @@ class BatteryRunner(Runner):
     def over_budget(self):
         return self.budget_s is not None and float(self.state.get("time_s", 0.0) or 0.0) >= self.budget_s - 1e-9
 
-    def _clip_wait(self, args, key="seconds"):
-        """The arguments of a wait (or a plan step) with its `key` seconds cut at the time budget (10.5)."""
-        if self.budget_s is None or key not in args:
+    def do(self, action, expect=None, **args):
+        """Runner.do, a wait cut at the time budget (10.5) wherever the plan makes it: in a loop, inside a skill."""
+        if action == "wait":
+            if self.over_budget():
+                raise PlanError("the time budget is used up")
+            args = self._clip_wait(args)
+        return Runner.do(self, action, expect=expect, **args)
+
+    def _clip_wait(self, args):
+        """The arguments of a wait with its seconds cut at the time budget (10.5)."""
+        if self.budget_s is None or "seconds" not in args:
             return args
         left = self.budget_s - float(self.state.get("time_s", 0.0) or 0.0)
         try:
-            seconds = float(args[key])
+            seconds = float(args["seconds"])
         except (TypeError, ValueError):
             return args
         if seconds > left:
-            args = dict(args, **{key: max(1, int(left))})
+            args = dict(args, seconds=max(1, int(left)))
         return args
 
     def command(self, step):
@@ -227,14 +235,9 @@ def run_item(runner, item, ctx):
             answer = ((runner.state.get("facts") or {}).get("last_answer") or {})
             row["answered"] = bool(answer) and answer.get("step", row["step"] + 1) > row["step"]
     elif kind == "plain":
-        step = dict(item["step"])
-        if "wait" in (step.get("do"), step.get("skill")):
-            step = runner._clip_wait(step)
-        elif "wait_until" in step or "wait_for" in step:
-            step = runner._clip_wait(dict({"max_s": 3600}, **step), "max_s")
         strict, runner.strict = runner.strict, True
         try:
-            runner.run([step])
+            runner.run([item["step"]])
             row["ok"] = True
         except PlanError as exc:
             row["ok"] = False
