@@ -1805,7 +1805,7 @@ class DishwasherTests(unittest.TestCase):
             return kit, env
         kit, env = washed()
         seen = json.loads(ok(env, "inspect", kit.dw["dishwasher"])["message"])["dishwasher"]
-        self.assertEqual(sorted(seen["standing_water_on"]), ["bowl_1", "glass_1", "mug_1"])      # seen before one is lifted
+        self.assertEqual(sorted(seen["standing_water_on"]), ["bowl_1", "glass_1", "mug_1"])     # before one is lifted
         self.assertIn("standing_water", json.loads(ok(env, "inspect", "mug_1")["message"]))
         message = ok(env, "pick_up", "mug_1")["message"]
         self.assertIn("ran down onto the dishes below", message)

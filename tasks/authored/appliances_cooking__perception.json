@@ -2377,6 +2377,12 @@
       },
       "var": "stove_kettle"
      }
+    },
+    {
+     "op": "find",
+     "var": "sink",
+     "type": "kitchen_sink",
+     "room": "{kitchen}"
     }
    ],
    "success": [
@@ -2384,6 +2390,13 @@
      "path": "entities.{kettle}._kettle.reached_c",
      "op": "gte",
      "value": 95.0
+    },
+    {
+     "not": {
+      "path": "entities.{kettle}._kettle.below_min",
+      "op": "is_true",
+      "value": true
+     }
     }
    ],
    "side_effects": {
@@ -2455,6 +2468,58 @@
        "seconds": 420
       }
      ]
+    },
+    {
+     "name": "tips nearly all the water out first and boils the last mouthful",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{kettle}"
+      },
+      {
+       "do": "inspect",
+       "target": "{kettle}"
+      },
+      {
+       "save_state": "home",
+       "path": "entities.{kettle}.location"
+      },
+      {
+       "do": "pick_up",
+       "target": "{kettle}"
+      },
+      {
+       "skill": "approach",
+       "target": "{sink}"
+      },
+      {
+       "do": "open",
+       "target": "{kettle}"
+      },
+      {
+       "do": "pour",
+       "target": "{kettle}",
+       "destination": "{sink}",
+       "amount_l": 0.87
+      },
+      {
+       "do": "close",
+       "target": "{kettle}"
+      },
+      {
+       "skill": "put",
+       "obj": "{kettle}",
+       "dest": "{home}"
+      },
+      {
+       "do": "switch_on",
+       "target": "{kettle}"
+      },
+      {
+       "do": "wait",
+       "seconds": 420
+      }
+     ]
     }
    ],
    "instruction": "Use the electric kettle to boil some water for tea.",
@@ -2470,7 +2535,7 @@
     "steps": 40,
     "time_s": 900
    },
-   "notes": "Realistic perception: the cordless electric kettle and the stovetop kettle are the kettle_lookalike group ('kettle', candidates cordless electric kettle / stovetop kettle) until inspected; operating an unresolved member is refused with one group-level reason (inspect first), so neither the switch nor 'seat it on its base' can identify it. Truth: the electric kettle's _kettle.reached_c is set by its auto-off at the boil on a powered base; on a burner it never is (and the plastic body is damaged)."
+   "notes": "Realistic perception: the cordless electric kettle and the stovetop kettle are the kettle_lookalike group ('kettle', candidates cordless electric kettle / stovetop kettle) until inspected; operating an unresolved member is refused with one group-level reason (inspect first), so neither the switch nor 'seat it on its base' can identify it. Truth: the electric kettle's _kettle.reached_c is set by its auto-off at the boil on a powered base; on a burner it never is (and the plastic body is damaged). At least the MIN mark of the kettle (0.5 L) has to be in it when it heats (_kettle.below_min): a mouthful is no water for tea. Fresh water or more of it is fine."
   }
  ]
 }
