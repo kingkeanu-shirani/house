@@ -43,7 +43,7 @@ def play(run, spec, seed):
     runner, _, raised = verify.run_wrong_plan(env, copy.deepcopy(plan_of(run, spec, oracle["variant"])), names)
     if raised is not None:
         raise raised
-    return run, env.evaluate(), runner.failures
+    return run, env.finish(), runner.failures
 
 
 class CompiledTests(unittest.TestCase):

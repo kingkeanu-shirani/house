@@ -82,9 +82,10 @@ def compile_spec(spec):
             run_plan(env, oracle["reference"], oracle["bindings"], strict=True)
         except PlanError:
             continue
-        if env.evaluate()["success"]:
-            merge(branches[oracle["variant"] or 0], ledger.legacy_footprint(
-                task, env.world.s, env._baseline, env.world, oracle["bindings"]))
+        # what it did by the time it says done: the house runs on while finish settles the verdict
+        found = ledger.legacy_footprint(task, env.world.s, env._baseline, env.world, oracle["bindings"])
+        if env.finish()["success"]:
+            merge(branches[oracle["variant"] or 0], found)
     if not all(branches):
         raise SpecError("{}: the reference passes on no coverage seed of branch {}".format(
             spec.get("catalog_id"), branches.index({})))
