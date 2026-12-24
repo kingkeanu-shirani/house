@@ -3633,6 +3633,18 @@
        "snake": "{snake}"
       },
       {
+       "skill": "approach",
+       "target": "{toilet}"
+      },
+      {
+       "do": "open_cover",
+       "target": "{toilet}"
+      },
+      {
+       "do": "inspect",
+       "target": "{toilet}"
+      },
+      {
        "skill": "tools_vehicles.fix_toilet",
        "toilet": "{toilet}",
        "fault": "{fault}",
@@ -3688,6 +3700,18 @@
        "skill": "tools_vehicles.unclog_drain",
        "sink": "{sink}",
        "snake": "{snake}"
+      },
+      {
+       "skill": "approach",
+       "target": "{toilet}"
+      },
+      {
+       "do": "open_cover",
+       "target": "{toilet}"
+      },
+      {
+       "do": "inspect",
+       "target": "{toilet}"
       },
       {
        "skill": "tools_vehicles.fix_toilet",

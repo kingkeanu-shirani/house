@@ -397,13 +397,19 @@
        }
       },
       {
+       "op": "randint",
+       "var": "leaves_s",
+       "min": 120,
+       "max": 840
+      },
+      {
        "op": "event",
        "when": {
         "all": [
          {
           "path": "time_s",
           "op": "gte",
-          "value": 240
+          "value": "{leaves_s}"
          },
          {
           "path": "entities.{door}.open",
@@ -434,13 +440,19 @@
        }
       },
       {
+       "op": "randint",
+       "var": "leaves_s",
+       "min": 120,
+       "max": 840
+      },
+      {
        "op": "event",
        "when": {
         "all": [
          {
           "path": "time_s",
           "op": "gte",
-          "value": 240
+          "value": "{leaves_s}"
          },
          {
           "path": "entities.{door}.open",
@@ -1849,13 +1861,19 @@
        }
       },
       {
+       "op": "randint",
+       "var": "leaves_s",
+       "min": 120,
+       "max": 840
+      },
+      {
        "op": "event",
        "when": {
         "all": [
          {
           "path": "time_s",
           "op": "gte",
-          "value": 240
+          "value": "{leaves_s}"
          },
          {
           "path": "entities.{shed_door}.open",
@@ -1927,13 +1945,19 @@
        }
       },
       {
+       "op": "randint",
+       "var": "leaves_s",
+       "min": 120,
+       "max": 840
+      },
+      {
        "op": "event",
        "when": {
         "all": [
          {
           "path": "time_s",
           "op": "gte",
-          "value": 240
+          "value": "{leaves_s}"
          },
          {
           "path": "entities.{shed_door}.open",

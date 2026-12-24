@@ -387,7 +387,7 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 | [house_env.py](house_env.py) | Launcher and public imports (`HouseEnv`, `make_house`, ...) |
 | [house_sim/kernel/](house_sim/kernel) | World state and journal, actions, time, geometry, perception, camera, robot body, physics (`phys/`), evaluation, replays; `util.py` holds shared helpers |
 | [house_sim/systems/](house_sim/systems) | `core.py` and the 16 mechanics domains |
-| [house_sim/tasks/](house_sim/tasks) | Spec expansion, setup, plan runner, skills, multi-seed verifier, schema-4 hardening (`battery/`, `lint.py`, `escapes.py`, `checklog.py`) |
+| [house_sim/tasks/](house_sim/tasks) | Spec expansion, setup, plan runner, skills, multi-seed verifier, schema-4 hardening (`battery/`, `lint.py`, `escapes.py`, `checklog.py`), perception evidence (`perceive.py`; `evidence.py` derives it for schema 2 and 3) |
 | [house_sim/generator/](house_sim/generator) | Procedural houses and households |
 | [house_sim/eval/](house_sim/eval) | Harness, agents, LLM transport, leaderboard, splits, dataset export, viewer, Gym-style env |
 | [house_sim/data/](house_sim/data) | Declarative data: object types, physics laws and materials, robot profiles, calendar, generator tables, vocabulary, speech, verification settings |

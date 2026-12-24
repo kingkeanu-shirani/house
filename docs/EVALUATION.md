@@ -161,7 +161,8 @@ default of `--check`), `full` S0-S8.
 * **Evidence gating** (house_sim/tasks/perceive.py, 15): in the evaluation mode a decisive act, branch decision,
   report or factual claim needs its evidence perceived first: `perceive:acted_unresolved:<e>`,
   `perceive:acted_unperceived:<e>.<field>`, `perceive:branch_unperceived:<branch>`, `perceive:report_unperceived:<n>`,
-  `perceive:claim_unperceived:<n>`. A correct but unfounded guess fails.
+  `perceive:claim_unperceived:<n>`. A correct but unfounded guess fails. A schema 2 or 3 spec declares no evidence;
+  in an agent's episode it is derived from the spec's reference (house_sim/tasks/evidence.py, docs/PERCEPTION.md).
 
 **Wrong plans** (14): each needs a specific `expect` and a `mistake`, must run fully (a crash is never evidence), fail
 for its expected reason on every applicable seed and mode, and pass once its mistake is replaced by the aligned

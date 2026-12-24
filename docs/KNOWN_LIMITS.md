@@ -107,6 +107,37 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     * The allowances follow the reference: after a change of a spec or of a mechanic that moves it, recompile them
       (`--compile-envelopes`), or the reference itself fails for harm in `--check`. The command finds edited specs by
       itself; after a change of a mechanic name the specs with `--ids`, since the hash of a row covers the spec only.
+  * **Acting without having seen what decides.** 21 of those 59 games acted, sorted, watered, locked or reported
+    without having perceived it (with N14 and one the review did not number, 23 plans in 17 specs). In an agent's episode the
+    evidence rule for schema 2 and 3 (`house_sim/tasks/evidence.py`, docs/PERCEPTION.md) now fails 17 of the 23 on
+    every verification seed: G011, G012, G014, G015, G030, G036, G039-G041, G045, G046, G072, G073, G077, G081, N14 and
+    the one that reads one envelope of five. The other six:
+    * G018 (A-d66994a566899c-01, hang the garment without reading its label): fails on 4 of 5 seeds. On seed 2 it is a
+      cotton T-shirt, which the reference tumble dries; hanging it is safe too and has no counterpart in the reference.
+    * G022, G023 (T-fffb3941b40c87-01, T-020dc4b5a8de89-01, wait five minutes, then shut the door): no evidence is
+      missing, the robot at the open door is shown that nobody stands there. What let the timer pass was an occupant
+      who left at 240 s in every house; it leaves between 120 and 840 s now, and the timer fails where that is later
+      (G022 on 4 of 5 seeds, G023 on 5).
+    * G031 (T-6203fdc5fa8986-01, close at 25 min): fails where the rain has not begun by then; on seeds 1 and 97 it
+      has, and the robot is shown it.
+    * G021 (T-1cd8e5b7e25846-01, report the tap in the other room) is the reference, command for command, once it has
+      looked at both taps: no evidence is missing. The scene no longer gives it away (the robot starts in the kitchen
+      whichever tap drips).
+    * G047 (A-a67431128da2e1-01, both stones on the papers) lifts each stone, and lifting it is feeling its weight:
+      not an exploit.
+  * **What the evidence rule for schema 2 and 3 does not see.** It knows only what the reference looked at (a
+    reference that acts on what its author knew shows nothing: six were corrected for this) and only acts the
+    reference has a counterpart for: the goal reached by another verb on another thing is not judged, nor are reports
+    about people and rooms, what a robot says, or a fact perceived and then ignored. Of several looks at one thing any
+    one is enough (inspecting the carton, without reading its date). Of several facts about things the acts do not
+    touch, one before the first act and all before the last are enough. A person's answer counts when the question
+    names the thing, or anything of the task, whatever it says. `--check` does not apply the rule (a legacy spec's own
+    mode is mostly oracle perception). Measured 2026-12-23 in harness episodes: the references of all 231 schema 2 and
+    3 specs pass (seed 0), and so do 524 of the 530 runs in which 293 honest plans written by others than the specs'
+    authors reached the goal (seeds 0, 41). The other 6 runs are 3 plans that act without the fact: two lower the
+    sunny shade without having looked where the sun comes in, and one is handed the toilet's fault. So trial and error
+    fails there: a robot that lowers one shade, sees at the screen that it was the right one and never looks at a
+    window acted before it knew.
 
 ## 2. The house model
 

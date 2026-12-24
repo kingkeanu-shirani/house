@@ -1326,9 +1326,9 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(block, {"reference_resources": {"energy": default}, "lookahead_s": default})
         R._HARDENING.clear()
 
-    def test_a_legacy_episode_is_as_it_was(self):
+    def test_a_legacy_episode_has_no_idle_run_and_no_settle_window(self):
         spec = legacy_spec()
-        env = mock.Mock(idle=None)
+        env = mock.Mock(idle=None, realism=None)        # (its evidence rule: tests/test_evidence.py)
         R.episode_start(env, spec, {}, {}, 0, "realistic", "room")
         self.assertIsNone(env.idle)
         env.evaluate.return_value = {"success": True}

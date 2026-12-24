@@ -438,12 +438,11 @@ def idle_counterfactual(raw_spec, config, task, seed, mode, camera, private=Fals
 
 
 def episode_start(env, raw_spec, config, task, seed, mode, camera, private=False):
-    """A schema-4 episode's start: the idle counterfactual set, and the observations recorded (the agent rule's evidence,
-    15.3). No-op for a legacy spec."""
-    if not is_hardened(raw_spec):
-        return
+    """An episode's start: the observations recorded (the agent rule's evidence, 15.3; nothing under oracle perception),
+    and for schema 4 the idle counterfactual set."""
     from ..tasks import perceive
-    env.idle = idle_counterfactual(raw_spec, config, task, seed, mode, camera, private)
+    if is_hardened(raw_spec):
+        env.idle = idle_counterfactual(raw_spec, config, task, seed, mode, camera, private)
     perceive.enable(env)
 
 
@@ -537,10 +536,18 @@ def branch_diff_for(raw_spec, task, seed, camera, code=None):
 def episode_end(env, raw_spec, task, mode, seed=None):
     """The evaluation an episode ends with: schema 4, HouseEnv.finish (settle, look-ahead) and the agent rule's perception
     labels in a realistic episode (verify._finish with the seed's branch diff set; the true end state and history decide, 8.1,
-    15.3); a legacy spec, env.evaluate() as ever. Harness and replay call this, so a re-scored log gets the same labels."""
+    15.3); a legacy spec, env.evaluate(), and a realistic run that reached the goal fails for the reports and acts it
+    had not perceived the evidence for (tasks/evidence.py, derived from the spec's reference). Harness and replay call
+    this, so a re-scored log gets the same labels."""
+    from ..tasks import evidence, verify
     if not is_hardened(raw_spec):
-        return env.evaluate()
-    from ..tasks import verify
+        result = env.evaluate()
+        judged = mode == "realistic" and result.get("success")
+        labels = evidence.episode_labels(env, raw_spec, task, seed) if judged else []
+        if labels:
+            result["failures"] = list(result.get("failures") or []) + labels
+            verify.fail_result(result)
+        return result
     if mode != "realistic":
         return verify._finish(env, task, verify.OWN)
     diff = branch_diff_for(raw_spec, task, seed, env.camera_mode) if seed is not None else None

@@ -544,7 +544,11 @@ well, so `load_runs` refuses to put old and new runs in one table. Success rates
 ### Schema-4 specs (VERIFY_HARDENING; docs/EVALUATION.md "Verification hardening")
 
 The hardened pipeline changes what an episode and "verified" mean for a `"schema": 4` spec; schema 2 and 3 specs run
-as above. Landed (kernel side, usable by the harness now):
+as above, except that a realistic episode which reached the goal fails with `perceive:` labels when the robot acted or
+reported without having perceived what decided the spec's reference (`house_sim/tasks/evidence.py`; the rule is in
+docs/PERCEPTION.md). `run.episode_end` applies it, so the harness, a replay, the leaderboard's re-score, the training
+env and the dataset export agree. It runs the reference on the episode's seed and on the verification seeds once per
+process, and only for an episode that would otherwise pass. Landed (kernel side, usable by the harness now):
 
 * `HouseEnv.finish(settle_s=None, lookahead_s=None, process=None) -> evaluation` (kernel/engine.py, WP2) ends an
   episode the way verification does: the goal at the moment the agent declares done, an idle settle window (default

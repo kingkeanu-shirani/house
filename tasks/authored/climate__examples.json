@@ -419,6 +419,30 @@
       },
       "reference": [
         {
+          "skill": "approach",
+          "target": "{tv}"
+        },
+        {
+          "do": "inspect",
+          "target": "{tv}"
+        },
+        {
+          "skill": "approach",
+          "target": "{glare_window}"
+        },
+        {
+          "do": "inspect",
+          "target": "{glare_window}"
+        },
+        {
+          "skill": "approach",
+          "target": "{dark_window}"
+        },
+        {
+          "do": "inspect",
+          "target": "{dark_window}"
+        },
+        {
           "skill": "climate.shade",
           "shades": [
             "{glare_shade}"
