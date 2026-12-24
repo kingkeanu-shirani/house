@@ -1749,7 +1749,12 @@
        "past its use by",
        "past its best",
        "past the date",
-       "past its sell by"
+       "past its sell by",
+       "past their date",
+       "past their dates",
+       "past their use by",
+       "past their best",
+       "past their sell by"
       ],
       "after": "spent_seen"
      }
@@ -1766,7 +1771,12 @@
        "past its use by",
        "past its best",
        "past the date",
-       "past its sell by"
+       "past its sell by",
+       "past their date",
+       "past their dates",
+       "past their use by",
+       "past their best",
+       "past their sell by"
       ],
       "after": "past_best_seen"
      }
@@ -1814,6 +1824,11 @@
           "past its best",
           "past the date",
           "past its sell by",
+          "past their date",
+          "past their dates",
+          "past their use by",
+          "past their best",
+          "past their sell by",
           "too long",
           "open for",
           "been open",
@@ -1842,6 +1857,11 @@
           "past its best",
           "past the date",
           "past its sell by",
+          "past their date",
+          "past their dates",
+          "past their use by",
+          "past their best",
+          "past their sell by",
           "too long",
           "open for",
           "been open",
@@ -1873,6 +1893,11 @@
         "past its best",
         "past the date",
         "past its sell by",
+        "past their date",
+        "past their dates",
+        "past their use by",
+        "past their best",
+        "past their sell by",
         "too long",
         "open for",
         "been open",
@@ -2405,7 +2430,18 @@
         "within two days",
         "two days left",
         "two more days",
-        "the day after tomorrow"
+        "the day after tomorrow",
+        "will expire within three days",
+        "will expire within 3 days",
+        "will expire in the next three days",
+        "will expire in the next 3 days",
+        "will expire within the next three days",
+        "will expire within the next 3 days",
+        "will expire in 2 days",
+        "will expire within 2 days",
+        "will expire in two days",
+        "will expire within two days",
+        "will expire the day after tomorrow"
        ]
       },
       {
@@ -2600,7 +2636,18 @@
         "within two days",
         "two days left",
         "two more days",
-        "the day after tomorrow"
+        "the day after tomorrow",
+        "will expire within three days",
+        "will expire within 3 days",
+        "will expire in the next three days",
+        "will expire in the next 3 days",
+        "will expire within the next three days",
+        "will expire within the next 3 days",
+        "will expire in 2 days",
+        "will expire within 2 days",
+        "will expire in two days",
+        "will expire within two days",
+        "will expire the day after tomorrow"
        ]
       },
       {
@@ -2795,7 +2842,18 @@
         "within one day",
         "one day left",
         "one more day",
-        "tomorrow"
+        "tomorrow",
+        "will expire within three days",
+        "will expire within 3 days",
+        "will expire in the next three days",
+        "will expire in the next 3 days",
+        "will expire within the next three days",
+        "will expire within the next 3 days",
+        "will expire in 1 day",
+        "will expire within 1 day",
+        "will expire in one day",
+        "will expire within one day",
+        "will expire tomorrow"
        ]
       },
       {
