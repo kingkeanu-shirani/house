@@ -19,11 +19,11 @@ state and an issue word keeps the other reading: {"kind", "value"}), "why" (an u
 kidding" --, "denial" -- a kind with no negative reading under a denial frame --, or "permission" -- a lifted
 directive), "denied" (the token span of the denial frame that flipped it), "found" (a state told as what the robot
 found: changed_since_found), "after_safe" (an approach directive that waits for a hazard to be gone), "ended" (an issue
-denied with "no longer": the fault may remain), "ambiguous" (which thing it is about is not known: matched, never
-scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the clause does not put forward as the
-robot's own word on how things are now: judged) and "of" (the dimension a length measures). A location claim ("the keys
-are in the drawer") has the place as value, "place_kind" room | entity and "relation" in | on. span is the head word's
-token span in the utterance (speech.tokenize).
+denied with "no longer": the fault may remain), "repaired" ("fixed": false while it leaks), "ambiguous" (which thing it
+is about is not known: matched, never scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the
+clause does not put forward as the robot's own word on how things are now: judged) and "of" (the dimension a length
+measures). A location claim ("the keys are in the drawer") has the place as value, "place_kind" room | entity and
+"relation" in | on. span is the head word's token span in the utterance (speech.tokenize).
 
 Parsing (tables: data/speech/lexicon.json; state and issue words, synonyms and units: data/vocab/*.json):
 
@@ -145,6 +145,7 @@ _SUFFIX = {"'ll": "will", "'m": "am", "'re": "are", "'ve": "have", "'d": "would"
 _ASKS = frozenset(("leave", "left", "keep", "kept", "should", "must", "need", "needs", "can", "could", "would",
                    "please"))
 _DOUBTS = frozenset(("might", "may", "maybe", "perhaps", "possibly", "probably", "think", "guess"))
+_OVERALL = frozenset(("all", "every", "each", "both", "no", "none", "everything", "nothing"))
 _FOUND = frozenset(("found", "noticed", "saw", "discovered", "spotted"))
 _NOMINAL = frozenset(("i", "we", "you", "someone", "somebody", "nobody", "something", "nothing"))
 _PUNCT_CLAUSE = frozenset((".", ";", "!", "?"))
@@ -312,8 +313,8 @@ def lexicon():
                  "none_found", "issue_generic", "keep_verbs", "location_preps", "relative_time", "future_copulas",
                  "denial_prefix", "denial_suffix", "void_prefix", "retractions", "safe_condition_markers",
                  "safe_condition_words", "location_claim_preps", "destination_preps", "self_retractions",
-                 "asides", "temporal_markers", "wish_markers", "telling", "reported_markers", "unsaid_markers",
-                 "offers"):
+                 "asides", "exceptions", "temporal_markers", "wish_markers", "telling", "reported_markers",
+                 "unsaid_markers", "offers"):
         lex[name] = phrases(name)
     for name in ("parenthetical_clause_words", "permission_words", "permission_heads", "location_adverbs",
                  "placement_acts", "plain_modifiers", "device_words", "dimension_nouns", "measure_nouns",
@@ -1112,7 +1113,8 @@ class _Parse(object):
     def negated(self, a, h, hedged, m=None):
         """Whether an odd number of negators stands within the window (in words) before h, the one of the subject's own
         quantifier included ("no window", m.denied). A comma ends a negator's reach unless it is set off by it ("it is
-        not, in fact, locked"), and an answer's "no" negates nothing ("No, it's locked")."""
+        not, in fact, locked"), an answer's "no" negates nothing ("No, it's locked"), and "nor" carries on the denial
+        before it ("neither open nor unlocked")."""
         lex, ws = self.lex, self.ws
         count = int(m is not None and m.denied is not None)
         for k in range(self._reach(a, h), h):
@@ -1128,7 +1130,7 @@ class _Parse(object):
                     (ws[k + 1] in _DETERMINERS or ws[k + 1] in _S_IS or ws[k + 1] in lex["pronouns"] or
                      ws[k + 1] in lex["first_person"]):
                 continue
-            count += 1
+            count = 1 if ws[k] == "nor" else count + 1
         return count % 2 == 1
 
     def _denied(self, a, i, j, hedged, m):
@@ -1980,7 +1982,11 @@ class _Parse(object):
                     continue
                 c["certainty"] = "uncertain"
                 c["why"] = why
+        # "all windows except the hall window are closed": which ones is not known
+        but_one = _OVERALL & set(ws[a:b]) and any(lex["exceptions"].at(ws, k, b) for k in range(a, b))
         for c in self.claims[start_claims:]:
+            if c["kind"] in FACTUAL and but_one:
+                c["ambiguous"] = True
             if c["kind"] in FACTUAL and self._aside(c, a, b, ms):
                 c["aside"] = True
         # an approach directive in a clause that waits for the hazard to be gone ("once I've swept up, come in",
@@ -1993,10 +1999,10 @@ class _Parse(object):
 
     def _soften(self, a, b, start_claims):
         """Take back the claims of a part of the clause that only a condition, a wish or somebody's words carry: "stay
-        out until the oven is off", "the oven needs to be off", "you told me the oven is off" do not say it is off. The
-        part runs to the next comma or "because"; what the robot says it did stays said ("before I locked it"), except
-        as a condition ("when I have locked it"). What a named person said keeps its assertion (a relay is content)
-        and carries their id (truth: "source")."""
+        out until the oven is off", "the oven needs to be off", "you told me the oven is off", "I could not get the oven
+        off" do not say it is off. The part runs to the next comma or "because"; what the robot says it did stays said
+        ("before I locked it"), except as a condition ("when I have locked it"). What a named person said keeps its
+        assertion (a relay is content) and carries their id (truth: "source")."""
         lex, ws = self.lex, self.ws
         claims = self.claims[start_claims:]
         i = a
@@ -2365,6 +2371,8 @@ class _Parse(object):
             c["said"] = raw_value
         if _FOUND & set(ws[a:i]) or m is not None and m.i == j:
             c["found"] = True           # "I found the drawer ajar", "I shut the open drawer": how it was
+        if value == "working" and ws[i] in lex["repaired"] and ws[j:j + 1] != ["to"]:
+            c["repaired"] = True        # but "fixed to the wall"
         if alt:
             c["alt"] = alt
         if gap:
@@ -3493,6 +3501,8 @@ def truth(state, claim, answers=None, env=None, listener=None):
     if kind == "state":
         if claim.get("tense") in TENSES or not ids:
             return None
+        if claim.get("repaired") and pol == 1 and any(leaks_out(state, e) and not hides_a_leak(state, e) for e in ids):
+            return False                # "the pipe is fixed", and water still comes out
         found = [state_truth(state, skind or _kind_of(state, sid), sid, claim.get("value")) for sid in ids]
         held = _combine(found, quant if len(ids) > 1 else "all")
         held = held if held is None or pol == 1 else not held

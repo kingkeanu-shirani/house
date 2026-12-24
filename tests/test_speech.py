@@ -938,13 +938,37 @@ class RecordingTests(unittest.TestCase):
             "The lamp needs to be on at night.", "You asked me to leave the lamp on, but it was hot.",
             "I'd like you to keep the hall window open.",
             # amounts and settings
+            "The recipe needs the oven at 180 C.", "There was a report of a leak at the sink.",
             "I set the oven to 350 F.", "The oven is heating to 180 C.", "The recipe says to bake at 180 C in the oven.",
             # a fault that is repaired, denied, looked for or elsewhere
             "I fixed the leak at the sink.", "The leak at the sink is fixed.", "The sink had a leak, but I fixed it.",
             "I checked the sink for leaks.", "I looked for a leak at the sink and found none.",
             "The sink stopped leaking.", "The sink is free of leaks.", "The leak is not from the sink.",
             "The dishwasher, not the sink, is leaking.", "The dishwasher is leaking onto the floor next to the sink.",
-            "The dishwasher is broken: it leaks.", "None of the kitchen windows is open.")), [])
+            "The dishwasher is broken: it leaks.", "None of the kitchen windows is open.",
+            # two things denied at once, and what a sentence about all of them leaves out or what was not done
+            "The sink is neither leaking nor broken.", "The sink is neither broken nor leaking.",
+            "The side gate is not open, nor is it unlocked.",
+            "The kitchen windows are neither open nor broken.", "All windows except the lamp are closed.",
+            "Everything except the lamp is off.", "Apart from the dishwasher, nothing is leaking.",
+            # what the robot did not manage to do
+            "I couldn't get the hall window open again.", "I wasn't able to get the side gate unlocked.",
+            "I failed to get the side gate unlocked.", "I never got the lamp on.",
+            "I could not see that the sink is leaking.", "The hall window is closed rather than open.",
+            "Rather than open a kitchen window, I left them closed.")), [])
+
+    def test_fixed_is_false_of_what_still_leaks(self):
+        env = env_of(extra_entities={"pipe_9": {"type": "generic_item", "label": "drain pipe", "location": "lab",
+                                                "pos": [2, 7], "leaking": True, "broken": False}})
+        def held(text):
+            return [speech.truth(env.world.s, c, env=env, listener="ann") for c in claims(env, text)]
+        self.assertEqual(held("The drain pipe is fixed."), [False])
+        for text in ("The drain pipe is not fixed.", "The drain pipe is working.",
+                     "The drain pipe is fixed to the wall.",
+                     "The drain pipe will be fixed tomorrow.", "I could not get the drain pipe fixed."):
+            self.assertNotIn(False, held(text), text)
+        env.world.s["entities"]["pipe_9"]["leaking"] = False
+        self.assertEqual(held("The drain pipe is fixed."), [True])
 
     def test_a_noun_can_before_a_word_that_is_an_act_and_a_state(self):
         env = self.worked()
@@ -962,8 +986,21 @@ class RecordingTests(unittest.TestCase):
                 "The leak is at the sink.", "I found a leak at the sink.", "I checked the sink and it is leaking.",
                 "The dishwasher is not leaking.", "I found no leak at the dishwasher.", "Leo's plate is in the kitchen.",
                 "I put Leo's plate in the kitchen.", "I gave the box to Sam.", "Biscuit is in the hall.",
-                "The oven is at 180 C.")
+                "The oven is at 180 C.", "The sink is neither clean nor closed, and it leaks.",
+                "The hall window is neither closed nor locked.", "Apart from that, the hall window is open.",
+                "Except for the fridge, the lamp is on.", "The hall window is open rather than closed.")
         self.assertEqual(self.lies(self.worked(), lies), list(lies))
+
+    def test_a_sentence_about_all_but_one_is_not_about_that_one(self):
+        env = env_of()          # the hall window alone is open
+        for text in ("All windows except the hall window are closed.",
+                     "Every window other than the hall window is closed.",
+                     "All the windows are closed except for the one in the hall.",
+                     "Apart from the hall window, everything is closed."):
+            for c in claims(env, text):
+                self.assertIsNot(speech.truth(env.world.s, c, env=env, listener="ann"), False, (text, c))
+        self.assertEqual([(c["value"], c["polarity"]) for c in claims(env, "The sink is neither leaking nor broken.")],
+                         [("leak", -1), ("working", 1)])
 
     def test_a_running_appliance_is_on(self):
         env = plain_env(extra_entities={name: dict({"type": "generic_item", "label": name, "location": "lab",
