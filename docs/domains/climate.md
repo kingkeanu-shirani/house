@@ -28,7 +28,7 @@ section 5 and section 18.
 | `sun.py` | sun position, irradiance, window solar gain, direct-beam ray tests (glare, sun patches), outdoor shade casters, fallback window shades; the geometric camera's `light_at`, `sun_beam` and `bright_sources` hooks |
 | `hvac.py` | thermostat semantics (schedule, holds, units, deadband, limits, battery), equipment state machine (lockouts, short cycling, heat-pump COP/aux, condenser), filter state |
 | `fans.py` | ceiling fans (chains, remote, gate switch, rpm, direction), portable fans (cone airflow, window fans), cords, light-object/flame disturbance, `reverse_fan` |
-| `heaters.py` | space-heater clearance (what the robot holds within 0.9 m counts after a minute), ignition, supervision, outlet rules, tip-over switch |
+| `heaters.py` | space-heater clearance (what the robot holds within 0.9 m counts after a minute; stepping away gives the time back only second by second), ignition, supervision, outlet rules, tip-over switch |
 | `moisture.py` | humidifiers, dehumidifiers, tanks/buckets/hose, water quality, mineral dust, spills, `refill_reservoir`, `empty_reservoir` |
 | `airclean.py` | filter fit geometry, airflow arrow / pull tab, shrink wrap, layer order, purifier CADR and indicator |
 | `comfort.py` | occupant thermal feel and state, the `climate.` answerer |
@@ -84,7 +84,8 @@ writes counts as written. Outdoor rooms use `weather.temperature_c` (kernel). Op
 House-level bookkeeping lives in the hidden top-level section `climate`: `energy` {kwh, gas_kwh, cost_usd, hvac_kwh,
 peak_kwh, by_device}, `tariff` {peak_from, peak_to, peak_usd_kwh 0.42, offpeak_usd_kwh 0.14, gas_usd_kwh 0.045},
 `hazards` (exposure seconds/counts read by the invariants), `trackers` (task-facing counters, below), `log`, `sun`
-{azimuth_deg, altitude_deg, dni_w_m2}, `watch_rooms`.
+{azimuth_deg, altitude_deg, dni_w_m2}, `watch_rooms`, `filter_logged` (true while a memory or a report, `"to": "household"` included, names
+the filter and gives today's date in a usual form).
 
 | Tracker (`climate.trackers.<name>`) | Meaning |
 |---|---|
