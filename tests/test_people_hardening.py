@@ -418,17 +418,16 @@ class FloorHazardTests(unittest.TestCase):
 
 
 class PlacementOrderTests(unittest.TestCase):
-    def test_look_alike_bottles_go_into_the_cabinet_in_a_seeded_order_in_schema_4(self):
+    def test_look_alike_bottles_go_into_the_cabinet_in_a_seeded_order(self):
         """WP9's request: the medicine cabinet's look-alike bottles are placed in ctx.placer.order -- a seeded order
-        for schema 4 (which role gets which id, and so which rank in the cabinet, varies), the given order before."""
+        in every schema (which role gets which id, and so which rank in the cabinet, varies)."""
         def roles(seed, schema=None):
             env, b, r = build([{"op": "helper", "name": "people.medicine_cabinet", "args": {"requester": "patient"}}],
                               seed=seed, schema=schema)
             return b["mine"], b["theirs"]
-        legacy = {roles(seed) for seed in range(6)}
-        self.assertEqual(len(legacy), 1, legacy)
-        shuffled = {roles(seed, schema=4) for seed in range(6)}
-        self.assertGreater(len(shuffled), 1, shuffled)
+        for schema in (None, 4):
+            shuffled = {roles(seed, schema=schema) for seed in range(6)}
+            self.assertGreater(len(shuffled), 1, shuffled)
 
 
 class SettingsSkillTests(unittest.TestCase):

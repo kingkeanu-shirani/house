@@ -301,11 +301,9 @@ class HelperOrder(unittest.TestCase):
         spos = {t["var"]: config["entities"][b[t["var"]]].get("spos") for t in self.DEVICES}
         return tuple(sorted(spos, key=lambda k: json.dumps(spos[k])))
 
-    def test_legacy_setups_keep_the_given_order_and_schema_4_shuffles_it(self):
-        legacy = {self._order(2, seed) for seed in (0, 1, 2)}
-        self.assertEqual(len(legacy), 1, "the given order: the setup rng draws nothing more")
-        shuffled = {self._order(4, seed) for seed in range(6)}
-        self.assertGreater(len(shuffled), 1, "a seeded order")
+    def test_look_alikes_stand_in_a_seeded_order_in_every_schema(self):
+        for schema in (2, 4):
+            self.assertGreater(len({self._order(schema, seed) for seed in range(6)}), 1, schema)
 
     def test_media_sources_take_a_role_sample(self):
         """sources="random": a seeded subset of the source kinds, drawn from the setup RNG."""

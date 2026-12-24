@@ -188,9 +188,10 @@ class AddonWithoutEngineTests(unittest.TestCase):
         self.assertEqual(plate_["location"], ROOM)
         ev, unmet, plate_ = judged({"place": {"status": "success", "hit": ["napkin_holder_1"]}})
         self.assertEqual(ev["failures"], ["collisions"])
-        # HOUSE's impact rule: this ceramic plate landing on the wooden table from 0.5 m neither breaks nor chips
+        # HOUSE's impact rule: this ceramic plate landing on the wooden table from 0.5 m neither breaks nor chips; the
+        # house ledger still charges the drop
         ev, unmet, plate_ = judged({"place": {"status": "success", "height_m": 0.5}})
-        self.assertTrue(ev["success"])
+        self.assertEqual((unmet, ev["failures"]), ([], ["house.damaged:{}.fell".format(ITEM)]))
 
     def test_classes(self):
         def log(**outs):

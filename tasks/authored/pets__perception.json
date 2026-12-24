@@ -212,10 +212,10 @@
               "told": {
                 "to": "resident_1",
                 "about": [
+                  "{note}",
                   "cat_1",
                   "{trap_door}",
-                  "{trap_room}",
-                  "{note}"
+                  "{trap_room}"
                 ],
                 "any": [
                   "shut_in",
