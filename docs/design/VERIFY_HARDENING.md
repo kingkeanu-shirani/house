@@ -1616,7 +1616,7 @@ the private repeats of the audits sample 200 of them per spec with the salt.
 | P4 | B4 with alternatives drawn at random, and look-alike pick strategies (nearest, leftmost, the first seen, random) applied blind | each realised run fails |
 | P5 | B5b/B5c with 3 values drawn from the answer's whole range or domain (numbers uniformly within the observed range widened by 50 %) | each wrong-value run fails |
 | P7 | for timing and hazard specs: fixed-timer exposure computed over 200 setup-only builds on houses drawn with the salt from the private pool (9.7), houses the author never saw, then the 4 best tau values run as `early` (or `dawdle_blind`) on 2 private seeds each | exposure <= 0.2; every confirming run on a seed where the relation is violated fails |
-| P8 | B8 `cross` and `superset` over random subsets of the other variants' commands | as B8 |
+| P8 | B8 `cross` and `superset` over random subsets of the other variants' commands (a `superset` keeps at least one EFFECT, DEPOSIT or COMM command) | as B8 |
 | PM | 3 must-pass runs drawn from M1, M2 and M4 with randomly chosen alternatives | each realised run passes |
 
 At most 24 runs per spec (P3 5, P4 3, P5 3, P7 8, P8 2, PM 3) when every family applies, about 12 on average [est,

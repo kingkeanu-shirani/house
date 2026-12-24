@@ -285,6 +285,9 @@ def P8(c):
         mine = [i for i, item in enumerate(p.items) if item.get("tag") in ("transplant", "added")]
         if len(mine) > 1:
             drop = set(rng.sample(mine, rng.randint(0, len(mine) // 2)))
+            acts = [i for i in mine if p.items[i].get("act")]
+            if acts and drop.issuperset(acts):
+                drop.remove(rng.choice(acts))       # with only its walks left a superset is the reference
             p.items = [item for i, item in enumerate(p.items) if i not in drop]
         p.id = "P8." + p.id.split(".", 1)[1]
         p.family = "P8"

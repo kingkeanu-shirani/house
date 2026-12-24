@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 from house_sim.kernel.plugins import load_domains
-from house_sim.tasks.battery import answers, effects, generate, policies
+from house_sim.tasks.battery import answers, effects, generate, hidden, policies
 from house_sim.tasks.battery import trace as trace_mod
 from house_sim.tasks.runner import PlanError
 from tests.test_battery import context, seed_ctx
@@ -425,6 +425,15 @@ class SupersetTests(unittest.TestCase):
         for ctx in ctxs:
             ctx.answers = {"branch": {"kind": "branch", "value": ctx.branch}}
         self.assertEqual([p.seed for p in generate.B8(context(ctxs))[0] if p.sub == "cross"], [1, 2])
+
+    def test_a_private_superset_keeps_an_act(self):
+        # P8 leaves out a random part of what a superset adds: with only the walk left the run is the reference
+        lock, leave = self.pair(door_open=False)
+        lock.trace = [dict(lock.trace[0], action="move", target=ROOM, args={}, i=0, top=0), lock.trace[1]]
+        for n in range(8):
+            for p in hidden.P8(context([leave, lock], salt=b"%d" % n)):
+                if p.id.startswith("P8.superset@0"):
+                    self.assertIn("lock", [it["step"].get("action") for it in p.items if it.get("tag") == "added"], n)
 
     def test_another_branchs_moves_alone_are_no_superset(self):
         lock, leave = self.pair(door_open=False)

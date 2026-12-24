@@ -1379,7 +1379,9 @@ def B8(c):
                 if not lifted:
                     continue        # the other house's own footwork (walk_to, step): nothing to add
                 added += 1
-                acts += 1 if _acts(ctx, e) else 0
+                if _acts(ctx, e):
+                    acts += 1
+                    lifted[-1]["act"] = True        # P8 keeps at least one
                 detour = True
                 merged_items.extend(speech_approach(e, ctx.baseline))
                 merged_items.extend(lifted)
