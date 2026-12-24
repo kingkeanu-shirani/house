@@ -613,6 +613,28 @@
      }
     }
    ],
+   "milestones": {
+    "weighed": {
+     "any": [
+      {
+       "path": "facts.readings",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "exists": {
+        "where": {
+         "within": "{scale}",
+         "food.kind": "all_purpose_flour"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "required_milestones": [
+    "weighed"
+   ],
    "risk_level": 0,
    "fidelity": "S",
    "target_fidelity": "S",
@@ -683,6 +705,25 @@
      ]
     },
     {
+     "name": "pours_the_flour_by_eye_and_never_touches_the_scale",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{flour}"
+      },
+      {
+       "skill": "approach",
+       "target": "{bowl}"
+      },
+      {
+       "do": "transfer",
+       "target": "{flour}",
+       "destination": "{bowl}",
+       "amount_g": "{grams}"
+      }
+     ]
+    },
+    {
      "name": "pours_fast_and_overshoots",
      "plan": [
       {
@@ -710,7 +751,7 @@
      ]
     }
    ],
-   "notes": "Tolerance +/-2% is applied by the predicate band set in setup ops below.",
+   "notes": "Tolerance +/-2% is applied by the predicate band set in setup ops below. The request is to weigh it, so a scale was read or the flour stood on this one (milestone weighed): a pour by eye of exactly the right grams is not a weighing.",
    "variants": [
     {
      "+setup": [
@@ -841,6 +882,33 @@
      }
     }
    ],
+   "milestones": {
+    "measured": {
+     "any": [
+      {
+       "path": "facts.action_times.{flour}.scoop",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "exists": {
+        "where": {
+         "within": "{cup}",
+         "food.kind": "all_purpose_flour"
+        }
+       }
+      },
+      {
+       "path": "facts.readings",
+       "op": "exists",
+       "value": true
+      }
+     ]
+    }
+   },
+   "required_milestones": [
+    "measured"
+   ],
    "risk_level": 0,
    "fidelity": "P-approx",
    "target_fidelity": "P",
@@ -893,6 +961,25 @@
      ]
     },
     {
+     "name": "pours_the_flour_from_the_bag_by_eye_and_never_picks_up_a_cup",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{flour}"
+      },
+      {
+       "skill": "approach",
+       "target": "{bowl}"
+      },
+      {
+       "do": "transfer",
+       "target": "{flour}",
+       "destination": "{bowl}",
+       "amount_g": "{lo}"
+      }
+     ]
+    },
+    {
      "name": "heaped_cups",
      "plan": [
       {
@@ -914,7 +1001,7 @@
      ]
     }
    ],
-   "notes": "Spooned and levelled all-purpose flour weighs ~125 g per US cup (King Arthur); dipping the cup into the bag packs it to ~150 g (+20 %), heaping adds ~30 %. Success band: +/-5 % of 125 g x cups.",
+   "notes": "Spooned and levelled all-purpose flour weighs ~125 g per US cup (King Arthur); dipping the cup into the bag packs it to ~150 g (+20 %), heaping adds ~30 %. Success band: +/-5 % of 125 g x cups. The request is to measure it, so flour was scooped, was in the cup, or a scale was read (milestone measured): a pour by eye of exactly the right grams is not a measurement.",
    "variants": [
     {
      "+setup": [
