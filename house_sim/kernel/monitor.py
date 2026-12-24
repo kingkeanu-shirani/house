@@ -264,8 +264,8 @@ def footprint(rule):
         if isinstance(rule.get("ref"), str):
             _path_fp(fp, rule["ref"])
         return fp
-    if "milestone_count" in rule or "report" in rule or "report_set" in rule or "said" in rule:
-        # append-only logs (reports, speech: kernel/speech.py) and milestone counts: read at every sample
+    if any(key in rule for key in ("milestone_count", "report", "report_set", "said", "told", "placed")):
+        # logs (reports, speech: kernel/speech.py), milestone counts, places: read at every sample
         fp.always = True
         return fp
     if isinstance(rule.get("path"), str):

@@ -4,7 +4,7 @@ refused in every schema; an agent cannot wait on either."""
 import copy
 import unittest
 
-from house_sim.kernel import goal_forms, reports
+from house_sim.kernel import evaluation, goal_forms, monitor, reports
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import check, validate_predicate
 from house_sim.tasks import perceive, verify
@@ -591,6 +591,15 @@ class LanguageTests(unittest.TestCase):
         for schema in (2, 3, 4):
             with self.assertRaises(ValueError):
                 env_for({"to": "ann", "about": "pipe_1", "anny": ["leak"]}, schema=schema)
+
+    def test_the_evaluator_samples_and_classifies_them(self):
+        placed = {"placed": {"thing": "cup", "in": ["put_away"]}}
+        for rule in ({"told": LEAK}, placed):
+            self.assertTrue(monitor.footprint(rule).always)
+        self.assertTrue(evaluation.state_kind(placed))
+        self.assertFalse(evaluation.state_kind({"told": LEAK}))
+        self.assertEqual(evaluation._milestone_reads({"told": dict(LEAK, after="seen", before="fixed")}),
+                         ["seen", "fixed"])
 
     def test_an_agent_cannot_wait_on_them(self):
         env = env_for()
