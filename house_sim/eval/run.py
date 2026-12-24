@@ -43,8 +43,10 @@ from .agents import (KEY_VARIABLES, Budget, BudgetExceeded, CostLedger, action_c
 from .cli import hide_arguments
 from .llm import RateLimiter
 
-HARNESS_VERSION = "3"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
-#                           3: a secret per-episode nonce (episode_nonce: handles and fixed draws; review H8)
+HARNESS_VERSION = "4"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
+#                           3: a secret per-episode nonce (episode_nonce: handles and fixed draws; review H8);
+#                           4: the house ledger judges schema 2 / 3 episodes too (tasks/legacy_ledger.py): their
+#                              success rates are not comparable with those of versions 1-3
 PRIVATE_DIGEST_SCHEME = "hmac-sha256/split-key-subkey/house-harness-private-text-v1"
 _PRIVATE_DIGEST_INFO = b"house-harness/private-text-digest/v1"
 NONCE_SCHEME = "hmac-sha256/split-key-subkey/house-harness-episode-nonce-v1"

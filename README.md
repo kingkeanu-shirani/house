@@ -273,6 +273,7 @@ and [TASK_SPEC.md](docs/TASK_SPEC.md) first, and copy the patterns of a passing 
 ```bash
 python3 -m house_sim --check tasks/authored/cleaning__examples.json --ids T-48266979ae98d3-01
 python3 -m house_sim --compile  # rebuild tasks/specs.jsonl after editing a spec, and commit it
+python3 -m house_sim --compile-envelopes  # schema 2 / 3 spec edited: what the house ledger allows it; commit it too
 python3 -m house_sim --verify   # every authored spec on the five seeds (slow): the DONE evidence
 python3 tools/report.py         # rebuild coverage.csv and the reports/ summaries from that evidence
 ```
@@ -281,6 +282,9 @@ python3 tools/report.py         # rebuild coverage.csv and the reports/ summarie
   details without writing evidence. CI checks every authored spec on seed 41.
 - `--task ID` and `--demo ID` read the compiled `tasks/specs.jsonl` and `tasks/id_to_family.jsonl`, so commit them
   after `--compile`; `tests/test_compiled_index.py` fails while they are behind the authored specs.
+- Every run is also judged by the house ledger: harm the spec does not look at fails it. A schema 2 / 3 spec allows what
+  its own reference does (`house_sim/data/verify/legacy_envelopes.json`; `tests/test_legacy_ledger.py` fails while a
+  row is behind its spec).
 - New specs declare `"schema": 4` (stricter, hardened verification); 12 legacy specs have moved so far
   ([docs/SCHEMA4_MIGRATION.md](docs/SCHEMA4_MIGRATION.md)). Such a spec is DONE only with a HARDENED verdict; CI's
   seed-41 check holds it to the legacy bar (gates G1 and G2), which does not make it DONE.

@@ -11,11 +11,12 @@ idle counterfactual (kernel/counterfactual.py): a change counts against the robo
 when a physical system wrote it, it diverges from what the same house did with an idle robot, and the robot set it up.
 
     failures(task, state, baseline, world=None, idle=None) -> sorted labels
-        the house.* labels of a task with a "hardening" block (runner.build adds it to schema-4 tasks; none for
-        schema 2 and 3, so their evidence is unchanged). idle: the counterfactual Projections of the same seed
-        (None: compare with the baseline, as unit tests do). Each label at most once, one placement label per entity
-        (lost > hidden > held > removed > misplaced > moved); a content removal (house.removed:<e>.<f>,
-        house.lost:<e>.<f>) is not a placement label and stands beside it.
+        the house.* labels of a task with a "hardening" block (runner.build adds it to schema-4 tasks) or a
+        "house_ledger" block (schema 2 and 3, tasks/legacy_ledger.py: only plain harm the robot itself wrote, beyond
+        what the spec's own reference does; Ledger.excuse); none without either. idle: the counterfactual Projections
+        of the same seed (None: compare with the baseline, as unit tests do). Each label at most once, one placement
+        label per entity (lost > hidden > held > removed > misplaced > moved); a content removal
+        (house.removed:<e>.<f>, house.lost:<e>.<f>) is not a placement label and stands beside it.
     findings(task, state, baseline, world=None, idle=None, allow=True) -> [Finding]
         the same with details (guard, id, field, before, after, allowed_by); allow=False ignores the envelope and the
         ambient allowances (what the reference charged: the draft)
@@ -23,6 +24,8 @@ when a physical system wrote it, it diverges from what the same house did with a
         the reference's charged deltas per guard, generalised into an envelope draft (6.6): a bound id becomes its
         binding, an unbound tool becomes type:<t> restricted to the work rooms, final placements become scopes;
         {"envelope": {...}, "deltas": [...]} for --draft-hardening (WP5) to print and the author to prune
+    legacy_footprint(task, state, baseline, world, bindings=None) -> {key: selectors}
+        what a legacy spec's reference does to the house, for its compiled house_ledger row
     validate_envelope(env) -> [problem strings]          static checks of an "envelope" block (6.6)
     validate_protections(p) -> [problem strings]         static checks of a "protections" block (6.12)
 
@@ -35,7 +38,8 @@ unknown writer counts against the robot when it diverges from the idle rollout -
 robot's, every write the idle house makes too is not.
 
 Data (house_sim/data/verify/): watch_fields.json, location_classes.json, valuables.json, ambient.json,
-restore.json, agents.json, mess_classes.json, resources.json; domains' watch/<domain>.json.
+restore.json, agents.json, mess_classes.json, resources.json; domains' watch/<domain>.json; for schema 2 / 3 tasks
+legacy.json (what is no harm there) and legacy_envelopes.json (compiled).
 """
 import fnmatch
 import json
@@ -728,6 +732,27 @@ class WriterLog(object):
         return found[0] if found is not None else None
 
 
+class RobotLog(WriterLog):
+    """The writer log of a judgment without an idle counterfactual (a schema 2 / 3 task): only what the robot wrote
+    itself is held against it. Every other writer, unknown ones included, reads as somebody else ("volition")."""
+
+    def writer(self, eid, field):
+        return _robot_or_other(super().writer(eid, field))
+
+    def placement_writer(self, eid):
+        return _robot_or_other(super().placement_writer(eid))
+
+    def destroyed_by(self, eid):
+        return _robot_or_other(super().destroyed_by(eid))
+
+    def created_by(self, eid):
+        return _robot_or_other(super().created_by(eid))
+
+
+def _robot_or_other(cls):
+    return "robot" if cls == "robot" else "volition"
+
+
 # ----------------------------------------------------------------------
 # placements
 
@@ -802,24 +827,26 @@ class Ledger(object):
 
     def __init__(self, task, state, baseline, world=None, idle=None):
         self.task = task or {}
-        self.block = self.task.get("hardening") or {}
+        self.legacy = is_legacy(self.task)
+        self.block = self.task.get("house_ledger" if self.legacy else "hardening") or {}
         self.envelope = self.block.get("envelope") or self.task.get("envelope") or {}
         self.protections = self.block.get("protections") or self.task.get("protections") or {}
         self.state, self.baseline, self.world, self.idle = state, baseline, world, idle
         self.env = _env_of(world)
-        self.log = WriterLog(state, baseline, self.env)
+        self.log = (RobotLog if self.legacy else WriterLog)(state, baseline, self.env)
         self.t = float(state.get("time_s", 0.0) or 0.0)
         self.F = state.get("entities") or {}
         self.B = baseline.get("entities") or {}
         self._sel = {}
         self._restored = None
         self._candidates = None
+        self._passages = None
 
     # ----- counterfactual helpers
     def diverges(self, key, actual, tol=None):
         from . import counterfactual
         if self.idle is None:
-            return True
+            return not self.legacy      # no counterfactual: a legacy task gives the robot the benefit of the doubt
         return counterfactual.diverges((key, actual), self.idle, self.t, tol=tol)
 
     def charged_field(self, eid, field, after, key=None, tol=None):
@@ -857,7 +884,8 @@ class Ledger(object):
         return self._sel[key]
 
     def _entry_for(self, table, eid):
-        """The (selector, value) entries of an envelope table whose selector names eid at B."""
+        """The (selector, value) entries of an envelope table whose selector names eid at B. On a legacy task a type
+        does not stand for a decoy: a thing of that type which the spec names and its reference leaves alone."""
         found = []
         if isinstance(table, dict):
             for selector, value in table.items():
@@ -867,6 +895,8 @@ class Ledger(object):
             for selector in table:
                 if eid in self.selected(selector):
                     found.append((selector, True))
+        if self.legacy and eid in (self.block.get("bystanders") or ()):
+            found = [entry for entry in found if not str(entry[0]).startswith("type:")]
         return found
 
     def work_rooms(self):
@@ -1010,8 +1040,9 @@ class Ledger(object):
         found.extend(self.agents())
         found.extend(self.created())
         found.extend(self.mess())
-        found.extend(self.resources())
-        found.extend(self.content())
+        if not self.legacy:             # a legacy task has neither a measured allowance nor the content guards
+            found.extend(self.resources())
+            found.extend(self.content())
         return found
 
     def placements(self):
@@ -1124,6 +1155,7 @@ class Ledger(object):
             if after is None:
                 continue
             never = self.never_touch(eid, before)
+            out.extend(self._power_cut(eid, before, after))
             if after == before:
                 if never is not None and self.log.real:
                     out.extend(self._touched_unchanged(eid, before, after,
@@ -1172,6 +1204,20 @@ class Ledger(object):
             if never is not None and self.log.real:
                 out.extend(self._touched_unchanged(eid, before, after, changes, out, never))
         return out
+
+    def _power_cut(self, eid, before, after):
+        """A running device the robot unplugged and plugged back in: the end state shows nothing, the writer log does.
+        Its own switch is not judged here: switching a television off to wipe it and on again is ordinary use."""
+        history = getattr(self.log.writes, "history", None)
+        if not callable(history) or not all(r.get("plugged_in") is True for r in (before, after)) or \
+                before.get("on") is not True:
+            return []
+        # only changed values are logged, so the first write on a plugged-in device pulled its plug
+        if [e["class"] for e in history(eid, "plugged_in")][:1] != ["robot"]:
+            return []
+        f = Finding("house.touched", eid, "plugged_in", True, True, detail="unplugged while running")
+        f.allowed_by = self._change_allowed(self._entry_for(self.envelope.get("change"), eid), "plugged_in")
+        return [f]
 
     def contents(self):
         """6.3's content class (liquid_l, contents, count, level_pct, food amounts): a charged decrease of what e
@@ -1594,6 +1640,13 @@ class Ledger(object):
     def mess(self):
         return mess_findings(self)
 
+    def mess_counts(self, kind, group, loc, amount, eps):
+        """Whether an amount of mess found at a place differs from what the idle house has there; without a
+        counterfactual (a legacy task), whether the robot wrote the place at all."""
+        if self.legacy:
+            return bool(self.log.robot_wrote(loc[1]))
+        return self.diverges(("mess", kind, str(group), loc[0], loc[1]), amount, eps)
+
     def _mess_sink(self, where, sinks, loc, extra):
         if loc[1] in extra:
             return True
@@ -1604,6 +1657,103 @@ class Ledger(object):
         if loc[0] == "outside" and "outside" in sinks:
             return True
         return bool(where.classes & set(sinks))
+
+    # ----- schema 2 / 3 tasks: the compiled block of tasks/legacy_ledger.py
+    def _in(self, key, eid):
+        return bool(self._entry_for(self.block.get(key), eid))
+
+    def excuse(self, f):
+        """Why a finding is no harm on a legacy task, or None when it is (house_sim/data/verify/legacy.json). Such a
+        spec says nothing about its tools and by-products, so what counts is plain harm: a thing gone, carried out of
+        its room or its cold store, spoilt, or a standing setting changed. block: "moved" (what the reference leaves
+        elsewhere), "used" (what it writes at all), "bystanders" (what the spec names and the reference leaves alone),
+        "envelope" (what else it does)."""
+        rules, eid, field = data("legacy"), f.id, f.field or ""
+        guard, before = guard_key(f.guard), self.B.get(eid)
+        if before is None:
+            return "somebody's own way" if guard == "house.agent_moved" else None
+        named = self._in("bystanders", eid)
+        used = not named and self._in("used", eid)
+        supply = _matches(before, rules["supplies"])
+        if _matches(before, rules["own_things"]):
+            return "the robot's own"
+        if guard == "house.held":           # where it is, not what was done to it
+            return "still in its hands"
+        if guard in ("house.moved", "house.misplaced", "house.hidden"):
+            return "handled" if supply and not named else self._move_excused(eid)
+        if guard in ("house.lost", "house.removed"):
+            return self._loss_excused(eid, before, guard, field, named, used, supply)
+        if guard == "house.changed":
+            return self._change_excused(eid, before, field, named, used, rules)
+        if guard == "house.soiled" or field.startswith("soil."):
+            underfoot = before.get("type") == "floor_surface" or before.get("portable") and \
+                before.get("location") in (self.baseline.get("rooms") or {})        # a slipper lying in the way
+            return "takes dirt" if used or supply or underfoot or \
+                classes_of(before) & set(rules["takes_dirt"]) else None
+        if guard == "house.damaged":
+            if field == "toppled" or field.startswith(("contamination.allergen_", "contamination.kosher_")):
+                return "knocked over, or an ingredient"
+            dirtied = field.startswith("contamina") and (supply and not named or "waste" in classes_of(before))
+            return "gets dirty" if dirtied else None
+        if guard == "house.touched":
+            return "the job's own device" if used and f.before == f.after else None
+        if guard == "house.left_open":
+            return "a way through" if self._opened_to_pass(eid, before) else None
+        return None
+
+    def _move_excused(self, eid):
+        if self._in("moved", eid):
+            return "handled"
+        if self.F[eid].get("location") in (self.state.get("people") or {}):
+            return "handed over"
+        # what the reference uses up or bins has no other place to end; the rest may stay about its room
+        gone = self._entry_for(self.envelope.get("consume"), eid)
+        return None if gone or self._out_of_place(eid) else "still in its room"
+
+    def _loss_excused(self, eid, before, guard, field, named, used, supply):
+        if field:                           # what it held
+            if guard == "house.removed" and (supply or not (named or used or before.get("food"))):
+                return "supplies"
+            return self._change_allowed(self._entry_for(self.envelope.get("change"), eid), field)
+        if eid not in self.F:
+            return "used up" if guard == "house.removed" and not named else None
+        return "refuse" if self._refuse(eid, before, data("legacy")) else None
+
+    def _change_excused(self, eid, before, field, named, used, rules):
+        head, _, setting = field.partition(".")
+        if head == "settings":
+            return None if setting in rules["standing_settings"] else "a setting of the moment"
+        if used or head in rules["cord_fields"]:
+            return "the job's own"
+        if head == "plugged_in":
+            return None if before.get(head) is True and before.get("on") is not False else "not running"
+        if not named and head != "on":
+            return "a by-product"
+        if _matches(before, rules["refuse"]) or head in rules["passing_fields"] and self._opened_to_pass(eid, before):
+            return "tidied up"
+        return "a running timer" if head == "timers" else None
+
+    def _opened_to_pass(self, eid, before):
+        """The door or gate between two rooms, a cabinet, a drawer, a washer: a legacy spec never said which way to go
+        or to shut them again, and its own reference often does not. A fridge, an oven or a safe is not among them."""
+        if self._passages is None:
+            self._passages = {c.get("door") for c in (self.baseline.get("connections") or {}).values()}
+        return eid in self._passages or bool(before.get("container") and self.restore_class(before) is None)
+
+    def _out_of_place(self, eid):
+        """Whether e ended in another room (the garden is one, patio and all) or out of the fridge, freezer or safe it
+        was in."""
+        def place(state):
+            room = root_room(state, eid)
+            return "outdoors" if ((state.get("rooms") or {}).get(room) or {}).get("outdoor") else room
+        kept = [e for e in chain(self.baseline, eid) if e in self.B and self.restore_class(self.B[e])]
+        return place(self.baseline) != place(self.state) or any(e not in chain(self.state, eid) for e in kept)
+
+    def _refuse(self, eid, before, rules):
+        """Whether e may go in the bin: refuse by kind, something already in a bin, or a bag that holds only refuse."""
+        inside = [self.B[e] for e in sorted(_children(self.baseline).get(eid, ()))]
+        return _matches(before, rules["refuse"]) or "waste" in chain_classes(self.baseline, eid) or \
+            bool(inside) and all(_matches(r, rules["refuse"]) for r in inside)
 
     def _named_off(self, guard, ident):
         for key in self.protections.get("off") or {}:
@@ -1910,6 +2060,8 @@ def mess_findings(self):
     for consumer, items in (self.envelope.get("consume_by") or {}).items():
         for cid in ids_of(consumer):
             consumers[cid] = items
+    hands = (self.state.get("robot") or {}).get("hands") or {}
+    empty_handed = bool(hands) and not any(hands.values())
     total_removed = total_accounted = 0.0
     for name in sorted(MESS_KINDS):
         kspec = mess_kind_spec(name)
@@ -1944,8 +2096,8 @@ def mess_findings(self):
             src, dst = location_key(f.get("src")), location_key(f.get("dst"))
             amount = float(f.get("amount", 0.0) or 0.0)
             by = f.get("by")
-            if by == "volition":
-                continue
+            if by == "volition" or self.legacy and by != "robot" and dst[0] != "loss":
+                continue                    # what dries up by itself is accounted for, whoever spilt it
             flow_in[(group, dst)] = flow_in.get((group, dst), 0.0) + amount
             flow_out[(group, src)] = flow_out.get((group, src), 0.0) + amount
             flow_writer.setdefault((group, dst), set()).add(by)
@@ -1964,8 +2116,10 @@ def mess_findings(self):
                 where = _MessLoc(self, loc)
                 if "food_contact" in where.classes or "pet_bowl" in where.classes:
                     food_contact = True
-                if b > a and self.diverges(("mess", name, str(group), loc[0], loc[1]), a, eps):
+                if b > a and self.mess_counts(name, group, loc, a, eps):
                     removed += b - a
+                if loc == ("entity", "robot") and empty_handed:
+                    net_flow = 0.0                   # a set-down that logged no flow: nothing is in transit there
                 arrived = max(net_end, net_flow)     # what a flow left where no measure sees it counts too
                 if arrived <= 1e-12:
                     continue
@@ -1976,8 +2130,7 @@ def mess_findings(self):
                     elif cause.startswith("consumed:") and cause[9:] in consumers:
                         lost += arrived
                     continue
-                if (group, loc) not in flow_writer and not self.diverges(("mess", name, str(group), loc[0], loc[1]),
-                                                                         a, eps):
+                if (group, loc) not in flow_writer and not self.mess_counts(name, group, loc, a, eps):
                     continue                                  # the idle house has it there too: not the robot's
                 if loc[1] in transit_ok:
                     in_transit += arrived
@@ -2082,15 +2235,24 @@ def findings(task, state, baseline, world=None, idle=None, allow=True):
     found = ledger.run()
     if allow:
         _apply_off(ledger, found)
+        if ledger.legacy:
+            for f in found:
+                f.allowed_by = f.allowed_by or ledger.excuse(f)
     else:
         for f in found:
             f.allowed_by = None
     return found
 
 
+def is_legacy(task):
+    """Whether a task is judged by its compiled house_ledger block (schema 2 / 3) instead of a "hardening" block."""
+    return not isinstance((task or {}).get("hardening"), dict) and isinstance((task or {}).get("house_ledger"), dict)
+
+
 def failures(task, state, baseline, world=None, idle=None):
-    """The house.* failure labels of a hardened task (VERIFY_HARDENING 6.1): [] without a "hardening" block."""
-    if not isinstance((task or {}).get("hardening"), dict):
+    """The house.* failure labels of a hardened task (VERIFY_HARDENING 6.1) or of a legacy task with a compiled
+    house_ledger block; [] without either."""
+    if not isinstance((task or {}).get("hardening"), dict) and not is_legacy(task):
         return []
     found = findings(task, state, baseline, world, idle)
     labels = set()
@@ -2193,6 +2355,59 @@ def footprint(task, state, baseline, world=None, idle=None, bindings=None, work_
         if value:
             envelope[key] = value
     return {"envelope": envelope, "deltas": [f.as_dict() for f in found]}
+
+
+def legacy_footprint(task, state, baseline, world, bindings=None):
+    """What one passing reference run of a legacy task does to the house, as the sets tasks/legacy_ledger.py merges and
+    compiles (Ledger.excuse reads them):
+
+    moved       what it leaves in another place, used: everything it writes, names: every binding it could name
+    consume     what is gone or binned; change (contents used up included), damage: {selector: fields}; soil, wet
+    off         the labels no entry covers (a mess guard), as protections.off reads them
+
+    A binding names its entity ("{name}"); a portable thing also stands for its type (another broom is as good), except
+    for being gone, and except a generic_item, whose type says nothing."""
+    task = dict(task or {}, house_ledger={})
+    task.pop("hardening", None)
+    entities, now = baseline.get("entities") or {}, state.get("entities") or {}
+    names = {}
+    for name, value in sorted((bindings or {}).items()):
+        for eid in ids_of(value):
+            if eid in entities and not name.startswith("_"):
+                names.setdefault(eid, []).append("{" + name + "}")
+
+    def selectors(eid, narrow=False):
+        record = entities.get(eid) or now.get(eid) or {}
+        kind = record.get("type")
+        typed = ["type:" + kind] if kind and kind != "generic_item" else []
+        if eid not in names:
+            return typed or [eid]
+        return names[eid] + (typed if record.get("portable") and not narrow else [])
+
+    env = _env_of(world)
+    out = {key: set() for key in ("moved", "consume", "soil", "wet", "off")}
+    out.update(change={}, damage={}, names={n for ns in names.values() for n in ns},
+               used={s for e in sorted(entities) if env.writes.robot_wrote(e) for s in selectors(e)})
+    for f in findings(task, state, baseline, world, allow=False):
+        guard = guard_key(f.guard)
+        if guard in ("house.lost", "house.removed") and not f.field:
+            out["consume"].update(selectors(f.id, narrow=True))
+        elif guard in ("house.moved", "house.hidden", "house.held"):
+            out["moved"].update(selectors(f.id))
+        elif guard in ("house.soiled", "house.wet"):
+            out["soil" if guard == "house.soiled" else "wet"].update(selectors(f.id))
+        elif f.field or guard == "house.left_open":
+            # a setting by its name (the timer, not the clock); of any other field group the whole (food.cut_axis)
+            field = f.field or open_field(now[f.id])
+            field = field if field.startswith("settings.") else field.split(".", 1)[0]
+            record = entities.get(f.id) or {}
+            fixture = ["category:" + record["category"]] if guard == "house.damaged" and record.get("category") and \
+                not record.get("portable") else []          # one cupboard gets the shopping's germs like the next
+            for s in selectors(f.id) + fixture:
+                out["damage" if guard == "house.damaged" else "change"].setdefault(s, set()).add(field)
+        else:
+            out["off"].add(f.label)
+    return out
 
 
 def validate_envelope(env):
