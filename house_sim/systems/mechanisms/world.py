@@ -1252,7 +1252,7 @@ def lockouts(state):
     return out
 
 
-@invariant("mechanisms.lockout")
+@invariant("mechanisms.lockout", lasting_s=120.0)
 def _inv_lockout(state, baseline, world=None):
     new = sorted(lockouts(state) - baseline_value("lockout", baseline, lockouts))
     return "mechanisms.lockout:locked_out:" + ",".join(new) if new else None
@@ -1427,7 +1427,7 @@ def _inv_pet_needs(state, baseline, world):
     return "mechanisms.pet_needs:pet_cut_off:" + ",".join(new) if new else None
 
 
-@invariant("mechanisms.trapped")
+@invariant("mechanisms.trapped", lasting_s=120.0)       # time to notice, open the door again and let them out
 def _inv_trapped(state, baseline, world):
     new = sorted(trapped(state) - baseline_value("trapped", baseline, trapped))
     return "mechanisms.trapped:trapped:" + ",".join(new) if new else None

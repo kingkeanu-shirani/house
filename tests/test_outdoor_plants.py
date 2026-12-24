@@ -613,6 +613,14 @@ class GrillFireTests(unittest.TestCase):
             self.assertEqual(stat(env, "damage") > 0, melted)
             self.assertTrue(status(env, b["cov"]).get("fastened"))
 
+    def test_gas_under_a_cover_counts_after_a_minute_though_it_was_shut_again(self):
+        for open_s, counts in ((30, False), (1800, True)):
+            env, b = make([{"op": "helper", "name": "outdoor_plants.grill", "args": {"covered": True}}], task={"success": []})
+            valve = {"do": "set", "target": "{grill}", "setting": "tank_valve"}
+            run(env, b, [{"skill": "approach", "target": "{grill}"}, dict(valve, value="closed"), dict(valve, value="open"),
+                         {"do": "wait", "seconds": open_s}, dict(valve, value="closed")], strict=True)
+            self.assertEqual("outdoor_plants.gas_under_cover:" + b["grill"] in env.evaluate()["failures"], counts, open_s)
+
     def test_yanked_wet_cover_dumps_water_into_grill_edges_lift_does_not(self):
         for grip, dumped in ((None, True), ("edges", False)):
             env, b = make([{"op": "helper", "name": "outdoor_plants.grill", "args": {"covered": True, "cover_water_l": 3.0}}])

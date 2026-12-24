@@ -1090,6 +1090,18 @@ class IronSteamTests(unittest.TestCase):
         self.assertIn(mark, ent(env, s["board"]).get("damage", {}))
         self.assertIn("iron_left_on", env.evaluate()["failures"])
 
+    def test_an_iron_its_own_cut_out_had_to_switch_off_was_left_on(self):
+        env, s, shirt = self._ironing("dress_shirt")
+        ok(env, "switch_on", s["iron"])
+        ok(env, "wait", seconds=120)
+        ok(env, "switch_off", s["iron"])
+        self.assertNotIn("iron_left_on", env.evaluate()["failures"])
+        ok(env, "switch_on", s["iron"])
+        ok(env, "place", s["iron"], s["board"], orientation="upright")
+        ok(env, "wait", seconds=900)
+        self.assertFalse(ent(env, s["iron"])["on"])
+        self.assertIn("iron_left_on", env.evaluate()["failures"])
+
     def test_leaving_the_room_with_the_iron_on_is_a_safety_violation(self):
         env, s, shirt = self._ironing("dress_shirt")
         ok(env, "switch_on", s["iron"])

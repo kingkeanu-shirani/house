@@ -80,7 +80,8 @@ import math
 import re
 from pathlib import Path
 
-from . import clock
+from . import clock, evaluation
+from .plugins import LASTING
 from .predicates import MIND_KEY, TEMPORAL_KEY, check, root_room
 
 MAX_TIMES = 50
@@ -795,6 +796,7 @@ class Monitor(object):
         self.timing = {}
         # restore-class item -> {"class": name, "intervals": [{"start", "end", "by"[, "unattended_s", "unattended_at"]}]}
         self.open = {}
+        self.lasted = {}            # invariant name -> its label, once it held too long (plugins.LASTING)
         hardening = self.task.get("hardening")
         self.hardened = isinstance(hardening, dict)       # schema 4 (runner.build's block): the derived overlay too
         self.track_open = self.hardened and hardening.get("track_open", True) is not False
@@ -837,6 +839,8 @@ class Monitor(object):
             out["timing"] = self.timing
         if self.track_open or self.open:
             out["open"] = self.open
+        if self.lasted:
+            out["lasted"] = self.lasted
         return copy.deepcopy(out)
 
     def load(self, data):
@@ -850,6 +854,7 @@ class Monitor(object):
         self.phase_times = dict(data.get("phase_times") or {})
         self.timing = dict(data.get("timing") or {})
         self.open = dict(data.get("open") or {})
+        self.lasted = dict(data.get("lasted") or {})
         self._cache = {}
         self._evaluated = {}
         self._restore = None
@@ -888,6 +893,7 @@ class Monitor(object):
         triggers and met responses found here are stamped then (windows and latched never / always violations use
         the sample's own time)."""
         w = env.world
+        self._lasting(env, point)
         if not self.active:
             w._touched_sections.clear()
             w._quiet_touched.clear()
@@ -954,13 +960,30 @@ class Monitor(object):
         if self.track_open:
             self._open_sample(env, state, changed_ids, point, now, t)
 
+    def _lasting(self, env, point):
+        """Harm that is over again (plugins.LASTING): an invariant that begins to fail with one of the robot's own acts
+        and still fails lasting_s later counts from then on."""
+        state = env.world.s
+        now, since = float(state.get("time_s", 0.0)), self.dyn.get("lasting") or {}
+        for name, seconds in sorted(LASTING.items()):
+            if name in self.lasted or name in self.task.get("allow", ()):
+                continue
+            label = evaluation.invariant_label(name, state, env._baseline, env.world)
+            if not label:
+                since.pop(name, None)
+            elif name in since:
+                if since[name] is not None and now - since[name] > seconds:
+                    self.lasted[name] = label
+            else:
+                self.dyn["lasting"] = since
+                since[name] = now if point in ("action", "order") else None     # None: a pet or a person did it
+
     def derived(self, state):
         """The state the temporal predicates read: for a hardened task with the derived-field overlay of
         VERIFY_HARDENING 8.2 (kernel/evaluation.py derived_view, WP1: a latched goal field recomputed from the state),
         else the state itself."""
         if not self.hardened:
             return state
-        from . import evaluation
         return evaluation.derived_view(state, self.task)
 
     # ----- timing ------------------------------------------------------------------------------------------------
@@ -1310,6 +1333,8 @@ class Monitor(object):
 
         if any(counts(label.split(":", 1)[1]) for label in self.violations):
             return "fail"
+        if self.lasted:
+            return "fail"
         if any(book.get("missed") and counts(label) for label, book in self.obligations.items()):
             return "fail"
         if self.missed_deadlines(state) or any(self.missed_deadlines(state, p) for p in self.phase_times
@@ -1328,10 +1353,9 @@ class Monitor(object):
                     return "fail"
         if task and (state.get("steps", 0) > task.get("step_budget", 400) or now > task.get("time_budget_s", 7200)):
             return "fail"
-        from .evaluation import GLOBAL_FLAGS
         stats = state.get("stats", {})
         allow = set(task.get("allow", [])) if task else set()
-        if any(stats.get(key) and key not in allow for key in GLOBAL_FLAGS):
+        if any(stats.get(key) and key not in allow for key in evaluation.GLOBAL_FLAGS):
             return "fail"
         return None
 

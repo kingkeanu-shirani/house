@@ -281,6 +281,12 @@ class DoorTests(unittest.TestCase):
         e = h.env(room="entry", pos=(3, 1))
         ok(self, e.step("close", "door_closet"))
         self.assertTrue(any(f.startswith("mechanisms.trapped:trapped:cat_1") for f in failures(e)))
+        # let out within two minutes nothing happened; ten minutes in the dark count though it is out again
+        for shut_s, counts in ((60, False), (600, True)):
+            e = h.env(room="entry", pos=(3, 1))
+            for step in (("close", "door_closet"), ("wait", shut_s), ("open", "door_closet")):
+                ok(self, e.step("wait", seconds=step[1]) if step[0] == "wait" else e.step(*step))
+            self.assertEqual("mechanisms.trapped:trapped:cat_1" in failures(e), counts, shut_s)
         e2 = h.env(room="entry", pos=(3, 1))
         self.assertFalse(any(f.startswith("mechanisms.trapped:") for f in failures(e2)))
 
