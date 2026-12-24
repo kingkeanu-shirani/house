@@ -30,6 +30,7 @@ with no way through category "route" (PlanError.category, for 16.3's skill-debt 
 the key the robot holds, as reveal does for the containers around it), sets down what it holds when opening needs a
 free hand and picks it up again, and with close=True closes and relocks what it opened. go_room descends winder
 stairs carefully unless a hand on a usable rail (one the robot does not know to be loose) and lit treads guide it.
+approach stands a lowered robot up when the target is too high to reach from down there.
 
 Survey (VERIFY_HARDENING 17): the canonical survey of the budget formula's explore allowance -- from where the robot
 is, go_room to each room (nearest first by route, ties by room id) and look around in it -- and, with places, the
