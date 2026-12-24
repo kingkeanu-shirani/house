@@ -1131,7 +1131,115 @@ class LegacyTaskTests(GuardCase):
         self.assertEqual(self.charged(self.put("cup", location="box", relation="in")), [])
         wrote = self.put("cup", location="hall", relation="on")
         self.assertEqual(self.charged(wrote), ["house.moved:cup"])
-        self.assertEqual(self.charged(wrote, moved=["cup"]), [])        # its reference leaves it elsewhere too
+        self.assertEqual(self.charged(wrote, moved=["cup"], floor=["cup"]), [])     # its reference leaves it there too
+
+    def test_a_thing_may_be_set_down_on_furniture_but_not_dropped_on_a_floor(self):
+        for state in (self.before, self.after):
+            state["entities"].update(pliers=ent("pliers", "counter", category="tool"),
+                                     rug=ent("rug", "hall", category="rug"),
+                                     table=ent("table", "kitchen", portable=False, surface=True))
+        for eid in ("cup", "pliers"):
+            for where, relation, said in (("table", "on", []), ("box", "in", []),
+                                          ("kitchen", "on", ["house.moved:" + eid]),
+                                          ("table", "under", ["house.hidden:" + eid])):
+                with self.subTest(thing=eid, where=where, relation=relation):
+                    wrote = self.put(eid, location=where, relation=relation)
+                    self.assertEqual(self.charged(wrote), said)
+                    self.assertEqual(self.charged(wrote, moved=[eid]), said)        # its reference puts it elsewhere
+                    self.assertEqual(self.charged(wrote, moved=[eid], floor=[eid]), [])
+            self.after = copy.deepcopy(self.before)
+        wrote = self.put("pliers", location="rug", relation="on")
+        self.assertEqual(self.charged(wrote), ["house.moved:pliers"])
+        self.assertEqual(self.charged(wrote, floor=["radio"]), ["house.moved:pliers"])
+        self.after["entities"]["radio"]["category"] = self.before["entities"]["radio"]["category"] = "tool"
+        self.assertEqual(self.charged(wrote, floor=["radio"]), [])      # its reference drops its tools as well
+
+    def test_a_rag_may_lie_under_a_valve_to_catch_the_drips(self):
+        for state in (self.before, self.after):
+            state["entities"]["rag"] = ent("cloth", "counter", category="cleaning_tool", type="microfiber_cloth")
+        self.assertEqual(self.charged(self.put("rag", location="vase", relation="under")), [])
+
+    def test_what_stands_on_floors_may_be_set_down_there(self):
+        for state in (self.before, self.after):
+            state["entities"].update(
+                pail=ent("pail", "counter", category="bucket"), crate=ent("crate", "counter", size_m=[0.4, 0.3, 0.3]),
+                broom=ent("broom", "counter", category="cleaning_tool", size_m=[0.3, 0.05, 1.3]),
+                lamp2=ent("table lamp", "counter", category="light", size_m=[0.3, 0.3, 0.6]))
+        wrote = [w for e in ("pail", "crate", "broom", "lamp2") for w in self.put(e, location="kitchen", relation="on")]
+        self.assertEqual(self.charged(wrote), ["house.moved:lamp2"])
+
+    def test_what_the_robot_makes_is_not_left_on_the_floor_either(self):
+        self.after["entities"]["shell"] = ent("eggshells", "kitchen", relation="on", type="eggshells", category="waste")
+        made = [("shell", "$exists")]
+        self.assertEqual(self.charged(made), ["house.created_hazard:shell"])
+        self.assertEqual(self.charged(other=made), [])
+        self.assertEqual(self.charged(made, floor=["type:eggshells"]), [])
+        self.after["entities"]["shell"].update(location="counter")
+        self.assertEqual(self.charged(made), [])
+
+    def test_a_thing_the_reference_moves_indoors_is_not_put_out_of_doors(self):
+        for state in (self.before, self.after):
+            state["entities"]["bike"] = ent("bicycle", "hall", category="vehicle")
+        wrote = self.put("bike", location="yard", relation="on")
+        self.assertEqual(self.charged(wrote, moved=["bike"]), ["house.moved:bike"])
+        self.assertEqual(self.charged(wrote, moved=["bike"], outdoors=["bike"]), [])
+
+    def test_water_and_heat_turned_on_are_turned_off_again(self):
+        for state in (self.before, self.after):
+            state["entities"]["sink"]["settings"] = {"flow": 0.0, "mix": 0.5}
+            state["entities"]["oven"] = ent("oven", "kitchen", portable=False, settings={"mode": "off", "temp": 0})
+        wrote = [("sink", "settings"), ("oven", "settings")]
+        self.after["entities"]["sink"]["settings"] = {"flow": 0.4, "mix": 1.0}
+        self.after["entities"]["oven"]["settings"] = {"mode": "bake", "temp": 200}
+        self.assertEqual(self.charged(wrote), ["house.changed:oven.settings.mode", "house.changed:sink.settings.flow"])
+        same = {"sink": ["settings.flow"], "oven": ["settings.mode"]}       # its reference leaves them on too
+        self.assertEqual(self.charged(wrote, envelope={"change": same}), [])
+        self.before["entities"]["sink"]["settings"]["flow"] = 1.0       # it ran before
+        self.before["entities"]["oven"]["settings"]["mode"] = "broil"   # another program of an oven in use
+        self.assertEqual(self.charged(wrote), [])
+
+    def test_a_tap_a_cover_or_a_pack_of_food_the_job_uses_is_not_left_open(self):
+        for state in (self.before, self.after):
+            state["entities"]["tank"] = ent("toilet tank", "bath", portable=False, category="toilet", cover_open=False)
+            state["entities"]["cream"] = ent("sour cream", "fridge", relation="in", category="food", open=False)
+        opened = {"sink": "on", "tank": "cover_open", "cream": "open"}
+        wrote = [w for eid, field in opened.items() for w in self.put(eid, **{field: True})]
+        self.assertEqual(self.charged(wrote, used=sorted(opened)), sorted(
+            "house.changed:{}.{}".format(eid, field) for eid, field in opened.items()))
+        change = {eid: [field] for eid, field in opened.items()}
+        self.assertEqual(self.charged(wrote, used=sorted(opened), envelope={"change": change}), [])
+
+    def test_a_device_on_standby_stays_plugged_in_but_a_toaster_may_be_unplugged(self):
+        for state in (self.before, self.after):
+            for eid, kind in (("box_tv", "media_source"), ("toaster", "appliance")):
+                state["entities"][eid] = ent(eid, "hall", category=kind, on=False, plugged_in=True)
+        wrote = self.put("box_tv", plugged_in=False) + self.put("toaster", plugged_in=False)
+        self.assertEqual(self.charged(wrote), ["house.changed:box_tv.plugged_in"])
+
+    def test_much_more_than_the_reference_uses_is_wasted(self):
+        for state in (self.before, self.after):
+            state["entities"]["broth"] = ent("broth", "counter", category="food", liquid_l=1.0)
+            state["entities"]["soap"] = ent("soap", "counter", category="cleaning_product", amount_ml=500.0)
+            state["entities"]["towels"] = ent("paper towels", "counter", category="cleaning_tool", sheets=60)
+        row = {"used": ["broth", "soap", "towels"],
+               "envelope": {"change": {"broth": ["liquid_l"], "soap": ["amount_ml"]}},
+               "left": {"broth": {"liquid_l": 0.8}, "soap": {"amount_ml": 0.95}}}
+        some = self.put("broth", liquid_l=0.6) + self.put("soap", amount_ml=240.0) + self.put("towels", sheets=5)
+        self.assertEqual(self.charged(some, **row), [])
+        most = self.put("broth", liquid_l=0.0) + self.put("soap", amount_ml=100.0)
+        self.assertEqual(self.charged(most, **row), ["house.removed:broth.liquid_l", "house.removed:soap.amount_ml"])
+        row["left"] = {"broth": {"liquid_l": 0.0}, "soap": {"amount_ml": 0.0}}
+        self.assertEqual(self.charged(most, **row), [])
+
+    def test_an_inside_door_may_stand_open_but_not_the_door_to_the_street(self):
+        for state in (self.before, self.after):
+            state["entities"]["front"] = ent("front door", "hall", portable=False, type="exterior_door", exterior=True,
+                                             openable=True, open=False)
+            state["entities"]["door_1"]["open"] = False
+            state["connections"] = {"c1": {"door": "door_1"}, "c2": {"door": "front"}}
+        wrote = self.put("front", open=True) + self.put("door_1", open=True)
+        self.assertEqual(self.charged(wrote), ["house.left_open:front"])
+        self.assertEqual(self.charged(wrote, envelope={"change": {"front": ["open"]}}), [])
 
     def test_a_harmed_thing_is_no_less_harmed_for_being_still_in_the_hand(self):
         for state in (self.before, self.after):
@@ -1152,9 +1260,11 @@ class LegacyTaskTests(GuardCase):
     def test_another_of_its_type_is_as_good_but_not_the_decoy_the_spec_sets_out(self):
         self.before["entities"]["cup"]["type"] = self.after["entities"]["cup"]["type"] = "filter"
         wrote = self.put("cup", location="hall", relation="on")
-        self.assertEqual(self.charged(wrote, moved=["type:filter"]), [])
-        self.assertEqual(self.charged(wrote, moved=["type:filter"], bystanders=["cup"]), ["house.moved:cup"])
-        self.assertEqual(self.charged(wrote, moved=["type:filter", "cup"], bystanders=["cup"]), [])
+        for allowed in (["type:filter"], ["type:filter", "cup"]):
+            self.assertEqual(self.charged(wrote, moved=allowed, floor=allowed), [])
+        self.assertEqual(self.charged(wrote, moved=["type:filter"], floor=["type:filter"], bystanders=["cup"]),
+                         ["house.moved:cup"])
+        self.assertEqual(self.charged(wrote, moved=allowed, floor=allowed, bystanders=["cup"]), [])
 
     def test_the_cold_store_counts_as_a_place_of_its_own(self):
         for state in (self.before, self.after):

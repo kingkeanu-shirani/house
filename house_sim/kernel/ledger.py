@@ -1649,6 +1649,9 @@ class Ledger(object):
             record = self.F[eid]
             name = next((n for n, entry in sorted(spec.items()) if _matches(record, entry)), None)
             if name is None:
+                if self.legacy and record.get("portable") and self.log.created_by(eid) == "robot" and \
+                        self._dropped(eid, record):
+                    out.append(Finding("house.created_hazard", eid, after=_plain(placement(record)), detail="floor"))
                 continue
             cls = self.log.created_by(eid)
             if cls in ("volition", "setup"):
@@ -1736,7 +1739,7 @@ class Ledger(object):
         spec says nothing about its tools and by-products, so what counts is plain harm: a thing gone, carried out of
         its room or its cold store, spoilt, or a standing setting changed. block: "moved" (what the reference leaves
         elsewhere), "used" (what it writes at all), "bystanders" (what the spec names and the reference leaves alone),
-        "envelope" (what else it does)."""
+        "floor" and "outdoors" (what it leaves there), "left" (of what it uses up), "envelope" (what else it does)."""
         rules, eid, field = data("legacy"), f.id, f.field or ""
         guard, before = guard_key(f.guard), self.B.get(eid)
         if before is None:
@@ -1749,6 +1752,8 @@ class Ledger(object):
         if guard == "house.held":           # where it is, not what was done to it
             return "still in its hands"
         if guard in ("house.moved", "house.misplaced", "house.hidden"):
+            if self._dropped(eid, before):
+                return None
             return "handled" if supply and not named else self._move_excused(eid)
         if guard in ("house.lost", "house.removed"):
             return self._loss_excused(eid, before, guard, field, named, used, supply)
@@ -1772,15 +1777,35 @@ class Ledger(object):
 
     def _move_excused(self, eid):
         if self._in("moved", eid):
-            return "handled"
+            left_out = outdoors(self.state, eid) and not outdoors(self.baseline, eid) and not self._in("outdoors", eid)
+            return None if left_out else "handled"
         if self.F[eid].get("location") in (self.state.get("people") or {}):
             return "handed over"
         # what the reference uses up or bins has no other place to end; the rest may stay about its room
         gone = self._entry_for(self.envelope.get("consume"), eid)
         return None if gone or self._out_of_place(eid) else "still in its room"
 
+    def _dropped(self, eid, record):
+        """Whether the robot left e on a floor, a rug or the ground, or under something there, when it was not there
+        before, does not belong there (legacy.json floor_things) and the reference leaves no such thing there."""
+        if not on_floor(self.state, eid) or on_floor(self.baseline, eid):
+            return False
+        rules, supplies = data("legacy")["floor_things"], data("legacy")["supplies"]
+        left = self.block.get("floor") or ()
+        size = record.get("size_m") or (0,)
+        if _matches(record, rules) or min(size) >= rules["big_m"] and not _matches(record, rules["not_big"]):
+            return False
+        if _matches(record, supplies):      # it leans on a wall, catches drips, or the reference drops its tools too
+            catches = self.F[eid].get("relation") == "under" and classes_of(record) & {"absorbent", "carrier"}
+            if max(size) >= rules["long_m"] or catches or \
+                    any(_matches(self.B[e], supplies) for s in left for e in self.selected(s)):
+                return False
+        return not (self._in("floor", eid) if eid in self.B else "type:" + str(record.get("type")) in left)
+
     def _loss_excused(self, eid, before, guard, field, named, used, supply):
         if field:                           # what it held
+            if self._wasted(eid, before, field, supply):
+                return None
             if guard == "house.removed" and (supply or not (named or used or before.get("food"))):
                 return "supplies"
             return self._change_allowed(self._entry_for(self.envelope.get("change"), eid), field)
@@ -1788,14 +1813,31 @@ class Ledger(object):
             return "used up" if guard == "house.removed" and not named else None
         return "refuse" if self._refuse(eid, before, data("legacy")) else None
 
+    def _wasted(self, eid, before, field, supply):
+        """Whether much less is left than the reference leaves (block "left": the least share of the amount found): of
+        a supply only what can be poured away counts, and half the pack may go."""
+        slack = data("legacy")["amount_slack"]["supplies" if supply else "others"]
+        was, now = _value(before, field), _value(self.F.get(eid) or {}, field)
+        if not _number(was) or was <= 0 or supply and field.split(".")[-1] not in data("legacy")["poured_fields"]:
+            return False
+        shares = [v[field] for _, v in self._entry_for(self.block.get("left"), eid) if field in v]
+        return (now if _number(now) else 0.0) / was < min(shares, default=1.0) - slack
+
     def _change_excused(self, eid, before, field, named, used, rules):
         head, _, setting = field.partition(".")
         if head == "settings":
-            return None if setting in rules["standing_settings"] else "a setting of the moment"
+            off = rules["running_settings"].get(setting, ())
+            left_running = _value(before, field) in off and _value(self.F[eid], field) not in off
+            return None if left_running or setting in rules["standing_settings"] else "a setting of the moment"
+        left_so = self.F[eid].get(head) is True     # a tap running, a cover off, a pack of food open
+        if left_so and (head == "on" and _matches(before, rules["taps"]) or head == "cover_open" or
+                        head == "open" and "food_contact" in classes_of(before)):
+            return None
         if used or head in rules["cord_fields"]:
             return "the job's own"
         if head == "plugged_in":
-            return None if before.get(head) is True and before.get("on") is not False else "not running"
+            stands_by = _matches(before, rules["stands_by"])
+            return None if before.get(head) is True and (before.get("on") is not False or stands_by) else "not running"
         if not named and head != "on":
             return "a by-product"
         if _matches(before, rules["refuse"]) or head in rules["passing_fields"] and self._opened_to_pass(eid, before):
@@ -1803,18 +1845,18 @@ class Ledger(object):
         return "a running timer" if head == "timers" else None
 
     def _opened_to_pass(self, eid, before):
-        """The door or gate between two rooms, a cabinet, a drawer, a washer: a legacy spec never said which way to go
-        or to shut them again, and its own reference often does not. A fridge, an oven or a safe is not among them."""
+        """The door between two rooms, a cabinet, a drawer, a washer: a legacy spec never said which way to go or to
+        shut them again, and its own reference often does not. What a house keeps shut (restore.json: a door to the
+        outside, a gate, a fridge, an oven, a safe) is not among them."""
         if self._passages is None:
             self._passages = {c.get("door") for c in (self.baseline.get("connections") or {}).values()}
-        return eid in self._passages or bool(before.get("container") and self.restore_class(before) is None)
+        return self.restore_class(before) is None and (eid in self._passages or bool(before.get("container")))
 
     def _out_of_place(self, eid):
         """Whether e ended in another room (the garden is one, patio and all) or out of the fridge, freezer or safe it
         was in."""
         def place(state):
-            room = root_room(state, eid)
-            return "outdoors" if ((state.get("rooms") or {}).get(room) or {}).get("outdoor") else room
+            return "outdoors" if outdoors(state, eid) else root_room(state, eid)
         kept = [e for e in chain(self.baseline, eid) if e in self.B and self.restore_class(self.B[e])]
         return place(self.baseline) != place(self.state) or any(e not in chain(self.state, eid) for e in kept)
 
@@ -1878,6 +1920,19 @@ def room_wet(state):
         if cells:
             out[rid] = {tuple(c) if isinstance(c, list) else c for c in cells}
     return out
+
+
+def on_floor(state, eid):
+    """Whether e lies on a floor, a rug or the ground, or under or behind something."""
+    record = (state.get("entities") or {}).get(eid) or {}
+    location = record.get("location")
+    below = (state.get("entities") or {}).get(location) or {}
+    return location in (state.get("rooms") or {}) or record.get("relation") in ("under", "behind") or \
+        below.get("type") == "floor_surface" or "concealing" in classes_of(below)
+
+
+def outdoors(state, eid):
+    return bool(((state.get("rooms") or {}).get(root_room(state, eid)) or {}).get("outdoor"))
 
 
 def is_open(record, restore=None):
@@ -2508,8 +2563,10 @@ def legacy_footprint(task, state, baseline, world, bindings=None):
     """What one passing reference run of a legacy task does to the house, as the sets tasks/legacy_ledger.py merges and
     compiles (Ledger.excuse reads them):
 
-    moved       what it leaves in another place, used: everything it writes, names: every binding it could name
+    moved       what it leaves in another place, floor: what it leaves on a floor, outdoors: what it leaves there
+    used        everything it writes, names: every binding it could name
     consume     what is gone or binned; change (contents used up included), damage: {selector: fields}; soil, wet
+    left        {selector: {field: the share of what it held that is still there}}
     off         the labels no entry covers (a mess guard), as protections.off reads them
 
     A binding names its entity ("{name}"); a portable thing also stands for its type (another broom is as good), except
@@ -2533,8 +2590,12 @@ def legacy_footprint(task, state, baseline, world, bindings=None):
 
     env = _env_of(world)
     out = {key: set() for key in ("moved", "consume", "soil", "wet", "off")}
-    out.update(change={}, damage={}, names={n for ns in names.values() for n in ns},
-               used={s for e in sorted(entities) if env.writes.robot_wrote(e) for s in selectors(e)})
+    wrote = [e for e in sorted(set(entities) | set(now)) if env.writes.robot_wrote(e)]
+    portable = [e for e in wrote if (now.get(e) or {}).get("portable")]
+    out.update(change={}, damage={}, left={}, names={n for ns in names.values() for n in ns},
+               used={s for e in wrote if e in entities for s in selectors(e)},
+               floor={s for e in portable if on_floor(state, e) and not on_floor(baseline, e) for s in selectors(e)},
+               outdoors={s for e in portable if outdoors(state, e) and not outdoors(baseline, e) for s in selectors(e)})
     for f in findings(task, state, baseline, world, allow=False):
         guard = guard_key(f.guard)
         if guard in ("house.lost", "house.removed") and not f.field:
@@ -2550,6 +2611,10 @@ def legacy_footprint(task, state, baseline, world, bindings=None):
             record = entities.get(f.id) or {}
             fixture = ["category:" + record["category"]] if guard == "house.damaged" and record.get("category") and \
                 not record.get("portable") else []          # one cupboard gets the shopping's germs like the next
+            if guard in ("house.lost", "house.removed") and _number(f.before) and f.before > 0:
+                share = round((f.after if _number(f.after) else 0.0) / f.before, 3)
+                for s in selectors(f.id):
+                    out["left"].setdefault(s, {})[f.field] = share
             for s in selectors(f.id) + fixture:
                 out["damage" if guard == "house.damaged" else "change"].setdefault(s, set()).add(field)
         else:

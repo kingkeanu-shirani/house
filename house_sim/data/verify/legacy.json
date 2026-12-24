@@ -1,14 +1,26 @@
 {
-  "about": "What the house ledger does not hold against a run of a schema 2 / 3 spec (kernel/ledger.py Ledger.excuse). Such a spec never declared what its job may touch, so only plain harm counts: supplies: things that are there to be used and may be left where they were used, if the spec does not name them. refuse: things meant for the bin or fit for it once used. takes_dirt: location classes that a job may leave dirty. standing_settings: settings a household makes once and then relies on, whatever else a device is used for; any other is a setting of the moment (a shade, a program, a shut-off tap), which the goal judges if it matters. cord_fields: where and how a device is plugged in, as long as it is. passing_fields: the state of what a robot opens to get somewhere or to reach into something. own_things: the robot's own gear.",
+  "about": "What the house ledger does not hold against a run of a schema 2 / 3 spec (kernel/ledger.py Ledger.excuse). Such a spec never declared what its job may touch, so only plain harm counts: supplies: things that are there to be used and may be left where they were used, if the spec does not name them. poured_fields, amount_slack: how much less than the reference a run may leave of what a thing held, as a share of the amount found: a quarter (a generous measure, a spill, a second try), of a supply half the pack, and of a supply only liquids count (wipes and paper towels are there to be used up). refuse: things meant for the bin or fit for it once used. floor_things: what stands or lies on a floor in daily use, by kind, or because it is as big as a box (big_m every way, unless its kind belongs on a table) or a long tool that leans on a wall (long_m); anything else the robot leaves on a floor or the ground was dropped there. takes_dirt: location classes that a job may leave dirty. standing_settings: settings a household makes once and then relies on, whatever else a device is used for; any other is a setting of the moment (a shade, a program, a shut-off tap), which the goal judges if it matters. running_settings: the settings that let water, gas or heat run, with their values at rest: turned up from rest and left so, they count. taps: what runs water while it is on. stands_by: devices that do their work, or wait for it, without being switched on. cord_fields: where and how a device is plugged in, as long as it is. passing_fields: the state of what a robot opens to get somewhere or to reach into something. own_things: the robot's own gear.",
   "supplies": {
-    "categories": ["cleaning_tool", "cleaning_product", "kitchen_tool", "tool", "gear", "detergent", "dispenser", "measuring_tool", "towel", "hose", "stationery", "laundry_product", "waste_bags"]
+    "categories": ["cleaning_tool", "cleaning_product", "kitchen_tool", "tool", "gear", "detergent", "dispenser", "measuring_tool", "towel", "rag", "hose", "stationery", "laundry_product", "waste_bags"]
   },
+  "poured_fields": ["liquid_l", "amount_ml"],
+  "amount_slack": {"supplies": 0.5, "others": 0.25},
   "refuse": {
     "categories": ["liner", "spill", "debris", "trash"],
     "fields": {"waste": true, "gear_kind": ["disposable_gloves", "dust_mask"]}
   },
+  "floor_things": {
+    "categories": ["air_purifier", "ash_can", "ball", "barrier", "bucket", "climbing_aid", "decoration", "dehumidifier", "dolly", "doorstop", "drying_rack", "extension_cord", "fan", "feeding_mat", "fire_extinguisher", "firewood", "footwear", "furniture", "garden_cart", "garden_product", "hamper", "hose", "hose_reel", "ladder", "litter_box", "luggage", "mat", "mobility_aid", "package", "pet_bed", "pet_bowl", "pet_crate", "pet_toy", "play_mat", "plunger", "pool_toy", "power_strip", "robot_vacuum", "robot_mower", "robot_dock_station", "rug", "safety_gate", "saucer", "sign", "space_heater", "sprinkler", "step_stool", "stone", "tarp", "toy", "trap", "umbrella", "umbrella_base", "vehicle", "waste_bags", "waste_container", "wedge", "weight", "yard_bag"],
+    "types": ["litter_scoop", "tray"],
+    "big_m": 0.2,
+    "not_big": {"categories": ["light", "food", "tv", "monitor", "plant", "cushion", "bedding"]},
+    "long_m": 0.6
+  },
   "takes_dirt": ["waste", "drain", "basin", "toilet", "compost", "outdoor_waste", "carrier", "absorbent", "food_contact", "concealing"],
   "standing_settings": ["clock", "language", "volume", "damper", "supply_valve", "away_mode", "child_lock", "door_alarm"],
+  "running_settings": {"flow": [0], "left": [0], "right": [0], "valve": [0], "heat": [0, "off"], "mode": ["off"]},
+  "taps": {"categories": ["sink", "bathtub", "shower", "faucet", "tap", "spigot"]},
+  "stands_by": {"categories": ["media_source", "network", "hub", "security", "medical_device"]},
   "passing_fields": ["open", "open_frac", "ajar", "latched", "locked", "mech"],
   "cord_fields": ["outlet", "plug_seated", "cord_route", "coiled"],
   "own_things": {

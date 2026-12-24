@@ -19,7 +19,7 @@ from .spec import expand
 
 NAME = "legacy_envelopes"
 TABLES = ("change", "damage")
-LISTS = ("moved", "used", "names", "consume", "soil", "wet", "off")
+LISTS = ("moved", "floor", "outdoors", "used", "names", "consume", "soil", "wet", "off")
 # what a spec says about judging a run; everything else can change what its reference does
 JUDGE_KEYS = ("wrong", "success", "failure", "side_effects", "preserve", "milestones", "order", "deadlines", "rubric",
               "questions", "allow", "required_milestones", "never", "always", "responses", "notes", "title",
@@ -56,8 +56,14 @@ def block(catalog_id, variant, bindings):
             for eid in ids(selector):
                 out[eid] = sorted(set(out.get(eid, ())) | set(fields))
         return out
+    left = {}
+    for selector, shares in sorted(allowed.get("left", {}).items()):
+        for eid in ids(selector):
+            into = left.setdefault(eid, {})
+            into.update({field: min(share, into.get(field, share)) for field, share in shares.items()})
     used = listed("used")
-    return {"moved": listed("moved"), "used": used, "bystanders": sorted(set(listed("bystanders")) - set(used)),
+    return {"moved": listed("moved"), "floor": listed("floor"), "outdoors": listed("outdoors"), "used": used,
+            "left": left, "bystanders": sorted(set(listed("bystanders")) - set(used)),
             "envelope": {"consume": listed("consume"), "change": table("change"), "damage": table("damage"),
                          "soil": listed("soil"), "wet": listed("wet")},
             "protections": {"off": {label: "the reference does this too" for label in allowed.get("off", ())}}}
@@ -91,6 +97,9 @@ def merge(into, found):
     for key in TABLES:
         for selector, fields in found[key].items():
             into.setdefault(key, {}).setdefault(selector, set()).update(fields)
+    for selector, shares in found["left"].items():
+        least = into.setdefault("left", {}).setdefault(selector, {})
+        least.update({field: min(share, least.get(field, share)) for field, share in shares.items()})
 
 
 def plain(branch):
@@ -98,6 +107,8 @@ def plain(branch):
     lists["bystanders"] = branch["names"] - branch["used"]      # named by the spec, left alone by its reference
     out = {key: sorted(found) for key, found in lists.items() if found}
     out.update({key: {s: sorted(f) for s, f in sorted(branch[key].items())} for key in TABLES if branch.get(key)})
+    if branch.get("left"):
+        out["left"] = branch["left"]
     return out
 
 
