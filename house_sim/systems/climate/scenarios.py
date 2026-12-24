@@ -1032,7 +1032,7 @@ def shades_helper(ctx, room="living_room", lowered=0.0, opacity=0.9, windows=Non
                                category="shade", tags=["window_covering"], covers_window=wid, openable=True, open=float(lowered) < 0.5,
                                settings={"lowered": float(lowered)}, setting_options={"lowered": {"min": 0.0, "max": 1.0}}, opacity=float(opacity),
                                size_m=[0.9, 0.05, 0.1], mass_kg=1.2, portable=False, material="fabric")
-        wrec["covered"] = round(float(lowered) * float(opacity), 3)
+        wrec["covered"], wrec["_blinds"] = round(float(lowered) * float(opacity), 3), [[float(lowered), float(opacity)]]
         shades.append(sid)
     out = {"shades": shades}
     for wid, sid in zip(wins, shades):

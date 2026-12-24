@@ -4,7 +4,7 @@ import unittest
 
 from tests import test_climate as T         # the module, not its test classes: those would run here again
 from tests.test_climate import House, ent, exogenous, failures, hazards, hold, no, ok, room, stat, wait
-from house_sim.systems.climate import attribution as AT, common as CC
+from house_sim.systems.climate import attribution as AT, common as CC, sun as SUN
 
 
 def go(test, env, *path):
@@ -1004,6 +1004,33 @@ class RedTeamWave2Tests(unittest.TestCase):
             wait(env, 600)
             self.assertEqual([f for f in failures(env) if "heater" in f], [], basket)
             self.assertNotIn("heater_clearance_s", hazards(env))
+
+    def test_a_blind_shades_from_the_top_down_to_its_lower_edge(self):
+        """The screen is shaded as soon as the blind hangs below the ray to the screen's lower edge, and not before."""
+        h = T.SunShadeTests("glare_house").glare_house()
+        env = h.env()
+        wait(env, 60)
+        st = env.world.s
+        az, alt = SUN.sun_position(st)
+        _, _, _, sill, head, _, _ = SUN.aperture(st, "win_w")
+
+        def edge_of():
+            _, x, y, z = SUN.glare_point(st, "tv")
+            zh = SUN.beam_height(st, "win_w", x, y, z, az, alt)
+            return 1.0 if zh is None else (head - max(sill, zh - 0.55 / 2)) / (head - sill)
+
+        for cell in SUN.sunlit_cells(st, "living", z=0.875):
+            someone(env, "tv", pos=list(cell))
+            edge = edge_of()
+            if 0.2 < edge < 0.8:
+                break
+        self.assertTrue(0.2 < edge < 0.8, edge)
+        near(self, env, "shade_win_w")
+        for lowered, shaded in ((edge - 0.08, False), (edge + 0.08, True), (0.0, False), (1.0, True)):
+            ok(self, env.step("set", "shade_win_w", setting="lowered", value=round(lowered, 2)))
+            env.step("wait", seconds=1)
+            self.assertEqual(ent(env, "tv")["screen_glare"] < 0.15, shaded, (lowered, edge))
+            self.assertAlmostEqual(ent(env, "win_w")["covered"], 0.9 * round(lowered, 2), places=2)
 
     def test_scene_helpers_build_things_that_can_be(self):
         from house_sim.kernel import geometry

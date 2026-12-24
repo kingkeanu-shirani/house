@@ -126,7 +126,7 @@ TVs, candles, papers, remotes, blinds/curtains, chairs) are built from core type
 Windows (core) gain `facing_deg` (furnisher, from their wall), `condensation`, `rain_in_l`, `water_damage`, optional
 `child_stop` / `child_stop_frac` (0.1) / `u_value`; mechanisms' `mech.open_frac`, `mech.screen`, `mech.clear_opening_m2`
 are honoured when present. Fallback window shades for climate-only scenarios are `generic_item`s with
-`covers_window`, `openable`, `settings.lowered` 0..1 and `opacity` (they set the window's `covered`).
+`covers_window`, `openable`, `settings.lowered` 0..1 and `opacity` (they set the window's `covered`; a blind hangs from the top, so the direct beam is stopped only down to its lower edge).
 
 -----------------------------------------------------------------------------------------------
 

@@ -90,6 +90,18 @@ def cover_transmission(window, for_light=True):
     return 1.0 - (0.95 if for_light else 0.55) * covered
 
 
+def beam_transmission(window, depth):
+    """Fraction of the direct beam that passes where it crosses the window at `depth` (0 head .. 1 sill): a blind hangs
+    from the top, so it stops the beam down to its lower edge and nothing below it (_blinds, sync_window_cover)."""
+    if "_blinds" not in window:
+        return cover_transmission(window)
+    free = 1.0
+    for lowered, opacity in window["_blinds"]:
+        if depth <= lowered:
+            free *= 1.0 - opacity
+    return 1.0 - 0.95 * (1.0 - free)
+
+
 def solar_gain_w(state, window, az, alt, beam, diffuse=None):
     """Heat gain W through one window (direct + diffuse), after glass and coverings (diffuse: precomputed
     diffuse_vertical(state, alt) when the caller evaluates many windows)."""
@@ -135,6 +147,11 @@ def aperture(state, wid):
 def beam_hits(state, wid, x, y, z, az, alt, apertures=None):
     """True if the ray from (x, y, z) toward the sun exits through window wid (apertures: optional memo
     {wid: aperture} - window geometry is fixed, so callers evaluating many points may share one)."""
+    return beam_height(state, wid, x, y, z, az, alt, apertures) is not None
+
+
+def beam_height(state, wid, x, y, z, az, alt, apertures=None):
+    """Height (m) at which that ray crosses window wid, or None when it misses it."""
     if apertures is None:
         ap = aperture(state, wid)
     else:
@@ -142,33 +159,33 @@ def beam_hits(state, wid, x, y, z, az, alt, apertures=None):
             apertures[wid] = aperture(state, wid)
         ap = apertures[wid]
     if ap is None or alt <= 0.5:
-        return False
+        return None
     wall, along, half, sill, head, rw, rd = ap
     sx, sy, rise = to_sun(az, alt)
     if wall == "N":
         if sy >= -1e-6:
-            return False
+            return None
         t = (0.0 - y) / sy
         hit = x + t * sx
     elif wall == "S":
         if sy <= 1e-6:
-            return False
+            return None
         t = (rd - y) / sy
         hit = x + t * sx
     elif wall == "E":
         if sx <= 1e-6:
-            return False
+            return None
         t = (rw - x) / sx
         hit = y + t * sy
     else:
         if sx >= -1e-6:
-            return False
+            return None
         t = (0.0 - x) / sx
         hit = y + t * sy
     if t < 0:
-        return False
+        return None
     zh = z + t * rise
-    return abs(hit - along) <= half and sill <= zh <= head
+    return zh if abs(hit - along) <= half and sill <= zh <= head else None
 
 
 def room_windows(state, rid, w=None):
@@ -178,8 +195,9 @@ def room_windows(state, rid, w=None):
             and state["entities"][e].get("category") == "window"]
 
 
-def beam_at(state, rid, x, y, z, az=None, alt=None, windows=None, apertures=None):
-    """(intensity 0..1, window id) of direct sun reaching a point inside a room (after coverings)."""
+def beam_at(state, rid, x, y, z, az=None, alt=None, windows=None, apertures=None, below=0.0):
+    """(intensity 0..1, window id) of direct sun reaching a point inside a room (after coverings). below: how far the
+    target goes on under the point (half a screen): a blind shades it only when it covers the ray to its lower edge."""
     if az is None:
         az, alt = sun_position(state)
     if alt <= 0.5:
@@ -190,9 +208,12 @@ def beam_at(state, rid, x, y, z, az=None, alt=None, windows=None, apertures=None
     best, which = 0.0, None
     for wid in (windows if windows is not None else room_windows(state, rid)):
         win = state["entities"][wid]
-        if not beam_hits(state, wid, x, y, z, az, alt, apertures):
+        zh = beam_height(state, wid, x, y, z, az, alt, apertures)
+        if zh is None:
             continue
-        strength = sky * cover_transmission(win, for_light=True) * min(1.0, incidence_cos(az, alt, C.window_facing(win)) * 1.6)
+        _, _, _, sill, head, _, _ = apertures[wid] if apertures is not None else aperture(state, wid)
+        depth = (head - max(sill, zh - below)) / (head - sill)
+        strength = sky * beam_transmission(win, depth) * min(1.0, incidence_cos(az, alt, C.window_facing(win)) * 1.6)
         if strength > best:
             best, which = strength, wid
     return round(best, 3), which
@@ -587,11 +608,12 @@ def daylight_sources(state, rid):
 # ---------------------------------------------------------------------------------------------
 # fallback window coverings (generic shades built from core types with ``covers_window``)
 
-def covering_value(rec):
+def blind_of(rec):
+    """[how far down it hangs 0..1, opacity 0..1] of a covering; one without `lowered` is open or closed."""
     lowered = (rec.get("settings") or {}).get("lowered")
     if lowered is None:
         lowered = 0.0 if rec.get("open", True) else 1.0
-    return C.clamp(C.num(lowered), 0.0, 1.0) * C.clamp(C.num(rec.get("opacity"), 0.9), 0.0, 1.0)
+    return [C.clamp(C.num(lowered), 0.0, 1.0), C.clamp(C.num(rec.get("opacity"), 0.9), 0.0, 1.0)]
 
 
 @C.index_reads("covers_window")
@@ -603,18 +625,14 @@ def sync_window_cover(w, wid):
     state = w.s
     if wid not in state["entities"]:
         return
-    free = 1.0
-    found = False
-    for eid in C.static_ids(w, "climate.window_covers", _window_cover_candidate):
-        rec = state["entities"].get(eid) or {}
-        if rec.get("covers_window") == wid:
-            found = True
-            free *= 1.0 - covering_value(rec)
-    if not found:
+    blinds = [blind_of(rec) for rec in (state["entities"].get(eid) or {} for eid in
+                                        C.static_ids(w, "climate.window_covers", _window_cover_candidate))
+              if rec.get("covers_window") == wid]
+    if not blinds:
         return
-    covered = round(1.0 - free, 3)
+    covered = round(1.0 - math.prod(1.0 - lowered * opacity for lowered, opacity in blinds), 3)
     if abs(C.num(state["entities"][wid].get("covered")) - covered) > 1e-6:
-        w.mut(wid)["covered"] = covered
+        w.mut(wid).update(covered=covered, _blinds=blinds)
 
 
 @after("set", order=47)

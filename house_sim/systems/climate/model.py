@@ -1298,7 +1298,8 @@ def _glare(w, sc, az, alt):
                 if eid not in points:
                     points[eid] = S.glare_point(state, eid)   # screens move only by actions (step memo)
                 _, x, y, z = points[eid]
-                g, wid = S.beam_at(state, rid, x, y, z, az, alt, sc["windows"].get(rid, []), sc["memo"].setdefault("apertures", {}))
+                g, wid = S.beam_at(state, rid, x, y, z, az, alt, sc["windows"].get(rid, []), sc["memo"].setdefault("apertures", {}),
+                                  below=C.num((rec.get("size_m") or [0, 0, 0.5])[2], 0.5) / 2.0)
             else:
                 g, wid = 0.0, None
             changes = {"screen_glare": g, "screen_glare_window": wid if g >= 0.15 else None}
