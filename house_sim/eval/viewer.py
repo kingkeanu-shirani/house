@@ -370,7 +370,8 @@ META_KEYS = ("catalog_id", "split", "seed_tag", "seed", "agent", "privileged", "
              "phrasing",
              "spec_hash", "success", "end_reason", "done_declared", "require_done", "kind", "section", "domain",
              "risk_level", "instruction_sha256", "instruction_hmac", "private_digest_scheme",
-             "episode_nonce", "episode_nonce_scheme")       # read by _prepare_log only, never put on the page
+             # read by _prepare_log only, never put on the page:
+             "harness_version", "episode_nonce", "episode_nonce_scheme")
 
 
 REFUSAL = ("refusing to render a test-split episode; pass --private (private=True) to export a page marked "
@@ -667,7 +668,7 @@ def _prepare_log(episode, warnings):
     import hashlib
     from ..kernel.realism import NONCE_KEY
     from ..tasks.verify import spec_hash
-    from .run import episode_build, is_hardened, log_nonce, private_text_digest
+    from .run import episode_build, is_hardened, log_nonce, private_text_digest, with_instruction
     meta = episode["meta"]
     catalog_id = meta.get("catalog_id")
     spec = _find_spec(catalog_id)
@@ -698,7 +699,7 @@ def _prepare_log(episode, warnings):
         from ..tasks.spec import substitute
         instruction = substitute(phrasing, oracle.get("bindings", {}))
     if instruction:
-        task["instruction"] = instruction
+        task = with_instruction(task, instruction)
     digest_expected = meta.get("instruction_sha256")     # harness v1 logs (train/dev only since v2)
     mismatch = bool(digest_expected) and \
         hashlib.sha256(task.get("instruction", "").encode("utf-8")).hexdigest() != digest_expected
@@ -711,14 +712,14 @@ def _prepare_log(episode, warnings):
             keyed = None
         mismatch = keyed is not None and not hmac.compare_digest(keyed, str(keyed_expected))
     if mismatch:
-        task["instruction"] = "(private test phrasing not available here)"
+        task = with_instruction(task, "(private test phrasing not available here)")
         warnings.append("The episode's private instruction phrasing could not be recovered; the simulation is unaffected.")
     episode.update(initial=config, task=task, seed=int(seed), start_state=None, baseline=None)
     episode["perception"] = meta.get("perception") or task.get("perception") or "oracle"
     episode["camera"] = meta.get("camera")       # None: the spec's own (logs from before kernel v3.0)
     episode["spec"] = spec
-    if is_hardened(spec):
-        # the harness ends a schema-4 episode with HouseEnv.finish, which the command log does not list
+    if is_hardened(spec) or int(meta.get("harness_version") or 0) >= 5:
+        # the harness ends an episode with HouseEnv.finish (schema 2 / 3 since version 5), which the log does not list
         episode["records"].append({"command": {"action": "finish"}, "finish": True, "ok": True})
 
 
@@ -1597,11 +1598,12 @@ def _live_env(episode, warnings, trace=True):
 
 
 def _harness_judged(episode):
-    """Whether the page ends with the harness's verdict (_verdict): a command log, a schema-4 episode with its declared
-    end, or a replay whose observations were recorded, as the harness and the verifier record them."""
+    """Whether the page ends with the harness's verdict (_verdict): a command log, an episode with its declared end
+    (a schema-4 one always has it), or a replay whose observations were recorded, as the harness and the verifier
+    record them."""
     from .run import is_hardened
     spec, ended = episode.get("spec"), any(r.get("finish") for r in episode["records"])
-    if spec is None or ended != is_hardened(spec):
+    if spec is None or is_hardened(spec) and not ended:
         return False
     return ended or episode["kind"] == "log" or bool(episode.get("record_observations"))
 

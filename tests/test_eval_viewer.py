@@ -767,7 +767,8 @@ class ViewerTests(unittest.TestCase):
         log = json.loads((run / record["log"]).read_text(encoding="utf-8"))
         data = viewer.build_viewer_data(run / record["log"])
         self.assertEqual(data["meta"]["warnings"], [])
-        self.assertEqual([s["ok"] for s in data["steps"]], [s["result"]["ok"] for s in log["steps"] if "result" in s])
+        said = [s["ok"] for s in data["steps"] if s["a"] != "finish"]
+        self.assertEqual(said, [s["result"]["ok"] for s in log["steps"] if "result" in s])
         self.assertTrue(viewer.decode_deltas(data["evals"])[-1]["s"])
         self.assertNotIn(log["episode_nonce"], json.dumps(data))      # a page never carries the nonce
 
@@ -812,7 +813,7 @@ class ViewerTests(unittest.TestCase):
                         end = viewer.decode_deltas(data["evals"])[-1]
                         self.assertEqual((bool(end["s"]), sorted(end["f"])), (success, sorted(record["failures"])))
                         self.assertEqual(data["meta"]["warnings"], [])
-                        self.assertEqual(data["steps"][-1]["a"] == "finish", self.HARDENED)
+                        self.assertEqual(data["steps"][-1]["a"], "finish")
 
     def test_a_private_log_is_rebuilt_with_the_split_keys_nonce_and_digest(self):
         """The key holder's page: the nonce is derived (the log holds only its scheme) and the instruction is checked

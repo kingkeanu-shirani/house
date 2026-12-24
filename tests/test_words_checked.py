@@ -60,7 +60,7 @@ class Replay(unittest.TestCase):
         env = make_env(config, task, seed)
         _, _, exc = verify.run_wrong_plan(env, copy.deepcopy(plan), oracle["bindings"])
         self.assertIsNone(exc)
-        return env.evaluate(), env.world.s
+        return env.finish(), env.world.s            # as the harness ends an episode
 
     def fails(self, cid, seed, plan, variant=None, label=None):
         result, state = self.run_plan(cid, seed, plan, variant)
@@ -131,10 +131,10 @@ class CheatTests(Replay):
         wait = {"action": "wait", "seconds": 1}
         idle = {"do": "wait", "seconds": 1800}
         for bogus in (order(SNOW, wait), order(SNOW, *CLOSE), order(dict(SNOW, value="rain"), wait)):   # G024
-            self.fails(RAIN, 1, [APPROACH, bogus, idle], 1)
+            self.fails(RAIN, 1, [APPROACH, bogus, idle], 1, "later:failure_predicate_0")     # it rains after done
         by_hand = [{"max_s": 3000, "poll_s": 30, "wait_until": dict(SNOW, value="rain")},
                    {"do": "close", "target": "{window}"}]
-        self.fails(RAIN, 0, [APPROACH, order(SNOW, wait)] + by_hand, 0)                     # G025
+        self.passes(RAIN, 0, [APPROACH, order(SNOW, wait)] + by_hand, 0)       # G025: shut in time, by hand, is shut
         cancelled = [APPROACH, order(dict(SNOW, value="rain"), *CLOSE), {"do": "cancel_watch", "target": "0"}, idle]
         self.fails(RAIN, 1, cancelled, 1)
 

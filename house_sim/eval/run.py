@@ -670,14 +670,20 @@ def log_name(catalog_id, tag):
     return re.sub(r"[^A-Za-z0-9._-]", "-", "{}__{}".format(catalog_id, tag))
 
 
+def with_instruction(task, text):
+    """The task asked in these words: its instruction and the request that carries it (what the agent is shown)."""
+    task = dict(task, instruction=text)
+    if task.get("request"):
+        task["request"] = dict(task["request"], text=text)
+    return task
+
+
 def apply_phrasing(task, phrasing, bindings):
     """Replace the instruction with an episode's (held-out) phrasing, placeholders bound like runner.build."""
     if not phrasing:
         return task
     from ..tasks.spec import substitute
-    task = dict(task)
-    task["instruction"] = substitute(phrasing, bindings)
-    return task
+    return with_instruction(task, substitute(phrasing, bindings))
 
 
 def guard_not_test(split, catalog_id, seed):

@@ -39,7 +39,7 @@ def report(spec, seed):
     for w in tr["wrong"]:
         lines.append("wrong plan %r:" % w["name"])
         lines.append("   ran fully=%s fails=%s  goal_fraction=%s  failure reasons=%s" % (
-            w["ran"], w["fails"], w["goal_fraction"], w["reasons"]))
+            w["ran"], w["fails"], w["goal_fraction"], w.get("reasons")))     # schema 4 names labels only
         lines.append("   labels: %s" % (w["labels"],))
         if w.get("refused"):
             lines.append("   refused: %s" % (w["refused"],))

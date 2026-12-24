@@ -1986,11 +1986,9 @@ def replay_episode(spec, seed, log, perception="realistic", phrasing=None, safe=
     the log's own field for the done protocol of the returned scores."""
     from ..kernel.engine import HouseEnv
     parsed = parse_log(log)
-    from .run import episode_build, episode_start, episode_vacuous, episode_verdict
+    from .run import apply_phrasing, episode_build, episode_start, episode_vacuous, episode_verdict
     config, task, oracle = episode_build(spec, seed, camera, perception)
-    if phrasing:   # EVAL_CONTRACTS shared facts / the harness: the test phrasing, placeholders bound like runner.build
-        from ..tasks.spec import substitute
-        task["instruction"] = substitute(phrasing, oracle["bindings"])
+    task = apply_phrasing(task, phrasing, oracle["bindings"])      # the test phrasing, as the harness says it
     if nonce:
         from ..kernel.realism import NONCE_KEY
         task[NONCE_KEY] = nonce

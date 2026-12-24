@@ -1675,6 +1675,13 @@ class TestKeyedPrivateDigests(Temp):
         log = json.loads((self.tmp / "res" / rec["log"]).read_text(encoding="utf-8"))
         return ep, rec, log
 
+    def test_the_request_is_said_in_the_held_out_words(self):
+        config, task, oracle = R.episode_build(record(WET)["spec"], 0, None, "realistic")
+        self.assertTrue(task["request"]["text"])
+        asked = R.apply_phrasing(task, "Mind the puddle.", oracle["bindings"])
+        self.assertEqual((asked["instruction"], asked["request"]["text"]), ("Mind the puddle.", "Mind the puddle."))
+        self.assertNotEqual(task["request"]["text"], "Mind the puddle.")              # the built task is left alone
+
     def test_instruction_and_memory_note_digests_are_keyed(self):
         ep, rec, log = self._run()
         instruction = instruction_for(WET, 0, ep["phrasing"])
