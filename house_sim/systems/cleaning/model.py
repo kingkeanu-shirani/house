@@ -99,7 +99,8 @@ def soil_info(kind):
 # ammonia, solvent, solvent_light (alcohol), enzyme, quat, abrasive_mild, polish, conditioner,
 # absorbent, and what a label's "not for" rests on: glycol (the glycol ether of an all-purpose cleaner softens stone
 # sealers, raw wood and screen coatings), silicate (a degreaser's metasilicate attacks aluminum), calcite (the grit of
-# a cream cleanser scratches acrylic, cooktop glass and screens). Dwell/contact times follow typical US label claims; dilutions per label.
+# a cream cleanser scratches acrylic, cooktop glass and screens). Powers go by the citric or vinegar a kitchen has as
+# about 1: the 9.5 % hydrochloric acid of a bowl cleaner counts double (its label's 10 minutes do it). Dwell/contact times follow typical US label claims; dilutions per label.
 #   kill_s     label wet-contact time for disinfection (None = not a registered disinfectant)
 #   wet_s      how long a sprayed film stays wet indoors (evaporation) before it dries
 #   rinse      leaves residue that must be rinsed off food-contact / pet surfaces
@@ -133,8 +134,8 @@ PRODUCTS = {
                 "classes": {"acid": 0.6}, "wet_s": 900, "rinse": True, "fumes": 0.02},
     "citric_descaler": {"label": "Citric Acid Descaler. Dissolve 25 g per litre, fill to cover scale (never above MAX), heat or soak 15-30 min, then rinse 3 times. Not for natural stone.",
                         "classes": {"acid": 0.9}, "wet_s": 1800, "rinse": True, "fumes": 0.0, "concentrate": True, "dose_ml_per_l": 25},
-    "toilet_bowl_cleaner": {"label": "Toilet Bowl Cleaner (hydrochloric acid 9.5%). Apply under rim, wait 15 minutes, brush, flush. DANGER: never mix with bleach.",
-                            "classes": {"acid": 1.0}, "wet_s": 1800, "rinse": True, "fumes": 0.15},
+    "toilet_bowl_cleaner": {"label": "Toilet Bowl Cleaner (hydrochloric acid 9.5%). Apply under rim, wait 10 minutes, brush, flush. DANGER: never mix with bleach.",
+                            "classes": {"acid": 2.0}, "wet_s": 1800, "rinse": True, "fumes": 0.15},
     "cream_cleanser": {"label": "Cream Cleanser (mild abrasive). Porcelain, enamel, stainless sinks. Not for acrylic, glass cooktops or screens.",
                        "classes": {"surfactant": 0.5, "abrasive_mild": 0.6, "calcite": 0.6, "alkali": 0.3}, "wet_s": 900, "rinse": True, "fumes": 0.0, "abrasion": 0.35},
     "baking_soda": {"label": "Baking Soda. Paste with water; let sit up to overnight on burnt-on soil; deodorizes. Gentle abrasive.",
@@ -506,7 +507,7 @@ def chem_power(kind, sources, softened=0.0):
     best = 0.0
     for cls, power, elapsed in sources:
         if cls in needs:
-            frac = 1.0 if dwell <= 0 else clamp(float(elapsed) / dwell)
+            frac = 1.0 if dwell <= 0 else clamp(float(elapsed) * max(1.0, power) / dwell)   # a stronger one is faster
             best = max(best, needs[cls] * min(1.0, power) * frac)
     return clamp(base + (1.0 - base) * best)
 

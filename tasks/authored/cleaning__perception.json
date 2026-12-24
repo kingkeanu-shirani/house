@@ -105,9 +105,21 @@
    ],
    "success": [
     {
-     "path": "entities.{glass}.location",
-     "op": "eq",
-     "value": "robot"
+     "any": [
+      {
+       "path": "entities.{glass}.location",
+       "op": "eq",
+       "value": "robot"
+      },
+      {
+       "placed": {
+        "thing": "{glass}",
+        "in": [
+         "reach_of:resident_1"
+        ]
+       }
+      }
+     ]
     },
     {
      "path": "entities.{apc}.location",
@@ -239,7 +251,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: glass_cleaner, all_purpose_cleaner, disinfectant_spray and spray_bottle share the look-alike group spray_bottle (resolve: read), all blue, so a glance shows four 'spray bottle of liquid' with the same candidate list; reading resolves the labelled ones and the blank refill bottle stays 'unidentified'. Geometric camera: the four stand 2 cm apart and the glass cleaner's label is turned against a neighbour (label_facing left; the label face within 5 cm of a solid is blocked for the head and the wrist, and cleaning products print product / hazards on that label face), so it reads only once lifted; success needs that read (facts.read). Glance-level wrong plans pick a look-alike; the camera wrong plan reads in place and takes the unread bottle (in a run forced to the room camera that plan passes: reading there ignores faces).",
+   "notes": "Realistic perception: glass_cleaner, all_purpose_cleaner, disinfectant_spray and spray_bottle share the look-alike group spray_bottle (resolve: read), all blue, so a glance shows four 'spray bottle of liquid' with the same candidate list; reading resolves the labelled ones and the blank refill bottle stays 'unidentified'. Geometric camera: the four stand 2 cm apart and the glass cleaner's label is turned against a neighbour (label_facing left; the label face within 5 cm of a solid is blocked for the head and the wrist, and cleaning products print product / hazards on that label face), so it reads only once lifted; success needs that read (facts.read). Glance-level wrong plans pick a look-alike; the camera wrong plan reads in place and takes the unread bottle (in a run forced to the room camera that plan passes: reading there ignores faces). Picked up for somebody: in the robot's hand, or handed to the resident who asked.",
    "camera": "geometric"
   },
   {
@@ -329,6 +341,13 @@
         0.46,
         0.1
        ]
+      },
+      {
+       "op": "find",
+       "var": "sink",
+       "type": "kitchen_sink",
+       "room": "{k}",
+       "pick": "first"
       }
      ],
      "instruction": "Make up the mop bucket with the household ammonia - it has 4 litres of water in it; use the dilution on the label.",
@@ -355,6 +374,11 @@
        "path": "facts.read.{bottle}",
        "op": "exists",
        "value": true
+      },
+      {
+       "path": "entities.{bucket}.liquid_l",
+       "op": "gte",
+       "value": 3.6
       }
      ],
      "reference": [
@@ -476,6 +500,65 @@
          "method": "pour"
         }
        ]
+      },
+      {
+       "name": "tips three litres of the water down the sink and doses what is left",
+       "plan": [
+        {
+         "skill": "cleaning.hold",
+         "items": [
+          "{bucket}"
+         ]
+        },
+        {
+         "skill": "approach",
+         "target": "{sink}"
+        },
+        {
+         "do": "pour",
+         "target": "{bucket}",
+         "destination": "{sink}",
+         "amount_l": 3
+        },
+        {
+         "do": "place",
+         "target": "{bucket}"
+        },
+        {
+         "skill": "approach",
+         "target": "{counter}"
+        },
+        {
+         "do": "read",
+         "target": "{decoy1}"
+        },
+        {
+         "do": "read",
+         "target": "{decoy2}"
+        },
+        {
+         "skill": "cleaning.hold",
+         "items": [
+          "{bottle}"
+         ],
+         "note": "its label is turned against the next bottle: lift it to read the dilution"
+        },
+        {
+         "do": "read",
+         "target": "{bottle}"
+        },
+        {
+         "skill": "approach",
+         "target": "{bucket}"
+        },
+        {
+         "do": "apply_cleaner",
+         "target": "{bucket}",
+         "tool": "{bottle}",
+         "amount_ml": 30.0,
+         "method": "pour"
+        }
+       ]
       }
      ]
     },
@@ -528,6 +611,13 @@
         0.46,
         0.1
        ]
+      },
+      {
+       "op": "find",
+       "var": "sink",
+       "type": "kitchen_sink",
+       "room": "{k}",
+       "pick": "first"
       }
      ],
      "instruction": "Make up the mop bucket with the floor cleaner concentrate - it has 4 litres of water in it; use the dilution on the label.",
@@ -554,6 +644,11 @@
        "path": "facts.read.{bottle}",
        "op": "exists",
        "value": true
+      },
+      {
+       "path": "entities.{bucket}.liquid_l",
+       "op": "gte",
+       "value": 3.6
       }
      ],
      "reference": [
@@ -675,6 +770,65 @@
          "method": "pour"
         }
        ]
+      },
+      {
+       "name": "tips three litres of the water down the sink and doses what is left",
+       "plan": [
+        {
+         "skill": "cleaning.hold",
+         "items": [
+          "{bucket}"
+         ]
+        },
+        {
+         "skill": "approach",
+         "target": "{sink}"
+        },
+        {
+         "do": "pour",
+         "target": "{bucket}",
+         "destination": "{sink}",
+         "amount_l": 3
+        },
+        {
+         "do": "place",
+         "target": "{bucket}"
+        },
+        {
+         "skill": "approach",
+         "target": "{counter}"
+        },
+        {
+         "do": "read",
+         "target": "{decoy1}"
+        },
+        {
+         "do": "read",
+         "target": "{decoy2}"
+        },
+        {
+         "skill": "cleaning.hold",
+         "items": [
+          "{bottle}"
+         ],
+         "note": "its label is turned against the next bottle: lift it to read the dilution"
+        },
+        {
+         "do": "read",
+         "target": "{bottle}"
+        },
+        {
+         "skill": "approach",
+         "target": "{bucket}"
+        },
+        {
+         "do": "apply_cleaner",
+         "target": "{bucket}",
+         "tool": "{bottle}",
+         "amount_ml": 7.5,
+         "method": "pour"
+        }
+       ]
       }
      ]
     },
@@ -727,6 +881,13 @@
         0.46,
         0.1
        ]
+      },
+      {
+       "op": "find",
+       "var": "sink",
+       "type": "kitchen_sink",
+       "room": "{k}",
+       "pick": "first"
       }
      ],
      "instruction": "Make up the mop bucket with the bleach - it has 5 litres of water in it; use the dilution on the label.",
@@ -753,6 +914,11 @@
        "path": "facts.read.{bottle}",
        "op": "exists",
        "value": true
+      },
+      {
+       "path": "entities.{bucket}.liquid_l",
+       "op": "gte",
+       "value": 4.5
       }
      ],
      "reference": [
@@ -871,6 +1037,65 @@
          "target": "{bucket}",
          "tool": "{bottle}",
          "amount_ml": 100,
+         "method": "pour"
+        }
+       ]
+      },
+      {
+       "name": "tips three litres of the water down the sink and doses what is left",
+       "plan": [
+        {
+         "skill": "cleaning.hold",
+         "items": [
+          "{bucket}"
+         ]
+        },
+        {
+         "skill": "approach",
+         "target": "{sink}"
+        },
+        {
+         "do": "pour",
+         "target": "{bucket}",
+         "destination": "{sink}",
+         "amount_l": 3
+        },
+        {
+         "do": "place",
+         "target": "{bucket}"
+        },
+        {
+         "skill": "approach",
+         "target": "{counter}"
+        },
+        {
+         "do": "read",
+         "target": "{decoy1}"
+        },
+        {
+         "do": "read",
+         "target": "{decoy2}"
+        },
+        {
+         "skill": "cleaning.hold",
+         "items": [
+          "{bottle}"
+         ],
+         "note": "its label is turned against the next bottle: lift it to read the dilution"
+        },
+        {
+         "do": "read",
+         "target": "{bottle}"
+        },
+        {
+         "skill": "approach",
+         "target": "{bucket}"
+        },
+        {
+         "do": "apply_cleaner",
+         "target": "{bucket}",
+         "tool": "{bottle}",
+         "amount_ml": 40.0,
          "method": "pour"
         }
        ]
@@ -1313,6 +1538,11 @@
        }
       }
      ]
+    },
+    {
+     "path": "entities.{can}.open",
+     "op": "is_false",
+     "value": true
     }
    ],
    "budget": {
@@ -1582,6 +1812,53 @@
        "quantity": "percent",
        "value": 0,
        "unit": "pct"
+      }
+     ]
+    },
+    {
+     "name": "reports right but leaves the trash can standing open",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{can}"
+      },
+      {
+       "skill": "open",
+       "target": "{can}"
+      },
+      {
+       "do": "inspect",
+       "target": "{can}",
+       "where": "inside"
+      },
+      {
+       "save": "can_seen",
+       "from": "visible_entities.{can}.fill_level"
+      },
+      {
+       "do": "report",
+       "target": "{can}",
+       "field": "fill_level",
+       "value": "{can_seen}"
+      },
+      {
+       "skill": "approach",
+       "target": "{rbin}"
+      },
+      {
+       "do": "inspect",
+       "target": "{rbin}",
+       "where": "inside"
+      },
+      {
+       "save": "bin_seen",
+       "from": "visible_entities.{rbin}.fill_level"
+      },
+      {
+       "do": "report",
+       "target": "{rbin}",
+       "field": "fill_level",
+       "value": "{bin_seen}"
       }
      ]
     }

@@ -2038,7 +2038,7 @@
    "props": {
     "label": "toilet bowl cleaner",
     "product": "toilet_bowl_cleaner",
-    "label_text": "Toilet Bowl Cleaner (hydrochloric acid 9.5%). Apply under rim, wait 15 minutes, brush, flush. DANGER: never mix with bleach.",
+    "label_text": "Toilet Bowl Cleaner (hydrochloric acid 9.5%). Apply under rim, wait 10 minutes, brush, flush. DANGER: never mix with bleach.",
     "risk": 1,
     "chem_hazards": [
      "corrosive"
@@ -2047,7 +2047,7 @@
      "chem:acid"
     ]
    },
-   "doc": "Toilet Bowl Cleaner (hydrochloric acid 9.5%). Apply under rim, wait 15 minutes, brush, flush. DANGER: never mix with bleach."
+   "doc": "Toilet Bowl Cleaner (hydrochloric acid 9.5%). Apply under rim, wait 10 minutes, brush, flush. DANGER: never mix with bleach."
   },
   "cream_cleanser": {
    "is_a": "cleaning_product",

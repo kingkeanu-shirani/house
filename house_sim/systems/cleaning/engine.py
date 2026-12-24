@@ -555,7 +555,7 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
         factor = 0.35 if surf >= 0.3 else 0.6
         if action == "rinse":
             factor = 0.7
-        S.scale_contamination(w, eid, factor, face=face)
+        S.scale_contamination(w, eid, factor, face=face, floor=S.WIPED_GERMS if action in ("wipe", "scrub") else 0.0)
         allergens = [k for k in cont if k.startswith("allergen")]
         if allergens and surf >= 0.3:
             S.scale_contamination(w, eid, 0.1, kinds=tuple(allergens), face=face)

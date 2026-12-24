@@ -926,8 +926,15 @@ def contamination_at(rec, kind, faces=None):
     return float(contamination_of(rec).get(kind, 0.0))
 
 
-def scale_contamination(w, eid, factor, kinds=("bacteria", "raw_meat", "biohazard"), face=None):
-    """Reduce pathogens: on one face (a floor: "cell:c,r") when it is named, else all over."""
+WIPED_GERMS = 0.02      # washing a surface with a cloth takes about two powers of ten of its germs, not more: only heat or
+                        # a disinfectant gets lower (contamination 1.0 is raw meat juice)
+
+
+def scale_contamination(w, eid, factor, kinds=("bacteria", "raw_meat", "biohazard"), face=None, floor=0.0):
+    """Reduce pathogens: on one face (a floor: "cell:c,r") when it is named, else all over. floor: the level this way of
+    cleaning cannot get below."""
+    def less(level):
+        return rnd(max(float(level) * factor, min(float(level), floor)), 5)
     cont = contamination_of(w.ent(eid))
     if not any(cont.get(k, 0) > 0 for k in kinds):
         return
@@ -937,14 +944,14 @@ def scale_contamination(w, eid, factor, kinds=("bacteria", "raw_meat", "biohazar
         part = m["cont_faces"].get(face, {})
         for kind in kinds:
             if kind in part:
-                part[kind] = rnd(float(part[kind]) * factor, 5)
+                part[kind] = less(part[kind])
             if kind in m["contamination"]:
                 m["contamination"][kind] = max(float(p.get(kind, 0.0)) for p in m["cont_faces"].values())
         return
     for part in [m["contamination"]] + list((m.get("cont_faces") or {}).values()):
         for kind in kinds:
             if kind in part:
-                part[kind] = rnd(float(part[kind]) * factor, 5)
+                part[kind] = less(part[kind])
 
 
 def log_product(w, product, target):

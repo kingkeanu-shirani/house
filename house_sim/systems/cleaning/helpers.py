@@ -552,7 +552,7 @@ def guide_text(rules):
     resins = ", ".join("#{}".format(c) for c in rules.get("accepted_resins", []))
     parts = ["LOCAL RECYCLING ({}):".format("single-stream" if rules.get("program") == "single_stream" else "dual-stream: paper separate from containers"),
              "Plastic bottles/tubs/jugs {} only - empty and rinsed, caps {}.".format(resins, "ON" if rules.get("caps") == "on" else "OFF (caps to trash)"),
-             "Glass bottles & jars: {}.".format("yes" if rules.get("glass") else "NO (drop-off only)"),
+             "Glass bottles & jars: {}.".format("yes" if rules.get("glass") else "NO (trash)"),
              "Cartons: {}.".format("yes" if rules.get("cartons") else "no"),
              "Metal cans{}.".format(", empty aerosols" if rules.get("aerosols") else " (no aerosols)"),
              "Paper and flattened cardboard; greasy pizza boxes are NOT recyclable.",

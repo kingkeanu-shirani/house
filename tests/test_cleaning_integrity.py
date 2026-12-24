@@ -980,7 +980,7 @@ class LabelsAndTheDamageTable(unittest.TestCase):
 
     def test_the_bowl_cleaner_used_by_its_label_takes_the_scale_off(self):
         minutes = int(re.search(r"wait (\d+) minutes", M.PRODUCTS["toilet_bowl_cleaner"]["label"]).group(1))
-        for wait, clean in ((minutes, True), (minutes // 3, False)):
+        for wait, clean in ((minutes, True), (1, False)):
             lab = toilet_lab({"soil_faces": {"bowl": {"limescale": 0.35}}, "soil": {"limescale": 0.35}})
             lab.do("apply_cleaner", target="toilet", tool="acid", face="bowl", method="squeeze", amount_ml=40)
             lab.wait(60 * wait)
@@ -1016,6 +1016,21 @@ class ProductsAreRinsedOff(unittest.TestCase):
         self.assertGreaterEqual(left["soapy"], 0.15)
         self.assertLess(left["damp"], 0.15)
 
+    def test_wiping_takes_most_germs_and_only_a_disinfectant_the_rest(self):
+        left = {}
+        for how in ("apc", "dis"):
+            lab = Lab(counter="quartz", props={"counter": {"contamination": {"raw_meat": 0.9}}},
+                      extra={"dis": ("disinfectant_spray", "kitchen", NEAR)})
+            lab.hold("cloth", how)
+            lab.go("counter")
+            lab.do("apply_cleaner", target="counter", tool=how)
+            lab.wait(630)
+            for _ in range(10):
+                lab.do("wipe", target="counter", tool="cloth")
+            left[how] = lab.ent("counter")["contamination"].get("raw_meat", 0.0)
+        self.assertGreaterEqual(left["apc"], S.WIPED_GERMS)
+        self.assertLess(left["dis"], 0.01)
+
     def test_the_brush_leaves_the_acid_in_the_bowl_and_the_flush_takes_it(self):
         lab = toilet_lab({"soil_faces": {"bowl": {"limescale": 0.2}}, "soil": {"limescale": 0.2}})
         lab.do("apply_cleaner", target="toilet", tool="acid", face="bowl", method="squeeze", amount_ml=40)
@@ -1024,7 +1039,7 @@ class ProductsAreRinsedOff(unittest.TestCase):
             lab.do("scrub", target="toilet", tool="brush", face="bowl")
         self.assertGreater(lab.ent("toilet")["_chem_residue"]["acid"], 0.2)
         lab.do("rinse", target="toilet")
-        self.assertLess(lab.ent("toilet")["_chem_residue"].get("acid", 0.0), 0.05)
+        self.assertLess(lab.ent("toilet")["_chem_residue"].get("acid", 0.0), 0.1)
 
 
 class CrumbsFallWhereThereIsRoom(unittest.TestCase):

@@ -44,9 +44,11 @@ def surface_floor_cell(w, eid, count=1):
     rpos = tuple(w.robot.get("pos") or (0, 0)) if w.robot["room"] == rid else (0, 0)
     ring = sorted(geometry.near_cells(cells, room) - set(cells), key=lambda c: (geometry.chebyshev(c, rpos), c[1], c[0])) if cells else []
     floor = S.floor_of(w, rid)
-    if floor:       # nothing falls through the bin or the fridge that stands next to it
-        seen = S.floor_visibility(w, floor)
-        ring = [c for c in ring if seen.get(S.ck(c), "").startswith(("visible", "rug:"))] or ring
+    if floor:       # nothing falls through the bin, the fridge or the rug beside it, nor into a corner built in
+        from .floors import reachable_open_cells
+        seen, reach = S.floor_visibility(w, floor), reachable_open_cells(w, rid)
+        ring = [c for c in ring if seen.get(S.ck(c)) == "visible"
+                and (not reach or any(geometry.chebyshev(c, r) <= 1 for r in reach))] or ring
     if count > 1:
         return floor, [S.ck(c) for c in ring[:count]] or ([S.ck(cells[0])] if cells else [])
     return floor, (S.ck(ring[0]) if ring else (S.ck(cells[0]) if cells else None))

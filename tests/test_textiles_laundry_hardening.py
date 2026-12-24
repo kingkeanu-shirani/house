@@ -283,6 +283,21 @@ class AbsorbedLiquidMeasureTests(unittest.TestCase):
         allowed = hardened({"mess": {"liquid:spill": {"transit_ok": [towel]}}})
         self.assertEqual(mess_labels(env, allowed), [])
 
+    def test_rinsing_the_towel_under_the_tap_sends_the_spill_down_the_drain(self):
+        config, p, s = build()
+        sink = p.floor_item("laundry", "generic_item", label="utility sink", water_source=True, drain=True, container=True,
+                            accepts_items=True, liquid_container=True, liquid_l=0.0, capacity_l=40.0, portable=False,
+                            size_m=[0.6, 0.5, 0.9], inner_size_m=[0.5, 0.4, 0.3])
+        towel = p.on(s["table"], "bath_towel")
+        env = env_of(config)
+        H.record_absorbed(env.world, towel, "liquid:spill", None, 0.3)
+        hold(env, towel)
+        ok(env, "approach", sink)
+        ok(env, "rinse", towel, sink)
+        self.assertEqual(H.absorbed_parcels(env.world.s), [])
+        self.assertTrue([f for f in env.world.s["logs"]["mess_flows"]
+                         if f["src"] == "entity:" + towel and f["dst"] == "drain:" + sink])
+
     def test_wringing_the_towel_moves_the_parcel(self):
         env, towel, spill = self._soak()
         before = H.absorbed_parcels(env.world.s, "liquid:spill")[0][2]
