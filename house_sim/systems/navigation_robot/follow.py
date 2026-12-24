@@ -79,22 +79,14 @@ def _hop_m(state, rid, start, goal):
 
 
 def _behind_cell(state, rid, person_pos, distance_m, robot_pos):
-    """A free cell about distance_m from the person, reachable from where the robot is."""
-    room = state["rooms"][rid]
-    target_cells = max(1, int(round(distance_m / C.CELL)))
-    cols, rows = geometry.grid_size(room)
+    """The free cell distance_m from the person (10 cm more or less is the same) nearest the robot that it can walk to."""
+    cols, rows = geometry.grid_size(state["rooms"][rid])
     blocked = set(geometry.blocked_cells(state, rid))
-    best = None
-    for y in range(rows):
-        for x in range(cols):
-            c = (x, y)
-            if c in blocked:
-                continue
-            d = geometry.chebyshev(c, C.cell(person_pos))
-            score = (abs(d - target_cells), geometry.chebyshev(c, C.cell(robot_pos)), y, x)
-            if best is None or score < best[0]:
-                best = (score, c)
-    return best[1] if best else None
+    cells = sorted((max(0.1, round(abs(C.distance_m((x, y), C.cell(person_pos)) - distance_m), 2)),
+                    geometry.chebyshev((x, y), C.cell(robot_pos)), y, x)
+                   for y in range(rows) for x in range(cols) if (x, y) not in blocked)
+    return next(((x, y) for _, _, y, x in cells
+                 if (x, y) == C.cell(robot_pos) or geometry.find_path(state, rid, C.cell(robot_pos), [(x, y)]) is not None), None)
 
 
 def _ends(ctx, command):
@@ -190,7 +182,7 @@ def follow(ctx):
                          C.cell(w.s["people"][pid]["pos"]), "follower clipped their heels when they stopped")
         if w.robot["room"] == w.s["people"][pid]["location"]:
             spot = _behind_cell(w.s, w.robot["room"], w.s["people"][pid]["pos"], distance, w.robot.get("pos") or [0, 0])
-            if spot and C.cell(spot) != C.cell(w.robot.get("pos") or [0, 0]) and geometry.find_path(w.s, w.robot["room"], C.cell(w.robot["pos"]), [spot]) is not None:
+            if spot and C.cell(spot) != C.cell(w.robot.get("pos") or [0, 0]):
                 if _ends(ctx, {"action": "walk_to", "cell": [spot[0], spot[1]], "speed": speed}):
                     status = "stopped"
                     break

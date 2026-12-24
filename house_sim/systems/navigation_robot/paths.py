@@ -432,6 +432,10 @@ def evaluate_route(state, spec):
             if free is None:
                 result["clear"] = False
                 result["problems"].append("no {:.1f} m turning space at the destination".format(C.num(spec["turn_m"])))
+    for door in spec.get("end_doors") or []:
+        if not state["entities"].get(door, {}).get("open"):
+            result["clear"] = False
+            result["problems"].append("door {} closed".format(door))
     result["blockers"] = sorted(set(result["blockers"]))
     return result
 
@@ -570,7 +574,7 @@ def watch_system(w, dt, tick):
     for spec in watch.get("sightlines", {}).values():
         rooms.add(C.room_of(state, spec.get("tv")) if spec.get("tv") in state["entities"] else None)
     rooms.discard(None)
-    for door in watch.get("doors", []):
+    for door in watch.get("doors", []) + [d for spec in watch.get("routes", {}).values() for d in spec.get("end_doors") or ()]:
         rec = state["entities"].get(door, {})
         rooms.update(rec.get("connects") or [])
     sig = "{}|{}|{}".format(_signature(state, rooms), list(state["robot"].get("pos") or []), state["robot"].get("room"))

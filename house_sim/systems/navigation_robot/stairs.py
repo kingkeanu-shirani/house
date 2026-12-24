@@ -17,7 +17,7 @@ A stair crossing (core move through a connection of kind "stairs") is safe only 
   wall; once inspected the robot only lets its hand slide along it (no support).
 Connection fields: steps (14), rise_m (0.18), run_m (0.27), winders, handrail (true), width_m,
 tread_material, tread_wet. Items lying on stairs carry on_stairs=<connection id> and are
-located in the room at the end of the flight they are nearer to. Exterior steps (generation-2
+located in the room at the end of the flight they are nearer to (common.on_flight: until they are carried off). Exterior steps (generation-2
 porch steps: same-floor stairs with `exterior: true`, 2-4 risers) are crossed the same way;
 `upper` names the room at their top, and their treads are wet while it rains (treads_wet).
 
@@ -72,7 +72,7 @@ def _note(trip, text):
 
 def stair_items(state, cid):
     return sorted(eid for eid, rec in state["entities"].items() if rec.get("on_stairs") == cid
-                  and rec.get("location") in state["rooms"] and not C.is_type(rec, "handrail"))
+                  and C.on_flight(state, rec) and not C.is_type(rec, "handrail"))
 
 
 def rail_of(state, cid):
@@ -172,7 +172,8 @@ def cross_stairs(trip):
     nav = C.nav(w)
     info = {"time_s": C.now(state), "dir": p["dir"], "rail_contact": 1.0 if p["uses_rail"] else 0.0,
             "rail_loaded": bool(p["support"]), "mass_kg": round(p["mass"], 2), "speed": trip.speed}
-    nav.setdefault("stairs", {})[cid] = info
+    nav.setdefault("stairs", {})[cid] = info        # the last crossing; nav.crossings keeps every one
+    nav.setdefault("crossings", []).append(dict(info, stairs=cid))
     trip.events.append(("stairs", p["dir"], p["steps"]))
     bottom = a if p["dir"] == "up" else b
     for eid in p["stepped"]:
@@ -196,7 +197,7 @@ def cross_stairs(trip):
                       damage=p["dir"] == "down" or p["mass"] >= 5.0, height_m=height)
         w.stat("damage")
         nav = C.nav(w)
-        nav["stairs"][cid]["fell"] = True
+        nav["stairs"][cid]["fell"] = nav["crossings"][-1]["fell"] = True
         # the move's message stays true: the robot lies at the foot of the flight (short of the top going up)
         _note(trip, "Fell on the stairs and lies at the foot of the flight in {}: {}{}".format(
             bottom, "; ".join(causes), "; it did not reach {}".format(b) if bottom != b else ""))
