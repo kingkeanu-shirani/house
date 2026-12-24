@@ -3055,8 +3055,8 @@
                 },
                 {
                   "path": "location",
-                  "op": "eq",
-                  "value": "{patio}"
+                  "op": "not_in",
+                  "value": "{chairs}"
                 }
               ]
             }
