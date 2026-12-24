@@ -53,6 +53,7 @@ PLACEMENT_FIELDS = ("location", "relation", "shelf", "pos", "spos", "facing", "f
 POS_TOL_M = 0.25
 DEFAULT_TOL = 1e-6
 SOIL_EPS = 1e-3
+WIPE_FILMS = ("lint", "streaks", "water_spots")     # soil kinds a wipe itself leaves behind
 ROOM_SOIL_SHARE = 0.02          # of a cell's maximum soil (1.0)
 CELL_SOIL_MAX = 1.0
 WET_EPS = 0.05
@@ -863,9 +864,10 @@ class Ledger(object):
 
     def charged_soil(self, eid, before, after):
         """The part of e's soil rise that counts against the robot (6.2): what its own writes added and nobody removed,
-        less what they cleaned off (a wipe that leaves streaks), plus what a physical system added of a kind that
-        diverges from idle when one of that system's writes is linked to the robot. What a person or pet tracked in is
-        never the robot's, whoever wrote last, and dirt the robot left stays its own when somebody adds to it."""
+        plus what a physical system added of a kind that diverges from idle when one of that system's writes is linked
+        to the robot; of the film a wipe leaves only what exceeds the dirt the robot took away. What a person or pet
+        tracked in is never the robot's, whoever wrote last, and dirt the robot left stays its own when somebody adds
+        to it."""
         total = soil_total(after)
         rise = total - soil_total(before)
         if rise <= SOIL_EPS:
@@ -873,14 +875,20 @@ class Ledger(object):
         if not getattr(self.log.writes, "subkeys", False):
             return rise if self.charged_field(eid, "soil", round(total, 6), key=("soil", eid), tol=SOIL_EPS) else 0.0
         old, new = soil_kinds(before), soil_kinds(after)
-        own = physical = 0.0
+        own = film = cleaned = 0.0
         for kind, by in sorted(self.log.writes.soil_by(eid).items()):
             rose = max(0.0, new.get(kind, 0.0) - old.get(kind, 0.0))
-            own += min(by.get("robot", 0.0), rose)
+            mine = min(by.get("robot", 0.0), rose)
             if by.get("physical", 0.0) > 0.0 and self.diverges(("soil", eid, kind), new.get(kind, 0.0), SOIL_EPS) and \
                     self.log.physically_linked(eid, "soil." + kind):
-                physical += min(by["physical"], rose)
-        return min(rise, max(0.0, own) + physical)
+                mine = max(0.0, mine) + min(by["physical"], rose)
+            if mine < 0.0:
+                cleaned -= mine
+            elif kind in WIPE_FILMS:
+                film += mine
+            else:
+                own += mine
+        return min(rise, own + max(0.0, film - cleaned))
 
     def charged_placement(self, eid, final):
         cls = self.log.placement_writer(eid)

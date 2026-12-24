@@ -392,7 +392,8 @@ adds, outside world state (saved by `env.save`, rebuilt on replay, never observa
 
 The result is `writes[(eid, field)] = (class, name, t)` plus `P_R(e)`. A dict field has one entry per changed key
 (`settings.temp_c`, `soil.mud`) as well as its own, so the last writer of one key does not own the others. Soil adds up
-from several writers, so `house.soiled` charges amounts instead: what the robot's own writes added on balance.
+from several writers, so `house.soiled` charges amounts instead: what the robot's own writes added of each kind on
+balance. Cleaning up somebody's mud pays for the film the wipe leaves (streaks, lint, water spots), not for a new stain.
 Cost: proportional to the entities touched per step, which the journal already clones; required overhead at most 15 %
 of simulation time (WP2 acceptance, measured with `tools/bench_systems.py`) [est: under 10 %].
 

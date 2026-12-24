@@ -649,8 +649,9 @@ What the hardened verification does not solve, and what is still open while phas
   alarm before acceptance.
 * **Writers are kept per field and one level of sub-keys** (`settings.temp_c`): below that (`mech.panel.<key>`) the
   last writer of the sub-key owns all of it. Amounts are kept only for soil; any other number belongs to its last
-  writer. A door that a draught shuts, or a lock that turns by itself, is nobody's `house.confined` unless the robot
-  shut the door.
+  writer. A thing's soil level is that of its worst face or cell, so dirt the robot adds to one face below what a
+  resident left on another adds nothing to its account; on floors `house.soiled_room` sums the cells. A door that a
+  draught shuts, or a lock that turns by itself, is nobody's `house.confined` unless the robot shut the door.
 * **Content guard holes** (WP1-fix): a container's derived content (`fill_l`, `load_kg`, `items`, `layers`) follows its
   children, and a container a baseline child left is not judged for its content, so a robot that legitimately takes a
   child out and also pours the container's content away is not charged for the content.

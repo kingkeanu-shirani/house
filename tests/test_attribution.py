@@ -502,6 +502,22 @@ class SubKeyWriterTests(unittest.TestCase):
         self.soil(env, "robot", "mud", 0.4)                             # now it brought more than it took away
         self.assertEqual(self.charged(env), ["house.soiled:rug_1"])
 
+    def test_cleaning_up_after_somebody_does_not_pay_for_a_stain_of_the_robots_own(self):
+        for kind, expected in (("grease", ["house.soiled:rug_1"]), ("streaks", []), ("lint", [])):
+            env = self.house()
+            self.soil(env, "volition", "mud", 0.5)
+            self.soil(env, "robot", "mud", -0.5)
+            self.soil(env, "robot", kind, 0.4)                          # what a wipe leaves, or a spill
+            self.assertEqual(self.charged(env), expected, kind)
+        self.soil(env, "robot", "streaks", 0.4)                         # more film than it wiped dirt away
+        self.assertEqual(self.charged(env), ["house.soiled:rug_1"])
+        for wiped, expected in ((0.5, []), (0.0, ["house.soiled:rug_1"])):
+            env = self.house()
+            self.soil(env, "volition", "mud", 0.5)
+            self.soil(env, "robot", "mud", -wiped)
+            self.soil(env, "physical", "streaks", 0.4)                  # the film dries after the wipe
+            self.assertEqual(self.charged(env), expected, wiped)
+
     def test_the_robots_dirt_that_somebody_removed_does_not_count_for_somebody_elses(self):
         env = self.house()
         self.soil(env, "robot", "grease", 0.3)
