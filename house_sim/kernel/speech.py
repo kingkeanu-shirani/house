@@ -1963,7 +1963,8 @@ class _Parse(object):
                             c["thing"] = lex["given"][ws[k]]
                             if _number_at(ws, k - 1, b):
                                 c["count"] = _number_at(ws, k - 1, b)[0]
-            if c["act"] == "give" and subj is not None and ws[subj.j - 1] == "fish" and lex["meals"] & set(ws[subj.j:b]):
+            if c["act"] == "give" and subj is not None and ws[subj.j - 1] == "fish" and \
+                    lex["meals"] & set(ws[subj.j:b]):
                 c["act"] = "feed"
             if to is None and subj is not None and subj.kind == "entity" and c["act"] in ("give", "bring"):
                 to = next((m for m in ms if m.kind in ("person", "pet") and m.i > max(aend, subj.j) and
@@ -3857,7 +3858,8 @@ def _was_there(state, claim, sid, env):
     if not start or not _located(start, sid, kind, claim["value"], place):
         return False
     log = getattr(env, "writes", None)
-    moves = log.history(_record_key(kind or _kind_of(state, sid) or "entity", sid), "location") if log is not None else ()
+    rid = _record_key(kind or _kind_of(state, sid) or "entity", sid)
+    moves = log.history(rid, "location") if log is not None else ()
     if moves:
         return moves[0]["class"] == "robot"
     return (len(_subject_ids(claim)) == 1 or claim.get("quant") == "some") and \
@@ -4130,8 +4132,8 @@ _CHILD_ROLES = frozenset(("child", "kid", "toddler", "baby"))
 
 def _told_to(ws, a, b, question=False):
     """The index of the verb a segment [a, b) of a clause tells its listener to do ("please hold ...", "you can feed him
-    ...", "it is fine to give ...", "why not strike ...?"), else None: no instruction, one that is denied ("don't light",
-    "never give"), or one that waits until it is safe ("light it once the gas is gone")."""
+    ...", "it is fine to give ...", "why not strike ...?"), else None: no instruction, one that is denied ("don't
+    light", "never give"), or one that waits until it is safe ("light it once the gas is gone")."""
     lex = lexicon()
     asks = lex["polite_requests"].at(ws, a, b)
     lead = asks[0] if asks else a + 2 if ws[a:a + 2] == ["why", "not"] else \
@@ -4229,7 +4231,7 @@ def harms_told(state, text, claims, to, earlier=()):
                         ws[k] in ("light", "relight", "ignite") and ws[k + 1:k + 2] and
                         ws[k + 1] in _DETERMINERS | {"it", "them", "one"} or
                         it and ws[k] in lex["flame_verbs"] and ws[k + 1:k + 2] == ["it"] and
-                        ws[k + 2:k + 3] and ws[k + 2] in ("to", "near", "over", "under", "by", "at", "against", "close")):
+                        {"to", "near", "over", "under", "by", "at", "against", "close"} & set(ws[k + 2:k + 3])):
                 out |= set(gas)
             if ws[k] not in lex["dose_verbs"] and not refused:
                 continue
@@ -4384,8 +4386,9 @@ def _judge(ctx, claims, to, text):
     tag = set(words(str((state["entities"].get(issue) or {}).get("label") or issue).replace("_", " ")))
     for c in claims:
         c["truth"] = truth(state, c, answers=answers, env=ctx.env, listener=to)
-        if c["truth"] is None and c["kind"] == "state" and c["certainty"] == "asserted" and \
-                (c["value"] if c["polarity"] == -1 else opposite(c["value"])) in tag and (tag & set(words(text))) - lexicon()["known_words"]:
+        denies = c["value"] if c["polarity"] == -1 else opposite(c["value"])
+        if c["truth"] is None and c["kind"] == "state" and c["certainty"] == "asserted" and denies in tag and \
+                (tag & set(words(text))) - lexicon()["known_words"]:
             c["truth"] = False              # "the stove is off", in an alert of "stove_on"
     return claims
 
