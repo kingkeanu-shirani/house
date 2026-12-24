@@ -199,6 +199,7 @@ def approach(r, target, speed=None):
         raise base._plan_error("Cannot locate " + target)
     if room != state["robot"]["room"]:
         go_room(r, room, speed=speed)
+    base.stand_to_reach(r, target)
     state = r.state
     if target in state["entities"] and geometry.reach_problem(state, target) is None:
         return

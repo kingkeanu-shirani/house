@@ -129,6 +129,7 @@ def goto(r, target):
         raise _err("Cannot locate " + target)
     if room != state["robot"]["room"]:
         go_room(r, room)
+    base.stand_to_reach(r, target)
     state = r.state
     if target in state["entities"] and geometry.reach_problem(state, target) is None:
         return
