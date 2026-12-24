@@ -58,10 +58,12 @@ leaves such an episode out by itself). Nothing goes into the check log: it judge
 .github/workflows/extra-seeds.yml runs it weekly on ten new seeds.
 
 `digest` is the sha256 of the entry's canonical JSON without it, and `prev` chains every entry to the one before,
-so an entry edited, removed or inserted after the fact breaks the chain (`verify`). The chain is evidence of what
-the tool recorded, not of who ran it: `verify --rerun N` re-runs the last N entries whose files and code are
-unchanged and fails when a verdict differs, which is what makes a fabricated entry useless. The last line printed is
-a one-line JSON summary (log, seq, digest, passing, failing, mismatch) for a calling script to keep verbatim.
+so an entry edited, removed or inserted after the fact breaks the chain (`verify`), except that entries cut from the
+end leave a chain that is intact: compare the last seq and digest with those of the summary line a caller kept. The
+chain is evidence of what the tool recorded, not of who ran it: `verify --rerun N` re-runs the last N entries whose
+files and code are unchanged and fails when a verdict differs, which is what makes a fabricated entry useless. The
+last line printed is a one-line JSON summary (log, seq, digest, passing, failing, mismatch) for a calling script to
+keep verbatim.
 Exit status: 0 when every checked spec passes and the claimed list (when given) matches; 1 otherwise; 2 on usage.
 --allowlist (CI's spec sample; phase-1 red team): a spec whose every failing seed is excused by an entry of the
 committed allowlist (tests/data/known_failing.json, read from git HEAD: load_known_failing) is listed under
@@ -466,6 +468,12 @@ def cmd_run(args):
     missing = [p for p in paths if not Path(p).is_file()]
     if missing:
         print("run: no such file: " + ", ".join(missing), file=sys.stderr)
+        return 2
+    known = {spec.get("catalog_id") for _, items in load_files(paths) for spec, _ in items}
+    unknown = sorted(set(args.ids or ()) - known)
+    if unknown or not known:           # a check of nothing is no pass (an empty --shard of real specs is legal)
+        print("run: " + ("no spec with the id " + ", ".join(unknown) if unknown else "no spec") + " in the files",
+              file=sys.stderr)
         return 2
     claimed = None
     if args.claimed_file:

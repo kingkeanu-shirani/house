@@ -1329,7 +1329,7 @@ def B8(c):
                                meta={"from_branch": k, "branch": mine}, dropped=dropped, effectful_total=total))
     # never / superset on one seed per variant (at least 3)
     forms_by_branch = {k: set(f for ctx in branches[k] for f in _forms(ctx)) for k in keys}
-    chosen = budget_mod.family_seeds(c.ctxs, max(3, len(keys)))
+    chosen = c.seeds_for(max(3, len(keys)))
     for ctx in chosen:
         mine = _branch_key(ctx)
         others = set().union(*[forms_by_branch[k] for k in keys if k != mine])
@@ -1351,7 +1351,7 @@ def B8(c):
         else:
             skips.append(_skip("B8", "never", ctx.seed, "the seed's reference has no command of its own branch"))
         # (command, added from another branch, what it changed there), merged branch by branch
-        merged = [(e, False, None) for e in ctx.trace]
+        merged, unmapped = [(e, False, None) for e in ctx.trace], 0
         for k in keys:
             if k == mine or alike(ctx, k):
                 continue
@@ -1366,6 +1366,8 @@ def B8(c):
                 if m is not None:
                     # ids in the new values mapped to this house (its cup's shelf is another one), as the command is
                     other.append((m, True, [(p, mapper.map_value(v)) for p, v in _target_changes(src, e)]))
+                elif _acts(src, e):
+                    unmapped += 1       # it names a thing this house has no counterpart of
             merged = [row for row, _ in mapping.lcs_merge(merged, other,
                                                          lambda row: mapping.canon(row[0], ctx.bindings))]
         merged_items, added, acts, noops, added_ids = [], 0, 0, 0, set()
@@ -1401,9 +1403,10 @@ def B8(c):
                                        "budget": c.budget_formula_ok, "about": _effect_ids(ctx)},
                                meta={"branch": mine}))
         else:
-            skips.append(_skip("B8", "superset", ctx.seed, "the other branches add no EFFECT, DEPOSIT or COMM "
-                               "command" + (" whose effect does not already hold here ({} would change nothing)".format(
-                                   noops) if noops else "")))
+            skip = _skip("B8", "superset", ctx.seed, "the other branches add no EFFECT, DEPOSIT or COMM command" + (
+                " whose effect does not already hold here ({} would change nothing)".format(noops) if noops else "") + (
+                "; {} could not be carried over to this house".format(unmapped) if unmapped else ""))
+            skips.append(dict(skip, unmapped=unmapped) if unmapped else skip)
     return pols, skips
 
 

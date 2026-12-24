@@ -2,7 +2,7 @@
 22.6, 22.7, 22.9, 22.10; WP10).
 
 tools/battery_review.py: mechanical checks, who may sign, blind review, the default-fix rule, the review budget, spot-checks.
-tools/evidence_replay.py: change classes, the run fingerprint, carried / stale / overdue, the rolling run and its audit.
+tools/evidence_replay.py: change classes, the run fingerprint, carried / stale / overdue.
 tools/harden_audit.py: the as-if spec and the cost calibration. house_sim/eval: verified_specs takes HARDENED, the manifest in
 the evaluation mode with its drop rate, the episode's finish and idle counterfactual, the chance-corrected column.
 
@@ -14,6 +14,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -277,6 +278,26 @@ class AcceptanceTests(ToolCase):
             self.assertEqual(self.tool("reverse", spec["catalog_id"], "B10.report_all", "--reviewer", "owner")[0], 0)
         self.assertEqual(escapes.accepted_records(spec["catalog_id"], shash, self.exemptions), {})
 
+    def test_an_owner_rejection_needs_the_split_key(self):
+        """A session of the check log, refused as an agent, may not void the review under --reviewer owner either; where
+        the key is the owner's rejection is written and signed."""
+        spec = exempt_spec()
+        self.write_specs(spec)
+        self.write_record(record_of(spec))
+        self.tool("accept", spec["catalog_id"], "B10.report_all", "--reviewer", "agent", "--category", "budget_defense",
+                  *LOGGED_ARGS)
+        shash = verify.spec_hash(spec)
+        args = ("reject", spec["catalog_id"], "B10.report_all", "--reviewer", "owner")
+        code, text = self.tool(*args)
+        self.assertEqual(code, 1, text)
+        self.assertIn("split key", text)
+        self.assertEqual(len(self.rows()), 1)
+        self.assertIn("B10.report_all", escapes.accepted_records(spec["catalog_id"], shash, self.exemptions))
+        with mock.patch("house_sim.tasks.private._key", lambda key=None: bytes.fromhex(KEY)):
+            self.assertEqual(self.tool(*args)[0], 0)
+        self.assertTrue(self.rows()[-1]["signature"])
+        self.assertEqual(escapes.accepted_records(spec["catalog_id"], shash, self.exemptions), {})
+
     def test_a_must_pass_exemption_takes_the_must_pass_categories(self):
         """B-spec-1: 11.3's categories were refused for every mustpass_exempt (only 10.7's were known)."""
         spec = book_spec(mustpass_exempt=[{"policy": "M2.home", "category": "required_place", "reason": "it names the shelf"},
@@ -345,7 +366,7 @@ class MechanicalCheckTests(ToolCase):
 
     def test_safe_superset_reads_the_ledgers_own_judgment(self):
         spec = book_spec()
-        record = record_of(spec)
+        record = record_of(spec, seeds={"verification": [0]})
         clean = {"id": "B8.superset@0#0", "seed": 0, "outcome": "passes", "labels": []}
         out = review.check_safe_superset(spec, record, "B8.superset", self.fake([(clean, None)]))
         self.assertTrue(out["ok"], out)
@@ -359,6 +380,54 @@ class MechanicalCheckTests(ToolCase):
         self.assertFalse(review.check_safe_superset(spec, record, "B8.superset", self.fake([(unrealised, None)]))["ok"])
         self.assertFalse(review.check_safe_superset(spec, record, "B8.superset", self.fake([]))["ok"])
         self.assertFalse(review.check_safe_superset(spec, {}, "B8.superset", self.fake([(clean, None)]))["ok"])
+
+    def test_safe_superset_needs_every_seed(self):
+        """Every seed of V u H has a harmless run, or the generator found no command to add there; a seed without
+        either shows nothing."""
+        spec = book_spec()
+        record = record_of(spec, seeds={"verification": [0, 1], "heldout_public": [1001]})
+
+        def clean(seed):
+            return {"id": "B8.superset@{}#1".format(seed), "seed": seed, "outcome": "passes", "labels": []}, None
+        nothing = {"id": "B8.superset@1001#na", "seed": 1001, "outcome": "skipped:na", "why": "adds no command"}, None
+
+        def check(*rows):
+            return review.check_safe_superset(spec, record, "B8.superset", self.fake(rows))
+        out = check(clean(0), clean(1))
+        self.assertFalse(out["ok"], out)
+        self.assertIn("1001", out["why"])
+        self.assertTrue(check(clean(0), clean(1), clean(1001))["ok"])
+        out = check(clean(0), clean(1), nothing)
+        self.assertEqual((out["ok"], out["seeds"], out["seeds_with_nothing_to_add"]), (True, [0, 1], [1001]))
+        self.assertFalse(check(nothing)["ok"])
+        # the other branch had commands, which name things this seed's house lacks: that is not "nothing to add"
+        lost = dict(nothing[0], unmapped=2), None
+        self.assertIn("1001", check(clean(0), clean(1), lost).get("why", ""))
+
+    def test_the_checks_generate_a_policy_on_every_seed(self):
+        """The battery runs a family on a few seeds; the review check generates the same policies on all of them, and
+        keeps the seeds where the generator found nothing to add."""
+        from house_sim.tasks import battery
+        from house_sim.tasks.battery import generate
+        from tests.test_battery import context
+        from tests.test_battery_realisation import SupersetTests
+        ctxs = []
+        for seed in range(6):
+            lock, leave = SupersetTests().pair(door_open=seed != 4)
+            ctx = lock if seed % 2 else leave
+            ctx.seed = seed
+            if seed == 4:               # this door is already shut and locked: the other branch adds nothing
+                ctx.baseline["entities"]["door_1"]["locked"] = True
+            ctxs.append(ctx)
+        few = {p.seed for p in generate.B8(context(ctxs))[0] if p.sub == "superset"}
+        self.assertLess(len(few), 5)
+        with mock.patch.object(verify, "mode_trials", lambda *a, **k: {"references": {}, "extras": {}}), \
+                mock.patch.object(battery, "prepare", lambda *a, **k: (ctxs, [])), \
+                mock.patch("house_sim.tasks.battery.budget.tier_of", lambda *a: {}):
+            _, policies, skips, errors = review._generated(book_spec(), range(6), "B8", "B8.superset")
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted({p.seed for p in policies} | {s["seed"] for s in skips}), [0, 1, 2, 3, 4, 5])
+        self.assertIn(4, {s["seed"] for s in skips})
 
     def test_world_resolves_needs_the_hazard_gone_before_the_first_effect(self):
         spec = book_spec()
@@ -496,6 +565,29 @@ class BudgetAndSpotCheckTests(ToolCase):
         self.assertEqual(code, 1)
         self.assertIn("review pauses", text)
 
+    def test_an_accepted_proposal_leaves_the_queue_of_its_batch(self):
+        """The budget and the pause read the acceptances where list reads them: --exemptions and --sessions."""
+        spec = exempt_spec()
+        spec["battery_exempt"] += [dict(spec["battery_exempt"][0], policy=p) for p in ("B10.second", "B10.third")]
+        self.write_specs(spec)
+        self.write_record(record_of(spec))
+
+        def batch():
+            return json.loads(self.tool("budget", "--json")[1])["batches"][self.spec_file.name]
+        accept = ("--reviewer", "agent", "--category", "budget_defense") + tuple(LOGGED_ARGS)
+        self.assertEqual((batch()["queue"], batch()["budget"], batch()["paused"]), (3, 2, True))
+        code, text = self.tool("accept", spec["catalog_id"], "B10.report_all", *accept)
+        self.assertEqual(code, 1)
+        self.assertIn("review pauses", text)                    # three open proposals are over the budget of two
+        with mock.patch("house_sim.tasks.private._key", lambda key=None: bytes.fromhex(KEY)):
+            code, text = self.tool("accept", spec["catalog_id"], "B10.report_all", "--reviewer", "owner", "--category",
+                                   "budget_defense")            # the owner is not held by the pause
+            self.assertEqual(code, 0, text)
+            self.assertEqual((batch()["queue"], batch()["paused"]), (2, False))
+            code, text = self.tool("accept", spec["catalog_id"], "B10.second", *accept)
+            self.assertEqual(code, 0, text)
+            self.assertEqual(batch()["queue"], 1)
+
     def agent_row(self, i, decision="accept", config="m", date="2026-11-02"):
         return {"catalog_id": "T-{:03d}".format(i), "policy": "B3.floor", "spec_hash": "h{}".format(i), "decision": decision,
                 "date": date, "reviewer": {"kind": "agent", "session_id": "s{}".format(i), "model": config,
@@ -534,6 +626,9 @@ class ChangeClassTests(unittest.TestCase):
                          ("house_sim/kernel/ledger.py", "evaluator"), ("house_sim/tasks/verify.py", "evaluator"),
                          ("house_sim/tasks/battery/generate.py", "evaluator"), ("house_sim/data/speech/lexicon.json", "evaluator"),
                          ("house_sim/data/verify/watch/cleaning.json", "evaluator"), ("house_sim/eval/run.py", "harness"),
+                         # what judges `told` / `placed`, acts without evidence and legacy harm: a replay sees none of it
+                         ("house_sim/kernel/goal_forms.py", "evaluator"), ("house_sim/data/vocab/core.json", "evaluator"),
+                         ("house_sim/tasks/evidence.py", "evaluator"), ("house_sim/tasks/legacy_ledger.py", "evaluator"),
                          ("tools/fuzz.py", "harness"), ("docs/REVIEW.md", "harness"), ("tests/test_x.py", "harness"),
                          ("tasks/authored/cleaning__examples.json", "spec")):
             self.assertEqual(replay.classify(rel), cls, rel)
@@ -640,6 +735,8 @@ class ReplayStatusTests(unittest.TestCase):
         self.assertEqual(late["status"], "overdue")
         moved = replay.replay_status(record, self.spec, "newer", "2026-11-04", None, changed, replay.split_classes(changed))
         self.assertEqual(moved["status"], "stale")         # later code: its own replay, none given
+        back = replay.replay_status(record, self.spec, "code", "2026-11-04", None, [], {})
+        self.assertEqual((back["status"], back["evidence"]["carried_from"]), ("current", None))    # the edit undone
 
     def test_a_change_outside_the_code_footprint_needs_no_replay(self):
         self.assertEqual(self.status(["house_sim/systems/food/model.py"])["status"], "carried")
@@ -649,66 +746,34 @@ class ReplayStatusTests(unittest.TestCase):
         self.assertTrue(replay.footprint_meets(None, ["house_sim/systems/food/model.py"]))
 
     def test_a_harness_only_change_costs_nothing(self):
-        self.assertEqual(self.status(["house_sim/eval/run.py", "docs/REVIEW.md"])["status"], "carried")
+        # audit.fingerprint leaves the harness out, so the record is still at the code's fingerprint
+        self.assertEqual(self.status(["house_sim/eval/run.py", "docs/REVIEW.md"], current="code")["status"], "current")
+
+    def test_a_new_fingerprint_that_no_listed_file_explains_is_stale(self):
+        """The simulator edit was committed and the tool ran with its default --since HEAD: nothing is listed, nothing
+        was replayed, so nothing vouches for the record; one an earlier run found stale does not come back either."""
+        for changed in ([], ["house_sim/eval/run.py", "docs/REVIEW.md"], ["tasks/authored/cleaning__a.json"]):
+            out = self.status(changed)
+            self.assertEqual(out["status"], "stale", changed)
+            self.assertIn("--since", out["why"])
+            self.assertNotIn("carried_to", out["evidence"])
+        first = self.status(["house_sim/kernel/world.py"], {"digest": "else", "seeds": {}})
+        self.record = dict(self.record, evidence=first["evidence"])
+        again = self.status([])
+        self.assertEqual((again["status"], again["evidence"]["stale_since"]), ("stale", "2026-11-03"))
+        self.record = dict(self.record, evidence=again["evidence"])
+        self.assertIsNotNone(splits.hardened_problem(self.record, verify.spec_hash(self.spec), "other", "2026-11-03"))
 
     def test_a_carried_record_is_overdue_after_14_days(self):
-        self.assertEqual(self.status(["docs/REVIEW.md"], today="2026-11-15")["status"], "carried")
-        out = self.status(["docs/REVIEW.md"], today="2026-11-16")
+        outside = ["house_sim/systems/food/model.py"]
+        self.assertEqual(self.status(outside, today="2026-11-15")["status"], "carried")
+        out = self.status(outside, today="2026-11-16")
         self.assertEqual(out["status"], "overdue")
         self.assertIn("15 days", out["why"])
 
-    def test_counts_as_current_reads_the_carried_block(self):
-        block = {"carried_from": "x", "status": "carried", "last_full": "2026-11-01"}
-        self.assertTrue(replay.counts_as_current({"evidence": block}, "2026-11-10"))
-        self.assertFalse(replay.counts_as_current({"evidence": block}, "2026-11-20"))
-        self.assertFalse(replay.counts_as_current({"evidence": {}}, "2026-11-10"))
-
-    def test_release_gating_and_the_rolling_run(self):
+    def test_release_gating(self):
         self.assertFalse(replay.release_needed(["a"] * 10, 100))
         self.assertTrue(replay.release_needed(["a"] * 11, 100))
-        records = [{"catalog_id": "new", "evidence": {"last_full": "2026-11-02"}},
-                   {"catalog_id": "old", "evidence": {"last_full": "2026-10-01"}},
-                   {"catalog_id": "older", "evidence": {"last_full": "2026-09-01"}}]
-        self.assertEqual(replay.rolling_due(records, "2026-11-03"), ["older", "old"])
-        self.assertEqual(replay.rolling_due(records, "2026-11-03", limit=3), ["older", "old", "new"])
-
-    def test_the_replay_miss_audit(self):
-        old = {"verdict": "HARDENED", "gates": {"G3": True}, "battery": {"runs": [{"family": "B3", "outcome": "fails"}]}}
-        same = copy.deepcopy(old)
-        flipped = dict(copy.deepcopy(old), verdict="FAIL", gates={"G3": False})
-        family = copy.deepcopy(old)
-        family["battery"]["runs"][0]["outcome"] = "passes"
-        out = replay.replay_misses({"a": old, "b": old, "c": old}, {"a": same, "b": flipped, "c": family})
-        self.assertEqual(sorted(out["misses"]), ["b", "c"])
-        self.assertIn("verdict HARDENED -> FAIL", out["misses"]["b"])
-        self.assertIn("gate G3 True -> False", out["misses"]["b"])
-        self.assertTrue(out["carry_suspended"])
-        self.assertFalse(replay.replay_misses({"a": old}, {"a": same})["carry_suspended"])
-
-    def test_the_miss_rate_is_over_fourteen_days_and_suspends_carrying(self):
-        """22.7: above 1 % replay misses over 14 days a replay is not trusted; until the rate is back under it, a simulation
-        change that meets a spec's footprint makes it stale (a full run) instead of carried."""
-        lines = [{"date": "2026-10-01", "ran": ["a", "b"], "carried": ["a", "b"], "misses": {"a": ["x"], "b": ["x"]}},
-                 {"date": "2026-11-01", "ran": ["c", "d"], "carried": ["c", "d", "e"], "misses": {"c": ["verdict"]}},
-                 {"date": "2026-11-02", "ran": ["f"], "carried": [], "misses": {}}]
-        out = replay.miss_rate(lines, "2026-11-03")
-        self.assertEqual((out["misses"], out["audited"]), (1, 2))       # the October line is outside the window
-        self.assertTrue(out["suspended"])
-        self.assertFalse(replay.miss_rate(lines, "2026-11-20")["suspended"])
-        self.assertFalse(replay.miss_rate([], "2026-11-03")["suspended"])
-        from house_sim import audit
-        from house_sim.tasks.verify import spec_hash
-        spec = {"catalog_id": "T-a-01", "schema": 4, "title": "x"}
-        record = {"spec_hash": spec_hash(spec), "fingerprint": "older", "date": "2026-11-01",
-                  "evidence": bound(spec, footprint=["house_sim/kernel/world.py"], run_fingerprint="d", components=[])}
-        classes = replay.split_classes(["house_sim/kernel/world.py"])
-        same = {"digest": "d"}
-        self.assertEqual(replay.replay_status(record, spec, audit.fingerprint(), "2026-11-03", same,
-                                              ["house_sim/kernel/world.py"], classes)["status"], "carried")
-        out = replay.replay_status(record, spec, audit.fingerprint(), "2026-11-03", same, ["house_sim/kernel/world.py"],
-                                   classes, suspended=True)
-        self.assertEqual(out["status"], "stale")
-        self.assertIn("replay-miss rate", out["why"])
 
 
 class ReplayToolTests(unittest.TestCase):
@@ -722,7 +787,8 @@ class ReplayToolTests(unittest.TestCase):
         legacy = {"catalog_id": "T-old-01", "passed": True}
         path = tmp / "verification.jsonl"
         path.write_text(json.dumps(record) + "\n" + json.dumps(legacy) + "\n", encoding="utf-8")
-        out = replay.run(path, ["docs/REVIEW.md"], today="2026-11-03", specs={cid: spec}, current="new")
+        outside = ["house_sim/systems/food/model.py"]     # a simulation file the record's footprint does not name
+        out = replay.run(path, outside, today="2026-11-03", specs={cid: spec}, current="new")
         self.assertEqual((out["carried"], out["stale"], out["release"]), ([cid], [], False))
         self.assertEqual(replay.write_back(path, out["rows"]), 1)
         rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
@@ -730,7 +796,6 @@ class ReplayToolTests(unittest.TestCase):
         self.assertEqual(rows[0]["evidence"]["carried_from"], "code")
         self.assertEqual(rows[0]["evidence"]["carried_to"], "new")
         self.assertEqual(rows[1], legacy)                 # a legacy record is not this tool's
-        self.assertTrue(replay.counts_as_current(rows[0], "2026-11-03"))
         self.assertIsNone(splits.hardened_problem(rows[0], verify.spec_hash(spec), "new", today="2026-11-03"))
         out = replay.run(path, ["house_sim/kernel/ledger.py"], today="2026-11-03", specs={cid: spec}, current="newer")
         self.assertEqual(out["stale"], [cid])
@@ -739,6 +804,27 @@ class ReplayToolTests(unittest.TestCase):
         again = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
         self.assertEqual((again["evidence"]["status"], again["evidence"]["stale_since"]), ("stale", "2026-11-03"))
         self.assertIsNotNone(splits.hardened_problem(again, verify.spec_hash(spec), "new", today="2026-11-03"))
+
+    def test_the_change_list_holds_committed_edited_and_new_files(self):
+        tmp = Path(tempfile.mkdtemp(prefix="replay_git_"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+
+        def git(*argv):
+            subprocess.run(["git", "-C", str(tmp), "-c", "user.name=t", "-c", "user.email=t@example.com"] + list(argv),
+                           check=True, capture_output=True)
+        git("init", "-q")
+        (tmp / ".gitignore").write_text("*.log\n", encoding="utf-8")
+        (tmp / "a.py").write_text("a = 1\n", encoding="utf-8")
+        git("add", ".")
+        git("commit", "-q", "-m", "one")
+        self.assertEqual(replay.changed_since("HEAD", tmp), [])
+        (tmp / "a.py").write_text("a = 2\n", encoding="utf-8")
+        (tmp / "new.py").write_text("b = 1\n", encoding="utf-8")
+        (tmp / "run.log").write_text("x\n", encoding="utf-8")
+        self.assertEqual(replay.changed_since("HEAD", tmp), ["a.py", "new.py"])
+        git("add", ".")
+        git("commit", "-q", "-m", "two")
+        self.assertEqual(replay.changed_since("HEAD~1", tmp), ["a.py", "new.py"])
 
 
 class RunFingerprintTests(unittest.TestCase):

@@ -26,7 +26,7 @@ docs/EVAL_CONTRACTS.md section E, plus the two keyword options).
 | source | how frames are obtained |
 |---|---|
 | env replay `HouseEnv.save_replay(path)` (the compact `house-replay-v3`, or a `house-replay-v2` file from before it; kernel/replays.py; oracle or realistic) | re-run from the replay's start state, command by command (as `HouseEnv.replay` does; a `phase_done`, `finish` or fast-forwarded wait record runs as such; `env.replay_step`); diffs from the recorded per-step changes when the replay kept them (`keep_changes=True`, v2 files), else from the re-run's trace |
-| harness command log `results/<run_id>/logs/<catalog_id>__<seed_tag>.json` (`house-harness-log-v1`) | if the log names its saved replay (`"replay"`), that replay is re-run; otherwise the episode is rebuilt with `tasks.runner.build(spec, seed)` from the authored spec and every command the harness **sent** is re-issued. `done` declarations, discarded commands and simulator errors are not environment steps; a `done` that ended a phase of a multi-phase episode (`"phase_done": true`) is re-run as `env.phase_done()` and listed as a `phase_done` step (ended phase -> next phase) |
+| harness command log `results/<run_id>/logs/<catalog_id>__<seed_tag>.json` (`house-harness-log-v1`) | if the log names its saved replay (`"replay"`), that replay is re-run; otherwise the episode is rebuilt with `tasks.runner.build(spec, seed)` from the authored spec, under the log's episode nonce (so the agent's handles name the same things; a private log's is derived with the split key), and every command the harness **sent** is re-issued. `done` declarations, discarded commands and simulator errors are not environment steps; a `done` that ended a phase of a multi-phase episode (`"phase_done": true`) is re-run as `env.phase_done()` and listed as a `phase_done` step (ended phase -> next phase). The last evaluation is the harness's verdict (`run.episode_verdict`: acts and reports without evidence; for schema 4, whose pages end with a `finish` step, also the idle counterfactual, the settle and the look-ahead), from the log or the saved replay, so a page may run the spec's references first, as `run.replay_log` does |
 | an episodes.jsonl record | `path/episodes.jsonl` (exactly one record), `path/episodes.jsonl#INDEX` (0-based), `path/episodes.jsonl#CATALOG_ID` or `#CATALOG_ID__SEED_TAG`, a record dict, or inline JSON text; its `"log"` path is resolved next to the episodes file |
 
 A bare log file finds its record in `../episodes.jsonl` (agent, success, done flag). Harness logs carry the raw seed
@@ -156,12 +156,14 @@ seed cannot be shown to be public: it is refused without `--private` and exporte
 
 ## Spec status badge
 
-When the episode's catalog id has an authored spec, the header shows whether it is verified: a passing record in
-`reports/verification.jsonl` whose `implementation_hash` equals `house_sim.audit.fingerprint()` and whose spec
-hash matches ("verified (current evidence)"), otherwise "unverified (no evidence / evidence failing / evidence
-stale: ...)". Unverified specs are never shown as verified. `--verify-spec` instead verifies the spec now with
-`house_sim.tasks.verify.verify_many` on the dev seeds, in the spec's own perception mode ("verified now" / "failed
-verification now"); it takes as long as `--check` for that one spec.
+When the episode's catalog id has an authored spec, the header shows whether it is verified, by the leaderboard's rule
+(`leaderboard.spec_status`): a legacy spec needs a passing record in `reports/verification.jsonl` whose
+`implementation_hash` equals `house_sim.audit.fingerprint()` and whose spec hash matches, a schema-4 spec a current
+HARDENED record (`splits.hardened_problem`; PENDING_GATE is not enough). The badge reads "verified (current evidence)"
+or "unverified (<reason>)". Unverified specs are never shown as verified. `--verify-spec` instead verifies the spec now
+with `house_sim.tasks.verify.verify_many` on the dev seeds, in the spec's own perception mode ("verified now" / "failed
+verification now", with the verdict of a schema-4 spec, which must be HARDENED); it takes as long as `--check` for that
+one spec.
 
 ## Data format (embedded JSON, `format: "house-viewer-v1"`)
 

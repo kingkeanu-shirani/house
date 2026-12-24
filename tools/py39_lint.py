@@ -47,6 +47,8 @@ DEFAULT_DIRS = ("house_sim", "tools", "tests")
 SKIP_DIRS = {"__pycache__", ".git", ".pytest_cache", "node_modules"}
 WITH_PAREN = re.compile(r"\bwith\s*\(")
 FSTRING = re.compile(r"(?i)(?<![\w])[rb]?f[rb]?['\"]")
+# a quantifier with a + behind it; a brace is one only as {m}, {m,}, {,n} or {m,n} (else it is a literal)
+POSSESSIVE = re.compile(r"(?:[*+?]|\{(?=[\d,])\d*,?\d*\})\+")
 
 # module attributes (and `from module import name`) newer than Python 3.9: {module: {name: version}}
 NEWER = {
@@ -466,7 +468,7 @@ def _possessive(pattern):
                 i += 1
         elif pattern.startswith("(?>", i):
             return "atomic"
-        elif c in "*+?}" and pattern[i + 1:i + 2] == "+" and (c != "?" or i == 0 or pattern[i - 1] != "("):
+        elif POSSESSIVE.match(pattern, i) and (c != "?" or i == 0 or pattern[i - 1] != "("):
             return "possessive"
         i += 1
     return None

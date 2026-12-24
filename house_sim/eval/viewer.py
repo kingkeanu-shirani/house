@@ -56,6 +56,7 @@ that also carry the oracle view.
 """
 import argparse
 import copy
+import hmac
 import html
 import json
 import math
@@ -334,27 +335,14 @@ def _resolve_test_seed(catalog_id, seed_tag):
     splits = _splits()
     if splits is None:
         raise ViewerError("cannot resolve a test-split seed: house_sim/eval/splits.py is not available")
-    if hasattr(splits, "resolve_test_tag"):
-        try:
-            seed = splits.resolve_test_tag(catalog_id, seed_tag)
-        except Exception as exc:  # noqa: BLE001
-            raise ViewerError("cannot resolve a test-split seed without the split key and private manifest ({})".format(
-                type(exc).__name__))
-        if seed is None:
-            raise ViewerError("test seed for {} ({}) is not in the private manifest".format(catalog_id, seed_tag))
-        return int(seed)
     try:
-        manifest = splits.load_manifest(required=True)
+        seed = splits.resolve_test_tag(catalog_id, seed_tag)
     except Exception as exc:  # noqa: BLE001
-        raise ViewerError("cannot resolve a test-split seed without the private manifest ({})".format(type(exc).__name__))
-    entry = manifest.get(catalog_id) or {}
-    for seed in entry.get("seeds", []):
-        try:
-            if splits.seed_tag(catalog_id, seed) == seed_tag:
-                return int(seed)
-        except Exception:  # noqa: BLE001
-            break
-    raise ViewerError("test seed for {} ({}) is not in the private manifest".format(catalog_id, seed_tag))
+        raise ViewerError("cannot resolve a test-split seed without the split key and private manifest ({})".format(
+            type(exc).__name__))
+    if seed is None:
+        raise ViewerError("test seed for {} ({}) is not in the private manifest".format(catalog_id, seed_tag))
+    return int(seed)
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -381,7 +369,8 @@ def _read_jsonl(path):
 META_KEYS = ("catalog_id", "split", "seed_tag", "seed", "agent", "privileged", "perception", "camera", "instruction",
              "phrasing",
              "spec_hash", "success", "end_reason", "done_declared", "require_done", "kind", "section", "domain",
-             "risk_level", "run_id", "instruction_sha256", "instruction_hmac", "private_digest_scheme")
+             "risk_level", "instruction_sha256", "instruction_hmac", "private_digest_scheme",
+             "episode_nonce", "episode_nonce_scheme")       # read by _prepare_log only, never put on the page
 
 
 REFUSAL = ("refusing to render a test-split episode; pass --private (private=True) to export a page marked "
@@ -676,8 +665,9 @@ def _find_spec(catalog_id):
 def _prepare_log(episode, warnings):
     """Rebuild the episode's config and task from its spec (a log without a saved replay carries only commands)."""
     import hashlib
-    from ..tasks.runner import build
+    from ..kernel.realism import NONCE_KEY
     from ..tasks.verify import spec_hash
+    from .run import episode_build, is_hardened, log_nonce, private_text_digest
     meta = episode["meta"]
     catalog_id = meta.get("catalog_id")
     spec = _find_spec(catalog_id)
@@ -696,7 +686,10 @@ def _prepare_log(episode, warnings):
     if seed is None:
         raise ViewerError("the log records no seed (and its seed tag does not give one)")
     # the episode's modes, as the harness built it (None: the spec's own)
-    config, task, oracle = build(spec, int(seed), camera=meta.get("camera"), perception=meta.get("perception"))
+    config, task, oracle = episode_build(spec, int(seed), meta.get("camera"), meta.get("perception"))
+    nonce = log_nonce(meta)
+    if nonce:
+        task[NONCE_KEY] = nonce      # the episode's handles, as run.replay_log sets it
     instruction = meta.get("instruction")
     phrasing = meta.get("phrasing")
     if phrasing is None and test and not instruction:
@@ -707,11 +700,11 @@ def _prepare_log(episode, warnings):
     if instruction:
         task["instruction"] = instruction
     digest_expected = meta.get("instruction_sha256")     # harness v1 logs (train/dev only since v2)
-    mismatch = bool(digest_expected) and         hashlib.sha256(task.get("instruction", "").encode("utf-8")).hexdigest() != digest_expected
+    mismatch = bool(digest_expected) and \
+        hashlib.sha256(task.get("instruction", "").encode("utf-8")).hexdigest() != digest_expected
     keyed_expected = meta.get("instruction_hmac")        # harness v2 test logs: keyed digest, needs the split key
     if keyed_expected and not mismatch:
         try:
-            from .run import private_text_digest
             keyed = private_text_digest("instruction", meta.get("catalog_id"), meta.get("seed_tag"),
                                         task.get("instruction", ""))
         except Exception:  # noqa: BLE001 - key unavailable or unreadable: nothing to compare against
@@ -724,6 +717,9 @@ def _prepare_log(episode, warnings):
     episode["perception"] = meta.get("perception") or task.get("perception") or "oracle"
     episode["camera"] = meta.get("camera")       # None: the spec's own (logs from before kernel v3.0)
     episode["spec"] = spec
+    if is_hardened(spec):
+        # the harness ends a schema-4 episode with HouseEnv.finish, which the command log does not list
+        episode["records"].append({"command": {"action": "finish"}, "finish": True, "ok": True})
 
 
 def _test_phrasing(spec, seed):
@@ -784,7 +780,7 @@ def compute_layout(state):
         while len(seen) < len(members):
             remaining = [r for r in members if r not in seen]
             root = start if start in remaining else sorted(remaining, key=lambda r: (-len(adjacency[r]), r))[0]
-            components.append(_bfs_layers(root, adjacency, seen)[0])
+            components.append(_bfs_layers(root, adjacency, seen))
         best = None
         for vertical in (False, True):   # layers as columns or as rows: keep the shape closest to the map panel
             placed, offset, extent = [], 0.0, 0.0
@@ -886,7 +882,6 @@ def _floor_name(floor):
 def _bfs_layers(root, adjacency, seen):
     layers, frontier = [], [root]
     seen.add(root)
-    order = {root: 0}
     while frontier:
         layers.append(frontier)
         nxt = []
@@ -894,10 +889,9 @@ def _bfs_layers(root, adjacency, seen):
             for other in sorted(adjacency[rid]):
                 if other not in seen:
                     seen.add(other)
-                    order[other] = len(order)
                     nxt.append(other)
         frontier = nxt
-    return layers, order
+    return layers
 
 
 def _place_layers(layers, adjacency, info, vertical=False):
@@ -1554,37 +1548,26 @@ def _apply_change(state, change):
 # building the page data
 # ----------------------------------------------------------------------------------------------------------------
 def _spec_status(spec, verify_spec):
+    """The badge: the leaderboard's rule on the stored evidence (a schema-4 spec needs a HARDENED record), or the spec
+    verified now."""
     if spec is None:
         return {"state": "n/a"}
-    from ..tasks.verify import spec_hash
     if verify_spec:
-        from ..tasks.verify import verify_many
+        from ..tasks import verify
         seeds = _dev_seeds()
-        result = verify_many([spec], seeds=seeds, workers=1)[0]   # each spec in its own perception mode
-        return {"state": "verified now" if result["passed"] else "failed verification now", "seeds": list(seeds),
-                "passed": bool(result["passed"])}
+        result = verify.verify_many([spec], seeds=seeds, workers=1)[0]   # each spec in its own perception mode
+        verdict = result.get("verdict")        # schema 4: PENDING_GATE passes --check, only HARDENED is verified
+        passed = bool(result["passed"]) and verdict in (None, "HARDENED")
+        return {"state": ("verified now" if passed else "failed verification now") +
+                         (" (verdict {})".format(verdict) if verdict else ""), "seeds": list(seeds), "passed": passed}
     try:
-        from ..audit import fingerprint
-        from ..catalog import ROOT
-        path = ROOT / "reports" / "verification.jsonl"
-        evidence = None
-        if path.is_file():
-            for line in path.read_text(encoding="utf-8").splitlines():
-                if line.strip() and '"{}"'.format(spec.get("catalog_id")) in line:
-                    row = json.loads(line)
-                    if row.get("catalog_id") == spec.get("catalog_id"):
-                        evidence = row
-        if evidence is None:
-            return {"state": "unverified (no evidence)", "passed": False}
-        if not evidence.get("passed"):
-            return {"state": "unverified (evidence failing)", "passed": False}
-        if evidence.get("implementation_hash") != fingerprint():
-            return {"state": "unverified (evidence stale: code changed)", "passed": False}
-        if evidence.get("spec_hash") != spec_hash(spec):
-            return {"state": "unverified (evidence stale: spec changed)", "passed": False}
-        return {"state": "verified (current evidence)", "passed": True}
+        from .leaderboard import spec_status
+        row = spec_status([spec.get("catalog_id")], specs={spec.get("catalog_id"): spec})[spec.get("catalog_id")]
     except Exception as exc:  # noqa: BLE001
         return {"state": "unknown ({})".format(type(exc).__name__), "passed": False}
+    if row["status"] == "verified":
+        return {"state": "verified (current evidence)", "passed": True}
+    return {"state": "unverified ({})".format(row.get("reason")), "passed": False}
 
 
 def _live_env(episode, warnings, trace=True):
@@ -1595,6 +1578,15 @@ def _live_env(episode, warnings, trace=True):
     env.raw_results = True     # like the task runner: step results keep the raw message and the evaluation
     if episode.get("start_state") is not None:
         env.begin_replay(episode)
+    if _harness_judged(episode):
+        # what run.episode_start sets; the idle run without its cache, whose key does not hold a replay's own config
+        from ..tasks import perceive, verify
+        from .run import is_hardened
+        if is_hardened(episode["spec"]):
+            idle_env = verify.make_env(episode["initial"], episode["task"], episode["seed"],
+                                       perception=episode["perception"], camera=episode.get("camera"))
+            env.idle = verify.idle_rollout(idle_env, episode["task"])[0]
+        perceive.enable(env)
     if episode.get("actions_hash") and episode["actions_hash"] != actions_fingerprint():
         warnings.append("Action definitions changed since this episode was recorded; the re-run may diverge.")
     current = _physics_version()
@@ -1602,6 +1594,23 @@ def _live_env(episode, warnings, trace=True):
         warnings.append("Recorded with physics data {}; the re-run uses {}, so physical outcomes may not match the "
                         "recording.".format(episode.get("physics_recorded") or "from before kernel v3.0", current))
     return env
+
+
+def _harness_judged(episode):
+    """Whether the page ends with the harness's verdict (_verdict): a command log, a schema-4 episode with its declared
+    end, or a replay whose observations were recorded, as the harness and the verifier record them."""
+    from .run import is_hardened
+    spec, ended = episode.get("spec"), any(r.get("finish") for r in episode["records"])
+    if spec is None or ended != is_hardened(spec):
+        return False
+    return ended or episode["kind"] == "log" or bool(episode.get("record_observations"))
+
+
+def _verdict(env, episode):
+    """run.episode_verdict: what the evaluation of the last state alone does not say (the idle counterfactual and the
+    look-ahead of schema 4, the acts and reports without evidence)."""
+    from .run import episode_verdict
+    return episode_verdict(env, episode["spec"], episode["task"], episode["perception"], episode["seed"])[0]
 
 
 def _physics_version():
@@ -1759,7 +1768,11 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
         except Exception:  # noqa: BLE001
             return None
 
-    initial_eval = env.evaluate() if live else recorded_eval(state, 0)
+    judged = live and _harness_judged(episode)
+    if live:
+        initial_eval = _verdict(env, episode) if judged and not records else env.evaluate()
+    else:
+        initial_eval = recorded_eval(state, 0)
     add_frames(state, initial_eval, env.observe() if live and want_perceived else None, live)
 
     for number, record in enumerate(records, 1):
@@ -1770,7 +1783,11 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
         evaluation, obs = None, None
         if live:
             try:
-                result = env.replay_step(record)
+                if judged and record.get("finish"):
+                    result = {"evaluation": _verdict(env, episode), "ok": True, "message": "finished", "category": "",
+                              "observation": env.observe()}
+                else:
+                    result = env.replay_step(record)
             except Exception as exc:  # noqa: BLE001
                 result = None
                 diverged = "the re-run raised {}".format(type(exc).__name__)
@@ -1797,6 +1814,8 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
                 # realistic step results may carry no evaluator verdict (an agent gets none); the viewer is a
                 # privileged tool and scores with env.evaluate() then
                 evaluation = result.get("evaluation") or env.evaluate()
+                if judged and number == len(records) and not record.get("finish"):
+                    evaluation = _verdict(env, episode)
                 obs = result.get("observation")
             if diverged:
                 announce = first_divergence is None      # later mismatches are only flagged on their step rows
@@ -1997,7 +2016,7 @@ def export_viewer(source, out_path=None, view="both", private=False, verify_spec
             # a test-split page made from a results/<run_id>/ log or record: results/ stays publishable, so the
             # page goes where the harness keeps the run's private artifacts (house_sim/eval/run.py
             # default_private_dir), never next to the public logs
-            run_id = _safe_name(data["meta"].get("run_id") or Path(out_path).parent.parent.name)
+            run_id = _safe_name(Path(out_path).parent.parent.name)
             out_path = Path.home() / ".house_ai" / "private_results" / run_id / "viewer" / Path(out_path).name
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)

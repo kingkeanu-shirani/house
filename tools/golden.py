@@ -552,7 +552,9 @@ def check(all_specs=False, workers=1, path=GOLDEN_FILE):
     golden = load(path)
     keys = None if all_specs else golden["fixed_specs"]
     runs, specs = compute(golden, keys, workers)
-    return compare(golden, runs, specs)
+    # compare walks the fresh results, so a pinned spec that has none is reported here
+    gone = sorted(set(golden["specs"] if all_specs else keys) - set(specs))
+    return ["spec {}: pinned, but not in tasks/authored".format(key) for key in gone] + compare(golden, runs, specs)
 
 
 # ----- dump and diff ----------------------------------------------------------------------------------------------
