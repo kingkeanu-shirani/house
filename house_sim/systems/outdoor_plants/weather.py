@@ -42,8 +42,6 @@ from ...kernel.phys import environment as kenv, impact as phys_impact, lawbook, 
 from ...kernel.plugins import after, hook, observer, system
 from . import common as C
 
-DEFAULTS = {"condition": "clear", "temperature_c": 18.0, "wind_mps": 2.0, "wind_from_deg": 270.0, "rain_mm_h": 0.0,
-            "snow_cm_h": 0.0, "uv_index": 4, "humidity": 0.55}
 RAIN_DEFAULT = {"rain": 4.0, "storm": 15.0}
 FIELDS = ("condition", "temperature_c", "wind_mps", "gust_mps", "wind_from_deg", "rain_mm_h", "snow_cm_h", "uv_index",
           "humidity", "forecast", "alerts", "rain_24h_mm", "rain_7d_mm", "dry_days")
@@ -513,12 +511,20 @@ def sky_now(wx):
     return out
 
 
+def forecast_items(state):
+    """The forecast the robot is shown, each item with its start t_s: the scenario's, else the weather process's."""
+    scripted = (state.get("weather") or {}).get("forecast")
+    if scripted or not process_running(state):
+        return list(scripted or ())
+    now = float(state.get("time_s", 0.0))
+    return [dict(item, t_s=now + item["in_h"] * 3600.0) for item in process_forecast(state)]
+
+
 def forecast_window(w, hours, key="rain_mm"):
     """Sum/max of a forecast field over the next `hours` hours (used by helpers and skills)."""
-    wx = w.s.get("weather", {}) or {}
     now = float(w.s.get("time_s", 0.0))
     total, peak = 0.0, 0.0
-    for item in wx.get("forecast", []) or []:
+    for item in forecast_items(w.s):
         t = float(item.get("t_s", now))
         if now - 3600 * float(item.get("hours", 1.0)) <= t <= now + hours * 3600:
             value = float(item.get(key, 0.0) or 0.0)
@@ -897,7 +903,7 @@ def umbrella_tip_check(w, eid, g):
 
 def _umbrella_wind(w, eid, g):
     record = w.s["entities"][eid]
-    if record.get("tipped") or record.get("location") == "robot":
+    if record.get("tipped") or record.get("location") == "robot" or C.enclosed(w, eid):
         return
     canopy = float(record.get("canopy_d_m", 2.7))
     rid = C.room_of(w, eid)

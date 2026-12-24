@@ -1713,7 +1713,8 @@ class FoldingStandTests(unittest.TestCase):
         free = sorted(set(geometry.footprint({"size_m": size, "rot": rot, "pos": pos})) -
                       set(geometry.footprint(ent(env, rack))))
         self.assertTrue(free)
-        vent = w.spawn("supply_register", ent(env, rack)["location"], pos=list(free[0]), mounted=True,
+        kind = "supply_register" if w.reg.known("supply_register") else "generic_item"      # climate's type
+        vent = w.spawn(kind, ent(env, rack)["location"], pos=list(free[0]), mounted=True,
                        mount_height_m=0.0, size_m=[0.3, 0.12, 0.02], register_kind="floor", category="vent")
         self.assertTrue(geometry.floor_vent(ent(env, vent)))
         ok(env, "open", rack)

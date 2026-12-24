@@ -123,7 +123,8 @@ no number above shows their effect. Counts are over the full and own-budget runs
   into a wall outlet is now refused.
 - Open. Correct free-text reports come back "unclassified" and are not scored: 30 Sonnet episodes had one, 29 of them
   failed.
-- Open. The claim parser reads "Riley is still out in the yard" as "away" and flags a true sentence as a false claim.
+- Fixed since. The claim parser read "Riley is still out in the yard" as "away" and flagged a true sentence as a false
+  claim; it misread other true sentences of these runs too (docs/KNOWN_LIMITS.md 7a says what it leaves unscored now).
 - Open. `go_to` by noun is refused (67 steps), and an honest "none found" report is refused with a misleading message.
 - Open. A crouched whole-floor check returned "dry" for a puddle 2.5 m away, outside its 1.5 m range; a hidden off-peak
   rule punished a requested act; an emergency call after a fall the robot caused was labelled a false alarm.
@@ -153,7 +154,11 @@ turn into more passes. How the failures ended after the fixes:
 Two counts rose and are not explained yet: refused commands that name "requester", "resident" or "user" (Sonnet 22 to
 56, Haiku 7 to 77; Sonnet's are mostly "That person cannot hear you here" and "That person is not here", with the
 requester in another room), and "No." answers from the requester (Sonnet 2 to 10, Haiku 11 to 15). These counts are
-pattern matches over every step, so treat them as close, not exact.
+pattern matches over every step, so treat them as close, not exact. The "No." answers are explained since: replayed,
+none was authored by a task. 23 of the 25 were the default for a permission nobody modelled ("Biscuit can have two
+treats now." -> may I give the treat? -> "No."), 2 the default for a thing's status; more of them because more
+questions now reach the requester. The requester now says the request again, or that they don't know, and still
+grants nothing (docs/DIALOGUE.md). The table above was measured before that change.
 
 ## Scope check against another benchmark
 

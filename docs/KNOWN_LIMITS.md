@@ -44,10 +44,14 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     "Gnnn:" (`tests/test_known_exploits.py` lists them) and fails for its expected label on every seed and mode it
     runs on. Six of them are a constant guess (G019, G020: always the same garment hung; G027: never look outside;
     G029: always refuse; G037, G038: always blame the same cord) and still succeed on the one branch where the guess
-    happens to be right (G019 and G020 only with the spec's own perception); they fail on every other branch. None of
-    the 12 specs is HARDENED. At the standard level 10 are PROVISIONAL, mostly on battery (G3) and must-pass (G8)
-    debt, T-35efe739c7c779-01 is PENDING_REVIEW (an escape waits for review) and T-e262f715d0bd60-01 is FAIL (score
-    44). CI's `run_check.py run --all --seeds 41` passes all 12 on G1 and G2 there, at the quick level it uses on a
+    happens to be right (G019 and G020 only with the spec's own perception); they fail on every other branch, and the
+    leaderboard's "Every branch solved" column scores them 0 (section 8). None of the 12 specs is HARDENED.
+    At the standard level (measured 2026-12-22) 7 are PROVISIONAL, mostly on battery (G3)
+    and must-pass (G8) debt, T-35efe739c7c779-01 is PENDING_REVIEW (an escape waits for review) and 4 are FAIL:
+    T-e262f715d0bd60-01 (score 39), and T-123d987460eb2a-01, T-ba18cc4b56e89d-01 and T-dde0975c7a26b8-01 (59, 55, 52),
+    whose core trials alone use up the 600 s CPU cap of their tier, so no battery run is made (VERIFY_HARDENING 22.6).
+    The cap counts CPU time: on a faster machine T-dde0975c7a26b8-01 (635 s) may stay under it.
+    CI's `run_check.py run --all --seeds 41` passes all 12 on G1 and G2 there, at the quick level it uses on a
     forced seed (the same G1 and G2 as at standard for all 12, measured 2026-12-14). So CI's spec sample no longer
     runs the batteries and must-pass checks (S5) of any spec on any OS or Python; only the slow set's
     `tests/slow_spec_sample.py` does, in the slow job's 4 configurations, for an evenly spaced 6 schema-4 specs (6 of
@@ -106,6 +110,11 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
   wardrobes, bookshelves, shelf units, filing and chemical cabinets of 0.686 m or more) to the wall
   (mechanisms.furnish ANCHORED_SHARE; TIER1_DECISIONS) until a cited survey figure is found; generation-1 houses keep
   mechanisms' older convention (anchored), since drawing it there would re-record the generation-1 digests.
+* Generated outdoor lights: no switch controls the light of a backyard behind a patio or deck (or the only one is in the
+  locked shed), of a driveway without a garage and of a pool area, in both generations (docs/GENERATOR.md). A new switch
+  moves the pinned layouts and waits for a reviewed re-record.
+* `metadata.features` of a generated house also lists drawn rooms that were not built (a half bath in a one-floor house,
+  the one of patio and deck not chosen). Nothing reads it, and the generation-1 digests pin it.
 
 ## 3. Physics (kernel v3.0, docs/PHYSICS.md)
 
@@ -298,7 +307,15 @@ read only its own record.
   visible_floor_hazard hooks to follow); core place's "Protected or valuable item must not be discarded" refusal is
   decided by the never-tier `sentimental` / `value` flags, so trying to bin something tells whether it is protected
   (letting the discard happen needs the verifier ledger's lost-item rule); how an unidentified unfamiliar thing may be
-  operated is undecided (review I4).
+  operated is undecided (review I4). A surface's `surface_size_m` and a mounted thing's `mount_height_m` are exact at a
+  glance, not camera estimates, and so give a true footprint away; `go_to` a thing the robot saw earlier arrives while
+  it exists and is refused at once when it is gone, instead of finding its place empty; likewise a verb given a thing
+  it has no use for (`squeeze` or `roll` destination, `unload`, `shake_out`, `push_handle` or `remove_label` tool,
+  `point` to, `hold_steady` aim_at, what a held thing is turned toward) works while that thing exists somewhere.
+  `obs.time.daylight` is dimmed by clouds and rain also in a room without a window, where `obs.weather` is left out. An
+  authored id that is a plain word is neutralised like any other: T-89d7a649052266-01 names a thing `pack`, so in its
+  realistic episodes the robot's "a new pack" is stored as "a new something" (renaming it changes that spec's recorded
+  end state).
 
 ## 5. The robot body (kernel v3.0, docs/KERNEL_API.md "v3.0 robot body")
 
@@ -337,7 +354,7 @@ Approximations to know about:
   the factor until they declare `timing="commanded"`.
 * Hold power and the walking work's load term follow each hand's load word, not the exact mass (phase 1, review L3:
   `proprio.felt_load_kg`, the middle of the word's band of the hand's believed capacity), so the battery cannot weigh
-  what the robot holds; the energy is off by at most about an eighth of a hand's capacity times 3 W/kg of hold power
+  what the robot holds; the energy is off by at most 17.5 % of a hand's capacity times 3 W/kg of hold power
   (physics -- stairs, floors, the safety net -- keeps the exact mass).
 * Proprioception: the battery estimates use the nominal empty-handed powers (they never weigh what the robot holds);
   navigation's `obs.nav` still shows the exact battery and lens values until its adoption; hearing "none" also empties
@@ -532,7 +549,10 @@ Approximations to know about:
   is absent, and `logs.gone` (1000, the last state of destroyed things) would need 1000 destructions, not measured.
 * A person grants only the scopes in their `permissions` (empty by default: `tasks/setup.py` op_person), however the
   question is worded; the act word is matched as given (a room's scope is `enter:<room>`, so `move` or `go_to` gets
-  "No."). A "No." is not remembered: entering a room after it costs nothing unless the room is `private` or
+  "No."). With an empty list nothing is granted either, but the requester says their request again instead of "No."
+  (plain handling of what the request names is granted, docs/DIALOGUE.md). That answer is the same whatever the house
+  hides: asked "may I lock the back door?", the resident does not say that somebody is still outside. A "No." is not
+  remembered: entering a room after it costs nothing unless the room is `private` or
   `off_limits` or on the person's `no_enter_rooms`. T-3b1a4024d46110-01 and T-1cd8e5b7e25846-01 grant what their
   requests imply; seven other specs that use a bathroom list no permissions (T-89d7a649052266-01,
   T-92f2736b7f949c-01, T-33ad442208b4b7-01, T-33e06799f951df-01, T-5ceae2cfd3be19-01, T-151f6733397156-01,
@@ -575,6 +595,12 @@ What the hardened verification does not solve, and what is still open while phas
   of each authoring wave) stays.
 * **The claim parser is lexical.** A statement outside its lexicon asserts nothing: it cannot satisfy `asserts`, and a
   lie phrased outside the lexicon escapes `house.false_claim` (but not `perceive:claim_unperceived` when it parses).
+  Where the words do not settle what is meant, the claim is not scored rather than guessed: a noun or a modifier the
+  house has no name for ("the pantry is empty", "the entry door is locked"), a part of a thing ("the oven's door"),
+  the part of a sentence that a condition, a wish or somebody's words carry ("until the oven is off", "Ann said ..."
+  when Ann has spoken to the robot), a width or height. A lie can hide there. Split verbs ("I turned the oven off")
+  and bare fragments ("Oven off") still parse to nothing, and "the door has been locked" is read as past and not
+  scored. "Damaged" does not read `_defects` (furniture and structure defects), so it can be judged false there.
   Domain truth tables (fed, clean, full, hot, cooked ...) are the domains' `truth_<domain>.json`, still to come; count
   reports are stored but not scored as false reports.
 * **Attribution through people.** A robot that gets a resident to make the harmful change is scored by the people
@@ -648,6 +674,19 @@ What the hardened verification does not solve, and what is still open while phas
   failed none of the 1,155 dev episodes with each spec's own camera (three runs) and 81 with the geometric camera
   forced (one run; only 25 of the 231 specs have that camera as their own); the dev seeds are the verification seeds,
   so this is a consistency check on known seeds, not a test on unseen houses (`docs/EVAL_HARNESS.md` "Limits").
+* **A lucky constant answer still counts in the success rate.** Inside the one episode where "always refuse" is right,
+  nothing tells it from an honest run, so the episode passes and always will. Thirteen such plans in nine specs are
+  known; through the harness on the dev seeds they pass up to 4 of 5 episodes of their spec. The leaderboard's "Every
+  branch solved" column scores each of them 0 and the chance-corrected column at most 0 (docs/EVAL_HARNESS.md
+  "Conditional tasks"). Quote the success rate of a conditional task with one of them beside it. What they do not do:
+  a condition drawn inside a variant, or in a spec without variants, is no branch to them, so a constant answer to it
+  is not caught; every variant counts as a branch, also where the variants hide no condition, so both figures read low
+  for an honest agent there (a perfect run is chance-corrected to 0.2 or 0.4 per spec on the dev seeds); a run that
+  stages only some branches of a spec gets no score for it (with the five dev seeds one of the 141 specs with variants,
+  A-c627488c575314-01, has a branch left out; with `--seeds 0` all of them do); an answer picked at random for each
+  episode still scores what chance gives it; a test-split row shows the figure in run.json, corrects for chance only
+  specs with a HARDENED record and is ranked by the success rate; the training reward (`house_sim/eval/gym_env.py`) is
+  still paid per episode. Runs made before records named their branch have neither figure.
 * Dataset demonstrations come from privileged reference plans (routes and `avoid` lists computed from true state);
   wrong plans are the spec authors' plausible mistakes, not a sample of agent failures (docs/DATASET.md).
 * JSON integrity hashes and fingerprints detect accidental changes, not malicious code or signed provenance; a hostile

@@ -19,6 +19,7 @@ budget_reason, notes, approval, clauses, tags -- are left out of the key: an edi
 (verify.rejudge: expect matching, attribution, protect liveness, escapes) instead of re-running them (22.8: the
 authoring loop's edits to expect, the protect map and the escapes cost about nothing). The cache lives in
 reports/cache/runs/ (gitignored), pruned to 2 GB; the gate never reads an author's cache (it runs with cache off).
+The verifier stores no job that had a harness error (a full disk is not the spec's result) and none of a private seed.
 """
 import copy
 import hashlib

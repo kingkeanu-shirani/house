@@ -30,6 +30,7 @@ from ...kernel.plugins import scenario_helper
 from . import common as C
 from . import furnish as F
 from . import lawn as L
+from . import yard as Y
 from .species import profile, theta_for
 
 
@@ -311,7 +312,8 @@ def _side_cell(ctx, rid, rec):
 # lawn
 
 @scenario_helper("outdoor_plants.lawn")
-def lawn(ctx, room="backyard", height_mm=None, moisture=None, leaves=None, leaf_cells=None, clippings=None, issues=None, slopes=None, buried=None, flags=None,
+def lawn(ctx, room="backyard", height_mm=None, moisture=None, leaves=None, clippings=None, issues=None, slopes=None,
+         buried=None, flags=None,
          thin=None, compaction=None, seed=None, target=None, rebuild=True, weeds=None, shade=None, hidden=None):
     rid = _room(ctx, room)
     cfg = ctx.config
@@ -436,6 +438,8 @@ def weather_plan(ctx, now=None, events=None, forecast=None, rules=None):
             fc.append(fc_item)
         cfg.setdefault("events", []).append({"at_s": at, "effect": "weather", "args": ev})
         restore = after or {"condition": "cloudy", "rain_mm_h": 0.0, "snow_cm_h": 0.0, "wind_mps": wx.get("wind_mps", 2.0), "gust_mps": wx.get("gust_mps", 3.0)}
+        if after is None and "temperature_c" in ev:
+            restore["temperature_c"] = wx.get("temperature_c", 15.0)
         cfg["events"].append({"at_s": at + hours * 3600.0, "effect": "weather", "args": restore})
         out["event{}_s".format(i + 1)] = at
         out["event{}_end_s".format(i + 1)] = at + hours * 3600.0
@@ -650,6 +654,7 @@ def compost(ctx, room="backyard", kind="hot", state=None, nest=None, label=None,
     rid = _room(ctx, room)
     p = ctx.placer
     cfg = ctx.config
+    kind = {"worm": "vermi"}.get(kind, kind)
     type_name = {"tumbler": "compost_tumbler", "vermi": "worm_bin"}.get(kind, "compost_bin")
     bins = [b for b in p.find(type_name, rid)]
     bid = bins[0] if bins else p.furniture(rid, type_name, wall=True, label=label or type_name.replace("_", " "))
@@ -724,7 +729,7 @@ def fence_defects(ctx, room="backyard", count=3, kinds=None, weathered=2, gap_cm
     picked = ctx.rng.sample(panels, min(int(count), len(panels)))
     defects = {}
     expected = []
-    dog = max([{"small": 10.0, "medium": 15.0, "large": 22.0}.get(pt.get("size", "medium"), 15.0) for pt in cfg.get("pets", {}).values() if pt.get("species") == "dog"] or [0.0])
+    dog = Y.smallest_dog_cm(cfg.get("pets"))
     for pid in sorted(picked):
         kind = ctx.rng.choice(choices)
         gap = float(gap_cm) if kind in ("gap_under", "missing_board", "broken_board") else 0.0

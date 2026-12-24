@@ -81,6 +81,16 @@ def set_path(state, path, value):
     node[parts[-1]] = copy.deepcopy(value)
 
 
+def _validate_where(where):
+    """A selector's ids, not_ids and tags_any are lists: one given as text would be read letter by letter, select
+    nothing and make a forall over it true. A spec's whole "{binding}" passes: the build substitutes it and validates
+    again."""
+    for key in ("ids", "not_ids", "tags_any"):
+        value = where.get(key, [])
+        if not isinstance(value, (list, tuple)) and not (isinstance(value, str) and value[:1] + value[-1:] == "{}"):
+            raise ValueError("a selector's {} is a list, not {!r}".format(key, value))
+
+
 def validate_predicate(rule, relative=False):
     if not isinstance(rule, dict):
         raise ValueError("Predicate must be an object")
@@ -105,6 +115,7 @@ def validate_predicate(rule, relative=False):
                 raise ValueError("Quantifier body accepts only where/check/in")
             if "in" in body and not isinstance(body["in"], str):
                 raise ValueError("Quantifier 'in' is people, pets or a path")
+            _validate_where(body.get("where", {}))
             if "check" in body:
                 validate_predicate(body["check"], True)
             if key == "count":
@@ -174,6 +185,7 @@ def _validate_agg(body):
         raise ValueError("agg accepts fn, in, where, check, field")
     if not isinstance(body.get("where", {}), dict):
         raise ValueError("agg where is a selector")
+    _validate_where(body.get("where", {}))
     if "in" in body and not isinstance(body["in"], str):
         raise ValueError("agg 'in' is people, pets or a path")
     if body["fn"] != "count" and not isinstance(body.get("field"), str):
@@ -525,8 +537,9 @@ def pred(path, value, op="eq"):
     return {"path": path, "op": op, "value": value}
 
 
-def digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+def digest(value, allow_nan=False):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
+                                     allow_nan=allow_nan).encode()).hexdigest()
 
 
 def differences(before, after, prefix=""):

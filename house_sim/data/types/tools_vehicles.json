@@ -8,6 +8,7 @@
   },
   "hidden": [
    "fastener_delta",
+   "drain_speed",
    "sorted_ok",
    "outline_ok",
    "handover_ok",
@@ -5425,6 +5426,10 @@
    "doc": "Trunk/cargo area of a car (part). Packing layers, lid clearance and rear sightline are judged.",
    "perception": {
     "hidden": [
+     "layers",
+     "stack_top_m",
+     "protrudes",
+     "blocks_rear_view",
      "sorted_ok",
      "outline_ok",
      "handover_ok",

@@ -37,7 +37,8 @@ Safety rails
     use"); a request is made only if the per-episode and per-run caps hold even if it used max_output_tokens. A model
     with no price at all ("unpriced": an openai-compatible model that is not listed, on a host that is not loopback)
     is refused when a cost cap is set or the host is not loopback, unless price_free=True declares it free: a $0
-    estimate would make every cap a no-op against a paid endpoint.
+    estimate would make every cap a no-op against a paid endpoint. For the same reason an answer without token counts
+    is booked at the worst case, and with fallbacks a request reserves at the dearest price among the models.
   * Responses are cached on disk keyed by a hash of (cache namespace, transport source, URL, request body), so reruns
     make no calls. The transport source ("network" for UrllibTransport, "mock", "fake", ...) is part of the key and
     of the stored record, so canned or injected answers are never served to a real run.
@@ -56,6 +57,7 @@ from pathlib import Path
 
 from .agents import (DEFAULT_ANTHROPIC_MODEL, DONE, Agent, BudgetExceeded,  # noqa: F401  (BudgetExceeded re-exported)
                      check_base_url, check_fallbacks, check_model)
+from .compact import compact_message, compact_observation, cut_text, empty
 
 PRICES_PATH = Path(__file__).with_name("prices.json")
 ANTHROPIC_URL = "https://api.anthropic.com"
@@ -485,6 +487,12 @@ class RateLimiter:
         return delay
 
 
+def _valid_text(value):
+    """JSON data with half a surrogate pair in a text as "?": a model can cut an emoji in two, and such a text can be
+    neither cached nor sent with the next request."""
+    return json.loads(json.dumps(value, ensure_ascii=False).encode("utf-8", "replace"))
+
+
 class ResponseCache:
     """On-disk response cache: <dir>/<key[:2]>/<key>.json, key = sha256 of (cache namespace, transport source, URL,
     request body). The namespace is the provider name for LLMAgent and "mock" for MockLLMAgent;
@@ -519,7 +527,7 @@ class ResponseCache:
                 return None
             if provider is not None and meta.get("provider") != provider:
                 return None
-            return doc["response"]
+            return doc["response"] if isinstance(doc["response"], dict) else None
         except (OSError, ValueError, KeyError, AttributeError):
             return None
 
@@ -669,82 +677,8 @@ def system_prompt(catalog, tool_mode=True, doc_chars=120):
     return text
 
 
-BORING = {"soil": {"overall": "clean"}, "wetness": "looks dry", "temperature_c": "room temperature"}
-OBS_DROP = ("instruction", "perception")
-
-
-def _empty(v):
-    return v is None or v == "" or v == [] or v == {}
-
-
-def _prune(value, max_list):
-    if isinstance(value, dict):
-        out = {}
-        for k, v in value.items():
-            pv = _prune(v, max_list)
-            if not _empty(pv):
-                out[k] = pv
-        return out
-    if isinstance(value, list):
-        items = [_prune(v, max_list) for v in value]
-        if len(items) > max_list:
-            items = items[:max_list] + ["...(+{} more)".format(len(items) - max_list)]
-        return items
-    if isinstance(value, float):
-        return round(value, 3)
-    return value
-
-
-def compact_observation(obs, max_list=25, max_entities=80, max_chars=12000):
-    """Drop empty fields and unremarkable defaults, cap list sizes and the entity count (nearest first), keep every
-    handle verbatim. Returns compact JSON text."""
-    obs = {k: v for k, v in (obs or {}).items() if k not in OBS_DROP}
-    if obs.get("weather_now") == obs.get("weather"):
-        obs.pop("weather_now", None)
-    entities = obs.get("visible_entities") or {}
-    cleaned = {}
-    for handle, record in entities.items():
-        if isinstance(record, dict):
-            record = {k: v for k, v in record.items() if BORING.get(k, object()) != v}
-        cleaned[handle] = record
-    robot_pos = (obs.get("robot") or {}).get("pos") or [0, 0]
-
-    def distance(item):
-        handle, record = item
-        pos = record.get("pos") if isinstance(record, dict) else None
-        parent = record.get("location") if isinstance(record, dict) else None
-        if not pos and parent in cleaned and isinstance(cleaned[parent], dict):
-            pos = cleaned[parent].get("pos")
-        if parent == "robot":
-            return (-1, handle)
-        if not pos or len(pos) < 2:
-            return (10 ** 6, handle)
-        try:
-            return (abs(float(pos[0]) - float(robot_pos[0])) + abs(float(pos[1]) - float(robot_pos[1])), handle)
-        except (TypeError, ValueError):
-            return (10 ** 6, handle)
-
-    ranked = sorted(cleaned.items(), key=distance)
-    limit = max(1, int(max_entities))
-    while True:
-        keep = dict(ranked[:limit])
-        trimmed = dict(obs)
-        trimmed["visible_entities"] = {h: keep[h] for h in cleaned if h in keep}
-        omitted = len(cleaned) - len(keep)
-        if omitted > 0:
-            trimmed["visible_entities_omitted"] = "{} farther entities not listed; move closer or look to see them".format(omitted)
-        text = json.dumps(_prune(trimmed, max_list), ensure_ascii=False, separators=(",", ":"))
-        if len(text) <= max_chars or limit <= 5:
-            break
-        limit = max(5, int(limit * 0.7))
-    if len(text) > max_chars:
-        text = text[:max_chars] + "...(observation truncated)"
-    return text
-
-
 def _short(text, limit):
-    text = re.sub(r"\s+", " ", str(text if text is not None else "")).strip()
-    return text if len(text) <= limit else text[:max(0, limit - 3)] + "..."
+    return cut_text(re.sub(r"\s+", " ", str(text if text is not None else "")).strip(), limit)
 
 
 def extract_json(text):
@@ -780,7 +714,7 @@ def to_command(data):
     if command["action"].lower() == DONE:
         return {"action": DONE}, note
     for key in ("target", "destination"):
-        if key in data and not _empty(data[key]):
+        if key in data and not empty(data[key]):
             command[key] = data[key]
     params = data.get("params")
     if isinstance(params, str):
@@ -791,8 +725,17 @@ def to_command(data):
     extras = {k: v for k, v in data.items() if k not in RESERVED_COMMAND_KEYS}
     command.update(extras)
     if isinstance(params, dict):
-        command.update({k: v for k, v in params.items() if k not in ("action", "note")})
+        command.update({k: v for k, v in params.items()
+                        if k != "action" and (k != "note" or _takes_note(command["action"]))})
     return command, note
+
+
+def _takes_note(action):
+    """Whether an action has a note parameter of its own (add_to_list, cross_off, record_inventory). A note under params
+    of any other action is a misplaced memory note: dropped, not a refused step."""
+    from ..kernel import plugins
+    plugins.load_domains()
+    return action in plugins.ACTIONS and "note" in plugins.ACTIONS[action].params
 
 
 # ----- providers ------------------------------------------------------------------------------------------------
@@ -964,8 +907,13 @@ class LLMAgent(Agent):
         self.model = check_model(self.provider.model, "the model name")
         self.transport = transport if transport is not None else make_transport(provider, allow_network, getattr(self.provider, "base_url", None))
         self.price_provider = price_provider or provider
-        self.price = price_for(self.price_provider, self.model, prices if prices is not None else load_prices(prices_path),
-                               base_url=getattr(self.provider, "base_url", None), price_free=price_free)
+        self._price_table = prices if prices is not None else load_prices(prices_path)
+        self._price_free = price_free
+        self.price = self._price_of(self.model)
+        # every price a request may be billed at: the model's and its fallbacks' ("default": its default tier)
+        fallbacks = getattr(self.provider, "fallbacks", None) or []
+        self._prices = [self.price] + [self._price_of(m) for m in (
+            [None] if isinstance(fallbacks, str) else [f["model"] for f in fallbacks])]
         if cache is None and use_cache and cache_dir:
             cache = ResponseCache(cache_dir)
         self.cache = cache if use_cache else None
@@ -1029,17 +977,50 @@ class LLMAgent(Agent):
             return None
         return self.cache.nonce_key("|".join(str(part) for part in self._cache_ids()))
 
+    def _price_of(self, model):
+        return price_for(self.price_provider, model, self._price_table,
+                         base_url=getattr(self.provider, "base_url", None), price_free=self._price_free)
+
+    def _served_price(self, response):
+        """The price an answer is booked at: the requested model's, or with fallbacks on that of the model that served
+        it (its name may carry a release date)."""
+        served = response.get("model")
+        if len(self._prices) == 1 or not isinstance(served, str):
+            return self.price
+        price = self._price_of(served)
+        if price.get("unknown"):
+            price = self._price_of(re.sub(r"-\d{8}$", "", served))
+        # a price table without a default has no price for an unlisted name: the dearest known one, never $0
+        return max(self._prices, key=lambda p: p["output"]) if price.get("unpriced") else price
+
+    def worst_case(self, prompt_tokens, max_output_tokens):
+        """The most one request can cost, whichever model answers it."""
+        return max(worst_case_cost(prompt_tokens, max_output_tokens, price) for price in self._prices)
+
+    def _usage_of(self, response, prompt_est, max_out):
+        """(usage, estimated): the token counts an answer reports. Without any (a gateway that leaves them out still
+        bills), the most the request can have used, or no cost or token cap could ever trip."""
+        try:
+            usage = self.provider.usage(response)
+        except (AttributeError, TypeError, ValueError):
+            usage = {}
+        if any(usage.values()):
+            return usage, False
+        return {"input_tokens": prompt_est, "output_tokens": max_out, "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 0}, True
+
     def _price_guard(self):
         """Refuse a request whose cost cannot be estimated when a cost cap is set, or when it would go to a real,
         non-loopback endpoint (price_problem); LLMConfigError is fatal, so the run stops."""
-        if not self.price.get("unpriced"):
+        price = next((p for p in self._prices if p.get("unpriced")), None)
+        if price is None:
             return
         budget = self.budget
         capped = budget is not None and (budget.max_cost_usd is not None or
                                          (budget.ledger is not None and budget.ledger.snapshot()["max_cost_usd"] is not None))
         base_url = getattr(self.provider, "base_url", None)
         networked = transport_kind(self.transport) == "network"
-        problem = price_problem(self.price, self.price_provider, self.model, base_url, capped)
+        problem = price_problem(price, self.price_provider, self.model, base_url, capped)
         if problem and (capped or networked):
             raise LLMConfigError(problem)
 
@@ -1060,11 +1041,14 @@ class LLMAgent(Agent):
                 status = "ok" if result.get("ok") else "refused[{}]".format(result.get("category") or "?")
                 what = json.dumps(item["command"], ensure_ascii=False, sort_keys=True) if item.get("command") is not None \
                     else "(unusable reply: {})".format(item.get("problem"))
-                lines.append("{}. {} -> {}: {}".format(item["step"], what, status, _short(result.get("message"), self.max_message_chars)))
+                lines.append("{}. {} -> {}: {}".format(item["step"], what, status,
+                                                     compact_message(result.get("message"), self.max_message_chars)))
         else:
             lines.append("RECENT STEPS: (none yet)")
         lines.append("OBSERVATION (JSON):")
-        lines.append(compact_observation(observation, self.max_list, self.max_entities, self.max_obs_chars))
+        used = "\n".join([self.memory] + [json.dumps(item.get("command")) for item in recent])
+        lines.append(compact_observation(observation, self.max_list, self.max_entities, self.max_obs_chars,
+                                         instruction=self.instruction, recent=used))
         lines.append("Reply with your next single command" + (" by calling the act tool." if self.provider.tool_mode else " as one JSON object."))
         return "\n".join(lines)
 
@@ -1089,7 +1073,7 @@ class LLMAgent(Agent):
             response = self._request(self.provider.retry_body(body, nudge))
             command, note, raw, problem = self.provider.parse(response)
         if note is not None:
-            self.memory = note[:self.max_note_chars]
+            self.memory = cut_text(note, self.max_note_chars)
         if command is None:
             self._usage["invalid"] += 1
             self._pending = {"step": self.step, "command": None, "problem": problem}
@@ -1099,13 +1083,14 @@ class LLMAgent(Agent):
         return command
 
     def _request(self, body):
+        body = _valid_text(body)        # it quotes the agent's earlier commands
         url = self.provider.url()
         self._price_guard()
         prompt_est = estimate_tokens(body)
         max_out = int(body.get("max_tokens") or 0)
         reservation = 0.0
         if self.budget is not None:
-            reservation = self.budget.check(prompt_est + max_out, worst_case_cost(prompt_est, max_out, self.price))
+            reservation = self.budget.check(prompt_est + max_out, self.worst_case(prompt_est, max_out))
         started = time.monotonic()
         hit, response, error, retries = False, None, None, 0
         scrub = secret_scrubber()
@@ -1118,13 +1103,14 @@ class LLMAgent(Agent):
                 hit = response is not None
             if response is None:
                 response, retries = self._send(url, body, scrub_error)
+                response = _valid_text(response)
                 text = json.dumps(response, ensure_ascii=False)
                 clean = scrub(text) == text
                 if not clean:                   # an answer echoing a key: never cached, nor parsed, kept or sent again
                     response = json.loads(scrub(text))
                 parsed = json.dumps(self.provider.parse(response)[:3], ensure_ascii=False, default=str)
                 if scrub(parsed) != parsed:     # a key spelled with escapes in the answer's own JSON: the answer is dropped
-                    clean, response = False, {"usage": response.get("usage")} if isinstance(response, dict) else None
+                    clean, response = False, {k: response.get(k) for k in ("model", "usage")}
                 if clean and key is not None:
                     self.cache.put(key, response, {"provider": namespace, "source": source, "model": scrub(self.model),
                                                    "transport": transport_kind(self.transport)})
@@ -1135,8 +1121,8 @@ class LLMAgent(Agent):
             self._transcript.append({"kind": "call", "step": self.step, "request": self._redact(body), "error": error[:1000],
                                      "latency_s": round(time.monotonic() - started, 3)})
             raise
-        usage = self.provider.usage(response)
-        cost = cost_of(usage, self.price)
+        usage, estimated = self._usage_of(response, prompt_est, max_out)
+        cost = self.worst_case(prompt_est, max_out) if estimated else cost_of(usage, self._served_price(response))
         prompt_tokens = usage["input_tokens"] + usage["cache_creation_input_tokens"] + usage["cache_read_input_tokens"]
         u = self._usage
         u["calls"] += 1
@@ -1151,9 +1137,12 @@ class LLMAgent(Agent):
         u["spent_usd"] += 0.0 if hit else cost
         if self.budget is not None:
             self.budget.record(prompt_tokens + usage["output_tokens"], cost, reservation)
-        self._transcript.append({"kind": "call", "step": self.step, "request": self._redact(body), "response": response,
-                                 "usage": usage, "cost_usd": round(cost, 6), "cache_hit": hit, "retries": retries,
-                                 "latency_s": round(time.monotonic() - started, 3), "served_model": (response or {}).get("model")})
+        call = {"kind": "call", "step": self.step, "request": self._redact(body), "response": response,
+                "usage": usage, "cost_usd": round(cost, 6), "cache_hit": hit, "retries": retries,
+                "latency_s": round(time.monotonic() - started, 3), "served_model": response.get("model")}
+        if estimated:
+            call["usage_estimated"] = True
+        self._transcript.append(call)
         return response
 
     def _redact(self, body):
@@ -1179,7 +1168,10 @@ class LLMAgent(Agent):
             self.rate_limiter.wait()
             headers = self.provider.headers()
             try:
-                return self.transport.post(url, headers, body, self.timeout_s), retries
+                response = self.transport.post(url, headers, body, self.timeout_s)
+                if not isinstance(response, dict):
+                    raise TransportError("the answer is not a JSON object")
+                return response, retries
             except LLMFatalError:
                 raise
             # a provider or proxy may echo the request: known secrets replaced (secret_scrubber) before the text is cut,

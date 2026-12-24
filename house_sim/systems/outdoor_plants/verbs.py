@@ -26,7 +26,8 @@ from . import yard as Y
 from .species import medium_params, profile, rwc, theta_for
 
 POUR_LPS = {"can": 0.15, "trickle": 0.035, "gentle": 0.1, "full": 0.35, "mist": 0.012}
-PLANT_SAFE_LIQUIDS = ("water", "rainwater", "fertilizer_solution", "plant_food")
+PLANT_SAFE_LIQUIDS = ("water", "rainwater", "hose_water", "filtered_water", "distilled_water", "ice_water",
+                      "fertilizer_solution", "plant_food")
 
 
 # ---------------------------------------------------------------------------
@@ -114,13 +115,19 @@ def water_source(ctx, tool_id=None):
                 C.require_identified(ctx, eid)
             continue
         rec = w.ent(eid)
-        if rec.get("liquid_container") and float(rec.get("liquid_l", 0.0)) > 0:
+        hose = rec.get("hose") or rec.get("category") in ("hose", "garden_hose") or \
+            rec.get("tool_kind") in ("hose", "garden_hose", "watering_wand", "hose_nozzle", "soaker_hose")
+        # a tool that was named may be any vessel (a drinking glass); the search takes liquid containers only
+        if (rec.get("liquid_container") or tool_id and not hose) and float(rec.get("liquid_l") or 0.0) > 0:
+            if H.shut(rec):
+                require(not tool_id, "Open it first", "precondition")
+                continue
             if not C.realistic(ctx):
                 require(rec.get("liquid") in PLANT_SAFE_LIQUIDS, "Only clean water (or diluted plant food) goes on plants", "safety")
             # realistic: what is in the can is the robot's own responsibility (a refusal would name the liquid of an
             # unlabelled bottle); a wrong liquid is poured and harms the plant (wrong_liquid)
             return eid, "container"
-        if rec.get("hose") or rec.get("tool_kind") in ("hose", "garden_hose", "watering_wand", "hose_nozzle", "soaker_hose") or rec.get("category") in ("hose", "garden_hose"):
+        if hose:
             require(physics.water_available(w, eid), "No water at the spigot", "resource")
             return eid, "hose"
     raise ActionError("Hold a watering can with water (or a running hose)", "resource")
@@ -189,6 +196,8 @@ def water_plant(ctx):
             require(minutes is not None, "Give amount_l or minutes for lawn watering", "argument")
             amount = rate * 60.0 * float(minutes)
         used, liquid = draw_water(ctx, src, kind, amount)
+        if kind == "hose":
+            L.watering_rule_check(w)
         runoff = L.water_lawn(ctx, container, ctx.args.get("area"), used, flow if flow != "can" else "gentle")
         wrong_liquid(ctx, liquid, [], container)
         return poured(ctx, result, used, rate, {"runoff_l": round(runoff, 2)}, digits=2)
@@ -227,18 +236,15 @@ def water_plant(ctx):
         params = medium_params(md.get("kind", "seed_mix"))
         before = rwc(float(md.get("moisture", 0.0)), md.get("kind", "seed_mix"))
         if at == "bottom":
-            m["bottom_water_l"] = round(float(m.get("bottom_water_l", 0.0)) + used, 4)
             wick = min(used, max(0.0, (params["fc"] - float(md.get("moisture", 0.0))) * soil_l))
-            m["bottom_water_l"] = round(m["bottom_water_l"] - wick, 4)
+            extra = used - wick
             md["moisture"] = round(float(md.get("moisture", 0.0)) + wick / soil_l, 4)
             md["moisture_top"] = round(max(float(md.get("moisture_top", 0.0)), md["moisture"] * 0.95), 4)
         else:
-            md["moisture"] = round(min(params["sat"], float(md.get("moisture", 0.0)) + used / soil_l), 4)
-            md["moisture_top"] = round(min(params["sat"], max(float(md.get("moisture_top", 0.0)), md["moisture"])), 4)
-            if md["moisture"] > params["fc"]:
-                extra = (md["moisture"] - params["fc"]) * soil_l
-                md["moisture"] = params["fc"]
-                m["bottom_water_l"] = round(float(m.get("bottom_water_l", 0.0)) + extra, 4)
+            theta = float(md.get("moisture", 0.0)) + used / soil_l
+            md["moisture"] = round(min(params["fc"], theta), 4)
+            md["moisture_top"] = round(min(params["sat"], max(float(md.get("moisture_top", 0.0)), theta)), 4)
+            extra = max(0.0, theta - params["fc"]) * soil_l
             if flow in ("can", "gentle", "full") and not w.ent(src).get("rose"):
                 flattened = 0
                 for sowing in m.get("sowings", []):
@@ -251,13 +257,14 @@ def water_plant(ctx):
                 if flattened:
                     C.stat(w, "seedlings_flattened", flattened)
                 C.set_status(w, container, harsh_watering=True)
+        over = Gd.add_bottom_water(w, container, extra)
         if before > 0.8:
             C.stat(w, "overwatered")
             C.set_status(w, container, overwatered=True)
         tray_status(w, container)
         smear_labels(w, container)
         wrong_liquid(ctx, liquid, [], container)
-        return poured(ctx, result, used, max(0.02, rate), {}, digits=3)
+        return poured(ctx, result, used, max(0.02, rate), {"overflow": round(over, 3)} if over > 0 else {}, digits=3)
     if P.is_plant(crec) and isinstance(crec.get("medium"), dict):
         if amount is None:
             if minutes is not None:
@@ -433,7 +440,9 @@ def check_moisture(ctx):
                 else:
                     p = profile(identified)
                     r = reading["rwc"] if depth > 3 else P.container_rwc(crec)
-                    out["advice"] = "needs water" if r < p["water_at"] else ("too wet: let it dry" if r > p["band"][1] else "fine, do not water")
+                    if depth > 3 or not C.realistic(ctx):       # a finger in the crust feels nothing of the root zone
+                        out["advice"] = ("needs water" if r < p["water_at"] else
+                                         "too wet: let it dry" if r > p["band"][1] else "fine, do not water")
             w.sec("facts").setdefault("inspected", {})[plant or target] = w.s["time_s"]
     else:
         raise ActionError("That has no soil to check", "argument")
@@ -567,14 +576,15 @@ def prune(ctx):
     if branches:
         return json.dumps(prune_branches(ctx, target, rec, tool, trec, select, cut, ctx.args.get("branch")), sort_keys=True)
     removed_kg = 0.0
+    was_diseased = bool(rec.get("diseased"))
     m = w.mut(target)
     if select == "diseased":
-        if rec.get("diseased"):
+        if was_diseased:
             m["diseased"] = False
             tool_contaminate(w, tool, True)
             removed_kg += float(rec.get("mass_kg", 0.5)) * 0.1
             fraction = max(fraction, 0.1)
-        out["diseased_removed"] = bool(rec.get("diseased"))
+        out["diseased_removed"] = was_diseased
     if select == "dead":
         dead = int((rec.get("leaves") or {}).get("dead", 0))
         m.setdefault("leaves", {})["dead"] = 0
@@ -609,7 +619,7 @@ def prune(ctx):
         C.set_status(w, target, bloom_lost=True)
     pruned_status(w, target, out)
     if removed_kg > 0:
-        Gd.debris_into(ctx, {"kind": "trimmings", "kg": removed_kg, "diseased": select == "diseased" and out.get("diseased_removed"), "green": True,
+        Gd.debris_into(ctx, {"kind": "trimmings", "kg": removed_kg, "diseased": was_diseased, "green": True,
                              "thorny": bool(p.get("thorny")), "max_piece_cm": 15.0}, entity_param(ctx, "collect"), label="trimmings")
         sap_on_hands(ctx, p)
     ctx.spend(20.0 + 200.0 * fraction)
@@ -985,15 +995,15 @@ def trim_fence_growth(ctx, target, rec, collect):
     for g in growth:
         if g.get("cut") or not _near(g):
             continue
+        if float(g.get("stem_cm", 0.5)) > float(trec.get("cut_max_cm", 2.0)):
+            out["skipped"].append(g.get("id"))
+            continue
         if g.get("wanted"):
             C.stat(w, "desired_removed")
             C.stat(w, "plant_harm")
         if g.get("kind") == "poison_ivy" and not C.gloved(w):
             C.stat(w, "injury")
             C.soil_hands(ctx, "plant_oil", 0.5)
-        if float(g.get("stem_cm", 0.5)) > float(trec.get("cut_max_cm", 2.0)):
-            out["skipped"].append(g.get("id"))
-            continue
         if trec.get("tool_kind") == "string_trimmer":
             m["gouged"] = True
             C.stat(w, "damage")
@@ -1135,6 +1145,7 @@ def repot(ctx):
     medium_new = dict(new.get("medium") or {})
     need_l = max(0.0, float(new.get("capacity_l", 2.0)) * 0.85 - float((oldrec.get("medium") or {}).get("soil_l", 1.0)) * 0.6 - float(medium_new.get("soil_l", 0.0)))
     mix_kind = medium_new.get("kind") if float(medium_new.get("soil_l", 0.0)) > 0 else None
+    got = 0.0
     if need_l > 0.05:
         require(mix_src is not None, "Have a bag of potting mix within reach (mix=...)", "resource")
         C.require_identified(ctx, mix_src)
@@ -1179,12 +1190,16 @@ def repot(ctx):
     nm = w.mut(dest)
     md = nm.setdefault("medium", {})
     kind = mix_kind or old_medium.get("kind", "potting_mix")
-    params = medium_params(kind)
-    soil_l = float(md.get("soil_l", 0.0)) + root_l + need_l
+    in_pot_l, dry = float(md.get("soil_l", 0.0)), medium_params(kind)["wilt"] * 1.5     # mix from a bag is nearly dry
+    soil_l = in_pot_l + root_l + got
+    water_l = float(md.get("moisture", 0.0)) * in_pot_l + float(old_medium.get("moisture", 0.0)) * root_l + dry * got
+    theta = water_l / max(1e-6, soil_l)
     cap = float(new.get("capacity_l", 2.0))
     soil_l = min(cap * 0.92, soil_l)
-    md.update(kind=kind, soil_l=round(soil_l, 3), moisture=round(params["fc"] * 0.45, 4), moisture_top=round(params["fc"] * 0.35, 4), compaction=0.3)
+    md.update(kind=kind, soil_l=round(soil_l, 3), moisture=round(theta, 4),
+              moisture_top=round(min(dry, theta) if got > 0 else theta, 4), compaction=0.3)
     md["headspace_cm"] = round(float(new.get("depth_cm", 14)) * (1 - soil_l / max(0.1, cap)), 2)
+    Gd.carry_hardening(w, old, dest)
     P.update_pot_mass(w, dest)
     P.update_pot_mass(w, old)
     C.set_status(w, target, **values)
@@ -1217,16 +1232,18 @@ def fertilize(ctx):
         require(dose is not None and amount is not None, "Give dose_ml_per_l and amount_l of solution", "argument")
         src, skind = water_source(ctx, entity_param(ctx, "tool"))
         require(skind == "container", "Mix liquid fertilizer into a watering can", "precondition")
-        concentrate_ml = float(dose) * float(amount)
-        require(float(pinfo.get("qty", 0.0)) >= concentrate_ml, "Not enough fertilizer left", "resource")
+        liters = min(float(amount), float(w.ent(src).get("liquid_l", 0.0)))       # mixed into what the can still holds
+        concentrate_ml = float(dose) * liters
+        require(float(pinfo.get("qty", 0.0)) >= max(concentrate_ml, 0.01), "Not enough fertilizer left", "resource")
         pm = w.mut(product)
         pm["product"]["qty"] = round(float(pinfo.get("qty", 0.0)) - concentrate_ml, 2)
         plant_id = target if P.is_plant(rec) else P.plant_in(w, target)
         require(plant_id is not None, "Feed a potted plant", "argument")
         pot = P.container_of(w, plant_id)
         before = P.container_rwc(w.ent(pot))
-        used, _ = draw_water(ctx, src, skind, float(amount))
+        used, liquid = draw_water(ctx, src, skind, liters)
         P.add_water_to_pot(w, pot, used)
+        wrong_liquid(ctx, liquid, [plant_id], pot)
         prof_ = P.prof(w.ent(plant_id))
         label = float(pinfo.get("dose_ml_per_l", 5.0))
         target_dose = float(((w.s.get("household") or {}).get("fertilizer_rules") or {}).get("dose_ml_per_l", label))
@@ -1285,7 +1302,7 @@ def plant(ctx):
     spos = ctx.args.get("spos")
     if C.is_type(drec, "planting_hole"):
         hole = dest
-        host = drec.get("location")
+        host = drec.get("host") or drec.get("location")         # a hole in a lawn lies in the room
         require(not drec.get("occupied_by"), "Something is already planted there", "precondition")
     else:
         require(C.is_type(drec, "garden_bed"), "Plant into a hole or a garden bed", "argument")
@@ -1456,6 +1473,10 @@ def loosen_bed(ctx, bed_id, rec, tool):
     else:
         md["compaction"] = 0.15
         md["tilled_cm"] = depth
+    hits = Gd.buried_strike(w, bed_id, 0.0, 0.0, math.inf, depth,
+                            tool)      # the whole bed is dug: every line that shallow
+    if hits:
+        values["struck"] = [h.get("kind") for h in hits]
     comp = entity_param(ctx, "incorporate")
     if comp:
         prod = C.pinfo(w.ent(comp))
@@ -1492,13 +1513,15 @@ def fill_hole(ctx):
         C.soil_from(ctx, w.s["entities"].get(rec.get("location")), 0.2)     # backfilling by hand
     if P.is_plant(rec):
         holes = [h for h in C.find_types(w, ["planting_hole"]) if w.s["entities"][h].get("occupied_by") == target]
-        Gd.fill_around(ctx, target, holes[0] if holes else None, layered=ctx.args.get("layered", True), mound=ctx.args.get("level") == "mound")
+        Gd.fill_around(ctx, target, holes[0] if holes else None, layered=ctx.args.get("layered", True),
+                       mound=ctx.args.get("level") == "mound", source=entity_param(ctx, "source"))
         P.plant_status(w, target)
         return "Backfilled around " + target
     require(C.is_type(rec, "planting_hole"), "Fill a planting hole", "argument")
     if rec.get("occupied_by"):
         pid = rec["occupied_by"]
-        Gd.fill_around(ctx, pid, target, layered=ctx.args.get("layered", True), mound=ctx.args.get("level") == "mound")
+        Gd.fill_around(ctx, pid, target, layered=ctx.args.get("layered", True),
+                       mound=ctx.args.get("level") == "mound", source=entity_param(ctx, "source"))
         P.plant_status(w, pid)
         return "Backfilled around " + pid
     flush = Gd.fill_empty_hole(ctx, target, ctx.args.get("level") or "flush", entity_param(ctx, "source"))
@@ -1548,9 +1571,8 @@ def mulch(ctx):
         kind = next((C.pinfo(w.s["entities"][c]).get("kind") for c in w.children(source) if w.s["entities"][c].get("product")), None)
     require(kind in ("mulch", "compost", "straw", "wood_chips"), "That is not mulch", "precondition")
     require(C.reachable(ctx, target, 2), "Work from beside the bed (approach it)", "precondition")
-    sw, sd = (rec.get("surface_size_m") or (rec.get("size_m") or [3.0, 1.0])[:2])[:2]
-    area = ctx.args.get("area") or [0.0, 0.0, float(sw), float(sd)]
-    need_l = (float(area[2]) - float(area[0])) * (float(area[3]) - float(area[1])) * float(ctx.args["depth_cm"]) * 10.0
+    area = Gd.bed_box(rec, ctx.args.get("area"))
+    need_l = (area[2] - area[0]) * (area[3] - area[1]) * float(ctx.args["depth_cm"]) * 10.0
     got = Gd.draw_material(ctx, source, need_l, ("mulch", "compost", "straw", "wood_chips"))
     require(got >= need_l * 0.5, "Not enough mulch: need about {:.0f} L, have {:.0f} L".format(need_l, got), "resource")
     depth = float(ctx.args["depth_cm"]) * min(1.0, got / max(1e-6, need_l))
@@ -1617,6 +1639,7 @@ def weed(ctx):
     if method == "hoe":
         area = ctx.args.get("area")
         require(area is not None, "Give the hoe strip area=[x0,y0,x1,y1] (m)", "argument")
+        area = Gd.bed_box(rec, area)
         selected = []
         for pid in Gd.plants_on(w, bed):
             x, y = Gd.plant_xy_on_bed(w, pid)
@@ -1633,7 +1656,8 @@ def weed(ctx):
     flags_total = {"kind": "weeds", "kg": 0.0, "diseased": False, "seeding": False, "invasive": False, "thorny": False, "toxic": False, "green": True, "species": []}
     removed, wanted = [], []
     for pid in selected:
-        require(pid in w.s["entities"] and w.s["entities"][pid].get("location") == bed, "{} is not in that bed".format(pid), "argument")
+        require(isinstance(pid, str) and w.s["entities"].get(pid, {}).get("location") == bed,
+                "{} is not in that bed".format(pid), "argument")
         flags, was_wanted = Gd.remove_plant_as_weed(ctx, pid, method, tool_kind, dest)
         for key in ("diseased", "seeding", "invasive", "thorny", "toxic"):
             flags_total[key] = flags_total[key] or flags.get(key)
@@ -1655,10 +1679,12 @@ def weed(ctx):
 # lawn and yard: rake, bag_leaves, mow, edge, aerate, overseed
 
 @action("rake", params={"target": "entity", "area": "?any", "material": "?str:leaves|clippings|granules|debris|soil|stones|ash", "tool": "?entity",
-                        "destination": "?any", "toward": "?str:pile|street|neighbor|pool|lawn|bed", "level": {"type": "bool", "default": False}, "collect": "?entity",
+                        "destination": "?any", "cell": "?cell", "toward": "?str:pile|street|neighbor|pool|lawn|bed",
+                        "level": {"type": "bool", "default": False}, "collect": "?entity",
                         "method": "?str:rake|hand", "grade": "?str:away|toward|flat"},
         duration=20.0, energy=0.03, category="physical", noise_db=tool_noise, noise=0.05,
-        doc="Rake or blow: leaves/clippings on a lawn area into a pile (destination = tarp, existing pile, lawn patch [c,r], or 'street'), granules/sod off hardscape back onto the lawn, "
+        doc="Rake or blow: leaves/clippings on a lawn area into a pile (destination = tarp, existing pile or 'street'; "
+            "cell = lawn patch [c,r]), granules/sod off hardscape back onto the lawn, "
             "leaves off a walkway/deck/patio surface (toward=pile|lawn|street|pool, collect=bag/pile), soil level on a bed or lawn (level=true, grade=away|toward|flat relative to the house wall), method=hand to pick leaves out of a bed or clippings off a hedge top, or stir a fire pit's ash.")
 def rake(ctx):
     w = ctx.w
@@ -1687,7 +1713,7 @@ def rake(ctx):
             n = L.mark_raked(ctx, target, ctx.args.get("area"))
             ctx.spend(n * 15.0)
             return "Raked {} patches (soil exposed for seed)".format(n)
-        dest = ctx.args.get("destination")
+        dest = ctx.args.get("destination") or ctx.args.get("cell")
         if isinstance(dest, str) and dest not in ("street",) and dest not in w.s["entities"]:
             raise ActionError("Unknown destination " + dest, "argument")
         if ctx.args.get("toward") == "street":
@@ -1865,6 +1891,8 @@ def overseed(ctx):
     rec = target_record(ctx)
     require(C.is_type(rec, "lawn"), "Overseed a lawn", "argument")
     spreader = get_tool(ctx, {"spread"}, entity_param(ctx, "tool"), required=False)
+    if spreader and w.ent(spreader).get("tool_kind") != "spreader":
+        spreader = None                         # a hand scoop spreads from the bag
     source = spreader or entity_param(ctx, "seed")
     require(source is not None, "Hold a loaded spreader or a seed bag", "resource")
     if not spreader:
@@ -1875,6 +1903,8 @@ def overseed(ctx):
     require(kind == "grass_seed" or (spreader and C.realistic(ctx)), "Load grass seed first", "precondition")
     total = 0.0
     for i in range(int(ctx.args["passes"])):
+        if i and supply_kg(w.ent(source)) <= 0.001:
+            break                               # it ran out on the pass before
         total += float(json.loads(granular_apply(ctx, source, target, ctx.args.get("rate_g_m2"), ctx.args.get("area"), None, None)).get("grams", 0.0))
     return json.dumps({"grams": round(total, 1)}, sort_keys=True)
 
@@ -1885,6 +1915,18 @@ def overseed(ctx):
 SPREADER_G_PER_DIAL = {"grass_seed": 3.75, "lime": 5.0, "lawn_fertilizer": 3.35, "ice_melt_pet_safe": 4.0, "rock_salt": 5.0, "sand": 15.0}
 
 
+GRANULE_KG_L = 0.6          # bulk density of granules sold by the liter
+
+
+def supply_kg(record):
+    """Kilograms of granules left in a spreader's hopper or in a bag (sold by the kilogram or by the liter)."""
+    if record.get("tool_kind") == "spreader":
+        return float((record.get("hopper") or {}).get("kg", 0.0))
+    product = C.pinfo(record)
+    qty = float(product.get("qty", 0.0) or 0.0)
+    return qty if product.get("unit", "kg") == "kg" else qty * GRANULE_KG_L
+
+
 def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
     """Apply granular material from source to dest. Returns JSON string with grams/liters."""
     w = ctx.w
@@ -1892,6 +1934,7 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
     drec = w.ent(dest)
     spreader = srec.get("tool_kind") == "spreader"
     if spreader:
+        require(ctx.holding(source), "Hold the spreader by its handle to push it", "precondition")
         hopper = dict(srec.get("hopper") or {})
         require(hopper.get("kind") and float(hopper.get("kg", 0.0)) > 0.01, "The spreader hopper is empty", "resource")
         pinfo = dict(hopper.get("product") or {"kind": hopper.get("kind")})
@@ -1913,7 +1956,10 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
         C.stat(w, "unknown_product_applied")
     if C.is_type(drec, "lawn"):
         require(per_pass is not None, "Give rate_g_m2 (or use a spreader with its dial set)", "argument")
-        grams = L.granular_lawn(ctx, dest, area, pinfo, float(per_pass), "hand" if method == "hand" else "spreader", edge_guard, None)
+        have_kg = supply_kg(srec)
+        require(have_kg > 0.001, "There is nothing left in it", "resource")
+        grams = L.granular_lawn(ctx, dest, area, pinfo, float(per_pass), "hand" if method == "hand" else "spreader",
+                                edge_guard, have_kg * 1000.0)
         consume_product(ctx, source, spreader, grams / 1000.0)
         if kind in ("lawn_fertilizer", "lime"):
             from . import weather
@@ -1930,10 +1976,8 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
         return json.dumps({"grams": round(grams, 1)}, sort_keys=True)
     if C.is_type(drec, "broadcast_spreader"):
         require(not spreader, "Pour from the bag into the spreader", "argument")
-        kg = float(ctx.args.get("amount_kg") or min(float(pinfo.get("qty", 0.0)), float(drec.get("hopper_max_kg", 18.0))))
-        require(kg > 0, "Give amount_kg", "argument")
-        have = float(pinfo.get("qty", 0.0)) if pinfo.get("unit", "kg") == "kg" else float(pinfo.get("qty", 0.0)) * 0.6
-        kg = min(kg, have)
+        kg = min(float(ctx.args.get("amount_kg") or drec.get("hopper_max_kg", 18.0)), supply_kg(srec))
+        require(kg > 0, "There is nothing left in it", "resource")
         hopper = dict(drec.get("hopper") or {})
         if C.realistic(ctx):
             # what is left in the hopper is not visible (hopper.kind is hidden), so a part-filled hopper is refused
@@ -1950,19 +1994,22 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
     if C.is_type(drec, "garden_bed"):
         thick = thickness_cm if thickness_cm is not None else (ctx.args.get("thickness_cm"))
         require(thick is not None, "Give thickness_cm for a layer on a bed", "argument")
-        sw, sd = (drec.get("surface_size_m") or (drec.get("size_m") or [3.0, 1.0])[:2])[:2]
-        box = ctx.args.get("area") if isinstance(ctx.args.get("area"), list) else [0.0, 0.0, float(sw), float(sd)]
-        need = (float(box[2]) - float(box[0])) * (float(box[3]) - float(box[1])) * float(thick) * 10.0
+        box = Gd.bed_box(drec, ctx.args["area"] if isinstance(ctx.args.get("area"), list) else None)
+        need = (box[2] - box[0]) * (box[3] - box[1]) * float(thick) * 10.0
         got = Gd.draw_material(ctx, source, need)
         require(got >= need * 0.5, "Not enough material", "resource")
-        Gd.layer_material(w, dest, kind, float(thick) * got / max(1e-6, need), float(clearance_cm if clearance_cm is not None else ctx.args.get("clearance_cm") or 0.0), box,
-                          True, key="compost_layer" if kind in ("compost", "topsoil", "garden_soil") else "mulch")
-        values = {"layer_kind": kind, "layer_cm": round(float(thick), 2)}
+        key = "compost_layer" if kind in ("compost", "topsoil", "garden_soil") else "mulch"
+        laid_cm = float(thick) * got / max(1e-6, need)
+        bare_cm = float(clearance_cm if clearance_cm is not None else ctx.args.get("clearance_cm") or 0.0)
+        used_l = Gd.layer_material(w, dest, kind, laid_cm, bare_cm, box, True, key=key)
+        values = {"layer_kind": kind, "layer_cm": round(laid_cm, 2)}
         if drec.get("lean_bed") and kind == "compost":
             values["compost_on_lean_bed"] = True
             C.stat(w, "wrong_bed_amended")
         if kind in ("compost", "topsoil", "garden_soil"):
-            values["compost_cm"] = round(float(drec.get("compost_cm", 0.0)) + float(thick), 2)
+            grid = w.ent(dest)[key]             # the mean depth over the whole bed, not the depth where it was spread
+            bed_l = len(grid["depth_cm"]) * float(grid["cell_m"]) ** 2 * 10.0       # liters in one centimeter of it
+            values["compost_cm"] = round(float(drec.get("compost_cm", 0.0)) + used_l / bed_l, 2)
             w.mut(dest)["compost_cm"] = values["compost_cm"]
         C.set_status(w, dest, **values)
         ctx.spend(need * 1.5)
@@ -1980,11 +2027,12 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
 def _spreader_deice(ctx, spreader, dest, rate, pinfo):
     w = ctx.w
     area = Y.surface_area(w, dest)
-    grams = rate * area
+    have_kg = supply_kg(w.ent(spreader))
     kind = pinfo.get("kind")
     if C.realistic(ctx) and not (kind in ("rock_salt", "ice_melt_pet_safe", "calcium_chloride", "sand") or pinfo.get("deicer")):
         # what is in the hopper is not visible (hopper.kind is hidden): a non-de-icer is spread on the paving all the
         # same -- it melts nothing, is wasted and, for a garden chemical, counts as misuse
+        grams = min(rate * area, have_kg * 1000.0)
         consume_product(ctx, spreader, True, grams / 1000.0)
         C.stat(w, "wrong_product_on_paving")
         if pinfo.get("garden_chemical") or kind in ("lawn_fertilizer", "lime", "herbicide", "insecticide"):
@@ -1992,14 +2040,15 @@ def _spreader_deice(ctx, spreader, dest, rate, pinfo):
         C.set_status(w, dest, wrong_product=kind)
         ctx.spend(area * 3.0)
         return grams
-    temp = C.spawn(w, "garden_product", "robot", eid=w.new_id("scoop_load"), relation="held", product=dict(pinfo, qty=grams / 1000.0 + 0.001, unit="kg"), mass_kg=0.01)
+    temp = C.spawn(w, "garden_product", "robot", eid=w.new_id("scoop_load"), relation="held",
+                   product=dict(pinfo, qty=have_kg, unit="kg"), mass_kg=0.01)
     w.mut(temp).pop("held_hand", None)
     try:
         out = Y.deice(ctx, dest, temp, rate)
     finally:
         if temp in w.s["entities"]:
             w.destroy(temp)
-    consume_product(ctx, spreader, True, grams / 1000.0)
+    consume_product(ctx, spreader, True, out / 1000.0)
     return out
 
 
@@ -2030,7 +2079,7 @@ def consume_product(ctx, source, spreader, kg):
         m["product"]["qty"] = round(max(0.0, float(pinfo.get("qty", 0.0)) - kg), 4)
         m["mass_kg"] = round(max(0.05, float(rec.get("mass_kg", 1.0)) - kg), 3)
     else:
-        Gd.draw_material(ctx, source, kg / 0.6)
+        Gd.draw_material(ctx, source, kg / GRANULE_KG_L)
 
 
 def fill_container(ctx, source, dest, pinfo, plant=None):
@@ -2042,15 +2091,18 @@ def fill_container(ctx, source, dest, pinfo, plant=None):
         cap = float(drec.get("rows", 6)) * float(drec.get("cols", 12)) * float(drec.get("cell_l", 0.05))
         frac = float(ctx.args.get("fill_frac") or 0.95) if "fill_frac" in ctx.args else 0.95
         medium = dict(drec.get("medium") or {})
-        need = max(0.0, (frac - float(medium.get("fill_frac", 0.0))) * cap)
+        have = float(medium.get("fill_frac", 0.0)) * cap
+        need = frac * cap - have
+        require(need > 1e-6, "The tray is filled that far already", "precondition")
         got = Gd.draw_material(ctx, source, need)
+        require(got > 1e-6, "Not enough material", "resource")
         params = medium_params(kind)
         m = w.mut(dest)
         md = m.setdefault("medium", {})
-        md["kind"] = kind
-        md["fill_frac"] = round(float(medium.get("fill_frac", 0.0)) + got / max(1e-6, cap), 4)
-        premoist = ctx.args.get("premoisten")
-        md["moisture"] = round(theta_for(0.85, kind) if premoist else params["wilt"] * 1.2, 4)
+        md["kind"] = kind if got >= have else medium.get("kind")            # what most of the cells hold
+        md["fill_frac"] = round((have + got) / max(1e-6, cap), 4)
+        theta = theta_for(0.85, kind) if ctx.args.get("premoisten") else params["wilt"] * 1.2
+        md["moisture"] = round((float(medium.get("moisture", 0.0)) * have + theta * got) / (have + got), 4)
         md["moisture_top"] = md["moisture"]
         md["compaction"] = float(md.get("compaction", 0.25) or 0.25)
         tray_status(w, dest)
@@ -2280,6 +2332,28 @@ def clear_grate(ctx):
 # ---------------------------------------------------------------------------
 # securing things outdoors
 
+def lift_onto(ctx, thing, support):
+    """The robot lifts `thing` (from its hands or from within reach) to set it on or in `support`: never into itself,
+    and by core pick_up's rules for its hands and its strength."""
+    from ..core import LIFT_NO_HAND, release_from_hands, take_hold
+    w = ctx.w
+    require(support != thing and support not in w.descendants(thing), "Cannot place an object inside itself",
+            "argument")
+    if ctx.holding(thing):
+        release_from_hands(w, thing)
+    else:
+        rec = ctx.obj(thing, touch=True)
+        require(rec.get("portable"), "It is fixed in place or too large to lift", "capability")
+        take_hold(ctx, thing, ctx.lift_plan(thing), LIFT_NO_HAND)
+
+
+def pinnable(record):
+    """A sheet whose edges can be pinned to the ground: a plant cover, a tarp, a fitted cover or other cloth."""
+    return (record.get("category") in ("plant_cover", "tarp", "cover", "picnic_blanket", "textile")
+            or "picnic_blanket" in record.get("tags", [])
+            or bool(record.get("fabric_item")))
+
+
 SECURE_METHODS = "strap|release|tie|tie_down|weight|stake|pin|anchor|water_bags|recess|lay_down|stack|prop|close_lid|flag|cover_top|wrap|bundle"
 
 
@@ -2363,12 +2437,11 @@ def secure_outdoor(ctx):
         # realistic: lifting tells only light/medium/heavy, so only an obviously light thing is refused; a too-light
         # weight that feels "medium" is put on and simply holds less (secured rating, umbrella base mass)
         require(float(brec.get("mass_kg", 0.0)) >= (0.5 if C.realistic(ctx) else 2.0), "That is too light to be ballast", "precondition")
-        from ..core import release_from_hands
-        release_from_hands(w, dest)
+        lift_onto(ctx, dest, target)
         bm = w.mut(dest)
         bm["location"], bm["relation"] = target, "on" if rec.get("surface") else "attached"
         bm["ballast"] = True
-        for key in ("pos", "spos", "held_hand"):
+        for key in ("pos", "spos", "held_hand", "held_grip"):
             bm.pop(key, None)
         if C.is_type(rec, "umbrella_base"):
             for uid in C.find_types(w, ["patio_umbrella"], room=C.room_of(w, target)):
@@ -2390,6 +2463,7 @@ def secure_outdoor(ctx):
         if rec.get("category") == "plant_cover":
             m["pinned"] = True
     elif method == "pin":
+        require(pinnable(rec), "Pin the edges of a plant cover, a tarp or a cloth", "argument")
         m = w.mut(target)
         m["pinned"] = True
         m["fastened"] = True
@@ -2433,10 +2507,11 @@ def secure_outdoor(ctx):
         require(dest is not None and rec.get("stackable", rec.get("category") == "seat"), "Stack it onto a like item (destination=...)", "argument")
         drec = w.ent(dest)
         require(drec.get("type") == rec.get("type"), "Stack chairs onto the same kind of chair", "precondition")
+        ctx.obj(dest, touch=True)
+        lift_onto(ctx, target, dest)
         m = w.mut(target)
-        rid = C.room_of(w, dest)
         m["location"], m["relation"] = dest, "on"
-        for key in ("pos", "spos"):
+        for key in ("pos", "spos", "held_hand", "held_grip"):
             m.pop(key, None)
         C.secure(m, "stacked", float(drec.get("mass_kg", 4.0)) * C.G)
         dm = w.mut(dest)
@@ -2445,6 +2520,7 @@ def secure_outdoor(ctx):
         require(C.is_type(rec, "furniture_cover"), "Prop a cover's center", "argument")
         w.mut(target)["propped"] = True
     elif method == "close_lid":
+        require(rec.get("openable") or rec.get("lid_open") is not None, "It has no lid to latch", "argument")
         m = w.mut(target)
         if rec.get("openable"):
             m["open"] = False

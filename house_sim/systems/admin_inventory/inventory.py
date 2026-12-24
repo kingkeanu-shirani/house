@@ -465,6 +465,8 @@ def write_list(ctx):
         need_tool(ctx, "write", None, "Hold a pen to write the list")
     else:
         require(w.robot.get("network", True), "No network for the shared list app", "resource")
+        if location:
+            ctx.obj(location)       # accepted unseen, it told that a thing seen earlier still exists
     lists = household(w).setdefault("lists", {})
     key = slug(name)
     entry = _new_list(medium, location)

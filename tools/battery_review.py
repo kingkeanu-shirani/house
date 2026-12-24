@@ -638,6 +638,7 @@ def _find_escape(priced, policy):
 
 
 def cmd_list(args):
+    from house_sim.tasks import escapes
     rows, missing = [], 0
     for spec, source in load_specs(args.spec_file):
         if spec.get("schema") != 4 or (args.domain and domain_of(source) != args.domain):
@@ -646,7 +647,7 @@ def cmd_list(args):
         record, _ = _evidence(args, spec)          # a stale record counts as none
         missing += record is None
         priced = _priced(spec, record, args)
-        exempt = [e.get("item") for e in priced.get("escapes") or () if e.get("key") in ("battery_exempt", "mustpass_exempt")]
+        exempt = [e.get("item") for e in priced.get("escapes") or () if e.get("key") in escapes.LIMITED_KEYS]
         states, flips = exemption_states(record, exempt)
         for key in flips:
             rows.append({"catalog_id": cid, "policy": key, "key": "family_flip", "points": 0, "category": None,

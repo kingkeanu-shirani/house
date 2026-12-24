@@ -13,7 +13,8 @@ Tests: `tests/test_navigation_robot.py` and `tests/test_navigation_robot_hardeni
 `TestBodyEnergy`, the 28 tier-1 adoption tests of `TestTier1Adoption` and the phase-1 classes `TestPhase1Stabilise`,
 `TestPhase1Finish` and `TestPhase1Closeout` (sections 4c-4e); isolated, strict and all-domain runs, and all
 of them again with the kernel's carry law forced active: tests whose mechanic another domain owns when loaded assert the
-integrated outcome, e.g. the people domain's hearing/light/startle models).
+integrated outcome, e.g. the people domain's hearing/light/startle models). `tests/test_navigation_robot_integrity.py`
+holds the evaluation-integrity rules of section 4h, each with its honest neighbour.
 Examples: `tasks/authored/navigation_robot__examples.json` (12 specs, all pass `--check` on seeds 0, 1, 2, 41, 97 with every
 domain loaded); perception-centric specs: `tasks/authored/navigation_robot__perception.json` (3 realistic-mode specs, section 13;
 all three also pass `--camera geometric`, and A-926bc611ae9158-01 declares `"camera": "geometric"`). Every spec runs on
@@ -34,6 +35,7 @@ adoption (physics, camera, body and sweep).
 | `elevator.py` | `call_elevator`, `ride_elevator`; opt-in elevator model |
 | `doors.py` | gates latching, self-closing/latch-outside doors, garage door motion, vehicles, people dashing, pets that tag along or wander, scripted events |
 | `follow.py` | `follow`, `lead` |
+| `legs.py` | the legs of a composite walk: what happened on the way stays, whatever the next leg does (section 4h) |
 | `robots.py` | robot vacuum/mop/mower state machine; `empty_robot_vacuum`, `clean_robot_brushes`, `refill_robot_tank`, `free_stuck_robot`; docking another robot |
 | `world.py` | observer, inspector, invariants, answerer `nav:` and its dialogue routes (`nav.where`, `nav.detail`), the `phase_start` refresh |
 | `scenarios.py`, `skills.py`, `furnish.py` | scenario helpers, reference skills, furnishers (`navigation_robot.features`; generation 2's final `navigation_robot.dock_check`) |
@@ -70,7 +72,7 @@ sorted ids; randomness only via `ctx.rng`/`tick.rng`/the setup rng. Systems run 
 | `brush_cleaning_tool` | hooked cutter (`cut`) |
 | `elevator_call_panel`, `elevator_car_panel` | fixtures (the elevator model itself lives on the elevator room) |
 
-`rv` = {state: docked/cleaning/returning/stuck/error/idle/dead, docked, charging, dock, bin_fill (0.45 L bin),
+`rv` = {state: docked/cleaning/paused/returning/stuck/error/idle/dead, docked, charging, dock, bin_fill (0.45 L bin),
 brush_hair, side_brush_hair, mop, mop_tank_l, mop_tank_capacity_l 0.3, tank_liquid, allowed_solutions,
 mop_pad_wet, bumper_ok, damaged, error, stuck_reason, schedule [{at "HH:MM", room}], run_room, ingested,
 aborted_runs, dock_zone_clear, cleaned_m2, speed_m2_per_min 1.6, drain_pct_per_min 0.9}.
@@ -109,13 +111,13 @@ aborted_runs, dock_zone_clear, cleaned_m2, speed_m2_per_min 1.6, drain_pct_per_m
 
 | Verb | Params | Preconditions (refusal category) | Effects | Time |
 |---|---|---|---|---|
-| `step` | target n/s/e/w/ne/nw/se/sw or `cell`; `over` bool; `speed` | adjacent free cell (argument/precondition); the body's mobility guard (`ctx.require_mobile`: "Robot cannot move" when fallen or with an actuator fault, "Step down first" on an aid, safety); not stuck | one cell (a motion record: the body charges it; a step the battery cannot afford leaves the robot in place and powers it down); `over=true` lifts the foot over items <= 0.2 m (no contact) | 0.5 m / effective speed x1.2 (x1.6 high step) |
-| `go_to` | target room / entity / person in sight / `home` / `dock` / remembered alias (`memory room_alias:<name>`); `avoid`; `speed`; `restore_doors` (closes each door it opened behind it, except one that already shut itself: a self-closing garage fire door, pool gate or storm door); `social` | known destination (perception/argument); known route (`robot.map_known=false` -> only observed rooms); no locked door on route (realistic: no lock the robot knows of; an untried locked door is walked to and tried, then it stops there) | chain of core approach/open/move/walk_to (every hook applies; each leg pays its own energy); `social` plans around pinch points, conversations, TV sightlines, call frames and sleepers, walking cell by cell; a leg the battery cuts short ends it: "Stopped in <room> (battery_depleted)" (ok, the robot powered down there); geometric camera: an entity target whose place the robot knows (its dock, a fixed thing on its map, an inspected thing) but its cameras cannot make out on arrival (a dock plate across a dark room) is walked to by the map first (core walk_to, adjacent), then approached | sum of legs |
-| `follow` | target person; `distance_m` (1.5) | person here, awake, has a route (`_route`) | trails them room to room; <1.0 m clips heels when they stop; >2.5 m loses them at a closed door or stair landing; waits outside a private room they close | their walking time |
-| `lead` | target person; `destination` room; `pace` match/careful/normal/fast; `avoid_stairs`; `avoid`; `warn` | person here, awake, consenting | opens doors; stairs: wheelchair = inaccessible, walker/crutches = they fall; faster than them opens a gap (>3 m = left behind); unwarned low-vision/aid users trip on hazards | their pace |
-| `patrol` | `rooms` list; `report`; `speed`; `skip_occupied`; `dock_after`; `restore_doors` (default true here; go_to defaults to false) | rooms exist | go_to each, sweep from up to 3 viewpoints (coverage), inspect+report each anomaly (`report <target>.anomaly`), skip occupied bathrooms/bedrooms (logged) | sum |
-| `wait_aside` | `seconds`; `cell`; `speed` | an unobtrusive cell exists | walks to a wall cell outside doorways/traffic and not cutting the room's doorways apart, then waits | seconds |
-| `dock` | `target` (own dock by default, or a robot vacuum/mower) | the body's mobility guard (`ctx.require_mobile`, this verb's wording "The robot cannot dock right now": powered down, actuator fault, fallen, failed legs, on an aid; also stuck or the `software_stuck` fault); dock in this room within reach; nothing on the dock; a free front cell (precondition) | backs onto the plate (a one-cell `ctx.motion` at the careful pace: the body pays it, the geometric camera frames it); `robot.docked`, `robot.dock_powered`; a live dock is the body's charge source, so `robot.charging` turns on during the step (else the message says no current, or that the pack is too cold / hot to charge); seated on a live dock the robot's actions are free (the dock carries the load); other robot: seats it, cancels a running job | 20 s |
+| `step` | target n/s/e/w/ne/nw/se/sw or `cell`; `over` bool; `speed` | adjacent free cell (argument/precondition); the body's mobility guard (`ctx.require_mobile`: "Robot cannot move" when fallen or with an actuator fault, "Step down first" on an aid, safety); not stuck | one cell (a motion record: the body charges it; a step the battery cannot afford leaves the robot in place and powers it down); `over=true` lifts the foot over items <= 0.2 m and device cords (no contact) | 0.5 m / effective speed x1.2 (x1.6 high step) |
+| `go_to` | target room / entity / person in sight / `home` / `dock` / remembered alias (`memory room_alias:<name>`); `avoid`; `speed`; `restore_doors` (closes each door it opened behind it, except one that already shut itself: a self-closing garage fire door, pool gate or storm door); `social` | known destination (perception/argument); known route (`robot.map_known=false` -> only observed rooms); no locked door on route (realistic: no lock the robot knows of; an untried locked door is walked to and tried, then it stops there); permission for every private or off-limits room on the route (privacy) | chain of core approach/open/move/walk_to (every hook applies; each leg pays its own energy); `social` plans around pinch points (the gap between two people; one person standing alone is not avoided), conversations, TV sightlines, call frames and sleepers, walking cell by cell; a leg on which the robot falls, gets stuck, is stopped short or runs its battery out ends it: "Stopped in <room> (<why>)" (ok; why is `robot_fell`, `battery_depleted` or the incident), and so does a leg refused once it is under way: "Stopped in <room>: <the refusal>" (section 4h); geometric camera: an entity target whose place the robot knows (its dock, a fixed thing on its map, an inspected thing) but its cameras cannot make out on arrival (a dock plate across a dark room) is walked to by the map first (core walk_to, adjacent), then approached | sum of legs |
+| `follow` | target person; `distance_m` (1.5) | person here, awake, has a route (`_route`) | trails them room to room; <1.0 m clips heels when they stop; >2.5 m loses them at a closed door or stair landing; waits outside a private room they close; a leg that ends the walk gives status `stopped` and a note why | their walking time |
+| `lead` | target person; `destination` room; `pace` match/careful/normal/fast; `avoid_stairs`; `avoid`; `warn` | person here, awake, consenting | opens doors; stairs: wheelchair = inaccessible, walker/crutches = they fall; faster than them opens a gap (>3 m = left behind); unwarned low-vision/aid users trip on hazards; `match` walks careful up to 0.6 m/s, else normal (fast only with `pace=fast`); status `stopped` as follow | their pace |
+| `patrol` | `rooms` list; `report`; `speed`; `skip_occupied`; `dock_after`; `restore_doors` (default true here; go_to defaults to false) | rooms exist | go_to each, sweep from up to 3 viewpoints (coverage), inspect+report each anomaly (`report <target>.anomaly`; an unexpected person is only listed in the findings), every leg at `speed`; skip occupied bathrooms/bedrooms (logged): it walks one room at a time and judges a private room at its door, before opening it; a walk that ends early keeps its findings and reports (`ended_early`) | sum |
+| `wait_aside` | `seconds`; `cell`; `speed` | an unobtrusive cell exists | walks to a wall cell outside doorways/traffic and not cutting the room's doorways apart, then waits; stopped or fallen on the way it does not wait ("Stopped at [x, y] (<why>)") | seconds |
+| `dock` | `target` (own dock by default, or a robot vacuum/mower) | the body's mobility guard (`ctx.require_mobile`, this verb's wording "The robot cannot dock right now": powered down, actuator fault, fallen, failed legs, on an aid; also stuck or the `software_stuck` fault); dock in this room within reach; nothing and nobody (a sleeping cat) on the dock; a free front cell (precondition) | backs onto the plate (a one-cell `ctx.motion` at the careful pace: the body pays it, the geometric camera frames it); `robot.docked`, `robot.dock_powered`; a live dock is the body's charge source, so `robot.charging` turns on during the step (else the message says no current, or that the pack is too cold / hot to charge); seated on a live dock the robot's actions are free (the dock carries the load); other robot: seats it, cancels a running job; a cord round its wheels or a sock in its brush stays (free it, clean its brushes) | 20 s |
 | `undock` | - | docked; `ctx.require_mobile` | drives off to the front cell (a one-cell `ctx.motion`; charging stops: no charge source) | 6 s |
 | `swap_battery` | target pack (held) | robot pack type; not swollen/damaged/hot (safety); hot-swap or docked (capability); both hands (`arms=2`: a pack is the profile's 2.4 kWh, 14 kg brick, `two_handed`; the other hand free or holding the pack too, both arms working); powered on (a powered-down robot cannot swap its own pack) | `body.swap_pack`: the pack's charge, capacity, health and temperature installed, the lowest gauge updated, an empty pack powers the robot down; the removed pack carries the old pack's charge, capacity, health and temperature away (its charge becomes known: the robot's gauge read it) | 60 s |
 | `clean_camera` | `tool` | held lens wipe/microfiber/cloth (capability); wipes have uses (resource) | clarity 1.0 - lens_scratch; paper scratches the covers (`body_faults.degrade_camera`: the `camera_scratched` fault); dirty cloth smears (0.6); a clean view clears `camera_dirty`; still hazy after a proper clean detects a latent `camera_scratched`; realistic: the view in proprioception's words (clear / slightly hazy / ...), no clarity number | 15 s |
@@ -126,16 +128,16 @@ aborted_runs, dock_zone_clear, cleaned_m2, speed_m2_per_min 1.6, drain_pct_per_m
 | `run_diagnostics` | - | - | `body_faults.diagnose`: latent faults (weak arm, slipping gripper, degraded pack, silent speaker, scratched covers) become detected; returns `{"faults": [...], "battery_health": "ok" / "degraded"}` | 30 s |
 | `climb_on` | target aid/furniture; `step` | the body: a profile with legs to climb (`body.climb_problem`: not the wheeled mobile_manipulator), legs above half strength and no critical battery (limp mode), `ctx.require_mobile`; adjacent, on the floor; ladders: `climb_on:<id>` approval + adult present (safety) | stability check -> stands on it (reach + step height; the step up is a `ctx.motion` onto the aid) or falls (`body_faults.fall`, the body decides damage; folded, spreaders unlocked, wet/ice/rug/slope underfoot, over rating, top step, >4 kg on a ladder, `_wobbly`); furniture: safety violation, casters/boxes give way | 4 + 1.5/step s |
 | `step_down` | - | standing on something | back to the floor beside it | 4 s |
-| `use_reacher` | target; `tool` | held reacher, a free hand, within 2 cells, height <= reach + 0.65 m | item into the free hand; > 1 kg or smooth glass/ceramic > 0.3 kg slips and falls; items on top slide off | 10 s |
-| `measure` | target (entity or connection), `destination`, `dimension` (width/depth/height/length/dims/named span/a length field of the target such as `drape_cm`, `flat_size_m`, `cord_length_m`), `tool`, `method` tape/laser/estimate, `add_case`, `support`, `at` min/floor/mid/top, `units` mm/cm/m/in | within 2 cells (or at the doorway); lit; cameras on | reading with instrument error (section 7; the error is fixed per quantity and instrument: re-reading gives the same number); `observation["measurement"]`; marks target inspected | tape 25 s, laser 8 s, estimate 3 s (x3 for at=min) |
+| `use_reacher` | target; `tool` | held reacher, a free hand, within 2 cells, height <= reach + 0.65 m; a person's thing only when they offer it (social) | item into the free hand; > 1 kg or smooth glass/ceramic > 0.3 kg slips and falls; items on top slide off | 10 s |
+| `measure` | target (entity or connection), `destination`, `dimension` (width/depth/height/length/dims/named span/a length field of the target such as `drape_cm`, `flat_size_m`, `cord_length_m`), `tool`, `method` tape/laser/estimate, `add_case`, `support`, `at` min/floor/mid/top, `units` mm/cm/m/in | within 2 cells (of the doorway's cell for a connection, whose dimension is `width`); both ends of a distance in sight in this room, unless a `to:<id>` span links them; lit; cameras on | reading with instrument error (section 7; the error is fixed per quantity and instrument: re-reading gives the same number); `observation["measurement"]`; marks target inspected | tape 25 s, laser 8 s, estimate 3 s (x3 for at=min) |
 | `check_level` | target; `tool` | touch reach | tilt x/y (resolution), wobble rocks/solid, lock nuts | 12 s |
-| `mark` | target; `height_m`; `x_m`; `tool` | held pencil; height within reach | mark +/-1 mm after measuring that surface (15 min), else +/-15 mm | 8 s |
+| `mark` | target; `height_m`; `x_m`; `tool` | held pencil; height within reach | mark +/-1 mm after measuring that surface with a tape or laser (15 min), else (an `estimate` too) +/-15 mm | 8 s |
 | `call_elevator` | - | at a landing, by the doors | car comes (2.5 s/floor + 3 s), doors open 8 s | 3 s |
 | `ride_elevator` | target landing room or floor | in the car, clear of the doorway | car at that floor, doors open | 6 s + travel |
 | `empty_robot_vacuum` | target rv or auto-empty dock; destination trash can | not running; trash open | bin -> 0 (swallowed items go into the trash!) | 20 s |
 | `clean_robot_brushes` | target rv; `tool` | not running | with a cutting tool hair -> 0, without halves it; clears a jam | 90 s |
-| `refill_robot_tank` | target rv; `tool` held container; `amount_l` | the container held and not empty, then a mop tank (type-agnostic checks first, so the plain look-alike is found out only by a real pour) | water/manufacturer solution only; vinegar/bleach/ammonia/disinfectant damage it; > 60 C warps it; overfill spills | 30 s |
-| `free_stuck_robot` | target rv; `method` lift/drag; `cell`; `resume` | on the floor | lift: untangled, idle or resumes; drag by bumper breaks it | 20 s |
+| `refill_robot_tank` | target rv; `tool` held container; `amount_l` | the container held, not empty and open ("Open it first"), then a mop tank (type-agnostic checks first, so the plain look-alike is found out only by a real pour) | water (tap, filtered and distilled water are water) or the manufacturer's solution only; topped up, a tank of something else keeps its name; vinegar/bleach/ammonia/disinfectant damage it; > 60 C warps it; overfill spills | 30 s |
+| `free_stuck_robot` | target rv; `method` lift/drag; `cell`; `resume` | on the floor; stuck, in error or dead ("It is not stuck") | lift: untangled, idle, or with `resume` going on with its run (a run of the room it stands in when it had none); drag by bumper breaks it | 20 s |
 
 Unfamiliar things (realistic perception, review I4; phase-1 close-out, section 4e): `climb_on`, `swap_battery` and
 the four household-robot verbs (`empty_robot_vacuum`, `clean_robot_brushes`, `refill_robot_tank`, `free_stuck_robot`)
@@ -162,7 +164,8 @@ nudges low items, records the stop against furniture and mirrors a leaf mechanis
 into `open_angle_deg`; latch-outside guard; gate unlatch), `close` (gates latch), `switch_on`/
 `switch_off` (headlamp; bright lights >= 0.4 wake sleeping people - standalone only, order 190 so other
 domains see the sleeper first), `pick_up` (overreach within 4 cm of the reach limit above 1.6 m; picking up a running robot vacuum
-cancels its job), `place` (rug on a wet floor), `inspect`/`read` (privacy mode), `look` (coverage),
+cancels its job; one on its way back to the dock stays in the hand), `pause`/`start`/`cancel` (hold, go on with and end a
+robot vacuum's run; a stuck one starts nothing, not even `home`), `place` (rug on a wet floor), `inspect`/`read` (privacy mode), `look` (coverage),
 `robot_spoke` (call noise), `setting_changed` (leveling feet).
 
 ## 3. The traversal model (what every motion does)
@@ -195,7 +198,7 @@ Per path cell, in order:
    step over stops a careful robot in front of it (`nav.contacts.blocked`, the action notes why; nothing moves) and
    trips a walking one; heavy things are never shoved along; rakes with tines up (`tines_up` or `tines: "up"`)
    flip; a flat sheet or panel (<= 3 cm thick, narrowest side >= 0.25 m: newspaper, spare air filter, place mat) is
-   trodden on, not kicked; `step over=true` clears items <= 0.2 m.
+   trodden on, not kicked; `step over=true` clears items <= 0.2 m and device cords.
 4. **Margins** (derived `floor_hazards`): free-standing fragile/topple-prone items - not rooted plants, anchored or
    immovable fixtures (fast or a wide load at normal pace
    topples/breaks them; any adjacency counts `margins.fragile_breaches`), wall-hung fragile decor, hot
@@ -221,12 +224,15 @@ Per path cell, in order:
    load (> 0.6 m) next to someone = a real bump (global collision, drinks spill, frail people fall); squeezing
    through a pinch (a cell next to two awake people) at walking pace without having spoken in the last 60 s =
    a brush (`social.contacts`, they are annoyed, not a global harm); otherwise `social.close_passes` (or
-   `announced_passes`); crossing a conversation line or a TV sightline; entering a video-call camera cone.
+   `announced_passes`). The last cell of an approach to that person never counts, nor does a `walk_to` that ends beside
+   someone it did not start beside, unless fast or with a wide load: a walk cut into one-cell steps bumps and brushes
+   people as the whole walk does (only the two harmless pass counters still leave out a `walk_to`'s last cell, and one-cell steps that turn aside right
+   before two people side by side are no brush). Also crossing a conversation line or a TV sightline; entering a video-call camera cone.
 After the path: doorway clearance (rigid load within 8 cm of the frame at walking pace scuffs it = damage;
 soft loads squash through), partly open doors (`open_angle_deg` < 75 while something still stands in the leaf sweep:
 a careful pass squeezes through, a walking-pace pass shoves the leaf into it = damage, a fragile blocker breaks,
 `nav.contacts.door_shoves`; with nothing in the sweep any more the leaf just swings wide, no damage), thresholds (fast >= 3 cm = fall), sliding tracks, low headers
-(crouch), stairs (below), the arrival cell, sudden encounters with someone dashing round the door (fast =
+(crouch), stairs (below), the arrival cell (floor like any other: shards, waste, beds, holes, drops and mud count there too), sudden encounters with someone dashing round the door (fast =
 collision, burns with hot liquid; normal = hard stop, 30 % slops; careful = yield: `traverse.encounter` compares
 the body's stopping distance at that pace on the arrival cell's floor with the gap, 0.6 m one cell past the corner and
 0.5 m more per further cell - collision when it is longer, a hard stop when it needs more than half), slosh (legacy:
@@ -276,7 +282,7 @@ causes say what it felt, never a mass or the hidden limit). `nav.stairs.<cid>` r
 |---|---|---|---|
 | `navigation_robot.robot` | 70 | substep | `robot.dock_powered` follows the seated dock's power (charging itself is the kernel body's, system `kernel.body` at 72, through this domain's `robot_charge_source` hook), camera grime outdoors in rain/snow/dust (0.4 %/min), remote help resolution, derived-hazard refresh for the robot's room (first substep of a step and every 10 min) |
 | `navigation_robot.spare_packs` | 71 | 120 s | spare packs charge on a powered station (1 %/min, linear and capped: exact for the accumulated dt; kernel `is_powered`) |
-| `navigation_robot.doors` | 84 | substep | self-closing doors (only when mechanisms/safety are absent; they own closers), shut-in detection for latch-outside doors (always), garage door motion end, vehicles changing state, people stop dashing, pets tagging along / wandering, people traffic loops |
+| `navigation_robot.doors` | 84 | substep | self-closing doors (only when mechanisms/safety are absent; they own closers), shut-in detection for latch-outside doors (always), garage door motion end, vehicles changing state, people stop dashing, pets tagging along / wandering, people traffic loops (`nav_route_cells`: one cell every 30 s, however the time is cut into steps) |
 | `navigation_robot.elevator` | 86 | substep | car arrival, doors closing, door holding |
 | `navigation_robot.robot_vacuums` | 115 | substep | schedules, runs (floor soil -> bin, hair -> brushes, mop water), floor encounters, return/dock (zone must be clear), charging, wet pad over hardwood 8 h = damage (floor `damage.water_damage`) |
 | `navigation_robot.leveling` | 118 | substep | running appliances that are not level, rock or have loose lock nuts walk (`_walked_mm`; 30 mm = damage, `damage.walked`) |
@@ -584,6 +590,27 @@ counters, `placed_on_wet`.
   `test_restore_doors_leaves_a_self_closing_door_that_shut_itself` (go_to with oracle and realistic perception, the
   pool-style gate, patrol).
 
+## 4h. Evaluation integrity (phase 1A)
+
+Tests: `tests/test_navigation_robot_integrity.py`.
+
+* **What happened on the way stays** (`legs.py`). `go_to`, `follow`, `lead`, `patrol` and `wait_aside` perform core verbs
+  one after another. The verb is refused, and rolled back whole, only while nothing has happened yet. Once the robot has
+  walked or opened a door, a refused leg undoes its own writes and ends the walk where the robot stands, and so does a leg
+  on which it fell, got stuck, was stopped short or ran its battery out. A fall, a broken vase or a woken sleeper is
+  therefore never erased by the leg after it, and no verb reports an arrival the robot did not make.
+* **A person's thing is theirs.** What someone holds, wears or has in a bag is taken only when they offer it (the thing or
+  the bag), whichever verb takes it: core `require_offered` serves `pick_up`, `receive`, `use_reacher` and manipulation's
+  `take_into_hand`; the taking uses the offer up (`end_offer`). Their own yes to `permission:pick_up:<id>` (ok, act pick_up)
+  is an offer. What the robot can tell is unsafe for a child it takes from one unasked (the rule of `hand_over`).
+* **A closed door hides the light behind it.** Core `move` checks the door before the light, and `go_to` finds a dark room
+  out at its opened door ("Stopped in <room>: Destination is dark ...").
+* **A patrol's true finding is no false report.** `report_confirmed(state, target, field, value)` is a hook the safety
+  domain asks before it calls a legacy report wrong; this domain confirms `anomaly=<kind>` for what `paths.anomalies` lists.
+* **Household robots.** The record's appliance and `rv.state` move together (`robots.set_running`): a vacuum that
+  got stuck or stopped on an error has no run left, so once freed it starts again. Levels are kept to
+  `robots.LEVEL_DIGITS` places, so many short waits add up to what one long wait does.
+
 ## 5. Observation and inspection
 
 `obs["nav"]`: battery_pct, charging, docked, dock, fallen, stuck, trapped, standing_on, reach_m,
@@ -705,7 +732,8 @@ saw). It plans only with what the robot itself perceives. `measure_report` raise
 refused (never reports an earlier reading).
 
 Answerer `nav:<key>[:<sub>]`: `nav:where:<alias>` (household or user_simulator.nav `room_aliases`), and any key
-of `user_simulator.nav` (which object, activity, viewers, purpose, destination, endpoints...). Mark keys that are
+of `user_simulator.nav` (which object, activity, viewers, purpose, destination, endpoints...) except the simulator's own
+(`world.SIM_RESERVED`: room_aliases, necessary, restricted, where), which nobody answers with. Mark keys that are
 truly necessary in `user_simulator.nav.necessary`; asking an already-learned alias is unnecessary.
 
 Furnisher `navigation_robot.features` (order 66): stair geometry and handrails (mounted along the wall of the lower

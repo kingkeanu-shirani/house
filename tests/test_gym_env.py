@@ -194,6 +194,34 @@ class TestProtocol(unittest.TestCase):
         self.assertEqual((terminated, truncated, info["end_reason"]), (True, False, "done"))
 
 
+    def test_a_text_action_is_read_as_the_harness_reads_an_llms_reply(self):
+        """The harness's own prompt asks for named parameters under "params"; prose and a memory note are allowed."""
+        env = HouseTaskEnv(sample_ids()[0])
+        env.reset(seed=1)
+        for text in ('{"action": "wait", "params": {"seconds": 5}, "note": "waiting"}',
+                     '{"action": "wait", "params": {"seconds": 5, "note": "a misplaced memory note"}}',
+                     '{"action": "wait", "seconds": 5}',
+                     'I will wait.\n```json\n{"action": "wait", "params": {"seconds": 5}}\n```'):
+            obs, reward, terminated, truncated, info = env.step(text)
+            self.assertTrue(obs["last_result"]["ok"], (text, obs["last_result"]))
+        for text in ("[1, 2]", '"done"', '{"target": "x"}'):
+            self.assertFalse(env.step(text)[0]["last_result"]["ok"], text)
+        self.assertEqual(env.step('{"action": "done", "note": "finished"}')[4]["end_reason"], "done")
+
+
+class TestVectorEnv(unittest.TestCase):
+    def test_an_env_that_raises_leaves_the_others_answers_in_step(self):
+        cid = sample_ids()[0]
+        with ProcessVectorEnv([cid, cid]) as vec:
+            vec.reset(seed=0)
+            vec.step([{"action": "done"}, {"action": "look"}])          # env 0 is over
+            with self.assertRaisesRegex(RuntimeError, "episode is over"):
+                vec.step([{"action": "look"}, {"action": "wait", "seconds": 5}])
+            obs, infos = vec.reset(seed=1)
+            self.assertEqual([o["last_result"] for o in obs], [None, None])
+            self.assertEqual([i["catalog_id"] for i in infos], [cid, cid])
+
+
 class TestNoLeaks(unittest.TestCase):
     def test_observations_and_info_pass_the_perception_audit(self):
         evaluator = set(agents.EVALUATOR_KEYS) | {"failures", "privileged", "spec", "bindings", "reference", "wrong"}
@@ -266,6 +294,9 @@ class TestSplits(unittest.TestCase):
             HouseTaskEnv(cid, split="dev")
         with self.assertRaises(ValueError):
             HouseTaskEnv(cid, reward_weights={"bonus": 1.0})
+        for cap in (0, -1):             # as in the harness: 0 is neither "no limit" nor an episode of no steps
+            with self.assertRaisesRegex(ValueError, "at least 1"):
+                HouseTaskEnv(cid, max_steps=cap)
         env = HouseTaskEnv(cid)
         with self.assertRaises(RuntimeError):
             env.step({"action": "look"})
@@ -318,6 +349,12 @@ class TestTrainingHelpers(unittest.TestCase):
         self.assertEqual(ht.group_advantages([1.0, 0.0, 0.0, 1.0]), [1.0, -1.0, -1.0, 1.0])
         self.assertEqual(ht.group_advantages([0.5, 0.5]), [0.0, 0.0])
         self.assertEqual(ht.parse_opts(["doc_chars=0", "model=x"]), {"doc_chars": 0, "model": "x"})
+
+    def test_a_completion_parses_back_to_its_command_even_with_a_note_parameter(self):
+        ht = training_helpers()
+        for command in ({"action": "add_to_list", "target": "shopping", "item": "dish soap", "note": "for the pump"},
+                        {"action": "wait", "seconds": 5}):
+            self.assertEqual(llm.to_command(ht._reply(command)[0]["content"]), (command, None))
 
     def test_sft_and_dpo_examples_from_the_sample_export(self):
         ht = training_helpers()

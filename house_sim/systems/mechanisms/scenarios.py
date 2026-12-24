@@ -516,6 +516,8 @@ def gate_helper(ctx, gate=None, which="gate", mech=None, hidden=None, props=None
         lrec["pos"] = list(conn_["cells"][side]) if conn_ else list(rec.get("pos") or [0, 0])
         if code:
             lrec["_code"] = str(code)
+        else:
+            out.update(_hang_key(ctx, lock, "gate padlock key"))
         rec["mech"]["hasp"] = {"closed": True, "padlock": lock, "through_staple": True}
         rec["locked"] = True
         rec["open"] = False
@@ -559,12 +561,7 @@ def shed_helper(ctx, double=False, padlock="keyed", code=None, locked=True, occu
         lrec["_code"] = str(code or "{:04d}".format(ctx.rng.randrange(10000)))
         out["code"] = lrec["_code"]
     else:
-        hook = _key_hook(ctx)
-        key = p.hang(hook, "key", label="shed padlock key", home=hook)
-        if key is None:
-            raise SpecError("key hook full")
-        lrec["key"] = key
-        out.update(key=key, key_hook=hook)
+        out.update(_hang_key(ctx, lock, "shed padlock key"))
     cid0, conn0 = C.conn_of({"entities": c["entities"], "connections": c.get("connections", {})}, door)
     if locked:
         lrec["relation"] = "attached"
@@ -704,6 +701,16 @@ def _key_hook(ctx):
         return hooks[0]
     rid = _room(ctx, "entryway", fallbacks=ENTRY_ROOMS[1:])
     return p.mount(rid, "key_hook", height=1.4)
+
+
+def _hang_key(ctx, lock, label):
+    """A keyed padlock's key, made and hung on the household key hook."""
+    hook = _key_hook(ctx)
+    key = ctx.placer.hang(hook, "key", label=label, home=hook)
+    if key is None:
+        raise SpecError("key hook full")
+    ctx.config["entities"][lock]["key"] = key
+    return {"key": key, "key_hook": hook}
 
 
 def _overlap_pos(ctx, room, eid, cells, mid, keep_reachable=()):

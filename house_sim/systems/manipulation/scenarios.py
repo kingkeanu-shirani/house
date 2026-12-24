@@ -8,7 +8,7 @@
   manipulation.seats         chairs around a table (spawning missing ones) for place-setting goals
   manipulation.hold_job / light_job / co_carry_job   cooperative work with a person
   manipulation.tangle        tangle cables/chains together
-  manipulation.clear_surface move everything off a surface onto the floor nearby (clean setups)
+  manipulation.clear_surface take everything on a surface (and all it holds) out of the house (clean setups)
   manipulation.demonstration a person shows the steps once (observation 'demonstration')
   manipulation.free_cell     floor spot(s) for a footprint (kernel keep_access rule, outside door clearance)
   manipulation.clear_target  a straight, unobstructed push/drag target for a floor item
@@ -27,10 +27,6 @@ def _section(cfg):
     sec.setdefault("goals", {})
     sec.setdefault("jobs", {})
     return sec
-
-
-def _state(ctx):
-    return ctx.state()
 
 
 @scenario_helper("manipulation.goal")

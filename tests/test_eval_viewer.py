@@ -28,6 +28,7 @@ from house_sim.eval import viewer  # noqa: E402
 from house_sim.generator import generate_house  # noqa: E402
 from house_sim.kernel import replays  # noqa: E402
 from house_sim.kernel.engine import HouseEnv  # noqa: E402
+from house_sim.tasks import perceive  # noqa: E402
 
 EXPLORE_TASK = {"instruction": "Explore the house and look around.", "catalog_id": "custom",
                 "success": [{"path": "robot.room", "op": "eq", "value": "nowhere"}],
@@ -659,6 +660,53 @@ class ViewerTests(unittest.TestCase):
         self.assertNotIn("1", marks)
         page = viewer.render_html(data)
         self.assertIn(".mk.time", page)
+
+    def test_a_declared_end_and_a_fast_forwarded_wait_re_run_as_recorded(self):
+        """The finish record of a verified or schema-4 harness episode was sent to env.step as an unknown action, and a
+        fast_forward record ran as a plain fine-tick wait: both good replays were flagged as diverged."""
+        env = HouseEnv(generate_house(5), dict(EXPLORE_TASK), 5, perception="realistic", trace=True)
+        env.step("look")
+        env.fast_forward(20000)
+        env.finish()
+        path = self.tmp / "finished.json"
+        env.save_replay(path)
+        HouseEnv.replay(path)
+        data = viewer.build_viewer_data(path)
+        self.assertEqual(data["meta"]["warnings"], [])
+        self.assertEqual([(s["a"], s["ok"], s.get("dv")) for s in data["steps"]],
+                         [("look", True, None), ("wait", True, None), ("finish", True, None)])
+        self.assertEqual(len(data["pframes"]), 4)
+
+    def test_a_refused_command_that_cannot_be_stored_is_exported(self):
+        env = HouseEnv(generate_house(5), dict(EXPLORE_TASK), 5, perception="realistic", trace=True)
+        env.step("speak", text="Done \ud83d")
+        env.step("remember", "x", value=float("nan"))
+        path = self.tmp / "cut.json"
+        env.save_replay(path)
+        page = viewer.export_viewer(path, self.tmp / "cut.html").read_text(encoding="utf-8")
+        self.assertIn("Done \\ud83d", page)
+
+    def test_a_schema_4_harness_log_re_runs_from_its_saved_replay(self):
+        """Its replay ends with a finish record the command log does not list, and its claims are judged on the
+        observation log: the viewer dropped the replay for the first and diverged on the second."""
+        env = HouseEnv(generate_house(5), {"schema": 4, "success": [], "catalog_id": "T-viewer-finish-01"}, 5,
+                       perception="realistic", trace=True)
+        perceive.enable(env)
+        sent = {"action": "speak", "target": "", "destination": "", "text": "The book is broken."}
+        result = env.step(**sent)
+        env.finish()
+        folder = self.tmp / "finished_log"
+        folder.mkdir()
+        env.save_replay(folder / "x.replay.json")
+        log = {"format": "house-harness-log-v1", "catalog_id": "T-viewer-finish-01", "split": "dev", "seed": 5,
+               "seed_tag": "dev:5", "perception": "realistic", "replay": "x.replay.json", "done_declared": True,
+               "steps": [{"i": 1, "command": sent, "sent": sent, "sim_time_s": env.world.s["time_s"],
+                          "result": {k: result[k] for k in ("ok", "message", "category")}},
+                         {"i": 2, "command": {"action": "done"}, "done": True}]}
+        (folder / "x.json").write_text(json.dumps(log), encoding="utf-8")
+        data = viewer.build_viewer_data(folder / "x.json")
+        self.assertEqual(data["meta"]["warnings"], [])
+        self.assertEqual([(s["a"], s.get("dv")) for s in data["steps"]], [("speak", None), ("finish", None)])
 
     def test_notices_and_orders_are_time_marks(self):
         state = {"steps": 3, "event_log": [{"step": 3, "kind": "standing_order_fired", "order": 0},

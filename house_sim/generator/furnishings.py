@@ -354,16 +354,22 @@ def _bed_cell(config, bed, taken):
 @furnisher("gen.residents", order=103)
 def residents(config, rng, opts, registry):
     """Infants lie in their crib (asleep if their schedule says so); residents asleep at the start time lie in a bed of
-    their bedroom (in_bed, pos on a bed cell, as people.sleeper does). A sleeper without a bed is woken up (noted)."""
+    their bedroom (in_bed, pos on a bed cell, as people.sleeper does). A sleeper without a bed is woken up (noted).
+    People of an explicit list stay as given; only a listed infant whose record says nothing of where or how it is goes
+    to its crib."""
     if not gen2(opts):
         return
     people = config.get("people") or {}
+    asked = opts.get("residents")
+    listed = {item["id"]: item for item in asked} if isinstance(asked, list) else {}
     start = datetime.datetime.fromisoformat((config.get("clock") or {}).get("start"))
     idx = Index(config)
     taken = {}
     for pid in sorted(people):
         person = people[pid]
         infant = person.get("role") == "infant"
+        if pid in listed and (not infant or set(listed[pid]) & {"location", "pos", "in_bed", "awake", "posture"}):
+            continue
         if not infant and person.get("awake", True):
             continue
         home = person.get("home_room")

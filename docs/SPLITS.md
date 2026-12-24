@@ -188,7 +188,7 @@ root alone.
 * `is_test_seed(cid, seed)`: the seed is in the private range, or the private manifest lists it under any entry (a
   seed fixes the house). A manifest that exists but cannot be read raises an error rather than allowing the seed.
 * `guard_not_test(cid, seed)` raises `ValueError("test seed refused")`. `episodes()` calls it for every train and
-  dev seed, including explicit `seeds=`, and `build_episode()` calls it for non-test episodes.
+  dev seed, including explicit `seeds=`, and the harness (`run.guard_not_test`) for every non-test episode it runs.
 * `seed_tag(cid, seed, key=None)` returns `"dev:<seed>"`, `"train:<seed>"`, `"test:<12 hex>"`, or `"seed:<seed>"`
   for other public seeds.
   * The test tag is `HMAC-SHA256(key, "tag:<cid>:<seed>")[:12]`. A plain hash of a seed from a guessable range
@@ -207,7 +207,9 @@ episodes(split, specs, seeds_per_entry=None, seeds=None, perception=None, strict
 * `specs`: spec dicts, `candidate_records()`/`verified_specs(records=True)` records, or an authored file's
   `{"specs": [...]}`.
 * **train** gives `seeds_per_entry or 1` train seeds per entry. **dev** is described above. Explicit `seeds` override
-  both. The perception is the spec's own (`"oracle"` by default) unless `perception=` forces one.
+  both and must belong to the split (dev: `DEV_SEEDS` or `DEV_EXTRA`, train: the train range), else `ValueError`: a run
+  labelled dev never holds train houses, nor the reverse. The perception is the spec's own (`"oracle"` by default)
+  unless `perception=` forces one.
 * **test** requires the key (otherwise `SplitKeyMissing`) and the manifest (otherwise `ManifestMissing`, a
   `FileNotFoundError`). The manifest must have been built with this key.
   * Perception is always `"realistic"`; forcing `"oracle"` raises `ValueError`.
@@ -216,9 +218,10 @@ episodes(split, specs, seeds_per_entry=None, seeds=None, perception=None, strict
     were validated (spec hash). `strict=False` skips them.
   * `seeds_per_entry` truncates in manifest order.
   * Explicit `seeds` must be hidden seeds of that entry.
-* `build_episode(spec, episode)` returns `(config, task, oracle)`. It is `runner.build(spec, seed)` with
-  `task["instruction"]` replaced by the episode's phrasing, with placeholders bound. Run the episode with
-  `HouseEnv(config, task, seed, perception=episode["perception"], trace=False, observe_on_step=True)`.
+* The harness builds an episode with `run.episode_build(spec, seed, camera, perception)` and
+  `run.apply_phrasing(task, episode["phrasing"], bindings)`, and runs it with
+  `HouseEnv(config, task, seed, perception=episode["perception"], trace=False, observe_on_step=True)`
+  (docs/EVAL_HARNESS.md "Episode protocol").
 
 The harness must not write raw test seeds into results (use `seed_tag`). Note that `HouseEnv.save_replay` embeds the
 seed, so replays of test episodes are private files: the harness keeps them in
@@ -264,7 +267,7 @@ candidate_records(root=None, only=None)                                # read-on
   `tasks/`, `reports/` and `demos/` wholesale; the emulation ignores that step's own ignore patterns, so the audit
   stays conservative. You do not need setuptools installed, and setup.py is never executed.
 * `packaging_audit(root)` returns `{"sdist": [...], "wheel": [...], "reasons": {path: reason}}`, the private files
-  that would be packaged and why. `private_files_in_package(root)` returns the two lists only; both must be empty.
+  that would be packaged and why. Both lists must be empty.
   A packaged file counts as private:
   * **by name**: `split_key`, `test_manifest.json` or `test_phrasings.json`; anything under `results/`, or under a
     `.house_ai/` or `private_results/` directory at any depth; any path component containing `__PRIVATE`;

@@ -82,7 +82,7 @@ python3 -m house_sim --describe look                              # an action's 
 | Entries without a spec | 2,477 | 2,476 still to author, 1 blocked (its source text is truncated) |
 | Mechanics domains | 16 | plus `core`, in [house_sim/systems/](house_sim/systems) |
 | Actions | 427 | registered once every domain is loaded |
-| Object types | 2,043 | from 17 type files (core and the 16 domains) |
+| Object types | 2,042 | from 17 type files (core and the 16 domains) |
 | Verification seeds | 5 | 0, 1, 2, 41, 97 per spec, plus a schema-4 spec's coverage seeds; CI checks every spec on seed 41 |
 | Unit tests | ~6,500 | test methods in 111 `tests/test_*.py` files, plus 11 in the 6 `tests/slow_*.py` files (the slow set); each file runs normally and in strict mode |
 | Sample demos | 5 | replays on the held-out seed 701 ([demos/](demos)) |
@@ -191,7 +191,9 @@ each task on its five seeds. `--help` lists only simulator options: see [docs/EV
   ([docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md)). A Python script calling `run(workers=N)` needs the
   `if __name__ == "__main__":` guard; without it the run stops before it starts and names the guard.
 - **Leaderboard**: `reports/leaderboard.{md,csv,json,html}` with 95% bootstrap intervals and the top failure
-  categories. **Viewer**: one offline HTML page per episode: floor plan, room view, timeline, oracle and perceived views.
+  categories. "Every branch solved" stands next to the success rate: a task whose right answer depends on what the robot
+  finds counts only as far as the agent solved its hardest branch, so one fixed answer scores 0 there.
+  **Viewer**: one offline HTML page per episode: floor plan, room view, timeline, oracle and perceived views.
 - **Splits**: `train` (seeds 1,000,000 to 899,999,999), `dev` (0, 1, 2, 41, 97, plus published extras 3, 8, 13, 24,
   55) and a hidden `test` split. `python3 -m house_sim --split-info` shows the ranges and whether a key exists.
 
@@ -255,7 +257,8 @@ obs, reward, terminated, truncated, info = env.step({"action": "look"})
   trains decisions and judgement, not motor skills.
 - **Datasets** of SFT trajectories, preference pairs and critiques come from verified specs (train seeds by default,
   dev with `--split dev`, test refused). The export below takes about 20 s; without `--catalog-ids` it covers every
-  authored spec (many minutes, about 100 MB). The sample predates the code: expect stale-fingerprint warnings.
+  spec that verifies, a schema-4 one only when HARDENED (many minutes, about 100 MB). The sample predates the code:
+  expect stale-fingerprint warnings.
 
 ```bash
 python3 -m house_sim --export-dataset my_dataset --verify-now --catalog-ids T-089c40fb507289-01

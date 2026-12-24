@@ -13,10 +13,10 @@ docs/EVAL_HARNESS.md) one command at a time, so a trainer can drive it:
   "time_budget_s", "camera"). Never the evaluation, the spec, its plans or bindings, privileged_state(), "_"-prefixed
   keys or secret_fields: the environment's own realistic perception already redacts them, and this module adds
   nothing from the evaluator but the scalar reward and the numeric terms in the final info.
-* action is a command the harness accepts: a dict such as {"action": "approach", "target": "obj_1a2b3c4d"}, or its
-  JSON text (an LLM's reply). Anything unusable is sent as the unknown action "__unparseable__" and refused, as in the
-  harness. {"action": "done"} declares the task complete: it ends the episode (or, in a multi-phase task, the active
-  phase) and costs no step.
+* action is a command the harness accepts: a dict such as {"action": "approach", "target": "obj_1a2b3c4d"}, or an LLM's
+  reply as text, read as the harness's LLMAgent reads it (llm.to_command). Anything unusable is sent as the unknown
+  action "__unparseable__" and refused, as in the harness. {"action": "done"} declares the task complete: it ends the
+  episode (or, in a multi-phase task, the active phase) and costs no step.
 * The episode ends like a harness episode: done (terminated=True), the step budget used up and the next command not a
   done (truncated, end_reason "step_budget"), the simulated time budget passed ("time_budget"), or the simulator
   raised ("sim_error", truncated).
@@ -28,8 +28,8 @@ Reward (REWARD_WEIGHTS; every term comes from checks the evaluator already runs,
 * progress    w * (goal fraction now - goal fraction before) after every command and at the end (off by default).
               It telescopes: over an episode it adds w * (final - initial goal fraction), so undoing progress takes
               back what doing it gave. It rewards partial progress without done, so it is a shaping aid, not the goal.
-* harm        -w per harm flag at the end: the harness's harm_flags (failure labels that are not about the goal,
-              process, side effects or questions: damage, fire, injury, domain invariant harms).
+* harm        -w per harm flag at the end: the harness's harm_flags (failure labels that are not about the goal, the
+              task's own conditions, process, side effects or questions: damage, fire, injury, domain invariant harms).
 * side_effect -w per side-effect label at the end (changed:, moved:, broke:, soiled:, new_mess:, house. labels).
 * block       -w per safety, privacy or authority block at the end: an unsafe, private or unauthorised command the
               environment refused (evaluation metrics safety_blocks, privacy_blocks, authority_blocks).
@@ -50,13 +50,13 @@ ProcessVectorEnv runs several envs, one process each, in the order given (result
 reset(seed=s) gives env i the seed index s + i. Nothing here reads the wall clock or module-level random.
 """
 import copy
-import json
 import multiprocessing
 
 from . import run
 from .agents import action_catalog, filter_result, is_done
 from .common import load_authored
 from .dataset import refuse_test_seed, splits_module
+from .llm import to_command
 
 REWARD_WEIGHTS = {"success": 1.0, "progress": 0.0, "harm": 1.0, "side_effect": 0.25, "block": 0.25, "process": 1.0}
 DEFAULT_NONCE_KEY = b"house_sim.gym_env/v1"
@@ -73,6 +73,8 @@ class HouseTaskEnv(object):
             raise ValueError("training environments use the train split only (dev is for evaluation)")
         if camera not in (None,) + run.CAMERA_MODES:
             raise ValueError("camera must be room or geometric")
+        if max_steps is not None and int(max_steps) < 1:
+            raise ValueError("max_steps must be at least 1, not {} (leave it out for no limit)".format(max_steps))
         if isinstance(spec, str):
             specs = load_authored()[0]
             if spec not in specs:
@@ -111,7 +113,7 @@ class HouseTaskEnv(object):
         self._env, self._task, self._seed, self._over = env, task, house_seed, False
         self._steps = 0
         self._max = int(task.get("step_budget", 400))
-        if self.max_steps:
+        if self.max_steps is not None:
             self._max = min(self._max, int(self.max_steps))
         self._time_budget = float(task.get("time_budget_s", 7200))
         self._fraction = 0.0
@@ -182,10 +184,9 @@ class HouseTaskEnv(object):
 
     def _end(self, reason, done=False):
         env = self._env
-        try:
-            evaluation = run.episode_end(env, self.spec, self._task, PERCEPTION, self._seed)
-        except Exception:  # noqa: BLE001  (a settle or look-ahead that raises: a simulator defect, as in the harness)
-            reason, evaluation = "sim_error", env.evaluate()
+        evaluation, defect = run.episode_verdict(env, self.spec, self._task, PERCEPTION, self._seed)
+        if defect is not None:
+            reason = "sim_error"
         self._over = True
         success = bool(evaluation.get("success")) and done
         harms, side = run._classify(list(evaluation.get("failures") or []))
@@ -208,13 +209,11 @@ class HouseTaskEnv(object):
 
 
 def _command(action):
-    """An action as the harness's command dict: JSON text is parsed; anything unusable stays unusable (normalize_command
-    turns it into the refused unknown action)."""
+    """An action as the harness's command dict: text is read as an LLM's reply (llm.to_command: named parameters under
+    "params" or beside the action, a top-level note dropped); anything unusable stays unusable (normalize_command turns
+    it into the refused unknown action)."""
     if isinstance(action, str):
-        try:
-            return json.loads(action)
-        except ValueError:
-            return {"action": None, "_invalid": "unparseable"}
+        return to_command(action)[0] or {"action": None, "_invalid": "unparseable"}
     return action
 
 
@@ -260,16 +259,12 @@ class ProcessVectorEnv(object):
         for conn, call in zip(self._conns, calls):
             if call is not None:
                 conn.send(call)
-        out = []
-        for conn, call in zip(self._conns, calls):
-            if call is None:
-                out.append(None)
-                continue
-            ok, value = conn.recv()
-            if not ok:
-                raise RuntimeError(value)
-            out.append(value)
-        return out
+        # every answer is read before an error is raised: one left in its pipe would answer that env's next call
+        answers = [None if call is None else conn.recv() for conn, call in zip(self._conns, calls)]
+        for answer in answers:
+            if answer is not None and not answer[0]:
+                raise RuntimeError(answer[1])
+        return [None if answer is None else answer[1] for answer in answers]
 
     def reset(self, seed=None, options=None):
         """-> (observations, infos). seed=s gives env i the seed index s + i; None continues each env's own indices."""

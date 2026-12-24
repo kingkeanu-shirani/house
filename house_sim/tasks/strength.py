@@ -16,9 +16,9 @@ Components (19.1), each in [0, 1]:
   c_wrong 0.10     min(1, verified wrong plans / 3) x the share of wrong plans attributed
   c_random 0.10    with answers: mean normalised entropy of their values over the audit builds (numbers min(1, cv /
                    0.3); over V until the audits ran) x the B5a discordant-failure share; without answers 1.0 when the
-                   look-alike placement is shuffled or there is no group and the entry expects none, else 0.5
+                   look-alike placement is shuffled or there is no group and the entry expects none (B4), else 0.5
   c_coverage 0.10  #(applicable public families n E) / #E (1.0 when E is empty)
-  c_heldout 0.10   1 - reference failure share on H - 2 x (idle, wrong-plan or battery pass share on H), clipped; 0
+  c_heldout 0.10   1 - reference failure share on H - 2 x (initial, idle or wrong-plan pass share on H), clipped; 0
                    when S7 did not run at the full level; at the quick and standard levels, where S7 never runs,
                    projected: the score is taken over the other components' weights (24 item 2's projected score)
   c_budget 0.05    1 within the formula, 0.5 with an accepted budget_reason, 0 otherwise
@@ -161,6 +161,13 @@ def _family(run):
     return str(run.get("family") or str(run.get("id", "")).split(".")[0].split("@")[0])
 
 
+def _excused(run, exempt):
+    """Whether an accepted exemption covers a run: its policy id, without the seed too (10.7), or the verifier's mark
+    on a private row, which carries no id (12.3)."""
+    policy = str(run.get("id", ""))
+    return bool(run.get("exempt")) or policy in exempt or policy.split("@")[0] in exempt
+
+
 def battery_component(record, exempt=()):
     """c_battery over the public and private runs (met / counted; an exempted policy 0.5), and the per-family met
     shares for G3. (None, {}) when no battery ran."""
@@ -174,10 +181,7 @@ def battery_component(record, exempt=()):
         outcome = run.get("outcome")
         if outcome in NOT_COUNTED:
             continue
-        policy = str(run.get("id", ""))
-        base = policy.split("@")[0]
-        value = 1.0 if outcome in MET else 0.5 if (outcome == "passes" and (policy in exempt or base in exempt)) \
-            else 0.0
+        value = 1.0 if outcome in MET else 0.5 if outcome == "passes" and _excused(run, exempt) else 0.0
         counted += 1
         met += value
         fam = families.setdefault(_family(run), [0, 0.0])
@@ -199,10 +203,9 @@ def mustpass_component(record, exempt=()):
         if outcome in NOT_COUNTED:
             continue
         applicable += 1
-        policy = str(run.get("id", ""))
         if outcome == "passes":
             passed += 1
-        elif outcome == "fails" and (policy in exempt or policy.split("@")[0] in exempt):
+        elif outcome == "fails" and _excused(run, exempt):
             passed += 0.5
     return passed / applicable if applicable else 1.0
 
@@ -237,9 +240,10 @@ def random_component(record):
         if rand.get("shuffled") or (not rand.get("groups") and not rand.get("expects_group")):
             return 1.0
         return 0.5
+    audited = (rand.get("audit") or {}).get("answers") or {}
     parts = []
     for name, body in sorted(answers.items()):
-        values = body.get("audit_values") or body.get("values") or []
+        values = (audited.get(name) or {}).get("audit_values") or body.get("values") or []
         if body.get("kind") == "number":
             parts.append(min(1.0, _cv(values) / 0.3))
         else:
@@ -326,6 +330,8 @@ def score(record, spec=None, escapes=None):
 
 def gates(record):
     """G1-G9 of an evidence record (19.2); None for a gate whose stage did not run at this level."""
+    from .escapes import exemption_count
+    exempt = exemption_count(record.get("escapes") or {})
     out = {}
     core = record.get("core") or {}
     out["G1"] = bool(core.get("ok"))
@@ -335,12 +341,9 @@ def gates(record):
     if not battery.get("ran"):
         out["G3"] = False if record.get("level") in ("standard", "full") else None
     else:
-        exempt = set((record.get("escapes") or {}) and [e["item"] for e in record["escapes"].get("escapes") or ()
-                                                        if e.get("key") == "battery_exempt" and e.get("accepted")])
         runs = _runs(record, "battery") + _runs(record, "private_battery")
-        passes = [r for r in runs if r.get("outcome") == "passes" and str(r.get("id")) not in exempt and
-                  str(r.get("id", "")).split("@")[0] not in exempt]
-        _, shares = battery_component(record, exempt)
+        passes = [r for r in runs if r.get("outcome") == "passes" and not _excused(r, exempt["battery"])]
+        _, shares = battery_component(record, exempt["battery"])
         out["G3"] = not passes and all(share >= FAMILY_SHARE_MIN - 1e-9 for share in shares.values())
     protect = record.get("protect") or {}
     if protect.get("checked") is False:
@@ -362,8 +365,10 @@ def gates(record):
         summary = mustpass.get("summary") or {}
         applicable = int(summary.get("applicable") or 0)
         realised = int(summary.get("realised", applicable) or 0)
-        failed = int(summary.get("failed_unexempt") or 0)
-        out["G8"] = failed == 0 and (applicable == 0 or realised / float(applicable) >= FAMILY_SHARE_MIN - 1e-9)
+        # the private runs count too, and an acceptance only from an eligible reviewer (escapes.price)
+        failed = [r for r in _runs(record, "mustpass") + _runs(record, "private_mustpass")
+                  if r.get("outcome") == "fails" and not _excused(r, exempt["mustpass"])]
+        out["G8"] = not failed and (applicable == 0 or realised / float(applicable) >= FAMILY_SHARE_MIN - 1e-9)
     out["G9"] = bool((record.get("escapes") or {}).get("g9", True))
     return out
 

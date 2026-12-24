@@ -11,7 +11,7 @@ import re
 import unittest
 
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import ACTIONS, SCENARIO_HELPERS, SKILLS, load_domains
+from house_sim.kernel.plugins import ACTIONS, BEFORE, SCENARIO_HELPERS, SKILLS, load_domains
 from house_sim.kernel.registry import default_registry
 
 load_domains()
@@ -2848,7 +2848,7 @@ class CrossDomainRoundTests(unittest.TestCase):
         mine = {"toy_block", "toy_car", "doll", "stuffed_animal", "ball", "basketball", "soccer_ball", "frisbee", "beach_ball",
                 "yoga_mat", "hand_truck", "moving_box_small", "toy_bin"}
         for seed, dwelling in ((0, "house"), (2, "apartment"), (8, "townhouse"), (1, "townhouse")):
-            cfg = generate_house(seed, dwelling=dwelling, residents="family")
+            cfg = generate_house(seed, dwelling=dwelling, residents="random")
             for eid, rec in sorted(cfg["entities"].items()):
                 rid = rec.get("location")
                 if rec.get("type") not in mine or rid not in cfg["rooms"]:
@@ -3183,10 +3183,13 @@ class PerceptionHardeningTests(unittest.TestCase):
         self.assertFalse(ent(e, "rx_1").get("sealed") is False)          # nothing happened
         ok(self, e.step("read", h("rx_1")))
         ok(self, e.step("read", h("old_1")))
-        ok(self, e.step("unseal", h("rx_1")))                             # identified: the seal is broken as before
+        # identified: a medicine, which people's guard on `open` keeps shut against unseal too (without that domain the
+        # seal breaks)
+        medicine_guarded = any(".people." in owner for _, owner, _ in BEFORE["open"])
+        self.assertEqual(e.step("unseal", h("rx_1"))["ok"], not medicine_guarded)
         self.assertEqual(e.step("unseal", h("old_1"))["message"], "It is not sealed")
-        o = m.env(pos=(1, 2))                                             # oracle mode is unchanged
-        ok(self, o.step("unseal", "rx_1"))
+        o = m.env(pos=(1, 2))                                             # oracle mode alike
+        self.assertEqual(o.step("unseal", "rx_1")["ok"], not medicine_guarded)
         self.assertEqual(o.step("unseal", "old_1")["message"], "It is not sealed")
 
     def test_paper_sheets_tear_by_hand_whatever_their_coating(self):
@@ -3528,6 +3531,23 @@ class TierOneAdoptionTests(unittest.TestCase):
                              ("manipulation.items", topic))
         r = ok(self, e.step("ask", "ana", aspect="keep", about="jar"))
         self.assertIs(r["observation"]["last_answer"]["value"], True)
+
+    def test_a_thing_nobody_said_anything_about_is_unknown_not_no(self):
+        # "Did we leave the oven on?": the status of a running oven was answered "No.", known, and stored as a fact
+        m = Mini()
+        m.add("oven", "generic_item", "kitchen", pos=[2, 2], label="oven", on=True)
+        m.add("jar", "generic_item", "kitchen", pos=[3, 2], label="jar", _ask_keep=True, _in_use=False)
+        m.person("ana", "kitchen", [3, 3])
+        e = m.env(room="kitchen", pos=(2, 3))
+        for aspect in ("status", "keep"):
+            r = ok(self, e.step("ask", "ana", aspect=aspect, about="oven"))
+            answer = r["observation"]["last_answer"]
+            self.assertEqual((answer["said"], answer["known"], answer["value"]), ("I don't know.", False, None), aspect)
+        self.assertEqual([k for k in e.world.s["facts"] if "oven" in k], [])
+        # what the spec did model, or marked as worth asking, is answered as before
+        for aspect in ("status", "keep"):
+            answer = ok(self, e.step("ask", "ana", aspect=aspect, about="jar"))["observation"]["last_answer"]
+            self.assertEqual((answer["said"], answer["known"]), ("No.", True), aspect)
 
     def test_the_items_route_is_a_catch_all_for_things_without_the_hidden_truth(self):
         """Adoption breakage: manipulation.items claimed every how / keep / status / intended question about any

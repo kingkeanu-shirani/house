@@ -496,7 +496,6 @@ def furnish_yard(config, rng, opts, registry):
     by_type = {}
     for rid in sorted(rooms):
         by_type.setdefault(rooms[rid]["type"], []).append(rid)
-    month = 10
     # outdoor floors get surface fields for leaves, snow and ice
     for rid in sorted(rooms):
         room = rooms[rid]

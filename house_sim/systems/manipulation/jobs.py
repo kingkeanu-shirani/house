@@ -92,7 +92,8 @@ def support(ctx):
     j = _mjob(w, jid)
     ctx.data["manip_s"] = 3.0
     if mode == "end":
-        require(job.get("state") == "waiting", "You are already holding your end")
+        require(job.get("state") in ("waiting", "set_down"), "You are already holding your end")
+        ctx.obj(eid, touch=True)
         require(len(C.free_hands(w)) == 2, "Both hands must be free to take your end", "capability")
         robot = w.robot_m()
         robot["hands"]["left"] = eid

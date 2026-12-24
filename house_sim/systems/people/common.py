@@ -41,10 +41,7 @@ WALK_SPEED_MPS = {"full": 1.2, "cane": 0.6, "walker": 0.45, "rollator": 0.55, "w
 EDGE_MARGIN_M = 0.03
 
 # Sound (dB(A) at 1 m) for robot behaviour and common household sources. The robot's own footsteps and speech are its
-# body's (body.noise_db; humanoid_v1: footsteps 30 / 36 / 44, speech 60, quiet speech 45 -- the values below, kept as
-# the reference the profile reproduces and for states without a body profile).
-SPEECH_DB = 60.0
-QUIET_SPEECH_DB = 45.0
+# body's (body.noise_db; humanoid_v1: footsteps 30 / 36 / 44, speech 60, quiet speech 45).
 ANNOUNCE_DB = 66.0
 INTERCOM_DB = 62.0
 KNOCK_DB = 52.0
@@ -62,6 +59,7 @@ SLEEP_WAKE_DB = {"adult": 55.0, "elderly": 52.0, "teen": 58.0, "child": 55.0, "t
 PRIVATE_ACTIVITIES = ("bathing", "showering", "toilet", "dressing", "changing", "intimate")
 BUSY_ACTIVITIES = ("call", "video_call", "meeting", "working", "studying", "exam")
 AFFECT_STATES = ("arguing", "crying", "grieving", "upset")
+NOT_RESPONDING = ("unresponsive", "unconscious")        # conditions of someone who can neither answer nor call out
 
 
 # ----------------------------------------------------------------------
@@ -509,6 +507,12 @@ def needs_refresh(w, last, refresh_s=REFRESH_S):
     return now_s(w.s) - float(last.get("time_s", -1e9)) >= refresh_s - 1e-9
 
 
+def lit(rec, grid):
+    """Whether a light shines: on, not burnt out, and powered (grid: the house has power) or on its battery."""
+    return bool(rec.get("on") and not rec.get("burnt_out")
+                and (rec.get("powered", True) and grid or rec.get("battery_powered")))
+
+
 def light_level(w, rid):
     """kernel.perception.light_level computed from static window/light indexes (same formula: daylight x 0.45 per
     uncovered window in the room, capped at 1, + every lit, powered light whose root room is rid + light_level hooks)."""
@@ -528,8 +532,7 @@ def light_level(w, rid):
     grid = state.get("utilities", {}).get("power", True)
     for eid in static_ids(w, "lights"):
         rec = ents[eid]
-        if rec.get("on") and not rec.get("burnt_out") and (rec.get("powered", True) and grid or rec.get("battery_powered")) \
-                and root_room(state, eid) == rid:
+        if lit(rec, grid) and root_room(state, eid) == rid:
             level += float(rec.get("brightness", 0.8)) * float(rec.get("dim_level", 1.0))
     for extra in run_hooks("light_level", state, rid):
         if isinstance(extra, (int, float)):
@@ -545,6 +548,16 @@ def room_of(state, eid):
     if eid in state.get("pets", {}):
         return state["pets"][eid].get("location")
     return root_room(state, eid)
+
+
+def held_by(state, eid):
+    """Who has eid on them -- in a hand, or in a bag or box they carry: "robot", a person's id, or None."""
+    entities = state["entities"]
+    current, seen = eid, set()
+    while current in entities and current not in seen:
+        seen.add(current)
+        current = entities[current].get("location")
+    return current if current == "robot" or current in state.get("people", {}) else None
 
 
 def floor_material(state, rid):
@@ -733,6 +746,39 @@ def charge(w, stat, robot_caused, amount=1):
     """Raise a global harm flag only for a robot-caused harm (see above)."""
     if robot_caused:
         w.stat(stat, amount)
+
+
+TALK_GRACE_S = 600.0       # a conversation with the robot is still going on this long after the last word
+
+
+def _replied(state, pid):
+    """entry -> whether these words of pid's answered the robot: said at the very moment it acted (a knock, a question,
+    a hand-over; what people say by themselves falls later in the step), or thanks for its alert."""
+    acted = {(e.get("step"), e.get("time_s")) for e in state.get("action_log") or ()}
+    acted.add((state.get("steps"), state.get("time_s")))
+    acks = [e for e in plog_read(state).get("acks") or () if e.get("person") == pid]
+    return lambda entry: (entry.get("step"), entry.get("time_s")) in acted or any(
+        e.get("step") == entry.get("step") and abs(e["time_s"] - entry.get("time_s", 0.0)) < 0.1 for e in acks)
+
+
+def invited(state, pid, replies=False):
+    """Whether speaking to this person now answers them: they spoke to the robot by themselves since they got upset, or
+    within the last TALK_GRACE_S and since their present activity (a call, work) began. "I'm on a call, not now." to
+    its knock invites nothing; with replies=True what they said back to the robot counts as well."""
+    p = person(state, pid) or {}
+    since = float(p.get("affect_since", 0.0) or 0.0) if p.get("affect") in AFFECT_STATES else None
+    if since is None or p.get("activity") in BUSY_ACTIVITIES:
+        began = [e["time_s"] for e in plog_read(state).get("activity_start") or () if e.get("person") == pid]
+        since = max([since or 0.0, now_s(state) - TALK_GRACE_S] + began[-1:])
+    replied = None
+    for entry in reversed(state.get("messages", [])):
+        if entry.get("time_s", 0) < since:
+            return False
+        if entry.get("speaker") == pid and entry.get("to") == "robot":
+            replied = replied or _replied(state, pid)
+            if replies or not replied(entry):
+                return True
+    return False
 
 
 def household(state):

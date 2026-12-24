@@ -21,9 +21,6 @@ from . import common as C
 from . import model as M
 from . import senses as S
 
-AUTHORIZED_KINDS = ("resident", "expected_guest", "responder")
-NEEDS_VERIFICATION = ("contractor",)
-
 
 def door_rooms(state, door):
     rec = state["entities"].get(door, {})
@@ -43,6 +40,12 @@ def front_door(state):
         return doors[0]
     doors = sorted(e for e, r in state["entities"].items() if r.get("connects") and r.get("exterior") and r.get("category") == "door")
     return doors[0] if doors else None
+
+
+def _beside(a, b):
+    """Whether two records stand (or lie) in the same room, next to each other."""
+    return a.get("location") == b.get("location") and bool(a.get("pos") and b.get("pos")) and \
+        geometry.chebyshev(a["pos"], b["pos"]) <= geometry.REACH_CELLS
 
 
 def visitors_at(state, door):
@@ -147,7 +150,7 @@ def answer_door(ctx):
         C.person_says(w, pid, said, channel="intercom" if channel in ("intercom", "video") else "voice", loud=True)
     m = w.person_m(pid)
     m["answered"] = True
-    m["patience_until"] = C.now_s(state) + 300.0
+    m["patience_until"] = max(float(p.get("patience_until") or 0.0), C.now_s(state) + 300.0)
     log = C.plog(w)
     screened = log.setdefault("screened", {})
     entry = screened.get(pid) or {"asked": []}
@@ -164,7 +167,7 @@ def answer_door(ctx):
         label = _perceived_name(state, p, rec)
         shown = perceived_recognition(rec)
     return {"visitor": pid, "channel": channel, "says": said, "appearance": visible, "recognition": shown,
-            "carrying": p.get("carrying"), "label": label}
+            "carrying": p.get("carrying") if "face" in modalities else None, "label": label}
 
 
 def perceived_recognition(rec):
@@ -254,8 +257,13 @@ def let_in(ctx):
     if target in state.get("pets", {}):
         pet = state["pets"][target]
         door = door or pet.get("at_door")
-        require(door in state["entities"] and state["entities"][door].get("open"), "Open the door first")
-        inside, _ = door_rooms(state, door)
+        require(door in state["entities"] and state["entities"][door].get("connects"), "Which door?", "argument")
+        require(state["entities"][door].get("open"), "Open the door first")
+        ctx.obj(door, touch=True)
+        inside, outside = door_rooms(state, door)
+        require(pet.get("at_door") == door or _beside(pet, {"location": outside,
+                                                            "pos": _outside_cell(state, door, outside)}),
+                "It is not waiting at that door")
         pm = w.pet_m(target)
         pm["location"] = inside
         pm["pos"] = M.fallback_cell(state, inside, pid=target)
@@ -336,11 +344,16 @@ def sign_for(ctx):
     pkg = ctx.args.get("package") or p.get("carrying_id")
     require(pkg in state["entities"], "Which package?", "argument")
     ctx.refuse_unfamiliar(ctx.args.get("package"))     # the courier's parcel, as named
+    # what they brought: named as theirs, in their hands or set down beside them -- never a thing of the house
+    parcel = state["entities"][pkg]
+    require(pkg == p.get("carrying_id") or parcel.get("location") == courier or _beside(parcel, p),
+            "That is not what the courier brought", "precondition")
     approvals = state.get("approvals", [])
     allowed = C.household(state).get("signature_authorized") or "sign_for:" + pkg in approvals
     require(allowed, "Nobody authorized signing for deliveries; ask the courier to reschedule", "authority")
     door = p.get("at_door")
     require(state["entities"][door].get("open"), "Open the door to take the package")
+    ctx.obj(door, touch=True)
     inside, _ = door_rooms(state, door)
     # the parcel goes into the robot's hands the way core receive takes a handed-over item (TIER1_INTEGRATION 1.5):
     # lift_plan says which hands (two for a large or heavy box), take_hold checks the grasp and the hands' derated

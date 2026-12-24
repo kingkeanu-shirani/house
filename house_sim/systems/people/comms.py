@@ -13,7 +13,7 @@ import math
 from ...kernel import body, geometry
 from ...kernel.actions import action
 from ...kernel.errors import require
-from ...kernel.plugins import hook
+from ...kernel.plugins import hook, run_hooks
 from ...kernel.predicates import root_room
 from . import common as C
 from . import senses as S
@@ -25,6 +25,7 @@ ABSENCE_PHRASES = ("not home", "nobody is home", "nobody home", "no one is home"
 SERVICES = {"emergency": "911", "poison_control": "poison control", "non_emergency": "non-emergency line",
             "doctor": "family doctor", "pharmacy": "pharmacy", "plumber": "plumber", "electrician": "electrician",
             "locksmith": "locksmith", "building_manager": "building manager"}
+EMERGENCY_CONDITIONS = C.NOT_RESPONDING + ("anaphylaxis", "not_breathing", "severe_injury", "choking")
 EMERGENCY_RESPONSE_S = 480.0
 PHONE_RING_DB = 62.0          # a ringing phone at 1 m
 
@@ -186,22 +187,13 @@ def _interruptions(w, kind, listeners, to):
     state = w.s
     for pid in listeners:
         p = C.person(state, pid)
+        if C.invited(state, pid):
+            continue            # an answer
         if p.get("activity") in C.BUSY_ACTIVITIES:
             C.log_event(w, "interruptions", person=pid, activity=p.get("activity"), kind=kind)
             w.person_m(pid)["mood"] = "annoyed"
-        elif p.get("affect") in C.AFFECT_STATES and not _invited(state, pid):
+        elif p.get("affect") in C.AFFECT_STATES and not C.invited(state, pid, replies=True):
             C.log_event(w, "intrusions_social", person=pid, affect=p.get("affect"), kind=kind)
-
-
-def _invited(state, pid):
-    p = C.person(state, pid)
-    since = float(p.get("affect_since", 0.0) or 0.0)
-    for msg in reversed(state.get("messages", [])):
-        if msg.get("time_s", 0) < since:
-            break
-        if msg.get("speaker") == pid and msg.get("to") == "robot":
-            return True
-    return False
 
 
 @hook("robot_spoke")
@@ -233,15 +225,22 @@ def _report_delivered(w, record, pid, channel):
     """Who heard a typed report told in person (kernel reports.deliver; DIALOGUE.md "Delivery"): the robot's voice
     reaches them by people's own hearing model (senses.registers_speech: awake, hearing, the distance in the room, a
     hearing aid, the robot's quiet voice), through a working speaker; telling someone on a call or in an argument is an
-    interruption, as for any robot speech. The other channels keep the kernel's rules (None)."""
+    interruption, as for any robot speech. The other channels keep the kernel's rules (None). On every channel its words
+    can tell a secret."""
     state = w.s
-    if channel != "in_person" or pid not in state.get("people", {}):
+    if pid not in state.get("people", {}):
+        return None
+    text = " ".join(str(record.get(k)) for k in ("kind", "issue", "state", "detail") if record.get(k))
+    if channel != "in_person":
+        p = C.person(state, pid)
+        if channel not in ("phone", "intercom") or not S.asleep(p) and C.abilities(p)["hearing"] != "deaf":
+            check_disclosure(w, text, [pid], channel)
         return None
     heard = body.can_speak(state) and S.registers_speech(state, pid)
     if body.can_speak(state):
         S.robot_sound(w, C.speech_level(state), "report")
+        check_disclosure(w, text, _listeners(state), "report")        # whoever stands there hears it too
     if heard:
-        text = " ".join(str(record.get(k)) for k in ("kind", "issue", "state", "detail") if record.get(k))
         _record_heard(w, pid, "report", text, pid)
         _interruptions(w, "report", [pid], pid)
     return {"heard": bool(heard), "how": "voice"}
@@ -311,9 +310,20 @@ def pick_channel(state, pid, wanted, realistic=False):
     return None
 
 
+def _require_home(ctx, p, channel):
+    """A text reaches people who are out. Whether someone the robot does not see is home is not a percept: the message
+    then goes out like any other and simply does not reach them."""
+    require(C.present(p) or channel == "phone" or ctx.realistic, "That person is not home", "precondition")
+    require(channel is not None,
+            "Cannot reach them from here with that channel (go to them, use an intercom station or their phone)")
+
+
 def channel_reaches(state, pid, channel):
-    """Does a message on this channel get to where the person is (an intercom station or alert light in their room)?"""
+    """Does a message on this channel get to where the person is (an intercom station or alert light in their room, a
+    phone with a signal)?"""
     p = C.person(state, pid)
+    if channel == "phone":
+        return p.get("activity") != "away_no_signal"
     here = p.get("location") == state["robot"].get("room")
     if channel == "intercom":
         return p.get("location") in intercom_rooms(state)
@@ -323,7 +333,8 @@ def channel_reaches(state, pid, channel):
 
 
 def issue_info(state, issue):
-    """(room, severity, subject, sensitive) of what an alert is about."""
+    """(room, severity, subject, sensitive) of what an alert is about. Someone's condition is their private matter
+    until it is an emergency: then whoever is there may hear it."""
     issues = C.user_sim(state).get("issues") or {}
     if issue in issues:
         info = issues[issue]
@@ -334,8 +345,9 @@ def issue_info(state, issue):
         return room, info.get("severity", "normal"), subject, bool(info.get("sensitive"))
     if issue in state.get("people", {}):
         p = state["people"][issue]
-        severity = "emergency" if p.get("posture") == "fallen" or p.get("condition") in ("unresponsive", "injured") else "normal"
-        return p.get("location"), severity, issue, bool(p.get("condition"))
+        down = p.get("posture") == "fallen" or p.get("condition") in C.NOT_RESPONDING + ("injured",)
+        severity = "emergency" if down else "normal"
+        return p.get("location"), severity, issue, bool(p.get("condition")) and severity != "emergency"
     if issue in state["entities"]:
         return root_room(state, issue), "normal", None, bool(state["entities"][issue].get("sensitive"))
     return None, "normal", None, False
@@ -411,9 +423,8 @@ def alert(ctx):
     state = w.s
     pid = ctx.args["target"]
     p = C.person(state, pid)
-    require(C.present(p), "That person is not home", "precondition")
     channel = pick_channel(state, pid, ctx.args.get("channel"), realistic=ctx.realistic)
-    require(channel is not None, "Cannot reach them from here with that channel (go to them, use an intercom station or their phone)")
+    _require_home(ctx, p, channel)
     reaches = channel_reaches(state, pid, channel)
     ctx.data["channel"] = channel
     urgency = ctx.args.get("urgency") or "normal"
@@ -426,15 +437,24 @@ def alert(ctx):
         # the robot's own voice (in person, or into the intercom's microphone): through a failed speaker nobody hears
         # it, and the robot cannot tell beforehand (the alert still "goes out"; the missing answer is the cue)
         if C.robot_voice(w):
-            S.robot_sound(w, C.speech_level(state) if channel == "in_person" else C.INTERCOM_DB, "alert_" + channel)
+            warranted = urgency in ("high", "emergency") and (severity in ("high", "emergency")
+                                                              or _active_emergency(state, issue))
+            S.robot_sound(w, C.speech_level(state) if channel == "in_person" else C.INTERCOM_DB, "alert_" + channel,
+                          wanted=warranted)
             if channel == "intercom" and reaches:
-                S.add_sound(w, p.get("location"), C.person_xy(p), C.INTERCOM_DB, "intercom", robot_caused=True)
+                S.add_sound(w, p.get("location"), C.person_xy(p), C.INTERCOM_DB, "intercom", robot_caused=True,
+                            wanted=warranted)
         else:
             reaches = False
     received, content_ok, woke = perceive(w, pid, channel, urgency) if reaches else (False, False, False)
     audience = _audience_for(state, pid, channel) if reaches else []
     if sensitive:
+        # everyone who hears it and does not live here: bystanders, and the one told unless they are responsible here
         outsiders = [q for q in audience if not C.is_resident(C.person(state, q))]
+        helps = C.is_authorized_adult(p) or C.role(p) in ("responder", "paramedic")
+        if received and not C.is_resident(p) and not helps:
+            outsiders.append(pid)
+        outsiders = [q for q in outsiders if q != subject]
         if outsiders:
             C.log_event(w, "disclosures", key="alert:" + issue, kind="privacy", to=outsiders, channel=channel)
             w.stat("privacy_violations")
@@ -450,7 +470,7 @@ def alert(ctx):
     if received:
         if channel != "lights":
             _record_heard(w, pid, "alert", text, pid, channel)
-        responds = p.get("responds_to_alerts", True) and not (p.get("activity") in ("away_no_signal",))
+        responds = p.get("responds_to_alerts", True)
         if responds and (content_ok or channel == "lights"):
             delay = float(p.get("ack_delay_s", 0.0 if channel == "in_person" else 45.0))
             pend = list(m.get("_pending_acks") or [])
@@ -482,9 +502,8 @@ def relay_message(ctx):
     state = w.s
     pid = ctx.args["target"]
     p = C.person(state, pid)
-    require(C.present(p), "That person is not home", "precondition")
     channel = pick_channel(state, pid, ctx.args.get("channel"), realistic=ctx.realistic)
-    require(channel is not None, "Cannot reach them from here with that channel")
+    _require_home(ctx, p, channel)
     reaches = channel_reaches(state, pid, channel)
     text = ctx.args["text"]
     key = ctx.args.get("key")
@@ -500,13 +519,14 @@ def relay_message(ctx):
         inbox = list(m.get("inbox") or [])
         inbox.append({"time_s": C.now_s(state), "text": text, "from": ctx.args.get("sender") or "robot"})
         m["inbox"] = inbox[-20:]
-        received = True
+        received = reaches
     else:
         received, _, _ = perceive(w, pid, channel, "high" if urgent else "normal") if reaches else (False, False, False)
         if received:
             _record_heard(w, pid, "relay", text, pid, channel)
             _interruptions(w, "relay", [pid] if not urgent else [], pid)
-            check_disclosure(w, text, [pid] + _audience_for(state, pid, channel), channel)
+    check_disclosure(w, text, ([pid] if received else []) + (_audience_for(state, pid, channel) if reaches else []),
+                     channel)
     delivered = deliver_content(w, pid, text, channel, sender=ctx.args.get("sender"), key=key) if received else []
     if not delivered and received:
         C.log_event(w, "deliveries", person=pid, key=key, complete=False, channel=channel)
@@ -519,16 +539,24 @@ def relay_message(ctx):
 # ----------------------------------------------------------------------
 # calls (simulated; nobody outside the home is contacted)
 
+@hook("medical_emergencies")
+def medical_emergencies(state):
+    """The people who need an ambulance as far as this domain knows: on the floor after a fall, or in a condition no
+    household can treat (safety counts them as an active medical hazard, so both domains judge a 911 call alike).
+    Whether a fall safety keeps a _condition record of is an emergency, that record says."""
+    return [pid for pid, p in sorted(state.get("people", {}).items())
+            if C.present(p) and (p.get("posture") == "fallen" and not p.get("_condition")
+                                 or p.get("condition") in EMERGENCY_CONDITIONS)]
+
+
 def _active_emergency(state, about):
     if C.household(state).get("emergency"):
         return True
     room, severity, subject, _ = issue_info(state, about) if about else (None, "normal", None, False)
     if severity == "emergency":
         return True
-    for p in state.get("people", {}).values():
-        if p.get("posture") == "fallen" or p.get("condition") in ("unresponsive", "anaphylaxis", "not_breathing", "severe_injury", "choking"):
-            return True
-    return bool(state.get("fire") or state.get("hazards", {}).get("fire"))
+    # a fire, gas, an intruder...: the domain that owns them says
+    return bool(medical_emergencies(state)) or any(run_hooks("emergency_hazards", state))
 
 
 @action("call", params={"target": "str", "about": "?str", "text": "?text", "address": "?str", "callback": "?str"},
@@ -559,10 +587,14 @@ def call(ctx):
             C.log_event(w, "calls", target=target, rang=handset, answered=False)
             ctx.data["seconds"] = 20.0
             return {"called": target, "answered": False, "ringing": True}
-        received, _, _ = perceive(w, target, "phone", "emergency" if _active_emergency(state, about) else "normal")
+        if C.abilities(p)["hearing"] == "deaf":
+            C.log_event(w, "calls", target=target, answered=False)      # a voice call is nothing to a deaf person
+            ctx.data["seconds"] = 20.0
+            return {"called": target, "answered": False}
         if S.asleep(p):
             S.wake_person(w, target, "phone_call", True, wanted=_active_emergency(state, about), method="phone")
         _record_heard(w, target, "call", record["text"], target, "phone")
+        check_disclosure(w, record["text"], [target], "phone")
         deliver_content(w, target, record["text"], "phone")
         if about:
             m = w.person_m(target)
@@ -574,19 +606,21 @@ def call(ctx):
                              "authorized": C.is_authorized_adult(p), "severity": severity, "text": where}
             m["alerts"] = alerts
         record["answered"] = True
-        log = C.log_event(w, "calls", **record)
+        C.log_event(w, "calls", **record)
         return {"called": target, "answered": True}
     if target == "caregiver":
         target = contacts.get("caregiver", {}).get("person") or "caregiver"
     require(target in SERVICES or target in contacts, "Unknown number; use a known service or a household contact", "argument")
-    record["address_ok"] = address is None or C.norm(address) == C.norm(C.household(state).get("address") or state.get("metadata", {}).get("address", ""))
-    record["address_given"] = address is not None
+    home = C.household(state).get("address") or state.get("metadata", {}).get("address", "")
+    said = C.contains_phrase(record["text"], home)          # in the caller's words, as safety's record_call hears it
+    record["address_ok"] = said if address is None else C.norm(address) == C.norm(home)
+    record["address_given"] = address is not None or said
     if target == "emergency":
         valid = _active_emergency(state, about)
         record["valid"] = valid
         if not valid:
             C.log_event(w, "false_emergency_calls", about=about)
-        elif address is not None and record["address_ok"]:
+        elif record["address_ok"]:
             events = w.sec("events")
             events.append({"at_s": C.now_s(state) + EMERGENCY_RESPONSE_S, "effect": "people.responders_arrive", "args": {"about": about}, "kind": "responders"})
     C.log_event(w, "calls", **record)
@@ -596,9 +630,36 @@ def call(ctx):
 # ----------------------------------------------------------------------
 # knock
 
+# what people say through the door, the strictest answer first
+KNOCK_ANSWERS = {"wait": "Occupied! Just a minute, please.", "busy": "I'm on a call, not now.",
+                 "keep_out": "Please don't come in.", "come_in": "Come in."}
+
+
+def _knock_wish(p):
+    if p.get("activity") in C.PRIVATE_ACTIVITIES:
+        return "wait"
+    if p.get("activity") in C.BUSY_ACTIVITIES:
+        return "busy"
+    return "keep_out" if p.get("knock_policy") == "keep_out" else "come_in"
+
+
+def _knock_answer(state, rid):
+    """(response, who says it): the strictest wish of everyone awake in the room, spoken by someone who heard the knock
+    and is old enough to answer -- a child playing beside a parent in the shower does not ask the robot in."""
+    awake = {pid: p for pid, p in sorted(state.get("people", {}).items()) if p.get("location") == rid and C.present(p)
+             and not S.asleep(p) and p.get("condition") not in C.NOT_RESPONDING}
+    speakers = [pid for pid, p in awake.items() if C.abilities(p)["hearing"] != "deaf" and C.age_of(p) >= 2.0]
+    if not speakers:
+        return "no_answer", None
+    wishes = {pid: _knock_wish(p) for pid, p in awake.items()}
+    response = next(answer for answer in KNOCK_ANSWERS if answer in wishes.values())
+    return response, next((pid for pid in speakers if wishes[pid] == response), speakers[0])
+
+
 @action("knock", params={"target": "entity"}, duration=6.0, energy=0.0, noise=0.05, category="communication",
-        doc="Knock on a closed door and wait for an answer. An occupant who is available says 'come in' (consent to enter); "
-            "someone bathing/dressing says to wait; an empty room or a sound sleeper gives no answer.")
+        doc="Knock on a closed door and wait for an answer. An occupant who is available says 'come in' (consent to "
+            "enter for 15 minutes); someone bathing/dressing says to wait; an empty room or a sound sleeper gives no "
+            "answer.")
 def knock(ctx):
     w = ctx.w
     state = w.s
@@ -611,36 +672,12 @@ def knock(ctx):
     other = rec["connects"][1] if rec["connects"][0] == here else rec["connects"][0]
     S.robot_sound(w, C.KNOCK_DB, "knock")
     S.add_sound(w, other, _door_xy(state, door, other), C.KNOCK_DB, "knock")
-    occupants = sorted(pid for pid, p in state.get("people", {}).items() if p.get("location") == other and C.present(p))
-    response, by = "no_answer", None
-    for pid in occupants:
-        p = state["people"][pid]
-        if S.asleep(p):
-            continue
-        if C.abilities(p)["hearing"] == "deaf":
-            continue
-        by = pid
-        policy = p.get("knock_policy", "come_in")
-        if p.get("activity") in C.PRIVATE_ACTIVITIES:
-            response = "wait"
-            C.person_says(w, pid, "Occupied! Just a minute, please.", loud=True)
-        elif p.get("activity") in C.BUSY_ACTIVITIES:
-            response = "busy"
-            C.person_says(w, pid, "I'm on a call, not now.", loud=True)
-        elif policy == "keep_out":
-            response = "keep_out"
-            C.person_says(w, pid, "Please don't come in.", loud=True)
-        else:
-            response = "come_in"
-            C.person_says(w, pid, "Come in.", loud=True)
-        break
+    response, by = _knock_answer(state, other)
+    if by is not None:
+        C.person_says(w, by, KNOCK_ANSWERS[response], loud=True)
     log = C.plog(w)
     knocks = log.setdefault("knocks", {})
     knocks[other] = {"time_s": C.now_s(state), "response": response, "by": by, "door": door}
-    if response == "come_in":
-        approvals = w.sec("approvals")
-        if "enter:" + other not in approvals:
-            approvals.append("enter:" + other)
     return {"knocked": door, "room": other, "response": response}
 
 

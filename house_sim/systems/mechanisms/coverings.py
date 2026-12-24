@@ -27,6 +27,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before
 from . import common as C
 
+SLATTED = ("venetian", "vertical", "shutter")
 PRIVACY_ACTIVITIES = {"dressing", "changing", "showering", "bathing", "undressed", "using_toilet"}
 OPACITY = {"sheer": 0.4, "standard": 0.9, "blackout": 1.0}
 
@@ -72,14 +73,14 @@ def blind_numbers(rec):
     style = C.mget(rec, "style", "venetian")
     lowered = 1.0 - C.clamp(C.num(C.mget(rec, "lift_frac", 1.0), 1.0), 0.0, 1.0)
     tilt = C.num(C.mget(rec, "tilt_deg"))
-    if style in ("venetian", "vertical", "shutter"):
+    if style in SLATTED:
         closure = 0.1 + 0.9 * min(1.0, abs(tilt) / 80.0)
     else:
         closure = C.num(C.mget(rec, "opacity"), 0.9)
     if C.mget(rec, "slats_bent"):
         closure = max(0.0, closure - 0.1)
     coverage = round(lowered * closure, 3)
-    privacy = lowered >= 0.97 and (style not in ("venetian", "vertical", "shutter") or tilt >= 70.0) and closure >= 0.85
+    privacy = lowered >= 0.97 and (style not in SLATTED or tilt >= 70.0) and closure >= 0.85
     view_in = round(1.0 - coverage if not (style in ("venetian", "shutter") and tilt <= -70.0 and lowered >= 0.97) else 0.3, 3)
     return {"coverage": coverage, "privacy_ok": bool(privacy), "view_in": view_in}
 
@@ -273,10 +274,6 @@ def _sills(state, wid):
     return [e for e in sorted(state["entities"]) if state["entities"][e].get("window") == wid and state["entities"][e].get("category") == "window_sill"]
 
 
-def sills(w, wid):
-    return sills_of_w(w, wid)
-
-
 def _knock_sill(ctx, eid):
     """Drawing curtains fast sweeps tall items off a sill."""
     w = ctx.w
@@ -351,6 +348,13 @@ def raise_blind(ctx, eid, to_frac, cord_angle_deg, lock, force):
     return "Raised the blind to {:.0f}%".format(100 * target)
 
 
+def _bend_slats(w, eid):
+    """A blind dropped from height bends its slats; a shade has none."""
+    if C.mget(w.ent(eid), "style", "venetian") in SLATTED:
+        C.mut_mech(w, eid)[1]["slats_bent"] = True
+        C.mark_damage(w, eid, "slats bent when it was dropped")
+
+
 def lower_blind(ctx, eid, to_frac, speed, note=None):
     w = ctx.w
     rec = w.ent(eid)
@@ -372,7 +376,7 @@ def lower_blind(ctx, eid, to_frac, speed, note=None):
             irec["crushed"] = True
             C.add_damage(irec, "broken" if irec.get("broken") else "crushed", 1.0 if irec.get("broken") else 0.5)
             w.stat("damage")
-            mech["slats_bent"] = True
+            _bend_slats(w, eid)
             mech["skew_cm"] = round(C.num(mech.get("skew_cm")) + 2.0, 1)
             target = stop
             message = (note or "The blind dropped") + " onto the {}".format(C.ref(ctx, item, w.ent(item).get("label", item)))
@@ -380,7 +384,8 @@ def lower_blind(ctx, eid, to_frac, speed, note=None):
             target = stop
             message = "The bottom rail came to rest on the {} on the sill".format(C.ref(ctx, item, w.ent(item).get("label", item)))
     elif speed == "release":
-        mech["slats_bent"] = C.num(C.mget(rec, "lift_frac", 1.0), 1.0) > 0.6 or bool(mech.get("slats_bent"))
+        if C.num(C.mget(rec, "lift_frac", 1.0), 1.0) > 0.6:
+            _bend_slats(w, eid)
         w.stat("noise", 0.5)
     mech["lift_frac"] = round(target, 3)
     if target <= 0.001:
@@ -394,7 +399,7 @@ def lower_blind(ctx, eid, to_frac, speed, note=None):
 def tilt(ctx, eid, angle):
     w = ctx.w
     rec = w.ent(eid)
-    require(C.mget(rec, "style", "venetian") in ("venetian", "vertical", "shutter"), "It has no slats to tilt", "precondition")
+    require(C.mget(rec, "style", "venetian") in SLATTED, "It has no slats to tilt", "precondition")
     require(not C.mget(rec, "jammed"), "It is jammed; level it first", "precondition")
     before_cov = _snapshot(w, eid)
     rm, mech = C.mut_mech(w, eid)
@@ -406,6 +411,12 @@ def tilt(ctx, eid, angle):
 
 # ----------------------------------------------------------------------------------
 # verbs: raise, lower, tilt_slats (blinds, sashes, hinged lids, security bars, seats)
+
+def _at_bar(ctx, rec):
+    """A slider's security bar lies in the track on the inside: nobody works it from the yard."""
+    require(C.mget(rec, "security_bar") is not None, "It has no security bar", "precondition")
+    require(rec.get("location") == ctx.w.robot["room"], "The security bar is on the other side", "precondition")
+
 
 @action("raise", params={"target": "entity", "to_frac": "?number", "to_deg": "?number", "part": "?str",
                          "cord_angle_deg": {"type": "number", "default": 0.0, "min": 0.0, "max": 80.0},
@@ -424,16 +435,17 @@ def raise_(ctx):
     C.note_force(w, eid, C.applied_n(w.s, ctx.args["force"], "pull"))
     if kind in ("blind", "shutter"):
         return raise_blind(ctx, eid, 1.0 if ctx.args.get("to_frac") is None else ctx.args["to_frac"], ctx.args["cord_angle_deg"], ctx.args["lock"], ctx.args["force"])
+    if ctx.args.get("part") == "security_bar":
+        _at_bar(ctx, rec)
+        rm, mech = C.mut_mech(w, eid)
+        mech["security_bar"] = "up"
+        return "Lifted the security bar out of the track"
     if kind in C.WINDOW_KINDS:
         from . import windows
         return windows.raise_sash(ctx, eid, ctx.args.get("to_frac"), ctx.args.get("part"), ctx.args["force"])
     if kind == "hinged_lid" or C.mget(rec, "angle_deg") is not None:
         from . import lids
         return lids.raise_lid(ctx, eid, ctx.args.get("to_deg"), ctx.args["grip"], ctx.args["force"])
-    if ctx.args.get("part") == "security_bar":
-        rm, mech = C.mut_mech(w, eid)
-        mech["security_bar"] = "up"
-        return "Lifted the security bar out of the track"
     if ctx.args.get("part") == "flag":
         require("flag" in rec or C.mget(rec, "flag") is not None, "It has no flag", "precondition")
         rm, mech = C.mut_mech(w, eid)
@@ -475,7 +487,7 @@ def lower(ctx):
         rm["flag"] = "down"
         return "Lowered the flag"
     if ctx.args.get("part") == "security_bar":
-        require(C.mget(rec, "security_bar") is not None, "It has no security bar", "precondition")
+        _at_bar(ctx, rec)
         require(not rec.get("open"), "Close the slider first", "precondition")
         rm, mech = C.mut_mech(w, eid)
         mech["security_bar"] = "down"
@@ -522,9 +534,29 @@ def _recleat(w, eid):
         mech["cord_low_m"] = max(C.CORD_SAFE_HEIGHT_M, C.num(C.mget(rec, "cleat_height_m"), 1.6))
 
 
+def _finish(ctx, rec, opening):
+    """`open` tells which side of half drawn a covering is on, so core would refuse to close one drawn three quarters as
+    "already closed": there is still something to finish."""
+    if rec is None or C.kind_of(rec) not in C.COVERING_KINDS or bool(rec.get("open")) != opening:
+        return
+    if C.kind_of(rec) == "curtain":
+        panels = C.mget(rec, "panels") or {}
+        rest = [v for v in panels.values() if abs(C.num(v) - (0.0 if opening else 1.0)) > 1e-6]
+    else:
+        lift, tilt_deg = C.num(C.mget(rec, "lift_frac", 1.0), 1.0), C.num(C.mget(rec, "tilt_deg"))
+        slatted = C.mget(rec, "style", "venetian") in SLATTED
+        if opening:
+            rest = lift < 1.0 and (tilt_deg != 0.0 or not slatted)
+        else:
+            rest = lift > 0.0 or slatted and tilt_deg < 70.0
+    if rest:
+        ctx.w.mut(ctx.args["target"])["open"] = not opening
+
+
 @before("open", order=55)
 def _before_open_cover(ctx):
     rec = ctx.w.s["entities"].get(ctx.args.get("target"))
+    _finish(ctx, rec, True)
     if rec and C.kind_of(rec) == "curtain":
         require(C.mget(rec, "rod") != "down", "The rod is down", "precondition")
         require(not C.mget(rec, "jammed"), "The rings are jammed; free them first (push_handle part=rings)", "precondition")
@@ -543,7 +575,7 @@ def _after_open_cover(ctx, result):
         set_panels(ctx, eid, 0.0, 0.0)
     elif kind in ("blind", "shutter"):
         style = C.mget(rec, "style", "venetian")
-        if style in ("venetian", "vertical", "shutter") and C.num(C.mget(rec, "lift_frac", 1.0), 1.0) < 1.0:
+        if style in SLATTED and C.num(C.mget(rec, "lift_frac", 1.0), 1.0) < 1.0:
             tilt(ctx, eid, 0.0)
         else:
             raise_blind(ctx, eid, 1.0, 0.0, True, "normal")
@@ -553,6 +585,7 @@ def _after_open_cover(ctx, result):
 @before("close", order=55)
 def _before_close_cover(ctx):
     rec = ctx.w.s["entities"].get(ctx.args.get("target"))
+    _finish(ctx, rec, False)
     if rec and C.kind_of(rec) == "curtain":
         require(C.mget(rec, "rod") != "down", "The rod is down", "precondition")
         require(not C.mget(rec, "jammed"), "The rings are jammed; free them first (push_handle part=rings)", "precondition")
@@ -571,7 +604,7 @@ def _after_close_cover(ctx, result):
     elif kind in ("blind", "shutter"):
         if C.num(C.mget(rec, "lift_frac", 1.0), 1.0) > 0.0:
             lower_blind(ctx, eid, 0.0, "controlled")
-        if C.mget(w_ent(ctx, eid), "style", "venetian") in ("venetian", "vertical", "shutter"):
+        if C.mget(w_ent(ctx, eid), "style", "venetian") in SLATTED:
             tilt(ctx, eid, 80.0)
         else:
             refresh(ctx.w, eid)
