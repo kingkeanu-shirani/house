@@ -452,6 +452,16 @@ class SupersetTests(unittest.TestCase):
             ctx.answers = {"branch": {"kind": "branch", "value": ctx.branch}}
         self.assertEqual([p.seed for p in generate.B8(context(ctxs))[0] if p.sub == "cross"], [1, 2])
 
+    def test_variants_that_wait_differently_do_not_share_a_reference(self):
+        # one variant soaks for 30 minutes, the other for 5: "too short a wait" was skipped as the same reference
+        for seconds, seeds in ((300, [0, 1]), (1800, [])):
+            ctxs = [self.three()[2], self.three()[2]]
+            for seed, (ctx, wait) in enumerate(zip(ctxs, (1800, seconds))):
+                ctx.seed, ctx.branch = seed, "soak {}".format(seed)
+                ctx.trace.append(dict(ctx.trace[0], action="wait", target="", args={"seconds": wait},
+                                      i=len(ctx.trace)))
+            self.assertEqual([p.seed for p in generate.B8(context(ctxs))[0] if p.sub == "cross"], seeds)
+
     def test_a_private_superset_keeps_an_act(self):
         # P8 leaves out a random part of what a superset adds: with only the walk left the run is the reference
         lock, leave = self.pair(door_open=False)

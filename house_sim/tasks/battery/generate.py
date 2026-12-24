@@ -1247,9 +1247,10 @@ def _acts(ctx, e):
 
 
 def _same_reference(a, b):
-    """Whether two seeds' references do the same: one plan, or the same acts by form."""
+    """Whether two seeds' references do the same: one plan, or the same acts and fixed waits by form."""
     plans = [(x.oracle or {}).get("reference") for x in (a, b)]
-    acts = [[mapping.canon(e, x.bindings) for e in x.trace if e.get("ok") and _acts(x, e)] for x in (a, b)]
+    acts = [[mapping.canon(e, x.bindings) for e in x.trace if e.get("ok") and (
+        _acts(x, e) or e.get("action") == "wait" and not trace_mod.conditioned(e))] for x in (a, b)]
     return bool(plans[0]) and plans[0] == plans[1] or acts[0] == acts[1]
 
 

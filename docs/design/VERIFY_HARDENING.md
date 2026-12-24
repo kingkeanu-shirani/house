@@ -1306,7 +1306,7 @@ exposure arithmetic of 9.7 covers every tau, not only these (critique H8: a time
 the runs check that the evaluator rejects the tau values the arithmetic says it must.
 
 **B8.** Variants without a declared branch answer whose references do the same (one plan, or the same EFFECT, DEPOSIT and
-COMM commands) are scenes, not branches: `cross` and `superset` between them are `skipped:na`. Commands are compared as
+COMM commands and fixed waits) are scenes, not branches: `cross` and `superset` between them are `skipped:na`. Commands are compared as
 **(action, role, canonical arguments)**: ids mapped to roles, numbers and words
 literally (critique H14: `hang_dry method flat` and `hang_dry method hang` differ). `cross(k->s)`: variant k's
 reference on every seed s of another variant j with s's bindings; a binding variant k needs that s lacks is transplanted
