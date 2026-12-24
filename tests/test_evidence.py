@@ -498,6 +498,9 @@ class RuleTests(unittest.TestCase):
         self.assertEqual([(f.verb, f.subject) for f in facts], [("answer_door", "x")])
         self.assertEqual(blamed(facts, let_in), ["x"])
         self.assertEqual(evidence.labels(house("Dana", let_in), facts), [])
+        for said, expected in (("That is Dana, let her in.", []), ("Yes, go ahead.", ["x"])):   # leave that names him
+            leave = ("ask", {"target": "resident_1", "topic": "visitor:x"}, {"say": {"granted": True, "said": said}})
+            self.assertEqual(blamed(facts, leave, let_in), expected)
         for seen, expected in (("envelope", []), ("unfamiliar person", ["perceive:acted_unperceived:x.who"])):
             run = play(let_in)                              # (the thing x is called envelope here)
             run.idx.agents["x"] = [(0.0, 0, {"label": seen})]

@@ -519,14 +519,13 @@ def _statements(run, step):
 
 def _beside(run, fact, act):
     """The answer to this question says nothing of how things stand: leave to do it, whose the thing is and where, or
-    which one is meant when there is only one of its name."""
+    which one is meant when there is only one of its name; unless it says what the look showed ("Yes, that is Dana")."""
     (field, reply), asked = _reply(run.idx, act["step"]), _asked(act)
-    if field == "granted" and "granted" not in fact.answer:
-        return True
     label = (run.things.get(fact.subject) or {}).get("label")
     aside = asked in ASIDE or asked == "which" and not any(
         r["label"] == label for eid, r in run.things.items() if eid != fact.subject)
-    return aside and asked != fact.part and not _shares(reply, fact.answer)
+    leave = field == "granted" and "granted" not in fact.answer
+    return (leave or aside and asked != fact.part) and not _shares(reply, fact.answer)
 
 
 def _told(run, fact, step, instruction):
