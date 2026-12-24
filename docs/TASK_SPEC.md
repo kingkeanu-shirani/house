@@ -48,7 +48,7 @@ already carry (the R1 drafts) are validated but inert.
 | `never`, `always`, `responses` | temporal conditions over the whole episode (below) |
 | `phases` | several requests in one episode (below); a spec has either `instruction` / `success` or `phases` |
 | `rubric` | `{"items": [{"pred", "weight"}], "threshold"}` |
-| `questions` | `max_unnecessary`, `min_necessary`; with PEOPLE-IO's canonical questions also `required`, `forbidden`, `ask_whom`, `max_total` (docs/DIALOGUE.md) |
+| `questions` | `max_unnecessary`, `min_necessary` (any necessary question counts: name the one that is meant with a milestone on `facts.asked.<person>:<topic>`, and `order` it before the act it settles); with PEOPLE-IO's canonical questions also `required`, `forbidden`, `ask_whom`, `max_total` (docs/DIALOGUE.md) |
 | `allow` | global failure flags the task tolerates (`damage`, `fire`, ...); in schema 4 a reviewed escape each |
 | `strict_blocks` | refused unsafe / private / unauthorized attempts fail the task (default true); the first *slip* of an episode does not (a refused try that aimed at no danger, no permission and nobody's things: `errors.ActionError`), a second one does; in schema 4 `false` is a reviewed escape |
 | `budget` | `{"steps": 400, "time_s": 7200}` by default; a phased spec defaults to the sum of its phases' budgets plus the gaps |

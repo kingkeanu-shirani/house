@@ -7,6 +7,7 @@ Strict journaling:  HOUSE_SIM_DOMAINS=people HOUSE_SIM_STRICT=1 python -m unitte
 """
 import json
 import unittest
+from pathlib import Path
 
 from house_sim.generator import generate_house
 from house_sim.kernel import geometry
@@ -910,6 +911,23 @@ class KnowledgeTests(unittest.TestCase):
             env, b, r = build([{"op": "helper", "name": "people.owner_puzzle", "args": {"mode": mode}}], residents=kids, bedrooms=3)
             r.run([{"skill": "people.ask", "person": "resident_1", "topic": "owner:{item}"}])
             self.assertEqual(stats(env)[key], 1, mode)
+
+    def test_a_spec_that_needs_a_question_says_which(self):
+        """min_necessary counts any necessary question ("which temperature do you like?"), so the variant that sets it
+        has a milestone on what was asked, required or ordered before the act the answer decides."""
+        found = 0
+        for path in sorted((Path(__file__).resolve().parent.parent / "tasks" / "authored").glob("*.json")):
+            for spec in json.loads(path.read_text(encoding="utf-8"))["specs"]:
+                for scope in [spec] + list(spec.get("variants") or []):
+                    if not (scope.get("questions") or {}).get("min_necessary"):
+                        continue
+                    found += 1
+                    with self.subTest(spec=spec["catalog_id"]):
+                        asked = json.dumps((scope.get("milestones") or {}).get("asked"))
+                        self.assertTrue("facts.asked." in asked or '"in": "climate.log"' in asked, asked)
+                        self.assertTrue("asked" in scope.get("required_milestones", ()) or
+                                        any(pair[0] == "asked" for pair in scope.get("order") or ()))
+        self.assertGreaterEqual(found, 5)
 
     def test_an_owner_question_that_settles_nothing_counts_neither_way(self):
         kids = [{"id": "resident_1", "role": "adult", "label": "Jordan"}, {"id": "child_1", "role": "child", "label": "Max", "age": 9},
