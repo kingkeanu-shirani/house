@@ -538,6 +538,9 @@ def add(w, eid, parcel, now_s=None, limit=None):
         extra["cl_soil_g"] = C.rnd(soil_g + C.num(parcel.get("soil_g")) * frac, 3)
     if share_left(rec, rec.get("_cl_ref_l")) < 1.0:
         extra["_cl_ref_l"] = C.rnd(have + into, 4)
+    if into > 0 and "liquid_density" in rec:        # what the kernel averaged for an earlier mixture, or a declared one
+        extra["liquid_density"] = C.rnd((have * PL.liquid_density_kg_l(rec) + into * PL.liquid_density_kg_l(
+            {"liquid": parcel_name(parcel)})) / (have + into), 4)
     if parcel.get("ice_g"):
         extra["ice_g"] = C.rnd(C.num(rec.get("ice_g")) + parcel["ice_g"] * frac, 2)
     for flag, value in (parcel.get("flags") or {}).items():

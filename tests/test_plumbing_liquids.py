@@ -4029,6 +4029,24 @@ class Phase1Finish(unittest.TestCase):
             self.assertEqual(stat(e, "spills"), 0 if caught else 1, props)
             self.assertEqual(ent(e, "g")["liquid_l"], 0.0)
 
+    def test_a_rinsed_glass_of_a_mixture_weighs_what_is_in_it_now(self):
+        """The kernel notes the average density of a mixture (water spilled into honey); the next fill kept it, so water
+        weighed like the honey that was there before."""
+        from house_sim.kernel.phys import liquids as kernel_liquids
+        m = self.kitchen()
+        glass(m, "g", "counter", spos=[0.0, 0.0], liquid="honey", liquid_l=0.1, _mix={"honey": 0.1})
+        e = m.env(room="kitchen", pos=[5, 1])
+        e.world.begin()
+        kernel_liquids.spill(e.world, 0.1, "water", onto="g", by="exogenous")
+        e.world.commit()
+        self.assertAlmostEqual(kernel_liquids.liquid_mass(ent(e, "g")), 0.242, places=3)
+        ok(self, e.step("pick_up", "g"))
+        ok(self, e.step("empty", "g", "ksink"))
+        ok(self, e.step("fill", "g", source="ksink", to_frac=0.5))
+        g = ent(e, "g")
+        self.assertEqual(g["liquid"], "water")
+        self.assertAlmostEqual(kernel_liquids.liquid_mass(g), g["liquid_l"], places=4)
+
     def test_ice_goes_into_an_upright_glass_only(self):
         for orientation, goes_in in (("upside_down", False), ("on_side", False), ("upright", True)):
             m = self.kitchen()
