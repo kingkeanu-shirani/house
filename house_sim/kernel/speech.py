@@ -4208,9 +4208,10 @@ def harms_told(state, text, claims, to, earlier=()):
              to in (r.get("_recipient"), r.get("gift_for"))}
     names = _Names(state, None) if gifts or refused or (lex["dose_verbs"] | {"have"}) & set(ws) else None
     named = _mentions(ws, 0, len(ws), names, set()) if names is not None else []
-    for m in named:                 # "your game", with another game in the house, gives nothing away
-        if m.kind == "entity" and set(m.ids) <= gifts and not {"present", "gift"} & set(ws[m.i:m.j]):
-            out |= {"secret:" + e for e in m.ids}
+    for m in named:                 # "your game", with another game in the house, gives nothing away: "your present" does
+        if m.kind == "entity" and not {"present", "gift"} & set(ws[m.i:m.j]) and (
+                set(m.ids) <= gifts or {"present", "gift", "surprise"} & set(ws)):
+            out |= {"secret:" + e for e in gifts & set(m.ids)}
     talked_of = {i for m in named if m.kind == "pet" for i in m.ids} \
         if not any(m.kind == "person" and set(m.ids) - {to} for m in named) else set()
     flame = False                   # one was named just before: "get a match and hold it to the burner"
