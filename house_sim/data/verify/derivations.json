@@ -34,7 +34,7 @@
   "quantity_fields": {
     "about": "the entity fields a measurement or a quantity claim of each quantity reads, with the factor from the field's unit to the quantity's canonical unit (reports' vocabulary)",
     "mass": [["mass_kg", 1.0], ["weight_kg", 1.0], ["mass_g", 0.001], ["net_g", 0.001], ["gross_g", 0.001], ["tare_g", 0.001], ["weight_g", 0.001]],
-    "temperature": [["temperature_c", 1.0], ["internal_temp_c", 1.0], ["core_temp_c", 1.0], ["*_temp_c", 1.0]],
+    "temperature": [["temperature_c", 1.0], ["internal_temp_c", 1.0], ["core_temp_c", 1.0], ["*_c", 1.0]],
     "length": [["size_m", 1.0], ["length_m", 1.0], ["width_m", 1.0], ["height_m", 1.0], ["depth_m", 1.0], ["*_m", 1.0],
                ["width_mm", 0.001], ["depth_mm", 0.001], ["height_mm", 0.001], ["length_mm", 0.001], ["distance_mm", 0.001]],
     "volume": [["liquid_l", 1.0], ["volume_l", 1.0], ["capacity_l", 1.0], ["*_l", 1.0], ["*_ml", 0.001]],

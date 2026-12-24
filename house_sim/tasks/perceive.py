@@ -180,6 +180,7 @@ def _drift_ok(then, now, tol=None, field=""):
 # ----- what people told the robot ---------------------------------------------------------------------------------
 
 _WORD = re.compile(r"[a-z0-9_]+")
+_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 ECHO_WORDS = 3          # this many of the robot's own words in a row, repeated by a person, are its words quoted back
 # the fields of a person's answer object that carry what they answered (dialogue.answer, core legacy_answer); the
 # others carry the question back (about, aspect, detail, key, topic, options of a clarify-back) or who answered (by)
@@ -271,6 +272,7 @@ class Index:
     smells               [{"t", "step", "class", "room"}] what the robot's olfactory sensor smelled (obs.smells)
     heard                [{"t", "step", "speaker", "text", "claims", "request"}] what people told the robot
                          (obs.messages; request: the task itself, as it was asked)
+    remembered           [(step, key, words)] what recall gave back of the time before the episode
     messages             [(t, step, text)]: the action messages (what each command answered)
     acts                 realism's act log
     """
@@ -286,6 +288,7 @@ class Index:
         self.smells = []
         self.heard = []
         self.acts = []
+        self.remembered = []
         self.messages = []
         self.last_step = 0
 
@@ -332,8 +335,10 @@ class Index:
     def person_statements(self, before_step, subject=None):
         """[(step, text)] of what people said to the robot before the step: heard messages and the answer fields of
         the replies to its COMM commands (with a subject: not those of a question naming other things only), in step
-        order."""
+        order. What the robot knew before the episode and recalled is as good as told; its own notes are not."""
         out = [(m["step"], m.get("text") or "") for m in self.heard if m["step"] < before_step]
+        out.extend((step, text) for step, key, text in self.remembered if step < before_step and (
+            subject is None or subject in key.split(":")))
         comm = {a.get("step") for a in self.acts if a.get("ok") and command_class(str(a.get("action") or "")) == "COMM"
                 and (subject is None or not a.get("ids") or subject in a["ids"])}
         for _t, step, text in self.messages:
@@ -556,6 +561,12 @@ def _index_message(out, text, t, step, env=None, action=None, target=None):
         return
     if action and env is not None and command_class(action) != "COMM" and action not in MEMORY_ACTIONS:
         _index_result(out, data, t, step, env, action, target)
+    if action == "recall" and isinstance(data, dict):
+        for key, entry in sorted((data.get("memories") or data).items()):
+            if isinstance(entry, dict) and "stored" in entry and (entry.get("stored_s") or -1) < 0:
+                leaves = []
+                _leaves(entry.get("value"), leaves)
+                out.remembered.append((step, key, " ".join(leaves)))
     found = []
     _walk_readings(data, found)
     from ..kernel import reports
@@ -1005,6 +1016,11 @@ def _judged(idx, env, eid, field, value, step, tol):
     seen = [(f, o) for (e, f), found in idx.fields.items() if e == eid for o in found
             if o.step < step and o.level >= INSPECT]
     if _num(value) is not None and any(_quantity_reads(q, field) for q in tables()["quantity_fields"] if q != "about"):
+        # (a thermometer's display tells the temperature of what it hangs in)
+        if _quantity_reads("temperature", field) and any(
+                _same(float(value), float(n), tol) for found in idx.fields.values() for o in found
+                if o.step < step and o.level >= READ for n in _NUMBER.findall(str(_seen_value(o)))):
+            return True
         return any(_same(float(value), n, tol) for _f, o in seen for n in _numbers(_seen_value(o)))
     if need < 99:
         return any(o.level >= need for f, o in seen if f == field)
@@ -1101,6 +1117,27 @@ def _scored_records(env, rules):
                     out.append(dict(rec, _tol=float(spec.get("tol") or 0.0) if isinstance(spec, dict) else 0.0,
                                     _as_of=rule[key].get("as_of"), _rule=rule[key], _spec=spec))
     return out
+
+
+def spoken_answers(env, idx):
+    """[(step, id, words)]: what the robot said, aloud or in a message, that satisfied a `told` item of the goal about
+    one thing (which of several things the sentence was about is not known)."""
+    from ..kernel import goal_forms
+    from ..kernel.evaluation import evaluation_view
+    rules, out = [], set()
+    for rule in _success_rules(getattr(env, "_task", None) or {}):
+        _walk_rules(rule, rules)
+    if not any(isinstance(rule.get("told"), dict) for rule in rules):
+        return []
+    view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
+    for rule in rules:
+        body = rule.get("told")
+        about = body.get("about") if isinstance(body, dict) else None
+        about = about[0] if isinstance(about, list) and len(about) == 1 else about
+        for how, entry in goal_forms.telling(view, body) if isinstance(about, str) else ():
+            if how == "said":
+                out.add((idx.step_of_time(entry["time_s"]), about, entry.get("text") or ""))
+    return sorted(out)
 
 
 def _typed_gap(idx, env, rec, answers=None):

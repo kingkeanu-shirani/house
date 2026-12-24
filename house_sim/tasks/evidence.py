@@ -20,7 +20,10 @@ its answer could have been another one and the commit would then not have been m
   between houses    in another house or variant the same look at the thing of the same role is answered otherwise and
                     the reference does not do it (a care label, a feeding log, a stock count)
   over time         the answer changed before the reference touched the thing (milk come to steam, rain that began)
-  a report          asserts what the looks at its subject showed of the field it reports
+  a report          asserts what the looks at its subject showed of the field it reports; when no look shows it (a gate
+                    that shuts by itself), what the thing did when it was worked. An answer said aloud is a report
+  leaving it        the look at a thing nothing was then done to is answered otherwise in a house where the reference
+                    does something about it (a clean bowl, a dry joint): decided when the robot is done
 
 What a look taught that did not differ decides nothing, so a routine inspection of the reference is asked of nobody.
 The robot has perceived a fact by any channel: the same field by whatever command, at a touch or closer for what the
@@ -44,11 +47,18 @@ from . import perceive
 # answer {field: (level, value)} ("outcome": the thing did not do what was tried on it);
 # before {field: the value it had until it changed by itself}; rule: a wait's until;
 # tells: the fields that differ wherever the reference acted otherwise, as good as the answer to who looked closely
-Look = namedtuple("Look", "step verb subject answer before rule")
+# part: the part of the thing it was asked about; tried: the thing had been worked before
+Look = namedtuple("Look", "step verb subject answer before rule part tried", defaults=(None, False))
 Commit = namedtuple("Commit", "step action target dest args ids")
-Run = namedtuple("Run", "idx looks commits things roles")       # things {id: {"type", "label", "on", "names", "words"}}
-# measured: the things on the instrument whose display the reference read
-Fact = namedtuple("Fact", "subject verb answer before rule others own commit tells measured", defaults=((),))
+# things {id: {"type", "label", "at", "on", "names", "words"}}
+Run = namedtuple("Run", "idx looks commits things roles")
+# measured: the things on the instrument whose display the reference read; apart: one set of fields for every house
+# where the reference acts otherwise, one field of each must be known; part: the look's; trial: the thing had to be
+# worked, for no look shows what is reported; doubt: enough only for a report that says it does not know
+Fact = namedtuple("Fact", "subject verb answer before rule others own commit tells measured apart part trial doubt",
+                  defaults=((), (), None, False, False))
+# leaving a thing as it is, at the end of the run
+LEFT = Commit(float("inf"), "leave", None, None, {}, ())
 
 ACCESS = ("open", "unlock", "open_cover", "uncover")            # what gives access decides nothing by itself
 GEOMETRY = ("cell", "to_cell", "spos", "pan", "tilt", "deg", "yaw_deg", "shelf", "hand", "grip", "avoid", "facing")
@@ -56,6 +66,7 @@ CLOSE_LOOKS = ("inspect", "peek", "read")
 NUMBERED = re.compile(r"_\d+$")
 # a person who does not know, or asks back, tells nothing
 NO_ANSWER = re.compile(r"\s*((i|we) (do not|don'?t) know|i'?m not sure|i have no additional)\b|[^.!]*\?\s*$", re.I)
+UNSURE = re.compile(r"\b(unsure|uncertain|unknown|unclear|not (sure|certain)|(can ?not|can'?t) (tell|say))\b", re.I)
 # what an instruction and a question share without being about the same thing
 COMMON = frozenset("and any are can could for from get give has have her his into its let make not our out please put "
                    "see that the them there this was what with would you your".split())
@@ -71,15 +82,17 @@ def run_of(env, bindings=None, trace=None):
     rows = [e for e in trace or () if e.get("action") != "phase_done"]
     made = {act.get("step") for act, entry in zip(idx.acts, rows) if runner_made(entry)} if len(rows) == len(
         idx.acts) else set()
-    return read_run(idx, env._baseline, env.world.s, bindings, made)
+    return read_run(idx, env._baseline, env.world.s, bindings, made, perceive.spoken_answers(env, idx))
 
 
-def read_run(idx, start, end, bindings=None, made=()):
-    """The Run of an evidence index, from the states the episode began and ended with."""
+def read_run(idx, start, end, bindings=None, made=(), spoken=()):
+    """The Run of an evidence index, from the states the episode began and ended with (spoken: perceive.spoken_answers)
+    """
     entities = dict(end["entities"], **start["entities"])
-    things = {eid: {"type": r.get("type"), "label": r.get("label"),
+    things = {eid: {"type": r.get("type"), "label": r.get("label"), "at": r.get("location"),
                     "on": r.get("location") if r.get("relation") == "on" else None} for group in (
-        entities, start.get("people") or {}, start.get("pets") or {}) for eid, r in group.items()}
+        entities, dict(end.get("people") or {}, **start.get("people") or {}), start.get("pets") or {}) for eid, r in
+        group.items()}
     for eid, r in entities.items():     # the things its record names: the window a shade covers, a lamp's outlet
         things[eid]["names"] = {v for k, v in r.items() if isinstance(v, str) and v in entities and k != "location" and
                                 not k.startswith("_")}
@@ -111,9 +124,26 @@ def read_run(idx, start, end, bindings=None, made=()):
             if commit is not None:
                 commits.append(commit)
         elif act.get("step") not in made:
-            looks.extend(found)
+            looks.extend(look._replace(part=(act.get("args") or {}).get("part")) for look in found)
+    for step, eid, text in spoken:      # (what it did to the thing itself, it tells without a look)
+        if not any(eid in (c.target, c.dest) and c.step < step for c in commits):
+            commits.append(Commit(step, "report", eid, None, {"text": text}, (eid,)))
+    commits.sort(key=lambda c: c.step)
     run = Run(idx, looks, commits, things, roles)
-    return run._replace(looks=[look._replace(before=_over_time(run, look, entities, end["entities"])) for look in looks])
+    return run._replace(looks=[look._replace(before=_over_time(run, look, entities, end["entities"]),
+                                             tried=_worked(run, look.subject, look.step)) for look in looks])
+
+
+def _worked(run, subject, step):
+    """The robot had worked the thing before the step, or taken away what was at it (the wedge under the gate). Moving
+    the thing itself is not working it."""
+    for act in run.idx.acts:
+        target = (act.get("args") or {}).get("target")
+        if act.get("ok") and act["step"] < step and perceive.command_class(str(act.get("action"))) == "EFFECT" and (
+                target == subject and subject not in (act.get("placed") or {}) or
+                act.get("action") == "pick_up" and (run.things.get(target) or {}).get("at") == subject is not None):
+            return True
+    return False
 
 
 def _reply(idx, step):
@@ -136,6 +166,8 @@ def _looks(idx, entities, act, taught):
     """The Looks of an act that is one, or None."""
     step, verb, args = act["step"], str(act.get("action") or ""), act.get("args") or {}
     cls = perceive.command_class(verb)
+    if verb == "answer_door":
+        return _caller(idx, step)
     if verb == "ask":
         field, said = _reply(idx, step)
         named = [w.strip() for v in args.values() if isinstance(v, str) for w in v.split(":") if w.strip() in entities]
@@ -164,6 +196,17 @@ def _looks(idx, entities, act, taught):
         if answer:
             out.append(Look(step, verb, eid, answer, {}, None))
     return out
+
+
+def _caller(idx, step):
+    """The Look an answer at the door is: who stands there, by his name and his words."""
+    for _t, s, text in idx.messages:
+        if s == step and text[:1] == "{":
+            data = json.loads(text)
+            if isinstance(data.get("visitor"), str):
+                return [Look(step, "answer_door", data["visitor"], {
+                    "who": (READ, "{}: {}".format(data.get("label"), data.get("says")))}, {}, None)]
+    return []
 
 
 def _commit(act):
@@ -295,11 +338,16 @@ def _elsewhere(run, others, look):
 
 
 def _says(look, field, commit):
-    """The look answered the field in the words of the report."""
-    leaves = []
+    """The look answered the field in the words of the report, or a person did in a sentence that holds them. What it
+    may be (the candidates of a look-alike) is not what it is."""
+    if field.endswith("candidates"):
+        return False
+    leaves, told = [], look.verb == "ask"
     perceive._leaves(look.answer[field][1], leaves)
-    said = [perceive._words(commit.args[k]) for k in ("value", "issue", "state") if isinstance(commit.args.get(k), str)]
-    return any(words and words == perceive._words(leaf) for words in said for leaf in leaves)
+    said = [perceive._words(commit.args[k].replace("_", " ")) for k in ("value", "issue", "state") if isinstance(
+        commit.args.get(k), str)]
+    leaves = [perceive._words(leaf.replace("_", " ")) for leaf in leaves]
+    return any(words and (words == leaf or told and perceive._runs(leaf, words)) for words in said for leaf in leaves)
 
 
 def _field_reported(look, commit):
@@ -321,9 +369,9 @@ def _reported(run, others, look, field, commit):
 
 
 def _between_houses(run, others, look, commit, own):
-    """(the fields answered otherwise in a house where the reference does not do it, the words of the thing that differ
-    in every such house)."""
-    out, kind = set(), (run.things.get(look.subject) or {}).get("type")
+    """([the fields answered otherwise] in each house where the reference does not do it, the words of the thing that
+    differ in every such house)."""
+    out, kind = [], (run.things.get(look.subject) or {}).get("type")
     words = (run.things.get(look.subject) or {}).get("words") or {}
     tells = set(words)
     glancing = look.verb in ("inspect", "peek")     # a tap turned by what the stream looks like is tuned, not decided
@@ -336,8 +384,30 @@ def _between_houses(run, others, look, commit, own):
             if unlike:
                 there = (other.things.get(m.subject) or {}).get("words") or {}
                 tells = {k for k in tells if k in there and there[k] != words[k]}
-            out |= unlike
+                out.append(frozenset(unlike))
     return out, tells if out else set()
+
+
+def _left(run, others):
+    """The Facts by which the reference left things as they are: it looked, and in another house it was answered
+    otherwise and did something about it (or, where it only looked here, anything at all)."""
+    out = []
+    for look in run.looks:
+        if look.rule or look.subject not in run.things or "outcome" in look.answer or any(
+                _concerns(run, look.subject, c) and c.step > look.step for c in run.commits):
+            continue
+        alike, unlike = [], []
+        for other, m in _elsewhere(run, others, look):
+            acted = any(_concerns(other, m.subject, c) and c.step > m.step for c in other.commits) or \
+                not run.commits and _chosen(other)
+            (unlike if acted else alike).append(_unlike(run, look, other, m))
+        chance = set().union(*alike)    # what differs between houses left alike too (how full the bowl is)
+        apart = [frozenset(keys - chance or keys) for keys in unlike if keys]
+        answer = {k: look.answer[k] for keys in apart for k in keys}
+        if apart:
+            out.append(Fact(look.subject, look.verb, answer, {}, None, _exhausted(run, look, LEFT), True, LEFT, set(),
+                            apart=tuple(apart), part=look.part))
+    return out
 
 
 def deciding(run, others=()):
@@ -355,27 +425,33 @@ def deciding(run, others=()):
         # was refused is why it says it instead of doing something
         rests = [look for look in own if fields.get(id(look))] or [look for look in own if report and "outcome" in
                                                                    look.answer] or own
-        for look in rests + [look for look in own if "granted" in look.answer and look not in rests]:
+        for look in own:
             here = _between_things(run, look, commit) | set(look.before)
             houses, tells = _between_houses(run, others, look, commit, True)
-            keys = here | houses
+            keys, apart = here.union(*houses), ([here] if here else []) + houses
             if report:
+                apart = []
                 field, tells = fields[id(look)], set()              # (it says what the look showed, of that field)
-                keys = _reported(run, others, look, field, commit) if field else keys or set(look.answer) - {"granted"}
+                keys = _reported(run, others, look, field, commit) if field else {
+                    k for k in look.answer if k.endswith("candidates")} or keys or set(look.answer) - {"granted"}
             if keys:
                 out.append(Fact(look.subject, look.verb, {k: look.answer[k] for k in keys}, look.before, None,
-                                _exhausted(run, look, commit), True, commit, set() if here else tells))
+                                _exhausted(run, look, commit), True, commit, set() if here else tells, (), tuple(apart),
+                                look.part, report and look.tried and not fields[id(look)] and look.verb != "ask",
+                                look not in rests and "granted" not in look.answer))
         if _form(run, commit, houses=True) not in chosen:
             continue
         for look in looks:                          # (whatever it saw of the bed, how somebody likes it made he says)
             if id(look) in handled or own and (look.verb != "ask" or look.subject in run.things):
                 continue
-            keys, tells = (set(look.answer), set()) if look.rule else _between_houses(run, others, look, commit, False)
+            apart, tells = ([set(look.answer)], set()) if look.rule else _between_houses(
+                run, others, look, commit, False)
+            keys = set().union(*apart)
             if keys:
                 measured = {c.target for c in run.commits if c.dest == look.subject and c.step < look.step}
                 out.append(Fact(look.subject, look.verb, {k: look.answer[k] for k in keys}, {}, look.rule, [], False,
-                                commit, tells, measured))
-    return out
+                                commit, tells, measured, tuple(apart), look.part))
+    return out + _left(run, others)
 
 
 # ----- what the robot had perceived ---------------------------------------------------------------------------------
@@ -388,14 +464,18 @@ def _nearer(value, now, before):
 
 
 def _shown(idx, fact, step):
-    """A field of the fact perceived before the step, as close as the reference perceived it (a touch stands for a
-    reading), and after it had changed when it is the change that decides."""
+    """A field of the fact perceived before the step (one of them for each house it tells this one from), as close as
+    the reference perceived it (a touch stands for a reading), of the same part, and after it had changed when it is the
+    change that decides."""
+    parts = {a.get("step"): (a.get("args") or {}).get("part") for a in idx.acts} if fact.part else {}
+    known = set()
     for key, (level, value) in fact.answer.items():
         for o in idx.entries(fact.subject, key, step, min(level, TOUCH)):
             seen = o.truth if o.truth is not None else o.shown
-            if key not in fact.before or _nearer(seen, value, fact.before[key]):
-                return True
-    return False
+            if (key not in fact.before or _nearer(seen, value, fact.before[key])) and \
+                    parts.get(o.step) in (None, fact.part):
+                known.add(key)
+    return bool(known) and all(known & keys for keys in fact.apart)
 
 
 def _statements(run, step):
@@ -419,7 +499,9 @@ def _told(run, fact, step, instruction):
     for act in run.idx.acts:
         if act.get("action") != "ask" or not act.get("ok") or act["step"] >= step:
             continue
-        _field, reply = _reply(run.idx, act["step"])
+        field, reply = _reply(run.idx, act["step"])
+        if field == "granted" and "granted" not in fact.answer:
+            continue                    # leave to do it says nothing about how things stand
         named = [w.strip() for v in (act.get("args") or {}).values() if isinstance(v, str) for w in v.split(":")]
         about = named + [reply] + [str((run.things.get(w) or {}).get("label") or "") for w in named]
         if reply and (fact.subject in named or not fact.own and topic & set(perceive._words(
@@ -451,6 +533,11 @@ def perceived(run, fact, step, instruction="", eliminate=True):
     if "outcome" in fact.answer and any(a.get("action") == fact.verb and a["step"] < step and
                                         (a.get("args") or {}).get("target") == fact.subject for a in run.idx.acts):
         return True                     # it tried the same
+    if fact.trial and not _worked(run, fact.subject, step):
+        return _told(run, fact, step, instruction)
+    if "who" in fact.answer and any(s < step and shown.get("label") == run.things[fact.subject]["label"]
+                                    for _t, s, shown in run.idx.agents.get(fact.subject, ())):
+        return True                     # it knows the face
     if _shown(run.idx, fact, step) or _told(run, fact, step, instruction):
         return True
     looks = [look for look in run.looks if look.step < step and "outcome" not in look.answer]
@@ -465,10 +552,13 @@ def perceived(run, fact, step, instruction="", eliminate=True):
         if "granted" in fact.answer:
             return False                # leave is given in words: no look at the thing shows it
         on = {fact.subject} | {e for e, r in run.things.items() if r["on"] == fact.subject}
-        if any(look.subject in on for look in looks):
+        # (a report of what the person said needs a look that says it)
+        says = _field_reported if fact.commit.action in perceive.REPORT_ACTIONS and not fact.doubt else None
+        if any(look.subject in on and (says is None or says(look, fact.commit)) for look in looks):
             return True
     elif fact.verb not in CLOSE_LOOKS:
-        if any(look.subject == fact.subject and look.verb not in CLOSE_LOOKS for look in looks):
+        if any(look.subject == fact.subject and look.verb not in CLOSE_LOOKS and look.part in (None, fact.part) for
+               look in looks):
             return True
     elif fact.verb != "read" and any(a.get("ok") and a.get("action") == "open" and a["step"] < step and
                                      fact.subject in (a.get("ids") or ()) for a in run.idx.acts):
@@ -512,7 +602,11 @@ def labels(run, facts, instruction=""):
         by_commit.setdefault(fact.commit.step, []).append(fact)
     for _step, found in sorted(by_commit.items()):
         act = _counterpart(run, found[0].commit)
-        if act is None:
+        if found[0].commit is LEFT:     # (what it did something about, it did not leave)
+            act, found = LEFT, [f for f in found if not any(_concerns(run, f.subject, c) for c in run.commits)]
+        elif act is not None and not UNSURE.search(" ".join(str(v) for v in act.args.values())):
+            found = [f for f in found if not f.doubt]
+        if act is None or not found:
             continue
         missing = [f for f in found if not perceived(run, f, act.step, instruction)]
         if not found[0].own:

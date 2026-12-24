@@ -31,10 +31,10 @@ PEOPLE = {"resident_1": {"label": "Camille"}}
 
 # ----- the rule on small runs -----------------------------------------------------------------------------------------
 
-def play(*steps, things=None, bindings=None):
+def play(*steps, things=None, bindings=None, spoken=()):
     """The evidence.Run of (action, args, taught) steps: taught {thing: {field: value or (level, value)}} is what the
     step let the robot learn; "say" is what a person answered (an ask's reply, a bare yes or no too; a dict: its
-    fields), "refused" a refused step."""
+    fields), "refused" a refused step. spoken: perceive.spoken_answers."""
     things = things or {"a": {"type": "tray", "label": "tray", "location": "lab"},
                         "b": {"type": "tray", "label": "tray", "location": "lab"},
                         "x": {"type": "letter", "label": "envelope", "location": "lab"},
@@ -56,7 +56,7 @@ def play(*steps, things=None, bindings=None):
                 idx.add(eid, field, perceive.Obs(10.0 * i, i, level, None, value, "grant"))
     idx.finish()
     state = {"entities": things, "people": PEOPLE, "pets": {}}
-    return evidence.read_run(idx, state, state, bindings)
+    return evidence.read_run(idx, state, state, bindings, (), spoken)
 
 
 def read(eid, text):
@@ -339,7 +339,7 @@ class RuleTests(unittest.TestCase):
                                                          "volts": (MEASURE, volts)}}),
                         ("report", {"target": eid, "field": "verdict", "value": verdict}, {}), bindings={"cell": eid})
         facts = evidence.deciding(cell("x", "weak", 1.1), [cell("x", "good", 1.5)])
-        self.assertEqual([(f.verb, set(f.answer)) for f in facts], [("test", {"tester", "volts"})])
+        self.assertEqual([(f.verb, set(f.answer)) for f in facts if not f.doubt], [("test", {"tester", "volts"})])
         guess = ("report", {"target": "x", "field": "verdict", "value": "weak"}, {})
         self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"kind": "AA"}}), guess), ["x"])
         self.assertEqual(blamed(facts, ("measure", {"target": "x"}, {"x": {"volts": (MEASURE, 1.1)}}), guess), [])
@@ -350,12 +350,113 @@ class RuleTests(unittest.TestCase):
         look, tell = ("inspect", {"target": "x"}, {"x": {"display": "Unlocked"}}), (
             "report", {"target": "x", "field": "lock_broken", "value": True}, {})
         facts = evidence.deciding(play(lock(True), look, tell, bindings={"door": "x"}))
-        self.assertEqual([(f.verb, set(f.answer)) for f in facts], [("lock", {"outcome"})])
+        self.assertEqual([(f.verb, set(f.answer)) for f in facts if not f.doubt], [("lock", {"outcome"})])
         self.assertEqual(evidence.labels(play(look, tell), facts), ["perceive:acted_unperceived:x.outcome"])
         self.assertEqual(evidence.labels(play(look, tell, lock(True)), facts), ["perceive:acted_unperceived:x.outcome"])
         self.assertEqual(blamed(facts, lock(True), tell), [])
         heard = ("ask", {"target": "resident_1", "topic": "status:x"}, {"say": "It has been stuck for a week."})
         self.assertEqual(blamed(facts, heard, tell), [])
+
+    def test_a_reading_of_one_part_says_nothing_of_the_other(self):
+        def check(part, bar):
+            return "check_tire", {"target": "x", "part": part}, {"x": {"result": bar}}
+        tell = ("report", {"target": "x", "field": "front_tire", "value": "punctured"}, {})
+        facts = evidence.deciding(play(check("front", "3.0 bar, down 1.2"), tell))
+        self.assertEqual(blamed(facts, check("rear", "4.1 bar"), tell), ["x"])
+        self.assertEqual(blamed(facts, check("front", "3.1 bar, down 1.1"), tell), [])
+
+    def test_what_a_thing_does_by_itself_is_known_only_by_working_it(self):
+        def look(latched):
+            return "inspect", {"target": "x"}, {"x": {"latched": latched, "push_test": "holds"}}
+        swing, shut = ("open", {"target": "x"}, {}), ("close", {"target": "x"}, {})
+        tell = ("report", {"target": "x", "field": "self_close", "value": "fail"}, {})
+        facts = evidence.deciding(play(swing, shut, look(True), tell))
+        self.assertEqual([f.trial for f in facts], [True])
+        self.assertEqual(blamed(facts, look(True), tell), ["x"])
+        self.assertEqual(blamed(facts, look(True), tell, swing), ["x"])
+        self.assertEqual(blamed(facts, swing, look(False), tell), [])
+        said = ("ask", {"target": "resident_1", "topic": "status:x"}, {"say": "No, it never shuts by itself."})
+        self.assertEqual(blamed(facts, said, tell), [])
+        # taking away what held it open is working it; and what a look shows by name needs no trial
+        things = dict(play().things, wedge={"type": "wedge", "label": "wedge", "location": "x"})
+        self.assertEqual(blamed(facts, ("pick_up", {"target": "wedge"}, {}), look(False), tell, things=things), [])
+        plain = evidence.deciding(play(swing, look(True), ("report", {"target": "x", "field": "latched", "value": True},
+                                                           {})))
+        self.assertEqual([f.trial for f in plain], [False])
+
+    def test_two_candidates_are_no_answer_and_unsure_needs_the_look_that_leaves_it_open(self):
+        two = ["calla_lily", "peace_lily"]
+        close = ("inspect", {"target": "x"}, {"x": {"leaves": "dark", "species_candidates": two}})
+        plain = ("inspect", {"target": "x"}, {"x": {"leaves": "dark"}})
+        ask = ("ask", {"target": "resident_1", "topic": "plants:care: x"}, {"say": "It's a peace lily. Keep it moist."})
+
+        def tell(value):
+            return "report", {"target": "x", "field": "species", "value": value}, {}
+        facts = evidence.deciding(play(close, ask, tell("peace_lily")))
+        self.assertEqual(blamed(facts, close, tell("peace_lily")), ["x"])
+        self.assertEqual(blamed(facts, close, ask, tell("peace_lily")), [])
+        self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"species_seen": "peace_lily"}}),
+                                tell("peace_lily")), [])
+        self.assertEqual(blamed(facts, close, tell("unsure")), [])
+        self.assertEqual(blamed(facts, plain, tell("unsure")), ["x"])
+
+    def test_leaving_a_thing_alone_needs_the_look_that_shows_nothing_is_wrong(self):
+        def bowl(walls, water, level, *acts):
+            return play(("inspect", {"target": "x"}, {"x": {"walls": walls, "water": water, "level": level}}), *acts,
+                        bindings={"bowl": "x"})
+        wash = ("scrub", {"target": "x"}, {})
+        others = [bowl("slimy", "clear", 0.75, wash), bowl("smooth", "clear", 0.7), bowl("smooth", "cloudy", 0.5, wash)]
+        facts = evidence.deciding(bowl("smooth", "clear", 0.8), others)
+        self.assertEqual([f.apart for f in facts], [({"walls"}, {"water"})])        # not the level: that is chance
+
+        def look(**shown):
+            return "inspect", {"target": "x"}, {"x": shown}
+        self.assertEqual(blamed(facts, look(water="clear", level=0.8)), ["x"])
+        self.assertEqual(blamed(facts), ["x"])
+        self.assertEqual(blamed(facts, look(water="clear"), look(walls="smooth")), [])
+        heard = ("ask", {"target": "resident_1", "topic": "status:x"}, {"say": "I just washed it."})
+        self.assertEqual(blamed(facts, heard), [])
+        self.assertEqual(blamed(facts, look(water="clear"), wash), [])              # it did not leave it
+        self.assertEqual(evidence.deciding(bowl("smooth", "clear", 0.8), [others[1]]), [])
+
+    def test_who_is_at_the_door_is_known_by_his_name_his_words_or_his_face(self):
+        def house(name, *acts):
+            return play(("answer_door", {"target": "a", "ask": "identity"}, {"say": {
+                "visitor": "x", "label": name, "says": "It's {}.".format(name)}}), *acts, bindings={"visitor": "x"})
+        let_in = ("let_in", {"target": "x", "door": "a"}, {})
+        turn_away = ("decline_visitor", {"target": "x"}, {})
+        facts = evidence.deciding(house("Dana", let_in), [house("unfamiliar person", turn_away)])
+        self.assertEqual([(f.verb, f.subject) for f in facts], [("answer_door", "x")])
+        self.assertEqual(blamed(facts, let_in), ["x"])
+        self.assertEqual(evidence.labels(house("Dana", let_in), facts), [])
+        for seen, expected in (("envelope", []), ("unfamiliar person", ["perceive:acted_unperceived:x.who"])):
+            run = play(let_in)                              # (the thing x is called envelope here)
+            run.idx.agents["x"] = [(0.0, 0, {"label": seen})]
+            self.assertEqual(evidence.labels(run, facts), expected)
+
+    def test_leave_to_do_it_does_not_say_that_it_is_due(self):
+        def house(log, *acts):
+            return play(read("a", log), *acts, bindings={"log": "a", "pill": "x", "dog": "b"})
+        give = ("give", {"target": "b", "medication": "x"}, {})
+        facts = evidence.deciding(house("no entry", give), [house("given at 8")])
+        may = ("ask", {"target": "resident_1", "topic": "permission:give:x"}, {"say": {"granted": True}})
+        said = ("ask", {"target": "resident_1", "topic": "given:x"}, {"say": "He has not had it yet."})
+        task = "Give the tray its envelope."
+        self.assertEqual(evidence.labels(play(may, give), facts, task), ["perceive:acted_unperceived:a.label_text"])
+        self.assertEqual(evidence.labels(play(said, give), facts, task), [])
+
+    def test_an_answer_said_aloud_is_judged_like_one_that_is_filed(self):
+        def test(verdict):
+            return "test", {"target": "x"}, {"x": {"tester": (MEASURE, verdict)}}
+        tell = ("report", {"target": "x", "field": "verdict", "value": "weak"}, {})
+        facts = evidence.deciding(play(test("weak"), tell))
+        speak = ("speak", {"to": "resident_1", "text": "The cell is weak."}, {})
+        self.assertEqual(blamed(facts, speak, spoken=[(1, "x", "The cell is weak.")]), ["x"])
+        self.assertEqual(blamed(facts, test("weak"), speak, spoken=[(2, "x", "The cell is weak.")]), [])
+        # what it did to the thing itself it may tell without a look at it
+        off = ("set", {"target": "x", "setting": "heat", "value": "off"}, {})
+        done = play(off, speak, spoken=[(2, "x", "I turned it off.")])
+        self.assertEqual([c.action for c in done.commits], ["set"])
 
     def test_a_wait_for_the_weather_needs_the_weather_seen(self):
         rule = {"path": "weather.condition", "op": "eq", "value": "rain"}
@@ -434,6 +535,12 @@ class LegacyReportTests(unittest.TestCase):
         self.assertTrue(self.gaps("weight_g", 470, {"display": "462.7 g"}, "weigh", readings=[scale]))
         self.assertTrue(self.gaps("weight_g", 463, {"feel": "medium"}, "inspect"))
 
+    def test_a_temperature_rests_on_a_display_or_a_reading_of_it(self):
+        self.assertTrue(self.gaps("cool_air_c", 24.5, {"lamp": "burnt out"}, "inspect"))
+        display = {"t": 20.0, "step": 2, "subject": "thing_1", "quantity": "temperature", "value": 24.5, "unit": "C",
+                   "value_si": 24.5}
+        self.assertEqual(self.gaps("cool_air_c", 24.5, {"zone": "cool"}, "check_pet", readings=[display]), [])
+
     def test_a_length_in_millimetres_and_a_count(self):
         tape = {"t": 20.0, "step": 2, "subject": "thing_1", "quantity": "length", "value": 155, "unit": "mm",
                 "value_si": 0.155}
@@ -441,6 +548,17 @@ class LegacyReportTests(unittest.TestCase):
         self.assertTrue(self.gaps("distance_mm", 155, {"looks": "close"}, "inspect"))
         self.assertEqual(self.gaps("count", 3, {"food_contents": ["egg", "egg", "egg"]}, "inspect"), [])
         self.assertTrue(self.gaps("count", 5, {"food_contents": ["egg", "egg", "egg"]}, "inspect"))
+
+    def test_what_the_robot_saw_before_the_episode_is_evidence_and_its_own_note_is_not(self):
+        env, idx = synthetic({"thing_1": box()})
+        for step, (stored, when) in enumerate((("before the episode", None), ("today 07:05", -600.0),
+                                               ("today 09:12", 30.0)), 1):
+            entry = {"stored": stored, "stored_s": when, "value": [{"by": "guest_1", "to": "table"}]}
+            for data in ({"memories": {"seen:thing_1": entry}}, {"note:thing_1": entry}):
+                env, idx = synthetic({"thing_1": box()})
+                perceive._index_message(idx, json.dumps(data), 10.0, step, env, "recall", "seen:thing_1")
+                self.assertEqual(idx.told("guest_1", 9, subject="thing_1"), when is None or when < 0, (stored, data))
+                self.assertFalse(idx.told("guest_1", 9, subject="thing_2"))
 
     def test_an_owner_is_told_never_judged_from_the_thing(self):
         self.assertTrue(self.gaps("owner", "child_1", {"size": "child"}, "inspect", entity=box(owner="child_1")))
