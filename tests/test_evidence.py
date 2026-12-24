@@ -560,6 +560,10 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(blamed(facts, test("weak"), speak, spoken=[(2, ("a", "x"), "The cell is weak.")]), [])
         run = play(test("weak"), speak, spoken=[(2, ("a", "x"), "The cell is weak.")])
         self.assertEqual((run.commits, evidence.deciding(run)), ([], []))       # and decides nothing itself
+        note = ("report", {"target": "x", "field": "status", "value": "somebody asked for it"}, {})
+        vague = evidence.deciding(play(("inspect", {"target": "x"}, {"x": {"colour": "grey"}}), note))
+        self.assertEqual(blamed(vague, note), ["x"])                            # filed: on that very thing
+        self.assertEqual(blamed(vague, speak, spoken=several), [])              # said: no look that showed it is missed
         mended = ("mend", {"target": "x"}, {})                                  # (what it did itself it may tell)
         self.assertEqual(blamed(facts, mended, speak, spoken=[(2, ("a", "x"), "The cell was weak.")]), [])
         # what it did to the thing itself it may tell without a look at it

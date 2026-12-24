@@ -1032,8 +1032,9 @@ def _judged(idx, env, eid, field, value, step, tol):
         # (the display of the thing, or of the thermometer in it, tells its temperature: the number it shows, whatever
         # the goal would still let pass)
         if _quantity_reads("temperature", field) and any(
-                _same(float(value), float(n), max(_half_digit(value), _half_digit(float(n)))) for (e, _f), found in idx.fields.items()
-                for o in found if o.step < step and o.level >= READ and _within(idx, env, e, eid, o.step)
+                _same(float(value), float(n), max(_half_digit(value), _half_digit(float(n))))
+                for (e, _f), found in idx.fields.items() for o in found
+                if o.step < step and o.level >= READ and _within(idx, env, e, eid, o.step)
                 for n in _NUMBER.findall(str(_seen_value(o)))):
             return True
         return any(_same(float(value), n, tol) for _f, o in seen for n in _numbers(_seen_value(o)))

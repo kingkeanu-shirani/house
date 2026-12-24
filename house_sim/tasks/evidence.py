@@ -55,9 +55,10 @@ Commit = namedtuple("Commit", "step action target dest args ids")
 Run = namedtuple("Run", "idx looks commits things roles said", defaults=((),))
 # measured: the things on the instrument whose display the reference read; apart: one set of fields for every house
 # where the reference acts otherwise, one field of each must be known; part: the look's; trial: the thing had to be
-# worked, for no look shows what is reported; doubt: enough only for a report that says it does not know
-Fact = namedtuple("Fact", "subject verb answer before rule others own commit tells measured apart part trial doubt",
-                  defaults=((), (), None, False, False))
+# worked, for no look shows what is reported; doubt: enough only for a report that says it does not know; vague: nothing
+# the look showed is what the report says
+Fact = namedtuple("Fact", "subject verb answer before rule others own commit tells measured apart part trial doubt vague",
+                  defaults=((), (), None, False, False, False))
 # leaving a thing as it is, at the end of the run
 LEFT = Commit(float("inf"), "leave", None, None, {}, ())
 
@@ -460,6 +461,7 @@ def deciding(run, others=()):
             here = _between_things(run, look, commit) | set(look.before)
             houses, tells = _between_houses(run, others, look, commit, True)
             keys, apart = here.union(*houses), ([here] if here else []) + houses
+            vague = report and not keys and not fields[id(look)] and "granted" not in look.answer
             if report:
                 apart = []
                 field, tells = fields[id(look)], set()              # (it says what the look showed, of that field)
@@ -469,7 +471,7 @@ def deciding(run, others=()):
                 out.append(Fact(look.subject, look.verb, {k: look.answer[k] for k in keys}, look.before, None,
                                 _exhausted(run, look, commit), True, commit, set() if here else tells, (), tuple(apart),
                                 look.part, report and look.tried and not fields[id(look)] and look.verb != "ask",
-                                look not in rests and "granted" not in look.answer))
+                                look not in rests and "granted" not in look.answer, vague))
         if _form(run, commit, houses=True) not in chosen:
             continue
         own = len(out) > before     # a look at the thing itself decided it: the label of the pill does not, the log may
@@ -676,6 +678,8 @@ def labels(run, facts, instruction=""):
             act, found = LEFT, [f for f in found if not any(_concerns(run, f.subject, c) for c in run.commits)]
         elif act is not None and not UNSURE.search(" ".join(str(v) for v in act.args.values())):
             found = [f for f in found if not f.doubt]
+        if act in run.said:             # (it may be about another of the things)
+            found = [f for f in found if not f.vague]
         if act is None or not found:
             continue
         missing = [f for f in found if not perceived(run, f, act.step, instruction)]
