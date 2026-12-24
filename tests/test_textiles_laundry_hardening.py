@@ -293,6 +293,8 @@ class AbsorbedLiquidMeasureTests(unittest.TestCase):
         H.record_absorbed(env.world, towel, "liquid:spill", None, 0.3)
         hold(env, towel)
         ok(env, "approach", sink)
+        ok(env, "rinse", towel, sink, seconds=2)            # a quick splash leaves it in the cloth
+        self.assertAlmostEqual(H.absorbed_parcels(env.world.s)[0][2], 0.3, places=3)
         ok(env, "rinse", towel, sink)
         self.assertEqual(H.absorbed_parcels(env.world.s), [])
         self.assertTrue([f for f in env.world.s["logs"]["mess_flows"]
