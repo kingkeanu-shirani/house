@@ -45,6 +45,8 @@ fails ("wrong_ran" false, "wrong_not_run" lists the messages). A wrong plan that
 nothing about that mistake. Every wrong-plan record keeps its failure labels in full ("labels", sorted), their
 classes ("reasons": the label before the first ":", plus "goal" when a success predicate is unmet) and the
 "goal_fraction"; "why" (the first five labels, or "goal_fraction=...") is kept for the tools and tests that read it.
+A plan that reaches the goal is carried out again and judged as an agent's episode is (judged_wrong_plan): it fails
+when it acted or reported without what decided it (tasks/evidence.py), so a blind plan with a lucky end is caught here.
 run_trial(..., capture={}) also hands back the reference, idle and wrong-plan environments (for a caller that
 inspects them).
 
@@ -260,6 +262,27 @@ def wrong_plan_record(env, item, bindings):
     return record
 
 
+def judged_wrong_plan(spec, seed, env, item, bindings, camera=None, gen=None):
+    """wrong_plan_record of a legacy spec's plan. One that reaches the goal is carried out once more as an agent's
+    episode, judged by the harness itself (eval/run.py episode_end: realistic perception, tasks/evidence.py): it fails
+    for the reports and acts it had not perceived the evidence for, as the agent would."""
+    record = wrong_plan_record(env, item, bindings)
+    if record["fails"] or not record["ran"] or record.get("evaluate_error"):
+        return record
+    from ..eval import run as harness
+    if gen is not None:
+        spec = dict(spec, house=dict(spec.get("house") or {}, gen=gen))
+    config, task, oracle = harness.episode_build(spec, seed, camera, "realistic")
+    env = make_env(config, task, seed, perception="realistic", camera=camera)
+    harness.episode_start(env, spec, config, task, seed, "realistic", env.camera_mode)
+    _, _, exc = run_wrong_plan(env, item.get("plan"), oracle["bindings"])
+    result = harness.episode_end(env, spec, task, "realistic", seed) if exc is None else {}
+    labels = [f for f in result.get("failures") or () if f.startswith("perceive:")]
+    if labels:
+        record.update(fails=True, why=labels[:5], labels=labels[:WRONG_LABELS_MAX], reasons=failure_reasons(result))
+    return record
+
+
 def _early_exit(env, task):
     """Schema-3 idle checks stop once success is impossible (TIER1_SWEEP 6.7)."""
     schema = task.get("schema", 2)
@@ -433,7 +456,7 @@ def run_trial(spec, seed, perception=None, camera=None, gen=None, capture=None, 
             bad = make_env(config, task, seed, perception=mode, camera=camera)
             if capture is not None:
                 capture["wrong"].append(bad)
-            wrongs.append(wrong_plan_record(bad, item, oracle["bindings"]))
+            wrongs.append(judged_wrong_plan(spec, seed, bad, item, oracle["bindings"], camera, gen))
         trial["wrong"] = wrongs
         trial["wrong_fails"] = bool(wrongs) and all(w["fails"] for w in wrongs)
         trial["wrong_ran"] = bool(wrongs) and all(w.get("ran") for w in wrongs)
@@ -632,7 +655,28 @@ def _verify_legacy(spec, seeds=SEEDS, perception=None, camera=None, gen=None):
                                 else run_trial(spec, seed, perception, camera))
     record["passed"] = bool(record["trials"]) and all(t["passed"] for t in record["trials"])
     record["fidelity"] = spec.get("fidelity", "S")
+    tight = tight_budgets(spec, record["trials"])
+    if tight:
+        record["budget_warnings"] = tight
     return record
+
+
+def tight_budgets(spec, trials):
+    """The variants of a legacy spec whose budget leaves no search: the reference, which knows where everything is,
+    already takes more than its share of it (budget_check, budget.json "reference_share"). Lines for the author; the
+    formula itself, an upper limit, binds schema-4 specs only."""
+    runs = [{"seed": t["seed"], "variant": t.get("variant"), "reference": {
+        "passes": True, "steps": t["reference_steps"], "time_s": t["reference_time_s"]}}
+            for t in trials if t.get("reference_passes")]
+    out = []
+    for v, row in sorted(budget_check(spec, {"trials": runs})["variants"].items()):
+        if row["share_ok"] or " phase " in v:
+            continue
+        used = [r["reference"] for r in runs if str(r["variant"]) == v]
+        out.append("{}the reference takes {} of {} steps and {:.0f} of {:.0f} s: no room to look for anything".format(
+            "" if v == "None" else "variant {}: ".format(v), max(r["steps"] for r in used), row["authored"]["steps"],
+            max(r["time_s"] for r in used), row["authored"]["time_s"]))
+    return out
 
 
 def unearned(spec, seeds):
@@ -653,7 +697,8 @@ def unearned(spec, seeds):
             if idle_meets_goal(make_env(config, task, seed, perception=mode), task):
                 out["passes"].append({"seed": seed, "plan": "idle"})
             for item in oracle["wrong"]:
-                record = wrong_plan_record(make_env(config, task, seed, perception=mode), item, oracle["bindings"])
+                record = judged_wrong_plan(spec, seed, make_env(config, task, seed, perception=mode), item,
+                                           oracle["bindings"])
                 if not record["fails"]:
                     out["passes"].append({"seed": seed, "plan": record["name"]})
                 elif not record["ran"]:

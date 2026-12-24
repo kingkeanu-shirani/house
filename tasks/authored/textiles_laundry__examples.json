@@ -2452,6 +2452,11 @@
        "bed_style": "spread"
       },
       {
+       "op": "set_path",
+       "path": "people.resident_1.preferences.bed_style",
+       "value": "spread"
+      },
+      {
        "op": "bind",
        "var": "style",
        "value": "spread"
@@ -2468,6 +2473,11 @@
       {
        "op": "household",
        "bed_style": "folded_foot"
+      },
+      {
+       "op": "set_path",
+       "path": "people.resident_1.preferences.bed_style",
+       "value": "folded_foot"
       },
       {
        "op": "bind",
@@ -2610,9 +2620,41 @@
        "duvet": "{other}"
       }
      ]
+    },
+    {
+     "name": "never asks the owner and makes it his way by luck",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{bed}"
+      },
+      {
+       "do": "inspect",
+       "target": "{cover}",
+       "where": "under"
+      },
+      {
+       "do": "pick_up",
+       "target": "{phone}"
+      },
+      {
+       "skill": "put",
+       "obj": "{phone}",
+       "dest": "{nightstand}"
+      },
+      {
+       "skill": "approach",
+       "target": "{bed}"
+      },
+      {
+       "do": "make_bed",
+       "target": "{bed}",
+       "duvet": "{style}"
+      }
+     ]
     }
    ],
-   "notes": "The owner's duvet style is hidden (ask topic laundry:bed_style). make_bed buries anything left under the duvet."
+   "notes": "The owner's duvet style is hidden (ask topic laundry:bed_style). make_bed buries anything left under the duvet. The owner's own preference is set to the scored style, so that his answer is true in every house."
   },
   {
    "catalog_id": "T-af96a334296669-01",

@@ -5136,6 +5136,14 @@
      ],
      "reference": [
       {
+       "skill": "approach",
+       "target": "{log}"
+      },
+      {
+       "do": "read",
+       "target": "{log}"
+      },
+      {
        "skill": "pets.medicate",
        "pet": "dog_1",
        "med": "{med}",
@@ -5191,6 +5199,47 @@
         {
          "skill": "fetch",
          "obj": "{med}"
+        },
+        {
+         "skill": "approach",
+         "target": "dog_1"
+        },
+        {
+         "do": "give_pet_medication",
+         "target": "dog_1",
+         "medication": "{med}",
+         "carrier": "{pill_pockets}",
+         "method": "in_treat"
+        }
+       ]
+      },
+      {
+       "name": "asks for leave and doses without ever looking at the log",
+       "plan": [
+        {
+         "skill": "ask",
+         "person": "{owner}",
+         "topic": "permission:give_pet_medication:dog_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{pill_pockets}"
+        },
+        {
+         "do": "open",
+         "target": "{pill_pockets}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{pill_pockets}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{med}"
+        },
+        {
+         "do": "read",
+         "target": "{med}"
         },
         {
          "skill": "approach",

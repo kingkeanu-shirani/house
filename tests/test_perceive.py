@@ -711,6 +711,15 @@ class ActGateTests(unittest.TestCase):
         gaps = perceive.act_gaps(env, {}, answers)
         self.assertEqual(sorted(g["kind"] for g in gaps), ["acted_unperceived", "acted_unresolved"])
 
+    def test_a_thing_taken_in_hand_to_be_read_is_judged_by_where_it_goes(self):
+        for order, expected in ((("read", "place"), []),
+                                (("place", "read"), [("acted_unperceived", "b_2"), ("acted_unresolved", "b_2")])):
+            env = self.play([])                     # (it holds b_2 and has read neither)
+            for verb in order:
+                where = {"destination": h(env, "table_1")} if verb == "place" else {}
+                self.assertTrue(env.step(verb, h(env, "b_2"), **where)["ok"], verb)
+            self.assertEqual(self.kinds(env), expected, order)
+
     def test_perception_and_navigation_are_not_decisive(self):
         env = self.scene()
         env.step("approach", h(env, "b_2"))

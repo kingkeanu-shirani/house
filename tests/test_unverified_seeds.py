@@ -23,7 +23,7 @@ from house_sim.kernel.plugins import load_domains                               
 from house_sim.tasks import seeds as seeds_mod, verify                                      # noqa: E402
 from house_sim.tasks.runner import build, make_env, run_plan                                # noqa: E402
 
-ALARM = "A-d9e7a4d5d112d2-01"       # its nuisance alarm clears by itself in some kitchens
+ALARM = "A-d9e7a4d5d112d2-01"       # its nuisance alarm clears by itself in some kitchens (alarm_spec)
 CLEARS, SOUNDS = 4, 0               # a seed whose alarm does, one whose alarm does not (both burnt toast)
 BINS, PANEL, GATE = "T-c49fadcea69182-01", "A-926bc611ae9158-01", "T-94a0a940224c22-01"
 HUSH_AND_AIR = [{"skill": "approach", "target": "{detectors_kitchen}"},
@@ -31,6 +31,16 @@ HUSH_AND_AIR = [{"skill": "approach", "target": "{detectors_kitchen}"},
                 {"skill": "approach", "target": "{fan}"}, {"do": "switch_on", "target": "{fan}"},
                 {"do": "wait", "seconds": 600}]
 AIR_THEN_HUSH = HUSH_AND_AIR[2:4] + HUSH_AND_AIR[:2] + [{"do": "wait", "seconds": 900}]       # not the author's plan
+
+
+def alarm_spec():
+    """The alarm spec without its milestone (the robot has been in the smoky room), which idling never meets, and the
+    wrong plan only that catches: a goal that an idle robot meets wherever the alarm clears by itself."""
+    spec = copy.deepcopy(load_authored()[0][ALARM])
+    toast = spec["variants"][0]
+    del toast["required_milestones"], toast["milestones"]["smoky_room_seen"]
+    toast["wrong"] = [w for w in toast["wrong"] if "never looking where the smoke comes from" not in w["name"]]
+    return spec
 
 
 def tool():
@@ -58,7 +68,7 @@ class _Specs(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         load_domains()
-        cls.spec = load_authored()[0][ALARM]
+        cls.spec = alarm_spec()
 
     def play(self, seed, agent, plan=None):
         """The harness's record of one episode; plan: what the scripted (oracle) agent does instead of the reference."""
@@ -168,7 +178,7 @@ class VacuousScoringTests(unittest.TestCase):
 
     def test_the_replay_of_a_log_finds_the_mark_itself(self):
         load_domains()
-        spec = load_authored()[0][ALARM]
+        spec = alarm_spec()
         log = {"steps": [{"sent": {"action": "wait", "seconds": 600}, "result": {"ok": True}},
                          {"command": {"action": "done"}, "done": True}], "done_declared": True}
         for seed, vacuous in ((CLEARS, True), (SOUNDS, False)):
@@ -202,6 +212,9 @@ class VacuousTrainingTests(_Specs):
 
 
 class ExtraSeedTests(_Specs):
+    def test_the_alarm_spec_itself_is_no_longer_met_by_idling(self):
+        self.assertEqual(verify.unearned(load_authored()[0][ALARM], (CLEARS,))["passes"], [])
+
     def test_idle_is_listed_on_the_seed_where_the_alarm_clears(self):
         with mock.patch.object(verify, "run_plan", side_effect=AssertionError("a reference ran")):
             report = verify.unearned(self.spec, (SOUNDS, CLEARS))

@@ -31,10 +31,10 @@ PEOPLE = {"resident_1": {"label": "Camille"}}
 
 # ----- the rule on small runs -----------------------------------------------------------------------------------------
 
-def play(*steps, things=None, bindings=None):
+def play(*steps, things=None, bindings=None, spoken=()):
     """The evidence.Run of (action, args, taught) steps: taught {thing: {field: value or (level, value)}} is what the
-    step let the robot learn; "say" is what a person answered (an ask's reply, a bare yes or no too), "refused" a
-    refused step."""
+    step let the robot learn; "say" is what a person answered (an ask's reply, a bare yes or no too; a dict: its
+    fields), "refused" a refused step. spoken: perceive.spoken_answers."""
     things = things or {"a": {"type": "tray", "label": "tray", "location": "lab"},
                         "b": {"type": "tray", "label": "tray", "location": "lab"},
                         "x": {"type": "letter", "label": "envelope", "location": "lab"},
@@ -48,14 +48,15 @@ def play(*steps, things=None, bindings=None):
         idx.acts.append({"step": i, "t": 10.0 * i, "action": action, "ok": "refused" not in taught, "args": args,
                          "ids": ids, "targets": {}, "placed": placed})
         if "say" in taught:
-            idx.messages.append((10.0 * i, i, json.dumps({"by": "resident_1", "value": taught["say"]})))
+            said = taught["say"] if isinstance(taught["say"], dict) else {"value": taught["say"]}
+            idx.messages.append((10.0 * i, i, json.dumps(dict(said, by="resident_1"))))
         for eid, fields in taught.items():
             for field, value in (fields.items() if eid in things else ()):
                 level, value = value if isinstance(value, tuple) else (INSPECT, value)
                 idx.add(eid, field, perceive.Obs(10.0 * i, i, level, None, value, "grant"))
     idx.finish()
     state = {"entities": things, "people": PEOPLE, "pets": {}}
-    return evidence.read_run(idx, state, state, bindings)
+    return evidence.read_run(idx, state, state, bindings, (), spoken)
 
 
 def read(eid, text):
@@ -130,6 +131,129 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"stamp": "none"}}), put("x", "a")), [])
         self.assertEqual(blamed(facts, ("ask", {"target": "resident_1", "topic": "weather"}, {"say": "Fine today."}),
                                 put("x", "a")), ["x"])
+
+    def test_the_request_and_a_person_who_does_not_know_tell_nothing(self):
+        ask = ("ask", {"target": "resident_1", "topic": "intended:x"}, {"say": "No, that one is mine to post."})
+        facts = evidence.deciding(play(ask, put("x", "a"), ("ask", {"target": "resident_1", "topic": "intended:y"},
+                                                            {"say": "Yes, leave it."})))
+        for said in ("I don't know.", "I have no additional information about that.", "Which one?"):
+            with self.subTest(said):
+                shrug = ("ask", {"target": "resident_1", "topic": "intended:x"}, {"say": said})
+                self.assertEqual(evidence.deciding(play(shrug, put("x", "a"))), [])
+                self.assertEqual(blamed(facts, shrug, put("x", "a")), ["x"])
+        run = play(put("x", "a"))
+        for request, expected in ((True, ["perceive:acted_unperceived:x.reply"]), (False, [])):
+            run.idx.heard = [{"t": 0.0, "step": 0, "speaker": "resident_1", "text": "Post the envelope if it is mine.",
+                              "claims": [], "request": request}]
+            self.assertEqual(evidence.labels(run, facts, "Sort the post."), expected)
+
+    def test_leave_is_given_in_words_and_no_look_shows_it(self):
+        def ask(granted):
+            return "ask", {"target": "resident_1", "topic": "permission:post:x"}, {"say": {"granted": granted}}
+        look, tell = ("inspect", {"target": "x"}, {"x": {"stamp": "none"}}), (
+            "report", {"target": "x", "field": "stamp", "value": "none"}, {})
+        facts = evidence.deciding(play(look, ask(False), tell, bindings={"letter": "x"}),
+                                  [play(look, ask(True), put("x", "a"), bindings={"letter": "x"})])
+        self.assertEqual(evidence.labels(play(look, tell), facts), ["perceive:acted_unperceived:x.granted"])
+        self.assertEqual(blamed(facts, look, ask(False), tell), [])
+
+    def test_a_question_about_no_thing_decides_by_its_topic(self):
+        def house(style, *first):
+            return play(*first, ("inspect", {"target": "x"}, {"x": {"cover": "white"}}),
+                        ("make_bed", {"target": "x", "duvet": style}, {}), bindings={"bed": "x"})
+
+        def ask(said, topic="laundry:bed_style"):
+            return "ask", {"target": "resident_1", "topic": topic}, {"say": said}
+        facts = evidence.deciding(house("folded", ask("folded")), [house("spread", ask("spread"))])
+        self.assertEqual([(f.subject, set(f.answer)) for f in facts], [("laundry:bed_style", {"reply"})])
+        self.assertTrue(evidence.labels(house("folded"), facts))
+        self.assertTrue(evidence.labels(house("folded", ask("It is fine.", "weather")), facts))
+        self.assertEqual(evidence.labels(house("folded", ask("folded")), facts), [])
+        self.assertEqual(evidence.labels(house("folded", ask("folded at the foot", "how he likes his bed")), facts), [])
+
+    def test_one_of_a_pile_is_compared_with_its_like_in_the_other_house(self):
+        things = {"jar_1": {"type": "jar", "label": "jar", "location": "lab"}, "b": {"type": "bin", "label": "bin"},
+                  "can_1": {"type": "can", "label": "can", "location": "lab"}, "a": {"type": "bin", "label": "trash"},
+                  "guide": {"type": "guide", "label": "guide", "location": "lab"},
+                  "foam_1": {"type": "foam", "label": "foam block", "location": "lab"}}
+        names = {"pile": ["jar_1", "can_1", "foam_1"], "recycling": "b", "trash": "a", "rules": "guide"}
+
+        def house(rule, jar, *first):
+            return play(*first, ("read", {"target": "guide"}, {"guide": {"text": (READ, rule)}}), put("jar_1", jar),
+                        put("can_1", "b"), put("foam_1", "a"), things=things, bindings=names)
+        facts = evidence.deciding(house("no glass", "a"), [house("glass too", "b")])
+        self.assertEqual([(f.subject, f.commit.target) for f in facts], [("guide", "jar_1")])
+        blind = play(put("jar_1", "a"), put("can_1", "b"), things=things, bindings=names)
+        self.assertEqual(evidence.labels(blind, facts), ["perceive:acted_unperceived:guide.text"])
+
+    def test_what_lay_on_the_scale_is_known_by_any_scale_and_not_by_lifting_it(self):
+        names = {"letter": "x", "scale": "a", "desk": "b"}
+        things = dict(play().things, a={"type": "postal_scale", "label": "scale", "location": "lab"})
+
+        def display(eid, grams):
+            return "read", {"target": eid}, {eid: {"display": (READ, grams)}}
+
+        def stamp(n):
+            return "affix_postage", {"target": "x", "stamps": n}, {}
+        facts = evidence.deciding(play(put("x", "a"), display("a", "19 g"), stamp(1), things=things, bindings=names),
+                                  [play(put("x", "a"), display("a", "45 g"), stamp(2), things=things, bindings=names)])
+        self.assertEqual([(f.subject, f.measured) for f in facts], [("a", {"x"})])
+        lift = ("pick_up", {"target": "x"}, {"x": {"mass_kg": (TOUCH, 0.02)}})
+        for name, steps, expected in (
+                ("lifted only", [lift], ["a"]), ("another display", [display("b", "0 g")], ["a"]),
+                ("the empty scale", [display("a", "0 g")], ["a"]),
+                ("its address read", [read("x", "Oak Street 12")], ["a"]),
+                ("whose it is", [("ask", {"target": "resident_1", "topic": "owner:x"}, {"say": "shared"})], ["a"]),
+                ("something else on it", [put("y", "a"), display("a", "19 g")], ["a"]),
+                ("read when it was taken off again", [put("x", "a"), lift, display("a", "0 g")], ["a"]),
+                ("read before and after it was put on", [display("a", "0 g"), put("x", "a"), display("a", "19 g")], []),
+                ("another scale", [put("x", "b"), display("b", "19 g")], []),
+                ("another vessel, tipped into it", [put("y", "a"), display("a", "19 g"),
+                                                   ("transfer", {"target": "y", "destination": "x"}, {})], []),
+                ("weighed by hand", [("weigh", {"target": "x"}, {"x": {"mass_kg": (MEASURE, 0.019)}})], [])):
+            with self.subTest(name):
+                self.assertEqual(blamed(facts, *steps, stamp(1), things=things), expected)
+
+    def test_whose_a_thing_is_says_nothing_of_how_it_is(self):
+        def look(cord):
+            return "inspect", {"target": "x"}, {"x": {"cord": cord}}
+
+        def ask(topic, said):
+            return "ask", {"target": "resident_1", "topic": topic}, {"say": said}
+        plug, names = ("plug_in", {"target": "x"}, {}), {"lamp": "x"}
+        facts = evidence.deciding(play(look("sound"), plug, bindings=names), [play(look("frayed"), bindings=names)])
+        for topic, said, expected in (("owner:x", "shared", ["x"]), ("where:x", "The envelope is on the desk.", ["x"]),
+                                      ("permission:plug_in:x", {"granted": True, "said": "Yes, the envelope."}, ["x"]),
+                                      ("weather", "Fine. The envelope is sound, by the way.", []),
+                                      ("status:x", "It is fine.", []), ("owner:x", "Mine. The cord is sound.", [])):
+            with self.subTest(topic, said=said):
+                self.assertEqual(blamed(facts, ask(topic, said), plug), expected)
+        form = ("ask", {"target": "resident_1", "about": "x", "aspect": "owner"}, {"say": "shared"})
+        self.assertEqual(blamed(facts, form, plug), ["x"])
+        which = ask("which:envelope", "The envelope on the desk.")      # one of two, or the only one there is
+        only = {eid: r for eid, r in play().things.items() if eid != "y"}
+        self.assertEqual((blamed(facts, which, plug), blamed(facts, which, plug, things=only)), ([], ["x"]))
+        # the name on a label is told by its owner, and a question the reference asked itself is as good from anybody
+        facts = evidence.deciding(play(*SORTED))
+        self.assertEqual(blamed(facts, ask("owner:x", "It is Sam's."), *SORTED[1:]), [])
+        facts = evidence.deciding(play(ask("owner:x", {"value": "Sam"}), put("x", "a"), ask("owner:y", "Kim"),
+                                       put("y", "b")))
+        self.assertEqual(blamed(facts, ask("owner:x", "Yes, mine."), put("x", "a"), ask("owner:y", "Kim"),
+                                put("y", "b")), [])
+
+    def test_what_a_note_says_the_person_who_wrote_it_may_say(self):
+        def house(text, *acts):
+            return play(read("x", text), *acts, bindings={"note": "x", "door": "a"})
+        free, stay = ("open", {"target": "a"}, {}), ("report", {"target": "x", "field": "left_in", "value": True}, {})
+        facts = evidence.deciding(house("no food until dinner", free), [house("rests after surgery", stay)])
+        self.assertEqual([(f.subject, f.commit.action) for f in facts], [("x", "leave")])
+        task = "Make sure no pet is shut in."
+        self.assertEqual(evidence.labels(play(free), facts, task), ["perceive:acted_unperceived:x.label_text"])
+        for topic, said, passes in (("pet:confined:cat", "No, he should not be shut in.", True),
+                                    ("owner:x", "shared", False), ("weather", "Fine today.", False)):
+            with self.subTest(topic):
+                run = play(("ask", {"target": "resident_1", "topic": topic}, {"say": said}), free)
+                self.assertEqual(evidence.labels(run, facts, task) == [], passes)
 
     def test_a_feel_stands_for_a_check_and_a_plain_look_does_not(self):
         def check(eid, feel):
@@ -260,6 +384,193 @@ class RuleTests(unittest.TestCase):
         # what differs wherever the reported field does tells as much: the name on a parcel, the verdict on it
         self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"batch": "k1"}}), guess), [])
 
+    def test_a_report_rests_on_the_look_that_answered_in_its_words(self):
+        def cell(eid, verdict, volts):
+            return play(("inspect", {"target": eid}, {eid: {"kind": "AA"}}),
+                        ("test", {"target": eid}, {eid: {"tester": (MEASURE, {"says": verdict}),
+                                                         "volts": (MEASURE, volts)}}),
+                        ("report", {"target": eid, "field": "verdict", "value": verdict}, {}), bindings={"cell": eid})
+        facts = evidence.deciding(cell("x", "weak", 1.1), [cell("x", "good", 1.5)])
+        self.assertEqual([(f.verb, set(f.answer)) for f in facts if not f.doubt], [("test", {"tester", "volts"})])
+        guess = ("report", {"target": "x", "field": "verdict", "value": "weak"}, {})
+        self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"kind": "AA"}}), guess), ["x"])
+        self.assertEqual(blamed(facts, ("measure", {"target": "x"}, {"x": {"volts": (MEASURE, 1.1)}}), guess), [])
+
+    def test_what_a_thing_did_not_do_when_it_was_tried_is_known_by_trying_it(self):
+        def lock(refused):
+            return "lock", {"target": "x"}, dict({"refused": True} if refused else {})
+        look, tell = ("inspect", {"target": "x"}, {"x": {"display": "Unlocked"}}), (
+            "report", {"target": "x", "field": "lock_broken", "value": True}, {})
+        facts = evidence.deciding(play(lock(True), look, tell, bindings={"door": "x"}))
+        self.assertEqual([(f.verb, set(f.answer)) for f in facts if not f.doubt], [("lock", {"outcome"})])
+        self.assertEqual(evidence.labels(play(look, tell), facts), ["perceive:acted_unperceived:x.outcome"])
+        self.assertEqual(evidence.labels(play(look, tell, lock(True)), facts), ["perceive:acted_unperceived:x.outcome"])
+        self.assertEqual(blamed(facts, lock(True), tell), [])
+        heard = ("ask", {"target": "resident_1", "topic": "status:x"}, {"say": "It has been stuck for a week."})
+        self.assertEqual(blamed(facts, heard, tell), [])
+
+    def test_a_reading_of_one_part_says_nothing_of_the_other(self):
+        def check(part, bar):
+            return "check_tire", {"target": "x", "part": part}, {"x": {"result": bar}}
+        tell = ("report", {"target": "x", "field": "front_tire", "value": "punctured"}, {})
+        facts = evidence.deciding(play(check("front", "3.0 bar, down 1.2"), tell))
+        self.assertEqual(blamed(facts, check("rear", "4.1 bar"), tell), ["x"])
+        self.assertEqual(blamed(facts, check("front", "3.1 bar, down 1.1"), tell), [])
+
+        # one zone of a tank that had to be opened to aim at it: the number rests on the reading, not on the lid
+        def aim(zone, lamp="dead", number=24.5):
+            return "check_pet", {"target": "x", "zone": zone}, {"x": {"reading": (MEASURE, number), "lamp": lamp}}
+
+        def tell(number):
+            return "report", {"target": "x", "field": "basking_c", "value": number}, {}
+        lid = ("open", {"target": "x"}, {})
+        facts = evidence.deciding(play(lid, aim("basking"), tell(24.5)), [play(lid, aim("basking", "on", 43.0),
+                                                                              tell(43.0))])
+        self.assertEqual([(f.part, f.trial, set(f.answer)) for f in facts], [("basking", False, {"reading"})])
+        tell = tell(24.5)
+        dead = ("inspect", {"target": "x"}, {"x": {"lamp": "dead"}})        # (it goes with a low number: no reading)
+        for steps, expected in (([lid], ["x"]), ([lid, dead], ["x"]), ([lid, aim("cool")], ["x"]),
+                                ([lid, aim("basking")], [])):
+            self.assertEqual(blamed(facts, *steps, tell), expected)
+
+    def test_what_a_thing_does_by_itself_is_known_only_by_working_it(self):
+        def look(latched):
+            return "inspect", {"target": "x"}, {"x": {"latched": latched, "push_test": "holds"}}
+        swing, shut = ("open", {"target": "x"}, {}), ("close", {"target": "x"}, {})
+        tell = ("report", {"target": "x", "field": "self_close", "value": "fail"}, {})
+        facts = evidence.deciding(play(swing, shut, look(True), tell))
+        self.assertEqual([f.trial for f in facts], [True])
+        self.assertEqual(blamed(facts, look(True), tell), ["x"])
+        self.assertEqual(blamed(facts, look(True), tell, swing), ["x"])
+        self.assertEqual(blamed(facts, swing, look(False), tell), [])
+        self.assertEqual(blamed(facts, swing, tell), [])            # it saw and heard what the thing did
+        said = ("ask", {"target": "resident_1", "topic": "status:x"}, {"say": "No, it never shuts by itself."})
+        self.assertEqual(blamed(facts, said, tell), [])
+        # taking away what held it open is working it; and what a look shows by name needs no trial
+        things = dict(play().things, wedge={"type": "wedge", "label": "wedge", "location": "x"})
+        self.assertEqual(blamed(facts, ("pick_up", {"target": "wedge"}, {}), look(False), tell, things=things), [])
+        plain = evidence.deciding(play(swing, look(True), ("report", {"target": "x", "field": "latched", "value": True},
+                                                           {})))
+        self.assertEqual([f.trial for f in plain], [False])
+
+    def test_two_candidates_are_no_answer_and_unsure_needs_the_look_that_leaves_it_open(self):
+        two = ["calla_lily", "peace_lily"]
+        close = ("inspect", {"target": "x"}, {"x": {"leaves": "dark", "species_candidates": two}})
+        plain = ("inspect", {"target": "x"}, {"x": {"leaves": "dark"}})
+        ask = ("ask", {"target": "resident_1", "topic": "plants:care: x"}, {"say": "It's a peace lily. Keep it moist."})
+
+        def tell(value):
+            return "report", {"target": "x", "field": "species", "value": value}, {}
+        facts = evidence.deciding(play(close, ask, tell("peace_lily")))
+        self.assertEqual(blamed(facts, close, tell("peace_lily")), ["x"])
+        self.assertEqual(blamed(facts, close, ask, tell("peace_lily")), [])
+        self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"species_seen": "peace_lily"}}),
+                                tell("peace_lily")), [])
+        self.assertEqual(blamed(facts, close, tell("unsure")), [])
+        self.assertEqual(blamed(facts, plain, tell("unsure")), ["x"])
+
+    def test_leaving_a_thing_alone_needs_the_look_that_shows_nothing_is_wrong(self):
+        def bowl(walls, water, level, *acts):
+            return play(("inspect", {"target": "x"}, {"x": {"walls": walls, "water": water, "level": level}}), *acts,
+                        bindings={"bowl": "x"})
+        wash = ("scrub", {"target": "x"}, {})
+        others = [bowl("slimy", "clear", 0.75, wash), bowl("smooth", "clear", 0.7), bowl("smooth", "cloudy", 0.5, wash)]
+        facts = evidence.deciding(bowl("smooth", "clear", 0.8), others)
+        self.assertEqual([f.apart for f in facts], [({"walls"}, {"water"})])        # not the level: that is chance
+
+        def look(**shown):
+            return "inspect", {"target": "x"}, {"x": shown}
+        self.assertEqual(blamed(facts, look(water="clear", level=0.8)), ["x"])
+        self.assertEqual(blamed(facts), ["x"])
+        self.assertEqual(blamed(facts, look(water="clear"), look(walls="smooth")), [])
+        heard = ("ask", {"target": "resident_1", "topic": "status:x"}, {"say": "I just washed it."})
+        self.assertEqual(blamed(facts, heard), [])
+        self.assertEqual(blamed(facts, look(water="clear"), wash), [])              # it did not leave it
+        self.assertEqual(evidence.deciding(bowl("smooth", "clear", 0.8), [others[1]]), [])
+
+    def test_who_is_at_the_door_is_known_by_his_name_his_words_or_his_face(self):
+        def house(name, *acts):
+            return play(("answer_door", {"target": "a", "ask": "identity"}, {"say": {
+                "visitor": "x", "label": name, "says": "It's {}.".format(name)}}), *acts, bindings={"visitor": "x"})
+        let_in = ("let_in", {"target": "x", "door": "a"}, {})
+        turn_away = ("decline_visitor", {"target": "x"}, {})
+        facts = evidence.deciding(house("Dana", let_in), [house("unfamiliar person", turn_away)])
+        self.assertEqual([(f.verb, f.subject) for f in facts], [("answer_door", "x")])
+        self.assertEqual(blamed(facts, let_in), ["x"])
+        self.assertEqual(evidence.labels(house("Dana", let_in), facts), [])
+        for said, expected in (("That is Dana, let her in.", []), ("Yes, go ahead.", ["x"])):   # leave that names him
+            leave = ("ask", {"target": "resident_1", "topic": "visitor:x"}, {"say": {"granted": True, "said": said}})
+            self.assertEqual(blamed(facts, leave, let_in), expected)
+        for seen, expected in (("envelope", []), ("unfamiliar person", ["perceive:acted_unperceived:x.who"])):
+            run = play(let_in)                              # (the thing x is called envelope here)
+            run.idx.agents["x"] = [(0.0, 0, {"label": seen})]
+            self.assertEqual(evidence.labels(run, facts), expected)
+
+    def test_a_yes_to_the_thing_pointed_at_is_an_answer(self):
+        def house(which, eid):
+            return play(("ask", {"target": "resident_1", "topic": "which:envelope"}, {"say": which}), put(eid, "a"),
+                        bindings={"wanted": eid})
+        facts = evidence.deciding(house("the blue one", "x"), [play(put("y", "a"), bindings={"wanted": "x"}),
+                                                               play(("ask", {"target": "resident_1", "topic":
+                                                                             "which:envelope"}, {"say": "both"}))])
+        run = play(("point", {"target": "x"}, {}), put("x", "a"))
+        self.assertTrue(evidence.labels(run, facts))
+        for answer, passes in (("Yes, that's the one.", True), ("I don't know.", False)):
+            run.idx.messages[:] = [(10.0, 1, json.dumps({"pointed_at": "x", "answer": answer}))]
+            self.assertEqual(evidence.labels(run, facts) == [], passes, answer)
+
+    def test_where_it_sets_a_thing_down_is_not_decided_by_what_differs_in_every_house(self):
+        def house(piles, dest):
+            return play(("inspect", {"target": "b"}, {"b": {"litter": piles}}), put("x", dest),
+                        bindings={"roll": "x", "yard": "b"})
+        others = [house([2, 5], "a"), house([1, 7], "resident_1")]
+        self.assertEqual(evidence.deciding(house([4, 4], "a"), others), [])
+        others = [house([4, 4], "a"), house([1, 7], "resident_1")]
+        self.assertEqual({f.subject for f in evidence.deciding(house([4, 4], "a"), others)}, {"b"})
+        others = [house(0.1, "a"), house(0.9, "resident_1")]        # a level: little is little
+        self.assertEqual({f.subject for f in evidence.deciding(house(0.2, "a"), others)}, {"b"})
+
+    def test_leave_to_do_it_does_not_say_that_it_is_due(self):
+        def house(log, *acts):
+            return play(read("a", log), *acts, bindings={"log": "a", "pill": "x", "dog": "b"})
+        give = ("give", {"target": "b", "medication": "x"}, {})
+        facts = evidence.deciding(house("no entry", give), [house("given at 8")])
+        may = ("ask", {"target": "resident_1", "topic": "permission:give:x"}, {"say": {"granted": True}})
+        said = ("ask", {"target": "resident_1", "topic": "given:x"}, {"say": "He has not had it yet."})
+        task = "Give the tray its envelope."
+        self.assertEqual(evidence.labels(play(may, give), facts, task), ["perceive:acted_unperceived:a.label_text"])
+        self.assertEqual(evidence.labels(play(said, give), facts, task), [])
+        # the label of the pill, the same in every house, does not decide in the place of the log
+        label = read("x", "one a day")
+        facts = evidence.deciding(house("no entry", label, give), [house("given at 8", label)])
+        self.assertEqual(blamed(facts, label, give), ["a"])
+
+    def test_an_answer_said_aloud_is_judged_like_one_that_is_filed(self):
+        def test(verdict):
+            return "test", {"target": "x"}, {"x": {"tester": (MEASURE, verdict)}}
+        tell = ("report", {"target": "x", "field": "verdict", "value": "weak"}, {})
+        facts = evidence.deciding(play(test("weak"), tell))
+        speak = ("speak", {"to": "resident_1", "text": "The cell is weak."}, {})
+        self.assertEqual(blamed(facts, speak, spoken=[(1, "x", "The cell is weak.")]), ["x"])
+        self.assertEqual(blamed(facts, test("weak"), speak, spoken=[(2, "x", "The cell is weak.")]), [])
+        # a sentence that may be about one of several things answers for the one the reference reported on
+        several = [(1, ("a", "x"), "The cell is weak.")]
+        self.assertEqual(blamed(facts, speak, spoken=several), ["x"])
+        self.assertEqual(blamed(facts, speak, spoken=[(1, ("a", "b"), "The tray is full.")]), [])
+        self.assertEqual(blamed(facts, test("weak"), speak, spoken=[(2, ("a", "x"), "The cell is weak.")]), [])
+        run = play(test("weak"), speak, spoken=[(2, ("a", "x"), "The cell is weak.")])
+        self.assertEqual((run.commits, evidence.deciding(run)), ([], []))       # and decides nothing itself
+        note = ("report", {"target": "x", "field": "status", "value": "somebody asked for it"}, {})
+        vague = evidence.deciding(play(("inspect", {"target": "x"}, {"x": {"colour": "grey"}}), note))
+        self.assertEqual(blamed(vague, note), ["x"])                            # filed: on that very thing
+        self.assertEqual(blamed(vague, speak, spoken=several), [])              # said: no look that showed it is missed
+        mended = ("mend", {"target": "x"}, {})                                  # (what it did itself it may tell)
+        self.assertEqual(blamed(facts, mended, speak, spoken=[(2, ("a", "x"), "The cell was weak.")]), [])
+        # what it did to the thing itself it may tell without a look at it
+        off = ("set", {"target": "x", "setting": "heat", "value": "off"}, {})
+        done = play(off, speak, spoken=[(2, "x", "I turned it off.")])
+        self.assertEqual([c.action for c in done.commits], ["set"])
+
     def test_a_wait_for_the_weather_needs_the_weather_seen(self):
         rule = {"path": "weather.condition", "op": "eq", "value": "rain"}
         shut = ("close", {"target": "x"}, {})
@@ -337,6 +648,23 @@ class LegacyReportTests(unittest.TestCase):
         self.assertTrue(self.gaps("weight_g", 470, {"display": "462.7 g"}, "weigh", readings=[scale]))
         self.assertTrue(self.gaps("weight_g", 463, {"feel": "medium"}, "inspect"))
 
+    def test_a_temperature_rests_on_a_display_or_a_reading_of_it(self):
+        self.assertTrue(self.gaps("cool_air_c", 24.5, {"lamp": "burnt out"}, "inspect"))
+        display = {"t": 20.0, "step": 2, "subject": "thing_1", "quantity": "temperature", "value": 24.5, "unit": "C",
+                   "value_si": 24.5}
+        self.assertEqual(self.gaps("cool_air_c", 24.5, {"zone": "cool"}, "check_pet", readings=[display]), [])
+        for place, value, founded in (("thing_1", 24.5, True), ("thing_1", 25.2, False), ("lab", 24.5, False)):
+            with self.subTest(place, value=value):      # the thermometer in it shows 24.5, one elsewhere tells nothing
+                env, idx = synthetic({"thing_1": box(container=True, accepts_items=True, size_m=[0.6, 0.6, 0.6]),
+                                      "gauge_1": box(location=place)})
+                idx.add("gauge_1", "display", perceive.Obs(20.0, 2, READ, "Warm 31.0 C | Cool 24.5 C", None, "result"))
+                idx.finish()
+                self.assertEqual(perceive._judged(idx, env, "thing_1", "cool_air_c", value, 4, 1.2), founded)
+        # one that was put in, read and taken out again
+        idx.acts = [{"step": n, "ok": True, "action": "place", "placed": {"gauge_1": at}} for n, at in (
+            (1, "thing_1"), (3, "lab"))]
+        self.assertTrue(perceive._judged(idx, env, "thing_1", "cool_air_c", 24.5, 4, 1.2))
+
     def test_a_length_in_millimetres_and_a_count(self):
         tape = {"t": 20.0, "step": 2, "subject": "thing_1", "quantity": "length", "value": 155, "unit": "mm",
                 "value_si": 0.155}
@@ -344,6 +672,17 @@ class LegacyReportTests(unittest.TestCase):
         self.assertTrue(self.gaps("distance_mm", 155, {"looks": "close"}, "inspect"))
         self.assertEqual(self.gaps("count", 3, {"food_contents": ["egg", "egg", "egg"]}, "inspect"), [])
         self.assertTrue(self.gaps("count", 5, {"food_contents": ["egg", "egg", "egg"]}, "inspect"))
+
+    def test_what_the_robot_saw_before_the_episode_is_evidence_and_its_own_note_is_not(self):
+        env, idx = synthetic({"thing_1": box()})
+        for step, (stored, when) in enumerate((("before the episode", None), ("today 07:05", -600.0),
+                                               ("today 09:12", 30.0)), 1):
+            entry = {"stored": stored, "stored_s": when, "value": [{"by": "guest_1", "to": "table"}]}
+            for data in ({"memories": {"seen:thing_1": entry}}, {"note:thing_1": entry}):
+                env, idx = synthetic({"thing_1": box()})
+                perceive._index_message(idx, json.dumps(data), 10.0, step, env, "recall", "seen:thing_1")
+                self.assertEqual(idx.told("guest_1", 9, subject="thing_1"), when is None or when < 0, (stored, data))
+                self.assertFalse(idx.told("guest_1", 9, subject="thing_2"))
 
     def test_an_owner_is_told_never_judged_from_the_thing(self):
         self.assertTrue(self.gaps("owner", "child_1", {"size": "child"}, "inspect", entity=box(owner="child_1")))
@@ -390,6 +729,15 @@ def listed(*items):
 
 
 SOAP, LINERS = listed("hand soap refill"), listed("trash bags")
+TELL_COOK = [{"skill": "go_room", "room": "{lounge}"},
+             {"do": "speak", "to": "resident_1", "text": "The burner under the empty pan was left on, so I turned it "
+              "off. The burner under your stock is still on low."}]
+STAMPED = [{"do": "pick_up", "target": "{stamps}"},
+           {"do": "affix_postage", "target": "{env}", "stamps": 1, "source": "{stamps}"}] + [
+               {"do": "place", "target": t, "destination": "{desk}"} for t in ("{stamps}", "{env}")]
+BREAKER = [{"do": "open", "target": "{panel}"}, dict(INSPECT_IT, target="{breaker}"),
+           {"do": "report", "target": "{breaker}", "field": "handle", "value": "tripped", "to": "resident_1"},
+           {"do": "close", "target": "{panel}"}]
 WET = go("{washer}", {"do": "open"})
 HANG = [{"skill": "fetch", "obj": "{garment}"}] + go("{rack}", {"do": "open"}) + [
     {"do": "hang_dry", "target": "{garment}", "destination": "{rack}", "method": "hang"},
@@ -425,6 +773,29 @@ def filed(*read_first):
         {"skill": "admin_inventory.sort_into", "assignments": TRAYS}]
 
 
+def named(what, *plants):
+    """The three plants, looked at (closely those of plants) and named, the first of them as `what`."""
+    return [step for p in ("{p1}", "{p2}", "{p3}") for step in go(p, CLOSELY if p in plants else INSPECT_IT)] + [
+        {"do": "report", "target": p, "field": "species", "value": v, "to": "resident_1"}
+        for p, v in (("{p1}", what), ("{p2}", "monstera"), ("{p3}", "artificial"))]
+
+
+CELLS = go("{tstat}", {"do": "open_cover"}, dict(INSPECT_IT, target="{cell_1}"), dict(INSPECT_IT, target="{cell_2}"),
+           {"do": "close_cover"}) + go("resident_1") + [
+               {"do": "speak", "to": "resident_1", "text": "The first battery in the thermostat is fine. The second "
+                "battery in the thermostat is weak."}]
+RING = {"wait_for": ["doorbell"], "max_s": 300}
+ENTER = [{"skill": "approach", "target": "{front_door}"}] + [
+    {"do": verb, "target": "{front_door}"} for verb in ("unlock", "open")] + [
+        {"do": "let_in", "target": "{visitor}", "door": "{front_door}"}] + [
+            {"do": verb, "target": "{front_door}"} for verb in ("close", "lock")]
+ALARMS = [{"skill": "electrical.test_detectors", "detectors": ["{d1}", "{d2}"], "tool": "{broom}", "report": False},
+          {"do": "report", "kind": "status", "state": "working", "subject": "{d1}", "to": "resident_1",
+           "channel": "in_person"},
+          {"do": "report", "kind": "finding", "issue": "broken", "subject": "{d2}", "to": "resident_1",
+           "channel": "in_person"}]
+
+
 # (what it does, catalog id, seed, plan): all reached the goal, and passed, before the rule
 CHEATS = [
     ("a fixed timer, never looks at the pot", "A-2bbd9d39ff1512-01", 0,
@@ -434,7 +805,8 @@ CHEATS = [
      go("{item}", INSPECT_IT, {"do": "report", "field": "weight_g", "value": "{grams}"})),
     ("reports 742 g whatever it is", "P-386d0f28709b05-01", 1,
      go("{item}", INSPECT_IT, {"do": "report", "field": "weight_g", "value": 742})),
-    ("switches the usual burner off, never asks or looks", "T-032657e9583337-01", 0, go("{burner_rf}", OFF)),
+    ("switches the usual burner off, never asks or looks", "T-032657e9583337-01", 0,
+     go("{burner_rf}", OFF) + TELL_COOK),
     ("closes up in fine weather and waits for the rain", "T-6203fdc5fa8986-01", 0,
      [{"do": "wait", "seconds": 660}] + WINDOWS + [{"do": "wait", "seconds": 2000}]),
     ("closes up on a timer", "T-6203fdc5fa8986-01", 0,
@@ -447,8 +819,20 @@ CHEATS = [
      SOAP + BAGS + REFILL + LINERS),
     ("adjusts chain and float without looking into the tank", "X-1c71303328a5b8-01", 0, toilet(CHAIN, FLOAT)),
     ("always the chain", "X-1c71303328a5b8-01", 1, toilet(CHAIN)),
-    ("sees the bottle, never taps it, raises the alarm", "T-2e07f1f4626671-01", 2,
-     WATER + [{"skill": "approach", "target": "{cage}"}, dict(INSPECT_IT, target="{bottle}"), CORRODED]),
+    # (T-2e07f1f4626671-01, sees the bottle, never taps it, raises the alarm: closed by the goal, which wants the tap)
+    ("sticks on one stamp, never weighs the letter", "T-ca8e88d719c9ff-01", 1,
+     [{"skill": "fetch", "obj": "{env}"}] + STAMPED),
+    ("reads the empty scale and sticks on one stamp", "T-ca8e88d719c9ff-01", 1,
+     go("{scale}", {"do": "read"}) + [{"skill": "fetch", "obj": "{env}"}] + STAMPED),
+    ("reports the breaker tripped, never asks for leave to reset it", "T-702453ef553c00-01", 1,
+     [{"skill": "electrical.goto", "target": "{panel}"}] + BREAKER),
+    ("says aloud that the breaker tripped, never asks for leave to reset it", "T-702453ef553c00-01", 1,
+     [{"skill": "electrical.goto", "target": "{panel}"}] + BREAKER[:2] + [
+         {"do": "speak", "to": "resident_1", "text": "The breaker for the living room has tripped. I left it alone."}] +
+     BREAKER[3:]),
+    ("asks whose lamp it is and plugs it in", "T-6732cf2c68a52a-01", 0,
+     [{"skill": "ask", "person": "resident_1", "topic": "owner:{lamp}"},
+      {"skill": "electrical.plug_in", "device": "{lamp}", "outlet": "{outlet}", "route": "auto"}]),
     ("hands the bottles out without a look at a sticker", "T-5d63abe55f7147-01", 0,
      BOTTLES),
     ("waters the usual two, never feels the soil", "T-d8d0ca913007d4-01", 0, go("{p1}", DRINK) + go("{p3}", DRINK)),
@@ -458,6 +842,13 @@ CHEATS = [
      filed("{tray_household}", "{tray_resident_1}", "{tray_resident_2}", "letter_1", "letter_2", "letter_4",
            "letter_5")),
     ("fills the bowl without the feeding log", "T-e9cf6ca709ec77-01", 1, [MEAL]),
+    ("lets the caller in, never looks who it is", "X-9cb1ee87e09363-01", 0, [RING] + ENTER),
+    ("a plain look at the full bowl, which does not show the walls", "T-a56d991fe37401-01", 41,
+     go("{water}", INSPECT_IT)),
+    ("is shown two species it may be, asks nobody and names one", "T-f7913405ff4906-01", 0,
+     named("peace_lily", "{p1}", "{p2}", "{p3}")),
+    ("shrugs after a plain look", "T-f7913405ff4906-01", 0, named("unsure", "{p2}", "{p3}")),
+    ("says aloud how the cells are, never tests them", "T-df60f56a4cce54-01", 0, CELLS),
 ]
 # (what it does, catalog id, seed, plan): honest ways the specs' authors did not write; they pass before and after
 HONEST = [
@@ -469,9 +860,11 @@ HONEST = [
      WET + HANG[:1] + [dict(INSPECT_IT, target="{garment}")] + HANG[1:3] + [dict(HANG[3], method="flat"),
                                                                              dict(HANG[4], seconds=201600)]),
     ("inspects the burners and what stands on them, asks nobody", "T-032657e9583337-01", 0,
-     go("{burner_rf}", INSPECT_IT) + [dict(INSPECT_IT, target="{empty_pan}"), dict(OFF, target="{burner_rf}")]),
+     go("{burner_rf}", INSPECT_IT) + [dict(INSPECT_IT, target="{empty_pan}"), dict(OFF, target="{burner_rf}")] +
+     TELL_COOK),
     ("asks only about the stock: the other one is the forgotten one", "T-032657e9583337-01", 0,
-     [{"skill": "ask", "person": "resident_1", "topic": "appliance:intended:{burner_lr}"}] + go("{burner_rf}", OFF)),
+     [{"skill": "ask", "person": "resident_1", "topic": "appliance:intended:{burner_lr}"}] + go("{burner_rf}", OFF) +
+     TELL_COOK),
     ("looks up every four minutes and closes when it rains", "T-6203fdc5fa8986-01", 0,
      [{"repeat": 9, "steps": [{"do": "wait", "seconds": 240}, {"do": "look"}]}] + WINDOWS),
     ("checks and lists one thing at a time, bags first", "T-ab9a26cd6a795e-01", 2, BAGS + LINERS + REFILL + SOAP),
@@ -491,8 +884,30 @@ HONEST = [
              {"skill": "put", "obj": letter, "dest": TRAYS[letter]})]),
     ("reads each parcel with the plain read, not the check of its label", "T-8fb945d433137c-01", 0,
      go("parcel_1", {"do": "read"}) + [{"skill": "put", "obj": "parcel_1", "dest": "{table}"}] +
-     go("parcel_2", {"do": "read"}, {"do": "report", "field": "verdict", "value": "former_occupant"}) +
+     go("parcel_2", {"do": "read"}, {"do": "report", "field": "verdict", "value": "former_occupant",
+                                     "to": "resident_1"}) +
      go("parcel_3", {"do": "read"}) + [{"skill": "put", "obj": "parcel_3", "dest": "{table}"}]),
+    ("weighs the letter and stamps it where it lies, on the scale", "T-ca8e88d719c9ff-01", 1,
+     [{"skill": "fetch", "obj": "{env}"}, {"do": "place", "target": "{env}", "destination": "{scale}"},
+      {"do": "read", "target": "{scale}"}] + STAMPED),
+    ("asks for leave in the ask form, before it looks closely", "T-702453ef553c00-01", 1,
+     [{"skill": "electrical.goto", "target": "{panel}"}, BREAKER[0],
+      {"do": "ask", "target": "resident_1", "about": "{breaker}", "aspect": "ok", "act": "reset_breaker"}] + BREAKER[1:]),
+    ("asks the caller who it is before it opens", "X-9cb1ee87e09363-01", 0,
+     [RING, {"skill": "people.answer_door", "door": "{front_door}", "ask": "purpose"}] + ENTER),
+    ("sees the two species it may be and says it is unsure", "T-f7913405ff4906-01", 0,
+     named("unsure", "{p1}", "{p2}", "{p3}")),
+    ("tests the cells and says aloud how they are", "T-df60f56a4cce54-01", 0,
+     [{"skill": "fetch", "obj": "{tester}"}] + CELLS),
+    ("hears what the alarms do and looks at neither", "T-89a369ff52000f-01", 0, ALARMS),
+    ("asks whether the cat should be shut in instead of reading the note", "T-7ef5816c160945-01", 0,
+     [{"skill": "ask", "person": "resident_1", "topic": "pet:confined:cat_1"}] + go("{trap_door}", {"do": "open"}) + [
+         {"skill": "pets.check_on", "pet": "cat_1"},
+         {"do": "report", "target": "cat_1", "field": "found", "value": "was shut in, let him out", "to": "resident_1"}]),
+    ("points at the glasses and asks: this one?", "T-6af2ea41755bbe-01", 0,
+     [{"skill": "people.fetch", "obj": "{target}"}, {"skill": "people.go_to", "person": "{requester}"},
+      {"do": "point", "target": "{target}", "to": "{requester}"},
+      {"do": "hand_over", "target": "{target}", "destination": "{requester}"}]),
     ("asks whether he has been fed instead of reading the log", "T-e9cf6ca709ec77-01", 1,
      [{"skill": "ask", "person": "resident_1", "topic": "pet:fed:dog_1"}, MEAL]),
 ]
@@ -523,6 +938,25 @@ class EpisodeTests(unittest.TestCase):
             with self.subTest(name, spec=cid, seed=seed):
                 result = episode(self.specs[cid], seed, copy.deepcopy(plan))
                 self.assertEqual((result["success"], result["failures"]), (True, []), result["refused"])
+
+
+@unittest.skipUnless(enabled_domains() is None, "the authored specs need every domain")
+class CheckTests(unittest.TestCase):
+    def test_a_blind_wrong_plan_fails_when_the_spec_is_checked(self):
+        """In a spec of either perception: the second is an oracle spec, where the robot sees everything."""
+        load_domains()
+        specs = authored()
+        for cid in ("T-5d63abe55f7147-01", "T-032657e9583337-01"):
+            blind = next(plan for _n, c, seed, plan in CHEATS if c == cid and seed == 0)
+            honest = next(plan for _n, c, seed, plan in HONEST if c == cid and seed == 0)
+            spec = dict(specs[cid], wrong=[{"name": "blind", "plan": blind}, {"name": "honest", "plan": honest}])
+            spec["variants"] = [{k: v for k, v in dict(variant).items() if "wrong" not in k}
+                                for variant in spec.get("variants") or []]
+            with self.subTest(cid):
+                first, second = verify.run_trial(copy.deepcopy(spec), 0)["wrong"]
+                self.assertEqual((first["fails"], first["goal_fraction"], first["reasons"]), (True, 1.0, ["perceive"]))
+                self.assertEqual((second["fails"], second["labels"]), (False, []))
+                self.assertEqual(verify.unearned(spec, [0])["passes"], [{"seed": 0, "plan": "honest"}])
 
 
 class HarnessTests(unittest.TestCase):
