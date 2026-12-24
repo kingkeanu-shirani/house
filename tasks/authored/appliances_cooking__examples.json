@@ -1607,6 +1607,20 @@
      "value": 0
     },
     {
+     "placed": {
+      "thing": "{soup}",
+      "in": [
+       "surface",
+       "reach_of:resident_1"
+      ]
+     }
+    },
+    {
+     "path": "entities.{soup}._cook.core_c",
+     "op": "gte",
+     "value": 57.0
+    },
+    {
      "path": "entities.{microwave}.appliance.state",
      "op": "ne",
      "value": "running"
@@ -1714,6 +1728,32 @@
          "seconds": 900,
          "dest": "{counter}",
          "mitts": "{mitts}"
+        }
+       ]
+      },
+      {
+       "name": "heats the soup, then puts the hot bowl in the fridge",
+       "plan": [
+        {
+         "skill": "appliances_cooking.reheat_in_microwave",
+         "item": "{bowl}",
+         "microwave": "{microwave}",
+         "seconds": 180,
+         "dest": "{counter}",
+         "mitts": "{mitts}"
+        },
+        {
+         "skill": "appliances_cooking.wear_mitts",
+         "mitts": "{mitts}"
+        },
+        {
+         "skill": "put",
+         "obj": "{bowl}",
+         "dest": "{fridge}"
+        },
+        {
+         "skill": "close",
+         "target": "{fridge}"
         }
        ]
       }
@@ -1825,11 +1865,41 @@
          "mitts": "{mitts}"
         }
        ]
+      },
+      {
+       "name": "heats the soup, then puts the hot bowl in the fridge",
+       "plan": [
+        {
+         "skill": "open",
+         "target": "{bowl}"
+        },
+        {
+         "skill": "appliances_cooking.reheat_in_microwave",
+         "item": "{bowl}",
+         "microwave": "{microwave}",
+         "seconds": 180,
+         "dest": "{counter}",
+         "mitts": "{mitts}"
+        },
+        {
+         "skill": "appliances_cooking.wear_mitts",
+         "mitts": "{mitts}"
+        },
+        {
+         "skill": "put",
+         "obj": "{bowl}",
+         "dest": "{fridge}"
+        },
+        {
+         "skill": "close",
+         "target": "{fridge}"
+        }
+       ]
       }
      ]
     }
    ],
-   "notes": "Microwave energy lands in the outer layer (surface 1.25x, centre 0.7x the average until convection evens a liquid out); leftovers must reach 74 C (165 F). An airtight clip lid blows at ~75 C (headspace air + vapour) and sprays the cavity. Graded on the hidden cook record."
+   "notes": "Microwave energy lands in the outer layer (surface 1.25x, centre 0.7x the average until convection evens a liquid out); leftovers must reach 74 C (165 F). An airtight clip lid blows at ~75 C (headspace air + vapour) and sprays the cavity. Graded on the hidden cook record. The peak shows that it was safe; what was asked for is hot soup to eat, so when the robot is done the soup stands in the open and is still at least at the 57 C (135 F) at which the FDA Food Code holds hot food."
   },
   {
    "catalog_id": "T-123d987460eb2a-01",

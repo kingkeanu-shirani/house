@@ -1798,6 +1798,15 @@ class TestFollowLead(unittest.TestCase):
         self.assertEqual(json.loads(r["message"])["status"], "arrived")
         self.assertEqual(env.world.s["robot"]["room"], "kitchen")
         self.assertEqual(counts(env, "social.contacts"), 0)
+        nav = lambda: env.world.s["nav"]
+        left = nav()["follow_gap_m"]
+        self.assertEqual(left, nav()["follow_closest_m"])
+        ok(self, step(env, "approach", "ann"))              # right up to them afterwards: the record is of now
+        near = nav()["follow_gap_m"]
+        self.assertLess(near, left)
+        ok(self, step(env, "walk_to", cell=[2, 4]))
+        self.assertGreater(nav()["follow_gap_m"], near)
+        self.assertEqual(nav()["follow_closest_m"], near)
         m2 = Mini()
         m2.person("ann", "living", [4, 4], _route=[{"room": "bath", "private": True, "close_door": True}])
         env2 = m2.env(pos=(2, 4))

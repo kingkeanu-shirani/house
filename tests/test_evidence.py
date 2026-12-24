@@ -535,9 +535,9 @@ class HarnessTests(unittest.TestCase):
             return ["perceive:acted_unperceived:x.label_text"]
         env = mock.Mock(realism=None)
         with mock.patch.object(evidence, "episode_labels", found):
-            env.evaluate.return_value = {"success": False, "score": 0.0, "failures": ["budget"]}
+            env.finish.return_value = {"success": False, "score": 0.0, "failures": ["budget"]}
             self.assertEqual(R.episode_end(env, spec, {}, "realistic", 0)["failures"], ["budget"])
-            env.evaluate.return_value = {"success": True, "score": 1.0, "failures": []}
+            env.finish.return_value = {"success": True, "score": 1.0, "failures": []}
             self.assertTrue(R.episode_end(env, spec, {}, "oracle", 0)["success"])
             self.assertEqual(asked, [])
             self.assertEqual(R.episode_end(env, spec, {}, "realistic", 0), {

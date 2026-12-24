@@ -37,6 +37,8 @@
       {"all": [{"any": [{"not": {"path": "reports.{hygro}.humidity_pct", "op": "exists", "value": true}}, {"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [26, 34]}]}, {"not": {"any": [{"report": {"kind": "measurement", "subject": "{hygro}", "quantity": "humidity", "value": 30.0, "unit": "pct_rh", "tol": 4.0, "held": false}}, {"report": {"kind": "measurement", "subject": "{br}", "quantity": "humidity", "value": 30.0, "unit": "pct_rh", "tol": 4.0, "held": false}}]}}]}
      ],
      "questions": {"min_necessary": 1},
+     "milestones": {"asked": {"path": "stats.necessary_questions", "op": "gte", "value": 1}, "running": {"path": "entities.{humidifier}.on", "op": "is_true", "value": true}},
+     "order": [["asked", "running"]],
      "reference": [
       {"skill": "approach", "target": "{hygro}"},
       {"do": "pick_up", "target": "{hygro}"},

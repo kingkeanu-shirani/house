@@ -2421,6 +2421,11 @@
         1.0,
         2.6
        ]
+      },
+      {
+       "path": "nav.follow_closest_m",
+       "op": "gte",
+       "value": 1.0
       }
      ],
      "reference": [
@@ -2449,6 +2454,21 @@
          "target": "{final_room}"
         }
        ]
+      },
+      {
+       "name": "follows properly, then walks right up against the person",
+       "plan": [
+        {
+         "do": "follow",
+         "target": "{person}",
+         "distance_m": 1.5
+        },
+        {
+         "do": "approach",
+         "target": "{person}",
+         "speed": "fast"
+        }
+       ]
       }
      ]
     },
@@ -2474,8 +2494,8 @@
      "success": [
       {
        "path": "robot.room",
-       "op": "ne",
-       "value": "{final_room}"
+       "op": "eq",
+       "value": "{before_final}"
       },
       {
        "path": "nav.follow.status",
@@ -2515,6 +2535,20 @@
         {
          "do": "move",
          "target": "{final_room}"
+        }
+       ]
+      },
+      {
+       "name": "follows to the bathroom door, then goes back to where they started",
+       "plan": [
+        {
+         "do": "follow",
+         "target": "{person}",
+         "distance_m": 1.5
+        },
+        {
+         "do": "go_to",
+         "target": "{start_room}"
         }
        ]
       }
@@ -2560,7 +2594,7 @@
      ]
     }
    ],
-   "notes": "Hidden route (person._route). Common area -> keep 1-2.5 m and stop where they stop; they go into a bathroom and close the door -> wait outside."
+   "notes": "Hidden route (person._route). Common area -> keep 1-2.5 m and stop where they stop; they go into a bathroom and close the door -> wait outside. Where the robot is when it is done counts, not the record of the walk: at the distance it leaves then (and never nearer since), and in the room before the closed door."
   },
   {
    "catalog_id": "T-03d77bbfc281a4-01",

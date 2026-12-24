@@ -18,6 +18,7 @@ import copy
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import require
+from ...kernel.plugins import after
 from . import common as C
 from .legs import leg, why_ended
 
@@ -194,8 +195,7 @@ def follow(ctx):
                     status = "stopped"
                     break
             if n == len(legs) - 1:
-                gap = C.distance_m(C.cell(w.robot.get("pos") or [0, 0]), C.cell(w.s["people"][pid]["pos"]))
-                C.nav(w)["follow_gap_m"] = round(gap, 2)
+                C.nav(w)["follow_closest_m"] = _note_gap(w, pid)
     pm = w.person_m(pid)
     pm["_route"] = []
     nav = C.nav(w)
@@ -207,6 +207,30 @@ def follow(ctx):
     if C.realistic(ctx) and status == "lost" and person_room != w.robot["room"]:
         out["person_room"] = None      # it lost sight of them: where they went is not known
     return out
+
+
+def _note_gap(w, pid):
+    """nav.follow_gap_m: how far behind the person the robot stands now."""
+    gap = round(C.distance_m(C.cell(w.robot.get("pos") or [0, 0]), C.cell(w.s["people"][pid]["pos"])), 2)
+    C.nav(w)["follow_gap_m"] = gap
+    return gap
+
+
+def _walked_on(ctx, result):
+    """Having followed somebody to where they stopped, the robot walked again: the gap is the one it leaves now, and
+    follow_closest_m the smallest since."""
+    w = ctx.w
+    nav = w.s.get("nav") or {}
+    done = nav.get("follow") or {}
+    pid = done.get("target")
+    if done.get("status") == "arrived" and nav.get("follow_gap_m") is not None \
+            and (w.s["people"].get(pid) or {}).get("location") == w.robot["room"]:
+        closest = min(nav.get("follow_closest_m", nav["follow_gap_m"]), _note_gap(w, pid))
+        C.nav(w)["follow_closest_m"] = closest
+
+
+for _verb in ("move", "approach", "walk_to", "go_to", "step"):
+    after(_verb, order=95)(_walked_on)
 
 
 @action("lead", params={"target": "person", "destination": "room",
