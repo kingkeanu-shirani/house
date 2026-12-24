@@ -20,12 +20,12 @@
     "overloaded": [{"field": "_heat", "op": "gt", "value": 0}],
     "loose_plug": [{"field": "plug_seated", "op": "between", "value": [0.01, 0.98]}],
     "damaged_cable": [{"field": "damaged", "op": "is_true"}, {"field": "strain_damage", "op": "is_true"},
-                      {"field": "_cord_damage", "op": "in", "value": ["fray", "exposed", "crushed", "scorched", "chewed", "strain"]},
+                      {"field": "$cord", "op": "in", "value": ["fray", "exposed", "crushed", "scorched", "chewed", "strain"]},
                       {"field": "strain_relief_damaged", "op": "is_true"}],
     "dim_light": [{"field": "dim_level", "op": "lt", "value": 0.5}],
     "low_battery": [{"field": "low_battery", "op": "is_true"}, {"field": "battery_level", "op": "lt", "value": 0.15},
                     {"field": "charge", "op": "lt", "value": 0.3}],
     "dead_battery": [{"field": "battery_level", "op": "lte", "value": 0.01}, {"field": "charge", "op": "lt", "value": 0.05}],
-    "exposed_wire": [{"field": "_cord_damage", "op": "in", "value": ["fray", "exposed", "crushed", "scorched", "chewed"]}]
+    "exposed_wire": [{"field": "$cord", "op": "in", "value": ["fray", "exposed", "crushed", "scorched", "chewed"]}]
   }
 }
