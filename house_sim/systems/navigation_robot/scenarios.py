@@ -1457,6 +1457,7 @@ def elevator(ctx, car_floor=None, robot_at="corridor"):
         _robot_at(ctx, upper, near[0] if near else cell)
     inside = [c for c in sorted(geometry.near_cells([(1, 1)], ctx.config["rooms"][car], 0))]
     out["inside_cell"] = list(inside[0]) if inside else [1, 1]
+    out["lobby_cell"] = _agent_cell(ctx, lobby)         # clear of the lift doors
     return out
 
 

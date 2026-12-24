@@ -24,7 +24,7 @@ docs/EVAL_HARNESS.md) one command at a time, so a trainer can drive it:
 Reward (REWARD_WEIGHTS; every term comes from checks the evaluator already runs, nothing new is judged here):
 
 * success     +w when the episode ends with a declared done and the end evaluation succeeds: exactly the harness's
-              success (run.episode_end, so a schema-4 spec gets its settle window and look-ahead). Nothing for a
+              success (run.episode_end, so an episode gets its settle window and look-ahead). Nothing for a
               vacuous episode (run.episode_vacuous: on this seed doing nothing meets the goal too), as the harness
               leaves it out of the success rate; info["vacuous"] says so, for a trainer's own rates.
 * progress    w * (goal fraction now - goal fraction before) after every command and at the end (off by default).

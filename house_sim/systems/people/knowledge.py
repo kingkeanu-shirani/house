@@ -1,8 +1,9 @@
 """The user simulator's answers (core `ask` topics) with world-aware question scoring.
 
 A question counts as necessary only when the world really is ambiguous for the asker:
-  which:<category>      two or more plausible candidates for a pending request (intent)
-  owner:<entity>        no name label/unique size cue and an identical item belongs to someone else
+  which:<category>      two or more plausible candidates for a pending request (intent), and they do not have it yet
+  owner:<entity>        no name label, nothing in memory, an identical item belongs to someone else, and the person asked
+                        knows; without a label or a memory a question that settles nothing counts neither way
   where:<entity>        no consistent placement history (>= 3 observations) in memory
   schedule:<person|activity>   the activity's status is not in the calendar memory (a person without a user-simulator
                         schedule entry answers with their household.calendar entries for the week: necessary only
@@ -58,7 +59,8 @@ def which(env, w, pid, topic, ctx):
     if intent.get("requester") and intent["requester"] != pid:
         _count(w, False)
         return {"topic": topic, "value": "That's not my request; ask {}.".format(C.label_of(state, intent["requester"])), "by": pid}
-    necessary = len(candidates) >= 2 and not intent.get("context_resolves") and not intent.get("resolved") and not _asked_before(state, pid, topic)
+    settled = state["entities"].get(truth, {}).get("location") == pid       # they have it: the choice was made unasked
+    necessary = len(candidates) >= 2 and not settled and not intent.get("context_resolves") and not intent.get("resolved") and not _asked_before(state, pid, topic)
     _count(w, necessary)
     sim = w.sec("user_simulator")
     sim.setdefault("intent", {})["resolved"] = True
@@ -68,9 +70,13 @@ def which(env, w, pid, topic, ctx):
     return {"topic": topic, "value": value, "by": pid}
 
 
+def _marked(rec):
+    return bool(rec.get("label_text") or rec.get("name_label") or rec.get("monogram"))
+
+
 def _distinguishing_cue(state, eid, rec=None):
     rec = state["entities"][eid] if rec is None else rec
-    if rec.get("label_text") or rec.get("name_label") or rec.get("monogram"):
+    if _marked(rec):
         return True
     twins = []
     for other in sorted(state["entities"]):
@@ -105,8 +111,13 @@ def owner(env, w, pid, topic, ctx):
     asker = C.person(state, pid)
     truth = rec.get("owner")
     knows = C.is_authorized_adult(asker) or truth == pid or (C.role(asker) == "elderly")
-    necessary = not _distinguishing_cue(state, eid, rec) and not _asked_before(state, pid, topic)
-    _count(w, necessary)
+    memory = state.get("memory") or {}
+    asked = _asked_before(state, pid, topic)
+    if knows and not asked and not _distinguishing_cue(state, eid, rec):
+        _count(w, True)
+    elif asked or _marked(rec) or "item_owner:" + eid in memory or "seen:" + eid in memory:
+        _count(w, False)
+    # else neither: nothing on the thing or in memory says it, but the one asked does not know, or nothing hangs on it
     if not knows:
         return {"topic": topic, "value": "I don't know.", "by": pid}
     if truth in (None, "household", "shared"):

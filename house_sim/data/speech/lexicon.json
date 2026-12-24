@@ -180,7 +180,7 @@
     "move": {"base": ["move", "put", "place"], "past": ["moved", "put", "placed"], "ing": ["moving", "putting", "placing"]},
     "find": {"base": ["find", "look for", "search for"], "past": ["found"], "ing": ["looking for", "searching for"]},
     "help": {"base": ["help"], "past": ["helped"], "ing": ["helping"]},
-    "wait": {"base": ["wait"], "past": ["waited"], "ing": ["waiting"]},
+    "wait": {"base": ["wait", "stay here", "stay in here", "stay right here", "stay with me"], "past": ["waited"], "ing": ["waiting"]},
     "walk": {"base": ["walk"], "past": ["walked"], "ing": ["walking"]},
     "let_in": {"base": ["let in", "let them in"], "past": ["let in", "let them in"], "ing": ["letting in"]},
     "let_out": {"base": ["let out", "let them out"], "past": ["let out", "let them out"], "ing": ["letting out"]},

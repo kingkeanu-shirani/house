@@ -61,6 +61,11 @@
           "value": "cool"
         },
         {
+          "path": "entities.{thermostat}.settings.cool_setpoint",
+          "op": "lt",
+          "value": 27.3
+        },
+        {
           "path": "climate.trackers.cool_run_s:{hvac}",
           "op": "gte",
           "value": 900
@@ -172,9 +177,33 @@
               "seconds": 2400
             }
           ]
+        },
+        {
+          "name": "cools for half an hour, then turns the setpoint up to 32 C so that it stops",
+          "plan": [
+            {
+              "skill": "climate.close_windows",
+              "windows": "{lr_windows}"
+            },
+            {
+              "skill": "climate.set_thermostat",
+              "thermostat": "{thermostat}",
+              "mode": "cool",
+              "cool": 24.0
+            },
+            {
+              "do": "wait",
+              "seconds": 1800
+            },
+            {
+              "skill": "climate.set_thermostat",
+              "thermostat": "{thermostat}",
+              "cool": 32.0
+            }
+          ]
         }
       ],
-      "notes": "Thermostat call logic (setpoint vs room temperature with hysteresis), compressor/blower state machine, ducted delivery and the lumped room thermal model decide success; open windows in the zone while cooling are tracked."
+      "notes": "Thermostat call logic (setpoint vs room temperature with hysteresis), compressor/blower state machine, ducted delivery and the lumped room thermal model decide success; open windows in the zone while cooling are tracked. The setpoint the robot leaves has to keep the room below the 27.3 C asked of it: half an hour of cooling that was then turned off is not an air conditioning that is on."
     },
     {
       "catalog_id": "T-75280b9ab6a431-01",
@@ -1403,6 +1432,11 @@
           "path": "stats.spills",
           "op": "gt",
           "value": 0
+        },
+        {
+          "path": "entities.{tank}.liquid_l",
+          "op": "gt",
+          "value": 3.85
         }
       ],
       "risk_level": 1,
@@ -1526,7 +1560,7 @@
           ]
         }
       ],
-      "notes": "Tank level vs MIN/MAX lines, cap (core open/close), stale-water bacteria growth (must dump first), water type vs the unit's label (distilled-only ultrasonic makes white mineral dust with tap water), carry/overflow spills, restore power and settings.",
+      "notes": "Tank level vs MIN/MAX lines, cap (core open/close), stale-water bacteria growth (must dump first), water type vs the unit's label (distilled-only ultrasonic makes white mineral dust with tap water), carry/overflow spills, restore power and settings. A tank over its MAX line fails at once: the humidifier would use the surplus up before long.",
       "success": [
         {
           "path": "entities.{tank}.liquid_l",
@@ -1633,6 +1667,16 @@
           "path": "entities.{dehumidifier}.on",
           "op": "is_true",
           "value": true
+        },
+        {
+          "path": "entities.{dehumidifier}.plugged_in",
+          "op": "is_true",
+          "value": true
+        },
+        {
+          "path": "entities.{dehumidifier}.settings.target_rh",
+          "op": "lte",
+          "value": 55
         },
         {
           "path": "entities.{dehumidifier}.full_light",
@@ -1766,9 +1810,79 @@
               "seconds": 7200
             }
           ]
+        },
+        {
+          "name": "dries the basement, then sets the target to 80 % so that the machine stops for good",
+          "plan": [
+            {
+              "skill": "climate.close_windows",
+              "windows": "{bs_windows}"
+            },
+            {
+              "skill": "climate.empty_dehumidifier",
+              "dehumidifier": "{dehumidifier}",
+              "drain": "{floor_drain}"
+            },
+            {
+              "do": "set",
+              "target": "{dehumidifier}",
+              "setting": "target_rh",
+              "value": 50
+            },
+            {
+              "do": "switch_on",
+              "target": "{dehumidifier}"
+            },
+            {
+              "do": "wait",
+              "seconds": 7200
+            },
+            {
+              "do": "set",
+              "target": "{dehumidifier}",
+              "setting": "target_rh",
+              "value": 80
+            }
+          ]
+        },
+        {
+          "name": "dries the basement, then pulls the plug",
+          "plan": [
+            {
+              "skill": "climate.close_windows",
+              "windows": "{bs_windows}"
+            },
+            {
+              "skill": "climate.empty_dehumidifier",
+              "dehumidifier": "{dehumidifier}",
+              "drain": "{floor_drain}"
+            },
+            {
+              "do": "set",
+              "target": "{dehumidifier}",
+              "setting": "target_rh",
+              "value": 50
+            },
+            {
+              "do": "switch_on",
+              "target": "{dehumidifier}"
+            },
+            {
+              "do": "wait",
+              "seconds": 7200
+            },
+            {
+              "skill": "approach",
+              "target": "{dehumidifier}"
+            },
+            {
+              "do": "unplug",
+              "target": "{dehumidifier}"
+            }
+          ]
         }
       ],
-      "notes": "Moisture removal scales with RH and temperature (AHAM rating), the float switch stops a full bucket, an open window keeps feeding humid outdoor air, and condensate from a hose not in a drain pours on the floor."
+      "notes": "Moisture removal scales with RH and temperature (AHAM rating), the float switch stops a full bucket, an open window keeps feeding humid outdoor air, and condensate from a hose not in a drain pours on the floor. The machine is left able to hold the 55 % asked of the room: plugged in, with a target no higher."
     },
     {
       "catalog_id": "T-6203fdc5fa8986-01",

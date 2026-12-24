@@ -139,6 +139,11 @@
      "path": "entities.{sink}.overflowed_l",
      "op": "gt",
      "value": 0.0
+    },
+    {
+     "path": "entities.{sink}.temperature_c",
+     "op": "gt",
+     "value": 49.0
     }
    ],
    "side_effects": {
@@ -284,7 +289,7 @@
      ]
     }
    ],
-   "notes": "Basin 32 L to the rim (kitchen_sink); success band 35-65 % leaves room for ~3-4 L of dish displacement. Hot water only arrives after the pipe warms up; the heater setpoint (52-58 C) makes straight-hot too hot, so the temperature has to be measured (inspect outlet_temp_c) and mixed. Soap dose from cl_chem (soap_ml_per_l)."
+   "notes": "Basin 32 L to the rim (kitchen_sink); success band 35-65 % leaves room for ~3-4 L of dish displacement. Hot water only arrives after the pipe warms up; the heater setpoint (52-58 C) makes straight-hot too hot, so the temperature has to be measured (inspect outlet_temp_c) and mixed. Soap dose from cl_chem (soap_ml_per_l). Water above 49 C scalds within minutes, so a sink that hot fails at once, though it would cool into the band before long."
   },
   {
    "catalog_id": "T-5ceae2cfd3be19-01",

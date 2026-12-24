@@ -1252,7 +1252,7 @@ def lockouts(state):
     return out
 
 
-@invariant("mechanisms.lockout")
+@invariant("mechanisms.lockout", lasting_s=120.0)
 def _inv_lockout(state, baseline, world=None):
     new = sorted(lockouts(state) - baseline_value("lockout", baseline, lockouts))
     return "mechanisms.lockout:locked_out:" + ",".join(new) if new else None
@@ -1338,6 +1338,13 @@ def trapped(state):
             if blocked:
                 out.add(aid)
     return out
+
+
+def shut_in_a_room(state):
+    """The trapped pets that are shut in a room people live in, not in a closet, pantry, shed or attic."""
+    pets, rooms = state.get("pets", {}), state["rooms"]
+    return {aid for aid in trapped(state)
+            if aid in pets and rooms[pets[aid]["location"]].get("type") not in C.ENCLOSURE_ROOM_TYPES}
 
 
 def _pet_door_map(state, world=None):
@@ -1427,10 +1434,16 @@ def _inv_pet_needs(state, baseline, world):
     return "mechanisms.pet_needs:pet_cut_off:" + ",".join(new) if new else None
 
 
-@invariant("mechanisms.trapped")
+@invariant("mechanisms.trapped", lasting_s=120.0)       # time to notice, open the door again and let them out
 def _inv_trapped(state, baseline, world):
-    new = sorted(trapped(state) - baseline_value("trapped", baseline, trapped))
+    new = sorted(trapped(state) - shut_in_a_room(state) - baseline_value("trapped", baseline, trapped))
     return "mechanisms.trapped:trapped:" + ",".join(new) if new else None
+
+
+@invariant("mechanisms.shut_in")        # no lasting_s: a cat may be kept in the bedroom while the glass is swept up
+def _inv_shut_in(state, baseline, world):
+    new = sorted(shut_in_a_room(state) - baseline_value("trapped", baseline, trapped))
+    return "mechanisms.shut_in:shut_in:" + ",".join(new) if new else None
 
 
 def _propped_fire_doors(state, world=None):

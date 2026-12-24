@@ -684,7 +684,7 @@ startles, elevator_held}`, `nav.thresholds.crossed`, `nav.light.woke_sleepers`, 
 near_doorway, in_traffic_lane, blocks_route, in_the_way, since_s}`, `nav.routes.<name>.{clear, blockers,
 problems}`, `nav.doors.<door>.{clear, swing_clear, approach_clear}`, `nav.areas.<name>.clear`,
 `nav.sightlines.<name>.{clear, blocked_seats, distances_m}`, `nav.follow.{status, robot_room, person_room}`,
-`nav.follow_gap_m`, `nav.lead.{status, person_room, gap_m}`, `nav.patrol.{findings, skipped}`,
+`nav.follow_gap_m` (now: walking on after arriving updates it), `nav.follow_closest_m`, `nav.lead.{status, person_room, gap_m}`, `nav.patrol.{findings, skipped}`,
 `nav.measured.<target>`, `nav.level_checks.<target>`, `nav.remote_help`, `nav.fault_log.<kind>`,
 `facts.nav_last_measure`, `facts.action_times.<id>.<verb>` (core), `robot.*` (section 1), `entities.<rv>.rv.*`,
 `rooms.<car>.elevator.*`.
@@ -830,7 +830,8 @@ asking known aliases.
 ### F. Follow, lead, patrol, inspection, search
 Setup: `person_route` (variants: common room / private bathroom); persons with `abilities`; anomalies via
 `set` (windows open, exterior doors unlocked, `anomaly` field) and people in bathrooms. Success: `nav.follow.status`
-(arrived / waiting_outside), `nav.follow_gap_m between [1, 2.6]`, `nav.lead.status == arrived` +
+(arrived / waiting_outside) with `robot.room` (`{before_final}` outside a private room), `nav.follow_gap_m between [1, 2.6]`,
+`nav.follow_closest_m gte 1`, `nav.lead.status == arrived` +
 `people.{p}.location`, `reports.<eid>.anomaly`, `nav.visits.<room>.coverage gte 0.9`, `nav.patrol.skipped`,
 `robot.docked`. Reference: `follow distance 1.5`, `lead pace match avoid_stairs` (+ `warn`), `patrol rooms
 [...] dock_after`. Wrong: tailgate (0.5 m), follow into the bathroom, lead at fast pace / up stairs with a walker,

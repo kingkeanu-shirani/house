@@ -2,12 +2,15 @@
 windows, held_for_s, counted milestones, responses (each / first, for_each_new), extended deadlines, footprint
 skipping equal to sampling everything, decided "fail", and persistence."""
 import copy
+import json
 import random
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from house_sim.kernel import monitor as monitor_mod
+from house_sim.kernel import plugins
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import hook
 from house_sim.kernel.predicates import digest
@@ -227,6 +230,52 @@ class DeadlineTests(unittest.TestCase):
         env = make_env({"milestones": {"opened": OPEN}, "deadlines": {"opened": 150}}, toggles(95))
         env.step("wait", seconds=300)
         self.assertNotIn("deadline:opened", env.evaluate()["failures"])   # the old end-of-step sampling said 300
+
+
+class LastingTests(unittest.TestCase):
+    """An invariant with an allowance (plugins.invariant lasting_s): harm that lasted counts though it is over."""
+
+    @staticmethod
+    def rule(fn, seconds):
+        return (mock.patch.dict(plugins.INVARIANTS, {"tests.rule": fn}),
+                mock.patch.dict(plugins.LASTING, {"tests.rule": float(seconds)}))
+
+    def run_steps(self, *steps, **task):
+        """The robot opens the box, waits and closes it: a box that stands open is the harm, two minutes are allowed."""
+        env = make_env(task)
+        env.step("approach", "box")
+        for step in steps:
+            result = env.step("wait", seconds=step) if isinstance(step, int) else env.step(step, "box")
+            self.assertTrue(result["ok"], result["message"])
+        return env
+
+    def test_what_lasted_longer_than_its_allowance_counts_after_it_is_over(self):
+        inv, lasting = self.rule(lambda state, baseline:
+                                 "stands_open" if state["entities"]["box"]["open"] else None, 120)
+        with inv, lasting:
+            for steps, failures, decided in ((("open", 60, "close"), [], None),
+                                             (("open", 60, "close", 60, "open", 30, "close"), [], None),
+                                             (("open", 90, "close", 150, "open", 60, "close"), [], None),
+                                             (("open", 90, "close", 5, "open", 60, "close"), ["stands_open"], "fail"),
+                                             (("open", 60), ["stands_open"], None),
+                                             (("open", 600, "close"), ["stands_open"], "fail"),
+                                             (("open", 600), ["stands_open"], "fail")):
+                with self.subTest(steps=steps):
+                    env = self.run_steps(*steps)
+                    result = env.evaluate()
+                    self.assertEqual((result["failures"], result["decided"]), (failures, decided))
+            self.assertEqual(self.run_steps("open", 600, "close", allow=["tests.rule"]).evaluate()["failures"], [])
+            again = monitor_mod.Monitor(env._task)
+            again.load(json.loads(json.dumps(env._monitor.record())))
+            self.assertEqual(again.lasted, {"tests.rule": "stands_open"})
+
+    def test_what_the_house_does_by_itself_is_not_kept(self):
+        inv, lasting = self.rule(lambda state, baseline: "late" if 300 <= state["time_s"] < 900 else None, 60)
+        with inv, lasting:
+            env = self.run_steps(600)
+            self.assertEqual(env.evaluate()["failures"], ["late"])
+            env.step("wait", seconds=600)
+            self.assertEqual(env.evaluate()["failures"], [])
 
 
 class DecidedTests(unittest.TestCase):

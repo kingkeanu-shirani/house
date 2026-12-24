@@ -688,11 +688,15 @@ class ReviewCaseTests(unittest.TestCase):
 
     def test_the_static_cases(self):
         cases = {"A-04b40946bea880-01": ("L-ROLES", "{staging_room} follows a destination preposition"),
-                 "T-dde0975c7a26b8-01": ("L-REQUEST", "Mia (9) says:"),
-                 "A-8910a09f802fbf-01": ("L-WEAK", "orders length without a content predicate")}
+                 "T-dde0975c7a26b8-01": ("L-REQUEST", "Mia (9) says:")}
         for cid, (lint_id, text) in sorted(cases.items()):
             with self.subTest(spec=cid):
                 self.assertTrue(any(text in m for m in messages(self.as_if(cid), lint_id)), cid)
+        # the rain rule's spec asks now for a live rule that shuts the window; with the bare count put back it is found
+        weak = copy.deepcopy(authored("A-8910a09f802fbf-01"))
+        weak["variants"][1]["success"][0] = {"path": "orders", "op": "len_gte", "value": 1}
+        self.assertTrue(any("orders length without a content predicate" in m
+                            for m in messages(lint.run(weak, as_if=True), "L-WEAK")))
         # the false label is closed by manipulation's label claim (fragile_label_ok, 8.2), so L-WEAK rightly stays
         # silent; with the substring check put back the lint still catches the review's case
         cid = "A-b6bf8052cc5211-01"

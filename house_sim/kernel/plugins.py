@@ -12,7 +12,7 @@ Decorators:
     @skill(name)                                      reference skill: fn(runner, **args)
     @observer(name, order=100)                        fn(env, w, obs) adds observation channels
     @inspector(name, order=100)                       fn(w, eid, rec, details, ctx) adds inspect fields
-    @invariant(name)                                  fn(state, baseline) -> failure label or None
+    @invariant(name, lasting_s=None)                  fn(state, baseline) -> failure label or None
     @answerer(topic_prefix)                           fn(env, w, person_id, topic, ctx) -> answer dict
     @validator(name)                                  fn(config) raises ValueError for bad layouts
     @hook(event_name)                                 generic named hooks (e.g. "cycle_complete:washer")
@@ -56,6 +56,7 @@ SKILLS = {}
 OBSERVERS = []
 INSPECTORS = []
 INVARIANTS = {}
+LASTING = {}                # invariant name -> the seconds it may hold before putting it right no longer helps
 ANSWERERS = {}
 VALIDATORS = []
 HOOKS = defaultdict(list)
@@ -200,9 +201,13 @@ def inspector(name, order=100):
     return deco
 
 
-def invariant(name):
+def invariant(name, lasting_s=None):
+    """lasting_s: a state the robot brought about that held for longer than this counts though it was put right again
+    (monitor.py samples it); None: the rule is asked at the end of a run only."""
     def deco(fn):
         _register_unique(INVARIANTS, name, fn, "invariant")
+        if lasting_s is not None:
+            LASTING[name] = float(lasting_s)
         return fn
     return deco
 

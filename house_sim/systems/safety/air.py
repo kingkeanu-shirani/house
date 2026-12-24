@@ -374,8 +374,8 @@ def expose(w, dt):
         for pid in sorted(state.get(group, {})):
             agent = state[group][pid]
             rid = agent.get("location")
-            if rid not in state["rooms"]:
-                continue
+            if rid not in state["rooms"] or agent.get("role") == "responder":
+                continue                # the crew works at the source in breathing apparatus
             a = air(state, rid)
             exp = agent.get("_exposure") or {}
             cohb = float(exp.get("cohb", COHB_BASE))

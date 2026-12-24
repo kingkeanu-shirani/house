@@ -491,8 +491,9 @@ def _reference(spec, seed, camera):
             perceive.enable(env)
             runner = Runner(env, oracle["bindings"], strict=True)
             runner.run_top(oracle["reference"])
-            if env.evaluate().get("success"):
-                run = run_of(env, oracle["bindings"], runner.trace)._replace(idx=None)
+            run = run_of(env, oracle["bindings"], runner.trace)._replace(idx=None)
+            if not env.finish().get("success"):
+                run = None
         except Exception:               # noqa: BLE001  (a house it cannot be built or carried out in decides nothing)
             run = None
         while len(_RUNS) >= CACHE_LIMIT:
