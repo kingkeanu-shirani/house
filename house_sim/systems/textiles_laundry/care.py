@@ -111,8 +111,8 @@ def iron(ctx):
     wrinkled = float(m.get("wrinkled", 0.0))
     if temp >= need - 25:
         m["wrinkled"] = round(0.02 if (steam or 0.1 <= float(m.get("wetness", 0.0)) <= 0.4) else 0.05, 3)
-    elif temp >= 60:
-        m["wrinkled"] = round(wrinkled * 0.6, 3)
+    elif temp >= 60:        # too cool for the fibre: it loosens creases, and no number of passes presses them out
+        m["wrinkled"] = round(max(wrinkled * 0.6, min(wrinkled, 0.05 + 0.5 * (need - 25 - temp) / need)), 3)
     m["pressed"] = temp >= need - 25
     if float(m.get("wetness", 0.0)) > 0:
         m["wetness"] = round(max(0.0, float(m["wetness"]) - 0.2), 4)

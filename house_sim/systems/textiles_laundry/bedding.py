@@ -59,8 +59,11 @@ def bed_layers(w, bed):
     return _layers(w.s["entities"], w.children, bed)
 
 
+PILLOW_ROLES = ("pillow", "decor_pillow", "euro_pillow")
+
+
 def pillows_on(w, bed):
-    return [c for c in w.children(bed) if w.ent(c).get("bed_role") in ("pillow", "decor_pillow", "euro_pillow")]
+    return [c for c in w.children(bed) if w.ent(c).get("bed_role") in PILLOW_ROLES]
 
 
 def bed_summary(state, bed, children=None):
@@ -83,7 +86,7 @@ def bed_summary(state, bed, children=None):
             c = ents[child]
             if c.get("relation") in ("under", "in") and not c.get("part_of_set") and not M.is_textile(c) or c.get("buried_in_bed") == bed:
                 hidden.append(child)
-    pillows = [c for c in children(bed) if ents[c].get("bed_role") in ("pillow", "decor_pillow", "euro_pillow")]
+    pillows = [c for c in children(bed) if ents[c].get("bed_role") in PILLOW_ROLES]
     return {"layers": names, "order_ok": order_ok,
             "fitted_corners": int(ents[fitted].get("corners_seated", 0)) if fitted else 0,
             "wrinkle": round(wrinkle, 3),
@@ -116,6 +119,8 @@ def refresh_bed(w, bed):
 def lifted_from_bed(w, item, bed):
     rec = w.ent(item)
     tucked = rec.get("tucked")
+    # folded linen that only lay on the made bed is no part of how it is made
+    dressing = rec.get("stack_pos") is not None or rec.get("spread_on") == bed or rec.get("bed_role") in PILLOW_ROLES
     m = w.mut(item)
     removed_pos = rec.get("stack_pos")
     m["stack_pos"] = None
@@ -141,7 +146,7 @@ def lifted_from_bed(w, item, bed):
                     M.add_soil(w, e, "dust", 0.05)
                     w.mut(e)["floor_contact"] = M.now(w)
                     S.seen(w, "bedding_dragged_off", e, target=e, bed=bed)
-    if bed in w.s["entities"] and w.ent(bed).get("made"):
+    if dressing and bed in w.s["entities"] and w.ent(bed).get("made"):
         w.mut(bed)["made"] = False
     refresh_bed(w, bed)
 

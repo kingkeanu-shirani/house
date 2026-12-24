@@ -212,6 +212,11 @@ def occupant(ctx, appliance, pet_id="cat_1", species="cat", label="Miso", leave_
 STATION_ROOM_TYPES = ("laundry_room", "utility_room", "basement", "garage", "bathroom", "kitchen", "living_room")
 
 
+def _shared_room(config, rid):
+    """A building's laundry room or another space that neighbours share."""
+    return config["rooms"][rid].get("type") == "shared_laundry" or bool(config["rooms"][rid].get("shared"))
+
+
 def _station_candidates(ctx, room, in_unit=False):
     config = ctx.config
     if room:
@@ -220,32 +225,34 @@ def _station_candidates(ctx, room, in_unit=False):
     # in-unit laundry first (the laundry room, then any other room of the dwelling with a washer), the building's
     # shared laundry last (never with in_unit)
     first = p.rooms("laundry_room")
-    shared = [r for r in sorted(config["rooms"]) if config["rooms"][r].get("type") == "shared_laundry" or config["rooms"][r].get("shared")]
+    shared = [r for r in sorted(config["rooms"]) if _shared_room(config, r)]
     rest = [r for r in sorted(config["rooms"]) if r not in first and r not in shared]
     return first + rest + ([] if in_unit else [r for r in shared if config["rooms"][r].get("type") == "shared_laundry"])
 
 
 def _find_or_install_station(ctx, room, in_unit=False):
     """A furnished station (washer + dryer), preferring complete ones; a washer without a dryer gets one beside it
-    or stacked on it; with no washer at all, one is installed in the first laundry-capable room with space.
-    in_unit=True: only the dwelling's own machines (never a shared building laundry)."""
+    or stacked on it; with no washer at all, one is installed in the first laundry-capable room with space. The
+    dwelling's own machines go before a shared building laundry; in_unit=True: only the dwelling's own."""
     config = ctx.config
     p = ctx.placer
+    rooms = [r for r in _station_candidates(ctx, room, in_unit) if r]
     partial = []
-    for rid in _station_candidates(ctx, room, in_unit):
-        if not rid:
-            continue
-        found = find_station(config, rid)
-        if found and found.get("dryer"):
-            return found
-        if found:
-            partial.append(found)
-    for found in partial:
-        rid = found["laundry_room"]
-        dryer, _ = place_dryer(p, rid, found["washer"], allow_swap=False)
-        if dryer:
-            fit_lint_screen(p, dryer)
-            return find_station(config, rid)
+    for group in ([r for r in rooms if not _shared_room(config, r)], [r for r in rooms if _shared_room(config, r)]):
+        washers = []
+        for rid in group:
+            found = find_station(config, rid)
+            if found and found.get("dryer"):
+                return found
+            if found:
+                washers.append(found)
+        for found in washers:
+            rid = found["laundry_room"]
+            dryer, _ = place_dryer(p, rid, found["washer"], allow_swap=False)
+            if dryer:
+                fit_lint_screen(p, dryer)
+                return find_station(config, rid)
+        partial += washers
     target = _room(ctx, room) if room else None
     kinds = [config["rooms"][target]["type"]] if target else list(STATION_ROOM_TYPES)
     for kind in kinds:
@@ -350,6 +357,7 @@ def station(ctx, room=None, need=None, rack_ready=False, iron_on_board=False, in
     in_unit = bool(in_unit)
     found = _find_or_install_station(ctx, room, in_unit=in_unit)
     rid = found["laundry_room"]
+    in_unit = in_unit or not _shared_room(config, rid)      # what goes with the flat's own machines stays in the flat
     if not found.get("basket"):
         found["basket"] = _put_floor(ctx, rid, "laundry_basket", in_unit=in_unit, designated="dirty")
     for key in need or []:

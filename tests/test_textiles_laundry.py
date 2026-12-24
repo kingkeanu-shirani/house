@@ -1613,13 +1613,16 @@ class FurnishTests(unittest.TestCase):
                 "house": {"gen": 2, "require": ["laundry_room"], "residents": "minimal", "pets": "none"},
                 "success": [{"path": "time_s", "op": "gt", "value": 1e9}],
                 "setup": [{"op": "helper", "name": "textiles_laundry.station",
-                           "args": {"need": ["rack", "clean_basket"], "rack_ready": True, "in_unit": True}}]}
-        config, task, oracle = build_spec(spec, 0)
-        b = oracle["bindings"]
-        state = {"rooms": config["rooms"], "entities": config["entities"]}
-        self.assertTrue([r for r in config["rooms"].values() if r.get("shared")])        # an apartment building
-        for key in ("dryer", "rack", "clean_basket"):
-            self.assertFalse(config["rooms"][root_room(state, b[key])].get("shared"), key)
+                           "args": {"need": ["rack", "clean_basket", "iron", "board"], "rack_ready": True,
+                                    "iron_on_board": True}}]}
+        for in_unit in (True, False):           # also when nobody says so: the flat has a laundry room of its own
+            spec["setup"][0]["args"]["in_unit"] = in_unit
+            config, task, oracle = build_spec(spec, 0)
+            b = oracle["bindings"]
+            state = {"rooms": config["rooms"], "entities": config["entities"]}
+            self.assertTrue([r for r in config["rooms"].values() if r.get("shared")])        # an apartment building
+            for key in ("dryer", "rack", "clean_basket", "iron", "board"):
+                self.assertFalse(config["rooms"][root_room(state, b[key])].get("shared"), (key, in_unit))
 
     def test_station_helper_gives_a_washer_without_a_dryer_one_with_its_lint_screen(self):
         from house_sim.systems.textiles_laundry.helpers import station
