@@ -2,8 +2,8 @@
 
 A schema-4 spec declares its envelope (VERIFY_HARDENING 6.6); a legacy spec has none, so before this file a run that met
 its goal and left the house worse somewhere the spec does not look passed. `python -m house_sim --compile-envelopes`
-runs every legacy reference on the spec's coverage seeds (tasks/seeds.py) and keeps, per branch, what one that passes
-moved, used, used up, changed and soiled (kernel/ledger.py legacy_footprint) in
+runs every legacy reference on the spec's coverage seeds (tasks/seeds.py) and MORE_SEEDS and keeps, per branch, what one
+that passes moved, used, used up, changed and soiled (kernel/ledger.py legacy_footprint) in
 house_sim/data/verify/legacy_envelopes.json; runner.build gives a legacy task its branch's row as task["house_ledger"],
 and the house ledger charges the plain harm that goes beyond it (Ledger.excuse). The rows are generated but committed:
 tests/test_legacy_ledger.py fails when a spec changed and its row did not.
@@ -19,7 +19,9 @@ from .spec import expand
 
 NAME = "legacy_envelopes"
 TABLES = ("change", "damage")
-LISTS = ("moved", "used", "names", "consume", "soil", "wet", "off")
+MORE_SEEDS = tuple(range(12))      # besides the coverage seeds: houses in which a worktop is full or a way is narrow;
+PLACES = ("moved", "floor", "outdoors", "unstored")        # they tell where things end up, and excuse nothing else
+LISTS = ("moved", "floor", "outdoors", "unstored", "used", "names", "consume", "soil", "wet", "off")
 # what a spec says about judging a run; everything else can change what its reference does
 JUDGE_KEYS = ("wrong", "success", "failure", "side_effects", "preserve", "milestones", "order", "deadlines", "rubric",
               "questions", "allow", "required_milestones", "never", "always", "responses", "notes", "title",
@@ -56,8 +58,15 @@ def block(catalog_id, variant, bindings):
             for eid in ids(selector):
                 out[eid] = sorted(set(out.get(eid, ())) | set(fields))
         return out
+    left = {}
+    for selector, shares in sorted(allowed.get("left", {}).items()):
+        for eid in ids(selector):
+            into = left.setdefault(eid, {})
+            into.update({field: min(share, into.get(field, share)) for field, share in shares.items()})
     used = listed("used")
-    return {"moved": listed("moved"), "used": used, "bystanders": sorted(set(listed("bystanders")) - set(used)),
+    return {"moved": listed("moved"), "floor": listed("floor"), "outdoors": listed("outdoors"),
+            "unstored": listed("unstored"), "used": used, "left": left,
+            "bystanders": sorted(set(listed("bystanders")) - set(used)),
             "envelope": {"consume": listed("consume"), "change": table("change"), "damage": table("damage"),
                          "soil": listed("soil"), "wet": listed("wet")},
             "protections": {"off": {label: "the reference does this too" for label in allowed.get("off", ())}}}
@@ -68,7 +77,8 @@ def compile_spec(spec):
     from .runner import PlanError, build, make_env, run_plan
     from .seeds import verification_seeds
     branches = [{} for _ in expand(spec).get("variants") or (None,)]
-    for seed in verification_seeds(spec):
+    coverage = verification_seeds(spec)
+    for seed in sorted(set(coverage) | set(MORE_SEEDS)):
         config, task, oracle = build(spec, seed)
         task.pop("house_ledger", None)          # the row being replaced judges nothing here
         env = make_env(config, task, seed)
@@ -76,9 +86,13 @@ def compile_spec(spec):
             run_plan(env, oracle["reference"], oracle["bindings"], strict=True)
         except PlanError:
             continue
-        if env.evaluate()["success"]:
-            merge(branches[oracle["variant"] or 0], ledger.legacy_footprint(
-                task, env.world.s, env._baseline, env.world, oracle["bindings"]))
+        # what it did by the time it says done: the house runs on while finish settles the verdict
+        found = ledger.legacy_footprint(task, env.world.s, env._baseline, env.world, oracle["bindings"])
+        if seed not in coverage:
+            found = {key: {s for s in value if s.startswith(("{", "type:"))} if key in PLACES else type(value)()
+                     for key, value in found.items()}
+        if env.finish()["success"]:
+            merge(branches[oracle["variant"] or 0], found)
     if not all(branches):
         raise SpecError("{}: the reference passes on no coverage seed of branch {}".format(
             spec.get("catalog_id"), branches.index({})))
@@ -91,6 +105,9 @@ def merge(into, found):
     for key in TABLES:
         for selector, fields in found[key].items():
             into.setdefault(key, {}).setdefault(selector, set()).update(fields)
+    for selector, shares in found["left"].items():
+        least = into.setdefault("left", {}).setdefault(selector, {})
+        least.update({field: min(share, least.get(field, share)) for field, share in shares.items()})
 
 
 def plain(branch):
@@ -98,6 +115,8 @@ def plain(branch):
     lists["bystanders"] = branch["names"] - branch["used"]      # named by the spec, left alone by its reference
     out = {key: sorted(found) for key, found in lists.items() if found}
     out.update({key: {s: sorted(f) for s, f in sorted(branch[key].items())} for key in TABLES if branch.get(key)})
+    if branch.get("left"):
+        out["left"] = branch["left"]
     return out
 
 
