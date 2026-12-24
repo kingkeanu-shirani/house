@@ -1001,6 +1001,19 @@ def _numbers(value, depth=0):
     return []
 
 
+def _within(idx, env, eid, place, step):
+    """The thing was the place, or somewhere in or on it, before the step (it may have been taken out again since)."""
+    where = {e: r.get("location") for e, r in env._baseline["entities"].items()}
+    for act in idx.acts:
+        if act.get("ok") and act.get("step", 0) < step:
+            where.update(act.get("placed") or {})
+    for _ in range(8):
+        if eid == place or eid not in where:
+            return eid == place
+        eid = where[eid]
+    return False
+
+
 def _judged(idx, env, eid, field, value, step, tol):
     """What a legacy spec's report rests on when no field of the thing holds it as reported (a verdict, a cause, a
     weight in grams): a quantity needs an instrument's reading of it or a number the robot was shown on the thing,
@@ -1016,10 +1029,12 @@ def _judged(idx, env, eid, field, value, step, tol):
     seen = [(f, o) for (e, f), found in idx.fields.items() if e == eid for o in found
             if o.step < step and o.level >= INSPECT]
     if _num(value) is not None and any(_quantity_reads(q, field) for q in tables()["quantity_fields"] if q != "about"):
-        # (a thermometer's display tells the temperature of what it hangs in)
+        # (the display of the thing, or of the thermometer in it, tells its temperature: the number it shows, whatever
+        # the goal would still let pass)
         if _quantity_reads("temperature", field) and any(
-                _same(float(value), float(n), tol) for found in idx.fields.values() for o in found
-                if o.step < step and o.level >= READ for n in _NUMBER.findall(str(_seen_value(o)))):
+                _same(float(value), float(n), max(_half_digit(value), _half_digit(float(n)))) for (e, _f), found in idx.fields.items()
+                for o in found if o.step < step and o.level >= READ and _within(idx, env, e, eid, o.step)
+                for n in _NUMBER.findall(str(_seen_value(o)))):
             return True
         return any(_same(float(value), n, tol) for _f, o in seen for n in _numbers(_seen_value(o)))
     if need < 99:
@@ -1120,8 +1135,8 @@ def _scored_records(env, rules):
 
 
 def spoken_answers(env, idx):
-    """[(step, id, words)]: what the robot said, aloud or in a message, that satisfied a `told` item of the goal about
-    one thing (which of several things the sentence was about is not known)."""
+    """[(step, id, words)]: what the robot said, aloud or in a message, that satisfied a `told` item of the goal; for an
+    item about several things a tuple of them (which one the sentence was about is not known)."""
     from ..kernel import goal_forms
     from ..kernel.evaluation import evaluation_view
     rules, out = [], set()
@@ -1133,11 +1148,12 @@ def spoken_answers(env, idx):
     for rule in rules:
         body = rule.get("told")
         about = body.get("about") if isinstance(body, dict) else None
-        about = about[0] if isinstance(about, list) and len(about) == 1 else about
-        for how, entry in goal_forms.telling(view, body) if isinstance(about, str) else ():
+        if isinstance(about, list):
+            about = about[0] if len(about) == 1 else tuple(about)
+        for how, entry in goal_forms.telling(view, body) if about else ():
             if how == "said":
                 out.add((idx.step_of_time(entry["time_s"]), about, entry.get("text") or ""))
-    return sorted(out)
+    return sorted(out, key=lambda row: (row[0], repr(row)))
 
 
 def _typed_gap(idx, env, rec, answers=None):
