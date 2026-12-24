@@ -244,6 +244,20 @@ class ToldTests(unittest.TestCase):
             do(env, "speak", text=text, to="ann")
             self.assertEqual(told(env, words=["can't reach"]), yes, text)
 
+    def test_a_phrase_that_is_a_word_of_the_vocabulary_is_no_denial(self):
+        """"unknown name" and "not ours" hold a no, yet say something: the clause that says them denies nothing."""
+        for word, value in (("unknown name", "unknown_name"), ("not ours", "It is not ours.")):
+            env = env_for()
+            look_at(env, "pipe_1")
+            do(env, "report", target="pipe_1", field="verdict", value=value, to="ann")
+            self.assertTrue(told(env, words=[word]), word)
+            self.assertFalse(told(env, words=["ours" if word == "not ours" else "no name"]), word)
+        for text, right in (("Let the pipe out", True), ("The pipe has an unknown name.", True), ("The pipe might have an unknown name.", False)):
+            env = env_for()
+            look_at(env, "pipe_1")
+            do(env, "speak", to="ann", text=text)
+            self.assertEqual(told(env, words=["let the pipe out", "unknown name"]), right, text)
+
     def test_a_legacy_no_is_a_no_in_words_outside_the_vocabulary(self):
         for value, right in ((False, True), (True, False)):
             env = env_for()

@@ -201,10 +201,13 @@ def _clauses(text):
     for clause in _CLAUSE.split(_QUESTION.sub(" ", str(text).replace("_", " ").lower())):
         tokens = dialogue.words_of(clause, stop=False)
         if tokens:
-            used = {k for i, j, _ in _runs(tokens) for k in range(i, j)}
-            rest = {t for k, t in enumerate(tokens) if k not in used}
-            yield tokens, 0 if rest & HEDGES or tokens[0] in REQUESTS else \
-                -1 if rest & set(reports.NO_CLAIM_WORDS) else 1
+            yield tokens, _sign(tokens)
+
+
+def _sign(tokens):
+    used = {k for i, j, _ in _runs(tokens) for k in range(i, j)}
+    rest = {t for k, t in enumerate(tokens) if k not in used}
+    return 0 if rest & HEDGES or set(tokens[:1]) & REQUESTS else -1 if rest & set(reports.NO_CLAIM_WORDS) else 1
 
 
 def says(text):
@@ -268,9 +271,11 @@ class _Wanted(object):
         return self.of is None or bool(of) and self.of in dialogue.ngrams(dialogue.words_of(of))
 
     def in_words(self, text):
-        """Whether a clause says one of the words. A phrase with a no of its own ("can't reach") is in a denied one."""
-        return any(sign == (-1 if set(word.split("_")) & set(reports.NO_CLAIM_WORDS) else 1) and
-                   word in dialogue.ngrams(tokens) for tokens, sign in _clauses(text) for word in self.words)
+        """Whether a clause says one of the words, and what else it says neither denies nor supposes it: "can't reach",
+        "unknown name" and "let him out" hold their no, doubt or verb themselves."""
+        phrases = [w.split("_") for w in self.words]
+        return any(tokens[i:i + len(p)] == p and _sign(tokens[:i] + tokens[i + len(p):]) > 0
+                   for tokens, _ in _clauses(text) for p in phrases for i in range(len(tokens)))
 
     def in_report(self, rec):
         """Whether a typed or legacy record says it."""
