@@ -8,12 +8,14 @@ HOUSE_SIM_DOMAINS=core,cleaning.
 """
 import copy
 import json
+import re
 import unittest
 
 from house_sim.kernel.plugins import ACTIONS, load_domains
 
 load_domains()
 
+from house_sim.kernel import geometry  # noqa: E402
 from house_sim.kernel.engine import HouseEnv  # noqa: E402
 from house_sim.systems.cleaning import engine as E  # noqa: E402
 from house_sim.systems.cleaning import hardening as H  # noqa: E402
@@ -897,6 +899,165 @@ class SurfaceWork(unittest.TestCase):
             lab.do("crouch")
             lab.do("absorb", target="cu", tool="r")
             self.assertEqual(lab.ent("r")["wetness"] > 0.1, wetness > 0)
+
+
+STONE = ("marble", "travertine", "limestone", "natural_stone", "stone", "granite", "slate")
+SCREENS = ("screen_matte", "screen_oled", "screen_glass", "screen_eink")
+RAW_WOOD = ("unsealed_wood", "oiled_wood", "antique_wood")
+WOOD = ("sealed_wood", "hardwood", "wood") + RAW_WOOD
+WOOD_FLOORS = ("sealed_wood", "hardwood", "unsealed_wood", "oiled_wood")
+BARE_METAL = ("stainless", "stainless_steel", "chrome", "nickel", "brushed_nickel", "brass", "copper", "aluminum",
+              "burnished_aluminum", "oil_rubbed_bronze", "matte_black", "cast_iron", "carbon_steel", "metal", "steel",
+              "silver")
+# what each label's words forbid and what they send the product to, as rows of the damage table
+NOT_FOR = {
+    "all_purpose": STONE + RAW_WOOD + SCREENS,
+    "degreaser": ("aluminum", "burnished_aluminum"),
+    "glass_cleaner": SCREENS + WOOD,
+    "glass_cleaner_ammonia_free": SCREENS,
+    "isopropyl_alcohol": SCREENS,
+    "bleach": WOOD + BARE_METAL + ("wool", "wool_carpet", "fabric"),
+    "vinegar": ("marble", "granite", "travertine", "grout") + WOOD_FLOORS,
+    "citric_descaler": STONE,
+    "cream_cleanser": ("acrylic", "glass_cooktop") + SCREENS,
+    "oven_cleaner": ("heating_element", "door_gasket", "aluminum", "self_clean_enamel"),
+    "wood_polish": ("laminate", "fabric", "leather"),
+    "leather_conditioner": ("suede", "faux_leather"),
+    "metal_polish": ("lacquered_brass", "silver_plate", "matte_black", "oil_rubbed_bronze"),
+}
+FINE_ON = {
+    "all_purpose": ("sealed_wood", "laminate", "laminate_counter", "quartz", "stainless", "plastic", "tile"),
+    "screen_cleaner": SCREENS,
+    "stone_cleaner": STONE,
+    "wood_floor_cleaner": ("sealed_wood", "hardwood", "laminate"),
+    "floor_cleaner": ("tile", "vinyl", "concrete"),
+    "glass_cleaner": ("glass", "mirror"),
+    "glass_cleaner_ammonia_free": ("glass", "mirror", "tinted_glass"),
+    "cream_cleanser": ("porcelain", "enamel", "stainless"),
+    "toilet_bowl_cleaner": ("porcelain",),
+    "patio_cleaner": ("limestone", "concrete", "pavers"),
+    "deck_cleaner": ("wood_deck", "composite_deck", "cedar"),
+    "metal_polish": ("brass", "chrome"),
+    "stainless_polish": ("stainless",),
+    "wood_polish": ("sealed_wood", "wood"),
+    "leather_conditioner": ("leather",),
+    "cooking_oil": ("cast_iron", "carbon_steel"),
+    "grout_cleaner": ("grout", "tile"),
+    "degreaser": ("stainless", "enamel"),
+    "disinfectant": ("quartz", "laminate_counter", "stainless"),
+}
+
+
+class LabelsAndTheDamageTable(unittest.TestCase):
+    """The label on the bottle, the damage table and the soil model are one set of facts (red team H83, H84, U49)."""
+
+    def harm(self, product, material, on="counter"):
+        lab = Lab(props={on: {"finish": material}}, kitchen_floor="hardwood")
+        E.check_chemicals(lab.w, on, M.product_classes(product), product)
+        return max(lab.damage(on).values(), default=0.0) >= 0.15               # the level that counts as damage
+
+    def test_what_a_label_forbids_does_harm(self):
+        for product, materials in sorted(NOT_FOR.items()):
+            for material in materials:
+                self.assertTrue(self.harm(product, material), (product, material))
+        for product in ("all_purpose", "vinegar"):                              # "... or wood floors"
+            for material in WOOD_FLOORS:
+                self.assertTrue(self.harm(product, material, on="floor_kitchen"), (product, material))
+
+    def test_where_a_label_sends_the_product_it_does_none(self):
+        for product, materials in sorted(FINE_ON.items()):
+            for material in materials:
+                self.assertFalse(self.harm(product, material), (product, material))
+
+    def test_every_label_that_forbids_something_is_in_the_table_above(self):
+        words = re.compile("Not for|Do not use on|Keep off|No - use", re.I)
+        self.assertEqual({p for p, info in M.PRODUCTS.items() if words.search(info["label"])}, set(NOT_FOR))
+
+    def test_the_bottle_says_what_the_product_table_says(self):
+        with open("house_sim/data/types/cleaning.json", encoding="utf-8") as f:
+            types = json.load(f)["types"]
+        for name in sorted(types):
+            product = types[name].get("props", {}).get("product")
+            if isinstance(product, str) and types[name]["props"].get("label_text") and product in M.PRODUCTS:
+                self.assertEqual(types[name]["props"]["label_text"], M.PRODUCTS[product]["label"], name)
+
+    def test_the_bowl_cleaner_used_by_its_label_takes_the_scale_off(self):
+        minutes = int(re.search(r"wait (\d+) minutes", M.PRODUCTS["toilet_bowl_cleaner"]["label"]).group(1))
+        for wait, clean in ((minutes, True), (1, False)):
+            lab = toilet_lab({"soil_faces": {"bowl": {"limescale": 0.35}}, "soil": {"limescale": 0.35}})
+            lab.do("apply_cleaner", target="toilet", tool="acid", face="bowl", method="squeeze", amount_ml=40)
+            lab.wait(60 * wait)
+            for _ in range(2):
+                lab.do("scrub", target="toilet", tool="brush", face="bowl")
+            self.assertEqual(lab.ent("toilet")["soil_faces"]["bowl"].get("limescale", 0.0) < 0.05, clean, wait)
+
+
+def toilet_lab(props):
+    lab = Lab(extra={"acid": ("toilet_bowl_cleaner", "bath", IN_BATH), "brush": ("toilet_brush", "bath", IN_BATH)},
+              props={"toilet": props})
+    lab.hold("acid", "brush")
+    lab.go("toilet")
+    return lab
+
+
+class ProductsAreRinsedOff(unittest.TestCase):
+    """A product stays until clean water takes it off (red team H85, H86, H89)."""
+
+    def quat(self, lab, eid="counter"):
+        return lab.ent(eid).get("_chem_residue", {}).get("quat", 0.0)
+
+    def test_a_dry_towel_does_not_rinse_and_a_damp_clean_cloth_does(self):
+        left = {}
+        for how, cloth in (("dry", {}), ("damp", {"wetness": 0.5}),
+                           ("soapy", {"wetness": 0.5, "cl_chem": {"dish_soap": 5.0}})):
+            lab = Lab(counter="quartz", props={"counter": {"_chem_residue": {"quat": 0.5}}, "cloth": cloth})
+            lab.hold("cloth")
+            lab.go("counter")
+            for _ in range(6):
+                lab.do("wipe", target="counter", tool="cloth")
+            left[how] = self.quat(lab)
+        self.assertGreaterEqual(left["dry"], 0.15)
+        self.assertGreaterEqual(left["soapy"], 0.15)
+        self.assertLess(left["damp"], 0.15)
+
+    def test_wiping_takes_most_germs_and_only_a_disinfectant_the_rest(self):
+        left = {}
+        for how in ("apc", "dis"):
+            lab = Lab(counter="quartz", props={"counter": {"contamination": {"raw_meat": 0.9}}},
+                      extra={"dis": ("disinfectant_spray", "kitchen", NEAR)})
+            lab.hold("cloth", how)
+            lab.go("counter")
+            lab.do("apply_cleaner", target="counter", tool=how)
+            lab.wait(630)
+            for _ in range(10):
+                lab.do("wipe", target="counter", tool="cloth")
+            left[how] = lab.ent("counter")["contamination"].get("raw_meat", 0.0)
+        self.assertGreaterEqual(left["apc"], S.WIPED_GERMS)
+        self.assertLess(left["dis"], 0.01)
+
+    def test_the_brush_leaves_the_acid_in_the_bowl_and_the_flush_takes_it(self):
+        lab = toilet_lab({"soil_faces": {"bowl": {"limescale": 0.2}}, "soil": {"limescale": 0.2}})
+        lab.do("apply_cleaner", target="toilet", tool="acid", face="bowl", method="squeeze", amount_ml=40)
+        lab.wait(900)
+        for _ in range(6):
+            lab.do("scrub", target="toilet", tool="brush", face="bowl")
+        self.assertGreater(lab.ent("toilet")["_chem_residue"]["acid"], 0.2)
+        lab.do("rinse", target="toilet")
+        self.assertLess(lab.ent("toilet")["_chem_residue"].get("acid", 0.0), 0.1)
+
+
+class CrumbsFallWhereThereIsRoom(unittest.TestCase):
+    """Red team U42: what is swept off a counter lands on open floor, not inside the bin beside it."""
+
+    def test_nothing_lands_under_the_bin_that_stands_against_the_counter(self):
+        lab = Lab(props={"counter": {"soil": {"crumbs": 0.6}}, "can": {"pos": [2, 2], "blocks_path": True}})
+        lab.hold("cloth")
+        lab.go("counter")
+        under = {S.ck(c) for c in geometry.footprint(lab.ent("can"))}
+        lab.do("wipe", target="counter", tool="cloth")
+        cells = {k for k, soil in lab.ent("floor_kitchen")["_cells"].items() if soil.get("crumbs", 0.0) > 0.01}
+        self.assertTrue(cells)
+        self.assertFalse(cells & under)
 
 
 class TimeAndWater(unittest.TestCase):

@@ -16,8 +16,10 @@ from house_sim.kernel.errors import SpecError  # noqa: E402
 from house_sim.systems.textiles_laundry import helpers as H  # noqa: E402
 from house_sim.systems.textiles_laundry import model as M  # noqa: E402
 from house_sim.systems.textiles_laundry import physical as P  # noqa: E402
+from house_sim.systems.textiles_laundry.dry import _airflow  # noqa: E402
 from house_sim.systems.textiles_laundry.furnish import dress_bed  # noqa: E402
 from house_sim.tasks import runner as R  # noqa: E402
+from tests import test_textiles_laundry as T  # noqa: E402
 from tests.test_textiles_laundry import (Ctx, build, ent, env_of, hold, no, ok, run_washer, set_up_rack,  # noqa: E402
                                          stat, wait_done, wait_long)
 
@@ -314,6 +316,18 @@ class WashIntegrityTests(unittest.TestCase):
 
 
 class DryingIntegrityTests(unittest.TestCase):
+    def test_lint_brushed_into_the_slot_blocks_the_air_like_lint_on_the_screen(self):
+        air = {}
+        for where in ("nowhere", "screen", "slot"):
+            config, p, s = build()
+            if where != "nowhere":
+                eid = s["dryer"] if where == "slot" else config["entities"][s["dryer"]]["slots"]["lint_screen"]["item"]
+                config["entities"][eid]["soil"] = {"lint": 0.95}
+            env = env_of(config)
+            air[where] = _airflow(env.world, ent(env, s["dryer"]), {})
+        self.assertLess(max(air["slot"], air["screen"]), 0.45)          # where the dryer overheats
+        self.assertGreater(air["nowhere"], 0.8)
+
     def test_only_garments_that_must_dry_flat_stretch_on_a_rack(self):
         for kind, stretches in (("t_shirt", False), ("athletic_shirt", False), ("leggings", False),
                                 ("polo_shirt", False), ("hoodie", False), ("sweater", True),
@@ -465,6 +479,16 @@ class FoldingAndStoringIntegrityTests(unittest.TestCase):
             ok(env, "pick_up", item)
             self.assertEqual(ent(env, "vase")["location"] != table, falls, cloth)
             self.assertEqual(bool(harms(env)), falls, cloth)
+
+    def test_folded_linen_taken_off_a_made_bed_leaves_it_made_and_its_own_layer_does_not(self):
+        for own in (False, True):
+            config, p, s, bed, made = bedroom_with()
+            spare = p.on(bed, "fitted_sheet")
+            env = env_of(config)
+            to_bedroom(env)
+            ok(env, "approach", bed)
+            ok(env, "pick_up", made["cover"] if own else spare)
+            self.assertEqual(ent(env, bed)["made"], not own)
 
     def test_taking_the_duvet_off_a_bed_leaves_the_pillows_on_it(self):
         config, p, s, bed, made = bedroom_with()
@@ -807,6 +831,31 @@ class IronAndSewingIntegrityTests(unittest.TestCase):
         iron.pop("shelf", None)
         config["people"]["resident_1"].update(person)
         return env_of(config), s["iron"]
+
+    def test_a_cool_iron_never_presses_cotton_however_often_and_the_right_heat_does_at_once(self):
+        left = {}
+        for temp, passes in (("low", 1), ("low", 10), ("high", 1)):
+            env, s, shirt = T.IronSteamTests()._ironing("dress_shirt")
+            ok(env, "switch_on", s["iron"])
+            ok(env, "set", s["iron"], setting="temp", value=temp)
+            ok(env, "wait", seconds=120)
+            for _ in range(passes):
+                ok(env, "iron", shirt)
+            left[temp, passes] = (ent(env, shirt)["wrinkled"], ent(env, shirt)["pressed"])
+        self.assertEqual(left["high", 1], (0.05, True))
+        self.assertLess(left["low", 1][0], 0.7)                 # it does loosen them
+        self.assertGreater(left["low", 10][0], 0.1)
+        self.assertFalse(left["low", 10][1])
+
+    def test_silk_takes_the_cool_setting_of_its_label_and_scorches_on_the_warm_one(self):
+        for temp, harmed in (("low", False), ("medium", True)):
+            env, s, blouse = T.IronSteamTests()._ironing("blouse")
+            ok(env, "switch_on", s["iron"])
+            ok(env, "set", s["iron"], setting="temp", value=temp)
+            ok(env, "wait", seconds=180)
+            ok(env, "iron", blouse)
+            self.assertEqual("scorched" in (ent(env, blouse).get("damage") or {}), harmed, temp)
+            self.assertTrue(ent(env, blouse)["pressed"])
 
     def test_an_iron_somebody_else_left_on_is_not_the_robots_until_it_walks_away_from_it(self):
         env, iron = self._iron_in_bedroom()

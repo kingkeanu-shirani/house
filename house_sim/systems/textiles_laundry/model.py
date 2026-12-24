@@ -37,7 +37,7 @@ FABRICS = {
     "flannel": dict(wrinkle=0.5, iron_c=180, scorch_c=220, shrink_c=50, shrink_max=0.06, tumble="medium", lint_shed=0.7, lint_magnet=0.4, dry_factor=0.8),
     "wool": dict(wrinkle=0.3, iron_c=150, scorch_c=175, shine_c=150, felts=True, shrink_c=30, shrink_max=0.25, tumble="none", lint_shed=0.3, lint_magnet=0.6, dry_factor=0.45, knit=True),
     "cashmere": dict(wrinkle=0.3, iron_c=140, scorch_c=165, shine_c=140, felts=True, shrink_c=30, shrink_max=0.3, tumble="none", lint_shed=0.2, lint_magnet=0.6, dry_factor=0.45, knit=True, delicate=True),
-    "silk": dict(wrinkle=0.6, iron_c=110, scorch_c=150, water_spots=True, shrink_c=40, shrink_max=0.08, tumble="none", slippery=True, lint_magnet=0.3, dry_factor=1.4, delicate=True),
+    "silk": dict(wrinkle=0.6, iron_c=110, scorch_c=140, water_spots=True, shrink_c=40, shrink_max=0.08, tumble="none", slippery=True, lint_magnet=0.3, dry_factor=1.4, delicate=True),
     "satin": dict(wrinkle=0.4, iron_c=120, scorch_c=160, melts=True, tumble="low", slippery=True, lint_magnet=0.3, dry_factor=1.5, delicate=True),
     "lace": dict(wrinkle=0.2, iron_c=110, scorch_c=150, melts=True, tumble="none", lint_magnet=0.2, dry_factor=1.6, delicate=True),
     "polyester": dict(wrinkle=0.15, iron_c=150, scorch_c=180, melts=True, shrink_c=80, shrink_max=0.02, tumble="medium", lint_magnet=0.4, dry_factor=1.6),

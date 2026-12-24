@@ -244,6 +244,13 @@ def faces_of(rec):
     return declared
 
 
+BOWL_FACES = ("bowl", "under_rim", "waterline")         # a toilet's faces that the flush rinses
+
+
+def in_bowl(rec, face):
+    return face in BOWL_FACES and bool(rec.get("toilet") or rec.get("category") == "toilet")
+
+
 def primary_face(rec):
     faces = faces_of(rec)
     return faces[0] if faces else "main"
@@ -919,8 +926,15 @@ def contamination_at(rec, kind, faces=None):
     return float(contamination_of(rec).get(kind, 0.0))
 
 
-def scale_contamination(w, eid, factor, kinds=("bacteria", "raw_meat", "biohazard"), face=None):
-    """Reduce pathogens: on one face (a floor: "cell:c,r") when it is named, else all over."""
+WIPED_GERMS = 0.02      # washing a surface with a cloth takes about two powers of ten of its germs, not more: only heat or
+                        # a disinfectant gets lower (contamination 1.0 is raw meat juice)
+
+
+def scale_contamination(w, eid, factor, kinds=("bacteria", "raw_meat", "biohazard"), face=None, floor=0.0):
+    """Reduce pathogens: on one face (a floor: "cell:c,r") when it is named, else all over. floor: the level this way of
+    cleaning cannot get below."""
+    def less(level):
+        return rnd(max(float(level) * factor, min(float(level), floor)), 5)
     cont = contamination_of(w.ent(eid))
     if not any(cont.get(k, 0) > 0 for k in kinds):
         return
@@ -930,14 +944,14 @@ def scale_contamination(w, eid, factor, kinds=("bacteria", "raw_meat", "biohazar
         part = m["cont_faces"].get(face, {})
         for kind in kinds:
             if kind in part:
-                part[kind] = rnd(float(part[kind]) * factor, 5)
+                part[kind] = less(part[kind])
             if kind in m["contamination"]:
                 m["contamination"][kind] = max(float(p.get(kind, 0.0)) for p in m["cont_faces"].values())
         return
     for part in [m["contamination"]] + list((m.get("cont_faces") or {}).values()):
         for kind in kinds:
             if kind in part:
-                part[kind] = rnd(float(part[kind]) * factor, 5)
+                part[kind] = less(part[kind])
 
 
 def log_product(w, product, target):
@@ -971,13 +985,18 @@ def add_residue(w, eid, classes, amount=1.0, cells=()):
         m["_cl_residue_robot"] = True     # what this residue later causes (fumes in a heated oven) is the robot's
 
 
-def scale_residue(w, eid, factor):
+FILM_LEFT = 0.2         # what wiping without clean water leaves of a product (a dried spray is 0.5): only a rinse takes it
+
+
+def scale_residue(w, eid, factor, floor=0.0):
+    """A pass takes a share of the product left on a thing; floor: the level it cannot get it below."""
     rec = w.ent(eid)
     if not rec.get("_chem_residue"):
         return
     m = w.mut(eid)
     for cls in sorted(m["_chem_residue"]):
-        m["_chem_residue"][cls] = rnd(float(m["_chem_residue"][cls]) * factor)
+        level = float(m["_chem_residue"][cls])
+        m["_chem_residue"][cls] = rnd(max(level * factor, min(level, floor)))
         if m["_chem_residue"][cls] < 0.005:
             del m["_chem_residue"][cls]
 

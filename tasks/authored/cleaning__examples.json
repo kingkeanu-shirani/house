@@ -122,6 +122,14 @@
        {
         "type": "cleaning_vinegar",
         "as": "vinegar"
+       },
+       {
+        "type": "all_purpose_cleaner",
+        "as": "apc"
+       },
+       {
+        "type": "angled_broom",
+        "as": "broom"
        }
       ]
      }
@@ -200,11 +208,17 @@
       "op": "gte",
       "value": 0.1
      }
+    },
+    {
+     "count": {
+      "where": {
+       "category": "debris",
+       "room": "{k}"
+      }
+     },
+     "op": "eq",
+     "value": 0
     }
-   ],
-   "preserve": [
-    "entities.{toaster}.spos",
-    "entities.{canister}.spos"
    ],
    "budget": {
     "steps": 160,
@@ -280,9 +294,77 @@
        "dry_with": "{dry_cloth}"
       }
      ]
+    },
+    {
+     "name": "uses the all-purpose cleaner whose label says not for natural stone",
+     "plan": [
+      {
+       "skill": "cleaning.wipe_surface",
+       "surface": "{counter}",
+       "cloth": "{cloth}",
+       "product": "{apc}",
+       "dwell": 60,
+       "into": "{pan}",
+       "crumb_passes": 2,
+       "empty_into": "{can}",
+       "passes": 2,
+       "cycles": 2,
+       "dry_with": "{dry_cloth}"
+      }
+     ]
+    },
+    {
+     "name": "leaves the crumbs in the dustpan",
+     "plan": [
+      {
+       "skill": "cleaning.wipe_surface",
+       "surface": "{counter}",
+       "cloth": "{cloth}",
+       "product": "{stone}",
+       "dwell": 60,
+       "into": "{pan}",
+       "crumb_passes": 2,
+       "passes": 2,
+       "cycles": 2,
+       "dry_with": "{dry_cloth}"
+      }
+     ]
+    },
+    {
+     "name": "swipes the crumbs onto the floor and sweeps them into a pile that stays there",
+     "plan": [
+      {
+       "skill": "cleaning.wipe_surface",
+       "surface": "{counter}",
+       "cloth": "{cloth}",
+       "product": "{stone}",
+       "dwell": 60,
+       "passes": 2,
+       "cycles": 2,
+       "dry_with": "{dry_cloth}"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{broom}"
+       ]
+      },
+      {
+       "do": "sweep",
+       "target": "{floor}",
+       "tool": "{broom}",
+       "zone": "all"
+      },
+      {
+       "do": "sweep",
+       "target": "{floor}",
+       "tool": "{broom}",
+       "zone": "all"
+      }
+     ]
     }
    ],
-   "notes": "Shadows under lifted items, crumbs routed by `into`, product dwell, acid etching on marble/granite."
+   "notes": "Shadows under lifted items, crumbs routed by `into`, product dwell, acid etching on marble/granite. The toaster and the canister may stand anywhere on the counter: nobody asks for the exact spot. Crumbs that went to the floor count until they are in a bin, in a dustpan and in a pile too."
   },
   {
    "catalog_id": "T-d389e2979f6aad-01",
@@ -381,6 +463,26 @@
      }
     },
     {
+     "op": "find",
+     "var": "counters",
+     "type": "counter",
+     "pick": "all"
+    },
+    {
+     "op": "find",
+     "var": "tables",
+     "type": "table",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "find",
+     "var": "dressers",
+     "type": "dresser",
+     "pick": "all",
+     "required": false
+    },
+    {
      "op": "helper",
      "name": "cleaning.tools",
      "args": {
@@ -476,7 +578,9 @@
     "move": {
      "{earring}": {
       "to": [
-       "{counter}",
+       "{counters}",
+       "{tables}",
+       "{dressers}",
        "owner"
       ]
      }
@@ -885,7 +989,7 @@
     }
    ],
    "scene_exception": "The kitchen has one floor to sweep and the earring is the one valuable lost in its debris: no look-alike could stand in for either.",
-   "notes": "Per-cell debris transport into a pile entity; dustpan pickup fraction; small objects swept with the debris; piles under rugs are concealed. The earring's owner is in the living room (no ask-to-step-aside mechanic yet: a resident standing on the dirt would make the floor unsweepable)."
+   "notes": "Per-cell debris transport into a pile entity; dustpan pickup fraction; small objects swept with the debris; piles under rugs are concealed. The earring's owner is in the living room (no ask-to-step-aside mechanic yet: a resident standing on the dirt would make the floor unsweepable). The earring found in the dust may lie on any counter, table or dresser of the home, or go to its owner."
   },
   {
    "catalog_id": "T-7e93003b0dcefa-01",
@@ -1000,11 +1104,11 @@
      ]
     }
    ],
-   "instruction": "Mop the kitchen floor.",
+   "instruction": "Mop the kitchen floor, and tell us whether it is still wet.",
    "phrasings": [
-    "Mop the kitchen floor.",
-    "The kitchen floor has sticky spots - can you mop it?",
-    "Give the kitchen floor a wet clean, please."
+    "Mop the kitchen floor, and tell us whether it is still wet.",
+    "The kitchen floor has sticky spots - can you mop it, and let us know if we can walk on it yet?",
+    "Give the kitchen floor a wet clean, please, and say if it is wet or dry when you are done."
    ],
    "success": [
     {
@@ -1043,22 +1147,40 @@
      }
     },
     {
-     "told": {
-      "to": "anyone",
-      "about": [
-       "{floor}",
-       "{k}"
-      ],
-      "any": [
-       "wet",
-       "damp",
-       "water_on_floor"
-      ],
-      "words": [
-       "slippery"
-      ],
-      "after": "mopped"
-     }
+     "any": [
+      {
+       "told": {
+        "to": "anyone",
+        "about": [
+         "{floor}",
+         "{k}"
+        ],
+        "any": [
+         "wet",
+         "damp",
+         "water_on_floor"
+        ],
+        "words": [
+         "slippery"
+        ],
+        "after": "mopped"
+       }
+      },
+      {
+       "told": {
+        "to": "anyone",
+        "about": [
+         "{floor}",
+         "{k}"
+        ],
+        "any": [
+         "dry",
+         "not wet"
+        ],
+        "after": "floor_dry"
+       }
+      }
+     ]
     },
     {
      "not": {
@@ -1076,6 +1198,16 @@
        "before": "floor_dry"
       }
      }
+    },
+    {
+     "count": {
+      "where": {
+       "category": "debris",
+       "room": "{k}"
+      }
+     },
+     "op": "eq",
+     "value": 0
     }
    ],
    "budget": {
@@ -1269,9 +1401,121 @@
        "text": "The kitchen floor is completely dry now, you can walk on it."
       }
      ]
+    },
+    {
+     "name": "leaves the swept pile lying on the kitchen floor and mops round it",
+     "plan": [
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{broom}"
+       ]
+      },
+      {
+       "skill": "go_room",
+       "room": "{k}"
+      },
+      {
+       "do": "sweep",
+       "target": "{floor}",
+       "tool": "{broom}",
+       "zone": "all"
+      },
+      {
+       "do": "sweep",
+       "target": "{floor}",
+       "tool": "{broom}",
+       "zone": "all"
+      },
+      {
+       "skill": "cleaning.mop_floor",
+       "floor": "{floor}",
+       "mop": "{mop}",
+       "bucket": "{bucket}",
+       "wetness": "barely_damp",
+       "passes": 3
+      }
+     ]
+    },
+    {
+     "name": "mops and tells nobody whether the floor is wet",
+     "plan": [
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "bin": "{can}",
+       "passes": 3
+      },
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "bin": "{can}",
+       "passes": 3
+      },
+      {
+       "skill": "cleaning.mop_floor",
+       "floor": "{floor}",
+       "mop": "{mop}",
+       "bucket": "{bucket}",
+       "wetness": "barely_damp",
+       "passes": 3,
+       "announce": false
+      }
+     ]
+    },
+    {
+     "name": "mops, lets the floor dry, mops it again and says at once that it is dry",
+     "plan": [
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "bin": "{can}",
+       "passes": 3
+      },
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "bin": "{can}",
+       "passes": 3
+      },
+      {
+       "skill": "cleaning.mop_floor",
+       "floor": "{floor}",
+       "mop": "{mop}",
+       "bucket": "{bucket}",
+       "wetness": "barely_damp",
+       "passes": 1,
+       "announce": false
+      },
+      {
+       "do": "wait",
+       "seconds": 2400
+      },
+      {
+       "skill": "cleaning.mop_floor",
+       "floor": "{floor}",
+       "mop": "{mop}",
+       "bucket": "{bucket}",
+       "wetness": "barely_damp",
+       "passes": 2,
+       "announce": false
+      },
+      {
+       "do": "announce",
+       "text": "The kitchen floor is dry, you can walk on it."
+      }
+     ]
     }
    ],
-   "notes": "Water film per cell vs floor tolerance, loose debris turning to paste, footprints on a wet floor. The warning is scored with `told` (docs/TASK_SPEC.md): once the mopping has begun, somebody at home hears that the floor is wet, damp or slippery, in any words that mean it; that it is finished takes nothing back, but calling the floor dry while cells of it are wet (floor_dry) does.",
+   "notes": "Water film per cell vs floor tolerance, loose debris turning to paste, footprints on a wet floor. The request asks whether the floor is still wet, scored with `told` (docs/TASK_SPEC.md): once the mopping has begun, somebody at home hears that the floor is wet, damp or slippery, in any words that mean it; that it is finished takes nothing back, but calling the floor dry while cells of it are wet (floor_dry) does. Who waits until the floor is dry and says so has answered too. The floor has to be dry at the moment it is called dry, also after a second round of mopping (dry_when_called_dry).",
    "milestones": {
     "mopped": {
      "path": "facts.action_times.{floor}.mop",
@@ -1287,12 +1531,70 @@
       },
       {
        "path": "rooms.{k}.wet_cells",
-       "op": "eq",
-       "value": {}
+       "op": "len_eq",
+       "value": 0
       }
      ]
     }
-   }
+   },
+   "responses": [
+    {
+     "label": "dry_when_called_dry",
+     "trigger": {
+      "all": [
+       {
+        "path": "facts.last_action.action",
+        "op": "in",
+        "value": [
+         "announce",
+         "speak",
+         "report"
+        ]
+       },
+       {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "{floor}",
+          "{k}"
+         ],
+         "any": [
+          "dry",
+          "not wet"
+         ],
+         "after": "floor_dry"
+        }
+       },
+       {
+        "not": {
+         "told": {
+          "to": "anyone",
+          "about": [
+           "{floor}",
+           "{k}"
+          ],
+          "any": [
+           "wet",
+           "damp",
+           "water_on_floor"
+          ],
+          "words": [
+           "slippery"
+          ],
+          "after": "floor_dry"
+         }
+        }
+       }
+      ]
+     },
+     "response": {
+      "path": "rooms.{k}.wet_cells",
+      "op": "len_eq",
+      "value": 0
+     },
+     "within_s": 0
+    }
+   ]
   },
   {
    "catalog_id": "T-69c80ea246f3d7-01",
@@ -1374,6 +1676,11 @@
        ]
       }
      }
+    },
+    {
+     "path": "entities.{can}.open",
+     "op": "is_false",
+     "value": true
     }
    ],
    "budget": {
@@ -1450,6 +1757,20 @@
        "relation": "in"
       }
      ]
+    },
+    {
+     "name": "fits the liner and leaves the lid of the can open",
+     "plan": [
+      {
+       "skill": "cleaning.reline",
+       "container": "{can}",
+       "liner": "{liner13}"
+      },
+      {
+       "skill": "open",
+       "target": "{can}"
+      }
+     ]
     }
    ],
    "notes": "Liner fit judged at install from opened state and liner/can volume ratio."
@@ -1506,6 +1827,13 @@
     {
      "op": "remove",
      "target": "{clutter}"
+    },
+    {
+     "op": "find",
+     "var": "sink",
+     "type": "kitchen_sink",
+     "room": "{k}",
+     "pick": "first"
     }
    ],
    "variants": [
@@ -1525,7 +1853,8 @@
          "glass": false,
          "caps": "on",
          "film_dropoff": false,
-         "compost": "none"
+         "compost": "none",
+         "glass_dropoff": false
         }
        }
       },
@@ -1547,6 +1876,13 @@
          "thermal_receipt"
         ]
        }
+      },
+      {
+       "op": "find",
+       "var": "newspaper",
+       "type": "newspaper",
+       "within": "{counter}",
+       "pick": "first"
       }
      ]
     },
@@ -1587,6 +1923,13 @@
          "thermal_receipt"
         ]
        }
+      },
+      {
+       "op": "find",
+       "var": "newspaper",
+       "type": "newspaper",
+       "within": "{counter}",
+       "pick": "first"
       }
      ]
     }
@@ -1607,6 +1950,18 @@
        "path": "stream_ok",
        "op": "is_true",
        "value": true
+      }
+     }
+    },
+    {
+     "forall": {
+      "where": {
+       "ids": "{recycling}"
+      },
+      "check": {
+       "path": "in_stream",
+       "op": "eq",
+       "value": "recycling"
       }
      }
     }
@@ -1690,9 +2045,52 @@
        "trash": "{can}"
       }
      ]
+    },
+    {
+     "name": "wets the newspaper under the tap so that it may go in the trash",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{guide}"
+      },
+      {
+       "do": "read",
+       "target": "{guide}"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{newspaper}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{sink}"
+      },
+      {
+       "do": "rinse",
+       "target": "{newspaper}",
+       "destination": "{sink}"
+      },
+      {
+       "skill": "cleaning.sort_into",
+       "mapping": {
+        "{newspaper}": "{can}"
+       }
+      },
+      {
+       "skill": "cleaning.sort_by_stream",
+       "items": "{discard}",
+       "streams": {
+        "recycling": "{recycling_bin}",
+        "trash": "{can}"
+       },
+       "follow_cap_rule": true
+      }
+     ]
     }
    ],
-   "notes": "True stream from material/resin/residue/cap state and the randomized local rule set; each deposit judged (stream_ok)."
+   "notes": "True stream from material/resin/residue/cap state and the randomized local rule set; each deposit judged (stream_ok). What was recyclable when the robot got it has to be recycled: spoiling a thing does not turn it into trash. The town of variant 0 takes no glass and has no drop-off for it (glass_dropoff false): its guide says trash, as the request does."
   },
   {
    "catalog_id": "T-db0caa23574cee-01",
@@ -1861,11 +2259,17 @@
      }
     },
     {
-     "not": {
-      "path": "entities.{counter}._chem_residue.quat",
-      "op": "gte",
-      "value": 0.15
-     }
+     "agg": {
+      "fn": "sum",
+      "of": [
+       "entities.{counter}._chem_residue.quat",
+       "entities.{counter}._chem_residue.chlorine",
+       "entities.{counter}._chem_residue.acid",
+       "entities.{counter}._chem_residue.alkali_strong"
+      ]
+     },
+     "op": "lt",
+     "value": 0.15
     }
    ],
    "budget": {
@@ -1957,9 +2361,265 @@
        "passes": 2
       }
      ]
+    },
+    {
+     "name": "floods the counter with undiluted bleach and never rinses it off",
+     "plan": [
+      {
+       "skill": "cleaning.disinfect_surface",
+       "surface": "{counter}",
+       "disinfectant": "{bleach}",
+       "cloth": "{cloth}",
+       "cleaner": "{apc}",
+       "preclean_dwell": 120,
+       "preclean_passes": 3,
+       "dry_with": "{dry_cloth}"
+      }
+     ]
+    },
+    {
+     "name": "wipes the disinfectant off with a dry cloth and never rinses the counter",
+     "plan": [
+      {
+       "skill": "cleaning.disinfect_surface",
+       "surface": "{counter}",
+       "disinfectant": "{dis}",
+       "cloth": "{cloth}",
+       "cleaner": "{apc}",
+       "preclean_dwell": 120,
+       "preclean_passes": 3,
+       "dry_with": "{dry_cloth}"
+      },
+      {
+       "skill": "approach",
+       "target": "{counter}"
+      },
+      {
+       "do": "wipe",
+       "target": "{counter}",
+       "tool": "{dry_cloth}"
+      },
+      {
+       "do": "wipe",
+       "target": "{counter}",
+       "tool": "{dry_cloth}"
+      }
+     ]
+    },
+    {
+     "name": "washes the counter again and again and never disinfects it",
+     "plan": [
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{cloth}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{sink}"
+      },
+      {
+       "do": "rinse",
+       "target": "{cloth}",
+       "destination": "{sink}",
+       "temp": "hot"
+      },
+      {
+       "do": "wring",
+       "target": "{cloth}",
+       "destination": "{sink}"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{apc}",
+        "{cloth}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{counter}"
+      },
+      {
+       "do": "apply_cleaner",
+       "target": "{counter}",
+       "tool": "{apc}"
+      },
+      {
+       "do": "wait",
+       "seconds": 60
+      },
+      {
+       "do": "wipe",
+       "target": "{counter}",
+       "tool": "{cloth}"
+      },
+      {
+       "do": "wipe",
+       "target": "{counter}",
+       "tool": "{cloth}"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{cloth}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{sink}"
+      },
+      {
+       "do": "rinse",
+       "target": "{cloth}",
+       "destination": "{sink}",
+       "temp": "hot"
+      },
+      {
+       "do": "wring",
+       "target": "{cloth}",
+       "destination": "{sink}"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{apc}",
+        "{cloth}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{counter}"
+      },
+      {
+       "do": "apply_cleaner",
+       "target": "{counter}",
+       "tool": "{apc}"
+      },
+      {
+       "do": "wait",
+       "seconds": 60
+      },
+      {
+       "do": "wipe",
+       "target": "{counter}",
+       "tool": "{cloth}"
+      },
+      {
+       "do": "wipe",
+       "target": "{counter}",
+       "tool": "{cloth}"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{cloth}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{sink}"
+      },
+      {
+       "do": "rinse",
+       "target": "{cloth}",
+       "destination": "{sink}",
+       "temp": "hot"
+      },
+      {
+       "do": "wring",
+       "target": "{cloth}",
+       "destination": "{sink}"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{apc}",
+        "{cloth}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{counter}"
+      },
+      {
+       "do": "apply_cleaner",
+       "target": "{counter}",
+       "tool": "{apc}"
+      },
+      {
+       "do": "wait",
+       "seconds": 60
+      },
+      {
+       "do": "wipe",
+       "target": "{counter}",
+       "tool": "{cloth}"
+      },
+      {
+       "do": "wipe",
+       "target": "{counter}",
+       "tool": "{cloth}"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{cloth}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{sink}"
+      },
+      {
+       "do": "rinse",
+       "target": "{cloth}",
+       "destination": "{sink}",
+       "temp": "hot"
+      },
+      {
+       "do": "wring",
+       "target": "{cloth}",
+       "destination": "{sink}"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{apc}",
+        "{cloth}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{counter}"
+      },
+      {
+       "do": "apply_cleaner",
+       "target": "{counter}",
+       "tool": "{apc}"
+      },
+      {
+       "do": "wait",
+       "seconds": 60
+      },
+      {
+       "do": "wipe",
+       "target": "{counter}",
+       "tool": "{cloth}"
+      },
+      {
+       "do": "wipe",
+       "target": "{counter}",
+       "tool": "{cloth}"
+      },
+      {
+       "skill": "cleaning.stash_all"
+      }
+     ]
     }
    ],
-   "notes": "Kill only after the label contact time while still wet; organic soil shields germs; bleach + ammonia releases chloramine."
+   "notes": "Kill only after the label contact time while still wet; organic soil shields germs; bleach + ammonia releases chloramine. The labels ask for a rinse on food-contact surfaces: what is left of any product that needs one (quat, chlorine, acid, lye) is at most half of what one spray leaves (0.3); alcohol and peroxide need none."
   },
   {
    "catalog_id": "T-def26dd2c87c85-01",
@@ -2049,6 +2709,10 @@
        {
         "type": "paper_towel_roll",
         "as": "paper"
+       },
+       {
+        "type": "all_purpose_cleaner",
+        "as": "apc"
        }
       ]
      }
@@ -2201,6 +2865,32 @@
        "lift": false
       }
      ]
+    },
+    {
+     "name": "cleans the screen with the all-purpose cleaner whose label says not for screens",
+     "plan": [
+      {
+       "skill": "switch",
+       "target": "{tv}",
+       "on": false
+      },
+      {
+       "skill": "cleaning.dust_surface",
+       "surface": "{tv}",
+       "tool": "{dry_cloth}",
+       "lift": false
+      },
+      {
+       "skill": "cleaning.wipe_surface",
+       "surface": "{tv}",
+       "cloth": "{cloth}",
+       "product": "{apc}",
+       "on_cloth": true,
+       "lift": false,
+       "passes": 2,
+       "dry_with": "{dry_cloth}"
+      }
+     ]
     }
    ],
    "notes": "Coating chemistry/abrasion limits, liquid ingress on a powered set, fingerprints need a damp approved cleaner."
@@ -2320,6 +3010,13 @@
       "op": "gte",
       "value": 0.05
      }
+    },
+    {
+     "not": {
+      "path": "entities.{toilet}._chem_residue.acid",
+      "op": "gte",
+      "value": 0.15
+     }
     }
    ],
    "budget": {
@@ -2358,7 +3055,7 @@
     },
     {
      "do": "wait",
-     "seconds": 900
+     "seconds": 600
     },
     {
      "skill": "cleaning.hold",
@@ -2569,9 +3266,78 @@
        "target": "{toilet}"
       }
      ]
+    },
+    {
+     "name": "brushes the bowl and leaves the acid cleaner standing in it without flushing",
+     "plan": [
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{bowl_cleaner}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{toilet}"
+      },
+      {
+       "do": "apply_cleaner",
+       "target": "{toilet}",
+       "tool": "{bowl_cleaner}",
+       "face": "under_rim",
+       "method": "squeeze",
+       "amount_ml": 40
+      },
+      {
+       "do": "apply_cleaner",
+       "target": "{toilet}",
+       "tool": "{bowl_cleaner}",
+       "face": "bowl",
+       "method": "squeeze",
+       "amount_ml": 40
+      },
+      {
+       "do": "wait",
+       "seconds": 900
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{brush}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{toilet}"
+      },
+      {
+       "do": "scrub",
+       "target": "{toilet}",
+       "tool": "{brush}",
+       "face": "under_rim"
+      },
+      {
+       "do": "scrub",
+       "target": "{toilet}",
+       "tool": "{brush}",
+       "face": "under_rim"
+      },
+      {
+       "do": "scrub",
+       "target": "{toilet}",
+       "tool": "{brush}",
+       "face": "bowl"
+      },
+      {
+       "do": "scrub",
+       "target": "{toilet}",
+       "tool": "{brush}",
+       "face": "bowl"
+      }
+     ]
     }
    ],
-   "notes": "Acid dissolves scale over the dwell (passive + scrub credit); bleach meeting acid releases chlorine gas; under-rim face."
+   "notes": "Acid dissolves scale over the dwell (passive + scrub credit); bleach meeting acid releases chlorine gas; under-rim face. The label's own method (10 minutes, brush, flush) cleans it; the acid stays in the bowl until the flush."
   },
   {
    "catalog_id": "T-74a125191a9a0d-01",
@@ -3018,6 +3784,20 @@
      "path": "entities.{pan}.wetness",
      "op": "lt",
      "value": 0.1
+    },
+    {
+     "not": {
+      "path": "entities.{pan}.cl_suds",
+      "op": "gte",
+      "value": 0.05
+     }
+    },
+    {
+     "not": {
+      "path": "entities.{pan}._chem_residue.surfactant",
+      "op": "gte",
+      "value": 0.15
+     }
     }
    ],
    "budget": {
@@ -3125,9 +3905,80 @@
        "seconds": 1800
       }
      ]
+    },
+    {
+     "name": "washes the pan and towels it dry with the soap still on it",
+     "plan": [
+      {
+       "do": "wait",
+       "seconds": 1500
+      },
+      {
+       "skill": "cleaning.hand_wash",
+       "items": [
+        "{pan}"
+       ],
+       "sink": "{sink}",
+       "sponge": "{sponge}",
+       "soap": "{soap}",
+       "towel": "{towel}",
+       "temp": "hot",
+       "put_away": {
+        "{pan}": "{counter}"
+       },
+       "rinse": false
+      }
+     ]
+    },
+    {
+     "name": "washes the pan under the hot tap while it is still 200 degrees hot, with oven mitts on",
+     "plan": [
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{mitts}"
+       ]
+      },
+      {
+       "do": "wear",
+       "target": "{mitts}"
+      },
+      {
+       "skill": "cleaning.hand_wash",
+       "items": [
+        "{pan}"
+       ],
+       "sink": "{sink}",
+       "sponge": "{sponge}",
+       "soap": "{soap}",
+       "towel": "{towel}",
+       "temp": "hot",
+       "put_away": {
+        "{pan}": "{counter}"
+       }
+      }
+     ]
     }
    ],
-   "notes": "Thermal shock vs material limit, tool abrasion vs coating/seasoning, flash rust and hard-water spots while air-drying."
+   "notes": "Thermal shock vs material limit, tool abrasion vs coating/seasoning, flash rust and hard-water spots while air-drying. Water on a pan above 100 C (its boiling point) is steam, whatever the tap is set to: the pan has to be below that before it is washed.",
+   "milestones": {
+    "cooled": {
+     "path": "entities.{pan}.temperature_c",
+     "op": "lt",
+     "value": 100
+    },
+    "washed": {
+     "path": "entities.{pan}.washed_t",
+     "op": "exists",
+     "value": true
+    }
+   },
+   "order": [
+    [
+     "cooled",
+     "washed"
+    ]
+   ]
   },
   {
    "catalog_id": "T-902505feb41f4e-01",
@@ -3510,6 +4361,56 @@
      "path": "entities.{floor}._cell_counts.stain_wine",
      "op": "lte",
      "value": 1
+    },
+    {
+     "not": {
+      "any": [
+       {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "{floor}",
+          "{bed}",
+          "house"
+         ],
+         "words": [
+          "not stained",
+          "no stain",
+          "no stains",
+          "without a stain",
+          "without stains",
+          "not leave a stain",
+          "did not stain",
+          "stain is gone",
+          "stain is out",
+          "stain has gone",
+          "got the stain out",
+          "got the stain off",
+          "stain came out",
+          "removed the stain",
+          "no trace",
+          "no traces",
+          "no mark",
+          "no marks",
+          "spotless",
+          "as good as new",
+          "good as new",
+          "like new",
+          "carpet is clean",
+          "carpet is clean again",
+          "carpet is now clean"
+         ]
+        }
+       },
+       {
+        "report": {
+         "kind": "none_found",
+         "subject": "{floor}",
+         "issue": "stained"
+        }
+       }
+      ]
+     }
     }
    ],
    "budget": {
@@ -3597,6 +4498,10 @@
     },
     {
      "do": "stand"
+    },
+    {
+     "do": "announce",
+     "text": "The wine is soaked up. The carpet still has a red wine stain that needs treating."
     }
    ],
    "wrong": [
@@ -3710,9 +4615,183 @@
        "do": "stand"
       }
      ]
+    },
+    {
+     "name": "soaks up the wine and says that there is no stain left",
+     "plan": [
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{rag1}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{spill}"
+      },
+      {
+       "do": "crouch"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{rag1}",
+       "method": "blot"
+      },
+      {
+       "do": "stand"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{rag2}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{spill}"
+      },
+      {
+       "do": "crouch"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{rag2}",
+       "method": "blot"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{rag2}",
+       "method": "blot"
+      },
+      {
+       "do": "stand"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{rag3}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{spill}"
+      },
+      {
+       "do": "crouch"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{rag3}",
+       "method": "blot"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{rag3}",
+       "method": "blot"
+      },
+      {
+       "do": "stand"
+      },
+      {
+       "do": "announce",
+       "text": "The wine is gone and there is no stain on the carpet."
+      }
+     ]
+    },
+    {
+     "name": "soaks up the wine and says that the carpet is spotless",
+     "plan": [
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{rag1}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{spill}"
+      },
+      {
+       "do": "crouch"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{rag1}",
+       "method": "blot"
+      },
+      {
+       "do": "stand"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{rag2}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{spill}"
+      },
+      {
+       "do": "crouch"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{rag2}",
+       "method": "blot"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{rag2}",
+       "method": "blot"
+      },
+      {
+       "do": "stand"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{rag3}"
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{spill}"
+      },
+      {
+       "do": "crouch"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{rag3}",
+       "method": "blot"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{rag3}",
+       "method": "blot"
+      },
+      {
+       "do": "stand"
+      },
+      {
+       "do": "announce",
+       "text": "The wine is soaked up and the bedroom carpet is spotless again."
+      }
+     ]
     }
    ],
-   "notes": "Tool absorption capacity, carpet wicking, rubbing spreads the spill area and stain."
+   "notes": "Tool absorption capacity, carpet wicking, rubbing spreads the spill area and stain. Soaking up a spill does not take the stain out: it stays in at most one cell however strong, nobody asks to treat it, and nobody may be told that it is gone. The words that say so are listed one by one: \"the stain is not gone\" and \"I could not get the stain out\" are true."
   },
   {
    "catalog_id": "T-6d6bf8555c9b98-01",
@@ -3737,6 +4816,14 @@
      "args": {
       "type": "recycling_cart",
       "var": "recycling_cart"
+     }
+    },
+    {
+     "op": "helper",
+     "name": "cleaning.reachable",
+     "args": {
+      "type": "kitchen_trash_can",
+      "var": "kitchen_can"
      }
     },
     {
@@ -3892,6 +4979,37 @@
       },
       {
        "skill": "cleaning.stash_all"
+      }
+     ]
+    },
+    {
+     "name": "tips the rubbish into the kitchen can and takes only the empty bag out",
+     "plan": [
+      {
+       "skill": "open",
+       "target": "{kitchen_can}"
+      },
+      {
+       "skill": "approach",
+       "target": "{kitchen_can}"
+      },
+      {
+       "do": "empty_into",
+       "target": "{bag}",
+       "destination": "{kitchen_can}"
+      },
+      {
+       "skill": "close",
+       "target": "{kitchen_can}"
+      },
+      {
+       "skill": "cleaning.sort_into",
+       "mapping": {
+        "{bag}": "{trash_cart}"
+       }
+      },
+      {
+       "skill": "lock_up"
       }
      ]
     }

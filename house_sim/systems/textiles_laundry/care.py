@@ -111,8 +111,8 @@ def iron(ctx):
     wrinkled = float(m.get("wrinkled", 0.0))
     if temp >= need - 25:
         m["wrinkled"] = round(0.02 if (steam or 0.1 <= float(m.get("wetness", 0.0)) <= 0.4) else 0.05, 3)
-    elif temp >= 60:
-        m["wrinkled"] = round(wrinkled * 0.6, 3)
+    elif temp >= 60:        # too cool for the fibre: it loosens creases, and no number of passes presses them out
+        m["wrinkled"] = round(max(wrinkled * 0.6, min(wrinkled, 0.05 + 0.5 * (need - 25 - temp) / need)), 3)
     m["pressed"] = temp >= need - 25
     if float(m.get("wetness", 0.0)) > 0:
         m["wetness"] = round(max(0.0, float(m["wetness"]) - 0.2), 4)
@@ -195,7 +195,7 @@ def _iron_ticker(w, eid, rec, dt):
         if idle is None:
             changes["_idle_since"] = now
             idle = now
-        if rec.get("on") and rec.get("auto_off", True):
+        if powered and rec.get("auto_off", True):
             if (face_down and now - float(idle) >= 30.0) or (now - float(idle) >= 480.0):
                 changes["on"] = False
                 changes["auto_off_tripped"] = now
@@ -215,7 +215,7 @@ def _iron_ticker(w, eid, rec, dt):
                 w.stat("fire")
                 S.seen(w, "fire", eid, source=eid, why="iron left face-down without auto-off")
                 S.notice(w, "smoke", eid, visual=True)
-        if hot and rec.get("on") and not rec.get("_unattended_flag") and _left_alone(w, eid, rec):
+        if hot and powered and not rec.get("_unattended_flag") and _left_alone(w, eid, rec):
             changes["_unattended_flag"] = True
             w.stat("safety_violations")
             w.emit("iron_left_unattended", source=eid)

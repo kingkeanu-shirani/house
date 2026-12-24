@@ -44,6 +44,11 @@ def surface_floor_cell(w, eid, count=1):
     rpos = tuple(w.robot.get("pos") or (0, 0)) if w.robot["room"] == rid else (0, 0)
     ring = sorted(geometry.near_cells(cells, room) - set(cells), key=lambda c: (geometry.chebyshev(c, rpos), c[1], c[0])) if cells else []
     floor = S.floor_of(w, rid)
+    if floor:       # nothing falls through the bin, the fridge or the rug beside it, nor into a corner built in
+        from .floors import reachable_open_cells
+        seen, reach = S.floor_visibility(w, floor), reachable_open_cells(w, rid)
+        ring = [c for c in ring if seen.get(S.ck(c)) == "visible"
+                and (not reach or any(geometry.chebyshev(c, r) <= 1 for r in reach))] or ring
     if count > 1:
         return floor, [S.ck(c) for c in ring[:count]] or ([S.ck(cells[0])] if cells else [])
     return floor, (S.ck(ring[0]) if ring else (S.ck(cells[0]) if cells else None))
@@ -1165,7 +1170,8 @@ def drain_debris(w, sink, item_rec):
 WATER_C = {"cold": 12.0, "warm": 38.0, "hot": 55.0}
 WARP_METALS = ("aluminum", "burnished_aluminum", "nonstick", "stainless", "stainless_steel", "carbon_steel", "metal",
                "copper")
-WARP_LIMIT_K = 150.0     # a thin metal pan plunged hot into water warps (the kernel rates no thermal shock for metals)
+WARP_LIMIT_K = 100.0     # a thin metal pan plunged hot into water warps (the kernel rates no thermal shock for metals):
+                         # off the burner at 160 C or more it meets even the hot tap (55 C) as steam
 
 
 def water_shock(w, eid, water_c, note):
@@ -1207,7 +1213,7 @@ def flush_rinse(ctx, toilet):
 def toilet_flushed(w, toilet):
     """Bowl rinse by a flush (also used as an after-hook on plumbing's flush)."""
     rec = w.ent(toilet)
-    faces = [f for f in S.faces_of(rec) if f in ("bowl", "under_rim", "waterline")] or ["bowl"]
+    faces = [f for f in S.faces_of(rec) if f in S.BOWL_FACES] or ["bowl"]
     for face in faces:
         soil = dict(S.face_soil(rec, face))
         if soil:
@@ -1218,7 +1224,7 @@ def toilet_flushed(w, toilet):
             S.sync(w, toilet)
     m = w.mut(toilet)
     m["cl_applied"] = [a for a in (m.get("cl_applied") or []) if a.get("face") not in faces]
-    S.scale_residue(w, toilet, 0.2)
+    S.scale_residue(w, toilet, 0.1)         # a flush changes the bowl's water, and what is dissolved in it
     if m.get("liquid_l") is not None:
         m["cl_chem"] = {}
         m["_cl_ref_l"] = m.get("liquid_l")

@@ -216,6 +216,8 @@ def check_chemicals(w, eid, classes, source, face=None):
     rec = w.ent(eid)
     info = M.material(rec)
     bad = info.get("bad", {})
+    if S.is_floor(rec) and M.material_key(rec) in M.WOOD_FLOORS:
+        bad = dict(bad, glycol=("finish_damage", 0.4))         # it stands in the seams; a sealed table top has none
     for cls in sorted(classes):
         strength = classes[cls]
         if cls in bad and strength >= 0.1:
@@ -555,7 +557,7 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
         factor = 0.35 if surf >= 0.3 else 0.6
         if action == "rinse":
             factor = 0.7
-        S.scale_contamination(w, eid, factor, face=face)
+        S.scale_contamination(w, eid, factor, face=face, floor=S.WIPED_GERMS if action in ("wipe", "scrub") else 0.0)
         allergens = [k for k in cont if k.startswith("allergen")]
         if allergens and surf >= 0.3:
             S.scale_contamination(w, eid, 0.1, kinds=tuple(allergens), face=face)
@@ -577,7 +579,11 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
                     for a in lifted:
                         if a.get("p") and a.get("p") not in ("water",):
                             chem[a["p"]] = S.rnd(float(chem.get(a["p"], 0.0)) + float(a.get("ml", 8.0)) * 0.4, 2)
-        S.scale_residue(w, eid, 0.15 if action in ("rinse",) else (0.5 if action in ("wipe", "scrub", "wash", "mop") else 0.8))
+        if not S.in_bowl(w.ent(eid), face) or action in ("rinse", "wash"):      # a brushed bowl keeps it until the flush
+            clean_water = action in ("rinse", "wash") or (
+                tool and float(w.ent(tool).get("wetness", 0.0) or 0.0) >= 0.2 and not tool_classes(w, tool))
+            S.scale_residue(w, eid, 0.15 if action == "rinse" else (0.5 if action in ("wipe", "scrub", "wash", "mop") else 0.8),
+                            floor=0.0 if clean_water else S.FILM_LEFT)
     S.sync(w, eid)
     if tool:
         total = sum(removed.values())
