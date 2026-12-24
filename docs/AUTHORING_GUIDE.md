@@ -33,6 +33,11 @@ Tools:
    `tasks.spec.variant_index(catalog_id, seed, len(variants))`: hashed per block of n consecutive seeds, so seeds 0, 1
    and 2 hold every variant of a 2- or 3-variant spec once; review H5, phase 1);
    a policy that always does (or never does) the action must fail some seed.
+   **One thing answers to the request.** A generated house has a kitchen can, an armchair and a bicycle of its own.
+   When the setup adds another one for the goal and a wording fits both, `apply_setup` takes the house's one out of the
+   room (`setup.remove_twins`), so that nobody fails for picking the other. To keep both, tell them apart in every
+   wording ("the leather armchair") or bind the house's one. One it cannot take out (a sink on its valves) stays and is
+   named in the bindings' `_twins`: use the house's own thing instead of a second one.
 5. **Wrong plans (1-3) must be plausible mistakes** from the analysis `wrong` list (wrong item, wrong method/tool,
    wrong order, skipped step, unsafe shortcut, acting without permission, moving the mess elsewhere) and must fail for
    that reason. A wrong plan that crashes or does nothing is not acceptable evidence: one that raises, or whose step

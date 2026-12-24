@@ -87,8 +87,10 @@ def wring(ctx):
   (see "v3.0 robot body"); `energy=` is optional extra mechanical work (legacy % units), `noise_db=` the action's
   loudness at 1 m (quiet mode refuses above 55 dB), `arms=` the arms it works with.
 * `inverse=fn(ctx, before)` returns the undo command; `irreversible=True` clears the undo stack.
-* Refuse with `ActionError(message, category)`; categories: `precondition`, `argument`, `safety`, `privacy`,
-  `social`, `authority`, `resource`, `perception`, `capability`. Refusals roll back and count in stats.
+* Refuse with `ActionError(message, category)` (`slip=True`: a safety refusal of a try that aimed at nothing barred and
+  says only what the robot could already see; the first of an episode counts as a `precondition` refusal, the next as a
+  block: tests/test_refused_steps.py); categories: `precondition`, `argument`, `safety`, `privacy`, `social`, `authority`,
+  `resource`, `perception`, `capability`. Refusals roll back and count in stats.
 * Ctx helpers: `ctx.obj(eid, touch=, grasp=, reach=)`, `ctx.mobj(...)`, `ctx.holding(e)`, `ctx.hand_of(e)`,
   `ctx.free_hand()`, `ctx.visible(e)`, `ctx.person_here(p)`,
   `ctx.require_agent(p)` (a person or pet the robot can make out from here -- realistic perception: recognise, unless
@@ -289,6 +291,10 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
   strict=False)`; core go_room/approach use strict=True (PlanError rather than walking over sharp/fragile things,
   sleeping animals or people); `room_route` is cost-based (locked doors without key or inside thumb turn +20, outdoor
   detours on indoor trips +0.5); go_room passes a door held partly open (open_angle_deg < 75) at careful speed.
+  go_room shuts the outside doors and gates (`exterior`) that a skill opened on its way, and locks again what it unlocked
+  (thumb turn from inside, the key in hand from outside; a garage door from its wall button, once back in the garage). A
+  door the plan's own step names stays the plan's to shut. A reference whose job ends outdoors ends with the skill
+  `lock_up`: back in, and shut and lock what the walk had to leave.
 * `@hook("path_blocked")` functions may take a 4th parameter `ignore_sources` (tuple of ids): find_path passes the
   approach target and what it rests on; a hook that derives rings around agents/objects (sleeping, tail, fragile,
   hot) must not block cells whose ring comes from one of those sources. 3-parameter hooks keep working.

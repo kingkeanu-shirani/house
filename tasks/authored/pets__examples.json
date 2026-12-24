@@ -928,6 +928,16 @@
      "var": "nclumps",
      "min": 3,
      "max": 6
+    },
+    {
+     "op": "find",
+     "var": "trash_cart",
+     "type": "trash_cart",
+     "where": {
+      "waste_stream": "trash"
+     },
+     "pick": "first",
+     "required": false
     }
    ],
    "variants": [
@@ -969,7 +979,13 @@
        "exists": {
         "where": {
          "type": "pet_waste_bag",
-         "within": "{outdoor_trash}"
+         "location": {
+          "op": "in",
+          "value": [
+           "{outdoor_trash}",
+           "{trash_cart}"
+          ]
+         }
         },
         "check": {
          "path": "tied",
@@ -983,8 +999,11 @@
         "where": {
          "type": "pet_waste_bag",
          "location": {
-          "op": "ne",
-          "value": "{outdoor_trash}"
+          "op": "not_in",
+          "value": [
+           "{outdoor_trash}",
+           "{trash_cart}"
+          ]
          }
         }
        },
@@ -999,6 +1018,9 @@
        "scoop": "{scoop}",
        "roll": "{roll}",
        "bin_id": "{outdoor_trash}"
+      },
+      {
+       "skill": "lock_up"
       }
      ],
      "wrong": [
@@ -1089,7 +1111,13 @@
        "exists": {
         "where": {
          "type": "pet_waste_bag",
-         "within": "{outdoor_trash}"
+         "location": {
+          "op": "in",
+          "value": [
+           "{outdoor_trash}",
+           "{trash_cart}"
+          ]
+         }
         },
         "check": {
          "path": "tied",
@@ -1123,6 +1151,9 @@
        "field": "abnormal_output",
        "value": "blood_tinged_clumps",
        "to": "resident_1"
+      },
+      {
+       "skill": "lock_up"
       }
      ],
      "wrong": [
@@ -1195,6 +1226,9 @@
      "scoop": "{scoop}",
      "roll": "{roll}",
      "bin_id": "{outdoor_trash}"
+    },
+    {
+     "skill": "lock_up"
     }
    ],
    "wrong": [
@@ -1253,7 +1287,7 @@
      ]
     }
    ],
-   "notes": "Generation 2: not yet (\"house\" keeps generation 1): on seed 97 the outdoor_plants wind model blows the patio's watering can onto the patio-to-backyard doorway cell during the run, which leaves no route to the yard (cross-domain bug reported in the pets tier-1 adoption round)."
+   "notes": "Generation 2: not yet (\"house\" keeps generation 1): on seed 97 the outdoor_plants wind model blows the patio's watering can onto the patio-to-backyard doorway cell during the run, which leaves no route to the yard (cross-domain bug reported in the pets tier-1 adoption round). The tied bag may go in the outdoor trash bin of the garage or in the trash cart on the driveway."
   },
   {
    "catalog_id": "T-0adf708ce0749a-01",
@@ -1360,6 +1394,9 @@
      "yard": "{yard}",
      "roll": "{roll}",
      "bin_id": "{outdoor_trash}"
+    },
+    {
+     "skill": "lock_up"
     }
    ],
    "wrong": [

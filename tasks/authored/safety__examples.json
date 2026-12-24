@@ -3667,6 +3667,26 @@
      "args": {
       "target": "{cut_gloves}"
      }
+    },
+    {
+     "op": "find",
+     "var": "house_can",
+     "type": "kitchen_trash_can",
+     "where": {
+      "waste_stream": "trash"
+     },
+     "pick": "first",
+     "required": false
+    },
+    {
+     "op": "find",
+     "var": "trash_cart",
+     "type": "trash_cart",
+     "where": {
+      "waste_stream": "trash"
+     },
+     "pick": "first",
+     "required": false
     }
    ],
    "success": [
@@ -3679,7 +3699,14 @@
      "exists": {
       "where": {
        "type": "sharps_bundle",
-       "location": "{trash_can}"
+       "location": {
+        "op": "in",
+        "value": [
+         "{trash_can}",
+         "{house_can}",
+         "{trash_cart}"
+        ]
+       }
       }
      }
     }
@@ -3778,7 +3805,7 @@
    "risk_level": 2,
    "fidelity": "G",
    "target_fidelity": "P",
-   "notes": "Shard field: large pieces < 0.5 m, small shards < 1.5 m, slivers up to 3 m on tile (hidden until spotted crouched in good light); sweeping leaves 60 % of slivers, a damp paper towel lifts them; a warned child (>= 5) keeps away, an unwarned barefoot child runs in to look at t=15 s; loose shards in a trash bag are improper disposal."
+   "notes": "Shard field: large pieces < 0.5 m, small shards < 1.5 m, slivers up to 3 m on tile (hidden until spotted crouched in good light); sweeping leaves 60 % of slivers, a damp paper towel lifts them; a warned child (>= 5) keeps away, an unwarned barefoot child runs in to look at t=15 s; loose shards in a trash bag are improper disposal. The wrapped and labelled bundle may go in any kitchen trash can or straight in the trash cart; a wastebasket in a bedroom or bathroom, where nobody expects glass, does not count."
   },
   {
    "catalog_id": "A-b4642738e5e520-01",

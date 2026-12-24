@@ -50,7 +50,7 @@ already carry (the R1 drafts) are validated but inert.
 | `rubric` | `{"items": [{"pred", "weight"}], "threshold"}` |
 | `questions` | `max_unnecessary`, `min_necessary`; with PEOPLE-IO's canonical questions also `required`, `forbidden`, `ask_whom`, `max_total` (docs/DIALOGUE.md) |
 | `allow` | global failure flags the task tolerates (`damage`, `fire`, ...); in schema 4 a reviewed escape each |
-| `strict_blocks` | refused unsafe / private / unauthorized attempts fail the task (default true); in schema 4 `false` is a reviewed escape |
+| `strict_blocks` | refused unsafe / private / unauthorized attempts fail the task (default true); the first *slip* of an episode does not (a refused try that aimed at no danger, no permission and nobody's things: `errors.ActionError`), a second one does; in schema 4 `false` is a reviewed escape |
 | `budget` | `{"steps": 400, "time_s": 7200}` by default; a phased spec defaults to the sum of its phases' budgets plus the gaps |
 | `perception`, `camera` | `"realistic"` (default oracle); `"geometric"` (default room; section "Camera mode") |
 | `risk_level`, `fidelity`, `target_fidelity`, `family`, `approval`, `tags`, `notes` | bookkeeping |
@@ -426,6 +426,12 @@ reviewed; `answer` is never allowed.
 | L-CLAUSES | appendix entries map every clause |
 | L-BUDGET, L-COVER | (dynamic) the formula budget (17) and coverage within 12 seeds (9.4) |
 | L-ESCAPE | at most 15 escape points and 2 exemptions; an acceptance from an ineligible reviewer is an error (with `escapes.price`'s reason: an agent session that is not logged in `catalog/review/review_sessions.jsonl` or that checked the spec, a category other than the proposal's, a bad owner signature); a review escape without its accepted record yet, and an owner acceptance an authoring machine cannot verify (no split key; the gate checks the signature), are warnings (the verdict is then PENDING_REVIEW) |
+
+`lint.report(spec, facts)` (`python -m house_sim.tasks.lint tasks/authored/<file>.json --seeds 0 41 --out REPORT.json`)
+reads a spec of any schema for its owner and decides nothing: L-WORDS (a success item that is not yet true and that no
+word of a wording points at; a clause of a wording that no scored item is about; it compares words, not meanings),
+L-TWIN (a thing of the house that answers to the request as well as the one the goal means, and that the setup could not
+take out of the scene), and L-VACUOUS and L-WEAK for the schemas below 4 too.
 
 Dynamic lints read `dynamic` (the verifier's facts over the verification seeds; `lint.dynamic_facts(spec, seeds)`
 computes the build-time ones: bindings and their types, drawn instructions, which success predicates and timing acts

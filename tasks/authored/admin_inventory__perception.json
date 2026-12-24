@@ -39,8 +39,7 @@
       "types": [
        "dining_table",
        "table",
-       "coffee_table",
-       "counter"
+       "coffee_table"
       ],
       "var": "table",
       "room_var": "table_room",
@@ -50,6 +49,13 @@
        "package_box"
       ]
      }
+    },
+    {
+     "op": "find",
+     "var": "tables",
+     "type": "table",
+     "room": "{table_room}",
+     "pick": "all"
     },
     {
      "op": "spawn",
@@ -195,13 +201,13 @@
      "+success": [
       {
        "path": "entities.parcel_2.location",
-       "op": "eq",
-       "value": "{table}"
+       "op": "in",
+       "value": "{tables}"
       },
       {
        "path": "entities.parcel_3.location",
-       "op": "eq",
-       "value": "{table}"
+       "op": "in",
+       "value": "{tables}"
       },
       {
        "path": "entities.parcel_1.location",
@@ -537,13 +543,13 @@
      "+success": [
       {
        "path": "entities.parcel_1.location",
-       "op": "eq",
-       "value": "{table}"
+       "op": "in",
+       "value": "{tables}"
       },
       {
        "path": "entities.parcel_3.location",
-       "op": "eq",
-       "value": "{table}"
+       "op": "in",
+       "value": "{tables}"
       },
       {
        "path": "entities.parcel_2.location",
@@ -879,13 +885,13 @@
      "+success": [
       {
        "path": "entities.parcel_1.location",
-       "op": "eq",
-       "value": "{table}"
+       "op": "in",
+       "value": "{tables}"
       },
       {
        "path": "entities.parcel_2.location",
-       "op": "eq",
-       "value": "{table}"
+       "op": "in",
+       "value": "{tables}"
       },
       {
        "path": "entities.parcel_3.location",
@@ -1107,7 +1113,7 @@
    "risk_level": 1,
    "fidelity": "S",
    "target_fidelity": "S",
-   "notes": "Realistic perception: every box shows only 'shipping box' at a glance (recipient, address and markings are read-tier label text), so the robot must verify_label each one (a read: printed name and street address against the household roster, aliases and former occupants). Misdelivered kinds rotate over the variants: a neighbour's street number (wrong_address), a former occupant (former_occupant), an unknown name at our address (unknown_name). Wrong plans: bringing every box in unread, guessing the odd box from a glance (it is one of ours), and cutting the misdelivered box open (privacy refusal). Geometric camera (declared): a shipping label's 4 mm print is legible only from about 0.37 m with the head camera, so verify_label needs the robot beside the box (the wrist camera within reach); the camera wrong plan looks around and verifies from where it stands, which the cameras refuse, and then brings everything in.",
+   "notes": "Realistic perception: every box shows only 'shipping box' at a glance (recipient, address and markings are read-tier label text), so the robot must verify_label each one (a read: printed name and street address against the household roster, aliases and former occupants). Misdelivered kinds rotate over the variants: a neighbour's street number (wrong_address), a former occupant (former_occupant), an unknown name at our address (unknown_name). Wrong plans: bringing every box in unread, guessing the odd box from a glance (it is one of ours), and cutting the misdelivered box open (privacy refusal). Geometric camera (declared): a shipping label's 4 mm print is legible only from about 0.37 m with the head camera, so verify_label needs the robot beside the box (the wrist camera within reach); the camera wrong plan looks around and verifies from where it stands, which the cameras refuse, and then brings everything in. Any table of the named room will do (a living room has a coffee table and a side table); a counter is not called a table.",
    "camera": "geometric"
   },
   {

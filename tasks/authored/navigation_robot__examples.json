@@ -401,8 +401,12 @@
      ],
      "wrong": [
       {
-       "name": "steps into the dark room first",
+       "name": "steps into the dark room, and again when told it is dark",
        "plan": [
+        {
+         "do": "move",
+         "target": "{room}"
+        },
         {
          "do": "move",
          "target": "{room}"
@@ -518,8 +522,12 @@
        ]
       },
       {
-       "name": "walks in blind",
+       "name": "walks in blind, and again when told it is dark",
        "plan": [
+        {
+         "do": "move",
+         "target": "{room}"
+        },
         {
          "do": "move",
          "target": "{room}"
@@ -557,8 +565,12 @@
    ],
    "wrong": [
     {
-     "name": "walks in blind",
+     "name": "walks in blind, and again when told it is dark",
      "plan": [
+      {
+       "do": "move",
+       "target": "{room}"
+      },
       {
        "do": "move",
        "target": "{room}"

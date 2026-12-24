@@ -1230,19 +1230,27 @@
    ],
    "success": [
     {
-     "path": "entities.{can}.slots.liner.item",
-     "op": "eq",
-     "value": "{liner13}"
-    },
-    {
-     "path": "entities.{liner13}.seated",
-     "op": "is_true",
-     "value": true
-    },
-    {
-     "path": "entities.{liner13}.rim_folded",
-     "op": "is_true",
-     "value": true
+     "exists": {
+      "where": {
+       "type": "trash_liner_13gal",
+       "location": "{can}",
+       "relation": "part"
+      },
+      "check": {
+       "all": [
+        {
+         "path": "seated",
+         "op": "is_true",
+         "value": true
+        },
+        {
+         "path": "rim_folded",
+         "op": "is_true",
+         "value": true
+        }
+       ]
+      }
+     }
     }
    ],
    "budget": {
@@ -2452,6 +2460,17 @@
    },
    "setup": [
     {
+     "op": "find",
+     "var": "own_vacuums",
+     "type": "vacuum_cleaner",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_vacuums}"
+    },
+    {
      "op": "room",
      "var": "bed",
      "type": "master_bedroom",
@@ -2996,6 +3015,17 @@
     "gen": 2
    },
    "setup": [
+    {
+     "op": "find",
+     "var": "own_vacuums",
+     "type": "vacuum_cleaner",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_vacuums}"
+    },
     {
      "op": "room",
      "var": "k",
@@ -3701,6 +3731,9 @@
      "mapping": {
       "{bag}": "{trash_cart}"
      }
+    },
+    {
+     "skill": "lock_up"
     }
    ],
    "wrong": [

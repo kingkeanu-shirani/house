@@ -462,13 +462,13 @@
      ]
     },
     {
-     "name": "pulls the first look-alike plug without tracing (the fridge)",
+     "name": "pulls a look-alike plug without tracing its cord (the fridge)",
      "plan": [
       {
        "skill": "electrical.unplug",
        "device": "{lamp}",
        "outlet": "{strip}",
-       "socket": 1
+       "socket": "{fridge_socket}"
       }
      ]
     },

@@ -2178,11 +2178,11 @@
      "near": "{sink}"
     }
    ],
-   "instruction": "Fill the ice cube trays and put them in the freezer.",
+   "instruction": "Fill the ice cube trays and put them in the kitchen freezer.",
    "phrasings": [
-    "Fill the ice cube trays and put them in the freezer.",
-    "Can you make more ice? Fill both trays and freeze them.",
-    "Refill the ice trays with water and get them into the freezer without spilling."
+    "Fill the ice cube trays and put them in the kitchen freezer.",
+    "Can you make more ice? Fill both trays and freeze them in the kitchen freezer.",
+    "Refill the ice trays with water and get them into the kitchen freezer without spilling."
    ],
    "success": [
     {
@@ -2377,7 +2377,7 @@
      ]
     }
    ],
-   "notes": "Tray model (ice.py): cell_fill from the filled volume (overfill > 100 % bridges the cells: joined); placing on a soft or lumpy item tilts it 8 degrees and the low cells run over onto the freezer (frozen_spill_l); carry slosh is a per-cell headroom model."
+   "notes": "Tray model (ice.py): cell_fill from the filled volume (overfill > 100 % bridges the cells: joined); placing on a soft or lumpy item tilts it 8 degrees and the low cells run over onto the freezer (frozen_spill_l); carry slosh is a per-cell headroom model. Some houses keep more trays in a chest freezer in the basement, so every wording names the kitchen freezer."
   },
   {
    "catalog_id": "T-151f6733397156-01",
@@ -3058,6 +3058,9 @@
      ]
     },
     {
+     "request": {
+      "from": "{req}"
+     },
      "+setup": [
       {
        "op": "person",
@@ -3294,6 +3297,9 @@
       {
        "skill": "wait",
        "seconds": 12600
+      },
+      {
+       "skill": "lock_up"
       }
      ]
     },
@@ -3344,6 +3350,9 @@
       {
        "skill": "wait",
        "seconds": 12600
+      },
+      {
+       "skill": "lock_up"
       }
      ],
      "+wrong": [

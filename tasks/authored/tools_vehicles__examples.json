@@ -1384,6 +1384,17 @@
    },
    "setup": [
     {
+     "op": "find",
+     "var": "own_hooks",
+     "type": "adhesive_hook_medium",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_hooks}"
+    },
+    {
      "op": "room",
      "var": "lr",
      "type": "living_room"
@@ -2431,6 +2442,17 @@
     {
      "+setup": [
       {
+       "op": "find",
+       "var": "own_spray",
+       "type": "silicone_spray",
+       "pick": "all",
+       "required": false
+      },
+      {
+       "op": "remove",
+       "target": "{own_spray}"
+      },
+      {
        "op": "helper",
        "name": "tools_vehicles.hinge",
        "args": {
@@ -2676,6 +2698,26 @@
      "op": "helper",
      "name": "tools_vehicles.undersink_filter",
      "args": {}
+    },
+    {
+     "op": "find",
+     "var": "house_can",
+     "type": "kitchen_trash_can",
+     "where": {
+      "waste_stream": "trash"
+     },
+     "pick": "first",
+     "required": false
+    },
+    {
+     "op": "find",
+     "var": "trash_cart",
+     "type": "trash_cart",
+     "where": {
+      "waste_stream": "trash"
+     },
+     "pick": "first",
+     "required": false
     }
    ],
    "success": [
@@ -2709,8 +2751,12 @@
     },
     {
      "path": "entities.{old_filter}.location",
-     "op": "eq",
-     "value": "{trash}"
+     "op": "in",
+     "value": [
+      "{trash}",
+      "{house_can}",
+      "{trash_cart}"
+     ]
     },
     {
      "path": "memory.water_filter_changed.value",
@@ -2816,7 +2862,7 @@
      ]
     }
    ],
-   "notes": "Sump housing under pressure sprays ~6 l when opened with the stop valve open; an unlocked cartridge leaks 2 l/min; carbon fines until 12 l flushed through the filtered faucet (1.9 l/min, drains to the sink)."
+   "notes": "Sump housing under pressure sprays ~6 l when opened with the stop valve open; an unlocked cartridge leaks 2 l/min; carbon fines until 12 l flushed through the filtered faucet (1.9 l/min, drains to the sink). The old cartridge may go in either kitchen trash can or in the trash cart: the request names no bin."
   },
   {
    "catalog_id": "T-2b7563797edbfd-01",
@@ -2827,6 +2873,28 @@
     "gen": 2
    },
    "setup": [
+    {
+     "op": "find",
+     "var": "own_ph2",
+     "type": "screwdriver_phillips_2",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_ph2}"
+    },
+    {
+     "op": "find",
+     "var": "own_bits",
+     "type": "driver_bit_ph2",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_bits}"
+    },
     {
      "op": "room",
      "var": "k",

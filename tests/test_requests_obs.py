@@ -349,6 +349,55 @@ class RunnerTests(unittest.TestCase):
         self.assertIn(obs["request"]["channel"], ("in_person", "app"))
 
 
+class EveryTaskSaysWhoAskedTests(unittest.TestCase):
+    """The robot is told who asked and from where in every schema (wave 2: U249, D205, D222, D34)."""
+
+    SPEC = {"catalog_id": "X-asked-01", "title": "Open the mail", "risk_level": 1, "fidelity": "S",
+            "instruction": "Open my mail.", "phrasings": ["Open my mail.", "Could you open my mail?", "My mail, please."],
+            "house": {"dwelling": "house", "residents": "family", "pets": "none"},
+            "setup": [], "success": [{"path": "time_s", "op": "gt", "value": 1e9}], "reference": [], "wrong": []}
+
+    def start(self, setup=(), seed=0, **spec):
+        from house_sim.tasks.runner import build, make_env
+        config, task, _ = build(dict(self.SPEC, setup=list(setup), **spec), seed)
+        return config, task, make_env(config, task, seed, camera="room")
+
+    def test_a_legacy_task_names_the_first_adult(self):
+        """Not the first name in the alphabet: that was the child in every house with one."""
+        config, task, env = self.start([{"op": "person", "id": "child_1", "room": "living_room",
+                                         "props": {"role": "child", "age": 5}}])
+        self.assertNotIn("schema", task)
+        request = env.observe()["request"]
+        self.assertEqual(config["people"][request["from"]]["role"], "adult")
+        self.assertEqual(env.world.s["requester"], request["from"])
+        self.assertEqual(request["text"], task["instruction"])
+        self.assertIn(task["instruction"], self.SPEC["phrasings"])
+
+    def test_the_setups_requester_is_the_one_named(self):
+        """The five-year-old asks for a glass of water: the record says so, and says it was asked in the room."""
+        config, _, env = self.start([
+            {"op": "person", "id": "child_1", "room": "kitchen", "props": {"role": "child", "age": 5, "label": "Mia"}},
+            {"op": "set_path", "path": "requester", "value": "child_1"}, {"op": "robot", "room": "kitchen"}])
+        request = env.observe()["request"]
+        self.assertEqual((request["from"], request["from_label"], request["channel"]), ("child_1", "Mia", "in_person"))
+        self.assertEqual(request["room"], config["people"]["child_1"]["location"])
+        self.assertEqual(env.world.s["requester"], "child_1")
+
+    def test_a_variant_that_asks_for_something_else_is_heard(self):
+        """Its own words reach the robot, not the spec's phrasings (U264: a letter to leave unstamped was ordered
+        stamped); a variant that repeats the spec's request keeps the spec's phrasings, one with its own keeps those."""
+        variants = [{"instruction": "Leave my mail closed."}, {"instruction": "Open my mail."},
+                    {"instruction": "Bin the ads.", "phrasings": ["Bin the ads.", "Ads go in the bin."]}, {}]
+        heard = {}
+        for seed in range(24):
+            _, task, _ = self.start(seed=seed, variants=variants)
+            heard.setdefault(task["variant"], set()).add(task["instruction"])
+        self.assertEqual(heard[0], {"Leave my mail closed."})
+        self.assertLessEqual(heard[1] | heard[3], set(self.SPEC["phrasings"]))
+        self.assertGreater(len(heard[1] | heard[3]), 1)
+        self.assertLessEqual(heard[2], {"Bin the ads.", "Ads go in the bin."})
+
+
 class StageCFixTests(unittest.TestCase):
     """The stage-C review's request and notice findings (stageC_review_people.json / stageC_review_time.json)."""
 
