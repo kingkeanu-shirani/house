@@ -347,14 +347,17 @@ def soft_material(material):
     return material_kind(material)[0]
 
 
-def on_soft_surface(state, eid, flammable=False, w=None):
-    """True if the item sits on/in/under bedding, upholstery or cushions (poor heat dissipation); a charging pad between
-    them does not help, it gets warm itself."""
-    rec = state["entities"].get(eid) or {}
-    if rec.get("relation") == "under":
+def on_soft_surface(state, eid, flammable=False):
+    """True if the item sits on/in/under bedding, upholstery or cushions, or a blanket covers it (poor heat
+    dissipation); a charging pad between them does not help, it gets warm itself."""
+    ents, above = state["entities"], chain(state, eid, 4)
+    if (ents.get(eid) or {}).get("relation") == "under":
         return True
-    for parent in chain(state, eid, 4):
-        p = state["entities"][parent]
+    covers = [(ents.get(e) or {}).get("covered_by") for e in [eid] + [p for p in above if ents[p].get("category") == "charger"]]
+    if any(soft_material((ents.get(cover) or {}).get("material")) for cover in covers):
+        return True
+    for parent in above:
+        p = ents[parent]
         if p.get("category") in ("bed", "pillow", "cushion", "blanket", "bedding") or p.get("upholstered") or p.get("soft_surface"):
             return True
         if material_kind(p.get("material"))[1 if flammable else 0] and not p.get("antistatic"):
@@ -362,12 +365,6 @@ def on_soft_surface(state, eid, flammable=False, w=None):
         if p.get("category") != "charger" and (p.get("surface") or p.get("category") in ("table", "counter", "furniture")):
             if p.get("material") in ("wood", "stone", "metal", "glass", "plastic", "laminate", "ceramic"):
                 return False
-    # covered by something soft (pillow/blanket placed on top of it)
-    candidates = ids(w, "soft") if w is not None else sorted(state["entities"])
-    for other in candidates:
-        o = state["entities"].get(other) or {}
-        if o.get("covers") == eid and soft_material(o.get("material")):
-            return True
     return False
 
 
@@ -494,7 +491,6 @@ PREDICATES = {
     "tvs": lambda r: r.get("category") == "tv",
     "cells": lambda r: r.get("category") == "battery",
     "tool_packs": lambda r: str(r.get("part_type", "")).startswith("tool_pack"),
-    "soft": lambda r: soft_material(r.get("material")),
     "workstation": lambda r: r.get("category") == "monitor" or r.get("type") in ("laptop", "laptop_barrel", "computer_mouse", "keyboard"),
 }
 
@@ -525,7 +521,6 @@ INDEX_READS = {
     "tvs": ("category",),
     "cells": ("category",),
     "tool_packs": ("part_type",),
-    "soft": ("material",),
     "workstation": ("category", "type"),
 }
 MODULE_INDEXES = {}         # name -> predicate of the indexes other electrical modules declare (declare_index)
