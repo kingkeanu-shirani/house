@@ -4082,7 +4082,7 @@
     }
    ],
    "budget": {
-    "steps": 140,
+    "steps": 200,
     "time_s": 230400
    },
    "risk_level": 0,
@@ -4141,7 +4141,7 @@
      ]
     }
    ],
-   "notes": "Variants: wool sweater (dry flat, ~1.5 days), cotton tee labelled tumble-low (low-heat sensor cycle), rayon dress (line dry). High heat beyond the label shrinks/felts; bunched damp laundry sours. Residents 'minimal': the wool variant dries for ~1.5 days and ends at night; residents sleep at night and switch lights at dusk and in the morning (people domain), so the long wait raises no unrelated failure. Waits (tier-1 sweep, M-WAITS): the plans no longer poll the garment's hidden wetness; the flat-dried sweater is felt every 4 h for 56 h (it dries in 34-49 h on the verification seeds), the hung dress every hour for 4 h (2-3 h), and the dryer variant listens for the dryer's end buzzer (textiles_laundry.wait_cycle: wait interrupt_on appliance_done). Phase 1 (hashed variants put the sweater on seed 1, whose rack stands in a windowless laundry room): the feel checks go through textiles_laundry.feel_garment, which switches the room light on for a check that falls at night and off again (a bare inspect is refused in the dark). Shrunk by 1 % at most (6 mm on a 60 cm chest, less than a hem's tolerance): twenty minutes in the dryer takes 1.6 % off the dress."
+   "notes": "Variants: wool sweater (dry flat, ~1.5 days), cotton tee labelled tumble-low (low-heat sensor cycle), rayon dress (line dry). High heat beyond the label shrinks/felts; bunched damp laundry sours. Residents 'minimal': the wool variant dries for ~1.5 days and ends at night; residents sleep at night and switch lights at dusk and in the morning (people domain), so the long wait raises no unrelated failure. Waits (tier-1 sweep, M-WAITS): the plans no longer poll the garment's hidden wetness; the flat-dried sweater is felt every 4 h for 56 h (it dries in 34-49 h on the verification seeds), the hung dress every hour for 4 h (2-3 h), and the dryer variant listens for the dryer's end buzzer (textiles_laundry.wait_cycle: wait interrupt_on appliance_done). Phase 1 (hashed variants put the sweater on seed 1, whose rack stands in a windowless laundry room): the feel checks go through textiles_laundry.feel_garment, which switches the room light on for a check that falls at night and off again (a bare inspect is refused in the dark). Shrunk by 1 % at most (6 mm on a 60 cm chest, less than a hem's tolerance): twenty minutes in the dryer takes 1.6 % off the dress. 200 steps: the reference needs 136 for its waits, and a robot has to be able to look for the rack."
   },
   {
    "catalog_id": "T-868b9cc704adf1-01",
