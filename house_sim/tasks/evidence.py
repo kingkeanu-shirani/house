@@ -20,7 +20,7 @@ its answer could have been another one and the commit would then not have been m
   between houses    in another house or variant the same look at the thing of the same role is answered otherwise and
                     the reference does not do it (a care label, a feeding log, a stock count)
   over time         the answer changed before the reference touched the thing (milk come to steam, rain that began)
-  a report          asserts what the looks at its subject showed
+  a report          asserts what the looks at its subject showed of the field it reports
 
 What a look taught that did not differ decides nothing, so a routine inspection of the reference is asked of nobody.
 The robot has perceived a fact by any channel: the same field by whatever command, at a touch or closer for what the
@@ -276,29 +276,37 @@ def _between_things(run, look, commit):
     return out
 
 
+def _elsewhere(run, others, look):
+    """[(run, look)]: the same look at the thing of the same role in the other houses."""
+    return [(other, m) for other in others for m in other.looks if m.verb == look.verb and None not in (
+        m.subject, look.subject) and other.roles.get(m.subject, m.subject) == run.roles.get(look.subject, look.subject)]
+
+
+def _reported(run, others, look, field):
+    """The answers of a look that found a report on one of its fields: that field, and what differs wherever it does
+    (the name on the parcel for the verdict on it, not the water level for the state of the nozzle)."""
+    otherwise = [(other, m) for other, m in _elsewhere(run, others, look) + [(run, m) for m in _compared(run, look)]
+                 if field in _unlike(run, look, other, m)]
+    return {k for k in look.answer if all(k in _unlike(run, look, other, m) for other, m in otherwise)}
+
+
 def _between_houses(run, others, look, commit, own):
     """(the fields answered otherwise in a house where the reference does not do it, the words of the thing that differ
     in every such house)."""
-    if look.subject is None:
-        return set(), set()
     out, kind = set(), (run.things.get(look.subject) or {}).get("type")
     words = (run.things.get(look.subject) or {}).get("words") or {}
     tells = set(words)
     glancing = look.verb in ("inspect", "peek")     # a tap turned by what the stream looks like is tuned, not decided
     form = _form(run, commit, look.subject if own else None, True, not glancing)
-    for other in others:
-        for m in other.looks:
-            if m.verb != look.verb or m.subject is None or \
-                    other.roles.get(m.subject, m.subject) != run.roles.get(look.subject, look.subject):
-                continue
-            if glancing and (other.things.get(m.subject) or {}).get("type") != kind:
-                continue                # another kind of thing looks different, and a glance tells which it is
-            if form not in (_treatment(other, m.subject, True, not glancing) if own else _chosen(other, not glancing)):
-                unlike = _unlike(run, look, other, m)
-                if unlike:
-                    there = (other.things.get(m.subject) or {}).get("words") or {}
-                    tells = {k for k in tells if k in there and there[k] != words[k]}
-                out |= unlike
+    for other, m in _elsewhere(run, others, look):
+        if glancing and (other.things.get(m.subject) or {}).get("type") != kind:
+            continue                    # another kind of thing looks different, and a glance tells which it is
+        if form not in (_treatment(other, m.subject, True, not glancing) if own else _chosen(other, not glancing)):
+            unlike = _unlike(run, look, other, m)
+            if unlike:
+                there = (other.things.get(m.subject) or {}).get("words") or {}
+                tells = {k for k in tells if k in there and there[k] != words[k]}
+            out |= unlike
     return out, tells if out else set()
 
 
@@ -315,7 +323,7 @@ def deciding(run, others=()):
             keys = here | houses
             if commit.action in perceive.REPORT_ACTIONS:
                 field, tells = commit.args.get("field"), set()      # (it says what the look showed, of that field)
-                keys = {field} if field in look.answer else keys or set(look.answer)
+                keys = _reported(run, others, look, field) if field in look.answer else keys or set(look.answer)
             if keys:
                 out.append(Fact(look.subject, look.verb, {k: look.answer[k] for k in keys}, look.before, None,
                                 _exhausted(run, look, commit), True, commit, set() if here else tells))

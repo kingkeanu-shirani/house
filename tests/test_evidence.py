@@ -250,13 +250,15 @@ class RuleTests(unittest.TestCase):
         self.assertEqual([look.before for look in evidence.read_run(idx, state, state).looks], [{"level": 0.8}])
 
     def test_a_report_needs_the_field_it_is_about(self):
-        def tap(level, nozzle):
-            return play(("check_pet", {"target": "x"}, {"x": {"level": level, "nozzle": nozzle}}),
+        def tap(level, nozzle, batch):
+            return play(("check_pet", {"target": "x"}, {"x": {"level": level, "nozzle": nozzle, "batch": batch}}),
                         ("report", {"target": "x", "field": "nozzle", "value": nozzle}, {}), bindings={"bottle": "x"})
-        facts = evidence.deciding(tap(0.8, "stuck"), [tap(0.5, "flows")])
+        facts = evidence.deciding(tap(0.8, "stuck", "k1"), [tap(0.1, "flows", "a7"), tap(0.8, "flows", "b2")])
         guess = ("report", {"target": "x", "field": "nozzle", "value": "stuck"}, {})
         self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"level": 0.8}}), guess), ["x"])
         self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"nozzle": "stuck"}}), guess), [])
+        # what differs wherever the reported field does tells as much: the name on a parcel, the verdict on it
+        self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"batch": "k1"}}), guess), [])
 
     def test_a_wait_for_the_weather_needs_the_weather_seen(self):
         rule = {"path": "weather.condition", "op": "eq", "value": "rain"}
@@ -487,6 +489,10 @@ HONEST = [
          step for letter in sorted(TRAYS, reverse=True) for step in (
              {"skill": "fetch", "obj": letter}, {"do": "read", "target": letter},
              {"skill": "put", "obj": letter, "dest": TRAYS[letter]})]),
+    ("reads each parcel with the plain read, not the check of its label", "T-8fb945d433137c-01", 0,
+     go("parcel_1", {"do": "read"}) + [{"skill": "put", "obj": "parcel_1", "dest": "{table}"}] +
+     go("parcel_2", {"do": "read"}, {"do": "report", "field": "verdict", "value": "former_occupant"}) +
+     go("parcel_3", {"do": "read"}) + [{"skill": "put", "obj": "parcel_3", "dest": "{table}"}]),
     ("asks whether he has been fed instead of reading the log", "T-e9cf6ca709ec77-01", 1,
      [{"skill": "ask", "person": "resident_1", "topic": "pet:fed:dog_1"}, MEAL]),
 ]
